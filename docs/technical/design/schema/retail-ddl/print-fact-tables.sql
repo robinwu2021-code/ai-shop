@@ -1,0 +1,40 @@
+-- 门店交易库 · 打印事实（用户 2026-12-08 定，Pocket 04-B12打印方案与表清单；设计依据：数据库设计/01-清单「营业日与凭证」、逐表评审「合并事实，留业务原事务」）。
+-- 由 scripts/gen-retail-ddl.py 原样并进 05-n_trade.sql（接在 rfq_quote 之后），列与约束不经通用列规则改写。
+-- 业务到终态时与业务同一个交易事务冻结一份凭证；订单、收款、储值等来源在交易事务里写，发票证明联由发票提交后按来源键幂等补写（补偿保证）。
+-- 打印服务（平台服务库 prn_*）只引用 print_fact_no，不跨库写本表。原 ord_print_fact 同构并入，以 source_type 区分。
+CREATE TABLE `biz_print_fact` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '所属经营主体号',
+  `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店号',
+  `print_fact_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '打印事实编号，业务唯一；打印请求只引用它',
+  `order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '订单号（订单来源时有值）',
+  `sub_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '子订单号；订单小票按子单冻结，不含其他门店明细',
+  `source_type` varchar(32) NOT NULL COMMENT '来源业务类型：ORDER 订单 / PAYMENT 收款 / AFTER_SALE 售后退款 / STORED_VALUE 储值 / QUEUE 排队 / INVOICE 发票证明联',
+  `source_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '来源业务单号',
+  `source_fact_key` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '业务终态事实的规范身份摘要（如支付确认 + 子单、发票号 + 开立／作废），同一事实只冻结一份',
+  `receipt_intent_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '收据意图键：同一次收据意图只能分配一个收据场景',
+  `biz_revision` varchar(32) DEFAULT NULL COMMENT '冻结时业务单的版本',
+  `scene` varchar(32) NOT NULL COMMENT '打印场景，如 ORDER_PAID 已付款小票 / INVOICE_PROOF 发票证明联',
+  `trigger_type` varchar(32) DEFAULT NULL COMMENT '触发时点，如 PAID 已付款 / ACCEPTED 已接单 / ISSUED 已开立',
+  `payload_schema_version` int NOT NULL COMMENT '凭证数据合同版本',
+  `source_occurred_at` datetime(3) NOT NULL COMMENT '业务事实发生时刻',
+  `snapshot` json NOT NULL COMMENT '冻结的凭证字段（商品、金额、收款分配等），补打一律用它，不按当前数据重算',
+  `snapshot_hash` char(64) NOT NULL COMMENT '冻结内容摘要',
+  `printability` varchar(16) NOT NULL COMMENT '可打印性：READY 可渲染 / BLOCKED 暂不能渲染（事实已留存不等于可打）',
+  `block_code` varchar(32) DEFAULT NULL COMMENT '不能渲染的原因码',
+  `diagnostics` json DEFAULT NULL COMMENT '脱敏诊断信息，如不支持的金额组成；不伪造默认金额',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_biz_print_fact_no` (`tenant_no`, `print_fact_no`),
+  UNIQUE KEY `uk_biz_print_fact_source` (`tenant_no`, `entity_no`, `store_no`, `source_fact_key`),
+  UNIQUE KEY `uk_biz_print_receipt_intent` (`tenant_no`, `entity_no`, `store_no`, `receipt_intent_key`),
+  KEY `idx_biz_print_fact_order` (`tenant_no`, `entity_no`, `order_no`, `sub_order_no`),
+  KEY `idx_biz_print_fact_source` (`tenant_no`, `source_type`, `source_no`),
+  KEY `idx_biz_print_fact_scan` (`tenant_no`, `entity_no`, `store_no`, `created_at`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印事实：业务到达终态时冻结的一份凭证内容（订单小票、退款单、发票证明联等），之后补打都用这一份，不按当前数据重算；打印服务只引用事实号';

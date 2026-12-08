@@ -210,7 +210,7 @@ F1 里发票三处唯一索引；`ivc_channel_account.qr_sec_key_id`；新表 `i
 
 | 旧表 | 设计给的去向 | 现状 | 本次建议 |
 |---|---|---|---|
-| `prn_agent` | 平台基础库的门店设备 `mch_store_device` | 平台基础库没有代码；设备端 10 个接口靠它认证 | **Q4** |
+| `prn_agent` | 平台服务库 `prn_agent`（同名保留，打印域自己登记） | 设备端 10 个接口靠它认证；12-08 按 11-28 设备出口决定补进设计，原拟的 `mch_store_device` 已搬到行业库 | **Q4 已定** |
 | `prn_credential_version`（存密文） | 密钥库 | `secret` 模块的 `SecretVault` 可用，发票已经在用 | 提交二里改走 `SecretVault`，`credential_ref` 存引用 |
 | `prn_operation` | 无（防重归应用层） | 每个写命令的幂等台账，也是 `GET /biz/print/operations/{no}` 的数据来源 | **Q5** |
 | `prn_action_log`、`prn_store_stream` | 统一审计 | B 端 `/action-logs`、`/changes` 在读 | 同 **Q2** |
@@ -407,6 +407,8 @@ PrintOrderSoftwareFlowTest、PrintRecoveryConfigurationTest                     
 |---|---|
 | 2026-11-26 | 设计稿写完，等用户确认 §8 |
 | 2026-11-26 | 用户确认按建议：Q0 取 A；Q1、Q2、Q4 先留主库原表；Q3 补 `ivc_store_setting`；Q5 打印并发模型另出设计；Q6 接受；Q8 提交二先做发票，打印单独提交。Q7（改 61 上的表）没有单独授权，本次不动 61 |
+| 2026-12-08 | 用户定 Q4：打印代理归打印域，平台服务库补 `prn_agent`（设计文档、字段数据、`12-n_service.sql`、分库清单、模块用表同步），不再用 `mch_store_device`，撤销 11-26「先留主库原表」 |
+| 2026-12-08 | 用户定打印模块 D1–D7（Pocket《05-打印模块需求与设计》）：平台服务库新增 `prn_device_log` 设备日志；`prn_printer` 加 `discovery_source`、`discovered_at`，状态加 `DISCOVERED`；打印拆为 print-api / print-core / print-channel / print-web / print-agent，删 print-domain；Pocket 作为 ANDROID 代理接入；新增场景 PRICE_LABEL、INVOICE_ALLOWANCE；结果未知不自动重发。设计文档、DDL、字段数据、分库清单、模块用表已同步。 |
 | 2026-11-26 | 提交二（发票）已实现。闸门与扫描面见下一行；`n_service` 的补充脚本没有在 61 执行 |
 | 2026-11-26 | 提交一已实现。闸门：`check-v2-docs`、`check-controller-cohesion`、`check-inventory-independence`、`check-generated-docs` 通过；`check-sql-portability` 红 21 个文件，都是存量 SQL，本次没有改任何 SQL。扫描面：`backend/` 下受影响模块的指定测试类，没有跑全量 |
 
@@ -418,7 +420,7 @@ PrintOrderSoftwareFlowTest、PrintRecoveryConfigurationTest                     
 | Q1 | 发票通道开通申请的三张审批表：这次就接审核与工单服务，还是先留主库原表 | 先留原表；接审核服务单独做 |
 | Q2 | 申请事件、路由事件、账户历史版、打印操作日志这类历史记录：统一审计没有代码，B 端与 App 又在读 | 先留主库原表，改成业务提交后再记；统一审计做好后一起搬 |
 | Q3 | `ivc_store_setting`（门店的默认税别、开票时机）设计里没有表 | 在 `n_service` 补一张 `ivc_store_setting`（需授权改 61） |
-| Q4 | 打印代理 `prn_agent` 的去向是平台基础库的门店设备，那边没有代码 | 先留主库原表 |
+| Q4 | ~~打印代理 `prn_agent` 的去向是平台基础库的门店设备，那边没有代码~~ | ~~先留主库原表~~ **2026-12-08 用户定：按 11-28 设备出口决定（TDD-餐饮域迁移新库 §2.8），打印代理归打印域，在平台服务库补 `prn_agent`；撤销「先留主库原表」** |
 | Q5 | 打印命令台账 `prn_operation`：设计里不建，但它是幂等依据也是接口数据来源 | 打印的并发模型单独出一份设计再动；或同意它作为业务表留下 |
 | Q6 | 打印完成、告警的提醒改为提交后再发，极端情况下会少一条提醒 | 接受 |
 | Q7 | F1 的唯一索引、F2 的字段要改 61 上已建的表 | 请授权，或由设计那边统一改 |

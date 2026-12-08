@@ -326,11 +326,12 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 平台服务库,n_service,打印,prn_route_catalog,prn_route_catalog,prn_route_catalog,打印路由
 平台服务库,n_service,打印,prn_route_rule,prn_route_rule,,路由规则
 平台服务库,n_service,打印,prn_scene_policy,prn_scene_policy,prn_scene_policy,场景策略
-平台服务库,n_service,打印,prn_print_fact,biz_print_fact,biz_print_fact,打印事实
+门店交易库,n_trade,营业日与凭证,biz_print_fact,biz_print_fact,biz_print_fact,打印事实
 平台服务库,n_service,打印,prn_request,prn_request,prn_request,打印请求
 平台服务库,n_service,打印,prn_batch,prn_batch,prn_batch,打印批次
 平台服务库,n_service,打印,prn_job,prn_job,prn_job,打印任务
 平台服务库,n_service,打印,prn_attempt,prn_attempt,prn_attempt,打印投递记录
+平台服务库,n_service,打印,prn_device_log,prn_device_log,,设备日志
 平台服务库,n_service,发票,ivc_regime_profile,ivc_regime_profile,ivc_regime_profile,主体开通的税制
 平台服务库,n_service,发票,ivc_channel_account,ivc_channel_account,ivc_channel_account,开票通道账户
 平台服务库,n_service,发票,ivc_number_range,ivc_number_range,ivc_number_range,发票号段

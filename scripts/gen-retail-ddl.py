@@ -18,6 +18,7 @@ retail-ddl/service-definition-tables.sql，接在 prd_fulfillment_requirement �
 连锁（连锁-交接 §3，与 .61 实际结构一致，2026-11-29 核对）：交易库 prd_goods 加来源与改价开关（D5、D6）、
 ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_release 挂连锁（D2），补 mch_settlement_designation（D3，
 取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
+打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
 产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
 """
 import re
@@ -40,9 +41,12 @@ INDUSTRY_ADDED = {  # ADR-068 修订一、二收回行业库的表：接在哪�
 PLATFORM_MOVED = 'mch_store_device'  # 平台库搬到行业库的表
 SERVICE_DEFINITION = ROOT / 'docs/technical/design/schema/retail-ddl/service-definition-tables.sql'
 APPOINTMENT_COMMAND = ROOT / 'docs/technical/design/schema/retail-ddl/appointment-command-tables.sql'
-TRADE_ADDED_SOURCES = [SERVICE_DEFINITION]
+PRINT_FACT = ROOT / 'docs/technical/design/schema/retail-ddl/print-fact-tables.sql'
+TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, PRINT_FACT]
 TRADE_ADDED = {  # 交易库新增的表（取自定稿结构文件，原样保留）：接在哪张表之后
     'prd_fulfillment_requirement': ['prd_service_definition'],
+    # 打印事实（用户 2026-12-08，Pocket 04-B12打印方案与表清单）：由平台服务库移来，与业务同事务冻结，接在最后一张表之后
+    'rfq_quote': ['biz_print_fact'],
     # 预约的资源命令 ord_appointment_command（APPOINTMENT_COMMAND）不再建：ADR-068 修订三取消了宿主与美业之间的命令协议
 }
 # ADR-068 修订三（用户 2026-12-04，TDD-美业预约收口行业库 §2.1）：资源预约与美业预约单整段移到行业库，排在最后。

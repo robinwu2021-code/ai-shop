@@ -1,5 +1,7 @@
 -- 平台服务库 n_service：建库建表。由字段数据生成，不要手改。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
+-- 2026-12-08 打印对齐（Pocket 04-B12打印方案与表清单，用户已定）：补 prn_agent；prn_print_fact 移到门店交易库 biz_print_fact；打印各表 uk_* 改为真唯一（版本表带 version_no），prn_route_rule 补规则序唯一，file_export 去掉操作号唯一。
+-- 2026-12-08（二）：新增 prn_device_log 设备日志；prn_printer 加 discovery_source、discovered_at，状态加 DISCOVERED（打印机发现）。依据：Pocket 文档《05-打印模块需求与设计》D1、D2。
 
 CREATE DATABASE IF NOT EXISTS `n_service` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `n_service`;
@@ -269,14 +271,16 @@ CREATE TABLE `prn_printer` (
   `adapter_code` varchar(32) DEFAULT NULL COMMENT '适配器编码，即对接哪家云打印或哪种本地协议',
   `vendor_account_ref` varchar(64) DEFAULT NULL COMMENT '云打印厂商账号引用',
   `device_sn` varchar(128) DEFAULT NULL COMMENT '打印机序列号',
-  `agent_no` varchar(32) DEFAULT NULL COMMENT '本地连接时代理它的门店设备号（平台基础库 mch_store_device）',
+  `agent_no` varchar(32) DEFAULT NULL COMMENT '本地连接时代理它的打印代理号（本库 prn_agent）',
   `connection_config` json NULL COMMENT '本地队列名或受限连接参数，不含密钥',
   `credential_ref` varchar(32) DEFAULT NULL COMMENT '云打印凭据在密钥库中的版本号，不存明文',
   `connection_revision` bigint DEFAULT NULL COMMENT '连接配置版本号，每次改连接方式或凭据加一，投递记录据此判断用的是哪套连接',
   `paper_width_mm` smallint DEFAULT NULL COMMENT '纸宽（毫米），如 58、80',
   `capabilities` json NULL COMMENT '能力声明（是否支持切刀、钱箱、二维码、回执等），带版本，由适配器校验',
-  `status` varchar(10) DEFAULT NULL COMMENT '管理状态：ACTIVE 使用中 / PAUSED 暂停 / RETIRED 已停用（含被吊销授权）',
-  `revoke_reason` varchar(255) DEFAULT NULL COMMENT '停用或吊销授权的原因',
+  `status` varchar(10) DEFAULT NULL COMMENT '管理状态：DISCOVERED 已发现待确认（不参与路由）/ ACTIVE 使用中 / PAUSED 暂停 / RETIRED 已停用（含被吊销授权、被忽略的候选机）',
+  `revoke_reason` varchar(255) DEFAULT NULL COMMENT '停用或吊销授权的原因；忽略的候选机为 IGNORED',
+  `discovery_source` varchar(16) DEFAULT NULL COMMENT '怎么来的：MANUAL 手动登记 / AGENT_SCAN 代理扫描 / CLOUD_BIND 云打印绑定 / BUILTIN 手持内建',
+  `discovered_at` datetime(3) DEFAULT NULL COMMENT '首次发现时刻',
   `health_status` varchar(10) DEFAULT NULL COMMENT '健康状态：ONLINE 在线 / OFFLINE 离线 / PAPER_OUT 缺纸 / ERROR 故障 / UNKNOWN 未知',
   `health_reason` varchar(64) DEFAULT NULL COMMENT '健康异常原因码',
   `health_observed_at` datetime(3) DEFAULT NULL COMMENT '最近一次观测到健康状态的时刻',
@@ -295,9 +299,37 @@ CREATE TABLE `prn_printer` (
   PRIMARY KEY (`id`),
   KEY `idx_prn_printer_agent` (`tenant_no`, `agent_no`, `status`),
   KEY `idx_prn_printer_store` (`tenant_no`, `entity_no`, `store_no`, `status`),
-  KEY `uk_prn_physical` (`tenant_no`, `physical_key`),
-  KEY `uk_prn_printer_no` (`tenant_no`, `printer_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印机：门店里的一台物理打印机，云打印或本地连接、纸宽、能力、健康状态；现在也带投递状态——当前在打哪个任务、谁持有投递权、租约到何时。云打印的凭据在密钥库，这里只存引用；本地连接的代理是一台门店设备（平台基础库的 `mch_store_device`），这里只存设备号';
+  UNIQUE KEY `uk_prn_physical` (`tenant_no`, `physical_key`),
+  UNIQUE KEY `uk_prn_printer_no` (`tenant_no`, `printer_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印机：门店里的一台物理打印机，云打印或本地连接、纸宽、能力、健康状态；现在也带投递状态——当前在打哪个任务、谁持有投递权、租约到何时。云打印的凭据在密钥库，这里只存引用；本地连接的代理登记在本库 `prn_agent`，这里只存代理号';
+
+CREATE TABLE `prn_agent` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `agent_no` varchar(32) DEFAULT NULL COMMENT '打印代理编号，业务主键',
+  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
+  `entity_no` varchar(32) DEFAULT NULL COMMENT '所属经营主体号',
+  `store_no` varchar(32) DEFAULT NULL COMMENT '所在门店号',
+  `name` varchar(64) DEFAULT NULL COMMENT '代理名称，如“收银台电脑”',
+  `platform` varchar(24) DEFAULT NULL COMMENT '运行平台：WINDOWS / ANDROID / LINUX / MACOS',
+  `software_version` varchar(32) DEFAULT NULL COMMENT '代理程序版本',
+  `capabilities` json NULL COMMENT '代理声明的能力（可连的本地队列类型等），由服务端校验',
+  `status` varchar(10) DEFAULT NULL COMMENT '状态：PAIRING 配对中 / ACTIVE 在用 / REVOKED 已吊销',
+  `enrollment_hash` varchar(64) DEFAULT NULL COMMENT '配对码的摘要，不存原值；配对成功后清空',
+  `enrollment_expires_at` datetime(3) DEFAULT NULL COMMENT '配对码有效期',
+  `credential_hash` varchar(64) DEFAULT NULL COMMENT '代理访问凭据的摘要，原值只在配对成功时下发一次，不存原值',
+  `credential_version` int DEFAULT NULL COMMENT '访问凭据版本，轮换或重新配对时加一',
+  `session_epoch` bigint DEFAULT NULL COMMENT '会话代数，每次代理开新会话加一；旧会话的请求按代数拒绝',
+  `last_seen_at` datetime(3) DEFAULT NULL COMMENT '最后在线时刻',
+  `revoked_at` datetime(3) DEFAULT NULL COMMENT '吊销时刻',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_prn_agent_no` (`tenant_no`, `agent_no`),
+  KEY `idx_prn_agent_store` (`tenant_no`, `entity_no`, `store_no`, `status`),
+  KEY `idx_prn_agent_seen` (`status`, `last_seen_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印代理：门店里一台装了打印代理程序的电脑或安卓机，替本地连接的打印机收任务、回报回执；记配对、访问凭据摘要、会话代数、最后在线与状态。按 2026-11-28 设备出口决定（TDD-餐饮域迁移新库 §2.8），打印代理归打印域自己登记，不用平台或行业库的门店设备表';
 
 CREATE TABLE `prn_template_catalog` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -327,8 +359,8 @@ CREATE TABLE `prn_template_catalog` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_prn_template_no` (`tenant_no`, `template_no`),
-  KEY `uk_prn_template_scope` (`tenant_no`, `entity_no`, `scope_key`, `scene`, `variant_code`)
+  UNIQUE KEY `uk_prn_template_no` (`tenant_no`, `template_no`, `version_no`),
+  UNIQUE KEY `uk_prn_template_scope` (`tenant_no`, `entity_no`, `scope_key`, `scene`, `variant_code`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印模板：平台、主体或门店级，按场景与纸宽分；每行一版，版式内容发布后不可改';
 
 CREATE TABLE `prn_route_catalog` (
@@ -350,8 +382,8 @@ CREATE TABLE `prn_route_catalog` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_prn_route_no` (`tenant_no`, `route_no`),
-  KEY `uk_prn_route_scene` (`tenant_no`, `entity_no`, `store_no`, `scene`)
+  UNIQUE KEY `uk_prn_route_no` (`tenant_no`, `route_no`, `version_no`),
+  UNIQUE KEY `uk_prn_route_scene` (`tenant_no`, `entity_no`, `store_no`, `scene`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印路由：门店某个场景的路由集；每行一版，含有序的规则——什么条件、打到哪台、用哪个模板、几份';
 
 CREATE TABLE `prn_route_rule` (
@@ -370,7 +402,8 @@ CREATE TABLE `prn_route_rule` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_prn_route_rule_seq` (`route_no`, `version_no`, `rule_seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路由规则：一版路由里的每条规则，按顺序：什么条件、打到哪台、用哪个模板、几份。取代原来版本行上那一段规则内容';
 
 CREATE TABLE `prn_scene_policy` (
@@ -397,43 +430,9 @@ CREATE TABLE `prn_scene_policy` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_prn_policy_no` (`tenant_no`, `policy_no`),
-  KEY `uk_prn_policy_scene` (`tenant_no`, `entity_no`, `store_no`, `scene`)
+  UNIQUE KEY `uk_prn_policy_no` (`tenant_no`, `policy_no`),
+  UNIQUE KEY `uk_prn_policy_scene` (`tenant_no`, `entity_no`, `store_no`, `scene`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='场景策略：门店某个场景是否自动打印、超时与重试次数、备用打印机、积压告警。不再另存版本；打印请求上本来就冻结了当时的策略内容';
-
-CREATE TABLE `prn_print_fact` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '所属经营主体号',
-  `store_no` varchar(32) DEFAULT NULL COMMENT '门店号',
-  `print_fact_no` varchar(32) DEFAULT NULL COMMENT '打印事实编号',
-  `order_no` varchar(32) DEFAULT NULL COMMENT '订单号（订单来源时有值）',
-  `sub_order_no` varchar(32) DEFAULT NULL COMMENT '子订单号；订单小票按子单冻结，不含其他门店明细',
-  `source_type` varchar(32) DEFAULT NULL COMMENT '来源业务类型：ORDER 订单 / PAYMENT 收款 / STORED_VALUE 储值 / QUEUE 排队等',
-  `source_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号',
-  `source_fact_key` varchar(64) DEFAULT NULL COMMENT '业务终态事实的规范身份摘要（如支付确认 + 子单），同一事实只冻结一份',
-  `receipt_intent_key` varchar(64) DEFAULT NULL COMMENT '收据意图键：同一次收据意图只能分配一个收据场景',
-  `biz_revision` varchar(32) DEFAULT NULL COMMENT '冻结时业务单的版本',
-  `scene` varchar(32) DEFAULT NULL COMMENT '打印场景',
-  `trigger_type` varchar(32) DEFAULT NULL COMMENT '触发时点，如 PAID 已付款 / ACCEPTED 已接单',
-  `payload_schema_version` int DEFAULT NULL COMMENT '凭证数据合同版本',
-  `source_occurred_at` datetime(3) DEFAULT NULL COMMENT '业务事实发生时刻',
-  `snapshot` json NULL COMMENT '冻结的凭证字段（商品、金额、收款分配等），补打一律用它，不按当前数据重算',
-  `snapshot_hash` varchar(64) DEFAULT NULL COMMENT '冻结内容摘要',
-  `printability` varchar(16) DEFAULT NULL COMMENT '可打印性：READY 可渲染 / BLOCKED 暂不能渲染（事实已留存不等于可打）',
-  `block_code` varchar(32) DEFAULT NULL COMMENT '不能渲染的原因码',
-  `diagnostics` json NULL COMMENT '脱敏诊断信息，如不支持的金额组成；不伪造默认金额',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  KEY `idx_biz_print_fact_order` (`tenant_no`, `entity_no`, `order_no`, `sub_order_no`),
-  KEY `idx_biz_print_fact_scan` (`tenant_no`, `entity_no`, `store_no`, `created_at`, `id`),
-  KEY `uk_biz_print_fact_no` (`tenant_no`, `print_fact_no`),
-  KEY `uk_biz_print_fact_source` (`tenant_no`, `entity_no`, `store_no`, `source_fact_key`),
-  KEY `uk_biz_print_receipt_intent` (`tenant_no`, `entity_no`, `store_no`, `receipt_intent_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印事实：业务到达终态时冻结的一份凭证内容（如已付款的订单小票），之后补打都用这一份，不按当前数据重算';
 
 CREATE TABLE `prn_request` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -479,8 +478,8 @@ CREATE TABLE `prn_request` (
   KEY `idx_prn_request_due` (`status`, `next_check_at`, `id`),
   KEY `idx_prn_request_order` (`tenant_no`, `entity_no`, `order_no`, `sub_order_no`),
   KEY `ix_prn_request_invoice_lookup` (`tenant_no`, `entity_no`, `store_no`, `biz_type`, `biz_no`, `scene`, `id`),
-  KEY `uk_prn_request_no` (`tenant_no`, `request_no`),
-  KEY `uk_prn_request_trigger` (`tenant_no`, `entity_no`, `store_no`, `trigger_key`)
+  UNIQUE KEY `uk_prn_request_no` (`tenant_no`, `request_no`),
+  UNIQUE KEY `uk_prn_request_trigger` (`tenant_no`, `entity_no`, `store_no`, `trigger_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印请求：一次“该打”的需求，包括因为没配打印机而没打成的。用类型区分两种：正式打印、模拟打印（不出纸，只验证模板与路由，记预期与实际结果）';
 
 CREATE TABLE `prn_batch` (
@@ -641,11 +640,46 @@ CREATE TABLE `prn_attempt` (
   PRIMARY KEY (`id`),
   KEY `idx_prn_attempt_printer` (`tenant_no`, `printer_no`, `status`, `id`),
   KEY `idx_prn_attempt_query` (`status`, `next_query_at`, `id`),
-  KEY `uk_prn_attempt_index` (`tenant_no`, `job_no`, `attempt_index`),
-  KEY `uk_prn_attempt_no` (`attempt_no`),
-  KEY `uk_prn_attempt_provider` (`tenant_no`, `provider_reference_hash`),
-  KEY `uk_prn_attempt_sequence` (`tenant_no`, `job_no`, `sequence_no`)
+  UNIQUE KEY `uk_prn_attempt_index` (`tenant_no`, `job_no`, `attempt_index`),
+  UNIQUE KEY `uk_prn_attempt_no` (`attempt_no`),
+  UNIQUE KEY `uk_prn_attempt_provider` (`tenant_no`, `provider_reference_hash`),
+  UNIQUE KEY `uk_prn_attempt_sequence` (`tenant_no`, `job_no`, `sequence_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印投递记录：一个任务的每次发送一行，记结果与服务商返回码；服务商回调、主动查询、代理上报、人工确认的回执也各记一行，带来源与证据级别。发送行和回执行用类型区分';
+
+CREATE TABLE `prn_device_log` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',
+  `store_no` varchar(32) NOT NULL COMMENT '门店号',
+  `log_no` varchar(32) NOT NULL COMMENT '日志编号',
+  `subject_type` varchar(10) NOT NULL COMMENT '对象：PRINTER 打印机 / AGENT 打印代理',
+  `printer_no` varchar(32) DEFAULT NULL COMMENT '打印机编号（对象为打印机时）',
+  `agent_no` varchar(32) DEFAULT NULL COMMENT '打印代理编号（代理事件，或打印机所属代理）',
+  `event_type` varchar(24) NOT NULL COMMENT '事件：DISCOVERED 发现 / REGISTERED 登记 / CONFIRMED 确认启用 / IGNORED 忽略 / CONFIG_CHANGED 改配置 / ADDRESS_CHANGED 地址变化 / REBOUND 换绑代理 / PAUSED 暂停 / RESUMED 恢复 / RETIRED 停用 / ONLINE 上线 / OFFLINE 离线 / HEALTH_CHANGED 健康变化 / PROBED 探测 / TEST_PRINTED 测试页 / BREAKER_OPENED 熔断打开 / BREAKER_CLOSED 熔断恢复 / PAIRED 配对 / SESSION_OPENED 新会话 / CREDENTIAL_ROTATED 凭据轮换 / REVOKED 吊销 / VERSION_CHANGED 版本变化 / LOG_UPLOADED 上传日志',
+  `from_status` varchar(10) DEFAULT NULL COMMENT '变化前状态（管理或健康状态）',
+  `to_status` varchar(10) DEFAULT NULL COMMENT '变化后状态',
+  `reason_code` varchar(64) DEFAULT NULL COMMENT '原因码，如 PAPER_OUT 缺纸、COVER_OPEN 开盖、HEARTBEAT_TIMEOUT 心跳超时、PROBE_REQUESTED 待探测',
+  `source` varchar(16) NOT NULL COMMENT '来源：AGENT 代理上报 / CALLBACK 服务商回调 / QUERY 主动查询 / OPERATOR 人工 / SYSTEM 系统任务',
+  `operator_ref` varchar(64) DEFAULT NULL COMMENT '人工操作时的操作者编号',
+  `connection_revision` bigint DEFAULT NULL COMMENT '当时的打印机连接配置版本',
+  `session_epoch` bigint DEFAULT NULL COMMENT '打印代理会话代数',
+  `software_version` varchar(32) DEFAULT NULL COMMENT '打印代理程序版本（代理事件）',
+  `elapsed_ms` int DEFAULT NULL COMMENT '探测、测试页、查询的耗时（毫秒）',
+  `detail` json NULL COMMENT '脱敏详情：发现时的型号、地址、能力猜测，健康原文码，上传日志的文件引用等；不含凭据与小票内容',
+  `trace_id` varchar(32) DEFAULT NULL COMMENT '链路号，对应应用日志',
+  `occurred_at` datetime(3) NOT NULL COMMENT '事件发生时刻（设备侧时间按服务端接收时刻校正）',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  KEY `idx_prn_device_log_agent` (`tenant_no`, `agent_no`, `occurred_at`),
+  KEY `idx_prn_device_log_printer` (`tenant_no`, `printer_no`, `occurred_at`),
+  KEY `idx_prn_device_log_purge` (`occurred_at`),
+  KEY `idx_prn_device_log_store` (`tenant_no`, `entity_no`, `store_no`, `occurred_at`),
+  UNIQUE KEY `uk_prn_device_log_no` (`tenant_no`, `log_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备日志：打印机和打印代理的事件，一行一个，只增不改——发现、登记、确认、改配置、换地址、换绑、启停、上下线、健康变化、探测、测试页、熔断、配对、会话、凭据轮换、吊销、版本变化、日志上传；保留 90 天。投递明细在 prn_attempt，人工操作审计在 sys_audit_log';
 
 CREATE TABLE `ivc_regime_profile` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -1483,7 +1517,7 @@ CREATE TABLE `file_export` (
   `export_no` varchar(32) DEFAULT NULL COMMENT '导出编号',
   `module` varchar(16) DEFAULT NULL COMMENT '发起模块：PRINT 打印 / REPORT 报表 / 其他模块',
   `actor_no` varchar(32) DEFAULT NULL COMMENT '发起人',
-  `operation_no` varchar(32) DEFAULT NULL COMMENT '发起操作号',
+  `operation_no` varchar(32) DEFAULT NULL COMMENT '发起请求的请求号或任务号（打印不再有操作台账，2026-12-08）',
   `export_key` varchar(64) DEFAULT NULL COMMENT '导出内容身份：同一来源同一输出规格只生成一份',
   `source_type` varchar(16) DEFAULT NULL COMMENT '来源类型：JOB 打印任务 / BATCH 打印批次 / SIMULATION 模拟 / REPORT 报表查询',
   `source_no` varchar(32) DEFAULT NULL COMMENT '来源编号',
@@ -1521,7 +1555,6 @@ CREATE TABLE `file_export` (
   KEY `idx_prn_export_due` (`status`, `next_retry_at`, `id`),
   KEY `idx_prn_export_expiry` (`status`, `expires_at`, `id`),
   KEY `idx_prn_export_source` (`tenant_no`, `source_type`, `source_no`, `id`),
-  KEY `uk_prn_export_key` (`tenant_no`, `export_key`),
-  KEY `uk_prn_export_no` (`tenant_no`, `export_no`),
-  KEY `uk_prn_export_operation` (`tenant_no`, `operation_no`)
+  UNIQUE KEY `uk_prn_export_key` (`tenant_no`, `export_key`),
+  UNIQUE KEY `uk_prn_export_no` (`tenant_no`, `export_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导出文件：各模块共用。一次导出一行，记来源、生成状态、文件位置、过期时间、下载时要重新校验的敏感字段权限、文件是否已清理。打印导出 PDF、报表导出都用它';

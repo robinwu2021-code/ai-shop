@@ -3,7 +3,6 @@
 # 2026-12-03 起步 606 个；盲区：表名写成常量再拼进 SQL 的、来自配置的扫不到（见 DesignTableNameTest 类注释）。
 approval_link
 batch_no
-biz_print_fact
 bty_arrival_challenge
 bty_guest_claim_receipt
 bty_reception_operation
@@ -396,7 +395,6 @@ prd_store_stock_sync
 prd_topic
 prd_topic_goods
 prn_action_log
-prn_agent
 prn_credential_version
 prn_device
 prn_export_task
