@@ -116,7 +116,7 @@ class BeautySchemaMigrationIT {
     /**
      * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）。{@code migrate}：按各库的设计脚本建表——交易表
      * 按 {@code db/n_trade}，行业表（含预约三表与资源预约，TDD-美业预约收口行业库 B3）按 {@code db/n_industry}；{@code validate}：跑启动时的
-     * {@link ai.neargo.shop.beauty.config.BeautySchemaCheck}（测试里交易句柄未单独绑定，与主库同库）。
+     * {@link ai.neargo.shop.beauty.config.BeautySchemaCheck}（只核对行业库，清单 M1）。
      */
     void initialize(String mode) {
         if ("migrate".equals(mode)) {
@@ -124,7 +124,7 @@ class BeautySchemaMigrationIT {
             else industryDatabase();
             tradeTables();
         } else {
-            ai.neargo.shop.beauty.config.BeautySchemaCheck.verify(source, industryHandle());
+            ai.neargo.shop.beauty.config.BeautySchemaCheck.verify(industryHandle());
         }
     }
 

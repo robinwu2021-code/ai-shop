@@ -12,7 +12,6 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -21,29 +20,23 @@ import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * 美业的服务定义发布与查询。定义本身归商品域（TDD-美业域迁移新库 §2.8 P5），经 {@link ServiceDefinitions} 读写；
- * 发布入口、幂等、操作日志留在美业，美业的幂等键作为商品侧的操作号（{@code source_ref}），重放回到同一版本。
+ * 发布入口留在美业，美业的幂等键作为商品侧的操作号（{@code source_ref}），重放回到同一版本。
+ *
+ * <p>防重只在商品库一处（清单 H3）：不再写主库 {@code sys_idempotent}——那张回执与商品库的定义不在一个事务里，
+ * 失败时占位不释放，24 小时内同键重试都被当成并发请求拒绝。同键改了内容的，由「回来的版本是不是这次请求发的」拒绝。
  */
 public class ServiceDefinitionServiceImpl implements ServiceDefinitionService {
     private final ServiceDefinitions definitions;
-    private final RequestIdempotencyPort idempotency;
     private final ObjectProvider<ServiceProductFactsPort> products;
-    private final TransactionTemplate transactions;
-    private final ObjectMapper json;
 
-    public ServiceDefinitionServiceImpl(ServiceDefinitions definitions, RequestIdempotencyPort idempotency, ObjectProvider<ServiceProductFactsPort> products,
-            PlatformTransactionManager manager, ObjectMapper json) {
+    public ServiceDefinitionServiceImpl(ServiceDefinitions definitions,
+            ObjectProvider<ServiceProductFactsPort> products) {
         this.definitions = definitions;
-        this.idempotency = idempotency;
         this.products = products;
-        this.transactions = new TransactionTemplate(manager);
-        this.json = json;
     }
 
     @Override
@@ -52,34 +45,37 @@ public class ServiceDefinitionServiceImpl implements ServiceDefinitionService {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Definition publication must start outside a caller transaction");
         }
-        String endpoint = identity("PUBLISH_DEFINITION", entityNo, currentStoreNo, actorNo);
+        identity("PUBLISH_DEFINITION", entityNo, currentStoreNo, actorNo);
         String key = IdempotencyScope.requireKey(idempotencyKey);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        String originalSnapshot = IdempotencyScope.requestHash(req.skuNo(), json.writeValueAsString(req.duration()),
-                json.writeValueAsString(req.requirements()));
-        String snapshot = req.notes().isEmpty() ? originalSnapshot
-                : IdempotencyScope.requestHash("BEAUTY_DEFINITION_NOTES_V1", originalSnapshot,
-                        json.writeValueAsString(req.notes()));
-        String hash = IdempotencyScope.requestHash(req.expectedRevision().toString(), snapshot);
-        // Transport failure must not hide an already committed idempotent response.
-        ServiceProductFactsPort.Fact fact = null;
-        RuntimeException failure = null;
-        try { fact = products.getObject().get(entityNo, currentStoreNo, req.skuNo()); }
-        catch (RuntimeException ex) { failure = ex; }
-        ServiceProductFactsPort.Fact product = fact;
-        RuntimeException productFailure = failure;
+        ServiceProductFactsPort.Fact product;
         try {
-            return DataScopeContext.executeWithoutScope(() -> transactions.execute(status -> {
-                // 不再检查主库的技术表（幂等、事件）：防重由宿主的幂等端口与业务唯一键负责（TDD §2.6-13）
-                return idempotency.execute(key, endpoint, actorNo, hash, ServiceDefinitionVersionVO.class, () -> {
-                    if (productFailure != null) { throw productFailure; }
-                    validateProduct(entityNo, currentStoreNo, req, product);
-                    return publish(entityNo, currentStoreNo, actorNo, req, key);
-                });
-            }));
+            product = products.getObject().get(entityNo, currentStoreNo, req.skuNo());
+        } catch (RuntimeException unavailable) {
+            // 商品事实暂时取不到：已经发成功的那一版仍按重放回答（客户端没收到回应时会重试），否则照样失败
+            var replay = DataScopeContext.executeWithoutScope(() -> definitions.byVersion(entityNo, currentStoreNo,
+                    req.skuNo(), ServiceDefinitions.versionNo(Math.toIntExact(req.expectedRevision() + 1))));
+            if (replay != null && replay.hash().equals(definitions.hash(req))) { return view(replay); }
+            throw unavailable;
+        }
+        validateProduct(entityNo, currentStoreNo, req, product);
+        ServiceDefinitions.Snapshot published;
+        try {
+            published = DataScopeContext.executeWithoutScope(() ->
+                    definitions.publish(entityNo, currentStoreNo, actorNo, req, IdempotencyScope.requestHash(key)));
         } catch (DuplicateKeyException | ConcurrencyFailureException conflict) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        // 新发的一版必然是「期望版本 + 1、内容即本次请求」；同键重放回到原版本，内容不同（改了内容复用旧键）就拒绝
+        if (published.revision() != req.expectedRevision() + 1 || !published.hash().equals(definitions.hash(req))) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return view(published);
+    }
+
+    private static ServiceDefinitionVersionVO view(ServiceDefinitions.Snapshot published) {
+        return new ServiceDefinitionVersionVO(published.definitionNo(), published.definitionVersionNo(),
+                published.revision(), published.hash());
     }
 
     /** 时长归服务定义（发布后镜像到商品），这里只核归属与技能引用。 */
@@ -90,13 +86,6 @@ public class ServiceDefinitionServiceImpl implements ServiceDefinitionService {
                 || !req.skuNo().equals(product.skuNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
         if (req.requirements().stream().anyMatch(row -> row.skillGoodsNo() != null
                 && !row.skillGoodsNo().equals(product.goodsNo()))) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-    }
-
-    private ServiceDefinitionVersionVO publish(String entity, String store, String actor,
-            PublishServiceDefinitionVersionReq req, String key) {
-        var published = definitions.publish(entity, store, actor, req, IdempotencyScope.requestHash(key));
-        return new ServiceDefinitionVersionVO(published.definitionNo(), published.definitionVersionNo(),
-                published.revision(), published.hash());
     }
 
     @Override
