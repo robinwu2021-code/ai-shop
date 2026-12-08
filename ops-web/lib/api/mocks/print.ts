@@ -11,7 +11,6 @@ function unavailable(q:PrintTarget,perm:string):never {
 }
 export const printMock:PrintApi={
  printHealth:async q=>unavailable(q,"ops:print:read"),
- printIncidents:async q=>unavailable(q,"ops:print:read"),
+ printAlerts:async q=>unavailable(q,"ops:print:read"),
  reconcilePrint:async q=>unavailable(q,"ops:print:resolve"),
- printOperation:async(_,q)=>unavailable(q,"ops:print:read"),
 };

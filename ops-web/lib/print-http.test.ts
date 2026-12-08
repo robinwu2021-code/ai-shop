@@ -11,6 +11,6 @@ it("transports explicit scope, ISO instants and Idempotency-Key without changing
  await printHttp.reconcilePrint(body,"intent-key");
  expect(fetcher.mock.calls[1][1].headers["Idempotency-Key"]).toBe("intent-key");
  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(body);
- await printHttp.printOperation("OP/1",target);
- expect(fetcher.mock.calls[2][0]).toContain("/ops/print/operations/OP%2F1?tenantNo=MAIN&entityNo=ENTITY&storeNo=STORE");
+ await printHttp.printAlerts({...target,severity:"CRITICAL"});
+ expect(fetcher.mock.calls[2][0]).toContain("/ops/print/alerts?tenantNo=MAIN&entityNo=ENTITY&storeNo=STORE&severity=CRITICAL");
 });

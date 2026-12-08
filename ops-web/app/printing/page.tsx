@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, IS_MOCK } from "@/lib/api";
-import type { PrintTarget, PrintIncident, PrintOperation } from "@/lib/api/print-types";
+import type { PrintTarget, PrintAlert, PrintOperation } from "@/lib/api/print-types";
 import { scopedTarget, reconcileRequest } from "@/lib/print-management";
 import { useAuth } from "@/lib/auth";
 import { useCan } from "@/lib/use-can";
@@ -47,13 +47,12 @@ function Target({tenant,c,resolve}:{tenant:string;c:Copy;resolve:boolean}){
 }
 function Scoped({target,c,resolve}:{target:PrintTarget;c:Copy;resolve:boolean}){
  const [session]=useState(()=>crypto.randomUUID());
- const [page,setPage]=useState(1),[status,setStatus]=useState(""),[filter,setFilter]=useState("");
+ const [severity,setSeverity]=useState(""),[filter,setFilter]=useState("");
  const health=useQuery({queryKey:["print-health",session,target],queryFn:()=>api.printHealth(target)});
- const incidents=useQuery({queryKey:["print-incidents",session,target,status,page],queryFn:()=>api.printIncidents({...target,status,page,size:20})});
- const cols:Column<PrintIncident>[]=[
-  {header:c.incident,cell:r=>r.incidentNo},{header:c.kind,cell:r=>r.incidentType},
-  {header:c.target,cell:r=>`${r.targetType} / ${r.targetNo}`},{header:c.severity,cell:r=>r.severity},
-  {header:c.state,cell:r=>r.status},{header:c.count,cell:r=>r.occurrenceCount,numeric:true},{header:c.seen,cell:r=>r.lastSeenAt},
+ const alerts=useQuery({queryKey:["print-alerts",session,target,severity],queryFn:()=>api.printAlerts(severity?{...target,severity}:target)});
+ const cols:Column<PrintAlert>[]=[
+  {header:c.kind,cell:r=>r.alertType},{header:c.target,cell:r=>`${r.targetType} / ${r.targetNo}`},
+  {header:c.severity,cell:r=>r.severity},{header:c.store,cell:r=>r.storeNo},{header:c.since,cell:r=>r.since},
  ];
  return <div className="space-y-4">
   <p>{c.range}: {target.tenantNo} / {target.entityNo} / {target.storeNo}</p>
@@ -64,32 +63,31 @@ function Scoped({target,c,resolve}:{target:PrintTarget;c:Copy;resolve:boolean}){
     {([[c.active,s.activePrinters],[c.pending,s.pendingJobs],[c.unknown,s.unknownJobs],[c.blocked,s.blockedRequests]] as const).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
    </dl>)}</>}
   </section>
-  <section className="space-y-2"><h2>{c.incidents}</h2>
+  <section className="space-y-2"><h2>{c.alerts}</h2>
    <form onSubmit={e=>{
     e.preventDefault();
-    const nextStatus=filter.trim();
     // An unchanged query key does not trigger a request; explicit refresh must do so.
-    if(nextStatus===status&&page===1)void incidents.refetch();
-    else{setStatus(nextStatus);setPage(1);}
-   }}><label>{c.status}<Input name="status" value={filter} onChange={e=>setFilter(e.target.value)}/></label><Button type="submit">{c.refresh}</Button></form>
-   <DataTable columns={cols} rows={incidents.data?.records} loading={incidents.isPending} error={incidents.error} onRetry={()=>incidents.refetch()} rowKey={r=>r.incidentNo} empty={c.empty}/>
-   <div className="flex items-center gap-3"><Button disabled={page<=1||incidents.isFetching} onClick={()=>setPage(p=>p-1)}>{c.previous}</Button><span>{page} · {c.total}: {incidents.data?.total??"—"}</span><Button disabled={!incidents.data||page*20>=incidents.data.total||incidents.isFetching} onClick={()=>setPage(p=>p+1)}>{c.next}</Button></div>
+    if(filter===severity)void alerts.refetch();
+    else setSeverity(filter);
+   }}><label>{c.severityFilter}<Select name="severity" value={filter} onChange={e=>setFilter(e.target.value)}>
+    <option value="">{c.all}</option><option value="CRITICAL">{c.critical}</option><option value="WARN">{c.warn}</option><option value="INFO">{c.info}</option>
+   </Select></label><Button type="submit">{c.refresh}</Button></form>
+   <DataTable columns={cols} rows={alerts.data} loading={alerts.isPending} error={alerts.error} onRetry={()=>alerts.refetch()} rowKey={r=>r.alertKey} empty={c.empty}/>
   </section>
-  <Operations target={target} c={c} resolve={resolve} session={session}/>
+  <Operations target={target} c={c} resolve={resolve}/>
  </div>;
 }
-function Operations({target,c,resolve,session}:{target:PrintTarget;c:Copy;resolve:boolean;session:string}){
+function Operations({target,c,resolve}:{target:PrintTarget;c:Copy;resolve:boolean}){
  const [dryRun,setDryRun]=useState(true),[pending,setPending]=useState(false),[error,setError]=useState<string|null>(null);
- const [submitted,setSubmitted]=useState<PrintOperation|null>(null),[lookup,setLookup]=useState("");
+ const [submitted,setSubmitted]=useState<PrintOperation|null>(null);
  // Synchronous lock closes the double-submit window before React rerenders. An exact failed intent retains its key.
  const lock=useRef(false),intent=useRef<{fingerprint:string;key:string}|null>(null);
- const operation=useQuery({queryKey:["print-operation",session,target,lookup],queryFn:()=>api.printOperation(lookup,target),enabled:!!lookup});
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(lock.current||!resolve)return;const f=new FormData(e.currentTarget);
   let request;try{request=reconcileRequest(target,value(f,"sourceKind"),value(f,"from"),value(f,"to"),dryRun,value(f,"reason"));if(!dryRun&&f.get("confirm")!=="on")throw Error();}catch{setError(c.invalid);return;}
   const fingerprint=JSON.stringify(request);
   if(intent.current?.fingerprint!==fingerprint)intent.current={fingerprint,key:crypto.randomUUID()};
-  lock.current=true;setPending(true);setError(null);setSubmitted(null);setLookup("");
+  lock.current=true;setPending(true);setError(null);setSubmitted(null);
   try{const result=await api.reconcilePrint(request,intent.current.key);setSubmitted(result);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{lock.current=false;setPending(false);}
  }
  return <>
@@ -112,13 +110,7 @@ function Operations({target,c,resolve,session}:{target:PrintTarget;c:Copy;resolv
    {error&&<p role="alert">{error}</p>}
   </section>
   <section className="space-y-2"><h2>{c.operation}</h2>
-   <form onChange={()=>{setLookup("");setSubmitted(null);}} onSubmit={e=>{e.preventDefault();const no=value(new FormData(e.currentTarget),"operationNo").trim();if(!no||no.length>64){setError(c.invalid);return;}setSubmitted(null);setLookup(no);if(no===lookup)void operation.refetch();}}>
-    <fieldset disabled={pending}><label>{c.operationNo}<Input name="operationNo" maxLength={64} required/></label><Button type="submit">{c.lookup}</Button></fieldset>
-   </form>
-   {operation.isFetching&&<p role="status">…</p>}
-   {operation.error&&lookup&&<p role="alert">{operation.error.message}<Button onClick={()=>operation.refetch()}>{c.retry}</Button></p>}
-   {(submitted||operation.data)&&<Operation result={(submitted??operation.data)!} c={c}/>}
-   {!submitted&&!lookup&&<p>{c.noOperation}</p>}
+   {submitted?<Operation result={submitted} c={c}/>:<p>{c.noOperation}</p>}
   </section>
  </>;
 }

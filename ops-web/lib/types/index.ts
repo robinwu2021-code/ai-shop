@@ -332,7 +332,7 @@ export interface OpsPromoActivity {
 
 export type { EarningContext, EarningRule, EarningRulePage, EarningChange, EarningCalculation, OrderEarningInspection, EarningCategory } from "../points-earning";
 
-export type { PrintTarget, PrintHealth, PrintFleetHealth, PrintIncident, PrintIncidentPage, PrintReconcileRequest, PrintOperation } from "../api/print-types";
+export type { PrintTarget, PrintHealth, PrintFleetHealth, PrintAlert, PrintReconcileRequest, PrintOperation } from "../api/print-types";
 
 // DTOs for the offline purchase/refund APIs exported for OpenAPI schema generation.
 export type {

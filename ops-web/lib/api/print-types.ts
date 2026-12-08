@@ -1,4 +1,3 @@
-import type { Page } from "@/lib/types/common";
 /** Explicit target references from Ops*Query; tenant identity supports 32 characters and entity/store V1 identities support 64. */
 export interface PrintTarget {
  /** Tenant reference, up to 32 characters; validated by backend actor data scope. */ tenantNo: string;
@@ -20,19 +19,17 @@ export interface PrintFleetHealth {
  /** Fleet snapshot Instant. */
  asOf:string;
 }
-/** PrintMonitorDtos.IncidentVO. */
-export interface PrintIncident {
- /** Incident business reference. */ incidentNo:string;
- /** Owning store reference. */ storeNo:string;
- /** Backend incident classification. */ incidentType:string;
+/** PrintMonitorDtos.AlertVO: derived from current print state (no alert table); key = type + target. */
+export interface PrintAlert {
+ /** Alert key, type plus target reference. */ alertKey:string;
+ /** Backend alert classification. */ alertType:string;
+ /** CRITICAL / WARN / INFO. */ severity:string;
  /** Backend target classification. */ targetType:string;
  /** Target business reference. */ targetNo:string;
- /** Backend severity code. */ severity:string;
- /** Backend status code. */ status:string;
- /** Number of occurrences. */ occurrenceCount:number;
- /** First observed Instant. */ firstSeenAt:string;
- /** Last observed Instant. */ lastSeenAt:string;
- /** Optimistic revision, no UI write endpoint. */ revision:number;
+ /** Owning store reference. */ storeNo:string;
+ /** Instant the target entered this state. */ since:string;
+ /** Target row revision, absent for non-acknowledgeable alerts. */ revision:number|null;
+ /** Whether the merchant side can acknowledge it directly. */ acknowledgeable:boolean;
 }
 /** OpsReconcileReq; from/to are Instants, not epoch milliseconds. */
 export interface PrintReconcileRequest extends PrintTarget {
@@ -54,4 +51,3 @@ export interface PrintOperation {
  /** Creation Instant. */ createdAt:string;
  /** Completion Instant, absent when unfinished. */ finishedAt:string|null;
 }
-export type PrintIncidentPage = Page<PrintIncident>;
