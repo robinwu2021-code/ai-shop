@@ -46,11 +46,13 @@ mvn -o -f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=Beaut
 
 ## 数据所有权与结构
 
-美业私有 Flyway（`bty_flyway_history`、`db/industry/beauty`）已退役（TDD-美业域迁移新库第 15 项，2026-11-29）。表按设计归库：
-预约、预约项目、预约修订、资源命令在门店交易库 `n_trade`（交易句柄）；工单、服务任务与步骤、接待、来源观察、执行围栏、库存意向等在行业库 `n_industry`（行业句柄）；
-预约操作 `bty_appointment_operation` 暂留主库，随 4-7、4-8 退役。结构由各库的部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-trade-cutover`）。
+美业私有 Flyway（`bty_flyway_history`、`db/industry/beauty`）已退役（TDD-美业域迁移新库第 15 项，2026-11-29）。
+**美业只连行业库 `n_industry`**（行业句柄）：预约三表、资源预约引擎 `rsv_*`、门店策略、工单、服务任务与步骤、接待、来源观察、执行围栏、库存意向
+（TDD-美业预约收口行业库 B2/B3）。交易事实（结账、订单、付款、履约）一律经宿主端口产生；服务定义写商品库，经 `ServiceDefinitionPort`，
+防重按操作号只在商品库一处。美业不装配交易句柄，`BeautyArchitectureTest.productionCodeNeverUsesTheTradeHandle` 守住。
+结构由部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-booking-industry`）。
 
-启动时 `BeautySchemaCheck` 在每个句柄所指的库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动；不再要求主库有私有迁移建的旧表。
+启动时 `BeautySchemaCheck` 在行业库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动。
 执行围栏、库存意向是可选扩展，由各自的核对器按 `META-INF/shop/` 下的描述文件在行业库核对结构与触发器。
 
 ## 验证

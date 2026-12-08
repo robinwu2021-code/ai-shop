@@ -1,7 +1,7 @@
 package ai.neargo.shop.beauty.config;
 
 /**
- * 美业用到的表已在各自句柄所指的库上按实体全部列核对过（{@link BeautySchemaCheck}）。
+ * 美业用到的表已在行业库上按实体全部列核对过（{@link BeautySchemaCheck}）。
  * 美业私有迁移已退役（TDD-美业域迁移新库第 15 项），这里不再代表迁移版本。
  */
 public record BeautySchemaReady(String version) {

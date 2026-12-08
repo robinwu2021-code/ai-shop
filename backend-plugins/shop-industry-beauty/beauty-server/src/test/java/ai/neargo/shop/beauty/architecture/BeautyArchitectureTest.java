@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -111,6 +112,30 @@ class BeautyArchitectureTest {
                 }
             }
         }
+    }
+
+    /**
+     * 美业只连行业库（清单 M1）：生产代码不得引用交易句柄。交易事实一律经宿主端口（结账、履约、手工单准入）产生；
+     * 写交易表要先改这条规则并说明为什么。
+     */
+    @Test
+    void productionCodeNeverUsesTheTradeHandle() throws Exception {
+        Pattern trade = Pattern.compile("\\bTRADE_(TX_MANAGER|DATA_SOURCE|SQL_SESSION_FACTORY)\\b|\\bTradeTableMapper\\b"
+                + "|beautyTradeSqlSessionTemplate");
+        List<String> hits = new ArrayList<>();
+        for (String name : MODULES) {
+            Path main = reactorRoot().resolve(name).resolve("src/main/java");
+            if (!Files.isDirectory(main)) continue;
+            try (var files = Files.walk(main)) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    var lines = Files.readAllLines(file);
+                    for (int i = 0; i < lines.size(); i++)
+                        if (trade.matcher(lines.get(i)).find())
+                            hits.add(reactorRoot().relativize(file) + ":" + (i + 1) + "  " + lines.get(i).strip());
+                }
+            }
+        }
+        assertTrue(hits.isEmpty(), "beauty must not use the trade handle:\n" + String.join("\n", hits));
     }
 
     @Test

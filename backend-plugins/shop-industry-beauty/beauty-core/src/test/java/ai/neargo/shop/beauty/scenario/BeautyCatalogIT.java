@@ -197,28 +197,29 @@ class BeautyCatalogIT {
                 for (var future : futures) { if (future.get(20, TimeUnit.SECONDS)) { winners++; } }
                 assertThat(winners).isOne();
             }
-            for (String table : List.of("prd_service_definition", "prd_fulfillment_requirement", "sys_idempotent")) {
+            for (String table : List.of("prd_service_definition", "prd_fulfillment_requirement")) {
                 assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
+            // 防重只在商品库（清单 H3）：不写主库回执
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
         });
     }
 
     @Test
-    void definitionFailureBeforeCommitRollsBackHeadChildrenAuditAndIdempotency() {
+    void lostResponseAfterDefinitionCommitReplaysOnImmediateRetry() {
+        // 清单 H3：商品库已提交、回给美业的路上失败。原来主库回执停在占位，24 小时内同键重试都报并发冲突；
+        // 现在防重只在商品库，同键立刻重试回到同一版，不会再发一版
+        var lost = new java.util.concurrent.atomic.AtomicBoolean(true);
         runner().withInitializer(application -> application.getBeanFactory().addBeanPostProcessor(
-                // 定义写完后让美业事务（幂等记录）在提交时失败（原来挂在操作日志上，TDD §2.6 第 12 项）
                 BeautyFailureInjection.afterAnyCall(ai.neargo.shop.spi.product.ServiceDefinitionPort.class, "publish",
-                        args -> true, () -> BeautyFailureInjection.failBeforeCommit("after-definition-audit"))))
+                        args -> lost.getAndSet(false), () -> { throw new IllegalStateException("response-lost"); })))
                 .run(context -> {
-                    assertThatThrownBy(() -> definition(context, "ROLLBACK", 0))
-                            .hasMessage("after-definition-audit");
-                    for (String table : List.of("sys_idempotent")) {
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table,
-                                Integer.class)).as(table).isZero();
-                    }
-                    // 定义在商品域、已由它自己的事务提交；同一个幂等键重试按操作号回到这一版，不会再发一版
+                    assertThatThrownBy(() -> definition(context, "LOST", 0)).hasMessage("response-lost");
+                    Object retried = definition(context, "LOST", 0);
+                    assertThat(json.readTree(json.writeValueAsString(retried)).get("revision").asLong()).isOne();
                     assertThat(sql.queryForObject("SELECT COUNT(*) FROM prd_service_definition", Integer.class))
                             .isOne();
+                    assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_idempotent", Integer.class)).isZero();
                 });
     }
 

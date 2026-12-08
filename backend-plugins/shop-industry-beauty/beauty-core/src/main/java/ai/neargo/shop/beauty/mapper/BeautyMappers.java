@@ -21,7 +21,6 @@ import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.entity.BtyWorkOrderContext;
 
 import ai.neargo.shop.common.config.IndustryTableMapper;
-import ai.neargo.shop.common.config.TradeTableMapper;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 
 import org.apache.ibatis.annotations.Mapper;

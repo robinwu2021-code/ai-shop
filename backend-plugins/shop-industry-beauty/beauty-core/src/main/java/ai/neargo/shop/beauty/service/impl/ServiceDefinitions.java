@@ -108,6 +108,11 @@ public class ServiceDefinitions {
             .thenComparing(PublishServiceDefinitionVersionReq.Requirement::roleCode)
             .thenComparing(PublishServiceDefinitionVersionReq.Requirement::resourceType);
 
+    /** 一次发布请求的定义摘要，与发布后 {@link Snapshot#hash()} 同一算法：用来认出「回来的版本就是这次请求发的」。 */
+    public String hash(PublishServiceDefinitionVersionReq req) {
+        return hash(req.skuNo(), req.duration(), req.requirements().stream().sorted(ORDER).toList(), req.notes());
+    }
+
     /** 定义摘要：SKU、时长、要求（排好序），有注意事项时再并进去。冻结任务与核对任务都用它。 */
     private String hash(String skuNo, PublishServiceDefinitionVersionReq.Duration duration,
             List<PublishServiceDefinitionVersionReq.Requirement> inputs, List<String> notes) {

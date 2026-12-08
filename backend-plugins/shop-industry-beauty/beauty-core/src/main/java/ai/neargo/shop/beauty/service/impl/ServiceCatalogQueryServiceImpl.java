@@ -27,10 +27,7 @@ import java.util.Set;
 import java.util.List;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Fetches remote owner facts before a short, consistent read of private, effective beauty snapshots. */
@@ -40,19 +37,15 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
     private final ServiceDefinitions definitions;
     private final ObjectProvider<ServiceCatalogFactsPort> facts;
     private final ObjectMapper json;
-    private final TransactionTemplate reads;
 
     public ServiceCatalogQueryServiceImpl(BeautyMappers.StorePolicyMapper policies,
             BeautyMappers.StorePolicyVersionMapper policyVersions, ServiceDefinitions definitions,
-            ObjectProvider<ServiceCatalogFactsPort> facts, ObjectMapper json, PlatformTransactionManager manager) {
+            ObjectProvider<ServiceCatalogFactsPort> facts, ObjectMapper json) {
         this.policies = policies;
         this.policyVersions = policyVersions;
         this.definitions = definitions;
         this.facts = facts;
         this.json = json;
-        this.reads = new TransactionTemplate(manager);
-        this.reads.setReadOnly(true);
-        this.reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     @Override
@@ -154,7 +147,11 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
             throw new IllegalStateException("Catalog lookup must start outside a caller transaction");
         }
     }
+    /**
+     * 不开事务（清单 M1）：门店策略在行业库、定义在商品库，两库各读各的，没有一个事务能同时包住；
+     * 原来那个可重复读事务开在交易句柄上，生产上一条读都没包到。
+     */
     private <T> T read(Supplier<T> operation) {
-        return DataScopeContext.executeWithoutScope(() -> reads.execute(status -> operation.get()));
+        return DataScopeContext.executeWithoutScope(operation::get);
     }
 }

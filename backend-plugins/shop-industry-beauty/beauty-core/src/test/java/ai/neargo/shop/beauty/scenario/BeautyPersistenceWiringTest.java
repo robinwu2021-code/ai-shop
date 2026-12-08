@@ -58,12 +58,11 @@ class BeautyPersistenceWiringTest {
     }
 
     @Test
-    void onlyTradeAndIndustryTemplatesAndNoGlobalFlyway() {
-        // 美业只连两个库（TDD-美业清理旧库链接与旧代码 AC1）：没有走主库的模板；测试里两个句柄未绑定时是主库的别名
+    void onlyIndustryTemplateAndNoGlobalFlyway() {
+        // 美业只连行业库（清单 M1）：没有走主库、也没有走交易库的模板；测试里行业句柄未绑定时是主库的别名
         runner(false, false).withPropertyValues("shop.beauty.enabled=true").run(context -> {
-            assertThat(context).hasNotFailed().doesNotHaveBean("beautySqlSessionTemplate");
-            assertThat(context.getBean("beautyTradeSqlSessionTemplate", SqlSessionTemplate.class)
-                    .getSqlSessionFactory()).isSameAs(context.getBean("sqlSessionFactory"));
+            assertThat(context).hasNotFailed().doesNotHaveBean("beautySqlSessionTemplate")
+                    .doesNotHaveBean("beautyTradeSqlSessionTemplate");
             assertThat(context.getBean("beautyIndustrySqlSessionTemplate", SqlSessionTemplate.class)
                     .getSqlSessionFactory()).isSameAs(context.getBean("sqlSessionFactory"));
             assertThat(context.getBeansOfType(Flyway.class)).isEmpty();
