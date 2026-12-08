@@ -631,6 +631,7 @@ CREATE TABLE `prn_attempt` (
   UNIQUE KEY `uk_prn_attempt_index` (`tenant_no`, `job_no`, `attempt_index`),
   UNIQUE KEY `uk_prn_attempt_no` (`attempt_no`),
   UNIQUE KEY `uk_prn_attempt_provider` (`tenant_no`, `provider_reference_hash`),
+  UNIQUE KEY `uk_prn_attempt_receipt` (`tenant_no`, `source_type`, `source_scope`, `source_receipt_key`),
   UNIQUE KEY `uk_prn_attempt_sequence` (`tenant_no`, `job_no`, `sequence_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印投递记录：一个任务的每次发送一行，记结果与服务商返回码；服务商回调、主动查询、代理上报、人工确认的回执也各记一行，带来源与证据级别。发送行和回执行用类型区分';
 

@@ -17,10 +17,8 @@ import ai.neargo.shop.food.spi.FoodDeviceRefresh.Signal;
 import ai.neargo.shop.food.spi.InProcessFoodDeviceRefresh;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
-import ai.neargo.shop.spi.printing.PrintPort;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -55,17 +53,15 @@ class DiningKdsEventConsumerTest {
     }
 
     @Test
-    void custodyHandoverRefreshesItsStationWithoutTouchingThePrintOwner() {
+    void custodyHandoverRefreshesItsStation() {
         var refresh = new InProcessFoodDeviceRefresh();
         var signals = recording(refresh);
-        var printing = mock(PrintPort.class);
-        var consumer = new DiningKdsEventConsumer(refresh, json, () -> printing);
+        var consumer = new DiningKdsEventConsumer(refresh, json);
         var source = new DiningServiceEvent("FSEV", "E", "S", "B", "K", "T", "L", null, "ST", "MAKE", 1,
                 "CUSTODY_HANDOVER", BigDecimal.ONE, null, "A", Instant.parse("2026-10-30T00:00:00Z"));
         assertThat(source.eventType()).isEqualTo("DINING_CUSTODY_HANDOVER");
         assertThat(consumer.handle(kitchen(source, "O")).kind()).isEqualTo(DeliveryResult.Kind.SENT);
         assertThat(signals).containsExactly(new Signal("E", "S", FoodDeviceRefresh.KITCHEN, List.of("ST")));
-        verifyNoInteractions(printing);
     }
 
     @Test
@@ -80,32 +76,13 @@ class DiningKdsEventConsumerTest {
     }
 
     @Test
-    void readyPrintsALabelFrozenFromTheEventItselfAndRefreshesTheStation() {
+    void readyRefreshesTheStationWithoutAPrintOwner() {
+        // 标签等餐饮接入打印中心再出（D4 E1）；没有打印也照常投递完成
         var refresh = new InProcessFoodDeviceRefresh();
         var signals = recording(refresh);
-        var printing = mock(PrintPort.class);
-        when(printing.configuration(any()))
-                .thenReturn(new PrintPort.Configuration(List.of(), List.of(),
-                        List.of(new PrintPort.RouteReq("R1", "LABEL", "ST", "DEV", "TPL", 1),
-                                new PrintPort.RouteReq("R2", "LABEL", "OTHER", "DEV", "TPL", 1))));
-        var consumer = new DiningKdsEventConsumer(refresh, json, () -> printing);
-        var envelope = kitchen(action("READY", "0.5"), "EV");
-        consumer.handle(envelope);
+        var consumer = new DiningKdsEventConsumer(refresh, json);
+        assertThat(consumer.handle(kitchen(action("READY", "0.5"), "EV")).kind()).isEqualTo(DeliveryResult.Kind.SENT);
         assertThat(signals).containsExactly(new Signal("E", "S", FoodDeviceRefresh.KITCHEN, List.of("ST")));
-        var captured = ArgumentCaptor.forClass(PrintPort.Enqueue.class);
-        verify(printing).enqueue(eq(new PrintPort.Scope("E", "S", "SYSTEM")), captured.capture());
-        var document = captured.getValue().document();
-        assertThat(captured.getValue().stationNo()).isEqualTo("ST");
-        assertThat(captured.getValue().partNo()).isEqualTo("EV");
-        assertThat(document.title()).isEqualTo("制作标签");
-        assertThat(document.lines()).singleElement().satisfies(line -> {
-            assertThat(line.label()).isEqualTo("LINE");
-            assertThat(line.quantity()).isEqualTo("0.5");
-            assertThat(line.note()).contains("READY", "TASK", "ST");
-        });
-        // 出品要打标签，没有打印归属方就失败，由发件箱重投
-        assertThatThrownBy(() -> new DiningKdsEventConsumer(refresh, json).handle(envelope))
-                .isInstanceOf(IllegalStateException.class).hasMessage("KDS print owner unavailable");
     }
 
     @Test

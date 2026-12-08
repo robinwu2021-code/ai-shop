@@ -17,17 +17,13 @@ import ai.neargo.shop.event.outbox.DeliveryRef;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.RetryPolicy;
 import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
-import ai.neargo.shop.food.dto.PrintDocumentReq;
 import ai.neargo.shop.food.service.DiningChannelOrderService;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.spi.DiningChannelSourceFactsPort;
-import ai.neargo.shop.printing.service.PrintService;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentGateway.FulfillmentPublication;
 import ai.neargo.shop.spi.commerce.ChannelFulfillmentGateway.PublicationStatus;
 import ai.neargo.shop.spi.commerce.ChannelOrderSourceEvidencePort;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 
 import org.junit.jupiter.api.Test;
@@ -362,7 +358,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                                 Integer.class,
                                 binding.batchNo()))
                 .isPositive();
-        printAttempt(binding.batchNo(), refs.entityNo(), refs.storeNo());
+        // 后厨出单待餐饮接入打印中心再测（D4 E1 删了旧打印入口）
         produceAndDeliver(fixture, number, binding.batchNo(),split);
         assertThat(restaurant.confirm(fixture.key(number)).orderNo())
                 .isEqualTo(binding.coreOrderNo());
@@ -373,49 +369,6 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
                                 Integer.class,
                                 binding.reference().sourceNo()))
                 .isEqualTo(1);
-    }
-
-    private void printAttempt(String batch, String entity, String store) {
-        var owner = context.getBean(PrintService.class);
-        var scope = new PrintPort.Scope(entity, store, "SF-M0001");
-        String suffix = key().substring(0, 8), device = "VPD" + suffix, template = "VPT" + suffix;
-        String station =
-                sql.queryForObject(
-                        "SELECT t.station_no FROM " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON"
-                            + " k.ticket_no=t.ticket_no WHERE k.batch_no=? AND t.task_role IN ('MAKE','ASSEMBLE')"
-                            + " AND t.component_no IS NULL",
-                        String.class,
-                        batch);
-        owner.bindDevice(
-                scope,
-                new PrintPort.DeviceReq(
-                        device, "MOCK", "USB", "NATIVE-MOCK-PRINTER", "SF-M0001", "{}", true));
-        owner.publishTemplate(
-                scope,
-                new PrintPort.TemplateReq(template, "VT" + suffix, 1, "KITCHEN", "{{document}}"));
-        owner.putRoute(
-                scope,
-                new PrintPort.RouteReq("VPR" + station, "KITCHEN", station, device, template, 1));
-        owner.heartbeat(scope, device, true);
-        var jobs =
-                context.getBean(FoodPrintService.class)
-                        .enqueue(scope, new PrintDocumentReq("KITCHEN", batch, station), key());
-        assertThat(jobs).hasSize(1);
-        String assignedDevice = jobs.getFirst().deviceNo();
-        var claim = owner.claim(scope, assignedDevice);
-        assertThat(claim).isNotNull();
-        assertThat(claim.jobNo()).isEqualTo(jobs.getFirst().jobNo());
-        assertThat(claim.renderedContent()).contains("native channel");
-        var retained = owner.get(scope, claim.jobNo());
-        assertThat(retained.attempts()).hasSize(1);
-        assertThat(retained.attempts().getFirst().attemptNo()).isEqualTo(claim.attemptNo());
-        assertThat(retained.attempts().getFirst().status()).isEqualTo("SENT");
-        // The mock device explicitly reports no paper was printed. This releases the real
-        // device fence without claiming physical print success between test orders.
-        var failed = owner.acknowledge(scope, assignedDevice,
-                new PrintPort.Acknowledge(claim.attemptNo(), claim.leaseToken(), "FAILED", null,
-                        "NOT_PRINTED"));
-        assertThat(failed.status()).isEqualTo("FAILED");
     }
 
     private void produceAndDeliver(FoodChannelVerticalFixture fixture, String number, String batch, boolean split)

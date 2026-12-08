@@ -395,11 +395,8 @@ prd_store_stock_sync
 prd_topic
 prd_topic_goods
 prn_credential_version
-prn_device
 prn_printer_runtime
 prn_receipt
-prn_route
-prn_template
 retail_channel_import_guard
 retail_channel_order_source
 retail_channel_party

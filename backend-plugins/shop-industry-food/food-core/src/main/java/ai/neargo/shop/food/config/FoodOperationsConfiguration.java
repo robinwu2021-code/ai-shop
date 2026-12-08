@@ -14,16 +14,12 @@ import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.impl.ProductionConsumptionServiceImpl;
 import ai.neargo.shop.food.service.impl.KitchenReturnServiceImpl;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
-import ai.neargo.shop.food.assembler.FoodPrintDocumentAssembler;
 import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.KitchenTaskService;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
-import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -64,18 +60,6 @@ public class FoodOperationsConfiguration {
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,batches,lines,
                 settlements,settlementItems,bindings,returns,tickets,tasks,events,numbers -> stores.getObject().cards(numbers),idem,json,manager);
     }
-    @Bean @ConditionalOnMissingBean(FoodPrintDocumentAssembler.class)
-    FoodPrintDocumentAssembler foodPrintDocumentAssembler(FoodMappers.OrderBatchMapper batches,
-            FoodMappers.OrderLineMapper lines,FoodMappers.CoreLineAllocationMapper allocations,
-            FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,FoodMappers.CheckMapper checks,
-            KitchenTaskService kitchen,@Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new FoodPrintDocumentAssembler(batches,lines,allocations,returns,items,checks,kitchen,manager);
-    }
-    @Bean @ConditionalOnMissingBean(FoodPrintService.class)
-    FoodPrintService foodPrintService(FoodPrintDocumentAssembler documents, ObjectProvider<PrintPort> printing) {
-        return new FoodPrintServiceImpl(documents, printing::getIfAvailable);
-    }
-
     @Bean @ConditionalOnMissingBean(ProductionConsumptionService.class)
     ProductionConsumptionService productionConsumptionService(FoodMappers.ProductionConsumptionMapper heads,
             FoodMappers.ProductionConsumptionLineMapper lines,FoodMappers.OrderBatchMapper batches,

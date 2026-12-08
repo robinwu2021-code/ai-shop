@@ -90,8 +90,6 @@ class PaymentInvoicePrintEndToEndTest {
     static void storage(DynamicPropertyRegistry properties) {
         properties.add("shop.print.artifacts.root", () -> artifacts.toString());
         properties.add("shop.print.artifacts.signing-key", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
-        // 测试用打印机凭据加密钥（全零），只在本测试里
-        properties.add("shop.print.credentials.key", () -> "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
     }
 
     @TestConfiguration
@@ -99,6 +97,36 @@ class PaymentInvoicePrintEndToEndTest {
         @Bean
         E2eCloud e2eCloud() {
             return new E2eCloud();
+        }
+
+        /** 打印机凭据封进保险库（D4 E6）；测试环境没有主密钥，换成按归属核对的内存保险库。 */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        ai.neargo.secret.api.SecretVault memoryVault() {
+            return new ai.neargo.secret.api.SecretVault() {
+                final java.util.Map<Long, byte[]> blobs = new java.util.concurrent.ConcurrentHashMap<>();
+                final java.util.Map<Long, ai.neargo.secret.api.KeyOwner> owners =
+                        new java.util.concurrent.ConcurrentHashMap<>();
+                final java.util.concurrent.atomic.AtomicLong ids = new java.util.concurrent.atomic.AtomicLong();
+
+                public ai.neargo.secret.api.SecretRef seal(ai.neargo.secret.api.KeyOwner owner, byte[] plaintext) {
+                    long id = ids.incrementAndGet();
+                    blobs.put(id, plaintext.clone());
+                    owners.put(id, owner);
+                    return new ai.neargo.secret.api.SecretRef(id);
+                }
+
+                public byte[] open(ai.neargo.secret.api.SecretNamespace namespace, ai.neargo.secret.api.SecretRef ref) {
+                    throw new AssertionError("must open by owner");
+                }
+
+                public byte[] open(ai.neargo.secret.api.KeyOwner expected, ai.neargo.secret.api.SecretRef ref) {
+                    if (!expected.equals(owners.get(ref.blobId())))
+                        throw new ai.neargo.secret.api.SecretException(
+                                ai.neargo.secret.api.SecretException.Reason.OWNER_MISMATCH, "blob " + ref.blobId());
+                    return blobs.get(ref.blobId()).clone();
+                }
+            };
         }
     }
 
@@ -279,11 +307,12 @@ class PaymentInvoicePrintEndToEndTest {
         var budget = new PrintWorkerBudget(50, Duration.ofSeconds(30), "e2e");
         dispatch.dispatchCloud(budget);
         receipts.applyPending(budget);
-        for (var a : jdbc.queryForList("select attempt_no,provider_scope,provider_job_id,dispatch_key,credential_ref,"
-                + "connection_snapshot,tenant_no,entity_no,store_no from prn_attempt where status in ('ACCEPTED','SUBMITTING')")) {
+        for (var a : jdbc.queryForList("select attempt_no,provider_scope,provider_job_id,credential_ref,"
+                + "connection_snapshot,tenant_no,entity_no,store_no from prn_attempt where attempt_kind='SEND'"
+                + " and status in ('ACCEPTED','SUBMITTING')")) {
             dispatch.reconcileAttempt(new PrintAttemptRef(new PrintScope((String) a.get("tenant_no"),
                     (String) a.get("entity_no"), (String) a.get("store_no")), (String) a.get("attempt_no"),
-                    (String) a.get("provider_scope"), (String) a.get("provider_job_id"), (String) a.get("dispatch_key"),
+                    (String) a.get("provider_scope"), (String) a.get("provider_job_id"),
                     (String) a.get("credential_ref"), codec.freeze((String) a.get("connection_snapshot"))));
         }
         receipts.applyPending(budget);

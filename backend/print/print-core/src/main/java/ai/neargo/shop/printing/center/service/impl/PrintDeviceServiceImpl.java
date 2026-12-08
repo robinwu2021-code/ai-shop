@@ -14,10 +14,10 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.dispatch.PrintAdapterRegistry;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -31,38 +31,32 @@ import java.util.*;
 @Service
 public class PrintDeviceServiceImpl implements PrintDeviceService {
     private final ai.neargo.shop.printing.center.service.PrintTestJobFactory testJobs;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
-    private final PrnCredentialVersionMapper credentials;
+    private final PrinterMapper printers;
     private final AgentMapper agents;
     private final JobMapper jobs;
     private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper routeVersions;
     private final PrintAdapterRegistry adapters;
-    private final PrintCredentialCipherPort cipher;
+    private final PrintCredentialVault vault;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
 
     public PrintDeviceServiceImpl(
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper r,
-            PrnCredentialVersionMapper c,
+            PrinterMapper p,
             AgentMapper a,
             JobMapper j,
             ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper rv,
             PrintAdapterRegistry ar,
-            PrintCredentialCipherPort cp,
+            PrintCredentialVault v,
             PrintOperationService o,
             PrintJsonCodec codec,
             ai.neargo.shop.printing.center.service.PrintTestJobFactory testJobs) {
         this.testJobs = testJobs;
         printers = p;
-        runtimes = r;
-        credentials = c;
         agents = a;
         jobs = j;
         routeVersions = rv;
         adapters = ar;
-        cipher = cp;
+        vault = v;
         ops = o;
         json = codec;
     }
@@ -73,14 +67,17 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
         return p;
     }
 
-    private PrnPrinterRuntime runtime(String no, PrintActor a) {
-        var r =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope(a))
+    /**
+     * 管理改动先锁打印机行（运行态也在这一行，D4 E2）：按 id 整行写回时不会盖掉投递刚写的运行态列。
+     */
+    private PrnPrinter lockPrinter(String no, PrintActor a) {
+        var p =
+                printers.selectOne(
+                        PrintSupport.<PrnPrinter>scoped(scope(a))
                                 .eq("printer_no", no)
                                 .last("FOR UPDATE"));
-        require(r != null, "print.runtimeMissing");
-        return r;
+        require(p != null, "print.notFound");
+        return p;
     }
 
     private PrinterVO vo(PrnPrinter p) {
@@ -93,7 +90,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 p.getPaperWidthMm(),
                 p.getStatus(),
                 p.getHealthStatus(),
-                p.getRevision());
+                p.getVersion());
     }
 
     public List<AdapterVO> listAdapters(ListAdaptersQuery q, PrintActor a) {
@@ -154,13 +151,19 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                     p.setStatus("PAUSED");
                     p.setHealthStatus("UNKNOWN");
                     p.setConnectionRevision(1L);
+                    p.setLastSequence(0L);
+                    p.setCreatedBy(a.actorNo());
+                    p.setUpdatedBy(a.actorNo());
                     configure(p, r.connection(), a);
                     printers.insert(p);
-                    var rt = init(new PrnPrinterRuntime(), scope(a));
-                    rt.setPrinterNo(p.getPrinterNo());
-                    rt.setFenceEpoch(0L);
-                    rt.setLastSequence(0L);
-                    runtimes.insert(rt);
+                    if ("CLOUD".equals(p.getConnectionType())) {
+                        // 密文归属要用打印机行 id：先落行再封凭据，引用回写不算一次管理改动（不加 version）
+                        printers.update(
+                                null,
+                                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnPrinter>()
+                                        .eq("id", p.getId())
+                                        .set("credential_ref", vault.seal(p.getId(), r.connection().credentials())));
+                    }
                     return succeeded(
                             "CREATE_PRINTER",
                             "PRINTER",
@@ -212,7 +215,8 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                             + PrintHashes.sha256(c.deviceSn().toUpperCase(java.util.Locale.ROOT)));
             p.setCapabilities(json.write(adapter.capabilities()));
             requirePhysicalUnique(p, a);
-            storeCredential(p, c.credentials(), a);
+            requireCredentials(c.credentials());
+            if (p.getId() != null) p.setCredentialRef(vault.seal(p.getId(), c.credentials()));
         } else {
             require(
                     "LOCAL".equals(c.type()) && "LOCAL_SYSTEM_QUEUE".equals(c.adapterCode()),
@@ -275,67 +279,33 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
         throw new PrintFailure("print.physicalDeviceRegistered");
     }
 
-    private void storeCredential(PrnPrinter p, Map<String, String> input, PrintActor a) {
+    private static void requireCredentials(Map<String, String> input) {
         require(
                 input != null && input.containsKey("user") && input.containsKey("ukey"),
                 "print.credentialsRequired");
-        String ref = no("CV");
-        var encrypted =
-                cipher.encrypt(
-                        scope(a),
-                        ref,
-                        json.write(input).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        var c = init(new PrnCredentialVersion(), scope(a));
-        c.setCredentialRef(ref);
-        c.setPrinterNo(p.getPrinterNo());
-        c.setVersionNumber(
-                credentials
-                                .selectCount(
-                                        PrintSupport.<PrnCredentialVersion>owned(scope(a))
-                                                .eq("printer_no", p.getPrinterNo()))
-                                .intValue()
-                        + 1);
-        c.setCredentialCiphertext(Base64.getEncoder().encodeToString(encrypted.ciphertext()));
-        c.setEncryptionKeyVersion(encrypted.encryptionKeyVersion());
-        c.setStatus("ACTIVE");
-        c.setCreatedBy(a.actorNo());
-        credentials.insert(c);
-        if (p.getCredentialRef() != null) {
-            var old =
-                    credentials.selectOne(
-                            PrintSupport.<PrnCredentialVersion>owned(scope(a))
-                                    .eq("credential_ref", p.getCredentialRef()));
-            old.setStatus("QUERY_ONLY");
-            old.setRetiredAt(now());
-            old.setRevision(old.getRevision() + 1);
-            credentials.updateById(old);
-        }
-        p.setCredentialRef(ref);
     }
 
     public PrinterDetailVO getPrinter(String no, PrintActor a) {
         var p = printer(no, a);
-        var rt =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope(a)).eq("printer_no", no));
         return new PrinterDetailVO(
                 vo(p),
                 p.getConnectionRevision(),
-                rt == null ? 0 : rt.getRevision(),
+                p.getVersion(),
                 p.getAgentNo(),
                 p.getCredentialRef() != null,
                 jobs.selectCount(
                         PrintSupport.<PrnJob>scoped(scope(a))
                                 .eq("printer_no", no)
                                 .in("delivery_stage", List.of("PENDING", "RETRY_WAIT"))),
-                rt == null ? null : rt.getActiveJobNo(),
-                rt == null ? null : rt.getBlockedReason());
+                p.getActiveJobNo(),
+                p.getBlockedReason());
     }
 
-    private void save(PrnPrinter p) {
-        p.setRevision(p.getRevision() + 1);
+    /** 管理改动：按 id 写回，{@code @Version} 加一并核对没被别人改过（调用方已锁行）。 */
+    private void save(PrnPrinter p, PrintActor a) {
         p.setUpdatedAt(now());
-        printers.updateById(p);
+        p.setUpdatedBy(a.actorNo());
+        require(printers.updateById(p) == 1, "print.revisionConflict");
     }
 
     public PrintOperation updatePrinter(String no, UpdatePrinterReq r, PrintActor a) {
@@ -344,14 +314,14 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 "UPDATE_PRINTER",
                 json.freeze(Map.of("no", no, "request", r)).sha256(),
                 () -> {
-                    var p = printer(no, a);
+                    var p = lockPrinter(no, a);
                     revision(p, r.expectedRevision());
                     validate(r.name(), r.paperWidthMm());
                     require(
                             p.getPaperWidthMm().equals(r.paperWidthMm()),
                             "print.paperChangeRequiresNewPrinter");
                     p.setName(r.name());
-                    save(p);
+                    save(p, a);
                     return succeeded(
                             "UPDATE_PRINTER", "PRINTER", no, json.freeze(Map.of("printerNo", no)));
                 });
@@ -363,12 +333,12 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 "CHANGE_CONNECTION",
                 json.freeze(Map.of("no", no, "request", r)).sha256(),
                 () -> {
-                    var p = printer(no, a);
+                    var p = lockPrinter(no, a);
                     revision(p, r.expectedRevision());
-                    require(runtime(no, a).getActiveAttemptNo() == null, "print.printerUncertain");
+                    require(p.getActiveAttemptNo() == null, "print.printerUncertain");
                     configure(p, r.connection(), a);
                     p.setConnectionRevision(p.getConnectionRevision() + 1);
-                    save(p);
+                    save(p, a);
                     return succeeded(
                             "CHANGE_CONNECTION",
                             "PRINTER",
@@ -383,14 +353,14 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 "CHANGE_PRINTER_STATUS",
                 json.freeze(Map.of("no", no, "request", r)).sha256(),
                 () -> {
-                    var p = printer(no, a);
+                    var p = lockPrinter(no, a);
                     revision(p, r.expectedRevision());
                     require(
                             Set.of("ACTIVE", "PAUSED", "RETIRED").contains(r.status()),
                             "print.invalidStatus");
                     if ("RETIRED".equals(r.status())) {
                         require(
-                                runtime(no, a).getActiveAttemptNo() == null,
+                                p.getActiveAttemptNo() == null,
                                 "print.printerUncertain");
                         for (var v :
                                 routeVersions.selectList(
@@ -404,7 +374,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                                             "print.printerReferenced");
                     }
                     p.setStatus(r.status());
-                    save(p);
+                    save(p, a);
                     return succeeded(
                             "CHANGE_PRINTER_STATUS",
                             "PRINTER",
@@ -419,13 +389,15 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 "ROTATE_CREDENTIAL",
                 json.freeze(Map.of("no", no, "request", r)).sha256(),
                 () -> {
-                    var p = printer(no, a);
+                    var p = lockPrinter(no, a);
                     revision(p, r.expectedRevision());
                     require("CLOUD".equals(p.getConnectionType()), "print.invalidConnection");
-                    storeCredential(p, r.credentials(), a);
+                    requireCredentials(r.credentials());
+                    // 另封一份、改引用；旧密文保留给在途投递查单用
+                    p.setCredentialRef(vault.seal(p.getId(), r.credentials()));
                     // 凭据也是连接的一部分：在途投递的回执按旧版本作废
                     p.setConnectionRevision(p.getConnectionRevision() + 1);
-                    save(p);
+                    save(p, a);
                     return succeeded(
                             "ROTATE_CREDENTIAL",
                             "PRINTER",
@@ -440,12 +412,12 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 "PROBE_PRINTER",
                 json.freeze(Map.of("no", no, "request", r)).sha256(),
                 () -> {
-                    var p = printer(no, a);
+                    var p = lockPrinter(no, a);
                     revision(p, r.expectedRevision());
                     // 命令由状态推出（P3）：标记待探测，本地打印机由代理下次心跳带回观测，云打印机由维护轮询去查
                     p.setHealthStatus("UNKNOWN");
                     p.setHealthReason(PrintAgentProtocolServiceImpl.PROBE_REQUESTED);
-                    save(p);
+                    save(p, a);
                     return succeeded(
                             "PROBE_PRINTER", "PRINTER", no, json.freeze(Map.of("printerNo", no)));
                 });

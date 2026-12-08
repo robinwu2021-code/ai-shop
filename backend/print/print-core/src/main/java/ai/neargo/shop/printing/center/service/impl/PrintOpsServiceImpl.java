@@ -11,8 +11,8 @@ import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.monitor.PrintReconcileJob;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 

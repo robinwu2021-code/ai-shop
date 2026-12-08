@@ -8,8 +8,8 @@ import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 

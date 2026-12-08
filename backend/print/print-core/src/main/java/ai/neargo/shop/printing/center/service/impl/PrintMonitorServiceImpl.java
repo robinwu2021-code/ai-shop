@@ -8,11 +8,11 @@ import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 import ai.neargo.shop.printing.center.monitor.PrintAlertNotifier;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
 
 import org.springframework.stereotype.Service;
 
@@ -37,8 +37,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
     static final int BACKLOG_SECONDS = 120;
     static final int LIMIT = 200;
 
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final JobMapper jobs;
     private final RequestMapper requests;
     private final PrintOperationService ops;
@@ -46,15 +45,13 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
     private final PrintJsonCodec json;
 
     public PrintMonitorServiceImpl(
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper rt,
+            PrinterMapper p,
             JobMapper j,
             RequestMapper r,
             PrintOperationService o,
             PrintAlertNotifier n,
             PrintJsonCodec c) {
         printers = p;
-        runtimes = rt;
         jobs = j;
         requests = r;
         ops = o;
@@ -98,7 +95,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                                 .and(w -> w.isNull("resolution_status").or().eq("resolution_status", "OPEN"))
                                 .orderByDesc("updated_at")
                                 .last("LIMIT " + LIMIT))) {
-            String type = "JOB_" + j.getStatus();
+            String type = "JOB_" + j.getDeliveryStage();
             out.add(
                     new AlertVO(
                             PrintAlertNotifier.key(type, j.getJobNo()),
@@ -108,7 +105,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             j.getJobNo(),
                             s.storeNo(),
                             instant(j.getUpdatedAt()),
-                            j.getRevision(),
+                            j.getVersion(),
                             true));
         }
         for (var r :
@@ -142,19 +139,14 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             p.getPrinterNo(),
                             s.storeNo(),
                             instant(p.getHealthObservedAt() == null ? p.getUpdatedAt() : p.getHealthObservedAt()),
-                            p.getRevision(),
+                            p.getVersion(),
                             false));
         }
-        // 运行态行没有门店列，按本店打印机号收
-        var printerNos = storePrinters.stream().map(PrnPrinter::getPrinterNo).toList();
-        for (var rt :
-                printerNos.isEmpty()
-                        ? List.<PrnPrinterRuntime>of()
-                        : runtimes.selectList(
-                                PrintSupport.<PrnPrinterRuntime>owned(s)
-                                        .in("printer_no", printerNos)
-                                        .isNotNull("blocked_reason")
-                                        .lt("lease_until", now())))
+        // 运行态就在打印机行上（D4 E2）
+        for (var rt : storePrinters)
+            if (rt.getBlockedReason() != null
+                    && rt.getLeaseUntil() != null
+                    && rt.getLeaseUntil().isBefore(now()))
             out.add(
                     new AlertVO(
                             PrintAlertNotifier.key("PRINTER_BLOCKED", rt.getPrinterNo()),
@@ -164,7 +156,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                             rt.getPrinterNo(),
                             s.storeNo(),
                             instant(rt.getLeaseUntil()),
-                            rt.getRevision(),
+                            rt.getVersion(),
                             false));
         var backlog = new TreeMap<String, LocalDateTime>();
         for (var j :
@@ -223,7 +215,7 @@ public class PrintMonitorServiceImpl implements PrintMonitorService {
                                     PrintSupport.<PrnJob>scoped(s)
                                             .eq("job_no", jobNo)
                                             .last("FOR UPDATE"));
-                    require(j != null && type.equals("JOB_" + j.getStatus()), "print.alertNotFound");
+                    require(j != null && type.equals("JOB_" + j.getDeliveryStage()), "print.alertNotFound");
                     require(
                             j.getResolutionStatus() == null || "OPEN".equals(j.getResolutionStatus()),
                             "print.alertResolved");

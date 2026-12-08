@@ -19,12 +19,12 @@ import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.monitor.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.service.impl.PrintAgentProtocolServiceImpl;
 import ai.neargo.shop.printing.center.template.*;
@@ -47,8 +47,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
     static final int RECONCILE_POLICY_SCAN = 5000;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final RequestMapper requests;
     private final ScenePolicyMapper policies;
     private final JobCursorPort cursors;
@@ -67,8 +66,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
     public PrintMaintenanceServiceImpl(
             AttemptMapper at,
             JobMapper j,
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper rt,
+            PrinterMapper p,
             RequestMapper req,
             ScenePolicyMapper policy,
             JobCursorPort c,
@@ -82,7 +80,6 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
         attempts = at;
         jobs = j;
         printers = p;
-        runtimes = rt;
         requests = req;
         policies = policy;
         cursors = c;
@@ -101,14 +98,8 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
         for (var at :
                 attempts.selectList(
                         new QueryWrapper<PrnAttempt>()
-                                .in(
-                                        "status",
-                                        List.of(
-                                                "PREPARED",
-                                                "SUBMITTING",
-                                                "ACCEPTED",
-                                                "PRINTING",
-                                                "UNKNOWN"))
+                                .eq("attempt_kind", "SEND")
+                                .in("status", List.of("SUBMITTING", "ACCEPTED", "UNKNOWN"))
                                 .le("next_query_at", now())
                                 .orderByAsc("next_query_at", "id")
                                 .last("LIMIT " + budget.maxItems()))) {
@@ -135,7 +126,6 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                     at.getAttemptNo(),
                                     at.getProviderScope(),
                                     at.getProviderJobId(),
-                                    at.getDispatchKey(),
                                     at.getCredentialRef(),
                                     json.freeze(at.getConnectionSnapshot())));
                 else if (at.getCreatedAt().isBefore(now().minusSeconds(120))) {
@@ -187,8 +177,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                             .set("health_status", "OFFLINE")
                             .set("health_observed_at", now())
                             .set("health_reason", "AGENT_HEARTBEAT_TIMEOUT")
-                            .set("updated_at", now())
-                            .setSql("revision = revision + 1"));
+                            .set("updated_at", now()));
         }
         // 云打印机探测：命令由状态推出（P3），health_reason=PROBE_REQUESTED 的逐台查一次
         for (var p :
@@ -222,8 +211,7 @@ public class PrintMaintenanceServiceImpl implements PrintMaintenanceService {
                                         "health_observed_at",
                                         LocalDateTime.ofInstant(result.observedAt(), ZoneOffset.UTC))
                                 .set("health_reason", result.reason())
-                                .set("updated_at", now())
-                                .setSql("revision = revision + 1"));
+                                .set("updated_at", now()));
             } catch (Exception e) {
                 failed++;
             }

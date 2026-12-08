@@ -2,14 +2,10 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.KitchenContracts.TicketVO;
-import ai.neargo.shop.food.dto.PrintDocumentReq;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
-import ai.neargo.shop.spi.printing.PrintPort;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -19,9 +15,6 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.function.Supplier;
 
 /** Short committed leases surround owner calls; ticket and print identities survive every retry. */
 public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispatchService {
@@ -29,8 +22,6 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
     private final FoodIndustryOperationsMapper industry;
     private final TransactionTemplate tx;
     private final KitchenTaskService kitchen;
-    private final Supplier<PrintPort> printing;
-    private final FoodPrintService documents;
     private final Clock clock;
 
     public ScheduledDiningDispatchServiceImpl(
@@ -38,16 +29,12 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
             FoodIndustryOperationsMapper industry,
             PlatformTransactionManager manager,
             KitchenTaskService kitchen,
-            Supplier<PrintPort> printing,
-            FoodPrintService documents,
             Clock clock) {
         this.mapper = mapper;
         this.industry = industry;
         // 定时出品单的认领与完结都在行业库；manager 是行业句柄的事务管理器。
         tx = new TransactionTemplate(manager);
         this.kitchen = kitchen;
-        this.printing = printing;
-        this.documents = documents;
         this.clock = clock;
     }
 
@@ -87,8 +74,8 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
                     completed++;
                     continue;
                 }
-                var ticket = kitchen.accepted(e, store, batch, "SCHEDULED_DISPATCH:" + batch);
-                print(e, store, batch, ticket);
+                // 到点下达后厨；出单待餐饮接入打印中心（D4 E1 删了旧打印入口）
+                kitchen.accepted(e, store, batch, "SCHEDULED_DISPATCH:" + batch);
                 tx.execute(t -> industry.completeScheduledDispatch(e, ticketNo, lease));
                 completed++;
             } catch (RuntimeException failure) {
@@ -99,43 +86,5 @@ public class ScheduledDiningDispatchServiceImpl implements ScheduledDiningDispat
             }
         }
         return new Report(claimed, completed, pending);
-    }
-
-    private void print(String e, String store, String batch, TicketVO ticket) {
-        if (ticket == null
-                || ticket.ticketNo() == null
-                || "SCHEDULED".equals(ticket.status())
-                || !batch.equals(ticket.batchNo())
-                || !"MAKE".equals(ticket.kind())
-                || ticket.tasks() == null)
-            throw new IllegalStateException("Invalid original kitchen ticket");
-        var owner = printing.get();
-        if (owner == null) throw new IllegalStateException("Print owner unavailable");
-        var scope = new PrintPort.Scope(e, store, "SYSTEM");
-        var configuration = owner.configuration(scope);
-        if (configuration == null) throw new IllegalStateException("Missing print configuration");
-        var stations = new HashSet<String>();
-        for (var task : ticket.tasks()) {
-            if (!batch.equals(task.batchNo()) || !ticket.ticketNo().equals(task.ticketNo()))
-                throw new IllegalStateException("Foreign kitchen task");
-            stations.add(task.stationNo());
-        }
-        var requests = new LinkedHashSet<PrintDocumentReq>();
-        for (var route : configuration.routes()) {
-            if ("ORDER".equals(route.scene()) && route.stationNo() == null)
-                requests.add(new PrintDocumentReq("ORDER", batch, null));
-            else if ("KITCHEN".equals(route.scene()) && stations.contains(route.stationNo()))
-                requests.add(new PrintDocumentReq("KITCHEN", batch, route.stationNo()));
-        }
-        for (var request : requests)
-            documents.enqueue(
-                    scope,
-                    request,
-                    "AUTO_PRINT_V1:"
-                            + batch
-                            + ":"
-                            + request.scene()
-                            + ":"
-                            + (request.stationNo() == null ? "" : request.stationNo()));
     }
 }

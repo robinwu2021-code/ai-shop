@@ -266,7 +266,6 @@ class CompactReceiptAcceptanceTest {
                             throw new AssertionError("No HTTP submission permitted");
                         },
                         null,
-                        null,
                         true);
         var l = layout("ORDER_PAID", scenes.require("ORDER_PAID").example(), 58);
         var result =
@@ -275,9 +274,7 @@ class CompactReceiptAcceptanceTest {
                                 new PrintScope("T1", "E1", "S1"),
                                 "PJ1",
                                 "PA1",
-                                "D1",
                                 "P1",
-                                1L,
                                 1L,
                                 "C1",
                                 "FEIE",

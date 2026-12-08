@@ -36,8 +36,7 @@ import java.time.Duration;
     FoodReportClientConfiguration.class,
     FoodPricingClientConfiguration.class,
     FoodInventoryClientConfiguration.class,
-    FoodAfterSaleClientConfiguration.class,
-    FoodPrintingClientConfiguration.class
+    FoodAfterSaleClientConfiguration.class
 })
 public class FoodCatalogClientConfiguration {
     @Bean

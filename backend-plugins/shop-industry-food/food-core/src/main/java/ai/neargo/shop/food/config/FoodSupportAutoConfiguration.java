@@ -8,7 +8,6 @@ import ai.neargo.shop.food.service.FoodSupportService;
 import ai.neargo.shop.food.service.impl.FoodSupportServiceImpl;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 
@@ -38,7 +37,6 @@ public class FoodSupportAutoConfiguration {
             ObjectProvider<PricingCheckoutPort> pricing,
             ObjectProvider<InventoryDemandPlanPort> inventory,
             ObjectProvider<ai.neargo.shop.food.spi.FoodMaterialSource> materials,
-            ObjectProvider<PrintPort> printing,
             ObjectProvider<DiningOrderService> dining,
             ObjectProvider<DiningIdentityService> identity,
             ObjectProvider<FoodKdsService> kds,
@@ -55,8 +53,6 @@ public class FoodSupportAutoConfiguration {
                         inventory,
                         "inventory-catalog",
                         materials,
-                        "printing",
-                        printing,
                         "dining-order",
                         dining,
                         "dining-identity",

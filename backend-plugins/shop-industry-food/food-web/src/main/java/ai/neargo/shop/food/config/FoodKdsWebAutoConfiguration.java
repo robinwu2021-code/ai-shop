@@ -15,7 +15,6 @@ import ai.neargo.shop.food.service.FoodKdsService;
 import ai.neargo.shop.food.service.FoodStationRuntimeService;
 import ai.neargo.shop.food.spi.FoodKdsInternalApi;
 import ai.neargo.shop.food.spi.FoodStationRuntimeInternalApi;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceName;
@@ -99,7 +98,7 @@ public class FoodKdsWebAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(DiningKdsEventConsumer.class)
     DiningKdsEventConsumer diningKdsEventConsumer(
-            FoodDeviceRefresh refresh, ObjectMapper json, ObjectProvider<PrintPort> printing) {
-        return new DiningKdsEventConsumer(refresh, json, printing::getIfAvailable);
+            FoodDeviceRefresh refresh, ObjectMapper json) {
+        return new DiningKdsEventConsumer(refresh, json);
     }
 }

@@ -9,6 +9,5 @@ public record PrintAttemptRef(
         String attemptNo,
         String providerScope,
         String providerJobId,
-        String dispatchKey,
         String credentialRef,
         FrozenJson connectionSnapshot) {}

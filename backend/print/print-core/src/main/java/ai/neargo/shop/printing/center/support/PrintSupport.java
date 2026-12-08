@@ -1,7 +1,6 @@
 package ai.neargo.shop.printing.center.support;
 
 import ai.neargo.shop.print.api.*;
-import ai.neargo.shop.printing.center.persistence.entity.PrnRow;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
@@ -40,28 +39,46 @@ public final class PrintSupport {
         return new QueryWrapper<T>().eq("tenant_no", s.tenantNo()).eq("entity_no", s.entityNo());
     }
 
-    public static <T extends PrnRow> T init(T r, PrintScope s) {
+    /** 打印机（prn_printer，带 {@code @Version}）：管理操作才加版本，运行态列另用条件更新（D4 E2）。 */
+    public static ai.neargo.shop.print.core.persistence.entity.PrnPrinter init(ai.neargo.shop.print.core.persistence.entity.PrnPrinter r, PrintScope s) {
         r.setTenantNo(s.tenantNo());
         r.setEntityNo(s.entityNo());
-        r.setRevision(0L);
+        r.setVersion(0L);
         r.setCreatedAt(now());
         r.setUpdatedAt(now());
         return r;
     }
 
-    public static ai.neargo.shop.printing.entity.PrnJob init(ai.neargo.shop.printing.entity.PrnJob r, PrintScope s) {
-        base(r, s); r.setEntityNo(s.entityNo()); r.setRevision(0L); return r;
+    public static ai.neargo.shop.print.core.persistence.entity.PrnBatch init(ai.neargo.shop.print.core.persistence.entity.PrnBatch r, PrintScope s) {
+        r.setTenantNo(s.tenantNo());
+        r.setEntityNo(s.entityNo());
+        r.setVersion(0L);
+        r.setCreatedAt(now());
+        r.setUpdatedAt(now());
+        return r;
     }
-    public static ai.neargo.shop.printing.entity.PrnAttempt init(ai.neargo.shop.printing.entity.PrnAttempt r, PrintScope s) {
-        base(r, s); r.setEntityNo(s.entityNo()); r.setRevision(0L); return r;
+
+    public static ai.neargo.shop.print.core.persistence.entity.PrnJob init(ai.neargo.shop.print.core.persistence.entity.PrnJob r, PrintScope s) {
+        base(r, s); r.setEntityNo(s.entityNo()); return r;
+    }
+    public static ai.neargo.shop.print.core.persistence.entity.PrnAttempt init(ai.neargo.shop.print.core.persistence.entity.PrnAttempt r, PrintScope s) {
+        base(r, s); r.setEntityNo(s.entityNo()); return r;
     }
     private static void base(ai.neargo.shop.common.BaseEntity r, PrintScope s) {
         r.setTenantNo(s.tenantNo()); r.setVersion(0L); r.setDeleted(0);
         r.setCreatedAt(now()); r.setUpdatedAt(now()); r.setCreatedBy("PRINT_OWNER"); r.setUpdatedBy("PRINT_OWNER");
     }
-    public static void revision(ai.neargo.shop.printing.entity.PrnJob row, Long expected) {
+    public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnJob row, Long expected) {
         require(row != null, "print.notFound");
-        require(expected != null && expected.equals(row.getRevision()), "print.revisionConflict");
+        expect(row.getVersion(), expected);
+    }
+    public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnPrinter row, Long expected) {
+        require(row != null, "print.notFound");
+        expect(row.getVersion(), expected);
+    }
+    public static void revision(ai.neargo.shop.print.core.persistence.entity.PrnBatch row, Long expected) {
+        require(row != null, "print.notFound");
+        expect(row.getVersion(), expected);
     }
 
     public static LocalDateTime now() {
@@ -120,14 +137,30 @@ public final class PrintSupport {
         require(expected != null && expected.equals(version), "print.revisionConflict");
     }
 
+    /**
+     * 任务状态（D4 E3）：{@code delivery_stage} 记细分阶段，{@code status} 记设计词；两列一起写。
+     * PENDING／RETRY_WAIT／STALE → PENDING，DISPATCHING → SENDING，ACCEPTED／PRINTING → SUBMITTED，
+     * COMPLETED → PRINTED，FAILED／UNKNOWN／CANCELLED 不变。
+     */
+    public static void stage(ai.neargo.shop.print.core.persistence.entity.PrnJob job, String stage) {
+        job.setDeliveryStage(stage);
+        job.setStatus(jobStatus(stage));
+    }
+
+    public static String jobStatus(String stage) {
+        return switch (stage) {
+            case "PENDING", "RETRY_WAIT", "STALE" -> "PENDING";
+            case "DISPATCHING" -> "SENDING";
+            case "ACCEPTED", "PRINTING" -> "SUBMITTED";
+            case "COMPLETED" -> "PRINTED";
+            case "FAILED", "UNKNOWN", "CANCELLED" -> stage;
+            default -> throw new IllegalArgumentException("print job stage " + stage);
+        };
+    }
+
     /** 带 {@code @Version} 的按主键更新：影响行数不是 1 就是被别人抢先改了。 */
     public static void updated(int rows) {
         require(rows == 1, "print.revisionConflict");
-    }
-
-    public static void revision(PrnRow row, Long expected) {
-        require(row != null, "print.notFound");
-        require(expected != null && expected.equals(row.getRevision()), "print.revisionConflict");
     }
 
     public static PrintOperation succeeded(

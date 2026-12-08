@@ -29,9 +29,6 @@ import ai.neargo.shop.food.api.biz.BizMenuController;
 import ai.neargo.shop.food.api.biz.BizModifierController;
 import ai.neargo.shop.food.api.biz.BizOptionGroupController;
 import ai.neargo.shop.food.api.biz.BizOrderBatchController;
-import ai.neargo.shop.food.api.biz.BizPrintConfigurationController;
-import ai.neargo.shop.food.api.biz.BizPrintDeviceController;
-import ai.neargo.shop.food.api.biz.BizPrintJobController;
 import ai.neargo.shop.food.api.biz.BizProductionConsumptionController;
 import ai.neargo.shop.food.api.biz.BizQueueController;
 import ai.neargo.shop.food.api.biz.BizRecipeController;
@@ -82,7 +79,6 @@ import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.DishService;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.MenuChannelBindingService;
@@ -97,7 +93,6 @@ import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -322,48 +317,11 @@ public class FoodWebAutoConfiguration {
     @Bean
     @Profile("api")
     @Conditional(PolicyEnabled.class)
-    @ConditionalOnBean({PrintPort.class, StoreDirectoryPort.class})
-    @ConditionalOnMissingBean(BizPrintDeviceController.class)
-    BizPrintDeviceController bizPrintDeviceController(
-            PrintPort service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
-        return new BizPrintDeviceController(service, stores, scope);
-    }
-
-    @Bean
-    @Profile("api")
-    @Conditional(PolicyEnabled.class)
-    @ConditionalOnBean({PrintPort.class, StoreDirectoryPort.class})
-    @ConditionalOnMissingBean(BizPrintConfigurationController.class)
-    BizPrintConfigurationController bizPrintConfigurationController(
-            PrintPort service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
-        return new BizPrintConfigurationController(service, stores, scope);
-    }
-
-    @Bean
-    @Profile("api")
-    @Conditional(PolicyEnabled.class)
-    @ConditionalOnBean({FoodPrintService.class, PrintPort.class, StoreDirectoryPort.class})
-    @ConditionalOnMissingBean(BizPrintJobController.class)
-    BizPrintJobController bizPrintJobController(
-            FoodPrintService service,
-            PrintPort print,
-            StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizPrintJobController(service, print, stores, scope);
-    }
-
-    @Bean
-    @Profile("api")
-    @Conditional(PolicyEnabled.class)
     @ConditionalOnBean(KitchenTaskService.class)
     @ConditionalOnMissingBean(DiningKitchenAcceptedConsumer.class)
     DiningKitchenAcceptedConsumer diningKitchenAcceptedConsumer(
-            KitchenTaskService kitchen,
-            ObjectMapper json,
-            ObjectProvider<PrintPort> printing,
-            ObjectProvider<FoodPrintService> documents) {
-        return new DiningKitchenAcceptedConsumer(
-                kitchen, json, printing::getIfAvailable, documents::getIfAvailable);
+            KitchenTaskService kitchen, ObjectMapper json) {
+        return new DiningKitchenAcceptedConsumer(kitchen, json);
     }
 
     @Bean

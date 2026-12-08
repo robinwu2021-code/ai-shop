@@ -11,8 +11,8 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -26,14 +26,14 @@ import java.util.*;
 @Service
 public class PrintAgentServiceImpl implements PrintAgentService {
     private final AgentMapper agents;
-    private final PrnPrinterMapper printers;
+    private final PrinterMapper printers;
     private final PrintAgentSecrets secrets;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
 
     public PrintAgentServiceImpl(
             AgentMapper a,
-            PrnPrinterMapper p,
+            PrinterMapper p,
             PrintAgentSecrets s,
             PrintOperationService o,
             PrintJsonCodec j) {

@@ -18,10 +18,10 @@ import ai.neargo.shop.print.api.dto.PrintExportDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.simulation.SimulationModels.SimulationInput;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
@@ -48,7 +48,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
 
     private final FileExportMapper exports;
     private final RequestMapper simulations;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final JobMapper jobs;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
@@ -63,7 +63,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
     public DefaultPrintExportFacade(
             FileExportMapper e,
             RequestMapper s,
-            PrnBatchMapper b,
+            BatchMapper b,
             JobMapper j,
             PrintOperationService o,
             PrintJsonCodec c,

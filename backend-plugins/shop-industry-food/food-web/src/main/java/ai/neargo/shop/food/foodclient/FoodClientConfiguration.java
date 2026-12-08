@@ -19,10 +19,8 @@ import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.DiningReportService;
 import ai.neargo.shop.food.service.DiningReportFactsService;
 import ai.neargo.shop.food.spi.DiningReportInternalApi;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.spi.KitchenInternalApi;
 import ai.neargo.shop.food.spi.BusinessCloseInternalApi;
-import ai.neargo.shop.food.spi.FoodPrintInternalApi;
 
 
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
@@ -181,10 +179,6 @@ public class FoodClientConfiguration {
     @Bean @ConditionalOnMissingBean(BusinessCloseService.class)
     BusinessCloseService remoteBusinessCloseService(InternalHttp http) {
         return new RemoteBusinessCloseService(http.client(ServiceName.FOOD,BusinessCloseInternalApi.class,Duration.ofSeconds(5)));
-    }
-    @Bean @ConditionalOnMissingBean(FoodPrintService.class)
-    FoodPrintService remoteFoodPrintService(InternalHttp http) {
-        return new RemoteFoodPrintService(http.client(ServiceName.FOOD,FoodPrintInternalApi.class,Duration.ofSeconds(5)));
     }
 
     @Bean

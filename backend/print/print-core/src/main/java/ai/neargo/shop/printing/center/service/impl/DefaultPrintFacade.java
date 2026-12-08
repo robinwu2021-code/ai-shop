@@ -11,10 +11,10 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -33,12 +33,11 @@ public class DefaultPrintFacade
     private final PrintJsonCodec json;
     private final PrintOperationService ops;
     private final RequestMapper requests;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final JobMapper jobs;
     private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper policies;
     private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper routes;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final PrintRouteMatcher matcher;
     private final PrintTemplateResolver templates;
     private final PrintDocumentCompiler compiler;
@@ -55,12 +54,11 @@ public class DefaultPrintFacade
             PrintJsonCodec j,
             PrintOperationService o,
             RequestMapper r,
-            PrnBatchMapper b,
+            BatchMapper b,
             JobMapper jobs,
             ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.ScenePolicyMapper p,
             ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper rt,
-            PrnPrinterMapper pr,
-            PrnPrinterRuntimeMapper runtime,
+            PrinterMapper pr,
             PrintRouteMatcher m,
             PrintTemplateResolver t,
             PrintDocumentCompiler compiler,
@@ -80,7 +78,6 @@ public class DefaultPrintFacade
         policies = p;
         routes = rt;
         printers = pr;
-        runtimes = runtime;
         matcher = m;
         templates = t;
         this.compiler = compiler;
@@ -321,7 +318,7 @@ public class DefaultPrintFacade
                     job.setRichDocumentSnapshot(json.write(document));
                     job.setDocumentHash(json.freeze(document).sha256());
                     job.setRouteSnapshot(json.write(match));
-                    job.setStatus("PENDING");
+                    PrintSupport.stage(job, "PENDING");
                     job.setPriority(
                             scenes.require(ref.scene()).definition().path("priority").asInt(0));
                     job.setRetryCount(0);
@@ -357,27 +354,19 @@ public class DefaultPrintFacade
         batch.setCancelledCount(0);
         batch.setResolvedCount(0);
         batch.setResolvedStatus("OPEN");
+        // 自动初打没有发起人（requested_by 为空）
         batch.setCreatedBy(actor.actorNo());
+        batch.setUpdatedBy(actor.actorNo());
         batches.insert(batch);
         generated.sort(Comparator.comparing(PrnJob::getPrinterNo));
         var invoiceExports = new ArrayList<String>();
         for (var job : generated) {
-            var runtime =
-                    runtimes.selectOne(
-                            PrintSupport.<PrnPrinterRuntime>owned(scope)
-                                    .eq("printer_no", job.getPrinterNo())
-                                    .last("FOR UPDATE"));
-            require(runtime != null, "print.runtimeMissing");
-            runtime.setLastSequence(runtime.getLastSequence() + 1);
-            runtime.setUpdatedAt(now());
-            runtime.setRevision(runtime.getRevision() + 1);
-            runtimes.updateById(runtime);
-            job.setPrinterSequence(runtime.getLastSequence());
+            job.setPrinterSequence(PrinterRuntimeRows.nextSequence(printers, scope, job.getPrinterNo()));
             job.setBatchNo(batch.getBatchNo());
             ai.neargo.shop.printing.service.PreparedPrintJobs.initialize(job);
             jobs.insert(job);
             if ("INVOICE_PROOF".equals(ref.scene())) {
-                invoiceExports.add(exports.archiveInvoiceProof(job.getJobNo(), job.getRevision(), actor));
+                invoiceExports.add(exports.archiveInvoiceProof(job.getJobNo(), job.getVersion(), actor));
             }
         }
         request.setStatus("GENERATED");
@@ -398,7 +387,7 @@ public class DefaultPrintFacade
                                     new ExportSource(
                                             ExportSourceType.BATCH,
                                             batch.getBatchNo(),
-                                            batch.getRevision()),
+                                            batch.getVersion()),
                                     output.pdfProfile()),
                             new PrintActor(
                                     actor.tenantNo(),

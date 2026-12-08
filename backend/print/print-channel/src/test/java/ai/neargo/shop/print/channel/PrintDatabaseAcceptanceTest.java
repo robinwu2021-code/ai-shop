@@ -14,13 +14,13 @@ import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.export.*;
 import ai.neargo.shop.printing.center.operation.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.simulation.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.PrintSceneRegistry;
@@ -57,8 +57,7 @@ class PrintDatabaseAcceptanceTest {
     @EnableTransactionManagement
     @org.springframework.context.annotation.Import(ai.neargo.shop.common.config.ModuleDataSourceRegistrar.class)
     @MapperScan(
-            basePackageClasses = {PrintMappers.class, ai.neargo.shop.printing.mapper.PrintMappers.class,
-                    ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.class,
+            basePackageClasses = {ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.class,
                     SysOutboxMapper.class, ai.neargo.shop.job.cursor.JobCursorMapper.class},
             markerInterface = BaseMapper.class)
     @ComponentScan(
@@ -77,6 +76,12 @@ class PrintDatabaseAcceptanceTest {
                 "ai.neargo.shop.print.channel"
             })
     static class Config {
+        /** 打印机凭据进保险库（D4 E6）；用例里用内存保险库，按归属核对。 */
+        @Bean
+        MemoryVault secretVault() {
+            return new MemoryVault();
+        }
+
         @Bean
         MemoryIdempotency idempotency() {
             return new MemoryIdempotency();
@@ -144,7 +149,7 @@ class PrintDatabaseAcceptanceTest {
 
     @BeforeAll
     static void start() throws Exception {
-        for (String key : List.of("shop.print.credentials.key", "shop.print.artifacts.root",
+        for (String key : List.of("shop.print.artifacts.root",
                 "shop.print.artifacts.signing-key",
                 "spring.datasource.url", "spring.datasource.username",
                 "shop.datasources.member.url", "shop.datasources.member.username",
@@ -160,8 +165,6 @@ class PrintDatabaseAcceptanceTest {
         System.setProperty("shop.datasources.member.url", url);
         System.setProperty("shop.datasources.member.username", user);
         System.setProperty("shop.modules.member-marketing.datasource", "member");
-        System.setProperty(
-                "shop.print.credentials.key", Base64.getEncoder().encodeToString(new byte[32]));
         System.setProperty(
                 "shop.print.artifacts.root",
                 Files.createTempDirectory("print-acceptance-private").toString());
@@ -393,13 +396,37 @@ class PrintDatabaseAcceptanceTest {
         var receipt = context.getBean(PrintReceiptService.class);
         dispatch.dispatchCloud(budget);
         receipt.applyPending(budget);
-        var attempt = context.getBean(AttemptMapper.class).selectOne(new QueryWrapper<PrnAttempt>().eq("job_no", jobNo));
+        var attempt = context.getBean(AttemptMapper.class).selectOne(new QueryWrapper<PrnAttempt>().eq("attempt_kind","SEND").eq("job_no", jobNo));
         assertNotNull(attempt);
         var codec = context.getBean(PrintJsonCodec.class);
         dispatch.reconcileAttempt(new PrintAttemptRef(scope, attempt.getAttemptNo(), attempt.getProviderScope(),
-                attempt.getProviderJobId(), attempt.getDispatchKey(), attempt.getCredentialRef(),
+                attempt.getProviderJobId(), attempt.getCredentialRef(),
                 codec.freeze(attempt.getConnectionSnapshot())));
         receipt.applyPending(budget);
+    }
+
+    static final class MemoryVault implements ai.neargo.secret.api.SecretVault {
+        final Map<Long, byte[]> blobs = new java.util.concurrent.ConcurrentHashMap<>();
+        final Map<Long, ai.neargo.secret.api.KeyOwner> owners = new java.util.concurrent.ConcurrentHashMap<>();
+        final java.util.concurrent.atomic.AtomicLong ids = new java.util.concurrent.atomic.AtomicLong();
+
+        public ai.neargo.secret.api.SecretRef seal(ai.neargo.secret.api.KeyOwner owner, byte[] plaintext) {
+            long id = ids.incrementAndGet();
+            blobs.put(id, plaintext.clone());
+            owners.put(id, owner);
+            return new ai.neargo.secret.api.SecretRef(id);
+        }
+
+        public byte[] open(ai.neargo.secret.api.SecretNamespace namespace, ai.neargo.secret.api.SecretRef ref) {
+            throw new AssertionError("打印凭据必须按归属打开");
+        }
+
+        public byte[] open(ai.neargo.secret.api.KeyOwner expected, ai.neargo.secret.api.SecretRef ref) {
+            if (!expected.equals(owners.get(ref.blobId())))
+                throw new ai.neargo.secret.api.SecretException(
+                        ai.neargo.secret.api.SecretException.Reason.OWNER_MISMATCH, "blob " + ref.blobId());
+            return blobs.get(ref.blobId()).clone();
+        }
     }
 
     static class FakeCloud implements PrintDispatchPort {
@@ -479,21 +506,23 @@ class PrintDatabaseAcceptanceTest {
         var scope=new PrintScope("MAIN","EREC","SREC");
         var leases=context.getBean(ai.neargo.shop.printing.center.dispatch.PrinterLeaseService.class);
         var first=leases.prepare(scope,printer,"WORKER");assertNotNull(first);
-        var runtimes=context.getBean(PrnPrinterRuntimeMapper.class);
-        var held=runtimes.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.center.persistence.entity.PrnPrinterRuntime>()
-                .eq("tenant_no","MAIN").eq("printer_no",printer));
+        // 运行态并入打印机行（D4 E2）
+        var printers=context.getBean(PrinterMapper.class);
+        var held=printers.selectOne(new QueryWrapper<PrnPrinter>().eq("tenant_no","MAIN").eq("printer_no",printer));
         assertEquals(first.dispatch().attemptNo(),held.getActiveAttemptNo());
-        // 旧设备闸已去掉（D3 Q4）：人工处置只认打印机运行态行
+        long versionBefore=held.getVersion();
+        // 人工处置只认打印机行上的运行态
         context.getBean(PrintJobCommandService.class).resolveDeviceUncertainty(printer,
-                new ResolveDeviceUncertaintyReq(held.getRevision(),first.dispatch().attemptNo(),"CONFIRM_QUEUE_TERMINATED",
+                new ResolveDeviceUncertaintyReq(held.getVersion(),first.dispatch().attemptNo(),"CONFIRM_QUEUE_TERMINATED",
                         "queue inspected and terminated","EVIDENCE-REC",true),
                 new PrintActor("MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-resolve",actor.dataScopes()));
-        var runtime=runtimes.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.center.persistence.entity.PrnPrinterRuntime>()
-                .eq("tenant_no","MAIN").eq("printer_no",printer));
+        var runtime=printers.selectOne(new QueryWrapper<PrnPrinter>().eq("tenant_no","MAIN").eq("printer_no",printer));
         assertNull(runtime.getActiveAttemptNo());
         assertNull(runtime.getBlockedReason());
-        assertEquals("UNKNOWN",context.getBean(JobMapper.class).selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnJob>()
-                .eq("job_no",first.dispatch().jobNo())).getStatus());
+        // 运行态更新不加管理版本号
+        assertEquals(versionBefore,runtime.getVersion());
+        assertEquals("UNKNOWN",context.getBean(JobMapper.class).selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.print.core.persistence.entity.PrnJob>()
+                .eq("job_no",first.dispatch().jobNo())).getDeliveryStage());
         // 告警由状态算出（R5）：结果未知的任务出现在告警里，确认后改为已放弃、不再出现
         var monitor=context.getBean(PrintMonitorService.class);
         String alertKey="JOB_UNKNOWN:"+first.dispatch().jobNo();
@@ -510,7 +539,6 @@ class PrintDatabaseAcceptanceTest {
                 "MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-second",actor.dataScopes()));
         var next=leases.prepare(scope,printer,"WORKER");assertNotNull(next);
         assertNotEquals(first.dispatch().attemptNo(),next.dispatch().attemptNo());
-        assertTrue(next.dispatch().fenceEpoch()>first.dispatch().fenceEpoch());
     }
 
     @Test
@@ -533,7 +561,7 @@ class PrintDatabaseAcceptanceTest {
         var budget=new PrintWorkerBudget(100,Duration.ofSeconds(10),"physical");
         var dispatch=context.getBean(PrintDispatchService.class);var receipts=context.getBean(PrintReceiptService.class);
         dispatch.dispatchCloud(budget);receipts.applyPending(budget);
-        var at=context.getBean(AttemptMapper.class).selectOne(new QueryWrapper<PrnAttempt>().eq("printer_no",printer));
+        var at=context.getBean(AttemptMapper.class).selectOne(new QueryWrapper<PrnAttempt>().eq("attempt_kind","SEND").eq("printer_no",printer));
         assertNotNull(at);
         long sentWith=at.getConnectionRevision();
         // 换凭据也是换连接：连接版本加一，之前那次投递的回执作废
@@ -541,12 +569,12 @@ class PrintDatabaseAcceptanceTest {
                 Map.of("user","testuser","ukey","rotated")),new PrintActor("MAIN","EPHY","SPHY","MERCHANT","ADMIN","physical-rotate",actor.dataScopes()));
         assertEquals(sentWith+1,center.getPrinter(printer,actor).connectionRevision());
         dispatch.reconcileAttempt(new PrintAttemptRef(new PrintScope("MAIN","EPHY","SPHY"),at.getAttemptNo(),at.getProviderScope(),
-                at.getProviderJobId(),at.getDispatchKey(),at.getCredentialRef(),context.getBean(PrintJsonCodec.class).freeze(at.getConnectionSnapshot())));
+                at.getProviderJobId(),at.getCredentialRef(),context.getBean(PrintJsonCodec.class).freeze(at.getConnectionSnapshot())));
         receipts.applyPending(budget);
         var job=context.getBean(JobMapper.class).selectOne(new QueryWrapper<PrnJob>().eq("job_no",at.getJobNo()));
-        assertNotEquals("COMPLETED",job.getStatus());
+        assertNotEquals("COMPLETED",job.getDeliveryStage());
         assertEquals(1,new JdbcTemplate(context.getBean(DataSource.class)).queryForObject(
-                "SELECT COUNT(*) FROM prn_receipt WHERE attempt_no=? AND status='IGNORED' AND process_error='CONNECTION_CHANGED'",
+                "SELECT COUNT(*) FROM prn_attempt WHERE attempt_kind='RECEIPT' AND send_attempt_no=? AND status='IGNORED' AND process_error='CONNECTION_CHANGED'",
                 Integer.class,at.getAttemptNo()));
     }
 
@@ -693,7 +721,7 @@ class PrintDatabaseAcceptanceTest {
                 jobs.selectOne(
                         new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnJob>()
                                 .eq("job_no", first.jobNos().getFirst()));
-        assertEquals("ACCEPTED", job.getStatus());
+        assertEquals("ACCEPTED", job.getDeliveryStage());
         assertNull(job.getConfirmedAt());
         assertEquals(priorSubmissions + 1, cloud.submissions);
         var at =
@@ -708,12 +736,11 @@ class PrintDatabaseAcceptanceTest {
                         at.getAttemptNo(),
                         at.getProviderScope(),
                         at.getProviderJobId(),
-                        at.getDispatchKey(),
                         at.getCredentialRef(),
                         codec.freeze(at.getConnectionSnapshot())));
         receipt.applyPending(budget);
         job = jobs.selectById(job.getId());
-        assertEquals("COMPLETED", job.getStatus());
+        assertEquals("COMPLETED", job.getDeliveryStage());
         assertNotNull(job.getConfirmedAt());
         var autoPayload = (tools.jackson.databind.node.ObjectNode) definition.example().deepCopy();
         ((tools.jackson.databind.node.ObjectNode) autoPayload.path("source"))
@@ -754,7 +781,7 @@ class PrintDatabaseAcceptanceTest {
                 context.getBean(PrintReprintService.class)
                         .reprint(
                                 job.getJobNo(),
-                                new ReprintReq(job.getRevision(), "补交顾客", null, false),
+                                new ReprintReq(job.getVersion(), "补交顾客", null, false),
                                 flowActor("reprint"));
         assertEquals(PrintOperationStatus.SUCCEEDED, copy.status());
         var child =
@@ -762,7 +789,7 @@ class PrintDatabaseAcceptanceTest {
                         new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnJob>()
                                 .eq("parent_job_no", job.getJobNo()));
         assertEquals("REPRINT", child.getJobKind());
-        assertEquals("COMPLETED", jobs.selectById(job.getId()).getStatus());
+        assertEquals("COMPLETED", jobs.selectById(job.getId()).getDeliveryStage());
         assertEquals(originalHash, jobs.selectById(job.getId()).getDocumentHash());
         assertEquals(
                 businessDrawings(originalLayout),
@@ -1005,6 +1032,7 @@ class PrintDatabaseAcceptanceTest {
                                         new com.baomidou.mybatisplus.core.conditions.query
                                                                 .QueryWrapper<
                                                         PrnAttempt>()
+                                                .eq("attempt_kind", "SEND")
                                                 .eq("printer_no", last))
                         > 0,
                 "The printer after 25 idle devices must receive an attempt");
@@ -1313,7 +1341,7 @@ class PrintDatabaseAcceptanceTest {
                                 new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<
                                                 PrnJob>()
                                         .eq("job_no", claimed.jobNo()));
-        assertEquals("ACCEPTED", job.get().getStatus());
+        assertEquals("ACCEPTED", job.get().getDeliveryStage());
         var readIdentity =
                 auth.authenticate(new OpaqueAgentCredential(token), AgentRequestPurpose.READ_ATTEMPT);
         var server = protocol.getAttempt(claimed.attemptNo(), readIdentity);
@@ -1415,7 +1443,7 @@ class PrintDatabaseAcceptanceTest {
         assertEquals("DUPLICATE", protocol.reportResult(claimed.attemptNo(), current, resultIdentity).status());
         context.getBean(PrintReceiptService.class)
                 .applyPending(new PrintWorkerBudget(10, Duration.ofSeconds(5), "acceptance"));
-        assertEquals("CANCELLED", job.get().getStatus());
+        assertEquals("CANCELLED", job.get().getDeliveryStage());
         var agentDetail = management.getAgent(agent, flowActor("read"));
         management.revokeAgent(
                 agent,

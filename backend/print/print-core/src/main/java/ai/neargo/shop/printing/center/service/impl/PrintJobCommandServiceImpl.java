@@ -12,12 +12,12 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -33,8 +33,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
     private final JobMapper jobs;
     private final AttemptMapper attempts;
     private final RequestMapper requests;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final PrintOperationService ops;
     private final PrintReceiptService receipts;
     private final PrinterLeaseService leases;
@@ -47,8 +46,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
             JobMapper j,
             AttemptMapper a,
             RequestMapper r,
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper rt,
+            PrinterMapper p,
             PrintOperationService o,
             PrintReceiptService rc,
             PrinterLeaseService l,
@@ -60,7 +58,6 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
         attempts = a;
         requests = r;
         printers = p;
-        runtimes = rt;
         ops = o;
         receipts = rc;
         leases = l;
@@ -109,14 +106,14 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     reason(r.reason());
                     var j = job(no, r.expectedRevision(), a);
                     require(
-                            "RETRY_WAIT".equals(j.getStatus())
+                            "RETRY_WAIT".equals(j.getDeliveryStage())
                                     && j.getRetryCount() <= j.getMaxRetryCount(),
                             "print.jobNotRetryable");
                     var at = attempt(j, a);
                     var details =
                             json.tree(at.getResultSummary() == null ? "{}" : at.getResultSummary());
                     require(
-                            "NOT_ACCEPTED".equals(at.getStatus())
+                            "FAILED".equals(at.getStatus())
                                     && details.path("queueTerminated").asBoolean()
                                     && !details.path("partialOutput").asBoolean(),
                             "print.notAcceptedEvidenceRequired");
@@ -135,10 +132,10 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     reason(r.reason());
                     var j = job(no, r.expectedRevision(), a);
                     require(
-                            !Set.of("COMPLETED", "FAILED", "CANCELLED").contains(j.getStatus()),
+                            !Set.of("COMPLETED", "FAILED", "CANCELLED").contains(j.getDeliveryStage()),
                             "print.jobTerminal");
-                    if (Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getStatus())) {
-                        j.setStatus("CANCELLED");
+                    if (Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getDeliveryStage())) {
+                        PrintSupport.stage(j, "CANCELLED");
                         j.setCancelRequestedAt(now());
                         j.setFinishedAt(now());
                         save(j);
@@ -183,7 +180,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     evidence(r.evidenceRef());
                     var j = job(no, r.expectedRevision(), a);
                     require(
-                            !Set.of("COMPLETED", "FAILED", "CANCELLED").contains(j.getStatus()),
+                            !Set.of("COMPLETED", "FAILED", "CANCELLED").contains(j.getDeliveryStage()),
                             "print.jobTerminal");
                     var at = attempt(j, a);
                     require(
@@ -236,7 +233,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                 () -> {
                     reason(r.reason());
                     var j = job(no, r.expectedRevision(), a);
-                    require("STALE".equals(j.getStatus()), "print.jobNotStale");
+                    require("STALE".equals(j.getDeliveryStage()), "print.jobNotStale");
                     var req =
                             requests.selectOne(
                                     PrintSupport.<PrnRequest>scoped(scope(a))
@@ -249,7 +246,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                                     && guard.currentBizRevision()
                                             .equals(r.expectedSourceRevision()),
                             "print.sourceRevisionConflict");
-                    j.setStatus("PENDING");
+                    PrintSupport.stage(j, "PENDING");
                     j.setDeadlineAt(now().plusMinutes(10));
                     j.setFinishedAt(null);
                     save(j);
@@ -269,15 +266,13 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     require(
                             r.oldExecutorStopped() && "CONFIRM_QUEUE_TERMINATED".equals(r.action()),
                             "print.queueTerminationRequired");
-                    var p =
-                            printers.selectOne(
-                                    PrintSupport.<PrnPrinter>scoped(scope(a)).eq("printer_no", no));
-                    require(p != null, "print.notFound");
+                    // 锁序：打印机行（含运行态）→ 任务
                     var runtime =
-                            runtimes.selectOne(
-                                    PrintSupport.<PrnPrinterRuntime>owned(scope(a))
+                            printers.selectOne(
+                                    PrintSupport.<PrnPrinter>scoped(scope(a))
                                             .eq("printer_no", no)
                                             .last("FOR UPDATE"));
+                    require(runtime != null, "print.notFound");
                     revision(runtime, r.expectedRevision());
                     require(
                             r.activeAttemptNo() != null
@@ -291,15 +286,14 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     require(
                             j != null
                                     && !Set.of("COMPLETED", "FAILED", "CANCELLED")
-                                            .contains(j.getStatus()),
+                                            .contains(j.getDeliveryStage()),
                             "print.jobTerminal");
-                    String before = j.getStatus();
-                    j.setStatus("UNKNOWN");
+                    String before = j.getDeliveryStage();
+                    PrintSupport.stage(j, "UNKNOWN");
                     j.setLastErrorCode("print.queueManuallyTerminated");
                     save(j);
                     alerts.jobChanged(scope(a), j, before);
-                    leases.releaseIfCurrent(
-                            scope(a), no, r.activeAttemptNo(), runtime.getFenceEpoch());
+                    leases.releaseIfCurrent(scope(a), no, r.activeAttemptNo());
                     return succeeded(
                             "RESOLVE_DEVICE_UNCERTAINTY",
                             "PRINTER",
@@ -336,16 +330,16 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                                         .eq("request_no", r.getRequestNo())
                                         .last("FOR UPDATE"))) {
                     if (guard.decision() == GuardDecision.CANCEL_UNSUBMITTED_EXECUTION
-                            && Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getStatus())) {
-                        j.setStatus("CANCELLED");
+                            && Set.of("PENDING", "RETRY_WAIT", "STALE").contains(j.getDeliveryStage())) {
+                        PrintSupport.stage(j, "CANCELLED");
                         j.setCancelRequestedAt(now());
                         save(j);
                         receipts.refreshBatchProjection(fact.scope(), j.getBatchNo());
                         changed++;
                     } else if (!Set.of("COMPLETED", "FAILED", "CANCELLED")
-                            .contains(j.getStatus())) {
-                        String before = j.getStatus();
-                        j.setStatus("UNKNOWN");
+                            .contains(j.getDeliveryStage())) {
+                        String before = j.getDeliveryStage();
+                        PrintSupport.stage(j, "UNKNOWN");
                         j.setLastErrorCode("print.sourceControlRequiresReview");
                         save(j);
                         alerts.jobChanged(fact.scope(), j, before);

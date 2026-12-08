@@ -8,7 +8,6 @@ import ai.neargo.shop.food.config.FoodAutoConfiguration;
 import ai.neargo.shop.food.config.FoodSchemaReady;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 
@@ -50,8 +49,7 @@ public class FoodServerConfiguration {
             ObjectProvider<IndustryOrderPort> orders,
             ObjectProvider<PricingCheckoutPort> pricing,
             ObjectProvider<InventoryDemandPlanPort> inventory,
-            ObjectProvider<MaterialCatalogQueryPort> materials,
-            ObjectProvider<PrintPort> printing) {
+            ObjectProvider<MaterialCatalogQueryPort> materials) {
         return () -> {
             FoodSchemaReady schema = schemaProvider.getIfAvailable();
             var missing = new ArrayList<String>();
@@ -60,7 +58,6 @@ public class FoodServerConfiguration {
             unique(pricing, "shared-pricing", missing);
             unique(inventory, "exact-inventory", missing);
             unique(materials, "inventory-catalog", missing);
-            unique(printing, "printing", missing);
             return (missing.isEmpty() ? Health.up() : Health.outOfService())
                     .withDetail(
                             "schemaVersion",

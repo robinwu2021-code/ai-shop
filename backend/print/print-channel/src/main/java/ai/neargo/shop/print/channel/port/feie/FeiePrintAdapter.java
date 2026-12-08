@@ -16,18 +16,15 @@ import java.util.*;
 public final class FeiePrintAdapter implements PrintDispatchPort, PrintDeviceProbePort {
     private final FeieHttpClient client;
     private final PrintCredentialLookupPort credentials;
-    private final PrintCredentialCipherPort cipher;
     private final boolean nativeProfileVerified;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public FeiePrintAdapter(
             FeieHttpClient c,
             PrintCredentialLookupPort l,
-            PrintCredentialCipherPort cp,
             @Value("${shop.print.feie.native-profile-verified:false}") boolean verified) {
         client = c;
         credentials = l;
-        cipher = cp;
         nativeProfileVerified = verified;
     }
 
@@ -52,13 +49,8 @@ public final class FeiePrintAdapter implements PrintDispatchPort, PrintDevicePro
     }
 
     private Map<String, String> secret(PrintScope s, String ref) {
-        byte[] bytes = cipher.decrypt(s, credentials.get(s, ref));
-        try {
-            var n = json.readTree(bytes);
-            return Map.of("user", n.path("user").asText(), "ukey", n.path("ukey").asText());
-        } finally {
-            Arrays.fill(bytes, (byte) 0);
-        }
+        var c = credentials.open(s, ref);
+        return Map.of("user", c.getOrDefault("user", ""), "ukey", c.getOrDefault("ukey", ""));
     }
 
     public DispatchResult submit(PrintDispatch dispatch) {

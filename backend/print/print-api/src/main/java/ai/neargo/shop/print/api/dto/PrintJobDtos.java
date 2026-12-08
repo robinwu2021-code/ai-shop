@@ -144,7 +144,6 @@ public final class PrintJobDtos {
             String jobNo,
             String status,
             String providerJobId,
-            long fenceEpoch,
             Instant submittedAt,
             Instant finishedAt) {}
 

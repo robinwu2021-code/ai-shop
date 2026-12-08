@@ -11,7 +11,6 @@ import ai.neargo.shop.food.service.CheckCollaborationService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.FoodFeeSourceService;
-import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.QueueNotificationService;
 import ai.neargo.shop.food.service.QueueService;
@@ -33,7 +32,6 @@ import ai.neargo.shop.food.service.impl.ServiceFormServiceImpl;
 import ai.neargo.shop.food.service.impl.ServiceSlotServiceImpl;
 import ai.neargo.shop.food.spi.QueueNotificationPort;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -135,17 +133,9 @@ public class FoodBusinessOperationsConfiguration {
             FoodBusinessOperationsMapper mapper,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            KitchenTaskService kitchen,
-            ObjectProvider<PrintPort> printing,
-            FoodPrintService documents) {
+            KitchenTaskService kitchen) {
         return new ScheduledDiningDispatchServiceImpl(
-                mapper,
-                industry,
-                manager,
-                kitchen,
-                printing::getIfAvailable,
-                documents,
-                Clock.systemUTC());
+                mapper, industry, manager, kitchen, Clock.systemUTC());
     }
 
     @Bean

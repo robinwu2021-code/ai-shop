@@ -15,6 +15,7 @@ import java.math.*;
 import java.time.*;
 import java.util.*;
 
+/** 投递、查单时按凭据引用取明文凭据（只在内存里用，用完即弃）；凭据存于平台保险库（D4 E6）。 */
 public interface PrintCredentialLookupPort {
-    EncryptedPrintCredential get(PrintScope scope, String credentialRef);
+    Map<String, String> open(PrintScope scope, String credentialRef);
 }

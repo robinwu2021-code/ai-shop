@@ -130,7 +130,8 @@ class PrintOrderSoftwareFlowTest {
         assertEquals(operation, replay);
         String simulation = operation.path("targetNo").asText();
         var budget = new PrintWorkerBudget(20, Duration.ofSeconds(30), "software-acceptance");
-        assertEquals(0, simulations.runNext(budget).succeeded());
+        // 提交后直接执行的是库里最早一条待办；共用测试库时可能先轮到别的测试类留下的，这里排空再看结果
+        assertEquals(0, simulations.runNext(budget).failed());
         var view = data(get("/biz/print/simulations/" + simulation), owner);
         assertEquals("PASSED", view.path("status").asText());
         var matchingRuns = data(get("/biz/print/simulations").param("storeNo", owner.store())

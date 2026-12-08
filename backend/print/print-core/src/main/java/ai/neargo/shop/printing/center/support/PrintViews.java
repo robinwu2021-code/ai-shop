@@ -6,8 +6,8 @@ import static ai.neargo.shop.printing.center.support.PrintSupport.*;
 
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
 
 public final class PrintViews {
     private PrintViews() {}
@@ -25,7 +25,7 @@ public final class PrintViews {
     public static PrintJobVO job(
             PrnJob j, ai.neargo.shop.print.api.PrintActor actor, PrnRequest request, boolean extraAllowed) {
         var actions = new java.util.HashSet<String>();
-        String state = j.getStatus();
+        String state = j.getDeliveryStage();
         if (java.util.Set.of("COMPLETED", "FAILED", "UNKNOWN").contains(state)
                 && actor.dataScopes().contains("biz:print:reprint")) actions.add("REPRINT");
         if (extraAllowed && state.equals("COMPLETED") && actor.dataScopes().contains("biz:print:extra"))
@@ -39,7 +39,7 @@ public final class PrintViews {
             actions.add("QUERY");
             actions.add("CONFIRM");
         }
-        if(j.getRequestNo()==null) actions.clear(); // Legacy actions remain on the existing PrintPort contract.
+        if(j.getRequestNo()==null) actions.clear(); // 没有请求号的旧式任务不再处理（D3 Q5）
         return new PrintJobVO(
                 j.getJobNo(),
                 j.getRequestNo(),
@@ -47,13 +47,13 @@ public final class PrintViews {
                 j.getStoreNo(),
                 j.getScene(),
                 j.getPrinterNo()==null?j.getDeviceNo():j.getPrinterNo(),
-                j.getStatus(),
+                j.getDeliveryStage(),
                 j.getJobKind()==null?(j.getOriginalJobNo()==null?"INITIAL":"REPRINT"):j.getJobKind(),
                 j.getRootJobNo()==null?j.getJobNo():j.getRootJobNo(),
                 j.getParentJobNo(),
                 j.getReplacementJobNo(),
                 j.getResolutionStatus(),
-                j.getRevision(),
+                j.getVersion(),
                 instant(j.getCreatedAt()),
                 j.getDocumentKey(),
                 j.getCopyIndex(),

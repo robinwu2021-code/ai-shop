@@ -8,13 +8,13 @@ import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AgentMapper;
 import ai.neargo.shop.printing.center.dispatch.*;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
@@ -45,8 +45,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
     private static final List<String> IN_FLIGHT = List.of("DISPATCHING", "ACCEPTED", "PRINTING");
 
     private final AgentMapper agents;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
     private final PrintReceiptService receipts;
@@ -57,8 +56,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
 
     public PrintAgentProtocolServiceImpl(
             AgentMapper a,
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper rt,
+            PrinterMapper p,
             AttemptMapper at,
             JobMapper j,
             PrintReceiptService r,
@@ -68,7 +66,6 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
             @Qualifier(ModuleDataSources.PRINT_TX_MANAGER) PlatformTransactionManager manager) {
         agents = a;
         printers = p;
-        runtimes = rt;
         attempts = at;
         jobs = j;
         receipts = r;
@@ -119,10 +116,10 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
     }
 
     /** 运行态仍由本代理持有、当前投递就是这一条且租约未过期（第②道）；不满足返回 null。 */
-    private PrnPrinterRuntime held(PrnAttempt at, PrintAgentIdentity i) {
+    private PrnPrinter held(PrnAttempt at, PrintAgentIdentity i) {
         var rt =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope(i))
+                printers.selectOne(
+                        PrintSupport.<PrnPrinter>owned(scope(i))
                                 .eq("printer_no", at.getPrinterNo())
                                 .eq("lease_owner", i.agentNo())
                                 .eq("active_attempt_no", at.getAttemptNo()));
@@ -131,7 +128,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                 : null;
     }
 
-    private ClaimedAttempt view(PrnAttempt at, PrnJob j, PrnPrinterRuntime rt) {
+    private ClaimedAttempt view(PrnAttempt at, PrnJob j, PrnPrinter rt) {
         var until = rt == null ? Instant.EPOCH : instant(rt.getLeaseUntil());
         return new ClaimedAttempt(
                 at.getAttemptNo(),
@@ -221,8 +218,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                                 "health_observed_at",
                                                 LocalDateTime.ofInstant(
                                                         observation.observedAt(), ZoneOffset.UTC))
-                                        .set("updated_at", now())
-                                        .setSql("revision = revision + 1"));
+                                        .set("updated_at", now()));
                     }
                     g.setCapabilities(json.write(Map.of("registeredDevices", registered)));
                     g.setLastSeenAt(now());
@@ -252,22 +248,21 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                     // 续租并入心跳：本代理持有、租约未过期的投递顺延（条件更新，第②道）
                     var until = now().plusSeconds(LEASE_SECONDS);
                     for (var rt :
-                            runtimes.selectList(
-                                    PrintSupport.<PrnPrinterRuntime>owned(scope(i))
+                            printers.selectList(
+                                    PrintSupport.<PrnPrinter>owned(scope(i))
                                             .in("printer_no", printerNos)
                                             .eq("lease_owner", i.agentNo())
                                             .isNotNull("active_attempt_no")
                                             .gt("lease_until", now()))) {
                         int renewed =
-                                runtimes.update(
+                                printers.update(
                                         null,
-                                        PrintSupport.<PrnPrinterRuntime>ownedUpdate(scope(i))
+                                        PrintSupport.<PrnPrinter>ownedUpdate(scope(i))
                                                 .eq("printer_no", rt.getPrinterNo())
                                                 .eq("lease_owner", i.agentNo())
                                                 .eq("active_attempt_no", rt.getActiveAttemptNo())
                                                 .set("lease_until", until)
-                                                .set("updated_at", now())
-                                                .setSql("revision = revision + 1"));
+                                                .set("updated_at", now()));
                         if (renewed == 1) grants.add(new LeaseGrant(rt.getActiveAttemptNo(), instant(until)));
                     }
                     for (var j :
@@ -302,8 +297,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
             if (p == null) continue;
             // 重复领取：本代理已持有的投递原样返回
             var rt =
-                    runtimes.selectOne(
-                            PrintSupport.<PrnPrinterRuntime>owned(scope(i))
+                    printers.selectOne(
+                            PrintSupport.<PrnPrinter>owned(scope(i))
                                     .eq("printer_no", no)
                                     .eq("lease_owner", i.agentNo())
                                     .isNotNull("active_attempt_no")
@@ -325,7 +320,7 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                 at.setUpdatedAt(now());
                                 updated(attempts.updateById(at));
                                 var j = job(at, i);
-                                j.setStatus("ACCEPTED");
+                                PrintSupport.stage(j, "ACCEPTED");
                                 j.setUpdatedAt(now());
                                 updated(jobs.updateById(j));
                                 return view(at, j, held(at, i));

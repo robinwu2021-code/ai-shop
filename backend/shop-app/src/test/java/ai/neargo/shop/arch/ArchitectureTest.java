@@ -531,6 +531,15 @@ class ArchitectureTest {
     }
 
     @Test
+    @DisplayName("打印机凭据只经 PrintCredentialVault 进出密钥库（打印模块 D4 E6）")
+    void printerCredentialsGoThroughOneClass() {
+        noClasses().that().resideInAnyPackage("ai.neargo.shop.printing..", "ai.neargo.shop.print..")
+                .and().doNotHaveFullyQualifiedName("ai.neargo.shop.printing.center.support.PrintCredentialVault")
+                .should().dependOnClassesThat().resideInAPackage("ai.neargo.secret..")
+                .check(classes);
+    }
+
+    @Test
     @DisplayName("Controller 不得直接依赖 Mapper（必须经 Service）")
     void controllersMustNotTouchMappers() {
         noControllerPersistenceMapperDependencies(

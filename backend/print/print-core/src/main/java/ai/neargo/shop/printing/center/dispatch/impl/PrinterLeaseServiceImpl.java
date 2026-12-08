@@ -12,12 +12,12 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -30,8 +30,7 @@ import java.util.*;
 
 @Service
 public class PrinterLeaseServiceImpl implements PrinterLeaseService {
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final JobMapper jobs;
     private final AttemptMapper attempts;
     private final RequestMapper requests;
@@ -41,8 +40,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
     private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
 
     public PrinterLeaseServiceImpl(
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper r,
+            PrinterMapper p,
             JobMapper j,
             AttemptMapper a,
             RequestMapper req,
@@ -51,7 +49,6 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
             ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n) {
         alerts = n;
         printers = p;
-        runtimes = r;
         jobs = j;
         attempts = a;
         requests = req;
@@ -61,17 +58,10 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public PreparedPrintAttempt prepare(PrintScope scope, String printerNo, String worker) {
-        var p =
-                printers.selectOne(
-                        PrintSupport.<PrnPrinter>scoped(scope).eq("printer_no", printerNo));
-        if (p == null || !"ACTIVE".equals(p.getStatus())) return null;
-        var runtime =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope)
-                                .eq("printer_no", printerNo)
-                                .last("FOR UPDATE"));
-        require(runtime != null, "print.runtimeMissing");
-        if (runtime.getActiveAttemptNo() != null) return null;
+        // 打印机行就是投递闸（D4 E2）：先锁它，再挑任务
+        var p = PrinterRuntimeRows.lock(printers, scope, printerNo);
+        if (p == null || !scope.storeNo().equals(p.getStoreNo()) || !"ACTIVE".equals(p.getStatus())) return null;
+        if (p.getActiveAttemptNo() != null) return null;
         var job =
                 jobs.selectOne(
                         PrintSupport.<PrnJob>scoped(scope)
@@ -84,8 +74,8 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                                 .last("LIMIT 1 FOR UPDATE"));
         if (job == null) return null;
         if (job.getDeadlineAt() != null && job.getDeadlineAt().isBefore(now())) {
-            String before = job.getStatus();
-            job.setStatus("STALE");
+            String before = job.getDeliveryStage();
+            PrintSupport.stage(job, "STALE");
             job.setFinishedAt(now());
 
             job.setUpdatedAt(now());
@@ -102,7 +92,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
             var ref = json.read(request.getSourceRef(), PrintFactRef.class);
             var guard = sources.require(ref.sourceType()).executionGuard(ref);
             if (!guard.allowed()) {
-                job.setStatus(
+                PrintSupport.stage(job, 
                         guard.decision() == GuardDecision.CANCEL_UNSUBMITTED_EXECUTION
                                 ? "CANCELLED"
                                 : "STALE");
@@ -115,17 +105,17 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         }
         var attempt = init(new PrnAttempt(), scope);
         attempt.setAttemptNo(no("AT"));
+        attempt.setAttemptKind("SEND");
         attempt.setJobNo(job.getJobNo());
         attempt.setPrinterNo(printerNo);
         attempt.setAttemptIndex(
                 attempts.selectCount(
                                         PrintSupport.<PrnAttempt>owned(scope)
+                                                .eq("attempt_kind", "SEND")
                                                 .eq("job_no", job.getJobNo()))
                                 .intValue()
                         + 1);
-        attempt.setDispatchKey(no("DP"));
         attempt.setAgentNo(p.getAgentNo());
-        attempt.setFenceEpoch(runtime.getFenceEpoch() + 1);
         attempt.setConnectionRevision(p.getConnectionRevision());
         attempt.setCredentialRef(p.getCredentialRef());
         attempt.setAdapterVersion(p.getAdapterCode() + ":1");
@@ -138,29 +128,23 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         connection.put("agentNo", p.getAgentNo());
         connection.put("config", json.tree(p.getConnectionConfig()));
         attempt.setConnectionSnapshot(json.write(connection));
-        attempt.setStatus("PREPARED");
-        attempt.setRequestHash(job.getDocumentHash());
+        // 发送行先记 SUBMITTING、submitted_at 为空；真正交给服务商前再补提交时刻（投递前守卫）
+        attempt.setStatus("SUBMITTING");
         attempt.setNextQueryAt(now().plusSeconds(30));
         attempt.setStoreNo(scope.storeNo());
         attempt.setSequenceNo(attempt.getAttemptIndex());
         attempt.setStartedAt(now());
-        attempt.setLeaseToken(no("LT"));
         attempt.setBridgeActorNo(worker);
         attempts.insert(attempt);
-        String token = no("LS");
-        runtime.setActiveJobNo(job.getJobNo());
-        runtime.setActiveAttemptNo(attempt.getAttemptNo());
-        runtime.setFenceEpoch(attempt.getFenceEpoch());
-        runtime.setLeaseOwner(worker);
-        runtime.setLeaseTokenHash(PrintHashes.sha256(token));
-        runtime.setLeaseUntil(now().plusSeconds(60));
-        runtime.setBlockedReason("IN_FLIGHT");
-        runtime.setLastDispatchAt(now());
-        runtime.setRevision(runtime.getRevision() + 1);
-        runtime.setUpdatedAt(now());
-        runtimes.updateById(runtime);
+        p.setActiveJobNo(job.getJobNo());
+        p.setActiveAttemptNo(attempt.getAttemptNo());
+        p.setLeaseOwner(worker);
+        p.setLeaseUntil(now().plusSeconds(60));
+        p.setBlockedReason("IN_FLIGHT");
+        p.setLastDispatchAt(now());
+        PrinterRuntimeRows.saveRuntime(printers, p);
         job.setExecutionReleasedAt(null);
-        job.setStatus("DISPATCHING");
+        PrintSupport.stage(job, "DISPATCHING");
         job.setCurrentAttemptNo(attempt.getAttemptNo());
 
         job.setUpdatedAt(now());
@@ -170,9 +154,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         scope,
                         job.getJobNo(),
                         attempt.getAttemptNo(),
-                        attempt.getDispatchKey(),
                         printerNo,
-                        attempt.getFenceEpoch(),
                         p.getConnectionRevision(),
                         p.getCredentialRef(),
                         p.getAdapterCode(),
@@ -180,21 +162,14 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         json.freeze(connection),
                         json.read(job.getLayoutSnapshot(), PrintLayout.class));
         return new PreparedPrintAttempt(
-                dispatch, p.getConnectionType(), token, instant(runtime.getLeaseUntil()));
+                dispatch, p.getConnectionType(), instant(p.getLeaseUntil()));
     }
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
-    public void releaseIfCurrent(PrintScope scope, String printerNo, String attemptNo, long epoch) {
-        // 闸就是打印机运行态行（D3 Q4）：只有当前在途的那次投递、且隔离代数没变，才放开
-        var runtime =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope)
-                                .eq("printer_no", printerNo)
-                                .last("FOR UPDATE"));
-        if (runtime == null
-                || !attemptNo.equals(runtime.getActiveAttemptNo())
-                || runtime.getFenceEpoch() == null
-                || runtime.getFenceEpoch() != epoch) return;
+    public void releaseIfCurrent(PrintScope scope, String printerNo, String attemptNo) {
+        // 闸就是打印机行（D4 E2）：只有当前在途的正是这次投递才放开
+        var p = PrinterRuntimeRows.lock(printers, scope, printerNo);
+        if (p == null || !attemptNo.equals(p.getActiveAttemptNo())) return;
         jobs.update(
                 null,
                 new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnJob>()
@@ -203,18 +178,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         .eq("printer_no", printerNo)
                         .eq("current_attempt_no", attemptNo)
                         .set("execution_released_at", now()));
-        runtimes.update(
-                null,
-                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnPrinterRuntime>()
-                        .eq("id", runtime.getId())
-                        .eq("active_attempt_no", attemptNo)
-                        .set("active_job_no", null)
-                        .set("active_attempt_no", null)
-                        .set("lease_owner", null)
-                        .set("lease_token_hash", null)
-                        .set("lease_until", null)
-                        .set("blocked_reason", null)
-                        .set("revision", runtime.getRevision() + 1)
-                        .set("updated_at", now()));
+        PrinterRuntimeRows.clearLease(p);
+        PrinterRuntimeRows.saveRuntime(printers, p);
     }
 }

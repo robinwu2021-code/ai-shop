@@ -14,12 +14,12 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.dispatch.PrintStateModels.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -36,19 +36,16 @@ import java.util.*;
 
 @Service
 public class PrintReceiptServiceImpl implements PrintReceiptService {
-    private PrnPrinterMapper printers;
-    private PrnPrinterRuntimeMapper runtimes;
+    private PrinterMapper printers;
     @org.springframework.beans.factory.annotation.Autowired
-    public void setPrinters(PrnPrinterMapper printers, PrnPrinterRuntimeMapper runtimes) {
+    public void setPrinters(PrinterMapper printers) {
         this.printers = printers;
-        this.runtimes = runtimes;
     }
 
     private final RequestMapper requests;
-    private final PrnReceiptMapper receipts;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final PrintStatePolicy policy;
     private final PrinterLeaseService leases;
     private final PrintJsonCodec json;
@@ -57,10 +54,9 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
     private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
 
     public PrintReceiptServiceImpl(
-            PrnReceiptMapper r,
             AttemptMapper a,
             JobMapper j,
-            PrnBatchMapper b,
+            BatchMapper b,
             PrintStatePolicy p,
             PrinterLeaseService l,
             PrintJsonCodec c,
@@ -70,7 +66,6 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts) {
         this.requests = requests;
         this.alerts = alerts;
-        receipts = r;
         attempts = a;
         jobs = j;
         batches = b;
@@ -81,33 +76,65 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         tx = new TransactionTemplate(manager);
     }
 
+    /** 回执行在投递表里（D4 E4）：attempt_kind=RECEIPT，send_attempt_no 指向那次发送。 */
+    static final String RECEIPT = "RECEIPT";
+
+    static final String SEND = "SEND";
+
+    /** 来源类型由来源范围的前缀定；范围列 32 位，长的取摘要前 32 位（同一来源总得到同一值）。 */
+    static String sourceType(String sourceScope) {
+        if (sourceScope.startsWith("AGENT:")) return "AGENT";
+        if (sourceScope.startsWith("MANUAL:")) return "MANUAL";
+        return "QUERY";
+    }
+
+    static String sourceScope(String sourceScope) {
+        String rest =
+                sourceScope.startsWith("AGENT:") || sourceScope.startsWith("MANUAL:")
+                        ? sourceScope.substring(sourceScope.indexOf(':') + 1)
+                        : sourceScope;
+        return rest.length() <= 32 ? rest : PrintHashes.sha256(rest).substring(0, 32);
+    }
+
+    private PrnAttempt receiptRow(PrintScope scope, String type, String sourceScope, String key) {
+        return attempts.selectOne(
+                PrintSupport.<PrnAttempt>owned(scope)
+                        .eq("attempt_kind", RECEIPT)
+                        .eq("source_type", type)
+                        .eq("source_scope", sourceScope)
+                        .eq("source_receipt_key", key));
+    }
+
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public ReceiptAck ingest(VerifiedPrintReceipt r) {
-        var old =
-                receipts.selectOne(
-                        PrintSupport.<PrnReceipt>owned(r.scope())
-                                .eq("source_scope", r.sourceScope())
-                                .eq("source_receipt_key", r.sourceReceiptKey()));
+        String type = sourceType(r.sourceScope()), scopeKey = sourceScope(r.sourceScope());
+        var old = receiptRow(r.scope(), type, scopeKey, r.sourceReceiptKey());
         String hash = json.freeze(r).sha256();
         if (old != null) {
             require(old.getPayloadHash().equals(hash), "print.receiptConflict");
-            return new ReceiptAck(old.getReceiptNo(), "DUPLICATE");
+            return new ReceiptAck(old.getAttemptNo(), "DUPLICATE");
         }
-        var attempt =
+        var send =
                 attempts.selectOne(
-                        PrintSupport.<PrnAttempt>owned(r.scope()).eq("attempt_no", r.attemptNo()));
-        require(attempt != null, "print.attemptNotFound");
+                        PrintSupport.<PrnAttempt>owned(r.scope())
+                                .eq("attempt_kind", SEND)
+                                .eq("attempt_no", r.attemptNo()));
+        require(send != null, "print.attemptNotFound");
         var job =
                 jobs.selectOne(
-                        PrintSupport.<PrnJob>scoped(r.scope()).eq("job_no", attempt.getJobNo()));
+                        PrintSupport.<PrnJob>scoped(r.scope()).eq("job_no", send.getJobNo()));
         require(job != null, "print.notFound");
-        var row = init(new PrnReceipt(), r.scope());
-        row.setReceiptNo(no("RC"));
-        row.setAttemptNo(r.attemptNo());
-        row.setSourceType(r.sourceScope().startsWith("AGENT:") ? "AGENT" : "QUERY");
-        row.setSourceScope(r.sourceScope());
+        var row = init(new PrnAttempt(), r.scope());
+        row.setStoreNo(job.getStoreNo());
+        row.setAttemptNo(no("RC"));
+        row.setAttemptKind(RECEIPT);
+        row.setJobNo(send.getJobNo());
+        row.setSendAttemptNo(send.getAttemptNo());
+        row.setPrinterNo(send.getPrinterNo());
+        row.setSourceType(type);
+        row.setSourceScope(scopeKey);
         row.setSourceReceiptKey(r.sourceReceiptKey());
-        row.setReportedStatus(r.status().name());
+        row.setReportedStatus(reported(r.status()));
         row.setEvidenceLevel(r.evidenceLevel().name());
         row.setSourceSequence(r.sourceSequence());
         row.setSourceOccurredAt(LocalDateTime.ofInstant(r.occurredAt(), ZoneOffset.UTC));
@@ -116,24 +143,43 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         row.setSanitizedPayload(r.sanitizedEvidence().canonicalJson());
         row.setStatus("PENDING");
         try {
-            receipts.insert(row);
+            attempts.insert(row);
         } catch (org.springframework.dao.DuplicateKeyException race) {
-            // 不再锁门店：同一回执并发到达由唯一键 uk_prn_receipt_source 裁决，后到的按重复处理
-            var first =
-                    receipts.selectOne(
-                            PrintSupport.<PrnReceipt>owned(r.scope())
-                                    .eq("source_scope", r.sourceScope())
-                                    .eq("source_receipt_key", r.sourceReceiptKey()));
+            // 同一回执并发到达由唯一键 uk_prn_attempt_receipt 裁决，后到的按重复处理
+            var first = receiptRow(r.scope(), type, scopeKey, r.sourceReceiptKey());
             require(first != null && first.getPayloadHash().equals(hash), "print.receiptConflict");
-            return new ReceiptAck(first.getReceiptNo(), "DUPLICATE");
+            return new ReceiptAck(first.getAttemptNo(), "DUPLICATE");
         }
-        return new ReceiptAck(row.getReceiptNo(), "ACK");
+        return new ReceiptAck(row.getAttemptNo(), "ACK");
+    }
+
+    /** 回执报告的结果原样留档（列宽 10），处理时再还原成观测状态。 */
+    static String reported(ObservedPrintStatus s) {
+        return s == ObservedPrintStatus.NOT_ACCEPTED ? "REJECTED" : s.name();
+    }
+
+    public static ObservedPrintStatus observed(String reported) {
+        return "REJECTED".equals(reported)
+                ? ObservedPrintStatus.NOT_ACCEPTED
+                : ObservedPrintStatus.valueOf(reported);
+    }
+
+    /** 发送行状态用设计词：SUBMITTING / ACCEPTED / PRINTED / FAILED / UNKNOWN。 */
+    public static String sendStatus(ObservedPrintStatus s) {
+        return switch (s) {
+            case RECEIVED, SUBMITTING -> "SUBMITTING";
+            case ACCEPTED, PRINTING -> "ACCEPTED";
+            case CONFIRMED -> "PRINTED";
+            case NOT_ACCEPTED, FAILED, CANCELLED -> "FAILED";
+            case UNKNOWN -> "UNKNOWN";
+        };
     }
 
     public PrintWorkReport applyPending(PrintWorkerBudget budget) {
         var ids =
-                receipts.selectList(
-                        new QueryWrapper<PrnReceipt>()
+                attempts.selectList(
+                        new QueryWrapper<PrnAttempt>()
+                                .eq("attempt_kind", RECEIPT)
                                 .eq("status", "PENDING")
                                 .orderByAsc("id")
                                 .last("LIMIT " + budget.maxItems()));
@@ -151,20 +197,25 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public void applyNow(PrintScope scope, String no) {
-        var r = receipts.selectOne(PrintSupport.<PrnReceipt>owned(scope).eq("receipt_no", no));
+        var r =
+                attempts.selectOne(
+                        PrintSupport.<PrnAttempt>owned(scope)
+                                .eq("attempt_kind", RECEIPT)
+                                .eq("attempt_no", no));
         require(r != null, "print.notFound");
         apply(r.getId());
     }
 
     private void apply(Long id) {
-        var hint = receipts.selectById(id);
-        if (hint == null || !"PENDING".equals(hint.getStatus())) return;
+        var hint = attempts.selectById(id);
+        if (hint == null || !RECEIPT.equals(hint.getAttemptKind()) || !"PENDING".equals(hint.getStatus()))
+            return;
         var attempt =
                 attempts.selectOne(
                         new QueryWrapper<PrnAttempt>()
                                 .eq("tenant_no", hint.getTenantNo())
                                 .eq("entity_no", hint.getEntityNo())
-                                .eq("attempt_no", hint.getAttemptNo()));
+                                .eq("attempt_no", hint.getSendAttemptNo()));
         require(attempt != null, "print.attemptNotFound");
         var initial =
                 jobs.selectOne(
@@ -175,17 +226,14 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         require(initial != null, "print.notFound");
         var scope =
                 new PrintScope(initial.getTenantNo(), initial.getEntityNo(), initial.getStoreNo());
-        // 先锁打印机运行态行（和投递、人工处置同一把锁、同一顺序），再锁回执、任务、投递
-        runtimes.selectOne(
-                PrintSupport.<PrnPrinterRuntime>owned(scope)
-                        .eq("printer_no", initial.getPrinterNo())
-                        .last("FOR UPDATE"));
+        // 锁序（D4 E2）：打印机行（含运行态）→ 回执行 → 任务 → 发送行，和投递、人工处置一致
         var printer =
-                printers.selectOne(
-                        PrintSupport.<PrnPrinter>scoped(scope).eq("printer_no", initial.getPrinterNo()));
+                initial.getPrinterNo() == null
+                        ? null
+                        : PrinterRuntimeRows.lock(printers, scope, initial.getPrinterNo());
         var receipt =
-                receipts.selectOne(
-                        PrintSupport.<PrnReceipt>owned(scope).eq("id", id).last("FOR UPDATE"));
+                attempts.selectOne(
+                        PrintSupport.<PrnAttempt>owned(scope).eq("id", id).last("FOR UPDATE"));
         if (!"PENDING".equals(receipt.getStatus())) return;
         var job =
                 jobs.selectOne(
@@ -198,7 +246,7 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                                 .eq("attempt_no", attempt.getAttemptNo())
                                 .last("FOR UPDATE"));
         var details = json.tree(receipt.getSanitizedPayload());
-        if (Set.of("COMPLETED", "FAILED", "CANCELLED", "STALE").contains(job.getStatus())) {
+        if (Set.of("COMPLETED", "FAILED", "CANCELLED", "STALE").contains(job.getDeliveryStage())) {
             receipt.setStatus("IGNORED");
             receipt.setProcessError("TERMINAL_UNCHANGED");
         } else if (printer == null
@@ -213,12 +261,12 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         } else {
             boolean partial = details.path("partialOutput").asBoolean(false);
             boolean terminated = details.path("queueTerminated").asBoolean(false);
-            var observed = ObservedPrintStatus.valueOf(receipt.getReportedStatus());
+            var observed = observed(receipt.getReportedStatus());
             var evidence = PrintEvidenceLevel.valueOf(receipt.getEvidenceLevel());
             if (receipt.getSourceType().equals("AGENT")
                     && evidence == PrintEvidenceLevel.PROVIDER_CONFIRMED)
                 throw new PrintFailure("print.invalidEvidenceLevel");
-            var before = job.getStatus();
+            var before = job.getDeliveryStage();
             var transition =
                     policy.decide(
                             new PrintStateSnapshot(
@@ -230,14 +278,12 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                                                                     : attempt.getResultSummary())
                                                     .path("partialOutput")
                                                     .asBoolean(false)
-                                            && !(receipt.getSourceType().equals("QUERY")
-                                                    && receipt.getSourceScope()
-                                                            .startsWith("MANUAL:")
+                                            && !(receipt.getSourceType().equals("MANUAL")
                                                     && terminated),
                                     job.getRetryCount(),
                                     job.getMaxRetryCount()),
                             new PrintObservation(observed, evidence, terminated, partial));
-            job.setStatus(transition.status().name());
+            PrintSupport.stage(job, transition.status().name());
 
             job.setUpdatedAt(now());
             job.setLastErrorCode(transition.reason());
@@ -253,13 +299,13 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                     .contains(transition.status())) job.setFinishedAt(now());
             jobs.updateById(job);
             alerts.jobChanged(scope, job, before);
-            attempt.setStatus(observed.name());
+            attempt.setStatus(sendStatus(observed));
             attempt.setResultObservedAt(now());
             var prior =
                     json.tree(
                             attempt.getResultSummary() == null ? "{}" : attempt.getResultSummary());
             if (prior.path("partialOutput").asBoolean(false)
-                    && !receipt.getSourceScope().startsWith("MANUAL:")) {
+                    && !"MANUAL".equals(receipt.getSourceType())) {
                 var sticky = new java.util.TreeMap<String, Object>();
                 details.properties().forEach(e -> sticky.put(e.getKey(), e.getValue()));
                 sticky.put("partialOutput", true);
@@ -270,10 +316,9 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             if (transition.releaseGate()) attempt.setFinishedAt(now());
             attempts.updateById(attempt);
             if (transition.releaseGate())
-                leases.releaseIfCurrent(
-                        scope, job.getPrinterNo(), attempt.getAttemptNo(), attempt.getFenceEpoch());
+                leases.releaseIfCurrent(scope, job.getPrinterNo(), attempt.getAttemptNo());
             receipt.setStatus("APPLIED");
-            if (!before.equals("COMPLETED") && job.getStatus().equals("COMPLETED")) {
+            if (!before.equals("COMPLETED") && job.getDeliveryStage().equals("COMPLETED")) {
                 if ("REPRINT".equals(job.getJobKind())) {
                     var root =
                             jobs.selectOne(
@@ -294,9 +339,8 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             refreshBatch(scope, job.getBatchNo());
         }
         receipt.setProcessedAt(now());
-        receipt.setRevision(receipt.getRevision() + 1);
         receipt.setUpdatedAt(now());
-        receipts.updateById(receipt);
+        updated(attempts.updateById(receipt));
     }
 
     private FrozenJson notificationPolicy(PrintScope scope, String requestNo) {
@@ -325,26 +369,26 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
                 completed =
                         (int)
                                 required.stream()
-                                        .filter(j -> "COMPLETED".equals(j.getStatus()))
+                                        .filter(j -> "COMPLETED".equals(j.getDeliveryStage()))
                                         .count(),
                 failed =
-                        (int) required.stream().filter(j -> "FAILED".equals(j.getStatus())).count(),
+                        (int) required.stream().filter(j -> "FAILED".equals(j.getDeliveryStage())).count(),
                 unknown =
                         (int)
                                 required.stream()
-                                        .filter(j -> "UNKNOWN".equals(j.getStatus()))
+                                        .filter(j -> "UNKNOWN".equals(j.getDeliveryStage()))
                                         .count(),
                 cancelled =
                         (int)
                                 required.stream()
-                                        .filter(j -> "CANCELLED".equals(j.getStatus()))
+                                        .filter(j -> "CANCELLED".equals(j.getDeliveryStage()))
                                         .count(),
                 resolved =
                         (int)
                                 required.stream()
                                         .filter(
                                                 j ->
-                                                        !"COMPLETED".equals(j.getStatus())
+                                                        !"COMPLETED".equals(j.getDeliveryStage())
                                                                 && "RESOLVED"
                                                                         .equals(
                                                                                 j
@@ -367,9 +411,9 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
             b.setResolvedStatus("RESOLVED");
             b.setResolvedAt(now());
         }
-        b.setRevision(b.getRevision() + 1);
         b.setUpdatedAt(now());
-        batches.updateById(b);
+        b.setUpdatedBy("PRINT_OWNER");
+        updated(batches.updateById(b));
         if (nowResolved && !wasResolved)
             events.publish(
                     new PrintBatchResolved(

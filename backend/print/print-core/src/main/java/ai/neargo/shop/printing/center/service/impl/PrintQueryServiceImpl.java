@@ -13,12 +13,12 @@ import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -35,18 +35,16 @@ public class PrintQueryServiceImpl implements PrintQueryService {
     private final PrintSceneRegistry scenes;
     private final JobMapper jobs;
     private final RequestMapper requests;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final AttemptMapper attempts;
-    private final PrnReceiptMapper receipts;
     private final FileExportMapper exports;
     private final PrintJsonCodec json;
 
     public PrintQueryServiceImpl(
             JobMapper j,
             RequestMapper r,
-            PrnBatchMapper b,
+            BatchMapper b,
             AttemptMapper a,
-            PrnReceiptMapper rc,
             FileExportMapper e,
             PrintJsonCodec c,
             ai.neargo.shop.printing.center.source.PrintSourceRegistry sources,
@@ -57,7 +55,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         requests = r;
         batches = b;
         attempts = a;
-        receipts = rc;
         exports = e;
         json = c;
     }
@@ -80,7 +77,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                 b.getUnknownCount(),
                 b.getFailedCount(),
                 b.getResolvedCount(),
-                b.getRevision());
+                b.getVersion());
     }
 
     public PageData<PrintJobVO> listJobs(ListJobsQuery q, PrintActor a) {
@@ -244,6 +241,7 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                                 pageSize(q.size())),
                         PrintSupport.<PrnAttempt>owned(scope(a))
                                 .eq("job_no", no)
+                                .eq("attempt_kind", "SEND")
                                 .orderByDesc("id"));
         return PageData.of(
                 p.getRecords().stream()
@@ -254,7 +252,6 @@ public class PrintQueryServiceImpl implements PrintQueryService {
                                                 v.getJobNo(),
                                                 v.getStatus(),
                                                 v.getProviderJobId(),
-                                                v.getFenceEpoch()==null?0:v.getFenceEpoch(),
                                                 instant(v.getSubmittedAt()),
                                                 instant(v.getFinishedAt())))
                         .toList(),
@@ -265,29 +262,26 @@ public class PrintQueryServiceImpl implements PrintQueryService {
 
     public PageData<PrintReceiptVO> listReceipts(String no, ListReceiptsQuery q, PrintActor a) {
         job(no, a);
-        var ids =
-                attempts
-                        .selectList(PrintSupport.<PrnAttempt>owned(scope(a)).eq("job_no", no))
-                        .stream()
-                        .map(PrnAttempt::getAttemptNo)
-                        .toList();
-        if (ids.isEmpty()) return PageData.empty(1, 20);
+        // 回执行和发送行同表（D4 E4），按任务号取 RECEIPT 行
         var p =
-                receipts.selectPage(
+                attempts.selectPage(
                         new Page<>(
                                 pageNumber(q.page()),
                                 pageSize(q.size())),
-                        PrintSupport.<PrnReceipt>owned(scope(a))
-                                .in("attempt_no", ids)
+                        PrintSupport.<PrnAttempt>owned(scope(a))
+                                .eq("job_no", no)
+                                .eq("attempt_kind", "RECEIPT")
                                 .orderByDesc("id"));
         return PageData.of(
                 p.getRecords().stream()
                         .map(
                                 v ->
                                         new PrintReceiptVO(
-                                                v.getReceiptNo(),
                                                 v.getAttemptNo(),
-                                                v.getReportedStatus(),
+                                                v.getSendAttemptNo(),
+                                                ai.neargo.shop.printing.center.dispatch.impl.PrintReceiptServiceImpl
+                                                        .observed(v.getReportedStatus())
+                                                        .name(),
                                                 v.getEvidenceLevel(),
                                                 v.getStatus(),
                                                 instant(v.getReceivedAt())))
@@ -353,10 +347,10 @@ public class PrintQueryServiceImpl implements PrintQueryService {
         return new OrderPrintSummaryVO(
                 state,
                 originals.size(),
-                originals.stream().filter(j -> "COMPLETED".equals(j.getStatus())).count(),
+                originals.stream().filter(j -> "COMPLETED".equals(j.getDeliveryStage())).count(),
                 originals.stream().filter(j -> "RESOLVED".equals(j.getResolutionStatus())).count(),
-                originals.stream().filter(j -> "UNKNOWN".equals(j.getStatus())).count(),
-                originals.stream().filter(j -> "FAILED".equals(j.getStatus())).count(),
+                originals.stream().filter(j -> "UNKNOWN".equals(j.getDeliveryStage())).count(),
+                originals.stream().filter(j -> "FAILED".equals(j.getDeliveryStage())).count(),
                 ex.size(),
                 latest == null ? null : latest.getExportNo(),
                 latest == null ? null : latest.getStatus(),

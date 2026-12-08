@@ -25,7 +25,7 @@ public final class PrintStateModels {
             PrintJobStatus status, boolean releaseGate, boolean safeToRetry, String reason) {}
 
     public record PreparedPrintAttempt(
-            PrintDispatch dispatch, String connectionType, String leaseToken, Instant leaseUntil) {}
+            PrintDispatch dispatch, String connectionType, Instant leaseUntil) {}
 
     public record ReceiptAck(String receiptNo, String status) {}
 

@@ -5,46 +5,33 @@ import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.dto.FoodKdsContracts.EventDraft;
-import ai.neargo.shop.food.dto.PrintDocumentReq;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.svc.client.ServiceCallException;
 
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * 设备出口（TDD-餐饮域迁移新库 §2.8 D-3、D-4）：收原始业务事件（接单、厨房动作、打包交接、改单、账单变化），
- * 让相关的屏刷新，并按打印路由打事件单据（厨房变更、标签、桌台变更）。打印是必达的，所以走发件箱；
- * 屏只收刷新信号，自己拉当前状态。不再写厨显事件表。处理者编号沿用，发件箱里已有的投递记录照旧认领。
+ * 让相关的屏刷新。屏只收刷新信号，自己拉当前状态。事件单据（厨房变更、标签、桌台变更）
+ * 待餐饮接入打印中心再出（D4 E1 删了旧打印入口）。不再写厨显事件表。处理者编号沿用，发件箱里已有的投递记录照旧认领。
  */
 public class DiningKdsEventConsumer implements OutboxHandler {
     public static final String HANDLER = "food-kds-business-events-v1";
     private final FoodDeviceRefresh refresh;
     private final ObjectMapper json;
-    private final Supplier<PrintPort> printing;
-    private final FoodEventPrintDocuments documents;
 
     public DiningKdsEventConsumer(FoodDeviceRefresh refresh, ObjectMapper json) {
-        this(refresh, json, () -> null);
-    }
-
-    public DiningKdsEventConsumer(
-            FoodDeviceRefresh refresh, ObjectMapper json, Supplier<PrintPort> printing) {
         this.refresh = refresh;
         this.json = json;
-        this.printing = printing;
-        this.documents = new FoodEventPrintDocuments(json);
     }
 
     @Override
@@ -170,7 +157,6 @@ public class DiningKdsEventConsumer implements OutboxHandler {
                             event.storeNo(),
                             FoodDeviceRefresh.KITCHEN,
                             event.stationNo() == null ? List.of() : List.of(event.stationNo())));
-            enqueue(event);
             return DeliveryResult.sent();
         } catch (ServiceCallException failure) {
             var retry = new RetryableOutboxException("KDS original event transport unavailable");
@@ -198,60 +184,6 @@ public class DiningKdsEventConsumer implements OutboxHandler {
                 version,
                 json.writeValueAsString(body),
                 e.occurredAt().toString());
-    }
-
-    private void enqueue(EventDraft event) {
-        String scene =
-                switch (event.eventType()) {
-                    case "KITCHEN_ACTION" -> "KITCHEN_CHANGE";
-                    case "CHECK_CHANGED" -> "TABLE_CHANGE";
-                    case "ORDER_CHANGED" -> "KITCHEN_CHANGE";
-                    default -> null;
-                };
-        if (scene == null) {
-            return;
-        }
-        var node = json.readTree(event.payload());
-        String action = node.path("action").asString("");
-        if ("KITCHEN_CHANGE".equals(scene) && "ORDER_CHANGED".equals(event.eventType())) {
-            /* Business request notification; no assertion of kitchen VOID or financial completion. */
-        } else if ("KITCHEN_CHANGE".equals(scene) && "READY".equals(action)) {
-            scene = "LABEL";
-        } else if ("KITCHEN_CHANGE".equals(scene)
-                && !Set.of("VOID", "REMAKE", "LOSS").contains(action)) {
-            return;
-        }
-        if ("TABLE_CHANGE".equals(scene)
-                && !Set.of("TRANSFER", "COMBINE_TABLES", "MERGE", "SPLIT").contains(action)) {
-            return;
-        }
-        var owner = printing.get();
-        if (owner == null) {
-            throw new IllegalStateException("KDS print owner unavailable");
-        }
-        var scope = new PrintPort.Scope(event.entityNo(), event.storeNo(), "SYSTEM");
-        var requests = new LinkedHashSet<PrintDocumentReq>();
-        for (var route : owner.configuration(scope).routes()) {
-            if (scene.equals(route.scene())
-                    && (event.stationNo() == null
-                            || Objects.equals(event.stationNo(), route.stationNo()))) {
-                requests.add(new PrintDocumentReq(scene, event.eventNo(), route.stationNo()));
-            }
-        }
-        for (var request : requests) {
-            owner.enqueue(
-                    scope,
-                    documents.freeze(
-                            scope,
-                            request,
-                            "EVENT_PRINT:"
-                                    + event.eventNo()
-                                    + ":"
-                                    + scene
-                                    + ":"
-                                    + Objects.toString(request.stationNo(), ""),
-                            event));
-        }
     }
 
     private static void match(OutboxEnvelope e, String aggregate, String id) {

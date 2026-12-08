@@ -25,10 +25,12 @@ TARGETS = [
 ]
 # 已迁到新持久层的表（prn_* 在 ai.neargo.shop.print.core.persistence，共用的 file_export 在 shop-store-mybatis）；每迁一个聚合加进来
 MIGRATED = ['prn_agent', 'prn_template_catalog', 'prn_route_catalog', 'prn_scene_policy', 'prn_request', 'file_export',
-            'job_cursor']
+            'job_cursor', 'prn_printer', 'prn_batch', 'prn_job', 'prn_attempt']
 # 设计里已并掉的旧表：测试库里删掉（不留过渡表）
 RETIRED = ['prn_template_version', 'prn_route_version', 'prn_policy_version', 'prn_simulation_run', 'prn_export_task',
-           'prn_operation', 'prn_action_log', 'prn_store_stream', 'prn_incident', 'prn_reconcile_cursor']
+           'prn_operation', 'prn_action_log', 'prn_store_stream', 'prn_incident', 'prn_reconcile_cursor',
+           # D4：旧三表随旧入口删（E1）；运行态并进打印机表、回执并进投递记录、凭据改存密钥库（E2、E4、E6）
+           'prn_device', 'prn_template', 'prn_route', 'prn_printer_runtime', 'prn_receipt', 'prn_credential_version']
 
 
 def design_block(table):

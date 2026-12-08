@@ -3,6 +3,8 @@
 <!-- 打印服务层：请求、路由、模板、投递、回执、设备、补偿与持久化。只依赖 print-api 与基础件，不依赖任何业务模块（打印模块需求与设计 D3）。 -->
 <dependencies><dependency><groupId>ai.neargo.shop</groupId><artifactId>print-api</artifactId><version>${project.version}</version></dependency>
 <dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-base</artifactId><version>${project.version}</version></dependency>
+<!-- 打印机凭据封进平台保险库（D4 E6），只经 PrintCredentialVault 一个类 -->
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>secret-api</artifactId><version>${project.version}</version></dependency>
 <dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-base-auth</artifactId><version>${project.version}</version></dependency>
 <dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-store-mybatis</artifactId><version>${project.version}</version></dependency>
 <!-- 打印中心 barcode / qrPair 版面块（发票证明联，TDD-发票模块 §2.4）；版本在父 POM -->

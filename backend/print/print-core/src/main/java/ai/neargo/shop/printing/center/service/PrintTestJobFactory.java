@@ -10,10 +10,10 @@ import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -25,10 +25,9 @@ import java.util.*;
 
 @Service
 public class PrintTestJobFactory {
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final PrinterMapper printers;
     private final RequestMapper requests;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final JobMapper jobs;
     private final PrintSceneRegistry scenes;
     private final PrintTemplateResolver templates;
@@ -38,10 +37,9 @@ public class PrintTestJobFactory {
     private final PrintJsonCodec json;
 
     public PrintTestJobFactory(
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper rt,
+            PrinterMapper p,
             RequestMapper r,
-            PrnBatchMapper b,
+            BatchMapper b,
             JobMapper j,
             PrintSceneRegistry s,
             PrintTemplateResolver t,
@@ -50,7 +48,6 @@ public class PrintTestJobFactory {
             LayoutProfileRegistry profiles,
             PrintJsonCodec json) {
         printers = p;
-        runtimes = rt;
         requests = r;
         batches = b;
         jobs = j;
@@ -165,18 +162,11 @@ public class PrintTestJobFactory {
         b.setCancelledCount(0);
         b.setResolvedCount(0);
         b.setResolvedStatus("OPEN");
+        b.setRequestedBy(a.actorNo());
         b.setCreatedBy(a.actorNo());
+        b.setUpdatedBy(a.actorNo());
         batches.insert(b);
-        var rt =
-                runtimes.selectOne(
-                        PrintSupport.<PrnPrinterRuntime>owned(scope)
-                                .eq("printer_no", printerNo)
-                                .last("FOR UPDATE"));
-        require(rt != null, "print.runtimeMissing");
-        rt.setLastSequence(rt.getLastSequence() + 1);
-        rt.setRevision(rt.getRevision() + 1);
-        rt.setUpdatedAt(now());
-        runtimes.updateById(rt);
+        long rtSequence = PrinterRuntimeRows.nextSequence(printers, scope, printerNo);
         var job = init(new PrnJob(), scope);
         job.setJobNo(jobNo);
         job.setRequestNo(r.getRequestNo());
@@ -198,9 +188,9 @@ public class PrintTestJobFactory {
         job.setRichDocumentSnapshot(json.write(doc));
         job.setDocumentHash(json.freeze(doc).sha256());
         job.setRouteSnapshot(json.write(Map.of("printerNo", printerNo)));
-        job.setStatus("PENDING");
+        PrintSupport.stage(job, "PENDING");
         job.setPriority(0);
-        job.setPrinterSequence(rt.getLastSequence());
+        job.setPrinterSequence(rtSequence);
         job.setRetryCount(0);
         job.setMaxRetryCount(0);
         job.setDeadlineAt(now().plusMinutes(10));

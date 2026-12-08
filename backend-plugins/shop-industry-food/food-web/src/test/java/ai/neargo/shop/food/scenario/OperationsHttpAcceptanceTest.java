@@ -17,7 +17,6 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.*;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
-import ai.neargo.shop.spi.printing.PrintPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.*;
 import java.util.*;
@@ -117,45 +116,6 @@ class OperationsHttpAcceptanceTest {
         });
     }
 
-    @Test void printClaimCarriesTrustedScopeAndOriginalLeaseAndRejectsUnauthorizedStore() {
-        runner.run(c -> {
-            var port = c.getBean(PrintPort.class);
-            when(port.claim(new PrintPort.Scope("E","A","staff"),"DEV1"))
-                    .thenReturn(new PrintPort.Claim("JOB1","DEV1","ATT1","lease",LocalDateTime.of(2026,10,25,10,0),"original receipt"));
-            mvc(c).perform(post("/biz/x/food/print-devices/DEV1:claim").header("Authorization",biz(c,"staff")))
-                    .andExpect(jsonPath("$.data.attemptNo").value("ATT1")).andExpect(jsonPath("$.data.leaseToken").value("lease"))
-                    .andExpect(jsonPath("$.data.renderedContent").value("original receipt"));
-            mvc(c).perform(post("/biz/x/food/print-devices/DEV1:claim").header("Authorization",biz(c,"staff")).header("X-Store-No","B"))
-                    .andExpect(jsonPath("$.code").value(10403));
-            mvc(c).perform(post("/biz/x/food/print-devices/DEV1:claim").header("Authorization",biz(c,"cashier")))
-                    .andExpect(jsonPath("$.code").value(70006));
-            verify(port, times(1)).claim(any(),any());
-        });
-    }
-
-    @Test void printBindingAndAcknowledgementPreserveBridgeAndOriginalAttemptAndOwnerDenial() {
-        runner.run(c -> {
-            var port=c.getBean(PrintPort.class); var scope=new PrintPort.Scope("E","A","staff");
-            var req=new PrintPort.DeviceReq("DEV1","vendor","USB","secret-ref","bridge","KITCHEN",true);
-            when(port.bindDevice(scope,req)).thenReturn(new PrintPort.DeviceVO("DEV1","vendor","USB","bridge","ACTIVE","KITCHEN",null,true,7));
-            var ack=new PrintPort.Acknowledge("ATT1","lease","SUCCESS","channel1","OK");
-            when(port.acknowledge(scope,"DEV1",ack)).thenReturn(new PrintPort.JobVO("JOB1","A","EV1","KITCHEN","DEV1","P1",1,"TPL1","SUCCESS",null,null,"staff",null,"original receipt",List.of(new PrintPort.AttemptVO("ATT1",1,"SUCCESS","OK",null,null))));
-            var mvc=mvc(c); String token=biz(c,"staff");
-            mvc.perform(post("/biz/x/food/print-devices").header("Authorization",token).contentType("application/json")
-                            .content("{\"deviceNo\":\"DEV1\",\"vendor\":\"vendor\",\"connectionType\":\"USB\",\"credentialRef\":\"secret-ref\",\"bridgeActorNo\":\"bridge\",\"capabilities\":\"KITCHEN\",\"active\":true}"))
-                    .andExpect(jsonPath("$.data.bridgeActorNo").value("bridge")).andExpect(jsonPath("$.data.authorizationVersion").value(7))
-                    .andExpect(jsonPath("$.data.credentialRef").doesNotExist());
-            mvc.perform(post("/biz/x/food/print-devices/DEV1:acknowledge").header("Authorization",token).contentType("application/json")
-                            .content("{\"attemptNo\":\"ATT1\",\"leaseToken\":\"lease\",\"status\":\"SUCCESS\",\"channelJobNo\":\"channel1\",\"responseCode\":\"OK\"}"))
-                    .andExpect(jsonPath("$.data.jobNo").value("JOB1")).andExpect(jsonPath("$.data.attempts[0].attemptNo").value("ATT1"))
-                    .andExpect(jsonPath("$.data.status").value("SUCCESS"));
-            when(port.heartbeat(scope,"DEV1",true)).thenThrow(BizException.of(ErrorCode.FORBIDDEN));
-            mvc.perform(post("/biz/x/food/print-devices/DEV1:heartbeat").header("Authorization",token).contentType("application/json").content("{\"online\":true}"))
-                    .andExpect(jsonPath("$.code").value(10403));
-            verify(port).bindDevice(scope,req); verify(port).acknowledge(scope,"DEV1",ack);
-        });
-    }
-
     static MockMvc mvc(WebApplicationContext c) { return MockMvcBuilders.webAppContextSetup(c).addFilters(c.getBean(FilterChainProxy.class)).build(); }
     static String biz(WebApplicationContext c,String actor) { return token(c,LoginUser.merchant(actor,actor)); }
     static String ops(WebApplicationContext c,boolean permitted) { return token(c,LoginUser.operator("support","support",List.of(),permitted ? List.of(Perms.MERCHANT_READ,Perms.SYSTEM_INDUSTRY_READ) : List.of(),DataScopeSpec.of(ScopeDim.MERCHANT,Set.of("E")))); }
@@ -171,7 +131,6 @@ class OperationsHttpAcceptanceTest {
         @Bean FoodRequestScopeValidator validator() { return new FoodRequestScopeValidator(); }
         @Bean FoodSupportService support() { return mock(FoodSupportService.class); }
         @Bean BusinessCloseService close() { return mock(BusinessCloseService.class); }
-        @Bean PrintPort printing() { return mock(PrintPort.class); }
         @Bean StoreDirectoryPort stores() {
             var stores=mock(StoreDirectoryPort.class);
             when(stores.cards(anyCollection())).thenReturn(Map.of("A",new StoreDirectoryPort.StoreCard("A","A","E","","ACTIVE",true,"","",null,null,0,0),"B",new StoreDirectoryPort.StoreCard("B","B","FOREIGN","","ACTIVE",true,"","",null,null,0,0)));
@@ -179,7 +138,6 @@ class OperationsHttpAcceptanceTest {
         }
         @Bean OpsFoodSupportController ops(FoodSupportService s,StoreDirectoryPort d) { return new OpsFoodSupportController(s,d); }
         @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessCloseController(s,d,v); }
-        @Bean BizPrintDeviceController devices(PrintPort p,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizPrintDeviceController(p,d,v); }
         /*
          * 与生产 SecurityConfig 一致分两条链：BizContextFilter 只挂在 /biz/** 商家链上
          * （它对非 /biz 路径一律 400 NONCANONICAL_MERCHANT_PATH），运营端走 /ops/** 自己的链。

@@ -7,7 +7,7 @@ import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RequestMapper;
 import ai.neargo.shop.printing.center.support.PrintJsonCodec;
 import ai.neargo.shop.printing.center.support.PrintSupport;
-import ai.neargo.shop.printing.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
 
 import org.springframework.stereotype.Component;
 
@@ -39,7 +39,7 @@ public class PrintAlertNotifier {
 
     /** 任务状态变化：进入失败／未知／过期发告警，从这些状态走到完成发解除。 */
     public void jobChanged(PrintScope scope, PrnJob job, String before) {
-        String after = job.getStatus();
+        String after = job.getDeliveryStage();
         if (after.equals(before)) return;
         if (JOB_ALERT_STATES.contains(after))
             raised(scope, "JOB_" + after, "JOB", job.getJobNo(), job.getRequestNo());
@@ -49,8 +49,8 @@ public class PrintAlertNotifier {
 
     /** 失败任务已处置（补打覆盖或确认放弃）。 */
     public void jobResolved(PrintScope scope, PrnJob job) {
-        if (JOB_ALERT_STATES.contains(job.getStatus()))
-            cleared(scope, "JOB_" + job.getStatus(), "JOB", job.getJobNo(), job.getRequestNo());
+        if (JOB_ALERT_STATES.contains(job.getDeliveryStage()))
+            cleared(scope, "JOB_" + job.getDeliveryStage(), "JOB", job.getJobNo(), job.getRequestNo());
     }
 
     public void requestBlocked(PrintScope scope, String requestNo) {

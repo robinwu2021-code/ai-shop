@@ -11,12 +11,12 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.dispatch.*;
 import ai.neargo.shop.printing.center.layout.*;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.entity.PrnAttempt;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.PrnAttempt;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.AttemptMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -33,7 +33,7 @@ import java.util.*;
 
 @Service
 public class PrintDispatchServiceImpl implements PrintDispatchService {
-    private final PrnPrinterMapper printers;
+    private final PrinterMapper printers;
     private final AttemptMapper attempts;
     private final JobMapper jobs;
     private final RequestMapper requests;
@@ -45,7 +45,7 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
     private final TransactionTemplate tx;
 
     public PrintDispatchServiceImpl(
-            PrnPrinterMapper p,
+            PrinterMapper p,
             AttemptMapper a,
             JobMapper j,
             RequestMapper r,
@@ -84,18 +84,9 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                             + " j.next_retry_at<={0}) AND (j.deadline_at IS NULL OR"
                                             + " j.deadline_at>={0})",
                                         now())
-                                .exists(
-                                        "SELECT 1 FROM prn_printer_runtime rt WHERE"
-                                                + " rt.tenant_no=prn_printer.tenant_no AND"
-                                                + " rt.entity_no=prn_printer.entity_no AND"
-                                                + " rt.printer_no=prn_printer.printer_no AND"
-                                                + " rt.active_attempt_no IS NULL")
+                                .isNull("active_attempt_no")
                                 .last(
-                                        "ORDER BY (SELECT rt.last_dispatch_at FROM"
-                                            + " prn_printer_runtime rt WHERE"
-                                            + " rt.tenant_no=prn_printer.tenant_no AND"
-                                            + " rt.entity_no=prn_printer.entity_no AND"
-                                            + " rt.printer_no=prn_printer.printer_no), id LIMIT "
+                                        "ORDER BY last_dispatch_at, id LIMIT "
                                                 + budget.maxItems()));
         int claimed = 0, done = 0, failed = 0;
         long deadline = System.nanoTime() + budget.timeBudget().toNanos();
@@ -118,7 +109,7 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                                                 .last("FOR UPDATE"));
                                         if (j == null
                                                 || j.getCancelRequestedAt() != null
-                                                || !"DISPATCHING".equals(j.getStatus())
+                                                || !"DISPATCHING".equals(j.getDeliveryStage())
                                                 || !d.attemptNo().equals(j.getCurrentAttemptNo()))
                                             return false;
                                         var r =
@@ -138,8 +129,8 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                                 null,
                                                 PrintSupport.<PrnAttempt>ownedUpdate(scope)
                                                         .eq("attempt_no", d.attemptNo())
-                                                        .eq("status", "PREPARED")
-                                                        .set("status", "SUBMITTING")
+                                                        .eq("status", "SUBMITTING")
+                                                        .isNull("submitted_at")
                                                         .set("submitted_at", now())
                                                         .set("updated_at", now())
                                                         .setSql("version = version + 1"));
@@ -200,7 +191,7 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
                                 new VerifiedPrintReceipt(
                                         scope,
                                         PrintHashes.sha256("SUBMIT:" + d.providerScope()),
-                                        d.dispatchKey(),
+                                        d.attemptNo(),
                                         d.attemptNo(),
                                         observed,
                                         PrintEvidenceLevel.NONE,
@@ -222,7 +213,6 @@ public class PrintDispatchServiceImpl implements PrintDispatchService {
         require(
                 a != null
                         && Objects.equals(ref.providerScope(), a.getProviderScope())
-                        && Objects.equals(ref.dispatchKey(), a.getDispatchKey())
                         && Objects.equals(ref.credentialRef(), a.getCredentialRef()),
                 "print.attemptMismatch");
         var job =

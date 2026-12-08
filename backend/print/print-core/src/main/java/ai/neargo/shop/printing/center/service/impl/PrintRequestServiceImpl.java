@@ -11,8 +11,8 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
@@ -26,14 +26,14 @@ import java.util.*;
 @Service
 public class PrintRequestServiceImpl implements PrintRequestService {
     private final RequestMapper requests;
-    private final PrnBatchMapper batches;
+    private final BatchMapper batches;
     private final ai.neargo.shop.printing.center.service.PrintGenerationRecovery facade;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
 
     public PrintRequestServiceImpl(
             RequestMapper r,
-            PrnBatchMapper b,
+            BatchMapper b,
             ai.neargo.shop.printing.center.service.PrintGenerationRecovery f,
             PrintOperationService o,
             PrintJsonCodec j) {

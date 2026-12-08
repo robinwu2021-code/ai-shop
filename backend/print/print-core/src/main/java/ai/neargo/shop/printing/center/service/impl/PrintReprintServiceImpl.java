@@ -10,10 +10,10 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
-import ai.neargo.shop.printing.entity.PrnJob;
-import ai.neargo.shop.printing.center.persistence.entity.*;
-import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
-import ai.neargo.shop.printing.center.persistence.mapper.PrintMappers.*;
+import ai.neargo.shop.print.core.persistence.entity.PrnJob;
+import ai.neargo.shop.print.core.persistence.entity.*;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
+import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.*;
 import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
@@ -26,9 +26,8 @@ import java.util.*;
 @Service
 public class PrintReprintServiceImpl implements PrintReprintService {
     private final JobMapper jobs;
-    private final PrnBatchMapper batches;
-    private final PrnPrinterMapper printers;
-    private final PrnPrinterRuntimeMapper runtimes;
+    private final BatchMapper batches;
+    private final PrinterMapper printers;
     private final PrintOperationService ops;
     private final PrintJsonCodec json;
     private final PrintSystemSlotPolicy slots;
@@ -39,9 +38,8 @@ public class PrintReprintServiceImpl implements PrintReprintService {
 
     public PrintReprintServiceImpl(
             JobMapper j,
-            PrnBatchMapper b,
-            PrnPrinterMapper p,
-            PrnPrinterRuntimeMapper r,
+            BatchMapper b,
+            PrinterMapper p,
             PrintOperationService o,
             PrintJsonCodec c,
             PrintSystemSlotPolicy s,
@@ -52,7 +50,6 @@ public class PrintReprintServiceImpl implements PrintReprintService {
         jobs = j;
         batches = b;
         printers = p;
-        runtimes = r;
         ops = o;
         json = c;
         slots = s;
@@ -143,10 +140,10 @@ public class PrintReprintServiceImpl implements PrintReprintService {
             revision(source, ref.expectedRevision());
             require(
                     extra
-                            ? "COMPLETED".equals(source.getStatus())
-                            : Set.of("COMPLETED", "FAILED", "UNKNOWN").contains(source.getStatus()),
+                            ? "COMPLETED".equals(source.getDeliveryStage())
+                            : Set.of("COMPLETED", "FAILED", "UNKNOWN").contains(source.getDeliveryStage()),
                     "print.reprintNotAllowed");
-            if ("UNKNOWN".equals(source.getStatus())) {
+            if ("UNKNOWN".equals(source.getDeliveryStage())) {
                 require(
                         risk && a.dataScopes().contains("biz:print:resolve"),
                         "print.duplicateRiskAcknowledgementRequired");
@@ -207,7 +204,9 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                 batch.setCancelledCount(0);
                 batch.setResolvedCount(0);
                 batch.setResolvedStatus("OPEN");
+                batch.setRequestedBy(a.actorNo());
                 batch.setCreatedBy(a.actorNo());
+                batch.setUpdatedBy(a.actorNo());
                 batches.insert(batch);
                 batchByRequest.put(source.getRequestNo(), batch);
             }
@@ -224,7 +223,7 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                 j.setJobKind(extra ? "EXTRA" : "REPRINT");
                 j.setReprintReason(reason);
                 j.setCopyIndex(copy);
-                j.setStatus("PENDING");
+                PrintSupport.stage(j, "PENDING");
                 j.setResolutionStatus("OPEN");
                 j.setReplacementJobNo(null);
                 j.setCurrentAttemptNo(null);
@@ -252,8 +251,8 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                                 warnings,
                                 new OriginalTicketState(
                                         source.getJobNo(),
-                                        source.getRevision(),
-                                        PrintJobStatus.valueOf(source.getStatus()),
+                                        source.getVersion(),
+                                        PrintJobStatus.valueOf(source.getDeliveryStage()),
                                         Instant.now()));
                 var newDoc =
                         new PrintDocument(
@@ -266,24 +265,15 @@ public class PrintReprintServiceImpl implements PrintReprintService {
                 j.setRichDocumentSnapshot(json.write(newDoc));
                 j.setDocumentHash(json.freeze(newDoc).sha256());
                 j.setLayoutSnapshot(json.write(slots.instantiateCopy(originalLayout, marks)));
-                var runtime =
-                        runtimes.selectOne(
-                                PrintSupport.<PrnPrinterRuntime>owned(scope)
-                                        .eq("printer_no", printerNo)
-                                        .last("FOR UPDATE"));
-                require(runtime != null, "print.runtimeMissing");
-                runtime.setLastSequence(runtime.getLastSequence() + 1);
-                runtime.setRevision(runtime.getRevision() + 1);
-                runtime.setUpdatedAt(now());
-                runtimes.updateById(runtime);
-                j.setPrinterSequence(runtime.getLastSequence());
+                long runtimeSequence = PrinterRuntimeRows.nextSequence(printers, scope, printerNo);
+                j.setPrinterSequence(runtimeSequence);
                 j.setRouteSnapshot(
                         json.write(
                                 Map.of("printerNo", printerNo, "copiedFrom", source.getJobNo())));
                 ai.neargo.shop.printing.service.PreparedPrintJobs.initialize(j);
                 jobs.insert(j);
                 if ("INVOICE_PROOF".equals(document.scene())) {
-                    exports.archiveInvoiceProof(j.getJobNo(), j.getRevision(), a);
+                    exports.archiveInvoiceProof(j.getJobNo(), j.getVersion(), a);
                 }
                 created.add(j.getJobNo());
                 resultNos.add(j.getJobNo());
@@ -292,9 +282,9 @@ public class PrintReprintServiceImpl implements PrintReprintService {
             mappings.put(source.getJobNo(), resultNos);
         }
         for (var b : batchByRequest.values()) {
-            b.setRevision(b.getRevision() + 1);
             b.setUpdatedAt(now());
-            batches.updateById(b);
+            b.setUpdatedBy(a.actorNo());
+            updated(batches.updateById(b));
         }
         var batchNos = batchByRequest.values().stream().map(PrnBatch::getBatchNo).toList();
         return succeeded(
