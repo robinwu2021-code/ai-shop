@@ -324,7 +324,6 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 平台服务库,n_service,打印,prn_printer,prn_printer,prn_printer,打印机
 平台服务库,n_service,打印,prn_template_catalog,prn_template_catalog,prn_template_catalog,打印模板
 平台服务库,n_service,打印,prn_route_catalog,prn_route_catalog,prn_route_catalog,打印路由
-平台服务库,n_service,打印,prn_route_rule,prn_route_rule,,路由规则
 平台服务库,n_service,打印,prn_scene_policy,prn_scene_policy,prn_scene_policy,场景策略
 门店交易库,n_trade,营业日与凭证,biz_print_fact,biz_print_fact,biz_print_fact,打印事实
 平台服务库,n_service,打印,prn_request,prn_request,prn_request,打印请求

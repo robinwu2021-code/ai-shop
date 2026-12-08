@@ -898,7 +898,6 @@ prn_reconcile_cursor,shop 库,0,平台基础,并入,抽象,,,,,任务库 job_cur
 prn_request,shop 库,26,平台基础,保留,,平台服务,平台服务库,打印,prn_request,,
 prn_route,shop 库,0,平台基础,并入,抽象,,,,,prn_route_catalog、prn_route_catalog,打印路由新旧两套
 prn_route_catalog,shop 库,0,平台基础,保留,,平台服务,平台服务库,打印,prn_route_catalog,；每行一版，带版本号、状态、生效起止，已发生的业务记下用的是哪一版,规则与定义一张表、每行一版
-prn_route_rule,新建,0,,新建,抽象,平台服务,平台服务库,打印,prn_route_rule,路由规则：一版路由里的每条规则，什么条件、打到哪台、用哪个模板、几份,设计字段时发现的明细表
 prn_device_log,新建,0,,新建,抽象,平台服务,平台服务库,打印,prn_device_log,设备日志：打印机和打印代理的事件（发现、上下线、健康、配对、吊销等），只增不改，保留 90 天,打印模块需求与设计 D1（2026-12-08）
 prn_route_version,shop 库,0,平台基础,并入,抽象,,,,,prn_route_catalog（每行就是一版，带版本号、状态、生效起止）,规则与定义一张表、每行一版
 prn_scene_policy,shop 库,0,平台基础,保留,,平台服务,平台服务库,打印,prn_scene_policy,,

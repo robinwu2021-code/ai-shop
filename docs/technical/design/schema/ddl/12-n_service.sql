@@ -2,6 +2,7 @@
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 2026-12-08 打印对齐（Pocket 04-B12打印方案与表清单，用户已定）：补 prn_agent；prn_print_fact 移到门店交易库 biz_print_fact；打印各表 uk_* 改为真唯一（版本表带 version_no），prn_route_rule 补规则序唯一，file_export 去掉操作号唯一。
 -- 2026-12-08（二）：新增 prn_device_log 设备日志；prn_printer 加 discovery_source、discovered_at，状态加 DISCOVERED（打印机发现）。依据：Pocket 文档《05-打印模块需求与设计》D1、D2。
+-- 2026-12-08 用户定 C1：删 prn_route_rule。路由规则是多条件、多目标打印机（各带份数、必打、模板选择），以 prn_route_catalog.rules 整版冻结为准；停用打印机时在应用里扫本店路由查引用
 
 CREATE DATABASE IF NOT EXISTS `n_service` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `n_service`;
@@ -389,27 +390,6 @@ CREATE TABLE `prn_route_catalog` (
   UNIQUE KEY `uk_prn_route_no` (`tenant_no`, `route_no`, `version_no`),
   UNIQUE KEY `uk_prn_route_scene` (`tenant_no`, `entity_no`, `store_no`, `scene`, `version_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='打印路由：门店某个场景的路由集；每行一版，含有序的规则——什么条件、打到哪台、用哪个模板、几份';
-
-CREATE TABLE `prn_route_rule` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `route_no` varchar(32) DEFAULT NULL COMMENT '属于哪份路由',
-  `version_no` int DEFAULT NULL COMMENT '路由的哪一版',
-  `rule_seq` int DEFAULT NULL COMMENT '规则的先后顺序，按顺序匹配',
-  `condition_type` varchar(24) DEFAULT NULL COMMENT '按什么匹配：ALL 全部 / CATEGORY 分类 / STATION 工位 / ORDER_SOURCE 下单来源 / FULFILLMENT 履约方式',
-  `condition_value` varchar(128) DEFAULT NULL COMMENT '匹配的值',
-  `printer_no` varchar(32) DEFAULT NULL COMMENT '打到哪台打印机',
-  `backup_printer_no` varchar(32) DEFAULT NULL COMMENT '这台不可用时的备用打印机',
-  `template_no` varchar(32) DEFAULT NULL COMMENT '用哪个模板',
-  `copies` int DEFAULT NULL COMMENT '打几份',
-  `enabled` tinyint DEFAULT NULL COMMENT '是否启用',
-  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1；接口契约里的 expectedRevision 比的就是它',
-  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
-  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_prn_route_rule_seq` (`route_no`, `version_no`, `rule_seq`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='路由规则：一版路由里的每条规则，按顺序：什么条件、打到哪台、用哪个模板、几份。取代原来版本行上那一段规则内容';
 
 CREATE TABLE `prn_scene_policy` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

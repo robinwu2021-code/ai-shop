@@ -237,7 +237,6 @@ module,usage,database_cn,database,table,name_cn
 餐饮堂食,还用到,行业库,n_industry,rsv_resource,资源
 餐饮堂食,还用到,行业库,n_industry,rsv_booking,一次预约占用
 餐饮堂食,还用到,库存库,n_inventory,inv_recipe,配方
-餐饮堂食,还用到,平台服务库,n_service,prn_route_rule,路由规则
 预约与服务,主用,行业库,n_industry,bty_appointment,预约单
 预约与服务,主用,行业库,n_industry,bty_appointment_item,预约内容
 预约与服务,主用,行业库,n_industry,bty_appointment_revision,预约修订
@@ -516,7 +515,6 @@ module,usage,database_cn,database,table,name_cn
 打印,主用,平台服务库,n_service,prn_agent,打印代理
 打印,主用,平台服务库,n_service,prn_template_catalog,打印模板
 打印,主用,平台服务库,n_service,prn_route_catalog,打印路由
-打印,主用,平台服务库,n_service,prn_route_rule,路由规则
 打印,主用,平台服务库,n_service,prn_device_log,设备日志
 打印,主用,平台服务库,n_service,prn_scene_policy,场景策略
 打印,主用,平台服务库,n_service,prn_request,打印请求

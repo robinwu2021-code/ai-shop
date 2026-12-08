@@ -5,7 +5,6 @@ import ai.neargo.shop.print.core.persistence.entity.PrnPrinter;
 import ai.neargo.shop.print.core.persistence.entity.PrnAgent;
 import ai.neargo.shop.print.core.persistence.entity.PrnTemplateCatalog;
 import ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog;
-import ai.neargo.shop.print.core.persistence.entity.PrnRouteRule;
 import ai.neargo.shop.print.core.persistence.entity.PrnScenePolicy;
 import ai.neargo.shop.print.core.persistence.entity.PrnRequest;
 import ai.neargo.shop.print.core.persistence.entity.PrnBatch;
@@ -38,10 +37,6 @@ public final class PrnTableMappers {
 
     /** {@code prn_route_catalog} */
     public interface RouteCatalogMapper extends BaseMapper<PrnRouteCatalog> {
-    }
-
-    /** {@code prn_route_rule} */
-    public interface RouteRuleMapper extends BaseMapper<PrnRouteRule> {
     }
 
     /** {@code prn_scene_policy} */

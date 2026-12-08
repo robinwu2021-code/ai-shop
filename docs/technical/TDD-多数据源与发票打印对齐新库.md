@@ -189,7 +189,7 @@ F1 里发票三处唯一索引；`ivc_channel_account.qr_sec_key_id`；新表 `i
 |---|---|---|
 | `prn_printer` | `prn_printer` ＋ `prn_device` ＋ `prn_printer_runtime` | `prn_device` 现在同时是门店串行锁、设备在途闸门、旧协议主表；每个打印命令都先锁它。并表后锁的对象和顺序要重排 |
 | `prn_template_catalog` | 头表 ＋ `prn_template_version` ＋ 餐饮旧表 `prn_template` | 从“头 + 版本”改成“每行一版”；“当前版”从指针改成按状态与生效时间取 |
-| `prn_route_catalog`、`prn_route_rule` | 头表 ＋ `prn_route_version` ＋ 餐饮旧表 `prn_route` | 规则从一段 JSON 拆成行 |
+| `prn_route_catalog` | 头表 ＋ `prn_route_version` ＋ 餐饮旧表 `prn_route` | 每行一版，规则仍是整段 JSON（12-08 C1：不拆 `prn_route_rule`） |
 | `prn_scene_policy` | 同名 ＋ `prn_policy_version` | 历史版本没有了；`/scene-policies/{scene}/versions` 接口失去来源 |
 | `prn_print_fact` | `biz_print_fact`（不含 `ord_print_fact`） | 归属从订单侧搬到打印侧，见 T6 |
 | `prn_request` | 同名 ＋ `prn_simulation_run` | 模拟的认领与租约字段新表没有 |
@@ -237,7 +237,7 @@ F1 里发票三处唯一索引；`ivc_channel_account.qr_sec_key_id`；新表 `i
 | `prn_attempt` | `uk_prn_attempt_no`、`_index`、`_sequence`、`_provider` | 回执按服务商引用找到唯一一次投递 |
 | `prn_print_fact` | 编号、来源键、小票意图键 | 同一业务终态只冻结一份 |
 | `prn_template_catalog`、`prn_route_catalog`、`prn_scene_policy` | 编号与范围键 | 每行一版之后，范围键要带上版本号才能唯一 |
-| `prn_route_rule` | 没有任何索引，也没有租户号 | 至少要 `(route_no, version_no, rule_seq)` 唯一 |
+| `prn_route_rule` | 没有任何索引，也没有租户号 | 12-08 C1 已从设计删除；61 上的空表随打印上线另报批删 |
 
 建议：上表全部恢复或补成唯一索引。**需要改 61 上已建的表，等用户授权。**
 
@@ -410,6 +410,7 @@ PrintOrderSoftwareFlowTest、PrintRecoveryConfigurationTest                     
 | 2026-12-08 | 用户定 Q4：打印代理归打印域，平台服务库补 `prn_agent`（设计文档、字段数据、`12-n_service.sql`、分库清单、模块用表同步），不再用 `mch_store_device`，撤销 11-26「先留主库原表」 |
 | 2026-12-08 | 用户定打印模块 D1–D7（Pocket《05-打印模块需求与设计》）：平台服务库新增 `prn_device_log` 设备日志；`prn_printer` 加 `discovery_source`、`discovered_at`，状态加 `DISCOVERED`；打印拆为 print-api / print-core / print-channel / print-web / print-agent，删 print-domain；Pocket 作为 ANDROID 代理接入；新增场景 PRICE_LABEL、INVOICE_ALLOWANCE；结果未知不自动重发。设计文档、DDL、字段数据、分库清单、模块用表已同步。 |
 | 2026-12-08 | 用户定 F2 乐观锁：平台服务库 `prn_agent`、`prn_printer`、`prn_template_catalog`、`prn_route_catalog`、`prn_route_rule`、`prn_scene_policy`、`prn_request`、`prn_batch` 补 `version`（接口契约 `expectedRevision` 比它；b-app 打印设备、模板、打印中心在用）。设计 DDL、字段文档已同步；61 改表另报批。 |
+| 2026-12-08 | 用户定打印配置段 C1–C5（Pocket《05》第十三节）：删 `prn_route_rule`（规则多条件多目标，随整版路由冻结在 `prn_route_catalog.rules`）；模板与路由每行一版，版本＝编号＋序号，接口改 `/templates/{no}/versions/{n}`、`/routes/{no}/versions/{n}`；不建头行，当前版本＝`ACTIVE` 行；策略不存历史、删历史查询；后端与 b-app 同改。平台服务库 50 张，全库 424 张。61 上 `prn_route_rule` 空表随打印上线另报批删。 |
 | 2026-11-26 | 提交二（发票）已实现。闸门与扫描面见下一行；`n_service` 的补充脚本没有在 61 执行 |
 | 2026-11-26 | 提交一已实现。闸门：`check-v2-docs`、`check-controller-cohesion`、`check-inventory-independence`、`check-generated-docs` 通过；`check-sql-portability` 红 21 个文件，都是存量 SQL，本次没有改任何 SQL。扫描面：`backend/` 下受影响模块的指定测试类，没有跑全量 |
 
