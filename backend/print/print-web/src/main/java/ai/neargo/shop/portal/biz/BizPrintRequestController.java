@@ -10,7 +10,7 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.api.dto.PrintSimulationDtos.*;
-import ai.neargo.shop.printbridge.PrintActorFactory;
+import ai.neargo.shop.print.api.PrintActorResolver;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -32,10 +32,10 @@ import java.util.*;
 public class BizPrintRequestController {
     private final PrintRequestService requests;
     private final PrintFacade facade;
-    private final PrintActorFactory actors;
+    private final PrintActorResolver actors;
 
     public BizPrintRequestController(
-            PrintRequestService requests, PrintFacade facade, PrintActorFactory actors) {
+            PrintRequestService requests, PrintFacade facade, PrintActorResolver actors) {
         this.requests = requests;
         this.facade = facade;
         this.actors = actors;

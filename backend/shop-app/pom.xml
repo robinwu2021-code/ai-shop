@@ -20,7 +20,8 @@
         <dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-gateway</artifactId><version>${project.version}</version></dependency>
         <dependency><groupId>cloud.tianai.captcha</groupId><artifactId>tianai-captcha</artifactId></dependency>
         <dependency><groupId>ai.neargo.commerce</groupId><artifactId>commerce-spring-boot-starter</artifactId></dependency>
-<dependency><groupId>ai.neargo.shop</groupId><artifactId>print-domain</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>print-core</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>print-web</artifactId><version>${project.version}</version></dependency>
 <dependency><groupId>ai.neargo.shop</groupId><artifactId>print-channel</artifactId><version>${project.version}</version></dependency>
 
         <!-- 定时任务调度引擎。**业务实例内的 worker 用它**（J2/G2 阶段）——

@@ -11,7 +11,7 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.api.dto.PrintSimulationDtos.*;
-import ai.neargo.shop.printbridge.PrintActorFactory;
+import ai.neargo.shop.print.api.PrintActorResolver;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -26,9 +26,9 @@ import java.util.*;
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
 public class OpsPrintController {
     private final PrintOpsService service0;
-    private final PrintActorFactory actors;
+    private final PrintActorResolver actors;
 
-    public OpsPrintController(PrintOpsService service0, PrintActorFactory actors) {
+    public OpsPrintController(PrintOpsService service0, PrintActorResolver actors) {
         this.service0 = service0;
         this.actors = actors;
     }

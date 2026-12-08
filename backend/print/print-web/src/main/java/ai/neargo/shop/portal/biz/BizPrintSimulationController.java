@@ -10,7 +10,7 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.api.dto.PrintSimulationDtos.*;
-import ai.neargo.shop.printbridge.PrintActorFactory;
+import ai.neargo.shop.print.api.PrintActorResolver;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -23,48 +23,45 @@ import java.util.*;
 @ai.neargo.shop.portal.PrintEndpoint
 @RestController
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
-public class BizPrintExportController {
-    private final PrintExportFacade exports;
-    private final PrintActorFactory actors;
+public class BizPrintSimulationController {
+    private final PrintSimulationFacade service0;
+    private final PrintActorResolver actors;
 
-    public BizPrintExportController(PrintExportFacade exports, PrintActorFactory actors) {
-        this.exports = exports;
+    public BizPrintSimulationController(PrintSimulationFacade service0, PrintActorResolver actors) {
+        this.service0 = service0;
         this.actors = actors;
     }
 
-    @PreAuthorize("@perm.canBiz('biz:print:export')")
-    @PostMapping("/biz/print/exports")
+    @PreAuthorize("@perm.canBiz('biz:print:simulate')")
+    @PostMapping("/biz/print/simulations")
     public PrintOperation create(
-            @RequestBody ExportReq request,
+            @RequestBody SimulationReq request,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
         if (!actor.storeNo().equals(request.storeNo())) throw new PrintFailure("print.forbidden");
-        return exports.create(
-                new ExportCommand(
+        return service0.create(
+                new SimulationCommand(
                         new PrintScope(actor.tenantNo(), actor.entityNo(), actor.storeNo()),
+                        request.scene(),
                         request.source(),
-                        request.profile()),
+                        request.variantCode(),
+                        request.fixtureCode(),
+                        request.templateSelection(),
+                        request.outputOptions()),
                 actor);
     }
 
-    @PreAuthorize("@perm.canBiz('biz:print:export')")
-    @GetMapping("/biz/print/exports")
-    public PageData<ExportView> page(@ModelAttribute ExportQuery query) {
+    @PreAuthorize("@perm.canBiz('biz:print:simulate')")
+    @GetMapping("/biz/print/simulations")
+    public PageData<SimulationView> page(@ModelAttribute SimulationQuery query) {
         var actor = actors.merchant(null);
-        return exports.page(query, actor);
+        return service0.page(query, actor);
     }
 
-    @PreAuthorize("@perm.canBiz('biz:print:export')")
-    @GetMapping("/biz/print/exports/{exportNo}")
-    public ExportView get(@PathVariable("exportNo") String exportNo) {
+    @PreAuthorize("@perm.canBiz('biz:print:simulate')")
+    @GetMapping("/biz/print/simulations/{simulationNo}")
+    public SimulationView get(@PathVariable("simulationNo") String simulationNo) {
         var actor = actors.merchant(null);
-        return exports.get(exportNo, actor);
-    }
-
-    @PreAuthorize("@perm.canBiz('biz:print:export')")
-    @PostMapping("/biz/print/exports/{exportNo}/download-grants")
-    public DownloadGrant download(@PathVariable("exportNo") String exportNo) {
-        var actor = actors.merchant(null);
-        return exports.download(exportNo, actor);
+        return service0.get(simulationNo, actor);
     }
 }

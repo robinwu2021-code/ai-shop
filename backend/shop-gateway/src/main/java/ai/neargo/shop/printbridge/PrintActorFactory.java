@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import java.util.*;
 
 @Component
-public class PrintActorFactory {
+public class PrintActorFactory implements PrintActorResolver {
     private static final Set<String> PRINT_PERMS =
             Set.of(
                     "biz:print:read",
@@ -29,6 +29,7 @@ public class PrintActorFactory {
         this.stores = stores;
     }
 
+    @Override
     public PrintActor merchant(String key) {
         var user = SecurityUtils.requireUser();
         var ctx = BizContext.current();
@@ -54,6 +55,7 @@ public class PrintActorFactory {
                 granted);
     }
 
+    @Override
     public PrintOpsActor operator(String key, String tenant, String entity, String store) {
         var user = SecurityUtils.requireUser();
         if (user.realm() != Realm.OPERATOR

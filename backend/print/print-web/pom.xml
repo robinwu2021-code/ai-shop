@@ -1,0 +1,7 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+<modelVersion>4.0.0</modelVersion><parent><groupId>ai.neargo.shop</groupId><artifactId>shop-parent</artifactId><version>0.1.0-SNAPSHOT</version><relativePath>../../pom.xml</relativePath></parent><artifactId>print-web</artifactId><packaging>jar</packaging>
+<!-- 打印全部接口：B 端、运营端、设备协议、服务商回调、内部接口。由 shop-app 装配（打印模块需求与设计 D3）。 -->
+<dependencies><dependency><groupId>ai.neargo.shop</groupId><artifactId>print-api</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>print-core</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-base-auth</artifactId><version>${project.version}</version></dependency>
+</dependencies></project>

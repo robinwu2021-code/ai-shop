@@ -30,6 +30,3 @@ backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/PricingPrepara
 backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/PricingRuntimeConfigServiceImpl.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/ServiceExecutionServiceImpl.java 14  # 搬插件 · 美业服务执行 TDD
 backend/shop-core/src/main/resources/META-INF/shop/manual-service-execution-schema.json 3  # 搬插件 · 美业服务执行 TDD
-backend/shop-core/src/main/resources/print/print-scene-catalog.json 26  # 通用化 · 餐饮 + 美业（行业打印场景由插件登记，目录只留零售）
-backend/shop-core/src/main/resources/print/print-scene-examples.json 3  # 通用化 · 餐饮（同上）
-backend/shop-core/src/main/resources/print/print-template-definitions.json 2  # 通用化 · 餐饮（同上）

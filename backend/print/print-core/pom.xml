@@ -1,0 +1,11 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+<modelVersion>4.0.0</modelVersion><parent><groupId>ai.neargo.shop</groupId><artifactId>shop-parent</artifactId><version>0.1.0-SNAPSHOT</version><relativePath>../../pom.xml</relativePath></parent><artifactId>print-core</artifactId><packaging>jar</packaging>
+<!-- 打印服务层：请求、路由、模板、投递、回执、设备、补偿与持久化。只依赖 print-api 与基础件，不依赖任何业务模块（打印模块需求与设计 D3）。 -->
+<dependencies><dependency><groupId>ai.neargo.shop</groupId><artifactId>print-api</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-base</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-base-auth</artifactId><version>${project.version}</version></dependency>
+<dependency><groupId>ai.neargo.shop</groupId><artifactId>shop-store-mybatis</artifactId><version>${project.version}</version></dependency>
+<!-- 打印中心 barcode / qrPair 版面块（发票证明联，TDD-发票模块 §2.4）；版本在父 POM -->
+<dependency><groupId>com.google.zxing</groupId><artifactId>core</artifactId></dependency>
+<dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
+</dependencies></project>

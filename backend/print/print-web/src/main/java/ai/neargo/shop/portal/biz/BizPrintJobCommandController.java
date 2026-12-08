@@ -9,7 +9,7 @@ import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.print.api.dto.PrintMonitorDtos.*;
 import ai.neargo.shop.print.api.dto.PrintProtocolDtos.*;
 import ai.neargo.shop.print.api.dto.PrintSimulationDtos.*;
-import ai.neargo.shop.printbridge.PrintActorFactory;
+import ai.neargo.shop.print.api.PrintActorResolver;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -31,12 +31,12 @@ import java.util.*;
 public class BizPrintJobCommandController {
     private final PrintReprintService reprints;
     private final PrintJobCommandService jobCommands;
-    private final PrintActorFactory actors;
+    private final PrintActorResolver actors;
 
     public BizPrintJobCommandController(
             PrintReprintService reprints,
             PrintJobCommandService jobCommands,
-            PrintActorFactory actors) {
+            PrintActorResolver actors) {
         this.reprints = reprints;
         this.jobCommands = jobCommands;
         this.actors = actors;
