@@ -581,6 +581,24 @@
             }
           },
           {
+            "name": "sourceType",
+            "in": "query",
+            "description": "来源类型，与 sourceNo 一起用于收款逾时后找回发票",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          },
+          {
+            "name": "sourceNo",
+            "in": "query",
+            "description": "来源单号",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -928,6 +946,16 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "可选；同店同键重送回首次结果，同键内容不同回 CONFLICT",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
             }
           }
         ],
@@ -2286,6 +2314,13 @@
             "type": "string",
             "format": "date-time",
             "description": "开立报文的法定上报期限（台湾 B2C 开立后 48 小时、B2B 7 日），UTC"
+          },
+          "actions": {
+            "type": "array",
+            "description": "作废、折让、注销、重开现在能不能做；不能做时 blockedBy 给出第一个原因",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceActionVO"
+            }
           }
         }
       },
@@ -2764,6 +2799,10 @@
           },
           "isDefault": {
             "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "description": "显示名称；没有词条时为代号"
           }
         }
       },
@@ -2830,6 +2869,37 @@
           },
           "factRef": {
             "$ref": "#/components/schemas/PrintFactRef"
+          }
+        }
+      },
+      "InvoiceActionVO": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "VOID",
+              "ALLOWANCE",
+              "REVOKE",
+              "REISSUE"
+            ]
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "blockedBy": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "NOT_ISSUED",
+              "HAS_ALLOWANCE",
+              "FULLY_ALLOWED",
+              "PERIOD_CLOSED",
+              "UPLOAD_NOT_SENT",
+              "PROVIDER_UNSUPPORTED",
+              "NOT_REVOKED",
+              "ALREADY_REISSUED"
+            ]
           }
         }
       }

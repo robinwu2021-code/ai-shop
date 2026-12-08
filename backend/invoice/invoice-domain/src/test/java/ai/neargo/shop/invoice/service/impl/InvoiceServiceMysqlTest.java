@@ -54,6 +54,8 @@ import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceChoiceReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceQuery;
+import ai.neargo.shop.invoice.dto.InvoiceDtos;
+import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceVO;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.SaveCarrierReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.StoreItemReq;
 import ai.neargo.shop.invoice.dto.InvoiceDtos.StoreSettingsReq;
@@ -1933,6 +1935,68 @@ class InvoiceServiceMysqlTest {
         var other = new Scope("T1", "E1", "S2", "U1");
         assertEquals(0, invoices.list(other, new InvoiceQuery(null, null, 1, 20)).total());
         assertCode(ErrorCode.INVOICE_NOT_FOUND, () -> invoices.get(other, a.invoiceNo()));
+
+        // TDD-发票B端接口补齐 AC1：按来源单号找回（收款逾时后），别的门店查不到
+        var bySource = invoices.list(SCOPE, new InvoiceQuery(null, null, "SUB_ORDER", "SO2", 1, 20));
+        assertEquals(1, bySource.total());
+        assertEquals("SO2", bySource.records().getFirst().sourceNo());
+        assertEquals(0, invoices.list(SCOPE, new InvoiceQuery(null, null, "STORE_ORDER", "SO2", 1, 20)).total());
+        assertEquals(0, invoices.list(other, new InvoiceQuery(null, null, null, "SO2", 1, 20)).total());
+    }
+
+    /** TDD-发票B端接口补齐 AC2 / AC3：actions 随生命周期变化；说不能做的，调用得到同一错误码。 */
+    @Test
+    void actionsFollowTheInvoiceLifecycle() {
+        sources.paid("SO1", 1_000);
+        sources.paid("SO2", 1_000);
+        var no = issue("SO1").invoiceNo();
+        var fresh = invoices.get(SCOPE, no);
+        assertEquals(List.of("VOID", "ALLOWANCE", "REVOKE", "REISSUE"),
+                fresh.actions().stream().map(InvoiceDtos.InvoiceActionVO::action).toList());
+        assertTrue(action(fresh, "VOID").allowed() && action(fresh, "ALLOWANCE").allowed());
+        assertEquals("UPLOAD_NOT_SENT", action(fresh, "REVOKE").blockedBy());
+        assertEquals(fresh.revocable(), action(fresh, "REVOKE").allowed());
+        assertEquals(2, invoices.list(SCOPE, new InvoiceQuery(null, null, null, "SO1", 1, 20)).records().getFirst()
+                .actions().stream().filter(InvoiceDtos.InvoiceActionVO::allowed).count(), "列表也带 actions");
+
+        var partly = invoices.allowance(SCOPE, no, 400, "退一份");
+        assertEquals("HAS_ALLOWANCE", action(partly, "VOID").blockedBy());
+        assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> invoices.voidInvoice(SCOPE, no, "x"));
+        var full = invoices.allowance(SCOPE, no, 600, "全退");
+        assertEquals("FULLY_ALLOWED", action(full, "ALLOWANCE").blockedBy());
+        assertCode(ErrorCode.INVOICE_ALLOWANCE_EXCEEDED, () -> invoices.allowance(SCOPE, no, 1, "再退"));
+
+        var voided = invoices.voidInvoice(SCOPE, issue("SO2").invoiceNo(), "開錯");
+        assertTrue(voided.actions().stream().noneMatch(InvoiceDtos.InvoiceActionVO::allowed));
+        assertEquals("NOT_ISSUED", action(voided, "ALLOWANCE").blockedBy());
+        assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> invoices.allowance(SCOPE, voided.invoiceNo(), 1, "x"));
+        assertEquals("NOT_REVOKED", action(voided, "REISSUE").blockedBy());
+        assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> invoices.reissue(SCOPE, voided.invoiceNo(), null));
+    }
+
+    private static InvoiceDtos.InvoiceActionVO action(InvoiceVO v, String action) {
+        return v.actions().stream().filter(a -> a.action().equals(action)).findFirst().orElseThrow();
+    }
+
+    /** TDD-发票B端接口补齐 AC4：厂商选项带名称；没有词条时回代号。 */
+    @Test
+    void providerOptionsCarryName() {
+        var options = setup.providerOptions("TW_EGUI").options();
+        assertTrue(options.stream().allMatch(o -> o.name() != null && !o.name().isBlank()));
+        assertEquals("PROV", options.stream().filter(o -> o.code().equals("PROV")).findFirst().orElseThrow().name());
+    }
+
+    /** TDD-发票B端接口补齐 AC5：同键重送回首次结果；同键不同内容冲突；不带键照旧报重叠。 */
+    @Test
+    void addRangeWithSameKeyReturnsTheFirstResult() {
+        var req = new NumberRangeReq("TW_EGUI", period, "AC", 0, 49, "S1");
+        var first = setup.addRange(SCOPE, req, "RANGE-K1");
+        var again = setup.addRange(SCOPE, req, "RANGE-K1");
+        assertEquals(first.rangeNo(), again.rangeNo());
+        assertEquals(1, svc.queryForObject("SELECT COUNT(*) FROM ivc_number_range WHERE track='AC'", Integer.class));
+        assertCode(ErrorCode.CONFLICT, () -> setup.addRange(SCOPE,
+                new NumberRangeReq("TW_EGUI", period, "AC", 50, 99, "S1"), "RANGE-K1"));
+        assertCode(ErrorCode.INVOICE_RANGE_INVALID, () -> setup.addRange(SCOPE, req));
     }
 
     @Test

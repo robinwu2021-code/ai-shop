@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -76,10 +77,11 @@ public class BizInvoiceSetupController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PostMapping("/biz/invoice-setup/ranges")
-    public NumberRangeVO addRange(@Valid @RequestBody NumberRangeReq req) {
+    public NumberRangeVO addRange(@Valid @RequestBody NumberRangeReq req,
+            @RequestHeader(value = "Idempotency-Key", required = false) @Size(max = 128) String idempotencyKey) {
         var scope = BizInvoiceScope.current();
         requireStoreAccess(req.storeNo());
-        return setup.addRange(scope, req);
+        return setup.addRange(scope, req, idempotencyKey);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")

@@ -67,11 +67,22 @@ public final class InvoiceDtos {
      */
     public record ChoiceResultVO(String sourceNo, String outcome, String fiscalNumber) {}
 
+    /**
+     * @param sourceType 来源类型；与 sourceNo 一起用于收款逾时后找回发票（TDD-发票B端接口补齐 AC1）
+     * @param sourceNo   来源单号
+     */
     public record InvoiceQuery(
             @Pattern(regexp = "[0-9]{5}") String periodCode,
             @Pattern(regexp = "ISSUED|VOIDED|REVOKING|REVOKED") String status,
+            @Size(max = 32) String sourceType,
+            @Size(max = 64) String sourceNo,
             @Min(1) Integer page,
-            @Min(1) @Max(100) Integer size) {}
+            @Min(1) @Max(100) Integer size) {
+
+        public InvoiceQuery(String periodCode, String status, Integer page, Integer size) {
+            this(periodCode, status, null, null, page, size);
+        }
+    }
 
     public record RegimeProfileReq(
             /** 市场（税制）；不传 = 系统默认市场 */
@@ -224,7 +235,9 @@ public final class InvoiceDtos {
             /** 能领号段的期别窗口：CURRENT / NEXT / ANY */
             List<String> rangeWindows,
             /** 支持的业务特性（InvoiceFeature），页面说明用 */
-            List<String> features) {}
+            List<String> features,
+            /** 显示名称（词条 invoice.provider.&lt;代号&gt;）；没有词条时为代号 */
+            String name) {}
 
     /**
      * @param slot        ACCOUNT_CODE / KEY_ID / SECRET
@@ -368,7 +381,16 @@ public final class InvoiceDtos {
             RevocationVO revocation,
             String applicationNo, Integer applicationRevisionNo,
             String channelCode, String channelAccountNo, Long channelAccountRevision, Long channelRouteVersion,
-            String channelEnvironment) {}
+            String channelEnvironment,
+            /** 作废、折让、注销、重开现在能不能做（TDD-发票B端接口补齐 AC2）；revocable 等于其中 REVOKE 的 allowed */
+            List<InvoiceActionVO> actions) {}
+
+    /**
+     * @param action    VOID / ALLOWANCE / REVOKE / REISSUE
+     * @param blockedBy 能做为空；否则 NOT_ISSUED / HAS_ALLOWANCE / FULLY_ALLOWED / PERIOD_CLOSED / UPLOAD_NOT_SENT /
+     *                  PROVIDER_UNSUPPORTED / NOT_REVOKED / ALREADY_REISSUED
+     */
+    public record InvoiceActionVO(String action, boolean allowed, String blockedBy) {}
 
     /**
      * @param revisedFromInvoiceNo 本票是哪张注销票的同号重开

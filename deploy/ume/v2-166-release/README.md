@@ -286,3 +286,11 @@
 - 核对：两表已无 `provider_user` / `provider_password` / `qr_aes_key`（列数 26、18）；profile id=2 引用仍为 1317 / 1318。.81 不用重启：Pocket 打开发票设定、发票纪录 bizCode=0；HR-22644561「向開立通道查票」14:42:10Z `provider-checks` bizCode=0，App 显示「與開立通道的紀錄一致」；日志无 `Unknown column`、无 `INVOICE_KEY_UNAVAILABLE`。
 - 回退：删列不可逆。需要时按备份里的列定义 `ALTER TABLE … ADD COLUMN` 加回（值原本都是 NULL，无数据可恢复）。
 - 不轮换 `ai_shop_ume@192.168.3.166/80` 口令：用户 12-08 定，该库要下线，不再写入。
+
+### .81 beauty · 2026-12-08 06:29Z（UTC）· 发票 B 端接口补齐（`95d60f1e8`）
+- 依据：用户「部署到 .81」。设计见 `docs/technical/TDD-发票B端接口补齐-2026-12-08.md`。只加字段与参数，不动库表与配置，无需先执行 SQL。
+- 包：v2 `95d60f1e8`（已推送），临时工作树干净构建，`-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，`releases/shop-app-v2-95d60f1e8-beauty.jar`，sha256 前缀 `98176a6c5ecc03ef`，本机与服务器一致（经 `/tmp` 上传，`sudo install` 为 root 644）。换包前跑 `b1f2b6f28-beauty`，无他人锁；本次锁 `.claude-95d60f1e8-release.lock` 已删。
+- 内容：`GET /biz/invoices` 可按 `sourceType` / `sourceNo` 查；`InvoiceVO.actions`（作废、折让、注销、重开能否做与原因）；厂商选项 `name`；`POST /biz/invoice-setup/ranges` 可选 `Idempotency-Key`。
+- 结果：06:29:48 重启，06:30:42 起好（52 秒），health 200；容器挂载新包；ERROR 只有原有的 ship-track 密钥未配。`/biz/invoice-setup/providers`、`/biz/invoices?sourceNo=` 未登录回 401（路由在）。
+- App 核对（10:43 本地，Pocket emulator-5584，设备语言 en-US）：發票紀錄列表 `GET /biz/invoices` 200（每行都算 `actions`）；發票設定 `GET /biz/invoice-setup/providers` 200，厂商显示「Cetustek」—— App 源码里没有这个写法（兜底是代号 CETUSTEK），即服务端新 `name` 的英文词条；HR-22644561 详情「開立通道」同样显示 Cetustek。`actions`、`sourceNo` 现有 App 界面还没用到，只确认了接口不报错。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-95d60f1e8-20261208T062943Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `b1f2b6f28`）。
