@@ -77,18 +77,11 @@ class BeautyStandaloneEndToEndIT {
         String database = "beauty_server_" + UUID.randomUUID().toString().replace("-", "");
         new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", "")).execute("CREATE DATABASE " + database);
         var source = new DriverManagerDataSource(adminUrl.replace("/mysql?", "/" + database + "?"), "root", "");
-        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：本用例各句柄同库，按各库设计脚本建表
-        for (String script : java.util.List.of("db/n_trade/V2__beauty_appointment_operation.sql",
+        // 美业只连行业库（TDD-美业预约收口行业库 B3，清单 M1）：预约、资源预约与服务执行都按行业库设计脚本建
+        for (String script : java.util.List.of(
                 "db/n_industry/V1__industry_design.sql", "db/n_industry/V2__beauty_supplement.sql"))
             for (String ddl : statements(java.nio.file.Path.of("../beauty-core/src/test/resources/" + script)))
                 new JdbcTemplate(source).execute(ddl);
-        // 美业在门店交易库的定稿表（预约、项目、修订、资源命令），按交易库设计 DDL 建
-        String trade = java.nio.file.Files.readString(java.nio.file.Path.of("../beauty-core/src/test/resources/db/n_trade/V1__trade_design.sql"));
-        for (String table : java.util.List.of("ord_appointment", "ord_appointment_item", "ord_appointment_revision",
-                "ord_appointment_command")) {
-            int start = trade.indexOf("CREATE TABLE `" + table + "`");
-            new JdbcTemplate(source).execute(trade.substring(start, trade.indexOf(";\n", start)));
-        }
         new ResourceDatabasePopulator(new FileSystemResource("../beauty-core/src/test/resources/"
                 + "platform-write-fixture.sql")).execute(source);
         String token = "disposable-standalone-token";
