@@ -213,9 +213,6 @@ export default {
   "expectedResults": "النتائج المتوقعة",
   "actualResults": "النتائج الفعلية",
   "eventJournal": "سجل الأحداث",
-
-  "existingDeviceNo": "رقم الطابعة الحالية (عند ربطها)",
-  "adoptionHint": "لربط طابعة مسجلة، أدخل رقمها الحالي لمشاركة قائمة مهامها. يجب التحقق من الأجهزة القديمة وربطها قبل إضافة طابعات.",
   "title": "مركز الطباعة",
   "orderEntry": "Receipts and printing",
   "viewTasks": "View tasks",

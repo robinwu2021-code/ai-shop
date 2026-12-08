@@ -188,7 +188,7 @@
       "purpose": "柜台收银结清凭证",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "POS_SETTLEMENT"
+        "SUB_ORDER"
       ],
       "sourceContract": "cashier.settlement-snapshot",
       "triggers": [
@@ -293,7 +293,7 @@
       "purpose": "仓库按任务拣货",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "PICKING_TASK"
+        "SUB_ORDER"
       ],
       "sourceContract": "fulfillment.picking-snapshot",
       "triggers": [
@@ -377,7 +377,7 @@
       "purpose": "门店配送员交接",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "DELIVERY_TASK"
+        "SUB_ORDER"
       ],
       "sourceContract": "fulfillment.handover-snapshot",
       "triggers": [

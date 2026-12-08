@@ -30,9 +30,6 @@ import java.util.*;
 
 @Service
 public class PrinterLeaseServiceImpl implements PrinterLeaseService {
-    private ai.neargo.shop.printing.service.PrintDeviceGate deviceGate;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDeviceGate(ai.neargo.shop.printing.service.PrintDeviceGate gate) { this.deviceGate=gate; }
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final JobMapper jobs;
@@ -64,8 +61,6 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public PreparedPrintAttempt prepare(PrintScope scope, String printerNo, String worker) {
-        var canonicalDevice = deviceGate.lock(scope, printerNo);
-        if (!deviceGate.available(canonicalDevice)) return null;
         var p =
                 printers.selectOne(
                         PrintSupport.<PrnPrinter>scoped(scope).eq("printer_no", printerNo));
@@ -130,7 +125,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
                         + 1);
         attempt.setDispatchKey(no("DP"));
         attempt.setAgentNo(p.getAgentNo());
-        attempt.setFenceEpoch(Math.max(runtime.getFenceEpoch(),canonicalDevice.getActiveFenceEpoch()==null?0:canonicalDevice.getActiveFenceEpoch()) + 1);
+        attempt.setFenceEpoch(runtime.getFenceEpoch() + 1);
         attempt.setConnectionRevision(p.getConnectionRevision());
         attempt.setCredentialRef(p.getCredentialRef());
         attempt.setAdapterVersion(p.getAdapterCode() + ":1");
@@ -151,9 +146,7 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
         attempt.setStartedAt(now());
         attempt.setLeaseToken(no("LT"));
         attempt.setBridgeActorNo(worker);
-        attempt.setAuthorizationEpoch(canonicalDevice.getAuthorizationVersion());
         attempts.insert(attempt);
-        deviceGate.occupy(canonicalDevice, job.getJobNo(), attempt.getAttemptNo(), attempt.getFenceEpoch());
         String token = no("LS");
         runtime.setActiveJobNo(job.getJobNo());
         runtime.setActiveAttemptNo(attempt.getAttemptNo());
@@ -192,6 +185,36 @@ public class PrinterLeaseServiceImpl implements PrinterLeaseService {
 
     @Transactional(transactionManager = ModuleDataSources.PRINT_TX_MANAGER)
     public void releaseIfCurrent(PrintScope scope, String printerNo, String attemptNo, long epoch) {
-        deviceGate.releaseIfCurrent(scope,printerNo,attemptNo,epoch);
+        // 闸就是打印机运行态行（D3 Q4）：只有当前在途的那次投递、且隔离代数没变，才放开
+        var runtime =
+                runtimes.selectOne(
+                        PrintSupport.<PrnPrinterRuntime>owned(scope)
+                                .eq("printer_no", printerNo)
+                                .last("FOR UPDATE"));
+        if (runtime == null
+                || !attemptNo.equals(runtime.getActiveAttemptNo())
+                || runtime.getFenceEpoch() == null
+                || runtime.getFenceEpoch() != epoch) return;
+        jobs.update(
+                null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnJob>()
+                        .eq("tenant_no", scope.tenantNo())
+                        .eq("entity_no", scope.entityNo())
+                        .eq("printer_no", printerNo)
+                        .eq("current_attempt_no", attemptNo)
+                        .set("execution_released_at", now()));
+        runtimes.update(
+                null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnPrinterRuntime>()
+                        .eq("id", runtime.getId())
+                        .eq("active_attempt_no", attemptNo)
+                        .set("active_job_no", null)
+                        .set("active_attempt_no", null)
+                        .set("lease_owner", null)
+                        .set("lease_token_hash", null)
+                        .set("lease_until", null)
+                        .set("blocked_reason", null)
+                        .set("revision", runtime.getRevision() + 1)
+                        .set("updated_at", now()));
     }
 }

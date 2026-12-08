@@ -60,6 +60,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Autowired private PosActivitySaleMapper posFacts;
     /** 付清即实扣建单时锁的库存（lockNo = 子单号）；现金、收款码、付款链接都经 {@link #settle} */
     @Autowired private StockPort stock;
+    /** 付清时冻结柜台收银小票（打印 G1）；没装打印时为空 */
+    @Autowired(required = false)
+    private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts;
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
     private final OfflinePaymentMapper offlinePayments;
@@ -224,6 +227,18 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .setSql("version=version+1")));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
         stock.confirm(sub.getSubOrderNo());
+        if (orderPrintFacts != null) {
+            var tenders = new java.util.ArrayList<ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender>();
+            if (cash > 0)
+                tenders.add(new ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender(
+                        "CASH", "现金", cash, null));
+            for (var r : collected)
+                tenders.add(new ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender(
+                        r.getPayChannel() == null ? CHANNEL_COLLECT : r.getPayChannel(),
+                        r.getPayChannel() == null ? "收款码" : r.getPayChannel(), r.getPaidMinor(), r.getPayOrderNo()));
+            unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, order.getPayAmount(), tenders,
+                    java.time.Instant.ofEpochMilli(now)));
+        }
         events.publish(new OrderEvents.OrderPaid(order.getOrderNo(), null, order.getPayAmount(), channel));
         events.publish(new OrderEvents.SubOrderPaid(sub.getSubOrderNo(), order.getOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));

@@ -188,9 +188,9 @@
       "purpose": "柜台收银结清凭证",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "POS_SETTLEMENT"
+        "SUB_ORDER"
       ],
-      "sourceContract": "cashier.settlement-snapshot",
+      "sourceContract": "order.cashier-snapshot",
       "triggers": [
         "POS_SETTLEMENT_CONFIRMED"
       ],
@@ -283,6 +283,28 @@
         "currency",
         "lines",
         "payments"
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.orderNo",
+          "type": "String"
+        },
+        {
+          "path": "fields.paidAt",
+          "type": "DateTime"
+        },
+        {
+          "path": "fields.goodsQuantity",
+          "type": "Decimal"
+        },
+        {
+          "path": "store.address",
+          "type": "String"
+        },
+        {
+          "path": "store.phone",
+          "type": "String"
+        }
       ]
     },
     {
@@ -293,9 +315,9 @@
       "purpose": "仓库按任务拣货",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "PICKING_TASK"
+        "SUB_ORDER"
       ],
-      "sourceContract": "fulfillment.picking-snapshot",
+      "sourceContract": "order.picking-snapshot",
       "triggers": [
         "PICKING_RELEASED"
       ],
@@ -367,6 +389,16 @@
         "fields.zoneName",
         "fields.fulfillmentLabel",
         "lines"
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.orderNo",
+          "type": "String"
+        },
+        {
+          "path": "fields.orderRemark",
+          "type": "String"
+        }
       ]
     },
     {
@@ -377,9 +409,9 @@
       "purpose": "门店配送员交接",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "DELIVERY_TASK"
+        "SUB_ORDER"
       ],
-      "sourceContract": "fulfillment.handover-snapshot",
+      "sourceContract": "order.handover-snapshot",
       "triggers": [
         "DELIVERY_HANDOVER_RELEASED"
       ],
@@ -465,6 +497,16 @@
         "fields.maskedPhone",
         "fields.addressSummary",
         "lines"
+      ],
+      "optionalFields": [
+        {
+          "path": "fields.orderNo",
+          "type": "String"
+        },
+        {
+          "path": "fields.orderRemark",
+          "type": "String"
+        }
       ]
     },
     {

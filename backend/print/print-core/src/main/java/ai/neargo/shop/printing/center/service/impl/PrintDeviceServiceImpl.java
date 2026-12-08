@@ -30,9 +30,6 @@ import java.util.*;
 
 @Service
 public class PrintDeviceServiceImpl implements PrintDeviceService {
-    private ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper canonicalDevices;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setCanonicalDevices(ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper mapper) { canonicalDevices=mapper; }
     private final ai.neargo.shop.printing.center.service.PrintTestJobFactory testJobs;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
@@ -158,7 +155,6 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                     p.setHealthStatus("UNKNOWN");
                     p.setConnectionRevision(1L);
                     configure(p, r.connection(), a);
-                    syncCanonical(p);
                     printers.insert(p);
                     var rt = init(new PrnPrinterRuntime(), scope(a));
                     rt.setPrinterNo(p.getPrinterNo());
@@ -188,17 +184,6 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
 
     private void configure(PrnPrinter p, Connection c, PrintActor a) {
         require(c != null, "print.invalidConnection");
-        if(c.config()!=null) {
-            var existingDevice=json.tree(c.config()).path("canonicalDeviceNo").asText("");
-            if(!existingDevice.isBlank()) {
-                var existing=canonicalDevices.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>()
-                        .eq("tenant_no",a.tenantNo()).eq("entity_no",a.entityNo()).eq("store_no",a.storeNo())
-                        .eq("device_no",existingDevice).last("FOR UPDATE"));
-                require(existing!=null,"print.canonicalDeviceNotFound");
-                require(p.getId()==null || existingDevice.equals(p.getPrinterNo()),"print.deviceIdentityImmutable");
-                p.setPrinterNo(existingDevice);
-            }
-        }
         p.setConnectionType(c.type());
         p.setAdapterCode(c.adapterCode());
         if ("CLOUD".equals(c.type())) {
@@ -226,7 +211,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                             + ":"
                             + PrintHashes.sha256(c.deviceSn().toUpperCase(java.util.Locale.ROOT)));
             p.setCapabilities(json.write(adapter.capabilities()));
-            resolveCanonicalIdentity(p,a);
+            requirePhysicalUnique(p, a);
             storeCredential(p, c.credentials(), a);
         } else {
             require(
@@ -259,7 +244,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                                             .asText()),
                     "print.physicalRegistrationRequired");
             p.setPhysicalKey("LOCAL:" + PrintHashes.sha256(c.physicalRegistrationRef()));
-            resolveCanonicalIdentity(p,a);
+            requirePhysicalUnique(p, a);
             p.setAgentNo(c.agentNo());
             p.setVendorAccountRef(null);
             p.setDeviceSn(null);
@@ -275,26 +260,19 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
         }
     }
 
-    private void resolveCanonicalIdentity(PrnPrinter p,PrintActor a) {
-        var physical=canonicalDevices.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>()
-                .eq("physical_key",p.getPhysicalKey()).last("FOR UPDATE"));
-        if(physical!=null) {
-            require(a.tenantNo().equals(physical.getTenantNo()) && a.entityNo().equals(physical.getEntityNo())
-                    && a.storeNo().equals(physical.getStoreNo()),"print.physicalDeviceOwnedElsewhere");
-            require(p.getId()==null || physical.getDeviceNo().equals(p.getPrinterNo()),"print.deviceIdentityImmutable");
-            p.setPrinterNo(physical.getDeviceNo());
-            return;
-        }
-        var selected=canonicalDevices.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>()
-                .eq("tenant_no",a.tenantNo()).eq("entity_no",a.entityNo()).eq("store_no",a.storeNo())
-                .eq("device_no",p.getPrinterNo()).last("FOR UPDATE"));
-        if(selected!=null) {
-            require(selected.getPhysicalKey()==null || selected.getPhysicalKey().equals(p.getPhysicalKey()),"print.deviceIdentityImmutable");
-            return;
-        }
-        long unresolved=canonicalDevices.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>()
-                .eq("tenant_no",a.tenantNo()).eq("entity_no",a.entityNo()).eq("store_no",a.storeNo()).isNull("physical_key"));
-        require(unresolved==0,"print.canonicalDeviceRequired");
+    /** 同一台机器（物理身份）在租户内只登记一次（uk_prn_physical）；属于别的门店另报错。 */
+    private void requirePhysicalUnique(PrnPrinter p, PrintActor a) {
+        var same =
+                printers.selectOne(
+                        new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnPrinter>()
+                                .eq("tenant_no", a.tenantNo())
+                                .eq("physical_key", p.getPhysicalKey())
+                                .last("FOR UPDATE"));
+        if (same == null || same.getPrinterNo().equals(p.getPrinterNo())) return;
+        require(
+                a.entityNo().equals(same.getEntityNo()) && a.storeNo().equals(same.getStoreNo()),
+                "print.physicalDeviceOwnedElsewhere");
+        throw new PrintFailure("print.physicalDeviceRegistered");
     }
 
     private void storeCredential(PrnPrinter p, Map<String, String> input, PrintActor a) {
@@ -354,35 +332,9 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                 rt == null ? null : rt.getBlockedReason());
     }
 
-    private void syncCanonical(PrnPrinter p) {
-        var device=canonicalDevices.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>()
-                .eq("tenant_no",p.getTenantNo()).eq("device_no",p.getPrinterNo()).last("FOR UPDATE"));
-        if(device==null) {
-            device=new ai.neargo.shop.printing.entity.PrnDevice();
-            device.setDeviceNo(p.getPrinterNo()); device.setTenantNo(p.getTenantNo());
-            device.setEntityNo(p.getEntityNo()); device.setStoreNo(p.getStoreNo());
-            device.setVersion(0L); device.setDeleted(0); device.setOnline(0);
-            device.setAuthorizationVersion(0L); device.setActiveFenceEpoch(0L);
-            device.setCreatedAt(now()); device.setUpdatedAt(now());
-        }
-        require(device.getEntityNo().equals(p.getEntityNo()) && device.getStoreNo().equals(p.getStoreNo()),"print.forbidden");
-        // 本地打印机的凭据引用记成 AGENT:代理号；要和落库的同一形式比，否则每次保存都会把授权代数顶上去、在途回执全被判作废
-        String credentialRef=p.getCredentialRef()==null?"AGENT:"+p.getAgentNo():p.getCredentialRef();
-        boolean changed=!java.util.Objects.equals(device.getCredentialRef(),credentialRef)
-                || !java.util.Objects.equals(device.getStatus(),p.getStatus());
-        if(changed) device.setAuthorizationVersion(device.getAuthorizationVersion()+1);
-        device.setVendor(p.getAdapterCode()); device.setConnectionType(p.getConnectionType());
-        device.setCredentialRef(credentialRef);
-        device.setBridgeActorNo(p.getAgentNo()==null?"CLOUD":p.getAgentNo());
-        device.setStatus(p.getStatus()); device.setCapabilities(p.getCapabilities());
-        device.setPhysicalKey(p.getPhysicalKey());
-        if(device.getId()==null) canonicalDevices.insert(device); else canonicalDevices.updateById(device);
-    }
-
     private void save(PrnPrinter p) {
         p.setRevision(p.getRevision() + 1);
         p.setUpdatedAt(now());
-        syncCanonical(p);
         printers.updateById(p);
     }
 
@@ -471,6 +423,8 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                     revision(p, r.expectedRevision());
                     require("CLOUD".equals(p.getConnectionType()), "print.invalidConnection");
                     storeCredential(p, r.credentials(), a);
+                    // 凭据也是连接的一部分：在途投递的回执按旧版本作废
+                    p.setConnectionRevision(p.getConnectionRevision() + 1);
                     save(p);
                     return succeeded(
                             "ROTATE_CREDENTIAL",

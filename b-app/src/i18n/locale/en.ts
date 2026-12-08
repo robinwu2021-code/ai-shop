@@ -213,9 +213,6 @@ export default {
   "expectedResults": "Expected results",
   "actualResults": "Actual results",
   "eventJournal": "Event journal",
-
-  "existingDeviceNo": "Existing printer number (when adopting)",
-  "adoptionHint": "To adopt a registered printer, enter its existing number to share its task queue. Unverified legacy devices must be adopted before adding printers.",
   "title": "Print center",
   "orderEntry": "Receipts and printing",
   "viewTasks": "View tasks",

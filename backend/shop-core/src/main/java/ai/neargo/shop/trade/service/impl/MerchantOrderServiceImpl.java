@@ -118,6 +118,14 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     /** 状态写入口（TDD-订单状态机 §2B） */
     private ai.neargo.shop.trade.order.transition.TradeStatusWriter statusWriter;
 
+    /** 备货出拣货单、自配送发货出配送交接单（打印 G3）；没装打印时为空 */
+    private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrderPrintFacts(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService facts) {
+        this.orderPrintFacts = facts;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public void setStatusWriter(ai.neargo.shop.trade.order.transition.TradeStatusWriter statusWriter) {
         this.statusWriter = statusWriter;
@@ -367,6 +375,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (!shipped) {
             statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,
                     "商家发货：" + no, OrderContext.authorizedOnly());
+            if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment()))
+                orderPrintFacts.recordDeliveryHandover(sub.getOrderNo(), sub.getSubOrderNo(), no);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
@@ -391,6 +401,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 买家已经在申请退款了，此刻再点备货只会让那张申请多一层「已备货」的说法
         statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, "商家开始备货",
                 OrderContext.authorizedOnly().withOpenAfterSale(hasOpenAfterSale(sub.getSubOrderNo())));
+        if (orderPrintFacts != null) orderPrintFacts.recordPicking(sub.getOrderNo(), sub.getSubOrderNo());
         return toVO(sub);
     }
 

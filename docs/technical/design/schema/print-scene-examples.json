@@ -102,7 +102,7 @@
         "timezone": "Asia/Shanghai"
       },
       "source": {
-        "type": "POS_SETTLEMENT",
+        "type": "SUB_ORDER",
         "no": "SRC-CASHIER_RECEIPT",
         "factNo": "FACT-CASHIER_RECEIPT",
         "revision": "1",
@@ -172,7 +172,7 @@
         "timezone": "Asia/Shanghai"
       },
       "source": {
-        "type": "PICKING_TASK",
+        "type": "SUB_ORDER",
         "no": "SRC-PICKING",
         "factNo": "FACT-PICKING",
         "revision": "1",
@@ -209,7 +209,7 @@
         "timezone": "Asia/Shanghai"
       },
       "source": {
-        "type": "DELIVERY_TASK",
+        "type": "SUB_ORDER",
         "no": "SRC-DELIVERY_HANDOVER",
         "factNo": "FACT-DELIVERY_HANDOVER",
         "revision": "1",

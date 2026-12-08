@@ -22,6 +22,7 @@ import java.util.*;
 
 @Service
 public class OrderPrintFactServiceImpl implements OrderPrintFactService {
+    private static final Set<String> EXECUTION_SCENES = Set.of("PICKING", "DELIVERY_HANDOVER");
     /** 交易库 biz_print_fact（TradeTableMapper）：与订单在同一个交易事务里冻结。 */
     private final PrintFactMapper facts;
     private final StoreOrderMapper subs;
@@ -57,7 +58,8 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                     facts.selectList(
                             new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
                                     .eq("order_no", no)
-                                    .eq("sub_order_no", sub.getSubOrderNo()));
+                                    .eq("sub_order_no", sub.getSubOrderNo())
+                                    .eq("scene", "ORDER_PAID"));
             if (!existing.isEmpty()) {
                 result.add(ref(existing.getFirst()));
                 continue;
@@ -69,6 +71,41 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
             result.add(ref);
         }
         return List.copyOf(result);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PrintFactRef recordCashierReceipt(String orderNo, String subNo, long receivableMinor,
+            List<OrderPrintFactRecorder.CashierTender> tenders, Instant occurredAt) {
+        return record(orderNo, subNo, "CASHIER_RECEIPT",
+                () -> recorder.captureCashierReceipt(orderNo, subNo, receivableMinor, tenders, occurredAt));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PrintFactRef recordPicking(String orderNo, String subNo) {
+        return record(orderNo, subNo, "PICKING", () -> recorder.capturePicking(orderNo, subNo, Instant.now()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public PrintFactRef recordDeliveryHandover(String orderNo, String subNo, String deliveryNo) {
+        return record(orderNo, subNo, "DELIVERY_HANDOVER",
+                () -> recorder.captureDeliveryHandover(orderNo, subNo, deliveryNo, Instant.now()));
+    }
+
+    /** 同一子单、同一场景只冻结一份事实（重入返回已有的那份）；与业务同事务写入并发事件。 */
+    private PrintFactRef record(String orderNo, String subNo, String scene,
+            java.util.function.Supplier<BizPrintFact> capture) {
+        var existing =
+                facts.selectList(
+                        new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
+                                .eq("order_no", orderNo)
+                                .eq("sub_order_no", subNo)
+                                .eq("scene", scene));
+        if (!existing.isEmpty()) return ref(existing.getFirst());
+        var fact = capture.get();
+        facts.insert(fact);
+        var ref = ref(fact);
+        events.publish(new OrderPrintFactReady(orderNo, subNo, ref));
+        return ref;
     }
 
     public List<PrintFactRef> referencesByOrder(PrintScope s, String no) {
@@ -103,7 +140,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
     }
 
     public PrintFactRef resolveReference(PrintSourceReference r, PrintScope s) {
-        if (!"SUB_ORDER".equals(r.type()) || !"ORDER_PAID".equals(r.scene()))
+        if (!"SUB_ORDER".equals(r.type()) || !SCENES.contains(r.scene()))
             throw new PrintFailure("print.sourceMismatch");
         var f =
                 facts.selectOne(
@@ -190,6 +227,12 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         if (sub == null)
             return new PrintExecutionGuard(
                     false, GuardDecision.HOLD_UNKNOWN, ref.bizRevision(), false, "SOURCE_MISSING");
+        boolean voided = OrdSubOrder.CANCELLED.equals(sub.getStatus()) || OrdSubOrder.REFUNDED.equals(sub.getStatus());
+        // 拣货、配送是叫人去干活的单：子单已取消或已退款就不再出（还没送出的直接取消）
+        if (EXECUTION_SCENES.contains(ref.scene()) && voided)
+            return new PrintExecutionGuard(
+                    false, GuardDecision.CANCEL_UNSUBMITTED_EXECUTION, String.valueOf(sub.getVersion()), true,
+                    "SOURCE_VOIDED");
         return new PrintExecutionGuard(
                 true,
                 GuardDecision.ALLOW_HISTORICAL_RECEIPT,

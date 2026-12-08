@@ -188,6 +188,186 @@ public class OrderPrintFactRecorder {
         return f;
     }
 
+    /** 柜台收银的一笔收款：现金或门店收款码／付款链接。 */
+    public record CashierTender(String method, String label, long amountMinor, String tradeNo) {}
+
+    /**
+     * 门店零售单（POS）付清时的收银小票（G1）。应收取订单实付，已收与顾客交付取各笔收款加总，找零为两者之差；
+     * 现金实交额 App 不上报，所以「顾客交付」就是记下的收款合计。
+     */
+    public BizPrintFact captureCashierReceipt(
+            String orderNo, String subNo, long receivableMinor, List<CashierTender> tenders, Instant occurred) {
+        var c = load(orderNo, subNo);
+        long paid = 0;
+        for (var t : tenders) paid = Math.addExact(paid, t.amountMinor());
+        if (tenders.isEmpty()) c.diagnostics.add("print.sourcePaymentEvidenceMissing");
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("orderNo", orderNo);
+        fields.put("paidAt", occurred.toString());
+        fields.put("receivableAmount", money(receivableMinor, c.currency, c.scale));
+        fields.put("paidAmount", money(paid, c.currency, c.scale));
+        fields.put("tenderedAmount", money(paid, c.currency, c.scale));
+        fields.put("changeAmount", money(Math.max(0, paid - receivableMinor), c.currency, c.scale));
+        fields.put("goodsQuantity", c.quantity.toString());
+        var payments = new ArrayList<Map<String, Object>>();
+        for (var t : tenders) {
+            var payment = new LinkedHashMap<String, Object>();
+            payment.put("method", t.method());
+            payment.put("label", t.label());
+            payment.put("amount", money(t.amountMinor(), c.currency, c.scale));
+            if (t.tradeNo() != null) payment.put("tradeNo", t.tradeNo());
+            payments.add(payment);
+        }
+        return finish(c, "CASHIER_RECEIPT", "POS_SETTLEMENT_CONFIRMED", "CASHIER:" + subNo, occurred,
+                fields, c.saleLines, payments);
+    }
+
+    /** 商家「开始备货」时的拣货单（G3）：一张子单一张，不分拣货区。 */
+    public BizPrintFact capturePicking(String orderNo, String subNo, Instant occurred) {
+        var c = load(orderNo, subNo);
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("orderNo", orderNo);
+        fields.put("pickingNo", subNo);
+        fields.put("zoneName", "全部");
+        fields.put("fulfillmentLabel", c.sub.getFulfillment() == null ? "" : c.sub.getFulfillment());
+        fields.put("orderRemark", c.sub.getRemark());
+        return finish(c, "PICKING", "PICKING_RELEASED", "PICKING:" + subNo, occurred, fields, c.workLines, null);
+    }
+
+    /** 商家自配送（MERCHANT_DELIVERY）发货时的配送交接单（G3）：收件人与电话打码，地址只留前 40 字。 */
+    public BizPrintFact captureDeliveryHandover(String orderNo, String subNo, String deliveryNo, Instant occurred) {
+        var c = load(orderNo, subNo);
+        if (c.sub.getReceiverName() == null || c.sub.getReceiverPhone() == null || c.sub.getReceiverAddress() == null)
+            c.diagnostics.add("print.sourceRecipientMissing");
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("orderNo", orderNo);
+        fields.put("deliveryNo", deliveryNo == null || deliveryNo.isBlank() ? subNo : deliveryNo);
+        fields.put("packageCount", "1");
+        fields.put("recipientDisplay", maskName(c.sub.getReceiverName()));
+        fields.put("maskedPhone", maskPhone(c.sub.getReceiverPhone()));
+        String address = c.sub.getReceiverAddress() == null ? "" : c.sub.getReceiverAddress();
+        fields.put("addressSummary", address.length() > 40 ? address.substring(0, 40) : address);
+        fields.put("orderRemark", c.sub.getRemark());
+        return finish(c, "DELIVERY_HANDOVER", "DELIVERY_HANDOVER_RELEASED", "DELIVERY:" + subNo, occurred,
+                fields, c.workLines, null);
+    }
+
+    private static String maskName(String name) {
+        if (name == null || name.isBlank()) return "";
+        int first = name.codePointAt(0);
+        return new String(Character.toChars(first)) + "**";
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) return "";
+        String p = phone.trim();
+        if (p.length() <= 4) return "****";
+        return p.substring(0, Math.min(3, p.length() - 4)) + "****" + p.substring(p.length() - 4);
+    }
+
+    private static final class Source {
+        OrdOrder order;
+        OrdSubOrder sub;
+        String tenant;
+        String store;
+        String currency;
+        int scale = 2;
+        BigInteger quantity = BigInteger.ZERO;
+        final List<String> diagnostics = new ArrayList<>();
+        final List<Map<String, Object>> saleLines = new ArrayList<>();
+        final List<Map<String, Object>> workLines = new ArrayList<>();
+    }
+
+    private Source load(String orderNo, String subNo) {
+        var c = new Source();
+        c.order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("order_no", orderNo));
+        c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("order_no", orderNo).eq("sub_order_no", subNo));
+        if (c.order == null || c.sub == null) throw new IllegalStateException("Print source order missing");
+        if (c.sub.getEntityNo() == null) throw new IllegalStateException("Print source suborder has no entity");
+        c.tenant = c.order.getTenantNo() == null ? "MAIN" : c.order.getTenantNo();
+        c.store = c.sub.getStoreNo() == null || c.sub.getStoreNo().isBlank() ? "UNASSIGNED" : c.sub.getStoreNo();
+        if (c.store.equals("UNASSIGNED")) c.diagnostics.add("print.sourceStoreMissing");
+        c.currency = c.order.getCurrency();
+        try {
+            c.scale = Currency.getInstance(c.currency).getDefaultFractionDigits();
+            if (c.scale < 0) throw new IllegalArgumentException();
+        } catch (Exception e) {
+            c.diagnostics.add("print.sourceCurrencyMissing");
+            c.currency = c.currency == null ? "" : c.currency;
+            c.scale = 2;
+        }
+        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("order_no", orderNo).eq("sub_order_no", subNo)
+                .orderByAsc("id"));
+        if (lines.isEmpty() || lines.size() > 500) c.diagnostics.add("print.sourceLinesInvalid");
+        for (var line : lines) {
+            if (line.getQty() == null || line.getAmount() == null || line.getTitle() == null) {
+                c.diagnostics.add("print.sourceLineIncomplete");
+                continue;
+            }
+            c.quantity = c.quantity.add(BigInteger.valueOf(line.getQty()));
+            var sale = new LinkedHashMap<String, Object>();
+            sale.put("lineRef", String.valueOf(line.getId()));
+            sale.put("title", line.getTitle());
+            sale.put("variant", line.getSpec());
+            sale.put("quantity", String.valueOf(line.getQty()));
+            sale.put("unit", "");
+            sale.put("lineAmount", money(line.getAmount(), c.currency, c.scale));
+            c.saleLines.add(sale);
+            var work = new LinkedHashMap<String, Object>();
+            work.put("lineRef", String.valueOf(line.getId()));
+            work.put("title", line.getTitle());
+            work.put("variant", line.getSpec());
+            work.put("quantity", String.valueOf(line.getQty()));
+            work.put("unit", "");
+            work.put("location", "");
+            c.workLines.add(work);
+        }
+        return c;
+    }
+
+    private BizPrintFact finish(Source c, String scene, String trigger, String identity, Instant occurred,
+            Map<String, Object> fields, List<Map<String, Object>> lines, List<Map<String, Object>> payments) {
+        String subNo = c.sub.getSubOrderNo();
+        String factNo = "OF" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
+        String revision = String.valueOf(c.sub.getVersion() == null ? 0 : c.sub.getVersion());
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("scene", scene);
+        payload.put("payloadSchemaVersion", 1);
+        payload.put("store", Map.of("name", c.sub.getEntityName() == null ? c.sub.getEntityNo() : c.sub.getEntityName(),
+                "timezone", "Asia/Shanghai"));
+        payload.put("source", Map.of("type", "SUB_ORDER", "no", subNo, "factNo", factNo, "revision", revision,
+                "occurredAt", occurred.toString()));
+        payload.put("currency", c.currency);
+        payload.put("fields", fields);
+        payload.put("lines", lines);
+        if (payments != null) payload.put("payments", payments);
+        var f = new BizPrintFact();
+        f.setTenantNo(c.tenant);
+        f.setEntityNo(c.sub.getEntityNo());
+        f.setStoreNo(c.store);
+        f.setPrintFactNo(factNo);
+        f.setOrderNo(c.order.getOrderNo());
+        f.setSubOrderNo(subNo);
+        f.setSourceType(PrintFactSourceTypes.ORDER);
+        f.setSourceNo(subNo);
+        f.setSourceFactKey(PrintHashes.sha256(identity));
+        f.setReceiptIntentKey(PrintHashes.sha256("RECEIPT:" + identity));
+        f.setBizRevision(revision);
+        f.setScene(scene);
+        f.setTriggerType(trigger);
+        f.setPayloadSchemaVersion(1);
+        f.setSourceOccurredAt(LocalDateTime.ofInstant(occurred, ZoneOffset.UTC));
+        f.setSnapshot(json.writeValueAsString(sorted(json.valueToTree(payload))));
+        f.setSnapshotHash(PrintHashes.sha256(f.getSnapshot()));
+        var diagnostics = c.diagnostics.stream().distinct().toList();
+        f.setPrintability(diagnostics.isEmpty() ? "READY" : "BLOCKED");
+        f.setBlockCode(diagnostics.isEmpty() ? null : diagnostics.getFirst());
+        f.setDiagnostics(json.writeValueAsString(diagnostics));
+        f.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        f.setUpdatedAt(f.getCreatedAt());
+        return f;
+    }
+
     private Object money(Long minor, String currency, int scale) {
         if (minor == null) return null;
         return Map.of("minor", minor.toString(), "currency", currency, "scale", scale);

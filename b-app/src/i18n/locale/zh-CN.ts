@@ -215,9 +215,6 @@ export default {
   "expectedResults": "预期结果",
   "actualResults": "实际结果",
   "eventJournal": "事件记录",
-
-  "existingDeviceNo": "已有打印机编号（接管时填写）",
-  "adoptionHint": "接管已登记的打印机时，请填写原编号以共用任务队列。有未核验的旧设备时，必须先完成接管，才能添加打印机。",
   "title": "打印中心",
   "orderEntry": "订单小票与打印",
   "viewTasks": "查看任务",

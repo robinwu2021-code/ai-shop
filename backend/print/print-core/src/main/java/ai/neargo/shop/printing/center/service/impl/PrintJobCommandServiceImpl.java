@@ -30,9 +30,6 @@ import java.util.*;
 
 @Service
 public class PrintJobCommandServiceImpl implements PrintJobCommandService {
-    private ai.neargo.shop.printing.service.PrintDeviceGate deviceGate;
-    @org.springframework.beans.factory.annotation.Autowired
-    public void setDeviceGate(ai.neargo.shop.printing.service.PrintDeviceGate gate) {deviceGate=gate;}
     private final JobMapper jobs;
     private final AttemptMapper attempts;
     private final RequestMapper requests;
@@ -275,19 +272,7 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     var p =
                             printers.selectOne(
                                     PrintSupport.<PrnPrinter>scoped(scope(a)).eq("printer_no", no));
-                    if(p==null) {
-                        var device=deviceGate.lock(scope(a),no);
-                        require(r.expectedRevision()!=null && r.expectedRevision().equals(device.getVersion()),"print.revisionConflict");
-                        require(r.activeAttemptNo()!=null && r.activeAttemptNo().equals(device.getActiveAttemptNo()),"print.attemptMismatch");
-                        var legacy=jobs.selectOne(PrintSupport.<PrnJob>scoped(scope(a)).eq("job_no",device.getActiveJobNo()).last("FOR UPDATE"));
-                        require(legacy!=null && legacy.getRequestNo()==null
-                                && Set.of("SENT","UNKNOWN").contains(legacy.getLegacyStatus()),"print.jobTerminal");
-                        legacy.setLegacyStatus("UNKNOWN"); legacy.setLastErrorCode("print.queueManuallyTerminated");
-                        jobs.updateById(legacy);
-                        deviceGate.release(scope(a),no,r.activeAttemptNo());
-                        return succeeded("RESOLVE_DEVICE_UNCERTAINTY","PRINTER",no,
-                                json.freeze(Map.of("printerNo",no,"originalJobStatus","UNKNOWN","evidenceRef",r.evidenceRef())));
-                    }
+                    require(p != null, "print.notFound");
                     var runtime =
                             runtimes.selectOne(
                                     PrintSupport.<PrnPrinterRuntime>owned(scope(a))

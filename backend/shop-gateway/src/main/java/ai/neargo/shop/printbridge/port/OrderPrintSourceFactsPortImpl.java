@@ -22,7 +22,7 @@ public class OrderPrintSourceFactsPortImpl implements PrintSourceFactsPort {
     }
 
     public Set<String> scenes() {
-        return Set.of("ORDER_PAID");
+        return OrderPrintFactService.SCENES;
     }
 
     public Set<String> sourceTypes() {

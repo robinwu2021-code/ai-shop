@@ -78,12 +78,6 @@ class PrintDatabaseAcceptanceTest {
             })
     static class Config {
         @Bean
-        ai.neargo.shop.printing.service.PrintDeviceGate deviceGate(
-                ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper devices, JobMapper jobs) {
-            return new ai.neargo.shop.printing.service.PrintDeviceGate(devices, jobs);
-        }
-
-        @Bean
         MemoryIdempotency idempotency() {
             return new MemoryIdempotency();
         }
@@ -471,19 +465,8 @@ class PrintDatabaseAcceptanceTest {
                         "biz:print:export"));
     }
 
-    private ai.neargo.shop.printing.service.PrintService legacyOwner() {
-        var canonical=context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper.class);
-        return new ai.neargo.shop.printing.service.impl.PrintServiceImpl(canonical,
-                context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.TemplateMapper.class),
-                context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.RouteMapper.class),
-                context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.JobMapper.class),
-                context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.AttemptMapper.class),
-                JsonMapper.builder().build(),Clock.systemUTC(),
-                context.getBean(PlatformTransactionManager.class));
-    }
-
     @Test
-    void alwaysOnOwnerRecoveryReleasesBothCanonicalAndRichRuntimeGates() {
+    void manualRecoveryReleasesThePrinterRuntimeGate() {
         var device=context.getBean(PrintDeviceService.class);var cloud=context.getBean(FakeCloud.class);
         var actor=new PrintActor("MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-create",Set.of("biz:print:device","biz:print:resolve"));
         var printer=device.createPrinter(new CreatePrinterReq("SREC","recoverable",58,new Connection(
@@ -496,14 +479,19 @@ class PrintDatabaseAcceptanceTest {
         var scope=new PrintScope("MAIN","EREC","SREC");
         var leases=context.getBean(ai.neargo.shop.printing.center.dispatch.PrinterLeaseService.class);
         var first=leases.prepare(scope,printer,"WORKER");assertNotNull(first);
-        var owner=legacyOwner();var oldScope=new ai.neargo.shop.spi.printing.PrintPort.Scope("EREC","SREC","ADMIN");
-        var state=owner.deviceRecovery(oldScope,printer);
-        owner.resolveDeviceUncertainty(oldScope,new ai.neargo.shop.printing.service.PrintService.DeviceResolution(
-                printer,state.version(),first.dispatch().attemptNo(),"queue inspected and terminated","EVIDENCE-REC",true,"RECOVERY-RESOLVE"));
-        var runtime=context.getBean(PrnPrinterRuntimeMapper.class).selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.center.persistence.entity.PrnPrinterRuntime>()
+        var runtimes=context.getBean(PrnPrinterRuntimeMapper.class);
+        var held=runtimes.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.center.persistence.entity.PrnPrinterRuntime>()
+                .eq("tenant_no","MAIN").eq("printer_no",printer));
+        assertEquals(first.dispatch().attemptNo(),held.getActiveAttemptNo());
+        // 旧设备闸已去掉（D3 Q4）：人工处置只认打印机运行态行
+        context.getBean(PrintJobCommandService.class).resolveDeviceUncertainty(printer,
+                new ResolveDeviceUncertaintyReq(held.getRevision(),first.dispatch().attemptNo(),"CONFIRM_QUEUE_TERMINATED",
+                        "queue inspected and terminated","EVIDENCE-REC",true),
+                new PrintActor("MAIN","EREC","SREC","MERCHANT","ADMIN","recovery-resolve",actor.dataScopes()));
+        var runtime=runtimes.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.center.persistence.entity.PrnPrinterRuntime>()
                 .eq("tenant_no","MAIN").eq("printer_no",printer));
         assertNull(runtime.getActiveAttemptNo());
-        assertNull(context.getBean(ai.neargo.shop.printing.service.PrintDeviceGate.class).lock(scope,printer).getActiveAttemptNo());
+        assertNull(runtime.getBlockedReason());
         assertEquals("UNKNOWN",context.getBean(JobMapper.class).selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnJob>()
                 .eq("job_no",first.dispatch().jobNo())).getStatus());
         // 告警由状态算出（R5）：结果未知的任务出现在告警里，确认后改为已放弃、不再出现
@@ -526,32 +514,40 @@ class PrintDatabaseAcceptanceTest {
     }
 
     @Test
-    void legacyUnknownCannotBeBypassedByAnUnlinkedCenterPrinterIdentity() {
-        var canonical=context.getBean(ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper.class);
-        var old=legacyOwner();
-        var scope=new ai.neargo.shop.spi.printing.PrintPort.Scope("ELEG","SLEG","BRIDGE");
-        old.bindDevice(scope,new ai.neargo.shop.spi.printing.PrintPort.DeviceReq("LEGACY","GENERIC","LAN","VAULT","BRIDGE","{}",true));
-        old.publishTemplate(scope,new ai.neargo.shop.spi.printing.PrintPort.TemplateReq("TPLLEG","ORDER",1,"ORDER","{{document}}"));
-        old.putRoute(scope,new ai.neargo.shop.spi.printing.PrintPort.RouteReq("RTLEG","ORDER",null,"LEGACY","TPLLEG",1));
-        old.enqueue(scope,new ai.neargo.shop.spi.printing.PrintPort.Enqueue("EVLEG",null,"PART",new ai.neargo.shop.spi.printing.PrintPort.Document(
-                1,"ORDER","SOURCE","Legacy",null,List.of(new ai.neargo.shop.spi.printing.PrintPort.Line("Item","1",null,null)),"Notice")));
-        old.heartbeat(scope,"LEGACY",true);var claimed=old.claim(scope,"LEGACY");
-        old.acknowledge(scope,"LEGACY",new ai.neargo.shop.spi.printing.PrintPort.Acknowledge(claimed.attemptNo(),claimed.leaseToken(),"FAILED",null,"NETWORK_TIMEOUT"));
+    void physicalIdentityIsUniqueAndReceiptsFromAnOldConnectionAreIgnored() {
         var center=context.getBean(PrintDeviceService.class);var cloud=context.getBean(FakeCloud.class);
-        var actor=new PrintActor("MAIN","ELEG","SLEG","MERCHANT","ADMIN","unlinked-create",Set.of("biz:print:device","biz:print:resolve"));
-        var connection=new Connection("CLOUD",cloud.adapterCode(),"testuser","LEGACY-SN",null,Map.of(),null,Map.of("user","testuser","ukey","testkey"));
-        assertThrows(PrintFailure.class,()->center.createPrinter(new CreatePrinterReq("SLEG","same physical printer",58,connection),actor));
-        var adopted=new PrintActor("MAIN","ELEG","SLEG","MERCHANT","ADMIN","linked-create",actor.dataScopes());
-        var linked=new Connection("CLOUD",cloud.adapterCode(),"testuser","LEGACY-SN",null,Map.of("canonicalDeviceNo","LEGACY"),null,Map.of("user","testuser","ukey","testkey"));
-        assertEquals("LEGACY",center.createPrinter(new CreatePrinterReq("SLEG","adopted",58,linked),adopted).targetNo());
-        var detail=center.getPrinter("LEGACY",adopted);
-        center.changeStatus("LEGACY",new ChangeStatusReq(detail.printer().revision(),"ACTIVE","identity linked"),
-                new PrintActor("MAIN","ELEG","SLEG","MERCHANT","ADMIN","linked-active",actor.dataScopes()));
-        var gate=context.getBean(ai.neargo.shop.printing.service.PrintDeviceGate.class);
-        assertEquals(claimed.attemptNo(),gate.lock(new PrintScope("MAIN","ELEG","SLEG"),"LEGACY").getActiveAttemptNo());
-        assertNull(context.getBean(ai.neargo.shop.printing.center.dispatch.PrinterLeaseService.class).prepare(new PrintScope("MAIN","ELEG","SLEG"),"LEGACY","WORKER"));
-        assertEquals(1L,canonical.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ai.neargo.shop.printing.entity.PrnDevice>().eq("tenant_no","MAIN").eq("store_no","SLEG")));
-        assertThrows(RuntimeException.class,()->old.bindDevice(scope,new ai.neargo.shop.spi.printing.PrintPort.DeviceReq("ALIAS","GENERIC","LAN","VAULT","BRIDGE","{}",true)));
+        var actor=new PrintActor("MAIN","EPHY","SPHY","MERCHANT","ADMIN","physical-create",Set.of("biz:print:device","biz:print:resolve"));
+        var connection=new Connection("CLOUD",cloud.adapterCode(),"testuser","PHYSICAL-SN",null,Map.of(),null,Map.of("user","testuser","ukey","testkey"));
+        var printer=center.createPrinter(new CreatePrinterReq("SPHY","front",58,connection),actor).targetNo();
+        // 同一台机器只登记一次：本店再登记、别的门店登记都拒
+        var again=assertThrows(PrintFailure.class,()->center.createPrinter(new CreatePrinterReq("SPHY","again",58,connection),
+                new PrintActor("MAIN","EPHY","SPHY","MERCHANT","ADMIN","physical-again",actor.dataScopes())));
+        assertEquals("print.physicalDeviceRegistered",again.getMessage());
+        var elsewhere=assertThrows(PrintFailure.class,()->center.createPrinter(new CreatePrinterReq("SOTH","elsewhere",58,connection),
+                new PrintActor("MAIN","EPHY","SOTH","MERCHANT","ADMIN","physical-elsewhere",actor.dataScopes())));
+        assertEquals("print.physicalDeviceOwnedElsewhere",elsewhere.getMessage());
+        center.changeStatus(printer,new ChangeStatusReq(center.getPrinter(printer,actor).printer().revision(),"ACTIVE","go"),
+                new PrintActor("MAIN","EPHY","SPHY","MERCHANT","ADMIN","physical-active",actor.dataScopes()));
+        context.getBean(ai.neargo.shop.printing.center.service.PrintTestJobFactory.class)
+                .create(printer,center.getPrinter(printer,actor).printer().revision(),"STANDARD",actor);
+        var budget=new PrintWorkerBudget(100,Duration.ofSeconds(10),"physical");
+        var dispatch=context.getBean(PrintDispatchService.class);var receipts=context.getBean(PrintReceiptService.class);
+        dispatch.dispatchCloud(budget);receipts.applyPending(budget);
+        var at=context.getBean(AttemptMapper.class).selectOne(new QueryWrapper<PrnAttempt>().eq("printer_no",printer));
+        assertNotNull(at);
+        long sentWith=at.getConnectionRevision();
+        // 换凭据也是换连接：连接版本加一，之前那次投递的回执作废
+        center.rotateCredential(printer,new RotateCredentialReq(center.getPrinter(printer,actor).printer().revision(),
+                Map.of("user","testuser","ukey","rotated")),new PrintActor("MAIN","EPHY","SPHY","MERCHANT","ADMIN","physical-rotate",actor.dataScopes()));
+        assertEquals(sentWith+1,center.getPrinter(printer,actor).connectionRevision());
+        dispatch.reconcileAttempt(new PrintAttemptRef(new PrintScope("MAIN","EPHY","SPHY"),at.getAttemptNo(),at.getProviderScope(),
+                at.getProviderJobId(),at.getDispatchKey(),at.getCredentialRef(),context.getBean(PrintJsonCodec.class).freeze(at.getConnectionSnapshot())));
+        receipts.applyPending(budget);
+        var job=context.getBean(JobMapper.class).selectOne(new QueryWrapper<PrnJob>().eq("job_no",at.getJobNo()));
+        assertNotEquals("COMPLETED",job.getStatus());
+        assertEquals(1,new JdbcTemplate(context.getBean(DataSource.class)).queryForObject(
+                "SELECT COUNT(*) FROM prn_receipt WHERE attempt_no=? AND status='IGNORED' AND process_error='CONNECTION_CHANGED'",
+                Integer.class,at.getAttemptNo()));
     }
 
     @Test

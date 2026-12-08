@@ -36,9 +36,13 @@ import java.util.*;
 
 @Service
 public class PrintReceiptServiceImpl implements PrintReceiptService {
-    private ai.neargo.shop.printing.service.PrintDeviceGate deviceGate;
+    private PrnPrinterMapper printers;
+    private PrnPrinterRuntimeMapper runtimes;
     @org.springframework.beans.factory.annotation.Autowired
-    public void setDeviceGate(ai.neargo.shop.printing.service.PrintDeviceGate gate) {deviceGate=gate;}
+    public void setPrinters(PrnPrinterMapper printers, PrnPrinterRuntimeMapper runtimes) {
+        this.printers = printers;
+        this.runtimes = runtimes;
+    }
 
     private final RequestMapper requests;
     private final PrnReceiptMapper receipts;
@@ -171,7 +175,14 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         require(initial != null, "print.notFound");
         var scope =
                 new PrintScope(initial.getTenantNo(), initial.getEntityNo(), initial.getStoreNo());
-        var canonicalDevice = deviceGate.lock(scope, initial.getDeviceNo());
+        // 先锁打印机运行态行（和投递、人工处置同一把锁、同一顺序），再锁回执、任务、投递
+        runtimes.selectOne(
+                PrintSupport.<PrnPrinterRuntime>owned(scope)
+                        .eq("printer_no", initial.getPrinterNo())
+                        .last("FOR UPDATE"));
+        var printer =
+                printers.selectOne(
+                        PrintSupport.<PrnPrinter>scoped(scope).eq("printer_no", initial.getPrinterNo()));
         var receipt =
                 receipts.selectOne(
                         PrintSupport.<PrnReceipt>owned(scope).eq("id", id).last("FOR UPDATE"));
@@ -190,9 +201,12 @@ public class PrintReceiptServiceImpl implements PrintReceiptService {
         if (Set.of("COMPLETED", "FAILED", "CANCELLED", "STALE").contains(job.getStatus())) {
             receipt.setStatus("IGNORED");
             receipt.setProcessError("TERMINAL_UNCHANGED");
-        } else if (!"ACTIVE".equals(canonicalDevice.getStatus())
-                || !java.util.Objects.equals(attempt.getAuthorizationEpoch(),canonicalDevice.getAuthorizationVersion())) {
-            receipt.setStatus("IGNORED"); receipt.setProcessError("DEVICE_AUTHORIZATION_CHANGED");
+        } else if (printer == null
+                || "RETIRED".equals(printer.getStatus())
+                || !Objects.equals(attempt.getConnectionRevision(), printer.getConnectionRevision())) {
+            // 投递时记下的连接版本和打印机当前的不一样（改过连接或凭据），或打印机已停用：这条回执作废
+            receipt.setStatus("IGNORED");
+            receipt.setProcessError("CONNECTION_CHANGED");
         } else if (!Objects.equals(job.getCurrentAttemptNo(), attempt.getAttemptNo())) {
             receipt.setStatus("IGNORED");
             receipt.setProcessError("STALE_ATTEMPT");

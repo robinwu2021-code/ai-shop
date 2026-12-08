@@ -6,10 +6,11 @@ import ai.neargo.shop.printing.entity.PrnJob;
 import ai.neargo.shop.printing.mapper.PrintMappers.DeviceMapper;
 import ai.neargo.shop.printing.mapper.PrintMappers.JobMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import org.springframework.stereotype.Component;
 
-/** Canonical device lock plus the entire outstanding ledger, including pre-upgrade uncertainty. */
-@Component
+/**
+ * 旧餐饮出单（{@code PrintServiceImpl}）自用的设备闸，锁旧表 {@code prn_device}。
+ * 打印中心已不用它（改锁打印机运行态行、按 {@code prn_printer.connection_revision} 判回执），随餐饮改造（D3）一起删。
+ */
 public class PrintDeviceGate {
     private final DeviceMapper devices;
     private final JobMapper jobs;

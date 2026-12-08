@@ -10,7 +10,7 @@ const { t }=useI18n(), merchant=useMerchantStore(), commands=new PrintCommands()
 const printers=ref<Printer[]>([]), agents=ref<Agent[]>([]), discovered=ref<DiscoveredPrinter[]>([]);
 const error=ref(''), busy=ref(false), loading=ref(false), pairing=ref('');
 const name=ref(''), connectionType=ref('CLOUD'), width=ref(80), vendorUser=ref(''), vendorKey=ref(''), serial=ref(''), agentNo=ref(''), physical=ref(''), queue=ref('');
-const agentName=ref(''), existingDeviceNo=ref('');
+const agentName=ref('');
 let epoch=0;
 const discoveredNames=computed(()=>discovered.value.map(d=>d.queueName));
 function fail(e:unknown){error.value=e instanceof Error?e.message:String(t('printCenter.failed'));}
@@ -18,7 +18,7 @@ async function load(){if(USE_MOCK)return;await merchant.ensureScope();if(!mercha
 async function run(action:()=>Promise<unknown>){if(busy.value)return;busy.value=true;error.value='';try{await action();await load();}catch(e){fail(e);}finally{busy.value=false;}}
 async function chooseAgent(event:{detail:{value:string|number}}){agentNo.value=agents.value[Number(event.detail.value)]?.agentNo||'';physical.value='';queue.value='';try{const detail=await callPrint<AgentDetail>('A03',undefined,{agentNo:agentNo.value});discovered.value=detail.discoveredPrinters;}catch(e){fail(e);}}
 function chooseQueue(event:{detail:{value:string|number}}){const value=discovered.value[Number(event.detail.value)];physical.value=value?.physicalRegistrationRef||'';queue.value=value?.queueName||'';}
-async function create(){await run(async()=>{const canonicalDeviceNo=existingDeviceNo.value.trim();const config=canonicalDeviceNo?{canonicalDeviceNo}:{};const connection=connectionType.value==='CLOUD'?{type:'CLOUD',adapterCode:'FEIE',vendorAccountRef:vendorUser.value.trim(),deviceSn:serial.value.trim(),config,credentials:{user:vendorUser.value.trim(),ukey:vendorKey.value}}:{type:'LOCAL',adapterCode:'LOCAL_SYSTEM_QUEUE',agentNo:agentNo.value,physicalRegistrationRef:physical.value,config:{...config,queueName:queue.value}};await commands.run('P03',{storeNo:merchant.storeNo,name:name.value.trim(),paperWidthMm:width.value,connection});name.value='';vendorKey.value='';existingDeviceNo.value='';});}
+async function create(){await run(async()=>{const config={};const connection=connectionType.value==='CLOUD'?{type:'CLOUD',adapterCode:'FEIE',vendorAccountRef:vendorUser.value.trim(),deviceSn:serial.value.trim(),config,credentials:{user:vendorUser.value.trim(),ukey:vendorKey.value}}:{type:'LOCAL',adapterCode:'LOCAL_SYSTEM_QUEUE',agentNo:agentNo.value,physicalRegistrationRef:physical.value,config:{...config,queueName:queue.value}};await commands.run('P03',{storeNo:merchant.storeNo,name:name.value.trim(),paperWidthMm:width.value,connection});name.value='';vendorKey.value='';});}
 async function setStatus(item:Printer){const status=item.status==='ACTIVE'?'PAUSED':'ACTIVE';await run(()=>commands.run('P07',{expectedRevision:item.revision,status,reason:'MERCHANT_REQUEST'},{printerNo:item.printerNo}));}
 async function test(item:Printer){if(!await confirm({title:String(t('printCenter.testPrint')),hint:String(t('printCenter.testHint'))}))return;await run(()=>commands.run('P10',{expectedRevision:item.revision,testPattern:'STANDARD'},{printerNo:item.printerNo}));}
 async function probe(item:Printer){await run(()=>commands.run('P09',{expectedRevision:item.revision},{printerNo:item.printerNo}));}
@@ -28,7 +28,7 @@ async function clearGate(item:Printer){const detail=await callPrint<PrinterDetai
 async function createAgent(){await run(()=>commands.run('A02',{storeNo:merchant.storeNo,name:agentName.value.trim(),platform:'WINDOWS'}));}
 async function enroll(item:Agent){const key=await prompt({title:String(t('printCenter.publicKey')),maxlength:4096});if(!key?.trim())return;await run(async()=>{const result=await commands.run('A04',{expectedRevision:item.revision,clientPublicKey:key.trim()},{agentNo:item.agentNo});pairing.value=operationResult<{sealedEnrollment:string}>(result).sealedEnrollment;uni.setClipboardData({data:pairing.value});});}
 async function revoke(item:Agent){if(!await confirm({title:String(t('printCenter.revokeAgent')),hint:String(t('printCenter.revokeHint')),danger:true}))return;await run(()=>commands.run('A05',{expectedRevision:item.revision,reason:'MERCHANT_REVOKED'},{agentNo:item.agentNo}));}
-watch(()=>merchant.storeNo,()=>{epoch++;printers.value=[];agents.value=[];discovered.value=[];agentNo.value='';physical.value='';queue.value='';pairing.value='';vendorKey.value='';existingDeviceNo.value='';commands.clear();void load();});
+watch(()=>merchant.storeNo,()=>{epoch++;printers.value=[];agents.value=[];discovered.value=[];agentNo.value='';physical.value='';queue.value='';pairing.value='';vendorKey.value='';commands.clear();void load();});
 onShow(()=>{void load();});onPullDownRefresh(async()=>{await load();uni.stopPullDownRefresh();});
 </script>
 <template>
@@ -38,7 +38,6 @@ onShow(()=>{void load();});onPullDownRefresh(async()=>{await load();uni.stopPull
    <view v-if="error" class="sh-card print-error sh-stack" role="alert">{{ error }}</view>
    <view class="sh-card sh-stack"><text class="txt-strong">{{ t('printCenter.addPrinter') }}</text>
     <view class="field"><text class="field__label">{{ String(t('common.name')) }}</text><input class="field__input" v-model="name"  :maxlength="64" /></view>
-    <view class="field"><text class="field__label">{{ String(t('printCenter.existingDeviceNo')) }}</text><input class="field__input" v-model="existingDeviceNo" :maxlength="64" /></view><text class="print-hint txt-caption">{{ t('printCenter.adoptionHint') }}</text>
     <view class="sh-actions"><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :class="connectionType==='CLOUD'?'print-selected':''" @tap="connectionType='CLOUD'">{{ t('printCenter.cloud') }}</button><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :class="connectionType==='LOCAL'?'print-selected':''" @tap="connectionType='LOCAL'">{{ t('printCenter.local') }}</button></view>
     <view class="sh-actions"><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :class="width===58?'print-selected':''" @tap="width=58">58mm</button><button class="sh-btn sh-btn--soft sh-btn--sm" size="mini" :class="width===80?'print-selected':''" @tap="width=80">80mm</button></view>
     <template v-if="connectionType==='CLOUD'"><view class="field"><text class="field__label">{{ String(t('printCenter.vendorUser')) }}</text><input class="field__input" v-model="vendorUser" :maxlength="128" /></view><view class="field"><text class="field__label">{{ String(t('printCenter.vendorKey')) }}</text><input class="field__input" v-model="vendorKey" password :maxlength="256" /></view><view class="field"><text class="field__label">{{ String(t('printCenter.serial')) }}</text><input class="field__input" v-model="serial" :maxlength="128" /></view></template>
