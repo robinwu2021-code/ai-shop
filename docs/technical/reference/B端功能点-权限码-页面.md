@@ -531,8 +531,8 @@
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/print/route-versions/{}/dry-run` | — | — |
-| —（b-app 未接） | — | `/biz/print/route-versions/{}/publish` | — | — |
+| —（b-app 未接） | — | `/biz/print/routes/{}/versions/{}/dry-run` | — | — |
+| —（b-app 未接） | — | `/biz/print/routes/{}/versions/{}/publish` | — | — |
 | —（b-app 未接） | — | `/biz/print/routes` | — | — |
 | —（b-app 未接） | — | `/biz/print/routes/{}/versions` | — | — |
 | —（b-app 未接） | — | `/biz/print/scene-policies` | — | — |
@@ -541,9 +541,9 @@
 | —（b-app 未接） | — | `/biz/print/scenes/{}/examples` | — | — |
 | —（b-app 未接） | — | `/biz/print/scenes/{}/fields` | — | — |
 | —（b-app 未接） | — | `/biz/print/template-resolutions/preview` | — | — |
-| —（b-app 未接） | — | `/biz/print/template-versions/{}` | — | — |
-| —（b-app 未接） | — | `/biz/print/template-versions/{}/preview` | — | — |
-| —（b-app 未接） | — | `/biz/print/template-versions/{}/publish` | — | — |
+| —（b-app 未接） | — | `/biz/print/templates/{}/versions/{}` | — | — |
+| —（b-app 未接） | — | `/biz/print/templates/{}/versions/{}/preview` | — | — |
+| —（b-app 未接） | — | `/biz/print/templates/{}/versions/{}/publish` | — | — |
 | —（b-app 未接） | — | `/biz/print/templates` | — | — |
 | —（b-app 未接） | — | `/biz/print/templates/{}/versions` | — | — |
 
@@ -1150,8 +1150,8 @@
 | `/biz/print/reprints` | `biz:print:reprint` | 老板、店长、店员 |
 | `/biz/print/requests` | `biz:print:read` | 老板、店长、店员 |
 | `/biz/print/requests/{}` | `biz:print:read` | 老板、店长、店员 |
-| `/biz/print/route-versions/{}/dry-run` | `biz:print:config` | 老板、店长 |
-| `/biz/print/route-versions/{}/publish` | `biz:print:config` | 老板、店长 |
+| `/biz/print/routes/{}/versions/{}/dry-run` | `biz:print:config` | 老板、店长 |
+| `/biz/print/routes/{}/versions/{}/publish` | `biz:print:config` | 老板、店长 |
 | `/biz/print/routes` | `biz:print:config` | 老板、店长 |
 | `/biz/print/routes/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scene-policies` | `biz:print:config` | 老板、店长 |
@@ -1163,9 +1163,9 @@
 | `/biz/print/simulations` | `biz:print:simulate` | 老板、店长、店员 |
 | `/biz/print/simulations/{}` | `biz:print:simulate` | 老板、店长、店员 |
 | `/biz/print/template-resolutions/preview` | `biz:print:config` | 老板、店长 |
-| `/biz/print/template-versions/{}` | `biz:print:config` | 老板、店长 |
-| `/biz/print/template-versions/{}/preview` | `biz:print:config` | 老板、店长 |
-| `/biz/print/template-versions/{}/publish` | `biz:print:config` | 老板、店长 |
+| `/biz/print/templates/{}/versions/{}` | `biz:print:config` | 老板、店长 |
+| `/biz/print/templates/{}/versions/{}/preview` | `biz:print:config` | 老板、店长 |
+| `/biz/print/templates/{}/versions/{}/publish` | `biz:print:config` | 老板、店长 |
 | `/biz/print/templates` | `biz:print:config` | 老板、店长 |
 | `/biz/print/templates/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板、店长 |

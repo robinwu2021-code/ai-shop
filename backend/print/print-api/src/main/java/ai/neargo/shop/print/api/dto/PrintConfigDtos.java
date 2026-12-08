@@ -176,8 +176,18 @@ public final class PrintConfigDtos {
 
     public record ListRoutesQuery(String storeNo, String scene, Integer page, Integer size) {}
 
+    /**
+     * 路由（每行一版，取最新一行）。{@code revision} 是最新一行的 version，建版本时带；
+     * {@code currentRevision} 是生效行的 version（没有生效版为 0），发布时作 expectedRouteRevision。
+     */
     public record RouteVO(
-            String routeNo, String scene, String currentVersionNo, String status, long revision) {}
+            String routeNo,
+            String scene,
+            Integer currentVersionNo,
+            Integer latestVersionNo,
+            String status,
+            long revision,
+            long currentRevision) {}
 
     public record CreateRouteReq(String storeNo, String scene) {}
 
@@ -201,8 +211,8 @@ public final class PrintConfigDtos {
     public record ListRouteVersionsQuery(Integer page, Integer size) {}
 
     public record RouteVersionVO(
-            String routeVersionNo,
             String routeNo,
+            int versionNo,
             String status,
             List<RouteRule> rules,
             long revision) {

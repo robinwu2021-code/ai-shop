@@ -100,9 +100,19 @@ export interface PrintTemplate {templateNo:string;
 export interface TemplateVersionResult {templateNo:string;versionNo:number;revision:number}
 export interface Route {routeNo:string;
   /** 支付或业务场景编码 */
-  scene:string;currentVersionNo:string|null;
-  /** 当前记录版本号，用于并发控制 */
-  revision:number}
+  scene:string;
+  /** 生效版本序号；还没发布过为空（路由每行一版，版本＝编号＋序号） */
+  currentVersionNo:number|null;
+  /** 最新一版的序号 */
+  latestVersionNo:number;
+  /** 最新一版的状态：DRAFT / ACTIVE / DISABLED */
+  status:string;
+  /** 最新一版的行版本号，建版本时作 expectedRevision */
+  revision:number;
+  /** 生效版的行版本号（没有生效版为 0），发布时作 expectedRouteRevision */
+  currentRevision:number}
+/** 建路由版本、发布的返回：路由编号、版本序号、这一版的行版本号 */
+export interface RouteVersionResult {routeNo:string;versionNo:number;revision:number}
 export interface ScenePolicy {policyNo:string;
   /** 支付或业务场景编码 */
   scene:string;enabled:boolean;

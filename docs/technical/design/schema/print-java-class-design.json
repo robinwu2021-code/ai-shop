@@ -9312,7 +9312,7 @@
     {
       "id": "C15",
       "httpMethod": "POST",
-      "path": "/biz/print/route-versions/{versionNo}/dry-run",
+      "path": "/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run",
       "request": "sourceRef",
       "response": "RouteDryRunVO；config",
       "controllerSignature": "RouteDryRunVO dryRunRoute(String versionNo, DryRunRouteReq request)",
@@ -9328,7 +9328,7 @@
     {
       "id": "C16",
       "httpMethod": "POST",
-      "path": "/biz/print/route-versions/{versionNo}/publish",
+      "path": "/biz/print/routes/{routeNo}/versions/{versionNo}/publish",
       "request": "expectedRevision,expectedRouteRevision",
       "response": "Operation；发布并切头指针；config",
       "controllerSignature": "PrintOperation publishRoute(String versionNo, PublishRouteReq request, String idempotencyKey)",

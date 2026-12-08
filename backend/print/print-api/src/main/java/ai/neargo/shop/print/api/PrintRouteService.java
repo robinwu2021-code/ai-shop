@@ -22,9 +22,11 @@ public interface PrintRouteService {
     PrintOperation createRouteVersion(
             String routeNo, CreateRouteVersionReq request, PrintActor actor);
 
-    RouteDryRunVO dryRunRoute(String versionNo, DryRunRouteReq request, PrintActor actor);
+    RouteDryRunVO dryRunRoute(
+            String routeNo, int versionNo, DryRunRouteReq request, PrintActor actor);
 
-    PrintOperation publishRoute(String versionNo, PublishRouteReq request, PrintActor actor);
+    PrintOperation publishRoute(
+            String routeNo, int versionNo, PublishRouteReq request, PrintActor actor);
 
     PageData<RouteVersionVO> listRouteVersions(
             String routeNo, ListRouteVersionsQuery query, PrintActor actor);

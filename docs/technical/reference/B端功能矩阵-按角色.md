@@ -480,8 +480,8 @@
 
 ### `PRINT_CONFIG`　（OWNER、MANAGER）
 
-- `/biz/print/route-versions/{versionNo}/dry-run`
-- `/biz/print/route-versions/{versionNo}/publish`
+- `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run`
+- `/biz/print/routes/{routeNo}/versions/{versionNo}/publish`
 - `/biz/print/routes`
 - `/biz/print/routes/{routeNo}/versions`
 - `/biz/print/scene-policies`
@@ -490,9 +490,9 @@
 - `/biz/print/scenes/{scene}/examples`
 - `/biz/print/scenes/{scene}/fields`
 - `/biz/print/template-resolutions/preview`
-- `/biz/print/template-versions/{versionNo}`
-- `/biz/print/template-versions/{versionNo}/preview`
-- `/biz/print/template-versions/{versionNo}/publish`
+- `/biz/print/templates/{templateNo}/versions/{versionNo}`
+- `/biz/print/templates/{templateNo}/versions/{versionNo}/preview`
+- `/biz/print/templates/{templateNo}/versions/{versionNo}/publish`
 - `/biz/print/templates`
 - `/biz/print/templates/{templateNo}/versions`
 

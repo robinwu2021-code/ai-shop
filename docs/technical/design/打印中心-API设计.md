@@ -113,8 +113,8 @@ A02只创建PAIRING记录；A04生成10分钟单次配对码，返回给管理�
 | C12 | GET /biz/print/routes | storeNo,scene?,page,size | PageData<RouteVO>；config |
 | C13 | POST /biz/print/routes | storeNo,scene | Operation→routeNo；config |
 | C14 | POST /biz/print/routes/{routeNo}/versions | expectedRevision,rules | Operation→routeVersionNo；config |
-| C15 | POST /biz/print/route-versions/{versionNo}/dry-run | sourceRef | RouteDryRunVO；config |
-| C16 | POST /biz/print/route-versions/{versionNo}/publish | expectedRevision,expectedRouteRevision | Operation；发布并切头指针；config |
+| C15 | POST /biz/print/routes/{routeNo}/versions/{versionNo}/dry-run | sourceRef | RouteDryRunVO；config |
+| C16 | POST /biz/print/routes/{routeNo}/versions/{versionNo}/publish | expectedRevision,expectedRouteRevision | Operation；发布并切头指针；config |
 | C17 | GET /biz/print/routes/{routeNo}/versions | page,size | PageData<RouteVersionVO>；config |
 | C18 | POST /biz/print/template-resolutions/preview | storeNo,scene,sourceRef,printerNo,templateSelection? | TemplateResolutionPreviewVO；config；不创建任务 |
 | C19 | GET /biz/print/scenes/{scene}/fields | storeNo,payloadSchemaVersion | SceneFieldCatalogVO含必填、类型、允许行字段、不可删标识；config |

@@ -39,7 +39,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
     private final PrnCredentialVersionMapper credentials;
     private final AgentMapper agents;
     private final JobMapper jobs;
-    private final PrnRouteVersionMapper routeVersions;
+    private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper routeVersions;
     private final PrintAdapterRegistry adapters;
     private final PrintCredentialCipherPort cipher;
     private final PrintOperationService ops;
@@ -51,7 +51,7 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
             PrnCredentialVersionMapper c,
             AgentMapper a,
             JobMapper j,
-            PrnRouteVersionMapper rv,
+            ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper rv,
             PrintAdapterRegistry ar,
             PrintCredentialCipherPort cp,
             PrintOperationService o,
@@ -440,8 +440,8 @@ public class PrintDeviceServiceImpl implements PrintDeviceService {
                                 "print.printerUncertain");
                         for (var v :
                                 routeVersions.selectList(
-                                        PrintSupport.<PrnRouteVersion>owned(scope(a))
-                                                .eq("status", "PUBLISHED")))
+                                        PrintSupport.<ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog>scoped(scope(a))
+                                                .eq("status", "ACTIVE")))
                             for (var rule :
                                     Arrays.asList(json.read(v.getRules(), RouteRule[].class)))
                                 for (var target : rule.targets())

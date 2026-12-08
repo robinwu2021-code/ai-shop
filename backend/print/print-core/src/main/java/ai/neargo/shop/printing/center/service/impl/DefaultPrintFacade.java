@@ -36,8 +36,7 @@ public class DefaultPrintFacade
     private final JobMapper jobs;
     private final PrnPolicyVersionMapper policyVersions;
     private final PrnScenePolicyMapper policies;
-    private final PrnRouteMapper routes;
-    private final PrnRouteVersionMapper routeVersions;
+    private final ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper routes;
     private final PrnPrinterMapper printers;
     private final PrnPrinterRuntimeMapper runtimes;
     private final PrintRouteMatcher matcher;
@@ -58,8 +57,7 @@ public class DefaultPrintFacade
             PrnBatchMapper b,
             JobMapper jobs,
             PrnScenePolicyMapper p,
-            PrnRouteMapper rt,
-            PrnRouteVersionMapper rv,
+            ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.RouteCatalogMapper rt,
             PrnPrinterMapper pr,
             PrnPrinterRuntimeMapper runtime,
             PrintRouteMatcher m,
@@ -81,7 +79,6 @@ public class DefaultPrintFacade
         this.jobs = jobs;
         policies = p;
         routes = rt;
-        routeVersions = rv;
         printers = pr;
         runtimes = runtime;
         matcher = m;
@@ -253,7 +250,7 @@ public class DefaultPrintFacade
         }
         request.setDeadlineAt(now().plusSeconds(policy.getStaleAfterSeconds()));
         var generated = new ArrayList<PrnJob>();
-        PrnRoute route = null;
+        ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog route = null;
         try {
             if (fact.printability() != Printability.READY)
                 throw new PrintFailure(
@@ -262,17 +259,11 @@ public class DefaultPrintFacade
             require(guard.allowed(), "print.sourceExecutionHeld");
             route =
                     routes.selectOne(
-                            PrintSupport.<PrnRoute>scoped(scope)
+                            PrintSupport.<ai.neargo.shop.print.core.persistence.entity.PrnRouteCatalog>scoped(scope)
                                     .eq("scene", ref.scene())
                                     .eq("status", "ACTIVE"));
-            require(route != null && route.getCurrentVersionNo() != null, "print.routeMissing");
-            var version =
-                    routeVersions.selectOne(
-                            PrintSupport.<PrnRouteVersion>owned(scope)
-                                    .eq("route_version_no", route.getCurrentVersionNo())
-                                    .eq("status", "PUBLISHED"));
-            require(version != null, "print.routeMissing");
-            var rules = Arrays.asList(json.read(version.getRules(), RouteRule[].class));
+            require(route != null && route.getRules() != null, "print.routeMissing");
+            var rules = Arrays.asList(json.read(route.getRules(), RouteRule[].class));
             var matches = matcher.match(ref.factNo(), json.tree(fact.immutablePayload()), rules);
             for (var match : matches) {
                 var printer =
@@ -362,7 +353,7 @@ public class DefaultPrintFacade
         batch.setStoreNo(scope.storeNo());
         batch.setBatchKind("INITIAL");
         batch.setGenerationKey("INITIAL");
-        batch.setRouteVersionNo(route.getCurrentVersionNo());
+        batch.setRouteVersionNo(String.valueOf(route.getVersionNo()));
         batch.setStatus("PENDING");
         batch.setExpectedCount((int) generated.stream().filter(g -> g.getRequired() == 1).count());
         batch.setConfirmedCount(0);

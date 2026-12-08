@@ -315,7 +315,8 @@ class PrintDatabaseAcceptanceTest {
                         List.of(new RouteTarget("main", printer, 1, true,
                                 new TemplateSelection(TemplateSelectionMode.SCENE_DEFAULT, "STANDARD_58", null, null)))))),
                 proofAction(actor, "proof-route-version")).targetNo();
-        routes.publishRoute(version, new PublishRouteReq(0L, 1L), proofAction(actor, "proof-route-publish"));
+        // 每行一版：建版本覆盖第 1 版草稿（行版本 0→1），尚无生效版（0）
+        routes.publishRoute(route, 1, new PublishRouteReq(1L, 0L), proofAction(actor, "proof-route-publish"));
         context.getBean(PrintScenePolicyService.class).saveScenePolicy(scene, new SaveScenePolicyReq("S4", 0L,
                 new Policy(true, false, Set.of(), null, 15, 120, 3, 60, 600, Map.of(),
                         new PrintOutputOptions(false, PdfOutputProfile.ORIGINAL_ROLL))), proofAction(actor, "proof-policy"));
@@ -585,7 +586,7 @@ class PrintDatabaseAcceptanceTest {
                                                                                 null, null)))))),
                                 flowActor("route-version"))
                         .targetNo();
-        routes.publishRoute(version, new PublishRouteReq(0L, 1L), flowActor("route-publish"));
+        routes.publishRoute(route, 1, new PublishRouteReq(1L, 0L), flowActor("route-publish"));
         var policy = context.getBean(PrintScenePolicyService.class);
         var definition = context.getBean(PrintSceneRegistry.class).require("ORDER_PAID");
         var triggers = new HashSet<String>();

@@ -19,9 +19,7 @@ public final class PrintMappers {
 
 
 
-    public interface PrnRouteMapper extends BaseMapper<PrnRoute> {}
 
-    public interface PrnRouteVersionMapper extends BaseMapper<PrnRouteVersion> {}
 
     public interface PrnScenePolicyMapper extends BaseMapper<PrnScenePolicy> {}
 

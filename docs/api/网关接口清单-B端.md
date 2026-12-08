@@ -1049,8 +1049,8 @@
 | POST | `/biz/print/requests` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRequestController |
 | GET | `/biz/print/requests/{requestNo}` | `@perm.canBiz('biz:print:read')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRequestController |
 | POST | `/biz/print/requests/{requestNo}/generation-retries` | `@perm.canBiz('biz:print:resolve')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRequestController |
-| POST | `/biz/print/route-versions/{versionNo}/dry-run` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
-| POST | `/biz/print/route-versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
+| POST | `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
+| POST | `/biz/print/routes/{routeNo}/versions/{versionNo}/publish` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
 | GET | `/biz/print/routes` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
 | POST | `/biz/print/routes` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |
 | GET | `/biz/print/routes/{routeNo}/versions` | `@perm.canBiz('biz:print:config')` | 能提前判 | 默认构建 | 已入网关 | BizPrintRouteController |

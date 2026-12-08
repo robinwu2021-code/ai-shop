@@ -384,8 +384,8 @@
 
 | 方法 | 地址 | 完整的权限式 |
 |---|---|---|
-| POST | `/biz/print/route-versions/{versionNo}/dry-run` | biz:print:config |
-| POST | `/biz/print/route-versions/{versionNo}/publish` | biz:print:config |
+| POST | `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run` | biz:print:config |
+| POST | `/biz/print/routes/{routeNo}/versions/{versionNo}/publish` | biz:print:config |
 | GET | `/biz/print/routes` | biz:print:config |
 | POST | `/biz/print/routes` | biz:print:config |
 | GET | `/biz/print/routes/{routeNo}/versions` | biz:print:config |

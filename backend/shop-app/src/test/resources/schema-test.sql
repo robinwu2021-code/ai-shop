@@ -10661,40 +10661,29 @@ CREATE TABLE IF NOT EXISTS prn_template_catalog
 
 CREATE TABLE IF NOT EXISTS prn_route_catalog
 (
+    -- 设计：平台服务库 n_service.prn_route_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    route_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    status VARCHAR(16) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT prn_route_catalog_uk_prn_route_no UNIQUE (tenant_no, route_no),
-    CONSTRAINT uk_prn_route_scene UNIQUE (tenant_no, entity_no, store_no, scene)
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    route_no VARCHAR(32) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    version_no INT DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    effective_from DATETIME(3) DEFAULT NULL,
+    effective_to DATETIME(3) DEFAULT NULL,
+    published_at DATETIME(3) DEFAULT NULL,
+    rules TEXT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_route_no UNIQUE (tenant_no, route_no, version_no),
+    CONSTRAINT uk_prn_route_scene UNIQUE (tenant_no, entity_no, store_no, scene, version_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_route_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    route_version_no VARCHAR(32) NOT NULL,
-    route_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    rules TEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    published_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_route_version_no UNIQUE (tenant_no, route_version_no),
-    CONSTRAINT uk_prn_route_version UNIQUE (tenant_no, route_no, version_number)
-);
 
 CREATE TABLE IF NOT EXISTS prn_scene_policy
 (

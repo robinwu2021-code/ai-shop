@@ -779,8 +779,8 @@ B端	零售	GET	/biz/print/requests	GET /biz/print/requests	portal.biz.BizPrintR
 B端	零售	POST	/biz/print/requests	POST /biz/print/requests	portal.biz.BizPrintRequestController#submitBySource	是	1	invoice.submitProof		
 B端	零售	GET	/biz/print/requests/{requestNo}	GET /biz/print/requests/{}	portal.biz.BizPrintRequestController#getRequest	是	0			
 B端	零售	POST	/biz/print/requests/{requestNo}/generation-retries	POST /biz/print/requests/{}/generation-retries	portal.biz.BizPrintRequestController#retryGeneration	是	1	invoice.retryProofRequest		
-B端	零售	POST	/biz/print/route-versions/{versionNo}/dry-run	POST /biz/print/route-versions/{}/dry-run	portal.biz.BizPrintRouteController#dryRunRoute	否	0			
-B端	零售	POST	/biz/print/route-versions/{versionNo}/publish	POST /biz/print/route-versions/{}/publish	portal.biz.BizPrintRouteController#publishRoute	否	0			
+B端	零售	POST	/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run	POST /biz/print/routes/{}/versions/{}/dry-run	portal.biz.BizPrintRouteController#dryRunRoute	否	0			
+B端	零售	POST	/biz/print/routes/{routeNo}/versions/{versionNo}/publish	POST /biz/print/routes/{}/versions/{}/publish	portal.biz.BizPrintRouteController#publishRoute	否	0			
 B端	零售	GET	/biz/print/routes	GET /biz/print/routes	portal.biz.BizPrintRouteController#listRoutes	否	0			
 B端	零售	POST	/biz/print/routes	POST /biz/print/routes	portal.biz.BizPrintRouteController#createRoute	否	0			
 B端	零售	GET	/biz/print/routes/{routeNo}/versions	GET /biz/print/routes/{}/versions	portal.biz.BizPrintRouteController#listRouteVersions	否	0			

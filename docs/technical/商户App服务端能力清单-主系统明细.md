@@ -170,7 +170,7 @@
 | `POST /biz/print/jobs/{j}/manual-confirmations` | A | 同上 | — | — | — |
 | `POST /biz/print/jobs/{j}/reprints` | A | 同上（`targetPrinterNo/expectedRevision/reason`） | — | — | — |
 | `GET /biz/print/scene-policies` | A | `[app]BizPrintSceneController.java` | — | — | — |
-| `PUT /biz/print/scene-policies/{scene}` | B | 打印机与**份数**不在场景策略里：份数只在路由规则 `RouteTarget.copies`（`backend/print/print-api/.../dto/PrintConfigDtos.java:51`），App 只写了 `fallbackPrinterNo`，份数丢 | — | 两选一：App 走 `POST /biz/print/routes` → `…/versions` → `route-versions/{v}/publish`（三步）；或后端出 App 门面 `PUT /biz/print/scene-policies/{scene}/simple {enabled, printerNo, copies, expectedRevision}`，在 `BizPrintSceneController` 内部建/发布单目标路由 | **待拍板**：App 直接走路由三步，还是后端出门面（建议门面，App 侧更省事、语义更安全） |
+| `PUT /biz/print/scene-policies/{scene}` | B | 打印机与**份数**不在场景策略里：份数只在路由规则 `RouteTarget.copies`（`backend/print/print-api/.../dto/PrintConfigDtos.java:51`），App 只写了 `fallbackPrinterNo`，份数丢 | — | 两选一：App 走 `POST /biz/print/routes` → `…/versions` → `routes/{no}/versions/{v}/publish`（三步）；或后端出 App 门面 `PUT /biz/print/scene-policies/{scene}/simple {enabled, printerNo, copies, expectedRevision}`，在 `BizPrintSceneController` 内部建/发布单目标路由 | **待拍板**：App 直接走路由三步，还是后端出门面（建议门面，App 侧更省事、语义更安全） |
 
 ---
 

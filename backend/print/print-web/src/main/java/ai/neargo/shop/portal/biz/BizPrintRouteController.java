@@ -59,21 +59,24 @@ public class BizPrintRouteController {
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @PostMapping("/biz/print/route-versions/{versionNo}/dry-run")
+    @PostMapping("/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run")
     public RouteDryRunVO dryRunRoute(
-            @PathVariable("versionNo") String versionNo, @RequestBody DryRunRouteReq request) {
+            @PathVariable("routeNo") String routeNo,
+            @PathVariable("versionNo") int versionNo,
+            @RequestBody DryRunRouteReq request) {
         var actor = actors.merchant(null);
-        return service0.dryRunRoute(versionNo, request, actor);
+        return service0.dryRunRoute(routeNo, versionNo, request, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")
-    @PostMapping("/biz/print/route-versions/{versionNo}/publish")
+    @PostMapping("/biz/print/routes/{routeNo}/versions/{versionNo}/publish")
     public PrintOperation publishRoute(
-            @PathVariable("versionNo") String versionNo,
+            @PathVariable("routeNo") String routeNo,
+            @PathVariable("versionNo") int versionNo,
             @RequestBody PublishRouteReq request,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         var actor = actors.merchant(idempotencyKey);
-        return service0.publishRoute(versionNo, request, actor);
+        return service0.publishRoute(routeNo, versionNo, request, actor);
     }
 
     @PreAuthorize("@perm.canBiz('biz:print:config')")

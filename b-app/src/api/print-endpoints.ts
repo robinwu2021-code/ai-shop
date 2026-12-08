@@ -122,11 +122,11 @@ export const PRINT_ENDPOINTS = {
   },
   "C15": {
     "method": "POST",
-    "path": "/biz/print/route-versions/{versionNo}/dry-run"
+    "path": "/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run"
   },
   "C16": {
     "method": "POST",
-    "path": "/biz/print/route-versions/{versionNo}/publish"
+    "path": "/biz/print/routes/{routeNo}/versions/{versionNo}/publish"
   },
   "C17": {
     "method": "GET",

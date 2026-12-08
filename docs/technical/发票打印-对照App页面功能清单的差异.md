@@ -48,9 +48,9 @@
 | K01 打印设定 | 自动出单开关、份数、开钱箱存本机 | `GET/PUT /biz/print/scene-policies/{scene}` | 后端按场景配，没有“小票份数”“开钱箱”“打印机不可用时怎么办”这三项的直接字段，要核 `outputOptions` |
 | K02 打印机 | 清单存本机；蓝牙扫描配对 | `GET/POST /biz/print/printers` | 后端的连接类型只有云与本地代理；手持机内建打印机、蓝牙直连没有对应的登记方式 |
 | K03 打印机设定 | 协定、纸宽、编码、切刀、钱箱存本机 | `PUT /biz/print/printers/{no}`、`/probes`、`/test-jobs` | 编码、切刀、钱箱要核 `capabilities` 是否承载 |
-| K04 小票版面 | 抬头、页尾、五个开关存本机；预览是示范单 | `/biz/print/templates`、`/template-versions/{v}/preview` | 后端是完整模板，App 是五个开关；没有“只改抬头页尾”的轻接口 |
+| K04 小票版面 | 抬头、页尾、五个开关存本机；预览是示范单 | `/biz/print/templates`、`/templates/{no}/versions/{v}/preview` | 后端是完整模板，App 是五个开关；没有“只改抬头页尾”的轻接口 |
 | K05 打印伫列 | 本机队列，保留 7 天 | `GET /biz/print/jobs`、重试、取消、补印 | 两套队列互不相通：手机本机打的单后端不知道，后端派的单手机看不到 |
-| K06 打印路由 | 本机路由表 | `/biz/print/routes`、`/route-versions/{v}/publish` | 后端路由按版本发布；App 是直接改 |
+| K06 打印路由 | 本机路由表 | `/biz/print/routes`、`/routes/{no}/versions/{v}/publish` | 后端路由按版本发布；App 是直接改 |
 
 打印这块要先定方向：手持机是继续本机直打（后端只留档），还是接打印中心当一台代理。这决定 K01–K06 要补的是“同步设置”还是“接整套”。
 

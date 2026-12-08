@@ -4136,8 +4136,8 @@ PrintAgentIdentity authenticate(OpaqueAgentCredential credential, AgentRequestPu
 | C12 | GET `/biz/print/routes` | BizPrintRouteController | PrintRouteService | `PageData<RouteVO> listRoutes(ListRoutesQuery query, PrintActor actor)` |
 | C13 | POST `/biz/print/routes` | BizPrintRouteController | PrintRouteService | `PrintOperation createRoute(CreateRouteReq request, PrintActor actor)` |
 | C14 | POST `/biz/print/routes/{routeNo}/versions` | BizPrintRouteController | PrintRouteService | `PrintOperation createRouteVersion(String routeNo, CreateRouteVersionReq request, PrintActor actor)` |
-| C15 | POST `/biz/print/route-versions/{versionNo}/dry-run` | BizPrintRouteController | PrintRouteService | `RouteDryRunVO dryRunRoute(String versionNo, DryRunRouteReq request, PrintActor actor)` |
-| C16 | POST `/biz/print/route-versions/{versionNo}/publish` | BizPrintRouteController | PrintRouteService | `PrintOperation publishRoute(String versionNo, PublishRouteReq request, PrintActor actor)` |
+| C15 | POST `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run` | BizPrintRouteController | PrintRouteService | `RouteDryRunVO dryRunRoute(String versionNo, DryRunRouteReq request, PrintActor actor)` |
+| C16 | POST `/biz/print/routes/{routeNo}/versions/{versionNo}/publish` | BizPrintRouteController | PrintRouteService | `PrintOperation publishRoute(String versionNo, PublishRouteReq request, PrintActor actor)` |
 | C17 | GET `/biz/print/routes/{routeNo}/versions` | BizPrintRouteController | PrintRouteService | `PageData<RouteVersionVO> listRouteVersions(String routeNo, ListRouteVersionsQuery query, PrintActor actor)` |
 | C18 | POST `/biz/print/template-resolutions/preview` | BizPrintTemplateController | PrintTemplateService | `TemplateResolutionPreviewVO previewResolution(PreviewResolutionReq request, PrintActor actor)` |
 | C19 | GET `/biz/print/scenes/{scene}/fields` | BizPrintSceneController | PrintScenePolicyService | `SceneFieldCatalogVO getSceneFields(String scene, GetSceneFieldsQuery query, PrintActor actor)` |

@@ -254,8 +254,8 @@ class BizEndpointPermTest {
                     put(
                             "/biz/print/requests/{requestNo}/generation-retries",
                             BizPerms.PRINT_RESOLVE);
-                    put("/biz/print/route-versions/{versionNo}/dry-run", BizPerms.PRINT_CONFIG);
-                    put("/biz/print/route-versions/{versionNo}/publish", BizPerms.PRINT_CONFIG);
+                    put("/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run", BizPerms.PRINT_CONFIG);
+                    put("/biz/print/routes/{routeNo}/versions/{versionNo}/publish", BizPerms.PRINT_CONFIG);
                     put("/biz/print/routes", BizPerms.PRINT_CONFIG);
                     put("/biz/print/routes/{routeNo}/versions", BizPerms.PRINT_CONFIG);
                     put("/biz/print/scene-policies", BizPerms.PRINT_CONFIG);
