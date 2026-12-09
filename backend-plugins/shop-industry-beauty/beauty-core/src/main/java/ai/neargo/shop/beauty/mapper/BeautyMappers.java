@@ -123,7 +123,7 @@ public final class BeautyMappers {
                   appointment_item_no VARCHAR(32) PATH '$.appointmentItemNo',
                   personnel_no VARCHAR(32) PATH '$.personnelNo')) j
                 WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
-                AND ap.status='ARRIVED' AND ap.start_at>=#{from} AND ap.start_at<#{to}
+                AND ap.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}','${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}') AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 AND j.personnel_no IS NOT NULL
                 GROUP BY j.personnel_no ORDER BY n DESC, j.personnel_no LIMIT 200
                 """)
@@ -141,7 +141,7 @@ public final class BeautyMappers {
                 JOIN bty_appointment_item i ON i.tenant_no=ap.tenant_no AND i.entity_no=ap.entity_no
                   AND i.appointment_no=ap.appointment_no AND i.deleted=0
                 WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
-                AND ap.status='ARRIVED' AND ap.start_at>=#{from} AND ap.start_at<#{to}
+                AND ap.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}','${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}') AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 GROUP BY i.sku_no ORDER BY n DESC, i.sku_no LIMIT 5
                 """)
         java.util.List<java.util.Map<String, Object>> reportTopServices(
@@ -225,6 +225,24 @@ public final class BeautyMappers {
                 @Param("expectedVersion") long expectedVersion,
                 @Param("expectedStatus") String expectedStatus,
                 @Param("checkedInAt") LocalDateTime checkedInAt,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 预约随工单推进（TDD-美业服务执行开工完工 §2.2）：到店 → 服务中 → 已完成；只认这张工单。 */
+        @Update(
+                """
+                UPDATE bty_appointment SET status=#{targetStatus}, version=version+1, updated_by=#{actorNo},
+                updated_at=#{updatedAt}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND appointment_no=#{appointmentNo} AND work_order_no=#{workOrderNo}
+                AND ((status='${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}' AND #{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}') OR (status='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}' AND #{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}'))
+                """)
+        int advanceService(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("targetStatus") String targetStatus,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
     }
@@ -349,7 +367,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND scope_revision=#{expectedScopeRevision} AND scope_frozen=0
-                AND status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
+                AND status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
                 LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 """)
         int freezeScope(
@@ -380,6 +398,62 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /** 第一个任务开工：工单进入服务中并记实际开始时间。 */
+        @Update(
+                """
+                UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}', started_at=#{startedAt}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}' AND scope_frozen=0 AND started_at IS NULL
+                """)
+        int markInService(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("startedAt") LocalDateTime startedAt,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 范围已冻结、任务全部完工或作废：工单进入服务完成并记完工时间（{@link #freezeScope} 之后）。 */
+        @Update(
+                """
+                UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}', finished_at=#{finishedAt}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}' AND scope_frozen=1 AND started_at IS NOT NULL AND #{finishedAt}>=started_at
+                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo}
+                AND t.work_order_no=#{workOrderNo} AND t.deleted=0 AND t.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'))
+                """)
+        int finishService(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("finishedAt") LocalDateTime finishedAt,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 记下这次关单的键与参数摘要（同键重放按它核对），与关单同一事务。 */
+        @Update(
+                """
+                UPDATE bty_work_order SET action_key_hash=#{keyHash}, action_hash=#{requestHash}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
+                """)
+        int stampAction(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("keyHash") String keyHash,
+                @Param("requestHash") String requestHash,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
         @Update(
                 """
@@ -387,7 +461,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
                 WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 work_order_no=#{workOrderNo} AND version=#{expectedVersion}
-                AND scope_revision=#{expectedScopeRevision} AND scope_frozen=1 AND status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@SERVICE_FINISHED}'
+                AND scope_revision=#{expectedScopeRevision} AND scope_frozen=1 AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}'
                 AND finished_at IS NOT NULL AND #{closedAt}>=finished_at AND #{actorNo} IS NOT NULL AND
                 LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 AND EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo}
@@ -572,6 +646,23 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /** 记下这次执行动作的键与参数摘要（同键重放按它核对），与动作同一事务。 */
+        @Update(
+                """
+                UPDATE bty_service_task SET action_key_hash=#{keyHash}, action_hash=#{requestHash}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion}
+                """)
+        int stampAction(
+                @Param("entityNo") String entityNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("keyHash") String keyHash,
+                @Param("requestHash") String requestHash,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 本地范围/版本/前态条件不满足返回0；业务Service必须检查影响行并另验外部权威。 */
         @Update(
                 """
@@ -658,6 +749,29 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 @Param("resultSnapshot") String resultSnapshot,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 开始下一步：前面的步骤都已完成或跳过、没有进行中的步骤，任务在服务中。 */
+        @Update(
+                """
+                UPDATE bty_service_step s
+                JOIN bty_service_task t ON t.tenant_no=s.tenant_no AND t.entity_no=s.entity_no AND t.task_no=s.task_no
+                LEFT JOIN bty_service_step blocking_step ON blocking_step.tenant_no=s.tenant_no
+                AND blocking_step.entity_no=s.entity_no AND blocking_step.task_no=s.task_no AND blocking_step.deleted=0
+                AND blocking_step.id<>s.id AND (blocking_step.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@IN_PROGRESS}'
+                OR (blocking_step.sequence_no<s.sequence_no AND blocking_step.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceStep@DONE}','SKIPPED')))
+                SET s.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@IN_PROGRESS}', s.started_at=#{startedAt}, s.version=s.version+1, s.updated_by=#{actorNo},
+                s.updated_at=#{updatedAt}
+                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.step_no=#{stepNo} AND s.task_no=#{taskNo}
+                AND s.deleted=0 AND s.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@PENDING}' AND blocking_step.id IS NULL
+                AND t.deleted=0 AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@IN_SERVICE}'
+                """)
+        int startStep(
+                @Param("entityNo") String entityNo,
+                @Param("stepNo") String stepNo,
+                @Param("taskNo") String taskNo,
+                @Param("startedAt") LocalDateTime startedAt,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
     }
 
     /** 实际服务人员参与段；调用者在本域短事务按根→任务→子行锁序操作。 */
@@ -695,7 +809,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 WHERE p.tenant_no='MAIN' AND p.entity_no=#{entityNo} AND p.assignment_no=#{participationNo}
                 AND p.deleted=0 AND p.version=#{expectedVersion} AND p.ended_at IS NULL AND #{endedAt}>=p.started_at
                 AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
-                AND w.status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
+                AND w.status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
                 LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 """)
         int endParticipation(

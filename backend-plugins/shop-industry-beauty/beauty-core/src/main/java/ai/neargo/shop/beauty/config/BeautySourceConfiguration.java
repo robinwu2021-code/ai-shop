@@ -134,6 +134,23 @@ public class BeautySourceConfiguration {
                 db, rows, submissions, schema, access, quantity, bridge, clock);
     }
 
+    /** 开工、暂停、完成步骤、完工、关单（TDD-美业服务执行开工完工）。 */
+    @Bean
+    ai.neargo.shop.beauty.service.ServiceTaskWorkflowService beautyTaskWorkflowService(
+            AppointmentPersistence db,
+            ServiceExecutionAccess execution,
+            ai.neargo.shop.beauty.policy.AppointmentAccess access,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceStepMapper steps,
+            BeautyMappers.ServiceParticipationMapper participations,
+            BeautyMappers.ServiceExecutionFenceMapper fences,
+            ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
+                tasks, steps, participations, fences, query, clock);
+    }
+
     @Bean
     ServiceTaskPreparationService beautyTaskPreparationService(
             ServiceTaskExecutionService quantity, ServiceTaskStockPreparationCoordinator stock) {

@@ -15,6 +15,10 @@ public class BtyAppointment extends BaseEntity {
     public static final String HELD = "HELD";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String ARRIVED = "ARRIVED";
+    /** 工单进入服务（第一个任务开工）。 */
+    public static final String IN_SERVICE = "IN_SERVICE";
+    /** 工单关单。 */
+    public static final String COMPLETED = "COMPLETED";
     /** 存在行业库 {@code bty_appointment}（TDD-美业预约收口行业库 §2.1，原交易库 ord_appointment）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointment() {
         setTenantNo("MAIN");

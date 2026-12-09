@@ -1,0 +1,340 @@
+package ai.neargo.shop.beauty.service.impl;
+
+import ai.neargo.shop.auth.DelegatedIdentityContext;
+import ai.neargo.shop.beauty.booking.BeautyBooking;
+import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
+import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
+import ai.neargo.shop.beauty.dto.WorkOrderStepTemplateVO;
+import ai.neargo.shop.beauty.entity.BtyAppointment;
+import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
+import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
+import ai.neargo.shop.beauty.entity.BtyServiceStep;
+import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyWorkOrder;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
+import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionScope;
+import ai.neargo.shop.spi.trade.ServiceExecutionPort.GrantState;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * 服务执行（TDD-美业服务执行开工完工 §2.3）：每个动作在行业库一个事务里按「预约 → 工单 → 任务 → 步骤/参与」的锁序写完，
+ * 资源占用的开始与结束在同一事务里调本库引擎。防重不另建表：动作的键与参数摘要记在它改的那一行（任务或工单），
+ * 同键同参回当前详情，同键异参与版本不对一律 409。
+ */
+public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflowService {
+    private static final String START = "START";
+    private static final String PAUSE = "PAUSE";
+    private static final String STEP = "STEP";
+    private static final String COMPLETE = "COMPLETE";
+    private static final String CLOSE = "CLOSE";
+
+    private final AppointmentPersistence db;
+    private final ServiceExecutionAccess execution;
+    private final AppointmentAccess access;
+    private final BeautyMappers.WorkOrderMapper orders;
+    private final BeautyMappers.ServiceTaskMapper tasks;
+    private final BeautyMappers.ServiceStepMapper steps;
+    private final BeautyMappers.ServiceParticipationMapper participations;
+    private final BeautyMappers.ServiceExecutionFenceMapper fences;
+    private final WorkOrderQuery query;
+    private final Clock clock;
+
+    public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
+            AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
+            BeautyMappers.ServiceExecutionFenceMapper fences, WorkOrderQuery query, Clock clock) {
+        this.db = db;
+        this.execution = execution;
+        this.access = access;
+        this.orders = orders;
+        this.tasks = tasks;
+        this.steps = steps;
+        this.participations = participations;
+        this.fences = fences;
+        this.query = query;
+        this.clock = clock;
+    }
+
+    @Override
+    public WorkOrderDetailVO startTask(String entity, String store, String actor, String workOrder, String task,
+            ServiceTaskActionReq request, String requestKey) {
+        return taskAction(entity, store, actor, workOrder, task, START, request.expectedTaskRevision(), "", requestKey,
+                this::start);
+    }
+
+    @Override
+    public WorkOrderDetailVO pauseTask(String entity, String store, String actor, String workOrder, String task,
+            ServiceTaskActionReq request, String requestKey) {
+        return taskAction(entity, store, actor, workOrder, task, PAUSE, request.expectedTaskRevision(), "", requestKey,
+                c -> require(tasks.changeStatus(c.entity, c.store, c.task.getTaskNo(), c.task.getVersion(),
+                        c.task.getBindingRevision(), BtyServiceTask.IN_SERVICE, BtyServiceTask.PAUSED, c.now,
+                        c.actor, c.now) == 1));
+    }
+
+    @Override
+    public WorkOrderDetailVO completeStep(String entity, String store, String actor, String workOrder, String task,
+            CompleteServiceStepReq request, String requestKey) {
+        String result = db.json.writeValueAsString(request.result() == null ? Map.of() : request.result());
+        return taskAction(entity, store, actor, workOrder, task, STEP, request.expectedTaskRevision(),
+                request.stepNo() + "\n" + result, requestKey, c -> completeStep(c, request.stepNo(), result));
+    }
+
+    @Override
+    public WorkOrderDetailVO completeTask(String entity, String store, String actor, String workOrder, String task,
+            ServiceTaskActionReq request, String requestKey) {
+        return taskAction(entity, store, actor, workOrder, task, COMPLETE, request.expectedTaskRevision(), "",
+                requestKey, this::complete);
+    }
+
+    /** 关单与建单同一权限（§7 Q3）；关单条件全在 {@code closeFrozenScope} 的 SQL 里核对。 */
+    @Override
+    public WorkOrderDetailVO closeWorkOrder(String entity, String store, String actor, String workOrder,
+            CloseWorkOrderReq request, String requestKey) {
+        access.merchant(entity, store, actor, true);
+        String keyHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_CLOSE_KEY_V1", entity, store, actor,
+                requestKey);
+        String requestHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_CLOSE_V1", workOrder,
+                String.valueOf(request.expectedRevision()));
+        var order = requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder)));
+        if (!replayed(order.getActionKeyHash(), order.getActionHash(), keyHash, requestHash)) {
+            db.industryTx(() -> {
+                var appointment = lockAppointment(order);
+                var locked = requireFound(orders.selectScopedForUpdate(entity, store, workOrder));
+                if (replayed(locked.getActionKeyHash(), locked.getActionHash(), keyHash, requestHash)) return null;
+                require(locked.getVersion() == request.expectedRevision());
+                var now = now();
+                require(orders.closeFrozenScope(entity, store, workOrder, locked.getVersion(),
+                        locked.getScopeRevision(), now, actor, now) == 1);
+                if (appointment != null) {
+                    require(db.roots.advanceService(entity, store, appointment.getAppointmentNo(), workOrder,
+                            BtyAppointment.COMPLETED, actor, now) == 1);
+                }
+                require(orders.stampAction(entity, store, workOrder, locked.getVersion() + 1, keyHash, requestHash,
+                        actor, now) == 1);
+                return null;
+            });
+        }
+        return detail(entity, store, workOrder);
+    }
+
+    // ---------------------------------------------------------------- 任务动作
+
+    /** 一次任务动作锁住的行与动作人。 */
+    private record Locked(String entity, String store, String actor, BtyAppointment appointment, BtyWorkOrder order,
+            BtyServiceTask task, ServiceExecutionAccess.Current current, LocalDateTime now) {}
+
+    @FunctionalInterface
+    private interface Action {
+        void apply(Locked locked);
+    }
+
+    private WorkOrderDetailVO taskAction(String entity, String store, String actor, String workOrder, String taskNo,
+            String action, long expectedVersion, String detail, String requestKey, Action body) {
+        var identity = DelegatedIdentityContext.current(actor);
+        if (!"MERCHANT".equals(identity.realm()) || !"MAIN".equals(identity.tenantNo())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
+        String keyHash = IdempotencyScope.requestHash("BEAUTY_TASK_ACTION_KEY_V1", current.namespaceHash(),
+                requestKey);
+        String requestHash = IdempotencyScope.requestHash("BEAUTY_TASK_ACTION_V1", action, workOrder, taskNo,
+                String.valueOf(expectedVersion), detail);
+        var order = requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder)));
+        var task = db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder)).stream()
+                .filter(t -> taskNo.equals(t.getTaskNo())).findFirst()
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        ServiceTaskExecutionServiceImpl.requireAssigned(db.json, task, current);
+        if (!replayed(task.getActionKeyHash(), task.getActionHash(), keyHash, requestHash)) {
+            execution.requireSame(new ExecutionScope(identity.tenantNo(), entity, store), current);
+            db.industryTx(() -> {
+                var appointment = lockAppointment(order);
+                var lockedOrder = requireFound(orders.selectScopedForUpdate(entity, store, workOrder));
+                var lockedTask = requireFound(tasks.selectScopedForUpdate(entity, store, taskNo));
+                require(workOrder.equals(lockedTask.getWorkOrderNo()));
+                if (replayed(lockedTask.getActionKeyHash(), lockedTask.getActionHash(), keyHash, requestHash)) {
+                    return null;
+                }
+                require(lockedTask.getVersion() == expectedVersion);
+                var now = now();
+                body.apply(new Locked(entity, store, current.identity().actorNo(), appointment, lockedOrder,
+                        lockedTask, current, now));
+                long version = requireFound(tasks.selectScopedForUpdate(entity, store, taskNo)).getVersion();
+                require(tasks.stampAction(entity, taskNo, version, keyHash, requestHash,
+                        current.identity().actorNo(), now) == 1);
+                return null;
+            });
+        }
+        return detail(entity, store, workOrder);
+    }
+
+    /** 待开工：围栏须已准备（AC8）；建步骤、记本人参与；工单第一个开工时工单、预约进入服务并开始资源占用。暂停中：恢复。 */
+    private void start(Locked c) {
+        var task = c.task;
+        if (BtyServiceTask.PAUSED.equals(task.getStatus())) {
+            require(tasks.changeStatus(c.entity, c.store, task.getTaskNo(), task.getVersion(),
+                    task.getBindingRevision(), BtyServiceTask.PAUSED, BtyServiceTask.IN_SERVICE, c.now, c.actor,
+                    c.now) == 1);
+            return;
+        }
+        require(BtyServiceTask.PENDING.equals(task.getStatus()));
+        requirePrepared(c);
+        require(tasks.changeStatus(c.entity, c.store, task.getTaskNo(), task.getVersion(), task.getBindingRevision(),
+                BtyServiceTask.PENDING, BtyServiceTask.IN_SERVICE, c.now, c.actor, c.now) == 1);
+        var snapshot = db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
+        var template = snapshot.taskSnapshot().stepsTemplate().stream()
+                .sorted(Comparator.comparingInt(WorkOrderStepTemplateVO::sequenceNo)).toList();
+        require(!template.isEmpty());
+        for (int i = 0; i < template.size(); i++) {
+            var row = new BtyServiceStep();
+            row.setEntityNo(c.entity);
+            row.setStepNo(BizKey.next("BTSS"));
+            row.setTaskNo(task.getTaskNo());
+            row.setStepCode(template.get(i).stepCode());
+            row.setSequenceNo(template.get(i).sequenceNo());
+            row.setStatus(i == 0 ? BtyServiceStep.IN_PROGRESS : BtyServiceStep.PENDING);
+            row.setStartedAt(i == 0 ? c.now : null);
+            require(steps.insert(row) == 1);
+        }
+        var participation = new BtyServiceParticipation();
+        participation.setEntityNo(c.entity);
+        participation.setParticipationNo(BizKey.next("BTSP"));
+        participation.setTaskNo(task.getTaskNo());
+        participation.setPersonnelNo(c.current.personnel().personnelNo());
+        participation.setAssignmentNo(c.current.personnel().assignmentNo());
+        participation.setRoleCode("TECHNICIAN");
+        participation.setOccupationNo(c.appointment == null ? null : c.appointment.getHoldNo());
+        participation.setStartedAt(c.now);
+        require(participations.insert(participation) == 1);
+        if (BtyWorkOrder.OPEN.equals(c.order.getStatus())) {
+            require(orders.markInService(c.entity, c.store, c.order.getWorkOrderNo(), c.order.getVersion(), c.now,
+                    c.actor, c.now) == 1);
+            if (c.appointment != null) {
+                require(db.roots.advanceService(c.entity, c.store, c.appointment.getAppointmentNo(),
+                        c.order.getWorkOrderNo(), BtyAppointment.IN_SERVICE, c.actor, c.now) == 1);
+                booking(c.appointment, true);
+            }
+        }
+    }
+
+    /** 开工前准备已落定：围栏意向为「已见准备」、许可为 PREPARED、没有暂停意向，且是当前绑定版本。 */
+    private void requirePrepared(Locked c) {
+        var fence = fences.findTask(c.entity, c.store, c.task.getTaskNo());
+        if (fence == null || !BtyServiceTask.PREPARED_OBSERVED.equals(fence.getIntentState())
+                || !BtyServiceExecutionFence.grantCode(GrantState.PREPARED).equals(fence.getObservedGrantState())
+                || fence.getSuspensionIntentRevision() != null
+                || !Objects.equals(fence.getBindingRevision(), c.task.getBindingRevision())) {
+            throw BizException.of(ErrorCode.CONFLICT, "EXECUTION_NOT_PREPARED");
+        }
+    }
+
+    /** 完成进行中的这一步，按顺序开始下一步。 */
+    private void completeStep(Locked c, String stepNo, String result) {
+        var rows = sortedSteps(c);
+        var step = rows.stream().filter(s -> stepNo.equals(s.getStepNo())).findFirst()
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        require(steps.completeStep(c.entity, c.store, stepNo, c.task.getTaskNo(), step.getVersion(), c.now, result,
+                c.actor, c.now) == 1);
+        rows.stream().filter(s -> BtyServiceStep.PENDING.equals(s.getStatus())).findFirst().ifPresent(next ->
+                require(steps.startStep(c.entity, next.getStepNo(), c.task.getTaskNo(), c.now, c.actor, c.now) == 1));
+    }
+
+    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段；工单下任务全部完工或作废时冻结范围、结束资源占用。 */
+    private void complete(Locked c) {
+        var task = c.task;
+        if (sortedSteps(c).stream().anyMatch(s -> !BtyServiceStep.DONE.equals(s.getStatus())
+                && !"SKIPPED".equals(s.getStatus()))) {
+            throw BizException.of(ErrorCode.CONFLICT, "STEPS_UNFINISHED");
+        }
+        BigDecimal remaining = task.getQty().subtract(task.getVoidedQty()).subtract(task.getDoneQty());
+        require(remaining.signum() > 0);
+        require(tasks.recordCompletion(c.entity, c.store, task.getTaskNo(), task.getVersion(),
+                task.getBindingRevision(), remaining, c.now, c.actor, c.now) == 1);
+        for (var p : participations.selectForTask(c.entity, c.store, c.order.getWorkOrderNo(), task.getTaskNo())) {
+            if (p.getEndedAt() == null) {
+                require(participations.endParticipation(c.entity, c.store, p.getParticipationNo(), p.getVersion(),
+                        c.now, "TASK_DONE", c.actor, c.now) == 1);
+            }
+        }
+        var all = tasks.selectForWorkOrder(c.entity, c.store, c.order.getWorkOrderNo());
+        if (all.stream().allMatch(t -> List.of(BtyServiceTask.DONE, BtyServiceTask.VOIDED).contains(t.getStatus()))) {
+            var order = c.order;
+            require(orders.freezeScope(c.entity, c.store, order.getWorkOrderNo(), order.getVersion(),
+                    order.getScopeRevision(), c.actor, c.now) == 1);
+            require(orders.finishService(c.entity, c.store, order.getWorkOrderNo(), order.getVersion() + 1, c.now,
+                    c.actor, c.now) == 1);
+            if (c.appointment != null) {
+                booking(c.appointment, false);
+            }
+        }
+    }
+
+    /** 资源占用按预约整体开始或结束（引擎在本库、同一事务）；引擎拒绝时整笔回滚并带上拒绝原因（如未到预约时间）。 */
+    private void booking(BtyAppointment appointment, boolean start) {
+        var scope = AppointmentPersistence.scope(appointment);
+        var source = AppointmentPersistence.source(appointment);
+        var hold = db.booking.hold(scope, appointment.getHoldNo())
+                .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
+        var arrangement = db.currentArrangement(appointment);
+        require(arrangement != null && appointment.getHoldNo().equals(arrangement.getHoldNo()));
+        var target = new BeautyBooking.Target(hold.holdNo(), hold.version());
+        var outcome = start ? db.booking.start(scope, source, target, arrangement.getFrozenPlan())
+                : db.booking.end(scope, source, target, arrangement.getFrozenPlan());
+        if (!outcome.succeeded()) {
+            throw BizException.of(ErrorCode.CONFLICT, outcome.rejection());
+        }
+    }
+
+    // ---------------------------------------------------------------- 共用
+
+    private List<BtyServiceStep> sortedSteps(Locked c) {
+        return steps.selectForTask(c.entity, c.store, c.order.getWorkOrderNo(), c.task.getTaskNo()).stream()
+                .sorted(Comparator.comparingInt(BtyServiceStep::getSequenceNo)).toList();
+    }
+
+    private BtyAppointment lockAppointment(BtyWorkOrder order) {
+        if (order.getAppointmentNo() == null) return null;
+        return requireFound(db.roots.selectScopedForUpdate(order.getEntityNo(), order.getStoreNo(),
+                order.getAppointmentNo()));
+    }
+
+    /** 同键：参数相同是重放，不同是冲突；不同键不是重放。 */
+    private static boolean replayed(String storedKey, String storedHash, String keyHash, String requestHash) {
+        if (!keyHash.equals(storedKey)) return false;
+        if (!requestHash.equals(storedHash)) throw BizException.of(ErrorCode.CONFLICT);
+        return true;
+    }
+
+    private WorkOrderDetailVO detail(String entity, String store, String workOrder) {
+        return query.detail(requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder))));
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
+    }
+
+    private static <T> T requireFound(T value) {
+        if (value == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return value;
+    }
+
+    private static void require(boolean condition) {
+        AppointmentPersistence.require(condition);
+    }
+}
