@@ -1203,6 +1203,8 @@ CREATE TABLE `ord_price_quote` (
   `confirmation_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '顾客确认编号（原柜台结账确认）',
   `confirmed_at` datetime(3) DEFAULT NULL COMMENT '顾客确认时间',
   `confirmed_by` varchar(64) DEFAULT NULL COMMENT '确认人',
+  `facts_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对',
+  `request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',

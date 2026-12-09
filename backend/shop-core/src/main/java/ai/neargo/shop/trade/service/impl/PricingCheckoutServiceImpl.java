@@ -16,7 +16,7 @@ import ai.neargo.shop.common.pricing.PricingRuleFacts.AccessContext;
 import ai.neargo.shop.common.pricing.PricingRuleFacts.PricingRole;
 import ai.neargo.shop.common.pricing.PricingRuleFacts.ScopeStatus;
 import ai.neargo.shop.common.pricing.PricingRuleFacts.UnitPolicy;
-import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import ai.neargo.shop.common.pricing.TaxEngine;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.Policy;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.SkuRef;
@@ -390,7 +390,10 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
                             amounts.path("netMinor").asLong(),
                             amounts.path("taxMinor").asLong(),
                             amounts.path("receivableMinor").asLong(),
-                            result.has("feePlan") ? amounts.path("feeMinor").asLong() : null));
+                            result.has("feePlan") ? amounts.path("feeMinor").asLong() : null,
+                            stored.lineNos().get(PricingQuoteCommands.QuoteVO.lineKey(
+                                    source.path("sourceLineNo").asText(), nullable(source.path("componentRef")),
+                                    source.path("quantityStart").decimalValue()))));
         }
         var a = result.path("amounts");
         long discounts =
@@ -434,12 +437,7 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
     }
 
     private static String digest(PricingQuoteCommands.QuoteVO quote) {
-        return PricingSnapshotHash.of(
-                List.of(
-                        "PRICING_CONFIRMATION_V1",
-                        quote.quoteNo(),
-                        quote.economicsHash(),
-                        quote.expiresAt()));
+        return QuoteConfirmationDigest.of(quote.quoteNo(), quote.economicsHash(), quote.expiresAt());
     }
 
     private static void baseline(Selection selection) {

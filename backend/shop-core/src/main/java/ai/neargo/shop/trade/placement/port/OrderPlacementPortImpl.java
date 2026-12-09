@@ -20,6 +20,8 @@ import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
 import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
+import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.trade.visit.port.VisitPortImpl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -30,6 +32,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -165,8 +168,8 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
                     .setSql("version = version + 1"));
         }
         if (quotes.update(null, Wrappers.<OrdPriceQuote>lambdaUpdate()
-                .eq(OrdPriceQuote::getId, quote.getId()).eq(OrdPriceQuote::getStatus, "ACTIVE")
-                .set(OrdPriceQuote::getStatus, "CONSUMED")
+                .eq(OrdPriceQuote::getId, quote.getId()).eq(OrdPriceQuote::getStatus, PriceQuoteStatus.ACTIVE)
+                .set(OrdPriceQuote::getStatus, PriceQuoteStatus.CONSUMED)
                 .set(OrdPriceQuote::getRetainedRef, sub.getSubOrderNo())
                 .setSql("version = version + 1")) != 1) {
             throw conflict();
@@ -347,9 +350,10 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         ref(digest, 64);
         OrdPriceQuote q = quotes.selectOne(Wrappers.<OrdPriceQuote>lambdaQuery()
                 .eq(OrdPriceQuote::getTenantNo, id.tenantNo()).eq(OrdPriceQuote::getQuoteNo, quoteNo));
-        if (q == null || !"ACTIVE".equals(q.getStatus()) || !id.storeNo().equals(q.getStoreNo())
-                || !digest.equals(q.getEconomicsHash())
-                || (q.getExpiresAt() != null && q.getExpiresAt().isBefore(LocalDateTime.now()))) {
+        // 确认摘要与报价引擎发给调用方的是同一个（TDD-T0报价接主干开单 §2.4）；有效期存的是 UTC。
+        if (q == null || !PriceQuoteStatus.ACTIVE.equals(q.getStatus()) || !id.storeNo().equals(q.getStoreNo())
+                || q.getExpiresAt() == null || !q.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
+                || !digest.equals(QuoteConfirmationDigest.of(q.getQuoteNo(), q.getEconomicsHash(), q.getExpiresAt()))) {
             throw conflict();
         }
         return q;

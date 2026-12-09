@@ -174,4 +174,10 @@ public class OrdPriceQuote extends BaseEntity {
 
     /** 确认人 */
     private String confirmedBy;
+
+    /** 计价输入事实摘要：复核报价时与重算结果比对 */
+    private String factsHash;
+
+    /** 报价请求（来源 + 意图）摘要：复核报价时与重算结果比对 */
+    private String requestHash;
 }

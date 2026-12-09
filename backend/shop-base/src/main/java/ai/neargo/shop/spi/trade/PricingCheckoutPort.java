@@ -50,7 +50,26 @@ public interface PricingCheckoutPort {
             long netMinor,
             long taxMinor,
             long receivableMinor,
-            @JsonInclude(Include.NON_NULL) Long feeMinor) {
+            @JsonInclude(Include.NON_NULL) Long feeMinor,
+            /** 报价行号：T1 开单的 {@code quoteLineRef}（TDD-T0报价接主干开单 §2.1）。 */
+            @JsonInclude(Include.NON_NULL) String quoteLineNo) {
+        public LineVO(
+                String source,
+                String component,
+                String invoice,
+                String kind,
+                String goods,
+                String sku,
+                BigDecimal from,
+                BigDecimal to,
+                long amount,
+                long net,
+                long tax,
+                long due,
+                Long fee) {
+            this(source, component, invoice, kind, goods, sku, from, to, amount, net, tax, due, fee, null);
+        }
+
         public LineVO(
                 String source,
                 String component,

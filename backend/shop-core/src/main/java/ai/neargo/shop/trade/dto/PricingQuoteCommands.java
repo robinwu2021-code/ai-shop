@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Backend-only owner-admitted contracts. None is an HTTP request, customer VO, or debit
@@ -206,7 +207,26 @@ public final class PricingQuoteCommands {
             String configSnapshot,
             String planSnapshot,
             String resultSnapshot,
-            String retainedRef) {}
+            String retainedRef,
+            Map<String, String> lineNos) {
+        /** {@code lineNos}：报价行号，键见 {@link #lineKey}。 */
+        public QuoteVO {
+            lineNos = lineNos == null ? Map.of() : Map.copyOf(lineNos);
+        }
+
+        public QuoteVO(String quoteNo, String status, String expiresAt, String factsHash, String requestHash,
+                String economicsHash, String factsSnapshot, String configSnapshot, String planSnapshot,
+                String resultSnapshot, String retainedRef) {
+            this(quoteNo, status, expiresAt, factsHash, requestHash, economicsHash, factsSnapshot, configSnapshot,
+                    planSnapshot, resultSnapshot, retainedRef, Map.of());
+        }
+
+        /** 报价行的定位键：来源行号、组件、数量区间起点（与 {@code ord_price_quote_line} 同一组列）。 */
+        public static String lineKey(String sourceLineNo, String componentRef, java.math.BigDecimal quantityStart) {
+            return sourceLineNo + "|" + (componentRef == null ? "" : componentRef) + "|"
+                    + (quantityStart == null ? "" : quantityStart.stripTrailingZeros().toPlainString());
+        }
+    }
 
     public record Receipt(String quoteNo) {}
 }

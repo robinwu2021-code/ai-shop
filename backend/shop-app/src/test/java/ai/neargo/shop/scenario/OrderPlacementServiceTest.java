@@ -14,6 +14,7 @@ import ai.neargo.shop.spi.trade.OrderPlacementPort.Place;
 import ai.neargo.shop.spi.trade.OrderPlacementPort.Placement;
 import ai.neargo.shop.spi.trade.OrderPlacementPort.SourceKey;
 import ai.neargo.shop.spi.trade.VisitPort;
+import ai.neargo.shop.trade.policy.QuoteConfirmationDigest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -163,7 +164,8 @@ class OrderPlacementServiceTest {
         long total = 0;
         for (QL l : lines) total += l.receivable();
         main.update("INSERT INTO `" + trade + "`.ord_price_quote (tenant_no, quote_no, entity_no, store_no, currency,"
-                + " economics_hash, status, receivable_minor, goods_minor) VALUES ('MAIN',?,?,?,'TWD',?,'ACTIVE',?,?)",
+                + " economics_hash, status, receivable_minor, goods_minor, expires_at)"
+                + " VALUES ('MAIN',?,?,?,'TWD',?,'ACTIVE',?,?,UTC_TIMESTAMP(3) + INTERVAL 1 HOUR)",
                 quoteNo, id.entityNo(), store, digest, total, total);
         int sort = 0;
         for (QL l : lines) {
@@ -183,10 +185,19 @@ class OrderPlacementServiceTest {
     Place place(SourceKey key, String mode, String checkNo, String quoteNo, List<Line> lines) {
         List<Line> bound = lines.stream().map(l -> new Line(l.lineKey(), l.skuNo(), l.quantity(), l.uom(), l.lineKind(),
                 qref(quoteNo, l.quoteLineRef()))).toList();
-        return new Place(id, key, "RETAIL", mode, checkNo, quoteNo, "d".repeat(64), null, bound);
+        return new Place(id, key, "RETAIL", mode, checkNo, quoteNo, confirmed(quoteNo), null, bound);
     }
 
     /** 报价行编号全库唯一：测试里的 Q1/Q2 按报价号展开。 */
+    /** 报价引擎发给调用方的确认摘要（TDD-T0报价接主干开单 §2.4）。 */
+    String confirmed(String quoteNo) {
+        var row = main.queryForMap("SELECT economics_hash, expires_at FROM `" + trade + "`.ord_price_quote WHERE quote_no=?",
+                quoteNo);
+        Object at = row.get("expires_at");
+        return QuoteConfirmationDigest.of(quoteNo, (String) row.get("economics_hash"),
+                at instanceof java.sql.Timestamp t ? t.toLocalDateTime() : (java.time.LocalDateTime) at);
+    }
+
     static String qref(String quoteNo, String local) {
         return local + "-" + quoteNo.substring(2, 16);
     }

@@ -120,6 +120,9 @@ ADD_COLUMNS = {
         "`confirmation_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '顾客确认编号（原柜台结账确认）'",
         "`confirmed_at` datetime(3) DEFAULT NULL COMMENT '顾客确认时间'",
         "`confirmed_by` varchar(64) DEFAULT NULL COMMENT '确认人'",
+        # TDD-T0报价接主干开单 §2.2：报价引擎复核报价要用（12-09）
+        "`facts_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对'",
+        "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对'",
     ],
     'ord_payment': [
         "`request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）'",

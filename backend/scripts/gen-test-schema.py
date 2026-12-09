@@ -1151,6 +1151,9 @@ def _apply_action(table, action, cols):
         if table == "sv_statement" and name == "sv_statement_chk_2" and len(cols) == before:
             # V535's second, unnamed CHECK gets this MySQL name. H2 keeps the original expression.
             cols.remove("    CHECK ((type='RECHARGE' AND signed_amount_minor>0) OR (type='REDEMPTION' AND signed_amount_minor<0))")
+        if table == "ord_price_quote" and name == "ord_price_quote_chk_1" and len(cols) == before:
+            # V558's first, unnamed CHECK (status values) gets this MySQL name; V746 replaces it.
+            cols[:] = [c for c in cols if not re.match(r"^\s*CHECK \(\(CASE status WHEN 'READY'", c)]
         if len(cols) == before:
             raise SystemExit(f"✗ DROP CHECK {table}.{name}：约束不存在")
         return

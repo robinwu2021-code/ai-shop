@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
+
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -100,7 +102,7 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
                 return view(existing);
             }
             var at = now();
-            if (!"READY".equals(locked.getStatus()) || !at.isBefore(locked.getExpiresAt())
+            if (!PriceQuoteStatus.ACTIVE.equals(locked.getStatus()) || !at.isBefore(locked.getExpiresAt())
                     || !at.toInstant(ZoneOffset.UTC).isBefore(prepared.expiresAt())) throw conflict();
             var row = new OrdPricingFundingSource();
             row.setFundingSourceNo(BizKey.next(BizKey.PRICING_FUNDING_SOURCE));
@@ -130,7 +132,7 @@ public class PricingFundingSourceServiceImpl implements PricingFundingSourceServ
         if (row.getBasisSnapshot() == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         var frozen = validated(() -> PricingFundingBasisPolicy.read(row));
         var quote = withoutScope(() -> quote(context, row.getQuoteNo(), false));
-        if (!"READY".equals(quote.getStatus()) || !now().isBefore(quote.getExpiresAt())
+        if (!PriceQuoteStatus.CONSUMED.equals(quote.getStatus()) || !now().isBefore(quote.getExpiresAt())
                 || !row.getFundingSourceNo().equals(quote.getRetainedRef())) throw conflict();
         var prepared = preparations.confirmCustomer(validated(() -> PricingFundingSourcePolicy.source(quote)),
                 credentials, row.getPreparationHash());

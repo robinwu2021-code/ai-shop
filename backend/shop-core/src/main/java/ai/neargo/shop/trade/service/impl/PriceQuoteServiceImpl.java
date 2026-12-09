@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.policy.PriceQuoteStatus;
+
 import ai.neargo.shop.common.config.ModuleDataSources;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -237,7 +239,7 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
         row.setCashDueMinor(request.intent().funding().cashDueMinor());
         row.setCashTenderMinor(request.intent().funding().cashTenderMinor());
         row.setCashChangeMinor(prepared.cashChangeMinor());
-        row.setStatus("READY");
+        row.setStatus(PriceQuoteStatus.ACTIVE);
         row.setExpiresAt(now.plusSeconds(request.lifetimeSeconds()));
         quotes.insert(row);
         var lineNos = new HashMap<PricingPortion, String>();
@@ -314,7 +316,8 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
                 return view(row);
             }
             ready(row);
-            transition(context, row, new UpdateWrapper<OrdPriceQuote>().set("retained_ref", reference));
+            transition(context, row, new UpdateWrapper<OrdPriceQuote>()
+                    .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", reference));
             return view(head(context, no, false));
         }));
     }
@@ -339,7 +342,7 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
                     || !original.getIndustryCode().equals(replacement.getIndustryCode())
                     || !original.getCurrency().equals(replacement.getCurrency())) throw conflict();
             transition(context, original, new UpdateWrapper<OrdPriceQuote>()
-                    .set("status", "SUPERSEDED").set("superseded_by", replacementNo));
+                    .set("status", PriceQuoteStatus.SUPERSEDED).set("superseded_by", replacementNo));
             return view(head(context, no, false));
         }));
     }
@@ -370,15 +373,23 @@ public class PriceQuoteServiceImpl implements PriceQuoteService {
     }
 
     private void ready(OrdPriceQuote row) {
-        if (!"READY".equals(row.getStatus()) || !now().isBefore(row.getExpiresAt())) throw conflict();
+        if (!PriceQuoteStatus.ACTIVE.equals(row.getStatus()) || !now().isBefore(row.getExpiresAt())) throw conflict();
     }
 
     private QuoteVO view(OrdPriceQuote row) {
-        String status = "READY".equals(row.getStatus()) && !now().isBefore(row.getExpiresAt())
-                ? "EXPIRED" : row.getStatus();
+        // 存储取值 → 对外取值：有效与已留用都是 READY（已留用由 retainedRef 表达），过期按有效期算。
+        String status = PriceQuoteStatus.ACTIVE.equals(row.getStatus())
+                || PriceQuoteStatus.CONSUMED.equals(row.getStatus()) ? PriceQuoteStatus.READY : row.getStatus();
+        if (PriceQuoteStatus.READY.equals(status) && !now().isBefore(row.getExpiresAt())) status = PriceQuoteStatus.EXPIRED;
+        var lineNos = new HashMap<String, String>();
+        for (var line : lines.selectList(new QueryWrapper<OrdPriceQuoteLine>().eq("tenant_no", row.getTenantNo())
+                .eq("quote_no", row.getQuoteNo()).eq("deleted", 0))) {
+            lineNos.put(QuoteVO.lineKey(line.getSourceLineNo(), line.getComponentRef(), line.getQuantityStart()),
+                    line.getQuoteLineNo());
+        }
         return new QuoteVO(row.getQuoteNo(), status, row.getExpiresAt().toInstant(ZoneOffset.UTC).toString(),
                 row.getFactsHash(), row.getRequestHash(), row.getEconomicsHash(), row.getFactsSnapshot(),
-                row.getConfigSnapshot(), row.getPlanSnapshot(), row.getResultSnapshot(), row.getRetainedRef());
+                row.getConfigSnapshot(), row.getPlanSnapshot(), row.getResultSnapshot(), row.getRetainedRef(), lineNos);
     }
 
     private LocalDateTime now() {

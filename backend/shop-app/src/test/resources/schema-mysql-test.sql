@@ -10778,7 +10778,6 @@ CREATE TABLE IF NOT EXISTS ord_price_quote
     retained_ref VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_price_quote_no UNIQUE (tenant_no,quote_no),
-    CHECK ((status IN ('READY', 'EXPIRED', 'SUPERSEDED'))),
     CHECK (schema_version = 1),
     CHECK (source_version >= 0),
     CHECK ((root_scope_no IS NULL AND scope_version IS NULL) OR (root_scope_no IS NOT NULL AND scope_version IS NOT NULL AND scope_version >= 0)),
@@ -10800,7 +10799,8 @@ CREATE TABLE IF NOT EXISTS ord_price_quote
     CHECK (net_minor >= 0),
     CHECK (tax_minor >= 0),
     CHECK (receivable_minor >= 0),
-    CHECK (consideration_offset_minor >= 0)
+    CHECK (consideration_offset_minor >= 0),
+    CONSTRAINT ck_ord_price_quote_status CHECK ((status IN ('ACTIVE', 'CONSUMED', 'SUPERSEDED', 'EXPIRED')))
 )
 $$
 CREATE TABLE IF NOT EXISTS ord_price_quote_line
