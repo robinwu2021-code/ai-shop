@@ -643,7 +643,8 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         var appointment = db.root(root.order().getAppointmentNo());
         require(appointment != null && root.order().getEntityNo().equals(appointment.getEntityNo())
                 && root.order().getStoreNo().equals(appointment.getStoreNo())
-                && "ARRIVED".equals(appointment.getStatus())
+                // 同单其他任务已开工时预约已进入服务中（TDD-美业服务执行开工完工 §2.2）
+                && List.of(BtyAppointment.ARRIVED, BtyAppointment.IN_SERVICE).contains(appointment.getStatus())
                 && appointment.getHoldNo().equals(evidence.hold().holdNo())
                 && appointment.getAppointmentNo().equals(evidence.hold().sourceNo())
                 && Objects.equals(appointment.getCurrentRevision(), evidence.arrangementRevision())
@@ -739,7 +740,12 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
     }
 
     private void requireAssigned(BtyServiceTask task, Current current) {
-        var snapshot = db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
+        requireAssigned(db.json, task, current);
+    }
+
+    /** 任务冻结的安排里有当前人员（本人任务）；准备与开工、完工共用这一处判定。 */
+    static void requireAssigned(tools.jackson.databind.ObjectMapper json, BtyServiceTask task, Current current) {
+        var snapshot = json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
         if (snapshot.schemaVersion() != 1) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         if (!"ASSIGNED".equals(snapshot.assignmentState()) || snapshot.assignments() == null
                 || snapshot.assignments().isEmpty()) {

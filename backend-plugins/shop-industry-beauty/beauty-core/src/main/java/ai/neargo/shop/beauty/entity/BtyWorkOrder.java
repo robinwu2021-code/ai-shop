@@ -11,6 +11,11 @@ import lombok.Setter;
 @Setter
 @TableName("bty_work_order")
 public class BtyWorkOrder extends BaseEntity {
+    /** 工单状态（TDD-美业服务执行开工完工 §2.2）：OPEN → IN_SERVICE → SERVICE_FINISHED（同时冻结范围）→ CLOSED。 */
+    public static final String OPEN = "OPEN";
+    public static final String IN_SERVICE = "IN_SERVICE";
+    public static final String SERVICE_FINISHED = "FINISHED";
+    public static final String CLOSED = "CLOSED";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 工单号。 */
@@ -44,4 +49,8 @@ public class BtyWorkOrder extends BaseEntity {
     private Long appointmentArrangementRevision;
     /** 开单冻结的服务范围（JSON）。 */
     private String frozenScope;
+    /** 最近一次关单的幂等键摘要：同键重放按它核对。 */
+    private String actionKeyHash;
+    /** 最近一次关单的参数摘要。 */
+    private String actionHash;
 }

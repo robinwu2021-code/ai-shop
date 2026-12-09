@@ -13,6 +13,14 @@ import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.config.BeautyBookingConfiguration;
 import ai.neargo.shop.beauty.config.BeautyPersistenceConfiguration;
+import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
+import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl;
+import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.WorkOrderRequirementVO;
@@ -634,6 +642,214 @@ public class ManualExecutionSourceIT {
         });
     }
 
+    /**
+     * 开工、暂停、完成步骤、完工、关单（TDD-美业服务执行开工完工 AC1–AC8）：沿用上面的真行业库夹具（已付款、已绑定、
+     * 技师 P 被安排的任务），开工前准备走真实的 {@code prepareTask}（许可方返回 PREPARED）。资源引擎的开始与结束
+     * 在 BeautyBookingIT 里测；这里换成记录调用的引擎，只看工作流在什么时候调它、被拒时是否整笔回滚。
+     */
+    @org.junit.jupiter.api.Nested
+    class TaskWorkflow {
+        private final List<String> bookingCalls = new ArrayList<>();
+        private String startRejection;
+
+        private ServiceExecutionPort preparedOwner() {
+            return (ServiceExecutionPort) Proxy.newProxyInstance(ServiceExecutionPort.class.getClassLoader(),
+                    new Class<?>[] {ServiceExecutionPort.class}, (proxy, method, args) -> {
+                        assertThat(method.getName()).isEqualTo("prepare");
+                        var request = (ServiceExecutionPort.PrepareExecution) args[0];
+                        return new ServiceExecutionPort.Grant(request.binding(), "GRANT", 1,
+                                ServiceExecutionPort.GrantState.PREPARED, 0,
+                                new ServiceExecutionPort.QuantityFacts(1, 1, 0, 0), null);
+                    });
+        }
+
+        private BeautyBooking recording(BeautyBooking real) {
+            return (BeautyBooking) Proxy.newProxyInstance(BeautyBooking.class.getClassLoader(),
+                    new Class<?>[] {BeautyBooking.class}, (proxy, method, args) -> {
+                        if (!List.of("start", "end").contains(method.getName())) {
+                            try { return method.invoke(real, args); }
+                            catch (java.lang.reflect.InvocationTargetException e) { throw e.getCause(); }
+                        }
+                        assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                        if ("start".equals(method.getName()) && startRejection != null) {
+                            return BeautyBooking.Outcome.rejected(startRejection);
+                        }
+                        bookingCalls.add(method.getName());
+                        return new BeautyBooking.Outcome(new BeautyBooking.Hold("HOLD",
+                                BeautyBooking.SOURCE_APPOINTMENT, "APPOINTMENT", "IN_USE", 1, true, null, null,
+                                null), null);
+                    });
+        }
+
+        private ServiceTaskWorkflowService workflow(ApplicationContext c) {
+            var db = new AppointmentPersistence(c.getBean(BeautyMappers.AppointmentMapper.class),
+                    c.getBean(BeautyMappers.AppointmentArrangementMapper.class),
+                    c.getBean(BeautyMappers.AppointmentItemMapper.class), recording(c.getBean(BeautyBooking.class)),
+                    json, c.getBean(PlatformTransactionManager.class));
+            var orders = c.getBean(BeautyMappers.WorkOrderMapper.class);
+            var tasks = c.getBean(BeautyMappers.ServiceTaskMapper.class);
+            var steps = c.getBean(BeautyMappers.ServiceStepMapper.class);
+            var participations = c.getBean(BeautyMappers.ServiceParticipationMapper.class);
+            var query = new WorkOrderQuery(db, orders, tasks, steps, participations,
+                    c.getBean(BeautyMappers.ServiceSubmissionMapper.class),
+                    c.getBean(BeautyMappers.ReceptionOperationMapper.class),
+                    c.getBean(BeautyMappers.TradeBindingMapper.class),
+                    c.getBean(BeautyMappers.SourceObservationMapper.class),
+                    c.getBean(BeautyMappers.SourceAllocationGuardMapper.class));
+            MerchantOperatorAccessPort manager = q -> "MCH".equals(q.subjectKind()) && "100".equals(q.operatorNo())
+                    && BizPerms.BOOKING_MANAGE.equals(q.permission());
+            var access = new AppointmentAccess(new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                    java.util.Map.of("manager", manager)).getBeanProvider(MerchantOperatorAccessPort.class), null);
+            return new ServiceTaskWorkflowServiceImpl(db,
+                    new ServiceExecutionAccess(c.getBeanProvider(PersonnelOperatorFactsPort.class), CLOCK), access,
+                    orders, tasks, steps, participations, c.getBean(BeautyMappers.ServiceExecutionFenceMapper.class),
+                    query, CLOCK);
+        }
+
+        private void prepare(Harness h) {
+            var prepared = human("100", "MCH", () -> h.service().prepareTask(start("START")));
+            assertThat(prepared.pendingReason()).isNull();
+        }
+
+        private long taskVersion() {
+            return sql.queryForObject("SELECT version FROM bty_service_task WHERE task_no='TASK'", Long.class);
+        }
+
+        private String one(String query) { return sql.queryForObject(query, String.class); }
+
+        private <T> T as(String actor, Supplier<T> body) { return human(actor, "MCH", body); }
+
+        private ErrorCode code(Runnable call) {
+            try { call.run(); }
+            catch (BizException e) { return e.errorCode(); }
+            throw new AssertionError("expected BizException");
+        }
+
+        @Test
+        void unpreparedTaskCannotStart() {
+            runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
+                var flow = workflow(c);
+                var refused = org.junit.jupiter.api.Assertions.assertThrows(BizException.class, () -> as("100",
+                        () -> flow.startTask("E", "S", "100", "WO", "TASK", new ServiceTaskActionReq(taskVersion()), "K1")));
+                assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+                assertThat(refused.args()).containsExactly("EXECUTION_NOT_PREPARED");
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("PENDING");
+                assertThat(count("bty_service_step")).isZero();
+            });
+        }
+
+        @Test
+        void startPauseStepCompleteAndClose() {
+            runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
+                var h = harness(c); prepare(h); var flow = workflow(c);
+                var started = as("100", () -> flow.startTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(taskVersion()), "K-START"));
+                assertThat(started.workOrder().status()).isEqualTo("IN_SERVICE");
+                var task = started.tasks().getFirst();
+                assertThat(task.status()).isEqualTo("IN_SERVICE");
+                assertThat(task.steps()).singleElement().satisfies(s -> {
+                    assertThat(s.stepCode()).isEqualTo("SERVICE");
+                    assertThat(s.status()).isEqualTo("DOING");
+                });
+                assertThat(task.participations()).singleElement().satisfies(p -> {
+                    assertThat(p.personnelNo()).isEqualTo("P");
+                    assertThat(p.endedAt()).isNull();
+                });
+                assertThat(one("SELECT status FROM bty_appointment")).isEqualTo("IN_SERVICE");
+                assertThat(bookingCalls).containsExactly("start");
+
+                as("100", () -> flow.pauseTask("E", "S", "100", "WO", "TASK", new ServiceTaskActionReq(taskVersion()),
+                        "K-PAUSE"));
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("PAUSED");
+                assertThat(bookingCalls).containsExactly("start");
+                as("100", () -> flow.startTask("E", "S", "100", "WO", "TASK", new ServiceTaskActionReq(taskVersion()),
+                        "K-RESUME"));
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("IN_SERVICE");
+                assertThat(count("bty_service_step")).isOne();
+
+                var early = org.junit.jupiter.api.Assertions.assertThrows(BizException.class, () -> as("100",
+                        () -> flow.completeTask("E", "S", "100", "WO", "TASK", new ServiceTaskActionReq(taskVersion()),
+                                "K-EARLY")));
+                assertThat(early.args()).containsExactly("STEPS_UNFINISHED");
+
+                String stepNo = one("SELECT step_no FROM bty_service_step");
+                as("100", () -> flow.completeStep("E", "S", "100", "WO", "TASK",
+                        new CompleteServiceStepReq(stepNo, taskVersion(), java.util.Map.of("minutes", 18)), "K-STEP"));
+                assertThat(one("SELECT status FROM bty_service_step")).isEqualTo("DONE");
+                assertThat(one("SELECT JSON_EXTRACT(result_snapshot,'$.minutes') FROM bty_service_step")).isEqualTo("18");
+
+                var finished = as("100", () -> flow.completeTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(taskVersion()), "K-DONE"));
+                assertThat(finished.workOrder().status()).isEqualTo("FINISHED");
+                assertThat(finished.tasks().getFirst().status()).isEqualTo("DONE");
+                assertThat(finished.tasks().getFirst().doneQty()).isEqualByComparingTo(BigDecimal.ONE);
+                assertThat(finished.tasks().getFirst().participations().getFirst().endedAt()).isNotNull();
+                assertThat(sql.queryForObject("SELECT scope_frozen FROM bty_work_order", Integer.class)).isOne();
+                assertThat(bookingCalls).containsExactly("start", "end");
+
+                long orderVersion = finished.workOrder().revision();
+                assertThat(code(() -> as("300", () -> flow.closeWorkOrder("E", "S", "300", "WO",
+                        new CloseWorkOrderReq(orderVersion), "K-CLOSE")))).isEqualTo(ErrorCode.FORBIDDEN);
+                var closed = as("100", () -> flow.closeWorkOrder("E", "S", "100", "WO",
+                        new CloseWorkOrderReq(orderVersion), "K-CLOSE"));
+                assertThat(closed.workOrder().status()).isEqualTo("CLOSED");
+                assertThat(one("SELECT status FROM bty_appointment")).isEqualTo("COMPLETED");
+                // 关单回应丢了：同键同参重放回同一结果，不再推进
+                var replay = as("100", () -> flow.closeWorkOrder("E", "S", "100", "WO",
+                        new CloseWorkOrderReq(orderVersion), "K-CLOSE"));
+                assertThat(replay.workOrder().revision()).isEqualTo(closed.workOrder().revision());
+            });
+        }
+
+        @Test
+        void sameKeyReplaysDifferentRequestOrStaleVersionConflicts() {
+            runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
+                var h = harness(c); prepare(h); var flow = workflow(c);
+                long before = taskVersion();
+                var first = as("100", () -> flow.startTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(before), "K1"));
+                var again = as("100", () -> flow.startTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(before), "K1"));
+                assertThat(again.tasks().getFirst().taskRevision()).isEqualTo(first.tasks().getFirst().taskRevision());
+                assertThat(bookingCalls).containsExactly("start");
+                assertThat(count("bty_service_step")).isOne();
+                assertThat(count("ind_assignment")).isOne();
+                assertThat(code(() -> as("100", () -> flow.pauseTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(taskVersion()), "K1")))).isEqualTo(ErrorCode.CONFLICT);
+                assertThat(code(() -> as("100", () -> flow.pauseTask("E", "S", "100", "WO", "TASK",
+                        new ServiceTaskActionReq(before), "K2")))).isEqualTo(ErrorCode.CONFLICT);
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("IN_SERVICE");
+            });
+        }
+
+        @Test
+        void bookingRefusalRollsBackTheWholeStart() {
+            runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
+                var h = harness(c); prepare(h); var flow = workflow(c);
+                startRejection = "ACTUAL_OUTSIDE_BOOKING";
+                var refused = org.junit.jupiter.api.Assertions.assertThrows(BizException.class, () -> as("100",
+                        () -> flow.startTask("E", "S", "100", "WO", "TASK", new ServiceTaskActionReq(taskVersion()),
+                                "K1")));
+                assertThat(refused.args()).containsExactly("ACTUAL_OUTSIDE_BOOKING");
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("PENDING");
+                assertThat(one("SELECT status FROM bty_work_order")).isEqualTo("OPEN");
+                assertThat(one("SELECT status FROM bty_appointment")).isEqualTo("ARRIVED");
+                assertThat(count("bty_service_step")).isZero();
+                assertThat(count("ind_assignment")).isZero();
+            });
+        }
+
+        @Test
+        void unassignedTechnicianCannotStart() {
+            runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
+                var h = harness(c); prepare(h); var flow = workflow(c);
+                assertThat(code(() -> as("300", () -> flow.startTask("E", "S", "300", "WO", "TASK",
+                        new ServiceTaskActionReq(taskVersion()), "K1")))).isEqualTo(ErrorCode.FORBIDDEN);
+                assertThat(one("SELECT status FROM bty_service_task WHERE task_no='TASK'")).isEqualTo("PENDING");
+            });
+        }
+    }
+
     /** Two actual observation tickets ensure a late unchanged reply cannot clear a newer durable cause. */
     public void staleCompletionScenario() {
         try { database(); } catch (Exception failed) { throw new AssertionError(failed); }
@@ -779,7 +995,7 @@ public class ManualExecutionSourceIT {
         var assignment = new AppointmentAssignmentVO("ITEM", "REQ", "P", "RESOURCE", start, end);
         var definition = new WorkOrderTaskSnapshotVO(1, "G", "SKU", "1", definitionHash(), 20, 0, 0,
                 List.of(new WorkOrderRequirementVO("REQ", "MAIN", "STAFF", "G", 1, 0, 0, 20, "ANY_QUALIFIED")),
-                List.of(), List.of());
+                ai.neargo.shop.beauty.service.impl.ServiceDefinitions.STEPS, List.of());
         var item = new AppointmentPlanItemVO("ITEM", "SKU", "G", "1", 1, 0, 20, start, end, 1L, 1L);
         bookingPlan = ResourcePlanContract.encode(List.of(new ResourcePlanContract.Demand("RESOURCE", "ITEM:REQ:0", 1,
                 List.of(new ResourcePlanContract.Interval(start.toInstant(), end.toInstant())))),
@@ -802,7 +1018,7 @@ public class ManualExecutionSourceIT {
         seed("bty_appointment", "appointment_no", "APPOINTMENT", "store_no", "S", "source", "PHONE",
                 "status", "ARRIVED", "start_at", start.toLocalDateTime(), "end_at", end.toLocalDateTime(),
                 "timezone", "UTC", "hold_no", "HOLD", "policy_version_no", "PV", "customer_ref", "BUYER",
-                "current_revision", 1);
+                "current_revision", 1, "work_order_no", "WO");
         seed("bty_appointment_item", "appointment_item_no", "ITEM", "appointment_no", "APPOINTMENT", "sku_no",
                 "SKU", "definition_version_no", "1", "qty", 1, "uom", "COUNT", "sequence_no", 0,
                 "execution_snapshot", "{}");

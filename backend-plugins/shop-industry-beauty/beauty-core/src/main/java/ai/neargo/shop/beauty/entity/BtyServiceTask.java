@@ -12,12 +12,20 @@ import lombok.Setter;
 @Setter
 @TableName("bty_service_task")
 public class BtyServiceTask extends BaseEntity {
-    /** 状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。 */
+    /** 任务状态（TDD-美业服务执行开工完工 §2.2）：PENDING → IN_SERVICE ⇄ PAUSED → DONE；开工前可 VOIDED。 */
+    public static final String PENDING = "PENDING";
+    public static final String IN_SERVICE = "IN_SERVICE";
+    public static final String PAUSED = "PAUSED";
+    public static final String DONE = "DONE";
+    public static final String VOIDED = "VOIDED";
+    /**
+     * 以下是执行围栏的意向状态与开工原件（提交行）的状态，不是任务状态（清单 M4）；零售域状态短值换值表的短值，
+     * 只在这里写字面量，别处引用本常量。
+     */
     public static final String EXECUTION_PENDING = "TO_EXEC";
     public static final String EXECUTION_PREPARED = "EXEC_READY";
     public static final String EXECUTION_SUSPENDED = "SUSPENDED";
     public static final String PREPARED_OBSERVED = "PREP_SEEN";
-    public static final String SERVICE_FINISHED = "FINISHED";
     public static final String SOURCE_PENDING = "TO_SOURCE";
     public static final String SUSPEND_REQUESTED = "TO_SUSPEND";
     /** 可信经营主体数据域。 */
@@ -52,4 +60,8 @@ public class BtyServiceTask extends BaseEntity {
     private LocalDateTime finishedAt;
     /** 冻结执行内容。 */
     private String executionSnapshot;
+    /** 最近一次执行动作的幂等键摘要：同键重放按它核对。 */
+    private String actionKeyHash;
+    /** 最近一次执行动作的参数摘要。 */
+    private String actionHash;
 }

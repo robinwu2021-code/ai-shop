@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.dto.SchedulingReportQuery;
 import ai.neargo.shop.beauty.dto.SchedulingReportVO;
@@ -44,7 +45,8 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
                 long n = count(row);
                 switch (status) {
                     case "HELD" -> { continue; }
-                    case "ARRIVED" -> arrived += n;
+                    // 开工后预约进入服务中、关单后已完成，都是到过店（TDD-美业服务执行开工完工 §2.2）
+                    case BtyAppointment.ARRIVED, BtyAppointment.IN_SERVICE, BtyAppointment.COMPLETED -> arrived += n;
                     case "NO_SHOW" -> noShow += n;
                     case "CANCELLED" -> cancelled += n;
                     default -> { }
