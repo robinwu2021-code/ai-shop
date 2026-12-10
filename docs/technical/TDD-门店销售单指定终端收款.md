@@ -1,0 +1,146 @@
+# TDD-门店销售单指定终端收款
+
+状态：草稿（方案已确认；交易库新表待审查批准后实现，见 [审查单](./审查单-交易库-ord_terminal_payment-2026-12-10.md)）
+档位：1 · 依据：Pocket `docs/台湾进件收款发票/02-设计/12-P3刷卡服务端待办与验收.md` P0-2 / P0-3 / P0-6 · 产出：本文
+关联：[方案-P3刷卡-ai-shop侧对接-2026-12-10](./方案-P3刷卡-ai-shop侧对接-2026-12-10.md)（选型与理由的全文；本文只写落地）· [TDD-订单支付改走near-pay收单v2](./TDD-订单支付改走near-pay收单v2.md)
+创建：2026-12-10 · 最后更新：2026-12-10
+
+契约变动：新增 4 个 `/biz` 端点、1 张交易库表、3 个错误码（含三语 i18n）、`AcquiringOrderApi.CreateOrder` 加可选字段 `terminalNo`、1 个配置项。对端 NearPay 的模型已有 `terminalNo`，HTTP 层漏传由 NearPay 会话修（方案 G-1～G-4）。
+
+## 用户决定（2026-12-10，「按建议执行」）
+
+| # | 决定 |
+|---|---|
+| J-1 | NearPay 改动落 main（166 现网），再合 v2 |
+| J-2 | 一期 bizType 借用 `MALL_ORDER`，用尝试号 `TPA…` 分流；`STORE_SALE` 留二期 |
+| J-3 | 权限复用 `mch:pay:collect` |
+| J-4 | 一期只收剩余全额，不拆付 |
+| J-5 | 新建交易库表 `ord_terminal_payment`，先出审查单 |
+| J-7 | P3 单退款一期只在终端做 |
+| J-8 | 先用沙箱/测试商户联调，真扣只做最终验收并逐笔批准 |
+| J-9 | NearPay 改动另开会话（`nearpay-p3-terminal`） |
+| J-6 | 蓝新 P3 规格对接人：**仍待用户指定** |
+
+## 验收标准
+
+- AC1：Given 本店 WAIT_PAY 的门店销售单、终端属本店，When `POST /biz/store-orders/{orderNo}/terminal-payments`，Then 以剩余应收、主单币别在 NearPay 建单（带 terminalNo、bizType=MALL_ORDER、bizNo=子单号、outOrderNo=尝试号），返回 attemptNo + payOrderNo，尝试为 PENDING。
+- AC2：Given 同一 Idempotency-Key 重放，Then 返回同一尝试、不再调 NearPay；同 key 不同请求体 → `CONFLICT`。
+- AC3：Given 子单已有未决尝试，When 用另一个 key 再发起（含另一台终端），Then `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`。
+- AC4：Given 别店单 / 已付 / 已取消 / 请求金额≠剩余应收 / 币别不符 / TWD 非整元，Then 分别 `NOT_FOUND` / `STORE_ORDER_STATE_INVALID` / `STORE_ORDER_STATE_INVALID` / `STORE_ORDER_AMOUNT_EXCEEDS_DUE` / `STORE_ORDER_CURRENCY_MISMATCH` / `BAD_REQUEST`，均不调 NearPay。
+- AC5：Given NearPay 拒绝终端（错店、停用、币别）或渠道不可用，Then 尝试 FAILED，返回 `STORE_ORDER_TERMINAL_UNAVAILABLE` / `PAY_CHANNEL_UNAVAILABLE`。
+- AC6：Given NearPay 推来该尝试的 `PAYMENT_SUCCEEDED`（`/internal/payment-results/orders`），When 回查确认成功且门店、币别、金额、bizNo 一致，Then 经 `attachCollection` 挂到子单，子单 COMPLETED、主单 PAID、发一次 ORDER_PAID；尝试 SUCCEEDED。
+- AC7：Given 重复推送、或推送与 `refresh=true` 并发，Then 只入账一次，重复返回 `DUPLICATE`。
+- AC8：Given 回查金额/门店/币别/bizNo 不符，或到账时子单已取消，Then 不改子单为已付，尝试 EXCEPTION 并记原因，推送回 200。
+- AC9：Given 推送丢失或进程崩溃，When 补偿任务扫到超过 60 秒的 CREATING/PENDING/UNKNOWN/CLOSING 尝试，Then CREATING 用同一尝试号重建或回查，其余回查并按 AC6/AC8 应用；只有回查确认 near-pay 单已关闭/过期且未付才置 EXPIRED/CANCELLED。建单超时置 UNKNOWN，不置 FAILED。
+- AC10：Given 商城单（outOrderNo 是订单号）推送，Then 行为与现在完全一致。
+- AC11：Given 两个终端、两张同金额单，Then 每笔只入账到发起它的子单。
+- AC12：Given 未决尝试，When 撤回，Then 置 CLOSING 并请 near-pay 关单，确认关单后 CANCELLED 才释放子单；已付则按 AC6 入账并返回 `STORE_ORDER_STATE_INVALID`。
+- AC14：Given 子单有 EXCEPTION 尝试（已付但核对不过），When 再次发起，Then `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`，须人工处置后才能再发起。
+- AC13：`AcquiringPaymentInitiationPort`（商城/行业单）发出的建单报文不含 `terminalNo` 键。
+
+**不做**：拆付（J-4）；终端可用性接口（P1-1）、开票打印修补（P1-2）、退撤日结账差（P1-3）另开 TDD；Pocket 改动；NearPay 改动（另一会话）。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 落点 |
+|---|---|
+| AC1 | `BizStoreOrderTerminalPaymentController#create` → `StoreTerminalPaymentService#create` → `StoreTerminalPaymentPort#create`（`AcquiringStoreTerminalPaymentPort`）；表 `ord_terminal_payment` |
+| AC2 | `uk_otp_idem` + `request_sha256` |
+| AC3 | 子单行锁 + `uk_otp_active`（生成列 `active_key`） |
+| AC4 | `StoreTerminalPaymentServiceImpl#create` 前置校验（复用 `StoreOrderSettlementService#paidMinor`）|
+| AC5 | `AcquiringStoreTerminalPaymentPort` 错误映射 |
+| AC6、AC8 | `OrderPaymentResultServiceImpl#receive` 分流 → `StoreTerminalPaymentService#applyResult` → `StoreOrderSettlementService#attachCollection` |
+| AC7 | `applyResult` 锁尝试行 + `attachCollection` 按 `pay_order_no` 去重 |
+| AC9 | `StoreTerminalPaymentReconcileJob`（配置 `shop.store-terminal-payment.reconcile.enabled`）|
+| AC10 | 分流条件：`outOrderNo` 以 `TPA` 开头 |
+| AC11 | 尝试绑定 terminalNo，入账按 payOrderNo→尝试→子单 |
+| AC12 | `#cancel` → `StoreTerminalPaymentPort#close`（依赖 NearPay G-4）|
+| AC13 | `CreateOrder` `@JsonInclude(NON_NULL)` |
+
+| AC14 | `uk_otp_active`（EXCEPTION 计入占用）|
+
+孤立项：AC12 依赖 NearPay G-4 上线；G-4 未就绪前撤回停在 CLOSING，由补偿任务在 near-pay 单过期后回查确认未付再置 EXPIRED（不本地提前释放，防重复收款）。
+
+## §1 现状与影响面
+
+现状逐条核对见方案 §1.1（基线 f15f4e046）。要点：
+
+- 门店销售单只有「已到账」关联 `ord_payment`（`source=STORE_COLLECT`），没有支付尝试与终端关联。
+- `OrderPaymentResultServiceImpl#receive` 对查不到 `ord_order` 的 outOrderNo 回 `IGNORED`（200）——**分流必须先于第一笔终端收款上线**。
+- `AcquiringOrderApi.CreateOrder` 无 terminalNo；`AcquiringPaymentInitiationPort` 写死 MALL_ORDER、bizNo=outOrderNo=orderNo。
+
+会被改到的：`AcquiringOrderApi`（加字段）、`OrderPaymentResultServiceImpl`（加分流）、`ErrorCode` + 三语 messages、`05-n_trade.sql`。
+明确不受影响：商城/行业单发起与入账、BIZ_COLLECT 回写、现金记账、发票消费者（只是多了一种 ORDER_PAID 来源，事件形状不变）。
+
+## §2 方案与实施计划
+
+### 契约变更
+
+- 端点（权限 `@perm.canBiz('mch:pay:collect')`，门店取 `X-Store-No`）：
+  - `POST /biz/store-orders/{orderNo}/terminal-payments`（头 `Idempotency-Key`）
+  - `GET /biz/store-orders/{orderNo}/terminal-payments`
+  - `GET /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}?refresh=`
+  - `POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel`
+- 库表：交易库新表 `ord_terminal_payment`（DDL 与落点见审查单 §1.1：`retail-ddl/terminal-payment-tables.sql` → `gen-retail-ddl.py` 生成 05；`gen-trade-entities.py` 分组；H2/MySQL 测试 schema；166 增量 `29-trade-terminal-payment.sql`）；交易库不走 Flyway。状态与占用规则见审查单 §5。
+- 错误码：`STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031)`、`STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032)`、`STORE_ORDER_TERMINAL_UNAVAILABLE(20033)`，三语文案。其余复用 `NOT_FOUND`、`STORE_ORDER_STATE_INVALID`、`STORE_ORDER_CURRENCY_MISMATCH`、`CONFLICT`、`PAY_CHANNEL_UNAVAILABLE`、`BAD_REQUEST`。
+- 对外 JSON：`AcquiringOrderApi.CreateOrder` 加 `terminalNo`（空不发）。
+- 配置：`shop.store-terminal-payment.expire-minutes`（默认 10）、`shop.store-terminal-payment.reconcile.enabled`（默认 true，仅 `acquiring.mode=v2` 生效）。
+
+### 请求 / 响应
+
+```json
+// POST 请求
+{ "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD", "productCode": null }
+// 响应（四个端点的单个尝试同形）
+{ "attemptNo": "TPA…", "orderNo": "…", "subOrderNo": "…", "payOrderNo": "PYO…", "terminalNo": "T…",
+  "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false }
+```
+
+`amountMinor` 不传 = 剩余应收；传了必须等于剩余应收（J-4）。
+
+### 模块设计
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `backend/pay/pay-api/.../client/AcquiringOrderApi.java` | `CreateOrder` 加 `terminalNo` + 8 参便捷构造器；`@JsonInclude(NON_NULL)` |
+| 新增 | `backend/shop-base/.../spi/settle/StoreTerminalPaymentPort.java` | `create / query / close` |
+| 新增 | `backend/shop-gateway/.../payclient/port/AcquiringStoreTerminalPaymentPort.java` | v2 实现；bizType=MALL_ORDER；不调 `/start` |
+| 新增 | `backend/shop-core/.../trade/entity/OrdTerminalPayment.java`、`mapper/OrdTerminalPaymentMapper.java` | MyBatis-Plus |
+| 新增 | `backend/shop-core/.../trade/service/StoreTerminalPaymentService.java` + `impl/...Impl.java` | 发起、读、撤回、`applyResult`；交易库事务 |
+| 新增 | `backend/shop-core/.../trade/api/biz/BizStoreOrderTerminalPaymentController.java` | 四个端点 |
+| 修改 | `backend/shop-gateway/.../paybridge/impl/OrderPaymentResultServiceImpl.java` | `TPA` 前缀分流到 `applyResult`（在查 `ord_order` 之前） |
+| 新增 | `backend/shop-app/.../StoreTerminalPaymentReconcileJob.java` | 补偿 |
+| 修改 | `backend/shop-base/.../common/ErrorCode.java` + 三语 `messages*.properties` | 3 个码 |
+| 新增/重新生成 | `docs/technical/design/schema/retail-ddl/terminal-payment-tables.sql`、`scripts/gen-retail-ddl.py`、`05-n_trade.sql`、`backend/scripts/gen-trade-entities.py`、H2 `schema-test*.sql` + `schema-mysql-test.sql`、`deploy/ume/v2-166-release/29-trade-terminal-payment.sql` | 用户批准审查单后 |
+
+### 实施顺序
+
+1. **P0-3（不依赖 DDL，先做）**：`CreateOrder.terminalNo`、`StoreTerminalPaymentPort` + v2 实现、契约测试（AC13 + 报文断言）。
+2. 审查单独立审查 → 用户批准 → DDL 进设计库与测试库。
+3. P0-2：实体、服务、控制器、错误码（AC1–AC5、AC11、AC12）。
+4. P0-6：结果分流、`applyResult`、补偿任务（AC6–AC10）。
+5. 本机端到端（依赖 NearPay G-1 在本机可跑）。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+（实现后填写；测试在本机 MySQL：`SHOP_TEST_DB=mysql`，涉及支付加 `-Dcheckout.test.native=true`）
+
+| AC | 测试方法 | 跑过 |
+|---|---|---|
+| AC13 | `AcquiringStoreTerminalPaymentPortTest#legacy_create_omits_terminal_no` | ✅ 2026-12-10 |
+| AC1（端口部分） | `AcquiringStoreTerminalPaymentPortTest#create_sends_terminal_and_attempt_no`、`#query_maps_paid_order_with_channel_trade_no`、`#query_not_found_is_empty` | ✅ 2026-12-10 |
+| AC5（端口部分） | `AcquiringStoreTerminalPaymentPortTest#terminal_rejection_is_returned_as_code`、`#non_whole_dollar_twd_is_rejected_without_calling_pay` | ✅ 2026-12-10 |
+| AC1（服务部分） | `StoreTerminalPaymentMysqlTest#create_pending_attempt` | |
+| AC2–AC5、AC11、AC12 | `StoreTerminalPaymentMysqlTest#…` | |
+| AC6–AC10 | `StoreTerminalPaymentResultMysqlTest#…` | |
+
+## §6 对账二 · 设计 → 实现
+
+（实现后填写）
+
+## §7 确认与完成
+
+| 日期 | 事件 |
+|---|---|
+| 2026-12-10 | 方案经用户确认（「按建议执行」）；开始 P0-3；审查单待审 |
+| 2026-12-10 | P0-3 完成：`AcquiringStoreTerminalPaymentPortTest` 6 项 + 既有 `AcquiringPaymentInitiationPortTest` 5 项、`AcquiringPaymentPortTest` 4 项通过（15/15）；`ArchitectureTest` 29 项仅 `svcModulesMustNotDependOnEachOther` 红，为既有 marketing→promotion 依赖，与本改动无关。审查单经独立审查修改，待用户批准 |
