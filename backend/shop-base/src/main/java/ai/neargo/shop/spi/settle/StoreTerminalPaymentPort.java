@@ -14,8 +14,14 @@ public interface StoreTerminalPaymentPort {
     /** 建单；支付服务业务拒绝时 {@link Created#rejectCode()} 非空、{@link Created#payment()} 为空 */
     Created create(Create request);
 
-    /** 按支付单号查原单；查不到为空 */
-    Optional<Payment> query(String entityNo, String storeNo, String payOrderNo);
+    /** 查原单：有支付单号按它查，否则按尝试号（outOrderNo）查；查不到为空 */
+    Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo);
+
+    /**
+     * 关单（未付才关，支付服务关前先向渠道补查）。返回关单后的原单：CLOSED 已关，SUCCEEDED 其实已付；
+     * 结果不明（支付服务还在补查）为空。
+     */
+    Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
     record Create(String attemptNo, String subOrderNo, String entityNo, String storeNo, String terminalNo,
                   long amountMinor, String currency, String subject, Instant expireAt) { }

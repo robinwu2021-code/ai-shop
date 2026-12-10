@@ -33,6 +33,7 @@ import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.util.ArrayList;
@@ -86,6 +87,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired private PosActivitySaleMapper posFacts;
     /** SKU 行建单锁、付清扣（{@link StoreOrderSettlementServiceImpl}）、取消放；lockNo = 子单号（TDD-统一订单与开票资料 P3 增量 · AC13） */
     @Autowired private StockPort stock;
+    /** 指定终端收款（TDD-门店销售单指定终端收款）：P3 还可能刷卡时不能取消销售单，否则钱会落到已取消的单上 */
+    @Autowired private ObjectProvider<StoreTerminalPaymentService> terminalPayments;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -544,6 +547,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             var sub = lockSub(order);
             if (OrdSubOrder.CANCELLED.equals(sub.getStatus())) return null;
             if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            var terminal = terminalPayments.getIfAvailable();
+            if (terminal != null && terminal.hasActive(sub.getSubOrderNo()))
+                throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
             // 部分付款的单不能直接取消：钱已经挂在单上，先作废现金记录 / 退收款
             if (settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getSubOrderNo(),
                     order.getCurrency()) > 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);

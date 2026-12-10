@@ -68,6 +68,11 @@ import ai.neargo.shop.trade.service.StoreOrderService.MissingView;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
+import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
@@ -149,6 +154,8 @@ class StoreOrderMysqlTest {
     @Autowired InvoiceAutoIssueConsumer autoIssue;
     @Autowired SysOutboxMapper outbox;
     @Autowired FakeStock stock;
+    @Autowired StoreTerminalPaymentService terminal;
+    @Autowired FakeTerminal terminalPay;
 
     @BeforeEach
     void reset() {
@@ -161,6 +168,7 @@ class StoreOrderMysqlTest {
         stock.shortSkus.clear();
         stock.locked.clear();
         stock.settled.clear();
+        terminalPay.clear();
     }
 
     @Test
@@ -738,6 +746,151 @@ class StoreOrderMysqlTest {
         return new LineCmd("CUSTOM", null, qty, price, name, taxType, null);
     }
 
+    // ------------------------------------------------------------------ 指定终端收款（TDD-门店销售单指定终端收款）
+
+    static final StoreTerminalPaymentService.Scope TILL = new StoreTerminalPaymentService.Scope("E1", "S1", "U1");
+
+    private StoreTerminalPaymentService.AttemptView charge(StoreSaleView view, String key, Long amount) {
+        return terminal.create(TILL, view.orderNo(),
+                new StoreTerminalPaymentService.CreateCmd(key, "P3-01", amount, "TWD", null));
+    }
+
+    private StoreSaleView sale(String clientNo) {
+        return create(CLERK, clientNo, "K-" + clientNo, List.of(custom(1, 1000, null, null)), List.of(), null);
+    }
+
+    private String attemptStatus(String attemptNo) {
+        return jdbc.queryForObject("SELECT CONCAT_WS('|',status,IFNULL(fail_code,'')) FROM ord_terminal_payment "
+                + "WHERE attempt_no=?", String.class, attemptNo);
+    }
+
+    @Test
+    void terminalChargeCreatesOnePendingAttemptForTheRemainderAndReplaysByKey() {
+        var view = sale("POS-TP-1");
+        var a = charge(view, "TP-K1", null);
+        assertEquals("PENDING", a.status());
+        assertEquals(1000, a.amountMinor());
+        assertEquals("PYO-" + a.attemptNo(), a.payOrderNo());
+        assertTrue(a.attemptNo().startsWith("TPA"));
+        var sent = terminalPay.creates.getFirst();
+        assertEquals(view.subOrderNo(), sent.subOrderNo());
+        assertEquals("P3-01", sent.terminalNo());
+
+        var again = charge(view, "TP-K1", null);
+        assertEquals(a.attemptNo(), again.attemptNo());
+        assertTrue(again.replayed());
+        assertEquals(1, terminalPay.creates.size(), "重放不再建单");
+        assertCode(ErrorCode.CONFLICT, () -> charge(view, "TP-K1", 1000L));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "TP-K2", null));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> orders.cancel(CLERK, view.orderNo(), null));
+        assertEquals(1, terminal.list(TILL, view.orderNo()).size());
+    }
+
+    @Test
+    void terminalChargeAmountMustEqualTheRemainderAndPartialCashCounts() {
+        var view = sale("POS-TP-AMT");
+        assertCode(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> charge(view, "TP-AMT-1", 900L));
+        pay(view, 400);
+        assertCode(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> charge(view, "TP-AMT-2", 1000L));
+        assertEquals(600, charge(view, "TP-AMT-3", 600L).amountMinor());
+        assertCode(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH, () -> terminal.create(TILL, view.orderNo(),
+                new StoreTerminalPaymentService.CreateCmd("TP-AMT-4", "P3-01", null, "JPY", null)));
+        assertCode(ErrorCode.NOT_FOUND, () -> terminal.create(new StoreTerminalPaymentService.Scope("E1", "S2", "U1"),
+                view.orderNo(), new StoreTerminalPaymentService.CreateCmd("TP-AMT-5", "P3-01", null, "TWD", null)));
+    }
+
+    @Test
+    void terminalPaidResultSettlesTheOrderOnceThroughTheCollectionPath() {
+        var view = sale("POS-TP-PAID");
+        var a = charge(view, "TP-PAID", null);
+        assertEquals(Outcome.PENDING, terminal.apply(a.attemptNo(), "EV-0"));
+        terminalPay.pay(a.attemptNo(), 1000);
+
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-1"));
+        assertEquals(Outcome.DUPLICATE, terminal.apply(a.attemptNo(), "EV-1"));
+        assertEquals("SUCCEEDED|", attemptStatus(a.attemptNo()));
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE pay_order_no='PYO-" + a.attemptNo() + "'"));
+        assertEquals(1, events(view).stream().filter(e -> e.endsWith(":ORDER_PAID")).count());
+        assertFalse(terminal.hasActive(view.subOrderNo()));
+        assertEquals(Outcome.IGNORED, terminal.apply("TPA-NO-SUCH", null));
+    }
+
+    @Test
+    void terminalPaidButMismatchedOrLateIsAnExceptionThatKeepsTheSubOrderBlocked() {
+        var view = sale("POS-TP-MISMATCH");
+        var a = charge(view, "TP-MISMATCH", null);
+        terminalPay.pay(a.attemptNo(), 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-M"));
+        assertEquals("EXCEPTION|AMOUNT_MISMATCH", attemptStatus(a.attemptNo()));
+        assertEquals("AWAITING_PAYMENT", orders.get(CLERK, view.orderNo()).status());
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "TP-MISMATCH-2", null));
+
+        var late = sale("POS-TP-LATE");
+        var b = charge(late, "TP-LATE", null);
+        jdbc.update("UPDATE ord_sub_order SET status='CANCELLED' WHERE sub_order_no=?", late.subOrderNo());
+        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", late.orderNo());
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), null));
+        assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()));
+    }
+
+    @Test
+    void terminalRejectFailsAndReleasesWhileTimeoutStaysUnknownUntilQueried() {
+        var view = sale("POS-TP-REJECT");
+        terminalPay.rejectCode = "TERMINAL_OTHER_STORE";
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_UNAVAILABLE, () -> charge(view, "TP-REJ", null));
+        assertFalse(terminal.hasActive(view.subOrderNo()));
+        terminalPay.rejectCode = null;
+
+        terminalPay.createFails = new IllegalStateException("read timeout");
+        var unknown = charge(view, "TP-TIMEOUT", null);
+        assertEquals("UNKNOWN", unknown.status());
+        assertNull(unknown.payOrderNo());
+        assertTrue(terminal.hasActive(view.subOrderNo()));
+        terminalPay.createFails = null;
+
+        // 同 key 重放：用同一尝试号再建（支付服务按 outOrderNo 幂等）
+        var resumed = charge(view, "TP-TIMEOUT", null);
+        assertEquals(unknown.attemptNo(), resumed.attemptNo());
+        assertEquals("PENDING", resumed.status());
+        terminalPay.pay(resumed.attemptNo(), 1000);
+        assertEquals("SUCCEEDED", terminal.get(TILL, view.orderNo(), resumed.attemptNo(), true).status());
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+    }
+
+    @Test
+    void terminalCancelClosesFirstAndOnlyThenFreesTheSubOrder() {
+        var view = sale("POS-TP-CANCEL");
+        var a = charge(view, "TP-CANCEL", null);
+        terminalPay.closeUnknown = true;
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), a.attemptNo()).status());
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "TP-CANCEL-2", null));
+        terminalPay.closeUnknown = false;
+        assertEquals("CANCELLED", terminal.cancel(TILL, view.orderNo(), a.attemptNo()).status());
+        assertEquals("PENDING", charge(view, "TP-CANCEL-3", null).status());
+
+        var paid = sale("POS-TP-CANCEL-PAID");
+        var b = charge(paid, "TP-CANCEL-PAID", null);
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> terminal.cancel(TILL, paid.orderNo(), b.attemptNo()));
+        assertEquals("SUCCEEDED|", attemptStatus(b.attemptNo()));
+        assertEquals("PAID", orders.get(CLERK, paid.orderNo()).status());
+    }
+
+    @Test
+    void terminalReconcileExpiresClosedAttemptsAndLeavesFreshOnes() {
+        var view = sale("POS-TP-RECON");
+        var a = charge(view, "TP-RECON", null);
+        assertEquals(0, terminal.reconcile(50), "60 秒宽限期内不扫");
+        jdbc.update("UPDATE ord_terminal_payment SET updated_at=updated_at - INTERVAL 5 MINUTE WHERE attempt_no=?",
+                a.attemptNo());
+        terminalPay.expire(a.attemptNo());
+        assertTrue(terminal.reconcile(50) >= 1);
+        assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
+        assertFalse(terminal.hasActive(view.subOrderNo()));
+    }
+
     /** 收款挂单是 P2；这里直接把子单置为已付，只为驱动发票来源与准备度 */
     private void markPaid(StoreSaleView view) {
         jdbc.update("UPDATE ord_order SET status='PAID',paid_at=? WHERE order_no=?", System.currentTimeMillis(),
@@ -856,6 +1009,10 @@ class StoreOrderMysqlTest {
             // 按 05-n_trade.sql 的列定义放宽：设计路径的写入不带这些列
             String design = Files.readString(Path.of(System.getProperty("user.dir")).getParent().getParent()
                     .resolve("docs/technical/design/schema/ddl/05-n_trade.sql"));
+            // 指定终端收款尝试表（2026-12-10 新增）：模板库还没有，按设计 DDL 原样建
+            var terminalDdl = Pattern.compile("CREATE TABLE `ord_terminal_payment` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
+                    .matcher(design);
+            if (terminalDdl.find()) jdbc.execute(terminalDdl.group());
             for (var col : jdbc.queryForList("SELECT table_name t, column_name c FROM information_schema.columns"
                     + " WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default IS NULL"
                     + " AND extra NOT LIKE '%auto_increment%'")) {
@@ -1022,7 +1179,60 @@ class StoreOrderMysqlTest {
         }
     }
 
+    /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
+    static final class FakeTerminal implements StoreTerminalPaymentPort {
+        final Map<String, Payment> byAttempt = new ConcurrentHashMap<>();
+        final List<Create> creates = java.util.Collections.synchronizedList(new ArrayList<>());
+        volatile String rejectCode;
+        volatile RuntimeException createFails;
+        volatile boolean closeUnknown;
+
+        void clear() {
+            byAttempt.clear();
+            creates.clear();
+            rejectCode = null;
+            createFails = null;
+            closeUnknown = false;
+        }
+
+        void pay(String attemptNo, long paid) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k));
+        }
+
+        void expire(String attemptNo) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "CLOSED", p.amountMinor(), 0, p.currency(), null, null));
+        }
+
+        @Override
+        public Created create(Create c) {
+            creates.add(c);
+            if (createFails != null) throw createFails;
+            if (rejectCode != null) return new Created(null, rejectCode);
+            return new Created(byAttempt.computeIfAbsent(c.attemptNo(), k -> new Payment("PYO-" + k, k, c.subOrderNo(),
+                    c.storeNo(), "PENDING", c.amountMinor(), 0, c.currency(), null, null)), null);
+        }
+
+        @Override
+        public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+            return Optional.ofNullable(byAttempt.get(attemptNo));
+        }
+
+        @Override
+        public Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+            if (closeUnknown) return Optional.empty();
+            var p = byAttempt.get(attemptNo);
+            if (p == null || p.paid()) return Optional.ofNullable(p);
+            expire(attemptNo);
+            return Optional.of(byAttempt.get(attemptNo));
+        }
+    }
+
     @Configuration
+    @MapperScan(basePackageClasses = TerminalPaymentMapper.class,
+            markerInterface = ai.neargo.shop.common.config.TradeTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
+            nameGenerator = org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator.class)
     @MapperScan(basePackageClasses = {OrderMapper.class, SkuSqlMapper.class, SysOutboxMapper.class},
             markerInterface = BaseMapper.class,
             sqlSessionFactoryRef = "sqlSessionFactory")
@@ -1087,6 +1297,20 @@ class StoreOrderMysqlTest {
         @Bean
         FakeStock stock() {
             return new FakeStock();
+        }
+
+        @Bean
+        FakeTerminal terminalPay() {
+            return new FakeTerminal();
+        }
+
+        @Bean
+        StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
+                OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
+                PlatformTransactionManager tx) {
+            return new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
+                    new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
+                            .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
         }
 
         @Bean

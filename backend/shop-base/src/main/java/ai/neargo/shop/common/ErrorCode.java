@@ -405,6 +405,12 @@ public enum ErrorCode {
     STORE_ORDER_PAYMENT_LOCKED(20029, "err.trade.store_order_payment_locked"),
     /** 收款币别与门店零售单币别不同，不能挂单。 */
     STORE_ORDER_CURRENCY_MISMATCH(20030, "err.trade.store_order_currency_mismatch"),
+    /** 指定终端收款（TDD-门店销售单指定终端收款）：请求金额不等于剩余应收（一期只收剩余全额）。 */
+    STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031, "err.trade.store_order_amount_exceeds_due"),
+    /** 指定终端收款：这张单已有一笔未结束或待人工处置的终端收款，先查看或撤回那一笔。 */
+    STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
+    /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
+    STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),

@@ -1,0 +1,84 @@
+package ai.neargo.shop.trade.api.biz;
+
+import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService.AttemptView;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CreateCmd;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService.Scope;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.util.List;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 门店销售单发起指定终端收款（TDD-门店销售单指定终端收款）：Pocket 建好销售单后，让本店某台 P3 收剩余应收。
+ *
+ * <p>响应直接给 {@code payOrderNo}：P3 拿它到支付服务刷卡，不按金额去待收列表里认单（两张同金额单不串）。
+ * 成功以本服务为准：子单已付，或本端点 {@code refresh=true} 读到 SUCCEEDED。门店取 {@link BizContext}，入参不收门店。
+ * 权限复用收银台的 {@code mch:pay:collect}（用户 2026-12-10 J-3）。
+ */
+@Profile("api")
+@RestController
+@Validated
+public class BizStoreOrderTerminalPaymentController {
+
+    private final StoreTerminalPaymentService payments;
+
+    public BizStoreOrderTerminalPaymentController(StoreTerminalPaymentService payments) {
+        this.payments = payments;
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments")
+    public AttemptView create(@PathVariable @Size(max = 64) String orderNo,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
+            @RequestBody @Valid CreateBody body) {
+        return payments.create(scope(), orderNo,
+                new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency(), body.productCode()));
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments")
+    public List<AttemptView> list(@PathVariable @Size(max = 64) String orderNo) {
+        return payments.list(scope(), orderNo);
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}")
+    public AttemptView get(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo,
+            @RequestParam(defaultValue = "false") boolean refresh) {
+        return payments.get(scope(), orderNo, attemptNo, refresh);
+    }
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel")
+    public AttemptView cancel(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo) {
+        return payments.cancel(scope(), orderNo, attemptNo);
+    }
+
+    private static Scope scope() {
+        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
+    }
+
+    public record CreateBody(
+            @NotBlank @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String terminalNo,
+            @Positive Long amountMinor,
+            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
+            @Size(max = 32) @Pattern(regexp = "[A-Z0-9_]{1,32}") String productCode) {
+    }
+}

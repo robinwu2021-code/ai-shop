@@ -42,11 +42,14 @@ PLATFORM_MOVED = 'mch_store_device'  # 平台库搬到行业库的表
 SERVICE_DEFINITION = ROOT / 'docs/technical/design/schema/retail-ddl/service-definition-tables.sql'
 APPOINTMENT_COMMAND = ROOT / 'docs/technical/design/schema/retail-ddl/appointment-command-tables.sql'
 PRINT_FACT = ROOT / 'docs/technical/design/schema/retail-ddl/print-fact-tables.sql'
-TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, PRINT_FACT]
+TERMINAL_PAYMENT = ROOT / 'docs/technical/design/schema/retail-ddl/terminal-payment-tables.sql'
+TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, PRINT_FACT, TERMINAL_PAYMENT]
 TRADE_ADDED = {  # 交易库新增的表（取自定稿结构文件，原样保留）：接在哪张表之后
     'prd_fulfillment_requirement': ['prd_service_definition'],
     # 打印事实（用户 2026-12-08，Pocket 04-B12打印方案与表清单）：由平台服务库移来，与业务同事务冻结，接在最后一张表之后
     'rfq_quote': ['biz_print_fact'],
+    # 指定终端收款尝试（用户 2026-12-10 批准，审查单-交易库-ord_terminal_payment）：接在收款记录之后
+    'ord_payment': ['ord_terminal_payment'],
     # 预约的资源命令 ord_appointment_command（APPOINTMENT_COMMAND）不再建：ADR-068 修订三取消了宿主与美业之间的命令协议
 }
 # ADR-068 修订三（用户 2026-12-04，TDD-美业预约收口行业库 §2.1）：资源预约与美业预约单整段移到行业库，排在最后。

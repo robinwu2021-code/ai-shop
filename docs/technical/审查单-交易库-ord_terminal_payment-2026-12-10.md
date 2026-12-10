@@ -116,4 +116,4 @@ CREATE TABLE `ord_terminal_payment` (
 | 日期 | 审查人 | 结论 |
 |---|---|---|
 | 2026-12-10 | 独立审查代理（未参与设计） | **修改后可批准**。必改：补 `deleted/created_by/updated_by` 并走 `gen-retail-ddl.py` 生成；`terminal_no`→64、`pay_order_no`→100、`product_code`→32；`operator_no`→varchar(64) bin、`request_sha256` 补 bin；状态漏洞 a（本地撤回/过期释放占用）、b（EXCEPTION 可再发起）、c（CREATING 无人扫）、d（超时不能置 FAILED）；更正「不扩 ord_payment」的理由与测试库建表路径。**已全部并入本版**；建议补 `card_brand` 已加。 |
-| | 用户 | 待批准 |
+| 2026-12-10 | 用户 | **批准**（「批准新表，繼續做」）。.61 执行 `deploy/ume/v2-166-release/29-trade-terminal-payment.sql` 另行批准 |

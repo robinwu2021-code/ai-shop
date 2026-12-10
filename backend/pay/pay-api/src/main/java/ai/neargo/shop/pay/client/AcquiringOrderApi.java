@@ -21,6 +21,8 @@ public interface AcquiringOrderApi {
     String ORDERS = "/internal/pay/v2/payments";
     String ORDER_START = ORDERS + "/start";
     String ORDER_QUERY = ORDERS + "/query";
+    /** 关单（near-pay G-4）：未付才关，关前先向渠道补查；已关 / 已付返回原单 */
+    String ORDER_CLOSE = ORDERS + "/close";
 
     @PostExchange(ORDERS)
     PortResult<OrderView> create(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
@@ -39,6 +41,16 @@ public interface AcquiringOrderApi {
                                 @RequestHeader(PaymentInternalPaths.CREDENTIAL) String credential,
                                 @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
                                 @RequestBody OrderQuery query);
+
+    @PostExchange(ORDER_CLOSE)
+    PortResult<OrderView> close(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
+                                @RequestHeader(PaymentInternalPaths.CREDENTIAL) String credential,
+                                @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
+                                @RequestBody CloseOrder cmd);
+
+    /** 关单：{@code payOrderNo} 与 {@code outOrderNo} 二选一，owner 必给。空字段不发。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CloseOrder(String bizType, String payOrderNo, String outOrderNo, Owner owner) { }
 
     /**
      * 查单：{@code payOrderNo} 与 {@code outOrderNo}（业务订单号，near-pay G6）二选一；按 outOrderNo 查时 owner 可空，

@@ -3,6 +3,7 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
@@ -43,7 +44,7 @@ public class StoreMapperScanConfig {
 
     /**
      * 打印事实（{@code biz_print_fact}，打印模块 M2）不等 S2：交易写入和事实同一个交易事务，表必须在。
-     * 交易各组未打开时单独装这一个；打开后由上面的包扫描装，bean 名相同，不会装两次。
+     * 交易各组未打开时单独装这几个；打开后由上面的包扫描装，bean 名相同，不会装两次。
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "false", matchIfMissing = true)
@@ -52,6 +53,15 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<PrintFactMapper> printFactMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(PrintFactMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 门店销售单指定终端收款尝试（{@code ord_terminal_payment}，TDD-门店销售单指定终端收款）：同理不等 S2，与挂单同一交易事务 */
+        @Bean("ai.neargo.shop.store.mapper.PaymentMappers$TerminalPaymentMapper")
+        MapperFactoryBean<TerminalPaymentMapper> terminalPaymentMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(TerminalPaymentMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

@@ -14,6 +14,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.AttemptView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.CloseOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.CreateOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderQuery;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderView;
@@ -108,7 +109,7 @@ class AcquiringStoreTerminalPaymentPortTest {
         when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", "PYO1", null, OWNER))))
                 .thenReturn(PortResult.ok(view("SUCCEEDED", List.of(won))));
 
-        var p = port.query("E1", "ST1", "PYO1").orElseThrow();
+        var p = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
 
         assertThat(p.paid()).isTrue();
         assertThat(p.paidMinor()).isEqualTo(10000);
@@ -118,10 +119,33 @@ class AcquiringStoreTerminalPaymentPortTest {
     }
 
     @Test
+    void query_without_pay_order_uses_attempt_no() {
+        linked();
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", null, "TPA1", OWNER))))
+                .thenReturn(PortResult.ok(view("CREATED", List.of())));
+
+        var p = port.query("E1", "ST1", null, "TPA1").orElseThrow();
+
+        assertThat(p.payOrderNo()).isEqualTo("PYO1");
+        assertThat(p.status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void close_returns_closed_order_and_unknown_as_empty() {
+        linked();
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", "PYO1", null, OWNER))))
+                .thenReturn(PortResult.ok(view("CLOSED", List.of())))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of()));
+
+        assertThat(port.close("E1", "ST1", "PYO1", "TPA1").orElseThrow().status()).isEqualTo("CLOSED");
+        assertThat(port.close("E1", "ST1", "PYO1", "TPA1")).isEmpty();
+    }
+
+    @Test
     void query_not_found_is_empty() {
         linked();
         when(api.query(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
 
-        assertThat(port.query("E1", "ST1", "PYO1")).isEmpty();
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1")).isEmpty();
     }
 }

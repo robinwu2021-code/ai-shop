@@ -11,6 +11,10 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.paybridge.impl.OrderPaymentResultServiceImpl;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import java.util.Map;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +69,27 @@ class OrderPaymentResultServiceTest {
         assertThat(ack.eventId()).isEqualTo("PAYMENT_SUCCEEDED|PO1|2");
         assertThat(ack.payloadSha256()).isEqualTo(sha(RAW));
         assertThat(ack.status()).isEqualTo("APPLIED");
+    }
+
+    @Test
+    void terminalAttemptIsRoutedBeforeTheOrderLookup() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
+        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"");
+        when(terminal.apply("TPA2612100000000001", "PAYMENT_SUCCEEDED|PO1|2"))
+                .thenReturn(Outcome.APPLIED, Outcome.DUPLICATE, Outcome.EXCEPTION, Outcome.PENDING)
+                .thenThrow(new IllegalStateException("pay down"));
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(raw).status()).isEqualTo("DUPLICATE");
+        assertThat(routed.receive(raw).status()).isEqualTo("IGNORED");
+        assertThatThrownBy(() -> routed.receive(raw)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThatThrownBy(() -> routed.receive(raw)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        verify(orders, never()).selectOne(any());
+        verify(repair, never()).markPaid(any(), any(), any());
     }
 
     @Test

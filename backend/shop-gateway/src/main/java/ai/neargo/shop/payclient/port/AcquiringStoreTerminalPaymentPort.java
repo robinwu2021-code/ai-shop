@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.AttemptView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.CloseOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.CreateOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderQuery;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderView;
@@ -86,18 +87,43 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     }
 
     @Override
-    public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo) {
+    public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
         Owner owner = owner(entityNo, storeNo);
+        var q = new OrderQuery(BIZ_TYPE, payOrderNo, payOrderNo == null ? attemptNo : null, owner);
+        PortResult<OrderView> r = call((app, credential, source) -> api.query(app, credential, source, q));
+        if ("PAY_ORDER_NOT_FOUND".equals(r.errorCode())) return Optional.empty();
+        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
+        return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));
+    }
+
+    @Override
+    public Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+        Owner owner = owner(entityNo, storeNo);
+        var cmd = new CloseOrder(BIZ_TYPE, payOrderNo, payOrderNo == null ? attemptNo : null, owner);
+        PortResult<OrderView> r = call((app, credential, source) -> api.close(app, credential, source, cmd));
+        // PAY_ORDER_STATE：near-pay 补查结果不明，暂不能关；稍后由补偿任务再试
+        if ("PAY_ORDER_STATE".equals(r.errorCode())) return Optional.empty();
+        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
+        return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));
+    }
+
+    private interface Call {
+        PortResult<OrderView> run(String app, String credential, String source);
+    }
+
+    private PortResult<OrderView> call(Call call) {
         String app = AcquiringCallers.appOf(BIZ_TYPE);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
-        PortResult<OrderView> r = ServiceCalls.call(ServiceName.PAY,
-                () -> api.query(app, credential, source, new OrderQuery(BIZ_TYPE, payOrderNo, null, owner)));
-        if ("PAY_ORDER_NOT_FOUND".equals(r.errorCode())) return Optional.empty();
-        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
-        OrderView v = r.value();
-        if (v == null || !payOrderNo.equals(v.payOrderNo())) throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
-        return Optional.of(payment(v));
+        return ServiceCalls.call(ServiceName.PAY, () -> call.run(app, credential, source));
+    }
+
+    private static OrderView checked(OrderView v, String payOrderNo, String attemptNo) {
+        if (v == null || payOrderNo != null && !payOrderNo.equals(v.payOrderNo())
+                || payOrderNo == null && !attemptNo.equals(v.outOrderNo())) {
+            throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
+        }
+        return v;
     }
 
     /** 平台商户号取主体来源关联的 merchantRef（同 {@link AcquiringPaymentInitiationPort}） */
