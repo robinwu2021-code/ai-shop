@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.dto.ServiceTaskPreparationVO;
 import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
@@ -284,7 +285,7 @@ public final class ServiceTaskStockPreparationCoordinator {
 
     private ExecutionBinding operationBinding(
             String entity, String store, String actor, String number) {
-        var current = access.requireSelf(new ExecutionScope("MAIN", entity, store));
+        var current = access.requireSelf(new ExecutionScope(BeautyTenant.NO, entity, store));
         if (!actor.equals(current.identity().actorNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         var source = db.read(() -> submissions.selectSubmission(entity, store, number));
         require(source != null && "START".equals(source.getAction()));

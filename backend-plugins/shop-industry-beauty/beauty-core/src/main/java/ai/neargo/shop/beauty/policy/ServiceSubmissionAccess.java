@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
@@ -75,7 +76,7 @@ public final class ServiceSubmissionAccess {
                             () ->
                                     receipts.selectOne(
                                             Wrappers.<BtyGuestClaimReceipt>lambdaQuery()
-                                                    .eq(BtyGuestClaimReceipt::getTenantNo, "MAIN")
+                                                    .eq(BtyGuestClaimReceipt::getTenantNo, BeautyTenant.NO)
                                                     .eq(
                                                             BtyGuestClaimReceipt::getEntityNo,
                                                             context.getEntityNo())
@@ -181,7 +182,7 @@ public final class ServiceSubmissionAccess {
         if (owner == null
                 || !owner.allowed(
                         new MerchantOperatorAccessPort.Query(
-                                "MAIN",
+                                BeautyTenant.NO,
                                 entity,
                                 store,
                                 user.userNo(),

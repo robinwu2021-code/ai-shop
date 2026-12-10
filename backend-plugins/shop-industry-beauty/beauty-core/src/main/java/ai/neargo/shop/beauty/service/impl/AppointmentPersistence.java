@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
@@ -64,7 +65,7 @@ public final class AppointmentPersistence {
                 .toList();
         if (itemNos.isEmpty()) { return rows; }
         var owned = read(() -> items.selectList(Wrappers.<BtyAppointmentItem>lambdaQuery()
-                        .eq(BtyAppointmentItem::getTenantNo, "MAIN")
+                        .eq(BtyAppointmentItem::getTenantNo, BeautyTenant.NO)
                         .eq(BtyAppointmentItem::getEntityNo, entity)
                         .in(BtyAppointmentItem::getAppointmentItemNo, itemNos)
                         .eq(BtyAppointmentItem::getDeleted, 0)))
@@ -76,13 +77,13 @@ public final class AppointmentPersistence {
 
     public BtyAppointment root(String number) {
         return read(() -> roots.selectOne(Wrappers.<BtyAppointment>lambdaQuery()
-                .eq(BtyAppointment::getTenantNo, "MAIN").eq(BtyAppointment::getAppointmentNo, number)));
+                .eq(BtyAppointment::getTenantNo, BeautyTenant.NO).eq(BtyAppointment::getAppointmentNo, number)));
     }
 
     /** 按主体与门店取预约：别的门店的预约与不存在的一样查不到。 */
     public BtyAppointment root(String entity, String store, String number) {
         return read(() -> roots.selectOne(Wrappers.<BtyAppointment>lambdaQuery()
-                .eq(BtyAppointment::getTenantNo, "MAIN").eq(BtyAppointment::getEntityNo, entity)
+                .eq(BtyAppointment::getTenantNo, BeautyTenant.NO).eq(BtyAppointment::getEntityNo, entity)
                 .eq(BtyAppointment::getStoreNo, store).eq(BtyAppointment::getAppointmentNo, number)));
     }
 
@@ -103,7 +104,7 @@ public final class AppointmentPersistence {
         Long revision = currentRevision(root);
         if (revision == null) { return null; }
         return read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
+                .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO)
                 .eq(BtyAppointmentArrangement::getEntityNo, root.getEntityNo())
                 .eq(BtyAppointmentArrangement::getAppointmentNo, root.getAppointmentNo())
                 .eq(BtyAppointmentArrangement::getArrangementRevision, revision)));
@@ -112,7 +113,7 @@ public final class AppointmentPersistence {
     /** 预览即草稿修订；确认后同一行升为生效版，按预览号仍能找到。 */
     public BtyAppointmentArrangement preview(String number) {
         var value = read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN").eq(BtyAppointmentArrangement::getPreviewNo,
+                .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO).eq(BtyAppointmentArrangement::getPreviewNo,
                         number)));
         if (value == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         return value;
@@ -128,7 +129,7 @@ public final class AppointmentPersistence {
     AppointmentChange changeOrNull(String number) {
         if (number == null) { return null; }
         var revision = read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
+                .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO)
                 .eq(BtyAppointmentArrangement::getChangeNo, number)));
         return revision == null ? null : AppointmentChange.of(revision);
     }
@@ -136,7 +137,7 @@ public final class AppointmentPersistence {
     /** 按请求键找已受理的变更：摘要不同即冲突（§2.3）。 */
     AppointmentChange accepted(String entity, String store, String action, String keyHash, String requestHash) {
         var revision = read(() -> arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
+                .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO)
                 .eq(BtyAppointmentArrangement::getEntityNo, entity)
                 .eq(BtyAppointmentArrangement::getStoreNo, store)
                 .eq(BtyAppointmentArrangement::getAction, action)

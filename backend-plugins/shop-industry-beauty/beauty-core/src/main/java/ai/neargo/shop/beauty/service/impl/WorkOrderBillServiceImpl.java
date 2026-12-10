@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.BusinessTraceVO;
 import ai.neargo.shop.beauty.dto.CurrencyBillVO;
 import ai.neargo.shop.beauty.dto.ManualReceiptSummaryVO;
@@ -312,7 +313,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                         projection,
                         "SOURCE_UNAVAILABLE");
             }
-            var scope = new CheckoutPort.CheckoutScope("MAIN", entity, store, actor);
+            var scope = new CheckoutPort.CheckoutScope(BeautyTenant.NO, entity, store, actor);
             var operation = new CheckoutPort.OperationRef("BEAUTY", command.operationNo());
             var quote = owner.readQuote(scope, operation);
             AppointmentPersistence.require(
@@ -514,7 +515,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             if (owner == null) throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
             var facts =
                     owner.source(
-                            new CheckoutPort.CheckoutScope("MAIN", entity, store, actor),
+                            new CheckoutPort.CheckoutScope(BeautyTenant.NO, entity, store, actor),
                             new CheckoutPort.SourceLookup(
                                     new CheckoutPort.OperationRef("BEAUTY", c.operationNo()), sub));
             if (facts == null || facts.orderNo() == null)
@@ -831,7 +832,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             var task =
                                     tasks.selectOne(
                                             Wrappers.<BtyServiceTask>lambdaQuery()
-                                                    .eq(BtyServiceTask::getTenantNo, "MAIN")
+                                                    .eq(BtyServiceTask::getTenantNo, BeautyTenant.NO)
                                                     .eq(BtyServiceTask::getEntityNo, entity)
                                                     .eq(BtyServiceTask::getTaskNo, businessNo));
                             if (task != null

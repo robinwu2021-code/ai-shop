@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.shop.auth.SecurityUtils;
@@ -84,7 +85,7 @@ public final class AppointmentPreparation {
         }
         else if (customerRef == null) { customer = null; }
         else {
-            customer = customers.getObject().resolveReference(new EntitlementContext("MAIN", user.userNo(),
+            customer = customers.getObject().resolveReference(new EntitlementContext(BeautyTenant.NO, user.userNo(),
                     BizKey.next("BTCR"), IdempotencyScope.requestHash(customerRef)),
                     new CustomerIdentityPort.ReferenceQuery(match.scope().entityNo(), match.scope().storeNo(),
                             customerRef)).userNo();
@@ -103,7 +104,7 @@ public final class AppointmentPreparation {
         p.setFrozenPlan(match.plan()); p.setPlanHash(ResourcePlanContract.hash(match.plan()));
         p.setSnapshot(db.json.writeValueAsString(match.snapshot()));
         p.setExpiresAt(AppointmentPersistence.now().plusMinutes(5));
-        db.tx(() -> { if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", p.getEntityNo(), p.getStoreNo()); p.setStatus(BtyAppointmentArrangement.DRAFT); db.arrangements.insert(p); return null; });
+        db.tx(() -> { if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo()); p.setStatus(BtyAppointmentArrangement.DRAFT); db.arrangements.insert(p); return null; });
         return view(p);
     }
     public void customer(BtyAppointmentArrangement preview, String reference, String guestNo) {
@@ -119,7 +120,7 @@ public final class AppointmentPreparation {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (reference == null) { AppointmentPersistence.require(preview.getCustomerRef() == null); return; }
-        var resolved = customers.getObject().resolveReference(new EntitlementContext("MAIN",
+        var resolved = customers.getObject().resolveReference(new EntitlementContext(BeautyTenant.NO,
                 access.actor().operatorNo(),
                 BizKey.next("BTCR"), IdempotencyScope.requestHash(reference)),
                 new CustomerIdentityPort.ReferenceQuery(preview.getEntityNo(), preview.getStoreNo(), reference));
@@ -219,7 +220,7 @@ public final class AppointmentPreparation {
         AppointmentPersistence.require(preview.getExpiresAt().isAfter(AppointmentPersistence.now()) || release);
         try {
             return db.tx(() -> {
-                if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", preview.getEntityNo(), preview.getStoreNo());
+                if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());
                 if (target == null) {
                     var locked = db.arrangements.selectByPreviewForUpdate(preview.getEntityNo(), preview.getStoreNo(),
                             preview.getPreviewNo());
@@ -344,7 +345,7 @@ public final class AppointmentPreparation {
         if (observed.getAppointmentOperationNo() != null) { return linkedReception(observed); }
         var payload = db.json.readValue(observed.getFrozenPayload(), WalkInPayload.class);
         var match = payload.matched();
-        AppointmentPersistence.require(match != null && "MAIN".equals(match.scope().tenantNo())
+        AppointmentPersistence.require(match != null && BeautyTenant.NO.equals(match.scope().tenantNo())
                 && entity.equals(match.scope().entityNo()) && store.equals(match.scope().storeNo()));
         var preview = new BtyAppointmentArrangement();
         preview.setEntityNo(entity); preview.setStoreNo(store); preview.setPreviewNo(payload.previewNo());
@@ -389,7 +390,7 @@ public final class AppointmentPreparation {
             }
             var root = createRoot(preview, payload.appointmentNo());
             workOrders.verifyCreateLocked(match);
-            if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", preview.getEntityNo(), preview.getStoreNo());
+            if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());
             // 锁等待之后才看时间：计划已开始就整体回滚，交给重新排期（不把「已过开始时间」记成资源拒绝）
             var at = clock.instant();
             if (ai.neargo.shop.beauty.booking.policy.ResourcePlanCodec.decode(match.plan()).demands().stream()
@@ -452,7 +453,7 @@ public final class AppointmentPreparation {
         return createRoot(p, BizKey.next("BTA"));
     }
     private BtyAppointment createRoot(BtyAppointmentArrangement p, String number) {
-        if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", p.getEntityNo(), p.getStoreNo());
+        if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo());
         var root = new BtyAppointment();
         root.setEntityNo(p.getEntityNo()); root.setStoreNo(p.getStoreNo());
         root.setAppointmentNo(number); root.setCustomerRef(p.getCustomerRef());

@@ -1381,7 +1381,7 @@ CREATE TABLE `rsv_resource` (
 
 CREATE TABLE `rsv_schedule_rule` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家经营主体编号',
   `rule_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '班表规则编号，业务唯一',
   `rule_type` varchar(24) DEFAULT NULL COMMENT '规则类型：WEEKLY 每周规则 / LEAVE 请假 / SHIFT_SWAP 调班 / CLOSED 临时歇业 / OVERTIME 加班；后四种为日期例外',
@@ -1439,7 +1439,7 @@ CREATE TABLE `rsv_personnel_skill` (
 
 CREATE TABLE `rsv_resource_bucket` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家经营主体编号',
   `bucket_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '时段容量编号，业务唯一',
   `resource_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '资源编号；门店级出餐产能时段为空',
@@ -1452,8 +1452,8 @@ CREATE TABLE `rsv_resource_bucket` (
   `capacity` int NOT NULL DEFAULT 0 COMMENT '时段容量上限',
   `held_qty` int NOT NULL DEFAULT 0 COMMENT '已预留未确认的数量',
   `confirmed_qty` int NOT NULL DEFAULT 0 COMMENT '已确认占用的数量',
-  `occupied_qty` int NOT NULL DEFAULT 0 COMMENT '实际正在使用的数量',
-  `cleaning_qty` int NOT NULL DEFAULT 0 COMMENT '清洁整理中的数量（用后暂不可约）',
+  `occupied_qty` int NOT NULL DEFAULT 0 COMMENT '实际正在使用的数量（美业不用、恒为 0：使用中按实际使用段计容量）',
+  `cleaning_qty` int NOT NULL DEFAULT 0 COMMENT '清洁整理中的数量（用后暂不可约；美业不建模清洁、恒为 0）',
   `status` varchar(10) DEFAULT NULL COMMENT '时段状态：OPEN 可约 / CLOSED 已关闭',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
@@ -1469,7 +1469,7 @@ CREATE TABLE `rsv_resource_bucket` (
 
 CREATE TABLE `rsv_booking` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家经营主体编号',
   `hold_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约占用编号，业务唯一',
   `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '业务门店编号',
@@ -1497,12 +1497,12 @@ CREATE TABLE `rsv_booking` (
   PRIMARY KEY (`id`),
   KEY `idx_booking_hold_2` (`tenant_no`, `entity_no`, `status`, `expires_at`, `id`),
   UNIQUE KEY `uk_booking_hold_1` (`tenant_no`, `entity_no`, `hold_no`),
-  UNIQUE KEY `uk_rsv_booking_entity_no_store_no_source_type_current_k` (`entity_no`, `store_no`, `source_type`, `current_key`)
+  UNIQUE KEY `uk_rsv_booking_current` (`tenant_no`, `entity_no`, `store_no`, `source_type`, `current_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='一次预约占用：为哪张预约单或到店单占的、是否当前有效；预留、确认、释放是它的状态';
 
 CREATE TABLE `rsv_booking_unit` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家经营主体编号',
   `unit_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '占用单元编号，业务唯一',
   `hold_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属预约占用编号（rsv_booking）',
@@ -1525,6 +1525,7 @@ CREATE TABLE `rsv_booking_unit` (
   PRIMARY KEY (`id`),
   KEY `idx_booking_hold_unit_1` (`tenant_no`, `entity_no`, `bucket_no`, `hold_no`),
   KEY `idx_booking_hold_unit_2` (`tenant_no`, `entity_no`, `hold_no`, `released_at`),
+  KEY `idx_rsv_booking_unit_resource_start` (`tenant_no`, `entity_no`, `resource_no`, `start_at`),
   UNIQUE KEY `uk_booking_hold_unit_1` (`tenant_no`, `entity_no`, `unit_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='占用的资源时段单元：占了哪个资源的哪一段';
 
@@ -1563,7 +1564,7 @@ CREATE TABLE `rsv_booking_segment` (
 
 CREATE TABLE `bty_appointment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户编号，沿用现有租户上下文',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家主体编号（业务发生时的主体快照，不等于账号或支付商户号）',
   `appointment_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约单号',
   `store_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '门店编号',
@@ -1604,7 +1605,7 @@ CREATE TABLE `bty_appointment` (
 
 CREATE TABLE `bty_appointment_item` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户编号，沿用现有租户上下文',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家主体编号（业务发生时的主体快照，不等于账号或支付商户号）',
   `appointment_item_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约项目行编号',
   `appointment_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '所属预约单号',
@@ -1633,7 +1634,7 @@ CREATE TABLE `bty_appointment_item` (
 
 CREATE TABLE `bty_appointment_revision` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '租户编号，沿用现有租户上下文',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '商家主体编号（业务发生时的主体快照，不等于账号或支付商户号）',
   `appointment_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约单号；新约未确认的草稿可为空',
   `arrangement_revision` bigint DEFAULT NULL COMMENT '修订版本号，同一预约单内递增',

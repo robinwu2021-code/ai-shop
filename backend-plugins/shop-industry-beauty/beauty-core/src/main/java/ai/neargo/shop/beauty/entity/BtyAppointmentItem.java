@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.entity;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.math.BigDecimal;
@@ -13,7 +14,7 @@ import lombok.Setter;
 public class BtyAppointmentItem extends BaseEntity {
     /** 存在行业库 {@code bty_appointment_item}（TDD-美业预约收口行业库 §2.1）；行类型固定 SERVICE（餐饮预点菜品是 PREORDER_DISH）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointmentItem() {
-        setTenantNo("MAIN");
+        setTenantNo(BeautyTenant.NO);
     }
     /** 行类型：服务项目（同表的餐饮预点菜品是 PREORDER_DISH）。 */
     private String itemKind = "SERVICE";

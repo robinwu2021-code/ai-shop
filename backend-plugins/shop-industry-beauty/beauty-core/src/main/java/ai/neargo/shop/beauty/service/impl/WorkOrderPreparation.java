@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
@@ -179,7 +180,7 @@ public final class WorkOrderPreparation {
             }
             facts.add(product);
         }
-        var scope = new BeautyBooking.Scope("MAIN", entity, store);
+        var scope = new BeautyBooking.Scope(BeautyTenant.NO, entity, store);
         return db.read(() -> {
             List<AppointmentPlanItemVO> items = new ArrayList<>();
             List<WorkOrderTaskSnapshotVO> frozen = new ArrayList<>();
@@ -277,7 +278,7 @@ public final class WorkOrderPreparation {
      * 核对之后政策才发布的，预约仍按核对时冻结的版本走；下一次预约用新版本。
      */
     private BtyStorePolicy policyHead(String entity, String store, String policyNo) {
-        return policies.selectOne(BtyStorePolicy.beautyQuery().eq(BtyStorePolicy::getTenantNo, "MAIN")
+        return policies.selectOne(BtyStorePolicy.beautyQuery().eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO)
                 .eq(BtyStorePolicy::getEntityNo, entity).eq(BtyStorePolicy::getStoreNo, store)
                 .eq(BtyStorePolicy::getPolicyNo, policyNo));
     }

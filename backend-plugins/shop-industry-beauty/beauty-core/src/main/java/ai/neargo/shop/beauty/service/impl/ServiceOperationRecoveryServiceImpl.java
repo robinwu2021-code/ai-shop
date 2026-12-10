@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -101,7 +102,7 @@ public final class ServiceOperationRecoveryServiceImpl implements ServiceOperati
                         () ->
                                 receptions.selectOne(
                                         Wrappers.<BtyReceptionOperation>lambdaQuery()
-                                                .eq(BtyReceptionOperation::getTenantNo, "MAIN")
+                                                .eq(BtyReceptionOperation::getTenantNo, BeautyTenant.NO)
                                                 .eq(BtyReceptionOperation::getEntityNo, entity)
                                                 .eq(BtyReceptionOperation::getStoreNo, store)
                                                 .eq(

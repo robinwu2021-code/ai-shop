@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.shop.auth.SecurityUtils;
@@ -540,7 +541,7 @@ public final class WorkOrderCoordinator {
             PreparedWorkOrderScope prepared, long revision, String workOrderNo) {
         boolean walkIn = "RECEIVE_WALK_IN".equals(op.getAction());
         return db.tx(() -> {
-            if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", prepared.scope().entityNo(), prepared.scope().storeNo());
+            if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, prepared.scope().entityNo(), prepared.scope().storeNo());
             if (observed != null) {
                 var root = db.lock(observed);
                 if (root != null && workOrderNo.equals(root.getWorkOrderNo())) {
@@ -617,7 +618,7 @@ public final class WorkOrderCoordinator {
     }
     private WorkOrderVO persist(BtyReceptionOperation op, PreparedWorkOrderScope prepared) {
         var scope = prepared.scope();
-        if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", scope.entityNo(), scope.storeNo());
+        if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, scope.entityNo(), scope.storeNo());
         var root = new BtyWorkOrder(); root.setEntityNo(scope.entityNo()); root.setStoreNo(scope.storeNo());
         root.setWorkOrderNo(op.getWorkOrderNo()); root.setAppointmentNo(op.getAppointmentNo());
         root.setCustomerRef(prepared.identity().kind() + ":" + prepared.identity().reference());

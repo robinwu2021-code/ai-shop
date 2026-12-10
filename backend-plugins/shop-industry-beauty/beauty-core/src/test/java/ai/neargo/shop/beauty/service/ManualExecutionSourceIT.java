@@ -742,9 +742,14 @@ public class ManualExecutionSourceIT {
         void startPauseStepCompleteAndClose() {
             runner().withBean(ServiceExecutionPort.class, this::preparedOwner).run(c -> {
                 var h = harness(c); prepare(h); var flow = workflow(c);
+                // 顾客在预约项目上指定了 P，开工的正是 P：参与段记为指定（提成依据）
+                sql.update("UPDATE bty_appointment_item SET requested_personnel_no='P' WHERE appointment_item_no='ITEM'");
                 var started = as("100", () -> flow.startTask("E", "S", "100", "WO", "TASK",
                         new ServiceTaskActionReq(taskVersion()), "K-START"));
                 assertThat(started.workOrder().status()).isEqualTo("IN_SERVICE");
+                assertThat(sql.queryForMap("SELECT tenant_no, store_no, designated FROM ind_assignment"))
+                        .containsEntry("tenant_no", "MAIN").containsEntry("store_no", "S")
+                        .containsEntry("designated", 1);
                 var task = started.tasks().getFirst();
                 assertThat(task.status()).isEqualTo("IN_SERVICE");
                 assertThat(task.steps()).singleElement().satisfies(s -> {
@@ -814,6 +819,8 @@ public class ManualExecutionSourceIT {
                 assertThat(bookingCalls).containsExactly("start");
                 assertThat(count("bty_service_step")).isOne();
                 assertThat(count("ind_assignment")).isOne();
+                // 没有顾客指定：轮排
+                assertThat(sql.queryForObject("SELECT designated FROM ind_assignment", Integer.class)).isZero();
                 assertThat(code(() -> as("100", () -> flow.pauseTask("E", "S", "100", "WO", "TASK",
                         new ServiceTaskActionReq(taskVersion()), "K1")))).isEqualTo(ErrorCode.CONFLICT);
                 assertThat(code(() -> as("100", () -> flow.pauseTask("E", "S", "100", "WO", "TASK",

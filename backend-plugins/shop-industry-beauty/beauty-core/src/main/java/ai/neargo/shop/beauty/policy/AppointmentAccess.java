@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -24,7 +25,7 @@ public final class AppointmentAccess {
             throw new IllegalStateException("appointment actor checks require no caller transaction");
         }
         var user = SecurityUtils.requireUser();
-        if (!"MAIN".equals(user.tenantNo()) || !user.userNo().equals(actor)) { denied(); }
+        if (!BeautyTenant.NO.equals(user.tenantNo()) || !user.userNo().equals(actor)) { denied(); }
         return user;
     }
     public void consumer(String userNo) {

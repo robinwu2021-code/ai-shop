@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.ClaimGuestReq;
 import ai.neargo.shop.beauty.dto.GuestClaimVO;
@@ -94,7 +95,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
     public GuestClaimVO recoverClaim(String entity, String store, String actor, String operationNo) {
         var scope = access.customer(entity, store, actor);
         var op = db.read(() -> operations.selectOne(Wrappers.<BtyReceptionOperation>lambdaQuery()
-                .eq(BtyReceptionOperation::getTenantNo, "MAIN").eq(BtyReceptionOperation::getEntityNo, entity)
+                .eq(BtyReceptionOperation::getTenantNo, BeautyTenant.NO).eq(BtyReceptionOperation::getEntityNo, entity)
                 .eq(BtyReceptionOperation::getStoreNo, store).eq(BtyReceptionOperation::getOperationNo, operationNo)
                 .eq(BtyReceptionOperation::getEndpoint, "BAPI-032")));
         if (op == null) { throw BizException.of(ErrorCode.NOT_FOUND); }

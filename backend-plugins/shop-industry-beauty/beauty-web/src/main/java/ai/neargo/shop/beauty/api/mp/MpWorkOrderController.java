@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.api.mp;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
@@ -45,7 +46,7 @@ public class MpWorkOrderController {
 
     private void requireConsumer() {
         var user = SecurityUtils.requireUser();
-        if (!"MAIN".equals(user.tenantNo())
+        if (!BeautyTenant.NO.equals(user.tenantNo())
                 || !"CONSUMER".equals(user.realm().name())
                 || !"USR".equals(user.subjectKind().name())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
