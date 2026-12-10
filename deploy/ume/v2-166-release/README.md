@@ -306,3 +306,11 @@
   - `invoice-range-watermark` 每半小时（`20 5/30 * * * *`），首轮 08:35:20，本记录未等到。
   - `ivc_transmission`：SENT 30、REVIEW 6（即上面停放的 STUB）。
 - 回退：`sudo cp /data0/app/ai-shop-v2-beauty/run.sh.before-157de7872-20261208T080445Z /data0/app/ai-shop-v2-beauty/run.sh && sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-157de7872-20261208T080445Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `8874563d0`，任务开关一并去掉）；旧容器留作 `ai-shop-v2-beauty-before-157de7872`（已停，restart=no）。STUB 任务按备份还原。
+
+### .81 beauty · 2026-12-10 11:03Z（UTC）· 美业开工完工与行业库收尾（`e7fe64797`）
+- 依据：用户「发 81 新包」。内容见 [TDD-美业服务执行开工完工](../../../docs/technical/TDD-美业服务执行开工完工.md)、[TDD-美业预约收口行业库](../../../docs/technical/TDD-美业预约收口行业库.md) §2.11。
+- 先决（.61 `n_industry`，用户 12-10 批准，已执行）：`deploy/ume/beauty-execution-industry/01`、`02`，记录在该目录 README。
+- 包：**不是 v2 HEAD**。v2 上另一个会话的 `21745028e`（交易 T0-a）把报价状态改写成 `ACTIVE` 并给 `ord_price_quote` 加列，依赖未执行的主库 V746 与待批的 `deploy/ume/t0-price-quote-hash`，不能随本包上线。所以在本地分支 `release/beauty81-p1-20261210`（未推送）上以正在运行的 `157de7872` 为底，cherry-pick 美业 5 个提交 `ab0566a36`、`96aca4394`、`7cb18bade`、`efec83491`、`0b0a67654`（插件外只动网关删除的美业路由），两处文档冲突取 v2 版本 → `e7fe64797`。美业闸门 285 跑 0 红。干净构建 `-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，`releases/shop-app-v2-e7fe64797-beauty.jar`，sha256 前缀 `861b319dcdd56fa8`，本机与服务器一致；依赖清单与 `157de7872` 完全相同（212 个）。
+- 换包前跑 `157de7872-beauty`，无他人锁、无发布进程；本次锁 `.claude-e7fe64797-release.lock` 已删。只改 `release-ref`，`run.sh` 与配置不变（其中 `--shop.booking.rsv-*` 四个旧参数新包不读）。
+- 结果：11:03:39 重启，61 秒起好，health 200，标签 `v2-e7fe64797-beauty`；行业库结构校验通过；ERROR 只有原有的 ship-track 密钥未配。五个新端点在包里（`BizWorkOrderController`）；未登录访问回 401（本实例先认证后路由，401 不能单独证明路由，登录后的调用待 Pocket 实测）。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-e7fe64797-20261210T110336Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `157de7872`；.61 新加的列可空、旧包不读，无需回退库）。
