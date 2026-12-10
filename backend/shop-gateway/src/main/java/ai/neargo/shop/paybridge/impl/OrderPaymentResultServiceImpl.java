@@ -5,6 +5,7 @@ import ai.neargo.shop.paybridge.OrderPaymentResultService;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -15,6 +16,8 @@ import java.util.HexFormat;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,11 +36,25 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     private final TradeMappers.OrderMapper orders;
     private final SettlePort settle;
     private final OrderRepairPort repair;
+    /** 门店销售单指定终端收款（outOrderNo 以 TPA 开头）的入账；交易域没装时为空 */
+    private final StoreTerminalPaymentResultPort terminalPayments;
 
     public OrderPaymentResultServiceImpl(TradeMappers.OrderMapper orders, SettlePort settle, OrderRepairPort repair) {
+        this(orders, settle, repair, (StoreTerminalPaymentResultPort) null);
+    }
+
+    @Autowired
+    public OrderPaymentResultServiceImpl(TradeMappers.OrderMapper orders, SettlePort settle, OrderRepairPort repair,
+                                         ObjectProvider<StoreTerminalPaymentResultPort> terminalPayments) {
+        this(orders, settle, repair, terminalPayments.getIfAvailable());
+    }
+
+    OrderPaymentResultServiceImpl(TradeMappers.OrderMapper orders, SettlePort settle, OrderRepairPort repair,
+                                  StoreTerminalPaymentResultPort terminalPayments) {
         this.orders = orders;
         this.settle = settle;
         this.repair = repair;
+        this.terminalPayments = terminalPayments;
     }
 
     @Override
@@ -53,6 +70,11 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
         String sha = sha256(raw);
+        // 门店销售单的指定终端收款：outOrderNo 是尝试号，不是订单号。必须在查 ord_order 之前分流 ——
+        // 查不到订单会回 IGNORED（200），near-pay 就不再重推，这笔钱只能靠补偿任务捞回（TDD-门店销售单指定终端收款 §1）
+        if (orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) && terminalPayments != null) {
+            return terminal(eventId, sha, orderNo);
+        }
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, orderNo)));
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
@@ -79,6 +101,24 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         // 交易号用回查结果的：markPaid 内部会再回查一次并核对渠道与交易号（查单补上渠道交易号前见 G2）
         repair.markPaid(orderNo, receipt.payChannel(), receipt.tradeNo());
         return new Ack(eventId, sha, "APPLIED", null);
+    }
+
+    /** 交易域回查并入账；支付服务不可达回 503 让 near-pay 重试，其余结果都回 200（重试无意义） */
+    private Ack terminal(String eventId, String sha, String attemptNo) {
+        StoreTerminalPaymentResultPort.Outcome outcome;
+        try {
+            outcome = terminalPayments.apply(attemptNo, eventId);
+        } catch (RuntimeException unavailable) {
+            log.warn("[order-payment-result] 终端收款回查失败 attempt={} cause={}", attemptNo, unavailable.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment query unavailable");
+        }
+        return switch (outcome) {
+            case APPLIED -> new Ack(eventId, sha, "APPLIED", null);
+            case DUPLICATE -> new Ack(eventId, sha, "DUPLICATE", null);
+            // 推送说已付、回查还未付：让 near-pay 稍后再推
+            case PENDING -> throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
+            case EXCEPTION, IGNORED -> ignored(eventId, sha, attemptNo, "terminal payment " + outcome);
+        };
     }
 
     private static Ack ignored(String eventId, String sha, String orderNo, String why) {

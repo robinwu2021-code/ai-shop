@@ -239,6 +239,47 @@ CREATE TABLE IF NOT EXISTS ord_payment
     CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
     CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
 );
+CREATE TABLE IF NOT EXISTS ord_terminal_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    order_no varchar(32) NOT NULL,
+    sub_order_no varchar(32) NOT NULL,
+    terminal_no varchar(64) NOT NULL,
+    pay_order_no varchar(100) DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    product_code varchar(32) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN sub_order_no END),
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) NOT NULL,
+    paid_minor bigint DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    channel_trade_no varchar(128) DEFAULT NULL,
+    card_brand varchar(16) DEFAULT NULL,
+    card_masked varchar(24) DEFAULT NULL,
+    entry_mode varchar(16) DEFAULT NULL,
+    fail_code varchar(48) DEFAULT NULL,
+    last_event_id varchar(96) DEFAULT NULL,
+    operator_no varchar(64) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
+    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
+    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+);
 ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL;

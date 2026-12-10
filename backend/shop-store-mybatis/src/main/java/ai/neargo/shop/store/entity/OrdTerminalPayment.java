@@ -1,0 +1,96 @@
+package ai.neargo.shop.store.entity;
+
+import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * 门店销售单的指定终端收款尝试（一次尝试对应一张 near-pay 支付单）
+ *
+ * <p>表 {@code ord_terminal_payment}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
+ */
+@Getter
+@Setter
+@TableName("ord_terminal_payment")
+public class OrdTerminalPayment extends BaseEntity {
+
+    /** 终端收款尝试号（TPA 开头）；即发给 near-pay 的 outOrderNo */
+    private String attemptNo;
+
+    /** 商家主体编号 */
+    private String entityNo;
+
+    /** 门店编号 */
+    private String storeNo;
+
+    /** 销售主单号 */
+    private String orderNo;
+
+    /** 销售子单号；即发给 near-pay 的 bizNo */
+    private String subOrderNo;
+
+    /** near-pay 终端号（宽度同 acq_pay_order.terminal_no） */
+    private String terminalNo;
+
+    /** near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空 */
+    private String payOrderNo;
+
+    /** 本次应收（最小货币单位） */
+    private Long amountMinor;
+
+    /** 币别 */
+    private String currency;
+
+    /** 指定产品码，空 = 由 near-pay 按终端路由 */
+    private String productCode;
+
+    /** 状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单 */
+    private String status;
+
+    /** 未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用（生成列，只读） */
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String activeKey;
+
+    /** 发起请求的 Idempotency-Key */
+    private String idemKey;
+
+    /** 发起请求体摘要，判定同 key 不同请求 */
+    private String requestSha256;
+
+    /** near-pay 支付单过期时间 */
+    private LocalDateTime expireAt;
+
+    /** 回查确认的实收 */
+    private Long paidMinor;
+
+    /** 支付通道 */
+    private String payChannel;
+
+    /** 渠道交易号快照 */
+    private String channelTradeNo;
+
+    /** 卡组织（near-pay 提供后才有） */
+    private String cardBrand;
+
+    /** bin6******last4（near-pay 提供后才有）；不存完整卡号 */
+    private String cardMasked;
+
+    /** 进卡方式：SWIPE、CHIP、CONTACTLESS */
+    private String entryMode;
+
+    /** 失败或异常原因码 */
+    private String failCode;
+
+    /** 最后应用的结果事件号 */
+    private String lastEventId;
+
+    /** 发起员工编号 */
+    private String operatorNo;
+
+    /** 进入终态的时间 */
+    private LocalDateTime settledAt;
+}

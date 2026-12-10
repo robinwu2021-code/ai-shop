@@ -118,6 +118,10 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 门店销售单发起指定终端收款（TDD-门店销售单指定终端收款）：发起、列表、单笔（可刷新）、撤回；权限码 mch:pay:collect 由控制器判
+            HostRoute.of("GET,POST", "/biz/store-orders/" + ID + "/terminal-payments"),
+            HostRoute.of("GET", "/biz/store-orders/" + ID + "/terminal-payments/" + ID),
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/cancel"),
             // 通知设置
             HostRoute.of("GET,PUT", "/biz/notify/(?:setting|sms-phones|email|wecom)"),
             // 自提与自提点

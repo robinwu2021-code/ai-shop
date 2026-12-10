@@ -105,11 +105,13 @@
 | 修改 | `backend/pay/pay-api/.../client/AcquiringOrderApi.java` | `CreateOrder` 加 `terminalNo` + 8 参便捷构造器；`@JsonInclude(NON_NULL)` |
 | 新增 | `backend/shop-base/.../spi/settle/StoreTerminalPaymentPort.java` | `create / query / close` |
 | 新增 | `backend/shop-gateway/.../payclient/port/AcquiringStoreTerminalPaymentPort.java` | v2 实现；bizType=MALL_ORDER；不调 `/start` |
-| 新增 | `backend/shop-core/.../trade/entity/OrdTerminalPayment.java`、`mapper/OrdTerminalPaymentMapper.java` | MyBatis-Plus |
+| 新增（生成） | `backend/shop-store-mybatis/.../store/entity/OrdTerminalPayment.java`、`PaymentMappers.TerminalPaymentMapper` | MyBatis-Plus；`StoreMapperScanConfig` 在交易组未开时单独装配 |
 | 新增 | `backend/shop-core/.../trade/service/StoreTerminalPaymentService.java` + `impl/...Impl.java` | 发起、读、撤回、`applyResult`；交易库事务 |
 | 新增 | `backend/shop-core/.../trade/api/biz/BizStoreOrderTerminalPaymentController.java` | 四个端点 |
 | 修改 | `backend/shop-gateway/.../paybridge/impl/OrderPaymentResultServiceImpl.java` | `TPA` 前缀分流到 `applyResult`（在查 `ord_order` 之前） |
-| 新增 | `backend/shop-app/.../StoreTerminalPaymentReconcileJob.java` | 补偿 |
+| 新增 | `backend/shop-gateway/.../paybridge/StoreTerminalPaymentReconcileJob.java` | 补偿（每分钟第 30 秒） |
+| 新增 | `backend/shop-base/.../spi/trade/StoreTerminalPaymentResultPort.java` + `shop-core/.../trade/port/StoreTerminalPaymentResultPortImpl.java` | 网关进交易域只走 spi |
+| 修改 | `StoreOrderServiceImpl#cancel`、`ShopStoreMemberRoutes` | 有占用尝试时取消销售单回 20032；四个端点登记门店成员路由 |
 | 修改 | `backend/shop-base/.../common/ErrorCode.java` + 三语 `messages*.properties` | 3 个码 |
 | 新增/重新生成 | `docs/technical/design/schema/retail-ddl/terminal-payment-tables.sql`、`scripts/gen-retail-ddl.py`、`05-n_trade.sql`、`backend/scripts/gen-trade-entities.py`、H2 `schema-test*.sql` + `schema-mysql-test.sql`、`deploy/ume/v2-166-release/29-trade-terminal-payment.sql` | 用户批准审查单后 |
 
@@ -130,13 +132,28 @@
 | AC13 | `AcquiringStoreTerminalPaymentPortTest#legacy_create_omits_terminal_no` | ✅ 2026-12-10 |
 | AC1（端口部分） | `AcquiringStoreTerminalPaymentPortTest#create_sends_terminal_and_attempt_no`、`#query_maps_paid_order_with_channel_trade_no`、`#query_not_found_is_empty` | ✅ 2026-12-10 |
 | AC5（端口部分） | `AcquiringStoreTerminalPaymentPortTest#terminal_rejection_is_returned_as_code`、`#non_whole_dollar_twd_is_rejected_without_calling_pay` | ✅ 2026-12-10 |
-| AC1（服务部分） | `StoreTerminalPaymentMysqlTest#create_pending_attempt` | |
-| AC2–AC5、AC11、AC12 | `StoreTerminalPaymentMysqlTest#…` | |
-| AC6–AC10 | `StoreTerminalPaymentResultMysqlTest#…` | |
+| AC1–AC3（服务） | `StoreOrderMysqlTest#terminalChargeCreatesOnePendingAttemptForTheRemainderAndReplaysByKey` | ✅ 2026-12-10 |
+| AC4 | `StoreOrderMysqlTest#terminalChargeAmountMustEqualTheRemainderAndPartialCashCounts`（TWD 非整元在端口测试） | ✅ 2026-12-10 |
+| AC5、AC9（建单超时→UNKNOWN→同号重建） | `StoreOrderMysqlTest#terminalRejectFailsAndReleasesWhileTimeoutStaysUnknownUntilQueried` | ✅ 2026-12-10 |
+| AC6、AC7、AC11 | `StoreOrderMysqlTest#terminalPaidResultSettlesTheOrderOnceThroughTheCollectionPath` | ✅ 2026-12-10 |
+| AC8、AC14 | `StoreOrderMysqlTest#terminalPaidButMismatchedOrLateIsAnExceptionThatKeepsTheSubOrderBlocked` | ✅ 2026-12-10 |
+| AC9（补偿） | `StoreOrderMysqlTest#terminalReconcileExpiresClosedAttemptsAndLeavesFreshOnes` | ✅ 2026-12-10 |
+| AC12 | `StoreOrderMysqlTest#terminalCancelClosesFirstAndOnlyThenFreesTheSubOrder`；端口 `AcquiringStoreTerminalPaymentPortTest#close_returns_closed_order_and_unknown_as_empty` | ✅ 2026-12-10 |
+| AC10、推送分流 | `OrderPaymentResultServiceTest`（7 项，含 `terminalAttemptIsRoutedBeforeTheOrderLookup`） | ✅ 2026-12-10 |
+| 路由准入 | `StoreScopedDailyRoutesFlowTest#storeOrderRoutesPassAdmission`（30 项） | ✅ 2026-12-10 |
+
+AC11 的「两台终端」靠 payOrderNo 与尝试号一一对应保证（每笔只按自己的尝试号回查入账），未单独造双终端用例。
 
 ## §6 对账二 · 设计 → 实现
 
-（实现后填写）
+与 §2 一致，偏差如下：
+
+1. **`05-n_trade.sql` 手工插入**：`gen-retail-ddl.py` 已加来源，但本机缺 ai-shop-slim 基础 DDL 跑不了；表按生成位置（`ord_payment` 之后）逐字插入，美业测试库 `V1__trade_design.sql` 同步。有基础 DDL 的机器重跑生成器应零差异。
+2. **测试叠加层生成器**：`gen-trade-design-test-overlay.py` 增加 `ord_terminal_payment`（去掉 `STORED` 与反引号、保留唯一键），`schema-test-extra.sql` / `schema-mysql-test.sql` 由它生成。
+3. **取消销售单的守卫**：§2 未列，补上 —— 有占用尝试（含 EXCEPTION）时 `POST /biz/store-orders/{no}/cancel` 回 `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`（20032）。Pocket 取消按钮须认这个码。
+4. **端口加 `close` 与按尝试号查单**：依赖 NearPay G-4 `/internal/pay/v2/payments/close`（本机分支 `claude/p3-terminal-order`，未合未部署）。NearPay 未上线前撤回会停在 CLOSING 占住子单，待单过期由补偿任务回查释放。
+5. **时间口径**：尝试表的时间与 `AuditMetaObjectHandler` 同用 JVM 时区（生产 `-Duser.timezone=UTC`），状态迁移显式写 `updated_at`，补偿任务按它判宽限期。
+6. **服务测试并入 `StoreOrderMysqlTest`**：复用其 MySQL 夹具（真实挂单、outbox）；尝试表按设计 DDL 在随机库里建。本机需模板库 `store_order_template`（从 `SHOP_TEST_DB=mysql` 留下的 `shopt_*` 复制 15 张表）。
 
 ## §7 确认与完成
 
@@ -144,3 +161,4 @@
 |---|---|
 | 2026-12-10 | 方案经用户确认（「按建议执行」）；开始 P0-3；审查单待审 |
 | 2026-12-10 | P0-3 完成：`AcquiringStoreTerminalPaymentPortTest` 6 项 + 既有 `AcquiringPaymentInitiationPortTest` 5 项、`AcquiringPaymentPortTest` 4 项通过（15/15）；`ArchitectureTest` 29 项仅 `svcModulesMustNotDependOnEachOther` 红，为既有 marketing→promotion 依赖，与本改动无关。审查单经独立审查修改，待用户批准 |
+| 2026-12-10 | 用户批准审查单（「批准新表，繼續做」）。P0-2 / P0-6 完成：服务、四个端点、结果分流、补偿任务；MySQL 上 `StoreOrderMysqlTest` 35、`StoreScopedDailyRoutesFlowTest` 30、`OrderPaymentResultServiceTest` 7、终端端口 8、`BackendI18nParityTest` 通过；`ArchitectureTest` 仍只有既有 marketing→promotion 一条红。未做：本机端到端（等 NearPay G-1/G-4 合入）、.61 建表（另批） |

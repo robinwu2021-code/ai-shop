@@ -456,7 +456,12 @@ class StoreScopedDailyRoutesFlowTest {
         String[] o = newModelOwner("15965020140");
         for (String[] r : new String[][] {
                 {"POST", "/biz/store-orders"}, {"GET", "/biz/store-orders/OD-NO-SUCH"},
-                {"PUT", "/biz/store-orders/OD-NO-SUCH/invoice-data"}, {"POST", "/biz/store-orders/OD-NO-SUCH/cancel"}}) {
+                {"PUT", "/biz/store-orders/OD-NO-SUCH/invoice-data"}, {"POST", "/biz/store-orders/OD-NO-SUCH/cancel"},
+                // 指定终端收款（TDD-门店销售单指定终端收款）
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-payments"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH"},
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH/cancel"}}) {
             var request = switch (r[0]) {
                 case "GET" -> get(r[1]);
                 case "PUT" -> put(r[1]);
