@@ -1,0 +1,28 @@
+{
+  "_说明": "设计 DDL 与模块 Flyway 序列的对照（2026-12-10 定：建库只认模块 Flyway，设计 DDL 只做目标文档）。scripts/check-ddl-vs-flyway.py 读本文件。sequences 按执行顺序列出，每项是一个独立的 Flyway 位置（各有各的 history）；external 表示迁移在别的仓库，本仓不比对；ddl 为 null 表示该序列的表没有任何设计 DDL 收录。",
+  "libs": {
+    "n_platform": {"ddl": "01-n_platform.sql", "sequences": ["backend/shop-app/src/main/resources/db/n_platform"]},
+    "n_common":   {"ddl": "02-n_common.sql",   "sequences": []},
+    "n_secret":   {"ddl": "03-n_secret.sql",   "sequences": ["backend/secret/secret-store/src/main/resources/db/secret"]},
+    "n_mall":     {"ddl": "04-n_mall.sql",     "sequences": [
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/catalog",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/event",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/fulfillment",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/offline",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/order",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/refund",
+      "backend/commerce/commerce-persistence/src/main/resources/db/mall/subscription"
+    ]},
+    "n_trade":    {"ddl": "05-n_trade.sql",    "sequences": []},
+    "cim":        {"ddl": null, "_note": "渠道集成 cim_*：有迁移、没有任何设计 DDL 收录，运行时归哪个库待定", "sequences": ["backend-plugins/shop-commerce-integration/commerce-core/src/main/resources/db/commerce-integration"]},
+    "n_industry": {"ddl": "06-n_industry.sql", "sequences": ["backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food"]},
+    "n_member":   {"ddl": "07-n_member.sql",   "sequences": []},
+    "n_inventory":    {"ddl": "08-n_inventory.sql",    "external": "../inventory（codeup p2027/inventory）"},
+    "n_pay_merchant": {"ddl": "09-n_pay_merchant.sql", "external": "near-pay"},
+    "n_pay":          {"ddl": "10-n_pay.sql",          "external": "near-pay"},
+    "n_settle":       {"ddl": "11-n_settle.sql",       "external": "near-pay"},
+    "n_service":  {"ddl": "12-n_service.sql",  "sequences": ["backend/invoice/invoice-domain/src/main/resources/db/invoice"]},
+    "n_report":   {"ddl": "13-n_report.sql",   "sequences": ["backend/shop-report/src/main/resources/db/report"]},
+    "n_job":      {"ddl": "14-n_job.sql",      "sequences": ["backend/job/job-store/src/main/resources/db/job"]}
+  }
+}

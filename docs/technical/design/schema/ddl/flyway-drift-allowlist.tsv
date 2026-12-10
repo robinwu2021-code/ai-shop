@@ -1,0 +1,307 @@
+库	类别	对象	差异	处置	说明
+cim	无设计DDL表	cim_account	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_after_sale_line_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_after_sale_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_after_sale_revision	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_authorization_revision	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_availability_publication	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_catalog_scope	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_catalog_snapshot	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_catalog_source	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_certificate_handle	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_connection_revision	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_fulfillment_line_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_fulfillment_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_inbound_event	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_inbound_receipt	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_operation	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_operation_attempt	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_order_line_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_order_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_order_revision	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_product_profile	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_provider	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_redemption_item	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_redemption_link	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_redemption_preview	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_redemption_reversal	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_request_journal	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_resource_mapping	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_resource_mapping_revision	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_source_notice	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_source_withdrawal	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_statement	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_statement_line	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_store_connection	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_sync_policy	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_sync_run	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_sync_run_item	迁移建了，没有任何设计 DDL 收录	待定	
+cim	无设计DDL表	cim_tax_source_notice	迁移建了，没有任何设计 DDL 收录	待定	
+n_common	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
+n_industry	设计独有约束	fnb_kds_subscription.PK(id)	迁移没有同列序的主键/唯一键	待定	
+n_industry	设计独有约束	fnb_kds_subscription.UK(device_no)	迁移没有同列序的主键/唯一键	待定	
+n_industry	设计独有表	bty_appointment	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_appointment_item	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_appointment_revision	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_arrival_challenge	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_guest_claim_receipt	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_reception_operation	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_service_execution_fence	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_service_execution_stock_intent	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_service_step	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_service_submission	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_service_task	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_source_allocation_guard	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_source_observation	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_trade_binding	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	bty_work_order	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	fnb_custody	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	fnb_custody_movement	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	fnb_kitchen_event	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	ind_assignment	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	ind_commission_rule	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	ind_config_revision	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	ind_store_device	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	ind_store_policy	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_booking	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_booking_segment	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_booking_unit	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_personnel_skill	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_resource	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_resource_bucket	设计 DDL 有，迁移没有建	待定	
+n_industry	设计独有表	rsv_schedule_rule	设计 DDL 有，迁移没有建	待定	
+n_industry	迁移独有约束	fnb_kds_subscription.PK(subscription_no)	设计没有同列序的主键/唯一键	待定	
+n_industry	迁移独有约束	fnb_kds_subscription.UK(entity_no,store_no,requested_by,request_key)	设计没有同列序的主键/唯一键	待定	
+n_industry	迁移独有表	fnb_action_log	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_banquet_plan_revision	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_bottle_custody	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_bottle_movement	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_bundle	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_bundle_choice	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_bundle_group	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_business_command	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_business_day	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_business_organization	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_business_share_plan	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cart_delivery	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cash_count	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cash_entry	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cash_payment_link	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_cash_shift	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_channel_import_guard	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_channel_order_source	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_channel_party	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_charge_intent	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_batch_membership	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_cart	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_cart_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_freeze	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_line_membership	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_check_relation	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_close_adjustment	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_close_balance	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_close_exception	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_close_run	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_config_revision	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_core_line_allocation	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_core_order_binding	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_custody_entry	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_dining_device	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_dining_entitlement	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_dish	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_dish_option_group	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_edge_lease	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_external_mapping	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_fee_contract_claim	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_fee_source_binding	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_guest_session	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_identity_authorization	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_identity_operation	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_integration_exception	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_kds_cursor	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_kds_event	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_category	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_channel_binding	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_context	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_exception	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_item_option_group	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_item_sku	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_schedule	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_menu_store	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_metric_definition	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_modifier	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_modifier_component	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_audit	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_challenge	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_draft	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_line	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_signer	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_offline_writer	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_operation_case	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_option_group	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_option_group_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_batch	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_component	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_line	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_order_modifier	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_production_consumption	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_production_consumption_line	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_queue_notice	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_recipe	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_recipe_adjustment	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_recipe_line	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_report_run	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_reservation_preorder	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_return	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_return_amendment	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_return_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_return_stock_disposition	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_room_charge_intent	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_sales_quota_claim	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_sales_restriction	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_scheduled_dispatch	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_seat	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_attendee	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_event	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_form	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_form_batch	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_handover	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_handover_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_service_responsibility	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_settlement	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_settlement_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_sku_station	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_station_runtime	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_balance	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_command	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_movement	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_reservation	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_reservation_item	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_config	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_delivery	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_difference	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_item_state	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_mapping	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_stock_sync_reconciliation	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_store_policy	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_sync_batch	迁移建了，设计 DDL 没有	待定	
+n_industry	迁移独有表	fnb_table_token	迁移建了，设计 DDL 没有	待定	
+n_job	唯一性不同	job_log.UK(run_id)	迁移唯一，设计为普通索引	待定	
+n_job	唯一性不同	job_run.UK(job_name)	迁移唯一，设计为普通索引	待定	
+n_job	设计独有表	job_cursor	设计 DDL 有，迁移没有建	待定	
+n_mall	唯一性不同	mall_order.UK(tenant_no,order_no)	迁移唯一，设计为普通索引	待定	
+n_mall	唯一性不同	mall_order.UK(tenant_no,quote_no)	迁移唯一，设计为普通索引	待定	
+n_mall	唯一性不同	mall_refund.UK(tenant_no,pay_refund_no)	迁移唯一，设计为普通索引	待定	
+n_mall	唯一性不同	mall_refund.UK(tenant_no,refund_no)	迁移唯一，设计为普通索引	待定	
+n_mall	设计独有表	mall_recovery_cursor	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	plan_end_entitlement	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	plan_industry_plan	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	plan_version_end	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_account	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_conversion	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_conversion_item	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_credit_account	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_credit_ledger	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_credit_lot	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_period	设计 DDL 有，迁移没有建	待定	
+n_mall	设计独有表	sub_reservation	设计 DDL 有，迁移没有建	待定	
+n_mall	迁移独有约束	mall_offline_evidence.UK(tenant_no,asset_key)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有约束	mall_offline_payment.UK(tenant_no,order_no,record_type,action_no)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有约束	mall_order.UK(tenant_no,idempotency_owner,idempotency_key)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有约束	mall_refund.UK(tenant_no)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有约束	mall_shipment_item.UK(device_sn)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有约束	mall_shipment_item.UK(tenant_no,shipment_no,line_no)	设计没有同列序的主键/唯一键	待定	
+n_mall	迁移独有表	commerce_event_inbox	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	commerce_outbox	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mall_catalog_change	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mall_end_entitlement	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_account	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_conversion	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_conversion_item	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_credit_account	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_credit_ledger	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_credit_lot	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_period	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	mch_subscription_reservation	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	sys_industry_plan	迁移建了，设计 DDL 没有	待定	
+n_mall	迁移独有表	sys_plan_version_end	迁移建了，设计 DDL 没有	待定	
+n_member	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
+n_platform	序列不完整	backend/shop-app/src/main/resources/db/n_platform	不从 V1 开始：V3 V5 V6	待定	
+n_report	唯一性不同	rpt_build_batch.UK(build_no)	迁移唯一，设计为普通索引	待定	
+n_report	唯一性不同	rpt_day_publication.UK(tenant_no,entity_no,store_no,business_date,date_basis,metric_version)	迁移唯一，设计为普通索引	待定	
+n_report	唯一性不同	rpt_dirty_day.UK(tenant_no,entity_no,store_no,business_date,date_basis,metric_version)	迁移唯一，设计为普通索引	待定	
+n_report	设计独有表	rpt_daily_expectation	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_event	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_funds_daily_refund	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_metric_daily	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_metric_definition	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_publication_revision	设计 DDL 有，迁移没有建	待定	
+n_report	设计独有表	rpt_source_checkpoint	设计 DDL 有，迁移没有建	待定	
+n_report	迁移独有约束	rpt_build_batch.UK(tenant_no,entity_no,store_no,request_key)	设计没有同列序的主键/唯一键	待定	
+n_report	迁移独有表	rpt_daily_goods	迁移建了，设计 DDL 没有	待定	
+n_report	迁移独有表	rpt_daily_store	迁移建了，设计 DDL 没有	待定	
+n_report	迁移独有表	rpt_export_task	迁移建了，设计 DDL 没有	待定	
+n_report	迁移独有表	rpt_food_metric_daily	迁移建了，设计 DDL 没有	待定	
+n_report	迁移独有表	rpt_job_watermark	迁移建了，设计 DDL 没有	待定	
+n_secret	唯一性不同	sec_key.UK(namespace,owner_type,owner_id,direction,key_usage,env)	迁移唯一，设计为普通索引	待定	
+n_secret	唯一性不同	sec_key_version.UK(active_key)	迁移唯一，设计为普通索引	待定	
+n_secret	唯一性不同	sec_key_version.UK(sec_key_id,version_index)	迁移唯一，设计为普通索引	待定	
+n_secret	迁移独有约束	sec_key_version.UK(credential_key)	设计没有同列序的主键/唯一键	待定	
+n_secret	迁移独有约束	sec_key_version.UK(material_digest)	设计没有同列序的主键/唯一键	待定	
+n_service	唯一性不同	ivc_invoice_application.UK(tenant_no,application_no)	迁移唯一，设计为普通索引	待定	
+n_service	唯一性不同	ivc_invoice_application.UK(tenant_no,entity_no,source_type,source_no)	迁移唯一，设计为普通索引	待定	
+n_service	唯一性不同	ivc_regime_profile.UK(tenant_no,entity_no,regime_code)	迁移唯一，设计为普通索引	待定	
+n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V10__invoice_ops_menu.sql	ERROR 1146 (42S02) at line 8: Table 'sys_function_point' doesn't exist	待定	
+n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql	ERROR 1146 (42S02) at line 3: Table 'sys_function_point' doesn't exist	待定	
+n_service	执行失败	backend/invoice/invoice-domain/src/main/resources/db/invoice/V2__invoice_role_permissions.sql	ERROR 1146 (42S02) at line 2: Table 'mch_role' doesn't exist	待定	
+n_service	设计独有表	file_export	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	file_media_asset	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	file_short_link	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	geo_community	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	geo_place	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	geo_poi_cache	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	ivc_channel_request	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	lgs_carrier	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	lgs_carrier_code	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	lgs_waybill	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	lgs_waybill_node	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_channel	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_delivery	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_faq	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_message	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_push_task	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_push_token	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_scene_channel	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_store_recipient	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_store_setting	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_subscribe	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	notify_template	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_agent	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_attempt	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_batch	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_device_log	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_job	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_printer	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_request	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_route_catalog	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_scene_policy	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	prn_template_catalog	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	risk_banned_word	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	risk_blacklist	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	risk_event	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	risk_rule	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	risk_signal_hit	设计 DDL 有，迁移没有建	待定	
+n_service	迁移独有表	ivc_channel_account_revision	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_channel_application	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_channel_application_event	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_channel_application_revision	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_channel_route	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_channel_route_event	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_invoice_application_event	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_invoice_delivery	迁移建了，设计 DDL 没有	待定	
+n_service	迁移独有表	ivc_store_setting	迁移建了，设计 DDL 没有	待定	
+n_trade	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
