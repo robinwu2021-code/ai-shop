@@ -253,7 +253,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 ### 2.11 行业库收尾：租户、索引、共用表、桶计数（清单 P1-4 / #10 M2 M3 M5 M6，2026-12-10）
 
-1 档（只改行业库结构与美业自己的写法，不动对外契约）。.61 脚本：`deploy/ume/beauty-execution-industry/02-booking-tenant-index.sql`，**待用户批准**，排在 01（服务执行两列）之后、新包之前。
+1 档（只改行业库结构与美业自己的写法，不动对外契约）。.61 脚本：`deploy/ume/beauty-execution-industry/02-booking-tenant-index.sql`，**2026-12-10 已在 .61 执行**，排在 01（服务执行两列）之后、新包之前。
 
 **M2 租户号**。美业所有写入的租户都是 `MAIN`，但分散在约 200 处字面量里（SQL 119 处、Java 80 余处），`rsv_*` 一侧用 `scope.tenantNo()`，`scope` 的来源又是字面量。
 

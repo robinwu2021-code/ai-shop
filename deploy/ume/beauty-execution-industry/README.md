@@ -2,7 +2,11 @@
 
 依据 [TDD-美业服务执行开工完工](../../../docs/technical/TDD-美业服务执行开工完工.md) §2.4（01）、[TDD-美业预约收口行业库](../../../docs/technical/TDD-美业预约收口行业库.md) §2.11（02）。
 
-**状态：未执行，待用户批准。**
+**状态：2026-12-10 已在 .61 `n_industry` 执行 01、02（用户批准「先核对再执行」，约 18:15 服务器时间）。**
+执行前核对：01 的四列都不存在；只有旧唯一键；7 张表无空租户；`rsv_booking` 无重复当前行；现场列定义（类型、排序规则、可空）与脚本一致。
+备份：.61 `~/backup/beauty-execution-industry-20261210/before.sql`（9 张表结构 + 数据；`bty_service_task` 4、`bty_work_order` 4、`rsv_schedule_rule` 1 条 INSERT，与现场行数一致）。
+执行后核对：四列可空、`utf8mb4_bin`；`rsv_booking` 只剩 `uk_rsv_booking_current`，`rsv_booking_unit` 有 `idx_rsv_booking_unit_resource_start`；7 张表 `tenant_no` NOT NULL 默认 `MAIN`；行数不变。
+回退：结构回退需手写反向 ALTER（删四列、恢复旧唯一键、删索引、租户改回可空）；数据以备份为准。
 
 | 文件 | 改什么 | 前提 |
 |---|---|---|

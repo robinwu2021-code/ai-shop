@@ -80,7 +80,7 @@
 
 任何一步影响 0 行就整笔回滚，回 409（版本或前态不符）。
 
-### 2.4 防重两列（行业库，1 档；.61 脚本 `deploy/ume/beauty-execution-industry/01-action-columns.sql`，待批）
+### 2.4 防重两列（行业库，1 档；.61 脚本 `deploy/ume/beauty-execution-industry/01-action-columns.sql`，2026-12-10 已在 .61 执行）
 
 草稿原拟新表 `bty_service_action`。实现时按用户 11-25 定的原则改掉：「数据库只存业务数据，防重属于功能能力，由应用层 + 业务行做，不建技术件」。
 做法与门店策略修订行同一个思路（修订行就是回执）：动作改哪一行，就在哪一行记 `action_key_hash`（键摘要，含动作人的命名空间）与 `action_hash`（参数摘要）。
