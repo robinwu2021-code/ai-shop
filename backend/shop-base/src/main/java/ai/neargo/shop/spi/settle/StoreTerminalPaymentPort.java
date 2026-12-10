@@ -1,0 +1,36 @@
+package ai.neargo.shop.spi.settle;
+
+import java.time.Instant;
+import java.util.Optional;
+
+/**
+ * 门店销售单的指定终端收款（TDD-门店销售单指定终端收款）：在支付服务建一张只派给某台终端的支付单，并按支付单号回查。
+ *
+ * <p>一次尝试一张支付单：{@code attemptNo} 即支付服务的 outOrderNo，{@code subOrderNo} 即 bizNo。
+ * 不负责发起渠道：终端刷卡时由支付服务自己开卡片尝试。
+ */
+public interface StoreTerminalPaymentPort {
+
+    /** 建单；支付服务业务拒绝时 {@link Created#rejectCode()} 非空、{@link Created#payment()} 为空 */
+    Created create(Create request);
+
+    /** 按支付单号查原单；查不到为空 */
+    Optional<Payment> query(String entityNo, String storeNo, String payOrderNo);
+
+    record Create(String attemptNo, String subOrderNo, String entityNo, String storeNo, String terminalNo,
+                  long amountMinor, String currency, String subject, Instant expireAt) { }
+
+    record Created(Payment payment, String rejectCode) { }
+
+    /**
+     * 支付服务的原单事实。{@code status}：PENDING 未付、SUCCEEDED 已付（含之后的部分/全额退款）、CLOSED 已关单。
+     * {@code channelTradeNo} 取成功那笔尝试的交易号，未付为空。
+     */
+    record Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
+                   long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
+
+        public boolean paid() {
+            return "SUCCEEDED".equals(status);
+        }
+    }
+}

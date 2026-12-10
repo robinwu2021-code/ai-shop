@@ -1,0 +1,127 @@
+package ai.neargo.shop.payclient.port;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.pay.client.AcquiringOrderApi;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.AttemptView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.CreateOrder;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderQuery;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.Owner;
+import ai.neargo.shop.pay.client.PortResult;
+import ai.neargo.shop.payclient.PaySourceLinkApi;
+import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort.Create;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** TDD-门店销售单指定终端收款 AC1 / AC5 / AC13：建单报文契约（near-pay {@code /internal/pay/v2/payments}）。 */
+class AcquiringStoreTerminalPaymentPortTest {
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Owner OWNER = new Owner("PM1", "ST1");
+    private static final Instant EXPIRE = Instant.ofEpochMilli(1_600_000L);
+
+    private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
+    private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
+    private final AcquiringStoreTerminalPaymentPort port =
+            new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"));
+
+    private static Create create(long amount) {
+        return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE);
+    }
+
+    private static OrderView view(String status, List<AttemptView> attempts) {
+        return new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, status, 10000, "TWD",
+                "SUCCEEDED".equals(status) ? 10000 : 0, attempts, "NEWEBPAY_POS_CARD_ONETIME");
+    }
+
+    private void linked() {
+        when(links.status("MAIN", "E1")).thenReturn(new PaySourceLinkApi.Status("APPROVED", "PM1", "VERIFIED", null, null));
+    }
+
+    @Test
+    void create_sends_terminal_and_attempt_no() {
+        linked();
+        when(api.create(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())));
+
+        var created = port.create(create(10000));
+
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
+        assertThat(cmd.getValue()).isEqualTo(new CreateOrder("MALL_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
+                "门店销售", 1_600_000L, "T1"));
+        JsonNode body = JSON.valueToTree(cmd.getValue());
+        assertThat(body.path("terminalNo").asString()).isEqualTo("T1");
+        assertThat(body.path("bizNo").asString()).isEqualTo("SO1");
+        assertThat(body.path("outOrderNo").asString()).isEqualTo("TPA1");
+        assertThat(created.rejectCode()).isNull();
+        assertThat(created.payment().payOrderNo()).isEqualTo("PYO1");
+        assertThat(created.payment().status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void legacy_create_omits_terminal_no() {
+        JsonNode body = JSON.valueToTree(new CreateOrder("MALL_ORDER", "O1", "O1", OWNER, 10000, "TWD", "items", 1L));
+        assertThat(body.has("terminalNo")).isFalse();
+        assertThat(body.path("outOrderNo").asString()).isEqualTo("O1");
+    }
+
+    @Test
+    void terminal_rejection_is_returned_as_code() {
+        linked();
+        when(api.create(any(), any(), any(), any())).thenReturn(PortResult.rejected("BAD_REQUEST", List.of()));
+
+        var created = port.create(create(10000));
+
+        assertThat(created.payment()).isNull();
+        assertThat(created.rejectCode()).isEqualTo("BAD_REQUEST");
+    }
+
+    @Test
+    void non_whole_dollar_twd_is_rejected_without_calling_pay() {
+        assertThatThrownBy(() -> port.create(create(10050)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+        verifyNoInteractions(api, links);
+    }
+
+    @Test
+    void query_maps_paid_order_with_channel_trade_no() {
+        linked();
+        var won = new AttemptView("PAY1", "CH-TRADE-1", "NEWEBPAY", "SUCCEEDED", 10000, "TWD", "ACCEPTED",
+                "NEWEBPAY_POS_CARD_ONETIME");
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", "PYO1", null, OWNER))))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of(won))));
+
+        var p = port.query("E1", "ST1", "PYO1").orElseThrow();
+
+        assertThat(p.paid()).isTrue();
+        assertThat(p.paidMinor()).isEqualTo(10000);
+        assertThat(p.bizNo()).isEqualTo("SO1");
+        assertThat(p.storeNo()).isEqualTo("ST1");
+        assertThat(p.channelTradeNo()).isEqualTo("CH-TRADE-1");
+    }
+
+    @Test
+    void query_not_found_is_empty() {
+        linked();
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+
+        assertThat(port.query("E1", "ST1", "PYO1")).isEmpty();
+    }
+}

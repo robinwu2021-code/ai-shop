@@ -50,8 +50,19 @@ public interface AcquiringOrderApi {
     /** 支付单归属：平台商户号（PM…）与门店号（ST…） */
     record Owner(String merchantNo, String storeNo) { }
 
+    /**
+     * {@code terminalNo}：指定同店终端收款（TDD-门店销售单指定终端收款）；near-pay 校验终端属 owner 的门店并只派给它。
+     * 不指定时为空且不发，报文与原来一致。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
-                       String currency, String subject, long expireAt) { }
+                       String currency, String subject, long expireAt, String terminalNo) {
+
+        public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
+                           String currency, String subject, long expireAt) {
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, null);
+        }
+    }
 
     /** {@code platformProduct} 精确指定产品（如 {@code NEWEBPAY_CARD_ONETIME}），不用 payMethod 映射 */
     record StartOrder(String bizType, String payOrderNo, Owner owner, String platformProduct) { }

@@ -1,0 +1,121 @@
+package ai.neargo.shop.payclient.port;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
+import ai.neargo.shop.pay.client.AcquiringOrderApi;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.AttemptView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.CreateOrder;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderQuery;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderView;
+import ai.neargo.shop.pay.client.AcquiringOrderApi.Owner;
+import ai.neargo.shop.pay.client.PortResult;
+import ai.neargo.shop.payclient.PaySourceLinkApi;
+import ai.neargo.shop.payclient.nearpay.NearPayClients;
+import ai.neargo.shop.spi.pay.CallSourceCodec;
+import ai.neargo.shop.spi.pay.CallSources;
+import ai.neargo.shop.spi.pay.PaymentPort;
+import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
+import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.svc.client.ServiceCalls;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+
+/**
+ * 指定终端收款走 near-pay 收单库新链路（TDD-门店销售单指定终端收款 §2）。
+ *
+ * <p>一期借用 {@code MALL_ORDER}（用户 2026-12-10 J-2）：outOrderNo 是尝试号（TPA…），结果推送据此分流到门店销售单。
+ * 只建单不发起：终端刷卡时 near-pay 自己开卡片尝试，这里调 {@code /start} 反而可能开出别的支付形态。
+ */
+@Component
+@ConditionalOnProperty(name = "shop.pay.acquiring.mode", havingValue = "v2")
+public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPort {
+
+    private static final Logger log = LoggerFactory.getLogger(AcquiringStoreTerminalPaymentPort.class);
+    private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
+    private static final Set<String> PAID = Set.of("SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED");
+
+    private final AcquiringOrderApi api;
+    private final PaySourceLinkApi sourceLinks;
+    private final String sourceScope;
+    private final Map<String, String> credentials;
+
+    @Autowired
+    public AcquiringStoreTerminalPaymentPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks,
+                                             ObjectProvider<StoreSyncProperties> storeSync, Environment env) {
+        this(api, sourceLinks,
+                storeSync.getIfAvailable() == null ? "MAIN" : storeSync.getIfAvailable().sourceScope(),
+                NearPayClients.credentials(env));
+    }
+
+    AcquiringStoreTerminalPaymentPort(AcquiringOrderApi api, PaySourceLinkApi sourceLinks, String sourceScope,
+                                      Map<String, String> credentials) {
+        this.api = api;
+        this.sourceLinks = sourceLinks;
+        this.sourceScope = sourceScope;
+        this.credentials = Map.copyOf(credentials);
+    }
+
+    @Override
+    public Created create(Create r) {
+        // near-pay 对 TWD 只收整数元（G4）
+        if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        Owner owner = owner(r.entityNo(), r.storeNo());
+        var cmd = new CreateOrder(BIZ_TYPE, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
+                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo());
+        String app = AcquiringCallers.appOf(BIZ_TYPE);
+        String credential = AcquiringCallers.credential(credentials, app);
+        String source = CallSourceCodec.encode(CallSources.current());
+        PortResult<OrderView> created = ServiceCalls.call(ServiceName.PAY, () -> api.create(app, credential, source, cmd));
+        if (created.errorCode() != null) {
+            log.warn("[terminal-payment] near-pay 拒绝建单 attempt={} terminal={} code={}",
+                    r.attemptNo(), r.terminalNo(), created.errorCode());
+            return new Created(null, created.errorCode());
+        }
+        OrderView v = created.value();
+        if (v == null || !r.attemptNo().equals(v.outOrderNo())) throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
+        return new Created(payment(v), null);
+    }
+
+    @Override
+    public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo) {
+        Owner owner = owner(entityNo, storeNo);
+        String app = AcquiringCallers.appOf(BIZ_TYPE);
+        String credential = AcquiringCallers.credential(credentials, app);
+        String source = CallSourceCodec.encode(CallSources.current());
+        PortResult<OrderView> r = ServiceCalls.call(ServiceName.PAY,
+                () -> api.query(app, credential, source, new OrderQuery(BIZ_TYPE, payOrderNo, null, owner)));
+        if ("PAY_ORDER_NOT_FOUND".equals(r.errorCode())) return Optional.empty();
+        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
+        OrderView v = r.value();
+        if (v == null || !payOrderNo.equals(v.payOrderNo())) throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
+        return Optional.of(payment(v));
+    }
+
+    /** 平台商户号取主体来源关联的 merchantRef（同 {@link AcquiringPaymentInitiationPort}） */
+    private Owner owner(String entityNo, String storeNo) {
+        PaySourceLinkApi.Status status = ServiceCalls.call(ServiceName.PAY, () -> sourceLinks.status(sourceScope, entityNo));
+        if (status == null || status.merchantRef() == null || status.merchantRef().isBlank()) {
+            throw BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+        }
+        return new Owner(status.merchantRef(), storeNo);
+    }
+
+    private static Payment payment(OrderView v) {
+        boolean paid = PAID.contains(v.status());
+        AttemptView won = v.attempts() == null ? null : v.attempts().stream()
+                .filter(a -> "SUCCEEDED".equals(a.status())).reduce((a, b) -> b).orElse(null);
+        String status = paid ? "SUCCEEDED" : "CLOSED".equals(v.status()) ? "CLOSED" : "PENDING";
+        return new Payment(v.payOrderNo(), v.outOrderNo(), v.bizNo(), v.owner() == null ? null : v.owner().storeNo(),
+                status, v.amountMinor(), v.paidMinor(), v.currency(), v.platformProduct(),
+                paid && won != null ? won.outTradeNo() : null);
+    }
+}
