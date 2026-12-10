@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.policy.CapacityProjection;
@@ -64,7 +65,7 @@ public final class AppointmentMatching {
         if (store == null || !storeNo.equals(store.storeNo()) || !"ACTIVE".equals(store.status())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return new Scope("MAIN", store.entityNo(), store.storeNo());
+        return new Scope(BeautyTenant.NO, store.entityNo(), store.storeNo());
     }
     public Matched match(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt) {

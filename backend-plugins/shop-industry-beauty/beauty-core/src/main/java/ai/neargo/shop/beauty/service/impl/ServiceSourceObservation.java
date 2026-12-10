@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.entity.BtySourceObservation;
@@ -130,7 +131,7 @@ public final class ServiceSourceObservation {
         var facts =
                 owner.source(
                         new CheckoutPort.CheckoutScope(
-                                "MAIN", source.entityNo(), source.storeNo(), actorNo),
+                                BeautyTenant.NO, source.entityNo(), source.storeNo(), actorNo),
                         new CheckoutPort.SourceLookup(
                                 new CheckoutPort.OperationRef("BEAUTY", source.operationNo()),
                                 source.sourceNo()));
@@ -159,7 +160,7 @@ public final class ServiceSourceObservation {
                 () ->
                         mapper.selectOne(
                                 Wrappers.<BtySourceObservation>lambdaQuery()
-                                        .eq(BtySourceObservation::getTenantNo, "MAIN")
+                                        .eq(BtySourceObservation::getTenantNo, BeautyTenant.NO)
                                         .eq(BtySourceObservation::getEntityNo, entity)
                                         .eq(BtySourceObservation::getStoreNo, store)
                                         .eq(BtySourceObservation::getBuyerNo, buyer)
@@ -219,7 +220,7 @@ public final class ServiceSourceObservation {
         var row = mapper.selectCanonicalForUpdate(source.entityNo(), source.sourceNo());
         if (row == null) {
             row = new BtySourceObservation();
-            row.setTenantNo("MAIN");
+            row.setTenantNo(BeautyTenant.NO);
             row.setEntityNo(source.entityNo());
             row.setStoreNo(source.storeNo());
             row.setSourceKind("STORE_ORDER");
@@ -469,7 +470,7 @@ public final class ServiceSourceObservation {
 
     private void identity(Canonical source, BtySourceObservation row) {
         if (row == null
-                || !"MAIN".equals(row.getTenantNo())
+                || !BeautyTenant.NO.equals(row.getTenantNo())
                 || !"STORE_ORDER".equals(row.getSourceKind())
                 || !"BEAUTY".equals(row.getCheckoutCaller())
                 || !source.entityNo().equals(row.getEntityNo())
@@ -610,7 +611,7 @@ public final class ServiceSourceObservation {
             facts =
                     owner.source(
                             new CheckoutPort.CheckoutScope(
-                                    "MAIN", source.entityNo(), source.storeNo(), actor),
+                                    BeautyTenant.NO, source.entityNo(), source.storeNo(), actor),
                             new CheckoutPort.SourceLookup(
                                     new CheckoutPort.OperationRef("BEAUTY", source.operationNo()),
                                     source.sourceNo()));
@@ -646,7 +647,7 @@ public final class ServiceSourceObservation {
                     var rows =
                             mapper.selectList(
                                     Wrappers.<BtySourceObservation>lambdaQuery()
-                                            .eq(BtySourceObservation::getTenantNo, "MAIN")
+                                            .eq(BtySourceObservation::getTenantNo, BeautyTenant.NO)
                                             .eq(BtySourceObservation::getEntityNo, entity)
                                             .eq(BtySourceObservation::getStoreNo, store)
                                             .eq(BtySourceObservation::getCheckoutCaller, "BEAUTY")
@@ -706,7 +707,7 @@ public final class ServiceSourceObservation {
         var row = mapper.selectCanonicalForUpdate(source.entityNo(), source.sourceNo());
         if (row == null) {
             row = new BtySourceObservation();
-            row.setTenantNo("MAIN");
+            row.setTenantNo(BeautyTenant.NO);
             row.setEntityNo(source.entityNo());
             row.setStoreNo(source.storeNo());
             row.setSourceKind("STORE_ORDER");
@@ -841,7 +842,7 @@ public final class ServiceSourceObservation {
 
     private void manualIdentity(ManualCanonical source, BtySourceObservation row) {
         if (row == null
-                || !"MAIN".equals(row.getTenantNo())
+                || !BeautyTenant.NO.equals(row.getTenantNo())
                 || !source.entityNo().equals(row.getEntityNo())
                 || !source.storeNo().equals(row.getStoreNo())
                 || !source.sourceNo().equals(row.getSourceNo())

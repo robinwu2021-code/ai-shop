@@ -1,5 +1,5 @@
 column	bty_appointment	id	bigint unsigned	NO	<null>
-column	bty_appointment	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment	tenant_no	varchar(32)	NO	MAIN
 column	bty_appointment	entity_no	varchar(32)	YES	<null>
 column	bty_appointment	appointment_no	varchar(32)	YES	<null>
 column	bty_appointment	store_no	varchar(32)	YES	<null>
@@ -32,7 +32,7 @@ column	bty_appointment	created_by	varchar(64)	YES	<null>
 column	bty_appointment	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	bty_appointment	updated_by	varchar(64)	YES	<null>
 column	bty_appointment_item	id	bigint unsigned	NO	<null>
-column	bty_appointment_item	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment_item	tenant_no	varchar(32)	NO	MAIN
 column	bty_appointment_item	entity_no	varchar(32)	YES	<null>
 column	bty_appointment_item	appointment_item_no	varchar(32)	YES	<null>
 column	bty_appointment_item	appointment_no	varchar(32)	YES	<null>
@@ -55,7 +55,7 @@ column	bty_appointment_item	created_by	varchar(64)	YES	<null>
 column	bty_appointment_item	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	bty_appointment_item	updated_by	varchar(64)	YES	<null>
 column	bty_appointment_revision	id	bigint unsigned	NO	<null>
-column	bty_appointment_revision	tenant_no	varchar(32)	YES	<null>
+column	bty_appointment_revision	tenant_no	varchar(32)	NO	MAIN
 column	bty_appointment_revision	entity_no	varchar(32)	YES	<null>
 column	bty_appointment_revision	appointment_no	varchar(32)	YES	<null>
 column	bty_appointment_revision	arrangement_revision	bigint	YES	<null>
@@ -90,7 +90,7 @@ column	bty_appointment_revision	created_by	varchar(64)	YES	<null>
 column	bty_appointment_revision	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	bty_appointment_revision	updated_by	varchar(64)	YES	<null>
 column	rsv_booking	id	bigint unsigned	NO	<null>
-column	rsv_booking	tenant_no	varchar(32)	YES	<null>
+column	rsv_booking	tenant_no	varchar(32)	NO	MAIN
 column	rsv_booking	entity_no	varchar(32)	YES	<null>
 column	rsv_booking	hold_no	varchar(32)	YES	<null>
 column	rsv_booking	store_no	varchar(32)	YES	<null>
@@ -142,7 +142,7 @@ column	rsv_booking_segment	created_by	varchar(64)	YES	<null>
 column	rsv_booking_segment	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	rsv_booking_segment	updated_by	varchar(64)	YES	<null>
 column	rsv_booking_unit	id	bigint unsigned	NO	<null>
-column	rsv_booking_unit	tenant_no	varchar(32)	YES	<null>
+column	rsv_booking_unit	tenant_no	varchar(32)	NO	MAIN
 column	rsv_booking_unit	entity_no	varchar(32)	YES	<null>
 column	rsv_booking_unit	unit_no	varchar(32)	YES	<null>
 column	rsv_booking_unit	hold_no	varchar(32)	YES	<null>
@@ -199,7 +199,7 @@ column	rsv_resource	created_by	varchar(64)	YES	<null>
 column	rsv_resource	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	rsv_resource	updated_by	varchar(64)	YES	<null>
 column	rsv_resource_bucket	id	bigint unsigned	NO	<null>
-column	rsv_resource_bucket	tenant_no	varchar(32)	YES	<null>
+column	rsv_resource_bucket	tenant_no	varchar(32)	NO	MAIN
 column	rsv_resource_bucket	entity_no	varchar(32)	YES	<null>
 column	rsv_resource_bucket	bucket_no	varchar(32)	YES	<null>
 column	rsv_resource_bucket	resource_no	varchar(32)	YES	<null>
@@ -222,7 +222,7 @@ column	rsv_resource_bucket	created_by	varchar(64)	YES	<null>
 column	rsv_resource_bucket	updated_at	datetime(3)	NO	CURRENT_TIMESTAMP(3)
 column	rsv_resource_bucket	updated_by	varchar(64)	YES	<null>
 column	rsv_schedule_rule	id	bigint unsigned	NO	<null>
-column	rsv_schedule_rule	tenant_no	varchar(32)	YES	<null>
+column	rsv_schedule_rule	tenant_no	varchar(32)	NO	MAIN
 column	rsv_schedule_rule	entity_no	varchar(32)	YES	<null>
 column	rsv_schedule_rule	rule_no	varchar(32)	YES	<null>
 column	rsv_schedule_rule	rule_type	varchar(24)	YES	<null>
@@ -258,7 +258,7 @@ unique	bty_appointment_revision	uk_bty_appointment_revision_tenant_no_entity_no_
 unique	bty_appointment_revision	uk_bty_appointment_revision_tenant_no_entity_no_preview_no	tenant_no,entity_no,preview_no
 unique	rsv_booking	PRIMARY	id
 unique	rsv_booking	uk_booking_hold_1	tenant_no,entity_no,hold_no
-unique	rsv_booking	uk_rsv_booking_entity_no_store_no_source_type_current_k	entity_no,store_no,source_type,current_key
+unique	rsv_booking	uk_rsv_booking_current	tenant_no,entity_no,store_no,source_type,current_key
 unique	rsv_booking_segment	PRIMARY	id
 unique	rsv_booking_segment	uk_rcs_group	tenant_no,entity_no,occupation_no,segment_no,logical_demand_no
 unique	rsv_booking_segment	uk_rcs_no	tenant_no,entity_no,segment_no

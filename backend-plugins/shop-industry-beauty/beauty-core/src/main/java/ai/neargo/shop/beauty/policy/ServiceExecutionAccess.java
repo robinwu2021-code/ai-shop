@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -26,7 +27,7 @@ public final class ServiceExecutionAccess {
     /** Scope is validated by the actual membership/person owner, never a client staff-number claim. */
     public Current requireSelf(ExecutionScope scope) {
         var identity = DelegatedIdentityContext.current();
-        if (!"MAIN".equals(identity.tenantNo()) || !"MERCHANT".equals(identity.realm())) {
+        if (!BeautyTenant.NO.equals(identity.tenantNo()) || !"MERCHANT".equals(identity.realm())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         var owner = personnel.getIfAvailable();

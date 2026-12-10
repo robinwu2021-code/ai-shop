@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.entity;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -19,20 +20,24 @@ public class BtyServiceParticipation extends BaseEntity {
     public static final String TARGET_TYPE = "TASK";
     public static final String KIND = "ACTUAL";
     /** 手写查询用：指派表列 → 本实体属性。表别名固定为 {@code p}。 */
-    public static final String COLUMNS = "p.id, p.tenant_no, p.entity_no, p.assignment_no AS participation_no,"
+    public static final String COLUMNS = "p.id, p.tenant_no, p.entity_no, p.store_no, p.assignment_no AS participation_no,"
             + " p.target_no AS task_no, p.personnel_no, p.employment_assignment_no AS assignment_no,"
             + " p.planned_assignment_no, p.role_code, p.hold_no AS occupation_no, p.started_at, p.ended_at,"
             + " p.previous_assignment_no AS handover_from_no, p.handover_reason AS reason,"
-            + " p.skill_snapshot AS qualification_snapshot, p.target_type, p.assignment_kind, p.status,"
+            + " p.skill_snapshot AS qualification_snapshot, p.designated, p.target_type, p.assignment_kind, p.status,"
             + " p.created_at, p.created_by, p.updated_at, p.updated_by, p.version, p.deleted";
 
     /** 共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyServiceParticipation() {
-        setTenantNo("MAIN");
+        setTenantNo(BeautyTenant.NO);
     }
 
     /** 可信经营主体数据域。 */
     private String entityNo;
+    /** 门店。 */
+    private String storeNo;
+    /** 是否顾客指定：1 是、0 否（提成依据）。 */
+    private Integer designated;
     /** 参与号（指派号）。 */
     @TableField("assignment_no")
     private String participationNo;

@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.RecoverSubmissionReq;
@@ -242,7 +243,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         manual(req.source().mode())
                                 ? "BEAUTY_MANUAL_SUBMISSION_V1"
                                 : "BEAUTY_SUBMISSION_V1",
-                        "MAIN",
+                        BeautyTenant.NO,
                         entity,
                         store,
                         user.realm().name(),
@@ -692,7 +693,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         String namespace =
                 IdempotencyScope.requestHash(
                         "BEAUTY_RECOVERY_V1",
-                        "MAIN",
+                        BeautyTenant.NO,
                         entity,
                         store,
                         user.realm().name(),
@@ -1072,7 +1073,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         c.namespaceHash(),
                         IdempotencyScope.requestHash(
                                 "BEAUTY_MANUAL_SUBMISSION_V1",
-                                "MAIN",
+                                BeautyTenant.NO,
                                 row.getEntityNo(),
                                 row.getStoreNo(),
                                 c.realm(),
@@ -1566,7 +1567,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     }
 
     private CheckoutPort.CheckoutScope scope(String entity, String store, String actor) {
-        return new CheckoutPort.CheckoutScope("MAIN", entity, store, actor);
+        return new CheckoutPort.CheckoutScope(BeautyTenant.NO, entity, store, actor);
     }
 
     private LocalDateTime now() {

@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
@@ -11,13 +12,13 @@ public final class CustomerOwnership {
     private final BeautyMappers.GuestClaimReceiptMapper receipts;
     public CustomerOwnership(BeautyMappers.GuestClaimReceiptMapper receipts) { this.receipts = receipts; }
     public boolean owns(BtyAppointment root, String user) {
-        if (root == null || !"MAIN".equals(root.getTenantNo()) || !Integer.valueOf(0).equals(root.getDeleted())) {
+        if (root == null || !BeautyTenant.NO.equals(root.getTenantNo()) || !Integer.valueOf(0).equals(root.getDeleted())) {
             return false;
         }
         if (root.getCustomerRef() != null) { return user.equals(root.getCustomerRef()); }
         if (root.getGuestRef() == null) { return false; }
         return DataScopeContext.executeWithoutScope(() -> receipts.selectCount(
-                Wrappers.<BtyGuestClaimReceipt>lambdaQuery().eq(BtyGuestClaimReceipt::getTenantNo, "MAIN")
+                Wrappers.<BtyGuestClaimReceipt>lambdaQuery().eq(BtyGuestClaimReceipt::getTenantNo, BeautyTenant.NO)
                         .eq(BtyGuestClaimReceipt::getEntityNo, root.getEntityNo())
                         .eq(BtyGuestClaimReceipt::getStoreNo, root.getStoreNo())
                         .eq(BtyGuestClaimReceipt::getGuestNo, root.getGuestRef())
@@ -33,7 +34,7 @@ public final class CustomerOwnership {
      */
     public Predicate appointmentPredicate(String user) {
         var claimed = DataScopeContext.executeWithoutScope(() -> receipts.selectList(
-                Wrappers.<BtyGuestClaimReceipt>lambdaQuery().eq(BtyGuestClaimReceipt::getTenantNo, "MAIN")
+                Wrappers.<BtyGuestClaimReceipt>lambdaQuery().eq(BtyGuestClaimReceipt::getTenantNo, BeautyTenant.NO)
                         .eq(BtyGuestClaimReceipt::getUserNo, user).eq(BtyGuestClaimReceipt::getDeleted, 0)));
         var sql = new StringBuilder("(bty_appointment.customer_ref={0}");
         var params = new java.util.ArrayList<Object>(java.util.List.of(user));

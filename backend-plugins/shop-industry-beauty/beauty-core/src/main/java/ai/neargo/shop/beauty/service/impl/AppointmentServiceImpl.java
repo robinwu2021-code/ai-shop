@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentChangePreviewVO;
@@ -256,7 +257,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
     private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status) {
-        var q = Wrappers.<BtyAppointment>lambdaQuery().eq(BtyAppointment::getTenantNo, "MAIN");
+        var q = Wrappers.<BtyAppointment>lambdaQuery().eq(BtyAppointment::getTenantNo, BeautyTenant.NO);
         if (from != null) { q.ge(BtyAppointment::getStartAt,
                 from.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()); }
         if (to != null) { q.lt(BtyAppointment::getStartAt,

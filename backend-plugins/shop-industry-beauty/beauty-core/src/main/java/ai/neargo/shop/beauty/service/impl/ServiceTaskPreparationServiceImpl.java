@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.dto.PrepareServiceTaskReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskPreparationVO;
@@ -33,7 +34,7 @@ public final class ServiceTaskPreparationServiceImpl implements ServiceTaskPrepa
             PrepareServiceTaskReq request,
             String requestKey) {
         var identity = DelegatedIdentityContext.current(actor);
-        if (!"MERCHANT".equals(identity.realm()) || !"MAIN".equals(identity.tenantNo())) {
+        if (!"MERCHANT".equals(identity.realm()) || !BeautyTenant.NO.equals(identity.tenantNo())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         var prepared =

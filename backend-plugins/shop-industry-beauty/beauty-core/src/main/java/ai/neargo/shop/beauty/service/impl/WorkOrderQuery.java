@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.CustomerIdentityVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderParticipationVO;
@@ -233,7 +234,7 @@ public final class WorkOrderQuery {
                 var guard =
                         guards.selectOne(
                                 Wrappers.<BtySourceAllocationGuard>lambdaQuery()
-                                        .eq(BtySourceAllocationGuard::getTenantNo, "MAIN")
+                                        .eq(BtySourceAllocationGuard::getTenantNo, BeautyTenant.NO)
                                         .eq(
                                                 BtySourceAllocationGuard::getEntityNo,
                                                 root.getEntityNo())
@@ -270,7 +271,7 @@ public final class WorkOrderQuery {
             var guard =
                     guards.selectOne(
                             Wrappers.<BtySourceAllocationGuard>lambdaQuery()
-                                    .eq(BtySourceAllocationGuard::getTenantNo, "MAIN")
+                                    .eq(BtySourceAllocationGuard::getTenantNo, BeautyTenant.NO)
                                     .eq(BtySourceAllocationGuard::getEntityNo, root.getEntityNo())
                                     .eq(
                                             BtySourceAllocationGuard::getGuardNo,

@@ -4,7 +4,7 @@
 
 状态：**已确认（12-04，§7 Q1–Q6 已定）**；ADR-068 修订三已记
 前序：[TDD-交易域旧库配置清理](TDD-交易域旧库配置清理.md) §2.3（R5 → C6，本文件取代其中的步骤表）· [TDD-预约资源改走平台接口](TDD-预约资源改走平台接口.md)（`StaffEmploymentFactsPort`，照用）· [TDD-美业域迁移新库](TDD-美业域迁移新库.md) §2.13、§2.14（本文件推翻其中「宿主回执写 `sys_idempotent`、同一主连接写全限定交易表」的做法）· ADR-068 修订二（餐饮：订单域与业务域分开、跨域用补偿，本文件对美业照做）
-创建：2026-12-04 · 最后更新：2026-12-04
+创建：2026-12-04 · 最后更新：2026-12-10（§2.11）
 
 ## 起因
 
@@ -250,6 +250,36 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 | C1 | `trade.AppointmentPostpaidAdmissionPort`（到店后付开单：`admit`、`reserveExecution`、`recordStarted`） | 只有进程内实现 `AppointmentPostpaidOrderStore`；**没有 `InternalApi` 与远程实现**，standalone 下用不了；`Start` 带资源受理回执，订单侧反查 `ResourceBookingPort` | ① 改契约：`Start` 去掉 `Receipt accepted`，换成美业的开始事实 `(appointmentNo, arrangementRevision, segmentNo, startedAt)`；订单侧按业务键（预约单号 + 修订号 + 服务行号）可重复调用、同键返回原结果 ② 补 `AppointmentPostpaidAdmissionInternalApi` + 内部端点 + `beauty-channel` 的 `RemoteAppointmentPostpaidAdmissionPort` | 契约改动随 B4 由本会话提；零售侧实现要商品订单域确认由谁做（Q6） |
 | C2 | 「按业务键查后付开单结果」 | 美业补做任务要判断「订单到底开没开」，现在只能重放 `admit` | 若 `admit` 同键重放即返回原结果，可不另加；否则补 `findAdmission(业务键)` | 同 C1 |
 | C3 | `product.StoreSalesCatalogPort`（`ServiceCatalogQueryServiceImpl` 用，读零售商品目录） | 只有进程内实现，无远程 | 不属预约范围；standalone 要用时补 `InternalApi` + 远程。记入缺口，不在本批做 | 记录 |
+
+### 2.11 行业库收尾：租户、索引、共用表、桶计数（清单 P1-4 / #10 M2 M3 M5 M6，2026-12-10）
+
+1 档（只改行业库结构与美业自己的写法，不动对外契约）。.61 脚本：`deploy/ume/beauty-execution-industry/02-booking-tenant-index.sql`，**待用户批准**，排在 01（服务执行两列）之后、新包之前。
+
+**M2 租户号**。美业所有写入的租户都是 `MAIN`，但分散在约 200 处字面量里（SQL 119 处、Java 80 余处），`rsv_*` 一侧用 `scope.tenantNo()`，`scope` 的来源又是字面量。
+
+- 收成一处：beauty-api 新增 `BeautyTenant.NO = "MAIN"`，Java 引用它，SQL 写 `${@ai.neargo.shop.beauty.BeautyTenant@NO}`；`rsv_*` 的 `scope.tenantNo()` 照旧（`Scope` 由 `BeautyTenant.NO` 构造）。以后真有多租户，改的是 `Scope` 从哪来，不是 200 处。
+- 美业自有的 7 张表 `tenant_no` 改 `NOT NULL DEFAULT 'MAIN'`（与 `bty_*` 已有写法一致）：`bty_appointment`、`bty_appointment_item`、`bty_appointment_revision`、`rsv_resource_bucket`、`rsv_booking`、`rsv_booking_unit`、`rsv_schedule_rule`。可空时以 `tenant_no` 开头的唯一键对 NULL 不生效。.61 上执行前先把存量 NULL 补成 `MAIN`（12-05 从交易库复制的配置行可能带 NULL）。
+- `rsv_booking` 的当前占用唯一键补上租户：`(tenant_no, entity_no, store_no, source_type, current_key)`。
+- 共用表 `ind_store_policy`、`ind_config_revision`、`ind_assignment` **不改可空性**：餐饮也写这三张表，改 NOT NULL 要餐饮确认其写入都带租户（.61 上已有 root 写入的行）。美业这一侧的写入已全部带 `MAIN`；记入清单，与餐饮对齐后另出脚本。
+
+**M3 热路径索引**。
+
+- `rsv_booking_unit` 加 `idx_rsv_booking_unit_resource_start (tenant_no, entity_no, resource_no, start_at)`：`UnitMapper.selectUsage` 在资源根锁内按资源与时间查用量。
+- `BookingMapper.selectCurrentHoldNos` 由 `is_current=1` 改为 `current_key=#{sourceNo}`，命中上面的唯一键（`current_key` 只在当前行等于来源号，语义不变）。
+
+**M5 共用表美业行补值**。
+
+- `ind_assignment`（服务参与，TASK 行）：写 `store_no`；`designated` = 任务对应的预约项目有顾客指定人员，且就是开工的这个人（1/0）。提成按它区分指定与轮排。
+- `ind_config_revision`（门店策略版本）：写 `actor_no`（发布人）。`status` **不写**：美业版本行只插不改，生效看 `effective_at`；写成 `SCHEDULED` 后没有谁把它翻成 `EFFECTIVE`，反而误导。餐饮读这张表时只读 `config_kind` 属于自己的行，不受影响。
+
+**M6 桶计数与过期方式：改文档对齐代码**。
+
+- §2.2 第 4 步写的条件含 `occupied_qty + cleaning_qty`。实际做法：开工时确认量从桶里扣掉，使用中的量由开着的实际使用段（`rsv_booking_segment`）计入容量（`capacityUnderLocks`）；清洁不建模。所以桶只维护 `held_qty`、`confirmed_qty`，`occupied_qty`、`cleaning_qty` 恒为 0。两列保留（结构与平台引擎一致，删列要另批），DDL 注释写明「美业不用」。
+- §2.2 末段写「`LOCAL_TTL` 由恢复任务扫到期行释放」。实际：没有任何调用方调 `BeautyBooking.expire`；预留在同一次请求里确认，确认失败当场释放（`CONFIRM_REJECTED`），确认时校验 `expires_at`。所以写入的 `SOURCE_COORDINATED`（由来源单决定）是对的，改用常量 `RsvBooking.SOURCE_COORDINATED`。悬空的 `HELD`（确认前进程中断）没有人清，记入清单。
+
+验收：美业 `*Test` 与 `*IT` 不比 P1-1 后多红；`deploy/ume/beauty-booking-industry/gen.py --check` 与新结构一致（期望结构随之重生成）；源码里除 `BeautyTenant` 外不再出现 `'MAIN'` / `"MAIN"`（加进 `BeautyArchitectureTest` 守住）。
+
+结果（12-10，只含本改动的干净副本）：闸门 `*Test` 285 跑 0 红（含新的 `tenantLiteralLivesOnlyInBeautyTenant`），embedded / standalone 装配通过；`*IT` 287 跑，红 1 条为已登记的 `BeautyStandaloneEndToEndIT`；`ManualExecutionSourceIT` 断言参与段的 `tenant_no/store_no/designated`（指定 1、轮排 0），`BeautyPolicyPublicationIT` 断言 `actor_no`；`gen.py` 重生成期望结构；02 脚本在旧结构上演练后 7 张表与新设计逐字一致。
 
 ## §3 选型
 

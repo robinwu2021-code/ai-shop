@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.entity;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
@@ -13,7 +14,7 @@ import lombok.Setter;
 public class BtyAppointmentArrangement extends BaseEntity {
     /** 存在行业库 {@code bty_appointment_revision}（TDD-美业预约收口行业库 §2.1）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointmentArrangement() {
-        setTenantNo("MAIN");
+        setTenantNo(BeautyTenant.NO);
     }
     /**
      * 修订状态（TDD-美业预约收口行业库 §2.1；短值，不超过 10 个字符）：只在这里写字面量，别处引用本常量。

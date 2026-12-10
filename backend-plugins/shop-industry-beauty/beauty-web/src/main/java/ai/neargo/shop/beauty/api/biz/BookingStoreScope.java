@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.api.biz;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.auth.StoreRequestScopeValidator;
@@ -23,7 +24,7 @@ public final class BookingStoreScope {
 
     static void require(ObjectProvider<StoreDirectoryPort> directories, String requestedStore) {
         var user = SecurityUtils.requireUser();
-        if (!"MAIN".equals(user.tenantNo()) || !"MERCHANT".equals(user.realm().name())
+        if (!BeautyTenant.NO.equals(user.tenantNo()) || !"MERCHANT".equals(user.realm().name())
                 || !("MCH".equals(user.subjectKind().name()) || "USR".equals(user.subjectKind().name()))) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }

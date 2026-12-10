@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.mapper;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
@@ -45,7 +46,7 @@ public final class BeautyMappers {
         @Select(
                 """
                 SELECT * FROM ind_store_policy
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND industry_code='BEAUTY' AND policy_no=#{policyNo} AND deleted=0
                 FOR UPDATE
                 """)
@@ -63,13 +64,13 @@ public final class BeautyMappers {
                 UPDATE ind_store_policy
                 SET current_policy_version_no=#{policyVersionNo}, version=version+1,
                     updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND industry_code='BEAUTY'
                   AND policy_no=#{policyNo} AND version=#{expectedVersion} AND deleted=0
                   AND status IN ('ACTIVE', 'INACTIVE')
                   AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                   AND EXISTS (SELECT 1 FROM ind_config_revision v
-                    WHERE v.tenant_no='MAIN' AND v.entity_no=#{entityNo} AND v.config_kind='STORE_POLICY'
+                    WHERE v.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND v.entity_no=#{entityNo} AND v.config_kind='STORE_POLICY'
                       AND v.policy_no=#{policyNo}
                       AND v.policy_version_no=#{policyVersionNo} AND v.deleted=0)
                 """)
@@ -96,7 +97,7 @@ public final class BeautyMappers {
         @Select(
                 """
                 SELECT status AS status, COUNT(*) AS n FROM bty_appointment
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND start_at>=#{from} AND start_at<#{to}
                 GROUP BY status
                 """)
@@ -122,7 +123,7 @@ public final class BeautyMappers {
                 JSON_TABLE(r.snapshot, '$.assignments[*]' COLUMNS (
                   appointment_item_no VARCHAR(32) PATH '$.appointmentItemNo',
                   personnel_no VARCHAR(32) PATH '$.personnelNo')) j
-                WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
+                WHERE ap.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
                 AND ap.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}','${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}') AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 AND j.personnel_no IS NOT NULL
                 GROUP BY j.personnel_no ORDER BY n DESC, j.personnel_no LIMIT 200
@@ -140,7 +141,7 @@ public final class BeautyMappers {
                 FROM bty_appointment ap
                 JOIN bty_appointment_item i ON i.tenant_no=ap.tenant_no AND i.entity_no=ap.entity_no
                   AND i.appointment_no=ap.appointment_no AND i.deleted=0
-                WHERE ap.tenant_no='MAIN' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
+                WHERE ap.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo} AND ap.deleted=0
                 AND ap.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}','${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}','${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}') AND ap.start_at>=#{from} AND ap.start_at<#{to}
                 GROUP BY i.sku_no ORDER BY n DESC, i.sku_no LIMIT 5
                 """)
@@ -155,7 +156,7 @@ public final class BeautyMappers {
                 """
                 UPDATE bty_appointment SET version=version+1,work_order_no=#{workOrderNo},
                   updated_by=#{actorNo},updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                 AND appointment_no=#{appointmentNo} AND deleted=0 AND version=#{expectedVersion}
                 AND status='ARRIVED' AND checked_in_at IS NOT NULL
                 AND work_order_no IS NULL AND #{workOrderNo} IS NOT NULL
@@ -173,7 +174,7 @@ public final class BeautyMappers {
         @Update(
                 """
                 UPDATE bty_appointment SET version=version+1,work_order_no=NULL,updated_by=#{actorNo},updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                 AND appointment_no=#{appointmentNo} AND deleted=0 AND work_order_no=#{workOrderNo}
                 """)
         int releaseWorkOrderClaim(
@@ -187,7 +188,7 @@ public final class BeautyMappers {
         /** Existing order roots forbid reception replacement even before actual task execution; read from the appointment (V9.1). */
         @Select(
                 """
-                SELECT COUNT(*) FROM bty_appointment WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT COUNT(*) FROM bty_appointment WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND appointment_no=#{appointmentNo} AND deleted=0
                 AND work_order_no IS NOT NULL
                 """)
@@ -199,7 +200,7 @@ public final class BeautyMappers {
         /** 显式父链范围读取；不会按当前人员反推历史安排。 */
         @Select(
                 """
-                SELECT * FROM bty_appointment WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND
+                SELECT * FROM bty_appointment WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND
                 store_no=#{storeNo} AND deleted=0 AND appointment_no=#{appointmentNo} FOR UPDATE
                 """)
         BtyAppointment selectScopedForUpdate(
@@ -212,7 +213,7 @@ public final class BeautyMappers {
                 """
                 UPDATE bty_appointment SET status='ARRIVED', checked_in_at=#{checkedInAt}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 appointment_no=#{appointmentNo} AND version=#{expectedVersion}
                 AND status=#{expectedStatus} AND status='CONFIRMED' AND checked_in_at IS NULL
                 AND #{checkedInAt} IS NOT NULL AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND
@@ -233,7 +234,7 @@ public final class BeautyMappers {
                 """
                 UPDATE bty_appointment SET status=#{targetStatus}, version=version+1, updated_by=#{actorNo},
                 updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND appointment_no=#{appointmentNo} AND work_order_no=#{workOrderNo}
                 AND ((status='${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}' AND #{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}') OR (status='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}' AND #{targetStatus}='${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}'))
                 """)
@@ -251,7 +252,7 @@ public final class BeautyMappers {
     /** 预约项目行；写入前由业务事务锁定已授权预约根。 */
     public interface AppointmentItemMapper extends IndustryTableMapper<BtyAppointmentItem> {
         /** 预约当前已确认的内容全部取消：新一版生效前（被取代）、取消或爽约释放后（美业-预约功能 Y5）。 */
-        @Update("UPDATE bty_appointment_item SET status='CANCELLED' WHERE tenant_no='MAIN' AND entity_no=#{entityNo}"
+        @Update("UPDATE bty_appointment_item SET status='CANCELLED' WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}"
                 + " AND appointment_no=#{appointmentNo} AND status='CONFIRMED' AND deleted=0")
         int cancelConfirmed(@Param("entityNo") String entityNo, @Param("appointmentNo") String appointmentNo);
     }
@@ -261,7 +262,7 @@ public final class BeautyMappers {
         /** 工单上下文（B-3 并入工单行）；旧工单或查不到时为 null，原「按范围查上下文行」的语义。 */
         default BtyWorkOrderContext selectContext(String entityNo, String storeNo, String workOrderNo) {
             return BtyWorkOrderContext.of(selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                    .<BtyWorkOrder>lambdaQuery().eq(BtyWorkOrder::getTenantNo, "MAIN")
+                    .<BtyWorkOrder>lambdaQuery().eq(BtyWorkOrder::getTenantNo, BeautyTenant.NO)
                     .eq(BtyWorkOrder::getEntityNo, entityNo).eq(BtyWorkOrder::getStoreNo, storeNo)
                     .eq(BtyWorkOrder::getWorkOrderNo, workOrderNo)));
         }
@@ -272,7 +273,7 @@ public final class BeautyMappers {
                 UPDATE bty_work_order SET identity_kind=#{c.identityKind}, identity_ref=#{c.identityRef},
                   source_reception_operation_no=#{c.sourceReceptionOperationNo},
                   appointment_arrangement_revision=#{c.appointmentArrangementRevision}, frozen_scope=#{c.frozenScope}
-                WHERE tenant_no='MAIN' AND entity_no=#{c.entityNo} AND store_no=#{c.storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{c.entityNo} AND store_no=#{c.storeNo}
                   AND work_order_no=#{c.workOrderNo} AND deleted=0 AND identity_kind IS NULL
                 """)
         int attachContext(@Param("c") BtyWorkOrderContext context);
@@ -281,7 +282,7 @@ public final class BeautyMappers {
         @Update(
                 """
                 UPDATE bty_work_order SET version=version+1,updated_by=#{actorNo},updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND work_order_no=#{workOrderNo} AND deleted=0 AND version=#{expectedVersion}
                   AND scope_revision=#{expectedScopeRevision} AND scope_frozen=0 AND status IN ('OPEN','IN_SERVICE')
                 """)
@@ -299,7 +300,7 @@ public final class BeautyMappers {
          */
         @Select(
                 """
-                SELECT w.* FROM bty_work_order w WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo}
+                SELECT w.* FROM bty_work_order w WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo}
                 AND w.store_no=#{storeNo} AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 AND (w.identity_kind IS NULL
                   OR w.customer_ref=CONCAT(w.identity_kind,':',w.identity_ref))
@@ -313,7 +314,7 @@ public final class BeautyMappers {
         @Select(
                 """
                 SELECT w.* FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                   AND w.customer_ref=CONCAT(w.identity_kind,':',w.identity_ref)
                   AND w.identity_kind='USER' AND w.identity_ref=#{userNo}
                 """)
@@ -323,7 +324,7 @@ public final class BeautyMappers {
         @Select(
 """
 SELECT w.* FROM bty_work_order w
-WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
+WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
   AND w.customer_ref=CONCAT(w.identity_kind,':',w.identity_ref)
   AND w.identity_kind='GUEST' AND EXISTS (SELECT 1 FROM bty_guest_claim_receipt r
     WHERE r.tenant_no=w.tenant_no AND r.entity_no=w.entity_no AND r.store_no=w.store_no
@@ -337,7 +338,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
         @Select(
                 """
                 SELECT w.* FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                   AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                   AND w.customer_ref=CONCAT(w.identity_kind,':',w.identity_ref)
                   AND w.identity_kind='GUEST' AND w.identity_ref=#{guestNo}
@@ -351,7 +352,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
         /** 显式父链范围读取；不会按当前人员反推历史安排。 */
         @Select(
                 """
-                SELECT * FROM bty_work_order WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND
+                SELECT * FROM bty_work_order WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND
                 store_no=#{storeNo} AND deleted=0 AND work_order_no=#{workOrderNo} FOR UPDATE
                 """)
         BtyWorkOrder selectScopedForUpdate(
@@ -364,7 +365,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET scope_frozen=1, version=version+1, updated_by=#{actorNo},
                 updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND scope_revision=#{expectedScopeRevision} AND scope_frozen=0
                 AND status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
@@ -384,7 +385,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET scope_revision=scope_revision+1, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND scope_revision=#{expectedScopeRevision} AND scope_frozen=0 AND status IN ('OPEN','IN_SERVICE')
                 AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
@@ -403,7 +404,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}', started_at=#{startedAt}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}' AND scope_frozen=0 AND started_at IS NULL
                 """)
@@ -421,10 +422,10 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}', finished_at=#{finishedAt}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}' AND scope_frozen=1 AND started_at IS NOT NULL AND #{finishedAt}>=started_at
-                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo}
+                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
                 AND t.work_order_no=#{workOrderNo} AND t.deleted=0 AND t.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceTask@DONE}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}'))
                 """)
         int finishService(
@@ -441,7 +442,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET action_key_hash=#{keyHash}, action_hash=#{requestHash}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 """)
         int stampAction(
@@ -459,14 +460,14 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_work_order SET status='CLOSED', closed_at=#{closedAt}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0 AND
                 work_order_no=#{workOrderNo} AND version=#{expectedVersion}
                 AND scope_revision=#{expectedScopeRevision} AND scope_frozen=1 AND status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}'
                 AND finished_at IS NOT NULL AND #{closedAt}>=finished_at AND #{actorNo} IS NOT NULL AND
                 LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
-                AND EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo}
+                AND EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
                 AND t.work_order_no=#{workOrderNo} AND t.deleted=0)
-                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='MAIN' AND
+                AND NOT EXISTS (SELECT 1 FROM bty_service_task t WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND
                 t.entity_no=#{entityNo}
                 AND t.work_order_no=#{workOrderNo} AND t.deleted=0
                 AND (t.scope_revision>#{expectedScopeRevision} OR t.status NOT IN ('DONE','VOIDED')
@@ -475,19 +476,19 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 OR (t.status='VOIDED' AND (t.done_qty<>0 OR t.voided_qty<>t.qty))
                 OR (t.done_qty>0 AND (t.binding_revision<=0
                 OR (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=t.entity_no AND b.task_no=t.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no AND b.task_no=t.task_no
                 AND b.binding_revision=t.binding_revision AND b.deleted=0 AND b.uom=t.uom)<>t.qty-t.voided_qty
-                OR EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no='MAIN' AND b.entity_no=t.entity_no
+                OR EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no
                 AND b.task_no=t.task_no AND b.binding_revision=t.binding_revision AND b.deleted=0 AND
                 b.uom<>t.uom)))
                 OR (t.status='DONE' AND NOT EXISTS (SELECT 1 FROM bty_service_step present_step
-                WHERE present_step.tenant_no='MAIN' AND present_step.entity_no=t.entity_no
+                WHERE present_step.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND present_step.entity_no=t.entity_no
                 AND present_step.task_no=t.task_no AND present_step.deleted=0))
-                OR (t.status='DONE' AND EXISTS (SELECT 1 FROM bty_service_step s WHERE s.tenant_no='MAIN'
+                OR (t.status='DONE' AND EXISTS (SELECT 1 FROM bty_service_step s WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
                 AND s.entity_no=t.entity_no AND s.task_no=t.task_no AND s.deleted=0 AND (s.status NOT IN
                 ('DONE','SKIPPED') OR (s.status='DONE' AND s.finished_at IS NULL)
                 OR s.finished_at>t.finished_at)))
-                OR EXISTS (SELECT 1 FROM ind_assignment p WHERE p.tenant_no='MAIN' AND
+                OR EXISTS (SELECT 1 FROM ind_assignment p WHERE p.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND
                 p.entity_no=t.entity_no AND p.target_type='TASK'
                 AND p.target_no=t.task_no AND p.deleted=0 AND (p.ended_at IS NULL OR p.ended_at>#{closedAt}))))
                 """)
@@ -507,7 +508,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
         /** 开单前的预检：这些预约明细上不能已经挂着任务（工单之外的孤儿任务视为冲突）。 */
         @Select(
                 """
-                <script>SELECT COUNT(*) FROM bty_service_task WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                <script>SELECT COUNT(*) FROM bty_service_task WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND deleted=0 AND appointment_item_no IN
                 <foreach collection="items" item="item" open="(" separator="," close=")">#{item}</foreach></script>
                 """)
@@ -520,7 +521,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 SELECT t.task_no FROM bty_service_task t JOIN bty_work_order w
                 ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                 AND w.appointment_no=#{appointmentNo} AND w.deleted=0 AND t.deleted=0 ORDER BY t.id
                 """)
         List<String> affectedTaskNos(
@@ -535,7 +536,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 SELECT t.* FROM bty_service_task t JOIN bty_work_order w
                   ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
-                WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo} AND t.work_order_no=#{workOrderNo}
+                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo} AND t.work_order_no=#{workOrderNo}
                   AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
                   AND t.scope_revision>0 AND t.scope_revision<=w.scope_revision ORDER BY t.id
                 """)
@@ -549,7 +550,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 SELECT t.* FROM bty_service_task t JOIN bty_work_order w
                 ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
-                WHERE t.tenant_no='MAIN' AND t.entity_no=#{entityNo} AND t.task_no=#{taskNo} AND t.deleted=0
+                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo} AND t.task_no=#{taskNo} AND t.deleted=0
                 AND w.store_no=#{storeNo} AND w.deleted=0 FOR UPDATE
                 """)
         BtyServiceTask selectScopedForUpdate(
@@ -564,7 +565,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 started_at=CASE WHEN #{targetStatus}='IN_SERVICE' THEN COALESCE(started_at,#{occurredAt}) ELSE
                 started_at END,
                 version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
                 version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
                 AND status=#{expectedStatus} AND #{occurredAt} IS NOT NULL
                 AND ((status='PENDING' AND #{targetStatus}='IN_SERVICE' AND done_qty=0 AND started_at IS NULL)
@@ -574,7 +575,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 OR (status='PENDING' AND #{targetStatus}='VOIDED' AND done_qty=0
                 AND voided_qty=qty AND started_at IS NULL))
                 AND EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                 AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
                 AND bty_service_task.scope_revision<=w.scope_revision
                 AND w.status IN ('OPEN','IN_SERVICE') AND w.scope_frozen=0) AND #{actorNo} IS NOT NULL AND
@@ -582,11 +583,11 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 AND (#{targetStatus}='VOIDED' OR (qty>voided_qty AND #{expectedBindingRevision}>0
                 AND #{expectedBindingRevision}>0
                 AND (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom=bty_service_task.uom)
                 =bty_service_task.qty-bty_service_task.voided_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)))
                 """)
         int changeStatus(
@@ -609,29 +610,29 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 finished_at=CASE WHEN done_qty+#{incrementQty}=qty-voided_qty THEN #{finishedAt} ELSE finished_at
                 END,
                 done_qty=done_qty+#{incrementQty}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
                 version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
                 AND status='IN_SERVICE' AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},6)
                 AND done_qty+#{incrementQty}<=qty-voided_qty
                 AND started_at IS NOT NULL AND #{finishedAt}>=started_at
                 AND EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                 AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
                 AND bty_service_task.scope_revision<=w.scope_revision
                 AND w.status IN ('OPEN','IN_SERVICE') AND w.scope_frozen=0) AND #{expectedBindingRevision}>0
                 AND (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom=bty_service_task.uom)
                 =bty_service_task.qty-bty_service_task.voided_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{expectedBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom)
                 AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 AND (done_qty+#{incrementQty}<qty-voided_qty OR (EXISTS (SELECT 1 FROM bty_service_step present_step
-                WHERE present_step.tenant_no='MAIN' AND present_step.entity_no=#{entityNo}
+                WHERE present_step.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND present_step.entity_no=#{entityNo}
                 AND present_step.task_no=#{taskNo} AND present_step.deleted=0)
                 AND NOT EXISTS (SELECT 1 FROM bty_service_step s
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.task_no=#{taskNo} AND s.deleted=0
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.task_no=#{taskNo} AND s.deleted=0
                 AND (s.status NOT IN ('DONE','SKIPPED') OR (s.status='DONE' AND s.finished_at IS NULL)
                 OR s.finished_at>#{finishedAt}))))
                 """)
@@ -651,7 +652,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_service_task SET action_key_hash=#{keyHash}, action_hash=#{requestHash}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
                 AND version=#{expectedVersion}
                 """)
         int stampAction(
@@ -668,21 +669,21 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_service_task SET binding_revision=#{newBindingRevision}, version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0 AND
                 version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
                 AND status IN ('PENDING','IN_SERVICE','PAUSED') AND #{newBindingRevision}>binding_revision
                 AND qty>voided_qty
                 AND EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                 AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
                 AND bty_service_task.scope_revision<=w.scope_revision
                 AND w.status IN ('OPEN','IN_SERVICE') AND w.scope_frozen=0) AND #{newBindingRevision}>0
                 AND (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{newBindingRevision} AND b.deleted=0 AND b.uom=bty_service_task.uom)
                 =bty_service_task.qty-bty_service_task.voided_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
                 AND b.binding_revision=#{newBindingRevision} AND b.deleted=0 AND b.uom<>bty_service_task.uom) AND
                 #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 """)
@@ -706,7 +707,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                   ON t.tenant_no=c.tenant_no AND t.entity_no=c.entity_no AND t.task_no=c.task_no
                 JOIN bty_work_order w ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no
                   AND w.work_order_no=t.work_order_no
-                WHERE c.tenant_no='MAIN' AND c.entity_no=#{entityNo} AND c.task_no=#{taskNo} AND c.deleted=0
+                WHERE c.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND c.entity_no=#{entityNo} AND c.task_no=#{taskNo} AND c.deleted=0
                   AND t.work_order_no=#{workOrderNo} AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
                   AND t.scope_revision>0 AND t.scope_revision<=w.scope_revision ORDER BY c.id
                 """)
@@ -731,7 +732,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 AND earlier_step.status NOT IN ('DONE','SKIPPED')
                 SET s.status='DONE', s.finished_at=#{finishedAt}, s.result_snapshot=#{resultSnapshot},
                 s.version=s.version+1, s.updated_by=#{actorNo}, s.updated_at=#{updatedAt}
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.step_no=#{stepNo} AND s.task_no=#{taskNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.step_no=#{stepNo} AND s.task_no=#{taskNo}
                 AND s.deleted=0 AND s.version=#{expectedVersion} AND s.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@IN_PROGRESS}'
                 AND s.started_at IS NOT NULL AND #{finishedAt}>=s.started_at AND earlier_step.id IS NULL
                 AND t.deleted=0 AND t.status='IN_SERVICE' AND t.scope_revision<=w.scope_revision
@@ -761,7 +762,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 OR (blocking_step.sequence_no<s.sequence_no AND blocking_step.status NOT IN ('${@ai.neargo.shop.beauty.entity.BtyServiceStep@DONE}','SKIPPED')))
                 SET s.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@IN_PROGRESS}', s.started_at=#{startedAt}, s.version=s.version+1, s.updated_by=#{actorNo},
                 s.updated_at=#{updatedAt}
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.step_no=#{stepNo} AND s.task_no=#{taskNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.step_no=#{stepNo} AND s.task_no=#{taskNo}
                 AND s.deleted=0 AND s.status='${@ai.neargo.shop.beauty.entity.BtyServiceStep@PENDING}' AND blocking_step.id IS NULL
                 AND t.deleted=0 AND t.status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@IN_SERVICE}'
                 """)
@@ -785,7 +786,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                   ON t.tenant_no=p.tenant_no AND t.entity_no=p.entity_no AND t.task_no=p.target_no
                 JOIN bty_work_order w ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no
                   AND w.work_order_no=t.work_order_no
-                WHERE p.tenant_no='MAIN' AND p.entity_no=#{entityNo} AND p.target_type='TASK'
+                WHERE p.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND p.entity_no=#{entityNo} AND p.target_type='TASK'
                   AND p.target_no=#{taskNo} AND p.deleted=0
                   AND t.work_order_no=#{workOrderNo} AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
                   AND t.scope_revision>0 AND t.scope_revision<=w.scope_revision ORDER BY p.id
@@ -806,7 +807,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 w.work_order_no=t.work_order_no
                 SET p.ended_at=#{endedAt}, p.handover_reason=#{reason}, p.status='ENDED', p.version=p.version+1,
                 p.updated_by=#{actorNo}, p.updated_at=#{updatedAt}
-                WHERE p.tenant_no='MAIN' AND p.entity_no=#{entityNo} AND p.assignment_no=#{participationNo}
+                WHERE p.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND p.entity_no=#{entityNo} AND p.assignment_no=#{participationNo}
                 AND p.deleted=0 AND p.version=#{expectedVersion} AND p.ended_at IS NULL AND #{endedAt}>=p.started_at
                 AND t.deleted=0 AND w.deleted=0 AND w.store_no=#{storeNo}
                 AND w.status IN ('OPEN','IN_SERVICE','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') AND #{actorNo} IS NOT NULL AND
@@ -831,7 +832,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 """
                 UPDATE bty_service_submission SET status=#{status},failure_code=#{reason},next_retry_at=#{retryAt},
                   version=version+1,updated_at=#{now},updated_by=#{actor}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND submission_no=#{submissionNo} AND version=#{expectedVersion} AND deleted=0
                   AND action='START' AND payload_hash=#{payloadHash}
                   AND JSON_UNQUOTE(JSON_EXTRACT(frozen_command,'$.schema'))='START_MANUAL_V1'
@@ -867,7 +868,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 SELECT COALESCE(MAX(s.id),0) FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
                 """)
         long sourceMaximum(
@@ -881,7 +882,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
                 SELECT s.* FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
                   AND s.id &gt; #{afterId} AND s.id &lt;= #{maxId}
                 ORDER BY s.id LIMIT 100
@@ -897,7 +898,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
         /** The root lock serializes pending selection overlap checks before any owner write. */
         @Select(
                 """
-                SELECT * FROM bty_service_submission WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND work_order_no=#{workOrderNo} AND deleted=0
                   AND action IN ('SUBMIT_SOURCE','ADD_SOURCE') AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING')
                 ORDER BY id
@@ -914,7 +915,7 @@ WHERE w.tenant_no='MAIN' AND w.work_order_no=#{workOrderNo} AND w.deleted=0
 """
 UPDATE bty_service_submission s SET status='RECOVERING',next_retry_at=#{leaseUntil},
   version=version+1,updated_by=#{actorNo},updated_at=#{now}
-WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
   AND s.submission_no=#{submissionNo} AND s.deleted=0 AND s.version=#{expectedVersion}
   AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
   AND (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=2 OR
@@ -943,7 +944,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
 """
 UPDATE bty_service_submission s SET status=#{targetStatus},failure_code=#{failureCode},
   next_retry_at=#{nextRetryAt},version=version+1,updated_by=#{actorNo},updated_at=#{now}
-WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
   AND s.submission_no=#{submissionNo} AND s.deleted=0 AND s.version=#{leaseVersion}
   AND s.status='RECOVERING' AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
   AND (JSON_EXTRACT(s.frozen_command,'$.schemaVersion')=2 OR
@@ -974,7 +975,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 SELECT s.* FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.submission_no=#{submissionNo} AND s.deleted=0
                 """)
         BtyServiceSubmission selectSubmission(
@@ -988,7 +989,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 SELECT s.* FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no
-                WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                   AND s.work_order_no=#{workOrderNo} AND s.action='OPEN' AND s.deleted=0 AND w.deleted=0
                 """)
         BtyServiceSubmission selectOpenForWorkOrder(
@@ -999,10 +1000,10 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
         /** 只读取已授权本地事实；不存在的行不提供创建互斥。 */
         @Select(
                 """
-                SELECT * FROM bty_service_submission WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND request_key_hash=#{requestKeyHash} AND deleted=0
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
                 AND w.work_order_no=bty_service_submission.work_order_no))
                 """)
         BtyServiceSubmission selectByRequestKey(
@@ -1014,10 +1015,10 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
         /** 与 {@link #selectScopedForUpdate} 同条件、不加锁（交易事务里不能锁行业表，B-5d）。 */
         @Select(
                 """
-                SELECT * FROM bty_service_submission WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND submission_no=#{submissionNo} AND deleted=0
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
                 AND w.work_order_no=bty_service_submission.work_order_no))
                 """)
         BtyServiceSubmission selectScoped(
@@ -1027,10 +1028,10 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_submission WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND submission_no=#{submissionNo} AND deleted=0
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
                 AND w.work_order_no=bty_service_submission.work_order_no))
                 FOR UPDATE
                 """)
@@ -1043,11 +1044,11 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
         @Select(
                 """
                 <script>
-                SELECT * FROM bty_service_submission WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND deleted=0 AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING')
                 AND next_retry_at IS NOT NULL AND next_retry_at &lt;= #{now}
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
                 AND w.work_order_no=bty_service_submission.work_order_no))
                 ORDER BY next_retry_at, id
                 LIMIT <choose><when test="limit &gt; 0 and limit &lt;=
@@ -1066,7 +1067,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 """
                 UPDATE bty_service_submission SET status=#{targetStatus}, next_retry_at=#{nextRetryAt},
                 failure_code=#{failureCode}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND submission_no=#{submissionNo} AND version=#{expectedVersion} AND status=#{expectedStatus}
                 AND ((status='RECEIVED' AND #{targetStatus} IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','REJECTED'))
                 OR (status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}' AND #{targetStatus} IN
@@ -1080,7 +1081,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 LENGTH(TRIM(#{failureCode}))>0))
                 AND (#{targetStatus}<>'BOUND' OR #{failureCode} IS NULL)
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
-                WHERE w.tenant_no='MAIN' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
                 AND w.work_order_no=bty_service_submission.work_order_no))
                 AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
                 """)
@@ -1113,7 +1114,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
                   AND s.submission_no=b.submission_no AND s.work_order_no=w.work_order_no
                   AND s.store_no=w.store_no AND s.deleted=0
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND w.store_no=#{storeNo}
                   AND w.work_order_no=#{workOrderNo} AND b.deleted=0
                 ORDER BY b.source_no,b.source_line_ref,b.task_no,b.binding_no
                 """)
@@ -1133,7 +1134,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
                 w.work_order_no=t.work_order_no
                 JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
                 AND s.submission_no=b.submission_no
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.deleted=0 AND t.deleted=0 AND
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.deleted=0 AND t.deleted=0 AND
                 w.deleted=0
                 AND s.deleted=0 AND w.store_no=#{storeNo} AND s.store_no=#{storeNo}
                 AND (s.work_order_no IS NULL OR s.work_order_no=w.work_order_no) AND
@@ -1158,7 +1159,7 @@ WHERE s.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
 """
 UPDATE bty_source_allocation_guard g SET allocated_qty=allocated_qty+#{incrementQty},
   version=version+1,updated_by=#{actorNo},updated_at=#{updatedAt}
-WHERE g.tenant_no='MAIN' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
+WHERE g.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
   AND g.version=#{expectedVersion} AND g.manual_source_revision=#{sourceRevision}
   AND g.manual_source_hash=#{sourceHash} AND g.source_kind='STORE_ORDER' AND g.uom='COUNT'
   AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},0)
@@ -1195,7 +1196,7 @@ AND o.source_no=g.source_no AND o.deleted=0 AND o.admission_kind='MANUAL_OFFLINE
 """
 UPDATE bty_source_allocation_guard g SET allocated_qty=allocated_qty+#{incrementQty},
   version=version+1,updated_by=#{actorNo},updated_at=#{updatedAt}
-WHERE g.tenant_no='MAIN' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
+WHERE g.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} AND g.deleted=0
   AND g.admission_kind='LEGACY_FUNDED' AND g.version=#{expectedVersion} AND g.source_revision=#{sourceRevision}
   AND g.source_hash=#{sourceHash} AND g.source_kind='STORE_ORDER' AND g.uom='COUNT'
   AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},0)
@@ -1224,7 +1225,7 @@ WHERE g.tenant_no='MAIN' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} A
         /** 只读取已授权本地事实；不存在的行不提供创建互斥。 */
         @Select(
                 """
-                SELECT * FROM bty_source_allocation_guard WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_source_allocation_guard WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND source_kind=#{sourceKind} AND source_no=#{sourceNo} AND source_line_ref=#{sourceLineRef}
                 AND deleted=0 FOR UPDATE
                 """)
@@ -1240,7 +1241,7 @@ WHERE g.tenant_no='MAIN' AND g.entity_no=#{entityNo} AND g.guard_no=#{guardNo} A
 UPDATE bty_source_allocation_guard SET allocated_qty=allocated_qty+#{incrementQty},
 version=version+1,
 updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
 AND admission_kind='LEGACY_FUNDED' AND version=#{expectedVersion} AND source_revision=#{expectedSourceRevision}
 AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},6)
 AND allocated_qty+#{incrementQty}<=source_qty
@@ -1261,7 +1262,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 UPDATE bty_source_allocation_guard SET allocated_qty=allocated_qty-#{releaseQty},
                 version=version+1,
                 updated_by=#{actorNo}, updated_at=#{updatedAt}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
                 AND version=#{expectedVersion} AND #{releaseQty}>0 AND #{releaseQty}=ROUND(#{releaseQty},6)
                 AND #{releaseQty}<=allocated_qty
                 AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
@@ -1271,7 +1272,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 AND w.work_order_no=t.work_order_no
                 LEFT JOIN bty_service_submission s ON s.tenant_no=b.tenant_no AND s.entity_no=b.entity_no
                 AND s.submission_no=b.submission_no
-                WHERE b.tenant_no='MAIN' AND b.entity_no=#{entityNo} AND b.guard_no=#{guardNo}
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.guard_no=#{guardNo}
                 AND (t.id IS NULL OR w.id IS NULL OR s.id IS NULL OR t.deleted<>0 OR w.deleted<>0 OR s.deleted<>0
                 OR b.source_kind<>bty_source_allocation_guard.source_kind
                 OR b.source_no<>bty_source_allocation_guard.source_no
@@ -1297,7 +1298,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 UPDATE bty_source_allocation_guard SET manual_source_revision=#{newSourceRevision},
 source_qty=#{newSourceQty},
 manual_source_hash=#{sourceHash}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE admission_kind='MANUAL_OFFLINE' AND tenant_no='MAIN' AND entity_no=#{entityNo} AND guard_no=#{guardNo}
+WHERE admission_kind='MANUAL_OFFLINE' AND tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo}
     AND deleted=0
 AND version=#{expectedVersion} AND manual_source_revision=#{expectedSourceRevision}
 AND #{newSourceRevision}>manual_source_revision AND #{newSourceQty}>=allocated_qty
@@ -1321,7 +1322,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 UPDATE bty_source_allocation_guard SET source_revision=#{newSourceRevision},
 source_qty=#{newSourceQty},
 source_hash=#{sourceHash}, version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
-WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
 AND admission_kind='LEGACY_FUNDED' AND version=#{expectedVersion} AND source_revision=#{expectedSourceRevision}
 AND #{newSourceRevision}>source_revision AND #{newSourceQty}>=allocated_qty
 AND #{newSourceQty}=ROUND(#{newSourceQty},6) AND #{sourceHash} IS NOT NULL AND
@@ -1353,7 +1354,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         @Select(
                 """
                 SELECT * FROM bty_appointment_revision
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND preview_no=#{previewNo} AND deleted=0 FOR UPDATE
                 """)
         BtyAppointmentArrangement selectByPreviewForUpdate(
@@ -1365,7 +1366,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         @Select(
                 """
                 SELECT * FROM bty_appointment_revision
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND change_no=#{changeNo} AND deleted=0 FOR UPDATE
                 """)
         BtyAppointmentArrangement selectByChangeForUpdate(
@@ -1386,7 +1387,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 SET r.appointment_no=#{appointmentNo}, r.arrangement_revision=#{arrangementRevision},
                     r.action=#{action}, r.change_no=#{changeNo}, r.request_key_hash=#{requestKeyHash},
                     r.request_hash=#{requestHash}, r.version=r.version+1, r.updated_by=#{actorNo}, r.updated_at=#{now}
-                WHERE r.tenant_no='MAIN' AND r.entity_no=#{entityNo} AND r.store_no=#{storeNo}
+                WHERE r.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND r.entity_no=#{entityNo} AND r.store_no=#{storeNo}
                   AND r.preview_no=#{previewNo} AND r.deleted=0 AND r.status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@DRAFT}'
                   AND r.change_no IS NULL AND r.version=#{expectedVersion}
                   AND (r.expires_at>#{now} OR #{action} IN ('CANCEL','NO_SHOW'))
@@ -1415,7 +1416,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 """
                 UPDATE bty_appointment_revision SET status=#{target}, reject_code=#{rejectCode},
                     hold_no=COALESCE(#{holdNo}, hold_no), version=version+1, updated_by=#{actorNo}, updated_at=#{now}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND change_no=#{changeNo} AND deleted=0
                   AND status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@DRAFT}'
                   AND ((#{target}='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@CONFIRMED}' AND #{rejectCode} IS NULL)
@@ -1438,7 +1439,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         @Select(
                 """
                 SELECT COALESCE(MAX(arrangement_revision), 0) + 1 FROM bty_appointment_revision
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND appointment_no=#{appointmentNo} AND deleted=0
                 """)
         long nextRevision(
@@ -1451,7 +1452,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 """
                 UPDATE bty_appointment_revision SET status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@SUPERSEDED}', version=version+1,
                     updated_by=#{actorNo}, updated_at=#{now}
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND appointment_no=#{appointmentNo} AND deleted=0 AND status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@CONFIRMED}'
                   AND arrangement_revision<#{currentRevision}
                 """)
@@ -1468,7 +1469,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 """
                 UPDATE bty_appointment_revision SET status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@EXPIRED}', version=version+1,
                     updated_at=#{now}
-                WHERE tenant_no='MAIN' AND status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@DRAFT}'
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND status='${@ai.neargo.shop.beauty.entity.BtyAppointmentArrangement@DRAFT}'
                   AND change_no IS NULL AND deleted=0 AND expires_at<=#{now}
                 LIMIT #{limit}
                 """)
@@ -1483,7 +1484,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
          */
         @org.apache.ibatis.annotations.Delete(
                 """
-                DELETE FROM bty_reception_operation WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                DELETE FROM bty_reception_operation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND operation_no=#{operationNo} AND version=#{version}
                   AND phase='RECEIVED' AND result IS NULL
                 """)
@@ -1495,7 +1496,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
         @Select(
                 """
-                SELECT * FROM bty_reception_operation WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_reception_operation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND operation_no=#{operationNo} AND deleted=0
                 """)
         BtyReceptionOperation selectScoped(
@@ -1514,7 +1515,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         @Select(
                 """
                 SELECT r.* FROM bty_reception_operation r
-                WHERE r.tenant_no='MAIN' AND r.deleted=0 AND r.action='RECEIVE_WALK_IN' AND r.endpoint='BAPI-048'
+                WHERE r.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND r.deleted=0 AND r.action='RECEIVE_WALK_IN' AND r.endpoint='BAPI-048'
                   AND r.phase='${@ai.neargo.shop.beauty.entity.BtyReceptionOperation@RESOURCE_PENDING}' AND r.next_retry_at<=#{now}
                   AND (r.lease_until IS NULL OR r.lease_until<#{now})
                   AND (r.failure_code IS NULL OR r.failure_code NOT IN
@@ -1533,7 +1534,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
         @Update(
                 """
                 UPDATE bty_reception_operation SET lease_until=#{until},version=version+1
-                WHERE tenant_no='MAIN' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
                   AND operation_no=#{operationNo} AND deleted=0 AND version=#{version}
                   AND action='RECEIVE_WALK_IN' AND endpoint='BAPI-048' AND phase='${@ai.neargo.shop.beauty.entity.BtyReceptionOperation@RESOURCE_PENDING}'
                   AND next_retry_at<=#{now} AND (lease_until IS NULL OR lease_until<#{now})
@@ -1558,7 +1559,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                   AND w.source_reception_operation_no=o.operation_no
                   AND w.identity_kind=o.identity_kind AND w.identity_ref=o.identity_ref
                   AND w.customer_ref=CONCAT(w.identity_kind,':',w.identity_ref)
-                WHERE o.tenant_no='MAIN' AND o.entity_no=#{entityNo} AND o.store_no=#{storeNo}
+                WHERE o.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND o.entity_no=#{entityNo} AND o.store_no=#{storeNo}
                   AND o.work_order_no=#{workOrderNo} AND o.operation_no=#{operationNo} AND o.deleted=0
                   AND ((o.action='OPEN_WORK_ORDER' AND o.endpoint IN ('BAPI-052','BAPI-054'))
                     OR (o.action='RECEIVE_WALK_IN' AND o.endpoint='BAPI-048')) AND o.phase='SUCCEEDED'
@@ -1571,7 +1572,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
         @Select(
                 """
-                SELECT * FROM bty_reception_operation WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_reception_operation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND operation_no=#{operationNo} AND deleted=0 FOR UPDATE
                 """)
         BtyReceptionOperation selectScopedForUpdate(
@@ -1591,7 +1592,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
     public interface SourceObservationMapper extends IndustryTableMapper<BtySourceObservation> {
         @Select(
                 """
-                SELECT * FROM bty_source_observation WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_source_observation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND source_kind='STORE_ORDER' AND source_no=#{sourceNo} AND deleted=0
                 """)
         BtySourceObservation selectCanonical(
@@ -1601,7 +1602,7 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
 
         @Select(
                 """
-                SELECT * FROM bty_source_observation WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_source_observation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND source_kind='STORE_ORDER' AND source_no=#{sourceNo} AND deleted=0 FOR UPDATE
                 """)
         BtySourceObservation selectCanonicalForUpdate(
@@ -1616,7 +1617,7 @@ UPDATE bty_source_observation SET observation_epoch=#{row.observationEpoch},stat
   verified_lines=#{row.verifiedLines},verified_at=#{row.verifiedAt},observed_at=#{row.observedAt},
   failure_code=#{row.failureCode},version=version+1,
   updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
   AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo}
   AND checkout_caller='BEAUTY' AND checkout_operation_no=#{row.checkoutOperationNo}
   AND order_no=#{row.orderNo} AND buyer_no=#{row.buyerNo}
@@ -1628,9 +1629,9 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
 """
-SELECT (EXISTS (SELECT 1 FROM bty_trade_binding WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+SELECT (EXISTS (SELECT 1 FROM bty_trade_binding WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
   AND source_kind='STORE_ORDER' AND source_no=#{sourceNo}) OR EXISTS
-  (SELECT 1 FROM bty_source_allocation_guard WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+  (SELECT 1 FROM bty_source_allocation_guard WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
   AND source_kind='STORE_ORDER' AND source_no=#{sourceNo}))
 """)
         boolean hasAllocations(
@@ -1647,7 +1648,7 @@ UPDATE bty_source_observation SET admission_kind='MANUAL_OFFLINE',customer_kind=
   observation_epoch=observation_epoch+1,manual_epoch=1,manual_state='UNKNOWN',
   manual_failure_code='SOURCE_OBSERVATION_IN_FLIGHT',version=version+1,
   updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
   AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
   AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
   AND buyer_no=#{row.buyerNo} AND customer_kind IS NULL AND guest_no IS NULL AND identity_revision IS NULL
@@ -1683,7 +1684,7 @@ UPDATE bty_source_observation SET manual_epoch=#{row.manualEpoch},manual_state=#
   manual_verified_lines=#{row.manualVerifiedLines},manual_verified_at=#{row.manualVerifiedAt},
   manual_admission_revision=#{row.manualAdmissionRevision},manual_admission_state=#{row.manualAdmissionState},
   version=version+1,updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
   AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
   AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
   AND admission_kind='MANUAL_OFFLINE' AND customer_kind=#{row.customerKind}
@@ -1700,7 +1701,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 UPDATE bty_source_observation SET manual_epoch=manual_epoch+1,manual_state='UNKNOWN',
   manual_observed_at=NULL,manual_failure_code='SOURCE_OBSERVATION_IN_FLIGHT',
   version=version+1,updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
   AND source_kind='STORE_ORDER' AND source_no=#{row.sourceNo} AND checkout_caller='BEAUTY'
   AND checkout_operation_no=#{row.checkoutOperationNo} AND order_no=#{row.orderNo}
   AND admission_kind='MANUAL_OFFLINE' AND customer_kind=#{row.customerKind}
@@ -1721,7 +1722,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
          */
         @Select(
                 """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='MAIN' AND deleted=0
+                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND deleted=0
                   AND #{limit} BETWEEN 1 AND 100
                   AND intent_state IN ('FROZEN','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PREPARED_OBSERVED}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SUSPEND_REQUESTED}')
                   AND (observed_grant_state IS NULL OR observed_grant_state NOT IN ('RELEASED','FULFILLED'))
@@ -1740,7 +1741,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND source_operation_no=#{operationNo} AND source_no=#{sourceNo}
                 ORDER BY execution_no
                 """)
@@ -1752,7 +1753,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND execution_no=#{executionNo} FOR UPDATE
                 """)
         BtyServiceExecutionFence lockOriginal(
@@ -1762,7 +1763,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND task_no=#{taskNo}
                 """)
         BtyServiceExecutionFence findTask(
@@ -1772,14 +1773,14 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_execution_fence WHERE tenant_no='MAIN'
+                SELECT * FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
                   AND source_line_no=#{sourceLineNo} ORDER BY unit_ordinal
                 """)
         List<BtyServiceExecutionFence> allLineHistory(@Param("sourceLineNo") String sourceLineNo);
 
         @Select(
                 """
-                SELECT COUNT(*) FROM bty_service_execution_fence WHERE tenant_no='MAIN' AND entity_no=#{entityNo}
+                SELECT COUNT(*) FROM bty_service_execution_fence WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND work_order_no=#{workOrderNo}
                   AND intent_state IN ('FROZEN','${@ai.neargo.shop.beauty.entity.BtyServiceTask@EXECUTION_PENDING}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@PREPARED_OBSERVED}','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SUSPEND_REQUESTED}')
                 """)
@@ -1799,7 +1800,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                   suspension_observed_hash=#{row.suspensionObservedHash},suspension_reason=#{row.suspensionReason},
                   suspension_proof_hash=#{row.suspensionProofHash},next_retry_at=#{row.nextRetryAt},
                   updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-                WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                   AND fence_no=#{row.fenceNo} AND execution_no=#{row.executionNo}
                   AND binding_hash=#{row.bindingHash} AND payload_hash=#{row.payloadHash}
                   AND source_intent_hash=#{row.sourceIntentHash} AND version=#{expectedVersion}
@@ -1815,7 +1816,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                 """
                 UPDATE bty_service_execution_fence SET observation_epoch=observation_epoch+1,version=version+1,
                   next_retry_at=#{retryAt},updated_at=#{now},updated_by=#{actor}
-                WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                   AND execution_no=#{row.executionNo} AND binding_hash=#{row.bindingHash}
                   AND source_intent_hash=#{row.sourceIntentHash} AND payload_hash=#{row.payloadHash}
                   AND source_fence_revision=#{row.sourceFenceRevision} AND version=#{row.version}
@@ -1833,7 +1834,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                   observed_grant_revision=#{row.observedGrantRevision},observed_grant_state=#{row.observedGrantState},
                   intent_state=#{row.intentState},next_retry_at=#{row.nextRetryAt},version=version+1,
                   updated_at=#{row.updatedAt},updated_by=#{row.updatedBy}
-                WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                   AND execution_no=#{row.executionNo} AND binding_hash=#{row.bindingHash}
                   AND source_intent_hash=#{row.sourceIntentHash} AND payload_hash=#{row.payloadHash}
                   AND version=#{expectedVersion} AND source_fence_revision=#{expectedIntentRevision}
@@ -1852,7 +1853,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
             extends IndustryTableMapper<BtyServiceExecutionStockIntent> {
         @Select(
                 """
-                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='MAIN'
+                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
                   AND entity_no=#{entity} AND store_no=#{store} AND execution_no=#{execution} AND deleted=0
                 """)
         BtyServiceExecutionStockIntent find(
@@ -1862,7 +1863,7 @@ WHERE tenant_no='MAIN' AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
 
         @Select(
                 """
-                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='MAIN'
+                SELECT * FROM bty_service_execution_stock_intent WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}'
                   AND entity_no=#{entity} AND store_no=#{store} AND execution_no=#{execution} AND deleted=0 FOR UPDATE
                 """)
         BtyServiceExecutionStockIntent lock(

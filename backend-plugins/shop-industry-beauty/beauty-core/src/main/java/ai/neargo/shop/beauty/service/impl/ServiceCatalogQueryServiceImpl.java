@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.dto.PublicServiceVO;
 import ai.neargo.shop.beauty.dto.PublicSalesCatalogVO;
@@ -110,11 +111,11 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
 
     private PublicStoreVO publicStore(ServiceCatalogFactsPort.Store store, Instant now) {
         var head = policies.selectOne(BtyStorePolicy.beautyQuery()
-                .eq(BtyStorePolicy::getTenantNo, "MAIN").eq(BtyStorePolicy::getEntityNo, store.entityNo())
+                .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, store.entityNo())
                 .eq(BtyStorePolicy::getStoreNo, store.storeNo()).eq(BtyStorePolicy::getStatus, "ACTIVE"));
         if (head == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var version = policyVersions.selectOne(BtyStorePolicyVersion.beautyQuery()
-                .eq(BtyStorePolicyVersion::getTenantNo, "MAIN")
+                .eq(BtyStorePolicyVersion::getTenantNo, BeautyTenant.NO)
                 .eq(BtyStorePolicyVersion::getEntityNo, store.entityNo())
                 .eq(BtyStorePolicyVersion::getPolicyNo, head.getPolicyNo())
                 .le(BtyStorePolicyVersion::getEffectiveAt, LocalDateTime.ofInstant(now, ZoneOffset.UTC))

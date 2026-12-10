@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.server.api;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.BoundDelegatedCalls;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyEnabled;
 import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
@@ -57,7 +58,7 @@ public final class InternalBeautyTaskPreparationController {
                     () -> {
                         bindings.requireCoordinates(
                                 call,
-                                "MAIN",
+                                BeautyTenant.NO,
                                 request.entityNo(),
                                 request.storeNo(),
                                 request.actorNo());

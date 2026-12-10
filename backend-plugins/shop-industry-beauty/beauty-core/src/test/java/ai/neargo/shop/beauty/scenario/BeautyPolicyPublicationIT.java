@@ -125,6 +125,9 @@ class BeautyPolicyPublicationIT {
             }
             assertThat(sql.queryForObject("SELECT created_by FROM ind_config_revision", String.class))
                     .isEqualTo("ACTOR");
+            // 共用表的发布人列与餐饮同义（TDD-美业预约收口行业库 §2.11 M5）
+            assertThat(sql.queryForObject("SELECT actor_no FROM ind_config_revision", String.class))
+                    .isEqualTo("ACTOR");
             // 修订行即回执（TDD-美业预约收口行业库 Q8）：不再写平台库 sys_idempotent
             assertThat(sql.queryForObject("SELECT COUNT(*) FROM ind_config_revision "
                     + "WHERE request_key_hash IS NOT NULL AND request_hash IS NOT NULL", Integer.class)).isOne();

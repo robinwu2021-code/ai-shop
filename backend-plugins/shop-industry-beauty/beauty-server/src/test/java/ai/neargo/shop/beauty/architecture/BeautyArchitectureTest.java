@@ -138,6 +138,27 @@ class BeautyArchitectureTest {
         assertTrue(hits.isEmpty(), "beauty must not use the trade handle:\n" + String.join("\n", hits));
     }
 
+    /** 租户号只写在 {@code BeautyTenant} 一处（TDD-美业预约收口行业库 §2.11）。 */
+    @Test
+    void tenantLiteralLivesOnlyInBeautyTenant() throws Exception {
+        Pattern literal = Pattern.compile("[\"']MAIN[\"']");
+        List<String> hits = new ArrayList<>();
+        for (String name : MODULES) {
+            Path main = reactorRoot().resolve(name).resolve("src/main/java");
+            if (!Files.isDirectory(main)) continue;
+            try (var files = Files.walk(main)) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".java")
+                        && !f.getFileName().toString().equals("BeautyTenant.java")).toList()) {
+                    var lines = Files.readAllLines(file);
+                    for (int i = 0; i < lines.size(); i++)
+                        if (literal.matcher(lines.get(i)).find())
+                            hits.add(reactorRoot().relativize(file) + ":" + (i + 1) + "  " + lines.get(i).strip());
+                }
+            }
+        }
+        assertTrue(hits.isEmpty(), "use BeautyTenant.NO instead of the literal tenant:\n" + String.join("\n", hits));
+    }
+
     @Test
     void negativeFixtureRejectsBusinessImplementation() {
         assertThrows(AssertionError.class,

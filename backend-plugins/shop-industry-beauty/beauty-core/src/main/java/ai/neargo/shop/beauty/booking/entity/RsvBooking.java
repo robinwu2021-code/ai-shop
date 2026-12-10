@@ -11,6 +11,8 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_booking")
 public class RsvBooking extends BaseEntity {
+    /** 预留过期由来源单决定：同一请求里确认，确认失败当场释放（TDD-美业预约收口行业库 §2.11）。 */
+    public static final String SOURCE_COORDINATED = "SOURCE_COORDINATED";
     private String entityNo;
     private String holdNo;
     private String storeNo;

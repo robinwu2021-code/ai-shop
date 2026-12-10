@@ -244,7 +244,7 @@ public final class BookingMappers {
 
         @Select("""
                 SELECT hold_no FROM rsv_booking WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store}
-                  AND source_type=#{sourceType} AND source_no=#{sourceNo} AND is_current=1 AND deleted=0
+                  AND source_type=#{sourceType} AND current_key=#{sourceNo} AND deleted=0
                 """)
         @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
         List<String> selectCurrentHoldNos(@Param("tenant") String tenant, @Param("entity") String entity,
@@ -266,7 +266,7 @@ public final class BookingMappers {
                 INSERT INTO rsv_booking (tenant_no,entity_no,store_no,source_type,source_no,hold_no,
                     is_current,status,version,expires_at,expiration_policy,replaces_hold_no,deleted)
                 VALUES (#{h.tenantNo},#{h.entityNo},#{h.storeNo},#{h.sourceType},#{h.sourceNo},#{h.holdNo},1,
-                    #{h.status},1,#{h.expiresAt},'SOURCE_COORDINATED',#{h.replacesHoldNo},0)
+                    #{h.status},1,#{h.expiresAt},'${@ai.neargo.shop.beauty.booking.entity.RsvBooking@SOURCE_COORDINATED}',#{h.replacesHoldNo},0)
                 """)
         int insertHold(@Param("h") RsvBooking hold);
 

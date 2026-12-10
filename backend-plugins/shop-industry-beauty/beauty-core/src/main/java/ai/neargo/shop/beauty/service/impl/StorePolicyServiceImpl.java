@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -54,11 +55,11 @@ public class StorePolicyServiceImpl implements StorePolicyService {
                 : query.at().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         return DataScopeContext.executeWithoutScope(() -> {
             var head = policies.selectOne(BtyStorePolicy.beautyQuery()
-                    .eq(BtyStorePolicy::getTenantNo, "MAIN").eq(BtyStorePolicy::getEntityNo, entityNo)
+                    .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, entityNo)
                     .eq(BtyStorePolicy::getStoreNo, currentStoreNo).eq(BtyStorePolicy::getStatus, "ACTIVE"));
             if (head == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
             var version = versions.selectOne(BtyStorePolicyVersion.beautyQuery()
-                    .eq(BtyStorePolicyVersion::getTenantNo, "MAIN").eq(BtyStorePolicyVersion::getEntityNo, entityNo)
+                    .eq(BtyStorePolicyVersion::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicyVersion::getEntityNo, entityNo)
                     .eq(BtyStorePolicyVersion::getPolicyNo, head.getPolicyNo())
                     .le(BtyStorePolicyVersion::getEffectiveAt, at)
                     .orderByDesc(BtyStorePolicyVersion::getEffectiveAt, BtyStorePolicyVersion::getRevisionIndex)
@@ -91,7 +92,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
             // Caller has verified auth/resource facts; every SQL below still includes trusted entity/store or parent.
             return DataScopeContext.executeWithoutScope(() -> {
                 BtyStorePolicyVersion accepted = versions.selectOne(BtyStorePolicyVersion.beautyQuery()
-                        .eq(BtyStorePolicyVersion::getTenantNo, "MAIN")
+                        .eq(BtyStorePolicyVersion::getTenantNo, BeautyTenant.NO)
                         .eq(BtyStorePolicyVersion::getEntityNo, entityNo)
                         .eq(BtyStorePolicyVersion::getStoreNo, currentStoreNo)
                         .eq(BtyStorePolicyVersion::getRequestKeyHash, keyHash));
@@ -111,7 +112,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
     private PolicyVersionVO publish(String entity, String store, String actor, PublishStorePolicyVersionReq req,
             String keyHash, String requestHash, String snapshot) {
         BtyStorePolicy head = policies.selectOne(BtyStorePolicy.beautyQuery()
-                .eq(BtyStorePolicy::getTenantNo, "MAIN").eq(BtyStorePolicy::getEntityNo, entity)
+                .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, entity)
                 .eq(BtyStorePolicy::getStoreNo, store));
         String versionNo = BizKey.next("BTPV");
         long revision;
@@ -147,6 +148,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         version.setSnapshotHash(snapshot);
         version.setRequestKeyHash(keyHash);
         version.setRequestHash(requestHash);
+        version.setActorNo(actor);
         versions.insert(version);
         if (req.expectedRevision() > 0 && policies.switchCurrentVersion(entity, store, head.getPolicyNo(),
                 req.expectedRevision(), versionNo, actor, LocalDateTime.now(ZoneOffset.UTC)) != 1) {

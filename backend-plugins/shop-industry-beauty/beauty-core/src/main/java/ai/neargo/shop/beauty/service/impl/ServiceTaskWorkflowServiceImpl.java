@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
@@ -8,6 +9,7 @@ import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderStepTemplateVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
+import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceStep;
@@ -23,6 +25,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionScope;
 import ai.neargo.shop.spi.trade.ServiceExecutionPort.GrantState;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -148,7 +151,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private WorkOrderDetailVO taskAction(String entity, String store, String actor, String workOrder, String taskNo,
             String action, long expectedVersion, String detail, String requestKey, Action body) {
         var identity = DelegatedIdentityContext.current(actor);
-        if (!"MERCHANT".equals(identity.realm()) || !"MAIN".equals(identity.tenantNo())) {
+        if (!"MERCHANT".equals(identity.realm()) || !BeautyTenant.NO.equals(identity.tenantNo())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
@@ -214,6 +217,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
         var participation = new BtyServiceParticipation();
         participation.setEntityNo(c.entity);
+        participation.setStoreNo(c.store);
+        participation.setDesignated(designated(task, c.current.personnel().personnelNo()) ? 1 : 0);
         participation.setParticipationNo(BizKey.next("BTSP"));
         participation.setTaskNo(task.getTaskNo());
         participation.setPersonnelNo(c.current.personnel().personnelNo());
@@ -234,6 +239,17 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     /** 开工前准备已落定：围栏意向为「已见准备」、许可为 PREPARED、没有暂停意向，且是当前绑定版本。 */
+    /** 顾客在预约项目上指定的就是开工的这个人（ind_assignment.designated，提成依据）。 */
+    private boolean designated(BtyServiceTask task, String personnelNo) {
+        if (task.getAppointmentItemNo() == null) { return false; }
+        var item = db.items.selectOne(Wrappers.<BtyAppointmentItem>lambdaQuery()
+                .eq(BtyAppointmentItem::getTenantNo, BeautyTenant.NO)
+                .eq(BtyAppointmentItem::getEntityNo, task.getEntityNo())
+                .eq(BtyAppointmentItem::getAppointmentItemNo, task.getAppointmentItemNo())
+                .eq(BtyAppointmentItem::getDeleted, 0));
+        return item != null && personnelNo.equals(item.getRequestedPersonnelNo());
+    }
+
     private void requirePrepared(Locked c) {
         var fence = fences.findTask(c.entity, c.store, c.task.getTaskNo());
         if (fence == null || !BtyServiceTask.PREPARED_OBSERVED.equals(fence.getIntentState())

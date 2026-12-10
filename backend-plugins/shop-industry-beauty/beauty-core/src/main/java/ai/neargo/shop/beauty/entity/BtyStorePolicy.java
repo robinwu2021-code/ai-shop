@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.entity;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -17,9 +18,9 @@ import lombok.Setter;
 public class BtyStorePolicy extends BaseEntity {
     public static final String INDUSTRY = "BEAUTY";
 
-    /** 共用表的 {@code tenant_no} 没有库默认值（旧美业表默认 'MAIN'），平台审计也不填它：在这里带上。 */
+    /** 共用表的 {@code tenant_no} 没有库默认值（美业自有表有默认租户），平台审计也不填它：在这里带上。 */
     public BtyStorePolicy() {
-        setTenantNo("MAIN");
+        setTenantNo(BeautyTenant.NO);
     }
 
     /** 主体数据域；由可信调用范围确定。 */

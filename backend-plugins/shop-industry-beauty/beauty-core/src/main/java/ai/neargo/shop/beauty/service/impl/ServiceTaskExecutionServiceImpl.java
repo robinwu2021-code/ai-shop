@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyTenant;
 import java.util.function.Function;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
@@ -314,7 +315,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
                                 new StartIntentLookup(binding),
                                 null));
         var row = new BtyServiceExecutionFence();
-        row.setTenantNo("MAIN");
+        row.setTenantNo(BeautyTenant.NO);
         row.setEntityNo(entity);
         row.setStoreNo(store);
         row.setFenceNo(fence);
@@ -653,7 +654,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
         var live = db.read(() -> db.booking.hold(evidence.scope(), evidence.hold().holdNo())).orElse(null);
         require(live != null && live.current() && List.of("CONFIRMED", "IN_USE").contains(live.status()));
         var arrangement = db.arrangements.selectOne(Wrappers.<BtyAppointmentArrangement>lambdaQuery()
-                .eq(BtyAppointmentArrangement::getTenantNo, "MAIN")
+                .eq(BtyAppointmentArrangement::getTenantNo, BeautyTenant.NO)
                 .eq(BtyAppointmentArrangement::getEntityNo, appointment.getEntityNo())
                 .eq(BtyAppointmentArrangement::getAppointmentNo, appointment.getAppointmentNo())
                 .eq(BtyAppointmentArrangement::getArrangementRevision, evidence.arrangementRevision()));
@@ -781,7 +782,7 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
             require(context.getIdentityRef().equals(observation.getGuestNo()));
         } else {
             var receipt = claims.selectOne(Wrappers.<BtyGuestClaimReceipt>lambdaQuery()
-                    .eq(BtyGuestClaimReceipt::getTenantNo, "MAIN")
+                    .eq(BtyGuestClaimReceipt::getTenantNo, BeautyTenant.NO)
                     .eq(BtyGuestClaimReceipt::getEntityNo, context.getEntityNo())
                     .eq(BtyGuestClaimReceipt::getStoreNo, context.getStoreNo())
                     .eq(BtyGuestClaimReceipt::getGuestNo, context.getIdentityRef())
