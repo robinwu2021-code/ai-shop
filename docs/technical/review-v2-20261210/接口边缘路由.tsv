@@ -1,0 +1,72 @@
+配置位置	location选择器	转发/静态/准入指令摘录	载体
+deploy/tencent/nginx/img.hxmall.top.conf:29	/	return 301 https://$host$request_uri	部署配置
+deploy/tencent/nginx/img.hxmall.top.conf:49	= /	return 403	部署配置
+deploy/tencent/nginx/img.hxmall.top.conf:56	~ "^/(?<k>[^!]+)!w(?<w>200|375|750)$"	proxy_pass http://127.0.0.1:8095/$k?w=$w	部署配置
+deploy/tencent/nginx/img.hxmall.top.conf:67	~ "!w[0-9]*$"	return 404	部署配置
+deploy/tencent/nginx/img.hxmall.top.conf:70	/	proxy_pass http://cos_bucket	部署配置
+deploy/tencent/nginx/img.hxmall.top.conf:95	/	proxy_pass http://cos_bucket$uri	部署配置
+deploy/tencent/nginx/pay-standalone.locations.example:20	^~ /open/pay/	proxy_pass http://127.0.0.1:8083	独立支付示例
+deploy/tencent/nginx/pay-standalone.locations.example:33	^~ /terminal/pay/	proxy_pass http://127.0.0.1:8083	独立支付示例
+deploy/tencent/nginx/pay-standalone.locations.example:46	^~ /pay/callback/	proxy_pass http://127.0.0.1:8083	独立支付示例
+deploy/tencent/nginx/pay-standalone.locations.example:59	^~ /checkout/v1/	proxy_pass http://127.0.0.1:8083	独立支付示例
+deploy/tencent/nginx/www.hxmall.top.conf:13	^~ /internal/	allow 127.0.0.1 | allow ::1 | deny all	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:15	^~ /callback/logistics/	proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:26	/	return 301 https://$host$request_uri	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:57	= /ops-web	return 301 /ops-web/$is_args$args	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:58	= /b	return 301 /b/$is_args$args	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:59	= /c	return 301 /c/$is_args$args	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:60	= /dl	return 301 /dl/$is_args$args	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:66	^~ /ops-web/assets/	allow .conf | deny all | alias /data/app/ai-shop/web/ops-web/assets/	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:74	^~ /ops-web/	allow .conf | deny all | alias /data/app/ai-shop/web/ops-web/ | try_files $uri $uri/ $uri/index.html /ops-web/index.html	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:82	^~ /b/assets/	alias /data/app/ai-shop/web/b-app/assets/	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:88	^~ /b/	alias /data/app/ai-shop/web/b-app/ | try_files $uri $uri/ /b/index.html	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:94	^~ /c/assets/	alias /data/app/ai-shop/web/c-app/assets/	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:100	^~ /c/	alias /data/app/ai-shop/web/c-app/ | try_files $uri $uri/ /c/index.html	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:130	^~ /internal/	allow 127.0.0.1 | allow ::1 | deny all | proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:161	^~ /pay/callback/	proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:177	^~ /callback/	proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:191	= /cos-private/	return 403	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:192	^~ /cos-private/	return 405 | proxy_pass http://cos_bucket/	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:211	^~ /elec/	proxy_pass http://127.0.0.1:8085	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:232	= /ops	allow .conf | deny all | return 404	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:237	^~ /ops/	allow .conf | deny all | proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:251	^~ /pay-ops/	allow .conf | deny all | proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:264	~ ^/(mp|biz|common|actuator|uploads|media|s)(/|$)	proxy_pass http://127.0.0.1:8081	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:284	^~ /dl/	alias /data/app/ai-shop/web/dl/	部署配置
+deploy/tencent/nginx/www.hxmall.top.conf:291	/	try_files $uri $uri/ $uri/index.html =404 | error_page 404 /404.html	部署配置
+deploy/ume/nearshop/app166.conf:11	= /	return 302 /ops-shop/	部署配置
+deploy/ume/nearshop/app166.conf:13	^~ /h5/	return 307 https://twpay.umeshop.ai$request_uri	部署配置
+deploy/ume/nearshop/app166.conf:14	~ ^/(?:c|q|s|result|return)/[A-Za-z0-9_-]+$	return 307 https://twpay.umeshop.ai$request_uri	部署配置
+deploy/ume/nearshop/app166.conf:15	^~ /nearpay-checkout/	return 307 https://twpay.umeshop.ai$request_uri	部署配置
+deploy/ume/nearshop/app166.conf:17	= /ops-shop	return 301 /ops-shop/	部署配置
+deploy/ume/nearshop/app166.conf:18	^~ /ops-shop/ops/	proxy_pass http://127.0.0.1:18081/ops/	部署配置
+deploy/ume/nearshop/app166.conf:30	= /ops-shop/common/master-data	proxy_pass http://127.0.0.1:18082/common/master-data	部署配置
+deploy/ume/nearshop/app166.conf:37	~ "^/media/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/mallpay/[0-9]{6}/[A-Za-z0-9_-]+\.jpg$"	limit_except GET | deny all | error_page 404 = @mallpay_ops_signed | proxy_pass http://127.0.0.1:18082	部署配置
+deploy/ume/nearshop/app166.conf:45	@mallpay_ops_signed	proxy_pass http://127.0.0.1:18081	部署配置
+deploy/ume/nearshop/app166.conf:50	^~ /ops-shop/	root /data/www/ai-shop-ops/current | try_files $uri $uri/index.html $uri.html =404	部署配置
+deploy/ume/nearshop/app166.conf:57	^~ /shop-api/biz/	proxy_pass http://127.0.0.1:18082/biz/	部署配置
+deploy/ume/nearshop/app166.conf:67	= /shop-api/common/master-data	proxy_pass http://127.0.0.1:18082/common/master-data	部署配置
+deploy/ume/nearshop/app166.conf:73	= /shop-api/common/app/version	proxy_pass http://127.0.0.1:18082/common/app/version	部署配置
+deploy/ume/nearshop/app166.conf:80	= /oms	return 301 /oms/	部署配置
+deploy/ume/nearshop/app166.conf:81	^~ /oms/	root /data/www/oms-root | try_files $uri $uri/index.html $uri.html =404 | error_page 404 /oms/404.html	部署配置
+deploy/ume/nearshop/app166.conf:91	^~ /oms/_next/static/	root /data/www/oms-root	部署配置
+deploy/ume/nearshop/app166.conf:97	= /oms-api/auth/login	limit_except POST | deny all | proxy_pass http://127.0.0.1:18081/ops/auth/login	部署配置
+deploy/ume/nearshop/app166.conf:104	= /oms-api/auth/login/verify	limit_except POST | deny all | proxy_pass http://127.0.0.1:18081/ops/auth/login/verify	部署配置
+deploy/ume/nearshop/app166.conf:111	= /oms-api/auth/me	limit_except GET | deny all | proxy_pass http://127.0.0.1:18081/ops/auth/me	部署配置
+deploy/ume/nearshop/app166.conf:118	^~ /oms-api/pay-ops/v2/	proxy_pass http://127.0.0.1:18093/pay-ops/v2/	部署配置
+deploy/ume/nearshop/app166.conf:124	^~ /oms-api/	return 404	部署配置
+deploy/ume/nearshop/app166.conf:126	/	return 404	部署配置
+deploy/ume/nearshop/edge201.conf:19	^~ /internal/	return 404	部署配置
+deploy/ume/nearshop/edge201.conf:20	^~ /pay-ops/	return 404	部署配置
+deploy/ume/nearshop/edge201.conf:21	^~ /ops/	return 404	部署配置
+deploy/ume/nearshop/edge201.conf:22	= /common/auth/automation	return 404	部署配置
+deploy/ume/nearshop/edge201.conf:23	/	proxy_pass http://192.168.3.166	部署配置
+deploy/ume/nearshop/media.locations.conf:3	^~ /uploads/	limit_except GET | deny all | proxy_pass http://127.0.0.1:18082	部署配置
+deploy/ume/nearshop/media.locations.conf:10	^~ /media/	limit_except GET | deny all | error_page 404 = @ai_shop_private_signed | proxy_pass http://127.0.0.1:18082	部署配置
+deploy/ume/nearshop/media.locations.conf:23	@ai_shop_private_signed	limit_except GET | deny all | proxy_pass http://127.0.0.1:18081	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:5	= /shop-api-v2-beauty/biz/payment/events	proxy_pass http://192.168.3.81:18190/biz/payment/events	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:23	^~ /shop-api-v2-beauty/biz/	proxy_pass http://192.168.3.81:18190/biz/	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:34	^~ /shop-api-v2-beauty/mp/	proxy_pass http://192.168.3.81:18190/mp/	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:45	= /shop-api-v2-beauty/common/master-data	proxy_pass http://192.168.3.81:18190/common/master-data	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:51	= /shop-api-v2-beauty/common/app/version	proxy_pass http://192.168.3.81:18190/common/app/version	部署配置
+deploy/ume/v2-166-release/beauty81/ai-shop-beauty81.locations.conf:59	^~ /shop-api-v2-beauty/	return 404	部署配置

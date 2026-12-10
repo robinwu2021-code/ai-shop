@@ -1,0 +1,15 @@
+设计脚本	声明表数	在隔离实例创建表数	执行结果	首个错误
+docs/technical/design/schema/ddl/01-n_platform.sql	39	39	成功	—
+docs/technical/design/schema/ddl/02-n_common.sql	21	21	成功	—
+docs/technical/design/schema/ddl/03-n_secret.sql	7	7	成功	—
+docs/technical/design/schema/ddl/04-n_mall.sql	28	28	成功	—
+docs/technical/design/schema/ddl/05-n_trade.sql	59	59	成功	—
+docs/technical/design/schema/ddl/06-n_industry.sql	50	50	成功	—
+docs/technical/design/schema/ddl/07-n_member.sql	44	44	成功	—
+docs/technical/design/schema/ddl/08-n_inventory.sql	25	25	成功	—
+docs/technical/design/schema/ddl/09-n_pay_merchant.sql	19	19	成功	—
+docs/technical/design/schema/ddl/10-n_pay.sql	24	24	成功	—
+docs/technical/design/schema/ddl/11-n_settle.sql	15	15	成功	—
+docs/technical/design/schema/ddl/12-n_service.sql	50	50	成功	—
+docs/technical/design/schema/ddl/13-n_report.sql	12	12	成功	—
+docs/technical/design/schema/ddl/14-n_job.sql	4	4	成功	—

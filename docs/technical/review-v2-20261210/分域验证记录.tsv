@@ -1,0 +1,5 @@
+域	来源或对象	检查	结果	解释
+任务	backend/job/job-store/src/main/resources/db/job	空库依次执行 V1、V2 后的表	job_definition, job_log, job_run	比较 14-n_job.sql 中的 job_cursor
+密钥	uk_sec_key_1	分别执行设计 DDL 与模块 V1–V3 后查询 NON_UNIQUE	n_secret=1, review_secret=0	0 为唯一，1 为非唯一
+密钥	uk_sec_key_version_1	分别执行设计 DDL 与模块 V1–V3 后查询 NON_UNIQUE	n_secret=1, review_secret=0	0 为唯一，1 为非唯一
+密钥	uk_sec_key_version_2	分别执行设计 DDL 与模块 V1–V3 后查询 NON_UNIQUE	n_secret=1, review_secret=0	0 为唯一，1 为非唯一
