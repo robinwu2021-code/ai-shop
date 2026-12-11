@@ -56694,6 +56694,14 @@
     },
     {
       "host": "Perms",
+      "name": "PAY_TERMINAL_REGISTER",
+      "type": "String",
+      "value": "\"pay:terminal:register\"",
+      "zh": "刷卡终端登记（制单）：登记、改资料、起草执行配置。",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
       "name": "PAY_APP_VIEW",
       "type": "String",
       "value": "\"pay:app:view\"",
