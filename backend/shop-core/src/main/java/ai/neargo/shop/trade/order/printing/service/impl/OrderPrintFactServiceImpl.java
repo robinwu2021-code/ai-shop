@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
@@ -46,7 +47,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         json = j;
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public List<PrintFactRef> recordPaid(String no, ConfirmedPayment confirmed) {
         var result = new ArrayList<PrintFactRef>();
         for (var sub :
@@ -73,19 +74,19 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         return List.copyOf(result);
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordCashierReceipt(String orderNo, String subNo, long receivableMinor,
             List<OrderPrintFactRecorder.CashierTender> tenders, Instant occurredAt) {
         return record(orderNo, subNo, "CASHIER_RECEIPT",
                 () -> recorder.captureCashierReceipt(orderNo, subNo, receivableMinor, tenders, occurredAt));
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordPicking(String orderNo, String subNo) {
         return record(orderNo, subNo, "PICKING", () -> recorder.capturePicking(orderNo, subNo, Instant.now()));
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public PrintFactRef recordDeliveryHandover(String orderNo, String subNo, String deliveryNo) {
         return record(orderNo, subNo, "DELIVERY_HANDOVER",
                 () -> recorder.captureDeliveryHandover(orderNo, subNo, deliveryNo, Instant.now()));
@@ -241,7 +242,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                 "HISTORICAL_PAID_RECEIPT");
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public void recordControl(
             String orderNo, String subNo, String type, String controlNo, Instant occurredAt) {
         var rows =
