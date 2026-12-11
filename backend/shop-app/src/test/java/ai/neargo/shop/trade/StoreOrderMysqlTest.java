@@ -2,6 +2,7 @@ package ai.neargo.shop.trade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -815,6 +816,48 @@ class StoreOrderMysqlTest {
         assertEquals(1, events(view).stream().filter(e -> e.endsWith(":ORDER_PAID")).count());
         assertFalse(terminal.hasActive(view.subOrderNo()));
         assertEquals(Outcome.IGNORED, terminal.apply("TPA-NO-SUCH", null));
+    }
+
+    /** S-7：卡单付清 → outbox 里真实的 ORDER_PAID → 自动开票（门店 ON_PAID），开票口径带卡别末四码 */
+    @Test
+    void terminalCardPaidOrderIsInvoicedOnPaidThroughTheRealOrderPaidEvent() {
+        invoices.settings = new InvoicePort.StoreSettings(null, "ON_PAID");
+        try {
+            var view = create(CLERK, "POS-TP-INV", "K-POS-TP-INV", List.of(custom(1, 1000, "清潔用品", "TAXABLE")),
+                    List.of(), null);
+            var a = charge(view, "TP-INV", null);
+            terminalPay.payWithCard(a.attemptNo(), 1000, "VISA", "3294", "930412", 1_765_400_000_000L);
+            assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-INV"));
+            autoIssue.consume(orderPaid(view));
+            assertEquals(InvoicePort.Buyer.consumer(), invoices.issuedBuyers.get(view.subOrderNo()));
+            assertEquals("ISSUED", orders.get(CLERK, view.orderNo()).invoiceReadiness().state());
+            assertEquals("VISA **** 3294", StoreOrderSettlementServiceImpl.tenderLabel(
+                    collectionRows.collections(view.subOrderNo()).getFirst()));
+        } finally {
+            invoices.settings = new InvoicePort.StoreSettings(null, "MANUAL");
+        }
+    }
+
+    /** S-7：两张同金额单各派一台终端，结果按尝试号入账，不按金额认单，不串 */
+    @Test
+    void twoTerminalsChargingTheSameAmountNeverCrossPost() {
+        var first = sale("POS-TP-TWIN-1");
+        var second = sale("POS-TP-TWIN-2");
+        var a = terminal.create(TILL, first.orderNo(), new StoreTerminalPaymentService.CreateCmd("TP-TWIN-1", "P3-01", null, "TWD"));
+        var b = terminal.create(TILL, second.orderNo(), new StoreTerminalPaymentService.CreateCmd("TP-TWIN-2", "P3-02", null, "TWD"));
+        assertNotEquals(a.payOrderNo(), b.payOrderNo());
+        assertEquals(a.amountMinor(), b.amountMinor());
+
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(b.attemptNo(), "EV-TWIN-2"));
+        assertEquals(Outcome.PENDING, terminal.apply(a.attemptNo(), "EV-TWIN-1"), "第一台还没刷：不因同金额被认作已付");
+        assertEquals("PAID", orders.get(CLERK, second.orderNo()).status());
+        assertNotEquals("PAID", orders.get(CLERK, first.orderNo()).status());
+        assertEquals(List.of(b.payOrderNo()), jdbc.queryForList(
+                "SELECT pay_order_no FROM ord_payment WHERE sub_order_no IN (?,?) AND pay_order_no IS NOT NULL",
+                String.class, first.subOrderNo(), second.subOrderNo()));
+        assertEquals(List.of(second.subOrderNo()), jdbc.queryForList(
+                "SELECT sub_order_no FROM ord_payment WHERE pay_order_no=?", String.class, b.payOrderNo()));
     }
 
     @Test
