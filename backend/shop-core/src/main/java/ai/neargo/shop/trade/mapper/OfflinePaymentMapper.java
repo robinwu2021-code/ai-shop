@@ -116,6 +116,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     long countRefund(String entityNo, String refundNo);
 
+    /** 这张子单的终端退款流水，按入账顺序；金额取正（详细设计 §9 订单详情） */
+    @Select("""
+            SELECT request_key AS refund_no, -amount_minor AS amount_minor, note AS kind, received_at AS refunded_at
+            FROM ord_payment
+            WHERE entity_no=#{entityNo} AND sub_order_no=#{subOrderNo} AND source='STORE_COLLECT' AND purpose='REFUND'
+            ORDER BY id
+            """)
+    List<java.util.Map<String, Object>> terminalRefunds(String entityNo, String subOrderNo);
+
     /**
      * 终端退款流水（P3 刷卡任务书 S-8）：负数、{@code purpose=REFUND}、{@code request_key = near-pay 退款单号}
      * （{@code refund_no} 只有 32 宽，超长时只写 request_key），{@code note} 记 VOID / REFUND。

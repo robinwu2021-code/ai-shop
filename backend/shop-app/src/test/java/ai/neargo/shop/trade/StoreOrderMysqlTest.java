@@ -24,6 +24,7 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.SysOutboxMapper;
 import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.invoicebridge.InvoiceAutoIssueConsumer;
+import ai.neargo.shop.invoicebridge.InvoiceRefundAdjustConsumer;
 import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentNumberGenerator;
@@ -1139,6 +1140,85 @@ class StoreOrderMysqlTest {
                 refundFacts(b, "RU", 100, 100)));
     }
 
+    /**
+     * T-10：退款 → SUB_ORDER_REFUNDED → 发票处理消费者；订单详情逐笔显示发票处理。开关关时不认领、显示 PENDING；
+     * 失败交 outbox 重试，重投按退款号幂等；部分退款折让、退完后有折让则再折让（作废规则在 InvoiceServiceMysqlTest）。
+     */
+    @Test
+    void terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder() {
+        var view = create(CLERK, "POS-TP-REF-INV", "K-POS-TP-REF-INV", List.of(custom(1, 1000, "清潔用品", "TAXABLE")),
+                List.of(), null);
+        var a = charge(view, "TP-REF-INV", null);
+        terminalPay.pay(a.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-RI"));
+        invoices.issue(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.subOrderNo(),
+                InvoicePort.Buyer.consumer());
+        a = terminal.get(TILL, view.orderNo(), a.attemptNo(), false);
+        String no = a.attemptNo();
+        var off = new InvoiceRefundAdjustConsumer(invoices, false, tools.jackson.databind.json.JsonMapper.builder().build());
+        var on = new InvoiceRefundAdjustConsumer(invoices, true, tools.jackson.databind.json.JsonMapper.builder().build());
+        assertFalse(off.supports("SUB_ORDER_REFUNDED"), "默认关：不认领，不对外动发票");
+        assertTrue(on.supports("SUB_ORDER_REFUNDED"));
+
+        terminalPay.refund(no, "PARTIALLY_REFUNDED", 400L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|RI1|1", refundFacts(a, "RI1", 400, 400)));
+        var r1 = refundedEvents(view).getFirst();
+        assertEquals("PENDING", orders.get(CLERK, view.orderNo()).refunds().getFirst().invoiceAction());
+        // 第一次失败 → 抛给 outbox 重试；重投成功；再重投不重复折让
+        invoices.adjustFailsOnce = new IllegalStateException("invoice db down");
+        assertThrows(IllegalStateException.class, () -> on.consume(r1));
+        on.consume(r1);
+        on.consume(r1);
+        var shown = orders.get(CLERK, view.orderNo()).refunds();
+        assertEquals(1, shown.size());
+        assertEquals(List.of("RI1", "400", "REFUND", "ALLOWANCE", "AL-RI1"), List.of(shown.getFirst().refundNo(),
+                Long.toString(shown.getFirst().amountMinor()), shown.getFirst().kind(), shown.getFirst().invoiceAction(),
+                shown.getFirst().allowanceNo()));
+        assertEquals(1, invoices.adjusted.size());
+
+        // 退完：已有折让，作废不了 → 再折让剩余
+        terminalPay.refund(no, "REFUNDED", 1000L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|RI2|1", refundFacts(a, "RI2", 600, 1000)));
+        on.consume(refundedEvents(view).getLast());
+        assertEquals(List.of("ALLOWANCE", "ALLOWANCE"), orders.get(CLERK, view.orderNo()).refunds().stream()
+                .map(StoreOrderService.RefundView::invoiceAction).toList());
+        assertEquals("REFUNDED", orders.get(CLERK, view.orderNo()).status());
+    }
+
+    @Test
+    void fullTerminalRefundOfAnInvoicedOrderVoidsAndAnUninvoicedOneHasNothingToAdjust() {
+        var on = new InvoiceRefundAdjustConsumer(invoices, true, tools.jackson.databind.json.JsonMapper.builder().build());
+        var invoiced = sale("POS-TP-REF-VOID");
+        var a = charge(invoiced, "TP-REF-VOID", null);
+        terminalPay.pay(a.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-RV"));
+        invoices.active.put(invoiced.subOrderNo(), new InvoicePort.InvoiceReceipt("IV-" + invoiced.subOrderNo(), "TW_EGUI",
+                "AB00000009", "11512", "0000", "ISSUED", false, "TWD", 1000));
+        a = terminal.get(TILL, invoiced.orderNo(), a.attemptNo(), false);
+        terminalPay.refund(a.attemptNo(), "REFUNDED", 1000L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|RV1|1",
+                refundFacts(a, "RV1", 1000, 1000)));
+        on.consume(refundedEvents(invoiced).getFirst());
+        var shown = orders.get(CLERK, invoiced.orderNo()).refunds().getFirst();
+        assertEquals(List.of("VOIDED", "IV-" + invoiced.subOrderNo()), List.of(shown.invoiceAction(), shown.invoiceNo()));
+
+        var bare = sale("POS-TP-REF-NONE");
+        var b = charge(bare, "TP-REF-NONE", null);
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(b.attemptNo(), "EV-RN"));
+        b = terminal.get(TILL, bare.orderNo(), b.attemptNo(), false);
+        terminalPay.refund(b.attemptNo(), "REFUNDED", 1000L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(b.attemptNo(), "REFUND_SUCCEEDED|RN1|1",
+                refundFacts(b, "RN1", 1000, 1000)));
+        on.consume(refundedEvents(bare).getFirst());
+        assertEquals("NONE", orders.get(CLERK, bare.orderNo()).refunds().getFirst().invoiceAction());
+    }
+
+    private List<SysOutbox> refundedEvents(StoreSaleView view) {
+        return outbox.selectList(null).stream().filter(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
+                && view.subOrderNo().equals(e.getAggregateId())).toList();
+    }
+
     /** 把尝试的创建 / 更新时间拨回 5 分钟，让补偿任务看得到 */
     private void age(String attemptNo) {
         jdbc.update("UPDATE ord_terminal_payment SET created_at=created_at - INTERVAL 5 MINUTE,"
@@ -1452,6 +1532,42 @@ class StoreOrderMysqlTest {
         @Override
         public Optional<InvoiceReceipt> issueIfAutomatic(Scope scope, String sourceType, String sourceNo) {
             return Optional.empty();
+        }
+
+        /** 退款发票处理（真实规则在 InvoiceServiceMysqlTest 对发票域验）：有效票、退完且没折让过 → 作废，否则折让 */
+        final Map<String, RefundAdjustment> adjusted = new ConcurrentHashMap<>();
+        final java.util.concurrent.atomic.AtomicInteger adjustCalls = new java.util.concurrent.atomic.AtomicInteger();
+        volatile RuntimeException adjustFailsOnce;
+
+        @Override
+        public RefundAdjustment adjustForRefund(Scope scope, String sourceType, String sourceNo, String refundNo,
+                long refundMinor, boolean full) {
+            adjustCalls.incrementAndGet();
+            var fail = adjustFailsOnce;
+            if (fail != null) {
+                adjustFailsOnce = null;
+                throw fail;
+            }
+            var done = adjusted.get(refundNo);
+            if (done != null) return done;
+            var inv = active.get(sourceNo);
+            if (inv == null) {
+                adjusted.put(refundNo, RefundAdjustment.none());
+                return RefundAdjustment.none();
+            }
+            boolean allowedBefore = adjusted.values().stream().anyMatch(a -> inv.invoiceNo().equals(a.invoiceNo()));
+            var result = full && !allowedBefore
+                    ? new RefundAdjustment(RefundAdjustment.VOIDED, inv.invoiceNo(), null)
+                    : new RefundAdjustment(RefundAdjustment.ALLOWANCE, inv.invoiceNo(), "AL-" + refundNo);
+            if (RefundAdjustment.VOIDED.equals(result.action())) active.remove(sourceNo);
+            adjusted.put(refundNo, result);
+            return result;
+        }
+
+        @Override
+        public Optional<RefundAdjustment> refundAdjustment(Scope scope, String sourceType, String sourceNo,
+                String refundNo) {
+            return Optional.ofNullable(adjusted.get(refundNo));
         }
     }
 

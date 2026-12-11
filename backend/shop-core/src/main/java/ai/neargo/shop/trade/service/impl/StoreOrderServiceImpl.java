@@ -436,8 +436,17 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 missing.stream().map(m -> new MissingView(m.lineNo(), m.fields())).toList(), buyerSet, invoiceNo);
         long paidMinor = settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getSubOrderNo(),
                 order.getCurrency());
+        var refunds = settlements.terminalRefunds(order.getEntityNo(), sub.getSubOrderNo()).stream().map(r -> {
+            var done = port == null ? java.util.Optional.<InvoicePort.RefundAdjustment>empty()
+                    : port.refundAdjustment(invoiceScope, SOURCE_TYPE, sub.getSubOrderNo(), r.refundNo());
+            return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(),
+                    done.map(InvoicePort.RefundAdjustment::action).orElse("PENDING"),
+                    done.map(InvoicePort.RefundAdjustment::invoiceNo).orElse(null),
+                    done.map(InvoicePort.RefundAdjustment::allowanceNo).orElse(null));
+        }).toList();
         return new StoreSaleView(order.getOrderNo(), sub.getSubOrderNo(), order.getClientOrderNo(), status(sub),
-                order.getCurrency(), order.getPayAmount(), paidMinor, order.getInvoiceTiming(), lineViews, readiness);
+                order.getCurrency(), order.getPayAmount(), paidMinor, order.getInvoiceTiming(), lineViews, readiness,
+                refunds);
     }
 
     private static String status(OrdSubOrder sub) {

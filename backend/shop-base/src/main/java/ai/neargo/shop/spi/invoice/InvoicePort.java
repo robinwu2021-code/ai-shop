@@ -39,6 +39,36 @@ public interface InvoicePort {
     }
 
     /**
+     * 刷卡退款后的发票处理（P3 刷卡一期 T-10，详细设计 §9）：本期全额退款且发票可作废 → 作废；跨期、已有折让或部分退款
+     * → 按本笔退款额开折让。没有有效发票（没开过或已作废）→ {@link RefundAdjustment#NONE}，不是错误。
+     *
+     * <p><b>按退款号幂等</b>：作废原因 / 折让原因写成 {@link RefundAdjustment#reason}，同一退款号再调直接返回上次的结果，
+     * 不再作废或开第二张折让（退款号与 {@code REFUND_SUCCEEDED|<refundNo>|1} 事件号一一对应）。
+     * 业务拒绝（折让超额、发票状态不允许）原样抛出，由调用方决定跳过还是重试。
+     */
+    RefundAdjustment adjustForRefund(Scope scope, String sourceType, String sourceNo, String refundNo,
+            long refundMinor, boolean full);
+
+    /** 这笔退款已做的发票处理；还没做为空，来源没有任何发票为 {@link RefundAdjustment#NONE} 动作。订单详情据此显示 */
+    Optional<RefundAdjustment> refundAdjustment(Scope scope, String sourceType, String sourceNo, String refundNo);
+
+    /**
+     * @param action VOIDED 已作废原发票 / ALLOWANCE 已开折让 / NONE 没有可处理的发票
+     */
+    record RefundAdjustment(String action, String invoiceNo, String allowanceNo) {
+        public static final String VOIDED = "VOIDED", ALLOWANCE = "ALLOWANCE", NONE = "NONE";
+
+        public static RefundAdjustment none() {
+            return new RefundAdjustment(NONE, null, null);
+        }
+
+        /** 作废 / 折让原因，也是幂等键：发票上看得懂，又能按它找回 */
+        public static String reason(String refundNo) {
+            return "刷卡退款 " + refundNo;
+        }
+    }
+
+    /**
      * 门店开票设定（TDD-统一订单与开票资料 AC11）：自订行的默认课税别与开票时机。没设过返回
      * {@code (null, MANUAL)}，不是错误。
      */

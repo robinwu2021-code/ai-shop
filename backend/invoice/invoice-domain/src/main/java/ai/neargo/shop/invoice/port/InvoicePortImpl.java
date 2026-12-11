@@ -1,5 +1,8 @@
 package ai.neargo.shop.invoice.port;
 
+import ai.neargo.shop.invoice.dto.InvoiceDtos.AllowanceVO;
+import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceQuery;
+import ai.neargo.shop.invoice.dto.InvoiceDtos.InvoiceVO;
 import ai.neargo.shop.invoice.service.InvoiceService;
 import ai.neargo.shop.invoice.service.InvoiceStoreSetupService;
 import ai.neargo.shop.spi.invoice.InvoicePort;
@@ -61,5 +64,50 @@ public class InvoicePortImpl implements InvoicePort {
     public Optional<StoreItem> storeItem(Scope scope, String storeItemNo) {
         return Optional.ofNullable(stores.item(scope, storeItemNo))
                 .map(i -> new StoreItem(i.storeItemNo(), i.name(), i.taxType(), i.enabled()));
+    }
+
+    @Override
+    public RefundAdjustment adjustForRefund(Scope scope, String sourceType, String sourceNo, String refundNo,
+            long refundMinor, boolean full) {
+        var done = refundAdjustment(scope, sourceType, sourceNo, refundNo);
+        if (done.isPresent()) return done.get();
+        var active = invoices.activeOf(scope, sourceType, sourceNo);
+        if (active.isEmpty()) return RefundAdjustment.none();
+        String invoiceNo = active.get().invoiceNo(), reason = RefundAdjustment.reason(refundNo);
+        var invoice = invoices.get(scope, invoiceNo);
+        // 作废只在：退完、本期、还没有折让（发票域的动作守卫已算好，含期别与已折让）
+        if (full && allowed(invoice, "VOID")) {
+            invoices.voidInvoice(scope, invoiceNo, reason);
+            return new RefundAdjustment(RefundAdjustment.VOIDED, invoiceNo, null);
+        }
+        var after = invoices.allowance(scope, invoiceNo, refundMinor, reason);
+        String allowanceNo = after.allowances().stream().filter(a -> reason.equals(a.reason())).map(AllowanceVO::allowanceNo)
+                .findFirst().orElse(null);
+        return new RefundAdjustment(RefundAdjustment.ALLOWANCE, invoiceNo, allowanceNo);
+    }
+
+    @Override
+    public Optional<RefundAdjustment> refundAdjustment(Scope scope, String sourceType, String sourceNo,
+            String refundNo) {
+        String reason = RefundAdjustment.reason(refundNo);
+        var page = invoices.list(scope, new InvoiceQuery(null, null, sourceType, sourceNo, 1, 100));
+        if (page.records().isEmpty()) return Optional.of(RefundAdjustment.none());
+        for (var listed : page.records()) {
+            if ("VOIDED".equals(listed.status()) && reason.equals(listed.voidReason())) {
+                return Optional.of(new RefundAdjustment(RefundAdjustment.VOIDED, listed.invoiceNo(), null));
+            }
+            var allowance = invoices.get(scope, listed.invoiceNo()).allowances().stream()
+                    .filter(a -> reason.equals(a.reason()) && !"VOIDED".equals(a.status())).findFirst();
+            if (allowance.isPresent()) {
+                return Optional.of(new RefundAdjustment(RefundAdjustment.ALLOWANCE, listed.invoiceNo(),
+                        allowance.get().allowanceNo()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean allowed(InvoiceVO invoice, String action) {
+        return invoice.actions() != null && invoice.actions().stream()
+                .anyMatch(a -> action.equals(a.action()) && a.allowed());
     }
 }
