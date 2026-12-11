@@ -40,7 +40,8 @@ public interface StoreTerminalPaymentPort {
      */
     record Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
                    long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
-                   String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor) {
+                   String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor,
+                   String terminalNo) {
 
         public static final String NOT_FOUND = "NOT_FOUND";
 
@@ -48,7 +49,15 @@ public interface StoreTerminalPaymentPort {
         public Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
                        long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
             this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
-                    channelTradeNo, status, null, null, null, null);
+                    channelTradeNo, status, null, null, null, null, null);
+        }
+
+        /** 查单没带终端号时 */
+        public Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
+                       long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
+                       String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor) {
+            this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
+                    channelTradeNo, orderStatus, authCode, card, paidAt, refundedMinor, null);
         }
 
         /** 关单时支付服务查无此单 */

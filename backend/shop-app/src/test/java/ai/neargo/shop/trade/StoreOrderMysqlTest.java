@@ -838,6 +838,23 @@ class StoreOrderMysqlTest {
         }
     }
 
+    /** 契约 §3.2：以回查到的终端核对；在别的终端上付的 → EXCEPTION 待人工，子单不置已付 */
+    @Test
+    void terminalPaidOnAnotherTerminalPerQueryIsAnException() {
+        var view = sale("POS-TP-OTHER-TERM");
+        var a = charge(view, "TP-OTHER-TERM", null);
+        terminalPay.payOn(a.attemptNo(), 1000, "P3-99");
+        assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-OT"));
+        assertEquals("EXCEPTION|TERMINAL_MISMATCH", attemptStatus(a.attemptNo()));
+        assertNotEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+
+        var same = sale("POS-TP-SAME-TERM");
+        var b = charge(same, "TP-SAME-TERM", null);
+        terminalPay.payOn(b.attemptNo(), 1000, "P3-01");
+        assertEquals(Outcome.APPLIED, terminal.apply(b.attemptNo(), "EV-ST"));
+        assertEquals("PAID", orders.get(CLERK, same.orderNo()).status());
+    }
+
     /** S-7：两张同金额单各派一台终端，结果按尝试号入账，不按金额认单，不串 */
     @Test
     void twoTerminalsChargingTheSameAmountNeverCrossPost() {
@@ -1082,6 +1099,9 @@ class StoreOrderMysqlTest {
                 "重复事件");
         terminalPay.refund(no, "PARTIALLY_REFUNDED", 600L);
         assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|R2|1", refundFacts(a, "R2", 300, 600)));
+        assertEquals(600, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
+        // 回查已退累计 600，本地已记 600：推送累计写错的再一笔会超过回查值，不记
+        assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|R5|1", refundFacts(a, "R5", 100, 600)));
         assertEquals(600, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
         assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
                 String.class, view.subOrderNo()));
@@ -1473,6 +1493,13 @@ class StoreOrderMysqlTest {
             byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
                     "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k, "SUCCEEDED", auth,
                     new Card(brand, last4, "CHIP"), paidAt, 0L));
+        }
+
+        /** 已付，回查带了终端号（契约修订后 near-pay 查单返回 terminalNo） */
+        void payOn(String attemptNo, long paid, String terminalNo) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k, "SUCCEEDED", null, null, null,
+                    0L, terminalNo));
         }
 
         /** 支付服务那边已退款：原单状态与（可选）已退累计 */

@@ -83,17 +83,28 @@ public interface AcquiringOrderApi {
      * {@code platformProduct}：已采纳那笔尝试的产品码，没有就取最近一笔（near-pay G7）。
      * P3 刷卡（三端契约 §3、§4.1）的卡资料、授权码、付款时间、已退累计都是<b>可选</b>：near-pay 查单补上之前为空，
      * 调用方退回用结果推送里的值并标记来源。
+     * <p>{@code channelTradeNo} 是顶层的渠道交易号（蓝新 TradeNo）；{@code attempts[].outTradeNo} 是 near-pay 发给渠道的
+     * 请求号，<b>不是</b>渠道交易号（契约 §3.2）。{@code terminalNo} 是原单指定终端，调用方据此核对。
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                      String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
-                     String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor) {
+                     String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
+                     String channelTradeNo, String terminalNo) {
 
         public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                          String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
                          String platformProduct) {
             this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
-                    platformProduct, null, null, null, null);
+                    platformProduct, null, null, null, null, null, null);
+        }
+
+        /** 契约修订（Pocket {@code 6d071a76}）前的 P3 查单报文：没有顶层 {@code channelTradeNo}、{@code terminalNo} */
+        public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
+                         String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                         String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor) {
+            this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
+                    platformProduct, authCode, card, paidAt, refundedMinor, null, null);
         }
     }
 

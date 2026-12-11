@@ -101,13 +101,16 @@ class AcquiringStoreTerminalPaymentPortTest {
         verifyNoInteractions(api, links);
     }
 
+    /** 契约 §3.2：渠道交易号取顶层 channelTradeNo（蓝新 TradeNo），不取 attempts[].outTradeNo（发给蓝新的请求号） */
     @Test
     void query_maps_paid_order_with_channel_trade_no() {
         linked();
-        var won = new AttemptView("PAY1", "CH-TRADE-1", "NEWEBPAY", "SUCCEEDED", 10000, "TWD", "ACCEPTED",
+        var won = new AttemptView("PAY1", "REQ-TO-NEWEBPAY-1", "NEWEBPAY", "SUCCEEDED", 10000, "TWD", "ACCEPTED",
                 "NEWEBPAY_POS_CARD_ONETIME");
+        var paid = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
+                List.of(won), "NEWEBPAY_POS_CARD_ONETIME", null, null, null, null, "CH-TRADE-1", "P3-01");
         when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", "PYO1", null, OWNER))))
-                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of(won))));
+                .thenReturn(PortResult.ok(paid)).thenReturn(PortResult.ok(view("SUCCEEDED", List.of(won))));
 
         var p = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
 
@@ -116,6 +119,11 @@ class AcquiringStoreTerminalPaymentPortTest {
         assertThat(p.bizNo()).isEqualTo("SO1");
         assertThat(p.storeNo()).isEqualTo("ST1");
         assertThat(p.channelTradeNo()).isEqualTo("CH-TRADE-1");
+        assertThat(p.terminalNo()).isEqualTo("P3-01");
+        // 没有顶层字段的旧报文：不拿请求号顶替
+        var legacy = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
+        assertThat(legacy.channelTradeNo()).isNull();
+        assertThat(legacy.terminalNo()).isNull();
     }
 
     @Test

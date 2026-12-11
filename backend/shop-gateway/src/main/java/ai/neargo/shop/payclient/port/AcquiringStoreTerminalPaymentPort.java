@@ -4,7 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
-import ai.neargo.shop.pay.client.AcquiringOrderApi.AttemptView;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.CloseOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.CreateOrder;
 import ai.neargo.shop.pay.client.AcquiringOrderApi.OrderQuery;
@@ -153,13 +152,12 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
 
     private static Payment payment(OrderView v) {
         boolean paid = PAID.contains(v.status());
-        AttemptView won = v.attempts() == null ? null : v.attempts().stream()
-                .filter(a -> "SUCCEEDED".equals(a.status())).reduce((a, b) -> b).orElse(null);
         String status = paid ? "SUCCEEDED" : "CLOSED".equals(v.status()) ? "CLOSED" : "PENDING";
         return new Payment(v.payOrderNo(), v.outOrderNo(), v.bizNo(), v.owner() == null ? null : v.owner().storeNo(),
                 status, v.amountMinor(), v.paidMinor(), v.currency(), v.platformProduct(),
-                paid && won != null ? won.outTradeNo() : null, v.status(), v.authCode(),
+                // 契约 §3.2：渠道交易号取顶层 channelTradeNo；attempts[].outTradeNo 是 near-pay 发给渠道的请求号，不用
+                paid ? v.channelTradeNo() : null, v.status(), v.authCode(),
                 v.card() == null ? null : new Card(v.card().brand(), v.card().last4(), v.card().entryMode()),
-                v.paidAt(), v.refundedMinor());
+                v.paidAt(), v.refundedMinor(), v.terminalNo());
     }
 }
