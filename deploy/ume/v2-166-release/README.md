@@ -337,3 +337,18 @@
 - 结果：00:08:12 起好（54 秒），health 200，标签 `v2-12dbfea42-beauty`；ERROR 只有原有的 ship-track 密钥未配。`/biz/store-orders/{no}/terminal-payments` 未登录 401（先认证后路由，登录后的调用待 Pocket 实测）。
 - 已知：.81 没开 `shop.job.enabled`，`StoreTerminalPaymentReconcileJob` 不会跑；终端收款靠 near-pay 推送与 `refresh=true` 收尾，推送丢失或撤回停在 CLOSING 的尝试暂无自动补偿。是否开启另定。
 - 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-12dbfea42-20261211T000715Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `e7fe64797`；新表旧包不读，无需回退库）。
+
+### .61 n_trade_full · 2026-12-11 06:52:27Z（UTC）· 30（`ord_terminal_payment` 加 4 列）
+- 依据：用户 12-11 在本会话批准「在 .61 执行脚本 30」。执行人：本会话，经 `.61:~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root），不加 `--force`；脚本 sha256 `1b3233dbdf69716a…`，上传后一致。
+- 执行前只读复核：表 0 行，4 列都不在；只有 `event_scheduler` 在跑。
+- 备份：`.61:~/backup/p3-terminal-30-20261211T065227Z/`——`n_trade_full` 全库结构（74 张表）、`ord_terminal_payment` 数据、所执行脚本、`SHA256SUMS`。
+- 结果：EXIT=0（1 秒）。`auth_code varchar(16)`、`card_source varchar(8)`、`paid_at datetime(3)` 可空，`refunded_minor bigint NOT NULL DEFAULT 0`；`card_masked`、`entry_mode` 注释更新。表仍 0 行。
+- 回退：见 [上线手册](../../../docs/technical/P3-terminal-上线手册.md) §2（先回包，新列无数据才删）。
+
+### .81 beauty · 2026-12-11 06:56:47Z（UTC）· P3 刷卡 S-3～S-9、契约修正、R-S1（`77ae3940d`）
+- 依据：用户 12-11 在本会话批准「给 .81 换包并加两条 MQ 路由键」。按 [上线手册](../../../docs/technical/P3-terminal-上线手册.md) §3。
+- 包：**不是 v2 HEAD**（v2 仍带 T0-a `21745028e`）。本地分支 `release/p3-terminal-81-20261211b` = `12dbfea42` + cherry-pick `a9adf3e9b`、`f96479f2f`、`2ac9cd978`、`a4e21cdf9`、`320b06979`、`67973cc78`、`fe835eedb`、`87bec2abc`（只有设计文档冲突，取本提交版本）→ `77ae3940d`。同一工作树跑终端收款相关测试：StoreOrderMysqlTest 47、InvoiceServiceMysqlTest 88、OrderPaymentResultServiceTest 10、AcquiringStoreTerminalPaymentPortTest 11、PaymentResultMqConsumerTest 6、BizStoreOrderTerminalPaymentControllerTest 5、InvoiceRefundAdjustConsumerTest 3、StoreTerminalPaymentReconcileJobTest 2 全过；BizEndpointPermTest 有 2 条 `/biz/print/*` 失败，是 `12dbfea42` 底本来就有的（本次只加了 3 条终端收款登记）。`-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，`releases/shop-app-v2-77ae3940d-beauty.jar`，sha256 前缀 `142ec9a27e172283`，本机与服务器一致。
+- 换包前：跑 `12dbfea42-beauty`，无他人锁；本次锁 `.claude-77ae3940d-release.lock` 已删。注意服务器 `run.sh` 的包名是 `shop-app-v2-<release-ref>.jar`，`release-ref` 写 `77ae3940d-beauty`（与本目录 `beauty81/run.sh` 副本不同）。
+- 改动：`release-ref`；`conf/payment-sse.private.properties` 路由键改为 `MALL.PAYMENT_SUCCEEDED,MALL.PAYMENT_CLOSED,MALL.REFUND_SUCCEEDED,MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`（只改这一行）。备份后缀 `.before-77ae3940d-20261211T065646Z`。`run.sh` 不变：补偿开关默认开，`shop.invoice.refund-adjust.enabled` 默认关。
+- 结果：56 秒起好，health 200，标签 `v2-77ae3940d-beauty`，重启 0 次；`[inbound] RabbitMQ 已启动：1 条外部订阅`，无声明报错；补偿任务 06:58:46 已跑（`n_base.shedlock` `store-terminal-payment-recon`，`locked_by=ume-els2`）；ERROR 只有原有的 ship-track 未配置。166 → nginx → .81 的空推送回 400（应用拒收，链路通）。broker 侧绑定列表未直接看（本会话无管理端权限）。
+- 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-77ae3940d-20261211T065646Z $B/release-ref && sudo cp -p $B/conf/payment-sse.private.properties.before-77ae3940d-20261211T065646Z $B/conf/payment-sse.private.properties && sudo $B/run.sh restart`；broker 上新绑定需管理员解绑，并请 NearPay 关新事件（旧包对它们回 400 进死信，不误入账）。
