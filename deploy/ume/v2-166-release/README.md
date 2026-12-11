@@ -361,7 +361,7 @@
 - 结果：`run.sh restart`，55 秒起好，health 200，重启 0 次，无新 ERROR。08:40:00 补偿任务回查旧尝试单得「不存在」，标 FAILED / `NOT_CREATED`，子单 `OS20261211000101` 已无占用中的尝试。
 - 回退：`sudo cp -p conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z conf/payment-sse.private.properties && sudo run.sh restart`。
 
-### .61 n_base · 脚本 31（待批准）· near-pay 刷卡终端 register / verify 权限码
+### .61 n_base · 2026-12-11 20:04:17 CST · 脚本 31 · near-pay 刷卡终端 register / verify 权限码
 
 - 背景：near-pay 166 `nearpay-test` 已上 `a721319f`（刷卡终端一期 T1–T6，2026-12-11 19:45 台北）。运营端登记终端要 `pay:terminal:register`，核验启用要 `pay:terminal:verify`；后者 n_base 已有功能点（V686），前者没有。
 - 脚本：`31-ops-terminal-register-verify-perms.sql`，内容等同迁移 V747，按 n_base 现行结构改写（多 `tenant_no`、`ui_kind`；`backend_status=DONE`）。V747 原样在 n_base 上执行会报 `Field 'tenant_no' doesn't have a default value`（已在预演中确认）。
@@ -369,3 +369,6 @@
 - 执行（批准后）：先备份 `mysqldump --single-transaction n_base sys_function_point sys_role_point`；再 `mysql --default-character-set=utf8mb4 < 31-ops-terminal-register-verify-perms.sql`，看脚本尾的核对结果；不需要重启 .81（权限按请求读库，若有缓存则重新登录）。
 - 回滚：脚本尾注释的三句 DELETE。
 - 顺带发现：12-05 执行 V737 对应脚本时 `group_name` 写成了乱码（`æ”¯ä»˜ä¸­å¿ƒ`，客户端未用 utf8mb4），影响 `ACT__PAY_OUTBOX_VIEW`、`ACT__PAY_TERMINAL_STAFF_MANAGE` 等行的分组显示。本脚本不修，另行处理。
+- 依据：用户 12-11 在本会话批准「执行脚本 31」。执行人：本会话，neargo 账号（`166:~/work/env/db61-admin.env`）经 166 上 `mysql:8.0.36` 客户端容器；脚本 sha256 `02ad0c0006ddfe5f…`，上传后一致。
+- 备份：`166:~/v2deploy/backup/n_base-perms-before-31-20261211-200407.sql`（`sys_function_point`、`sys_role_point` 一致性快照，212 KB）。
+- 结果：功能点 `ACT__PAY_TERMINAL_REGISTER`（终端：登记 / 支付中心 / MENU / DONE / 690）已建；授权 SUPER_ADMIN 的 register、verify（共 2 行）。重跑一次无新增。.81 未重启。
