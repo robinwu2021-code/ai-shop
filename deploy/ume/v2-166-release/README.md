@@ -381,3 +381,4 @@
 - 21:37 上线：`/data/www/ai-shop-ops-v2/releases/v2-757af7dac-login-01ed0141b`，原子切换 `current`；原目标记在 `/data/www/ai-shop-ops-v2/previous-20261211-login-01ed0141b.txt`。公网 `/ops-shop-v2/login/` 200，新文案已下发。
 - 回滚：`sudo ln -sfn /data/www/ai-shop-ops-v2/releases/v2-757af7dac /data/www/ai-shop-ops-v2/.current.new && sudo mv -T /data/www/ai-shop-ops-v2/.current.new /data/www/ai-shop-ops-v2/current`。
 - **未处理**：`192.168.3.80:18180` 服务本身仍不通（`/shop-api-v2/` 商户端接口同样受影响），需要有 .80 权限的人拉起。
+- 21:52 登录页 HTML 原先不带缓存头，浏览器按启发式缓存，换版后仍显示旧提示。经批准改 166 `/etc/nginx/snippets/ai-shop-ops-v2.locations.conf`：`/ops-shop-v2/` 加 `Cache-Control: no-cache`，新增 `/ops-shop-v2/_next/static/` 长缓存（immutable）。备份 `ai-shop-ops-v2.locations.conf.before-html-nocache-20261211`；`nginx -t` 通过后 reload。公网核对：登录页、首页 no-cache，静态脚本 immutable，`/oms/` 与 `/oms-api/auth/me` 不变。回滚：拷回备份，`nginx -t` 后 reload。
