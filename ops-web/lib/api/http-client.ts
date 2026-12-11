@@ -112,7 +112,9 @@ async function req<T>(base: string, path: string, init?: RequestInit): Promise<T
   // An old persisted A request can settle while shared B is being verified.
   // Its error still reaches the caller, but must not invalidate the newer identity.
   const belongsToCurrentSession = requestToken === (currentAuth()?.token || null) && (!shared || shared === requestToken);
-  if (r.status === 401 && belongsToCurrentSession) onUnauthorized();
+  // 登录本身的 401 是「账号或密码不对」，不是「会话失效」：不清登录态、不弹「登录已失效」，由登录页自己说清楚
+  const isLoginCall = path.startsWith("/ops/auth/login");
+  if (r.status === 401 && belongsToCurrentSession && !isLoginCall) onUnauthorized();
   if (r.status === 403 && belongsToCurrentSession) onForbidden();
   if (!r.ok || (body.code !== undefined && body.code !== 0)) {
     // 后端已本地化 msg 优先；否则用状态码映射的 i18n 文案
