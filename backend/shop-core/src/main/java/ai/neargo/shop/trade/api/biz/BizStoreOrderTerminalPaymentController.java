@@ -49,7 +49,7 @@ public class BizStoreOrderTerminalPaymentController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid CreateBody body) {
         return payments.create(scope(), orderNo,
-                new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency(), body.productCode()));
+                new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
@@ -75,10 +75,13 @@ public class BizStoreOrderTerminalPaymentController {
         return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
     }
 
+    /**
+     * 不收 {@code productCode}（P3 刷卡任务书 S-5）：near-pay 建单不按产品码路由，产品在终端刷卡时才定
+     * （终端 API {@code /card}）。旧客户端多送的字段按本仓库默认被忽略。
+     */
     public record CreateBody(
             @NotBlank @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String terminalNo,
             @Positive Long amountMinor,
-            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @Size(max = 32) @Pattern(regexp = "[A-Z0-9_]{1,32}") String productCode) {
+            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency) {
     }
 }

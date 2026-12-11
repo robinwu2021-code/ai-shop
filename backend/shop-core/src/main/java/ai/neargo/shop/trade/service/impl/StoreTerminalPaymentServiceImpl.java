@@ -113,8 +113,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public AttemptView create(Scope scope, String orderNo, CreateCmd cmd) {
         StoreTerminalPaymentPort port = port();
+        // 摘要口径保持不变（末尾原是 productCode，S-5 删除后恒为空串），已落库尝试的同 key 重放不会误判冲突
         String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
-                + cmd.currency() + "|" + (cmd.productCode() == null ? "" : cmd.productCode()));
+                + cmd.currency() + "|");
         OrdTerminalPayment row;
         boolean replayed;
         try {
@@ -168,7 +169,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         row.setTerminalNo(cmd.terminalNo());
         row.setAmountMinor(amount);
         row.setCurrency(order.getCurrency());
-        row.setProductCode(cmd.productCode());
         row.setStatus(CREATING);
         row.setIdemKey(cmd.idemKey());
         row.setRequestSha256(sha);

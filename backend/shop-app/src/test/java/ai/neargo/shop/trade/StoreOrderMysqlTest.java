@@ -752,7 +752,7 @@ class StoreOrderMysqlTest {
 
     private StoreTerminalPaymentService.AttemptView charge(StoreSaleView view, String key, Long amount) {
         return terminal.create(TILL, view.orderNo(),
-                new StoreTerminalPaymentService.CreateCmd(key, "P3-01", amount, "TWD", null));
+                new StoreTerminalPaymentService.CreateCmd(key, "P3-01", amount, "TWD"));
     }
 
     private StoreSaleView sale(String clientNo) {
@@ -794,9 +794,9 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> charge(view, "TP-AMT-2", 1000L));
         assertEquals(600, charge(view, "TP-AMT-3", 600L).amountMinor());
         assertCode(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH, () -> terminal.create(TILL, view.orderNo(),
-                new StoreTerminalPaymentService.CreateCmd("TP-AMT-4", "P3-01", null, "JPY", null)));
+                new StoreTerminalPaymentService.CreateCmd("TP-AMT-4", "P3-01", null, "JPY")));
         assertCode(ErrorCode.NOT_FOUND, () -> terminal.create(new StoreTerminalPaymentService.Scope("E1", "S2", "U1"),
-                view.orderNo(), new StoreTerminalPaymentService.CreateCmd("TP-AMT-5", "P3-01", null, "TWD", null)));
+                view.orderNo(), new StoreTerminalPaymentService.CreateCmd("TP-AMT-5", "P3-01", null, "TWD")));
     }
 
     @Test

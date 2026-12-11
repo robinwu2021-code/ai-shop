@@ -89,8 +89,8 @@
 ### 请求 / 响应
 
 ```json
-// POST 请求
-{ "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD", "productCode": null }
+// POST 请求（2026-12-11 S-5 起不收 productCode：near-pay 建单不按产品码路由，产品在终端刷卡时定；多送的字段被忽略）
+{ "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD" }
 // 响应（四个端点的单个尝试同形）
 { "attemptNo": "TPA…", "orderNo": "…", "subOrderNo": "…", "payOrderNo": "PYO…", "terminalNo": "T…",
   "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false }
