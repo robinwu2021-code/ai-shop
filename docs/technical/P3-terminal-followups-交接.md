@@ -68,6 +68,15 @@
 3. 换包后 .81 会**开始跑补偿任务**（`reconcile.enabled` 默认 true，不再看 `shop.job.enabled`），每 30 秒扫一次未决尝试、回查 166 NearPay。如不想开，启动参数加 `--shop.store-terminal-payment.reconcile.enabled=false`。
 4. NearPay 回查字段与新事件上线（第 3 节）。
 
+## 4a. 剩余开发（Pocket `10-P3刷卡-剩余开发与上线计划.md` §2，2026-12-11）
+
+| 项 | 提交 | 内容 | 测试 |
+|---|---|---|---|
+| R-S1 · T-10 退款后发票处理 | `87bec2abc` | 回查确认的退款 → `SUB_ORDER_REFUNDED` → `InvoiceRefundAdjustConsumer`：退完且本期无折让作废，跨期 / 已折让 / 部分退款开折让，无票 NONE；按退款号幂等（原因「刷卡退款 <refundNo>」），不加表；业务拒绝待人工，其余交 outbox 重试；订单详情 `refunds[]` 显示 VOIDED / ALLOWANCE / NONE / PENDING。开关 `shop.invoice.refund-adjust.enabled` **默认关**。设计见详细设计 §9 | InvoiceServiceMysqlTest 88/88、InvoiceRefundAdjustConsumerTest 3/3、StoreOrderMysqlTest 47/47、StoreScopedDailyRoutesFlowTest 30/30 |
+| R-S2 · 上线手册 | 本节同提交 | [P3-terminal-上线手册](P3-terminal-上线手册.md)：.61 脚本 30 执行 / 备份 / 回退；.81 以 `release/p3-terminal-81-20261211` 为底 cherry-pick 的换包（已演练：代码提交干净，只有文档冲突；`test-compile` 通过）、路由键加 `MALL.PAYMENT_CLOSED` / `MALL.REFUND_SUCCEEDED`、补偿开关（默认开）与发票开关（默认关）、回退（旧包对新事件回 400 进死信，不误入账；回退时请 NearPay 关新事件、broker 解绑）；S-2 链路核对命令 | 文档 |
+
+仍待用户在本会话逐项批准（均未执行）：.61 执行脚本 30；.81 换包并加两条路由键；推送 v2 / release。
+
 ## 5. 后续（不在本次范围）
 
 - **退款后的发票作废 / 折让**：退款已记账并发 `SUB_ORDER_REFUNDED`，但发票侧没有消费它；部分退款要开折让、全额退款要作废，另开任务。
