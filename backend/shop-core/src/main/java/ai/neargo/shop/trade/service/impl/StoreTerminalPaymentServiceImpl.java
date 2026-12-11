@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort.Payment;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -18,6 +19,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +27,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
@@ -278,7 +281,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     // ------------------------------------------------------------------ 应用结果
 
     @Override
-    public Outcome apply(String attemptNo, String eventId) {
+    public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
         if (SUCCEEDED.equals(row.getStatus())) return Outcome.DUPLICATE;
@@ -297,7 +300,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             return Outcome.PENDING;
         }
         Payment p = found.get();
-        if (p.paid()) return settle(row, p, eventId);
+        if (p.paid()) return settle(row, p, eventId, pushed);
         if ("CLOSED".equals(p.status())) {
             // 只有支付服务确认已关单 / 过期未付才释放
             String to = CLOSING.equals(row.getStatus()) ? CANCELLED : EXPIRED;
@@ -323,7 +326,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         }
         if (closed.isEmpty()) return Outcome.PENDING;
         Payment p = closed.get();
-        if (p.paid()) return settle(row, p, eventId);
+        if (p.paid()) return settle(row, p, eventId, null);
         if ("CLOSED".equals(p.status())) {
             return transition(row, Set.of(CLOSING), CANCELLED, null, p.payOrderNo()) ? Outcome.APPLIED : Outcome.PENDING;
         }
@@ -331,7 +334,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     }
 
     /** 已付：核对后挂单；核对不过或销售单已不收款 → EXCEPTION（不改子单为已付，待人工） */
-    private Outcome settle(OrdTerminalPayment row, Payment p, String eventId) {
+    private Outcome settle(OrdTerminalPayment row, Payment p, String eventId, PaidFacts pushed) {
         String mismatch = !row.getStoreNo().equals(p.storeNo()) ? "STORE_MISMATCH"
                 : !row.getCurrency().equals(p.currency()) ? "CURRENCY_MISMATCH"
                 : !row.getSubOrderNo().equals(p.bizNo()) ? "BIZ_NO_MISMATCH"
@@ -341,7 +344,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         if (mismatch != null) {
             log.warn("[terminal-payment] 已付但核对不过 attempt={} payOrder={} reason={}", row.getAttemptNo(),
                     p.payOrderNo(), mismatch);
-            markException(row, p, mismatch, eventId);
+            markException(row, p, mismatch, eventId, CardFacts.of(p, pushed, now(), clock.getZone()));
             return Outcome.EXCEPTION;
         }
         return unscoped(() -> writes.execute(tx -> {
@@ -352,6 +355,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
             if (SUCCEEDED.equals(locked.getStatus())) return Outcome.DUPLICATE;
             if (EXCEPTION.equals(locked.getStatus())) return Outcome.EXCEPTION;
+            if (pushed != null && pushed.terminalNo() != null && !pushed.terminalNo().equals(locked.getTerminalNo())) {
+                // 以回查为准（入账按尝试号定子单，不按终端），只留痕
+                log.warn("[terminal-payment] 推送的终端与发起时不同 attempt={} sent={} pushed={}", locked.getAttemptNo(),
+                        locked.getTerminalNo(), pushed.terminalNo());
+            }
+            // 卡资料先写：付清时的收银小票事实按支付单号连到这一行取卡组织与末四位
+            CardFacts card = CardFacts.of(p, pushed, now(), clock.getZone());
+            card.write(attempts, locked.getId());
             boolean waiting = sub != null && OrdSubOrder.WAIT_PAY.equals(sub.getStatus());
             boolean attached = settlements.attachCollection(new PaidCollection(p.payOrderNo(), row.getStoreNo(),
                     row.getSubOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
@@ -363,13 +374,54 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         }));
     }
 
-    private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId) {
+    private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId, CardFacts card) {
         unscoped(() -> writes.execute(tx -> {
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
-            if (!SUCCEEDED.equals(locked.getStatus())) update(locked, EXCEPTION, reason, p, eventId);
+            if (!SUCCEEDED.equals(locked.getStatus())) {
+                card.write(attempts, locked.getId());
+                update(locked, EXCEPTION, reason, p, eventId);
+            }
             return null;
         }));
+    }
+
+    /**
+     * 卡资料、授权码、付款时间（P3 刷卡任务书 S-6）。<b>不信任推送</b>：回查（near-pay 查单）给了的字段用回查的，
+     * 回查没有的才取推送值，此时来源记 EVENT，事后按 {@code card_source='EVENT'} 补核。只存卡组织、末四位、进卡方式，
+     * 末四位不是 4 位数字就不存（防把卡号写进来）。
+     */
+    record CardFacts(String brand, String masked, String entryMode, String authCode, String source,
+                     LocalDateTime paidAt) {
+
+        static CardFacts of(Payment p, PaidFacts pushed, LocalDateTime fallbackPaidAt, java.time.ZoneId zone) {
+            boolean queried = p.card() != null || p.authCode() != null;
+            String brand = p.card() != null ? p.card().brand() : pushed == null ? null : pushed.cardBrand();
+            String last4 = p.card() != null ? p.card().last4() : pushed == null ? null : pushed.cardLast4();
+            String entry = p.card() != null ? p.card().entryMode() : pushed == null ? null : pushed.entryMode();
+            String auth = p.authCode() != null ? p.authCode() : pushed == null ? null : pushed.authCode();
+            boolean fromEvent = pushed != null && (p.card() == null && (pushed.cardBrand() != null
+                    || pushed.cardLast4() != null) || p.authCode() == null && pushed.authCode() != null);
+            String source = fromEvent ? "EVENT" : queried ? "QUERY" : null;
+            Long millis = p.paidAt() != null ? p.paidAt() : pushed == null ? null : pushed.paidAt();
+            LocalDateTime paidAt = millis == null ? fallbackPaidAt
+                    : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone);
+            return new CardFacts(clip(brand, 16), last4 != null && last4.matches("[0-9]{4}") ? "**** " + last4 : null,
+                    clip(entry, 16), clip(auth, 16), source, paidAt);
+        }
+
+        void write(TerminalPaymentMapper attempts, Long id) {
+            var w = new UpdateWrapper<OrdTerminalPayment>().eq("id", id).set("paid_at", paidAt);
+            if (source != null) {
+                w.set("card_brand", brand).set("card_masked", masked).set("entry_mode", entryMode)
+                        .set("auth_code", authCode).set("card_source", source);
+            }
+            attempts.update(null, w);
+        }
+
+        private static String clip(String v, int max) {
+            return v == null || v.isBlank() ? null : v.length() > max ? null : v.trim().toUpperCase(java.util.Locale.ROOT);
+        }
     }
 
     private void update(OrdTerminalPayment locked, String status, String failCode, Payment p, String eventId) {
@@ -470,9 +522,16 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     }
 
     private AttemptView view(OrdTerminalPayment r, boolean replayed) {
+        CardView card = r.getCardBrand() == null && r.getCardMasked() == null ? null
+                : new CardView(r.getCardBrand(), r.getCardMasked() == null ? null
+                        : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
         return new AttemptView(r.getAttemptNo(), r.getOrderNo(), r.getSubOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
-                r.getAmountMinor(), r.getCurrency(), r.getStatus(),
-                r.getExpireAt() == null ? null : r.getExpireAt().atZone(clock.getZone()).toInstant(), r.getFailCode(), replayed);
+                r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
+                card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor());
+    }
+
+    private Instant instant(LocalDateTime at) {
+        return at == null ? null : at.atZone(clock.getZone()).toInstant();
     }
 
     private static String sha256(String s) {

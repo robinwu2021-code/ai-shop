@@ -4,6 +4,7 @@ package ai.neargo.shop.spi.trade;
  * 门店销售单指定终端收款的结果入账（TDD-门店销售单指定终端收款 AC6–AC9）：支付结果推送与补偿任务经这里交给交易域。
  *
  * <p>交易域按尝试号回查支付服务原单、核对门店 / 币别 / 金额 / 子单后，经门店销售单的收款挂单入账；同一笔只入账一次。
+ * 推送里的事实（卡资料、退款金额）<b>只作回查不全时的补充</b>，以回查为准（P3 刷卡三端契约 §3）。
  */
 public interface StoreTerminalPaymentResultPort {
 
@@ -15,17 +16,29 @@ public interface StoreTerminalPaymentResultPort {
      *
      * @param eventId 推送的事件号；补偿任务传 null
      */
-    Outcome apply(String attemptNo, String eventId);
+    default Outcome apply(String attemptNo, String eventId) {
+        return apply(attemptNo, eventId, null);
+    }
+
+    /**
+     * 同 {@link #apply(String, String)}，带上 {@code PAYMENT_SUCCEEDED} 推送里的卡资料（契约 §3.1）：
+     * 回查已给出的字段以回查为准，回查没有的才取推送值并记来源 EVENT。
+     */
+    Outcome apply(String attemptNo, String eventId, PaidFacts pushed);
 
     /** 扫描超过宽限期仍未决的尝试逐笔回查；返回本次处理的笔数 */
     int reconcile(int limit);
+
+    /** {@code PAYMENT_SUCCEEDED} 推送里的 P3 字段（契约 §3.1），都可空 */
+    record PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
+                     String channelTradeNo, Long paidAt) { }
 
     enum Outcome {
         /** 本次入账（或本次确认了终态：过期、关单） */
         APPLIED,
         /** 已入账过 */
         DUPLICATE,
-        /** 仍未付，什么都没改 */
+        /** 回查还没跟上推送（仍未付、仍未关），什么都没改；推送方稍后重试 */
         PENDING,
         /** 已付但核对不过，或到账时销售单已不收款：不入账，待人工 */
         EXCEPTION,

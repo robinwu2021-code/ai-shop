@@ -76,11 +76,23 @@ public class OrdTerminalPayment extends BaseEntity {
     /** 卡组织（near-pay 提供后才有） */
     private String cardBrand;
 
-    /** bin6******last4（near-pay 提供后才有）；不存完整卡号 */
+    /** 卡号遮罩 **** last4（near-pay 提供后才有）；不存 BIN 与完整卡号 */
     private String cardMasked;
 
-    /** 进卡方式：SWIPE、CHIP、CONTACTLESS */
+    /** 进卡方式：CHIP、CONTACTLESS、SWIPE、MANUAL */
     private String entryMode;
+
+    /** 发卡行授权码（蓝新 Auth；near-pay 提供后才有） */
+    private String authCode;
+
+    /** 卡资料与授权码的来源：QUERY 回查 near-pay、EVENT 取自结果推送（回查尚未返回这些字段时） */
+    private String cardSource;
+
+    /** near-pay 确认付款成功的时间 */
+    private LocalDateTime paidAt;
+
+    /** 已退金额累计（终端发起的撤销 / 退款，按 REFUND_SUCCEEDED 回查后入账） */
+    private Long refundedMinor;
 
     /** 失败或异常原因码 */
     private String failCode;

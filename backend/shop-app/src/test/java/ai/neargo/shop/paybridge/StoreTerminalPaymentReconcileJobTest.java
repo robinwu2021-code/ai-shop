@@ -24,7 +24,7 @@ class StoreTerminalPaymentReconcileJobTest {
         final List<Integer> limits = new ArrayList<>();
 
         @Override
-        public Outcome apply(String attemptNo, String eventId) {
+        public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
             return Outcome.IGNORED;
         }
 

@@ -178,4 +178,32 @@ class AcquiringStoreTerminalPaymentPortTest {
         assertThatThrownBy(() -> port.query("E1", "ST1", "PYO1", "TPA1")).isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PAY_FORBIDDEN);
     }
+
+    /** S-6：查单返回 P3 字段（契约 §4.1）时原样带出；没返回时为空（OrderView 11 参构造即旧报文） */
+    @Test
+    void query_carries_card_facts_when_near_pay_returns_them() {
+        linked();
+        var paid = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "PARTIALLY_REFUNDED", 10000, "TWD", 10000,
+                List.of(), "NEWEBPAY_POS_CARD_ONETIME", "930412",
+                new AcquiringOrderApi.CardView("VISA", "3294", "CHIP"), 1_765_400_000_000L, 300L);
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(paid))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
+
+        var p = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
+        assertThat(p.paid()).isTrue();
+        assertThat(p.orderStatus()).isEqualTo("PARTIALLY_REFUNDED");
+        assertThat(p.authCode()).isEqualTo("930412");
+        assertThat(p.card()).isEqualTo(new ai.neargo.shop.spi.settle.StoreTerminalPaymentPort.Card("VISA", "3294", "CHIP"));
+        assertThat(p.paidAt()).isEqualTo(1_765_400_000_000L);
+        assertThat(p.refundedMinor()).isEqualTo(300L);
+
+        var legacy = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
+        assertThat(legacy.card()).isNull();
+        assertThat(legacy.authCode()).isNull();
+        assertThat(legacy.refundedMinor()).isNull();
+        assertThat(JSON.readValue("{\"payOrderNo\":\"PYO1\",\"status\":\"SUCCEEDED\",\"amountMinor\":1,"
+                + "\"paidMinor\":1,\"card\":{\"brand\":\"JCB\",\"last4\":\"0042\",\"entryMode\":\"SWIPE\","
+                + "\"bin\":\"ignored\"},\"somethingNew\":1}", OrderView.class).card())
+                .isEqualTo(new AcquiringOrderApi.CardView("JCB", "0042", "SWIPE"));
+    }
 }

@@ -15,8 +15,8 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
     }
 
     @Override
-    public Outcome apply(String attemptNo, String eventId) {
-        return service.apply(attemptNo, eventId);
+    public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
+        return service.apply(attemptNo, eventId, pushed);
     }
 
     @Override

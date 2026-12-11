@@ -73,7 +73,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         // 门店销售单的指定终端收款：outOrderNo 是尝试号，不是订单号。必须在查 ord_order 之前分流 ——
         // 查不到订单会回 IGNORED（200），near-pay 就不再重推，这笔钱只能靠补偿任务捞回（TDD-门店销售单指定终端收款 §1）
         if (orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) && terminalPayments != null) {
-            return terminal(eventId, sha, orderNo);
+            return terminal(eventId, sha, orderNo, paidFacts(fact));
         }
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, orderNo)));
@@ -104,10 +104,10 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     }
 
     /** 交易域回查并入账；支付服务不可达回 503 让 near-pay 重试，其余结果都回 200（重试无意义） */
-    private Ack terminal(String eventId, String sha, String attemptNo) {
+    private Ack terminal(String eventId, String sha, String attemptNo, StoreTerminalPaymentResultPort.PaidFacts pushed) {
         StoreTerminalPaymentResultPort.Outcome outcome;
         try {
-            outcome = terminalPayments.apply(attemptNo, eventId);
+            outcome = terminalPayments.apply(attemptNo, eventId, pushed);
         } catch (RuntimeException unavailable) {
             log.warn("[order-payment-result] 终端收款回查失败 attempt={} cause={}", attemptNo, unavailable.toString());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment query unavailable");
@@ -119,6 +119,19 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             case PENDING -> throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
             case EXCEPTION, IGNORED -> ignored(eventId, sha, attemptNo, "terminal payment " + outcome);
         };
+    }
+
+    /** 三端契约 §3.1 的 P3 字段（都可选）；交易域只在回查没给时才用 */
+    private static StoreTerminalPaymentResultPort.PaidFacts paidFacts(JsonNode fact) {
+        JsonNode card = fact.path("card");
+        return new StoreTerminalPaymentResultPort.PaidFacts(text(fact, "terminalNo"), text(fact, "authCode"),
+                text(card, "brand"), text(card, "last4"), text(card, "entryMode"), text(fact, "channelTradeNo"),
+                fact.path("succeededAt").isNumber() ? fact.path("succeededAt").asLong() : null);
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode v = node.path(field);
+        return v.isString() && !v.asString().isBlank() ? v.asString() : null;
     }
 
     private static Ack ignored(String eventId, String sha, String orderNo, String why) {

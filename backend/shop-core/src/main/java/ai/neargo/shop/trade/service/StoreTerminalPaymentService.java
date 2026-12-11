@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import java.time.Instant;
 import java.util.List;
 
@@ -18,9 +19,16 @@ public interface StoreTerminalPaymentService {
     /** {@code amountMinor} 为空 = 剩余应收；一期给了也必须等于剩余应收（J-4） */
     record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency) { }
 
+    /**
+     * 三端契约 §4.1。{@code card / authCode / paidAt} 成功后才有（来自 near-pay 回查，回查还没返回时取结果推送）；
+     * {@code refundedMinor} 终端发起的撤销 / 退款累计，没有为 0。
+     */
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
-                       boolean replayed) { }
+                       boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) { }
+
+    /** {@code last4} 只有末四位；不给 BIN 与卡号 */
+    record CardView(String brand, String last4, String entryMode) { }
 
     /** 发起；同 Idempotency-Key 重放返回原尝试 */
     AttemptView create(Scope scope, String orderNo, CreateCmd cmd);
@@ -35,7 +43,12 @@ public interface StoreTerminalPaymentService {
     AttemptView cancel(Scope scope, String orderNo, String attemptNo);
 
     /** 按尝试号回查并应用（推送 / 补偿 / refresh 共用）；支付服务不可达时抛异常 */
-    Outcome apply(String attemptNo, String eventId);
+    default Outcome apply(String attemptNo, String eventId) {
+        return apply(attemptNo, eventId, null);
+    }
+
+    /** 同上；{@code pushed} 是 PAYMENT_SUCCEEDED 推送里的卡资料，回查没有时才用 */
+    Outcome apply(String attemptNo, String eventId, PaidFacts pushed);
 
     /** 补偿：扫超过宽限期仍未决的尝试逐笔回查 */
     int reconcile(int limit);

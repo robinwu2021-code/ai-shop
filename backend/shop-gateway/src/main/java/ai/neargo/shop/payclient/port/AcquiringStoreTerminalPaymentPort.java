@@ -158,6 +158,8 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         String status = paid ? "SUCCEEDED" : "CLOSED".equals(v.status()) ? "CLOSED" : "PENDING";
         return new Payment(v.payOrderNo(), v.outOrderNo(), v.bizNo(), v.owner() == null ? null : v.owner().storeNo(),
                 status, v.amountMinor(), v.paidMinor(), v.currency(), v.platformProduct(),
-                paid && won != null ? won.outTradeNo() : null);
+                paid && won != null ? won.outTradeNo() : null, v.status(), v.authCode(),
+                v.card() == null ? null : new Card(v.card().brand(), v.card().last4(), v.card().entryMode()),
+                v.paidAt(), v.refundedMinor());
     }
 }

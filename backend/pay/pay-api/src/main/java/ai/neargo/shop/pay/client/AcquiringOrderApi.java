@@ -79,11 +79,27 @@ public interface AcquiringOrderApi {
     /** {@code platformProduct} 精确指定产品（如 {@code NEWEBPAY_CARD_ONETIME}），不用 payMethod 映射 */
     record StartOrder(String bizType, String payOrderNo, Owner owner, String platformProduct) { }
 
+    /**
+     * {@code platformProduct}：已采纳那笔尝试的产品码，没有就取最近一笔（near-pay G7）。
+     * P3 刷卡（三端契约 §3、§4.1）的卡资料、授权码、付款时间、已退累计都是<b>可选</b>：near-pay 查单补上之前为空，
+     * 调用方退回用结果推送里的值并标记来源。
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    /** {@code platformProduct}：已采纳那笔尝试的产品码，没有就取最近一笔（near-pay G7） */
     record OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                      String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
-                     String platformProduct) { }
+                     String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor) {
+
+        public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
+                         String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                         String platformProduct) {
+            this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
+                    platformProduct, null, null, null, null);
+        }
+    }
+
+    /** 卡资料（契约 §1.1）：卡组织、末四位、进卡方式；不含 BIN 与卡号 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record CardView(String brand, String last4, String entryMode) { }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record AttemptView(String paymentNo, String outTradeNo, String payChannel, String status,
