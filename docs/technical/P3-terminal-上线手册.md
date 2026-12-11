@@ -123,6 +123,16 @@ sudo $B/run.sh restart
 
 绑定由应用启动时声明（`RabbitInboundQueues`：队列 `shop.payment-results` 按每个路由键绑到交换机 `nearpay.results`），不需要另去 broker 手工加。
 
+### 3.3a 收单调用方凭据（2026-12-11 C1 联调补）
+
+ai-shop 调 NearPay 收单接口前在本机检查 `shop.pay.internal-caller-credentials.MALL`，缺了直接报 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: MALL`，请求不发出。**必须写在配置文件里**（如 `conf/payment-sse.private.properties`）：Spring Boot 4 下环境变量 `SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_MALL` 绑不进凭据 Map（代码缺陷，待修）。
+
+```bash
+sudo grep -c "^shop.pay.internal-caller-credentials.MALL=" $B/conf/payment-sse.private.properties   # 应为 1
+```
+
+NearPay 开启调用方鉴权（`near-pay.internal.open=false`）时，须在 NearPay 登记同一把凭据的哈希。
+
 ### 3.4 两个开关（`run.sh` 不改就是下面的默认）
 
 | 开关 | 默认 | .81 本次 | 说明 |

@@ -352,3 +352,11 @@
 - 改动：`release-ref`；`conf/payment-sse.private.properties` 路由键改为 `MALL.PAYMENT_SUCCEEDED,MALL.PAYMENT_CLOSED,MALL.REFUND_SUCCEEDED,MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`（只改这一行）。备份后缀 `.before-77ae3940d-20261211T065646Z`。`run.sh` 不变：补偿开关默认开，`shop.invoice.refund-adjust.enabled` 默认关。
 - 结果：56 秒起好，health 200，标签 `v2-77ae3940d-beauty`，重启 0 次；`[inbound] RabbitMQ 已启动：1 条外部订阅`，无声明报错；补偿任务 06:58:46 已跑（`n_base.shedlock` `store-terminal-payment-recon`，`locked_by=ume-els2`）；ERROR 只有原有的 ship-track 未配置。166 → nginx → .81 的空推送回 400（应用拒收，链路通）。broker 侧绑定列表未直接看（本会话无管理端权限）。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-77ae3940d-20261211T065646Z $B/release-ref && sudo cp -p $B/conf/payment-sse.private.properties.before-77ae3940d-20261211T065646Z $B/conf/payment-sse.private.properties && sudo $B/run.sh restart`；broker 上新绑定需管理员解绑，并请 NearPay 关新事件（旧包对它们回 400 进死信，不误入账）。
+
+### .81 beauty · 2026-12-11 08:38:32Z（UTC）· 收单调用方 MALL 凭据（P3 刷卡 C1 联调）
+- 依据：用户在本会话批准「批准，生成新凭据」；联调会话转达「自动处理配置的问题」。
+- 现象：C1 第一笔（`TPA2612111KHP7V7488`，08:33:39Z）建单与回查都在本机报 `PAY_INTERNAL_CALLER_NOT_CONFIGURED: MALL`，没有请求发到 NearPay，尝试单停在 UNKNOWN。
+- 原因：容器环境变量 `SHOP_PAY_INTERNAL_CALLER_CREDENTIALS_MALL`（来自 `conf/retail-v2-notification.env`，非空）在 Spring Boot 4.0.7 下**绑不进** `NearPayClients.credentials()` 的 `Binder.bind("shop.pay.internal-caller-credentials", Map)`，得到空 Map；`env.getProperty` 能读到，配置文件里的同名键能绑到（本机最小实验）。代码缺陷，联调后修。
+- 改动：在服务器上用 `openssl rand -hex 24` 生成 48 位新凭据，追加到 `conf/payment-sse.private.properties` 的 `shop.pay.internal-caller-credentials.MALL`，不打印、权限 600、属主不变；备份 `conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z`。166 是内网开放模式（`near-pay.internal.open=true`），不比对凭据，这次不登记；166 关开放模式时须登记同一把的哈希（另行批准）。
+- 结果：`run.sh restart`，55 秒起好，health 200，重启 0 次，无新 ERROR。08:40:00 补偿任务回查旧尝试单得「不存在」，标 FAILED / `NOT_CREATED`，子单 `OS20261211000101` 已无占用中的尝试。
+- 回退：`sudo cp -p conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z conf/payment-sse.private.properties && sudo run.sh restart`。
