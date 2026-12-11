@@ -213,6 +213,8 @@ public final class Perms {
     public static final String PAY_TERMINAL_VIEW = "pay:terminal:view";
     public static final String PAY_TERMINAL_MANAGE = "pay:terminal:manage";
     public static final String PAY_TERMINAL_VERIFY = "pay:terminal:verify";
+    /** 刷卡终端登记（制单）：登记、改资料、起草执行配置；启用要另一人用 {@link #PAY_TERMINAL_VERIFY} 核验（near-pay 刷卡终端一期）。 */
+    public static final String PAY_TERMINAL_REGISTER = "pay:terminal:register";
     public static final String PAY_APP_VIEW = "pay:app:view";
     public static final String PAY_APP_APPROVE = "pay:app:approve";
     public static final String PAY_CREDENTIAL_MANAGE = "pay:credential:manage";
