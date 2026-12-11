@@ -84,7 +84,7 @@
 - 库表：交易库新表 `ord_terminal_payment`（DDL 与落点见审查单 §1.1：`retail-ddl/terminal-payment-tables.sql` → `gen-retail-ddl.py` 生成 05；`gen-trade-entities.py` 分组；H2/MySQL 测试 schema；166 增量 `29-trade-terminal-payment.sql`）；交易库不走 Flyway。状态与占用规则见审查单 §5。
 - 错误码：`STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031)`、`STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032)`、`STORE_ORDER_TERMINAL_UNAVAILABLE(20033)`，三语文案。其余复用 `NOT_FOUND`、`STORE_ORDER_STATE_INVALID`、`STORE_ORDER_CURRENCY_MISMATCH`、`CONFLICT`、`PAY_CHANNEL_UNAVAILABLE`、`BAD_REQUEST`。
 - 对外 JSON：`AcquiringOrderApi.CreateOrder` 加 `terminalNo`（空不发）。
-- 配置：`shop.store-terminal-payment.expire-minutes`（默认 10）、`shop.store-terminal-payment.reconcile.enabled`（默认 true，仅 `acquiring.mode=v2` 生效）。
+- 配置：`shop.store-terminal-payment.expire-minutes`（默认 10）、`shop.store-terminal-payment.reconcile.enabled`（默认 true，仅 `acquiring.mode=v2` 生效）。2026-12-11 起补偿任务**只看这个开关**，不再受 `shop.job.enabled` 牵连，另有 `.reconcile.limit`（每批，默认 200）、`.reconcile.interval-seconds`（默认 30），见 §2.1。
 
 ### 请求 / 响应
 
@@ -93,8 +93,13 @@
 { "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD" }
 // 响应（四个端点的单个尝试同形）
 { "attemptNo": "TPA…", "orderNo": "…", "subOrderNo": "…", "payOrderNo": "PYO…", "terminalNo": "T…",
-  "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false }
+  "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false,
+  // 2026-12-11 S-6 起：
+  "card": { "brand": "VISA", "last4": "3294", "entryMode": "CONTACTLESS" }, "authCode": "930412",
+  "paidAt": "…", "refundedMinor": 0 }
 ```
+
+错误按本仓库约定一律 HTTP 200 + 信封 `code`：`NOT_FOUND`(10404) / `STORE_ORDER_STATE_INVALID`(20024，已付、已取消、撤回时已付) / `STORE_ORDER_CURRENCY_MISMATCH`(20030) / `STORE_ORDER_AMOUNT_EXCEEDS_DUE`(20031) / `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`(20032) / `STORE_ORDER_TERMINAL_UNAVAILABLE`(20033) / `CONFLICT`(10409，同键不同内容) / `PAY_CHANNEL_UNAVAILABLE`(70045) / `BAD_REQUEST`(10400，入参与请求头)。没有 `ORDER_ALREADY_PAID`、`IDEMPOTENCY_CONFLICT` 这类码（方案稿旧名）。
 
 `amountMinor` 不传 = 剩余应收；传了必须等于剩余应收（J-4）。
 
@@ -123,6 +128,20 @@
 4. P0-6：结果分流、`applyResult`、补偿任务（AC6–AC10）。
 5. 本机端到端（依赖 NearPay G-1 在本机可跑）。
 
+### §2.1 一期后续（2026-12-11，P3 刷卡任务书 S-3～S-8，分支 `claude/p3-terminal-followups-0e4e4a`）
+
+| 项 | 改动 | 契约面 |
+|---|---|---|
+| S-3 补偿任务 | `StoreTerminalPaymentReconcileJob` 自带单线程定时器（应用就绪后起），每轮进 ShedLock 同名锁 `store-terminal-payment-recon`；只认 `reconcile.enabled`。扫描改为 `status IN 未决 AND created_at < 截止 AND updated_at < 截止 ORDER BY updated_at,id`，走既有 `idx_otp_reconcile(status, created_at)`，不加索引 | 配置 2 项 |
+| S-4 撤回 | near-pay 拒绝关单（业务码）→ 退回撤回前状态并原样报错；不可达 → 留 CLOSING 等补偿；near-pay 查无此单且本地无 payOrderNo、已过建单宽限（2 分钟）→ CANCELLED `NOT_CREATED`；CLOSING 回查仍开着 → 补偿任务重发关单 | 无 |
+| S-5 productCode | 请求体与 `CreateCmd` 去掉；旧客户端多送被忽略 | 请求体少一字段 |
+| S-6 卡资料 | `ord_terminal_payment` 加 `auth_code`、`card_source`（QUERY/EVENT）、`paid_at`、`refunded_minor`（审查单 2026-12-11）；入账时回查优先、推送补缺（用了推送值则 `card_source=EVENT`）；末四码须四位数字，不存 BIN；收款口径显示「VISA **** 3294」；`AttemptView` 加 `card`、`authCode`、`paidAt`、`refundedMinor` | 库表 4 列、响应 4 字段 |
+| S-8 关单 / 退款事件 | 同一结果入口按 `eventType` 分流：`PAYMENT_CLOSED` 回查确认后与补偿同一结果；`REFUND_SUCCEEDED` 先校验（尝试已收款、payOrderNo、币种、金额、推送累计 ≤ 实收）、再以回查为准（`PARTIALLY_REFUNDED`/`REFUNDED` 且已退累计不落后），按 `refundNo` 幂等，记负数 `ord_payment`（`purpose=REFUND`，不带 `order_no`/`pay_order_no`，`corrects_record_no` 指回原收款行），累加 `refunded_minor`，发 `SUB_ORDER_REFUNDED`；退完时子单 → `REFUNDED`。尝试仍是 `SUCCEEDED`，退款看 `refundedMinor` | 新事件 `SUB_ORDER_REFUNDED` |
+
+**退款后的发票**（作废 / 折让）本期未接：`SUB_ORDER_REFUNDED` 是待办记录，发票侧消费另开任务。
+
+**上线顺序**：.61 跑 `30-trade-terminal-payment-card-refund.sql` → .81 换含 S-6/S-8 的包，同次重启给 MQ 加绑 `MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`（NearPay 以 `mandatory` 发布，未绑定会退回重试）→ 才让 NearPay 推新事件。旧包收到 `PAYMENT_CLOSED` / `REFUND_SUCCEEDED` 会按成功事件校验回 400，near-pay 会一直重推。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 （实现后填写；测试在本机 MySQL：`SHOP_TEST_DB=mysql`，涉及支付加 `-Dcheckout.test.native=true`）
@@ -142,7 +161,13 @@
 | AC10、推送分流 | `OrderPaymentResultServiceTest`（7 项，含 `terminalAttemptIsRoutedBeforeTheOrderLookup`） | ✅ 2026-12-10 |
 | 路由准入 | `StoreScopedDailyRoutesFlowTest#storeOrderRoutesPassAdmission`（30 项） | ✅ 2026-12-10 |
 
-AC11 的「两台终端」靠 payOrderNo 与尝试号一一对应保证（每笔只按自己的尝试号回查入账），未单独造双终端用例。
+| S-3 | `StoreTerminalPaymentReconcileJobTest`（开关、锁）；`StoreOrderMysqlTest#terminalReconcileSettlesPaidPendingFinishesClosingAndHonoursTheBatchLimit`（含 EXPLAIN 走 `idx_otp_reconcile`） | ✅ 2026-12-11 |
+| S-4 | `StoreOrderMysqlTest#terminalCancelOfAnAttemptNearPayNeverGotIsReleasedAfterTheCreateGrace`、`#terminalCancelRejectedByNearPayGoesBackInsteadOfStickingInClosing`、`#terminalCancelThatTurnsOutPaidSettlesEvenFromClosing`；端口 2 项 | ✅ 2026-12-11 |
+| S-6 | `StoreOrderMysqlTest#terminalCardFactsComeFromTheQueryAndOnlyFallBackToThePushMarkedAsEvent`；`OrderPaymentResultServiceTest#terminalCardFactsFromTheContractPayloadAreHandedOver`；端口 `#query_carries_card_facts…` | ✅ 2026-12-11 |
+| S-7 端点 | `BizStoreOrderTerminalPaymentControllerTest`（Idempotency-Key 必填/空白/超长、入参、各业务码 → 信封、权限码）；`BizEndpointPermTest` 登记三条路径 | ✅ 2026-12-11 |
+| S-7 开票链 | `StoreOrderMysqlTest#terminalCardPaidOrderIsInvoicedOnPaidThroughTheRealOrderPaidEvent` | ✅ 2026-12-11 |
+| AC11 双终端 | `StoreOrderMysqlTest#twoTerminalsChargingTheSameAmountNeverCrossPost` | ✅ 2026-12-11 |
+| S-8 | `StoreOrderMysqlTest#terminalClosedEventReleasesOnlyAfterTheQueryConfirmsAndIsIdempotent`、`#terminalRefundEventsAreConfirmedByQueryIdempotentAndCloseTheSubOrderWhenFull`；`OrderPaymentResultServiceTest` 两项（契约 §3.2 载荷分流与 400） | ✅ 2026-12-11 |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -154,6 +179,7 @@ AC11 的「两台终端」靠 payOrderNo 与尝试号一一对应保证（每笔
 4. **端口加 `close` 与按尝试号查单**：依赖 NearPay G-4 `/internal/pay/v2/payments/close`（本机分支 `claude/p3-terminal-order`，未合未部署）。NearPay 未上线前撤回会停在 CLOSING 占住子单，待单过期由补偿任务回查释放。
 5. **时间口径**：尝试表的时间与 `AuditMetaObjectHandler` 同用 JVM 时区（生产 `-Duser.timezone=UTC`），状态迁移显式写 `updated_at`，补偿任务按它判宽限期。
 6. **服务测试并入 `StoreOrderMysqlTest`**：复用其 MySQL 夹具（真实挂单、outbox）；尝试表按设计 DDL 在随机库里建。本机需模板库 `store_order_template`（从 `SHOP_TEST_DB=mysql` 留下的 `shopt_*` 复制 15 张表）。
+7. **一期后续（§2.1）**：退款流水不带 `order_no`，所以既有 `PaymentPortImpl`/冲正查询看不到它，也不与线下冲正混用；`refund_no` 列只放 ≤32 的退款号，全长放 `request_key`。补偿任务原依赖作业引擎，.81 不开 `shop.job.enabled` 时从未运行，故改为自带定时器（换包后 .81 会开始跑补偿，按开关可关）。
 
 ## §7 确认与完成
 
@@ -163,3 +189,4 @@ AC11 的「两台终端」靠 payOrderNo 与尝试号一一对应保证（每笔
 | 2026-12-10 | P0-3 完成：`AcquiringStoreTerminalPaymentPortTest` 6 项 + 既有 `AcquiringPaymentInitiationPortTest` 5 项、`AcquiringPaymentPortTest` 4 项通过（15/15）；`ArchitectureTest` 29 项仅 `svcModulesMustNotDependOnEachOther` 红，为既有 marketing→promotion 依赖，与本改动无关。审查单经独立审查修改，待用户批准 |
 | 2026-12-10 | 用户批准审查单（「批准新表，繼續做」）。P0-2 / P0-6 完成：服务、四个端点、结果分流、补偿任务；MySQL 上 `StoreOrderMysqlTest` 35、`StoreScopedDailyRoutesFlowTest` 30、`OrderPaymentResultServiceTest` 7、终端端口 8、`BackendI18nParityTest` 通过；`ArchitectureTest` 仍只有既有 marketing→promotion 一条红。未做：本机端到端（等 NearPay G-1/G-4 合入）、.61 建表（另批） |
 | 2026-12-11 | 上线验收环境：near-pay main `0db8deed` 部署 166:18083；.61 `n_trade_full` 建 `ord_terminal_payment`；ai-shop `12dbfea42`（以 .81 在跑的底 + P3 两提交）部署 .81。.81 未开定时任务，补偿任务不跑。记录见 `deploy/ume/v2-166-release/README.md` |
+| 2026-12-11 | 一期后续 S-3～S-8 完成（§2.1），本地提交未推送、未部署；交易库 4 列审查单待用户批准，.61 脚本 30 未执行 |
