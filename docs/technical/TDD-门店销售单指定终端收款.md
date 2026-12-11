@@ -162,3 +162,4 @@ AC11 的「两台终端」靠 payOrderNo 与尝试号一一对应保证（每笔
 | 2026-12-10 | 方案经用户确认（「按建议执行」）；开始 P0-3；审查单待审 |
 | 2026-12-10 | P0-3 完成：`AcquiringStoreTerminalPaymentPortTest` 6 项 + 既有 `AcquiringPaymentInitiationPortTest` 5 项、`AcquiringPaymentPortTest` 4 项通过（15/15）；`ArchitectureTest` 29 项仅 `svcModulesMustNotDependOnEachOther` 红，为既有 marketing→promotion 依赖，与本改动无关。审查单经独立审查修改，待用户批准 |
 | 2026-12-10 | 用户批准审查单（「批准新表，繼續做」）。P0-2 / P0-6 完成：服务、四个端点、结果分流、补偿任务；MySQL 上 `StoreOrderMysqlTest` 35、`StoreScopedDailyRoutesFlowTest` 30、`OrderPaymentResultServiceTest` 7、终端端口 8、`BackendI18nParityTest` 通过；`ArchitectureTest` 仍只有既有 marketing→promotion 一条红。未做：本机端到端（等 NearPay G-1/G-4 合入）、.61 建表（另批） |
+| 2026-12-11 | 上线验收环境：near-pay main `0db8deed` 部署 166:18083；.61 `n_trade_full` 建 `ord_terminal_payment`；ai-shop `12dbfea42`（以 .81 在跑的底 + P3 两提交）部署 .81。.81 未开定时任务，补偿任务不跑。记录见 `deploy/ume/v2-166-release/README.md` |

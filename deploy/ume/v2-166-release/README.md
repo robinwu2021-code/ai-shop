@@ -314,3 +314,26 @@
 - 换包前跑 `157de7872-beauty`，无他人锁、无发布进程；本次锁 `.claude-e7fe64797-release.lock` 已删。只改 `release-ref`，`run.sh` 与配置不变（其中 `--shop.booking.rsv-*` 四个旧参数新包不读）。
 - 结果：11:03:39 重启，61 秒起好，health 200，标签 `v2-e7fe64797-beauty`；行业库结构校验通过；ERROR 只有原有的 ship-track 密钥未配。五个新端点在包里（`BizWorkOrderController`）；未登录访问回 401（本实例先认证后路由，401 不能单独证明路由，登录后的调用待 Pocket 实测）。
 - 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-e7fe64797-20261210T110336Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `157de7872`；.61 新加的列可空、旧包不读，无需回退库）。
+
+### 166 near-pay · 2026-12-10 23:55:32Z（UTC）· P3 指定终端收款 G-1～G-4（main `0db8deed`）
+- 依据：用户「合入 main」「推送 main」「部署到服务器上」。166:18083（Nacos `near-pay`）原跑 main `5b29683f`，到 `0db8deed` 之间只有本提交与一份文档，无 DDL、无目录改动，所以直接部署 main，没有挑进 NearPay v2。
+- 包：`nearpay-p3` 工作树 `mvn -pl pay/pay-svc -am package -DskipTests`（pay 全量 1651 项由 NearPay 会话在同一提交跑过），sha256 `d8db31fd7c5e5b91…`，本机与服务器一致。新目录 `/data0/app/nearpay-v2-test-0db8deed`（`applepay/`、`cloud.properties`、`nearpay.env` 从 `5b29683f` 目录 `cp -a`）。
+- 先用新 jar 跑 `CatalogPrecheck`（不给 SQL）：通过，已回滚。
+- 换容器：旧容器改名 `nearpay-test.bak-5b29683f-20261210T235532Z`（已停，restart=no）；新容器按手册参数重建，23.5 秒起好，0 个 ERROR，已登记 Nacos `near-pay@DEFAULT_GROUP 192.168.3.166:18083`。中断约 30 秒。Oscar 会话不在线，未能事先通知。
+- 冒烟：`/internal/pay/v2/catalog/channels` 200；新 `POST /internal/pay/v2/payments/close` 空请求 400（不存在的路径 404，证明路由在）。
+- 回退：`sudo docker rm -f nearpay-test && sudo docker rename nearpay-test.bak-5b29683f-20261210T235532Z nearpay-test && sudo docker update --restart=unless-stopped nearpay-test && sudo docker start nearpay-test`。
+
+### .61 n_trade_full · 2026-12-11 00:01:47Z（UTC）· 29（`ord_terminal_payment`）
+- 依据：用户 2026-12-10 批准审查单，12-11「先建表再部署」。执行人：本会话，经 `.61:~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root），不加 `--force`；脚本 sha256 `6d6e17c5b40e77d3…`，上传后一致。
+- 执行前只读复核：`n_trade_full` 73 张表，无 `ord_terminal_payment`，无在跑会话。
+- 备份：`.61:~/backup/p3-terminal-20261211T000117Z/`——执行前全库结构（`mysqldump --no-data --triggers --routines`）、表清单与行数、所执行脚本、`SHA256SUMS`。
+- 结果：EXIT=0（不足 1 秒）。74 张表；新表 33 列、0 行；唯一键 `PRIMARY`、`uk_otp_active(tenant_no,active_key)`、`uk_otp_attempt`、`uk_otp_idem(tenant_no,store_no,idem_key)`、`uk_otp_pay_order`。`shop80_retail_45f2@192.168.3.81` 对 `n_trade_full` 是库级增删改查，覆盖新表。
+- 回退：确认 0 行后 `DROP TABLE n_trade_full.ord_terminal_payment;`
+
+### .81 beauty · 2026-12-11 00:07:16Z（UTC）· P3 指定终端收款 P0-2 / P0-6（`12dbfea42`）
+- 依据：用户「部署到服务器上」，并选「先建表再部署」。设计见 [TDD-门店销售单指定终端收款](../../../docs/technical/TDD-门店销售单指定终端收款.md)。
+- 包：**不是 v2 HEAD**（v2 上 T0-a `21745028e` 仍不能上线，见上条 `e7fe64797`）。`e7fe64797` 所在的本地分支已不在本机，按上条记录重建同一底：`157de7872` + cherry-pick `ab0566a36`、`96aca4394`、`7cb18bade`、`efec83491`、`0b0a67654`（两处文档冲突取 v2 版本），再 cherry-pick P3 两个提交 `e87fc7229`、`f6f26395d` → 本地分支 `release/p3-terminal-81-20261211`（未推送，工作树 `../ai-shop-p3rel`）`12dbfea42`。在该底上 MySQL 跑 `StoreOrderMysqlTest` 35、`StoreScopedDailyRoutesFlowTest` 30、`OrderPaymentResultServiceTest` 7、终端端口 8、`AcquiringPaymentInitiationPortTest` 5、`BackendI18nParityTest` 6，全部通过。干净构建 `-P beauty-embedded,commerce-embedded,retail-commerce-embedded`，sha256 前缀 `641f30c86eafd047`，本机与服务器一致；依赖 212 个，与 `e7fe64797` 包同一集合。
+- 换包前跑 `e7fe64797-beauty`，无他人锁；本次锁 `.claude-12dbfea42-release.lock` 已删。只改 `release-ref`，`run.sh` 与配置不变。
+- 结果：00:08:12 起好（54 秒），health 200，标签 `v2-12dbfea42-beauty`；ERROR 只有原有的 ship-track 密钥未配。`/biz/store-orders/{no}/terminal-payments` 未登录 401（先认证后路由，登录后的调用待 Pocket 实测）。
+- 已知：.81 没开 `shop.job.enabled`，`StoreTerminalPaymentReconcileJob` 不会跑；终端收款靠 near-pay 推送与 `refresh=true` 收尾，推送丢失或撤回停在 CLOSING 的尝试暂无自动补偿。是否开启另定。
+- 回退：`sudo cp /data0/app/ai-shop-v2-beauty/release-ref.before-12dbfea42-20261211T000715Z /data0/app/ai-shop-v2-beauty/release-ref && sudo /data0/app/ai-shop-v2-beauty/run.sh restart`（回到 `e7fe64797`；新表旧包不读，无需回退库）。
