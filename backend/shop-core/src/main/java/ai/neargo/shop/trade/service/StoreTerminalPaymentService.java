@@ -16,7 +16,7 @@ public interface StoreTerminalPaymentService {
     record Scope(String entityNo, String storeNo, String operatorNo) { }
 
     /** {@code amountMinor} 为空 = 剩余应收；一期给了也必须等于剩余应收（J-4） */
-    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency, String productCode) { }
+    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency) { }
 
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
