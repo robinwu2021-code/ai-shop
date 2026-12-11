@@ -197,6 +197,42 @@ public final class OrderEvents {
     }
 
     /**
+     * 门店销售单在终端上被撤销 / 退款（P3 刷卡任务书 S-8，near-pay {@code REFUND_SUCCEEDED} 回查确认后）。每个退款单号发一次。
+     *
+     * <p>{@code full}：累计退完实收，子单已置 REFUNDED。发票联动（当期作废、跨期折让）<b>尚无消费者</b>：
+     * 发票模块还没有「退款 → 作废 / 折让」的自动处理，这条事件就是待处理记录，接上前由人工按它处理。
+     *
+     * @param kind VOID 请款前撤销 / REFUND 请款后退款（契约 §3.2）
+     */
+    public record SubOrderRefunded(
+            String subOrderNo,
+            String orderNo,
+            String entityNo,
+            String storeNo,
+            String payOrderNo,
+            String refundNo,
+            long refundMinor,
+            long refundedMinorTotal,
+            boolean full,
+            String kind)
+            implements DomainEvent {
+        @Override
+        public String aggregateType() {
+            return AGG_SUB_ORDER;
+        }
+
+        @Override
+        public String aggregateId() {
+            return subOrderNo;
+        }
+
+        @Override
+        public String eventType() {
+            return "SUB_ORDER_REFUNDED";
+        }
+    }
+
+    /**
      * 售后申请提交。消费方：message（B 端提醒，B-N-2）。 <b>发布时机在申请落库之后、任何审核动作之前</b> —— 商家越早看到越可能协商解决，
      * 拖到平台介入时双方都已经在气头上。
      *

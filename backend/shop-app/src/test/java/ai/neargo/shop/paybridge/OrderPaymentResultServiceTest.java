@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +16,7 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -113,6 +116,61 @@ class OrderPaymentResultServiceTest {
         routed.receive(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000002\""));
         verify(terminal).apply("TPA2612100000000002", "PAYMENT_SUCCEEDED|PO1|2",
                 new StoreTerminalPaymentResultPort.PaidFacts(null, null, null, null, null, "T1", 1000L));
+    }
+
+    /** 三端契约 §3.2 的关单事件载荷 */
+    private static final String CLOSED = """
+            {"schemaVersion":1,"eventId":"PAYMENT_CLOSED|PO1|1","eventType":"PAYMENT_CLOSED","bizType":"MALL_ORDER",\
+            "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","amountMinor":10000,"currency":"TWD",\
+            "closedAt":1765400000000,"reason":"CANCELLED"}""";
+    /** 三端契约 §3.2 的退款事件载荷 */
+    private static final String REFUND = """
+            {"schemaVersion":1,"eventId":"REFUND_SUCCEEDED|RF1|1","eventType":"REFUND_SUCCEEDED","bizType":"MALL_ORDER",\
+            "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","refundNo":"RF1","refundMinor":3000,\
+            "refundedMinorTotal":3000,"currency":"TWD","kind":"VOID","refundedAt":1765400000000,"operator":"U9"}""";
+
+    @Test
+    void closedAndRefundEventsAreRoutedToTheTerminalAttemptWithoutTouchingOrders() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
+        when(terminal.closed(any(), any())).thenReturn(Outcome.APPLIED, Outcome.DUPLICATE, Outcome.PENDING);
+        when(terminal.refunded(any(), any(), any())).thenReturn(Outcome.APPLIED, Outcome.EXCEPTION, Outcome.PENDING);
+
+        assertThat(routed.receive(CLOSED).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(CLOSED).status()).isEqualTo("DUPLICATE");
+        assertThatThrownBy(() -> routed.receive(CLOSED)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        verify(terminal, times(3)).closed("TPA2612100000000001", "PAYMENT_CLOSED|PO1|1");
+
+        assertThat(routed.receive(REFUND).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(REFUND).status()).isEqualTo("IGNORED");
+        assertThatThrownBy(() -> routed.receive(REFUND)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        verify(terminal, times(3)).refunded("TPA2612100000000001", "REFUND_SUCCEEDED|RF1|1",
+                new StoreTerminalPaymentResultPort.RefundFacts("PO1", "RF1", 3000, 3000, "TWD", "VOID",
+                        1765400000000L, "U9"));
+        verifyNoInteractions(orders, settle, repair);
+    }
+
+    @Test
+    void closedAndRefundEventsForMallOrdersAreDeliveredOnlyAndMalformedOnesRejected() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
+        // 商城单：送达即可
+        assertThat(routed.receive(CLOSED.replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
+        assertThat(routed.receive(REFUND.replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
+        // eventId 与单号对不上、金额不对、累计小于本笔：400
+        for (String bad : List.of(CLOSED.replace("PAYMENT_CLOSED|PO1|1", "PAYMENT_CLOSED|PO2|1"),
+                REFUND.replace("REFUND_SUCCEEDED|RF1|1", "REFUND_SUCCEEDED|RF2|1"),
+                REFUND.replace("\"refundMinor\":3000", "\"refundMinor\":0"),
+                REFUND.replace("\"refundedMinorTotal\":3000", "\"refundedMinorTotal\":2000"),
+                REFUND.replace("MALL_ORDER", "TOPUP"))) {
+            assertThatThrownBy(() -> routed.receive(bad)).as(bad).isInstanceOf(ResponseStatusException.class)
+                    .hasMessageContaining("400");
+        }
+        verifyNoInteractions(terminal, orders, settle, repair);
     }
 
     @Test

@@ -32,6 +32,8 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     private static final Logger log = LoggerFactory.getLogger(OrderPaymentResultServiceImpl.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     static final String EVENT_TYPE = "PAYMENT_SUCCEEDED";
+    static final String CLOSED_EVENT = "PAYMENT_CLOSED";
+    static final String REFUND_EVENT = "REFUND_SUCCEEDED";
 
     private final TradeMappers.OrderMapper orders;
     private final SettlePort settle;
@@ -60,6 +62,54 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     @Override
     public Ack receive(String raw) {
         JsonNode fact = parse(raw);
+        // 三端契约 §3.2：关单与退款事件与成功事件同一入口（HTTP 与 MQ 都到这里），按 eventType 分流
+        return switch (fact.path("eventType").asString()) {
+            case CLOSED_EVENT -> closed(fact, sha256(raw));
+            case REFUND_EVENT -> refunded(fact, sha256(raw));
+            default -> succeeded(fact, raw);
+        };
+    }
+
+    /**
+     * {@code PAYMENT_CLOSED}：只有门店销售单的终端收款尝试要它（回查确认已关后释放子单，与补偿任务同一结果）；
+     * 商城单关单由订单自己的超时关单处理，送达即可（IGNORED）。
+     */
+    private Ack closed(JsonNode fact, String sha) {
+        String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
+                orderNo = fact.path("outOrderNo").asString();
+        if (!PaymentPort.MALL_ORDER.equals(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
+                || !eventId.equals(CLOSED_EVENT + "|" + payOrderNo + "|1")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
+        }
+        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) || terminalPayments == null) {
+            return ignored(eventId, sha, orderNo, "closed event for a non-terminal order");
+        }
+        return terminalAck(eventId, sha, orderNo, () -> terminalPayments.closed(orderNo, eventId));
+    }
+
+    /**
+     * {@code REFUND_SUCCEEDED}：一期只有 P3 终端发起的撤销 / 退款（契约 §4.3）。商城单退款走自己的退款单回执，
+     * 这里送达即可。
+     */
+    private Ack refunded(JsonNode fact, String sha) {
+        String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
+                orderNo = fact.path("outOrderNo").asString(), refundNo = fact.path("refundNo").asString();
+        long refund = fact.path("refundMinor").asLong(), total = fact.path("refundedMinorTotal").asLong();
+        if (!PaymentPort.MALL_ORDER.equals(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
+                || refundNo.isBlank() || refund <= 0 || total < refund
+                || !eventId.equals(REFUND_EVENT + "|" + refundNo + "|1")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
+        }
+        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) || terminalPayments == null) {
+            return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
+        }
+        var facts = new StoreTerminalPaymentResultPort.RefundFacts(payOrderNo, refundNo, refund, total,
+                text(fact, "currency"), text(fact, "kind"),
+                fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null, text(fact, "operator"));
+        return terminalAck(eventId, sha, orderNo, () -> terminalPayments.refunded(orderNo, eventId, facts));
+    }
+
+    private Ack succeeded(JsonNode fact, String raw) {
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
                 orderNo = fact.path("outOrderNo").asString();
         long paid = fact.path("paidMinor").asLong();
@@ -105,9 +155,14 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
 
     /** 交易域回查并入账；支付服务不可达回 503 让 near-pay 重试，其余结果都回 200（重试无意义） */
     private Ack terminal(String eventId, String sha, String attemptNo, StoreTerminalPaymentResultPort.PaidFacts pushed) {
+        return terminalAck(eventId, sha, attemptNo, () -> terminalPayments.apply(attemptNo, eventId, pushed));
+    }
+
+    private Ack terminalAck(String eventId, String sha, String attemptNo,
+                            java.util.function.Supplier<StoreTerminalPaymentResultPort.Outcome> call) {
         StoreTerminalPaymentResultPort.Outcome outcome;
         try {
-            outcome = terminalPayments.apply(attemptNo, eventId, pushed);
+            outcome = call.get();
         } catch (RuntimeException unavailable) {
             log.warn("[order-payment-result] 终端收款回查失败 attempt={} cause={}", attemptNo, unavailable.toString());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment query unavailable");
@@ -115,7 +170,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         return switch (outcome) {
             case APPLIED -> new Ack(eventId, sha, "APPLIED", null);
             case DUPLICATE -> new Ack(eventId, sha, "DUPLICATE", null);
-            // 推送说已付、回查还未付：让 near-pay 稍后再推
+            // 推送说已付 / 已关 / 已退、回查还没跟上：让 near-pay 稍后再推
             case PENDING -> throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
             case EXCEPTION, IGNORED -> ignored(eventId, sha, attemptNo, "terminal payment " + outcome);
         };

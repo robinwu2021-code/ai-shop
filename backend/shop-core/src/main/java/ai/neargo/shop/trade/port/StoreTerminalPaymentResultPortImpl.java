@@ -20,6 +20,16 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
     }
 
     @Override
+    public Outcome closed(String attemptNo, String eventId) {
+        return service.closed(attemptNo, eventId);
+    }
+
+    @Override
+    public Outcome refunded(String attemptNo, String eventId, RefundFacts refund) {
+        return service.refunded(attemptNo, eventId, refund);
+    }
+
+    @Override
     public int reconcile(int limit) {
         return service.reconcile(limit);
     }
