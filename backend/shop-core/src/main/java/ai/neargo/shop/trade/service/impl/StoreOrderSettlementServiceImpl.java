@@ -216,6 +216,22 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                         .mapToLong(OrdStoreCollection::getPaidMinor).sum()));
     }
 
+    @Override
+    public List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo) {
+        return unscoped(() -> offlinePayments.terminalRefunds(entityNo, subOrderNo)).stream().map(r -> {
+            Object at = col(r, "refunded_at");
+            return new TerminalRefundLine((String) col(r, "refund_no"), ((Number) col(r, "amount_minor")).longValue(),
+                    (String) col(r, "kind"), at instanceof java.sql.Timestamp t ? t.toLocalDateTime()
+                            : (java.time.LocalDateTime) at);
+        }).toList();
+    }
+
+    /** 列名大小写随库（H2 转小写、MySQL 保留别名） */
+    private static Object col(java.util.Map<String, Object> row, String name) {
+        Object v = row.get(name);
+        return v != null || row.containsKey(name) ? v : row.get(name.toUpperCase(java.util.Locale.ROOT));
+    }
+
     // ------------------------------------------------------------------ 付清
 
     /** 子单已锁。还在等付款且同币别加总 ≥ 总额 → 转已付并发事件；否则什么都不做。 */

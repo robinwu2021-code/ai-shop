@@ -1,5 +1,7 @@
 package ai.neargo.shop.invoice.service.impl;
 
+import ai.neargo.shop.spi.invoice.InvoicePort.RefundAdjustment;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -197,6 +199,7 @@ class InvoiceServiceMysqlTest {
     @Autowired InvoiceMapper invoiceRows;
     @Autowired ai.neargo.shop.invoice.service.InvoiceOpsService ops;
     @Autowired ai.neargo.shop.invoice.mapper.InvoiceMappers.AllowanceMapper allowanceRows;
+    @Autowired ai.neargo.shop.invoice.port.InvoicePortImpl port;
 
     String period;
 
@@ -952,6 +955,62 @@ class InvoiceServiceMysqlTest {
         var second = issue("SO1");
         assertNotEquals(first.fiscalNumber(), second.fiscalNumber());
         assertCode(ErrorCode.INVOICE_STATE_INVALID, () -> invoices.voidInvoice(SCOPE, first.invoiceNo(), "again"));
+    }
+
+    // ------------------------------------------------------------------ P3 刷卡 T-10：退款后的发票处理
+
+    @Test
+    void refundFullInPeriodVoidsTheInvoiceOnceByRefundNo() {
+        sources.paid("SO-RV", 1_000);
+        var r = issue("SO-RV");
+        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1").isEmpty(), "开了票、还没处理：待处理");
+        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, true);
+        assertEquals(new RefundAdjustment(RefundAdjustment.VOIDED, r.invoiceNo(), null), done);
+        assertEquals(done, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RV", "RV1", 1_000, true), "重复事件");
+        assertEquals(done, port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RV", "RV1").orElseThrow());
+        assertEquals("VOIDED|刷卡退款 RV1", svc.queryForObject(
+                "SELECT CONCAT(status,'|',void_reason) FROM ivc_invoice WHERE invoice_no=?", String.class, r.invoiceNo()));
+        assertEquals(1, svc.queryForObject(
+                "SELECT COUNT(*) FROM ivc_transmission WHERE message_type='VOID' AND ref_no=?", Integer.class,
+                r.invoiceNo()));
+        assertEquals(0, count("ivc_allowance"));
+    }
+
+    @Test
+    void refundFullAcrossPeriodsIsAnAllowanceInsteadOfAVoid() {
+        sources.paid("SO-RP", 1_000);
+        var r = issue("SO-RP");
+        svc.update("UPDATE ivc_invoice SET period_code='11410' WHERE invoice_no=?", r.invoiceNo());
+        var done = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RP", "RP1", 1_000, true);
+        assertEquals(RefundAdjustment.ALLOWANCE, done.action());
+        assertEquals("ISSUED", row(r.invoiceNo()).getStatus());
+        assertEquals("1000|刷卡退款 RP1|" + done.allowanceNo(), svc.queryForObject(
+                "SELECT CONCAT(amount_minor,'|',reason,'|',allowance_no) FROM ivc_allowance", String.class));
+    }
+
+    @Test
+    void partialRefundsAreAllowancesNotDoubledOnRepeatAndTheLastFullOneCannotVoidAnymore() {
+        sources.paid("SO-RA", 105_000);
+        var r = issue("SO-RA");
+        var first = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, false);
+        assertEquals(RefundAdjustment.ALLOWANCE, first.action());
+        assertEquals(first, port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA1", 30_000, false), "重复事件");
+        assertEquals(1, count("ivc_allowance"));
+        var second = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA2", 20_000, false);
+        assertNotEquals(first.allowanceNo(), second.allowanceNo());
+        // 退完但已有折让：作废不了，剩余也开折让
+        var last = port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA3", 55_000, true);
+        assertEquals(RefundAdjustment.ALLOWANCE, last.action());
+        assertEquals(105_000L, row(r.invoiceNo()).getAllowedMinor());
+        assertCode(ErrorCode.INVOICE_ALLOWANCE_EXCEEDED,
+                () -> port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RA", "RA4", 1_000, false));
+        assertTrue(port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RA", "RA4").isEmpty(), "超额的那笔仍待人工");
+    }
+
+    @Test
+    void refundOfAnUninvoicedSourceHasNothingToAdjust() {
+        assertEquals(RefundAdjustment.none(), port.refundAdjustment(SCOPE, "SUB_ORDER", "SO-RN", "RN1").orElseThrow());
+        assertEquals(RefundAdjustment.none(), port.adjustForRefund(SCOPE, "SUB_ORDER", "SO-RN", "RN1", 1_000, true));
     }
 
     @Test
@@ -2809,7 +2868,7 @@ class InvoiceServiceMysqlTest {
             sqlSessionFactoryRef = ai.neargo.shop.common.config.ModuleDataSources.INVOICE_SQL_SESSION_FACTORY)
     @MapperScan(basePackages = "ai.neargo.shop.idem", sqlSessionFactoryRef = "sqlSessionFactory",
             markerInterface = com.baomidou.mybatisplus.core.mapper.BaseMapper.class)
-    @Import({InvoiceServiceImpl.class, InvoiceSetupServiceImpl.class, InvoiceProviderAccounts.class, InvoiceOpsServiceImpl.class, InvoiceBuyerServiceImpl.class, InvoiceTransmissionServiceImpl.class, InvoiceTransmissionJournal.class, InvoiceStoreSetupServiceImpl.class, InvoiceGateways.class, InvoiceGatewayPolicy.class,
+    @Import({ai.neargo.shop.invoice.port.InvoicePortImpl.class, InvoiceServiceImpl.class, InvoiceSetupServiceImpl.class, InvoiceProviderAccounts.class, InvoiceOpsServiceImpl.class, InvoiceBuyerServiceImpl.class, InvoiceTransmissionServiceImpl.class, InvoiceTransmissionJournal.class, InvoiceStoreSetupServiceImpl.class, InvoiceGateways.class, InvoiceGatewayPolicy.class,
             InvoiceRegimes.class, TwEguiRegime.class, InvoicePrintSourceFactsPortImpl.class,
             InvoiceChannelServiceImpl.class, InvoiceChannelRequestServiceImpl.class, InvoiceApplicationServiceImpl.class, InvoiceDeliveryServiceImpl.class,
             ai.neargo.shop.invoice.legacy.InvoiceHistory.class, InvoiceEligibilityGuard.class,

@@ -79,7 +79,16 @@ public interface StoreOrderService {
      */
     record StoreSaleView(String orderNo, String subOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
-            InvoiceReadinessView invoiceReadiness) {}
+            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds) {}
+
+    /**
+     * 终端退款与它的发票处理（P3 刷卡 T-10）。
+     *
+     * @param invoiceAction VOIDED 已作废原发票 / ALLOWANCE 已开折让 / NONE 没有可处理的发票 / PENDING 待处理
+     *                      （自动处理关着、在重试、或须人工）
+     */
+    record RefundView(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt,
+            String invoiceAction, String invoiceNo, String allowanceNo) {}
 
     /** @param taxType TAXABLE / ZERO_RATED / EXEMPT；null = 待补 */
     record LineView(int lineNo, String kind, String skuNo, String name, String taxType, int quantity,
