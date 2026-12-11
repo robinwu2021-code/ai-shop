@@ -26,6 +26,20 @@ public interface StoreTerminalPaymentResultPort {
      */
     Outcome apply(String attemptNo, String eventId, PaidFacts pushed);
 
+    /**
+     * {@code PAYMENT_CLOSED}（契约 §3.2）：回查确认已关 / 过期未付才释放子单，与补偿任务同一结果。
+     * 回查仍未关（推送早于支付服务的读）回 {@link Outcome#PENDING}。
+     */
+    default Outcome closed(String attemptNo, String eventId) {
+        return apply(attemptNo, eventId, null);
+    }
+
+    /**
+     * {@code REFUND_SUCCEEDED}（契约 §3.2）：回查确认原单已部分 / 全额退款后，按退款单号幂等记一笔退款流水、累加已退，
+     * 全额退完把子单置 REFUNDED 并发 {@code SUB_ORDER_REFUNDED}。
+     */
+    Outcome refunded(String attemptNo, String eventId, RefundFacts refund);
+
     /** 扫描超过宽限期仍未决的尝试逐笔回查；返回本次处理的笔数 */
     int reconcile(int limit);
 
@@ -33,14 +47,18 @@ public interface StoreTerminalPaymentResultPort {
     record PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
                      String channelTradeNo, Long paidAt) { }
 
+    /** {@code REFUND_SUCCEEDED} 推送（契约 §3.2）；{@code kind}：VOID 请款前撤销 / REFUND 请款后退款 */
+    record RefundFacts(String payOrderNo, String refundNo, long refundMinor, long refundedMinorTotal, String currency,
+                       String kind, Long refundedAt, String operator) { }
+
     enum Outcome {
-        /** 本次入账（或本次确认了终态：过期、关单） */
+        /** 本次入账（或本次确认了终态：过期、关单、退款） */
         APPLIED,
         /** 已入账过 */
         DUPLICATE,
-        /** 回查还没跟上推送（仍未付、仍未关），什么都没改；推送方稍后重试 */
+        /** 回查还没跟上推送（仍未付、仍未关、仍未见退款），什么都没改；推送方稍后重试 */
         PENDING,
-        /** 已付但核对不过，或到账时销售单已不收款：不入账，待人工 */
+        /** 已付但核对不过，或到账时销售单已不收款，或退款金额对不上：不入账，待人工 */
         EXCEPTION,
         /** 不认识的尝试号 */
         IGNORED

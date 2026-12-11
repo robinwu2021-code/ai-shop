@@ -10,6 +10,7 @@ import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort.Payment;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -302,6 +303,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         Payment p = found.get();
         if (p.paid()) return settle(row, p, eventId, pushed);
         if ("CLOSED".equals(p.status())) {
+            // 已是终态（撤回 / 过期 / 建单失败已收尾）：关单推送晚到，送达即可
+            if (!UNRESOLVED.contains(row.getStatus())) return Outcome.DUPLICATE;
             // 只有支付服务确认已关单 / 过期未付才释放
             String to = CLOSING.equals(row.getStatus()) ? CANCELLED : EXPIRED;
             return transition(row, UNRESOLVED, to, null, p.payOrderNo()) ? Outcome.APPLIED : Outcome.PENDING;
@@ -430,6 +433,71 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 .set("paid_minor", p.paidMinor()).set("pay_channel", p.payChannel())
                 .set("channel_trade_no", p.channelTradeNo()).set("last_event_id", eventId)
                 .set("settled_at", now()).set("updated_at", now()).setSql("version=version+1"));
+    }
+
+    // ------------------------------------------------------------------ 关单 / 退款推送（契约 §3.2）
+
+    @Override
+    public Outcome closed(String attemptNo, String eventId) {
+        return apply(attemptNo, eventId, null);
+    }
+
+    /**
+     * 不信推送：回查原单须已是 PARTIALLY_REFUNDED / REFUNDED，且回查给了已退累计时不小于推送的累计，否则 PENDING（让推送重试）。
+     * 子单行锁下按退款单号去重；累计超过实收（金额不符）不记，回 EXCEPTION 留给人工。
+     */
+    @Override
+    public Outcome refunded(String attemptNo, String eventId, RefundFacts f) {
+        OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
+        if (row == null) return Outcome.IGNORED;
+        String mismatch = !SUCCEEDED.equals(row.getStatus()) ? "ATTEMPT_" + row.getStatus()
+                : f.payOrderNo() != null && !f.payOrderNo().equals(row.getPayOrderNo()) ? "PAY_ORDER_MISMATCH"
+                : !row.getCurrency().equals(f.currency()) ? "CURRENCY_MISMATCH"
+                : f.refundMinor() <= 0 || f.refundedMinorTotal() < f.refundMinor() ? "AMOUNT_INVALID"
+                // 推送累计超过实收，回查永远跟不上：直接不记，免得推送无限重试
+                : row.getPaidMinor() == null || f.refundedMinorTotal() > row.getPaidMinor() ? "AMOUNT_OVER_PAID"
+                : f.refundNo() == null || f.refundNo().isBlank() || f.refundNo().length() > 64 ? "REFUND_NO_INVALID"
+                : null;
+        if (mismatch != null) {
+            log.warn("[terminal-payment] 退款推送不入账 attempt={} refund={} reason={}", attemptNo, f.refundNo(), mismatch);
+            return Outcome.EXCEPTION;
+        }
+        Payment p = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo).orElse(null);
+        if (p == null || !Set.of("PARTIALLY_REFUNDED", "REFUNDED").contains(p.orderStatus())
+                || p.refundedMinor() != null && p.refundedMinor() < f.refundedMinorTotal()) {
+            log.warn("[terminal-payment] 退款推送回查未跟上 attempt={} refund={} query={}", attemptNo, f.refundNo(),
+                    p == null ? null : p.orderStatus() + "/" + p.refundedMinor());
+            return Outcome.PENDING;
+        }
+        return unscoped(() -> writes.execute(tx -> {
+            // 锁序与发起、入账一致：先子单、后尝试
+            subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                    .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
+            OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
+                    .eq("tenant_no", TENANT).eq("attempt_no", attemptNo).last("LIMIT 1 FOR UPDATE"));
+            if (offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) > 0) return Outcome.DUPLICATE;
+            long paid = locked.getPaidMinor() == null ? 0 : locked.getPaidMinor();
+            long next = (locked.getRefundedMinor() == null ? 0 : locked.getRefundedMinor()) + f.refundMinor();
+            if (next > paid || f.refundedMinorTotal() > paid) {
+                log.warn("[terminal-payment] 退款金额对不上 attempt={} refund={} 已退+本次={} 推送累计={} 实收={}", attemptNo,
+                        f.refundNo(), next, f.refundedMinorTotal(), paid);
+                return Outcome.EXCEPTION;
+            }
+            if (next != f.refundedMinorTotal()) {
+                // 多笔部分退款乱序到达时会出现，按本地流水累计；留痕便于对账
+                log.info("[terminal-payment] 退款累计与推送不同 attempt={} refund={} 本地={} 推送={}", attemptNo,
+                        f.refundNo(), next, f.refundedMinorTotal());
+            }
+            attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId())
+                    .set("refunded_minor", next).set("last_event_id", eventId).set("updated_at", now())
+                    .setSql("version=version+1"));
+            settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getSubOrderNo(),
+                    locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), f.refundMinor(), next, next == paid,
+                    f.kind(), f.refundedAt() == null ? now()
+                            : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
+                    f.operator()));
+            return Outcome.APPLIED;
+        }));
     }
 
     // ------------------------------------------------------------------ 补偿

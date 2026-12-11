@@ -11,7 +11,7 @@ SELECT column_name FROM information_schema.columns
  WHERE table_schema = DATABASE() AND table_name = 'ord_terminal_payment'
    AND column_name IN ('auth_code', 'card_source', 'paid_at', 'refunded_minor');
 
--- 1. 加列（MySQL 8.0+/9 ALTER … ADD COLUMN 为 INSTANT，不重建表）
+-- 1. 加列（显式 ALGORITHM=INSTANT：不能即时加列就报错，不会静默重建表）
 SET @ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE()
     AND table_name = 'ord_terminal_payment' AND column_name = 'auth_code') = 0,
   'ALTER TABLE ord_terminal_payment
@@ -19,10 +19,14 @@ SET @ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schem
      ADD COLUMN `card_source` varchar(8) DEFAULT NULL COMMENT ''卡资料与授权码的来源：QUERY 回查 near-pay、EVENT 取自结果推送（回查尚未返回这些字段时）'' AFTER `auth_code`,
      ADD COLUMN `paid_at` datetime(3) DEFAULT NULL COMMENT ''near-pay 确认付款成功的时间'' AFTER `card_source`,
      ADD COLUMN `refunded_minor` bigint NOT NULL DEFAULT 0 COMMENT ''已退金额累计（终端发起的撤销 / 退款，按 REFUND_SUCCEEDED 回查后入账）'' AFTER `paid_at`,
-     MODIFY COLUMN `card_masked` varchar(24) DEFAULT NULL COMMENT ''卡号遮罩 **** last4（near-pay 提供后才有）；不存 BIN 与完整卡号'',
-     MODIFY COLUMN `entry_mode` varchar(16) DEFAULT NULL COMMENT ''进卡方式：CHIP、CONTACTLESS、SWIPE、MANUAL''',
+     ALGORITHM=INSTANT',
   'SELECT ''ord_terminal_payment 已有新列，跳过'' AS skipped');
 PREPARE s FROM @ddl; EXECUTE s; DEALLOCATE PREPARE s;
+
+-- 1b. 只改两列注释（类型、可空、默认值与 29 号一致）。与加列分开，避免整条 ALTER 退成重建表。可重复执行
+ALTER TABLE ord_terminal_payment
+  MODIFY COLUMN `card_masked` varchar(24) DEFAULT NULL COMMENT '卡号遮罩 **** last4（near-pay 提供后才有）；不存 BIN 与完整卡号',
+  MODIFY COLUMN `entry_mode` varchar(16) DEFAULT NULL COMMENT '进卡方式：CHIP、CONTACTLESS、SWIPE、MANUAL';
 
 -- 2. 复核
 SELECT column_name, column_type, is_nullable, column_default FROM information_schema.columns

@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import java.time.Instant;
 import java.util.List;
 
@@ -49,6 +50,12 @@ public interface StoreTerminalPaymentService {
 
     /** 同上；{@code pushed} 是 PAYMENT_SUCCEEDED 推送里的卡资料，回查没有时才用 */
     Outcome apply(String attemptNo, String eventId, PaidFacts pushed);
+
+    /** near-pay {@code PAYMENT_CLOSED}：回查确认已关 / 过期才释放（同补偿任务）；已是终态的回 DUPLICATE */
+    Outcome closed(String attemptNo, String eventId);
+
+    /** near-pay {@code REFUND_SUCCEEDED}：回查确认后按退款单号幂等记退款、累加已退，退完置子单 REFUNDED */
+    Outcome refunded(String attemptNo, String eventId, RefundFacts refund);
 
     /** 补偿：扫超过宽限期仍未决的尝试逐笔回查 */
     int reconcile(int limit);

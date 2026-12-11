@@ -29,6 +29,11 @@ class StoreTerminalPaymentReconcileJobTest {
         }
 
         @Override
+        public Outcome refunded(String attemptNo, String eventId, RefundFacts facts) {
+            return Outcome.IGNORED;
+        }
+
+        @Override
         public int reconcile(int limit) {
             limits.add(limit);
             return 3;

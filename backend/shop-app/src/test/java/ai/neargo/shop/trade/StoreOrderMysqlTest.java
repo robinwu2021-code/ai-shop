@@ -999,6 +999,83 @@ class StoreOrderMysqlTest {
         assertNull(terminal.get(TILL, c.orderNo(), ba.attemptNo(), false).authCode());
     }
 
+    // ------------------------------------------------------------------ S-8 关单 / 退款推送（契约 §3.2）
+
+    @Test
+    void terminalClosedEventReleasesOnlyAfterTheQueryConfirmsAndIsIdempotent() {
+        var view = sale("POS-TP-EV-CLOSED");
+        var a = charge(view, "TP-EV-CLOSED", null);
+        assertEquals(Outcome.PENDING, terminal.closed(a.attemptNo(), "PAYMENT_CLOSED|PYO|1"), "回查仍开着：不放");
+        assertTrue(terminal.hasActive(view.subOrderNo()));
+        terminalPay.expire(a.attemptNo());
+        assertEquals(Outcome.APPLIED, terminal.closed(a.attemptNo(), "PAYMENT_CLOSED|PYO|1"));
+        assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
+        assertFalse(terminal.hasActive(view.subOrderNo()));
+        assertEquals(Outcome.DUPLICATE, terminal.closed(a.attemptNo(), "PAYMENT_CLOSED|PYO|1"), "重复事件");
+        assertEquals(Outcome.IGNORED, terminal.closed("TPA-NO-SUCH", "PAYMENT_CLOSED|X|1"));
+    }
+
+    private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
+            String refundNo, long refund, long total) {
+        return new StoreTerminalPaymentResultPort.RefundFacts(a.payOrderNo(), refundNo, refund, total, "TWD", "REFUND",
+                1_765_400_000_000L, "U9");
+    }
+
+    @Test
+    void terminalRefundEventsAreConfirmedByQueryIdempotentAndCloseTheSubOrderWhenFull() {
+        var view = sale("POS-TP-REFUND");
+        var a = charge(view, "TP-REFUND", null);
+        terminalPay.pay(a.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-R0"));
+        a = terminal.get(TILL, view.orderNo(), a.attemptNo(), false);
+        String no = a.attemptNo();
+
+        // 回查还没看到退款：不入账，推送重试
+        assertEquals(Outcome.PENDING, terminal.refunded(no, "REFUND_SUCCEEDED|R1|1", refundFacts(a, "R1", 300, 300)));
+        // 部分退款两次
+        terminalPay.refund(no, "PARTIALLY_REFUNDED", null);
+        assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|R1|1", refundFacts(a, "R1", 300, 300)));
+        assertEquals(Outcome.DUPLICATE, terminal.refunded(no, "REFUND_SUCCEEDED|R1|1", refundFacts(a, "R1", 300, 300)),
+                "重复事件");
+        terminalPay.refund(no, "PARTIALLY_REFUNDED", 600L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|R2|1", refundFacts(a, "R2", 300, 600)));
+        assertEquals(600, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
+        assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                String.class, view.subOrderNo()));
+        // 回查的已退累计落后于推送：等
+        assertEquals(Outcome.PENDING, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
+        // 金额不符：超过剩余可退，不记
+        terminalPay.refund(no, "REFUNDED", 1000L);
+        assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|RX|1", refundFacts(a, "RX", 500, 1100)));
+        // 退完：子单 REFUNDED
+        assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
+        assertEquals(1000, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
+        assertEquals("SUCCEEDED", terminal.get(TILL, view.orderNo(), no, false).status(), "尝试仍是已收款，退款看 refundedMinor");
+        assertEquals("REFUNDED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                String.class, view.subOrderNo()));
+        // 全额退完后再来一个事件：不记
+        assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|R4|1", refundFacts(a, "R4", 100, 1100)));
+        assertEquals(Outcome.DUPLICATE, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
+
+        // 退款流水：三行负数，不带 order_no / pay_order_no，指回原收款行；收款口径不受影响
+        assertEquals(List.of("R1|-300|REFUND", "R2|-300|REFUND", "R3|-400|REFUND"), jdbc.queryForList(
+                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE sub_order_no=? "
+                        + "AND purpose='REFUND' AND order_no IS NULL AND pay_order_no IS NULL AND corrects_record_no IS NOT NULL "
+                        + "ORDER BY id", String.class, view.subOrderNo()));
+        assertEquals(1, collectionRows.collections(view.subOrderNo()).size());
+        assertEquals(1000, collectionRows.collections(view.subOrderNo()).getFirst().getPaidMinor());
+        // 每笔一个 SUB_ORDER_REFUNDED；最后一笔 full=true
+        var refunded = outbox.selectList(null).stream().filter(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
+                && view.subOrderNo().equals(e.getAggregateId())).toList();
+        assertEquals(3, refunded.size());
+        assertTrue(refunded.getLast().getPayload().contains("\"full\":true"), refunded.getLast().getPayload());
+        // 未付 / 别的单的尝试收到退款：不记
+        var other = sale("POS-TP-REFUND-UNPAID");
+        var b = charge(other, "TP-REFUND-UNPAID", null);
+        assertEquals(Outcome.EXCEPTION, terminal.refunded(b.attemptNo(), "REFUND_SUCCEEDED|RU|1",
+                refundFacts(b, "RU", 100, 100)));
+    }
+
     /** 把尝试的创建 / 更新时间拨回 5 分钟，让补偿任务看得到 */
     private void age(String attemptNo) {
         jdbc.update("UPDATE ord_terminal_payment SET created_at=created_at - INTERVAL 5 MINUTE,"
@@ -1353,6 +1430,13 @@ class StoreOrderMysqlTest {
             byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
                     "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k, "SUCCEEDED", auth,
                     new Card(brand, last4, "CHIP"), paidAt, 0L));
+        }
+
+        /** 支付服务那边已退款：原单状态与（可选）已退累计 */
+        void refund(String attemptNo, String orderStatus, Long refundedMinor) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "SUCCEEDED", p.amountMinor(), p.paidMinor(), p.currency(), p.payChannel(), p.channelTradeNo(),
+                    orderStatus, p.authCode(), p.card(), p.paidAt(), refundedMinor));
         }
 
         void expire(String attemptNo) {

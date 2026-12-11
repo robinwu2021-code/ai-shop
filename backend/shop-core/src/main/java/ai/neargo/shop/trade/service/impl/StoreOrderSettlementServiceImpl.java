@@ -176,6 +176,31 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
+    public void recordTerminalRefund(TerminalRefund r) {
+        var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                .eq("sub_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
+        // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
+        if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var order = orderOf(sub);
+        String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
+        unscoped(() -> offlinePayments.insertTerminalRefund(sub.getEntityNo(), sub.getStoreNo(),
+                BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), order.getCurrency(), sub.getSubOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
+                r.kind(), r.refundedAt(), operator));
+        if (r.full()) {
+            // 已付后的各状态都可退完；沿用子单既有终态 REFUNDED。主单状态不动（门店单没有主单级退款状态，同商城售后口径）
+            unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
+                    .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
+                    .set("status", OrdSubOrder.REFUNDED).setSql("version=version+1")));
+        }
+        events.publish(new OrderEvents.SubOrderRefunded(sub.getSubOrderNo(), sub.getOrderNo(), sub.getEntityNo(),
+                sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), r.refundedMinorTotal(), r.full(),
+                r.kind()));
+        log.info("[store-order] {} 终端{} {}：退 {} / 累计 {}{}", sub.getSubOrderNo(),
+                "VOID".equals(r.kind()) ? "撤销" : "退款", r.refundNo(), r.refundMinor(), r.refundedMinorTotal(),
+                r.full() ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
+    }
+
+    @Override
     public void onPayOrderSucceeded(String payOrderNo) {
         var port = paidCollections.getIfAvailable();
         if (port == null) return;

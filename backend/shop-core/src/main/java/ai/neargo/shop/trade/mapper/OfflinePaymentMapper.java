@@ -101,6 +101,40 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     long countCollection(String no);
 
+    /** 原收款行的收款记录号（终端退款流水的 {@code corrects_record_no}） */
+    @Select("""
+            SELECT record_no FROM ord_payment
+            WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source='STORE_COLLECT' AND purpose='PAY' AND deleted=0
+            LIMIT 1
+            """)
+    String collectionRecordNo(String no);
+
+    /** 这个退款单号是否已记过流水（幂等；库层另有 uk_ord_payment_entity_no_source_request_key） */
+    @Select("""
+            SELECT COUNT(*) FROM ord_payment
+            WHERE entity_no=#{entityNo} AND source='STORE_COLLECT' AND request_key=#{refundNo}
+            """)
+    long countRefund(String entityNo, String refundNo);
+
+    /**
+     * 终端退款流水（P3 刷卡任务书 S-8）：负数、{@code purpose=REFUND}、{@code request_key = near-pay 退款单号}
+     * （{@code refund_no} 只有 32 宽，超长时只写 request_key），{@code note} 记 VOID / REFUND。
+     * <b>不带 {@code pay_order_no}</b>（唯一键归原收款行）、<b>不带 {@code order_no}</b>：按 order_no 求和全部来源的读口
+     * （{@code PaymentPortImpl#paid}）看不到它；按 sub_order_no / biz_no 找得到。原收款行保持 CONFIRMED 不改。
+     */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
+                sub_order_no,biz_type,biz_no,source,purpose,status,pay_channel,refund_no,request_key,corrects_record_no,
+                note,received_at,recorded_by)
+            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},'CARD',
+                #{subOrderNo},'SUB_ORDER',#{subOrderNo},'STORE_COLLECT','REFUND','CONFIRMED',#{payChannel},
+                CASE WHEN CHAR_LENGTH(#{refundNo}) <= 32 THEN #{refundNo} END,
+                #{refundNo},#{correctsRecordNo},#{kind},#{refundedAt},#{operator})
+            """)
+    int insertTerminalRefund(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
+            String subOrderNo, String payChannel, String refundNo, String correctsRecordNo, String kind,
+            LocalDateTime refundedAt, String operator);
+
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,order_no,
                 sub_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)

@@ -1,6 +1,6 @@
 # 审查单 · 交易库 `ord_terminal_payment` 加 4 列，`ord_payment` 记终端退款流水
 
-状态：**待独立审查与用户批准**（设计 DDL、测试库、生成实体已在分支 `claude/p3-terminal-followups-0e4e4a` 上改好；**不在 .61 执行**，`deploy/ume/v2-166-release/30-…sql` 执行另需用户批准）
+状态：**独立审查「修改后可批准」，已按意见修改；待用户批准**（设计 DDL、测试库、生成实体已在分支 `claude/p3-terminal-followups-0e4e4a` 上改好；**不在 .61 执行**，`deploy/ume/v2-166-release/30-…sql` 执行另需用户批准）
 关联：[TDD-门店销售单指定终端收款](./TDD-门店销售单指定终端收款.md) · [上一张审查单（建表）](./审查单-交易库-ord_terminal_payment-2026-12-10.md) · Pocket `04-执行计划/08-P3刷卡-ai-shop任务书.md` S-6 / S-8 · 三端契约 `06-P3刷卡-三端契约.md` §3、§4.1
 创建：2026-12-11
 
@@ -27,18 +27,28 @@
 
 | 列 | 值 |
 |---|---|
+| `tenant_no` / `entity_no` / `store_no` | `MAIN` / 子单的主体号（**非空**，`uk_ord_payment_entity_no_source_request_key` 才对退款单号生效；写前另按 `request_key` 先查一次）/ 子单门店 |
+| `record_no` | 新号（`OFR…`，与收款挂单同一号段） |
+| `sub_order_no` / `biz_type` / `biz_no` | 子单号 / `SUB_ORDER` / 子单号 |
+| `order_no` | **空**（见下「读口影响」：按 `order_no` 求全部来源之和的读口看不到它） |
 | `source` / `purpose` / `status` | `STORE_COLLECT` / `REFUND` / `CONFIRMED` |
-| `amount_minor` | **负数**：`-refundMinor`（与线下冲正行同一口径：冲正记录为负） |
-| `request_key` | near-pay `refundNo`；`uk_ord_payment_entity_no_source_request_key` 保证同一退款单只记一行 |
-| `refund_no` | near-pay `refundNo` |
+| `amount_minor` | **负数**：`-refundMinor` |
+| `request_key` | near-pay `refundNo`（≤64） |
+| `refund_no` | near-pay `refundNo`；本列只有 varchar(32)，超长时留空、只靠 `request_key` |
 | `corrects_record_no` | 原收款行的 `record_no` |
 | `pay_order_no` | 空（`uk_ord_payment_pay_order_no` 仍归原收款行） |
 | `method` / `pay_channel` / `trade_no` | `CARD` / 原收款通道 / 空 |
-| `note` | `VOID` 或 `REFUND`（契约 `kind`：请款前撤销 / 请款后退款） |
+| `note` / `received_at` / `recorded_by` | `VOID` 或 `REFUND`（契约 `kind`）/ near-pay `refundedAt` / near-pay `operator`（超 32 留空） |
 
-读口影响：门店收款挂单的 `OfflinePaymentMapper#collections` 原本取 `source=STORE_COLLECT AND status=CONFIRMED`，**加 `purpose='PAY'`**，
-让「已收」只算收进来的钱（`attachCollection` 只在子单 `WAIT_PAY` 时用它判付清，退款只发生在已付子单上，行为不变）；`countCollection(payOrderNo)` 按 `pay_order_no` 计，退款行为空，不受影响。
-现金口径 `SCOPE`（`source='OFFLINE'`）不受影响。
+**与线下冲正不同**：线下冲正会把原收款行改成 `REVERSED`，冲正行 SQL 也要求原行已是 REVERSED；终端退款（可部分、可多次）**不改原收款行**，原行保持 `CONFIRMED`，
+所以按 `CONFIRMED` 对这张子单求和得到的是净额。
+
+读口影响（独立审查逐一核对过）：
+- `OfflinePaymentMapper#collections`：原本取 `source=STORE_COLLECT AND status=CONFIRMED`，**加 `purpose='PAY'`**，「已收」只算收进来的钱（`attachCollection` 只在子单 `WAIT_PAY` 时用它判付清，退款只发生在已付子单上，行为不变）。
+- `countCollection(payOrderNo)`：按 `pay_order_no` 计，退款行为空，不受影响。
+- 现金口径 `SCOPE`（`source='OFFLINE'`）、发票来源（走 OFFLINE 的 `lock()`）不受影响。
+- `PaymentPortImpl#receipts / #paid`（主干收款端口）按 `order_no` 取全部来源求和：退款行**不写 `order_no`**，看不到它。
+- `StoreRelinkHostFactsPortImpl` 只看「有没有行」，门店已有原收款行，结论不变。
 
 ## 2 为什么需要
 
@@ -56,7 +66,7 @@
 |---|---|
 | 卡资料只放 near-pay，ai-shop 每次读都回查 | ❌ 小票与 `AttemptView` 在 near-pay 不可达时也要能出；回查有节流（契约 §1.3） |
 | `paid_at` 复用 `settled_at` | ❌ 两件事：补偿任务晚到时差几分钟，退款后若再动终态也会被覆盖 |
-| `refunded_minor` 不落列，按 `ord_payment` 退款行实时求和 | 可行但每次读尝试都要多一次聚合；列表接口逐行求和。落列 + 流水行双写，在同一交易库事务内，一致性有保障 |
+| `refunded_minor` 不落列，按 `ord_payment` 退款行实时求和 | 可行但每次读尝试都要多一次聚合；列表接口逐行求和。落列 + 流水行双写，在同一交易库事务内，一致性有保障。累计按本地流水相加而非直接取推送的 `refundedMinorTotal`：多笔部分退款乱序到达时后者会先跳到终值，再来的较早一笔就无法判断是否超额；两者不同时记日志 |
 | 退款流水另建表 | ❌ 多一张交易库表；`ord_payment` 本就有 `refund_no`、`corrects_record_no` 与负数冲正口径 |
 | 退款流水写 `status=REVERSED` | ❌ `REVERSED` 是「原行已被冲正」的标记；冲正行本身在现有线下口径里就是 `CONFIRMED` 负数行 |
 
@@ -64,8 +74,8 @@
 
 | 风险 | 缓解 |
 |---|---|
-| 加列锁表 | MySQL 8.0.29+/9 `ADD COLUMN` 为 INSTANT；表在 .61 刚建、几乎无数据 |
-| 退款负数行被别的读口当成收款 | 已逐一核对：`collections` 加 `purpose='PAY'`；`countCollection` 按 `pay_order_no`；现金口径只看 `OFFLINE`；`StoreRelinkHostFactsPortImpl` 本就把任何行都算业务事实（门店已有原收款行，结论不变）。报表侧若直接 `SUM(amount_minor)` 会得到净额，这是期望结果 |
+| 加列锁表 | 脚本显式 `ALGORITHM=INSTANT`（不能即时加列会报错而不是静默重建）；两列改注释另起一条 ALTER。表在 .61 刚建、几乎无数据。已在本机测试 MySQL 9 临时库上连跑 29 + 30 + 30 验证可重复执行 |
+| 退款负数行被别的读口当成收款 | 见 §1.2「读口影响」。报表侧若按子单直接 `SUM(amount_minor)` 会得到净额，这是期望结果。`ord_payment.purpose` 的列注释还没列 `REFUND`，随下一次 `ord_payment` 结构审查补（本单不动 `ord_payment` 结构） |
 | 授权码是否敏感 | 授权码不是持卡人数据（PCI DSS 不列为 CHD/SAD），可存；不存 BIN、PAN |
 | 回退 | 删 4 列；退款行可按 `purpose='REFUND' AND source='STORE_COLLECT'` 找出 |
 
@@ -73,5 +83,5 @@
 
 | 日期 | 审查人 | 结论 |
 |---|---|---|
-| 2026-12-11 | 独立审查代理 | （待填） |
+| 2026-12-11 | 独立审查代理（未参与设计） | **修改后可批准**。DDL 六处落点与实体一致，30 号脚本可重复执行、MODIFY 只改注释。必改：① 退款行各列取值写全，`entity_no` 必须非空否则幂等唯一键失效；② 读口漏了 `PaymentPortImpl`（按 `order_no` 求和全部来源）；③「与线下冲正同口径」不准确（线下改原行为 REVERSED，终端退款不改原行）；④ `refund_no` 只有 32 宽。建议：`purpose` 注释补 `REFUND`；ADD 与 MODIFY 分开或显式 INSTANT；考虑直接取 `refundedMinorTotal`。**已改**：①③④ 写进 §1.2，代码取子单 entity_no 并先查重，`refund_no` 超长留空；② 退款行不写 `order_no`；脚本拆成两条并显式 INSTANT；累计口径保留本地相加并在 §3 说明理由；`purpose` 注释留待下一次 `ord_payment` 结构审查 |
 | 2026-12-11 | 用户 | （待批准；批准前不在 .61 执行 30 号脚本） |
