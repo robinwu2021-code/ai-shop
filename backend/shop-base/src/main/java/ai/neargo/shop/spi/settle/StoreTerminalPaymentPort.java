@@ -18,8 +18,9 @@ public interface StoreTerminalPaymentPort {
     Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
     /**
-     * 关单（未付才关，支付服务关前先向渠道补查）。返回关单后的原单：CLOSED 已关，SUCCEEDED 其实已付；
-     * 结果不明（支付服务还在补查）为空。
+     * 关单（未付才关，支付服务关前先向渠道补查）。返回关单后的原单：CLOSED 已关，SUCCEEDED 其实已付，
+     * {@link Payment#missing()} 支付服务查无此单（建单没到达）；结果不明（支付服务还在补查）为空。
+     * 支付服务的业务拒绝抛 {@code BizException}，不认识的拒绝码一律 {@code PAY_CHANNEL_UNAVAILABLE}。
      */
     Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
@@ -29,14 +30,25 @@ public interface StoreTerminalPaymentPort {
     record Created(Payment payment, String rejectCode) { }
 
     /**
-     * 支付服务的原单事实。{@code status}：PENDING 未付、SUCCEEDED 已付（含之后的部分/全额退款）、CLOSED 已关单。
-     * {@code channelTradeNo} 取成功那笔尝试的交易号，未付为空。
+     * 支付服务的原单事实。{@code status}：PENDING 未付、SUCCEEDED 已付（含之后的部分/全额退款）、CLOSED 已关单、
+     * NOT_FOUND 查无此单（只出现在关单结果里）。{@code channelTradeNo} 取成功那笔尝试的交易号，未付为空。
      */
     record Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
                    long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
 
+        public static final String NOT_FOUND = "NOT_FOUND";
+
+        /** 关单时支付服务查无此单 */
+        public static Payment notFound(String payOrderNo, String attemptNo) {
+            return new Payment(payOrderNo, attemptNo, null, null, NOT_FOUND, 0, 0, null, null, null);
+        }
+
         public boolean paid() {
             return "SUCCEEDED".equals(status);
+        }
+
+        public boolean missing() {
+            return NOT_FOUND.equals(status);
         }
     }
 }

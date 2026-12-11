@@ -148,4 +148,34 @@ class AcquiringStoreTerminalPaymentPortTest {
 
         assertThat(port.query("E1", "ST1", "PYO1", "TPA1")).isEmpty();
     }
+
+    /** S-4：撤回没建成的单，near-pay 查无此单要明确回「没有」，不当成不可达 */
+    @Test
+    void close_not_found_is_reported_as_missing() {
+        linked();
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", null, "TPA1", OWNER))))
+                .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+
+        var p = port.close("E1", "ST1", null, "TPA1").orElseThrow();
+
+        assertThat(p.missing()).isTrue();
+        assertThat(p.paid()).isFalse();
+        assertThat(p.outOrderNo()).isEqualTo("TPA1");
+    }
+
+    /** S-4：没登记的拒绝码不能经 ErrorCode.valueOf 变成 IllegalArgumentException（会被当成不可达） */
+    @Test
+    void unregistered_rejection_codes_become_pay_channel_unavailable() {
+        linked();
+        when(api.close(any(), any(), any(), any())).thenReturn(PortResult.rejected("TERMINAL_NOT_BOUND_X", List.of()));
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.rejected("SOMETHING_NEW", List.of()))
+                .thenReturn(PortResult.rejected("PAY_FORBIDDEN", List.of()));
+
+        assertThatThrownBy(() -> port.close("E1", "ST1", "PYO1", "TPA1")).isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+        assertThatThrownBy(() -> port.query("E1", "ST1", "PYO1", "TPA1")).isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+        assertThatThrownBy(() -> port.query("E1", "ST1", "PYO1", "TPA1")).isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PAY_FORBIDDEN);
+    }
 }

@@ -43,6 +43,7 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     private static final Logger log = LoggerFactory.getLogger(AcquiringStoreTerminalPaymentPort.class);
     private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
     private static final Set<String> PAID = Set.of("SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED");
+    private static final String NOT_FOUND = "PAY_ORDER_NOT_FOUND";
 
     private final AcquiringOrderApi api;
     private final PaySourceLinkApi sourceLinks;
@@ -91,8 +92,8 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         Owner owner = owner(entityNo, storeNo);
         var q = new OrderQuery(BIZ_TYPE, payOrderNo, payOrderNo == null ? attemptNo : null, owner);
         PortResult<OrderView> r = call((app, credential, source) -> api.query(app, credential, source, q));
-        if ("PAY_ORDER_NOT_FOUND".equals(r.errorCode())) return Optional.empty();
-        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
+        if (NOT_FOUND.equals(r.errorCode())) return Optional.empty();
+        if (r.errorCode() != null) throw rejected("query", attemptNo, r.errorCode());
         return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));
     }
 
@@ -103,8 +104,23 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         PortResult<OrderView> r = call((app, credential, source) -> api.close(app, credential, source, cmd));
         // PAY_ORDER_STATE：near-pay 补查结果不明，暂不能关；稍后由补偿任务再试
         if ("PAY_ORDER_STATE".equals(r.errorCode())) return Optional.empty();
-        if (r.errorCode() != null) throw BizException.of(ErrorCode.valueOf(r.errorCode()));
+        // 建单没到达支付服务（CREATING / UNKNOWN 撤回）：明确告诉调用方「没有这张单」，由它按宽限期决定是否释放
+        if (NOT_FOUND.equals(r.errorCode())) return Optional.of(Payment.notFound(payOrderNo, attemptNo));
+        if (r.errorCode() != null) throw rejected("close", attemptNo, r.errorCode());
         return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));
+    }
+
+    /**
+     * 支付服务的业务拒绝。不用 {@code ErrorCode.valueOf}：没登记的码会抛 IllegalArgumentException，被调用方当成
+     * 「不可达」，撤回就停在 CLOSING。已登记的码原样透出，没登记的一律 {@code PAY_CHANNEL_UNAVAILABLE}（原码进日志）。
+     */
+    private static BizException rejected(String action, String attemptNo, String code) {
+        ErrorCode known = java.util.Arrays.stream(ErrorCode.values()).filter(c -> c.name().equals(code)).findFirst()
+                .orElse(null);
+        if (known == null) {
+            log.warn("[terminal-payment] near-pay {} 回了未登记的错误码 attempt={} code={}", action, attemptNo, code);
+        }
+        return BizException.of(known == null ? ErrorCode.PAY_CHANNEL_UNAVAILABLE : known);
     }
 
     private interface Call {

@@ -233,14 +233,17 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         OrdTerminalPayment row = requireAttempt(scope, orderNo, attemptNo);
         if (SUCCEEDED.equals(row.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!UNRESOLVED.contains(row.getStatus())) return view(row, false);
+        String before = row.getStatus();
         transition(row, UNRESOLVED, CLOSING, null, null);
         Optional<Payment> closed;
         try {
             closed = port().close(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo);
         } catch (BizException rejected) {
+            // 支付服务明确拒绝关单：撤回没发生，退回原状态（否则停在 CLOSING 占住子单，补偿任务也只会照旧查）
+            transition(row, Set.of(CLOSING), before, null, null);
             throw rejected;
         } catch (RuntimeException unavailable) {
-            // 支付服务不可达（或还没有关单接口）：停在 CLOSING 继续占住子单，补偿任务在单过期后回查确认再释放
+            // 支付服务不可达：停在 CLOSING 继续占住子单，补偿任务回查确认后再释放
             log.warn("[terminal-payment] 关单调用失败 attempt={} cause={}", attemptNo, unavailable.toString());
             return view(reload(attemptNo), false);
         }
@@ -252,9 +255,24 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             }
             if ("CLOSED".equals(p.status())) {
                 transition(row, Set.of(CLOSING), CANCELLED, null, p.payOrderNo());
+            } else if (p.missing()) {
+                // 查无此单：建单宽限期已过就当没建成（CANCELLED 释放），否则留给补偿任务
+                closeMissing(reload(attemptNo));
             }
         }
         return view(reload(attemptNo), false);
+    }
+
+    /**
+     * CLOSING 且支付服务查无此单：只在从没拿到支付单号、且建单已过宽限期时置 CANCELLED。
+     * 有支付单号却查无此单是异常（归属不符等），不放，留给人工。
+     */
+    private boolean closeMissing(OrdTerminalPayment row) {
+        if (row.getPayOrderNo() != null || row.getCreatedAt() == null
+                || !row.getCreatedAt().plus(CREATE_GRACE).isBefore(now())) {
+            return false;
+        }
+        return transition(row, Set.of(CLOSING), CANCELLED, "NOT_CREATED", null);
     }
 
     // ------------------------------------------------------------------ 应用结果
@@ -274,6 +292,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     return Outcome.APPLIED;
                 }
             }
+            // 撤回的是没建成的单（CREATING / UNKNOWN 撤回）：同一宽限期后 CANCELLED
+            if (CLOSING.equals(row.getStatus()) && closeMissing(row)) return Outcome.APPLIED;
             return Outcome.PENDING;
         }
         Payment p = found.get();
@@ -283,7 +303,30 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             String to = CLOSING.equals(row.getStatus()) ? CANCELLED : EXPIRED;
             return transition(row, UNRESOLVED, to, null, p.payOrderNo()) ? Outcome.APPLIED : Outcome.PENDING;
         }
-        if (row.getPayOrderNo() == null) transition(row, Set.of(CREATING, UNKNOWN), PENDING, null, p.payOrderNo());
+        if (row.getPayOrderNo() == null) {
+            // 补记支付单号；建单中 / 结果不明的转待刷卡，撤回中的保持撤回中
+            if (CLOSING.equals(row.getStatus())) transition(row, Set.of(CLOSING), CLOSING, null, p.payOrderNo());
+            else transition(row, Set.of(CREATING, UNKNOWN), PENDING, null, p.payOrderNo());
+        }
+        // 撤回中但支付服务的单还开着（撤回时建单才到达，或上次关单不可达）：再请一次关单
+        if (CLOSING.equals(row.getStatus())) return retryClose(reload(row.getAttemptNo()), eventId);
+        return Outcome.PENDING;
+    }
+
+    private Outcome retryClose(OrdTerminalPayment row, String eventId) {
+        Optional<Payment> closed;
+        try {
+            closed = port().close(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), row.getAttemptNo());
+        } catch (RuntimeException notNow) {
+            log.warn("[terminal-payment] 补关单失败 attempt={} cause={}", row.getAttemptNo(), notNow.toString());
+            return Outcome.PENDING;
+        }
+        if (closed.isEmpty()) return Outcome.PENDING;
+        Payment p = closed.get();
+        if (p.paid()) return settle(row, p, eventId);
+        if ("CLOSED".equals(p.status())) {
+            return transition(row, Set.of(CLOSING), CANCELLED, null, p.payOrderNo()) ? Outcome.APPLIED : Outcome.PENDING;
+        }
         return Outcome.PENDING;
     }
 
