@@ -883,12 +883,49 @@ class StoreOrderMysqlTest {
         var view = sale("POS-TP-RECON");
         var a = charge(view, "TP-RECON", null);
         assertEquals(0, terminal.reconcile(50), "60 秒宽限期内不扫");
-        jdbc.update("UPDATE ord_terminal_payment SET updated_at=updated_at - INTERVAL 5 MINUTE WHERE attempt_no=?",
-                a.attemptNo());
+        age(a.attemptNo());
         terminalPay.expire(a.attemptNo());
         assertTrue(terminal.reconcile(50) >= 1);
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.subOrderNo()));
+    }
+
+    /** 把尝试的创建 / 更新时间拨回 5 分钟，让补偿任务看得到 */
+    private void age(String attemptNo) {
+        jdbc.update("UPDATE ord_terminal_payment SET created_at=created_at - INTERVAL 5 MINUTE,"
+                + "updated_at=updated_at - INTERVAL 5 MINUTE WHERE attempt_no=?", attemptNo);
+    }
+
+    @Test
+    void terminalReconcileSettlesPaidPendingFinishesClosingAndHonoursTheBatchLimit() {
+        // 推送丢了：PENDING 的单回查已付 → 入账
+        var paidSale = sale("POS-TP-RC-PAID");
+        var paid = charge(paidSale, "TP-RC-PAID", null);
+        terminalPay.pay(paid.attemptNo(), 1000);
+        // 撤回时支付服务不可达：停在 CLOSING；之后回查已关 → CANCELLED
+        var closingSale = sale("POS-TP-RC-CLOSING");
+        var closing = charge(closingSale, "TP-RC-CLOSING", null);
+        terminalPay.closeUnknown = true;
+        assertEquals("CLOSING", terminal.cancel(TILL, closingSale.orderNo(), closing.attemptNo()).status());
+        terminalPay.expire(closing.attemptNo());
+        // 第三笔仍待刷卡
+        var waitingSale = sale("POS-TP-RC-WAIT");
+        var waiting = charge(waitingSale, "TP-RC-WAIT", null);
+        for (var a : List.of(paid, closing, waiting)) age(a.attemptNo());
+
+        assertEquals(2, terminal.reconcile(2), "每批上限：只取最久没变的两笔");
+        assertEquals("SUCCEEDED|", attemptStatus(paid.attemptNo()));
+        assertEquals("PAID", orders.get(CLERK, paidSale.orderNo()).status());
+        assertEquals("CANCELLED|", attemptStatus(closing.attemptNo()));
+        assertFalse(terminal.hasActive(closingSale.subOrderNo()));
+        assertEquals("PENDING|", attemptStatus(waiting.attemptNo()), "超出本批，下一轮再查");
+        assertEquals(0, terminal.reconcile(200), "仍待刷卡：查了但没收尾");
+        assertEquals("PENDING|", attemptStatus(waiting.attemptNo()));
+        // 扫描条件命中 idx_otp_reconcile(status, created_at)，不为补偿另加索引
+        var plan = jdbc.queryForMap("EXPLAIN FORMAT=TRADITIONAL SELECT id FROM ord_terminal_payment WHERE status IN "
+                + "('CREATING','PENDING','UNKNOWN','CLOSING') AND created_at < NOW() AND updated_at < NOW() "
+                + "ORDER BY updated_at, id LIMIT 200");
+        assertTrue(String.valueOf(plan.get("possible_keys")).contains("idx_otp_reconcile"), plan.toString());
     }
 
     /** 收款挂单是 P2；这里直接把子单置为已付，只为驱动发票来源与准备度 */

@@ -339,11 +339,17 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     // ------------------------------------------------------------------ 补偿
 
+    /**
+     * 扫描走既有索引 {@code idx_otp_reconcile(status, created_at)}，不为补偿另加索引（交易库 DDL 要另走审查）：
+     * 未决尝试最多活到 near-pay 过期（默认 10 分钟）后被收尾，集合很小；{@code updated_at} 只作行内过滤
+     * （刚迁移过的行等一轮宽限期），按它排序让最久没变的先查。
+     */
     @Override
     public int reconcile(int limit) {
+        LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
         List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
-                .in("status", UNRESOLVED).lt("updated_at", now().minus(RECONCILE_GRACE))
-                .orderByAsc("id").last("LIMIT " + Math.max(1, limit))));
+                .in("status", UNRESOLVED).lt("created_at", cutoff).lt("updated_at", cutoff)
+                .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
         int done = 0;
         for (OrdTerminalPayment row : due) {
             try {
