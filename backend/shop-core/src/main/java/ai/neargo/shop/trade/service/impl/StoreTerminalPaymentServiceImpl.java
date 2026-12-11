@@ -343,6 +343,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 : !row.getSubOrderNo().equals(p.bizNo()) ? "BIZ_NO_MISMATCH"
                 : !Objects.equals(row.getAmountMinor(), p.paidMinor()) ? "AMOUNT_MISMATCH"
                 : row.getPayOrderNo() != null && !row.getPayOrderNo().equals(p.payOrderNo()) ? "PAY_ORDER_MISMATCH"
+                // 契约 §3.2：以回查到的终端核对（推送里的终端只留痕）；回查没带终端号时不判
+                : p.terminalNo() != null && !p.terminalNo().equals(row.getTerminalNo()) ? "TERMINAL_MISMATCH"
                 : null;
         if (mismatch != null) {
             log.warn("[terminal-payment] 已付但核对不过 attempt={} payOrder={} reason={}", row.getAttemptNo(),
@@ -478,6 +480,12 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             if (offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) > 0) return Outcome.DUPLICATE;
             long paid = locked.getPaidMinor() == null ? 0 : locked.getPaidMinor();
             long next = (locked.getRefundedMinor() == null ? 0 : locked.getRefundedMinor()) + f.refundMinor();
+            // 回查带了已退累计时以它为准：本地流水累计超过支付服务的累计 = 两边对不上，不记、待人工
+            if (p.refundedMinor() != null && next > p.refundedMinor()) {
+                log.warn("[terminal-payment] 退款累计超过回查值 attempt={} refund={} 本地+本次={} 回查={}", attemptNo,
+                        f.refundNo(), next, p.refundedMinor());
+                return Outcome.EXCEPTION;
+            }
             if (next > paid || f.refundedMinorTotal() > paid) {
                 log.warn("[terminal-payment] 退款金额对不上 attempt={} refund={} 已退+本次={} 推送累计={} 实收={}", attemptNo,
                         f.refundNo(), next, f.refundedMinorTotal(), paid);
