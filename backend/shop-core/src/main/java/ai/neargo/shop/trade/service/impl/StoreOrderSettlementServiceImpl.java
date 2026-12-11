@@ -235,7 +235,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             for (var r : collected)
                 tenders.add(new ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender(
                         r.getPayChannel() == null ? CHANNEL_COLLECT : r.getPayChannel(),
-                        r.getPayChannel() == null ? "收款码" : r.getPayChannel(), r.getPaidMinor(), r.getPayOrderNo()));
+                        tenderLabel(r), r.getPaidMinor(), r.getPayOrderNo()));
             unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, order.getPayAmount(), tenders,
                     java.time.Instant.ofEpochMilli(now)));
         }
@@ -244,6 +244,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getSubOrderNo(), paid, order.getPayAmount(),
                 currency, channel);
+    }
+
+    /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */
+    public static String tenderLabel(OrdStoreCollection r) {
+        if (r.getCardBrand() != null || r.getCardMasked() != null) {
+            return ((r.getCardBrand() == null ? "CARD" : r.getCardBrand()) + " "
+                    + (r.getCardMasked() == null ? "" : r.getCardMasked())).trim();
+        }
+        return r.getPayChannel() == null ? "收款码" : r.getPayChannel();
     }
 
     /** 只有现金 → OFFLINE；只有一种收款通道 → 该通道；混合 → MIXED。列宽 16。 */

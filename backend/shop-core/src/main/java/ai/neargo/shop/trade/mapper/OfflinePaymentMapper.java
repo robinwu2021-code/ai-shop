@@ -83,10 +83,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """ + SCOPE)
     int insertReversal(OrdOfflineRecord row, String no, LocalDateTime at, String actor);
 
+    /**
+     * 挂在子单上的收款（只算收进来的：{@code purpose='PAY'}，终端退款流水 {@code purpose='REFUND'} 不算）。
+     * 指定终端收款的那笔连上尝试表取卡组织与卡号遮罩，给收银小票用（P3 刷卡任务书 S-6）。
+     */
     @Select("""
-            SELECT amount_minor AS paid_minor,currency,pay_channel FROM ord_payment
-            WHERE tenant_no='MAIN' AND sub_order_no=#{sub} AND source='STORE_COLLECT'
-                AND status='CONFIRMED' AND deleted=0
+            SELECT p.amount_minor AS paid_minor,p.currency,p.pay_channel,t.card_brand,t.card_masked FROM ord_payment p
+            LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
+            WHERE p.tenant_no='MAIN' AND p.sub_order_no=#{sub} AND p.source='STORE_COLLECT'
+                AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0
             """)
     List<OrdStoreCollection> collections(String sub);
 

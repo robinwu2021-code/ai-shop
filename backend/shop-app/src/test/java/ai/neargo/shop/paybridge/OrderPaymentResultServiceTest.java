@@ -3,6 +3,7 @@ package ai.neargo.shop.paybridge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -77,7 +78,7 @@ class OrderPaymentResultServiceTest {
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
                 new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
         String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"");
-        when(terminal.apply("TPA2612100000000001", "PAYMENT_SUCCEEDED|PO1|2"))
+        when(terminal.apply(eq("TPA2612100000000001"), eq("PAYMENT_SUCCEEDED|PO1|2"), any()))
                 .thenReturn(Outcome.APPLIED, Outcome.DUPLICATE, Outcome.EXCEPTION, Outcome.PENDING)
                 .thenThrow(new IllegalStateException("pay down"));
 
@@ -90,6 +91,28 @@ class OrderPaymentResultServiceTest {
                 .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         verify(orders, never()).selectOne(any());
         verify(repair, never()).markPaid(any(), any(), any());
+    }
+
+    /** 三端契约 §3.1：PAYMENT_SUCCEEDED 新增 terminalNo、authCode、card、channelTradeNo，原样交给交易域（以回查为准） */
+    @Test
+    void terminalCardFactsFromTheContractPayloadAreHandedOver() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
+        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"")
+                .replace("\"platformProduct\"", "\"terminalNo\":\"P3-01\",\"authCode\":\"930412\","
+                        + "\"card\":{\"brand\":\"VISA\",\"last4\":\"3294\",\"entryMode\":\"CONTACTLESS\"},"
+                        + "\"platformProduct\"");
+        when(terminal.apply(any(), any(), any())).thenReturn(Outcome.APPLIED);
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+
+        verify(terminal).apply("TPA2612100000000001", "PAYMENT_SUCCEEDED|PO1|2",
+                new StoreTerminalPaymentResultPort.PaidFacts("P3-01", "930412", "VISA", "3294", "CONTACTLESS", "T1", 1000L));
+        // 旧载荷（没有 P3 字段）也照收，字段为空
+        routed.receive(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000002\""));
+        verify(terminal).apply("TPA2612100000000002", "PAYMENT_SUCCEEDED|PO1|2",
+                new StoreTerminalPaymentResultPort.PaidFacts(null, null, null, null, null, "T1", 1000L));
     }
 
     @Test

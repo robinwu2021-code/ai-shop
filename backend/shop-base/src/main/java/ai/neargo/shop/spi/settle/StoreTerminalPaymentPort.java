@@ -29,14 +29,27 @@ public interface StoreTerminalPaymentPort {
 
     record Created(Payment payment, String rejectCode) { }
 
+    /** 卡资料（三端契约 §1.1）：{@code brand} VISA/MASTERCARD/JCB/UNIONPAY/AMEX/OTHER，{@code entryMode} CHIP/CONTACTLESS/SWIPE/MANUAL */
+    record Card(String brand, String last4, String entryMode) { }
+
     /**
      * 支付服务的原单事实。{@code status}：PENDING 未付、SUCCEEDED 已付（含之后的部分/全额退款）、CLOSED 已关单、
      * NOT_FOUND 查无此单（只出现在关单结果里）。{@code channelTradeNo} 取成功那笔尝试的交易号，未付为空。
+     * {@code orderStatus} 是支付服务原单状态原文（区分 SUCCEEDED / PARTIALLY_REFUNDED / REFUNDED）；
+     * {@code authCode / card / paidAt / refundedMinor} 是 P3 刷卡的可选字段，支付服务查单还没返回时为空。
      */
     record Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
-                   long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
+                   long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
+                   String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor) {
 
         public static final String NOT_FOUND = "NOT_FOUND";
+
+        /** 支付服务还没返回卡资料等 P3 字段时（{@code orderStatus} 取映射后的 {@code status}） */
+        public Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
+                       long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
+            this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
+                    channelTradeNo, status, null, null, null, null);
+        }
 
         /** 关单时支付服务查无此单 */
         public static Payment notFound(String payOrderNo, String attemptNo) {

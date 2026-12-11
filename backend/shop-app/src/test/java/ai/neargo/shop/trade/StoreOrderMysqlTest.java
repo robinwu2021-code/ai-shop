@@ -71,6 +71,7 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.service.impl.OfflineRecordServiceImpl;
@@ -950,6 +951,54 @@ class StoreOrderMysqlTest {
         assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
     }
 
+    @Autowired OfflinePaymentMapper collectionRows;
+
+    @Test
+    void terminalCardFactsComeFromTheQueryAndOnlyFallBackToThePushMarkedAsEvent() {
+        long pushedAt = 1_765_400_000_000L;
+        var pushed = new StoreTerminalPaymentResultPort.PaidFacts("P3-01", "930412", "visa", "3294", "CONTACTLESS",
+                "NW-1", pushedAt);
+        // 查单还没返回卡资料：取推送值，来源 EVENT
+        var a = sale("POS-TP-CARD-EVENT");
+        var ea = charge(a, "TP-CARD-EVENT", null);
+        terminalPay.pay(ea.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(ea.attemptNo(), "EV-C1", pushed));
+        var view = terminal.get(TILL, a.orderNo(), ea.attemptNo(), false);
+        assertEquals(new StoreTerminalPaymentService.CardView("VISA", "3294", "CONTACTLESS"), view.card());
+        assertEquals("930412", view.authCode());
+        assertEquals(java.time.Instant.ofEpochMilli(pushedAt), view.paidAt());
+        assertEquals(0, view.refundedMinor());
+        assertEquals("EVENT|**** 3294", jdbc.queryForObject("SELECT CONCAT_WS('|',card_source,card_masked) FROM "
+                + "ord_terminal_payment WHERE attempt_no=?", String.class, ea.attemptNo()));
+        // 收银小票事实：卡组织 + 末四位
+        var rows = collectionRows.collections(a.subOrderNo());
+        assertEquals(1, rows.size());
+        assertEquals("VISA **** 3294",
+                ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl.tenderLabel(rows.getFirst()));
+
+        // 查单已返回：以回查为准，推送里不同的值不用
+        var b = sale("POS-TP-CARD-QUERY");
+        var qa = charge(b, "TP-CARD-QUERY", null);
+        terminalPay.payWithCard(qa.attemptNo(), 1000, "JCB", "0042", "A1B2C3", pushedAt + 5);
+        assertEquals(Outcome.APPLIED, terminal.apply(qa.attemptNo(), "EV-C2", pushed));
+        var q = terminal.get(TILL, b.orderNo(), qa.attemptNo(), false);
+        assertEquals(new StoreTerminalPaymentService.CardView("JCB", "0042", "CHIP"), q.card());
+        assertEquals("A1B2C3", q.authCode());
+        assertEquals(java.time.Instant.ofEpochMilli(pushedAt + 5), q.paidAt());
+        assertEquals("QUERY", jdbc.queryForObject("SELECT card_source FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, qa.attemptNo()));
+
+        // 推送的末四位不是 4 位数字：不存遮罩（防把卡号写进来）
+        var c = sale("POS-TP-CARD-BAD");
+        var ba = charge(c, "TP-CARD-BAD", null);
+        terminalPay.pay(ba.attemptNo(), 1000);
+        terminal.apply(ba.attemptNo(), "EV-C3", new StoreTerminalPaymentResultPort.PaidFacts(null, null, "VISA",
+                "4111111111111111", null, null, null));
+        assertNull(jdbc.queryForObject("SELECT card_masked FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, ba.attemptNo()));
+        assertNull(terminal.get(TILL, c.orderNo(), ba.attemptNo(), false).authCode());
+    }
+
     /** 把尝试的创建 / 更新时间拨回 5 分钟，让补偿任务看得到 */
     private void age(String attemptNo) {
         jdbc.update("UPDATE ord_terminal_payment SET created_at=created_at - INTERVAL 5 MINUTE,"
@@ -1297,6 +1346,13 @@ class StoreOrderMysqlTest {
         void pay(String attemptNo, long paid) {
             byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
                     "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k));
+        }
+
+        /** 已付，且查单已返回 P3 卡资料（near-pay 补上查单字段之后的样子） */
+        void payWithCard(String attemptNo, long paid, String brand, String last4, String auth, long paidAt) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "SUCCEEDED", p.amountMinor(), paid, p.currency(), "CARD", "TX-" + k, "SUCCEEDED", auth,
+                    new Card(brand, last4, "CHIP"), paidAt, 0L));
         }
 
         void expire(String attemptNo) {
