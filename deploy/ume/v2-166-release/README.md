@@ -360,3 +360,12 @@
 - 改动：在服务器上用 `openssl rand -hex 24` 生成 48 位新凭据，追加到 `conf/payment-sse.private.properties` 的 `shop.pay.internal-caller-credentials.MALL`，不打印、权限 600、属主不变；备份 `conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z`。166 是内网开放模式（`near-pay.internal.open=true`），不比对凭据，这次不登记；166 关开放模式时须登记同一把的哈希（另行批准）。
 - 结果：`run.sh restart`，55 秒起好，health 200，重启 0 次，无新 ERROR。08:40:00 补偿任务回查旧尝试单得「不存在」，标 FAILED / `NOT_CREATED`，子单 `OS20261211000101` 已无占用中的尝试。
 - 回退：`sudo cp -p conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z conf/payment-sse.private.properties && sudo run.sh restart`。
+
+### .61 n_base · 脚本 31（待批准）· near-pay 刷卡终端 register / verify 权限码
+
+- 背景：near-pay 166 `nearpay-test` 已上 `a721319f`（刷卡终端一期 T1–T6，2026-12-11 19:45 台北）。运营端登记终端要 `pay:terminal:register`，核验启用要 `pay:terminal:verify`；后者 n_base 已有功能点（V686），前者没有。
+- 脚本：`31-ops-terminal-register-verify-perms.sql`，内容等同迁移 V747，按 n_base 现行结构改写（多 `tenant_no`、`ui_kind`；`backend_status=DONE`）。V747 原样在 n_base 上执行会报 `Field 'tenant_no' doesn't have a default value`（已在预演中确认）。
+- 预演（2026-12-11，neargo 账号经 166 上 `mysql:8.0.36` 客户端，事务内执行后 ROLLBACK）：功能点 `终端：登记 / 支付中心 / MENU / DONE` 正常写入（utf8mb4，无乱码）；授权结果 SUPER_ADMIN 的 register、verify；回滚后无残留。live 里持有 `pay:terminal:manage` 的只有 SUPER_ADMIN，所以其他岗位要用得在运营端手动勾选。
+- 执行（批准后）：先备份 `mysqldump --single-transaction n_base sys_function_point sys_role_point`；再 `mysql --default-character-set=utf8mb4 < 31-ops-terminal-register-verify-perms.sql`，看脚本尾的核对结果；不需要重启 .81（权限按请求读库，若有缓存则重新登录）。
+- 回滚：脚本尾注释的三句 DELETE。
+- 顺带发现：12-05 执行 V737 对应脚本时 `group_name` 写成了乱码（`æ”¯ä»˜ä¸­å¿ƒ`，客户端未用 utf8mb4），影响 `ACT__PAY_OUTBOX_VIEW`、`ACT__PAY_TERMINAL_STAFF_MANAGE` 等行的分组显示。本脚本不修，另行处理。
