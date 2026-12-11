@@ -890,6 +890,66 @@ class StoreOrderMysqlTest {
         assertFalse(terminal.hasActive(view.subOrderNo()));
     }
 
+    @Test
+    void terminalCancelOfAnAttemptNearPayNeverGotIsReleasedAfterTheCreateGrace() {
+        // 建单超时（UNKNOWN，没有支付单号），near-pay 那边其实没有这张单
+        var view = sale("POS-TP-CX-UNKNOWN");
+        terminalPay.createFails = new IllegalStateException("read timeout");
+        var a = charge(view, "TP-CX-UNKNOWN", null);
+        terminalPay.createFails = null;
+        terminalPay.byAttempt.remove(a.attemptNo());
+        assertEquals("UNKNOWN", a.status());
+        // 宽限期内撤回：查无此单也先不放（建单可能还在路上），停在 CLOSING
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), a.attemptNo()).status());
+        assertTrue(terminal.hasActive(view.subOrderNo()));
+        assertEquals(Outcome.PENDING, terminal.apply(a.attemptNo(), null));
+        // 过了建单宽限期（2 分钟）：补偿任务回查仍查无此单 → CANCELLED，释放子单
+        age(a.attemptNo());
+        assertEquals(1, terminal.reconcile(200));
+        assertEquals("CANCELLED|NOT_CREATED", attemptStatus(a.attemptNo()));
+        assertFalse(terminal.hasActive(view.subOrderNo()));
+        assertEquals("PENDING", charge(view, "TP-CX-UNKNOWN-2", null).status());
+
+        // CREATING 行（进程在建单前崩了）过了宽限期再撤回：直接 CANCELLED
+        var crashed = sale("POS-TP-CX-CREATING");
+        var b = charge(crashed, "TP-CX-CREATING", null);
+        jdbc.update("UPDATE ord_terminal_payment SET status='CREATING',pay_order_no=NULL WHERE attempt_no=?", b.attemptNo());
+        terminalPay.byAttempt.remove(b.attemptNo());
+        age(b.attemptNo());
+        assertEquals("CANCELLED", terminal.cancel(TILL, crashed.orderNo(), b.attemptNo()).status());
+        assertFalse(terminal.hasActive(crashed.subOrderNo()));
+    }
+
+    @Test
+    void terminalCancelRejectedByNearPayGoesBackInsteadOfStickingInClosing() {
+        var view = sale("POS-TP-CX-REJECT");
+        var a = charge(view, "TP-CX-REJECT", null);
+        terminalPay.closeFails = BizException.of(ErrorCode.PAY_FORBIDDEN);
+        assertCode(ErrorCode.PAY_FORBIDDEN, () -> terminal.cancel(TILL, view.orderNo(), a.attemptNo()));
+        assertEquals("PENDING|", attemptStatus(a.attemptNo()), "退回原状态，不停在 CLOSING");
+        // 不可达（非业务拒绝）才停在 CLOSING，交补偿任务
+        terminalPay.closeFails = new IllegalStateException("connect timeout");
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), a.attemptNo()).status());
+        terminalPay.closeFails = null;
+        age(a.attemptNo());
+        assertEquals(1, terminal.reconcile(200), "补偿任务回查到单还开着：补一次关单");
+        assertEquals("CANCELLED|", attemptStatus(a.attemptNo()));
+    }
+
+    @Test
+    void terminalCancelThatTurnsOutPaidSettlesEvenFromClosing() {
+        var view = sale("POS-TP-CX-PAID");
+        var a = charge(view, "TP-CX-PAID", null);
+        terminalPay.closeUnknown = true;
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), a.attemptNo()).status());
+        terminalPay.closeUnknown = false;
+        terminalPay.pay(a.attemptNo(), 1000);
+        age(a.attemptNo());
+        assertEquals(1, terminal.reconcile(200));
+        assertEquals("SUCCEEDED|", attemptStatus(a.attemptNo()));
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+    }
+
     /** 把尝试的创建 / 更新时间拨回 5 分钟，让补偿任务看得到 */
     private void age(String attemptNo) {
         jdbc.update("UPDATE ord_terminal_payment SET created_at=created_at - INTERVAL 5 MINUTE,"
@@ -1223,6 +1283,7 @@ class StoreOrderMysqlTest {
         volatile String rejectCode;
         volatile RuntimeException createFails;
         volatile boolean closeUnknown;
+        volatile RuntimeException closeFails;
 
         void clear() {
             byAttempt.clear();
@@ -1230,6 +1291,7 @@ class StoreOrderMysqlTest {
             rejectCode = null;
             createFails = null;
             closeUnknown = false;
+            closeFails = null;
         }
 
         void pay(String attemptNo, long paid) {
@@ -1258,9 +1320,11 @@ class StoreOrderMysqlTest {
 
         @Override
         public Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+            if (closeFails != null) throw closeFails;
             if (closeUnknown) return Optional.empty();
             var p = byAttempt.get(attemptNo);
-            if (p == null || p.paid()) return Optional.ofNullable(p);
+            if (p == null) return Optional.of(Payment.notFound(payOrderNo, attemptNo));
+            if (p.paid()) return Optional.of(p);
             expire(attemptNo);
             return Optional.of(byAttempt.get(attemptNo));
         }
