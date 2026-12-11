@@ -372,3 +372,12 @@
 - 依据：用户 12-11 在本会话批准「执行脚本 31」。执行人：本会话，neargo 账号（`166:~/work/env/db61-admin.env`）经 166 上 `mysql:8.0.36` 客户端容器；脚本 sha256 `02ad0c0006ddfe5f…`，上传后一致。
 - 备份：`166:~/v2deploy/backup/n_base-perms-before-31-20261211-200407.sql`（`sys_function_point`、`sys_role_point` 一致性快照，212 KB）。
 - 结果：功能点 `ACT__PAY_TERMINAL_REGISTER`（终端：登记 / 支付中心 / MENU / DONE / 690）已建；授权 SUPER_ADMIN 的 register、verify（共 2 行）。重跑一次无新增。.81 未重启。
+
+## 执行记录：2026-12-11 运营端登录提示热修复（01ed0141b）
+
+现象：`tw.neargo.ai/ops-shop-v2/login/` 登录提示「服务器错误」。原因：`/ops-shop-v2/ops/` 反代到 `192.168.3.80:18180`（ai-shop-v2），该端口不通，网关回 502；登录页把所有 5xx 都显示成「服务器错误」，密码错误（10401）又显示成「登录已失效」。
+
+- 热修复只在线上包 `757af7dac` 上叠一个提交（分支 `hotfix/ops-login-messages-757af7dac`，`01ed0141b`，即 v2 上的 `9b02f14f3`），不带 v2 之后的 41 个运营端提交。构建参数与线上包逐项一致，52 个页面一致。
+- 21:37 上线：`/data/www/ai-shop-ops-v2/releases/v2-757af7dac-login-01ed0141b`，原子切换 `current`；原目标记在 `/data/www/ai-shop-ops-v2/previous-20261211-login-01ed0141b.txt`。公网 `/ops-shop-v2/login/` 200，新文案已下发。
+- 回滚：`sudo ln -sfn /data/www/ai-shop-ops-v2/releases/v2-757af7dac /data/www/ai-shop-ops-v2/.current.new && sudo mv -T /data/www/ai-shop-ops-v2/.current.new /data/www/ai-shop-ops-v2/current`。
+- **未处理**：`192.168.3.80:18180` 服务本身仍不通（`/shop-api-v2/` 商户端接口同样受影响），需要有 .80 权限的人拉起。
