@@ -4,31 +4,64 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
+import ai.neargo.shop.spi.pay.CallSources;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import net.javacrumbs.shedlock.core.LockConfiguration;
+import net.javacrumbs.shedlock.core.LockingTaskExecutor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
  * 门店销售单指定终端收款的补偿（TDD-门店销售单指定终端收款 AC9）：推送丢了、建单结果不明、撤回时支付服务不可达，
  * 都靠这里按尝试号回查 near-pay 收尾 —— 已付就入账，已关 / 过期就释放子单。
+ *
+ * <p><b>单独开关</b> {@code shop.store-terminal-payment.reconcile.enabled}（默认 true），不跟 {@code shop.job.enabled}：
+ * 那个开关管的是整个任务引擎（独立调度器的 {@code /internal/job} 入口、进程内调度器都靠它），而 .81 没开它，
+ * 补偿就一次都不会跑。所以这里自带单线程定时器（同 {@code StoreSyncPublisher}：ai-shop 的 {@code @Scheduled} 只在
+ * worker profile 生效），每轮进分布式锁 {@value #NAME}。任务引擎开着时，独立调度器经 {@link JobHandler} 打进来的那一路
+ * 也以 handler 名 = 同一把锁执行（{@code JobTargetEndpoint}），两路不会并跑。
  */
 @Component
-@ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "shop.store-terminal-payment.reconcile.enabled", havingValue = "true",
+        matchIfMissing = true)
 public class StoreTerminalPaymentReconcileJob implements JobHandler {
     static final String NAME = "store-terminal-payment-recon";
-
-    @Value("${shop.store-terminal-payment.reconcile.limit:200}")
-    private int limit;
-    /** 默认开；只在 acquiring.mode=v2 有意义（别的模式没有终端收款尝试，扫到 0 笔） */
-    @Value("${shop.store-terminal-payment.reconcile.enabled:true}")
-    private boolean enabled;
+    private static final Logger log = LoggerFactory.getLogger(StoreTerminalPaymentReconcileJob.class);
 
     private final StoreTerminalPaymentResultPort payments;
+    private final LockingTaskExecutor locks;
+    private final int limit;
+    private final long intervalSeconds;
+    private ScheduledExecutorService timer;
 
-    public StoreTerminalPaymentReconcileJob(StoreTerminalPaymentResultPort payments) {
+    @Autowired
+    public StoreTerminalPaymentReconcileJob(StoreTerminalPaymentResultPort payments,
+            ObjectProvider<LockingTaskExecutor> locks,
+            @Value("${shop.store-terminal-payment.reconcile.limit:200}") int limit,
+            @Value("${shop.store-terminal-payment.reconcile.interval-seconds:30}") long intervalSeconds) {
+        this(payments, locks.getIfAvailable(), limit, intervalSeconds);
+    }
+
+    StoreTerminalPaymentReconcileJob(StoreTerminalPaymentResultPort payments, LockingTaskExecutor locks, int limit,
+            long intervalSeconds) {
         this.payments = payments;
+        this.locks = locks;
+        this.limit = Math.max(1, limit);
+        this.intervalSeconds = Math.max(10, intervalSeconds);
     }
 
     @Override
@@ -36,6 +69,7 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
         return NAME;
     }
 
+    /** 任务引擎开着时登记到 job_definition（独立调度器可见、可手动触发）；没开时这个 bean 没人收，不影响自带定时器 */
     @Bean
     public JobDeclaration storeTerminalPaymentReconDeclaration() {
         return new JobDeclaration(NAME, "门店销售单终端收款未决补查",
@@ -45,10 +79,50 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
                 50, 60, true, true);
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    void start() {
+        timer = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, NAME);
+            t.setDaemon(true);
+            return t;
+        });
+        timer.scheduleWithFixedDelay(() -> {
+            try {
+                tick();
+            } catch (RuntimeException e) {
+                log.warn("[terminal-payment] 补偿任务本轮失败: {}", e.toString());
+            }
+        }, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+    }
+
+    @PreDestroy
+    void stop() {
+        if (timer != null) timer.shutdownNow();
+    }
+
+    /** 自带定时器的一轮：拿得到锁才扫；返回本轮收尾笔数，没拿到锁为 -1 */
+    int tick() {
+        if (locks == null) return reconcile();
+        // 每批最多 limit 笔、每笔一次远程回查；锁给足 5 分钟，进程崩了下一轮最迟 5 分钟后接手
+        LockingTaskExecutor.TaskResult<Integer> r;
+        try {
+            r = locks.executeWithLock((LockingTaskExecutor.TaskWithResult<Integer>) this::reconcile,
+                    new LockConfiguration(Instant.now(), NAME, Duration.ofMinutes(5), Duration.ZERO));
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
+        return r.wasExecuted() ? r.getResult() : -1;
+    }
+
+    private int reconcile() {
+        return CallSources.asJob(NAME, () -> payments.reconcile(limit));
+    }
+
     @Override
     public JobResult run(JobInvocation invocation) {
-        if (!enabled) return JobResult.ok("已关闭（shop.store-terminal-payment.reconcile.enabled=false）");
-        int done = payments.reconcile(limit);
-        return JobResult.ok("本次收尾 %d 笔".formatted(done));
+        // JobTargetEndpoint 已以 NAME 持锁，这里不再加锁（ShedLock 不可重入）
+        return JobResult.ok("本次收尾 %d 笔".formatted(payments.reconcile(limit)));
     }
 }
