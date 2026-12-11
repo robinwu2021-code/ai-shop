@@ -280,6 +280,10 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/{orderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{orderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{orderNo}/cancel", BizPerms.ORDER_CREATE);
+                    // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）
+                    put("/biz/store-orders/{orderNo}/terminal-payments", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
                     put("/biz/invoice-channel-accounts", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-accounts/{accountNo}/credentials", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-requests", BizPerms.INVOICE_SETUP);
