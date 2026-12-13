@@ -453,6 +453,11 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     public Outcome refunded(String attemptNo, String eventId, RefundFacts f) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
+        // 已按退款单号入过账的先认（推送与退款回查谁后到都走这里）：后到者算出的累计会超过实收，不能先当金额不符
+        if (SUCCEEDED.equals(row.getStatus()) && f.refundNo() != null && !f.refundNo().isBlank()
+                && unscoped(() -> offlinePayments.countRefund(row.getEntityNo(), f.refundNo())) > 0) {
+            return Outcome.DUPLICATE;
+        }
         String mismatch = !SUCCEEDED.equals(row.getStatus()) ? "ATTEMPT_" + row.getStatus()
                 : f.payOrderNo() != null && !f.payOrderNo().equals(row.getPayOrderNo()) ? "PAY_ORDER_MISMATCH"
                 : !row.getCurrency().equals(f.currency()) ? "CURRENCY_MISMATCH"

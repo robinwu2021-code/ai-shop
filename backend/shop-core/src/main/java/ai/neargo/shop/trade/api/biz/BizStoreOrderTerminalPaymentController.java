@@ -75,12 +75,15 @@ public class BizStoreOrderTerminalPaymentController {
         return payments.cancel(scope(), orderNo, attemptNo);
     }
 
-    /** 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务；找不到在职帐号时退回会话主体号 */
+    /**
+     * 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务。找不到在职帐号时留空，
+     * 不拿会话主体号顶替（P3 review：主体号不是员工号，带给支付服务会被当成员工记账）。
+     */
     private Scope scope() {
         String merchantNo = BizContext.requireMerchantNo();
         var user = SecurityUtils.requireUser();
         String staffNo = operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
-        return new Scope(merchantNo, BizContext.requireStoreNo(), staffNo != null ? staffNo : user.userNo());
+        return new Scope(merchantNo, BizContext.requireStoreNo(), staffNo);
     }
 
     /**

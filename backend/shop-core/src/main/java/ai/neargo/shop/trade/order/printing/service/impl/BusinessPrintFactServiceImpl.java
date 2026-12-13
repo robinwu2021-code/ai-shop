@@ -209,7 +209,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         if(f==null||!ref(f).equals(r))throw new PrintFailure("print.factNotFound");
         return new PrintFact(r,f.getOrderNo(),f.getSubOrderNo(),f.getTriggerType(),f.getSourceFactKey(),
                 f.getSourceOccurredAt().toInstant(ZoneOffset.UTC),f.getPayloadSchemaVersion(),
-                new FrozenJson(f.getSnapshot(),f.getSnapshotHash()),Printability.valueOf(f.getPrintability()),
+                new FrozenJson(PrintSnapshotJson.canonical(json,f.getSnapshot()),f.getSnapshotHash()),Printability.valueOf(f.getPrintability()),
                 f.getBlockCode(),Arrays.asList(json.readValue(f.getDiagnostics(),String[].class)));
     }
     public PrintExecutionGuard executionGuard(PrintFactRef r) {

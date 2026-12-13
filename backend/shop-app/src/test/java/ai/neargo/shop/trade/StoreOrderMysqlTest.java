@@ -1051,6 +1051,8 @@ class StoreOrderMysqlTest {
         assertEquals(1, rows.size());
         assertEquals("VISA **** 3294",
                 ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl.tenderLabel(rows.getFirst()));
+        // 小票刷卡行的 tradeNo 取支付单号（P3 review：原先没选 pay_order_no，恒为空）
+        assertEquals(ea.payOrderNo(), rows.getFirst().getPayOrderNo());
 
         // 查单已返回：以回查为准，推送里不同的值不用
         var b = sale("POS-TP-CARD-QUERY");
@@ -1263,6 +1265,70 @@ class StoreOrderMysqlTest {
         assertEquals("PREPARED|", refundStatus(landed.refundAttemptNo()));
         terminalRefunds.succeeded("RF-" + landed.refundAttemptNo());
         assertEquals("SUCCEEDED|", refundStatus(landed.refundAttemptNo()));
+    }
+
+    /**
+     * review A4：事件开关关着（推送不来）时，刷新 / 补偿回查到退款成功也要入账；推送与回查谁先到都只入账一次。
+     */
+    @Test
+    void terminalRefundSucceededByQueryIsBookedOnceWhetherTheQueryOrThePushComesFirst() {
+        var a = paidCharge("POS-TR-QBOOK");
+        var r = refund(REFUNDER, a, "TRQ-1", 400, null);
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "SUCCEEDED"));
+        // 原支付单回查还没跟上：不入账、本行不动，记 BOOK_PENDING
+        assertEquals("PREPARED", terminalRefunds.get(REFUNDER, a.orderNo(), r.refundAttemptNo(), true).status());
+        assertEquals("PREPARED|BOOK_PENDING", refundStatus(r.refundAttemptNo()));
+        assertEquals(0, terminal.get(TILL, a.orderNo(), a.attemptNo(), false).refundedMinor());
+        // 跟上后刷新：入账，订单已退额 400，可退额减少
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, a.orderNo(), r.refundAttemptNo(), true).status());
+        assertEquals("SUCCEEDED|", refundStatus(r.refundAttemptNo()));
+        assertEquals(400, terminal.get(TILL, a.orderNo(), a.attemptNo(), false).refundedMinor());
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(REFUNDER, a, "TRQ-2", 700, null));
+        // 之后才到的推送：已入过
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds);
+        assertEquals(Outcome.DUPLICATE, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
+                refundFacts(a, r.refundNo(), 400, 400)));
+        assertEquals(400, terminal.get(TILL, a.orderNo(), a.attemptNo(), false).refundedMinor());
+
+        // 推送先入账、本行还没跟上时补偿回查到成功：DUPLICATE，只改本行；退完子单 REFUNDED
+        var rest = refund(REFUNDER, a, "TRQ-3", 600, null);
+        terminalPay.refund(a.attemptNo(), "REFUNDED", 1000L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + rest.refundNo() + "|1",
+                refundFacts(a, rest.refundNo(), 600, 1000)));
+        refundPay.remote.put(rest.refundNo(), new StoreTerminalRefundPort.Status(rest.refundNo(), "SUCCEEDED"));
+        backdate(rest.refundAttemptNo(), 40);
+        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals("SUCCEEDED|", refundStatus(rest.refundAttemptNo()));
+        assertEquals(1000, terminal.get(TILL, a.orderNo(), a.attemptNo(), false).refundedMinor());
+        assertEquals(List.of(r.refundNo() + "|-400", rest.refundNo() + "|-600"), jdbc.queryForList(
+                "SELECT CONCAT_WS('|',request_key,amount_minor) FROM ord_payment WHERE purpose='REFUND' AND sub_order_no="
+                        + "(SELECT sub_order_no FROM ord_terminal_payment WHERE attempt_no=?) ORDER BY id", String.class,
+                a.attemptNo()));
+        assertEquals("REFUNDED", jdbc.queryForObject("SELECT s.status FROM ord_sub_order s JOIN ord_terminal_payment p "
+                + "ON p.sub_order_no=s.sub_order_no WHERE p.attempt_no=?", String.class, a.attemptNo()));
+    }
+
+    /** review B4：预建结果不明、事后查到 PREPARED 的没有执行时限：按 created_at + 30 分钟兜底，之后照常回查、过期 */
+    @Test
+    void terminalRefundFoundPreparedAfterUnknownGetsAFallbackDeadlineAndExpires() {
+        var a = paidCharge("POS-TR-B4");
+        refundPay.fails = new IllegalStateException("timeout");
+        var u = refund(REFUNDER, a, "TRB4-1", 300, null);
+        refundPay.fails = null;
+        refundPay.remote.put("RF-" + u.refundAttemptNo(),
+                new StoreTerminalRefundPort.Status("RF-" + u.refundAttemptNo(), "PREPARED"));
+        backdate(u.refundAttemptNo(), 60);
+        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals("PREPARED|", refundStatus(u.refundAttemptNo()));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_refund WHERE refund_attempt_no=? "
+                + "AND expire_at = DATE_ADD(created_at, INTERVAL 30 MINUTE)", Long.class, u.refundAttemptNo()));
+        // 时限已过、near-pay 仍是 PREPARED：下一轮收尾为 EXPIRED，释放可退额
+        jdbc.update("UPDATE ord_terminal_refund SET updated_at=? WHERE refund_attempt_no=?",
+                java.time.LocalDateTime.now().minusMinutes(5), u.refundAttemptNo());
+        assertEquals(1, terminalRefunds.reconcile(10));
+        assertEquals("EXPIRED|", refundStatus(u.refundAttemptNo()));
+        assertEquals("PREPARED", refund(REFUNDER, a, "TRB4-2", 1000, null).status());
     }
 
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
@@ -1993,11 +2059,14 @@ class StoreOrderMysqlTest {
 
         @Bean
         StoreTerminalRefundService terminalRefunds(TerminalRefundMapper refunds, TerminalPaymentMapper attempts,
-                OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, PlatformTransactionManager tx) {
+                OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, StoreTerminalPaymentService terminal,
+                PlatformTransactionManager tx) {
             return new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
                     new StaticListableBeanFactory(Map.of("refundPay", refundPay))
                             .getBeanProvider(StoreTerminalRefundPort.class),
-                    new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class), tx);
+                    new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class),
+                    new StaticListableBeanFactory(Map.of("terminal", terminal))
+                            .getBeanProvider(StoreTerminalPaymentService.class), tx);
         }
 
         @Bean
