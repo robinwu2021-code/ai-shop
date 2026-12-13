@@ -93,7 +93,22 @@
 
 ## §5 测试
 
-见文末「测试结果」。
+2026-12-13，本机 MySQL（`SHOP_TEST_DB=mysql`），提交 `96015d92e`。**只跑本次相关的测试，未跑全量回归。**
+
+| 类 | 覆盖 | 结果 |
+|---|---|---|
+| `StoreLoginCodeAllocatorTest` | U1–U5 | 5/5 |
+| `EmployeeCodesTest` | 编号分配、保留号 | 2/2 |
+| `StoreInsertAssignsLoginCodeTest` | U7 | 1/1 |
+| `StoreEmployeeLoginFlowTest` | I1–I8、U6、U8、U9 | 11/11 |
+| `StoreOnlyStaffFlowTest` | I9–I13 | 5/5 |
+| `DeviceStoreSwitchTest` | A3 设备密钥 | 3/3 |
+| `BizManagerGrantFlowTest` | A10 | 5/5 |
+| `BizRoleSingleSourceFlowTest` | A8 老板编号 70006 | 12/12 |
+| `BizEndpointPermTest` | A9、A12、A13 权限登记 | 10/12：两红是 `/biz/print/*`，基线上同样红 |
+
+另：`gen-platform-test-schema.py --check`、`gen-mysql-test-schema.py --check`、`check-app-backend-orphan.py --check`、`check-ops-orphan.mjs --check`、`packages/shared` `biz-contract-fields` 8/8 通过；
+`check-generated-docs` 与 `check-shared-guards` 的其余红项与 `84bd7c278` 逐项相同。
 
 ## §6 偏差说明
 
