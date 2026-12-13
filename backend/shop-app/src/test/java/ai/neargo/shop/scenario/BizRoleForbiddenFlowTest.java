@@ -85,20 +85,19 @@ class BizRoleForbiddenFlowTest {
         // 如果判断写反了（把店员该做的也挡了），这一条会失败。两条一起才说明它是对的
         allowed(s, get("/biz/pickup/orders"));
         allowed(s, get("/biz/order"));
-        allowed(s, get("/biz/goods"));
     }
 
     @Test
-    @DisplayName("★★ 店员改不了价，但改得了库存 —— 这条缝是权限边界")
-    void clerkChangesStockButNotPrice() throws Exception {
+    @DisplayName("★★ 店员改不了价，也改不了库存（TDD-POS统一登录与角色权限 S-1：CLERK 去掉 biz:stock）")
+    void clerkChangesNeitherPriceNorStock() throws Exception {
         Staff s = staffWithRoles("18600250020", "改价越权店", "18600250021", "CLERK");
 
         forbidden(s, post("/biz/goods/save")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"categoryNo\":\"CAT210\",\"title\":\"偷偷改价\",\"type\":\"NORMAL\",\"skus\":[]}"));
 
-        // 改库存是店员的高频日常，不该被挡 —— 它不出钱
-        allowed(s, post("/biz/goods/NOT-EXIST/stock")
+        // 06 号契约 §6.5：库存归店长（MANAGER 仍有 biz:stock），店员只收银
+        forbidden(s, post("/biz/goods/NOT-EXIST/stock")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"skuNo\":\"X\",\"stock\":1}"));
     }

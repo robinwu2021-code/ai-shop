@@ -48,7 +48,8 @@ public class BizPickupController {
     private final ObjectProvider<InvoicePort> invoicePort;
     /** /biz/context 的操作人四个字段 */
     private final ai.neargo.shop.merchant.service.MerchantStaffService staffService;
-    private final ai.neargo.shop.merchant.service.PosStaffPinService pins;
+    /** PIN 开关（S-3b）；没装 PIN 服务的裁剪上下文（如商城接入测试）里视为关 */
+    private final ObjectProvider<ai.neargo.shop.merchant.service.PosStaffPinService> pins;
 
     public BizPickupController(PickupService pickupService,
                                ai.neargo.shop.merchant.service.StoreCodeService storeCodeService,
@@ -57,7 +58,7 @@ public class BizPickupController {
                                PlatformSwitchPort switchPort,
                                ObjectProvider<InvoicePort> invoicePort,
                                ai.neargo.shop.merchant.service.MerchantStaffService staffService,
-                               ai.neargo.shop.merchant.service.PosStaffPinService pins) {
+                               ObjectProvider<ai.neargo.shop.merchant.service.PosStaffPinService> pins) {
         this.staffService = staffService;
         this.pins = pins;
         this.merchantPort = merchantPort;
@@ -137,8 +138,13 @@ public class BizPickupController {
                         "invoice", invoicePort.getIfAvailable() != null),
                 SecurityUtils.currentUserNo(),
                 operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
-                pins.enabled(new ai.neargo.shop.merchant.service.PosStaffPinService.Scope(
-                        SecurityUtils.requireUser().tenantNo(), ctx.merchantNo(), null, null, null)));
+                pinEnabled(ctx.merchantNo()));
+    }
+
+    private boolean pinEnabled(String merchantNo) {
+        var service = pins.getIfAvailable();
+        return service != null && service.enabled(new ai.neargo.shop.merchant.service.PosStaffPinService.Scope(
+                SecurityUtils.requireUser().tenantNo(), merchantNo, null, null, null));
     }
 
     /**
