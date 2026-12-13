@@ -17,7 +17,7 @@
 | S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 新表 `mch_manager_grant`（n_base，部署 `15-mch-manager-grant.sql`）；`BizManagerGrantController`（`memberOfSelectedStore`）+ `ManagerGrantService`；核销走 spi `ManagerGrantPort`（S-7 用）。新错误码 `MANAGER_GRANT_INVALID` 70103（三语）。见下方「S-4 细则」 |
 | S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | `mch_pos_staff_pin` 加 `offline_hash/salt/iterations`（V749，部署 `16-pos-staff-pin-offline.sql`）；`StoreStaffRoster` 加 `pinEnabled/version/employeeCode/pinHash/pinSalt/pinAlgo/pinIterations`，`staffNo` 改为 mch_account_no；ETag。见下方「S-5 细则」 |
 | S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 权限码原已在；新增 `StaffOperatorPort`（shop-base spi）把会话换成 `mch_account_no` 记为操作人，`StoreTerminalPaymentPort.Create` 与 `AcquiringOrderApi.CreateOrder` 加 `operatorNo`（NON_NULL，旧构造保留） |
-| S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 待实现 |
+| S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 交易库新表 `ord_terminal_refund`（审查单 `审查单-交易库-ord_terminal_refund-2026-12-13.md`，.61 脚本 `32-trade-terminal-refund.sql`，均待批准）；`BizStoreOrderTerminalRefundController` + `StoreTerminalRefundService(Impl)`；spi `StoreTerminalRefundPort`，适配器 `AcquiringStoreTerminalRefundPort` 调 near-pay `/internal/pay/v1/refunds/prepare` 与 `/refunds/query`（MALL）。见下方「S-7 细则」 |
 | S-8 | 发票设定、作废改用 `biz:invoice:setup` / `biz:invoice:void` | 待实现 |
 
 **孤立项**：无。
@@ -51,7 +51,7 @@
 | S-4 | 店长授权单 | 已实现 |
 | S-5 | 员工名册 | 已实现 |
 | S-6 | 刷卡建单权限与操作人 | 已实现 |
-| S-7 | 刷卡退款申请（假 NearPay 端口先行） | — |
+| S-7 | 刷卡退款申请 | 已实现 |
 | S-8 | 发票权限码 | — |
 | S-9 | 文档与部署记录 | — |
 
@@ -64,6 +64,7 @@
 | S-5 | `StoreSyncFlowTest`（PIN 关时空名册；绑本店设备才带 PBKDF2 且端上可复算；ETag 304 无信封；非本店设备无资料）；`PosStaffPinMysqlTest`（设定时写离线三列） | MySQL；PosStaffPinMysqlTest 1/1 |
 | S-6 | `AcquiringStoreTerminalPaymentPortTest`（报文带 operatorNo，空则不发）；`BizStoreOrderTerminalPaymentControllerTest`（老板记 OWNER 帐号号） | 11/11；5/5；StoreScopedDailyRoutesFlowTest 30/30 |
 | S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
+| S-7 | `StoreOrderMysqlTest#terminalRefund*`（3 例：预建与重放、可退额扣未了结、事件跟上状态；无权须授权单、一次性、超额不耗授权单；拒绝 FAILED、结果不明重发、过时限 EXPIRED 后成功推送仍改 SUCCEEDED）；`AcquiringStoreTerminalRefundPortTest`（报文、错误码透传、应答对不上当不明）；`BizStoreOrderTerminalRefundControllerTest`（员工号、是否自有退款权、入参校验、查询权限） | StoreOrderMysqlTest 50/50（需 COMMERCE_MYSQL_URL）；3/3；4/4；BizManagerGrantFlowTest 5/5、ApiContractTest 5/5 |
 | S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |
 
 ## S-4 细则（店长授权单）
@@ -89,4 +90,20 @@
   服务端自己的 bcrypt + pepper 不变、不出库。上线前设的 PIN 没有这份（`pinSet=true` 而无 `pinHash`），只能在线用。
 - **ETag**：`version` 含 PIN 开关、成员、权限与离线哈希；带离线资料时 ETag 末尾加 `-d`。`If-None-Match` 命中回 304、无响应体。
 - **已知风险（交接必写）**：拿到名册的设备可以离线穷举 4 位 PIN（1 万种，31 万次迭代下普通手机约数小时级）。缓解：只在 PIN 开着时、只给绑在本店的设备；Pocket 用 AndroidKeyStore 加密保存、72 小时有效、离线连错 5 次本机锁人。PIN 位数由用户定为 4 位（§6.9）。
+
+## S-7 细则（终端退款申请）
+
+- **端点**：`POST /biz/store-orders/{orderNo}/terminal-refunds`（`Idempotency-Key` 必填）请求 `{payOrderNo, amountMinor, kind: AUTO|VOID|REFUND, reason?, grantNo?}`；
+  `GET …/terminal-refunds/{refundAttemptNo}?refresh`。应答 `{refundAttemptNo, orderNo, payOrderNo, refundNo, requestNo, kind, needCard, amountMinor, currency, status, expireAt, failCode, operatorNo, approverNo, replayed}`，
+  `refundNo / requestNo / kind / needCard / expireAt` 预建成功后才有，`requestNo = refundNo`。
+- **权限**：申请人在当前门店有 `mch:pay:refund` 直接放行；否则必须带 `grantNo`，经 `ManagerGrantPort#consume`（权限码 `mch:pay:refund`、申请人 = 本人员工号）核销，店长员工号记为 `approverNo` 一并发给 near-pay。
+  没有权限也没带授权单回 70006；授权单无效回 70103。查询给有退款或收款权限的人。两个端点在 `BizEndpointPermTest` 列为 PUBLIC，判权在代码里。
+- **只能退本单在终端上收成功的那笔**：`payOrderNo` 不是本单的回 10404；那笔没收成功回 70085。TWD 只收整数元（同收款）。
+- **可退额**：在原收款尝试行 `FOR UPDATE` 下按「实收 − 已退 − 未了结的申请（PREPARING / UNKNOWN / PREPARED / PROCESSING）」核，超额回 70086；核销授权单前先核一次，超额不耗授权单。near-pay 预建时再按它自己的账核一次。
+- **先落库再预建**：PREPARING 行提交后才调 near-pay，`outRefundNo` = 尝试号（`TRA`）。明确拒绝置 FAILED 并原码回（70085 / 70086 / 70092 / 10409 CONFLICT / 10400；未登记的码回 `PAY_CHANNEL_UNAVAILABLE`）；
+  契约外的码（含系统错误）、调用失败或应答对不上请求（金额、显式方式）置 UNKNOWN，刷新或补偿任务用同一尝试号重发（near-pay 幂等）。同 `Idempotency-Key` 重放返回原尝试、不再核销授权单；同 key 不同请求回 CONFLICT。
+- **成功**：钱以 `REFUND_SUCCEEDED` 为准，既有路径（`StoreTerminalPaymentService#refunded`）记 `ord_payment` 退款流水并累加 `refunded_minor`；入账（APPLIED / DUPLICATE）后结果端口再按退款单号把本表置 SUCCEEDED。运营端等其他来源的退款不在本表，不受影响。
+- **补偿**（并入既有终端收款补偿任务 `StoreTerminalPaymentReconcileJob`）：PREPARING / UNKNOWN 过 60 秒宽限重发预建，超过 30 分钟不再重发、按 outRefundNo 查一次定论（查不到置 FAILED `PREPARE_ABANDONED`）；PREPARED / PROCESSING 过了执行时限（near-pay 默认 30 分钟）回查，以回查为准；查不到（NOT_FOUND）置 EXPIRED，释放本端可退额；之后若到成功推送仍改 SUCCEEDED。
+- **回查**：near-pay `POST /internal/pay/v1/refunds/query`（MALL，`{refundNo?, outRefundNo?}` → `PortResult<RefundView>`，NearPay 8879ab95）。NOT_FOUND 当查不到；别的拒绝或退款单号对不上当不可用，不改本地状态。near-pay 到期未执行的在查询时当场转 EXPIRED。
+- **交易库新表须批准**：`ord_terminal_refund` 的审查单与 .61 脚本见 §0 S-7 行；部署顺序为先建表再发包。
 

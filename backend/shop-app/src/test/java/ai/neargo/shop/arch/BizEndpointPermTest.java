@@ -66,6 +66,10 @@ class BizEndpointPermTest {
                     // 店长授权（S-4）：调用者是本店成员（memberOfSelectedStore），店长权限由服务按店长本人现算
                     "/biz/auth/manager-grants",
                     "/biz/auth/manager-grants/offline",
+                    // 终端退款申请（S-7）：有 mch:pay:refund，或凭对应该权限的一次性店长授权单 —— 两条路由服务按申请人现判，
+                    // 不能挂单一权限码；查询给有退款或收款权限的人（控制器内判，缺权限仍回 70006）
+                    "/biz/store-orders/{orderNo}/terminal-refunds",
+                    "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），

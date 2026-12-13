@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.port;
 
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import org.springframework.stereotype.Component;
 
 /** {@link StoreTerminalPaymentResultPort} 的薄转发：结果推送（网关）与补偿任务经 spi 进交易域。 */
@@ -9,9 +10,11 @@ import org.springframework.stereotype.Component;
 public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentResultPort {
 
     private final StoreTerminalPaymentService service;
+    private final StoreTerminalRefundService refunds;
 
-    public StoreTerminalPaymentResultPortImpl(StoreTerminalPaymentService service) {
+    public StoreTerminalPaymentResultPortImpl(StoreTerminalPaymentService service, StoreTerminalRefundService refunds) {
         this.service = service;
+        this.refunds = refunds;
     }
 
     @Override
@@ -26,11 +29,14 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
 
     @Override
     public Outcome refunded(String attemptNo, String eventId, RefundFacts refund) {
-        return service.refunded(attemptNo, eventId, refund);
+        Outcome outcome = service.refunded(attemptNo, eventId, refund);
+        // 终端退款申请（S-7）按 near-pay 退款单号跟上；不是本端申请的退款（如运营端发起）不受影响
+        if (outcome == Outcome.APPLIED || outcome == Outcome.DUPLICATE) refunds.succeeded(refund.refundNo());
+        return outcome;
     }
 
     @Override
     public int reconcile(int limit) {
-        return service.reconcile(limit);
+        return service.reconcile(limit) + refunds.reconcile(limit);
     }
 }

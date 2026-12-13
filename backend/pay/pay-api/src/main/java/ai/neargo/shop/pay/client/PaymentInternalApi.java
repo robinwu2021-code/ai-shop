@@ -38,6 +38,37 @@ public interface PaymentInternalApi {
                                            @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
                                            @RequestBody InternalRefundCmd cmd);
 
+    @PostExchange(PaymentInternalPaths.REFUND_PREPARE)
+    PortResult<PreparedRefund> prepareRefund(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
+                                             @RequestHeader(PaymentInternalPaths.CREDENTIAL) String credential,
+                                             @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
+                                             @RequestBody PrepareRefund cmd);
+
+    @PostExchange(PaymentInternalPaths.REFUND_QUERY)
+    PortResult<RefundView> queryRefund(@RequestHeader(PaymentInternalPaths.CALLER) String caller,
+                                       @RequestHeader(PaymentInternalPaths.CREDENTIAL) String credential,
+                                       @RequestHeader(InternalHeaders.CALL_SOURCE) String source,
+                                       @RequestBody RefundQuery query);
+
+    record RefundQuery(String refundNo, String outRefundNo) {
+    }
+
+    /** near-pay {@code RefundView}；{@code status}：PREPARED / EXPIRED / PROCESSING / SUCCEEDED / FAILED / REJECTED */
+    record RefundView(String refundNo, String payOrderNo, String kind, String status, Long amountMinor, String currency,
+                      Boolean needCard, Long expireAt, String operator, String approver, String executedBy,
+                      Long executedAt) {
+    }
+
+    /** near-pay {@code TerminalPayViews.PrepareRefundReq}；{@code kind} 为 AUTO / VOID / REFUND，{@code approverNo} 可空 */
+    record PrepareRefund(String payOrderNo, long amountMinor, String kind, String reason, String operatorNo,
+                         String approverNo, String outRefundNo) {
+    }
+
+    /** near-pay {@code PrepareRefundView}：{@code requestNo} 等于 {@code refundNo}；{@code expireAt} 为毫秒时间戳 */
+    record PreparedRefund(String refundNo, String requestNo, String kind, boolean needCard, long amountMinor,
+                          long expireAt) {
+    }
+
     record Query(String bizType, String payOrderNo) {
     }
 
