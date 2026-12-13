@@ -401,6 +401,16 @@ export interface BizScope {
    * 货架是商家自己摆的（店里怎么摆）。
    */
   categoryCodes?: string[];
+  /** 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） */
+  userNo?: string;
+  /** 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 */
+  staffNo?: string;
+  /** 显示名：员工姓名，取不到时用手机或邮箱 */
+  displayName?: string;
+  /** 工号（商家自定）；没设时为 null */
+  employeeCode?: string | null;
+  /** 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 */
+  pinEnabled?: boolean;
   /**
    * 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。
    *

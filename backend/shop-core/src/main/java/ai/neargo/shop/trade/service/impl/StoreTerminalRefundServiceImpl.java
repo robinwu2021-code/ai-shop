@@ -211,7 +211,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                 .eq("order_no", paid.getOrderNo()).eq("payment_attempt_no", paid.getAttemptNo())
                 .in("status", OPEN))).stream()
                 .mapToLong(OrdTerminalRefund::getAmountMinor).sum();
-        if (amount > paid.getPaidMinor() - refunded - open) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS);
+        long refundable = paid.getPaidMinor() - refunded - open;
+        if (amount > refundable) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, major(refundable, paid.getCurrency()));
     }
 
     // ------------------------------------------------------------------ 读与回查
@@ -359,9 +360,15 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         OrdTerminalPayment row = payments.selectOne(q);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!StoreTerminalPaymentServiceImpl.SUCCEEDED.equals(row.getStatus()) || row.getPaidMinor() == null) {
-            throw BizException.of(ErrorCode.PAY_ORDER_STATE);
+            throw BizException.of(ErrorCode.PAY_ORDER_STATE, row.getStatus());
         }
         return row;
+    }
+
+    /** 错误文案里的金额：按币别小数位还原（与打印事实同一口径），带币别 */
+    private static String major(long minor, String currency) {
+        int scale = java.util.Currency.getInstance(currency).getDefaultFractionDigits();
+        return java.math.BigDecimal.valueOf(minor, Math.max(scale, 0)).toPlainString() + " " + currency;
     }
 
     private OrdTerminalRefund byIdem(String storeNo, String idemKey) {
