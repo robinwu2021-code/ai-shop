@@ -401,3 +401,21 @@
 - 公网核对（tw.neargo.ai）：`POST /ops-shop-v2/ops/auth/login`（未知账号）回 `10401`，不再 502；`/ops/auth/me` 未登录 401；`/common/master-data` 200；登录页 200。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
+
+## 待批准：POS 统一登录与刷卡退款上线（分支 `claude/pos-unified-auth`，2026-12-13 起草，未执行）
+
+TDD-POS统一登录与角色权限 S-1～S-9。下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划，执行后在下方补执行记录。
+
+| 序 | 库 / 机器 | 动作 | 何时 | 回滚 |
+|---|---|---|---|---|
+| 1 | .61 n_base | `n-base-four-domains/15-mch-manager-grant.sql`（新表 `mch_manager_grant`） | 换包前 | 无业务数据时 DROP |
+| 2 | .61 n_base | `n-base-four-domains/16-pos-staff-pin-offline.sql`（`mch_pos_staff_pin` 加 3 列） | 换包前 | 脚本尾注释 |
+| 3 | .61 n_trade_full | `32-trade-terminal-refund.sql`（新表 `ord_terminal_refund`；表结构另须批准，见审查单-交易库-ord_terminal_refund-2026-12-13.md） | 换包前 | 无业务数据时 DROP |
+| 4 | .61 n_base | `n-base-four-domains/14-pos-unified-auth-perms.sql`（`pos:*` 码与预置角色；店员去 `biz:stock`） | 换包前后均可 | 脚本尾注释 |
+| 5 | .61 n_base | `33-ops-drop-terminal-staff-manage.sql`（删运营端 `pay:terminal-staff:manage`，先留底） | 换包后（旧运营端还在引用） | 按留底行 INSERT |
+| 6 | .81 beauty / 166 | 换 ai-shop 包（含 S-1～S-7b） | 1–3 之后 | `release-ref` 回上一版 |
+
+- 前置：near-pay 须已上 `refunds/prepare` 与 `refunds/query`（near-pay 分支 `claude/terminal-staff-no`，N-3 `5f73d944`、N-4 `8879ab95`）。没有它们，退款申请会停在 UNKNOWN，30 分钟后按查无记为 `PREPARE_ABANDONED`，不会扣款。
+- 每个 SQL：执行前 `mysqldump --single-transaction` 备份涉及的表；`mysql --default-character-set=utf8mb4`（12-05 V737 乱码的教训）。
+- 换包后核对：`/biz/context` 带 `staffNo`/`pinEnabled`；店员登录后改库存回 70006；`POST /biz/auth/verify-password` 对错各一次（10456）；退款申请在 near-pay 测试商户上走一次 PREPARED。
+- **交接必写的风险**：名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。

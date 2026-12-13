@@ -19,7 +19,7 @@
 | S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 权限码原已在；新增 `StaffOperatorPort`（shop-base spi）把会话换成 `mch_account_no` 记为操作人，`StoreTerminalPaymentPort.Create` 与 `AcquiringOrderApi.CreateOrder` 加 `operatorNo`（NON_NULL，旧构造保留） |
 | S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 交易库新表 `ord_terminal_refund`（审查单 `审查单-交易库-ord_terminal_refund-2026-12-13.md`，.61 脚本 `32-trade-terminal-refund.sql`，均待批准）；`BizStoreOrderTerminalRefundController` + `StoreTerminalRefundService(Impl)`；spi `StoreTerminalRefundPort`，适配器 `AcquiringStoreTerminalRefundPort` 调 near-pay `/internal/pay/v1/refunds/prepare` 与 `/refunds/query`（MALL）。见下方「S-7 细则」 |
 | S-7b | 锁屏核对本人密码（联调会话 12-13 追加）：用当前会话，不收 principal；不签发令牌、不记登录日志；错码与连错计数同密码登录 | `POST /biz/auth/verify-password`（`BizIdentityController`）→ `LoginIdentityService#verifyPassword`，经 `AuthService#verify` 复用密码登录的比对与计数。见 §2「契约变更」 |
-| S-8 | 发票设定、作废改用 `biz:invoice:setup` / `biz:invoice:void` | 待实现 |
+| S-8 | 发票设定、作废改用 `biz:invoice:setup` / `biz:invoice:void` | 现状已满足、不改代码：`BizInvoiceSetupController`、`BizInvoiceStoreSetupController`（写）、`BizInvoiceChannelController`、开通代办的提交与撤回用 `INVOICE_SETUP`；`BizInvoiceController` 的 void、revocation、allowances、allowance void 用 `INVOICE_VOID` |
 
 **孤立项**：无。
 
@@ -59,8 +59,8 @@
 | S-6 | 刷卡建单权限与操作人 | 已实现 |
 | S-7 | 刷卡退款申请 | 已实现 |
 | S-7b | 锁屏核对本人密码 | 已实现 |
-| S-8 | 发票权限码 | — |
-| S-9 | 文档与部署记录 | — |
+| S-8 | 发票权限码 | 现状已满足 |
+| S-9 | 文档与部署记录 | 已写（部署计划见 `deploy/ume/v2-166-release/README.md`「待批准：POS 统一登录与刷卡退款上线」，均未执行） |
 
 ## §5 对账三 · 实现 → 需求
 
