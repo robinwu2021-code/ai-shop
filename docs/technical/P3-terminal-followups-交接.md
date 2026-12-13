@@ -84,6 +84,14 @@
 - `BizEndpointPermTest` 的 `/biz/print/*` 两红归打印中心会话。
 - 本机端到端（Pocket → ai-shop → NearPay → P3）仍待 NearPay 第 3 节落地后实测；本次未发起任何扣款。
 
+## 5a. C1 联调发现的遗留（2026-12-11）
+
+- **已修并上 .81**：`OrderPrintFactServiceImpl` 的 MANDATORY 没点名交易句柄，交易库单独成源时门店单付清全部回滚（`a1d493957` / release `9f14db05a`）。
+- **同类隐患，未改**：`BusinessPrintFactServiceImpl` 的 3 个 `@Transactional(propagation=MANDATORY)` 也没点名句柄，写的同是交易库 `biz_print_fact`；调用方（退款结果、售后、`BusinessPrintReceiptConsumer`、充值 / 业务打印端口）事务不一，要逐个核对再改。`ModuleTxManagerConventionTest` 里它仍单独豁免，改完删掉豁免。
+- **打印事实投不出去（未改）**：`print-fact-ready` 对订单打印事实一律 `HANDLER_FAILED IllegalArgumentException`。原因是 `biz_print_fact.snapshot` 在设计库（.81 `n_trade_full`）是 MySQL `JSON` 列，写入时按紧凑文本算的 `snapshot_hash`，读回的是 MySQL 重新格式化后的文本，`OrderPrintFactServiceImpl.snapshot()` 构造 `FrozenJson` 时哈希不符抛 `snapshot hash mismatch`。不影响收款入账；outbox 退避重试 10 次后转 FAILED，不刷屏。修法二选一：读回时用 `PrintJsonCodec` 重新规范化再校验（改代码），或把列改 `LONGTEXT`（交易库 DDL，须审查）。本机 `schema-mysql-test.sql` / `schema-test.sql` 用 `TEXT`，所以测试没暴露；`schema-trade-design-mysql-test.sql` 是 `JSON`，补一条在它上面读回事实的测试即可复现。
+- 门店单收银小票事实被记成 `BLOCKED print.sourceLineIncomplete`（`lines` 为空、`goodsQuantity` 0），店名记成主体号、时区 `Asia/Shanghai`：打印源数据对门店销售单还不完整，归打印中心。
+- `NearPayClients.credentials()` 在 Boot 4 下绑不进环境变量（见上线手册 §3.3a），联调后修。
+
 ## 6. 安全说明
 
 核查 .81 配置时，一次 `grep` 的过滤没盖住 `dedicated-sandbox-credential` 这一键，它的值出现在本会话的工具输出里（未写入任何文件、提交或消息）。该值是 SANDBOX 专用调用凭证；是否轮换由用户决定。

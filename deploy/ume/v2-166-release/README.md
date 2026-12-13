@@ -361,6 +361,15 @@
 - 结果：`run.sh restart`，55 秒起好，health 200，重启 0 次，无新 ERROR。08:40:00 补偿任务回查旧尝试单得「不存在」，标 FAILED / `NOT_CREATED`，子单 `OS20261211000101` 已无占用中的尝试。
 - 回退：`sudo cp -p conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z conf/payment-sse.private.properties && sudo run.sh restart`。
 
+### .81 beauty · 2026-12-11 09:49:50Z（UTC）· 换包 9f14db05a（门店单付清回滚修复，P3 刷卡 C1）
+- 依据：用户在本会话批准「批准修復並換包」。
+- 现象：C1 刷卡在 NearPay 已付，ai-shop 入账回滚：`IllegalTransactionStateException`（MANDATORY 找不到事务）；尝试单停在 PENDING，`PAYMENT_SUCCEEDED` MQ 消息约每秒 16 次立即重投，每次回查 166。
+- 原因：`OrderPrintFactServiceImpl` 的 MANDATORY 没点名事务管理器（默认主库）；调用方都开交易库事务，.81 上交易库单独成源。659724f70（12-08）引入；.81 自 12-07 后门店销售单无一付清。
+- 包：`release/p3-terminal-81-20261211b` = 77ae3940d + cherry-pick a1d493957 → `9f14db05a`；jar sha256 前缀 `bd07cd8916ab0759`。只换 jar，不改配置。
+- 结果：09:50:48 起好，health 200，重启 0 次；积压 4 笔（OD20261211000202/204/205/206）SUCCEEDED、子单 COMPLETED、收款流水各 1 笔，card_source=QUERY；回查失败归零。
+- 遗留：本次入账产生的 `print-fact-ready` 投递 `HANDLER_FAILED IllegalArgumentException`（重试中，不影响收款）；`BusinessPrintFactServiceImpl` 同类隐患未改。
+- 回退：`echo 77ae3940d-beauty | sudo tee release-ref`（备份 `release-ref.before-9f14db05a-20261211T094950Z`）后 `sudo run.sh restart`。
+
 ### .61 n_base · 2026-12-11 20:04:17 CST · 脚本 31 · near-pay 刷卡终端 register / verify 权限码
 
 - 背景：near-pay 166 `nearpay-test` 已上 `a721319f`（刷卡终端一期 T1–T6，2026-12-11 19:45 台北）。运营端登记终端要 `pay:terminal:register`，核验启用要 `pay:terminal:verify`；后者 n_base 已有功能点（V686），前者没有。
