@@ -152,4 +152,16 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 #{row.payOrderNo},#{row.payChannel})
             """)
     int insertCollection(OrdStoreCollection row, String recordNo);
+
+    record SaleEvent(String purpose, long amountMinor, LocalDateTime atTime, String actor) {}
+
+    @Select("""
+            SELECT purpose, amount_minor, COALESCE(received_at, created_at) AS at_time, recorded_by AS actor
+              FROM ord_payment
+             WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store}
+               AND sub_order_no=#{sub} AND deleted=0 AND status='CONFIRMED' AND purpose IN ('PAY','REFUND')
+             ORDER BY at_time, id
+            """)
+    List<SaleEvent> storeSaleEvents(@Param("tenant") String tenant, @Param("entity") String entity,
+            @Param("store") String store, @Param("sub") String sub);
 }

@@ -190,7 +190,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 // 否则详情按当前门店过滤会跨店 NOT_FOUND（店名置 null，落地只用 storeNo 切店）。
                 .withStore(new OrderVO.StoreBrief(sub.getStoreNo(), null))
                 .withDiscountLines(orderService.discountLinesOf(sub))
-                .withReturned(orderService.returnedOf(sub))
+                // 现场销售建单时明确 pointsIntegrated=false，实际冲正来自交易流水。
+                .withReturned(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
+                        ? null : orderService.returnedOf(sub))
                 .withTrace(traceOf(sub))
                 .withPaymentResolution(paymentResolutionOf(sub))
                 .withLogisticsSync(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
@@ -200,6 +202,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     /** 发票申请（P2 完整详情用）。setter 注入：存量手工构造本类的地方不用跟着改 */
     private InvoiceRequestMapper invoiceRequests;
+
+    private StoreSaleDetail storeSaleDetail;
+
+    @Autowired
+    public void setStoreSaleDetail(StoreSaleDetail detail) {
+        this.storeSaleDetail = detail;
+    }
 
     @Autowired(required = false)
     public void setInvoiceRequests(InvoiceRequestMapper invoiceRequests) {
@@ -228,6 +237,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getPaidAt(), main.getPayTradeNo(), main.getOrderNo(), null));
+        }
+
+        if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
+            return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments,
+                    storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
         }
 
         List<MerchantOrderFullVO.Operation> operations = DataScopeContext.executeWithoutScope(() ->
