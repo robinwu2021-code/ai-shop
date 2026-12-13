@@ -19,7 +19,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 2 Mapper 清单（69）
 
-处置：已完成 34；新建 3；替换为生成版 12；替换（收为一个） 9。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
+处置：已完成 34；新建 6；替换为生成版 12；替换（收为一个） 9。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
 
 ### 商品（10）
 
@@ -75,7 +75,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `ord_price_quote` | `OrdPriceQuote` | `QuoteMappers.PriceQuoteMapper` | trade | 53 | uk_ord_price_quote_no | 替换为生成版 |
+| `ord_price_quote` | `OrdPriceQuote` | `QuoteMappers.PriceQuoteMapper` | trade | 55 | uk_ord_price_quote_no | 替换为生成版 |
 | `ord_price_quote_allocation` | `OrdPriceQuoteAllocation` | `QuoteMappers.PriceQuoteAllocationMapper` | trade | 36 | uk_ord_price_quote_allocation 等 2 个 | 替换为生成版 |
 | `ord_price_quote_line` | `OrdPriceQuoteLine` | `QuoteMappers.PriceQuoteLineMapper` | trade | 31 | uk_ord_price_quote_line 等 2 个 | 替换为生成版 |
 | `ord_pricing_definition` | `OrdPricingDefinition` | `QuoteMappers.PricingDefinitionMapper` | trade | 26 | uk_ord_pricing_template_code 等 2 个 | 已完成 |
@@ -88,6 +88,13 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ord_payment_redemption_item` | `OrdPaymentRedemptionItem` | `PaymentMappers.PaymentRedemptionItemMapper` | trade | 8 | uk_cim_redemption_item 等 2 个 | 已完成 |
 | `ord_split_plan` | `OrdSplitPlan` | `PaymentMappers.SplitPlanMapper` | trade | 18 | uk_food_share_plan | 已完成 |
 | `ord_split_share` | `OrdSplitShare` | `PaymentMappers.SplitShareMapper` | trade | 16 | uk_ord_split_share_share_no | 已完成 |
+
+### 终端刷卡收退款（2）
+
+| 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
+|---|---|---|---|---:|---|---|
+| `ord_terminal_payment` | `OrdTerminalPayment` | `PaymentMappers.TerminalPaymentMapper` | trade | 29 | uk_otp_attempt 等 4 个 | 新建 |
+| `ord_terminal_refund` | `OrdTerminalRefund` | `PaymentMappers.TerminalRefundMapper` | trade | 23 | uk_otr_attempt 等 3 个 | 新建 |
 
 ### 售后与退款（3）
 
@@ -112,6 +119,12 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ord_visit` | `OrdVisit` | `VisitMappers.VisitMapper` | trade | 35 | uk_food_1 | 已完成 |
 | `ord_visit_attendee` | `OrdVisitAttendee` | `VisitMappers.VisitAttendeeMapper` | trade | 14 | uk_ord_visit_attendee_attendee_no | 已完成 |
 | `ord_visit_line` | `OrdVisitLine` | `VisitMappers.VisitLineMapper` | trade | 12 | uk_food_line_membership | 已完成 |
+
+### 列印事实（1）
+
+| 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
+|---|---|---|---|---:|---|---|
+| `biz_print_fact` | `BizPrintFact` | `PrintFactMappers.PrintFactMapper` | trade | 19 | uk_biz_print_fact_no 等 3 个 | 新建 |
 
 ### 渠道（5）
 
@@ -164,12 +177,16 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | T3 | `trade.service.impl.FulfillmentServiceImpl` | 履约单与单元：发货、自提、堂食、服务 | FulfillmentMappers.FulfillmentMapper FulfillmentMappers.FulfillmentUnitMapper |
 | T3 | `trade.service.impl.ExecutionServiceImpl` | 执行记录（谁何时做了哪一份） | FulfillmentMappers.ExecutionMapper FulfillmentMappers.FulfillmentUnitMapper |
 | T6 | `trade.service.impl.VisitServiceImpl` | 到店单：开台/接待、并台拆台、冻结、结清 | VisitMappers.VisitMapper VisitMappers.VisitLineMapper VisitMappers.VisitAttendeeMapper |
+| P3 | `trade.service.impl.StoreTerminalPaymentServiceImpl` | 门店单指定终端收款：发起、结果入账、补偿 | PaymentMappers.TerminalPaymentMapper |
+| P3 | `trade.service.impl.StoreTerminalRefundServiceImpl` | 终端退款申请：预建、回查入账、补偿 | PaymentMappers.TerminalRefundMapper PaymentMappers.TerminalPaymentMapper |
+| T8 | `trade.order.printing.service.impl.OrderPrintFactServiceImpl` | 订单列印事实：冻结、读回、执行守卫 | PrintFactMappers.PrintFactMapper |
+| T8 | `trade.order.printing.service.impl.BusinessPrintFactServiceImpl` | 退款 / 储值列印事实 | PrintFactMappers.PrintFactMapper |
 | R6 | `commerce.service.impl.ChannelConnectionServiceImpl` | 渠道账号、连接、映射、同步范围 | ChannelMappers.AccountMapper ChannelMappers.ConnectionMapper ChannelMappers.ResourceMappingMapper ChannelMappers.CatalogScopeMapper |
 | R6 | `commerce.service.impl.ChannelOrderServiceImpl` | 渠道订单导入与履约同步 | ChannelMappers.OrderMapper |
 | R6 | `community.service.impl.CommunityGroupServiceImpl` | 社区团购：自提点、团期、到货批次 | CommunityMappers.PickupPointMapper CommunityMappers.PeriodMapper CommunityMappers.ArrivalBatchMapper |
 | R6 | `marketing.group.service.impl.RfqServiceImpl` | 求购与报价 | RfqMappers.RequestMapper RfqMappers.RequestInterestMapper RfqMappers.QuoteMapper |
 
-69 张表中由目标服务覆盖 58 张，全部覆盖。
+69 张表中由目标服务覆盖 61 张，全部覆盖。
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
@@ -234,7 +251,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `RfqMappers.RequestMapper` | `rfq_request` | 1 | `GroupServiceImpl`(1245) |
 | `RfqMappers.RequestInterestMapper` | `rfq_request_interest` | 1 | `GroupServiceImpl`(1245) |
 
-没有现有服务碰的设计表 2 张（重写后由目标服务新建使用）：ord_split_share, prd_sku_barcode。
+没有现有服务碰的设计表 5 张（重写后由目标服务新建使用）：biz_print_fact, ord_split_share, ord_terminal_payment, ord_terminal_refund, prd_sku_barcode。
 
 **改动最大的现有服务**（重写后要依赖的目标 Mapper 最多）
 
