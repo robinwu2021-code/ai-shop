@@ -51,6 +51,27 @@ public class StoreStaffRoster {
     /** {@code version} 与 {@code rosterVersion} 同值（后者留给旧版本），也是 ETag */
     public record Roster(String rosterVersion, String version, long issuedAt, boolean pinEnabled, List<Member> staff) {}
 
+    /** 旧版 Pocket 读的形状（origin/v2）：没有 {@code version}、{@code pinEnabled} */
+    public record LegacyRoster(String rosterVersion, long issuedAt, List<Member> staff) {}
+
+    /**
+     * 给旧版 Pocket 的名册（并存期兼容，新版 Pocket 普及后删）：不论 PIN 开关都列本店成员，
+     * {@code staffNo} 是工号（v2 的含义），不带 {@code employeeCode} 与任何离线 PIN 资料。
+     */
+    public LegacyRoster legacyRoster(String tenantNo, String entityNo, String storeNo) {
+        var storePins = pins.storePins(tenantNo, entityNo, storeNo);
+        List<Member> members = staff.list(entityNo).stream()
+                .filter(s -> s.isOwner() || roles(s, storeNo).size() > 0)
+                .map(s -> {
+                    var m = member(s, storeNo, storePins, Map.of());
+                    return new Member(m.staffId(), s.employeeCode(), null, m.name(), m.roleId(), m.roles(),
+                            m.permissions(), m.status(), m.owner(), m.pinSet(), m.mustSetPin(), null, null, null, null);
+                })
+                .sorted(Comparator.comparing(Member::owner).reversed().thenComparing(Member::staffId))
+                .toList();
+        return new LegacyRoster(version(members, true), System.currentTimeMillis(), members);
+    }
+
     /** @param boundDevice 请求来自绑在本店的设备：只有这时才带离线核验资料 */
     public Roster roster(String tenantNo, String entityNo, String storeNo, boolean boundDevice) {
         boolean enabled = pins.enabled(new PosStaffPinService.Scope(tenantNo, entityNo, storeNo, null, null));

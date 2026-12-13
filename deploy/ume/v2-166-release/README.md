@@ -448,15 +448,16 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 | 旧的 PIN 锁屏（`POST /biz/auth/pos-pin/verify`） | 可用，未改：开关关着时 v2 本来就回 DISABLED | `PosStaffPinServiceImpl#verify` |
 | 刷卡收款建单（不带 `operatorNo`） | 可用：请求体本来就不收操作人，新包按会话取员工号带给 near-pay；权限码仍是 v2 的 `mch:pay:collect` | `BizStoreOrderTerminalPaymentController#scope` |
 | 旧的退款路径（`POST /biz/payment/refund`、`/biz/payment/offline-records/{no}/refund`、`/offline-record/refund`） | 可用，控制器未改；`mch:pay:refund` 只是多给了店长 | `BizPaymentController`、`BizOfflineRecordController` |
-| **员工名册 `GET /biz/store/staff-roster`** | **不兼容，两处** | `StoreStaffRoster#roster`、`#member` |
+| 员工名册 `GET /biz/store/staff-roster` | **已按版本兼容** | `BizStoreSyncController#staffRoster`、`StoreStaffRoster#legacyRoster` |
 
-名册的两处不兼容：
+名册按 `X-App-Version` 区分（版本识别同 `ClientVersionGateFilter`，`AppVersions`）：
 
-1. **PIN 关着时 `staff` 为空数组**（新契约 §6.9）。v2 不论开关都列出全店成员。PIN 默认关（`pos_pin_enabled` 为 NULL），所以并存期内**所有没开 PIN 的商户**，旧版 Pocket 拉到的名册都是空的。影响：旧版靠名册列人、换人、离线解锁的地方都没有人可选（Pocket `RemoteStaffRoster`）；在线登录不受影响。
-2. **`staffNo` 含义变了**：v2 是工号（`employeeCode`），新包是 `mch_account_no`（§6.6），工号挪到新字段 `employeeCode`；`staffId` 不变。旧版把 `staffNo` 当工号读（`RemoteStaffRoster` 第 77 行），所以会把帐号号当工号显示或比对。
+- 版本 ≥ 配置 `shop.pos.staff-roster.new-min-version`：新形状（06 号契约 §6.12）：PIN 关着 `staff` 为空；`staffNo` = `mch_account_no`、工号在 `employeeCode`；绑本店设备才带离线 PIN 资料；ETag。
+- 低于它、没带版本头、或这项没配（默认空）：v2 的旧形状 `{rosterVersion, issuedAt, staff}`：不论 PIN 开关都列全店成员，`staffNo` 是工号，不带 `employeeCode` 与任何离线 PIN 资料，不带 ETag。
+- 阈值由 Pocket 出正式包时定，写进 .81 的配置后才会给新版发新形状；不配等于所有 Pocket 都拿旧形状（新版 Pocket 拿不到离线 PIN 资料）。
+- **新版 Pocket 普及后去掉这段兼容**：删 `StoreStaffRoster#legacyRoster`、`BizStoreSyncController#newRosterClient` 与这项配置，测试 `StoreSyncFlowTest#old_or_unversioned_pocket_gets_the_v2_roster_whatever_the_pin_switch` 一并删。
 
 另有两处行为变化，不算接口不兼容：`PUT /biz/auth/pos-pin` 在开关关着时由「回 DISABLED」改为照常保存（S-3b）；脚本 14 执行后店员改库存回 70006，这与 Pocket 版本无关。
-缩短影响的办法（都要另行决定，本分支未做）：换包与新版 Pocket 同一窗口上线；或在并存期先给要用的商户打开 PIN（只解决第 1 处）。
 
 ### 交接必写的风险
 

@@ -114,6 +114,7 @@
 - **离线资料只给绑在本店的设备**：请求带 `X-Device-Id`，且 `mch_device_binding` 里这台设备 BOUND 在本店。没带或不是本店设备，名册照常给，只是不带 `pinHash` 等字段。停用的人不给。
 - **算法**：PBKDF2WithHmacSHA256，输入为 4 位 PIN 的 UTF-8 字节，盐 16 字节（每次设定或找回重设都新生成），310000 次，输出 32 字节；`pinHash`、`pinSalt` 为标准 base64，`pinAlgo=PBKDF2-SHA256`，`pinIterations=310000`。
   服务端自己的 bcrypt + pepper 不变、不出库。上线前设的 PIN 没有这份（`pinSet=true` 而无 `pinHash`），只能在线用。
+- **旧版 Pocket 兼容**（并存期）：`X-App-Version` 低于配置 `shop.pos.staff-roster.new-min-version`、没带或没配时，按 v2 旧形状给（全店成员、`staffNo` 为工号、无离线资料、无 ETag）；新版普及后删，见部署记录「并存期」。
 - **ETag**：`version` 含 PIN 开关、成员、权限与离线哈希；带离线资料时 ETag 末尾加 `-d`。`If-None-Match` 命中回 304、无响应体。
 - **已知风险（交接必写）**：拿到名册的设备可以离线穷举 4 位 PIN（1 万种，31 万次迭代下普通手机约数小时级）。缓解：只在 PIN 开着时、只给绑在本店的设备；Pocket 用 AndroidKeyStore 加密保存、72 小时有效、离线连错 5 次本机锁人。PIN 位数由用户定为 4 位（§6.9）。
 
