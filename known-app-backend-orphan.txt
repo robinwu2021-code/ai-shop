@@ -167,3 +167,9 @@ b-app POST /biz/store-orders/*/terminal-payments/*/cancel
 b-app POST /biz/store-orders/*/terminal-refunds
 b-app GET /biz/store-orders/*/terminal-refunds/*
 b-app POST /biz/auth/verify-password
+
+# 2026-12-13：Pocket 19 号方案「员工门店代码登录」v3 的员工管理端点（A9 建议编号、A12 重发临时密码、A13 门店型补手机或 Email；
+# TDD-门店代码登录）。uni-app b-app 不接；Pocket 正在实现，镜像同步 Pocket 之后从这里删。
+b-app GET /biz/staff/next-employee-code
+b-app POST /biz/staff/contact
+b-app POST /biz/staff/temp-password
