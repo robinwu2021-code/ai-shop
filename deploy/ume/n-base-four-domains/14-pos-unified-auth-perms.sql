@@ -57,6 +57,7 @@ SELECT 'MAIN', '*', p.role_code, p.perm_code, NOW(3), 'SYS:pos_unified_auth', 'S
         UNION ALL SELECT 'MANAGER' AS role_code, 'pos:device' AS perm_code
         UNION ALL SELECT 'MANAGER' AS role_code, 'pos:device:update' AS perm_code
         UNION ALL SELECT 'MANAGER' AS role_code, 'pos:offline:large' AS perm_code
+        UNION ALL SELECT 'MANAGER' AS role_code, 'biz:report:export' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'pay:cash:receive' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'mch:pay:collect' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'pos:shift:own' AS perm_code) p

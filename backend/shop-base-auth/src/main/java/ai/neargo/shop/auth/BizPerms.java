@@ -268,7 +268,9 @@ public final class BizPerms {
                     PAY_REFUND, PAY_STATEMENT, CASH_RECEIVE,
                     POS_SHIFT_OWN, POS_SHIFT_OTHERS, POS_SHIFT_DAYEND, POS_CASH_DRAWER, POS_CASH_OUT,
                     POS_REFUND_NORECEIPT, POS_DINE_VOID, POS_DINE_GIFT, POS_DINE_MERGE,
-                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE),
+                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE,
+                    // 店长导出经营报表（16 号权限方案第一部分 §4-①，V752）
+                    REPORT_EXPORT),
             // 店员站收银台：收现金、刷卡收款、交自己的班；库存交给理货员（D-4）
             CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
                     PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_SIMULATE, PRINT_EXPORT,
