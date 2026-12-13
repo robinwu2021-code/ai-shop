@@ -178,7 +178,19 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
         UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
         UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
-        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort
+        UNION ALL SELECT 'pos:shift:own' AS point_code, '开班、交自己的班' AS name, 1 AS ui_ready, 680 AS sort
+        UNION ALL SELECT 'pos:shift:others' AS point_code, '看别人的班次' AS name, 1 AS ui_ready, 690 AS sort
+        UNION ALL SELECT 'pos:shift:dayend' AS point_code, '日结' AS name, 1 AS ui_ready, 700 AS sort
+        UNION ALL SELECT 'pos:cash:drawer' AS point_code, '开钱箱（不收款）' AS name, 1 AS ui_ready, 710 AS sort
+        UNION ALL SELECT 'pos:cash:out' AS point_code, '从钱箱取出现金、现金进出' AS name, 1 AS ui_ready, 720 AS sort
+        UNION ALL SELECT 'pos:refund:noreceipt' AS point_code, '无单据退货' AS name, 1 AS ui_ready, 730 AS sort
+        UNION ALL SELECT 'pos:dine:void' AS point_code, '退菜（餐饮）' AS name, 1 AS ui_ready, 740 AS sort
+        UNION ALL SELECT 'pos:dine:gift' AS point_code, '赠送（餐饮）' AS name, 1 AS ui_ready, 750 AS sort
+        UNION ALL SELECT 'pos:dine:merge' AS point_code, '并台拆单（餐饮）' AS name, 1 AS ui_ready, 760 AS sort
+        UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
+        UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
+        UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);
 
 -- 交易设计表（n_trade_full）：旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2），门店单、活动事实、

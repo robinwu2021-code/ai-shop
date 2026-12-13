@@ -1,0 +1,57 @@
+# TDD-POS统一登录与角色权限
+
+状态：草稿（按步实现中）
+关联需求：Pocket 仓库 `docs/台湾进件收款发票/04-执行计划/14-Pocket统一登录与角色权限方案.md`（D-1～D-7 于 2026-12-13 确认）；
+执行方案同目录 `15-统一登录与角色权限-执行方案.md` 第 3 节；接口以同目录 `06-P3刷卡-三端契约.md` 第 6 节为准。
+创建：2026-12-13 · 最后更新：2026-12-13
+
+档位：2（跨端、新表族：授权单、退款申请单）。需求与选型在 Pocket 仓库 14 号方案，本篇只写 ai-shop 侧落点。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 需求原文（一句话） | 落点 |
+|---|---|---|
+| S-1 | 新增 12 个 `pos:*` 码；CLERK 加 `pay:cash:receive`、`mch:pay:collect`、`pos:shift:own`，去 `biz:stock`；MANAGER 加 `mch:pay:refund`、`mch:pay:statement`、`pay:cash:receive`、全部 `pos:*` | `BizPerms`；`V748__pos_unified_auth_role_perms.sql`；生产 `deploy/ume/n-base-four-domains/14-pos-unified-auth-perms.sql` |
+| S-2 | 密码登录接受手机号或邮箱，员工用邮箱也能匹配身份；发码与重设密码两接口，发码每号每分钟 1 次、每天 10 次；重设后旧会话失效 | 待实现 |
+| S-3 | `/biz/context` 带 `userNo`、`staffNo`、`displayName` | 待实现 |
+| S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 待实现 |
+| S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | 待实现 |
+| S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 待实现 |
+| S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 待实现 |
+| S-8 | 发票设定、作废改用 `biz:invoice:setup` / `biz:invoice:void` | 待实现 |
+
+**孤立项**：无。
+
+## §1 现状与影响面
+
+- 判权只读 `mch_role_point`（`BizContext#can`）；`BizPerms.ROLE_PERMS` 是种子与测试基线，由 `BizRoleSeedTest` 对 Flyway 迁移对账。
+- 生产 n_base 的预置角色由 `05-seed-biz-roles.sql` 首次补种；它只补「一个码都没有」的角色，且 sha256 钉在 `run-window.sh`（12-02 窗口已执行），所以存量调整另起 `14-pos-unified-auth-perms.sql`，不改 05（与 15 号方案「同步更新 05」的偏差）。
+- 会被改到的已在跑功能：预置店员不再能改库存（D-4）。商家自建的角色不受影响。
+
+## §2 方案
+
+### 契约变更
+
+- 权限码：`pos:shift:own`、`pos:shift:others`、`pos:shift:dayend`、`pos:cash:drawer`、`pos:cash:out`、`pos:refund:noreceipt`、`pos:dine:void`、`pos:dine:gift`、`pos:dine:merge`、`pos:terminal:activate`、`pos:device`、`pos:device:update`。中文说明照 14 号方案 §4.2。都可在自定义角色里勾选。
+- 迁移：`V748`（预置角色加减码）。测试库生成器 `gen-test-schema.py` 学会把 `JSON_REMOVE(perms, JSON_UNQUOTE(JSON_SEARCH(perms,'one','code')))` 转成 H2 字符串删除；`BizRoleSeedTest` 同步认这种写法。
+- 其余步骤的端点、表随实现补进本节。
+
+### 步骤
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| S-1 | 权限码与预置角色 | 已实现 |
+| S-2 | 密码登录与重设密码 | — |
+| S-3 | `/biz/context` 补字段 | — |
+| S-4 | 店长授权单 | — |
+| S-5 | 员工名册 | — |
+| S-6 | 刷卡建单权限与操作人 | — |
+| S-7 | 刷卡退款申请（假 NearPay 端口先行） | — |
+| S-8 | 发票权限码 | — |
+| S-9 | 文档与部署记录 | — |
+
+## §5 对账三 · 实现 → 需求
+
+| AC | 测试 | 结果 |
+|---|---|---|
+| S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |

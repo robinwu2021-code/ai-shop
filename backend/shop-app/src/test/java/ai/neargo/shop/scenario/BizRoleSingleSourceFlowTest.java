@@ -266,6 +266,21 @@ class BizRoleSingleSourceFlowTest {
     }
 
     @Test
+    @DisplayName("S-1 店员的 /biz/context：有收款、现金实收、交自己的班，没有库存；pos:* 可在角色页勾选")
+    void clerk_context_carries_pos_codes_without_stock() throws Exception {
+        String owner = merchant("18700280031", "手持收银店");
+        String store = firstStore(owner);
+        String staffNo = addStaff(owner, "18700280032");
+        grant(owner, staffNo, store, "CLERK", true);
+        String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, "18700280032");
+        List<String> perms = new java.util.ArrayList<>();
+        contextAt(clerk, store).get("perms").forEach(p -> perms.add(p.asString()));
+        assertThat(perms).contains("mch:pay:collect", "pay:cash:receive", "pos:shift:own")
+                .doesNotContain("biz:stock", "mch:pay:refund", "pos:shift:others");
+        assertThat(rolePerms(owner)).contains("pos:shift:own", "pos:terminal:activate", "pos:device:update");
+    }
+
+    @Test
     @DisplayName("09 §6 /biz/role-perms 只返回功能点目录里 B 端、后端已实现的点")
     void role_perms_only_done_biz_points() throws Exception {
         String owner = merchant("18700280009", "可勾点店");
