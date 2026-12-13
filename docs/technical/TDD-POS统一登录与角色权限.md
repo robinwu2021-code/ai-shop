@@ -14,7 +14,7 @@
 | S-1 | 新增 12 个 `pos:*` 码；CLERK 加 `pay:cash:receive`、`mch:pay:collect`、`pos:shift:own`，去 `biz:stock`；MANAGER 加 `mch:pay:refund`、`mch:pay:statement`、`pay:cash:receive`、全部 `pos:*` | `BizPerms`；`V748__pos_unified_auth_role_perms.sql`；生产 `deploy/ume/n-base-four-domains/14-pos-unified-auth-perms.sql` |
 | S-2 | 密码登录接受手机号或邮箱，员工用邮箱也能匹配身份；发码与重设密码两接口，发码每号每分钟 1 次、每天 10 次；重设后旧会话失效 | 登录：现状已满足（`AuthServiceImpl#loginByPassword` 认手机号或邮箱，`LoginIdentityServiceImpl#list` 按 `login_email` 匹配员工）。新增 `BizPasswordResetController`、`PasswordResetService(Impl)`；OTP 场景 `PASSWORD_RESET`、入口 `BIZ_PASSWORD_RESET` |
 | S-3 | `/biz/context` 带 `userNo`、`staffNo`、`displayName` | `BizPickupController#context` 加四个字段（另加 `employeeCode`）；`MerchantStaffService#operatorOf`。`staffNo` = `mch_account_no`（06 号契约 §6.6）；`pinEnabled` 读主体级 `mch_entity.pos_pin_enabled`（NULL 即关，06 号契约 §6.9），`PUT /biz/auth/pos-pin` 关闭时照常保存，verify 仍回 DISABLED |
-| S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 待实现 |
+| S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 新表 `mch_manager_grant`（n_base，部署 `15-mch-manager-grant.sql`）；`BizManagerGrantController`（`memberOfSelectedStore`）+ `ManagerGrantService`；核销走 spi `ManagerGrantPort`（S-7 用）。新错误码 `MANAGER_GRANT_INVALID` 70103（三语）。见下方「S-4 细则」 |
 | S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | 待实现 |
 | S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 权限码原已在；新增 `StaffOperatorPort`（shop-base spi）把会话换成 `mch_account_no` 记为操作人，`StoreTerminalPaymentPort.Create` 与 `AcquiringOrderApi.CreateOrder` 加 `operatorNo`（NON_NULL，旧构造保留） |
 | S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 待实现 |
@@ -48,7 +48,7 @@
 | S-1 | 权限码与预置角色 | 已实现 |
 | S-2 | 密码登录与重设密码 | 已实现 |
 | S-3 | `/biz/context` 补字段 | 已实现 |
-| S-4 | 店长授权单 | — |
+| S-4 | 店长授权单 | 已实现 |
 | S-5 | 员工名册 | — |
 | S-6 | 刷卡建单权限与操作人 | 已实现 |
 | S-7 | 刷卡退款申请（假 NearPay 端口先行） | — |
@@ -60,6 +60,21 @@
 | AC | 测试 | 结果 |
 |---|---|---|
 | S-3 | `BizRoleSingleSourceFlowTest#context_carries_operator_identity`（含 pinEnabled）；`PosStaffPinMysqlTest`（关闭时可存不可验） | MySQL：BizRoleSingleSourceFlowTest 12/12；PosStaffPinMysqlTest 1/1（需 COMMERCE_MYSQL_URL） |
+| S-4 | `BizManagerGrantFlowTest`（5 例：一次性与核销对位、同人 / 非本人申请 / PIN 关闭、PIN 授权与店长无权、连错 5 次锁、离线补报防重） | MySQL 5/5 |
 | S-6 | `AcquiringStoreTerminalPaymentPortTest`（报文带 operatorNo，空则不发）；`BizStoreOrderTerminalPaymentControllerTest`（老板记 OWNER 帐号号） | 11/11；5/5；StoreScopedDailyRoutesFlowTest 30/30 |
 | S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
 | S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |
+
+## S-4 细则（店长授权单）
+
+- **申请人**必须是调用者本人（`requesterNo` = 本会话的 `staffNo`），否则 70006 `REQUESTER_MISMATCH`。
+- **店长凭证**：`method=PASSWORD` 时 `principal` 是店长手机号或邮箱，按登录同一套验密码，再换成店长在本主体的帐号（老板优先）；
+  `method=PIN` 时 `principal` 是店长员工号，只比对 PIN 哈希，**不动 `mch_pos_staff_pin` 的失败计数**。凭证错回 10456。
+- **PIN 关着**（`mch_entity.pos_pin_enabled` 非 1）：`method=PIN` 回 70006 `PIN_DISABLED`（06 号契约 §6.9）。
+- **锁定**：按「主体 + 方式 + 店长凭证」计（`RateLimiter`，规则 `manager-grant` 15 分钟 5 次），成功一次清零；锁住回 70103 `LOCKED` 带 `retryAfterSeconds`。
+- **判权**：店长按本人在这家店现算的权限（`BizIdentityResolver#resolveStrict`，与 `/biz/context.perms` 同源）；没有回 70006 `NO_PERM`；店长即申请人回 70088 `SAME_PERSON`。
+  `perm` 必须是角色页可选的码（`BizPerms.selectableCodes()`），否则 10400。
+- **核销**（`ManagerGrantPort#consume`）：门店、权限码、申请人都要对上，未用、未过期；对不上 70103，`data.reason` 为 `NOT_FOUND / MISMATCH / USED / EXPIRED`。
+- **离线补报**：按「主体 + 申请人 + grantLocalId」防重；记下店长此刻是否仍有该权限（`approver_had_perm`，供稽核，不回错）；补报单不能再核销。
+- 70006 在这里是业务错误（HTTP 200 + code），不是安全链拦截的 HTTP 403；Pocket 按整数判断即可。
+

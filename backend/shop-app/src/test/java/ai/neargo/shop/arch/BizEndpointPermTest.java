@@ -63,6 +63,9 @@ class BizEndpointPermTest {
                     // 首次登录与忘记密码（TDD-POS统一登录与角色权限 S-2）：登录前发码与设密码，作用对象是填的那个号码
                     "/biz/auth/password/reset/otp",
                     "/biz/auth/password/reset",
+                    // 店长授权（S-4）：调用者是本店成员（memberOfSelectedStore），店长权限由服务按店长本人现算
+                    "/biz/auth/manager-grants",
+                    "/biz/auth/manager-grants/offline",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），

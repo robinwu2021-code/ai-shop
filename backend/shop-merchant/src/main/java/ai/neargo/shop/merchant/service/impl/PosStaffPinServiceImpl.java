@@ -133,6 +133,21 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         return Result.of(updated == 1 ? Outcome.SAVED : Outcome.NOT_SET);
     }
 
+    @Override
+    public boolean matchesAccount(String tenant, String entity, String store, String mchAccountNo, String pin) {
+        if (pepper == null) return false;
+        var rows = db.queryForList("""
+                SELECT p.subject_kind, p.actor_no, p.pin_hash FROM mch_pos_staff_pin p JOIN mch_account a
+                  ON a.mch_account_no=? AND a.entity_no=p.entity_no AND a.deleted=0
+                WHERE p.tenant_no=? AND p.entity_no=? AND p.store_no=?
+                  AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
+                    OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                """, mchAccountNo, tenant, entity, store);
+        return rows.stream().anyMatch(r -> hasher.matches(
+                keyed(new Scope(tenant, entity, store, (String) r.get("subject_kind"), (String) r.get("actor_no")), pin),
+                (String) r.get("pin_hash")));
+    }
+
     private Result check(Scope scope, String pin) {
         var rows = db.query("SELECT pin_hash,failed_count,locked_until_ms FROM mch_pos_staff_pin" + KEY + " FOR UPDATE",
                 (rs, i) -> new Credential(rs.getString(1), rs.getInt(2), rs.getLong(3)), scopeArgs(scope));

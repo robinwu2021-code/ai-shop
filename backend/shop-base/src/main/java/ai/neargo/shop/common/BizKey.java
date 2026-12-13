@@ -18,6 +18,8 @@ public final class BizKey {
     public static final String OPERATING_ENTITY = "OE";
     public static final String MANAGEMENT_SPACE = "MGS";
     public static final String MANAGEMENT_GRANT = "MGG";
+    /** 店长授权单（06 号契约 §6.1 manager-grants，TDD-POS统一登录与角色权限 S-4） */
+    public static final String MANAGER_APPROVAL = "MGA";
     public static final String BRAND = "BR";
     public static final String BRAND_FINANCIAL_ACTIVATION = "BRFA";
     public static final String BRAND_BINDING = "BRB";

@@ -57,6 +57,7 @@ TABLES = [
     "mch_hq_release", "mch_hq_release_store",  # n_base 四域 WP5 总部下发（挂连锁，V2 补下发内容与范围）
     "mch_chain_franchise",         # n_base 四域 WP6：加盟合约（V2 补表）
     "mch_store_group", "mch_store_group_member",  # n_base 四域 WP6：门店分组（V2 补表）
+    "mch_manager_grant",           # TDD-POS统一登录与角色权限 S-4：店长授权单（V2 补表）
 ]
 
 # 过渡列：同名表里新设计去掉了、平台代码还在用的列（列定义取自旧测试库）。换完对应那一项就从这里删

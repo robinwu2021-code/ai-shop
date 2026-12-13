@@ -1,0 +1,214 @@
+package ai.neargo.shop.merchantbridge.impl;
+
+import ai.neargo.auth.store.SubjectKind;
+import ai.neargo.shop.auth.BizIdentityResolver;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.Realm;
+import ai.neargo.shop.common.BizDetailedException;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import ai.neargo.shop.common.ratelimit.RateLimiter;
+import ai.neargo.shop.common.ratelimit.RateRule;
+import ai.neargo.shop.merchant.service.MerchantStaffService;
+import ai.neargo.shop.merchant.service.PosStaffPinService;
+import ai.neargo.shop.user.service.EmailOtpService;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.user.service.AuthService;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * 店长授权单（06 号契约 §6.1、§6.6、§6.9，TDD-POS统一登录与角色权限 S-4）。
+ *
+ * <p>店员在收银机上要做自己没权限的事，店长当场输密码或 PIN；本服务验店长、看店长在这家店有没有那个权限，
+ * 签一张 5 分钟有效、只能用一次的授权单。退款等端点凭 grantNo 核销（{@link ManagerGrantPort}）。
+ *
+ * <p><b>失败计数与 PIN 表的锁定分开</b>（§6.6 第 4 点）：按「主体 + 方式 + 店长凭证」计，
+ * 不论密码还是 PIN，连错 5 次锁 15 分钟；成功一次清零。PIN 只比对哈希，不动 {@code mch_pos_staff_pin} 的计数。
+ */
+@Service
+public class ManagerGrantService implements ManagerGrantPort {
+
+    static final Duration TTL = Duration.ofMinutes(5);
+    static final RateRule TRIES = new RateRule("manager-grant", Duration.ofMinutes(15), 5);
+
+    public enum Method { PASSWORD, PIN }
+
+    public record Issue(String tenantNo, String merchantNo, String storeNo, LoginUser caller, String perm,
+                        String requesterNo, Method method, String principal, String credential) {}
+
+    public record Issued(String grantNo, String approverNo, String approverName, String perm, Instant expiresAt) {}
+
+    public record Offline(String tenantNo, String merchantNo, String storeNo, String grantLocalId, String perm,
+                          String requesterNo, String approverNo, Instant at, String orderNo) {}
+
+    /** @param approverHadPerm 店长此刻是否仍有该权限；false 只记稽核，不回错（离线那一刻的事已经发生） */
+    public record Recorded(String grantNo, boolean approverHadPerm) {}
+
+    private final JdbcTemplate db;
+    private final AuthService auth;
+    private final MerchantStaffService staff;
+    private final BizIdentityResolver identities;
+    private final PosStaffPinService pins;
+    private final RateLimiter limiter;
+    private final Clock clock;
+
+    public ManagerGrantService(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate db,
+                               AuthService auth, MerchantStaffService staff, BizIdentityResolver identities,
+                               PosStaffPinService pins, RateLimiter limiter, ObjectProvider<Clock> clock) {
+        this.db = db;
+        this.auth = auth;
+        this.staff = staff;
+        this.identities = identities;
+        this.pins = pins;
+        this.limiter = limiter;
+        this.clock = clock.getIfAvailable(Clock::systemUTC);
+    }
+
+    public Issued issue(Issue r) {
+        requireGrantable(r.perm());
+        String self = staff.operatorOf(r.merchantNo(), r.caller()).staffNo();
+        if (self == null || !self.equals(r.requesterNo())) throw denied("REQUESTER_MISMATCH");
+        if (r.method() == Method.PIN && !pins.enabled(new PosStaffPinService.Scope(r.tenantNo(), r.merchantNo(), null, null, null))) {
+            throw denied("PIN_DISABLED");
+        }
+        String principal = r.method() == Method.PASSWORD ? normalize(r.principal()) : r.principal().trim();
+        String tries = "mgrant:" + r.tenantNo() + ":" + r.merchantNo() + ":" + r.method() + ":" + principal;
+        var decision = limiter.tryAcquire(tries, TRIES);
+        if (!decision.allowed()) {
+            throw new BizDetailedException(ErrorCode.MANAGER_GRANT_INVALID,
+                    Map.of("reason", "LOCKED", "retryAfterSeconds", Math.max(1, decision.retryAfter().toSeconds())));
+        }
+        String approver = r.method() == Method.PASSWORD
+                ? passwordApprover(r.merchantNo(), principal, r.credential())
+                : pinApprover(r, principal);
+        limiter.reset(tries);
+        if (approver.equals(r.requesterNo())) {
+            throw new BizDetailedException(ErrorCode.PAY_APPROVAL_SAME_PERSON, Map.of("reason", "SAME_PERSON"));
+        }
+        if (!can(approver, r.merchantNo(), r.storeNo(), r.perm())) throw denied("NO_PERM");
+        long now = clock.millis();
+        long expires = now + TTL.toMillis();
+        String grantNo = BizKey.next(BizKey.MANAGER_APPROVAL);
+        db.update("""
+                INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,approver_no,method,
+                                              approved_at_ms,expires_at_ms)
+                VALUES(?,?,?,?,?,?,?,?,?,?)
+                """, r.tenantNo(), grantNo, r.merchantNo(), r.storeNo(), r.perm(), r.requesterNo(), approver,
+                r.method().name(), now, expires);
+        return new Issued(grantNo, approver, staff.displayNameOf(approver), r.perm(), Instant.ofEpochMilli(expires));
+    }
+
+    /** 离线授权补报：按「主体 + 申请人 + 设备授权号」防重，重复补报回同一张单 */
+    public Recorded recordOffline(Offline r) {
+        requireGrantable(r.perm());
+        boolean hadPerm = can(r.approverNo(), r.merchantNo(), r.storeNo(), r.perm());
+        if (!hadPerm && !memberOfStore(r.approverNo(), r.merchantNo(), r.storeNo())) throw denied("APPROVER_UNKNOWN");
+        long at = r.at().toEpochMilli();
+        String grantNo = BizKey.next(BizKey.MANAGER_APPROVAL);
+        try {
+            db.update("""
+                    INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,approver_no,method,
+                                                  grant_local_id,order_no,approver_had_perm,approved_at_ms,expires_at_ms,
+                                                  consumed_at_ms,consumed_by)
+                    VALUES(?,?,?,?,?,?,?,'OFFLINE',?,?,?,?,?,?,?)
+                    """, r.tenantNo(), grantNo, r.merchantNo(), r.storeNo(), r.perm(), r.requesterNo(), r.approverNo(),
+                    r.grantLocalId(), r.orderNo(), hadPerm ? 1 : 0, at, at, clock.millis(), r.orderNo());
+            return new Recorded(grantNo, hadPerm);
+        } catch (DuplicateKeyException replay) {
+            return db.queryForObject("""
+                    SELECT grant_no, approver_had_perm FROM mch_manager_grant
+                    WHERE tenant_no=? AND entity_no=? AND requester_no=? AND grant_local_id=?
+                    """, (rs, i) -> new Recorded(rs.getString(1), rs.getInt(2) == 1),
+                    r.tenantNo(), r.merchantNo(), r.requesterNo(), r.grantLocalId());
+        }
+    }
+
+    @Override
+    public Approval consume(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,
+                            String usedBy) {
+        long now = clock.millis();
+        int used = db.update("""
+                UPDATE mch_manager_grant SET consumed_at_ms=?, consumed_by=?
+                WHERE grant_no=? AND entity_no=? AND store_no=? AND perm=? AND requester_no=? AND method<>'OFFLINE'
+                  AND consumed_at_ms IS NULL AND expires_at_ms>?
+                """, now, usedBy, grantNo, merchantNo, storeNo, perm, requesterNo, now);
+        List<Map<String, Object>> rows = db.queryForList("""
+                SELECT entity_no, store_no, perm, requester_no, approver_no, method, consumed_at_ms, consumed_by, expires_at_ms
+                FROM mch_manager_grant WHERE grant_no=?
+                """, grantNo);
+        if (rows.isEmpty()) throw invalid("NOT_FOUND");
+        var row = rows.getFirst();
+        if (used == 1) return new Approval(grantNo, (String) row.get("approver_no"));
+        if (!merchantNo.equals(row.get("entity_no")) || !storeNo.equals(row.get("store_no"))
+                || !perm.equals(row.get("perm")) || !requesterNo.equals(row.get("requester_no"))
+                || "OFFLINE".equals(row.get("method"))) {
+            throw invalid("MISMATCH");
+        }
+        if (row.get("consumed_at_ms") != null) throw invalid("USED");
+        throw invalid("EXPIRED");
+    }
+
+    private String passwordApprover(String merchantNo, String principal, String password) {
+        AuthService.VerifiedPrincipal verified;
+        try {
+            verified = auth.verify(new AuthService.LoginCommand("PASSWORD", principal, password, null, null, null, null));
+        } catch (BizException wrong) {
+            if (wrong.errorCode() == ErrorCode.PASSWORD_NOT_SET) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+            throw wrong;
+        }
+        String account = staff.accountOfLogin(merchantNo, verified.userNo(), principal);
+        // 密码对、但不是本主体的人：对申请人来说与「没权限」一样
+        if (account == null) throw denied("NO_PERM");
+        return account;
+    }
+
+    private String pinApprover(Issue r, String approverNo) {
+        if (!pins.matchesAccount(r.tenantNo(), r.merchantNo(), r.storeNo(), approverNo, r.credential())) {
+            throw BizException.of(ErrorCode.PASSWORD_INVALID);
+        }
+        return approverNo;
+    }
+
+    private boolean can(String accountNo, String merchantNo, String storeNo, String perm) {
+        var ctx = identities.resolveStrict(asAccount(accountNo), storeNo);
+        return merchantNo.equals(ctx.merchantNo()) && ctx.can(perm);
+    }
+
+    private boolean memberOfStore(String accountNo, String merchantNo, String storeNo) {
+        var ctx = identities.resolveStrict(asAccount(accountNo), storeNo);
+        return merchantNo.equals(ctx.merchantNo());
+    }
+
+    private static LoginUser asAccount(String accountNo) {
+        return new LoginUser(Realm.MERCHANT, SubjectKind.MCH, accountNo, null, List.of(), List.of(), null, null);
+    }
+
+    private static void requireGrantable(String perm) {
+        if (!BizPerms.selectableCodes().contains(perm)) throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
+    private static String normalize(String principal) {
+        String p = principal == null ? "" : principal.trim();
+        return p.contains("@") ? EmailOtpService.normalize(p) : p;
+    }
+
+    private static BizException denied(String reason) {
+        return new BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN, Map.of("reason", reason));
+    }
+
+    private static BizException invalid(String reason) {
+        return new BizDetailedException(ErrorCode.MANAGER_GRANT_INVALID, Map.of("reason", reason));
+    }
+}

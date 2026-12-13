@@ -186,6 +186,18 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         return new Operator(userNo, row.getMchAccountNo(), name, row.getEmployeeCode());
     }
 
+    @Override
+    public String accountOfLogin(String merchantNo, String userNo, String principal) {
+        boolean email = principal.contains("@");
+        var rows = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getEntityNo, merchantNo).eq(MchAccount::getStatus, MchAccount.ACTIVE)
+                .and(q -> q.eq(MchAccount::getUserNo, userNo).or().eq(MchAccount::getLoginUserNo, userNo)
+                        .or(w -> w.isNull(MchAccount::getLoginUserNo)
+                                .eq(email ? MchAccount::getLoginEmail : MchAccount::getLoginPhone, principal)))
+                .orderByDesc(MchAccount::getIsOwner).orderByAsc(MchAccount::getId)));
+        return rows.isEmpty() ? null : rows.getFirst().getMchAccountNo();
+    }
+
     private MchAccount currentAccount(String principal) {
         if (principal == null || principal.isBlank()) return null;
         return DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(

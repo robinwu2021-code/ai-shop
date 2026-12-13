@@ -797,6 +797,29 @@ CREATE TABLE IF NOT EXISTS mch_store_group_member (
   CONSTRAINT mch_store_group_member__uk_store_group_member UNIQUE (tenant_no, group_no, store_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS mch_manager_grant (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  grant_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  perm varchar(64) NOT NULL,
+  requester_no varchar(64) NOT NULL,
+  approver_no varchar(64) NOT NULL,
+  method varchar(16) NOT NULL,
+  grant_local_id varchar(64) DEFAULT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  approver_had_perm tinyint NOT NULL DEFAULT 1,
+  approved_at_ms bigint NOT NULL,
+  expires_at_ms bigint NOT NULL,
+  consumed_at_ms bigint DEFAULT NULL,
+  consumed_by varchar(64) DEFAULT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+)
+$$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
 BEGIN
   DELETE FROM mch_role_point WHERE entity_no=p_entity AND role_code=p_role;
