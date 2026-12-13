@@ -3,7 +3,7 @@
 状态：草稿（方案已确认；交易库新表待审查批准后实现，见 [审查单](./审查单-交易库-ord_terminal_payment-2026-12-10.md)）
 档位：1 · 依据：Pocket `docs/台湾进件收款发票/02-设计/12-P3刷卡服务端待办与验收.md` P0-2 / P0-3 / P0-6 · 产出：本文
 关联：[方案-P3刷卡-ai-shop侧对接-2026-12-10](./方案-P3刷卡-ai-shop侧对接-2026-12-10.md)（选型与理由的全文；本文只写落地）· [TDD-订单支付改走near-pay收单v2](./TDD-订单支付改走near-pay收单v2.md)
-创建：2026-12-10 · 最后更新：2026-12-10
+创建：2026-12-10 · 最后更新：2026-12-13
 
 契约变动：新增 4 个 `/biz` 端点、1 张交易库表、3 个错误码（含三语 i18n）、`AcquiringOrderApi.CreateOrder` 加可选字段 `terminalNo`、1 个配置项。对端 NearPay 的模型已有 `terminalNo`，HTTP 层漏传由 NearPay 会话修（方案 G-1～G-4）。
 
@@ -90,13 +90,16 @@
 
 ```json
 // POST 请求（2026-12-11 S-5 起不收 productCode：near-pay 建单不按产品码路由，产品在终端刷卡时定；多送的字段被忽略）
-{ "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD" }
+{ "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD", "method": "WALLET_QR" }  // method 2026-12-13 §2.2 起，可省 = CARD
 // 响应（四个端点的单个尝试同形）
 { "attemptNo": "TPA…", "orderNo": "…", "subOrderNo": "…", "payOrderNo": "PYO…", "terminalNo": "T…",
   "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false,
   // 2026-12-11 S-6 起：
   "card": { "brand": "VISA", "last4": "3294", "entryMode": "CONTACTLESS" }, "authCode": "930412",
-  "paidAt": "…", "refundedMinor": 0 }
+  "paidAt": "…", "refundedMinor": 0,
+  // 2026-12-13 §2.2 起：建尝试时的方式；实际付款方式（付款成功后才有：CARD / APPLE_PAY / GOOGLE_PAY / CARD_WEB）。
+  // card 只在 paymentMethod=CARD 时给
+  "method": "CARD", "paymentMethod": "CARD" }
 ```
 
 错误按本仓库约定一律 HTTP 200 + 信封 `code`：`NOT_FOUND`(10404) / `STORE_ORDER_STATE_INVALID`(20024，已付、已取消、撤回时已付) / `STORE_ORDER_CURRENCY_MISMATCH`(20030) / `STORE_ORDER_AMOUNT_EXCEEDS_DUE`(20031) / `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`(20032) / `STORE_ORDER_TERMINAL_UNAVAILABLE`(20033) / `CONFLICT`(10409，同键不同内容) / `PAY_CHANNEL_UNAVAILABLE`(70045) / `BAD_REQUEST`(10400，入参与请求头)。没有 `ORDER_ALREADY_PAID`、`IDEMPOTENCY_CONFLICT` 这类码（方案稿旧名）。
