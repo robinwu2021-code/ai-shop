@@ -437,21 +437,47 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 
 **包**（2026-12-13 已在本机打好，未上传）：
 
-- 提交：origin/v2 `97eb7f09b`（完整 `97eb7f09b46217974aa2234320a41d62ed4ddab4`），干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b`（detached，`git status` 为空）。
+- 提交：`118ef3047`（完整 `118ef3047994dfadfd5585c9fe4a3401f1273f1f`）= origin/v2 `97eb7f09b` + 打包前 pre-push 抓到的 4 项修复（终端退款 70085 / 70086 提示补参数，其余三项是契约声明与守卫口径）。本地分支 `claude/pos-unified-auth`，**未推送**；干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-118ef3047`（detached，`git status` 为空）。
 - 构建：`cd backend && mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`（与 `77ae3940d`、`9f14db05a` 同一组 profile，无餐饮）。
-- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b/backend/shop-app/target/shop-app-v2-97eb7f09b-beauty.jar`（149,024,184 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `9692f5867240d0f0a5e12b7ce3db1836e23b4408d73fa8a21e31dd82cb8d95bc`。包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准，并核对过包内有本分支最后一个提交的 `StoreStaffRoster$LegacyRoster`。`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
-- 打包前 pre-push（HEAD = `97eb7f09b`）：生成物闸门 24 项、`packages/shared` 守卫 27 项在分支起点 `0861e05af` 上同样红（既有欠账）；本分支新增 4 项守卫失败，修在 `118ef3047`，**不在这个包里**。
-  其中一项影响用户：终端退款超额（70086）和原单状态不对（70085）的提示少了参数，显示字面的 `{0}`；其余三项只是契约声明与守卫口径。要带上修复，就在 `118ef3047` 上用同一条命令重新打包，下文的 `REF` 与 sha256 随之替换。
+- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-118ef3047/backend/shop-app/target/shop-app-v2-118ef3047-beauty.jar`（149,024,463 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `415fed07d14fb6d4f5632bcf140e22148c9dbf942c33629b7895efe8c525111b`。
+- 核对：包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准；包内的 `StoreTerminalRefundServiceImpl` 已带修复，`BizStoreSyncController` 有本分支名册兼容；`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
+- 先前在 `97eb7f09b` 打的包（sha256 `9692f586…8d95bc`，`/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b`）作废，不要上传。
+- pre-push（全量，HEAD = `8783dcc51`，即本包提交加一份文档）：后端编译通过，全量 4220 跑 19 红；生成物闸门 24 项、`packages/shared` 守卫 27 项、b-app 类型检查 3 个错（print-templates）；以上全部在分支起点 `0861e05af` 上同样红，逐项比过，是既有欠账。两端单测全过。
 - `shop.pos.staff-roster.new-min-version` 不在包内任何配置文件里，代码里缺省为空（`@Value("${shop.pos.staff-roster.new-min-version:}")`），只由 .81 的配置决定。
 
-**⚠️ 这个包是 v2 HEAD，比 .81 现跑的 `9f14db05a` 多带了交易 T0-a `21745028e`**（`77ae3940d`、`9f14db05a` 当初特意不带它）。
-T0-a 写报价时用 `ord_price_quote.facts_hash`、`request_hash` 两列；.61 `n_trade_full` 没有这两列时，经报价引擎的报价（零售结账、柜台、美业 BM04）全部报「列不存在」。
-补列脚本是 `deploy/ume/t0-price-quote-hash/README.md`（须用户批准，本文档没有它的执行记录）。所以换包前：
-
-1. 只读核对两列在不在（下面 5a 的第一条 SQL）；
-2. 不在 → 先请用户批准执行 t0-price-quote-hash，或改为以 `9f14db05a` 为底 cherry-pick 本分支 18 个提交另打包（那样不带 T0-a）。在这件事定下来之前**不要换这个包**。
+**⚠️ 这个包基于 v2 HEAD，比 .81 现跑的 `9f14db05a` 多带了交易 T0-a `21745028e`**（`77ae3940d`、`9f14db05a` 当初特意不带它）。处理见下面「T0-a 两列」，**定下来之前不要换这个包**。
 
 其余多出来的提交：`29de74ae8`（权限码，对应脚本 31，12-11 已执行）、`9b02f14f3`（只改 ops-web）、美业 `efec83491`、`0b0a67654`（.81 已经以 cherry-pick 形式在跑）、一串只改文档或测试闸门的提交，不需要额外的库改动。
+
+**T0-a 两列（`n_trade_full.ord_price_quote`；是否执行由用户在本会话定）**
+
+- 为什么要：T0-a 写报价时写 `facts_hash`、`request_hash`。.81 的交易句柄指 .61 `n_trade_full`，没有这两列时，经报价引擎的报价（零售结账、柜台、美业 BM04）一律报「列不存在」。
+- 脚本位置：`deploy/ume/t0-price-quote-hash/README.md`（T0-a 会话写的，SQL 在正文里，没有单独的 `.sql` 文件）；依据 [TDD-T0报价接主干开单](../../../docs/technical/TDD-T0报价接主干开单.md) §2.2。本文档至今没有它的执行记录。
+- 主库迁移 `V746__price_quote_design_status.sql` **不用管**：生产不跑主库 Flyway（`application.yml` 已删主库迁移配置），`n_trade_full` 的 `status` 是设计结构的 `varchar(10)`，没有旧的 CHECK。
+
+只读核对（.61，任何人可先跑，不改库）：
+
+```sql
+-- 1) 两列在不在：2 行 = 已补，可以直接换包；0 行 = 要先补列
+SELECT column_name, column_type, is_nullable FROM information_schema.columns
+ WHERE table_schema='n_trade_full' AND table_name='ord_price_quote' AND column_name IN ('facts_hash','request_hash');
+-- 2) 表大小（估算 ALTER 时长）与旧包留下、还没过期的报价（见下面「换包瞬间」）
+SELECT COUNT(*) total, SUM(status='READY' AND expires_at > UTC_TIMESTAMP()) live_ready FROM n_trade_full.ord_price_quote;
+```
+
+补列（只在第 1 条为 0 行时；须用户批准；root 经 `mysqlw`，`--default-character-set=utf8mb4`，不加 `--force`）：
+
+```sql
+-- 备份：mysqldump --single-transaction --no-data n_trade_full ord_price_quote > ord_price_quote-before-t0a-<时间>.sql
+ALTER TABLE n_trade_full.ord_price_quote
+  ADD COLUMN facts_hash char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对' AFTER confirmed_by,
+  ADD COLUMN request_hash char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对' AFTER facts_hash;
+-- 执行后再跑一遍上面第 1 条，应为 2 行
+```
+
+- 只加可空列，不改数据；旧包不读这两列，所以**可以在换包前任何时候执行**，先补列再换包。
+- 回滚：`ALTER TABLE n_trade_full.ord_price_quote DROP COLUMN request_hash, DROP COLUMN facts_hash;`，前提是新包已撤下。
+- 换包瞬间：新包只消费状态为 `ACTIVE` 的报价，旧包写的是 `READY`。换包时还没过期的旧报价（上面第 2 条的 `live_ready`）在新包里用不了，顾客或店员重新报价即可；报价本来就短时有效，不需要改数据。
 
 **5a. 换包前核对（只读）**
 
@@ -464,7 +490,7 @@ grep -c "^shop.pos.staff-roster.new-min-version=" $B/conf/payment-sse.private.pr
 ```
 
 ```sql
--- .61，只读：T0-a 两列（应为 2 行）；第 1–3 步脚本已执行（三条都应有结果）
+-- .61，只读：T0-a 两列（应为 2 行，见上「T0-a 两列」）；第 1–3 步脚本已执行（三条都应有结果）
 SELECT column_name FROM information_schema.columns WHERE table_schema='n_trade_full' AND table_name='ord_price_quote' AND column_name IN ('facts_hash','request_hash');
 SELECT table_name FROM information_schema.tables WHERE (table_schema,table_name) IN (('n_base','mch_manager_grant'),('n_trade_full','ord_terminal_refund'));
 SELECT column_name FROM information_schema.columns WHERE table_schema='n_base' AND table_name='mch_pos_staff_pin' AND column_name='offline_hash';
@@ -474,14 +500,14 @@ SELECT column_name FROM information_schema.columns WHERE table_schema='n_base' A
 
 ```bash
 # 本机 → .81（经 /tmp 再 sudo 放入）
-scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b/backend/shop-app/target/shop-app-v2-97eb7f09b-beauty.jar ume-db61:/tmp/shop-app-v2-97eb7f09b-beauty.jar
+scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-118ef3047/backend/shop-app/target/shop-app-v2-118ef3047-beauty.jar ume-db61:/tmp/shop-app-v2-118ef3047-beauty.jar
 ```
 
 ```bash
 # .81
-REF=97eb7f09b; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
+REF=118ef3047; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
 sudo touch $B/.claude-$REF-release.lock
-sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 9692f5867240d0f0a5e12b7ce3db1836e23b4408d73fa8a21e31dd82cb8d95bc
+sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 415fed07d14fb6d4f5632bcf140e22148c9dbf942c33629b7895efe8c525111b
 sudo install -o 65534 -g 65534 -m 0644 /tmp/shop-app-v2-$REF-beauty.jar $B/releases/
 sudo cp -p $B/release-ref $B/release-ref.before-$REF-$T
 sudo cp -p $B/conf/payment-sse.private.properties $B/conf/payment-sse.private.properties.before-$REF-$T
@@ -499,7 +525,7 @@ sudo $B/run.sh restart
 
 ```bash
 docker ps --filter name=ai-shop-v2-beauty --format '{{.Names}} {{.Status}}'   # Up，重启 0 次
-docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-97eb7f09b-beauty
+docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-118ef3047-beauty
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.3.81:18190/actuator/health   # 200（约 1 分钟起好）
 sudo $B/run.sh logs 300 | grep -E "ERROR|Unknown column|doesn't exist" | grep -v ship-track   # 预期空
 sudo rm $B/.claude-$REF-release.lock
@@ -515,8 +541,8 @@ sudo rm $B/.claude-$REF-release.lock
 
 ```bash
 B=/data0/app/ai-shop-v2-beauty; T=<换包时的时间戳>
-sudo cp -p $B/release-ref.before-97eb7f09b-$T $B/release-ref
-sudo cp -p $B/conf/payment-sse.private.properties.before-97eb7f09b-$T $B/conf/payment-sse.private.properties
+sudo cp -p $B/release-ref.before-118ef3047-$T $B/release-ref
+sudo cp -p $B/conf/payment-sse.private.properties.before-118ef3047-$T $B/conf/payment-sse.private.properties
 sudo $B/run.sh restart
 ```
 
