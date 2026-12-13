@@ -1106,6 +1106,9 @@ class StoreOrderMysqlTest {
         assertEquals(600, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
         assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
                 String.class, view.subOrderNo()));
+        assertEquals("600/PARTIAL", jdbc.queryForObject(
+                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
+                String.class, view.subOrderNo()));
         // 回查的已退累计落后于推送：等
         assertEquals(Outcome.PENDING, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
         // 金额不符：超过剩余可退，不记
@@ -1116,6 +1119,9 @@ class StoreOrderMysqlTest {
         assertEquals(1000, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
         assertEquals("SUCCEEDED", terminal.get(TILL, view.orderNo(), no, false).status(), "尝试仍是已收款，退款看 refundedMinor");
         assertEquals("REFUNDED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                String.class, view.subOrderNo()));
+        assertEquals("1000/FULL", jdbc.queryForObject(
+                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
                 String.class, view.subOrderNo()));
         // 全额退完后再来一个事件：不记
         assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|R4|1", refundFacts(a, "R4", 100, 1100)));

@@ -186,11 +186,16 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         unscoped(() -> offlinePayments.insertTerminalRefund(sub.getEntityNo(), sub.getStoreNo(),
                 BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), order.getCurrency(), sub.getSubOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
                 r.kind(), r.refundedAt(), operator));
-        if (r.full()) {
-            // 已付后的各状态都可退完；沿用子单既有终态 REFUNDED。主单状态不动（门店单没有主单级退款状态，同商城售后口径）
-            unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                    .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
-                    .set("status", OrdSubOrder.REFUNDED).setSql("version=version+1")));
+        // 同一事务中，按已去重并锁定的本地累计更新子单。乱序事件不能直接使用推送累计。
+        var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
+                .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
+                .le("refunded_minor", r.refundedMinorTotal())
+                .set("refunded_minor", r.refundedMinorTotal())
+                .set("refund_progress", r.full() ? "FULL" : "PARTIAL")
+                .setSql("version=version+1");
+        if (r.full()) projection.set("status", OrdSubOrder.REFUNDED);
+        if (unscoped(() -> subOrders.update(null, projection)) != 1) {
+            throw new IllegalStateException("Terminal refund projection conflict: " + r.subOrderNo());
         }
         events.publish(new OrderEvents.SubOrderRefunded(sub.getSubOrderNo(), sub.getOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), r.refundedMinorTotal(), r.full(),

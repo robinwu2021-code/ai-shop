@@ -193,7 +193,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 .withReturned(orderService.returnedOf(sub))
                 .withTrace(traceOf(sub))
                 .withPaymentResolution(paymentResolutionOf(sub))
-                .withLogisticsSync(syncOf(sub.getSubOrderNo()));
+                .withLogisticsSync(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
+                        ? null : syncOf(sub.getSubOrderNo()));
     }
 
 
