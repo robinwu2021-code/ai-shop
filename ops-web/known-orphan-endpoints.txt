@@ -64,3 +64,7 @@ PUT /ops/store/basics
 # 只给 UME 导入主体（MUME…）批量建支付商户与来源关联，由 deploy/ume/sync-check/migrate.py 以运营身份逐户调用；
 # 739 户已在 UME166 跑完，一次性迁移动作，不做页面。
 POST /ops/merchant/{entityNo}/pay-service/migrate
+# ── 2026-12-13 追加 2 条：员工门店代码登录（Pocket 19 号方案 O2、O3；TDD-门店代码登录）──
+# 方案只要求后端：登录日志查询与设备绑定强制停用，给运营排查与处置盗用设备用；运营端页面未排期，接上后从这里删
+GET /ops/login-logs
+POST /ops/device-bindings/revoke
