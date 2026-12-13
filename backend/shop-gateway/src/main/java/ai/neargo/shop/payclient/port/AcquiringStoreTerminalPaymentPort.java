@@ -43,6 +43,11 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
     private static final Set<String> PAID = Set.of("SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED");
     private static final String NOT_FOUND = "PAY_ORDER_NOT_FOUND";
+    /**
+     * 钱包扫码建单要带给 near-pay 的字段名还没定（06 号契约 §7.2「字段名由 NearPay 定」）。定之前本端口拒绝钱包单，
+     * 不在 near-pay 建出一张刷卡单；服务把 {@code PAY_CHANNEL*} 拒绝转成 70045，与门店没开通钱包同一表现。
+     */
+    static final String WALLET_QR_NOT_WIRED = "PAY_CHANNEL_WALLET_QR_NOT_WIRED";
 
     private final AcquiringOrderApi api;
     private final PaySourceLinkApi sourceLinks;
@@ -69,6 +74,10 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     public Created create(Create r) {
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!CARD.equals(r.method())) {
+            log.warn("[terminal-payment] 钱包扫码建单尚未接 near-pay attempt={} method={}", r.attemptNo(), r.method());
+            return new Created(null, WALLET_QR_NOT_WIRED);
+        }
         Owner owner = owner(r.entityNo(), r.storeNo());
         var cmd = new CreateOrder(BIZ_TYPE, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
                 r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo());

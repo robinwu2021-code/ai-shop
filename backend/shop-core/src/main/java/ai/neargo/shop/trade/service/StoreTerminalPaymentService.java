@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
@@ -17,8 +18,18 @@ public interface StoreTerminalPaymentService {
 
     record Scope(String entityNo, String storeNo, String operatorNo) { }
 
-    /** {@code amountMinor} 为空 = 剩余应收；一期给了也必须等于剩余应收（J-4） */
-    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency) { }
+    /**
+     * {@code amountMinor} 为空 = 剩余应收；一期给了也必须等于剩余应收（J-4）。
+     * {@code method}：{@code CARD}（缺省）/ {@code WALLET_QR}（06 号契约 §7.2）。
+     */
+    record CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency, String method) {
+        public CreateCmd {
+            if (method == null) method = StoreTerminalPaymentPort.CARD;
+        }
+        public CreateCmd(String idemKey, String terminalNo, Long amountMinor, String currency) {
+            this(idemKey, terminalNo, amountMinor, currency, null);
+        }
+    }
 
     /**
      * 三端契约 §4.1。{@code card / authCode / paidAt} 成功后才有（来自 near-pay 回查，回查还没返回时取结果推送）；
@@ -26,7 +37,15 @@ public interface StoreTerminalPaymentService {
      */
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
-                       boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) { }
+                       boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
+                       String method) {
+        public AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
+                           long amountMinor, String currency, String status, Instant expireAt, String failCode,
+                           boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) {
+            this(attemptNo, orderNo, subOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
+                    failCode, replayed, card, authCode, paidAt, refundedMinor, StoreTerminalPaymentPort.CARD);
+        }
+    }
 
     /** {@code last4} 只有末四位；不给 BIN 与卡号 */
     record CardView(String brand, String last4, String entryMode) { }

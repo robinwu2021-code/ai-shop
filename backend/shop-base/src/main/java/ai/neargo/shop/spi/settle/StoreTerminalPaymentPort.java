@@ -24,9 +24,23 @@ public interface StoreTerminalPaymentPort {
      */
     Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
-    /** @param operatorNo 操作人员工号（mch_account_no，06 号契约 §6.2、§6.6），带给支付服务写进支付单 */
+    /**
+     * @param operatorNo 操作人员工号（mch_account_no，06 号契约 §6.2、§6.6），带给支付服务写进支付单
+     * @param method 收款方式（06 号契约 §7.2）：{@link #CARD} P3 刷卡、{@link #WALLET_QR} 钱包扫码（near-pay H5 收银台）
+     */
     record Create(String attemptNo, String subOrderNo, String entityNo, String storeNo, String terminalNo,
-                  long amountMinor, String currency, String subject, Instant expireAt, String operatorNo) { }
+                  long amountMinor, String currency, String subject, Instant expireAt, String operatorNo,
+                  String method) {
+        public Create(String attemptNo, String subOrderNo, String entityNo, String storeNo, String terminalNo,
+                      long amountMinor, String currency, String subject, Instant expireAt, String operatorNo) {
+            this(attemptNo, subOrderNo, entityNo, storeNo, terminalNo, amountMinor, currency, subject, expireAt,
+                    operatorNo, CARD);
+        }
+    }
+    /** 收款方式：P3 刷卡（缺省） */
+    String CARD = "CARD";
+    /** 收款方式：钱包扫码（Apple Pay / Google Pay / 网页输卡号，06 号契约 §7） */
+    String WALLET_QR = "WALLET_QR";
 
     record Created(Payment payment, String rejectCode) { }
 

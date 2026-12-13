@@ -936,6 +936,49 @@ class StoreOrderMysqlTest {
         assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
     }
 
+    /** 06 号契约 §7.1–7.2：撤回刷卡（CANCELLED）后，同一子单换新 key 以钱包扫码建尝试；方式落 product_code、带给支付服务 */
+    @Test
+    void walletQrAttemptFollowsACancelledCardAttemptAndKeepsItsMethod() {
+        var view = sale("POS-WQ-1");
+        var card = charge(view, "WQ-CARD", null);
+        assertEquals("CARD", card.method());
+        assertEquals("CARD", terminalPay.creates.getFirst().method());
+
+        terminalPay.closeUnknown = true;
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), card.attemptNo()).status());
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> wallet(view, "WQ-WALLET"));
+        terminalPay.closeUnknown = false;
+        assertEquals("CANCELLED", terminal.cancel(TILL, view.orderNo(), card.attemptNo()).status());
+
+        var w = wallet(view, "WQ-WALLET");
+        assertEquals("PENDING", w.status());
+        assertEquals("WALLET_QR", w.method());
+        assertEquals("WALLET_QR", terminalPay.creates.getLast().method());
+        assertEquals("WALLET_QR", jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, w.attemptNo()));
+        assertNull(jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, card.attemptNo()), "刷卡尝试的 product_code 仍为空");
+
+        assertTrue(wallet(view, "WQ-WALLET").replayed(), "同 key 同方式是重放");
+        assertCode(ErrorCode.CONFLICT, () -> charge(view, "WQ-WALLET", null));
+        assertEquals("WALLET_QR", terminal.get(TILL, view.orderNo(), w.attemptNo(), false).method());
+    }
+
+    /** 门店没开通钱包：支付服务拒绝建单，透传 70045，子单释放 */
+    @Test
+    void walletQrRejectedByThePaymentServiceIsChannelUnavailable() {
+        var view = sale("POS-WQ-REJECT");
+        terminalPay.rejectCode = "PAY_CHANNEL_WALLET_DISABLED";
+        assertCode(ErrorCode.PAY_CHANNEL_UNAVAILABLE, () -> wallet(view, "WQ-REJECT"));
+        terminalPay.rejectCode = null;
+        assertEquals("PENDING", charge(view, "WQ-REJECT-CARD", null).status());
+    }
+
+    private StoreTerminalPaymentService.AttemptView wallet(StoreSaleView view, String key) {
+        return terminal.create(TILL, view.orderNo(),
+                new StoreTerminalPaymentService.CreateCmd(key, "P3-01", null, "TWD", "WALLET_QR"));
+    }
+
     @Test
     void terminalCancelClosesFirstAndOnlyThenFreesTheSubOrder() {
         var view = sale("POS-TP-CANCEL");

@@ -138,6 +138,16 @@
 | S-6 卡资料 | `ord_terminal_payment` 加 `auth_code`、`card_source`（QUERY/EVENT）、`paid_at`、`refunded_minor`（审查单 2026-12-11）；入账时回查优先、推送补缺（用了推送值则 `card_source=EVENT`）；末四码须四位数字，不存 BIN；收款口径显示「VISA **** 3294」；`AttemptView` 加 `card`、`authCode`、`paidAt`、`refundedMinor` | 库表 4 列、响应 4 字段 |
 | S-8 关单 / 退款事件 | 同一结果入口按 `eventType` 分流：`PAYMENT_CLOSED` 回查确认后与补偿同一结果；`REFUND_SUCCEEDED` 先校验（尝试已收款、payOrderNo、币种、金额、推送累计 ≤ 实收）、再以回查为准（`PARTIALLY_REFUNDED`/`REFUNDED` 且已退累计不落后），按 `refundNo` 幂等，记负数 `ord_payment`（`purpose=REFUND`，不带 `order_no`/`pay_order_no`，`corrects_record_no` 指回原收款行），累加 `refunded_minor`，发 `SUB_ORDER_REFUNDED`；退完时子单 → `REFUNDED`。尝试仍是 `SUCCEEDED`，退款看 `refundedMinor` | 新事件 `SUB_ORDER_REFUNDED` |
 
+### §2.2 钱包扫码付（2026-12-13，06 号契约 §7 定稿 v1，分支 `claude/wallet-qr`）
+
+| 项 | 改动 | 契约面 |
+|---|---|---|
+| W-1 库表 | `ord_terminal_payment` 加 `payment_method varchar(16)`（可空，`pay_channel` 之后）；`product_code` 改注释为收款方式。[审查单](./审查单-交易库-ord_terminal_payment-付款方式-2026-12-13.md)，.61 脚本 34（🔒 用户批准后执行，须先于本包） | 库表 1 列 |
+| W-2 建单收 `method` | 请求体加 `method`（`CARD` 缺省 / `WALLET_QR`，其余回 10400）；落 `product_code`（刷卡写空）；请求摘要末段（原 productCode，S-5 起恒空）放 `WALLET_QR`，所以同 key 换方式回 CONFLICT、旧尝试重放不变；`StoreTerminalPaymentPort.Create` 带 `method`；`AttemptView.method`。占用规则不变：撤回停在 CLOSING 时建钱包单回 20032 | 请求 1 字段、响应 1 字段 |
+| W-2 收单端口 | 带给 near-pay 的字段名未定：`AcquiringStoreTerminalPaymentPort` 对钱包单不调 near-pay，回 `PAY_CHANNEL_WALLET_QR_NOT_WIRED`，服务转 70045（与门店没开通同一表现）。名字定了再接 | 无 |
+| W-3 `paymentMethod` | near-pay 查单 `OrderView.paymentMethod` 与 `PAYMENT_SUCCEEDED` 事件的同名字段（回查优先、推送补缺）入账时写 `payment_method`，只收 `CARD`/`APPLE_PAY`/`GOOGLE_PAY`/`CARD_WEB`；`AttemptView.paymentMethod`；`card` 只在 `CARD` 时给。历史行（已付、`product_code` 空、`payment_method` 空）视图回 `CARD` | 响应 1 字段 |
+| W-4 退款 | 不改代码；补钱包单 `needCard=false` 预建到成功的测试 | 无 |
+
 **退款后的发票**（作废 / 折让）本期未接：`SUB_ORDER_REFUNDED` 是待办记录，发票侧消费另开任务。
 
 **上线顺序**：.61 跑 `30-trade-terminal-payment-card-refund.sql` → .81 换含 S-6/S-8 的包，同次重启给 MQ 加绑 `MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`（NearPay 以 `mandatory` 发布，未绑定会退回重试）→ 才让 NearPay 推新事件。旧包收到 `PAYMENT_CLOSED` / `REFUND_SUCCEEDED` 会按成功事件校验回 400，near-pay 会一直重推。

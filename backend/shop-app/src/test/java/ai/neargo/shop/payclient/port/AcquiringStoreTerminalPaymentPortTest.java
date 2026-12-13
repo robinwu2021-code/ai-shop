@@ -103,6 +103,16 @@ class AcquiringStoreTerminalPaymentPortTest {
         verifyNoInteractions(api, links);
     }
 
+    /** 06 号契约 §7.2：带给 near-pay 的字段名没定之前，钱包单不发出去，以 PAY_CHANNEL* 拒绝（服务转 70045） */
+    @Test
+    void wallet_qr_is_refused_without_calling_pay_until_the_field_is_agreed() {
+        var wallet = new Create("TPA1", "SO1", "E1", "ST1", "T1", 10000, "TWD", "门店销售", EXPIRE, "MA1", "WALLET_QR");
+        var created = port.create(wallet);
+        assertThat(created.payment()).isNull();
+        assertThat(created.rejectCode()).isEqualTo("PAY_CHANNEL_WALLET_QR_NOT_WIRED").startsWith("PAY_CHANNEL");
+        verifyNoInteractions(api, links);
+    }
+
     /** 契约 §3.2：渠道交易号取顶层 channelTradeNo（蓝新 TradeNo），不取 attempts[].outTradeNo（发给蓝新的请求号） */
     @Test
     void query_maps_paid_order_with_channel_trade_no() {

@@ -117,9 +117,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public AttemptView create(Scope scope, String orderNo, CreateCmd cmd) {
         StoreTerminalPaymentPort port = port();
-        // 摘要口径保持不变（末尾原是 productCode，S-5 删除后恒为空串），已落库尝试的同 key 重放不会误判冲突
+        // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
         String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
-                + cmd.currency() + "|");
+                + cmd.currency() + "|" + productCode(cmd.method()));
         OrdTerminalPayment row;
         boolean replayed;
         try {
@@ -178,6 +178,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         row.setRequestSha256(sha);
         row.setExpireAt(now().plus(expireAfter));
         row.setOperatorNo(scope.operatorNo());
+        row.setProductCode(productCode(cmd.method()).isEmpty() ? null : productCode(cmd.method()));
         attempts.insert(row);
         return new Reserved(row, false);
     }
@@ -189,7 +190,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getSubOrderNo(),
                     row.getEntityNo(), row.getStoreNo(), row.getTerminalNo(), row.getAmountMinor(), row.getCurrency(),
                     "门店销售 " + row.getOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant(),
-                    row.getOperatorNo()));
+                    row.getOperatorNo(), method(row)));
         } catch (BizException rejected) {
             transition(row, Set.of(CREATING, UNKNOWN), FAILED, rejected.errorCode().name(), null);
             throw rejected;
@@ -598,13 +599,25 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return LocalDateTime.now(clock);
     }
 
+    /** 收款方式落 {@code product_code}（06 号契约 §7.2）：刷卡写空，钱包扫码写 {@code WALLET_QR} */
+    private static String productCode(String method) {
+        if (StoreTerminalPaymentPort.CARD.equals(method)) return "";
+        if (StoreTerminalPaymentPort.WALLET_QR.equals(method)) return StoreTerminalPaymentPort.WALLET_QR;
+        throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
+    private static String method(OrdTerminalPayment r) {
+        return r.getProductCode() == null ? StoreTerminalPaymentPort.CARD : r.getProductCode();
+    }
+
     private AttemptView view(OrdTerminalPayment r, boolean replayed) {
         CardView card = r.getCardBrand() == null && r.getCardMasked() == null ? null
                 : new CardView(r.getCardBrand(), r.getCardMasked() == null ? null
                         : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
         return new AttemptView(r.getAttemptNo(), r.getOrderNo(), r.getSubOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
-                card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor());
+                card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
+                method(r));
     }
 
     private Instant instant(LocalDateTime at) {
