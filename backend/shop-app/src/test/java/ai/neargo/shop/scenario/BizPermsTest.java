@@ -194,8 +194,8 @@ class BizPermsTest {
         List<String> pos = List.of(BizPerms.POS_SHIFT_OWN, BizPerms.POS_SHIFT_OTHERS, BizPerms.POS_SHIFT_DAYEND,
                 BizPerms.POS_CASH_DRAWER, BizPerms.POS_CASH_OUT, BizPerms.POS_REFUND_NORECEIPT, BizPerms.POS_DINE_VOID,
                 BizPerms.POS_DINE_GIFT, BizPerms.POS_DINE_MERGE, BizPerms.POS_TERMINAL_ACTIVATE, BizPerms.POS_DEVICE,
-                BizPerms.POS_DEVICE_UPDATE);
-        assertThat(pos).hasSize(12).allMatch(c -> c.startsWith("pos:"));
+                BizPerms.POS_DEVICE_UPDATE, BizPerms.POS_OFFLINE_LARGE);
+        assertThat(pos).hasSize(13).allMatch(c -> c.startsWith("pos:"));
         for (String code : pos) {
             assertThat(BizPerms.can(manager, code)).as(code).isTrue();
             assertThat(BizPerms.LABELS).as("%s 要有一句话说明", code).containsKey(code);

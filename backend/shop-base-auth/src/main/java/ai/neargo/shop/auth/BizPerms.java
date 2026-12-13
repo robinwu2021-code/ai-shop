@@ -243,6 +243,8 @@ public final class BizPerms {
     public static final String POS_DINE_GIFT = "pos:dine:gift";
     /** 餐饮：并台拆单 */
     public static final String POS_DINE_MERGE = "pos:dine:merge";
+    /** 离线时收超过门槛的金额（Pocket 离线大额收款） */
+    public static final String POS_OFFLINE_LARGE = "pos:offline:large";
     /** 启用刷卡终端 */
     public static final String POS_TERMINAL_ACTIVATE = "pos:terminal:activate";
     /** 装置管理 */
@@ -266,7 +268,7 @@ public final class BizPerms {
                     PAY_REFUND, PAY_STATEMENT, CASH_RECEIVE,
                     POS_SHIFT_OWN, POS_SHIFT_OTHERS, POS_SHIFT_DAYEND, POS_CASH_DRAWER, POS_CASH_OUT,
                     POS_REFUND_NORECEIPT, POS_DINE_VOID, POS_DINE_GIFT, POS_DINE_MERGE,
-                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE),
+                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE),
             // 店员站收银台：收现金、刷卡收款、交自己的班；库存交给理货员（D-4）
             CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
                     PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_SIMULATE, PRINT_EXPORT,
@@ -366,7 +368,8 @@ public final class BizPerms {
             Map.entry(POS_DINE_MERGE, "并台拆单（餐饮）"),
             Map.entry(POS_TERMINAL_ACTIVATE, "启用刷卡终端"),
             Map.entry(POS_DEVICE, "装置管理"),
-            Map.entry(POS_DEVICE_UPDATE, "装置软件更新"));
+            Map.entry(POS_DEVICE_UPDATE, "装置软件更新"),
+            Map.entry(POS_OFFLINE_LARGE, "离线大额收款"));
 
     /**
      * 权限码 → 给人看的一句话；认不出的码原样返回。

@@ -33,7 +33,7 @@
 
 ### 契约变更
 
-- 权限码：`pos:shift:own`、`pos:shift:others`、`pos:shift:dayend`、`pos:cash:drawer`、`pos:cash:out`、`pos:refund:noreceipt`、`pos:dine:void`、`pos:dine:gift`、`pos:dine:merge`、`pos:terminal:activate`、`pos:device`、`pos:device:update`。中文说明照 14 号方案 §4.2。都可在自定义角色里勾选。
+- 权限码：`pos:shift:own`、`pos:shift:others`、`pos:shift:dayend`、`pos:cash:drawer`、`pos:cash:out`、`pos:refund:noreceipt`、`pos:dine:void`、`pos:dine:gift`、`pos:dine:merge`、`pos:terminal:activate`、`pos:device`、`pos:device:update`；12-13 补 `pos:offline:large`（离线大额收款，店长预置、店员无；迁移 `V751`，并入生产脚本 14）。中文说明照 14 号方案 §4.2。都可在自定义角色里勾选。
 - 迁移：`V748`（预置角色加减码）。测试库生成器 `gen-test-schema.py` 学会把 `JSON_REMOVE(perms, JSON_UNQUOTE(JSON_SEARCH(perms,'one','code')))` 转成 H2 字符串删除；`BizRoleSeedTest` 同步认这种写法。
 - 端点（S-2）：`POST /biz/auth/password/reset/otp {principal, channel: SMS|EMAIL}` → `{expiresInSeconds, resendAfterSeconds}`；
   `POST /biz/auth/password/reset {principal, otp, newPassword(8–72), agreed?}`。两条都在登录前，加进 `BizContextFilter`、`BizGatewayEnd`、
