@@ -1354,6 +1354,38 @@ class StoreOrderMysqlTest {
         assertEquals("SUCCEEDED|", refundStatus(landed.refundAttemptNo()));
     }
 
+    /**
+     * 06 号契约 §7.4：钱包单退款与刷卡同一端点、同一状态机，不改代码。near-pay 回 needCard=false，
+     * 不进终端，回查到 SUCCEEDED 即成功；VOID 与 REFUND 都照常；退款事件照常累计到钱包尝试上。
+     */
+    @Test
+    void walletRefundNeedsNoCardAndFollowsTheQueryLikeACardRefund() {
+        var view = sale("POS-WQ-REFUND");
+        var w = wallet(view, "WQ-REFUND");
+        terminalPay.payBy(w.attemptNo(), 1000, "GOOGLE_PAY");
+        assertEquals(Outcome.APPLIED, terminal.apply(w.attemptNo(), "EV-WQ-REFUND", null));
+        var paid = terminal.get(TILL, view.orderNo(), w.attemptNo(), false);
+        assertEquals("GOOGLE_PAY", paid.paymentMethod());
+
+        refundPay.needCard = false;
+        var r = refund(REFUNDER, paid, "WQR-1", 400, null);
+        assertEquals("PREPARED", r.status());
+        assertEquals(Boolean.FALSE, r.needCard());
+        assertEquals("AUTO", refundPay.prepares.getLast().kind());
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "SUCCEEDED"));
+        assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, view.orderNo(), r.refundAttemptNo(), true).status());
+
+        var v = terminalRefunds.create(REFUNDER, view.orderNo(),
+                new StoreTerminalRefundService.CreateCmd("WQR-VOID", paid.payOrderNo(), 600, "VOID", null, null));
+        assertEquals("VOID", v.kind());
+        assertEquals(Boolean.FALSE, v.needCard());
+
+        terminalPay.refund(w.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(w.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
+                refundFacts(paid, r.refundNo(), 400, 400)));
+        assertEquals(400, terminal.get(TILL, view.orderNo(), w.attemptNo(), false).refundedMinor());
+    }
+
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
             String refundNo, long refund, long total) {
         return new StoreTerminalPaymentResultPort.RefundFacts(a.payOrderNo(), refundNo, refund, total, "TWD", "REFUND",
@@ -1952,6 +1984,8 @@ class StoreOrderMysqlTest {
         final Map<String, Status> remote = new ConcurrentHashMap<>();
         volatile BizException reject;
         volatile RuntimeException fails;
+        /** near-pay 说不用刷卡（钱包单、CARD_WEB，06 号契约 §7.4）；空 = 按 kind（REFUND 要刷卡） */
+        volatile Boolean needCard;
 
         void clear() {
             prepares.clear();
@@ -1959,6 +1993,7 @@ class StoreOrderMysqlTest {
             remote.clear();
             reject = null;
             fails = null;
+            needCard = null;
         }
 
         @Override
@@ -1968,7 +2003,8 @@ class StoreOrderMysqlTest {
             if (reject != null) throw reject;
             String kind = "AUTO".equals(c.kind()) ? "REFUND" : c.kind();
             return byOut.computeIfAbsent(c.outRefundNo(), k -> new Prepared("RF-" + k, "RF-" + k, kind,
-                    "REFUND".equals(kind), c.amountMinor(), java.time.Instant.now().plusSeconds(1800)));
+                    needCard != null ? needCard : "REFUND".equals(kind), c.amountMinor(),
+                    java.time.Instant.now().plusSeconds(1800)));
         }
 
         @Override
