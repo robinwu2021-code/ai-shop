@@ -414,7 +414,7 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 | 1 | `n-base-four-domains/15-mch-manager-grant.sql` | n_base | **先于**新包 | 新表 `mch_manager_grant` | 新包的 `/biz/auth/manager-grants` 写它；没有表这两个端点报错 |
 | 2 | `n-base-four-domains/16-pos-staff-pin-offline.sql` | n_base | **先于**新包 | `mch_pos_staff_pin` 加 `offline_hash/salt/iterations` | 新包设 PIN 时写这三列，读名册时查它们 |
 | 3 | `32-trade-terminal-refund.sql` | n_trade_full | **先于**新包 | 新表 `ord_terminal_refund`（表结构另须批准，审查单-交易库-ord_terminal_refund-2026-12-13.md） | 新包的退款申请与补偿任务读写它；收款补偿任务（`StoreTerminalPaymentReconcileJob`，默认开）每 30 秒一轮，也回查退款；没有表这一轮就报错 |
-| 4 | `n-base-four-domains/14-pos-unified-auth-perms.sql` | n_base | 先后均可，**建议紧接新包之前** | 13 个 `pos:*` 功能点（含 `pos:offline:large`）；店长加收退款、流水、现金实收、全部 `pos:*`；店员加现金实收、刷卡收款、交自己的班，**去 `biz:stock`** | 判权实时读库，旧包不认识 `pos:*` 也无害；但店员一跑完就不能改库存，所以与换包同一窗口做，并先告知商户 |
+| 4 | `n-base-four-domains/14-pos-unified-auth-perms.sql` | n_base | 先后均可，**建议紧接新包之前** | 13 个 `pos:*` 功能点（含 `pos:offline:large`）；店长加收退款、流水、现金实收、全部 `pos:*`、导出经营报表 `biz:report:export`；店员加现金实收、刷卡收款、交自己的班，**去 `biz:stock`** | 判权实时读库，旧包不认识 `pos:*` 也无害；但店员一跑完就不能改库存，所以与换包同一窗口做，并先告知商户 |
 | 5 | 换包（.81 beauty，166 运营端随 ops-web） | — | — | ai-shop 新包 | 1–3 之后 |
 | 6 | `33-ops-drop-terminal-staff-manage.sql` | n_base | **晚于**新包 | 删运营端 `pay:terminal-staff:manage` 功能点与所有授权（先留底） | 旧运营端还有「终端登录密码」区块在用这个码；新 ops-web 上线后才删 |
 
@@ -437,12 +437,12 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 
 **包**（2026-12-13 已在本机打好，未上传）：
 
-- 提交：`118ef3047`（完整 `118ef3047994dfadfd5585c9fe4a3401f1273f1f`）= origin/v2 `97eb7f09b` + 打包前 pre-push 抓到的 4 项修复（终端退款 70085 / 70086 提示补参数，其余三项是契约声明与守卫口径）。本地分支 `claude/pos-unified-auth`，**未推送**；干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-118ef3047`（detached，`git status` 为空）。
+- 提交：`84bd7c278`（完整 `84bd7c2789c28330dcaeeeb340cca405239495bc`）= origin/v2 `97eb7f09b` + 打包前 pre-push 抓到的 4 项修复（`118ef3047`：终端退款 70085 / 70086 提示补参数，其余三项是契约声明与守卫口径）+ 本部署记录两份文档提交 + 店长预置补 `biz:report:export`（`84bd7c278`，V752；生产侧在 14 号脚本里）。本地分支 `claude/pos-unified-auth`，**未推送**；干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-84bd7c278`（detached，`git status` 为空）。
 - 构建：`cd backend && mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`（与 `77ae3940d`、`9f14db05a` 同一组 profile，无餐饮）。
-- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-118ef3047/backend/shop-app/target/shop-app-v2-118ef3047-beauty.jar`（149,024,463 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `415fed07d14fb6d4f5632bcf140e22148c9dbf942c33629b7895efe8c525111b`。
-- 核对：包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准；包内的 `StoreTerminalRefundServiceImpl` 已带修复，`BizStoreSyncController` 有本分支名册兼容；`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
-- 先前在 `97eb7f09b` 打的包（sha256 `9692f586…8d95bc`，`/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b`）作废，不要上传。
-- pre-push（全量，HEAD = `8783dcc51`，即本包提交加一份文档）：后端编译通过，全量 4220 跑 19 红；生成物闸门 24 项、`packages/shared` 守卫 27 项、b-app 类型检查 3 个错（print-templates）；以上全部在分支起点 `0861e05af` 上同样红，逐项比过，是既有欠账。两端单测全过。
+- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-84bd7c278/backend/shop-app/target/shop-app-v2-84bd7c278-beauty.jar`（149,025,309 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `ad536b30ef1a59da1fde6c38c01931b5e9b56beb78fb8da47a1612eb38ea419c`。
+- 核对：包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准；包内的 `StoreTerminalRefundServiceImpl` 已带修复，`BizStoreSyncController` 有本分支名册兼容，`BizPerms` 店长预置含 `biz:report:export`，迁移目录含 `V752`（生产不跑主库 Flyway，以 14 号脚本为准）；`BOOT-INF/lib` 与 `118ef3047` 包逐个同名，`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
+- 先前在 `97eb7f09b`（sha256 `9692f586…8d95bc`，`ai-shop-rel-97eb7f09b`）与 `118ef3047`（sha256 `415fed07…c525111b`，`ai-shop-rel-118ef3047`）打的包都作废，不要上传。
+- pre-push（全量，HEAD = `8783dcc51`，即本包提交加一份文档）：后端编译通过，全量 4220 跑 19 红；生成物闸门 24 项、`packages/shared` 守卫 27 项、b-app 类型检查 3 个错（print-templates）；以上全部在分支起点 `0861e05af` 上同样红，逐项比过，是既有欠账。两端单测全过。`84bd7c278` 在此之后只多了文档与店长 `biz:report:export`（V752、14 号脚本），未重跑全量 pre-push，跑了角色权限相关测试：BizPermsTest、BizRoleSeedTest、BizRoleSingleSourceFlowTest、BizRoleForbiddenFlowTest、OpsPermConfigFlowTest 全过；MerchantRoleFlowTest 可勾选清单一项、FunctionPointPermAlignmentTest 一项是既有红。
 - `shop.pos.staff-roster.new-min-version` 不在包内任何配置文件里，代码里缺省为空（`@Value("${shop.pos.staff-roster.new-min-version:}")`），只由 .81 的配置决定。
 
 **⚠️ 这个包基于 v2 HEAD，比 .81 现跑的 `9f14db05a` 多带了交易 T0-a `21745028e`**（`77ae3940d`、`9f14db05a` 当初特意不带它）。处理见下面「T0-a 两列」，**定下来之前不要换这个包**。
@@ -500,14 +500,14 @@ SELECT column_name FROM information_schema.columns WHERE table_schema='n_base' A
 
 ```bash
 # 本机 → .81（经 /tmp 再 sudo 放入）
-scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-118ef3047/backend/shop-app/target/shop-app-v2-118ef3047-beauty.jar ume-db61:/tmp/shop-app-v2-118ef3047-beauty.jar
+scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-84bd7c278/backend/shop-app/target/shop-app-v2-84bd7c278-beauty.jar ume-db61:/tmp/shop-app-v2-84bd7c278-beauty.jar
 ```
 
 ```bash
 # .81
-REF=118ef3047; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
+REF=84bd7c278; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
 sudo touch $B/.claude-$REF-release.lock
-sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 415fed07d14fb6d4f5632bcf140e22148c9dbf942c33629b7895efe8c525111b
+sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 ad536b30ef1a59da1fde6c38c01931b5e9b56beb78fb8da47a1612eb38ea419c
 sudo install -o 65534 -g 65534 -m 0644 /tmp/shop-app-v2-$REF-beauty.jar $B/releases/
 sudo cp -p $B/release-ref $B/release-ref.before-$REF-$T
 sudo cp -p $B/conf/payment-sse.private.properties $B/conf/payment-sse.private.properties.before-$REF-$T
@@ -525,7 +525,7 @@ sudo $B/run.sh restart
 
 ```bash
 docker ps --filter name=ai-shop-v2-beauty --format '{{.Names}} {{.Status}}'   # Up，重启 0 次
-docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-118ef3047-beauty
+docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-84bd7c278-beauty
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.3.81:18190/actuator/health   # 200（约 1 分钟起好）
 sudo $B/run.sh logs 300 | grep -E "ERROR|Unknown column|doesn't exist" | grep -v ship-track   # 预期空
 sudo rm $B/.claude-$REF-release.lock
@@ -541,8 +541,8 @@ sudo rm $B/.claude-$REF-release.lock
 
 ```bash
 B=/data0/app/ai-shop-v2-beauty; T=<换包时的时间戳>
-sudo cp -p $B/release-ref.before-118ef3047-$T $B/release-ref
-sudo cp -p $B/conf/payment-sse.private.properties.before-118ef3047-$T $B/conf/payment-sse.private.properties
+sudo cp -p $B/release-ref.before-84bd7c278-$T $B/release-ref
+sudo cp -p $B/conf/payment-sse.private.properties.before-84bd7c278-$T $B/conf/payment-sse.private.properties
 sudo $B/run.sh restart
 ```
 
