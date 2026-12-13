@@ -301,6 +301,11 @@ class BizRoleSingleSourceFlowTest {
                 + " WHERE entity_no=? AND is_owner=1", entity);
         assertThat(ownerCtx.get("staffNo").asString()).isEqualTo(ownerRow.get("mch_account_no"));
         assertThat(ownerCtx.get("userNo").asString()).isEqualTo(ownerRow.get("user_no"));
+
+        // 06 号契约 §6.9：PIN 开关在主体上，默认关
+        assertThat(ownerCtx.get("pinEnabled").asBoolean()).isFalse();
+        jdbc.update("UPDATE mch_entity SET pos_pin_enabled=1 WHERE entity_no=?", entity);
+        assertThat(contextAt(clerk, store).get("pinEnabled").asBoolean()).isTrue();
     }
 
     @Test

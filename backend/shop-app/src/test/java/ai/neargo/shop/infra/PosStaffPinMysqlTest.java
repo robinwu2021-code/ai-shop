@@ -57,12 +57,18 @@ class PosStaffPinMysqlTest {
             assertThat(off.status(staff).available()).isFalse();
             assertThat(api.status(staff).configured()).isFalse();
             assertThat(tx.execute(s -> api.verify(staff, "8642")).outcome()).isEqualTo(Outcome.DISABLED);
+            // 06 号契约 §6.9：开关关着（E2 没开过）也照常设定与修改，只是不能验；没 pepper 时仍不可用
+            Scope closed = new Scope("MAIN", "E2", "S9", "MCH", "A9");
+            assertThat(tx.execute(s -> api.save(closed, "3691", null)).outcome()).isEqualTo(Outcome.SAVED);
+            assertThat(tx.execute(s -> api.save(closed, "2580", "3691")).outcome()).isEqualTo(Outcome.SAVED);
+            assertThat(tx.execute(s -> api.verify(closed, "2580")).outcome()).isEqualTo(Outcome.DISABLED);
+            assertThat(tx.execute(s -> off.save(closed, "4702", "2580")).outcome()).isEqualTo(Outcome.UNAVAILABLE);
             tx.executeWithoutResult(s -> api.setEnabled(staff, true));
             assertThat(api.status(otherStore).enabled()).isTrue();
             assertThat(tx.execute(s -> api.save(staff, "1234", null)).outcome()).isEqualTo(Outcome.WEAK);
             assertThat(tx.execute(s -> api.save(staff, "8642", null)).outcome()).isEqualTo(Outcome.SAVED);
             assertThat(api.status(staff).configured()).isTrue();
-            String stored = db.queryForObject("SELECT pin_hash FROM mch_pos_staff_pin", String.class);
+            String stored = db.queryForObject("SELECT pin_hash FROM mch_pos_staff_pin WHERE entity_no='E1'", String.class);
             assertThat(stored).startsWith("$2");
             assertThat(hasher.matches("8642", stored)).isFalse();
             assertThat(tx.execute(s -> api.verify(other, "8642")).outcome()).isEqualTo(Outcome.NOT_SET);

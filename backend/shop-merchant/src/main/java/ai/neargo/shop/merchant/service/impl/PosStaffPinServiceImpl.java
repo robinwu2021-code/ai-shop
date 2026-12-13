@@ -91,7 +91,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     @Override
     public Result save(Scope scope, String newPin, String currentPin) {
-        if (!enabled(scope)) return Result.of(Outcome.DISABLED);
+        // 开关关闭时照常保存（06 号契约 §6.9）：只是 verify 不放行、名册不下发
         if (pepper == null) return Result.of(Outcome.UNAVAILABLE);
         if (PosStaffPinService.weak(newPin)) return Result.of(Outcome.WEAK);
         if (currentPin == null) {

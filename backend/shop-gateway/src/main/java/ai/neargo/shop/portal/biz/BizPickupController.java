@@ -48,6 +48,7 @@ public class BizPickupController {
     private final ObjectProvider<InvoicePort> invoicePort;
     /** /biz/context 的操作人四个字段 */
     private final ai.neargo.shop.merchant.service.MerchantStaffService staffService;
+    private final ai.neargo.shop.merchant.service.PosStaffPinService pins;
 
     public BizPickupController(PickupService pickupService,
                                ai.neargo.shop.merchant.service.StoreCodeService storeCodeService,
@@ -55,8 +56,10 @@ public class BizPickupController {
                                MerchantQueryPort merchantPort,
                                PlatformSwitchPort switchPort,
                                ObjectProvider<InvoicePort> invoicePort,
-                               ai.neargo.shop.merchant.service.MerchantStaffService staffService) {
+                               ai.neargo.shop.merchant.service.MerchantStaffService staffService,
+                               ai.neargo.shop.merchant.service.PosStaffPinService pins) {
         this.staffService = staffService;
+        this.pins = pins;
         this.merchantPort = merchantPort;
         this.switchPort = switchPort;
         this.invoicePort = invoicePort;
@@ -133,7 +136,9 @@ public class BizPickupController {
                          */
                         "invoice", invoicePort.getIfAvailable() != null),
                 SecurityUtils.currentUserNo(),
-                operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode());
+                operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
+                pins.enabled(new ai.neargo.shop.merchant.service.PosStaffPinService.Scope(
+                        SecurityUtils.requireUser().tenantNo(), ctx.merchantNo(), null, null, null)));
     }
 
     /**
@@ -182,7 +187,12 @@ public class BizPickupController {
                                /** 显示名：帐号上的名字，空时取会话昵称 */
                                String displayName,
                                /** 工号，可空、可改，只用来显示 */
-                               String employeeCode) {
+                               String employeeCode,
+                               /**
+                                * 本主体是否启用收银 PIN（mch_entity.pos_pin_enabled，NULL 即关；06 号契约 §6.9）。
+                                * 关时 Pocket 不显示 PIN 入口、名册不下发、店长授权只收密码。
+                                */
+                               boolean pinEnabled) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
