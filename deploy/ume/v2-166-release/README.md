@@ -402,7 +402,24 @@
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
-## 待批准：POS 统一登录与刷卡退款上线（分支 `claude/pos-unified-auth`，2026-12-13 起草，未执行）
+## 执行记录：2026-12-13 POS 统一登录与刷卡退款上线（.61 脚本 + .81 换包 `84bd7c278`）
+
+- 依据：用户 12-13 在本会话「批准推送和部署，按顺序执行 1 到 4」。执行人：本会话。脚本 33、34 与建测试帐号（第 5 项）本次未做。
+- **1 推送**：`claude/pos-unified-auth` 快进推到 `origin/v2`，`97eb7f09b..af8a7e4d4`，pre-push 通过。
+- **2 T0-a 两列**：.61 只读核对 `n_trade_full.ord_price_quote` 缺 `facts_hash`、`request_hash`（0 行），表 0 行。17:01（台北）执行上面「T0-a 两列」的 ALTER；复核 2 行，`char(64)`、可空、`utf8mb4_bin`。表结构留底 `166:~/v2deploy/backup/ord_price_quote-before-t0a-20261213T090108Z.sql`。
+- 连库方式：166 上 `~/v2deploy/q61.sh`（`mysql:8.0.36` 客户端容器，读 `~/work/env/db61-admin.env` 的 neargo 帐号，口令只在容器里；`--default-character-set=utf8mb4`，不加 `--force`）。写前核对目标：`@@read_only=0`、`super_read_only=0`、无复制来源、`server_id=1`、端口 3307（容器主机名虽叫 `app-mysql-slave`，就是脚本 31 用过的同一主库）。
+- **3 脚本**：上传到 `166:~/v2deploy/pos-auth-20261213/`，sha256 与本地一致（15 `da38a9bf…`、16 `1040c942…`、32 `d2972964…`、14 `bf6895cf…`）。14 号「跑前看一眼」留底 `166:~/v2deploy/backup/n_base-roles-before-14-20261213.txt`（店长 33、店员 16 个码）。按 15（n_base）→ 16（n_base）→ 32（n_trade_full）→ 14（n_base）逐份执行，无报错。
+  - 15：`n_base.mch_manager_grant` 已建，0 行。16：`mch_pos_staff_pin` 有 `offline_hash varchar(64)`、`offline_salt varchar(32)`、`offline_iterations int`。
+  - 32：`n_trade_full.ord_terminal_refund` 31 列，唯一索引 PRIMARY、`uk_otr_attempt`、`uk_otr_idem`、`uk_otr_refund`。
+  - 14：店长 33 → 50（+15 个收退款与 `pos:*`、`pos:offline:large`、`biz:report:export`），店员 16 → 18（+3、去 `biz:stock`）；`pos:*` 功能点 13 个。重跑一次数字不变。
+- **4 换包**：
+  - 5a 发现 `release-ref` 是 `56b6da7e0-beauty`，不是本记录预期的 `9f14db05a-beauty`：12-11 09:49Z 换上 `9f14db05a`，10:08Z 又被换成 `56b6da7e0`（换的人不明，此前无记录；该提交本机与 origin 都没有）。处理：在本机重新构建 `9f14db05a`（`release/p3-terminal-81-20261211b`，同一组 profile），与 .81 上的 `56b6da7e0` 包逐个比对：8568 个类与应用资源内容全部相同，`BOOT-INF/lib` 212 项同名。结论：`56b6da7e0` 就是 `9f14db05a` 的代码，换成 `84bd7c278` 不会丢掉未知热修，照计划继续。
+  - 17:11（台北，T=`20261213T091116Z`）：新包 sha256 `ad536b30…a419c`（上传后一致）放入 `releases/`；留底 `release-ref.before-84bd7c278-20261213T091116Z`（内容 `56b6da7e0-beauty`）与 `conf/payment-sse.private.properties.before-84bd7c278-20261213T091116Z`；配置加 `shop.pos.staff-roster.new-min-version=2.1.0`（计数 1）；`release-ref` 改为 `84bd7c278-beauty`；`run.sh restart`。
+  - 核对：约 60 秒 health 200；容器 Up，标签 `v2-84bd7c278-beauty`，重启 0 次；启动日志唯一 ERROR 是既有的 `ship-track` 未配密钥（核对命令本来就排除它），无 `Unknown column`、`doesn't exist`，无终端收款 / 退款相关报错；`n_base.shedlock` 的 `store-terminal-payment-recon` 由 `ume-els2`（即 .81）在 09:12:48Z 刷新。发布锁已删。
+  - **未核对**（需要登录态，等测试帐号）：名册新旧形状、零售结账报价、`/biz/context` 新字段、`verify-password`、near-pay 测试商户退款到 PREPARED、运营端成员详情。
+- 回滚：5d 的 `T` 用 `20261213T091116Z`，回到 `56b6da7e0-beauty`（等同 `9f14db05a`）；库改动可留着（旧包不读）。T0-a 两列回滚见上。
+
+## 待批准：POS 统一登录与刷卡退款上线（分支 `claude/pos-unified-auth`，2026-12-13 起草，**已于 12-13 执行 1–4，见上方执行记录**）
 
 TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划，执行后在下方补执行记录。
 每个 SQL：执行前 `mysqldump --single-transaction` 备份涉及的表；客户端一律 `mysql --default-character-set=utf8mb4`（12-05 V737 乱码的教训）；看脚本尾的核对结果。
