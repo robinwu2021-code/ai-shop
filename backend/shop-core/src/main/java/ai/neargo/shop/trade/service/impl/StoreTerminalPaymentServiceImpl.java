@@ -188,7 +188,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         try {
             created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getSubOrderNo(),
                     row.getEntityNo(), row.getStoreNo(), row.getTerminalNo(), row.getAmountMinor(), row.getCurrency(),
-                    "门店销售 " + row.getOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant()));
+                    "门店销售 " + row.getOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant(),
+                    row.getOperatorNo()));
         } catch (BizException rejected) {
             transition(row, Set.of(CREATING, UNKNOWN), FAILED, rejected.errorCode().name(), null);
             throw rejected;

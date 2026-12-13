@@ -61,7 +61,10 @@ class BizStoreOrderTerminalPaymentControllerTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
         BizContext.set(new BizContext("E1", Set.of(), Set.of()).withStore("S1"));
         // 与正式装配一致：类上 @Validated 由方法校验代理执行（请求头、路径变量的约束）
-        var proxy = new ProxyFactory(new BizStoreOrderTerminalPaymentController(service));
+        // 老板 U1 在主体 E1 的 OWNER 帐号是 MA-OWNER（06 号契约 §6.6：操作人一律记 mch_account_no）
+        var proxy = new ProxyFactory(new BizStoreOrderTerminalPaymentController(service,
+                (merchantNo, principal, staffSession) -> "E1".equals(merchantNo) && "U1".equals(principal) && !staffSession
+                        ? "MA-OWNER" : null));
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new MethodValidationInterceptor());
         mvc = MockMvcBuilders.standaloneSetup(proxy.getProxy())
@@ -86,7 +89,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
                         .content(BODY.replace("}", ",\"productCode\":\"NEWEBPAY_CARD\",\"storeNo\":\"S9\"}")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.payOrderNo").value("PO1"))
                 .andExpect(jsonPath("$.refundedMinor").value(0));
-        verify(service).create(new Scope("E1", "S1", "U1"), "OD1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
+        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
     }
 
     @Test

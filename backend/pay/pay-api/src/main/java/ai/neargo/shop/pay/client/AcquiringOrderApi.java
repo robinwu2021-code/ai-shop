@@ -65,14 +65,20 @@ public interface AcquiringOrderApi {
     /**
      * {@code terminalNo}：指定同店终端收款（TDD-门店销售单指定终端收款）；near-pay 校验终端属 owner 的门店并只派给它。
      * 不指定时为空且不发，报文与原来一致。
+     * {@code operatorNo}：门店操作人员工号（mch_account_no，06 号契约 §6.2），near-pay 写进支付单；为空不发。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
-                       String currency, String subject, long expireAt, String terminalNo) {
+                       String currency, String subject, long expireAt, String terminalNo, String operatorNo) {
+
+        public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
+                           String currency, String subject, long expireAt, String terminalNo) {
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, terminalNo, null);
+        }
 
         public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
                            String currency, String subject, long expireAt) {
-            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, null);
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, null, null);
         }
     }
 

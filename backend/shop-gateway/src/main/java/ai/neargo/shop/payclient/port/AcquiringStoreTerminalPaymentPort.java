@@ -71,7 +71,7 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         Owner owner = owner(r.entityNo(), r.storeNo());
         var cmd = new CreateOrder(BIZ_TYPE, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
-                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo());
+                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo());
         String app = AcquiringCallers.appOf(BIZ_TYPE);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
