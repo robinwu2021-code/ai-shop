@@ -16,6 +16,7 @@ import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.PosStaffPinService;
 import ai.neargo.shop.user.service.EmailOtpService;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort.Approval;
 import ai.neargo.shop.user.service.AuthService;
 import java.time.Clock;
 import java.time.Duration;
@@ -32,13 +33,13 @@ import org.springframework.stereotype.Service;
  * 店长授权单（06 号契约 §6.1、§6.6、§6.9，TDD-POS统一登录与角色权限 S-4）。
  *
  * <p>店员在收银机上要做自己没权限的事，店长当场输密码或 PIN；本服务验店长、看店长在这家店有没有那个权限，
- * 签一张 5 分钟有效、只能用一次的授权单。退款等端点凭 grantNo 核销（{@link ManagerGrantPort}）。
+ * 签一张 5 分钟有效、只能用一次的授权单。退款等端点凭 grantNo 经 {@link ManagerGrantPort} 核销（实现在 {@code merchantbridge.port}）。
  *
  * <p><b>失败计数与 PIN 表的锁定分开</b>（§6.6 第 4 点）：按「主体 + 方式 + 店长凭证」计，
  * 不论密码还是 PIN，连错 5 次锁 15 分钟（70104）；成功一次清零。PIN 只比对哈希，不动 {@code mch_pos_staff_pin} 的计数。
  */
 @Service
-public class ManagerGrantService implements ManagerGrantPort {
+public class ManagerGrantService {
 
     static final Duration TTL = Duration.ofMinutes(5);
     static final RateRule TRIES = new RateRule("manager-grant", Duration.ofMinutes(15), 5);
@@ -135,7 +136,6 @@ public class ManagerGrantService implements ManagerGrantPort {
         }
     }
 
-    @Override
     public Approval consume(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,
                             String usedBy) {
         long now = clock.millis();
