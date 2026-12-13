@@ -797,6 +797,29 @@ CREATE TABLE IF NOT EXISTS mch_store_group_member (
   CONSTRAINT mch_store_group_member__uk_store_group_member UNIQUE (tenant_no, group_no, store_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS mch_manager_grant (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  grant_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  perm varchar(64) NOT NULL,
+  requester_no varchar(64) NOT NULL,
+  approver_no varchar(64) NOT NULL,
+  method varchar(16) NOT NULL,
+  grant_local_id varchar(64) DEFAULT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  approver_had_perm tinyint NOT NULL DEFAULT 1,
+  approved_at_ms bigint NOT NULL,
+  expires_at_ms bigint NOT NULL,
+  consumed_at_ms bigint DEFAULT NULL,
+  consumed_by varchar(64) DEFAULT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+)
+$$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
 BEGIN
   DELETE FROM mch_role_point WHERE entity_no=p_entity AND role_code=p_role;
@@ -14356,6 +14379,9 @@ CREATE TABLE IF NOT EXISTS mch_pos_staff_pin
     pin_hash VARCHAR(60) NOT NULL,
     failed_count INT NOT NULL DEFAULT 0,
     locked_until_ms BIGINT NULL,
+    offline_hash VARCHAR(64) NULL,
+    offline_salt VARCHAR(32) NULL,
+    offline_iterations INT NULL,
     PRIMARY KEY (tenant_no, entity_no, store_no, subject_kind, actor_no)
 )
 $$
@@ -25306,10 +25332,6 @@ INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,h
 $$
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_MANAGE' AND end_code='OPS')
 $$
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_STAFF_MANAGE','OPS_FINANCE','终端员工密码：管理','支付中心',NULL,'pay:terminal-staff:manage','pay:terminal-staff:manage','IMPLEMENTED',1,NULL,'ACTION',677,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal-staff:manage' OR point_code='ACT__PAY_TERMINAL_STAFF_MANAGE')
-$$
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_STAFF_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_STAFF_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_STAFF_MANAGE' AND end_code='OPS')
-$$
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_VIEW','OPS_FINANCE','结果推送：查看','支付中心',NULL,'pay:outbox:view','pay:outbox:view','IMPLEMENTED',1,NULL,'ACTION',678,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:view' OR point_code='ACT__PAY_OUTBOX_VIEW')
 $$
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_OUTBOX_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_OUTBOX_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_OUTBOX_VIEW' AND end_code='OPS')
@@ -25473,6 +25495,52 @@ CREATE TABLE IF NOT EXISTS job_cursor
     updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
 )
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_REGISTER','OPS_FINANCE','终端：登记','支付中心',NULL,'pay:terminal:register','pay:terminal:register','IMPLEMENTED',1,NULL,'ACTION',690,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal:register' OR point_code='ACT__PAY_TERMINAL_REGISTER')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_REGISTER','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_REGISTER') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_REGISTER' AND end_code='OPS')
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:refund"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:refund"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:statement"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:statement"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:others"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:others"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:dayend"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:dayend"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:drawer"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:drawer"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:out"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:out"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:refund:noreceipt"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:refund:noreceipt"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:void"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:gift"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:gift"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:merge"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:merge"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:terminal:activate"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:terminal:activate"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device:update"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device:update"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0
+$$
+UPDATE mch_role SET perms=REPLACE(REPLACE(REPLACE(perms,'"biz:stock",',''),',"biz:stock"',''),'"biz:stock"',''),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:stock"',perms)>0
 $$
 -- ===== schema-platform-test-after.sql
 CREATE PROCEDURE t_store_role_revoke(IN p_account VARCHAR(64), IN p_store VARCHAR(64), IN p_role VARCHAR(64))
@@ -25670,7 +25738,20 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
         UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
         UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
-        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort
+        UNION ALL SELECT 'pos:shift:own' AS point_code, '开班、交自己的班' AS name, 1 AS ui_ready, 680 AS sort
+        UNION ALL SELECT 'pos:shift:others' AS point_code, '看别人的班次' AS name, 1 AS ui_ready, 690 AS sort
+        UNION ALL SELECT 'pos:shift:dayend' AS point_code, '日结' AS name, 1 AS ui_ready, 700 AS sort
+        UNION ALL SELECT 'pos:cash:drawer' AS point_code, '开钱箱（不收款）' AS name, 1 AS ui_ready, 710 AS sort
+        UNION ALL SELECT 'pos:cash:out' AS point_code, '从钱箱取出现金、现金进出' AS name, 1 AS ui_ready, 720 AS sort
+        UNION ALL SELECT 'pos:refund:noreceipt' AS point_code, '无单据退货' AS name, 1 AS ui_ready, 730 AS sort
+        UNION ALL SELECT 'pos:dine:void' AS point_code, '退菜（餐饮）' AS name, 1 AS ui_ready, 740 AS sort
+        UNION ALL SELECT 'pos:dine:gift' AS point_code, '赠送（餐饮）' AS name, 1 AS ui_ready, 750 AS sort
+        UNION ALL SELECT 'pos:dine:merge' AS point_code, '并台拆单（餐饮）' AS name, 1 AS ui_ready, 760 AS sort
+        UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
+        UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
+        UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code)
 $$
 CREATE TABLE IF NOT EXISTS ord_payment
@@ -25772,6 +25853,45 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
     CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
     CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS ord_terminal_refund
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    refund_attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    order_no varchar(32) NOT NULL,
+    sub_order_no varchar(32) NOT NULL,
+    payment_attempt_no varchar(32) NOT NULL,
+    pay_order_no varchar(100) NOT NULL,
+    refund_no varchar(64) DEFAULT NULL,
+    kind_requested varchar(8) NOT NULL,
+    kind varchar(8) DEFAULT NULL,
+    need_card tinyint DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    reason varchar(128) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    operator_no varchar(32) NOT NULL,
+    approver_no varchar(32) DEFAULT NULL,
+    grant_no varchar(32) DEFAULT NULL,
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) DEFAULT NULL,
+    fail_code varchar(48) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otr_attempt UNIQUE (tenant_no,refund_attempt_no),
+    CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 )
 $$
 ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL

@@ -38,4 +38,13 @@ public interface LoginIdentityService {
     IdentityChoice mine(LoginUser user, String token, Locale locale);
     Identity current(LoginUser user, Locale locale);
     <T> T enter(String ticket, String identityNo, Locale locale, BiFunction<LoginUser, String, T> response);
+
+    /**
+     * 核对当前会话本人的登录密码（锁屏解锁，06 号契约）。只比对、不签发会话、不记登录日志。
+     * 本人按会话定位：店主（USR）用账号的手机号、没有手机号时用邮箱；店员（MCH）用员工帐号的登录邮箱或登录手机号，
+     * 与员工号密码登录同一套归属校验。连错计数与限流沿用密码登录（同一个按登录名的计数键）。
+     *
+     * @throws ai.neargo.shop.common.BizException 10456 密码不对；10457 本人没设过密码；10429 连错过多；10402 员工帐号已停用
+     */
+    void verifyPassword(LoginUser user, String password);
 }

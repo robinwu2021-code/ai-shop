@@ -136,7 +136,8 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals(0, initial.path("code").asInt(-1), initial.toString());
         JsonNode actions = initial.path("data").path("actions");
         assertEquals("AVAILABLE", actions.path("order.refund.cash").asText());
-        assertEquals("NO_PERMISSION", actions.path("order.refund.channel").asText());
+        // 店长有 mch:pay:refund（TDD-POS统一登录与角色权限 S-1，计划 14 §4.2）
+        assertEquals("AVAILABLE", actions.path("order.refund.channel").asText());
         assertEquals("AVAILABLE", actions.path("invoice.void").asText());
         assertEquals("NO_PERMISSION", actions.path("staff.manage").asText());
         assertNotEquals(0, call(session, other[1], "/biz/stores/" + other[1] + "/features").path("code").asInt());

@@ -161,19 +161,21 @@ public final class BizPerms {
      *
      * <p>几条容易被问到的判断：
      * <ul>
-     *   <li><b>店长也碰不了钱。</b> 他不是主体负责人，结算账户绑的是执照。
-     *       老板真要让某个店长看账，<b>给他加一个角色</b>，
+     *   <li><b>店长碰不了结算的钱。</b> 他不是主体负责人，结算账户绑的是执照。
+     *       门店收银台上的收款、原路退款与本店流水例外（15 号执行方案 §2.5，2026-12-13 确认）：
+     *       手持 POS 上没有老板在场，店长要能收、能退、能对账。
+     *       老板真要让某个店长看结算账单，<b>给他加一个角色</b>，
      *       而不是放宽「店长」这个词的定义 —— 多角色模型让这个回答成立。</li>
      *   <li><b>店长不能管员工。</b> 授权别人 = 扩散权限，
      *       他能给自己加店、或把店员提成店长。</li>
-     *   <li><b>店员能改库存但看不到顾客列表。</b> 看似不对称，其实一致：
-     *       改库存是他今天的活；顾客列表含累计消费额，那是客户资产不是履约信息。</li>
+     *   <li><b>店员不改库存（D-4，2026-12-13）。</b> 站收银台的人收钱，库存交给理货员；
+     *       一人兼两岗时给他同时挂 CLERK 与 PICKER，权限取并集。</li>
      *   <li><b>理货员没有 ORDER_VIEW。</b> 分拣单本身够他用且不含金额，给了是多给。</li>
      * </ul>
      */
     /*
-     * 商家端支付（TDD-支付服务-I5接入层 S8，接口清单 §5）。默认只有主体属主（OWNER 的 *）有：
-     * 店长也碰不了钱 —— 老板要让谁收款、退款，给他建一个勾了这些码的角色。
+     * 商家端支付（TDD-支付服务-I5接入层 S8，接口清单 §5）。
+     * 店长默认有收款、退款、流水；店员默认只有收款（15 号执行方案 §2.5）。其余码老板按需建角色勾选。
      */
     /**
      * 门店收银台：生成、再次分享、作废付款链接（TDD-门店收银台与付款链接 L7）。店长默认有；店员不默认，由店主在角色里勾选。
@@ -219,6 +221,37 @@ public final class BizPerms {
     /** 自订行（直接输入金额）选零税率或免税：会少报税，与改价同级，默认只给店长。 */
     public static final String INVOICE_TAX_OVERRIDE = "biz:invoice:tax-override";
 
+    /*
+     * 手持 POS（Pocket）的门店动作（15 号执行方案 §2.4、06 号契约 §6.4）。
+     * 只在 Pocket 有入口；店长默认全有，店员只有「交自己的班」。
+     */
+    /** 开班、交自己的班 */
+    public static final String POS_SHIFT_OWN = "pos:shift:own";
+    /** 看别人的班次 */
+    public static final String POS_SHIFT_OTHERS = "pos:shift:others";
+    /** 日结 */
+    public static final String POS_SHIFT_DAYEND = "pos:shift:dayend";
+    /** 开钱箱（不收款） */
+    public static final String POS_CASH_DRAWER = "pos:cash:drawer";
+    /** 从钱箱取出现金、现金进出 */
+    public static final String POS_CASH_OUT = "pos:cash:out";
+    /** 无单据退货 */
+    public static final String POS_REFUND_NORECEIPT = "pos:refund:noreceipt";
+    /** 餐饮：退菜 */
+    public static final String POS_DINE_VOID = "pos:dine:void";
+    /** 餐饮：赠送 */
+    public static final String POS_DINE_GIFT = "pos:dine:gift";
+    /** 餐饮：并台拆单 */
+    public static final String POS_DINE_MERGE = "pos:dine:merge";
+    /** 离线时收超过门槛的金额（Pocket 离线大额收款） */
+    public static final String POS_OFFLINE_LARGE = "pos:offline:large";
+    /** 启用刷卡终端 */
+    public static final String POS_TERMINAL_ACTIVATE = "pos:terminal:activate";
+    /** 装置管理 */
+    public static final String POS_DEVICE = "pos:device";
+    /** 装置软件更新 */
+    public static final String POS_DEVICE_UPDATE = "pos:device:update";
+
     private static final Map<String, List<String>> ROLE_PERMS = Map.of(
             OWNER, List.of("*"),
             MANAGER, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, STOCK,
@@ -230,10 +263,19 @@ public final class BizPerms {
                     PRINT_RESOLVE, PRINT_SIMULATE, PRINT_EXPORT,
                     INVOICE_READ, INVOICE_ISSUE, INVOICE_VOID, INVOICE_SETUP,
                     // 门店零售单（V694）：店长建单、改价、自订行选零税率 / 免税；店员只建单
-                    ORDER_CREATE, ORDER_REPRICE, INVOICE_TAX_OVERRIDE),
-            CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, STOCK, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
+                    ORDER_CREATE, ORDER_REPRICE, INVOICE_TAX_OVERRIDE,
+                    // 手持 POS（15 号执行方案 §2.5，D-4）：店长收退款、看流水、确认现金实收、全部 pos:*
+                    PAY_REFUND, PAY_STATEMENT, CASH_RECEIVE,
+                    POS_SHIFT_OWN, POS_SHIFT_OTHERS, POS_SHIFT_DAYEND, POS_CASH_DRAWER, POS_CASH_OUT,
+                    POS_REFUND_NORECEIPT, POS_DINE_VOID, POS_DINE_GIFT, POS_DINE_MERGE,
+                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE,
+                    // 店长导出经营报表（16 号权限方案第一部分 §4-①，V752）
+                    REPORT_EXPORT),
+            // 店员站收银台：收现金、刷卡收款、交自己的班；库存交给理货员（D-4）
+            CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
                     PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_SIMULATE, PRINT_EXPORT,
-                    INVOICE_READ, INVOICE_ISSUE, ORDER_CREATE),
+                    INVOICE_READ, INVOICE_ISSUE, ORDER_CREATE,
+                    CASH_RECEIVE, PAY_COLLECT, POS_SHIFT_OWN),
             PICKER, List.of(RECEIVE, STOCK),
             COURIER, List.of(SHIP, ORDER_VIEW),
             // 只对着顾客说话：回评价、处理售后、看得到那张单。不碰货、不碰钱
@@ -316,7 +358,20 @@ public final class BizPerms {
             Map.entry(PAY_ORDER_VIEW, "查看本店收款记录（列表与详情）"),
             Map.entry(PAY_OFFLINE_RECORD, "记录 App 外收款"),
             Map.entry(PAY_OFFLINE_MANAGE, "更正与作废 App 外收款"),
-            Map.entry(FINANCE, "结算账单与收款进件"));
+            Map.entry(FINANCE, "结算账单与收款进件"),
+            Map.entry(POS_SHIFT_OWN, "开班、交自己的班"),
+            Map.entry(POS_SHIFT_OTHERS, "看别人的班次"),
+            Map.entry(POS_SHIFT_DAYEND, "日结"),
+            Map.entry(POS_CASH_DRAWER, "开钱箱（不收款）"),
+            Map.entry(POS_CASH_OUT, "从钱箱取出现金、现金进出"),
+            Map.entry(POS_REFUND_NORECEIPT, "无单据退货"),
+            Map.entry(POS_DINE_VOID, "退菜（餐饮）"),
+            Map.entry(POS_DINE_GIFT, "赠送（餐饮）"),
+            Map.entry(POS_DINE_MERGE, "并台拆单（餐饮）"),
+            Map.entry(POS_TERMINAL_ACTIVATE, "启用刷卡终端"),
+            Map.entry(POS_DEVICE, "装置管理"),
+            Map.entry(POS_DEVICE_UPDATE, "装置软件更新"),
+            Map.entry(POS_OFFLINE_LARGE, "离线大额收款"));
 
     /**
      * 权限码 → 给人看的一句话；认不出的码原样返回。

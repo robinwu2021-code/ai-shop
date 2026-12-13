@@ -4,7 +4,7 @@ import { MockPayError, VersionedTable, mockDelay, pageOf } from "./mock-store";
 import type { Cmd, PayCenterApi } from "./api";
 import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, PayoutRow, ReconDiffRow, SettlementRow, StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
-  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow, LegacyTerminalRow, ActivationCodeRow, RefundReviewRow, RefundReviewRuleRow, StaffPasswordStatus, OutboxStuckRow,
+  AlertEventRow, AlertRuleRow, AppGrant, AppRow, ApprovalFlowRow, ChannelCallRow, ChannelCallbackRow, OperatingSettings, RefundListRow, RequestLogRow, TerminalRow, LegacyTerminalRow, ActivationCodeRow, RefundReviewRow, RefundReviewRuleRow, OutboxStuckRow,
   ActionResult, ApprovalDetail, ApprovalRow, ApprovalTask, ChannelRow, DataScopeRow, Detail, EntryRow, ExceptionRow,
   MerchantRow, OnboardingRow, OrderRow, ProductRow, StoreRow, NewebpayModification, OnboardingDraft,
   AccountStatus, ChannelAccountClaim, ChannelAccountDetail, ChannelAccountRow, StoreBinding, VerificationStatus,
@@ -191,7 +191,6 @@ export function createMockPayCenterApi(): PayCenterApi {
     { ruleNo: "RRR1", revision: 1, scopeType: "STORE", scopeNo: "ST2001", singleLimitMinor: 10000, dailyLimitMinor: null, ratioPpm: null, maxDays: null, forceReview: false, status: "RETIRED", createdAt: T0 - 9 * H },
     { ruleNo: "RRR2", revision: 1, scopeType: "MARKET", scopeNo: "TW", singleLimitMinor: null, dailyLimitMinor: null, ratioPpm: null, maxDays: 90, forceReview: true, status: "ACTIVE", createdAt: T0 - 7 * H },
   ];
-  const staffPasswords = new Map<string, StaffPasswordStatus>();
   let outboxStuck: OutboxStuckRow[] = [
     { eventNo: "EV20261120A1", destination: "MALL", eventType: "PAYMENT_SUCCEEDED", aggregateType: "PAY_ORDER", aggregateNo: "PO202611200001", state: "GIVEN_UP", attempt: 12, responseCode: "502", lastAt: T0 - 2 * H },
     { eventNo: "EV20261120A2", destination: "SETTLE", eventType: "PAYMENT_SUCCEEDED", aggregateType: "PAY_ORDER", aggregateNo: "PO202611200002", state: "BLOCKED", attempt: 1, responseCode: "NO_SINK", lastAt: T0 - 3 * H },
@@ -931,15 +930,6 @@ export function createMockPayCenterApi(): PayCenterApi {
         refundRules = [next, ...refundRules]; return next;
       }),
       retire: (no, reason) => run(() => { reasonOf(reason); const cur = refundRules.find((r) => r.ruleNo === no && r.status === "ACTIVE"); if (!cur) throw new MockPayError("NOT_FOUND", "没有生效的规则"); cur.status = "RETIRED"; return { ...cur }; }),
-    },
-    staffPasswords: {
-      get: (no) => run(() => staffPasswords.get(no) ?? { membershipNo: no, set: false, loginName: null, failedCount: 0, lockedUntil: null, setBy: null, passwordSetAt: null }),
-      set: (no, b) => run(() => {
-        reasonOf(b.reason); need(b.password.length >= 8 && b.password.length <= 64, "密码 8–64 位");
-        const st: StaffPasswordStatus = { membershipNo: no, set: true, loginName: b.loginName || `login-${no}`, failedCount: 0, lockedUntil: null, setBy: "ST-OPS01", passwordSetAt: Date.now() };
-        staffPasswords.set(no, st); return st;
-      }),
-      clear: (no, reason) => run(() => { reasonOf(reason); const st: StaffPasswordStatus = { membershipNo: no, set: false, loginName: null, failedCount: 0, lockedUntil: null, setBy: null, passwordSetAt: null }; staffPasswords.set(no, st); return st; }),
     },
     outbox: {
       list: (q) => run(() => outboxStuck.filter((r) => !q.destination || r.destination === q.destination)),

@@ -221,6 +221,64 @@ class BizIdentityNativeMysqlTest {
         }
     }
 
+    private JsonNode verifyPassword(Fixture f, String token, String password) throws Exception {
+        String raw = f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/biz/auth/verify-password").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("credential", password))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return json.readTree(raw);
+    }
+
+    @Test void ownerVerifiesOnlyHisOwnPasswordWithoutANewSessionAndSharesTheLoginFailureCount() throws Exception {
+        try (var f = new Fixture()) {
+            String phone = "15965040211", password = "test-password-2026";
+            f.ownerPhone(phone);
+            String token = f.enter(f.discover(phone), "OWNER").path("token").asString();
+            int sessions = f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_session", Integer.class);
+            assertEquals(10457, verifyPassword(f, token, password).path("code").asInt());
+            f.db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at)"
+                    + " VALUES('U','PASSWORD',?,NOW(),NOW())", new PasswordHasher().encode(password));
+
+            var ok = verifyPassword(f, token, password);
+            assertEquals(0, ok.path("code").asInt(), ok.toString());
+            assertTrue(ok.path("ok").asBoolean(), ok.toString());
+            assertFalse(ok.has("token"));
+            assertEquals(sessions, f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_session", Integer.class));
+            assertTrue(f.tokens.get(token).isPresent());
+
+            for (int i = 0; i < 10; i++) assertEquals(10456, verifyPassword(f, token, "wrong-password-" + i).path("code").asInt());
+            assertEquals(10429, verifyPassword(f, token, password).path("code").asInt());
+            // The lock is the password login's own: the same principal cannot log in with the right password either.
+            assertEquals(10429, f.post("/biz/auth/identities", Map.of("grantType", "PASSWORD", "principal", phone,
+                    "credential", password, "agreed", true)).path("code").asInt());
+            assertTrue(f.tokens.get(token).isPresent());
+
+            f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/biz/auth/verify-password")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"credential\":\"x\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test void staffSessionVerifiesTheEmployeesLoginPasswordAndIsRefusedOnceTheAccountIsDisabled() throws Exception {
+        try (var f = new Fixture()) {
+            String phone = "15965040212", password = "test-password-2026";
+            f.ownerPhone(phone);
+            f.staff("STAFF", phone);
+            f.db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at)"
+                    + " VALUES('U','PASSWORD',?,NOW(),NOW())", new PasswordHasher().encode(password));
+            String token = f.enter(f.discover(phone), "STAFF-STAFF").path("token").asString();
+            assertEquals(SubjectKind.MCH, f.tokens.get(token).orElseThrow().user().subjectKind());
+            assertTrue(verifyPassword(f, token, password).path("ok").asBoolean());
+            assertEquals(10456, verifyPassword(f, token, "wrong-password").path("code").asInt());
+            f.db.jdbc.update("UPDATE mch_account SET status='DISABLED' WHERE mch_account_no='STAFF'");
+            // A disabled employee's session is no longer a session: 401, as for any expired token.
+            f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/biz/auth/verify-password")
+                    .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("credential", password))))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
     @Test void emailUsesOnlyItsAccountsVerifiedPhoneForStaffDiscovery() throws Exception {
         try (var f = new Fixture()) {
             f.ownerPhone("15965040204");

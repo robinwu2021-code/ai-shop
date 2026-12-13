@@ -1285,6 +1285,16 @@ public enum ErrorCode {
      * 解法是去商城给这家店买连锁版套餐或连锁端包，不是找人授权，也不是等审批。
      */
     CHAIN_ENTITLEMENT_REQUIRED(70102, "err.merchant.chain_entitlement_required"),
+    /**
+     * 店长授权单无效（06 号契约 §6.6 GRANT_INVALID）：过期、已用过、与权限或门店不符，或店长凭证连错被锁。
+     * 细分原因在 {@code data.reason}（EXPIRED / USED / MISMATCH / NOT_FOUND）。端上：重新请店长授权。
+     */
+    MANAGER_GRANT_INVALID(70103, "err.biz.manager_grant_invalid"),
+    /**
+     * 店长凭证连错 5 次，15 分钟内不再收（06 号契约 §6.6 第 4 点）。与 70103 分开：这里要的是「等」，不是「重新授权」；
+     * {@code data.retryAfterSeconds} 说还要等多久。
+     */
+    MANAGER_GRANT_LOCKED(70104, "err.biz.manager_grant_locked"),
 
     /**
      * 本机还有没上传的离线单，不能切店（09-API设计 §0.1、§4 {@code POST /biz/devices/current/store}）。

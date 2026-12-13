@@ -120,6 +120,7 @@ public final class ShopCommerceEndContextAdapter
                 || path.equals("/biz/merchant/store-openings")
                 || path.startsWith("/biz/merchant/store-openings/")
                 || path.equals("/biz/auth/password")
+                || path.equals("/biz/auth/verify-password")
                 || path.equals("/biz/auth/identities/mine")
                 || path.equals("/biz/auth/account")
                 || path.equals("/biz/auth/phone/change")

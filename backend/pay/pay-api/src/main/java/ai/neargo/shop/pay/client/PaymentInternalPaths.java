@@ -11,6 +11,10 @@ public final class PaymentInternalPaths {
     public static final String PAYMENT_QUERY = PREFIX + "/payments/query";
     public static final String PAYMENT_CLOSE = PREFIX + "/payments/close";
     public static final String REFUNDS = PREFIX + "/refunds";
+    /** 终端退款预建（06 号契约 §6.11）：按调用方 + outRefundNo 幂等，直接 APPROVED、只预占额度，由 P3 执行 */
+    public static final String REFUND_PREPARE = PREFIX + "/refunds/prepare";
+    /** 查终端预建退款（06 号契约 §6.11 补充）：{@code refundNo} 与 {@code outRefundNo} 至少给一个；别人的、非预建的回 NOT_FOUND */
+    public static final String REFUND_QUERY = PREFIX + "/refunds/query";
 
     /** 内部 app 码（{@code pay_app.app_no}：MALL / FOOD） */
     public static final String CALLER = "X-Internal-Caller";

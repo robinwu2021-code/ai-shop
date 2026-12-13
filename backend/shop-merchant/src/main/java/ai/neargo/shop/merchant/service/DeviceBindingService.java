@@ -27,4 +27,7 @@ public interface DeviceBindingService {
      * @param mayRelease 登录人能否放开设备当前所在的那家店（调用方按门店授权判）；不能 → FORBIDDEN
      */
     void unbind(LoginUser user, String deviceId, Predicate<String> mayRelease);
+
+    /** 这台设备此刻是否绑在这家店（名册下发离线 PIN 资料的前提，06 号契约 §6.6 第 3 点） */
+    boolean boundTo(String tenantNo, String deviceId, String storeNo);
 }

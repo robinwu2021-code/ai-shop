@@ -22,14 +22,17 @@ describe("explicit offline receipt authority", () => {
     expect(read(`b-app/src/i18n/locale/${locale}.ts`)).toContain(`"${permission}": "${label}"`);
   });
 
-  it("is listed by the shared permission source without granting legacy roles cash access", () => {
+  // 2026-12 起手持 POS（15 号执行方案 §2.5，D-4）把现金实收给了店长与店员；其余预置角色仍不碰钱。
+  it("is listed by the shared permission source and granted only to the POS cash roles", () => {
     const mock = read("packages/shared/src/mock/db.ts");
     expect(mock).toContain(`"${permission}": "确认线下实收"`);
     const start = java.indexOf("ROLE_PERMS =");
     expect(start).toBeGreaterThan(0);
     const roles = java.slice(start, java.indexOf(");", start));
-    expect(roles).not.toContain("CASH_RECEIVE");
     expect(roles).not.toContain(permission);
+    const holders = [...roles.matchAll(/(\w+),\s*List\.of\(([^)]*)\)/g)]
+      .filter((m) => /\bCASH_RECEIVE\b/.test(m[2]!)).map((m) => m[1]).sort();
+    expect(holders).toEqual(["CLERK", "MANAGER"]);
   });
 });
 

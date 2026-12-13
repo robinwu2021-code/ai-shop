@@ -66,7 +66,7 @@ for k, c in pay_keys:
     body.append('    CONSTRAINT %s UNIQUE (%s)' % (name, c.replace('`', '').replace(' ', '')))
 lines.append('CREATE TABLE IF NOT EXISTS ord_payment\n(\n' + ',\n'.join(body) + '\n);')
 # design-only tables the legacy chain never had: copied whole (H2 takes a generated column without STORED)
-for table in ['ord_terminal_payment']:
+for table in ['ord_terminal_payment', 'ord_terminal_refund']:
     cols, keys = design_cols(table)
     body = ['    %s %s' % (n, re.sub(r'\s+STORED$', '', t).replace('`', '')) for n, t in cols]
     body.append('    PRIMARY KEY (id)')

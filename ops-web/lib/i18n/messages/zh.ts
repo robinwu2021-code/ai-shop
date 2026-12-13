@@ -54,6 +54,12 @@ export const zh = {
     backHome: "返回工作台",
   },
   login: {
+    badCredentials: "用户名或密码错误，请重新输入",
+    badCode: "验证码不正确或已过期，请重新输入或返回重新登录",
+    tooManyAttempts: "登录失败次数过多，账号已暂时锁定，请 15 分钟后再试",
+    serviceUnavailable: "登录服务暂时不可用，请稍后再试（不是账号或密码的问题）",
+    serviceUnreachable: "连不上登录服务，请检查网络后重试",
+    serviceError: "登录服务出错，请稍后再试；多次出现请联系管理员",
     mustChangeTitle: "设置新密码",
     mustChangeHint: "当前是初始密码，设置新密码后继续",
     confirmPassword: "确认新密码",

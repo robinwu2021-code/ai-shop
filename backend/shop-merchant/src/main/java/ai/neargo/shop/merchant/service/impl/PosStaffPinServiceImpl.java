@@ -62,6 +62,44 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         return new StorePins(required, java.util.Set.copyOf(accounts));
     }
 
+    @Override
+    public java.util.Map<String, OfflinePin> offlinePins(String tenant, String entity, String store) {
+        // 与 storePins 同一套「老板记 USR+userNo、员工记 MCH+mchAccountNo」的对应
+        var result = new java.util.HashMap<String, OfflinePin>();
+        db.query("""
+                SELECT a.mch_account_no, p.offline_hash, p.offline_salt, p.offline_iterations
+                FROM mch_account a JOIN mch_pos_staff_pin p
+                  ON p.tenant_no=? AND p.entity_no=a.entity_no AND p.store_no=?
+                 AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
+                   OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                WHERE a.entity_no=? AND a.deleted=0 AND p.offline_hash IS NOT NULL
+                """, rs -> {
+            result.putIfAbsent(rs.getString(1), new OfflinePin(rs.getString(2), rs.getString(3), rs.getInt(4)));
+        }, tenant, store, entity);
+        return java.util.Map.copyOf(result);
+    }
+
+    /**
+     * 离线核验用的 PBKDF2-SHA256（06 号契约 §6.6 第 3 点）：每次设定新盐，≥31 万次。输入就是 PIN 的 UTF-8 字节，
+     * 端上照同样参数算出 32 字节比对。<b>不带 pepper</b>——设备手里没有它；穷举风险见 TDD-POS统一登录与角色权限 S-5。
+     */
+    static OfflinePin offline(String pin) {
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        try {
+            var spec = new javax.crypto.spec.PBEKeySpec(pin.toCharArray(), salt, OFFLINE_ITERATIONS, 256);
+            byte[] hash = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+            spec.clearPassword();
+            return new OfflinePin(Base64.getEncoder().encodeToString(hash), Base64.getEncoder().encodeToString(salt),
+                    OFFLINE_ITERATIONS);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("POS PIN offline hashing failed", e);
+        }
+    }
+
+    static final int OFFLINE_ITERATIONS = 310_000;
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
     private boolean configured(Scope scope) {
         Integer count = db.queryForObject("SELECT COUNT(*) FROM mch_pos_staff_pin" + KEY, Integer.class, scopeArgs(scope));
         return count != null && count > 0;
@@ -91,17 +129,19 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     @Override
     public Result save(Scope scope, String newPin, String currentPin) {
-        if (!enabled(scope)) return Result.of(Outcome.DISABLED);
+        // 开关关闭时照常保存（06 号契约 §6.9）：只是 verify 不放行、名册不下发
         if (pepper == null) return Result.of(Outcome.UNAVAILABLE);
         if (PosStaffPinService.weak(newPin)) return Result.of(Outcome.WEAK);
+        var offline = offline(newPin);
         if (currentPin == null) {
             if (configured(scope)) return Result.of(Outcome.CURRENT_REQUIRED);
             try {
                 db.update("""
-                        INSERT INTO mch_pos_staff_pin(tenant_no,entity_no,store_no,subject_kind,actor_no,pin_hash,failed_count)
-                        VALUES(?,?,?,?,?,?,0)
+                        INSERT INTO mch_pos_staff_pin(tenant_no,entity_no,store_no,subject_kind,actor_no,pin_hash,failed_count,
+                                                      offline_hash,offline_salt,offline_iterations)
+                        VALUES(?,?,?,?,?,?,0,?,?,?)
                         """, scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor(),
-                        hasher.encode(keyed(scope, newPin)));
+                        hasher.encode(keyed(scope, newPin)), offline.hash(), offline.salt(), offline.iterations());
                 return Result.of(Outcome.SAVED);
             } catch (DuplicateKeyException concurrentSetup) {
                 return Result.of(Outcome.CURRENT_REQUIRED);
@@ -109,7 +149,8 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         }
         Result attempt = check(scope, currentPin);
         if (attempt.outcome() != Outcome.MATCH) return attempt;
-        db.update("UPDATE mch_pos_staff_pin SET pin_hash=?" + KEY, hasher.encode(keyed(scope, newPin)),
+        db.update("UPDATE mch_pos_staff_pin SET pin_hash=?, offline_hash=?, offline_salt=?, offline_iterations=?" + KEY,
+                hasher.encode(keyed(scope, newPin)), offline.hash(), offline.salt(), offline.iterations(),
                 scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor());
         return Result.of(Outcome.SAVED);
     }
@@ -128,9 +169,28 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
         if (!enabled(scope)) return Result.of(Outcome.DISABLED);
         if (pepper == null) return Result.of(Outcome.UNAVAILABLE);
         if (PosStaffPinService.weak(newPin)) return Result.of(Outcome.WEAK);
-        int updated = db.update("UPDATE mch_pos_staff_pin SET pin_hash=?, failed_count=0, locked_until_ms=NULL" + KEY,
-                hasher.encode(keyed(scope, newPin)), scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor());
+        var offline = offline(newPin);
+        int updated = db.update("""
+                UPDATE mch_pos_staff_pin SET pin_hash=?, failed_count=0, locked_until_ms=NULL,
+                       offline_hash=?, offline_salt=?, offline_iterations=?""" + KEY,
+                hasher.encode(keyed(scope, newPin)), offline.hash(), offline.salt(), offline.iterations(),
+                scope.tenant(), scope.entity(), scope.store(), scope.subjectKind(), scope.actor());
         return Result.of(updated == 1 ? Outcome.SAVED : Outcome.NOT_SET);
+    }
+
+    @Override
+    public boolean matchesAccount(String tenant, String entity, String store, String mchAccountNo, String pin) {
+        if (pepper == null) return false;
+        var rows = db.queryForList("""
+                SELECT p.subject_kind, p.actor_no, p.pin_hash FROM mch_pos_staff_pin p JOIN mch_account a
+                  ON a.mch_account_no=? AND a.entity_no=p.entity_no AND a.deleted=0
+                WHERE p.tenant_no=? AND p.entity_no=? AND p.store_no=?
+                  AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
+                    OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                """, mchAccountNo, tenant, entity, store);
+        return rows.stream().anyMatch(r -> hasher.matches(
+                keyed(new Scope(tenant, entity, store, (String) r.get("subject_kind"), (String) r.get("actor_no")), pin),
+                (String) r.get("pin_hash")));
     }
 
     private Result check(Scope scope, String pin) {

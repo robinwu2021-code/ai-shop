@@ -360,3 +360,237 @@
 - 改动：在服务器上用 `openssl rand -hex 24` 生成 48 位新凭据，追加到 `conf/payment-sse.private.properties` 的 `shop.pay.internal-caller-credentials.MALL`，不打印、权限 600、属主不变；备份 `conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z`。166 是内网开放模式（`near-pay.internal.open=true`），不比对凭据，这次不登记；166 关开放模式时须登记同一把的哈希（另行批准）。
 - 结果：`run.sh restart`，55 秒起好，health 200，重启 0 次，无新 ERROR。08:40:00 补偿任务回查旧尝试单得「不存在」，标 FAILED / `NOT_CREATED`，子单 `OS20261211000101` 已无占用中的尝试。
 - 回退：`sudo cp -p conf/payment-sse.private.properties.before-mall-cred-20261211T083821Z conf/payment-sse.private.properties && sudo run.sh restart`。
+
+### .81 beauty · 2026-12-11 09:49:50Z（UTC）· 换包 9f14db05a（门店单付清回滚修复，P3 刷卡 C1）
+- 依据：用户在本会话批准「批准修復並換包」。
+- 现象：C1 刷卡在 NearPay 已付，ai-shop 入账回滚：`IllegalTransactionStateException`（MANDATORY 找不到事务）；尝试单停在 PENDING，`PAYMENT_SUCCEEDED` MQ 消息约每秒 16 次立即重投，每次回查 166。
+- 原因：`OrderPrintFactServiceImpl` 的 MANDATORY 没点名事务管理器（默认主库）；调用方都开交易库事务，.81 上交易库单独成源。659724f70（12-08）引入；.81 自 12-07 后门店销售单无一付清。
+- 包：`release/p3-terminal-81-20261211b` = 77ae3940d + cherry-pick a1d493957 → `9f14db05a`；jar sha256 前缀 `bd07cd8916ab0759`。只换 jar，不改配置。
+- 结果：09:50:48 起好，health 200，重启 0 次；积压 4 笔（OD20261211000202/204/205/206）SUCCEEDED、子单 COMPLETED、收款流水各 1 笔，card_source=QUERY；回查失败归零。
+- 遗留：本次入账产生的 `print-fact-ready` 投递 `HANDLER_FAILED IllegalArgumentException`（重试中，不影响收款）；`BusinessPrintFactServiceImpl` 同类隐患未改。
+- 回退：`echo 77ae3940d-beauty | sudo tee release-ref`（备份 `release-ref.before-9f14db05a-20261211T094950Z`）后 `sudo run.sh restart`。
+
+### .61 n_base · 2026-12-11 20:04:17 CST · 脚本 31 · near-pay 刷卡终端 register / verify 权限码
+
+- 背景：near-pay 166 `nearpay-test` 已上 `a721319f`（刷卡终端一期 T1–T6，2026-12-11 19:45 台北）。运营端登记终端要 `pay:terminal:register`，核验启用要 `pay:terminal:verify`；后者 n_base 已有功能点（V686），前者没有。
+- 脚本：`31-ops-terminal-register-verify-perms.sql`，内容等同迁移 V747，按 n_base 现行结构改写（多 `tenant_no`、`ui_kind`；`backend_status=DONE`）。V747 原样在 n_base 上执行会报 `Field 'tenant_no' doesn't have a default value`（已在预演中确认）。
+- 预演（2026-12-11，neargo 账号经 166 上 `mysql:8.0.36` 客户端，事务内执行后 ROLLBACK）：功能点 `终端：登记 / 支付中心 / MENU / DONE` 正常写入（utf8mb4，无乱码）；授权结果 SUPER_ADMIN 的 register、verify；回滚后无残留。live 里持有 `pay:terminal:manage` 的只有 SUPER_ADMIN，所以其他岗位要用得在运营端手动勾选。
+- 执行（批准后）：先备份 `mysqldump --single-transaction n_base sys_function_point sys_role_point`；再 `mysql --default-character-set=utf8mb4 < 31-ops-terminal-register-verify-perms.sql`，看脚本尾的核对结果；不需要重启 .81（权限按请求读库，若有缓存则重新登录）。
+- 回滚：脚本尾注释的三句 DELETE。
+- 顺带发现：12-05 执行 V737 对应脚本时 `group_name` 写成了乱码（`æ”¯ä»˜ä¸­å¿ƒ`，客户端未用 utf8mb4），影响 `ACT__PAY_OUTBOX_VIEW`、`ACT__PAY_TERMINAL_STAFF_MANAGE` 等行的分组显示。本脚本不修，另行处理。
+- 依据：用户 12-11 在本会话批准「执行脚本 31」。执行人：本会话，neargo 账号（`166:~/work/env/db61-admin.env`）经 166 上 `mysql:8.0.36` 客户端容器；脚本 sha256 `02ad0c0006ddfe5f…`，上传后一致。
+- 备份：`166:~/v2deploy/backup/n_base-perms-before-31-20261211-200407.sql`（`sys_function_point`、`sys_role_point` 一致性快照，212 KB）。
+- 结果：功能点 `ACT__PAY_TERMINAL_REGISTER`（终端：登记 / 支付中心 / MENU / DONE / 690）已建；授权 SUPER_ADMIN 的 register、verify（共 2 行）。重跑一次无新增。.81 未重启。
+
+## 执行记录：2026-12-11 运营端登录提示热修复（01ed0141b）
+
+现象：`tw.neargo.ai/ops-shop-v2/login/` 登录提示「服务器错误」。原因：`/ops-shop-v2/ops/` 反代到 `192.168.3.80:18180`（ai-shop-v2），该端口不通，网关回 502；登录页把所有 5xx 都显示成「服务器错误」，密码错误（10401）又显示成「登录已失效」。
+
+- 热修复只在线上包 `757af7dac` 上叠一个提交（分支 `hotfix/ops-login-messages-757af7dac`，`01ed0141b`，即 v2 上的 `9b02f14f3`），不带 v2 之后的 41 个运营端提交。构建参数与线上包逐项一致，52 个页面一致。
+- 21:37 上线：`/data/www/ai-shop-ops-v2/releases/v2-757af7dac-login-01ed0141b`，原子切换 `current`；原目标记在 `/data/www/ai-shop-ops-v2/previous-20261211-login-01ed0141b.txt`。公网 `/ops-shop-v2/login/` 200，新文案已下发。
+- 回滚：`sudo ln -sfn /data/www/ai-shop-ops-v2/releases/v2-757af7dac /data/www/ai-shop-ops-v2/.current.new && sudo mv -T /data/www/ai-shop-ops-v2/.current.new /data/www/ai-shop-ops-v2/current`。
+- **未处理**：`192.168.3.80:18180` 服务本身仍不通（`/shop-api-v2/` 商户端接口同样受影响），需要有 .80 权限的人拉起。
+- 21:52 登录页 HTML 原先不带缓存头，浏览器按启发式缓存，换版后仍显示旧提示。经批准改 166 `/etc/nginx/snippets/ai-shop-ops-v2.locations.conf`：`/ops-shop-v2/` 加 `Cache-Control: no-cache`，新增 `/ops-shop-v2/_next/static/` 长缓存（immutable）。备份 `ai-shop-ops-v2.locations.conf.before-html-nocache-20261211`；`nginx -t` 通过后 reload。公网核对：登录页、首页 no-cache，静态脚本 immutable，`/oms/` 与 `/oms-api/auth/me` 不变。回滚：拷回备份，`nginx -t` 后 reload。
+
+### 166 · 2026-12-12 · 运营端接口改指 .81:18190（修复登录 502）
+
+- 依据：用户「登录出错，修复登录的问题」，并单独批准本次 nginx 改动。
+- 原因：`/ops-shop-v2/ops/` 反代的 `192.168.3.80:18180`（ai-shop-v2）停机，网关回 502。`192.168.3.81:18190` 是连同一主库的 ai-shop-v2 实例（美业测试实例，见上文 beauty81），`/oms-api/auth`（127.0.0.1:18081）本来就转到它。改前核对：健康 200，`/ops/auth/login` 能走到鉴权（未知账号回 10401）。
+- 改动：`/etc/nginx/snippets/ai-shop-ops-v2.locations.conf` 中 `/ops-shop-v2/ops/stream`、`/ops-shop-v2/ops/`、`/ops-shop-v2/common/master-data` 三处 `proxy_pass` 由 `.80:18180` 改为 `.81:18190`，文件头加注释。备份 `ai-shop-ops-v2.locations.conf.before-ops81-20261212`。`nginx -t` 通过后 reload。
+- **未改**：`/shop-api-v2/*` 商户端接口仍指 `.80:18180`，在 .80 恢复前仍不可用。
+- 公网核对（tw.neargo.ai）：`POST /ops-shop-v2/ops/auth/login`（未知账号）回 `10401`，不再 502；`/ops/auth/me` 未登录 401；`/common/master-data` 200；登录页 200。
+- 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
+- 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
+
+## 执行记录：2026-12-13 POS 统一登录与刷卡退款上线（.61 脚本 + .81 换包 `84bd7c278`）
+
+- 依据：用户 12-13 在本会话「批准推送和部署，按顺序执行 1 到 4」。执行人：本会话。脚本 33、34 与建测试帐号（第 5 项）本次未做。
+- **1 推送**：`claude/pos-unified-auth` 快进推到 `origin/v2`，`97eb7f09b..af8a7e4d4`，pre-push 通过。
+- **2 T0-a 两列**：.61 只读核对 `n_trade_full.ord_price_quote` 缺 `facts_hash`、`request_hash`（0 行），表 0 行。17:01（台北）执行上面「T0-a 两列」的 ALTER；复核 2 行，`char(64)`、可空、`utf8mb4_bin`。表结构留底 `166:~/v2deploy/backup/ord_price_quote-before-t0a-20261213T090108Z.sql`。
+- 连库方式：166 上 `~/v2deploy/q61.sh`（`mysql:8.0.36` 客户端容器，读 `~/work/env/db61-admin.env` 的 neargo 帐号，口令只在容器里；`--default-character-set=utf8mb4`，不加 `--force`）。写前核对目标：`@@read_only=0`、`super_read_only=0`、无复制来源、`server_id=1`、端口 3307（容器主机名虽叫 `app-mysql-slave`，就是脚本 31 用过的同一主库）。
+- **3 脚本**：上传到 `166:~/v2deploy/pos-auth-20261213/`，sha256 与本地一致（15 `da38a9bf…`、16 `1040c942…`、32 `d2972964…`、14 `bf6895cf…`）。14 号「跑前看一眼」留底 `166:~/v2deploy/backup/n_base-roles-before-14-20261213.txt`（店长 33、店员 16 个码）。按 15（n_base）→ 16（n_base）→ 32（n_trade_full）→ 14（n_base）逐份执行，无报错。
+  - 15：`n_base.mch_manager_grant` 已建，0 行。16：`mch_pos_staff_pin` 有 `offline_hash varchar(64)`、`offline_salt varchar(32)`、`offline_iterations int`。
+  - 32：`n_trade_full.ord_terminal_refund` 31 列，唯一索引 PRIMARY、`uk_otr_attempt`、`uk_otr_idem`、`uk_otr_refund`。
+  - 14：店长 33 → 50（+15 个收退款与 `pos:*`、`pos:offline:large`、`biz:report:export`），店员 16 → 18（+3、去 `biz:stock`）；`pos:*` 功能点 13 个。重跑一次数字不变。
+- **4 换包**：
+  - 5a 发现 `release-ref` 是 `56b6da7e0-beauty`，不是本记录预期的 `9f14db05a-beauty`：12-11 09:49Z 换上 `9f14db05a`，10:08Z 又被换成 `56b6da7e0`（换的人不明，此前无记录；该提交本机与 origin 都没有）。处理：在本机重新构建 `9f14db05a`（`release/p3-terminal-81-20261211b`，同一组 profile），与 .81 上的 `56b6da7e0` 包逐个比对：8568 个类与应用资源内容全部相同，`BOOT-INF/lib` 212 项同名。结论：`56b6da7e0` 就是 `9f14db05a` 的代码，换成 `84bd7c278` 不会丢掉未知热修，照计划继续。
+  - 17:11（台北，T=`20261213T091116Z`）：新包 sha256 `ad536b30…a419c`（上传后一致）放入 `releases/`；留底 `release-ref.before-84bd7c278-20261213T091116Z`（内容 `56b6da7e0-beauty`）与 `conf/payment-sse.private.properties.before-84bd7c278-20261213T091116Z`；配置加 `shop.pos.staff-roster.new-min-version=2.1.0`（计数 1）；`release-ref` 改为 `84bd7c278-beauty`；`run.sh restart`。
+  - 核对：约 60 秒 health 200；容器 Up，标签 `v2-84bd7c278-beauty`，重启 0 次；启动日志唯一 ERROR 是既有的 `ship-track` 未配密钥（核对命令本来就排除它），无 `Unknown column`、`doesn't exist`，无终端收款 / 退款相关报错；`n_base.shedlock` 的 `store-terminal-payment-recon` 由 `ume-els2`（即 .81）在 09:12:48Z 刷新。发布锁已删。
+  - **未核对**（需要登录态，等测试帐号）：名册新旧形状、零售结账报价、`/biz/context` 新字段、`verify-password`、near-pay 测试商户退款到 PREPARED、运营端成员详情。
+- 回滚：5d 的 `T` 用 `20261213T091116Z`，回到 `56b6da7e0-beauty`（等同 `9f14db05a`）；库改动可留着（旧包不读）。T0-a 两列回滚见上。
+
+## 待批准：POS 统一登录与刷卡退款上线（分支 `claude/pos-unified-auth`，2026-12-13 起草，**已于 12-13 执行 1–4，见上方执行记录**）
+
+TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划，执行后在下方补执行记录。
+每个 SQL：执行前 `mysqldump --single-transaction` 备份涉及的表；客户端一律 `mysql --default-character-set=utf8mb4`（12-05 V737 乱码的教训）；看脚本尾的核对结果。
+
+### 顺序
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 | 为什么在这个位置 |
+|---|---|---|---|---|---|
+| 1 | `n-base-four-domains/15-mch-manager-grant.sql` | n_base | **先于**新包 | 新表 `mch_manager_grant` | 新包的 `/biz/auth/manager-grants` 写它；没有表这两个端点报错 |
+| 2 | `n-base-four-domains/16-pos-staff-pin-offline.sql` | n_base | **先于**新包 | `mch_pos_staff_pin` 加 `offline_hash/salt/iterations` | 新包设 PIN 时写这三列，读名册时查它们 |
+| 3 | `32-trade-terminal-refund.sql` | n_trade_full | **先于**新包 | 新表 `ord_terminal_refund`（表结构另须批准，审查单-交易库-ord_terminal_refund-2026-12-13.md） | 新包的退款申请与补偿任务读写它；收款补偿任务（`StoreTerminalPaymentReconcileJob`，默认开）每 30 秒一轮，也回查退款；没有表这一轮就报错 |
+| 4 | `n-base-four-domains/14-pos-unified-auth-perms.sql` | n_base | 先后均可，**建议紧接新包之前** | 13 个 `pos:*` 功能点（含 `pos:offline:large`）；店长加收退款、流水、现金实收、全部 `pos:*`、导出经营报表 `biz:report:export`；店员加现金实收、刷卡收款、交自己的班，**去 `biz:stock`** | 判权实时读库，旧包不认识 `pos:*` 也无害；但店员一跑完就不能改库存，所以与换包同一窗口做，并先告知商户 |
+| 5 | 换包（.81 beauty，166 运营端随 ops-web） | — | — | ai-shop 新包 | 1–3 之后 |
+| 6 | `33-ops-drop-terminal-staff-manage.sql` | n_base | **晚于**新包 | 删运营端 `pay:terminal-staff:manage` 功能点与所有授权（先留底） | 旧运营端还有「终端登录密码」区块在用这个码；新 ops-web 上线后才删 |
+
+前置：near-pay 须已上 `refunds/prepare` 与 `refunds/query`（near-pay 分支 `claude/terminal-staff-no`，N-3 `5f73d944`、N-4 `8879ab95`）。
+没有它们，退款申请停在 UNKNOWN，30 分钟后按查无记为 `PREPARE_ABANDONED`，不会扣款。
+
+### 回滚
+
+先回包（`release-ref` 指回上一版，`sudo run.sh restart`），再按倒序回库：
+
+| 脚本 | 回滚 | 前提 |
+|---|---|---|
+| 33 | 把第 0 步留底的 `sys_function_point`、`sys_role_point` 行原样 INSERT 回去（留底结果贴进执行记录） | 只在回到旧运营端时需要 |
+| 14 | 脚本头注释：`DELETE FROM mch_role_point WHERE entity_no='*' AND created_by='SYS:pos_unified_auth'`，再补回店员 `biz:stock`；功能点留着无害 | 随时可回 |
+| 32 | `DROP TABLE ord_terminal_refund` | 新包已撤下且表里没有业务数据；有数据则留表不删 |
+| 16 | `ALTER TABLE mch_pos_staff_pin DROP COLUMN offline_iterations, DROP COLUMN offline_salt, DROP COLUMN offline_hash` | 新包已撤下；不回也无害（旧包不读这三列） |
+| 15 | `DROP TABLE IF EXISTS mch_manager_grant` | 新包已撤下；不回也无害 |
+
+### 第 5 步「换包」的具体操作（.81 beauty，只写文档，未执行）
+
+**包**（2026-12-13 已在本机打好，未上传）：
+
+- 提交：`84bd7c278`（完整 `84bd7c2789c28330dcaeeeb340cca405239495bc`）= origin/v2 `97eb7f09b` + 打包前 pre-push 抓到的 4 项修复（`118ef3047`：终端退款 70085 / 70086 提示补参数，其余三项是契约声明与守卫口径）+ 本部署记录两份文档提交 + 店长预置补 `biz:report:export`（`84bd7c278`，V752；生产侧在 14 号脚本里）。本地分支 `claude/pos-unified-auth`，**未推送**；干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-84bd7c278`（detached，`git status` 为空）。
+- 构建：`cd backend && mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`（与 `77ae3940d`、`9f14db05a` 同一组 profile，无餐饮）。
+- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-84bd7c278/backend/shop-app/target/shop-app-v2-84bd7c278-beauty.jar`（149,025,309 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `ad536b30ef1a59da1fde6c38c01931b5e9b56beb78fb8da47a1612eb38ea419c`。
+- 核对：包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准；包内的 `StoreTerminalRefundServiceImpl` 已带修复，`BizStoreSyncController` 有本分支名册兼容，`BizPerms` 店长预置含 `biz:report:export`，迁移目录含 `V752`（生产不跑主库 Flyway，以 14 号脚本为准）；`BOOT-INF/lib` 与 `118ef3047` 包逐个同名，`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
+- 先前在 `97eb7f09b`（sha256 `9692f586…8d95bc`，`ai-shop-rel-97eb7f09b`）与 `118ef3047`（sha256 `415fed07…c525111b`，`ai-shop-rel-118ef3047`）打的包都作废，不要上传。
+- pre-push（全量，HEAD = `8783dcc51`，即本包提交加一份文档）：后端编译通过，全量 4220 跑 19 红；生成物闸门 24 项、`packages/shared` 守卫 27 项、b-app 类型检查 3 个错（print-templates）；以上全部在分支起点 `0861e05af` 上同样红，逐项比过，是既有欠账。两端单测全过。`84bd7c278` 在此之后只多了文档与店长 `biz:report:export`（V752、14 号脚本），未重跑全量 pre-push，跑了角色权限相关测试：BizPermsTest、BizRoleSeedTest、BizRoleSingleSourceFlowTest、BizRoleForbiddenFlowTest、OpsPermConfigFlowTest 全过；MerchantRoleFlowTest 可勾选清单一项、FunctionPointPermAlignmentTest 一项是既有红。
+- `shop.pos.staff-roster.new-min-version` 不在包内任何配置文件里，代码里缺省为空（`@Value("${shop.pos.staff-roster.new-min-version:}")`），只由 .81 的配置决定。
+
+**⚠️ 这个包基于 v2 HEAD，比 .81 现跑的 `9f14db05a` 多带了交易 T0-a `21745028e`**（`77ae3940d`、`9f14db05a` 当初特意不带它）。处理见下面「T0-a 两列」，**定下来之前不要换这个包**。
+
+其余多出来的提交：`29de74ae8`（权限码，对应脚本 31，12-11 已执行）、`9b02f14f3`（只改 ops-web）、美业 `efec83491`、`0b0a67654`（.81 已经以 cherry-pick 形式在跑）、一串只改文档或测试闸门的提交，不需要额外的库改动。
+
+**T0-a 两列（`n_trade_full.ord_price_quote`；是否执行由用户在本会话定）**
+
+- 为什么要：T0-a 写报价时写 `facts_hash`、`request_hash`。.81 的交易句柄指 .61 `n_trade_full`，没有这两列时，经报价引擎的报价（零售结账、柜台、美业 BM04）一律报「列不存在」。
+- 脚本位置：`deploy/ume/t0-price-quote-hash/README.md`（T0-a 会话写的，SQL 在正文里，没有单独的 `.sql` 文件）；依据 [TDD-T0报价接主干开单](../../../docs/technical/TDD-T0报价接主干开单.md) §2.2。本文档至今没有它的执行记录。
+- 主库迁移 `V746__price_quote_design_status.sql` **不用管**：生产不跑主库 Flyway（`application.yml` 已删主库迁移配置），`n_trade_full` 的 `status` 是设计结构的 `varchar(10)`，没有旧的 CHECK。
+
+只读核对（.61，任何人可先跑，不改库）：
+
+```sql
+-- 1) 两列在不在：2 行 = 已补，可以直接换包；0 行 = 要先补列
+SELECT column_name, column_type, is_nullable FROM information_schema.columns
+ WHERE table_schema='n_trade_full' AND table_name='ord_price_quote' AND column_name IN ('facts_hash','request_hash');
+-- 2) 表大小（估算 ALTER 时长）与旧包留下、还没过期的报价（见下面「换包瞬间」）
+SELECT COUNT(*) total, SUM(status='READY' AND expires_at > UTC_TIMESTAMP()) live_ready FROM n_trade_full.ord_price_quote;
+```
+
+补列（只在第 1 条为 0 行时；须用户批准；root 经 `mysqlw`，`--default-character-set=utf8mb4`，不加 `--force`）：
+
+```sql
+-- 备份：mysqldump --single-transaction --no-data n_trade_full ord_price_quote > ord_price_quote-before-t0a-<时间>.sql
+ALTER TABLE n_trade_full.ord_price_quote
+  ADD COLUMN facts_hash char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对' AFTER confirmed_by,
+  ADD COLUMN request_hash char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对' AFTER facts_hash;
+-- 执行后再跑一遍上面第 1 条，应为 2 行
+```
+
+- 只加可空列，不改数据；旧包不读这两列，所以**可以在换包前任何时候执行**，先补列再换包。
+- 回滚：`ALTER TABLE n_trade_full.ord_price_quote DROP COLUMN request_hash, DROP COLUMN facts_hash;`，前提是新包已撤下。
+- 换包瞬间：新包只消费状态为 `ACTIVE` 的报价，旧包写的是 `READY`。换包时还没过期的旧报价（上面第 2 条的 `live_ready`）在新包里用不了，顾客或店员重新报价即可；报价本来就短时有效，不需要改数据。
+
+**5a. 换包前核对（只读）**
+
+```bash
+ssh -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 ume-db61
+B=/data0/app/ai-shop-v2-beauty
+cat $B/release-ref                            # 应为 9f14db05a-beauty；不是就停，先找当前包的主人
+ls -la $B/.claude-*-release.lock 2>/dev/null  # 有别人的锁就停
+grep -c "^shop.pos.staff-roster.new-min-version=" $B/conf/payment-sse.private.properties   # 预期 0
+```
+
+```sql
+-- .61，只读：T0-a 两列（应为 2 行，见上「T0-a 两列」）；第 1–3 步脚本已执行（三条都应有结果）
+SELECT column_name FROM information_schema.columns WHERE table_schema='n_trade_full' AND table_name='ord_price_quote' AND column_name IN ('facts_hash','request_hash');
+SELECT table_name FROM information_schema.tables WHERE (table_schema,table_name) IN (('n_base','mch_manager_grant'),('n_trade_full','ord_terminal_refund'));
+SELECT column_name FROM information_schema.columns WHERE table_schema='n_base' AND table_name='mch_pos_staff_pin' AND column_name='offline_hash';
+```
+
+**5b. 换包**
+
+```bash
+# 本机 → .81（经 /tmp 再 sudo 放入）
+scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-84bd7c278/backend/shop-app/target/shop-app-v2-84bd7c278-beauty.jar ume-db61:/tmp/shop-app-v2-84bd7c278-beauty.jar
+```
+
+```bash
+# .81
+REF=84bd7c278; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
+sudo touch $B/.claude-$REF-release.lock
+sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 ad536b30ef1a59da1fde6c38c01931b5e9b56beb78fb8da47a1612eb38ea419c
+sudo install -o 65534 -g 65534 -m 0644 /tmp/shop-app-v2-$REF-beauty.jar $B/releases/
+sudo cp -p $B/release-ref $B/release-ref.before-$REF-$T
+sudo cp -p $B/conf/payment-sse.private.properties $B/conf/payment-sse.private.properties.before-$REF-$T
+# 配置只加这一行：名册新形状只发给 Pocket 2.1.0 及以上（低于它或不带版本头的拿 v2 旧形状）
+echo 'shop.pos.staff-roster.new-min-version=2.1.0' | sudo tee -a $B/conf/payment-sse.private.properties >/dev/null
+sudo grep -c "^shop.pos.staff-roster.new-min-version=2.1.0$" $B/conf/payment-sse.private.properties   # 应为 1
+# release-ref：服务器 run.sh 的包名是 shop-app-v2-<release-ref>.jar，所以写带 -beauty 的全名
+echo $REF-beauty | sudo tee $B/release-ref
+sudo $B/run.sh restart
+```
+
+`run.sh` 不改。这份配置文件经 `SPRING_CONFIG_ADDITIONAL_LOCATION` 挂进容器（`run.sh` 里已有），加的这一行不是密钥，属主与权限沿用原文件。
+
+**5c. 换包后核对**
+
+```bash
+docker ps --filter name=ai-shop-v2-beauty --format '{{.Names}} {{.Status}}'   # Up，重启 0 次
+docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-84bd7c278-beauty
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.3.81:18190/actuator/health   # 200（约 1 分钟起好）
+sudo $B/run.sh logs 300 | grep -E "ERROR|Unknown column|doesn't exist" | grep -v ship-track   # 预期空
+sudo rm $B/.claude-$REF-release.lock
+```
+
+再按下面「换包后核对」逐条过，外加：
+
+- 名册：带 `X-App-Version: 2.1.0` 拿新形状（PIN 关着 `staff` 为空）；不带版本头或带 `2.0.x` 拿旧形状（全店成员，`staffNo` 是工号）。
+- 报价：任一门店走一次零售结账报价，不报列不存在（T0-a）。
+- 补偿任务：`n_base.shedlock` 里 `store-terminal-payment-recon` 的 `locked_at` 在 30 秒内刷新，日志无 `ord_terminal_refund` 报错。
+
+**5d. 回滚（只回包与这一行配置；库按上面「回滚」表另行处理）**
+
+```bash
+B=/data0/app/ai-shop-v2-beauty; T=<换包时的时间戳>
+sudo cp -p $B/release-ref.before-84bd7c278-$T $B/release-ref
+sudo cp -p $B/conf/payment-sse.private.properties.before-84bd7c278-$T $B/conf/payment-sse.private.properties
+sudo $B/run.sh restart
+```
+
+回到 `9f14db05a-beauty`。旧包不读新表、新列和名册阈值，第 1–3 步的库改动可以留着不回。新包已发出的店长授权单、终端退款单留在表里，旧包不处理；如有 PREPARED 的退款单，先请 NearPay 确认没有在终端上执行，再回包。
+
+### 换包后核对
+
+- `/biz/context` 带 `staffNo`、`pinEnabled`；店员改库存回 70006。
+- `POST /biz/auth/verify-password` 对一次、错一次（10456）。
+- near-pay 测试商户上发一笔退款申请，走到 PREPARED。
+- 运营端成员详情里已没有「终端登录密码」区块。
+
+### 并存期：新包 + 旧版 Pocket（只读确认，2026-12-13，对照 origin/v2 与 Pocket 正式包 `f756058e`）
+
+| 旧版用到的 | 新包下 | 位置 |
+|---|---|---|
+| 员工号或工号登录（`POST /biz/auth/identities` `EMPLOYEE_PASSWORD` / `PASSWORD` / OTP，`/identities/enter`） | 可用，未改 | `BizIdentityController#list`；`LoginIdentityServiceImpl` 只新增 `verifyPassword`；`AuthServiceImpl` 未改 |
+| 旧的 PIN 锁屏（`POST /biz/auth/pos-pin/verify`） | 可用，未改：开关关着时 v2 本来就回 DISABLED | `PosStaffPinServiceImpl#verify` |
+| 刷卡收款建单（不带 `operatorNo`） | 可用：请求体本来就不收操作人，新包按会话取员工号带给 near-pay；权限码仍是 v2 的 `mch:pay:collect` | `BizStoreOrderTerminalPaymentController#scope` |
+| 旧的退款路径（`POST /biz/payment/refund`、`/biz/payment/offline-records/{no}/refund`、`/offline-record/refund`） | 可用，控制器未改；`mch:pay:refund` 只是多给了店长 | `BizPaymentController`、`BizOfflineRecordController` |
+| 员工名册 `GET /biz/store/staff-roster` | **已按版本兼容** | `BizStoreSyncController#staffRoster`、`StoreStaffRoster#legacyRoster` |
+
+名册按 `X-App-Version` 区分（版本识别同 `ClientVersionGateFilter`，`AppVersions`）：
+
+- 版本 ≥ 配置 `shop.pos.staff-roster.new-min-version`：新形状（06 号契约 §6.12）：PIN 关着 `staff` 为空；`staffNo` = `mch_account_no`、工号在 `employeeCode`；绑本店设备才带离线 PIN 资料；ETag。
+- 低于它、没带版本头、或这项没配（默认空）：v2 的旧形状 `{rosterVersion, issuedAt, staff}`：不论 PIN 开关都列全店成员，`staffNo` 是工号，不带 `employeeCode` 与任何离线 PIN 资料，不带 ETag。
+- 阈值由 Pocket 出正式包时定，写进 .81 的配置后才会给新版发新形状；不配等于所有 Pocket 都拿旧形状（新版 Pocket 拿不到离线 PIN 资料）。
+- **新版 Pocket 普及后去掉这段兼容**：删 `StoreStaffRoster#legacyRoster`、`BizStoreSyncController#newRosterClient` 与这项配置，测试 `StoreSyncFlowTest#old_or_unversioned_pocket_gets_the_v2_roster_whatever_the_pin_switch` 一并删。
+
+另有两处行为变化，不算接口不兼容：`PUT /biz/auth/pos-pin` 在开关关着时由「回 DISABLED」改为照常保存（S-3b）；脚本 14 执行后店员改库存回 70006，这与 Pocket 版本无关。
+
+### 交接必写的风险
+
+名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。

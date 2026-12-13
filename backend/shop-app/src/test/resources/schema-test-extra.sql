@@ -178,13 +178,25 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
         UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
         UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
-        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort
+        UNION ALL SELECT 'pos:shift:own' AS point_code, '开班、交自己的班' AS name, 1 AS ui_ready, 680 AS sort
+        UNION ALL SELECT 'pos:shift:others' AS point_code, '看别人的班次' AS name, 1 AS ui_ready, 690 AS sort
+        UNION ALL SELECT 'pos:shift:dayend' AS point_code, '日结' AS name, 1 AS ui_ready, 700 AS sort
+        UNION ALL SELECT 'pos:cash:drawer' AS point_code, '开钱箱（不收款）' AS name, 1 AS ui_ready, 710 AS sort
+        UNION ALL SELECT 'pos:cash:out' AS point_code, '从钱箱取出现金、现金进出' AS name, 1 AS ui_ready, 720 AS sort
+        UNION ALL SELECT 'pos:refund:noreceipt' AS point_code, '无单据退货' AS name, 1 AS ui_ready, 730 AS sort
+        UNION ALL SELECT 'pos:dine:void' AS point_code, '退菜（餐饮）' AS name, 1 AS ui_ready, 740 AS sort
+        UNION ALL SELECT 'pos:dine:gift' AS point_code, '赠送（餐饮）' AS name, 1 AS ui_ready, 750 AS sort
+        UNION ALL SELECT 'pos:dine:merge' AS point_code, '并台拆单（餐饮）' AS name, 1 AS ui_ready, 760 AS sort
+        UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
+        UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
+        UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);
 
 -- 交易设计表（n_trade_full）：旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2），门店单、活动事实、
 -- 线下收款、退款只走设计表。测试库仍由旧主库迁移链生成（还有 Mapper 在用旧表，C4 前不能整体换），
 -- 这里按 docs/technical/design/schema/ddl/05-n_trade.sql 补上设计表与设计列；旧列保留，补的列可空。
--- 本段由 backend/scripts/gen-trade-design-test-overlay.py 从设计 DDL 生成，不手改。
 CREATE TABLE IF NOT EXISTS ord_payment
 (
     id bigint NOT NULL AUTO_INCREMENT,
@@ -283,6 +295,44 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
     CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
     CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+);
+CREATE TABLE IF NOT EXISTS ord_terminal_refund
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    refund_attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    order_no varchar(32) NOT NULL,
+    sub_order_no varchar(32) NOT NULL,
+    payment_attempt_no varchar(32) NOT NULL,
+    pay_order_no varchar(100) NOT NULL,
+    refund_no varchar(64) DEFAULT NULL,
+    kind_requested varchar(8) NOT NULL,
+    kind varchar(8) DEFAULT NULL,
+    need_card tinyint DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    reason varchar(128) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    operator_no varchar(32) NOT NULL,
+    approver_no varchar(32) DEFAULT NULL,
+    grant_no varchar(32) DEFAULT NULL,
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) DEFAULT NULL,
+    fail_code varchar(48) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otr_attempt UNIQUE (tenant_no,refund_attempt_no),
+    CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 );
 ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL;

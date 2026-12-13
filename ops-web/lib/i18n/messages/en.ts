@@ -63,6 +63,12 @@ export const en: Messages = {
     backHome: "Back to dashboard",
   },
   login: {
+    badCredentials: "Incorrect username or password. Please try again.",
+    badCode: "The code is incorrect or has expired. Re-enter it or go back and sign in again.",
+    tooManyAttempts: "Too many failed attempts. The account is temporarily locked; try again in 15 minutes.",
+    serviceUnavailable: "The sign-in service is temporarily unavailable. Please try again later (this is not a username or password problem).",
+    serviceUnreachable: "Cannot reach the sign-in service. Check your network and try again.",
+    serviceError: "The sign-in service hit an error. Please try again later; contact an administrator if it keeps happening.",
     mustChangeTitle: "Set a new password",
     mustChangeHint: "You're using an initial password. Set a new one to continue.",
     confirmPassword: "Confirm new password",

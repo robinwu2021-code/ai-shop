@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.annotation.MapperScan;
@@ -62,6 +63,15 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<TerminalPaymentMapper> terminalPaymentMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(TerminalPaymentMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 门店销售单终端退款尝试（{@code ord_terminal_refund}，TDD-POS统一登录与角色权限 S-7）：同上 */
+        @Bean("ai.neargo.shop.store.mapper.PaymentMappers$TerminalRefundMapper")
+        MapperFactoryBean<TerminalRefundMapper> terminalRefundMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(TerminalRefundMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

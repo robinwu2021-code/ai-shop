@@ -24,8 +24,9 @@ public interface StoreTerminalPaymentPort {
      */
     Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
+    /** @param operatorNo 操作人员工号（mch_account_no，06 号契约 §6.2、§6.6），带给支付服务写进支付单 */
     record Create(String attemptNo, String subOrderNo, String entityNo, String storeNo, String terminalNo,
-                  long amountMinor, String currency, String subject, Instant expireAt) { }
+                  long amountMinor, String currency, String subject, Instant expireAt, String operatorNo) { }
 
     record Created(Payment payment, String rejectCode) { }
 

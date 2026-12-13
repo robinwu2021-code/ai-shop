@@ -60,12 +60,24 @@ class BizEndpointPermTest {
                     // 邮箱验证码（ADR-051）：与短信验证码同性质 —— 登录前发码，作用对象是填的那个邮箱
                     "/biz/auth/email-otp/send",
                     "/biz/auth/staff-login",
+                    // 首次登录与忘记密码（TDD-POS统一登录与角色权限 S-2）：登录前发码与设密码，作用对象是填的那个号码
+                    "/biz/auth/password/reset/otp",
+                    "/biz/auth/password/reset",
+                    // 店长授权（S-4）：调用者是本店成员（memberOfSelectedStore），店长权限由服务按店长本人现算
+                    "/biz/auth/manager-grants",
+                    "/biz/auth/manager-grants/offline",
+                    // 终端退款申请（S-7）：有 mch:pay:refund，或凭对应该权限的一次性店长授权单 —— 两条路由服务按申请人现判，
+                    // 不能挂单一权限码；查询给有退款或收款权限的人（控制器内判，缺权限仍回 70006）
+                    "/biz/store-orders/{orderNo}/terminal-refunds",
+                    "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），
                     // 拿不到别人的。挂 biz 权限码反而错了 —— 店员也该能给自己设密码，
                     // 而他一个 biz:* 都可能没有
                     "/biz/auth/password",
+                    // 锁屏核对本人密码：同样只作用于调用者本人，不收 principal
+                    "/biz/auth/verify-password",
                     // 本人登录凭证与注销：作用对象同样是调用者本人；员工会话只读，写操作在服务里回 10403
                     "/biz/auth/account",
                     "/biz/auth/phone/change",

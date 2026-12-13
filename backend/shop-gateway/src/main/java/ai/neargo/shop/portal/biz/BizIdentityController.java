@@ -57,6 +57,19 @@ public class BizIdentityController {
         return identities.mine(SecurityUtils.requireUser(), SecurityUtils.currentToken().orElseThrow(), locale);
     }
 
+    public record VerifyPasswordReq(@NotBlank @Size(max=1024) String credential) {}
+    public record VerifyPasswordResp(boolean ok) {}
+
+    /**
+     * 锁屏解锁：核对当前会话本人的登录密码（06 号契约）。不收 principal —— 只能验自己；
+     * 不签发令牌、不动现有会话、不记登录日志。密码错 10456，连错计数与 10429 与密码登录共用。
+     */
+    @PostMapping("/biz/auth/verify-password")
+    public VerifyPasswordResp verifyPassword(@RequestBody @Valid VerifyPasswordReq req) {
+        identities.verifyPassword(SecurityUtils.requireUser(), req.credential());
+        return new VerifyPasswordResp(true);
+    }
+
     @PostMapping("/biz/auth/identities/enter")
     public BizAuthController.MerchantLoginResp enter(@RequestBody @Valid EnterReq req, Locale locale) {
         return identities.enter(req.ticket(), req.identityNo(), locale,

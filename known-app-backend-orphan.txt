@@ -153,3 +153,17 @@ b-app GET /biz/pay/v2/channel-catalog
 b-app GET /biz/store/photo/preview
 b-app GET /biz/store/photos
 b-app POST /biz/store/photos
+
+# 2026-12-13：Android 手持收银（Pocket）调用的 POS 统一登录与刷卡收退款端点（Pocket 06 号契约 §4、§6.1；TDD-POS统一登录与角色权限、
+# TDD-门店销售单指定终端收款）。uni-app b-app 不接；出口同上，镜像同步 Pocket 之后从这里删。
+b-app POST /biz/auth/manager-grants
+b-app POST /biz/auth/manager-grants/offline
+b-app POST /biz/auth/password/reset
+b-app POST /biz/auth/password/reset/otp
+b-app GET /biz/store-orders/*/terminal-payments
+b-app GET /biz/store-orders/*/terminal-payments/*
+b-app POST /biz/store-orders/*/terminal-payments
+b-app POST /biz/store-orders/*/terminal-payments/*/cancel
+b-app POST /biz/store-orders/*/terminal-refunds
+b-app GET /biz/store-orders/*/terminal-refunds/*
+b-app POST /biz/auth/verify-password

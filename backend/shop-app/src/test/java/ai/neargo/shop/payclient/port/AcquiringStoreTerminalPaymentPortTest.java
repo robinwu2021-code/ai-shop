@@ -43,7 +43,7 @@ class AcquiringStoreTerminalPaymentPortTest {
             new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"));
 
     private static Create create(long amount) {
-        return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE);
+        return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE, "MA1");
     }
 
     private static OrderView view(String status, List<AttemptView> attempts) {
@@ -65,9 +65,10 @@ class AcquiringStoreTerminalPaymentPortTest {
         var cmd = ArgumentCaptor.forClass(CreateOrder.class);
         verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
         assertThat(cmd.getValue()).isEqualTo(new CreateOrder("MALL_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
-                "门店销售", 1_600_000L, "T1"));
+                "门店销售", 1_600_000L, "T1", "MA1"));
         JsonNode body = JSON.valueToTree(cmd.getValue());
         assertThat(body.path("terminalNo").asString()).isEqualTo("T1");
+        assertThat(body.path("operatorNo").asString()).as("S-6：操作人员工号带给 near-pay").isEqualTo("MA1");
         assertThat(body.path("bizNo").asString()).isEqualTo("SO1");
         assertThat(body.path("outOrderNo").asString()).isEqualTo("TPA1");
         assertThat(created.rejectCode()).isNull();
@@ -79,6 +80,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     void legacy_create_omits_terminal_no() {
         JsonNode body = JSON.valueToTree(new CreateOrder("MALL_ORDER", "O1", "O1", OWNER, 10000, "TWD", "items", 1L));
         assertThat(body.has("terminalNo")).isFalse();
+        assertThat(body.has("operatorNo")).isFalse();
         assertThat(body.path("outOrderNo").asString()).isEqualTo("O1");
     }
 

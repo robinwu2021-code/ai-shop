@@ -41,6 +41,7 @@ import tools.jackson.databind.ObjectMapper;
             "shop.auth.token-store=db",
             "shop.pos-pin.pepper=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "shop.sms.stub=true",
+            "shop.pos.staff-roster.new-min-version=3.0.0",
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -51,6 +52,8 @@ import tools.jackson.databind.ObjectMapper;
         })
 @ActiveProfiles("test")
 class StoreSyncFlowTest {
+    /** 新版 Pocket 的版本号（≥ 配置的 shop.pos.staff-roster.new-min-version） */
+    private static final String NEW_POCKET = "3.0.0 (20261213.1)";
 
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
     static class TestPersistence {
@@ -180,7 +183,7 @@ class StoreSyncFlowTest {
         ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
         ok(o[0], o[1], body(put("/biz/auth/pos-pin"), "{\"newPin\":\"2580\"}"));
 
-        String raw = mvc.perform(get("/biz/store/staff-roster").header("Authorization", "Bearer " + o[0])
+        String raw = mvc.perform(get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET).header("Authorization", "Bearer " + o[0])
                 .header("X-Store-No", o[1])).andReturn().getResponse().getContentAsString();
         JsonNode roster = json.readTree(raw).path("data");
         JsonNode staff = roster.path("staff");
@@ -190,6 +193,9 @@ class StoreSyncFlowTest {
         assertTrue(boss.path("owner").asBoolean());
         assertTrue(boss.path("pinSet").asBoolean(), raw);
         assertEquals(clerk, c.path("staffId").asText());
+        assertEquals(clerk, c.path("staffNo").asText(), "staffNo 是 mch_account_no（06 号契约 §6.6）");
+        assertTrue(roster.path("pinEnabled").asBoolean());
+        assertEquals(roster.path("rosterVersion").asText(), roster.path("version").asText());
         assertEquals("CLERK", c.path("roleId").asText());
         assertFalse(c.path("pinSet").asBoolean());
         assertTrue(c.path("mustSetPin").asBoolean(), "主体开了锁屏、本人未设");
@@ -201,8 +207,91 @@ class StoreSyncFlowTest {
     }
 
     @Test
+    void roster_is_empty_while_pin_is_off() throws Exception {
+        String[] o = owner("15965030023");
+        addClerk(o, "15965030024");
+        JsonNode roster = ok(o[0], o[1], get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET));
+        assertFalse(roster.path("pinEnabled").asBoolean(), "PIN 默认关（06 号契约 §6.9）");
+        assertEquals(0, roster.path("staff").size(), roster.toString());
+    }
+
+    @Test
+    void bound_device_gets_offline_pin_material_with_etag() throws Exception {
+        String[] o = owner("15965030025");
+        String clerk = addClerk(o, "15965030026");
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin"), "{\"newPin\":\"2580\"}"));
+        // 绑在本店的设备：走真实切店端点
+        String device = "DEV-" + o[1];
+        // 本类把 FoundationQueryFacade 换成了替身，切店成功后渲染新店上下文那一步会失败；这里只要绑定行
+        call(o[0], o[1], body(post("/biz/devices/current/store").header("Idempotency-Key", "bind-" + o[1])
+                .header("X-Device-Id", device), "{\"storeNo\":\"" + o[1] + "\"}"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM mch_device_binding WHERE device_id=? AND store_no=?"
+                + " AND status='BOUND'", Integer.class, device, o[1]));
+
+        var res = mvc.perform(get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET).header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1]).header("X-Device-Id", device)).andReturn().getResponse();
+        JsonNode staff = json.readTree(res.getContentAsString()).path("data").path("staff");
+        JsonNode boss = staff.get(0);
+        assertEquals("PBKDF2-SHA256", boss.path("pinAlgo").asText(), res.getContentAsString());
+        assertEquals(310_000, boss.path("pinIterations").asInt());
+        // 端上照同样参数算出来要一致：PIN 的 UTF-8、盐、31 万次、32 字节
+        var spec = new javax.crypto.spec.PBEKeySpec("2580".toCharArray(),
+                java.util.Base64.getDecoder().decode(boss.path("pinSalt").asText()), 310_000, 256);
+        byte[] expected = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        assertEquals(java.util.Base64.getEncoder().encodeToString(expected), boss.path("pinHash").asText());
+        JsonNode c = staff.get(1);
+        assertEquals(clerk, c.path("staffNo").asText());
+        assertTrue(c.path("pinHash").isMissingNode(), "没设 PIN 的人没有离线资料");
+
+        String etag = res.getHeader("ETag");
+        assertTrue(etag != null && etag.endsWith("-d\""), String.valueOf(etag));
+        var again = mvc.perform(get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET).header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1]).header("X-Device-Id", device).header("If-None-Match", etag))
+                .andReturn().getResponse();
+        assertEquals(304, again.getStatus());
+        assertEquals("", again.getContentAsString(), "304 不带信封");
+
+        // 不是本店设备：照常给名册，但没有离线资料
+        String other = ok(o[0], o[1], get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET).header("X-Device-Id", "DEV-ELSEWHERE")).toString();
+        assertFalse(other.contains("pinHash"), other);
+    }
+
+    @Test
+    void old_or_unversioned_pocket_gets_the_v2_roster_whatever_the_pin_switch() throws Exception {
+        String[] o = owner("15965030027");
+        String clerk = addClerk(o, "15965030028");
+        String code = jdbc.queryForObject("SELECT employee_code FROM mch_account WHERE mch_account_no=?", String.class, clerk);
+        for (String version : java.util.Arrays.asList("2.9.9", null)) {
+            var req = get("/biz/store/staff-roster");
+            if (version != null) req = req.header("X-App-Version", version);
+            JsonNode roster = ok(o[0], o[1], req);
+            assertEquals(2, roster.path("staff").size(), "PIN 关着也列全店（v2）: " + roster);
+            assertTrue(roster.path("pinEnabled").isMissingNode(), roster.toString());
+            assertTrue(roster.path("version").isMissingNode(), roster.toString());
+            JsonNode c = roster.path("staff").get(1);
+            assertEquals(clerk, c.path("staffId").asText());
+            if (code == null) assertTrue(c.path("staffNo").isMissingNode(), c.toString());
+            else assertEquals(code, c.path("staffNo").asText(), "旧版的 staffNo 是工号");
+            assertTrue(c.path("employeeCode").isMissingNode(), c.toString());
+        }
+        // PIN 开着、设备绑在本店：旧版仍拿不到任何离线资料
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin"), "{\"newPin\":\"2580\"}"));
+        String device = "DEV-" + o[1];
+        call(o[0], o[1], body(post("/biz/devices/current/store").header("Idempotency-Key", "bind-" + o[1])
+                .header("X-Device-Id", device), "{\"storeNo\":\"" + o[1] + "\"}"));
+        String old = ok(o[0], o[1], get("/biz/store/staff-roster").header("X-App-Version", "2.9.9")
+                .header("X-Device-Id", device)).toString();
+        assertFalse(old.contains("pinHash"), old);
+        assertTrue(ok(o[0], o[1], get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET)
+                .header("X-Device-Id", device)).toString().contains("pinHash"));
+    }
+
+    @Test
     void roster_permissions_match_custom_role_runtime() throws Exception {
         String[] o = owner("15965030031");
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
         JsonNode role = ok(o[0], o[1], body(post("/biz/roles"),
                 "{\"name\":\"收银\",\"perms\":[\"biz:order:create\",\"biz:order:view\"]}"));
         String clerkPhone = "15965030032";
@@ -214,7 +303,7 @@ class StoreSyncFlowTest {
 
         Set<String> runtime = new HashSet<>();
         ok(clerkToken, o[1], get("/biz/context")).path("perms").forEach(p -> runtime.add(p.asText()));
-        JsonNode roster = ok(o[0], o[1], get("/biz/store/staff-roster")).path("staff");
+        JsonNode roster = ok(o[0], o[1], get("/biz/store/staff-roster").header("X-App-Version", NEW_POCKET)).path("staff");
         JsonNode me = StreamSupport.stream(roster.spliterator(), false)
                 .filter(n -> no.equals(n.path("staffId").asText())).findFirst().orElseThrow();
         Set<String> listed = new HashSet<>();

@@ -172,6 +172,32 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 : new ProfileDetails(staff.getDisplayName(), staff.getLoginPhone());
     }
 
+    @Override
+    public Operator operatorOf(String merchantNo, LoginUser user) {
+        var row = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(
+                MerchantMemberships.active(user.userNo(), user.subjectKind())
+                        .eq(MchAccount::getEntityNo, merchantNo).last("limit 1")));
+        boolean staffSession = user.subjectKind() == ai.neargo.auth.store.SubjectKind.MCH;
+        if (row == null) {
+            return new Operator(staffSession ? null : user.userNo(), null, user.nickname(), null);
+        }
+        String userNo = staffSession ? (row.getLoginUserNo() != null ? row.getLoginUserNo() : row.getUserNo()) : user.userNo();
+        String name = row.getDisplayName() == null || row.getDisplayName().isBlank() ? user.nickname() : row.getDisplayName();
+        return new Operator(userNo, row.getMchAccountNo(), name, row.getEmployeeCode());
+    }
+
+    @Override
+    public String accountOfLogin(String merchantNo, String userNo, String principal) {
+        boolean email = principal.contains("@");
+        var rows = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getEntityNo, merchantNo).eq(MchAccount::getStatus, MchAccount.ACTIVE)
+                .and(q -> q.eq(MchAccount::getUserNo, userNo).or().eq(MchAccount::getLoginUserNo, userNo)
+                        .or(w -> w.isNull(MchAccount::getLoginUserNo)
+                                .eq(email ? MchAccount::getLoginEmail : MchAccount::getLoginPhone, principal)))
+                .orderByDesc(MchAccount::getIsOwner).orderByAsc(MchAccount::getId)));
+        return rows.isEmpty() ? null : rows.getFirst().getMchAccountNo();
+    }
+
     private MchAccount currentAccount(String principal) {
         if (principal == null || principal.isBlank()) return null;
         return DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(

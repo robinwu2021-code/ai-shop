@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.auth.store.SubjectKind;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.AttemptView;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CreateCmd;
@@ -38,9 +40,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizStoreOrderTerminalPaymentController {
 
     private final StoreTerminalPaymentService payments;
+    private final StaffOperatorPort operators;
 
-    public BizStoreOrderTerminalPaymentController(StoreTerminalPaymentService payments) {
+    public BizStoreOrderTerminalPaymentController(StoreTerminalPaymentService payments, StaffOperatorPort operators) {
         this.payments = payments;
+        this.operators = operators;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
@@ -71,8 +75,12 @@ public class BizStoreOrderTerminalPaymentController {
         return payments.cancel(scope(), orderNo, attemptNo);
     }
 
-    private static Scope scope() {
-        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
+    /** 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务；找不到在职帐号时退回会话主体号 */
+    private Scope scope() {
+        String merchantNo = BizContext.requireMerchantNo();
+        var user = SecurityUtils.requireUser();
+        String staffNo = operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        return new Scope(merchantNo, BizContext.requireStoreNo(), staffNo != null ? staffNo : user.userNo());
     }
 
     /**

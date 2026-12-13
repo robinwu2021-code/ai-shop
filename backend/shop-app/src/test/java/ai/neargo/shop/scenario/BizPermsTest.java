@@ -26,7 +26,7 @@ class BizPermsTest {
 
         assertThat(BizPerms.can(both, BizPerms.VERIFY)).as("店员带来的核销").isTrue();
         assertThat(BizPerms.can(both, BizPerms.SHIP)).as("配送员带来的发货").isTrue();
-        assertThat(BizPerms.can(both, BizPerms.STOCK)).isTrue();
+        assertThat(BizPerms.can(both, BizPerms.STOCK)).as("D-4：店员与配送员都不改库存").isFalse();
 
         // 并集不该凭空长出谁都没有的权限
         assertThat(BizPerms.can(both, BizPerms.GOODS)).as("两个角色都没有改价").isFalse();
@@ -176,4 +176,34 @@ class BizPermsTest {
         assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.BOOKING_VIEW)).isTrue();
     }
 
+
+    @Test
+    @DisplayName("★★★ 手持 POS（15 号执行方案 §2.5）：店员收现金、刷卡收款、交自己的班，不改库存；店长收退款与全部 pos:*")
+    void posRolesFollowUnifiedAuthPlan() {
+        Set<String> clerk = Set.of(BizPerms.CLERK);
+        assertThat(BizPerms.can(clerk, BizPerms.CASH_RECEIVE)).isTrue();
+        assertThat(BizPerms.can(clerk, BizPerms.PAY_COLLECT)).isTrue();
+        assertThat(BizPerms.can(clerk, BizPerms.POS_SHIFT_OWN)).isTrue();
+        assertThat(BizPerms.can(clerk, BizPerms.STOCK)).as("D-4：收银员没有库存权限").isFalse();
+        assertThat(BizPerms.can(clerk, BizPerms.PAY_REFUND)).isFalse();
+        assertThat(BizPerms.can(clerk, BizPerms.POS_SHIFT_OTHERS)).isFalse();
+        assertThat(BizPerms.can(Set.of(BizPerms.PICKER), BizPerms.STOCK)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK, BizPerms.PICKER), BizPerms.STOCK)).as("兼理货取并集").isTrue();
+
+        Set<String> manager = Set.of(BizPerms.MANAGER);
+        List<String> pos = List.of(BizPerms.POS_SHIFT_OWN, BizPerms.POS_SHIFT_OTHERS, BizPerms.POS_SHIFT_DAYEND,
+                BizPerms.POS_CASH_DRAWER, BizPerms.POS_CASH_OUT, BizPerms.POS_REFUND_NORECEIPT, BizPerms.POS_DINE_VOID,
+                BizPerms.POS_DINE_GIFT, BizPerms.POS_DINE_MERGE, BizPerms.POS_TERMINAL_ACTIVATE, BizPerms.POS_DEVICE,
+                BizPerms.POS_DEVICE_UPDATE, BizPerms.POS_OFFLINE_LARGE);
+        assertThat(pos).hasSize(13).allMatch(c -> c.startsWith("pos:"));
+        for (String code : pos) {
+            assertThat(BizPerms.can(manager, code)).as(code).isTrue();
+            assertThat(BizPerms.LABELS).as("%s 要有一句话说明", code).containsKey(code);
+            assertThat(BizPerms.selectableCodes()).as("%s 老板可在自定义角色里勾", code).contains(code);
+        }
+        for (String code : List.of(BizPerms.PAY_REFUND, BizPerms.PAY_STATEMENT, BizPerms.CASH_RECEIVE, BizPerms.PAY_COLLECT)) {
+            assertThat(BizPerms.can(manager, code)).as(code).isTrue();
+        }
+        assertThat(BizPerms.can(manager, BizPerms.FINANCE)).as("结算仍只给老板").isFalse();
+    }
 }

@@ -6,6 +6,7 @@ import { platformLandingHref } from "@/lib/platform-nav";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import { verifyLoginChallenge } from "@/lib/api/https/dashboard";
+import { loginErrorMessage } from "@/lib/api/login-error";
 import { acceptLoginResult } from "@/lib/auth/login-result";
 import { useQueryClient } from "@tanstack/react-query";
 import { safeReturnTo, paymentBasePath, returnAfterLogin } from "@/lib/auth/ops-bridge";
@@ -98,7 +99,7 @@ function LoginForm() {
       finishLogin();
       });
     } catch (e) {
-      setErr((e as Error).message || t("common.failed"));
+      setErr(loginErrorMessage(e, challenge ? "verify" : "login", t));
     } finally {
       setBusy(false);
     }

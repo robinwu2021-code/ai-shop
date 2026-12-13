@@ -18,6 +18,8 @@ public final class BizKey {
     public static final String OPERATING_ENTITY = "OE";
     public static final String MANAGEMENT_SPACE = "MGS";
     public static final String MANAGEMENT_GRANT = "MGG";
+    /** 店长授权单（06 号契约 §6.1 manager-grants，TDD-POS统一登录与角色权限 S-4） */
+    public static final String MANAGER_APPROVAL = "MGA";
     public static final String BRAND = "BR";
     public static final String BRAND_FINANCIAL_ACTIVATION = "BRFA";
     public static final String BRAND_BINDING = "BRB";
@@ -43,6 +45,8 @@ public final class BizKey {
     public static final String OFFLINE_RECORD = "OFR";
     /** 门店销售单的指定终端收款尝试（TDD-门店销售单指定终端收款）；即 near-pay outOrderNo，结果推送按此前缀分流 */
     public static final String TERMINAL_PAYMENT_ATTEMPT = "TPA";
+    /** 门店销售单的终端退款尝试（TDD-POS统一登录与角色权限 S-7）；即 near-pay 退款预建的 outRefundNo */
+    public static final String TERMINAL_REFUND_ATTEMPT = "TRA";
     /** 预约时段（{@code mch_appointment_slot}）。门店的服务容量，不是商品的 */
     public static final String APPOINTMENT_SLOT = "APS";
     public static final String USER = "U";
