@@ -18,6 +18,16 @@ public interface PosStaffPinService {
     record StorePins(boolean required, java.util.Set<String> configuredAccounts) {}
 
     StorePins storePins(String tenant, String entity, String store);
+
+    /**
+     * 离线核验资料（06 号契约 §6.6 第 3 点）：PBKDF2-SHA256，按商家帐号号。上线前设的 PIN 没有这份，不在结果里。
+     * 只给名册在「PIN 开着、本店已绑定的设备」时下发；调用方负责这两个条件。
+     */
+    record OfflinePin(String hash, String salt, int iterations) {
+        public static final String ALGO = "PBKDF2-SHA256";
+    }
+
+    java.util.Map<String, OfflinePin> offlinePins(String tenant, String entity, String store);
     boolean enabled(Scope scope);
     void setEnabled(Scope scope, boolean enabled);
     Result save(Scope scope, String newPin, String currentPin);

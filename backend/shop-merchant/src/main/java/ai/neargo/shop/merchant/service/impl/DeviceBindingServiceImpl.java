@@ -81,6 +81,14 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
         });
     }
 
+    @Override
+    public boolean boundTo(String tenantNo, String deviceId, String storeNo) {
+        if (deviceId == null || deviceId.isBlank()) return false;
+        return DataScopeContext.executeWithoutScope(() -> bindings.selectCount(Wrappers.<MchDeviceBinding>lambdaQuery()
+                .eq(MchDeviceBinding::getTenantNo, tenantNo).eq(MchDeviceBinding::getDeviceId, deviceId)
+                .eq(MchDeviceBinding::getStatus, MchDeviceBinding.BOUND).eq(MchDeviceBinding::getStoreNo, storeNo)) > 0);
+    }
+
     private MchDeviceBinding locked(String tenantNo, String deviceId) {
         return bindings.selectOne(Wrappers.<MchDeviceBinding>lambdaQuery()
                 .eq(MchDeviceBinding::getTenantNo, tenantNo).eq(MchDeviceBinding::getDeviceId, deviceId)

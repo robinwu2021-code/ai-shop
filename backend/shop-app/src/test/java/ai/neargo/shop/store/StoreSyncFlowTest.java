@@ -190,6 +190,9 @@ class StoreSyncFlowTest {
         assertTrue(boss.path("owner").asBoolean());
         assertTrue(boss.path("pinSet").asBoolean(), raw);
         assertEquals(clerk, c.path("staffId").asText());
+        assertEquals(clerk, c.path("staffNo").asText(), "staffNo 是 mch_account_no（06 号契约 §6.6）");
+        assertTrue(roster.path("pinEnabled").asBoolean());
+        assertEquals(roster.path("rosterVersion").asText(), roster.path("version").asText());
         assertEquals("CLERK", c.path("roleId").asText());
         assertFalse(c.path("pinSet").asBoolean());
         assertTrue(c.path("mustSetPin").asBoolean(), "主体开了锁屏、本人未设");
@@ -201,8 +204,60 @@ class StoreSyncFlowTest {
     }
 
     @Test
+    void roster_is_empty_while_pin_is_off() throws Exception {
+        String[] o = owner("15965030023");
+        addClerk(o, "15965030024");
+        JsonNode roster = ok(o[0], o[1], get("/biz/store/staff-roster"));
+        assertFalse(roster.path("pinEnabled").asBoolean(), "PIN 默认关（06 号契约 §6.9）");
+        assertEquals(0, roster.path("staff").size(), roster.toString());
+    }
+
+    @Test
+    void bound_device_gets_offline_pin_material_with_etag() throws Exception {
+        String[] o = owner("15965030025");
+        String clerk = addClerk(o, "15965030026");
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin"), "{\"newPin\":\"2580\"}"));
+        // 绑在本店的设备：走真实切店端点
+        String device = "DEV-" + o[1];
+        // 本类把 FoundationQueryFacade 换成了替身，切店成功后渲染新店上下文那一步会失败；这里只要绑定行
+        call(o[0], o[1], body(post("/biz/devices/current/store").header("Idempotency-Key", "bind-" + o[1])
+                .header("X-Device-Id", device), "{\"storeNo\":\"" + o[1] + "\"}"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM mch_device_binding WHERE device_id=? AND store_no=?"
+                + " AND status='BOUND'", Integer.class, device, o[1]));
+
+        var res = mvc.perform(get("/biz/store/staff-roster").header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1]).header("X-Device-Id", device)).andReturn().getResponse();
+        JsonNode staff = json.readTree(res.getContentAsString()).path("data").path("staff");
+        JsonNode boss = staff.get(0);
+        assertEquals("PBKDF2-SHA256", boss.path("pinAlgo").asText(), res.getContentAsString());
+        assertEquals(310_000, boss.path("pinIterations").asInt());
+        // 端上照同样参数算出来要一致：PIN 的 UTF-8、盐、31 万次、32 字节
+        var spec = new javax.crypto.spec.PBEKeySpec("2580".toCharArray(),
+                java.util.Base64.getDecoder().decode(boss.path("pinSalt").asText()), 310_000, 256);
+        byte[] expected = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        assertEquals(java.util.Base64.getEncoder().encodeToString(expected), boss.path("pinHash").asText());
+        JsonNode c = staff.get(1);
+        assertEquals(clerk, c.path("staffNo").asText());
+        assertTrue(c.path("pinHash").isMissingNode(), "没设 PIN 的人没有离线资料");
+
+        String etag = res.getHeader("ETag");
+        assertTrue(etag != null && etag.endsWith("-d\""), String.valueOf(etag));
+        var again = mvc.perform(get("/biz/store/staff-roster").header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1]).header("X-Device-Id", device).header("If-None-Match", etag))
+                .andReturn().getResponse();
+        assertEquals(304, again.getStatus());
+        assertEquals("", again.getContentAsString(), "304 不带信封");
+
+        // 不是本店设备：照常给名册，但没有离线资料
+        String other = ok(o[0], o[1], get("/biz/store/staff-roster").header("X-Device-Id", "DEV-ELSEWHERE")).toString();
+        assertFalse(other.contains("pinHash"), other);
+    }
+
+    @Test
     void roster_permissions_match_custom_role_runtime() throws Exception {
         String[] o = owner("15965030031");
+        ok(o[0], o[1], body(put("/biz/auth/pos-pin/policy"), "{\"enabled\":true}"));
         JsonNode role = ok(o[0], o[1], body(post("/biz/roles"),
                 "{\"name\":\"收银\",\"perms\":[\"biz:order:create\",\"biz:order:view\"]}"));
         String clerkPhone = "15965030032";

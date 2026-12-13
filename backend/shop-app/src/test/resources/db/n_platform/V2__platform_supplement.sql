@@ -418,6 +418,12 @@ CREATE TABLE `mch_store_group_member` (
   KEY `ix_store_group_member_store` (`tenant_no`, `store_no`)
 ) COMMENT='门店分组成员（整组覆盖保存，不留历史）';
 
+-- 收银 PIN 的离线核验资料（TDD-POS统一登录与角色权限 S-5，06 号契约 §6.6 第 3 点）：设定或修改 PIN 时另存 PBKDF2-SHA256，
+-- 只在 PIN 开着、本店已绑定的设备拉名册时下发。上线前设的 PIN 这三列为空，只能在线用。
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_hash` varchar(64) DEFAULT NULL COMMENT '离线核验用 PBKDF2-SHA256（base64），空=只能在线' AFTER `locked_until_ms`;
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_salt` varchar(32) DEFAULT NULL COMMENT '离线哈希的盐（base64，每人每次设定新生成）' AFTER `offline_hash`;
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_iterations` int DEFAULT NULL COMMENT '离线哈希迭代次数' AFTER `offline_salt`;
+
 -- 店长授权单（TDD-POS统一登录与角色权限 S-4，06 号契约 §6.1）：店员要做无权的操作时，店长当场用密码或 PIN 授权一次。
 -- 5 分钟有效、只能用一次；离线授权恢复在线后补报也记在这里（method=OFFLINE，已核销）。
 CREATE TABLE `mch_manager_grant` (

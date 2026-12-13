@@ -41,6 +41,12 @@ class PosStaffPinMysqlTest {
             var data = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
             JdbcTemplate db = new JdbcTemplate(data);
             db.execute(new ClassPathResource("db/migration/V698__pos_staff_pin.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+            // 离线核验三列（S-5）：逐条执行，一个 execute 只能一条语句
+            for (String ddl : new ClassPathResource("db/migration/V749__pos_staff_pin_offline_hash.sql")
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8).split(";")) {
+                String stmt = ddl.replaceAll("(?m)^--.*$", "").trim();
+                if (!stmt.isEmpty()) db.execute(stmt);
+            }
             // n_base 的 failed_count 没有默认值（V698 有）：按 n_base 去掉，首次设置要自己写这一列
             db.execute("ALTER TABLE mch_pos_staff_pin ALTER COLUMN failed_count DROP DEFAULT");
             // PIN 策略并进主体（mch_entity.pos_pin_enabled）、找回并进一次性票据（平台换表 I）：按新库结构建这两张表
@@ -71,6 +77,10 @@ class PosStaffPinMysqlTest {
             String stored = db.queryForObject("SELECT pin_hash FROM mch_pos_staff_pin WHERE entity_no='E1'", String.class);
             assertThat(stored).startsWith("$2");
             assertThat(hasher.matches("8642", stored)).isFalse();
+            // S-5：设定时另存一份离线核验用的 PBKDF2（不带 pepper），盐每人每次新生成
+            var offline = db.queryForMap("SELECT offline_hash, offline_salt, offline_iterations FROM mch_pos_staff_pin WHERE entity_no='E1'");
+            assertThat(offline.get("offline_iterations")).isEqualTo(310_000);
+            assertThat((String) offline.get("offline_hash")).hasSize(44);
             assertThat(tx.execute(s -> api.verify(other, "8642")).outcome()).isEqualTo(Outcome.NOT_SET);
             assertThat(tx.execute(s -> api.verify(otherStore, "8642")).outcome()).isEqualTo(Outcome.NOT_SET);
 

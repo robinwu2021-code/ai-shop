@@ -14379,6 +14379,9 @@ CREATE TABLE IF NOT EXISTS mch_pos_staff_pin
     pin_hash VARCHAR(60) NOT NULL,
     failed_count INT NOT NULL DEFAULT 0,
     locked_until_ms BIGINT NULL,
+    offline_hash VARCHAR(64) NULL,
+    offline_salt VARCHAR(32) NULL,
+    offline_iterations INT NULL,
     PRIMARY KEY (tenant_no, entity_no, store_no, subject_kind, actor_no)
 )
 $$
