@@ -49,7 +49,6 @@ pay:store-binding:view
 pay:store:approve
 pay:store:manage
 pay:store:view
-pay:terminal-staff:manage
 pay:terminal:manage
 pay:terminal:register
 pay:terminal:verify

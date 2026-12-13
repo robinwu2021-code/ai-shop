@@ -265,15 +265,6 @@ describe("P13 退款复核、复核规则、员工终端密码、结果推送（
     expect(call(f, 2)).toMatchObject({ url: "/pay/refund-review-rules/RU1", method: "PUT", body: { expectedRevision: 2 } });
     expect(call(f, 3)).toMatchObject({ url: "/pay/refund-review-rules/RU1/retire", method: "POST", body: { reason: "不再需要" } });
   });
-  it("员工终端密码：PUT 设置；DELETE 不带请求体、原因走查询参数", async () => {
-    const { f, api } = httpApi({});
-    await api.staffPasswords.get("M1");
-    await api.staffPasswords.set("M1", { loginName: null, password: "Abcd1234", reason: "首次" });
-    await api.staffPasswords.clear("M1", "离职 交接");
-    expect(call(f, 0).url).toBe("/pay/merchant-members/M1/terminal-password");
-    expect(call(f, 1)).toMatchObject({ method: "PUT", body: { password: "Abcd1234" } });
-    expect(call(f, 2)).toEqual({ url: "/pay/merchant-members/M1/terminal-password?reason=%E7%A6%BB%E8%81%8C%20%E4%BA%A4%E6%8E%A5", method: "DELETE", body: undefined });
-  });
   it("结果推送：列表带 destination；重投走 retry", async () => {
     const { f, api } = httpApi({ eventNo: "E1", attempt: 13 });
     await api.outbox.list({ destination: "TERMINAL", size: 50 });
