@@ -62,6 +62,24 @@
 | S-8 | 发票权限码 | 现状已满足 |
 | S-9 | 文档与部署记录 | 已写（部署计划见 `deploy/ume/v2-166-release/README.md`「待批准：POS 统一登录与刷卡退款上线」，均未执行） |
 
+## §3 接口文档（S-9，Pocket 用；均为 B 端令牌，业务错误 HTTP 200 + 整数 code）
+
+| 端点 | 请求 | 应答 | 主要错误 |
+|---|---|---|---|
+| `POST /biz/auth/password/reset/otp`（登录前） | `{principal, channel: SMS\|EMAIL}` | `{expiresInSeconds, resendAfterSeconds}`；没有帐号也回成功、不发码 | 10450 / 10451 发码太频 |
+| `POST /biz/auth/password/reset`（登录前） | `{principal, otp, newPassword(8–72), agreed?}` | 无应答体；本人所有会话失效 | 10455 码错或无帐号；10400 首次建帐号未同意条款 |
+| `POST /biz/auth/verify-password`（锁屏） | `{credential}` | `{ok:true}`，不发令牌 | 10456 / 10457 / 10429；会话失效 HTTP 401 |
+| `GET /biz/context` | — | 新增 `userNo`、`staffNo`（= mch_account_no）、`employeeCode`、`displayName`、`pinEnabled`；`perms` 含 `pos:*` | — |
+| `POST /biz/auth/manager-grants` | `{storeNo, perm, requesterNo, method: PASSWORD\|PIN, principal, credential}` | `{grantNo, approverNo, approverName, perm, expiresAt}`（5 分钟、一次性） | 70006 NO_PERM / PIN_DISABLED；70088 同人；70104 锁定（`retryAfterSeconds`）；10456 凭证错 |
+| `POST /biz/auth/manager-grants/offline` | `{storeNo, grantLocalId, perm, requesterNo, approverNo, at, orderNo?}` | `{grantNo, approverHadPerm}`；按 grantLocalId 防重 | 10400 |
+| `GET /biz/store/staff-roster`（头 `X-Device-Id`、`If-None-Match`） | — | `{version, rosterVersion, issuedAt, pinEnabled, staff[{staffNo, staffId, employeeCode, name, roleId, roles, permissions, status, owner, pinSet, mustSetPin, pinHash?, pinSalt?, pinAlgo?, pinIterations?}]}`；离线四项只给绑在本店的设备；ETag，命中 304 | — |
+| `POST /biz/store-orders/{orderNo}/terminal-payments` | 原契约；操作人取会话（`operatorNo` 发给 near-pay） | 不变 | 70006（缺 `mch:pay:collect`） |
+| `POST /biz/store-orders/{orderNo}/terminal-refunds`（头 `Idempotency-Key`） | `{payOrderNo, amountMinor, kind?: AUTO\|VOID\|REFUND, reason?, grantNo?}` | `{refundAttemptNo, orderNo, payOrderNo, refundNo, requestNo, kind, needCard, amountMinor, currency, status, expireAt, failCode, operatorNo, approverNo, replayed}` | 70006 无权且无授权单；70103 授权单无效；10404；70085 未收成功；70086 超额；10409 幂等键冲突 |
+| `GET /biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}?refresh=` | — | 同上；`refresh=true` 向 near-pay 回查 | 70006（需退款或收款权限） |
+
+`status`：PREPARING / UNKNOWN / PREPARED / PROCESSING / SUCCEEDED / FAILED / EXPIRED。同一 `Idempotency-Key` 重放已 FAILED 的申请回 200 + `status=FAILED`。
+权限码：`pos:*` 13 个（含 `pos:offline:large`）见 §2；运营端 `pay:terminal-staff:manage` 已删（6f6ed47b8，脚本 33）。
+
 ## §5 对账三 · 实现 → 需求
 
 | AC | 测试 | 结果 |

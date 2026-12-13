@@ -404,18 +404,42 @@
 
 ## 待批准：POS 统一登录与刷卡退款上线（分支 `claude/pos-unified-auth`，2026-12-13 起草，未执行）
 
-TDD-POS统一登录与角色权限 S-1～S-9。下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划，执行后在下方补执行记录。
+TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划，执行后在下方补执行记录。
+每个 SQL：执行前 `mysqldump --single-transaction` 备份涉及的表；客户端一律 `mysql --default-character-set=utf8mb4`（12-05 V737 乱码的教训）；看脚本尾的核对结果。
 
-| 序 | 库 / 机器 | 动作 | 何时 | 回滚 |
-|---|---|---|---|---|
-| 1 | .61 n_base | `n-base-four-domains/15-mch-manager-grant.sql`（新表 `mch_manager_grant`） | 换包前 | 无业务数据时 DROP |
-| 2 | .61 n_base | `n-base-four-domains/16-pos-staff-pin-offline.sql`（`mch_pos_staff_pin` 加 3 列） | 换包前 | 脚本尾注释 |
-| 3 | .61 n_trade_full | `32-trade-terminal-refund.sql`（新表 `ord_terminal_refund`；表结构另须批准，见审查单-交易库-ord_terminal_refund-2026-12-13.md） | 换包前 | 无业务数据时 DROP |
-| 4 | .61 n_base | `n-base-four-domains/14-pos-unified-auth-perms.sql`（`pos:*` 码与预置角色；店员去 `biz:stock`） | 换包前后均可 | 脚本尾注释 |
-| 5 | .61 n_base | `33-ops-drop-terminal-staff-manage.sql`（删运营端 `pay:terminal-staff:manage`，先留底） | 换包后（旧运营端还在引用） | 按留底行 INSERT |
-| 6 | .81 beauty / 166 | 换 ai-shop 包（含 S-1～S-7b） | 1–3 之后 | `release-ref` 回上一版 |
+### 顺序
 
-- 前置：near-pay 须已上 `refunds/prepare` 与 `refunds/query`（near-pay 分支 `claude/terminal-staff-no`，N-3 `5f73d944`、N-4 `8879ab95`）。没有它们，退款申请会停在 UNKNOWN，30 分钟后按查无记为 `PREPARE_ABANDONED`，不会扣款。
-- 每个 SQL：执行前 `mysqldump --single-transaction` 备份涉及的表；`mysql --default-character-set=utf8mb4`（12-05 V737 乱码的教训）。
-- 换包后核对：`/biz/context` 带 `staffNo`/`pinEnabled`；店员登录后改库存回 70006；`POST /biz/auth/verify-password` 对错各一次（10456）；退款申请在 near-pay 测试商户上走一次 PREPARED。
-- **交接必写的风险**：名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 | 为什么在这个位置 |
+|---|---|---|---|---|---|
+| 1 | `n-base-four-domains/15-mch-manager-grant.sql` | n_base | **先于**新包 | 新表 `mch_manager_grant` | 新包的 `/biz/auth/manager-grants` 写它；没有表这两个端点报错 |
+| 2 | `n-base-four-domains/16-pos-staff-pin-offline.sql` | n_base | **先于**新包 | `mch_pos_staff_pin` 加 `offline_hash/salt/iterations` | 新包设 PIN 时写这三列，读名册时查它们 |
+| 3 | `32-trade-terminal-refund.sql` | n_trade_full | **先于**新包 | 新表 `ord_terminal_refund`（表结构另须批准，审查单-交易库-ord_terminal_refund-2026-12-13.md） | 新包的退款申请与补偿任务读写它；收款补偿任务（`StoreTerminalPaymentReconcileJob`，默认开）每 30 秒一轮，也回查退款；没有表这一轮就报错 |
+| 4 | `n-base-four-domains/14-pos-unified-auth-perms.sql` | n_base | 先后均可，**建议紧接新包之前** | 13 个 `pos:*` 功能点（含 `pos:offline:large`）；店长加收退款、流水、现金实收、全部 `pos:*`；店员加现金实收、刷卡收款、交自己的班，**去 `biz:stock`** | 判权实时读库，旧包不认识 `pos:*` 也无害；但店员一跑完就不能改库存，所以与换包同一窗口做，并先告知商户 |
+| 5 | 换包（.81 beauty，166 运营端随 ops-web） | — | — | ai-shop 新包 | 1–3 之后 |
+| 6 | `33-ops-drop-terminal-staff-manage.sql` | n_base | **晚于**新包 | 删运营端 `pay:terminal-staff:manage` 功能点与所有授权（先留底） | 旧运营端还有「终端登录密码」区块在用这个码；新 ops-web 上线后才删 |
+
+前置：near-pay 须已上 `refunds/prepare` 与 `refunds/query`（near-pay 分支 `claude/terminal-staff-no`，N-3 `5f73d944`、N-4 `8879ab95`）。
+没有它们，退款申请停在 UNKNOWN，30 分钟后按查无记为 `PREPARE_ABANDONED`，不会扣款。
+
+### 回滚
+
+先回包（`release-ref` 指回上一版，`sudo run.sh restart`），再按倒序回库：
+
+| 脚本 | 回滚 | 前提 |
+|---|---|---|
+| 33 | 把第 0 步留底的 `sys_function_point`、`sys_role_point` 行原样 INSERT 回去（留底结果贴进执行记录） | 只在回到旧运营端时需要 |
+| 14 | 脚本头注释：`DELETE FROM mch_role_point WHERE entity_no='*' AND created_by='SYS:pos_unified_auth'`，再补回店员 `biz:stock`；功能点留着无害 | 随时可回 |
+| 32 | `DROP TABLE ord_terminal_refund` | 新包已撤下且表里没有业务数据；有数据则留表不删 |
+| 16 | `ALTER TABLE mch_pos_staff_pin DROP COLUMN offline_iterations, DROP COLUMN offline_salt, DROP COLUMN offline_hash` | 新包已撤下；不回也无害（旧包不读这三列） |
+| 15 | `DROP TABLE IF EXISTS mch_manager_grant` | 新包已撤下；不回也无害 |
+
+### 换包后核对
+
+- `/biz/context` 带 `staffNo`、`pinEnabled`；店员改库存回 70006。
+- `POST /biz/auth/verify-password` 对一次、错一次（10456）。
+- near-pay 测试商户上发一笔退款申请，走到 PREPARED。
+- 运营端成员详情里已没有「终端登录密码」区块。
+
+### 交接必写的风险
+
+名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
