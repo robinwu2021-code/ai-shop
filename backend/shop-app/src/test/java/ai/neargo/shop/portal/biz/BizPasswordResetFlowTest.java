@@ -68,7 +68,16 @@ class BizPasswordResetFlowTest {
                         .content("{\"loginEmail\":\"" + email + "\",\"displayName\":\"小美\"}"))
                 .andExpect(jsonPath("$.code").value(0));
 
-        String code = sendCode(email, "EMAIL", Channel.EMAIL);
+        // 第一次建帐号没勾条款：10400 + reason=TERMS_REQUIRED（码已用掉，要重发）
+        String first = sendCode(email, "EMAIL", Channel.EMAIL);
+        call("/biz/auth/password/reset", "{\"principal\":\"" + email + "\",\"otp\":\"" + first
+                + "\",\"newPassword\":\"Staff-pass-01\"}")
+                .andExpect(jsonPath("$.code").value(10400)).andExpect(jsonPath("$.data.reason").value("TERMS_REQUIRED"));
+
+        // 重发要等 60 秒：测试直接把新码放进存储，等同于重发
+        String code = "246810";
+        otpStore.save(OtpKeys.storageKey(OtpScenes.PASSWORD_RESET, Channel.EMAIL, OtpKeys.normalize(Channel.EMAIL, email), null),
+                code, java.time.Duration.ofMinutes(5));
         call("/biz/auth/password/reset", "{\"principal\":\"" + email + "\",\"otp\":\"" + code
                 + "\",\"newPassword\":\"Staff-pass-01\",\"agreed\":true}").andExpect(jsonPath("$.code").value(0));
 

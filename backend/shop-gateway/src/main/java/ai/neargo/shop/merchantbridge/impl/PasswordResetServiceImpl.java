@@ -84,6 +84,11 @@ public class PasswordResetServiceImpl implements PasswordResetService {
                 userNo = identity.getUserNo();
             } else if (!invited.isEmpty()) {
                 // 第一次登录的员工：先建用户帐号（要同意条款），再设密码
+                // 码已核过才说「要勾条款」：放在核码前等于告诉没码的人「这是个被邀请的帐号」。代价是这张码已用掉，要重发
+                if (!Boolean.TRUE.equals(agreed)) {
+                    throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                            java.util.Map.of("reason", "TERMS_REQUIRED"));
+                }
                 userNo = auth.enterVerified(new AuthService.VerifiedPrincipal(p.type(), p.value(), null), agreed, null)
                         .getUserNo();
             } else {

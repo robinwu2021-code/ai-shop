@@ -134,7 +134,7 @@ class BizManagerGrantFlowTest {
     }
 
     @Test
-    @DisplayName("店长凭证连错 5 次锁 15 分钟：第 6 次就算对也回 70103 LOCKED")
+    @DisplayName("店长凭证连错 5 次锁 15 分钟：第 6 次就算对也回 70104 LOCKED")
     void locksAfterFiveFailures() throws Exception {
         Shop s = shop("18700310031", "18700310032", "18700310033");
         for (int i = 0; i < 5; i++) {
@@ -142,7 +142,7 @@ class BizManagerGrantFlowTest {
                     .path("code").asInt()).isEqualTo(10456);
         }
         JsonNode locked = issue(s.clerk(), s.store(), BizPerms.PAY_REFUND, s.clerkNo(), "PASSWORD", s.phone(), OWNER_PASSWORD);
-        assertThat(locked.path("code").asInt()).as(locked.toString()).isEqualTo(70103);
+        assertThat(locked.path("code").asInt()).as(locked.toString()).isEqualTo(70104);
         assertThat(locked.path("data").path("reason").asString()).isEqualTo("LOCKED");
         assertThat(locked.path("data").path("retryAfterSeconds").asInt()).isPositive();
     }

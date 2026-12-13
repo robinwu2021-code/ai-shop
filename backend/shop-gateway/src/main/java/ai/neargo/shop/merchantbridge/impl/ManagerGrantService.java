@@ -35,7 +35,7 @@ import org.springframework.stereotype.Service;
  * 签一张 5 分钟有效、只能用一次的授权单。退款等端点凭 grantNo 核销（{@link ManagerGrantPort}）。
  *
  * <p><b>失败计数与 PIN 表的锁定分开</b>（§6.6 第 4 点）：按「主体 + 方式 + 店长凭证」计，
- * 不论密码还是 PIN，连错 5 次锁 15 分钟；成功一次清零。PIN 只比对哈希，不动 {@code mch_pos_staff_pin} 的计数。
+ * 不论密码还是 PIN，连错 5 次锁 15 分钟（70104）；成功一次清零。PIN 只比对哈希，不动 {@code mch_pos_staff_pin} 的计数。
  */
 @Service
 public class ManagerGrantService implements ManagerGrantPort {
@@ -87,7 +87,7 @@ public class ManagerGrantService implements ManagerGrantPort {
         String tries = "mgrant:" + r.tenantNo() + ":" + r.merchantNo() + ":" + r.method() + ":" + principal;
         var decision = limiter.tryAcquire(tries, TRIES);
         if (!decision.allowed()) {
-            throw new BizDetailedException(ErrorCode.MANAGER_GRANT_INVALID,
+            throw new BizDetailedException(ErrorCode.MANAGER_GRANT_LOCKED,
                     Map.of("reason", "LOCKED", "retryAfterSeconds", Math.max(1, decision.retryAfter().toSeconds())));
         }
         String approver = r.method() == Method.PASSWORD
