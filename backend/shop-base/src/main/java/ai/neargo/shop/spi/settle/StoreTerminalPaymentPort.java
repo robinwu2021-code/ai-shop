@@ -56,7 +56,15 @@ public interface StoreTerminalPaymentPort {
     record Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
                    long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
                    String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor,
-                   String terminalNo) {
+                   String terminalNo, String paymentMethod) {
+        /** 支付服务没给实际付款方式时（06 号契约 §7.3 之前的查单） */
+        public Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
+                       long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
+                       String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor,
+                       String terminalNo) {
+            this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
+                    channelTradeNo, orderStatus, authCode, card, paidAt, refundedMinor, terminalNo, null);
+        }
 
         public static final String NOT_FOUND = "NOT_FOUND";
 
@@ -64,7 +72,7 @@ public interface StoreTerminalPaymentPort {
         public Payment(String payOrderNo, String outOrderNo, String bizNo, String storeNo, String status,
                        long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo) {
             this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
-                    channelTradeNo, status, null, null, null, null, null);
+                    channelTradeNo, status, null, null, null, null, null, null);
         }
 
         /** 查单没带终端号时 */
@@ -72,7 +80,7 @@ public interface StoreTerminalPaymentPort {
                        long amountMinor, long paidMinor, String currency, String payChannel, String channelTradeNo,
                        String orderStatus, String authCode, Card card, Long paidAt, Long refundedMinor) {
             this(payOrderNo, outOrderNo, bizNo, storeNo, status, amountMinor, paidMinor, currency, payChannel,
-                    channelTradeNo, orderStatus, authCode, card, paidAt, refundedMinor, null);
+                    channelTradeNo, orderStatus, authCode, card, paidAt, refundedMinor, null, null);
         }
 
         /** 关单时支付服务查无此单 */

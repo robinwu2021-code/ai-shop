@@ -96,13 +96,22 @@ public interface AcquiringOrderApi {
     record OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                      String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
                      String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
-                     String channelTradeNo, String terminalNo) {
+                     String channelTradeNo, String terminalNo, String paymentMethod) {
+
+        /** 没带 {@code paymentMethod}（06 号契约 §7.3：CARD / APPLE_PAY / GOOGLE_PAY / CARD_WEB，付款成功后才有） */
+        public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
+                         String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                         String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
+                         String channelTradeNo, String terminalNo) {
+            this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
+                    platformProduct, authCode, card, paidAt, refundedMinor, channelTradeNo, terminalNo, null);
+        }
 
         public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                          String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
                          String platformProduct) {
             this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
-                    platformProduct, null, null, null, null, null, null);
+                    platformProduct, null, null, null, null, null, null, null);
         }
 
         /** 契约修订（Pocket {@code 6d071a76}）前的 P3 查单报文：没有顶层 {@code channelTradeNo}、{@code terminalNo} */

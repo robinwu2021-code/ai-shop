@@ -167,6 +167,6 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
                 // 契约 §3.2：渠道交易号取顶层 channelTradeNo；attempts[].outTradeNo 是 near-pay 发给渠道的请求号，不用
                 paid ? v.channelTradeNo() : null, v.status(), v.authCode(),
                 v.card() == null ? null : new Card(v.card().brand(), v.card().last4(), v.card().entryMode()),
-                v.paidAt(), v.refundedMinor(), v.terminalNo());
+                v.paidAt(), v.refundedMinor(), v.terminalNo(), v.paymentMethod());
     }
 }

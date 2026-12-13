@@ -200,6 +200,20 @@ class AcquiringStoreTerminalPaymentPortTest {
     }
 
     /** S-6：查单返回 P3 字段（契约 §4.1）时原样带出；没返回时为空（OrderView 11 参构造即旧报文） */
+    /** 06 号契约 §7.3：查单的 paymentMethod 原样带给交易域；旧查单没有该字段时为空 */
+    @Test
+    void query_carries_payment_method() throws Exception {
+        linked();
+        var wallet = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
+                List.of(), "NEWEBPAY_WALLET", null, null, 1_765_400_000_000L, 0L, "NW1", null, "APPLE_PAY");
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(wallet))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isEqualTo("APPLE_PAY");
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isNull();
+        assertThat(JSON.readValue("{\"payOrderNo\":\"PYO1\",\"amountMinor\":1,\"paidMinor\":1,\"paymentMethod\":\"CARD_WEB\"}", OrderView.class)
+                .paymentMethod()).isEqualTo("CARD_WEB");
+    }
+
     @Test
     void query_carries_card_facts_when_near_pay_returns_them() {
         linked();

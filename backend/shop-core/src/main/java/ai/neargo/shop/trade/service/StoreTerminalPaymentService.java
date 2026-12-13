@@ -32,18 +32,25 @@ public interface StoreTerminalPaymentService {
     }
 
     /**
-     * 三端契约 §4.1。{@code card / authCode / paidAt} 成功后才有（来自 near-pay 回查，回查还没返回时取结果推送）；
+     * 三端契约 §4.1；{@code method} 建尝试时的方式、{@code paymentMethod} 实际付款方式（付款成功后才有，§7.2）。{@code card / authCode / paidAt} 成功后才有（来自 near-pay 回查，回查还没返回时取结果推送）；
      * {@code refundedMinor} 终端发起的撤销 / 退款累计，没有为 0。
      */
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
                        boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
-                       String method) {
+                       String method, String paymentMethod) {
+        public AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
+                           long amountMinor, String currency, String status, Instant expireAt, String failCode,
+                           boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
+                           String method) {
+            this(attemptNo, orderNo, subOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
+                    failCode, replayed, card, authCode, paidAt, refundedMinor, method, null);
+        }
         public AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                            long amountMinor, String currency, String status, Instant expireAt, String failCode,
                            boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) {
             this(attemptNo, orderNo, subOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
-                    failCode, replayed, card, authCode, paidAt, refundedMinor, StoreTerminalPaymentPort.CARD);
+                    failCode, replayed, card, authCode, paidAt, refundedMinor, StoreTerminalPaymentPort.CARD, null);
         }
     }
 
