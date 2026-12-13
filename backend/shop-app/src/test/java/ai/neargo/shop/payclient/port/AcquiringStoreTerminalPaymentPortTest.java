@@ -66,6 +66,7 @@ class AcquiringStoreTerminalPaymentPortTest {
         verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
         assertThat(cmd.getValue()).isEqualTo(new CreateOrder("MALL_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
                 "门店销售", 1_600_000L, "T1", "MA1"));
+        assertThat(cmd.getValue().terminalMethod()).as("刷卡不带 terminalMethod（空 = CARD）").isNull();
         JsonNode body = JSON.valueToTree(cmd.getValue());
         assertThat(body.path("terminalNo").asString()).isEqualTo("T1");
         assertThat(body.path("operatorNo").asString()).as("S-6：操作人员工号带给 near-pay").isEqualTo("MA1");
@@ -103,14 +104,21 @@ class AcquiringStoreTerminalPaymentPortTest {
         verifyNoInteractions(api, links);
     }
 
-    /** 06 号契约 §7.2：带给 near-pay 的字段名没定之前，钱包单不发出去，以 PAY_CHANNEL* 拒绝（服务转 70045） */
+    /** 06 号契约 §7.9：钱包单带 terminalMethod=WALLET_QR；刷卡不带（create_sends_terminal_and_attempt_no）；门店没开通原样回码 */
     @Test
-    void wallet_qr_is_refused_without_calling_pay_until_the_field_is_agreed() {
+    void wallet_qr_sends_terminal_method_and_passes_the_channel_rejection_back() {
+        linked();
+        when(api.create(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())))
+                .thenReturn(PortResult.rejected("PAY_CHANNEL_UNAVAILABLE", List.of()));
         var wallet = new Create("TPA1", "SO1", "E1", "ST1", "T1", 10000, "TWD", "门店销售", EXPIRE, "MA1", "WALLET_QR");
-        var created = port.create(wallet);
-        assertThat(created.payment()).isNull();
-        assertThat(created.rejectCode()).isEqualTo("PAY_CHANNEL_WALLET_QR_NOT_WIRED").startsWith("PAY_CHANNEL");
-        verifyNoInteractions(api, links);
+
+        assertThat(port.create(wallet).payment().payOrderNo()).isEqualTo("PYO1");
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
+        assertThat(cmd.getValue().terminalMethod()).isEqualTo("WALLET_QR");
+        assertThat(JSON.valueToTree(cmd.getValue()).path("terminalMethod").asString()).isEqualTo("WALLET_QR");
+
+        assertThat(port.create(wallet).rejectCode()).isEqualTo("PAY_CHANNEL_UNAVAILABLE");
     }
 
     /** 契约 §3.2：渠道交易号取顶层 channelTradeNo（蓝新 TradeNo），不取 attempts[].outTradeNo（发给蓝新的请求号） */
@@ -205,7 +213,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     void query_carries_payment_method() throws Exception {
         linked();
         var wallet = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
-                List.of(), "NEWEBPAY_WALLET", null, null, 1_765_400_000_000L, 0L, "NW1", null, "APPLE_PAY");
+                List.of(), "NEWEBPAY_WALLET", null, null, 1_765_400_000_000L, 0L, "NW1", null, "APPLE_PAY", "WALLET_QR");
         when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(wallet))
                 .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
         assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isEqualTo("APPLE_PAY");

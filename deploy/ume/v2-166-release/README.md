@@ -470,6 +470,6 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 | 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
 |---|---|---|---|---|
 | 1 | `34-trade-terminal-payment-method.sql` | n_trade_full | **先于**含钱包扫码付的新包 | `ord_terminal_payment` 加 `payment_method`，`product_code` 改注释（[审查单](../../../docs/technical/审查单-交易库-ord_terminal_payment-付款方式-2026-12-13.md)）。旧包不读这两列，提前执行无害 |
-| 2 | 换包 | — | — | 含 W-2～W-4。带给 near-pay 的钱包字段名未定之前，新包对 `method=WALLET_QR` 回 70045，不在 near-pay 建单；刷卡不受影响 |
+| 2 | 换包 | — | — | 含 W-2～W-4。钱包单建单带 `terminalMethod=WALLET_QR`（06 号契约 §7.9），**须 near-pay 已上该字段**；near-pay 未上时多出的字段被忽略、会建成刷卡单，所以 Pocket 放出钱包入口要晚于 near-pay。刷卡请求与之前逐字相同 |
 
 回退：先撤包，再按脚本末尾「回退前核对」看已有钱包尝试，`DROP COLUMN payment_method`。

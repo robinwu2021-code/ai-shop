@@ -147,7 +147,7 @@
 |---|---|---|
 | W-1 库表 | `ord_terminal_payment` 加 `payment_method varchar(16)`（可空，`pay_channel` 之后）；`product_code` 改注释为收款方式。[审查单](./审查单-交易库-ord_terminal_payment-付款方式-2026-12-13.md)，.61 脚本 34（🔒 用户批准后执行，须先于本包） | 库表 1 列 |
 | W-2 建单收 `method` | 请求体加 `method`（`CARD` 缺省 / `WALLET_QR`，其余回 10400）；落 `product_code`（刷卡写空）；请求摘要末段（原 productCode，S-5 起恒空）放 `WALLET_QR`，所以同 key 换方式回 CONFLICT、旧尝试重放不变；`StoreTerminalPaymentPort.Create` 带 `method`；`AttemptView.method`。占用规则不变：撤回停在 CLOSING 时建钱包单回 20032 | 请求 1 字段、响应 1 字段 |
-| W-2 收单端口 | 带给 near-pay 的字段名未定：`AcquiringStoreTerminalPaymentPort` 对钱包单不调 near-pay，回 `PAY_CHANNEL_WALLET_QR_NOT_WIRED`，服务转 70045（与门店没开通同一表现）。名字定了再接 | 无 |
+| W-2 收单端口 | 06 号契约 §7.9：`CreateOrder` 加可空 `terminalMethod`（`CARD`/`WALLET_QR`，空 = CARD，只与 `terminalNo` 同用）。刷卡不带（请求与之前逐字相同），钱包带 `WALLET_QR`。门店没开通 near-pay 回 70045，服务原样转 70045；同一 outOrderNo 换方式 near-pay 回 70084——本端尝试号一单一号、方式随尝试固定，重发只在 UNKNOWN 时用同一方式，不会触发。`OrderView` 另加 `terminalMethod`（只收，不用：本端以 `product_code` 为准） | `AcquiringOrderApi` 2 字段 |
 | W-3 `paymentMethod` | near-pay 查单 `OrderView.paymentMethod` 与 `PAYMENT_SUCCEEDED` 事件的同名字段（回查优先、推送补缺）入账时写 `payment_method`，只收 `CARD`/`APPLE_PAY`/`GOOGLE_PAY`/`CARD_WEB`；`AttemptView.paymentMethod`；`card` 只在 `CARD` 时给。历史行（已付、`product_code` 空、`payment_method` 空）视图回 `CARD` | 响应 1 字段 |
 | W-4 退款 | 不改代码；补钱包单 `needCard=false` 预建到成功的测试 | 无 |
 
