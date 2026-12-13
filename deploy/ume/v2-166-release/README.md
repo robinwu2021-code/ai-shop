@@ -462,3 +462,14 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 ### 交接必写的风险
 
 名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
+
+## 待批准：钱包扫码付（分支 `claude/wallet-qr`，2026-12-13 起草，未执行）
+
+06 号契约 §7（定稿 v1）；TDD-门店销售单指定终端收款 §2.2。须用户在本会话里逐项批准才执行。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `34-trade-terminal-payment-method.sql` | n_trade_full | **先于**含钱包扫码付的新包 | `ord_terminal_payment` 加 `payment_method`，`product_code` 改注释（[审查单](../../../docs/technical/审查单-交易库-ord_terminal_payment-付款方式-2026-12-13.md)）。旧包不读这两列，提前执行无害 |
+| 2 | 换包 | — | — | 含 W-2～W-4。带给 near-pay 的钱包字段名未定之前，新包对 `method=WALLET_QR` 回 70045，不在 near-pay 建单；刷卡不受影响 |
+
+回退：先撤包，再按脚本末尾「回退前核对」看已有钱包尝试，`DROP COLUMN payment_method`。

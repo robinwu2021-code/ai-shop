@@ -1,6 +1,6 @@
 # 审查单 · 交易库 `ord_terminal_payment` 加 `payment_method`，`product_code` 改记收款方式
 
-状态：**待独立审查；待用户批准**（设计 DDL、测试库、生成实体已在分支 `claude/wallet-qr` 上改好；**不在 .61 执行**，`deploy/ume/v2-166-release/34-trade-terminal-payment-method.sql` 执行另需用户批准）
+状态：**独立审查已过（无必改项）；待用户批准**（设计 DDL、测试库、生成实体已在分支 `claude/wallet-qr` 上改好；**不在 .61 执行**，`deploy/ume/v2-166-release/34-trade-terminal-payment-method.sql` 执行另需用户批准）
 关联：三端契约 `06-P3刷卡-三端契约.md` §7（定稿 v1，Pocket 提交 43a80d09）· [TDD-门店销售单指定终端收款](./TDD-门店销售单指定终端收款.md) · [上一张审查单（加 4 列）](./审查单-交易库-ord_terminal_payment-加列-2026-12-11.md)
 创建：2026-12-13
 
@@ -29,7 +29,9 @@
 | 列 | 需求 |
 |---|---|
 | `payment_method` | 契约 §7.2 `AttemptView.paymentMethod`；Pocket 订单、结果页、收据显示「收款成功 · Apple Pay」，**交班报表按它分组统计**（§7.6）；钱包与 `CARD_WEB` 退款时 Pocket 要排除感应退款按钮（§7.5） |
-| `product_code` 记 `method` | 契约 §7.2 `AttemptView.method`；建单时带给 near-pay；请求摘要沿用原 productCode 那一段，已落库尝试的同 key 重放不受影响 |
+| `product_code` 记 `method` | 契约 §7.2 `AttemptView.method`；建单时带给 near-pay；请求摘要沿用原 productCode 那一段（钱包拼 `WALLET_QR`、刷卡仍空串），已落库尝试的同 key 重放不受影响，同 key 换方式回冲突 |
+
+**其他读口（本期不改，记下）**：收银小票（`OfflinePaymentMapper` 收款行连本表）只取卡组织与遮罩卡号；`ord_payment.pay_channel` 从 near-pay 原样抄来，未必分得出钱包与刷卡。运营端、报表、发票若要分开显示，须在这条连表里顺带取 `payment_method`，另开任务。
 
 ## 3 备选
 
@@ -46,12 +48,13 @@
 |---|---|
 | 加列锁表 | 显式 `ALGORITHM=INSTANT`（不能即时加列会报错，不会静默重建）；改注释另起一条 `MODIFY`（只改元数据）。本机测试 MySQL 9 临时库：以改前结构建表、插一行，连跑两遍，第一遍加列，第二遍跳过，行数据不变 |
 | 旧包与新列并存 | 旧包不读也不写 `payment_method`；`product_code` 旧包一直写空。所以先执行脚本再换包、或换包后再执行都不坏旧包；但钱包新包写入要这一列，**须先于钱包新包** |
-| 历史行 | 既有行 `payment_method` 为空，且都是 P3 刷卡（`product_code` 空）。不回填数据；`AttemptView` 对「已入账、`product_code` 空、`payment_method` 空」的行回 `CARD`（它们只可能是 P3 刷卡），其余空值照实回 null |
-| 回退 | `DROP COLUMN payment_method`（新包已撤下后）；注释不必回退 |
+| 历史行 | 既有行 `payment_method` 为 NULL，且都是 P3 刷卡（`product_code` 为 NULL）。不回填数据；`AttemptView` 对「已付（`SUCCEEDED`，或 `paid_minor` 非 NULL 的 `EXCEPTION`）、`product_code` 为 NULL、`payment_method` 为 NULL」的行回 `CARD`（它们只可能是 P3 刷卡），其余 NULL 照实回 null。若日后报表直接按列分组，再另议回填 `payment_method='CARD'` |
+| 改注释意外重建表 | `MODIFY` 也显式 `ALGORITHM=INSTANT`：.61 的列定义（排序规则等）与脚本不同就报错停下；第 0 步核对查询列出 `is_nullable`、`column_default`、`collation_name` |
+| 回退 | 先跑脚本末尾的「回退前核对」看已有多少钱包尝试、多少行有付款方式；再 `DROP COLUMN payment_method`（新包已撤下后）；注释不必回退。`product_code='WALLET_QR'` 的行会留下，旧包不读该列，会当刷卡单显示（金额、入账不受影响） |
 
 ## 5 审查记录
 
 | 日期 | 审查人 | 结论 |
 |---|---|---|
-| 2026-12-13 | 独立审查代理（未参与设计） | （待审） |
+| 2026-12-13 | 独立审查代理（未参与设计） | **可批准，无必改项**。七处落点一致；脚本幂等、INSTANT 适用、`MODIFY` 不改类型与默认值；复用 `product_code`、`payment_method` 单列 `varchar(16)` 合理。建议已采纳：`MODIFY` 加 `ALGORITHM=INSTANT`、核对查询加排序规则等；回退前核对与 WALLET_QR 行说明；历史行口径写准（已付含 EXCEPTION、空即 NULL）；请求摘要钱包段（W-2 已做）；其他读口记入 §2；部署顺序登记（README、TDD §2.2） |
 | 2026-12-13 | 用户 | （待批准；批准前不在 .61 执行 34 号脚本） |
