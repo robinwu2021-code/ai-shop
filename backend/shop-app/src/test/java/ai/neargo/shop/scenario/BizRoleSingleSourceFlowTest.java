@@ -281,6 +281,29 @@ class BizRoleSingleSourceFlowTest {
     }
 
     @Test
+    @DisplayName("S-3 /biz/context 带操作人：staffNo 一律是 mch_account_no（员工是自己的帐号，老板是 OWNER 帐号）")
+    void context_carries_operator_identity() throws Exception {
+        String owner = merchant("18700280041", "操作人店");
+        String store = firstStore(owner);
+        String staffNo = addStaff(owner, "18700280042");
+        jdbc.update("UPDATE mch_account SET display_name='阿明', employee_code='0042' WHERE mch_account_no=?", staffNo);
+        grant(owner, staffNo, store, "CLERK", true);
+        String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, "18700280042");
+
+        JsonNode staffCtx = contextAt(clerk, store);
+        assertThat(staffCtx.get("staffNo").asString()).isEqualTo(staffNo);
+        assertThat(staffCtx.get("displayName").asString()).isEqualTo("阿明");
+        assertThat(staffCtx.get("employeeCode").asString()).isEqualTo("0042");
+
+        JsonNode ownerCtx = contextAt(owner, store);
+        String entity = ownerCtx.get("merchantNo").asString();
+        Map<String, Object> ownerRow = jdbc.queryForMap("SELECT mch_account_no, user_no FROM mch_account"
+                + " WHERE entity_no=? AND is_owner=1", entity);
+        assertThat(ownerCtx.get("staffNo").asString()).isEqualTo(ownerRow.get("mch_account_no"));
+        assertThat(ownerCtx.get("userNo").asString()).isEqualTo(ownerRow.get("user_no"));
+    }
+
+    @Test
     @DisplayName("09 §6 /biz/role-perms 只返回功能点目录里 B 端、后端已实现的点")
     void role_perms_only_done_biz_points() throws Exception {
         String owner = merchant("18700280009", "可勾点店");

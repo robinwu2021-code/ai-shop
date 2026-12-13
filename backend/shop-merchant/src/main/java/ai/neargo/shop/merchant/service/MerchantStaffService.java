@@ -57,6 +57,18 @@ public interface MerchantStaffService {
     String loginPhoneOf(String principal);
 
     record ProfileDetails(String displayName, String loginPhone) {}
+
+    /**
+     * 当前操作人（06 号契约 §6.1 {@code /biz/context}、§6.6）。{@code staffNo} 一律是 {@code mch_account_no}：
+     * 员工取自己的帐号，老板取本主体的 OWNER 帐号；它也是 {@code X-Staff-No}、授权单申请人与店长、刷卡操作人的号。
+     *
+     * @param userNo       用户号（{@code usr_account}）；员工还没绑用户帐号时为空
+     * @param employeeCode 工号，可空、可改，<b>不作身份</b>
+     */
+    record Operator(String userNo, String staffNo, String displayName, String employeeCode) {}
+
+    /** 当前会话在这个主体下的操作人；找不到在职帐号时 staffNo 为空 */
+    Operator operatorOf(String merchantNo, LoginUser user);
     ProfileDetails profileDetails(LoginUser user);
 
     /** 当前登录账号的显示名（用户名）。空串 = 没设过。按 principal 自查，不受数据域约束。 */

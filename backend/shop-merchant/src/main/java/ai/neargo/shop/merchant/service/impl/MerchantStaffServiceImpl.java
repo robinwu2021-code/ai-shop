@@ -172,6 +172,20 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 : new ProfileDetails(staff.getDisplayName(), staff.getLoginPhone());
     }
 
+    @Override
+    public Operator operatorOf(String merchantNo, LoginUser user) {
+        var row = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(
+                MerchantMemberships.active(user.userNo(), user.subjectKind())
+                        .eq(MchAccount::getEntityNo, merchantNo).last("limit 1")));
+        boolean staffSession = user.subjectKind() == ai.neargo.auth.store.SubjectKind.MCH;
+        if (row == null) {
+            return new Operator(staffSession ? null : user.userNo(), null, user.nickname(), null);
+        }
+        String userNo = staffSession ? (row.getLoginUserNo() != null ? row.getLoginUserNo() : row.getUserNo()) : user.userNo();
+        String name = row.getDisplayName() == null || row.getDisplayName().isBlank() ? user.nickname() : row.getDisplayName();
+        return new Operator(userNo, row.getMchAccountNo(), name, row.getEmployeeCode());
+    }
+
     private MchAccount currentAccount(String principal) {
         if (principal == null || principal.isBlank()) return null;
         return DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(

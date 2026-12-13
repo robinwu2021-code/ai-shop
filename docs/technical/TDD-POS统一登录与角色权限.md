@@ -13,7 +13,7 @@
 |---|---|---|
 | S-1 | 新增 12 个 `pos:*` 码；CLERK 加 `pay:cash:receive`、`mch:pay:collect`、`pos:shift:own`，去 `biz:stock`；MANAGER 加 `mch:pay:refund`、`mch:pay:statement`、`pay:cash:receive`、全部 `pos:*` | `BizPerms`；`V748__pos_unified_auth_role_perms.sql`；生产 `deploy/ume/n-base-four-domains/14-pos-unified-auth-perms.sql` |
 | S-2 | 密码登录接受手机号或邮箱，员工用邮箱也能匹配身份；发码与重设密码两接口，发码每号每分钟 1 次、每天 10 次；重设后旧会话失效 | 登录：现状已满足（`AuthServiceImpl#loginByPassword` 认手机号或邮箱，`LoginIdentityServiceImpl#list` 按 `login_email` 匹配员工）。新增 `BizPasswordResetController`、`PasswordResetService(Impl)`；OTP 场景 `PASSWORD_RESET`、入口 `BIZ_PASSWORD_RESET` |
-| S-3 | `/biz/context` 带 `userNo`、`staffNo`、`displayName` | 待实现 |
+| S-3 | `/biz/context` 带 `userNo`、`staffNo`、`displayName` | `BizPickupController#context` 加四个字段（另加 `employeeCode`）；`MerchantStaffService#operatorOf`。`staffNo` = `mch_account_no`（06 号契约 §6.6） |
 | S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 待实现 |
 | S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | 待实现 |
 | S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 待实现 |
@@ -47,7 +47,7 @@
 |---|---|---|
 | S-1 | 权限码与预置角色 | 已实现 |
 | S-2 | 密码登录与重设密码 | 已实现 |
-| S-3 | `/biz/context` 补字段 | — |
+| S-3 | `/biz/context` 补字段 | 已实现 |
 | S-4 | 店长授权单 | — |
 | S-5 | 员工名册 | — |
 | S-6 | 刷卡建单权限与操作人 | — |
@@ -59,5 +59,6 @@
 
 | AC | 测试 | 结果 |
 |---|---|---|
+| S-3 | `BizRoleSingleSourceFlowTest#context_carries_operator_identity` | MySQL：BizRoleSingleSourceFlowTest 12/12 |
 | S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
 | S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |

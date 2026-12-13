@@ -46,13 +46,17 @@ public class BizPickupController {
     private final PlatformSwitchPort switchPort;
     /** 打包排除发票模块时没有实现，只用来下发 switches.invoice */
     private final ObjectProvider<InvoicePort> invoicePort;
+    /** /biz/context 的操作人四个字段 */
+    private final ai.neargo.shop.merchant.service.MerchantStaffService staffService;
 
     public BizPickupController(PickupService pickupService,
                                ai.neargo.shop.merchant.service.StoreCodeService storeCodeService,
                                ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
                                MerchantQueryPort merchantPort,
                                PlatformSwitchPort switchPort,
-                               ObjectProvider<InvoicePort> invoicePort) {
+                               ObjectProvider<InvoicePort> invoicePort,
+                               ai.neargo.shop.merchant.service.MerchantStaffService staffService) {
+        this.staffService = staffService;
         this.merchantPort = merchantPort;
         this.switchPort = switchPort;
         this.invoicePort = invoicePort;
@@ -85,6 +89,7 @@ public class BizPickupController {
             // 不是商家：403 而不是空对象 —— 空对象会让前端渲染出一个点不动的经营台
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
+        var operator = staffService.operatorOf(ctx.merchantNo(), SecurityUtils.requireUser());
         return new BizContextVO(ctx.merchantNo(), ctx.currentStoreNo(), ctx.owner(),
                 List.copyOf(ctx.storeNos()), List.copyOf(ctx.pickupNos()),
                 List.copyOf(ctx.groupNos()), List.copyOf(ctx.staffRoles()),
@@ -127,7 +132,8 @@ public class BizPickupController {
                          * 否则没装发票的环境里店主会看到一排点了就 404 的入口。
                          */
                         "invoice", invoicePort.getIfAvailable() != null),
-                SecurityUtils.currentUserNo());
+                SecurityUtils.currentUserNo(),
+                operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode());
     }
 
     /**
@@ -165,7 +171,18 @@ public class BizPickupController {
                                 * 「谁做的」字段<b>同一个值</b>（店主是 C 端用户号，手机号登录的店员是店员账号号）。
                                 * 端上拿它比对，显示「我」—— 不另起一个「用户号」，免得两种身份取错值。
                                 */
-                               String actorNo) {
+                               String actorNo,
+                               /** 用户号（usr_account）；员工还没绑用户帐号时为空（06 号契约 §6.1） */
+                               String userNo,
+                               /**
+                                * 员工号 = {@code mch_account_no}（06 号契约 §6.6）：员工是自己的帐号，老板是本主体的 OWNER 帐号。
+                                * 手持 POS 的 {@code X-Staff-No}、授权单申请人与店长、刷卡操作人都用它。
+                                */
+                               String staffNo,
+                               /** 显示名：帐号上的名字，空时取会话昵称 */
+                               String displayName,
+                               /** 工号，可空、可改，只用来显示 */
+                               String employeeCode) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
