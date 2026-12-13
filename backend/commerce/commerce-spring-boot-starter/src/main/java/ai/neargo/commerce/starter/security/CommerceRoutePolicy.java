@@ -92,6 +92,8 @@ public final class CommerceRoutePolicy {
                     "GET /biz/merchant/apply",
                     "GET /biz/auth/password",
                     "POST /biz/auth/password",
+                    // 锁屏核对本人密码（06 号契约）：按会话本人定位，与门店无关
+                    "POST /biz/auth/verify-password",
                     // 本人登录凭证与注销（TDD-商户App统一登录与账号 端点 4–8）：按登录人定位，与门店无关
                     "GET /biz/auth/account",
                     "POST /biz/auth/phone/change",

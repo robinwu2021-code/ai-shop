@@ -18,6 +18,7 @@
 | S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | `mch_pos_staff_pin` 加 `offline_hash/salt/iterations`（V749，部署 `16-pos-staff-pin-offline.sql`）；`StoreStaffRoster` 加 `pinEnabled/version/employeeCode/pinHash/pinSalt/pinAlgo/pinIterations`，`staffNo` 改为 mch_account_no；ETag。见下方「S-5 细则」 |
 | S-6 | 刷卡建单要 `mch:pay:collect`，CreateOrder 带 `operatorNo` | 权限码原已在；新增 `StaffOperatorPort`（shop-base spi）把会话换成 `mch_account_no` 记为操作人，`StoreTerminalPaymentPort.Create` 与 `AcquiringOrderApi.CreateOrder` 加 `operatorNo`（NON_NULL，旧构造保留） |
 | S-7 | 退款申请单：权限或授权单、幂等、超额、事件入账、补偿回查 | 交易库新表 `ord_terminal_refund`（审查单 `审查单-交易库-ord_terminal_refund-2026-12-13.md`，.61 脚本 `32-trade-terminal-refund.sql`，均待批准）；`BizStoreOrderTerminalRefundController` + `StoreTerminalRefundService(Impl)`；spi `StoreTerminalRefundPort`，适配器 `AcquiringStoreTerminalRefundPort` 调 near-pay `/internal/pay/v1/refunds/prepare` 与 `/refunds/query`（MALL）。见下方「S-7 细则」 |
+| S-7b | 锁屏核对本人密码（联调会话 12-13 追加）：用当前会话，不收 principal；不签发令牌、不记登录日志；错码与连错计数同密码登录 | `POST /biz/auth/verify-password`（`BizIdentityController`）→ `LoginIdentityService#verifyPassword`，经 `AuthService#verify` 复用密码登录的比对与计数。见 §2「契约变更」 |
 | S-8 | 发票设定、作废改用 `biz:invoice:setup` / `biz:invoice:void` | 待实现 |
 
 **孤立项**：无。
@@ -39,6 +40,11 @@
   `CommerceRoutePolicy`、`StoreAdmissionRoutes` 的放行清单。防探测（联调会话 12-13 约定）：没有帐号的号码发码也回成功、照常计限流、不发码；
   设密码时码错与没有帐号都回 10455。被邀请、还没有用户帐号的员工第一次设密码要 `agreed=true`（建帐号要同意条款），否则 10400。
   设完撤销本人买家与商家会话，以及以 `mch_account_no` 为键的员工会话。
+- 端点（S-7b）：`POST /biz/auth/verify-password {credential}` → `{ok:true}`。本人按会话定位：店主用账号手机号（没有则邮箱），
+  员工用员工帐号的登录邮箱或手机号，归属校验同员工号密码登录。错误：10456 密码不对；10457 本人没设过密码；10429 连错过多 ——
+  与密码登录共用按登录名的计数键（15 分钟 10 次，成功清零），所以锁屏连错也会挡住同号的密码登录，反之亦然。密码登录本来就没有
+  「剩余次数」与滑块（`BizAuthController#login` 注释），这里也没有。会话失效（含员工帐号停用）回 HTTP 401。
+  帐户级路由：登记在 `CommerceRoutePolicy.ACCOUNT` 与 `ShopCommerceEndContextAdapter` 的本人路由里；不在 `ClientVersionGateFilter` 的豁免表（与设密码同）。
 - 其余步骤的端点、表随实现补进本节。
 
 ### 步骤
@@ -52,6 +58,7 @@
 | S-5 | 员工名册 | 已实现 |
 | S-6 | 刷卡建单权限与操作人 | 已实现 |
 | S-7 | 刷卡退款申请 | 已实现 |
+| S-7b | 锁屏核对本人密码 | 已实现 |
 | S-8 | 发票权限码 | — |
 | S-9 | 文档与部署记录 | — |
 
@@ -65,6 +72,7 @@
 | S-6 | `AcquiringStoreTerminalPaymentPortTest`（报文带 operatorNo，空则不发）；`BizStoreOrderTerminalPaymentControllerTest`（老板记 OWNER 帐号号） | 11/11；5/5；StoreScopedDailyRoutesFlowTest 30/30 |
 | S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
 | S-7 | `StoreOrderMysqlTest#terminalRefund*`（3 例：预建与重放、可退额扣未了结、事件跟上状态；无权须授权单、一次性、超额不耗授权单；拒绝 FAILED、结果不明重发、过时限 EXPIRED 后成功推送仍改 SUCCEEDED）；`AcquiringStoreTerminalRefundPortTest`（报文、错误码透传、应答对不上当不明）；`BizStoreOrderTerminalRefundControllerTest`（员工号、是否自有退款权、入参校验、查询权限） | StoreOrderMysqlTest 50/50（需 COMMERCE_MYSQL_URL）；3/3；4/4；BizManagerGrantFlowTest 5/5、ApiContractTest 5/5 |
+| S-7b | `BizIdentityNativeMysqlTest#ownerVerifiesOnlyHisOwnPassword…`（没设密码 10457、对了回 ok 且不增会话、错 10 次后 10429 且同号密码登录也 10429、无令牌 401）、`#staffSessionVerifies…`（员工会话按员工帐号核对、停用后 401） | MySQL 11/11（需本机 3308）；BizEndpointPermTest 仅余 v2 原有 2 条红 |
 | S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |
 
 ## S-4 细则（店长授权单）

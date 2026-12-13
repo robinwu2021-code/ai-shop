@@ -76,6 +76,8 @@ class BizEndpointPermTest {
                     // 拿不到别人的。挂 biz 权限码反而错了 —— 店员也该能给自己设密码，
                     // 而他一个 biz:* 都可能没有
                     "/biz/auth/password",
+                    // 锁屏核对本人密码：同样只作用于调用者本人，不收 principal
+                    "/biz/auth/verify-password",
                     // 本人登录凭证与注销：作用对象同样是调用者本人；员工会话只读，写操作在服务里回 10403
                     "/biz/auth/account",
                     "/biz/auth/phone/change",

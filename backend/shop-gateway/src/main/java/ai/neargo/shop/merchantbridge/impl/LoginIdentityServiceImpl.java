@@ -74,6 +74,37 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 .eq(UsrIdentity::getIdentityType, type).eq(UsrIdentity::getIdentityValue, value).last("LIMIT 1"));
     }
 
+    @Override
+    public void verifyPassword(LoginUser user, String password) {
+        if (user == null || user.realm() != Realm.MERCHANT) throw BizException.of(ErrorCode.FORBIDDEN);
+        DataScopeContext.executeWithoutScope(() -> {
+            if (user.subjectKind() == SubjectKind.MCH) {
+                var row = accounts.selectOne(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, user.userNo())
+                        .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("LIMIT 1"));
+                if (row == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
+                String principal = row.getLoginEmail() == null ? row.getLoginPhone() : row.getLoginEmail();
+                if (principal == null) throw BizException.of(ErrorCode.PASSWORD_NOT_SET);
+                var verified = auth.verify(new AuthService.LoginCommand(AuthService.GRANT_PASSWORD, principal, password,
+                        null, null, null, null));
+                if (!matchesEmployeeCredential(row, verified.userNo())) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+            } else {
+                String principal = phone(user.userNo());
+                if (principal == null) principal = identityValue(user.userNo(), IdentityType.EMAIL);
+                if (principal == null) throw BizException.of(ErrorCode.PASSWORD_NOT_SET);
+                var verified = auth.verify(new AuthService.LoginCommand(AuthService.GRANT_PASSWORD, principal, password,
+                        null, null, null, null));
+                if (!user.userNo().equals(verified.userNo())) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+            }
+            return null;
+        });
+    }
+
+    private String identityValue(String userNo, String type) {
+        var row = credentials.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
+                .eq(UsrIdentity::getUserNo, userNo).eq(UsrIdentity::getIdentityType, type).last("LIMIT 1"));
+        return row == null ? null : row.getIdentityValue();
+    }
+
     private String phone(String userNo) {
         if (userNo == null) return null;
         var row = credentials.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
