@@ -123,8 +123,6 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   pay_observed_actor varchar(64) DEFAULT NULL,
   pay_next_check_at bigint NOT NULL DEFAULT 0,
   pay_synced_at datetime(3) DEFAULT NULL,
-  pay_merchant_no varchar(64) DEFAULT NULL,
-  invoice_usage varchar(24) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -182,6 +180,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log (
   reason varchar(64) DEFAULT NULL,
   client_ip varchar(64) DEFAULT NULL,
   user_agent varchar(255) DEFAULT NULL,
+  login_method varchar(24) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  mch_account_no varchar(64) DEFAULT NULL,
+  device_id varchar(64) DEFAULT NULL,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -295,6 +297,8 @@ CREATE TABLE IF NOT EXISTS mch_store (
   plan_suspended tinyint DEFAULT 0,
   slug varchar(32) DEFAULT NULL,
   store_code varchar(32) DEFAULT NULL,
+  login_code char(8) DEFAULT NULL,
+  login_code_at datetime(3) DEFAULT NULL,
   acode_base64 mediumtext NULL,
   banner_url varchar(512) DEFAULT NULL,
   announcement varchar(255) DEFAULT NULL,
@@ -353,6 +357,7 @@ CREATE TABLE IF NOT EXISTS mch_store (
   updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
+  CONSTRAINT mch_store__uk_mch_store_login_code UNIQUE (login_code),
   CONSTRAINT mch_store__uk_store_no UNIQUE (store_no),
   CONSTRAINT mch_store__uk_mch_store_code UNIQUE (store_code),
   CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug),
@@ -681,6 +686,9 @@ CREATE TABLE IF NOT EXISTS mch_device_binding (
   status varchar(16) NOT NULL,
   request_key varchar(128) DEFAULT NULL,
   bound_at datetime(3) DEFAULT NULL,
+  device_secret_hash char(64) DEFAULT NULL,
+  secret_issued_at datetime(3) DEFAULT NULL,
+  secret_issued_by varchar(64) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -3111,6 +3119,10 @@ CREATE TABLE IF NOT EXISTS mch_account
     login_email VARCHAR(191) DEFAULT NULL,
     employee_code VARCHAR(8) DEFAULT NULL,
     login_user_no VARCHAR(64) DEFAULT NULL,
+    account_kind VARCHAR(12) NOT NULL DEFAULT 'CONTACT',
+    pwd_change_required TINYINT NOT NULL DEFAULT 0,
+    temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
+    temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -3203,6 +3215,9 @@ CREATE TABLE IF NOT EXISTS mch_store
     operational_decided_at BIGINT NULL,
     contact_name VARCHAR(64) NULL,
     contact_phone VARCHAR(32) NULL,
+    login_code    CHAR(8)     DEFAULT NULL,
+    login_code_at DATETIME(3) DEFAULT NULL,
+    CONSTRAINT uk_mch_store_login_code UNIQUE (login_code),
     CONSTRAINT uk_mch_store_slug UNIQUE (slug),
     CONSTRAINT uk_mch_store_code UNIQUE (store_code),
     PRIMARY KEY (id),
@@ -3230,6 +3245,7 @@ CREATE TABLE IF NOT EXISTS usr_account
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     user_no VARCHAR(64) NOT NULL,
+    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     nickname VARCHAR(64) DEFAULT NULL,
     avatar VARCHAR(512) DEFAULT NULL,
     phone VARCHAR(32) DEFAULT NULL,
@@ -5532,6 +5548,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log
     reason     VARCHAR(64),
     client_ip  VARCHAR(64),
     user_agent VARCHAR(255),
+    login_method   VARCHAR(24) DEFAULT NULL,
+    store_no       VARCHAR(32) DEFAULT NULL,
+    mch_account_no VARCHAR(32) DEFAULT NULL,
+    device_id      VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id)
 )
 $$
@@ -25534,6 +25554,10 @@ UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CA
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0
 $$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0
+$$
+INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0)
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0
@@ -25751,7 +25775,8 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
         UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
         UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort
-        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort) p
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort
+        UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 1 AS ui_ready, 810 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code)
 $$
 CREATE TABLE IF NOT EXISTS ord_payment

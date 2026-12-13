@@ -245,6 +245,11 @@ public final class BizPerms {
     public static final String POS_DINE_MERGE = "pos:dine:merge";
     /** 离线时收超过门槛的金额（Pocket 离线大额收款） */
     public static final String POS_OFFLINE_LARGE = "pos:offline:large";
+    /**
+     * 给本店门店型员工重发临时密码（19 号方案 §15.3，V755）。店长预置有；老板用 {@link #STORE_ADMIN}。
+     * 不进自定义角色（{@link #assignableCodes()} 排除）：发密码等于能以那个员工的身份登录，只给预置的店长。
+     */
+    public static final String STAFF_PWD_RESET = "biz:staff:pwd-reset";
     /** 启用刷卡终端 */
     public static final String POS_TERMINAL_ACTIVATE = "pos:terminal:activate";
     /** 装置管理 */
@@ -270,7 +275,9 @@ public final class BizPerms {
                     POS_REFUND_NORECEIPT, POS_DINE_VOID, POS_DINE_GIFT, POS_DINE_MERGE,
                     POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE,
                     // 店长导出经营报表（16 号权限方案第一部分 §4-①，V752）
-                    REPORT_EXPORT),
+                    REPORT_EXPORT,
+                    // 店长给本店门店型员工重发临时密码（19 号方案 §15.3，V755）
+                    STAFF_PWD_RESET),
             // 店员站收银台：收现金、刷卡收款、交自己的班；库存交给理货员（D-4）
             CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
                     PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_SIMULATE, PRINT_EXPORT,
@@ -371,7 +378,8 @@ public final class BizPerms {
             Map.entry(POS_TERMINAL_ACTIVATE, "启用刷卡终端"),
             Map.entry(POS_DEVICE, "装置管理"),
             Map.entry(POS_DEVICE_UPDATE, "装置软件更新"),
-            Map.entry(POS_OFFLINE_LARGE, "离线大额收款"));
+            Map.entry(POS_OFFLINE_LARGE, "离线大额收款"),
+            Map.entry(STAFF_PWD_RESET, "重发员工临时密码"));
 
     /**
      * 权限码 → 给人看的一句话；认不出的码原样返回。
@@ -394,7 +402,8 @@ public final class BizPerms {
      */
     public static Set<String> assignableCodes() {
         return LABELS.keySet().stream()
-                .filter(c -> !STORE_ADMIN.equals(c) && !PRICING_TAX_UPDATE.equals(c) && !INVOICE_SETUP.equals(c))
+                .filter(c -> !STORE_ADMIN.equals(c) && !PRICING_TAX_UPDATE.equals(c) && !INVOICE_SETUP.equals(c)
+                        && !STAFF_PWD_RESET.equals(c))
                 .collect(Collectors.toUnmodifiableSet());
     }
 

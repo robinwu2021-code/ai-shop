@@ -35,7 +35,9 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', 1, '
         UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 770 AS sort
         UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 780 AS sort
         UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 790 AS sort
-        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 800 AS sort) p
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 800 AS sort
+        -- 19 号方案 §15.3（V755）：店长重发门店型员工临时密码
+        UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 810 AS sort) p
  WHERE EXISTS (SELECT 1 FROM sys_function f WHERE f.end_code = 'BIZ' AND f.function_code = 'BIZ_ROLE_PERMS')
    AND NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);
 
@@ -58,6 +60,7 @@ SELECT 'MAIN', '*', p.role_code, p.perm_code, NOW(3), 'SYS:pos_unified_auth', 'S
         UNION ALL SELECT 'MANAGER' AS role_code, 'pos:device:update' AS perm_code
         UNION ALL SELECT 'MANAGER' AS role_code, 'pos:offline:large' AS perm_code
         UNION ALL SELECT 'MANAGER' AS role_code, 'biz:report:export' AS perm_code
+        UNION ALL SELECT 'MANAGER' AS role_code, 'biz:staff:pwd-reset' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'pay:cash:receive' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'mch:pay:collect' AS perm_code
         UNION ALL SELECT 'CLERK' AS role_code, 'pos:shift:own' AS perm_code) p

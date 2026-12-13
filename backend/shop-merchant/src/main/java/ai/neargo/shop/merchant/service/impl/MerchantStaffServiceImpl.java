@@ -50,6 +50,22 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     private final TokenStore tokenStore;
     private final OtpStore otpStore;
     private ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership;
+    /** 员工编号（19 号方案 §3.3）：不传就分配下一个号；setter 注入，手工构造本类的测试可以没有（那时不自动分配） */
+    private EmployeeCodes employeeCodes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeCodes(EmployeeCodes employeeCodes) {
+        this.employeeCodes = employeeCodes;
+    }
+
+    @Override
+    public String suggestEmployeeCode(String merchantNo) {
+        return DataScopeContext.executeWithoutScope(() -> employeeCodes.suggest(merchantNo));
+    }
+
+    private String nextEmployeeCode(String merchantNo) {
+        return employeeCodes == null ? null : employeeCodes.next(merchantNo);
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setOwnership(ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership) {
@@ -260,6 +276,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
              * 而那个假号码收不到验证码。
              */
             existing.setStatus(MchAccount.ACTIVE);
+            if (existing.getEmployeeCode() == null) existing.setEmployeeCode(nextEmployeeCode(merchantNo));
             // 回来时顺手更新备注名：离职再回来常伴随「这次是小李不是小张」
             if (displayName != null && !displayName.isBlank()) {
                 existing.setDisplayName(displayName.trim());
@@ -276,6 +293,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         a.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
         a.setEntityNo(merchantNo);
         a.setLoginPhone(loginPhone);
+        a.setEmployeeCode(nextEmployeeCode(merchantNo));
         a.setIsOwner(false);
         // 不是主账号：主账号决定登录后默认进哪个主体，那是老板的位置
         a.setIsPrimary(false);
@@ -291,6 +309,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public StaffVO addWithLogin(String merchantNo, String loginPhone, String displayName,
                                 String loginEmail, String employeeCode, String storeNo, String role) {
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
         ownership.lockEntityAndCheck("MAIN", merchantNo);
         List<MchAccount> members = accounts(merchantNo);
         MchAccount existing = members.stream().filter(a ->
@@ -299,9 +318,11 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 .findFirst().orElse(null);
         if (members.stream().anyMatch(a -> a != existing &&
                 (loginPhone != null && loginPhone.equals(a.getLoginPhone())
-                        || loginEmail != null && loginEmail.equals(a.getLoginEmail())
-                        || employeeCode != null && employeeCode.equals(a.getEmployeeCode())))) {
+                        || loginEmail != null && loginEmail.equals(a.getLoginEmail())))) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        if (employeeCode != null && members.stream().anyMatch(a -> a != existing && employeeCode.equals(a.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
         }
 
         if (existing != null) {
@@ -316,11 +337,14 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                 // Keep legacy phone accounts intact until a verified linking workflow is available.
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            if (employeeCode != null && existing.getEmployeeCode() == null) {
-                existing.setEmployeeCode(employeeCode);
-                DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(existing));
-                log(merchantNo, existing.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
-                        null, null, "分配員工編號 " + employeeCode);
+            if (existing.getEmployeeCode() == null) {
+                String code = employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo);
+                if (code != null) {
+                    existing.setEmployeeCode(code);
+                    DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(existing));
+                    log(merchantNo, existing.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
+                            null, null, "分配員工編號 " + code);
+                }
             }
             if (storeNo != null && !MchAccount.ACTIVE.equals(existing.getStatus()))
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -337,7 +361,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         account.setEntityNo(merchantNo);
         account.setLoginPhone(loginPhone);
         account.setLoginEmail(loginEmail);
-        account.setEmployeeCode(employeeCode);
+        account.setEmployeeCode(employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo));
         account.setIsOwner(false);
         account.setIsPrimary(false);
         account.setStatus(MchAccount.ACTIVE);
@@ -346,6 +370,100 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         log(merchantNo, account.getMchAccountNo(), StaffAuditLogger.STAFF_ADD, null, null, "新增員工");
         return storeNo == null ? single(merchantNo, account)
                 : grantStore(merchantNo, account.getMchAccountNo(), storeNo, role, true);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO addStoreOnly(String merchantNo, String displayName, String employeeCode, String storeNo,
+                                String role, String loginUserNo, java.time.LocalDateTime tempExpiresAt,
+                                String issuedBy) {
+        if (storeNo == null || role == null || loginUserNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        if (employeeCode != null && accounts(merchantNo).stream().anyMatch(a -> employeeCode.equals(a.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
+        }
+        MchAccount account = new MchAccount();
+        account.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
+        account.setEntityNo(merchantNo);
+        account.setLoginUserNo(loginUserNo);
+        account.setAccountKind(MchAccount.KIND_STORE_ONLY);
+        account.setPwdChangeRequired(1);
+        account.setTempPwdExpiresAt(tempExpiresAt);
+        account.setTempPwdIssuedBy(issuedBy);
+        account.setEmployeeCode(employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo));
+        account.setIsOwner(false);
+        account.setIsPrimary(false);
+        account.setStatus(MchAccount.ACTIVE);
+        account.setDisplayName(displayName == null || displayName.isBlank() ? null : displayName.trim());
+        DataScopeContext.executeWithoutScope(() -> staffMapper.insert(account));
+        log(merchantNo, account.getMchAccountNo(), StaffAuditLogger.STAFF_ADD, null, null, "新增門店型員工");
+        return grantStore(merchantNo, account.getMchAccountNo(), storeNo, role, true);
+    }
+
+    @Override
+    public String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        MchAccount a = require(merchantNo, mchAccountNo);
+        if (!a.storeOnly() || a.getLoginUserNo() == null) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "NOT_STORE_ONLY"));
+        }
+        if (!MchAccount.ACTIVE.equals(a.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
+        if (!byOwner) {
+            var roles = rolesOf(List.of(a));
+            boolean inStore = actorStoreNo != null && roles.stream().anyMatch(r -> actorStoreNo.equals(r.storeNo()));
+            boolean manager = roles.stream().anyMatch(r -> MchStoreRole.MANAGER.equals(r.role()));
+            if (Boolean.TRUE.equals(a.getIsOwner()) || !inStore || manager) {
+                throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                        Map.of("reason", "TARGET_NOT_MANAGEABLE"));
+            }
+        }
+        return a.getLoginUserNo();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public void markTempPassword(String merchantNo, String mchAccountNo, java.time.LocalDateTime expiresAt,
+                                 String issuedBy) {
+        MchAccount a = require(merchantNo, mchAccountNo);
+        a.setPwdChangeRequired(1);
+        a.setTempPwdExpiresAt(expiresAt);
+        a.setTempPwdIssuedBy(issuedBy);
+        DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
+        kicked(mchAccountNo);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null, "重發臨時密碼");
+    }
+
+    @Override
+    public String contactTarget(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        if ((loginPhone == null) == (loginEmail == null)
+                || loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        MchAccount a = require(merchantNo, mchAccountNo);
+        if (!a.storeOnly() || a.getLoginUserNo() == null) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "NOT_STORE_ONLY"));
+        }
+        if (accounts(merchantNo).stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
+                && (loginPhone != null && loginPhone.equals(o.getLoginPhone())
+                || loginEmail != null && loginEmail.equals(o.getLoginEmail())))) {
+            throw BizException.of(ErrorCode.CONTACT_IN_USE);
+        }
+        return a.getLoginUserNo();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO convertToContact(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        contactTarget(merchantNo, mchAccountNo, loginPhone, loginEmail);
+        MchAccount a = require(merchantNo, mchAccountNo);
+        a.setLoginPhone(loginPhone);
+        a.setLoginEmail(loginEmail);
+        a.setAccountKind(MchAccount.KIND_CONTACT);
+        DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
+                "轉為聯絡型：" + (loginPhone != null ? "手机号 " + mask(loginPhone) : "邮箱"));
+        return single(merchantNo, a);
     }
 
     @Override
@@ -394,14 +512,23 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         ownership.lockEntityAndCheck("MAIN", merchantNo);
         MchAccount a = require(merchantNo, mchAccountNo);
         if (Boolean.TRUE.equals(a.getIsOwner())) {
+            // 老板固定 1001，编号不能改（19 号方案 A8：70006）；其余登录方式老板走自己的帐号设置
+            if (employeeCode != null) {
+                throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                        java.util.Map.of("reason", "OWNER_EMPLOYEE_CODE_FIXED"));
+            }
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
         // 与加员工同一套唯一性：本主体内任一登录方式不能撞到别人
         if (accounts(merchantNo).stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
                 && (loginPhone != null && loginPhone.equals(o.getLoginPhone())
-                || loginEmail != null && loginEmail.equals(o.getLoginEmail())
-                || employeeCode != null && employeeCode.equals(o.getEmployeeCode())))) {
+                || loginEmail != null && loginEmail.equals(o.getLoginEmail())))) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        if (employeeCode != null && accounts(merchantNo).stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
+                && employeeCode.equals(o.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
         }
         boolean identityChanged = loginPhone != null && !loginPhone.equals(a.getLoginPhone())
                 || loginEmail != null && !loginEmail.equals(a.getLoginEmail());
@@ -805,7 +932,9 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
          */
         return new StaffVO(a.getMchAccountNo(), a.getDisplayName(), a.getLoginPhone(),
                 Boolean.TRUE.equals(a.getIsOwner()), a.getStatus(), roles,
-                a.getLoginEmail(), a.getEmployeeCode(), a.getLoginUserNo() != null);
+                a.getLoginEmail(), a.getEmployeeCode(), a.getLoginUserNo() != null && !a.storeOnly(),
+                a.getAccountKind() == null ? MchAccount.KIND_CONTACT : a.getAccountKind(),
+                Integer.valueOf(1).equals(a.getPwdChangeRequired()));
     }
 
     /**

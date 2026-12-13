@@ -74,6 +74,24 @@ public class InMemoryRateLimiter implements RateLimiter {
     }
 
     @Override
+    public Decision peek(String key, RateRule rule) {
+        Deque<Long> q = hits.get(key);
+        if (q == null) {
+            return Decision.ok();
+        }
+        long now = clock.millis();
+        long windowMs = rule.window().toMillis();
+        synchronized (q) {
+            long inWindow = q.stream().filter(t -> now - t < windowMs).count();
+            if (inWindow < rule.limit()) {
+                return Decision.ok();
+            }
+            long oldest = q.stream().filter(t -> now - t < windowMs).min(Long::compare).orElse(now);
+            return Decision.denied(Duration.ofMillis(Math.max(windowMs - (now - oldest), 0)));
+        }
+    }
+
+        @Override
     public void reset(String key) {
         hits.remove(key);
     }

@@ -161,6 +161,7 @@ public class DevSeeder {
                     new String[]{"M0001", "U-DEMO-1", "老张粮油店"},
                     new String[]{"M0002", "U-DEMO-2", "鲜果直供"})) {
                 merchantStaffMapper.insert(ownerStaff(seed[0], seed[1]));
+                // 不在这里发门店代码（StoreInsertAssignsLoginCodeTest 白名单）：本机演示数据，补偿任务 5 分钟内补上
                 storeMapper.insert(defaultStore(seed[0], seed[2]));
             }
 

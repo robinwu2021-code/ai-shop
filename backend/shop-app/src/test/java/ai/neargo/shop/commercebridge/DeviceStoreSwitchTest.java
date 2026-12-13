@@ -166,7 +166,33 @@ class DeviceStoreSwitchTest {
         assertFalse(renderedIn.isEmpty());
     }
 
-    private static Map<String, Object> upper(Map<String, Object> row) {
+    /** 19 号方案 A3/A4：切店响应带门店代码与设备密钥；同键重放给回同一个；改绑换新、旧的作废；解绑清密钥 */
+    @Test
+    void switchIssuesLoginCodeAndDeviceSecret() throws Exception {
+        String[] owner = owner("15965030021");
+        JsonNode first = switchTo(owner, "DEV-3", "S1", owner[1]);
+        assertEquals(0, first.path("code").asInt(-1), first.toString());
+        String token = first.path("data").path("deviceToken").asText();
+        assertEquals(43, token.length(), "32 字节 base64url");
+        assertEquals(jdbc.queryForObject("SELECT login_code FROM mch_store WHERE store_no=?", String.class, owner[1]),
+                first.path("data").path("loginCode").asText());
+        assertEquals(64, secretHash("DEV-3").length());
+        org.junit.jupiter.api.Assertions.assertNotEquals(token, secretHash("DEV-3"), "库里只存哈希");
+
+        assertEquals(token, switchTo(owner, "DEV-3", "S1", owner[1]).path("data").path("deviceToken").asText(),
+                "同键重放 10 分钟内给回同一个");
+        String fresh = switchTo(owner, "DEV-3", "S2", owner[1]).path("data").path("deviceToken").asText();
+        org.junit.jupiter.api.Assertions.assertNotEquals(token, fresh);
+
+        assertEquals(0, send(delete("/biz/devices/current"), owner, "DEV-3").path("code").asInt(-1));
+        assertNull(secretHash("DEV-3"), "解绑清密钥");
+    }
+
+    private String secretHash(String device) {
+        return jdbc.queryForObject("SELECT device_secret_hash FROM mch_device_binding WHERE device_id=?", String.class, device);
+    }
+
+        private static Map<String, Object> upper(Map<String, Object> row) {
         var out = new java.util.HashMap<String, Object>();
         row.forEach((k, v) -> out.put(k.toUpperCase(java.util.Locale.ROOT), v));
         return out;

@@ -239,6 +239,11 @@ public enum ErrorCode {
      */
     PASSWORD_NOT_SET(10457, "err.password.not_set"),
     /**
+     * 拿临时密码登录后必须先改密码（19 号方案 §15.4）：{@code enter} 没带 {@code newPassword}。
+     * 方案原写 10458，与 {@link #PHONE_ALREADY_BOUND} 撞号，改用 10476。
+     */
+    PASSWORD_CHANGE_REQUIRED(10476, "err.password.change_required"),
+    /**
      * 这条路**还没通**，不是参数错了。
      *
      * <p>与 10400 分开的理由：10400 让人去检查自己传了什么，而这里怎么改参数都没用。
@@ -1295,6 +1300,11 @@ public enum ErrorCode {
      * {@code data.retryAfterSeconds} 说还要等多久。
      */
     MANAGER_GRANT_LOCKED(70104, "err.biz.manager_grant_locked"),
+    /**
+     * 门店型员工补手机号 / Email 时，这个联系方式已被本主体另一个员工或别的登录帐号占用（19 号方案 §15.5 A13）。
+     * 不合并帐号。方案原写 70089，与 {@link #PAY_BINDING_INVALID} 撞号，改用 70105。
+     */
+    CONTACT_IN_USE(70105, "err.biz.contact_in_use"),
 
     /**
      * 本机还有没上传的离线单，不能切店（09-API设计 §0.1、§4 {@code POST /biz/devices/current/store}）。

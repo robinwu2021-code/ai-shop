@@ -460,7 +460,9 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                 .eq(f.acceptingOrders() != null, MchStore::getAcceptingOrders, f.acceptingOrders())
                 .eq(businessMode != null && !businessMode.isBlank(), MchStore::getBusinessMode, businessMode);
         if (keyword != null && !keyword.isBlank()) {
-            w.and(q -> q.like(MchStore::getName, keyword).or().eq(MchStore::getStoreNo, keyword));
+            // 门店代码也能直接搜（19 号方案 O1）：客服拿到员工报的 8 位码就能定位门店
+            w.and(q -> q.like(MchStore::getName, keyword).or().eq(MchStore::getStoreNo, keyword)
+                    .or().eq(MchStore::getLoginCode, keyword));
         }
         w.orderByDesc(MchStore::getId);
         // ★ 接数据域（批②）：商家域运营只看得到那一家的门店
@@ -787,7 +789,7 @@ public class MerchantGovernServiceImpl implements MerchantGovernService {
                 s.state(), s.getOfflineViolationNo(),
                 s.getPausedAt() == null ? null
                         : s.getPausedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                chain);
+                chain, s.getLoginCode());
     }
 
     private MchStore requireStore(String storeNo) {

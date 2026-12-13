@@ -53,6 +53,47 @@ public interface AuthService {
     /** Verify only: no account, credential or session writes. */
     VerifiedPrincipal verify(LoginCommand req);
 
+    /**
+     * 按人连错计数的键前缀（19 号方案 §5.1）：手机号 / Email 密码登录与门店代码登录共用一个人的额度，
+     * 键是 {@code pwd:login:user:{userNo}}，规则 {@link #USER_PASSWORD_RULE}。只计失败，成功清零。
+     */
+    String USER_PASSWORD_KEY = "pwd:login:user:";
+    ai.neargo.shop.common.ratelimit.RateRule USER_PASSWORD_RULE =
+            new ai.neargo.shop.common.ratelimit.RateRule("pwd-login-user", java.time.Duration.ofMinutes(15), 10);
+
+    /**
+     * 直接按人核对密码（门店代码登录、店长用员工编号授权）：取这个人的 PASSWORD 凭证比对，不经手机号或邮箱找人。
+     * 只比对、不签发会话、不计数（限流由调用方按 {@link #USER_PASSWORD_KEY} 做）；哈希需要升级时就地重写。
+     *
+     * @throws ai.neargo.shop.common.BizException 10457 没设过密码；10456 密码不对；账号停用 RISK_BLOCKED
+     */
+    default void verifyPasswordOf(String userNo, String rawPassword) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 给门店型员工建一个只用于 B 端的帐号（19 号方案 §15.1）：{@code account_origin = STAFF}，
+     * {@code usr_identity} 只有一条 PASSWORD，不加任何标识类凭证；不进邀请台账。调用方负责事务。
+     *
+     * @return 新帐号的 user_no
+     */
+    default String createStaffAccount(String nickname, String rawPassword) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 门店型员工补手机号或 Email（19 号方案 §15.1、A13）：在他的 STAFF 帐号上登记这条凭证，之后可以用它登录 B 端。
+     * 这条凭证已属于别的帐号时 70105 CONTACT_IN_USE，不合并。调用方负责先验过验证码、负责事务。
+     */
+    default void bindStaffContact(String userNo, String phone, String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** 这个手机号或 Email 是否已登记在任何帐号上（A13 发码前先挡）。 */
+    default boolean contactTaken(String phone, String email) {
+        throw new UnsupportedOperationException();
+    }
+
     /** Trusted verified credential entry; never verifies a consumed OTP twice. */
     ai.neargo.shop.user.entity.UsrAccount enterVerified(VerifiedPrincipal principal, Boolean agreed, String marketCode);
 

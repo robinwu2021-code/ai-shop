@@ -21,6 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class OwnershipTransferServiceImpl implements OwnershipTransferService {
 
     private final NamedParameterJdbcTemplate jdbc;
+    /** 转让后新老板接过 1001、原老板换成新号（19 号方案 §3.3，与员工编号补偿同一规则）；手工构造的测试可以没有 */
+    private EmployeeCodes employeeCodes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeCodes(EmployeeCodes employeeCodes) {
+        this.employeeCodes = employeeCodes;
+    }
 
     public OwnershipTransferServiceImpl(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
@@ -54,6 +61,7 @@ public class OwnershipTransferServiceImpl implements OwnershipTransferService {
                         + " updated_at=:now, updated_by=:by WHERE tenant_no='MAIN' AND deleted=0 AND management_no="
                         + "(SELECT e.management_no FROM mch_entity e WHERE e.tenant_no='MAIN' AND e.entity_no=:entity)",
                 p.addValue("prevActors", actorsOf(previous)).addValue("nextActor", actorOf(next)));
+        if (employeeCodes != null) employeeCodes.normalize(entityNo);
     }
 
     private static boolean isOwner(Map<String, Object> account) {

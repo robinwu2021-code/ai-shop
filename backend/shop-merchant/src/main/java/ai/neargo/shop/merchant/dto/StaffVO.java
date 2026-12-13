@@ -18,7 +18,18 @@ import java.util.List;
  */
 public record StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
                       String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
-                      boolean emailVerified) {
+                      boolean emailVerified, String accountKind, boolean pwdChangeRequired) {
+    /**
+     * @param accountKind       CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（19 号方案 §15.5 A6）
+     * @param pwdChangeRequired 拿着临时密码还没改过（「待改密碼」标签）
+     */
+    public StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
+                   String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
+                   boolean emailVerified) {
+        this(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode, emailVerified,
+                "CONTACT", false);
+    }
+
     public StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
                    String status, List<StoreRoleVO> roles) {
         this(mchAccountNo, displayName, loginPhone, isOwner, status, roles, null, null, false);

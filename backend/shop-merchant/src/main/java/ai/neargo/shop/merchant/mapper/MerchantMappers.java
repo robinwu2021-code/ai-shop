@@ -174,6 +174,20 @@ public final class MerchantMappers {
 
     /** 门店（mch_store）。V44 起一主体可有多行。 */
     public interface MchStoreMapper extends PlatformTableMapper<MchStore> {
+        /** 门店代码（V753）：已发过就原样返回，没发过为空。 */
+        @Select("SELECT login_code FROM mch_store WHERE store_no=#{storeNo} AND deleted=0 LIMIT 1")
+        String loginCodeOf(@Param("storeNo") String storeNo);
+
+        /** 只填空值：并发两次发码只有一次生效；撞上唯一索引抛 DuplicateKeyException，由发码方换下一个号。 */
+        @Update("UPDATE mch_store SET login_code=#{code}, login_code_at=CURRENT_TIMESTAMP(3)"
+                + " WHERE store_no=#{storeNo} AND login_code IS NULL AND deleted=0")
+        int setLoginCodeIfNull(@Param("storeNo") String storeNo, @Param("code") String code);
+
+        /** 补偿任务：还没发码、没关店的门店，按建店先后。 */
+        @Select("SELECT store_no FROM mch_store WHERE login_code IS NULL AND status<>'CLOSED' AND deleted=0"
+                + " ORDER BY created_at, id LIMIT #{limit}")
+        List<String> storesWithoutLoginCode(@Param("limit") int limit);
+
         /**
          * 门店范围只读：主体、门店都在用才返回。资源、班表、预约在门店交易库，经这里读一次校验，
          * 不在交易事务里跨库给平台的主体、门店加锁（TDD-零售域对齐门店交易库 §2.4 T13）。

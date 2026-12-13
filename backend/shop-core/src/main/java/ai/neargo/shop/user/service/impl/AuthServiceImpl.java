@@ -363,6 +363,61 @@ public class AuthServiceImpl implements AuthService {
         return account;
     }
 
+    @Override
+    public void verifyPasswordOf(String userNo, String rawPassword) {
+        if (userNo == null || rawPassword == null || rawPassword.isBlank()) {
+            throw BizException.of(ErrorCode.PASSWORD_INVALID);
+        }
+        requireUsable(accountOf(userNo));
+        UsrIdentity pwd = identityMapper.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
+                .eq(UsrIdentity::getUserNo, userNo)
+                .eq(UsrIdentity::getIdentityType, IdentityType.PASSWORD)
+                .last("limit 1"));
+        if (pwd == null) {
+            throw BizException.of(ErrorCode.PASSWORD_NOT_SET);
+        }
+        if (!passwordHasher.matches(rawPassword, pwd.getIdentityValue())) {
+            throw BizException.of(ErrorCode.PASSWORD_INVALID);
+        }
+        if (passwordHasher.needsUpgrade(pwd.getIdentityValue())) {
+            pwd.setIdentityValue(passwordHasher.encode(rawPassword));
+            identityMapper.updateById(pwd);
+        }
+    }
+
+    @Override
+    public String createStaffAccount(String nickname, String rawPassword) {
+        UsrAccount user = new UsrAccount();
+        user.setUserNo(BizKey.next(BizKey.USER));
+        user.setAccountOrigin(UsrAccount.ORIGIN_STAFF);
+        user.setNickname(nickname == null || nickname.isBlank() ? UsrAccount.DEFAULT_NICKNAME : nickname.trim());
+        user.setAvatar("");
+        user.setStatus("NORMAL");
+        userMapper.insert(user);
+        setPassword(user.getUserNo(), rawPassword);
+        return user.getUserNo();
+    }
+
+    @Override
+    public void bindStaffContact(String userNo, String phone, String email) {
+        UsrAccount user = accountOf(userNo);
+        if (!user.staffOrigin()) throw BizException.of(ErrorCode.CONFLICT);
+        List<Credential> credentials = new java.util.ArrayList<>();
+        if (phone != null) credentials.add(new Credential(IdentityType.PHONE, phone, null));
+        if (email != null) credentials.add(new Credential(IdentityType.EMAIL, EmailOtpService.normalize(email), "APP"));
+        for (Credential c : credentials) {
+            UsrIdentity hit = findIdentity(c);
+            if (hit != null && !hit.getUserNo().equals(userNo)) throw BizException.of(ErrorCode.CONTACT_IN_USE);
+        }
+        registerNewCredentials(user, credentials);
+    }
+
+    @Override
+    public boolean contactTaken(String phone, String email) {
+        return phone != null && findIdentity(new Credential(IdentityType.PHONE, phone, null)) != null
+                || email != null && findIdentity(new Credential(IdentityType.EMAIL, EmailOtpService.normalize(email), null)) != null;
+    }
+
     private UsrAccount accountOf(String userNo) {
         var account = userMapper.selectOne(Wrappers.<UsrAccount>lambdaQuery()
                 .eq(UsrAccount::getUserNo, userNo).last("limit 1"));
@@ -395,6 +450,10 @@ public class AuthServiceImpl implements AuthService {
         }
 
         requireUsable(user);
+        // 门店型员工的帐号不能在 C 端用（19 号方案 §15.2）；密码登录与查无此人同一个答复
+        if (user.staffOrigin()) {
+            throw BizException.of(GRANT_PASSWORD.equals(cmd.grantType()) ? ErrorCode.PASSWORD_INVALID : ErrorCode.RISK_BLOCKED);
+        }
 
         /*
          * 平台人档（P0）：登录成功之后把账号绑到「这个自然人」上。
@@ -456,7 +515,7 @@ public class AuthServiceImpl implements AuthService {
             user = createAccount(new LoginCommand(GRANT_WX_MINI, null, null,
                     req.merchantNo(), null, req.agreed()));
         }
-        if (user == null || !user.usable()) {
+        if (user == null || !user.usable() || user.staffOrigin()) {
             throw BizException.of(ErrorCode.RISK_BLOCKED);
         }
         registerNewCredentials(user, List.of(phoneCredential));
@@ -541,9 +600,16 @@ public class AuthServiceImpl implements AuthService {
         if (!unified && pwd == null) {
             throw BizException.of(ErrorCode.PASSWORD_NOT_SET);
         }
+        // 按人的额度与门店代码登录共用（19 号方案 §5.1）：只看不记，错了才记、对了清零
+        String userKey = USER_PASSWORD_KEY + phoneId.getUserNo();
+        if (!rateLimiter.peek(userKey, USER_PASSWORD_RULE).allowed()) {
+            throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
+        }
         if (!unified && !passwordHasher.matches(raw, pwd.getIdentityValue())) {
+            rateLimiter.tryAcquire(userKey, USER_PASSWORD_RULE);
             throw BizException.of(ErrorCode.PASSWORD_INVALID);
         }
+        rateLimiter.reset(userKey);
         /*
          * 密码算法升级（如 bcrypt 轮数提高）时就地重写一次 —— 与运营端同一套做法。
          * 不做的话老用户的哈希永远停在旧强度上，而他们恰恰是存在最久的那批账号。
@@ -626,6 +692,10 @@ public class AuthServiceImpl implements AuthService {
         UsrAccount user = findOrCreate(
                 List.of(new Credential(IdentityType.PHONE, phone, null)),
                 new LoginCommand(GRANT_PHONE_OTP, phone, null, null, null, null));
+        // 门店型员工补过手机号的 STAFF 帐号不拿来下单（19 号方案 §15.2）
+        if (user.staffOrigin()) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
         /*
          * 人档同样在这里绑 —— 与登录一致，失败不阻塞（绑人档是副作用，
          * 不该让「下不了单」成为它的后果）。

@@ -87,6 +87,14 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
     @Autowired
     private ai.neargo.shop.merchant.service.impl.CategoryLicenseStore categoryLicenses;
     private final MchEntityMapper merchantMapper;
+
+    /** 建店后发门店代码（19 号方案 §2.4）；测试里直接 new 的实例可以没有，补偿任务兜底 */
+    private ai.neargo.shop.merchant.service.StoreLoginCodes storeLoginCodes;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStoreLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes codes) { this.storeLoginCodes = codes; }
+    private void issueLoginCode(String storeNo) {
+        if (storeLoginCodes != null) storeLoginCodes.ensure(storeNo);
+    }
     private final PayMerchantMirror payMirror;
     private final org.springframework.beans.factory.ObjectProvider<PayMerchantReadSwitch> readSwitch;
     private final org.springframework.beans.factory.ObjectProvider<PayMerchantQueryPort> payRoutes;
@@ -1750,6 +1758,16 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         staff.setEntityNo(merchantNo);
         staff.setUserNo(ownerUserNo);
         staff.setIsOwner(true);
+        /*
+         * 老板的员工编号固定 1001（19 号方案 §3.3）：门店代码登录用它。新主体里没人占着它；
+         * 老主体补老板行时若 1001 已被某个员工占了，这里先留空，由员工编号补偿任务把那个员工挪走后再补上。
+         */
+        boolean ownerCodeFree = !DataScopeContext.executeWithoutScope(() ->
+                staffMapper.exists(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getEntityNo, merchantNo)
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getEmployeeCode,
+                                ai.neargo.shop.merchant.service.impl.EmployeeCodes.OWNER_CODE)));
+        if (ownerCodeFree) staff.setEmployeeCode(ai.neargo.shop.merchant.service.impl.EmployeeCodes.OWNER_CODE);
         // 第一个主体自动成为默认；已有主体时不抢默认 —— 那是用户自己的选择
         boolean hasPrimary = DataScopeContext.executeWithoutScope(() ->
                 staffMapper.exists(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
@@ -1800,6 +1818,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         store.setStatus(ai.neargo.shop.merchant.entity.MchStore.ACTIVE);
         extras.accept(store);
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(store));
+        issueLoginCode(store.getStoreNo());
         payMirror.changed(merchantNo); // 收款商户双写（I4 S4）：提交后同步新表
         if (!platformStore) commerce.inserted(store, actor, targetOwner);
     }

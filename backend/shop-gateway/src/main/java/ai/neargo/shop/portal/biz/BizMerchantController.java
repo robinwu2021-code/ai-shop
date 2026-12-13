@@ -219,6 +219,16 @@ public class BizMerchantController {
         return profile(user, identityResolver.resolveAuthenticated(user, storeNo), personalPhone);
     }
 
+    /**
+     * 登录时已经定了门店（门店代码登录，19 号方案 §4.3）：资料里的当前门店就是那家，而不是主体的默认店。
+     * 那家店不在他的作用域里（刚被撤了角色）时回落默认店，与带了旧 X-Store-No 同一口径。
+     */
+    MerchantProfileVO profileAt(LoginUser user, String storeNo) {
+        BizContext ctx = identityResolver.resolveAuthenticated(user, storeNo);
+        if (storeNo != null && ctx.storeNos().contains(storeNo)) ctx = ctx.withStore(storeNo);
+        return profile(user, ctx, null);
+    }
+
     private MerchantProfileVO profile(LoginUser user, BizContext ctx, String personalPhone) {
         var staff = staffService.profileDetails(user);
         var apply = user.subjectKind() == SubjectKind.USR ? opsService.myApply(user.userNo()) : null;

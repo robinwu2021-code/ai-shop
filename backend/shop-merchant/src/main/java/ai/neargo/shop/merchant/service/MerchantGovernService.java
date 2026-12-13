@@ -231,7 +231,9 @@ public interface MerchantGovernService {
                          /** 停业时刻（epoch 毫秒）；营业时为空 */
                          Long pausedAt,
                          /** 所在连锁（09 §0.5，直营 / 加盟由 StoreChainPort.Chain 判）；不在连锁为空 */
-                         ai.neargo.shop.merchant.chain.OpsChainQueryService.StoreChainRef chain) {
+                         ai.neargo.shop.merchant.chain.OpsChainQueryService.StoreChainRef chain,
+                         /** 门店代码（19 号方案 §2）；还没发时为空 */
+                         String loginCode) {
     }
 
     /**

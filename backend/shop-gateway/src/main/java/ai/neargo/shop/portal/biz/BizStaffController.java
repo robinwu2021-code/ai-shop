@@ -55,6 +55,10 @@ public class BizStaffController {
     private final MerchantRoleService roleService;
     private final PermConfigService permConfig;
 
+    /** 门店型员工（19 号方案 §15）；字段注入是为了不动构造器 */
+    @Autowired(required = false)
+    private ai.neargo.shop.merchantbridge.impl.StoreOnlyStaffService storeOnly;
+
     /** 功能点登记表；字段注入是为了不动构造器。取不到时（切片测试）不过滤。 */
     @Autowired
     private ObjectProvider<FunctionRegistry> registry =
@@ -97,13 +101,106 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff")
-    public StaffVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
-        if (req.loginEmail() != null || req.employeeCode() != null) {
-            return staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
-                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role());
+    public StaffCreatedVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
+        if (ai.neargo.shop.merchant.entity.MchAccount.KIND_STORE_ONLY.equals(req.accountKind())) {
+            // 门店型（19 号方案 §15.5 A7）：不能带手机或 Email；门店与角色必填；临时密码只在这次响应里出现
+            if (req.loginPhone() != null || req.loginEmail() != null || req.storeNo() == null || req.role() == null
+                    || storeOnly == null) {
+                throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+            }
+            String merchantNo = BizContext.requireMerchantNo();
+            var created = storeOnly.create(merchantNo, req.displayName(), req.employeeCode(), req.storeNo(),
+                    req.role(), actorAccountNo(merchantNo));
+            return new StaffCreatedVO(created.staff(), created.tempPassword(), created.tempPasswordExpiresAt());
         }
-        return staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName());
+        if (req.accountKind() != null && !ai.neargo.shop.merchant.entity.MchAccount.KIND_CONTACT.equals(req.accountKind())) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        }
+        if (req.loginEmail() != null || req.employeeCode() != null) {
+            return new StaffCreatedVO(staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
+                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role()), null, null);
+        }
+        return new StaffCreatedVO(staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName()),
+                null, null);
     }
+
+    /** 员工资料原样平铺；门店型多两项（只此一次），联络型这两项不出现 */
+    public record StaffCreatedVO(@com.fasterxml.jackson.annotation.JsonUnwrapped StaffVO staff,
+                                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                                 String tempPassword,
+                                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                                 java.time.LocalDateTime tempPasswordExpiresAt) {
+        @Override
+        public String toString() {
+            return "StaffCreatedVO[" + staff.mchAccountNo() + "]";
+        }
+    }
+
+    /**
+     * 重发临时密码（19 号方案 §15.5 A12）：老板，或带 {@code biz:staff:pwd-reset} 的店长（老板的预置权限是 *，同一个注解）。
+     * 店长只能给本店、角色都不是店长的门店型员工；只能给门店型员工。同键 10 分钟内重放返回同一个临时密码。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STAFF_PWD_RESET + "')")
+    @PostMapping("/biz/staff/temp-password")
+    public ai.neargo.shop.merchantbridge.impl.StoreOnlyStaffService.TempPassword reissueTempPassword(
+            @RequestHeader("Idempotency-Key")
+            @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String key,
+            @RequestBody @jakarta.validation.Valid StaffRefReq req) {
+        if (storeOnly == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        BizContext ctx = BizContext.current();
+        String merchantNo = BizContext.requireMerchantNo();
+        return storeOnly.reissue(merchantNo, key, req.mchAccountNo(), ctx.owner(), ctx.currentStoreNo(),
+                actorAccountNo(merchantNo));
+    }
+
+    public record StaffRefReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64)
+                              String mchAccountNo) {}
+
+    /**
+     * 门店型补手机号或 Email、转联络型（19 号方案 §15.5 A13）。不带 {@code otp}：先挡冲突再发验证码，返回 {@code sent=true}；
+     * 带 {@code otp}：核对后转为联络型，返回员工资料。手机号或 Email 恰好一个；已被别的帐号占用 70105。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PostMapping("/biz/staff/contact")
+    public ContactResp addContact(@RequestBody @jakarta.validation.Valid ContactReq req, java.util.Locale locale) {
+        if (storeOnly == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        String merchantNo = BizContext.requireMerchantNo();
+        String phone = phoneOf(req.loginPhone());
+        String email = req.loginEmail() == null ? null : emailOf(req.loginEmail());
+        if (req.otp() == null) {
+            storeOnly.startContact(merchantNo, req.mchAccountNo(), phone, email, actorAccountNo(merchantNo),
+                    locale == null ? null : locale.toLanguageTag());
+            return new ContactResp(true, null);
+        }
+        return new ContactResp(false, storeOnly.confirmContact(merchantNo, req.mchAccountNo(), phone, email, req.otp()));
+    }
+
+    public record ContactReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64)
+                             String mchAccountNo,
+                             @jakarta.validation.constraints.Size(max = 32) String loginPhone,
+                             @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(min = 1, max = 191)
+                             String loginEmail,
+                             @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4,8}") String otp) {}
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record ContactResp(boolean sent, StaffVO staff) {}
+
+    /** 当前操作人在本主体的 mch_account_no（临时密码发放人）；找不到时退回会话主体号 */
+    private String actorAccountNo(String merchantNo) {
+        var user = ai.neargo.shop.auth.SecurityUtils.requireUser();
+        var op = staffService.operatorOf(merchantNo, user);
+        String no = op == null || op.staffNo() == null ? user.userNo() : op.staffNo();
+        return no != null && no.length() > 32 ? no.substring(0, 32) : no;
+    }
+
+    /** 加员工页的默认员工编号（19 号方案 A9）：只是建议、不占号，真正分配在加员工时完成。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @GetMapping("/biz/staff/next-employee-code")
+    public NextEmployeeCode nextEmployeeCode() {
+        return new NextEmployeeCode(staffService.suggestEmployeeCode(BizContext.requireMerchantNo()));
+    }
+
+    public record NextEmployeeCode(String employeeCode) {}
 
     /** 停用 / 启用。**老板不能被停用** —— 那是个能把自己锁在门外的按钮。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
@@ -133,12 +230,19 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff/login")
-    public StaffVO updateStaffLogin(@RequestHeader("Idempotency-Key")
+    public StaffLoginVO updateStaffLogin(@RequestHeader("Idempotency-Key")
                                     @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String key,
                                     @RequestBody @jakarta.validation.Valid LoginReq req) {
-        return staffService.updateLogin(BizContext.requireMerchantNo(), req.mchAccountNo(), phoneOf(req.loginPhone()),
-                emailOf(req.loginEmail()), req.employeeCode());
+        StaffVO staff = staffService.updateLogin(BizContext.requireMerchantNo(), req.mchAccountNo(),
+                phoneOf(req.loginPhone()), emailOf(req.loginEmail()), req.employeeCode());
+        // 改了员工编号：门店代码登录要用新编号（19 号方案 A8）
+        return new StaffLoginVO(staff, req.employeeCode() == null ? null : EMPLOYEE_CODE_CHANGED);
     }
+
+    static final String EMPLOYEE_CODE_CHANGED = "員工需改用新編號登入";
+
+    /** 员工资料原样平铺，再加一句提示；没改编号时 {@code notice} 为空 */
+    public record StaffLoginVO(@com.fasterxml.jackson.annotation.JsonUnwrapped StaffVO staff, String notice) {}
 
     /** 中国大陆号带 +86 时去掉区号，与加员工同一口径 */
     private static String phoneOf(String phone) {
@@ -317,9 +421,15 @@ public class BizStaffController {
                            String loginEmail,
                            @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4,8}") String employeeCode,
                            @jakarta.validation.constraints.Size(max = 64) String storeNo,
-                           @jakarta.validation.constraints.Size(max = 32) String role) {
+                           @jakarta.validation.constraints.Size(max = 32) String role,
+                           @jakarta.validation.constraints.Pattern(regexp = "CONTACT|STORE_ONLY") String accountKind) {
         public StaffReq(String loginPhone, String displayName) {
-            this(loginPhone, displayName, null, null, null, null);
+            this(loginPhone, displayName, null, null, null, null, null);
+        }
+
+        public StaffReq(String loginPhone, String displayName, String loginEmail, String employeeCode,
+                        String storeNo, String role) {
+            this(loginPhone, displayName, loginEmail, employeeCode, storeNo, role, null);
         }
     }
 
