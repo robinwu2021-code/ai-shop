@@ -18,11 +18,34 @@ import java.util.List;
  */
 public record StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
                       String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
-                      boolean emailVerified, String accountKind, boolean pwdChangeRequired) {
-    /**
-     * @param accountKind       CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（19 号方案 §15.5 A6）
-     * @param pwdChangeRequired 拿着临时密码还没改过（「待改密碼」标签）
+                      boolean emailVerified, String accountKind, boolean pwdChangeRequired,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      String tempPassword,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      java.time.LocalDateTime tempPasswordExpiresAt) {
+    /*
+     * accountKind：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（19 号方案 §15.5 A6）；
+     * pwdChangeRequired：拿着临时密码还没改过（「待改密碼」标签）；
+     * tempPassword / tempPasswordExpiresAt：只在新建门店型员工（A7）那一次响应里有，其余一律为空、不出现在 JSON 里。
      */
+    public StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
+                   String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
+                   boolean emailVerified, String accountKind, boolean pwdChangeRequired) {
+        this(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode, emailVerified,
+                accountKind, pwdChangeRequired, null, null);
+    }
+
+    /** A7 新建门店型员工：带上只此一次的临时密码 */
+    public StaffVO withTempPassword(String password, java.time.LocalDateTime expiresAt) {
+        return new StaffVO(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode,
+                emailVerified, accountKind, pwdChangeRequired, password, expiresAt);
+    }
+
+    @Override
+    public String toString() {
+        return "StaffVO[" + mchAccountNo + ", " + accountKind + "]";
+    }
+
     public StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
                    String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
                    boolean emailVerified) {

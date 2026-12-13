@@ -101,7 +101,7 @@ public class BizStaffController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff")
-    public StaffCreatedVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
+    public StaffVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
         if (ai.neargo.shop.merchant.entity.MchAccount.KIND_STORE_ONLY.equals(req.accountKind())) {
             // 门店型（19 号方案 §15.5 A7）：不能带手机或 Email；门店与角色必填；临时密码只在这次响应里出现
             if (req.loginPhone() != null || req.loginEmail() != null || req.storeNo() == null || req.role() == null
@@ -111,29 +111,16 @@ public class BizStaffController {
             String merchantNo = BizContext.requireMerchantNo();
             var created = storeOnly.create(merchantNo, req.displayName(), req.employeeCode(), req.storeNo(),
                     req.role(), actorAccountNo(merchantNo));
-            return new StaffCreatedVO(created.staff(), created.tempPassword(), created.tempPasswordExpiresAt());
+            return created.staff().withTempPassword(created.tempPassword(), created.tempPasswordExpiresAt());
         }
         if (req.accountKind() != null && !ai.neargo.shop.merchant.entity.MchAccount.KIND_CONTACT.equals(req.accountKind())) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
         if (req.loginEmail() != null || req.employeeCode() != null) {
-            return new StaffCreatedVO(staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
-                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role()), null, null);
+            return staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
+                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role());
         }
-        return new StaffCreatedVO(staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName()),
-                null, null);
-    }
-
-    /** 员工资料原样平铺；门店型多两项（只此一次），联络型这两项不出现 */
-    public record StaffCreatedVO(@com.fasterxml.jackson.annotation.JsonUnwrapped StaffVO staff,
-                                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                                 String tempPassword,
-                                 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                                 java.time.LocalDateTime tempPasswordExpiresAt) {
-        @Override
-        public String toString() {
-            return "StaffCreatedVO[" + staff.mchAccountNo() + "]";
-        }
+        return staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName());
     }
 
     /**

@@ -411,6 +411,8 @@ export interface BizScope {
   employeeCode?: string | null;
   /** 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 */
   pinEnabled?: boolean;
+  /** 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） */
+  loginCode?: string | null;
   /**
    * 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。
    *
@@ -1206,6 +1208,14 @@ export interface MerchantStaff {
   status: StaffStatus;
   /** 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" */
   roles: StoreRole[];
+  /** 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） */
+  accountKind?: 'CONTACT' | 'STORE_ONLY';
+  /** 拿着临时密码、还没改过（「待改密碼」） */
+  pwdChangeRequired?: boolean;
+  /** 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 */
+  tempPassword?: string;
+  /** 临时密码过期时间（24 小时） */
+  tempPasswordExpiresAt?: string;
 }
 /**
  * 一条员工与授权的变更记录（B-11.10.3）。
