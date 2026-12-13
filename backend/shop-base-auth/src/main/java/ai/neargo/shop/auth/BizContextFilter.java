@@ -80,7 +80,8 @@ public class BizContextFilter extends OncePerRequestFilter {
             if ("POST".equals(req.getMethod()) && java.util.Set.of(
                     "/biz/auth/login", "/biz/auth/staff-login", "/biz/auth/otp/send", "/biz/auth/email-otp/send",
                     "/biz/auth/logout", "/biz/auth/identities", "/biz/auth/identities/enter",
-                    "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify").contains(path)) {
+                    "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify",
+                    "/biz/auth/password/reset/otp", "/biz/auth/password/reset").contains(path)) {
                 chain.doFilter(req, resp);
                 return;
             }

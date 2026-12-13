@@ -20,7 +20,8 @@ public final class StoreAdmissionRoutes {
     private static final java.util.Set<String> PRE_LOGIN = java.util.Set.of(
             "/biz/auth/login", "/biz/auth/staff-login", "/biz/auth/otp/send", "/biz/auth/email-otp/send",
             "/biz/auth/logout", "/biz/auth/identities", "/biz/auth/identities/enter",
-            "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify");
+            "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify",
+            "/biz/auth/password/reset/otp", "/biz/auth/password/reset");
 
     private StoreAdmissionRoutes() {
     }

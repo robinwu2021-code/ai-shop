@@ -12,7 +12,7 @@
 | AC | 需求原文（一句话） | 落点 |
 |---|---|---|
 | S-1 | 新增 12 个 `pos:*` 码；CLERK 加 `pay:cash:receive`、`mch:pay:collect`、`pos:shift:own`，去 `biz:stock`；MANAGER 加 `mch:pay:refund`、`mch:pay:statement`、`pay:cash:receive`、全部 `pos:*` | `BizPerms`；`V748__pos_unified_auth_role_perms.sql`；生产 `deploy/ume/n-base-four-domains/14-pos-unified-auth-perms.sql` |
-| S-2 | 密码登录接受手机号或邮箱，员工用邮箱也能匹配身份；发码与重设密码两接口，发码每号每分钟 1 次、每天 10 次；重设后旧会话失效 | 待实现 |
+| S-2 | 密码登录接受手机号或邮箱，员工用邮箱也能匹配身份；发码与重设密码两接口，发码每号每分钟 1 次、每天 10 次；重设后旧会话失效 | 登录：现状已满足（`AuthServiceImpl#loginByPassword` 认手机号或邮箱，`LoginIdentityServiceImpl#list` 按 `login_email` 匹配员工）。新增 `BizPasswordResetController`、`PasswordResetService(Impl)`；OTP 场景 `PASSWORD_RESET`、入口 `BIZ_PASSWORD_RESET` |
 | S-3 | `/biz/context` 带 `userNo`、`staffNo`、`displayName` | 待实现 |
 | S-4 | 店长授权单：5 分钟、一次性、同人拒、无权拒、错 5 次锁 15 分钟；离线补报 | 待实现 |
 | S-5 | 名册：PBKDF2-SHA256 ≥10 万次 PIN 哈希、ETag，不返回明文 | 待实现 |
@@ -34,6 +34,11 @@
 
 - 权限码：`pos:shift:own`、`pos:shift:others`、`pos:shift:dayend`、`pos:cash:drawer`、`pos:cash:out`、`pos:refund:noreceipt`、`pos:dine:void`、`pos:dine:gift`、`pos:dine:merge`、`pos:terminal:activate`、`pos:device`、`pos:device:update`。中文说明照 14 号方案 §4.2。都可在自定义角色里勾选。
 - 迁移：`V748`（预置角色加减码）。测试库生成器 `gen-test-schema.py` 学会把 `JSON_REMOVE(perms, JSON_UNQUOTE(JSON_SEARCH(perms,'one','code')))` 转成 H2 字符串删除；`BizRoleSeedTest` 同步认这种写法。
+- 端点（S-2）：`POST /biz/auth/password/reset/otp {principal, channel: SMS|EMAIL}` → `{expiresInSeconds, resendAfterSeconds}`；
+  `POST /biz/auth/password/reset {principal, otp, newPassword(8–72), agreed?}`。两条都在登录前，加进 `BizContextFilter`、`BizGatewayEnd`、
+  `CommerceRoutePolicy`、`StoreAdmissionRoutes` 的放行清单。防探测（联调会话 12-13 约定）：没有帐号的号码发码也回成功、照常计限流、不发码；
+  设密码时码错与没有帐号都回 10455。被邀请、还没有用户帐号的员工第一次设密码要 `agreed=true`（建帐号要同意条款），否则 10400。
+  设完撤销本人买家与商家会话，以及以 `mch_account_no` 为键的员工会话。
 - 其余步骤的端点、表随实现补进本节。
 
 ### 步骤
@@ -41,7 +46,7 @@
 | 步 | 内容 | 状态 |
 |---|---|---|
 | S-1 | 权限码与预置角色 | 已实现 |
-| S-2 | 密码登录与重设密码 | — |
+| S-2 | 密码登录与重设密码 | 已实现 |
 | S-3 | `/biz/context` 补字段 | — |
 | S-4 | 店长授权单 | — |
 | S-5 | 员工名册 | — |
@@ -54,4 +59,5 @@
 
 | AC | 测试 | 结果 |
 |---|---|---|
+| S-2 | `BizPasswordResetFlowTest`（老板重设后旧会话失效再密码登录；员工邮箱首登；码错、渠道不符、无帐号防探测） | MySQL 3/3；回归 BizAuthEmailLoginTest 3/3、ClientVersionGateFilterTest 13/13、ApiContractTest 5/5 |
 | S-1 | `BizPermsTest#posRolesFollowUnifiedAuthPlan`、`BizRoleSingleSourceFlowTest#clerk_context_carries_pos_codes_without_stock`、`BizRoleSeedTest` | MySQL：BizPermsTest 12/12、BizRoleSingleSourceFlowTest 11/11、BizRoleSeedTest 4/4 |

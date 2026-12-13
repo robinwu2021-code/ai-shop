@@ -260,6 +260,8 @@ public final class CommerceRoutePolicy {
                                 "/biz/auth/staff-login",
                                 "/biz/auth/otp/send",
                                 "/biz/auth/email-otp/send",
+                                "/biz/auth/password/reset/otp",
+                                "/biz/auth/password/reset",
                                 "/biz/auth/logout")
                         .contains(path);
     }
