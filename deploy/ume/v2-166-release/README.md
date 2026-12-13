@@ -440,6 +440,24 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 - near-pay 测试商户上发一笔退款申请，走到 PREPARED。
 - 运营端成员详情里已没有「终端登录密码」区块。
 
+### 并存期：新包 + 旧版 Pocket（只读确认，2026-12-13，对照 origin/v2 与 Pocket 正式包 `f756058e`）
+
+| 旧版用到的 | 新包下 | 位置 |
+|---|---|---|
+| 员工号或工号登录（`POST /biz/auth/identities` `EMPLOYEE_PASSWORD` / `PASSWORD` / OTP，`/identities/enter`） | 可用，未改 | `BizIdentityController#list`；`LoginIdentityServiceImpl` 只新增 `verifyPassword`；`AuthServiceImpl` 未改 |
+| 旧的 PIN 锁屏（`POST /biz/auth/pos-pin/verify`） | 可用，未改：开关关着时 v2 本来就回 DISABLED | `PosStaffPinServiceImpl#verify` |
+| 刷卡收款建单（不带 `operatorNo`） | 可用：请求体本来就不收操作人，新包按会话取员工号带给 near-pay；权限码仍是 v2 的 `mch:pay:collect` | `BizStoreOrderTerminalPaymentController#scope` |
+| 旧的退款路径（`POST /biz/payment/refund`、`/biz/payment/offline-records/{no}/refund`、`/offline-record/refund`） | 可用，控制器未改；`mch:pay:refund` 只是多给了店长 | `BizPaymentController`、`BizOfflineRecordController` |
+| **员工名册 `GET /biz/store/staff-roster`** | **不兼容，两处** | `StoreStaffRoster#roster`、`#member` |
+
+名册的两处不兼容：
+
+1. **PIN 关着时 `staff` 为空数组**（新契约 §6.9）。v2 不论开关都列出全店成员。PIN 默认关（`pos_pin_enabled` 为 NULL），所以并存期内**所有没开 PIN 的商户**，旧版 Pocket 拉到的名册都是空的。影响：旧版靠名册列人、换人、离线解锁的地方都没有人可选（Pocket `RemoteStaffRoster`）；在线登录不受影响。
+2. **`staffNo` 含义变了**：v2 是工号（`employeeCode`），新包是 `mch_account_no`（§6.6），工号挪到新字段 `employeeCode`；`staffId` 不变。旧版把 `staffNo` 当工号读（`RemoteStaffRoster` 第 77 行），所以会把帐号号当工号显示或比对。
+
+另有两处行为变化，不算接口不兼容：`PUT /biz/auth/pos-pin` 在开关关着时由「回 DISABLED」改为照常保存（S-3b）；脚本 14 执行后店员改库存回 70006，这与 Pocket 版本无关。
+缩短影响的办法（都要另行决定，本分支未做）：换包与新版 Pocket 同一窗口上线；或在并存期先给要用的商户打开 PIN（只解决第 1 处）。
+
 ### 交接必写的风险
 
 名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
