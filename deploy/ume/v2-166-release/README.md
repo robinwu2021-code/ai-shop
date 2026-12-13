@@ -433,6 +433,95 @@ TDD-POS统一登录与角色权限 S-1～S-9（接口见该 TDD §3）。下列�
 | 16 | `ALTER TABLE mch_pos_staff_pin DROP COLUMN offline_iterations, DROP COLUMN offline_salt, DROP COLUMN offline_hash` | 新包已撤下；不回也无害（旧包不读这三列） |
 | 15 | `DROP TABLE IF EXISTS mch_manager_grant` | 新包已撤下；不回也无害 |
 
+### 第 5 步「换包」的具体操作（.81 beauty，只写文档，未执行）
+
+**包**（2026-12-13 已在本机打好，未上传）：
+
+- 提交：origin/v2 `97eb7f09b`（完整 `97eb7f09b46217974aa2234320a41d62ed4ddab4`），干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b`（detached，`git status` 为空）。
+- 构建：`cd backend && mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`（与 `77ae3940d`、`9f14db05a` 同一组 profile，无餐饮）。
+- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b/backend/shop-app/target/shop-app-v2-97eb7f09b-beauty.jar`（149,024,184 字节，是同目录 `shop-app-0.1.0-SNAPSHOT.jar` 的副本），sha256 `9692f5867240d0f0a5e12b7ce3db1836e23b4408d73fa8a21e31dd82cb8d95bc`。包内 `build-info` 的 `gitSha` 是 `unknown`（构建不写提交号），提交以干净工作树为准，并核对过包内有本分支最后一个提交的 `StoreStaffRoster$LegacyRoster`。`BOOT-INF/lib` 212 项与 .81 `12dbfea42` 包（sha256 前缀 `641f30c86eafd047`，本机 `ai-shop-p3rel` 留存）逐个同名同版本。
+- 打包前 pre-push（HEAD = `97eb7f09b`）：生成物闸门 24 项、`packages/shared` 守卫 27 项在分支起点 `0861e05af` 上同样红（既有欠账）；本分支新增 4 项守卫失败，修在 `118ef3047`，**不在这个包里**。
+  其中一项影响用户：终端退款超额（70086）和原单状态不对（70085）的提示少了参数，显示字面的 `{0}`；其余三项只是契约声明与守卫口径。要带上修复，就在 `118ef3047` 上用同一条命令重新打包，下文的 `REF` 与 sha256 随之替换。
+- `shop.pos.staff-roster.new-min-version` 不在包内任何配置文件里，代码里缺省为空（`@Value("${shop.pos.staff-roster.new-min-version:}")`），只由 .81 的配置决定。
+
+**⚠️ 这个包是 v2 HEAD，比 .81 现跑的 `9f14db05a` 多带了交易 T0-a `21745028e`**（`77ae3940d`、`9f14db05a` 当初特意不带它）。
+T0-a 写报价时用 `ord_price_quote.facts_hash`、`request_hash` 两列；.61 `n_trade_full` 没有这两列时，经报价引擎的报价（零售结账、柜台、美业 BM04）全部报「列不存在」。
+补列脚本是 `deploy/ume/t0-price-quote-hash/README.md`（须用户批准，本文档没有它的执行记录）。所以换包前：
+
+1. 只读核对两列在不在（下面 5a 的第一条 SQL）；
+2. 不在 → 先请用户批准执行 t0-price-quote-hash，或改为以 `9f14db05a` 为底 cherry-pick 本分支 18 个提交另打包（那样不带 T0-a）。在这件事定下来之前**不要换这个包**。
+
+其余多出来的提交：`29de74ae8`（权限码，对应脚本 31，12-11 已执行）、`9b02f14f3`（只改 ops-web）、美业 `efec83491`、`0b0a67654`（.81 已经以 cherry-pick 形式在跑）、一串只改文档或测试闸门的提交，不需要额外的库改动。
+
+**5a. 换包前核对（只读）**
+
+```bash
+ssh -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 ume-db61
+B=/data0/app/ai-shop-v2-beauty
+cat $B/release-ref                            # 应为 9f14db05a-beauty；不是就停，先找当前包的主人
+ls -la $B/.claude-*-release.lock 2>/dev/null  # 有别人的锁就停
+grep -c "^shop.pos.staff-roster.new-min-version=" $B/conf/payment-sse.private.properties   # 预期 0
+```
+
+```sql
+-- .61，只读：T0-a 两列（应为 2 行）；第 1–3 步脚本已执行（三条都应有结果）
+SELECT column_name FROM information_schema.columns WHERE table_schema='n_trade_full' AND table_name='ord_price_quote' AND column_name IN ('facts_hash','request_hash');
+SELECT table_name FROM information_schema.tables WHERE (table_schema,table_name) IN (('n_base','mch_manager_grant'),('n_trade_full','ord_terminal_refund'));
+SELECT column_name FROM information_schema.columns WHERE table_schema='n_base' AND table_name='mch_pos_staff_pin' AND column_name='offline_hash';
+```
+
+**5b. 换包**
+
+```bash
+# 本机 → .81（经 /tmp 再 sudo 放入）
+scp -F ~/work/env/ume/ssh.config -o HostName=192.168.3.81 /Users/neargo2026/work/ai/ai-shop-rel-97eb7f09b/backend/shop-app/target/shop-app-v2-97eb7f09b-beauty.jar ume-db61:/tmp/shop-app-v2-97eb7f09b-beauty.jar
+```
+
+```bash
+# .81
+REF=97eb7f09b; T=$(date -u +%Y%m%dT%H%M%SZ); B=/data0/app/ai-shop-v2-beauty
+sudo touch $B/.claude-$REF-release.lock
+sha256sum /tmp/shop-app-v2-$REF-beauty.jar            # 应为 9692f5867240d0f0a5e12b7ce3db1836e23b4408d73fa8a21e31dd82cb8d95bc
+sudo install -o 65534 -g 65534 -m 0644 /tmp/shop-app-v2-$REF-beauty.jar $B/releases/
+sudo cp -p $B/release-ref $B/release-ref.before-$REF-$T
+sudo cp -p $B/conf/payment-sse.private.properties $B/conf/payment-sse.private.properties.before-$REF-$T
+# 配置只加这一行：名册新形状只发给 Pocket 2.1.0 及以上（低于它或不带版本头的拿 v2 旧形状）
+echo 'shop.pos.staff-roster.new-min-version=2.1.0' | sudo tee -a $B/conf/payment-sse.private.properties >/dev/null
+sudo grep -c "^shop.pos.staff-roster.new-min-version=2.1.0$" $B/conf/payment-sse.private.properties   # 应为 1
+# release-ref：服务器 run.sh 的包名是 shop-app-v2-<release-ref>.jar，所以写带 -beauty 的全名
+echo $REF-beauty | sudo tee $B/release-ref
+sudo $B/run.sh restart
+```
+
+`run.sh` 不改。这份配置文件经 `SPRING_CONFIG_ADDITIONAL_LOCATION` 挂进容器（`run.sh` 里已有），加的这一行不是密钥，属主与权限沿用原文件。
+
+**5c. 换包后核对**
+
+```bash
+docker ps --filter name=ai-shop-v2-beauty --format '{{.Names}} {{.Status}}'   # Up，重启 0 次
+docker inspect -f '{{index .Config.Labels "ai-shop.release"}}' ai-shop-v2-beauty   # v2-97eb7f09b-beauty
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.3.81:18190/actuator/health   # 200（约 1 分钟起好）
+sudo $B/run.sh logs 300 | grep -E "ERROR|Unknown column|doesn't exist" | grep -v ship-track   # 预期空
+sudo rm $B/.claude-$REF-release.lock
+```
+
+再按下面「换包后核对」逐条过，外加：
+
+- 名册：带 `X-App-Version: 2.1.0` 拿新形状（PIN 关着 `staff` 为空）；不带版本头或带 `2.0.x` 拿旧形状（全店成员，`staffNo` 是工号）。
+- 报价：任一门店走一次零售结账报价，不报列不存在（T0-a）。
+- 补偿任务：`n_base.shedlock` 里 `store-terminal-payment-recon` 的 `locked_at` 在 30 秒内刷新，日志无 `ord_terminal_refund` 报错。
+
+**5d. 回滚（只回包与这一行配置；库按上面「回滚」表另行处理）**
+
+```bash
+B=/data0/app/ai-shop-v2-beauty; T=<换包时的时间戳>
+sudo cp -p $B/release-ref.before-97eb7f09b-$T $B/release-ref
+sudo cp -p $B/conf/payment-sse.private.properties.before-97eb7f09b-$T $B/conf/payment-sse.private.properties
+sudo $B/run.sh restart
+```
+
+回到 `9f14db05a-beauty`。旧包不读新表、新列和名册阈值，第 1–3 步的库改动可以留着不回。新包已发出的店长授权单、终端退款单留在表里，旧包不处理；如有 PREPARED 的退款单，先请 NearPay 确认没有在终端上执行，再回包。
+
 ### 换包后核对
 
 - `/biz/context` 带 `staffNo`、`pinEnabled`；店员改库存回 70006。
