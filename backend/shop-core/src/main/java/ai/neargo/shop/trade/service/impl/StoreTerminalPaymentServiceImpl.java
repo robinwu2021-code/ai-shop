@@ -372,6 +372,13 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             CardFacts card = CardFacts.of(p, pushed, now(), clock.getZone());
             card.write(attempts, locked.getId());
             boolean waiting = sub != null && OrdSubOrder.WAIT_PAY.equals(sub.getStatus());
+            if (waiting && replaced(sub)) {
+                // 22 号 D2：收银端已「保留原單，另開新單」，原单这笔才付成功 = 顾客可能被扣两次。不挂原单，留给 B5 退回或退新单
+                log.warn("[terminal-payment] 原单已另开新单，这笔判为重复收款 attempt={} order={} payOrder={}",
+                        locked.getAttemptNo(), sub.getOrderNo(), p.payOrderNo());
+                update(locked, EXCEPTION, DUPLICATE_AFTER_REORDER, p, eventId);
+                return Outcome.EXCEPTION;
+            }
             boolean attached = settlements.attachCollection(new PaidCollection(p.payOrderNo(), row.getStoreNo(),
                     row.getSubOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
             String exception = attached && !waiting ? (sub != null && OrdSubOrder.CANCELLED.equals(sub.getStatus())
@@ -380,6 +387,16 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             update(locked, exception == null ? SUCCEEDED : EXCEPTION, exception, p, eventId);
             return exception == null ? Outcome.APPLIED : Outcome.EXCEPTION;
         }));
+    }
+
+    /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */
+    static final String DUPLICATE_AFTER_REORDER = "DUPLICATE_AFTER_REORDER";
+
+    /** 本店有没有一张还有效（未取消 / 未关闭）的新单声明替代了这张原单 */
+    private boolean replaced(OrdSubOrder sub) {
+        return orders.selectCount(new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT)
+                .eq("store_no", sub.getStoreNo()).eq("replaces_order_no", sub.getOrderNo())
+                .notIn("status", OrdOrder.CANCELLED, OrdOrder.CLOSED)) > 0;
     }
 
     private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId, CardFacts card) {

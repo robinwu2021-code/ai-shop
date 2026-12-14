@@ -756,6 +756,7 @@ CREATE TABLE `ord_order` (
   `visit_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '到店单号：先吃后付时本次付款结清的到店单；普通网购为空',
   `payable_sealed_at` bigint DEFAULT NULL COMMENT '应付金额封存时间（毫秒时间戳）：收银发起支付时封存，封存后禁止改价',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `replaces_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
@@ -765,7 +766,8 @@ CREATE TABLE `ord_order` (
   KEY `idx_status_expire` (`status`, `pay_deadline_at`),
   KEY `idx_user_status` (`user_no`, `status`),
   UNIQUE KEY `uk_order_client_no` (`tenant_no`, `store_no`, `client_order_no`),
-  UNIQUE KEY `uk_order_no` (`order_no`)
+  UNIQUE KEY `uk_order_no` (`order_no`),
+  KEY `idx_order_replaces` (`tenant_no`, `store_no`, `replaces_order_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水'
 $$
 CREATE TABLE `ord_sub_order` (

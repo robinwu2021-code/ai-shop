@@ -127,6 +127,10 @@ ADD_COLUMNS = {
         "`facts_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对'",
         "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对'",
     ],
+    # 22 号 D2：保留原单另开新单时，新单记它替代了哪张原单（审查单-交易库-ord_order-replaces_order_no-2026-12-14）
+    'ord_order': [
+        "`replaces_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER'",
+    ],
     'ord_payment': [
         "`request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）'",
         "`offline_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '线下记账原请求摘要'",
@@ -240,6 +244,7 @@ DROP_KEYS = {
 # 指定名字的普通索引（与 .61 上的索引名一致）
 NAMED_INDEX = {
     'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
+    'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
 ADD_INDEX = {
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],

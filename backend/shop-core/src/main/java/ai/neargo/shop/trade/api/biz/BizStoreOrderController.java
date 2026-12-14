@@ -75,7 +75,7 @@ public class BizStoreOrderController {
                         .map(a -> new AdjustmentCmd(a.kind(), a.name(), a.amountMinor(), a.activityNo())).toList(),
                 body.invoice() == null || body.invoice().buyer() == null ? null : buyer(body.invoice().buyer()),
                 body.invoice() == null ? null : body.invoice().timing(), body.activityFactsVersion(),
-                body.member() == null ? null : body.member().memberNo()));
+                body.member() == null ? null : body.member().memberNo(), body.replacesOrderNo()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
@@ -125,7 +125,9 @@ public class BizStoreOrderController {
             @NotEmpty @Size(max = 200) List<@NotNull @Valid LineBody> lines,
             @Size(max = 20) List<@NotNull @Valid AdjustmentBody> adjustments,
             @Valid MemberBody member,
-            @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion) {}
+            @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion,
+            // 22 号 D2：保留原单另开新单时带原单号（OD）
+            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesOrderNo) {}
 
     /**
      * SKU 行要 skuNo，品名 / 课税别以商品资料为准（送了也不用）；自订行不收 skuNo，品名 / 课税别可空（= 待补，

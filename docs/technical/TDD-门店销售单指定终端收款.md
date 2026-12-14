@@ -179,6 +179,19 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - 异常收款在 near-pay 是一张普通的已付支付单：会出现在 `/biz/payment/orders`，`refundableMinor` = 实收。near-pay 不知道 ai-shop 的 EXCEPTION。要在 Pocket 里认出它，按 `bizRef.no`（OS…）读 `/biz/order/{OS}/full` 取主单号（`order.payOrderNo`，OD…，任何子单状态都返回），再读 `GET /biz/store-orders/{OD}/terminal-payments`，按 `payOrderNo` 对上那笔尝试：`status=EXCEPTION` 走退回，`RETURNED` 已退回。**不能**沿用一般退款「子单已付且金额相等」的条件：AMOUNT / TERMINAL 等核对不过的子单仍是待付款，LATE_PAYMENT 的子单已取消，金额也可能不等。
 - 异常原因码共 9 个（`StoreTerminalPaymentService.EXCEPTION_REASONS`）：没挂进订单的 STORE_MISMATCH、CURRENCY_MISMATCH、BIZ_NO_MISMATCH、AMOUNT_MISMATCH、PAY_ORDER_MISMATCH、TERMINAL_MISMATCH、ATTACH_REJECTED；已挂进订单的 OVERPAID、LATE_PAYMENT。RETURNED 后保留原因码。端上不认识的码按「核对不过」兜底。
 
+### §2.3 合并前完整方案（22 号，2026-12-14，分支 `claude/merge-card-auth-1214`，基线 `origin/main` 2a98c4a33）
+
+依据：Pocket `04-执行计划/22-刷卡与权限-合并前完整方案-2026-12-14.md`（下称 22 号）§7.1 ai-shop 列。
+
+**合入 review 修复（§7.1 第 2 步）**
+- 与 main 的 b9ab1ec2a（终端退款同步子单 `refunded_minor` / `refund_progress`）冲突在 `recordTerminalRefund`：保留 `insertRefundRow`，投影改为**按子单下全部退款流水累计**（门店销售允许现金 + 多笔刷卡拆单付款，推送里的累计只是单笔收款的），「退完」= 累计已退 ≥ 子单实收（扣掉已退回的异常收款）；`SUB_ORDER_REFUNDED.full` 同口径。投影更新不到只告警、不抛（抛了会回滚已记的退款流水、回 503、near-pay 无限重推）。
+- 完整详情（`StoreSaleDetail`，main 的 2c88ad0ad）：挂上的异常收款显示 `PAYMENT_EXCEPTION`「異常收款」，退回的负数行显示 `EXCEPTION_RETURNED`「退回異常收款」；没挂进流水的异常收款也从 `ord_terminal_payment` 列出（退回后再列一笔退回）。
+
+**D2 保留原单另开新单（22 号 §4.3 第 8–9 条）**
+- `POST /biz/store-orders` 请求体加可选 `replacesOrderNo`（原单 OD，`[A-Z0-9]{2,32}`）；原单须是本店门店销售单，否则 10404。记在新单 `ord_order.replaces_order_no`（新列，审查单 `审查单-交易库-ord_order-replaces_order_no-2026-12-14.md`，**待独立审查与用户批准**，.61 执行脚本 `deploy/ume/v2-166-release/34-trade-order-replaces.sql`）。
+- 原单的终端收款之后才付成功、且本店有一张**未取消 / 未关闭**的新单声明替代了它：尝试置 `EXCEPTION`，原因码新增 **`DUPLICATE_AFTER_REORDER`**（`EXCEPTION_REASONS` 变 10 个），不挂原单、原单保持待付款（第 9 条），进 `GET /ops/terminal-payments` 异常列表，可走 B5 退回；也可由店员退新单。新单已取消的，原单照常入账。
+
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 （实现后填写；测试在本机 MySQL：`SHOP_TEST_DB=mysql`，涉及支付加 `-Dcheckout.test.native=true`）

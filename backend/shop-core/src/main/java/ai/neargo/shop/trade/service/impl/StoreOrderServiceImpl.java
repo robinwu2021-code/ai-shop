@@ -139,6 +139,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
         }
 
+        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）
+        if (cmd.replacesOrderNo() != null
+                && unscoped(() -> orders.selectCount(storeOrders(scope).eq("order_no", cmd.replacesOrderNo()))) == 0) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
         var plan = plan(scope, cmd);
         String orderNo;
         // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
@@ -277,6 +282,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         order.setStatus(OrdOrder.WAIT_PAY);
         order.setPointsIntegrated(false);
         orders.insert(order);
+        if (cmd.replacesOrderNo() != null) {
+            // 显式 SQL：旧实体不带这一列，没加列的库只要不传 replacesOrderNo 就不受影响
+            orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
+                    .eq("order_no", order.getOrderNo()).set("replaces_order_no", cmd.replacesOrderNo()));
+        }
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
         sub.setSubOrderNo(subNo.value());

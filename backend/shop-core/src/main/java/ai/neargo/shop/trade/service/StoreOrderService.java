@@ -43,12 +43,23 @@ public interface StoreOrderService {
      * @param buyer         买受人（可空）：建单同一事务预存
      * @param invoiceTiming 本单开票时机 ON_PAID / MANUAL / LATER（P2）：存在订单上，null = 跟门店开票设定
      */
+    /**
+     * @param replacesOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原单号（OD）。原单须是本店的门店销售单；
+     *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
+     */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
-            Integer activityFactsVersion, String memberNo) {
+            Integer activityFactsVersion, String memberNo, String replacesOrderNo) {
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing) {
-            this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null);
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null, null);
+        }
+
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    null);
         }
     }
 

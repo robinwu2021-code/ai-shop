@@ -1428,6 +1428,44 @@ class StoreOrderMysqlTest {
     }
 
     /**
+     * 22 号 D2：原单刷卡结果不明，收银端「保留原單，另開新單」，新单带 replacesOrderNo。原单那笔之后才付成功：
+     * 判 EXCEPTION / DUPLICATE_AFTER_REORDER，不挂原单（原单仍待付款），进运营端异常收款列表，可走 B5 退回。
+     */
+    @Test
+    void originalPaidAfterReorderIsADuplicateExceptionLeftForReturn() {
+        var original = sale("POS-D2-ORIG");
+        var a = charge(original, "TP-D2-ORIG", null);
+        var lines = List.of(custom(1, 1000, null, null));
+        // 原单要是本店的门店销售单：别店 / 不存在 → NOT_FOUND
+        assertCode(ErrorCode.NOT_FOUND, () -> orders.create(new Scope("E1", "S2", "U1", false, false),
+                new CreateCmd("K-D2-X", "POS-D2-X", "POS", "TWD", lines, List.of(), null, null, null, null,
+                        original.orderNo())));
+        var replacement = orders.create(CLERK, new CreateCmd("K-D2-NEW", "POS-D2-NEW", "POS", "TWD", lines, List.of(),
+                null, null, null, null, original.orderNo()));
+        assertEquals(original.orderNo(), jdbc.queryForObject(
+                "SELECT replaces_order_no FROM ord_order WHERE order_no=?", String.class, replacement.orderNo()));
+
+        terminalPay.pay(a.attemptNo(), 1000);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-D2"));
+        assertEquals("EXCEPTION|DUPLICATE_AFTER_REORDER", attemptStatus(a.attemptNo()));
+        assertEquals("AWAITING_PAYMENT", orders.get(CLERK, original.orderNo()).status(), "原单保留原状，不挂这笔");
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE sub_order_no=?", Long.class,
+                original.subOrderNo()));
+        assertTrue(exceptionCase("EXCEPTION", a.attemptNo()).isPresent(), "进运营端异常收款列表");
+        var r = returnOf(REFUNDER, terminal.get(TILL, original.orderNo(), a.attemptNo(), false), "D2-RET", null);
+        assertEquals("PREPARED", r.status(), "可走 B5 退回");
+
+        // 新单已取消：原单之后付成功就是正常收款
+        var other = sale("POS-D2-ORIG2");
+        var b = charge(other, "TP-D2-ORIG2", null);
+        var cancelled = orders.create(CLERK, new CreateCmd("K-D2-NEW2", "POS-D2-NEW2", "POS", "TWD", lines,
+                List.of(), null, null, null, null, other.orderNo()));
+        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", cancelled.orderNo());
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(b.attemptNo(), "EV-D2-2"));
+    }
+
+    /**
      * B5：已挂进订单的异常收款（取消后才到账 LATE_PAYMENT）退回时记一行负数流水抵掉，标 RETURN、发票处理 NONE；
      * 子单状态不动、不发 SUB_ORDER_REFUNDED。没权限的凭店长授权单；回查到成功同样入账（A4 路径）。
      */

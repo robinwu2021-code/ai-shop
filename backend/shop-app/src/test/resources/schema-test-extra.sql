@@ -336,6 +336,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
 );
 ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL;
+ALTER TABLE ord_order ADD COLUMN replaces_order_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL;
 ALTER TABLE ord_sub_order ADD COLUMN source_system varchar(32) DEFAULT NULL;
 ALTER TABLE ord_sub_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL;

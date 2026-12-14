@@ -113,4 +113,7 @@ public class OrdOrder extends BaseEntity {
 
     /** 应付金额封存时间（毫秒时间戳）：收银发起支付时封存，封存后禁止改价 */
     private Long payableSealedAt;
+
+    /** 这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER */
+    private String replacesOrderNo;
 }
