@@ -70,6 +70,10 @@ class BizEndpointPermTest {
                     // 不能挂单一权限码；查询给有退款或收款权限的人（控制器内判，缺权限仍回 70006）
                     "/biz/store-orders/{orderNo}/terminal-refunds",
                     "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
+                    // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
+                    "/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return",
+                    // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
+                    "/biz/stored-value/consumptions/order/{orderNo}/refund",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），
@@ -877,7 +881,6 @@ class BizEndpointPermTest {
                     put(
                             "/biz/stored-value/consumptions/orders/{orderNo}/cancel",
                             BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/order/{orderNo}/refund", BizPerms.PAY_REFUND);
                     put("/biz/stored-value/consumptions/resolve", BizPerms.SV_CONSUME_CREATE);
 
                     // The syntax parser also recognizes fully qualified mapping/permission

@@ -85,6 +85,10 @@ class BizManagerGrantFlowTest {
         assertReason(() -> grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.managerNo(), "R0"), "MISMATCH");
         assertThat(grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.clerkNo(), "R1").approverNo())
                 .isEqualTo(s.ownerNo());
+        // 同一业务号重试（储值退款同一单重发，22 号 D8）：仍放行；别的业务号、别的申请人照旧拒
+        assertThat(grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.clerkNo(), "R1").approverNo())
+                .isEqualTo(s.ownerNo());
+        assertReason(() -> grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.managerNo(), "R1"), "MISMATCH");
         assertReason(() -> grants.consume(s.entity(), s.store(), grantNo, BizPerms.PAY_REFUND, s.clerkNo(), "R2"), "USED");
         assertReason(() -> grants.consume(s.entity(), s.store(), "MGA-NO-SUCH", BizPerms.PAY_REFUND, s.clerkNo(), "R2"), "NOT_FOUND");
 

@@ -156,6 +156,10 @@ public class ManagerGrantService {
                 || "OFFLINE".equals(row.get("method"))) {
             throw invalid("MISMATCH");
         }
+        // 同一业务号重试（如储值退款同一单重发）：已被它自己核销过的授权单仍放行，不再改核销时间
+        if (row.get("consumed_at_ms") != null && usedBy != null && usedBy.equals(row.get("consumed_by"))) {
+            return new Approval(grantNo, (String) row.get("approver_no"));
+        }
         if (row.get("consumed_at_ms") != null) throw invalid("USED");
         throw invalid("EXPIRED");
     }

@@ -191,6 +191,10 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - `POST /biz/store-orders` 请求体加可选 `replacesOrderNo`（原单 OD，`[A-Z0-9]{2,32}`）；原单须是本店门店销售单，否则 10404。记在新单 `ord_order.replaces_order_no`（新列，审查单 `审查单-交易库-ord_order-replaces_order_no-2026-12-14.md`，**待独立审查与用户批准**，.61 执行脚本 `deploy/ume/v2-166-release/34-trade-order-replaces.sql`）。
 - 原单的终端收款之后才付成功、且本店有一张**未取消 / 未关闭**的新单声明替代了它：尝试置 `EXCEPTION`，原因码新增 **`DUPLICATE_AFTER_REORDER`**（`EXCEPTION_REASONS` 变 10 个），不挂原单、原单保持待付款（第 9 条），进 `GET /ops/terminal-payments` 异常列表，可走 B5 退回；也可由店员退新单。新单已取消的，原单照常入账。
 
+**D8 权限小缺口（22 号 §6）**
+- 储值金退款 `POST /biz/stored-value/consumptions/order/{orderNo}/refund` 请求体加可选 `grantNo`：有 `mch:pay:refund` 直接放行，没有时凭对应该权限的店长授权单（门店、权限码、申请人要对得上；按 `SVR:<orderNo>` 核销）。授权单核销改为「同一业务号重试仍放行」，别的业务号仍回 `USED`。缺权限且没带授权单回 70006；没有员工号回 70087。
+- `biz:report:export` 移出「App 没有入口」，自订角色可勾选（`BizPerms.selectableCodes`）。
+
 
 ## §5 对账三 · 实现 → 需求（测试）
 
