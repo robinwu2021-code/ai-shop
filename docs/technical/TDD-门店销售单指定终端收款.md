@@ -153,19 +153,26 @@
 | 店长授权单 | 核销挪进原收款行锁内：先看同 key 是否已有行（并发首发的后到者回重放、不核销），再复核可退额，通过后才核销 | 无 |
 | operatorNo | 找不到在职员工号时不再拿会话主体号顶替：收款留空；退款申请回 `PAY_REFUND_OPERATOR_REQUIRED`（70087，已登记），读不受影响 | 新增一种失败 |
 
-**B5 刷卡收款 EXCEPTION 的处置（方案，未实现）**
+**B5 退回异常收款（2026-12-14 实现；用户「按方案做」）**
 
-现状：OVERPAID / LATE_PAYMENT / TERMINAL_MISMATCH 的尝试钱已扣、未记入订单（`ord_payment` 没有这笔），子单被占着；`requirePaid` 只认 SUCCEEDED，所以不能发起退款，也没有运营入口。
+现状（修正 12-13 方案的一处判断）：EXCEPTION 的尝试钱已扣、子单被占着，`requirePaid` 只认 SUCCEEDED，没有处置入口。
+其中 **OVERPAID / LATE_PAYMENT 已挂进订单**（`attachCollection` 写了 `ord_payment` 原收款行，只是子单不收款了）；
+STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_REJECTED **没挂**。
+不能直接放开现有退款：`recordTerminalRefund` 会按销售退款处理（可能置子单 REFUNDED、发 `SUB_ORDER_REFUNDED` 去作废 / 折让发票），而这笔不是本单的销售收入。
 
-不能直接放开现有退款：入账路径 `recordTerminalRefund` 记负数 `ord_payment` 并可能把子单置 REFUNDED，而这笔钱从没进过订单，记负数会让订单实收变成负的。
+| 面 | 实现 |
+|---|---|
+| 端点 | `POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return`，头 `Idempotency-Key` 必填，体 `{reason?, grantNo?}`（**不收金额**，固定实收全额）。应答与之后的查询同退款申请（`RefundView`，`GET .../terminal-refunds/{refundAttemptNo}`）。权限与授权单同 S-7：有 `mch:pay:refund` 直接放行，否则凭 `mch:pay:refund` 的店长授权单，原收款行锁下、可退额复核通过后才核销 |
+| 前置 | 只认本单 `status=EXCEPTION`、`paid_minor>0`、有支付单号的尝试；否则 70085 `PAY_ORDER_STATE`（带当前状态）；不是本单的尝试 10404 `NOT_FOUND`；已有一笔在退 70086 `PAY_REFUND_EXCEEDS`；申请人无员工号 70087 `PAY_REFUND_OPERATOR_REQUIRED`；同 key 不同请求 10409 `CONFLICT`。普通退款仍只认 SUCCEEDED |
+| 库表 | **无 DDL**：复用 `ord_terminal_refund`，`kind_requested='RETURN'`（列宽 8 够），向 near-pay 按 `AUTO` 预建；收款尝试新终态 `RETURNED`（`status` 列宽 12 够），不在 `active_key` 生成列的占用集合里，置上即释放子单。两列的 COMMENT 取值说明待下次交易库 DDL 审查时一并补 |
+| 入账分流 | `StoreTerminalPaymentService.refunded` 见到尝试是 EXCEPTION / RETURNED 转 `returned()`：只认整笔（本笔 = 累计 = 实收，否则 EXCEPTION 不处置、留人工），回查原单须 `REFUNDED` 且已退累计 ≥ 实收，否则 PENDING。子单、尝试两把锁下置 `RETURNED`、`refunded_minor = 实收`，`fail_code` 保留原异常原因。已挂进订单的那笔记一行负数流水抵掉（`recordTerminalReturn`：`purpose=REFUND`、`note=RETURN`、指回原收款行），**不改子单状态、不发 `SUB_ORDER_REFUNDED`**；没挂的不碰流水。推送与回查（A4）同一路径，谁后到都 DUPLICATE。RETURNED 后再到的收款推送回 DUPLICATE、不挂单 |
+| 订单详情 | 退款行 `kind` 多一个值 `RETURN`，`invoiceAction` 恒为 `NONE` |
+| 运营端 | `GET /ops/terminal-payments?status=EXCEPTION|RETURNED&limit=1..200`（默认 EXCEPTION、50），`pay:order:view`，只读：主体、门店、单号、支付单号、终端、实收、异常原因、卡组织与末四位、最近一次退回申请号与状态。运营端页面未做，已登记 `ops-web/known-orphan-endpoints.txt` |
+| 人工退款 | NearPay 运营端人工整笔退款时，`REFUND_SUCCEEDED` 推送同样走 `returned()` 置 RETURNED；部分退款不处置 |
 
-最小可行方案（建议，待定）：
-1. 新增「退回异常收款」：`POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return`，权限 `mch:pay:refund` 或店长授权单（同 S-7 的核销规则），只认 `status=EXCEPTION` 且 `paid_minor>0` 的尝试，金额固定为全额，`kind=AUTO`。
-2. 复用 `ord_terminal_refund` 与 near-pay 预建 / 执行流程，行上加标记（如 `kind_requested=RETURN` 或 `purpose` 列，交易库 DDL 要走审查单）。
-3. 入账分流：退款成功时，这类行**不走** `recordTerminalRefund`，只把尝试置终态（如 `RETURNED`）并释放子单占用，不碰 `ord_payment`、不发 `SUB_ORDER_REFUNDED`、不动发票。
-4. 运营端只读列表：`GET /ops/terminal-payments?status=EXCEPTION`，给财务看还没退回的异常收款。
-
-涉及新端点、库表、状态与 Pocket 页面，属于「契约变更」档，不在本次小改范围，已回报待定。上线前的临时处置：EXCEPTION 单在 NearPay 运营端人工退款，ai-shop 侧由运营登记后人工把尝试置终态释放子单（需另给脚本，同样待批）。
+**要另两端配合**（契约面，已回报转达）：
+- **Pocket**：收款尝试 `status` 多一个终态 `RETURNED`（已退回，子单已释放，可重新收款）；EXCEPTION 的尝试上加「退回顾客」入口，调上面的端点（无金额输入；没权限时走店长授权单），之后与退款同一套：按 `refundNo/needCard` 在终端执行、`GET .../terminal-refunds/{refundAttemptNo}?refresh=true` 跟状态。订单详情退款行 `kind=RETURN` 显示为「退回异常收款」、不显示发票处理。错误码均为既有，无新增：70006 无权限、70103 授权单无效、70085 尝试不是待退回、70086 已有一笔在退、70087 无员工号、70092 终端当日退款额度、10404 / 10409。
+- **NearPay**：无新接口。退回就是对原支付单的一次普通预建退款（outRefundNo = TRA 尝试号，kind AUTO），走同一套 06 号契约 §6.11 与终端当日退款额度；退完须推 `REFUND_SUCCEEDED`（或查询可见 `REFUNDED`）。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -183,6 +190,9 @@
 | AC8、AC14 | `StoreOrderMysqlTest#terminalPaidButMismatchedOrLateIsAnExceptionThatKeepsTheSubOrderBlocked` | ✅ 2026-12-10 |
 | AC9（补偿） | `StoreOrderMysqlTest#terminalReconcileExpiresClosedAttemptsAndLeavesFreshOnes` | ✅ 2026-12-10 |
 | AC12 | `StoreOrderMysqlTest#terminalCancelClosesFirstAndOnlyThenFreesTheSubOrder`；端口 `AcquiringStoreTerminalPaymentPortTest#close_returns_closed_order_and_unknown_as_empty` | ✅ 2026-12-10 |
+| B5（未挂单的整笔退回、释放子单、不写流水、运营列表） | `StoreOrderMysqlTest#terminalExceptionIsReturnedInFullWithoutTouchingTheOrderAndReleasesTheSubOrder` | ✅ 2026-12-14 |
+| B5（已挂单 LATE_PAYMENT 抵销流水、授权单、回查入账） | `StoreOrderMysqlTest#terminalLatePaymentReturnedByQueryOffsetsTheCollectionWithoutARefundEvent` | ✅ 2026-12-14 |
+| B5（端点入参与错误码） | `BizStoreOrderTerminalRefundControllerTest#returnTakesNoAmountAndCarriesTheSameScope` | ✅ 2026-12-14 |
 | AC10、推送分流 | `OrderPaymentResultServiceTest`（7 项，含 `terminalAttemptIsRoutedBeforeTheOrderLookup`） | ✅ 2026-12-10 |
 | 路由准入 | `StoreScopedDailyRoutesFlowTest#storeOrderRoutesPassAdmission`（30 项） | ✅ 2026-12-10 |
 

@@ -23,6 +23,7 @@ import ai.neargo.shop.common.GlobalExceptionHandler;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.RefundView;
+import ai.neargo.shop.trade.service.StoreTerminalRefundService.ReturnCmd;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.Scope;
 import java.time.Instant;
 import java.util.List;
@@ -136,5 +137,29 @@ class BizStoreOrderTerminalRefundControllerTest {
         as(BizPerms.ORDER_VIEW);
         mvc.perform(get(URL + "/TRA1"))
                 .andExpect(jsonPath("$.code").value(ErrorCode.BIZ_ROLE_FORBIDDEN.code()));
+    }
+
+    /** P3 review B5：退回异常收款不收金额；Idempotency-Key 必填、授权单号同格式；服务错误码回信封 */
+    @Test
+    void returnTakesNoAmountAndCarriesTheSameScope() throws Exception {
+        String url = "/biz/store-orders/OD1/terminal-payments/TPA1/return";
+        as(BizPerms.PAY_COLLECT);
+        when(service.returnException(any(), any(), any(), any())).thenReturn(view());
+        mvc.perform(post(url).header("Idempotency-Key", "K9").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"核对不过\",\"grantNo\":\"MGA1\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.refundAttemptNo").value("TRA1"));
+        verify(service).returnException(new Scope("E1", "S1", "MA-CLK", false), "OD1", "TPA1",
+                new ReturnCmd("K9", "核对不过", "MGA1"));
+
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        mvc.perform(post(url).header("Idempotency-Key", "K9").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grantNo\":\"MGA 1\"}"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        when(service.returnException(any(), eq("OD1"), eq("TPA2"), any()))
+                .thenThrow(new BizException(ErrorCode.PAY_ORDER_STATE));
+        mvc.perform(post("/biz/store-orders/OD1/terminal-payments/TPA2/return").header("Idempotency-Key", "K8")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.PAY_ORDER_STATE.code()));
     }
 }

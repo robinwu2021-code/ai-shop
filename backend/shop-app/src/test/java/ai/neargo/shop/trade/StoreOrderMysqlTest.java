@@ -1331,6 +1331,124 @@ class StoreOrderMysqlTest {
         assertEquals("PREPARED", refund(REFUNDER, a, "TRB4-2", 1000, null).status());
     }
 
+    // ------------------------------------------------------------------ 退回异常收款（P3 review B5）
+
+    private StoreTerminalRefundService.RefundView returnOf(StoreTerminalRefundService.Scope scope,
+            StoreTerminalPaymentService.AttemptView a, String key, String grantNo) {
+        return terminalRefunds.returnException(scope, a.orderNo(), a.attemptNo(),
+                new StoreTerminalRefundService.ReturnCmd(key, "核对不过", grantNo));
+    }
+
+    private java.util.Optional<StoreTerminalRefundService.ExceptionCase> exceptionCase(String status, String attemptNo) {
+        return terminalRefunds.exceptions(status, 200).stream().filter(c -> attemptNo.equals(c.attemptNo())).findFirst();
+    }
+
+    /**
+     * B5：核对不过（没记进订单）的那笔只能整笔退回：走 near-pay 预建（kind AUTO），成功后尝试置 RETURNED、释放子单；
+     * 不写退款流水、不发 SUB_ORDER_REFUNDED、订单状态不动。普通退款不认 EXCEPTION，退回不认已入账的。
+     */
+    @Test
+    void terminalExceptionIsReturnedInFullWithoutTouchingTheOrderAndReleasesTheSubOrder() {
+        var view = sale("POS-TRT-MISMATCH");
+        var a = charge(view, "TP-TRT-MISMATCH", null);
+        terminalPay.pay(a.attemptNo(), 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-TRT-M"));
+        var ex = exceptionCase("EXCEPTION", a.attemptNo()).orElseThrow();
+        assertEquals(List.of("AMOUNT_MISMATCH", "900", "S1"), List.of(ex.failCode(), String.valueOf(ex.paidMinor()),
+                ex.storeNo()));
+        assertNull(ex.returnStatus());
+
+        // 普通退款只认已入账的；退回只认 EXCEPTION
+        assertCode(ErrorCode.PAY_ORDER_STATE, () -> terminalRefunds.create(REFUNDER, a.orderNo(),
+                new StoreTerminalRefundService.CreateCmd("TRT-N", a.payOrderNo(), 900, "AUTO", null, null)));
+        var ok = paidCharge("POS-TRT-OK");
+        assertCode(ErrorCode.PAY_ORDER_STATE, () -> returnOf(REFUNDER, ok, "TRT-OK", null));
+        assertCode(ErrorCode.NOT_FOUND, () -> terminalRefunds.returnException(REFUNDER, ok.orderNo(), a.attemptNo(),
+                new StoreTerminalRefundService.ReturnCmd("TRT-X", null, null)));
+
+        var r = returnOf(REFUNDER, a, "TRT-1", null);
+        assertEquals("PREPARED", r.status());
+        assertEquals(900, r.amountMinor());
+        var sent = refundPay.prepares.getLast();
+        assertEquals(List.of(a.payOrderNo(), "AUTO", "900", r.refundAttemptNo()),
+                List.of(sent.payOrderNo(), sent.kind(), String.valueOf(sent.amountMinor()), sent.outRefundNo()));
+        assertEquals("RETURN", jdbc.queryForObject("SELECT kind_requested FROM ord_terminal_refund WHERE "
+                + "refund_attempt_no=?", String.class, r.refundAttemptNo()));
+        // 同 key 重放：原尝试、不再预建；已有一笔在退：再申请超额
+        int prepared = refundPay.prepares.size();
+        assertTrue(returnOf(REFUNDER, a, "TRT-1", null).replayed());
+        assertEquals(prepared, refundPay.prepares.size());
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> returnOf(REFUNDER, a, "TRT-2", null));
+        assertEquals(r.refundAttemptNo(), exceptionCase("EXCEPTION", a.attemptNo()).orElseThrow().returnAttemptNo());
+
+        // 部分退款对不上：不处置
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds);
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 500L);
+        assertEquals(Outcome.EXCEPTION, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|RP|1",
+                refundFacts(a, "RP", 500, 500)));
+        assertEquals("EXCEPTION|AMOUNT_MISMATCH", attemptStatus(a.attemptNo()));
+        // 整笔退回：near-pay 回查已退完才认
+        terminalPay.refund(a.attemptNo(), "REFUNDED", 900L);
+        assertEquals(Outcome.APPLIED, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
+                refundFacts(a, r.refundNo(), 900, 900)));
+        assertEquals("RETURNED|AMOUNT_MISMATCH", attemptStatus(a.attemptNo()));
+        assertEquals("SUCCEEDED|", refundStatus(r.refundAttemptNo()));
+        assertEquals(900, terminal.get(TILL, view.orderNo(), a.attemptNo(), false).refundedMinor());
+        assertEquals(Outcome.DUPLICATE, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
+                refundFacts(a, r.refundNo(), 900, 900)));
+        assertEquals(Outcome.DUPLICATE, terminal.apply(a.attemptNo(), "EV-TRT-M2"), "已退回：收款推送重到不再挂单");
+
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE sub_order_no=?", Long.class,
+                view.subOrderNo()), "这笔从没进过订单：不写任何流水");
+        assertTrue(outbox.selectList(null).stream().noneMatch(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
+                && view.subOrderNo().equals(e.getAggregateId())));
+        assertEquals("AWAITING_PAYMENT", orders.get(CLERK, view.orderNo()).status());
+        assertTrue(exceptionCase("EXCEPTION", a.attemptNo()).isEmpty());
+        assertEquals("SUCCEEDED", exceptionCase("RETURNED", a.attemptNo()).orElseThrow().returnStatus());
+        // 子单释放：可以重新收款
+        assertEquals("PENDING", charge(view, "TP-TRT-MISMATCH-2", null).status());
+    }
+
+    /**
+     * B5：已挂进订单的异常收款（取消后才到账 LATE_PAYMENT）退回时记一行负数流水抵掉，标 RETURN、发票处理 NONE；
+     * 子单状态不动、不发 SUB_ORDER_REFUNDED。没权限的凭店长授权单；回查到成功同样入账（A4 路径）。
+     */
+    @Test
+    void terminalLatePaymentReturnedByQueryOffsetsTheCollectionWithoutARefundEvent() {
+        var late = sale("POS-TRT-LATE");
+        var b = charge(late, "TP-TRT-LATE", null);
+        jdbc.update("UPDATE ord_sub_order SET status='CANCELLED' WHERE sub_order_no=?", late.subOrderNo());
+        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", late.orderNo());
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), null));
+        assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()));
+        var a = terminal.get(TILL, late.orderNo(), b.attemptNo(), false);
+
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> returnOf(CASHIER, a, "TRT-L0", null));
+        grants.byNo.put("MGA-TRT", "MA-MGR");
+        var r = returnOf(CASHIER, a, "TRT-L1", "MGA-TRT");
+        assertEquals(List.of("PREPARED", "MA-CLK", "MA-MGR"), List.of(r.status(), r.operatorNo(), r.approverNo()));
+
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "SUCCEEDED"));
+        terminalPay.refund(a.attemptNo(), "REFUNDED", 1000L);
+        assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, a.orderNo(), r.refundAttemptNo(), true).status());
+        assertEquals("RETURNED|LATE_PAYMENT", attemptStatus(a.attemptNo()));
+        assertEquals(List.of(r.refundNo() + "|-1000|RETURN"), jdbc.queryForList(
+                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE sub_order_no=? "
+                        + "AND purpose='REFUND' ORDER BY id", String.class, late.subOrderNo()));
+        var shown = orders.get(CLERK, late.orderNo()).refunds();
+        assertEquals(List.of("RETURN|NONE"), shown.stream().map(x -> x.kind() + "|" + x.invoiceAction()).toList());
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                String.class, late.subOrderNo()));
+        assertTrue(outbox.selectList(null).stream().noneMatch(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
+                && late.subOrderNo().equals(e.getAggregateId())));
+        // 推送晚到：已处置
+        assertEquals(Outcome.DUPLICATE, new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds).refunded(
+                a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1", refundFacts(a, r.refundNo(), 1000, 1000)));
+        assertEquals(1, jdbc.queryForList("SELECT id FROM ord_payment WHERE sub_order_no=? AND purpose='REFUND'",
+                late.subOrderNo()).size());
+    }
+
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
             String refundNo, long refund, long total) {
         return new StoreTerminalPaymentResultPort.RefundFacts(a.payOrderNo(), refundNo, refund, total, "TWD", "REFUND",

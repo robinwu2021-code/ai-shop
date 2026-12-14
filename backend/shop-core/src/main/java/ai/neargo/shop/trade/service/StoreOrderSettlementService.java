@@ -62,6 +62,13 @@ public interface StoreOrderSettlementService {
      */
     void recordTerminalRefund(TerminalRefund refund);
 
+    /**
+     * 异常收款整笔退回（P3 review B5）：那笔已挂进订单（{@code ord_payment} 有原收款行）时记一行负数流水抵掉，
+     * {@code note=RETURN}；不改子单状态、不发 {@code SUB_ORDER_REFUNDED}（没有对应的销售可折让）。事务与幂等同
+     * {@link #recordTerminalRefund}。
+     */
+    void recordTerminalReturn(TerminalRefund refund);
+
     record TerminalRefund(String subOrderNo, String payOrderNo, String payChannel, String refundNo, long refundMinor,
                           long refundedMinorTotal, boolean full, String kind, java.time.LocalDateTime refundedAt,
                           String operator) { }

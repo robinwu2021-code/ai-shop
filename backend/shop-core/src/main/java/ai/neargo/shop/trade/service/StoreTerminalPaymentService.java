@@ -54,7 +54,11 @@ public interface StoreTerminalPaymentService {
     /** near-pay {@code PAYMENT_CLOSED}：回查确认已关 / 过期才释放（同补偿任务）；已是终态的回 DUPLICATE */
     Outcome closed(String attemptNo, String eventId);
 
-    /** near-pay {@code REFUND_SUCCEEDED}：回查确认后按退款单号幂等记退款、累加已退，退完置子单 REFUNDED */
+    /**
+     * near-pay {@code REFUND_SUCCEEDED}：回查确认后按退款单号幂等记退款、累加已退，退完置子单 REFUNDED。
+     * 尝试是 {@code EXCEPTION}（钱收了但核对不过）时只认整笔退回：置 {@code RETURNED}、释放子单，不记订单退款、不发
+     * {@code SUB_ORDER_REFUNDED}；那笔已挂进订单（OVERPAID / LATE_PAYMENT）的记一行负数流水抵掉（P3 review B5）。
+     */
     Outcome refunded(String attemptNo, String eventId, RefundFacts refund);
 
     /** 补偿：扫超过宽限期仍未决的尝试逐笔回查 */

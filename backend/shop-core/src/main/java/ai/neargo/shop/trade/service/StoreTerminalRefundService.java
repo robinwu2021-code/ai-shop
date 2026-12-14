@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * 门店销售单的终端退款申请（06 号契约 §6.1、§6.11，TDD-POS统一登录与角色权限 S-7）。
@@ -20,6 +21,7 @@ public interface StoreTerminalRefundService {
     /**
      * 契约 §6.1 的应答：{@code refundNo / requestNo / kind / needCard / expireAt} 预建成功后才有。
      * {@code status}：PREPARING、UNKNOWN（预建结果待查）、PREPARED、PROCESSING、SUCCEEDED、FAILED、EXPIRED。
+     * 退回异常收款（{@link #returnException}）同一形状，{@code kind} 为 near-pay 判定的 VOID / REFUND。
      */
     record RefundView(String refundAttemptNo, String orderNo, String payOrderNo, String refundNo, String requestNo,
                       String kind, Boolean needCard, long amountMinor, String currency, String status,
@@ -27,6 +29,27 @@ public interface StoreTerminalRefundService {
 
     /** 申请并向 near-pay 预建；同 Idempotency-Key 重放返回原尝试（不再核销授权单） */
     RefundView create(Scope scope, String orderNo, CreateCmd cmd);
+
+    /** 退回异常收款的请求：金额固定为实收全额，{@code grantNo} 同 {@link CreateCmd} */
+    record ReturnCmd(String idemKey, String reason, String grantNo) { }
+
+    /**
+     * 退回异常收款（P3 review B5）：只认 {@code EXCEPTION} 且有实收的收款尝试，整笔、kind AUTO，复用本表与 near-pay 预建；
+     * 行上 {@code kind_requested=RETURN}。退成功后收款尝试置 {@code RETURNED}、释放子单（见
+     * {@link StoreTerminalPaymentService#refunded}）。权限、授权单核销、幂等同 {@link #create}；状态之后用 {@link #get} 跟。
+     */
+    RefundView returnException(Scope scope, String orderNo, String paymentAttemptNo, ReturnCmd cmd);
+
+    /**
+     * 运营端异常收款列表的一行。{@code cardLast4} 只有末四位；{@code returnAttemptNo / returnStatus} 是最近一次退回申请。
+     */
+    record ExceptionCase(String attemptNo, String entityNo, String storeNo, String orderNo, String subOrderNo,
+                         String payOrderNo, String terminalNo, long paidMinor, String currency, String status,
+                         String failCode, String cardBrand, String cardLast4, Instant paidAt, Instant settledAt,
+                         String returnAttemptNo, String returnStatus) { }
+
+    /** 运营端只读：{@code status} 为 EXCEPTION（待退回）或 RETURNED（已退回），最近的在前，最多 {@code limit} 条 */
+    List<ExceptionCase> exceptions(String status, int limit);
 
     /** 读一笔；{@code refresh} 时预建结果不明的重发预建（near-pay 按尝试号幂等），已预建的向 near-pay 回查 */
     RefundView get(Scope scope, String orderNo, String refundAttemptNo, boolean refresh);
