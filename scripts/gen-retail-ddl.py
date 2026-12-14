@@ -18,6 +18,7 @@ retail-ddl/service-definition-tables.sql，接在 prd_fulfillment_requirement �
 连锁（连锁-交接 §3，与 .61 实际结构一致，2026-11-29 核对）：交易库 prd_goods 加来源与改价开关（D5、D6）、
 ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_release 挂连锁（D2），补 mch_settlement_designation（D3，
 取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
+店长授权单（S-4）：平台库补 mch_manager_grant，取自 retail-ddl/manager-grant-tables.sql，接在 mch_pos_staff_pin 之后。
 打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
 产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
 """
@@ -30,6 +31,7 @@ OUT = ROOT / 'docs/technical/design/schema/ddl'
 BEAUTY = ROOT / 'docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql'
 FOOD_DEVICE = ROOT / 'docs/technical/design/schema/retail-ddl/food-industry-tables.sql'
 CHAIN_PLATFORM = ROOT / 'docs/technical/design/schema/retail-ddl/chain-platform-tables.sql'
+MANAGER_GRANT = ROOT / 'docs/technical/design/schema/retail-ddl/manager-grant-tables.sql'
 # 设备出口（TDD-餐饮域迁移新库 §2.8）：行业库里被取代的表 -> 取代它的表（放在原位置）
 INDUSTRY_REPLACED = {'fnb_kds_subscription': ['ind_store_device', 'fnb_kds_subscription'],
                      'fnb_kds_event': ['fnb_kitchen_event', 'fnb_kds_voice_command']}
@@ -291,6 +293,16 @@ def col_name(line):
     return re.match(r'\s*`(\w+)`', line).group(1)
 
 
+# 状态 / 用途列注释跟上代码（27 号文档 §11.1 第 3 项，2026-12-14；.61 由 37-trade-status-comments.sql 同步）。
+# 已是短值，换值表不再改它们；基础 DDL 的旧注释整条换掉。终端收款 / 退款两张表的注释在 retail-ddl/terminal-payment-tables.sql。
+COMMENT_OVERRIDES = {
+    ('ord_order', 'status'): '支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）',
+    ('ord_sub_order', 'status'): '子订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款',
+    ('ord_payment', 'purpose'): '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
+    ('ord_payment', 'refund_no'): 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',
+}
+
+
 def fix_column(table, line, statuses):
     name = col_name(line)
     ln = line
@@ -319,6 +331,8 @@ def fix_column(table, line, statuses):
     if re.search(r'`%s` varchar\(10\)' % name, ln):
         for long, short in statuses.items():
             ln = re.sub(r'\b%s\b' % long, short, ln)
+    if (table, name) in COMMENT_OVERRIDES:
+        ln = re.sub(r"COMMENT '[^']*'", lambda m: "COMMENT '%s'" % COMMENT_OVERRIDES[(table, name)], ln, count=1)
     return ln
 
 
@@ -625,6 +639,13 @@ def build(base_dir):
     chain = CHAIN_PLATFORM.read_text(encoding='utf-8')
     chain = chain[chain.index('CREATE TABLE'):]
     platform_sql = platform_sql[:m.end()] + '\n' + chain + platform_sql[m.end():]
+    # 店长授权单（S-4，n-base-four-domains/15），接在 mch_pos_staff_pin 之后
+    m = re.search(r'CREATE TABLE `mch_pos_staff_pin` \(.*?\n\)[^;]*;\n', platform_sql, re.S)
+    if m is None:
+        raise SystemExit('platform: mch_pos_staff_pin not found')
+    grant = MANAGER_GRANT.read_text(encoding='utf-8')
+    grant = grant[grant.index('CREATE TABLE'):]
+    platform_sql = platform_sql[:m.end()] + '\n' + grant + platform_sql[m.end():]
     return platform_sql, trade_sql, ind_sql, len(torder), len(iorder)
 
 

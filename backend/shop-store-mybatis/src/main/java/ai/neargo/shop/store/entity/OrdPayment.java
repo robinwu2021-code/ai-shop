@@ -50,7 +50,7 @@ public class OrdPayment extends BaseEntity {
     /** 收款来源：ONLINE 线上支付回执、OFFLINE 线下记账、STORE_COLLECT 门店代收、EXTERNAL_VOUCHER 外部凭证核销、ROOM_CHARGE 挂房账 */
     private String source;
 
-    /** 用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账 */
+    /** 用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款） */
     private String purpose;
 
     /** 备注 */
@@ -116,7 +116,7 @@ public class OrdPayment extends BaseEntity {
     /** 异常收款原因：DUPLICATE 重复支付、LATE 关单后到账、AMOUNT_MISMATCH 金额不符 */
     private String exceptionReason;
 
-    /** 异常收款原路退回的退款单号（支付库） */
+    /** near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key） */
     private String refundNo;
 
     /** 调用方业务身份键（同一来源同一键只记一笔） */

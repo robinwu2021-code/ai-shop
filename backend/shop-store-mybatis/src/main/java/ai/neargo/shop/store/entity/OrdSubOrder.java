@@ -56,7 +56,7 @@ public class OrdSubOrder extends BaseEntity {
     /** 本商家订单应付（分） */
     private Long payAmount;
 
-    /** 订单状态：TO_PAY 待付款、PAID 已付款待履约、FULFILLING 履约中、COMPLETED 已完成、CANCELLED 已取消、CLOSED 售后关闭 */
+    /** 子订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款 */
     private String status;
 
     /** 取货/核销码，支付成功后生成 */

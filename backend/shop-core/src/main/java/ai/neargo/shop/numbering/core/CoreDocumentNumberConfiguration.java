@@ -12,6 +12,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @Configuration(proxyBeanMethods=false)
 public class CoreDocumentNumberConfiguration {
+    /**
+     * 单据号登记表：不配 {@code shop.numbering.register-table} 时用旧库名 {@code core_document_number}（旧全量库、测试库）；
+     * n_base（设计 DDL 02-n_common.sql 里叫 {@code sys_document_number}）的部署须显式配上，见 TDD-单据号登记表名可配。
+     */
     @Bean("coreDocumentNumbers")
     public JdbcDocumentNumberRepository repository(@Qualifier("transactionManager") PlatformTransactionManager manager,
             @Value("${shop.numbering.register-table:core_document_number}") String registerTable) {

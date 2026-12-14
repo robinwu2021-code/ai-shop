@@ -5,7 +5,8 @@
 -- 可重复执行：先查 information_schema，已在就跳过。
 -- 目标库：.61 **n_trade_full**（.81 交易句柄所指）。脚本靠 DATABASE() 定位，执行时命令行必须带库名：
 --     mysql --default-character-set=utf8mb4 n_trade_full < 34-trade-order-replaces.sql （不加 --force）
--- 顺序：**先执行本脚本，再换新包**。新包的实体 OrdOrder 含这一列，下单、刷卡入账都会查它，没加列会报 Unknown column。
+-- 顺序：**先执行本脚本，再换新包**。新包里由设计 DDL 生成的实体 ai.neargo.shop.store.entity.OrdOrder 含这一列（OrderPlacementPortImpl 整行读 ord_order），门店销售单下单、刷卡入账也按列名查它，没加列会报 Unknown column。
+--     门店销售单走的旧实体 ai.neargo.shop.trade.entity.OrdOrder 不带这一列，有意按列名字符串读写（StoreOrderServiceImpl、StoreTerminalPaymentServiceImpl）；2026-12-14 按 27 号文档 §11.1 第 5 项补注，脚本内容未改。
 -- 执行前（只读）：SELECT VERSION();（须 ≥ 8.0.29，INSTANT 才能在任意位置加列；更低版本会直接报错，不会重建表）
 --   SELECT TOTAL_ROW_VERSIONS FROM information_schema.innodb_tables WHERE name='n_trade_full/ord_order';（须 < 64）
 --   SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='n_trade_full' AND table_name='ord_order' AND column_name='deleted';（须为 1）

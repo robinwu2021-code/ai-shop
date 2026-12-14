@@ -58,6 +58,7 @@ module,usage,database_cn,database,table,name_cn
 员工与权限,主用,平台基础库,n_platform,mch_attendance,打卡记录
 员工与权限,主用,平台基础库,n_platform,mch_account,B 端账号
 员工与权限,主用,平台基础库,n_platform,mch_pos_staff_pin,收银员 PIN
+员工与权限,主用,平台基础库,n_platform,mch_manager_grant,店长授权单
 员工与权限,主用,平台基础库,n_platform,mch_role,B 端角色
 员工与权限,主用,平台基础库,n_platform,mch_role_point,B 端角色权限码
 员工与权限,主用,平台基础库,n_platform,mch_grant,B 端授权
@@ -158,6 +159,8 @@ module,usage,database_cn,database,table,name_cn
 收银与下单,主用,门店交易库,n_trade,ord_price_quote_line,报价行
 收银与下单,主用,门店交易库,n_trade,ord_price_quote_allocation,报价分摊
 收银与下单,主用,门店交易库,n_trade,ord_payment,订单收款记录
+收银与下单,主用,门店交易库,n_trade,ord_terminal_payment,门店终端收款尝试
+收银与下单,主用,门店交易库,n_trade,ord_terminal_refund,门店终端退款尝试
 收银与下单,主用,门店交易库,n_trade,ord_split_plan,分摊方案
 收银与下单,主用,门店交易库,n_trade,ord_payment_redemption_item,外部凭证核销明细
 收银与下单,主用,门店交易库,n_trade,ord_split_share,分摊份额

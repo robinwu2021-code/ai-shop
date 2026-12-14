@@ -40,7 +40,7 @@ public class OrdTerminalRefund extends BaseEntity {
     /** near-pay 退款单号（也是终端刷卡信封 AAD 的 requestNo）；预建成功前为空 */
     private String refundNo;
 
-    /** 申请的方式：AUTO / VOID / REFUND */
+    /** 申请的方式：AUTO / VOID / REFUND，RETURN 退回异常收款（向 near-pay 以 AUTO 预建） */
     private String kindRequested;
 
     /** near-pay 判定的方式：VOID 撤销（不刷卡）/ REFUND 退款 */

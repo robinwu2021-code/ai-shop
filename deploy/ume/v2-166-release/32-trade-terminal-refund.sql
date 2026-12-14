@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `ord_terminal_refund` (
   `payment_attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '原终端收款尝试号（ord_terminal_payment.attempt_no）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin NOT NULL COMMENT 'near-pay 原支付单号',
   `refund_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 退款单号（也是终端刷卡信封 AAD 的 requestNo）；预建成功前为空',
-  `kind_requested` varchar(8) NOT NULL COMMENT '申请的方式：AUTO / VOID / REFUND',
+  `kind_requested` varchar(8) NOT NULL COMMENT '申请的方式：AUTO / VOID / REFUND，RETURN 退回异常收款（向 near-pay 以 AUTO 预建）',
   `kind` varchar(8) DEFAULT NULL COMMENT 'near-pay 判定的方式：VOID 撤销（不刷卡）/ REFUND 退款',
   `need_card` tinyint DEFAULT NULL COMMENT '执行时是否要刷原卡',
   `amount_minor` bigint NOT NULL COMMENT '退款金额（最小货币单位）',

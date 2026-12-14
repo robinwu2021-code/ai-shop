@@ -39,7 +39,7 @@ public class OrdOrder extends BaseEntity {
     /** 币种，ISO 4217 代码 */
     private String currency;
 
-    /** 支付单状态：TO_PAY 待付款、PAID 已付款、CLOSED 已关闭（超时或取消）、REFUNDED 已全额退款 */
+    /** 支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单） */
     private String status;
 
     /** 成功付款所用渠道，如 WECHAT 微信、ALIPAY 支付宝、CASH 现金、OFFLINE 线下 */
