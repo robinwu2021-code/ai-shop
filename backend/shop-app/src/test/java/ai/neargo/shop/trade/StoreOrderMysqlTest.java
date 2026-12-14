@@ -1357,6 +1357,12 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("AMOUNT_MISMATCH", "900", "S1"), List.of(ex.failCode(), String.valueOf(ex.paidMinor()),
                 ex.storeNo()));
         assertNull(ex.returnStatus());
+        // Pocket 按主单号（OD）读本单全部尝试找待退回的那笔：EXCEPTION 在列表里，带支付单号与原因码
+        var listed = terminal.list(TILL, view.orderNo()).stream().filter(x -> x.attemptNo().equals(a.attemptNo()))
+                .findFirst().orElseThrow();
+        assertEquals(List.of("EXCEPTION", "AMOUNT_MISMATCH", a.payOrderNo(), view.subOrderNo()),
+                List.of(listed.status(), listed.failCode(), listed.payOrderNo(), listed.subOrderNo()));
+        assertTrue(view.orderNo().startsWith("OD") && view.subOrderNo().startsWith("OS"));
 
         // 普通退款只认已入账的；退回只认 EXCEPTION
         assertCode(ErrorCode.PAY_ORDER_STATE, () -> terminalRefunds.create(REFUNDER, a.orderNo(),
@@ -1405,6 +1411,14 @@ class StoreOrderMysqlTest {
         assertEquals("AWAITING_PAYMENT", orders.get(CLERK, view.orderNo()).status());
         assertTrue(exceptionCase("EXCEPTION", a.attemptNo()).isEmpty());
         assertEquals("SUCCEEDED", exceptionCase("RETURNED", a.attemptNo()).orElseThrow().returnStatus());
+        var returned = terminal.list(TILL, view.orderNo()).stream().filter(x -> x.attemptNo().equals(a.attemptNo()))
+                .findFirst().orElseThrow();
+        assertEquals(List.of("RETURNED", "AMOUNT_MISMATCH", "900"),
+                List.of(returned.status(), returned.failCode(), String.valueOf(returned.refundedMinor())));
+        // 异常原因码只在已公布的 9 个之内（含本类其他用例造出来的）
+        assertTrue(StoreTerminalPaymentService.EXCEPTION_REASONS.containsAll(jdbc.queryForList(
+                "SELECT DISTINCT fail_code FROM ord_terminal_payment WHERE status IN ('EXCEPTION','RETURNED')",
+                String.class)));
         // 子单释放：可以重新收款
         assertEquals("PENDING", charge(view, "TP-TRT-MISMATCH-2", null).status());
     }

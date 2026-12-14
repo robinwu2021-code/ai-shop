@@ -174,6 +174,11 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - **Pocket**：收款尝试 `status` 多一个终态 `RETURNED`（已退回，子单已释放，可重新收款）；EXCEPTION 的尝试上加「退回顾客」入口，调上面的端点（无金额输入；没权限时走店长授权单），之后与退款同一套：按 `refundNo/needCard` 在终端执行、`GET .../terminal-refunds/{refundAttemptNo}?refresh=true` 跟状态。订单详情退款行 `kind=RETURN` 显示为「退回异常收款」、不显示发票处理。错误码均为既有，无新增：70006 无权限、70103 授权单无效、70085 尝试不是待退回、70086 已有一笔在退、70087 无员工号、70092 终端当日退款额度、10404 / 10409。
 - **NearPay**：无新接口。退回就是对原支付单的一次普通预建退款（outRefundNo = TRA 尝试号，kind AUTO），走同一套 06 号契约 §6.11 与终端当日退款额度；退完须推 `REFUND_SUCCEEDED`（或查询可见 `REFUNDED`）。
 
+**Pocket 对接确认（2026-12-14）**
+- `GET /biz/payment/orders` 每行的 `refundedMinor`、`bizRef{kind,no}`，以及详情 `GET /biz/payment/orders/{payOrderNo}` 的 `amounts{paidMinor,refundedMinor,refundableMinor}`：ai-shop 原样转发 near-pay（`MerchantPaymentQueryService` 的 record 已声明这些字段，不会丢）。终端刷卡单在 near-pay 是 `bizType=MALL_ORDER`、`bizNo=子单号`，所以 `bizRef = {MALL_ORDER, OS…}`；`refundableMinor` = 实收 − 已退 − 预占。ai-shop 不需改。
+- 异常收款在 near-pay 是一张普通的已付支付单：会出现在 `/biz/payment/orders`，`refundableMinor` = 实收。near-pay 不知道 ai-shop 的 EXCEPTION。要在 Pocket 里认出它，按 `bizRef.no`（OS…）读 `/biz/order/{OS}/full` 取主单号（`order.payOrderNo`，OD…，任何子单状态都返回），再读 `GET /biz/store-orders/{OD}/terminal-payments`，按 `payOrderNo` 对上那笔尝试：`status=EXCEPTION` 走退回，`RETURNED` 已退回。**不能**沿用一般退款「子单已付且金额相等」的条件：AMOUNT / TERMINAL 等核对不过的子单仍是待付款，LATE_PAYMENT 的子单已取消，金额也可能不等。
+- 异常原因码共 9 个（`StoreTerminalPaymentService.EXCEPTION_REASONS`）：没挂进订单的 STORE_MISMATCH、CURRENCY_MISMATCH、BIZ_NO_MISMATCH、AMOUNT_MISMATCH、PAY_ORDER_MISMATCH、TERMINAL_MISMATCH、ATTACH_REJECTED；已挂进订单的 OVERPAID、LATE_PAYMENT。RETURNED 后保留原因码。端上不认识的码按「核对不过」兜底。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 （实现后填写；测试在本机 MySQL：`SHOP_TEST_DB=mysql`，涉及支付加 `-Dcheckout.test.native=true`）

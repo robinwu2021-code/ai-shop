@@ -5,6 +5,7 @@ import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.PaidFacts;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 门店销售单的指定终端收款（TDD-门店销售单指定终端收款）。
@@ -23,6 +24,12 @@ public interface StoreTerminalPaymentService {
     /**
      * 三端契约 §4.1。{@code card / authCode / paidAt} 成功后才有（来自 near-pay 回查，回查还没返回时取结果推送）；
      * {@code refundedMinor} 终端发起的撤销 / 退款累计，没有为 0。
+     *
+     * <p>{@code status}：CREATING / PENDING / UNKNOWN / CLOSING（占着子单）、SUCCEEDED、FAILED / EXPIRED / CANCELLED、
+     * EXCEPTION（钱收了但核对不过，占着子单，待退回）、RETURNED（异常收款已整笔退回，子单已释放；P3 review B5）。
+     * EXCEPTION / RETURNED 的 {@code failCode} 是异常原因，共 9 个（{@code EXCEPTION_REASONS}）：
+     * 没挂进订单的 STORE_MISMATCH、CURRENCY_MISMATCH、BIZ_NO_MISMATCH、AMOUNT_MISMATCH、PAY_ORDER_MISMATCH、
+     * TERMINAL_MISMATCH、ATTACH_REJECTED；已挂进订单（子单已不收款）的 OVERPAID、LATE_PAYMENT。
      */
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
@@ -31,10 +38,15 @@ public interface StoreTerminalPaymentService {
     /** {@code last4} 只有末四位；不给 BIN 与卡号 */
     record CardView(String brand, String last4, String entryMode) { }
 
+    /** EXCEPTION 的原因码全集（见 {@link AttemptView}）；端上按码出文案，不认识的按「核对不过」兜底 */
+    Set<String> EXCEPTION_REASONS = Set.of("STORE_MISMATCH", "CURRENCY_MISMATCH",
+            "BIZ_NO_MISMATCH", "AMOUNT_MISMATCH", "PAY_ORDER_MISMATCH", "TERMINAL_MISMATCH", "ATTACH_REJECTED",
+            "OVERPAID", "LATE_PAYMENT");
+
     /** 发起；同 Idempotency-Key 重放返回原尝试 */
     AttemptView create(Scope scope, String orderNo, CreateCmd cmd);
 
-    /** 本单全部尝试，新的在前 */
+    /** 本单全部尝试（含 EXCEPTION / RETURNED），新的在前 */
     List<AttemptView> list(Scope scope, String orderNo);
 
     /** 读一笔；{@code refresh} 时先向支付服务回查并应用（与推送同一入账路径） */
