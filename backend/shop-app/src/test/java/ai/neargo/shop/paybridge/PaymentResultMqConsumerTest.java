@@ -67,8 +67,44 @@ class PaymentResultMqConsumerTest {
 
     @Test
     void subscribesTheConfiguredQueueToNearPayResults() {
-        assertEquals(new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5),
-                binding);
+        assertEquals(new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED",
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5), binding);
+    }
+
+    /** 26 号文档 §7 第 3 项：收单 v2 下部署只写了部分 MALL.* 也补齐关单 / 退款两个键；与 .81 现配置一致时绑定不变 */
+    @Test
+    void acquiringV2AlwaysBindsTheClosedAndRefundKeys() {
+        var mq = properties().getMq();
+        mq.setRoutingKeys(List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+        var bound = new InboundBinding[1];
+        new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
+        assertEquals(List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED",
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED"), bound[0].routingKeys());
+
+        var at81 = List.of("MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
+                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED");
+        mq.setRoutingKeys(at81);
+        new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
+        assertEquals(at81, bound[0].routingKeys());
+    }
+
+    /** 没开收单 v2：只订 MERCHANT_COLLECTION.*，照常启动、不补 MALL.* */
+    @Test
+    void withoutAcquiringV2TheCollectionOnlyBindingIsUntouched() {
+        var mq = properties().getMq();
+        mq.setRoutingKeys(List.of("MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+        var bound = new InboundBinding[1];
+        new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, null);
+        assertEquals(List.of("MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), bound[0].routingKeys());
+    }
+
+    @Test
+    void closedAndRefundEventsGoToTheOrderReceiver() {
+        for (String key : List.of("MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED")) {
+            handler.accept(signed(key, RAW, Instant.now().getEpochSecond()));
+        }
+        verify(orders, org.mockito.Mockito.times(2)).receive(RAW);
+        verifyNoInteractions(intake);
     }
 
     @Test

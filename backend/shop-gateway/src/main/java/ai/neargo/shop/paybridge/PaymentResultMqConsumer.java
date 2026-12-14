@@ -7,6 +7,8 @@ import ai.neargo.shop.event.broker.InboundQueues;
 
 import jakarta.validation.ValidationException;
 
+import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.web.server.ResponseStatusException;
 
 import tools.jackson.core.JacksonException;
@@ -19,6 +21,7 @@ import tools.jackson.core.JacksonException;
  *
  * <p>验签失败、格式不符、门店不可信这类永久错误直接转死信；数据库等暂时错误退回重投，超上限进死信。
  */
+@Slf4j
 public class PaymentResultMqConsumer {
     static final String ENVIRONMENT = "X-Payment-Environment";
     static final String TIMESTAMP = "X-Payment-Timestamp";
@@ -27,6 +30,8 @@ public class PaymentResultMqConsumer {
 
     static final String MERCHANT_COLLECTION = "MERCHANT_COLLECTION.";
     static final String MALL = "MALL.";
+    /** 订了 {@code MALL.*} 就必须一起订的键：near-pay mandatory 发送，漏订会被退回并一直重推（26 号文档 §7 第 3 项） */
+    static final java.util.List<String> MALL_REQUIRED = java.util.List.of("MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED");
 
     private final PaymentCollectionSecurity security;
     private final PaymentResultIntake intake;
@@ -42,8 +47,22 @@ public class PaymentResultMqConsumer {
         this.security = security;
         this.intake = intake;
         this.orders = orders;
-        queues.consume(new InboundBinding(mq.getExchange(), mq.getQueue(), mq.getRoutingKeys(), mq.getDeliveryLimit()),
-                this::handle);
+        queues.consume(new InboundBinding(mq.getExchange(), mq.getQueue(), routingKeys(mq.getRoutingKeys()),
+                mq.getDeliveryLimit()), this::handle);
+    }
+
+    /**
+     * 实际绑定的键：配了 {@code MALL.*}（只在收单 v2 下允许）就补齐 {@link #MALL_REQUIRED}，保持原顺序、不重复；
+     * 没配 {@code MALL.*}（没开 v2，或有意不收商城单推送）原样不动。
+     */
+    static java.util.List<String> routingKeys(java.util.List<String> configured) {
+        if (configured.stream().noneMatch(k -> k.startsWith(MALL))) return configured;
+        var keys = new java.util.ArrayList<>(configured);
+        var added = MALL_REQUIRED.stream().filter(k -> !keys.contains(k)).toList();
+        if (added.isEmpty()) return configured;
+        keys.addAll(added);
+        log.info("[inbound] 收单 v2 的 MALL.* 订阅补上 {}（near-pay mandatory 发送，漏订会被退回重推）", added);
+        return java.util.List.copyOf(keys);
     }
 
     void handle(InboundMessage message) {
