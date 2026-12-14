@@ -10,12 +10,15 @@ import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort.Prepared;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort.Status;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
+import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.RefundFacts;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.entity.OrdTerminalRefund;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -26,11 +29,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +58,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * near-pay 预建时还会按它自己的账核一次（超额回 PAY_REFUND_EXCEEDS）。
  *
  * <p><b>权限</b>：申请人有 {@code mch:pay:refund} 直接放行；否则必须带店长授权单，在落库前核销（只能用一次），
- * 店长员工号记为审批人一并发给 near-pay。同 Idempotency-Key 重放不再核销。
+ * 店长员工号记为审批人一并发给 near-pay。核销放在原收款行锁下、可退额复核通过之后；同 Idempotency-Key 重放
+ * （含并发首发的后到者）不再核销。
+ *
+ * <p><b>回查到成功也入账</b>（P3 review A4）：刷新或补偿查到 near-pay 退款单已 SUCCEEDED 时，按原收款尝试走一次
+ * {@link StoreTerminalPaymentService#refunded} —— 与 {@code REFUND_SUCCEEDED} 推送同一事务体，子单行锁下按退款单号去重，
+ * 推送和回查谁先到都只入账一次。入了账（或已入过）才把本行改成 SUCCEEDED；回查原单还没跟上（PENDING）或金额对不上
+ * （EXCEPTION）时本行不动、记 {@code fail_code}，仍占着可退额，补偿不把它当过期收尾，下一轮再试。
  */
 @Service
 public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundService {
@@ -70,6 +81,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     /** 还占着可退额的 */
     static final Set<String> OPEN = Set.of(PREPARING, UNKNOWN, PREPARED, PROCESSING);
     private static final Set<String> KINDS = Set.of("AUTO", "VOID", "REFUND");
+    /** {@code kind_requested} 的退回异常收款标记（P3 review B5）；向 near-pay 按 AUTO 预建 */
+    static final String RETURN = "RETURN";
     /** near-pay 退款单状态 → 本表状态 */
     private static final Map<String, String> REMOTE = Map.of("PREPARED", PREPARED, "PROCESSING", PROCESSING,
             "SUCCEEDED", SUCCEEDED, "FAILED", FAILED, "REJECTED", FAILED, "EXPIRED", EXPIRED);
@@ -82,24 +95,27 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private final OrderMapper orders;
     private final ObjectProvider<StoreTerminalRefundPort> pay;
     private final ObjectProvider<ManagerGrantPort> grants;
+    private final ObjectProvider<StoreTerminalPaymentService> bookings;
     private final TransactionTemplate writes;
     private final Clock clock;
 
     @Autowired
     public StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments,
             OrderMapper orders, ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
+            ObjectProvider<StoreTerminalPaymentService> bookings,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this(refunds, payments, orders, pay, grants, manager, Clock.systemDefaultZone());
+        this(refunds, payments, orders, pay, grants, bookings, manager, Clock.systemDefaultZone());
     }
 
     StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments, OrderMapper orders,
             ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
-            PlatformTransactionManager manager, Clock clock) {
+            ObjectProvider<StoreTerminalPaymentService> bookings, PlatformTransactionManager manager, Clock clock) {
         this.refunds = refunds;
         this.payments = payments;
         this.orders = orders;
         this.pay = pay;
         this.grants = grants;
+        this.bookings = bookings;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
@@ -116,6 +132,10 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         if (same != null) return replay(port, same, sha, orderNo);
 
         if (!KINDS.contains(cmd.kind()) || cmd.amountMinor() <= 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        // 申请人必须是员工号：找不到在职帐号时控制器留空，不拿会话主体号顶替
+        if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
+            throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
+        }
         OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalPayment paid = unscoped(() -> requirePaid(order, cmd.payOrderNo(), false));
         // near-pay 对 TWD 只收整数元（同终端收款 G4）
@@ -123,20 +143,43 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         checkRefundable(paid, cmd.amountMinor());
+        return open(port, scope, order, paid, lock -> requirePaid(order, cmd.payOrderNo(), lock), cmd.kind(),
+                cmd.amountMinor(), cmd.reason(), cmd.grantNo(), cmd.idemKey(), sha);
+    }
 
+    @Override
+    public RefundView returnException(Scope scope, String orderNo, String paymentAttemptNo, ReturnCmd cmd) {
+        StoreTerminalRefundPort port = port();
+        String sha = sha256(RETURN + "|" + paymentAttemptNo + "|" + (cmd.reason() == null ? "" : cmd.reason()) + "|"
+                + (cmd.grantNo() == null ? "" : cmd.grantNo()));
+        OrdTerminalRefund same = byIdem(scope.storeNo(), cmd.idemKey());
+        if (same != null) return replay(port, same, sha, orderNo);
+
+        if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
+            throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
+        }
+        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdTerminalPayment held = unscoped(() -> requireException(order, paymentAttemptNo, false));
+        // 整笔：实收全额（near-pay 对 TWD 只收整数元，实收本来就是整数元）
+        checkRefundable(held, held.getPaidMinor());
+        return open(port, scope, order, held, lock -> requireException(order, paymentAttemptNo, lock), RETURN,
+                held.getPaidMinor(), cmd.reason(), cmd.grantNo(), cmd.idemKey(), sha);
+    }
+
+    /**
+     * 申请与退回共用：权限 / 授权单前置检查，原收款行锁下排队、复核可退额、核销授权单、落库，再预建。
+     * {@code source} 按是否加锁取原收款行（普通退款认 SUCCEEDED，退回认 EXCEPTION）。
+     */
+    private RefundView open(StoreTerminalRefundPort port, Scope scope, OrdOrder order, OrdTerminalPayment paid,
+            Function<Boolean, OrdTerminalPayment> source, String kindRequested, long amount,
+            String reason, String grantNo, String idemKey, String sha) {
         String attemptNo = BizKey.next(BizKey.TERMINAL_REFUND_ATTEMPT);
-        String approverNo = null;
-        String grantNo = null;
+        ManagerGrantPort grantPort = null;
         if (!scope.canRefund()) {
-            if (cmd.grantNo() == null || cmd.grantNo().isBlank()) {
+            grantPort = grants.getIfAvailable();
+            if (grantNo == null || grantNo.isBlank() || grantPort == null) {
                 throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
             }
-            ManagerGrantPort grantPort = grants.getIfAvailable();
-            if (grantPort == null) throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
-            var approval = grantPort.consume(scope.entityNo(), scope.storeNo(), cmd.grantNo(), BizPerms.PAY_REFUND,
-                    scope.operatorNo(), attemptNo);
-            approverNo = approval.approverNo();
-            grantNo = approval.grantNo();
         }
 
         var row = new OrdTerminalRefund();
@@ -148,31 +191,42 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         row.setSubOrderNo(paid.getSubOrderNo());
         row.setPaymentAttemptNo(paid.getAttemptNo());
         row.setPayOrderNo(paid.getPayOrderNo());
-        row.setKindRequested(cmd.kind());
-        row.setAmountMinor(cmd.amountMinor());
+        row.setKindRequested(kindRequested);
+        row.setAmountMinor(amount);
         row.setCurrency(paid.getCurrency());
-        row.setReason(cmd.reason());
+        row.setReason(reason);
         row.setStatus(PREPARING);
         row.setOperatorNo(scope.operatorNo());
-        row.setApproverNo(approverNo);
-        row.setGrantNo(grantNo);
-        row.setIdemKey(cmd.idemKey());
+        row.setIdemKey(idemKey);
         row.setRequestSha256(sha);
         // 与补偿任务比的 now() 同一时钟（库默认值按库时区，测试库与 JVM 时区可能不同）
         row.setCreatedAt(now());
         row.setUpdatedAt(now());
+        ManagerGrantPort consumer = grantPort;
+        OrdTerminalRefund first;
         try {
-            unscoped(() -> writes.execute(tx -> {
-                // 原收款行锁下再核一次可退额：同一笔的并发申请排队
-                checkRefundable(requirePaid(order, cmd.payOrderNo(), true), cmd.amountMinor());
-                return refunds.insert(row);
+            first = unscoped(() -> writes.execute(tx -> {
+                // 原收款行锁下排队：同 key 并发首发的后到者在这里看到先到的那行，回重放（不再核销授权单）
+                OrdTerminalPayment locked = source.apply(true);
+                OrdTerminalRefund raced = byIdem(scope.storeNo(), idemKey);
+                if (raced != null) return raced;
+                // 锁下再核一次可退额，通过后才核销店长授权单：并发超额时授权单不白白用掉（P3 review）
+                checkRefundable(locked, amount);
+                if (consumer != null) {
+                    var approval = consumer.consume(scope.entityNo(), scope.storeNo(), grantNo,
+                            BizPerms.PAY_REFUND, scope.operatorNo(), attemptNo);
+                    row.setApproverNo(approval.approverNo());
+                    row.setGrantNo(approval.grantNo());
+                }
+                refunds.insert(row);
+                return null;
             }));
         } catch (DuplicateKeyException race) {
-            // 同 key 并发首发：按先到的那笔回
-            OrdTerminalRefund first = byIdem(scope.storeNo(), cmd.idemKey());
+            // 兜底：唯一键仍撞上时按先到的那笔回
+            first = byIdem(scope.storeNo(), idemKey);
             if (first == null) throw race;
-            return replay(port, first, sha, orderNo);
         }
+        if (first != null) return replay(port, first, sha, order.getOrderNo());
         return view(prepareRemote(port, row), false);
     }
 
@@ -189,7 +243,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         Prepared p;
         try {
             p = port.prepare(new StoreTerminalRefundPort.Prepare(row.getEntityNo(), row.getStoreNo(),
-                    row.getPayOrderNo(), row.getAmountMinor(), row.getKindRequested(), row.getReason(),
+                    row.getPayOrderNo(), row.getAmountMinor(),
+                    RETURN.equals(row.getKindRequested()) ? "AUTO" : row.getKindRequested(), row.getReason(),
                     row.getOperatorNo(), row.getApproverNo(), row.getRefundAttemptNo()));
         } catch (BizException rejected) {
             update(row.getRefundAttemptNo(), UNSENT, FAILED, w -> w.set("fail_code", rejected.errorCode().name()));
@@ -251,9 +306,46 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                     row.getRefundNo(), s.refundNo());
             return;
         }
+        if (SUCCEEDED.equals(to)) {
+            book(row, row.getRefundNo());
+            return;
+        }
         update(row.getRefundAttemptNo(), OUTSTANDING, to, w -> {
             if (FAILED.equals(to)) w.set("fail_code", s.status());
         });
+    }
+
+    /** 回查记下的入账未完成：本行不动、不当过期收尾 */
+    static final String BOOK_PENDING = "BOOK_PENDING", BOOK_EXCEPTION = "BOOK_EXCEPTION";
+
+    /**
+     * near-pay 说退款已成功：按原收款尝试入账（同推送的事务体与去重），入了账或已入过才置 SUCCEEDED。
+     * 回查不提供实退金额与时间：按本行申请额、本地已退累计 + 本笔、当前时间；{@code refunded} 还会回查原支付单核一次累计。
+     */
+    private void book(OrdTerminalRefund row, String refundNo) {
+        StoreTerminalPaymentService booking = bookings.getIfAvailable();
+        if (booking == null || refundNo == null) return;
+        OrdTerminalPayment paid = unscoped(() -> payments.selectOne(new QueryWrapper<OrdTerminalPayment>()
+                .eq("tenant_no", TENANT).eq("attempt_no", row.getPaymentAttemptNo())));
+        if (paid == null) return;
+        long total = (paid.getRefundedMinor() == null ? 0 : paid.getRefundedMinor()) + row.getAmountMinor();
+        String kind = row.getKind() != null ? row.getKind() : "VOID".equals(row.getKindRequested()) ? "VOID" : "REFUND";
+        Outcome outcome = booking.refunded(paid.getAttemptNo(), "REFUND_QUERY|" + refundNo,
+                new RefundFacts(row.getPayOrderNo(), refundNo, row.getAmountMinor(), total, row.getCurrency(), kind,
+                        null, row.getOperatorNo()));
+        if (outcome == Outcome.APPLIED || outcome == Outcome.DUPLICATE) {
+            if (update(row.getRefundAttemptNo(), OPEN, SUCCEEDED, w -> w.set("fail_code", null))) {
+                log.info("[terminal-refund] 回查到退款成功并入账 attempt={} refund={} outcome={}",
+                        row.getRefundAttemptNo(), refundNo, outcome);
+            }
+            return;
+        }
+        String code = outcome == Outcome.PENDING ? BOOK_PENDING : BOOK_EXCEPTION;
+        log.warn("[terminal-refund] 回查到退款成功但未入账 attempt={} refund={} outcome={}", row.getRefundAttemptNo(),
+                refundNo, outcome);
+        unscoped(() -> refunds.update(null, new UpdateWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
+                .eq("refund_attempt_no", row.getRefundAttemptNo()).in("status", OPEN).set("fail_code", code)
+                .set("updated_at", now())));
     }
 
     @Override
@@ -286,9 +378,9 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                         sync(row);
                     }
                     done++;
-                } else if (row.getExpireAt() != null && row.getExpireAt().isBefore(cutoff)) {
+                } else if (deadline(row) != null && deadline(row).isBefore(cutoff)) {
                     OrdTerminalRefund after = sync(row);
-                    if (OUTSTANDING.contains(after.getStatus())
+                    if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
                             && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> { })) {
                         log.info("[terminal-refund] 过了执行时限未执行 attempt={} refund={}", row.getRefundAttemptNo(),
                                 row.getRefundNo());
@@ -317,13 +409,68 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         }
         Status s = remote.get();
         String to = REMOTE.getOrDefault(s.status(), FAILED);
+        if (SUCCEEDED.equals(to)) {
+            // 先补上退款单号、转执行中（之后的推送才找得到），再按成功入账
+            update(row.getRefundAttemptNo(), UNSENT, PROCESSING, w -> w.set("refund_no", s.refundNo()).set("fail_code", null)
+                    .set("expire_at", deadline(row)));
+            OrdTerminalRefund fixed = reload(row.getRefundAttemptNo());
+            if (fixed != null && OUTSTANDING.contains(fixed.getStatus())) book(fixed, s.refundNo());
+            return;
+        }
         update(row.getRefundAttemptNo(), UNSENT, to, w -> {
             w.set("refund_no", s.refundNo());
+            // 查询应答没有执行时限（Status 只有单号与状态）：按 created_at + 30 分钟兜底，否则这行永远不会被回查或过期（review B4）
+            if (OUTSTANDING.contains(to)) w.set("expire_at", deadline(row));
             w.set("fail_code", FAILED.equals(to) ? s.status() : null);
         });
     }
 
+    // ------------------------------------------------------------------ 运营端只读
+
+    private static final Set<String> CASE_STATUSES = Set.of(StoreTerminalPaymentServiceImpl.EXCEPTION,
+            StoreTerminalPaymentServiceImpl.RETURNED);
+
+    @Override
+    public List<ExceptionCase> exceptions(String status, int limit) {
+        String wanted = status == null || status.isBlank() ? StoreTerminalPaymentServiceImpl.EXCEPTION : status;
+        if (!CASE_STATUSES.contains(wanted)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        int size = Math.min(Math.max(1, limit), 200);
+        // 集合很小（只有核对不过的收款），按状态走 idx_otp_reconcile(status, created_at)
+        List<OrdTerminalPayment> rows = unscoped(() -> payments.selectList(new QueryWrapper<OrdTerminalPayment>()
+                .eq("tenant_no", TENANT).eq("status", wanted).orderByDesc("created_at", "id").last("LIMIT " + size)));
+        if (rows.isEmpty()) return List.of();
+        Map<String, OrdTerminalRefund> latest = new HashMap<>();
+        unscoped(() -> refunds.selectList(new QueryWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
+                .eq("kind_requested", RETURN).in("payment_attempt_no",
+                        rows.stream().map(OrdTerminalPayment::getAttemptNo).toList()).orderByAsc("id")))
+                .forEach(r -> latest.put(r.getPaymentAttemptNo(), r));
+        return rows.stream().map(p -> {
+            OrdTerminalRefund r = latest.get(p.getAttemptNo());
+            String masked = p.getCardMasked();
+            return new ExceptionCase(p.getAttemptNo(), p.getEntityNo(), p.getStoreNo(), p.getOrderNo(),
+                    p.getSubOrderNo(), p.getPayOrderNo(), p.getTerminalNo(),
+                    p.getPaidMinor() == null ? 0 : p.getPaidMinor(), p.getCurrency(), p.getStatus(), p.getFailCode(),
+                    p.getCardBrand(), masked == null ? null : masked.substring(Math.max(0, masked.length() - 4)),
+                    instant(p.getPaidAt()), instant(p.getSettledAt()),
+                    r == null ? null : r.getRefundAttemptNo(), r == null ? null : r.getStatus());
+        }).toList();
+    }
+
+    private Instant instant(LocalDateTime at) {
+        return at == null ? null : at.atZone(clock.getZone()).toInstant();
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** 执行时限；预建应答没给（结果不明后事后查到的）按 created_at + 30 分钟兜底 */
+    private static LocalDateTime deadline(OrdTerminalRefund row) {
+        if (row.getExpireAt() != null) return row.getExpireAt();
+        return row.getCreatedAt() == null ? null : row.getCreatedAt().plus(UNSENT_LIMIT);
+    }
+
+    private static boolean booking(OrdTerminalRefund row) {
+        return BOOK_PENDING.equals(row.getFailCode()) || BOOK_EXCEPTION.equals(row.getFailCode());
+    }
 
     private StoreTerminalRefundPort port() {
         StoreTerminalRefundPort port = pay.getIfAvailable();
@@ -360,6 +507,20 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         OrdTerminalPayment row = payments.selectOne(q);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!StoreTerminalPaymentServiceImpl.SUCCEEDED.equals(row.getStatus()) || row.getPaidMinor() == null) {
+            throw BizException.of(ErrorCode.PAY_ORDER_STATE, row.getStatus());
+        }
+        return row;
+    }
+
+    /** 本单待退回的异常收款：不是本单的尝试回 NOT_FOUND，不是 EXCEPTION 或没有实收回 PAY_ORDER_STATE */
+    private OrdTerminalPayment requireException(OrdOrder order, String attemptNo, boolean lock) {
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("order_no", order.getOrderNo())
+                .eq("attempt_no", attemptNo);
+        if (lock) q.last("FOR UPDATE");
+        OrdTerminalPayment row = payments.selectOne(q);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!StoreTerminalPaymentServiceImpl.EXCEPTION.equals(row.getStatus()) || row.getPaidMinor() == null
+                || row.getPaidMinor() <= 0 || row.getPayOrderNo() == null) {
             throw BizException.of(ErrorCode.PAY_ORDER_STATE, row.getStatus());
         }
         return row;

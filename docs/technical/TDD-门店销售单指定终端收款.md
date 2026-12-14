@@ -142,6 +142,43 @@
 
 **上线顺序**：.61 跑 `30-trade-terminal-payment-card-refund.sql` → .81 换含 S-6/S-8 的包，同次重启给 MQ 加绑 `MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`（NearPay 以 `mandatory` 发布，未绑定会退回重试）→ 才让 NearPay 推新事件。旧包收到 `PAYMENT_CLOSED` / `REFUND_SUCCEEDED` 会按成功事件校验回 400，near-pay 会一直重推。
 
+### §2.2 刷卡方案对照 review 修复（2026-12-13，分支 `claude/p3-card-review-fixes`，清单：Pocket `20-P3刷卡方案-代码对照review-2026-12-13.md`）
+
+| 项 | 改动 | 契约面 |
+|---|---|---|
+| A4 退款回查入账 | 终端退款申请（S-7）刷新或补偿回查到 near-pay 退款单 SUCCEEDED 时，按原收款尝试调 `StoreTerminalPaymentService.refunded`（与 `REFUND_SUCCEEDED` 推送同一事务体：子单行锁、按 `refundNo` 去重、累加 `refunded_minor`、`recordTerminalRefund`、退完子单 REFUNDED、发 `SUB_ORDER_REFUNDED` → 发票处理）。入了账或已入过才置 SUCCEEDED；原支付单回查未跟上记 `fail_code=BOOK_PENDING`、金额对不上记 `BOOK_EXCEPTION`，行仍占可退额、补偿不按过期收尾，下一轮再试。`refunded` 先按退款单号认重复，再核金额：推送与回查谁后到都回 DUPLICATE。事件开关关着也能入账 | 无（`fail_code` 多两个值） |
+| B4 兜底时限 | 预建结果不明、事后查到 PREPARED/PROCESSING 的行写 `expire_at = created_at + 30 分钟`；补偿对 `expire_at` 为空的存量行按同一兜底判断。near-pay 查询应答只有单号与状态，没有 `expireAt/kind/needCard` 可写 | 无 |
+| B7 列印事实读回 | `biz_print_fact.snapshot` 在交易库是 JSON 列，MySQL 读回格式会变；两处 `snapshot()` 读回先按同一口径规范化（键排序、紧凑），hash 才对得上。shop-core 只依赖 print-api，拿不到 `PrintJsonCodec`，新增 `PrintSnapshotJson` 同口径实现，测试里与 `PrintJsonCodec.freeze` 交叉核对 | 无 |
+| 小票 tradeNo | `OfflinePaymentMapper.collections` 选上 `p.pay_order_no`，收银小票刷卡行的 `tradeNo` 有值 | 无 |
+| 店长授权单 | 核销挪进原收款行锁内：先看同 key 是否已有行（并发首发的后到者回重放、不核销），再复核可退额，通过后才核销 | 无 |
+| operatorNo | 找不到在职员工号时不再拿会话主体号顶替：收款留空；退款申请回 `PAY_REFUND_OPERATOR_REQUIRED`（70087，已登记），读不受影响 | 新增一种失败 |
+
+**B5 退回异常收款（2026-12-14 实现；用户「按方案做」）**
+
+现状（修正 12-13 方案的一处判断）：EXCEPTION 的尝试钱已扣、子单被占着，`requirePaid` 只认 SUCCEEDED，没有处置入口。
+其中 **OVERPAID / LATE_PAYMENT 已挂进订单**（`attachCollection` 写了 `ord_payment` 原收款行，只是子单不收款了）；
+STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_REJECTED **没挂**。
+不能直接放开现有退款：`recordTerminalRefund` 会按销售退款处理（可能置子单 REFUNDED、发 `SUB_ORDER_REFUNDED` 去作废 / 折让发票），而这笔不是本单的销售收入。
+
+| 面 | 实现 |
+|---|---|
+| 端点 | `POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return`，头 `Idempotency-Key` 必填，体 `{reason?, grantNo?}`（**不收金额**，固定实收全额）。应答与之后的查询同退款申请（`RefundView`，`GET .../terminal-refunds/{refundAttemptNo}`）。权限与授权单同 S-7：有 `mch:pay:refund` 直接放行，否则凭 `mch:pay:refund` 的店长授权单，原收款行锁下、可退额复核通过后才核销 |
+| 前置 | 只认本单 `status=EXCEPTION`、`paid_minor>0`、有支付单号的尝试；否则 70085 `PAY_ORDER_STATE`（带当前状态）；不是本单的尝试 10404 `NOT_FOUND`；已有一笔在退 70086 `PAY_REFUND_EXCEEDS`；申请人无员工号 70087 `PAY_REFUND_OPERATOR_REQUIRED`；同 key 不同请求 10409 `CONFLICT`。普通退款仍只认 SUCCEEDED |
+| 库表 | **无 DDL**：复用 `ord_terminal_refund`，`kind_requested='RETURN'`（列宽 8 够），向 near-pay 按 `AUTO` 预建；收款尝试新终态 `RETURNED`（`status` 列宽 12 够），不在 `active_key` 生成列的占用集合里，置上即释放子单。两列的 COMMENT 取值说明待下次交易库 DDL 审查时一并补 |
+| 入账分流 | `StoreTerminalPaymentService.refunded` 见到尝试是 EXCEPTION / RETURNED 转 `returned()`：只认整笔（本笔 = 累计 = 实收，否则 EXCEPTION 不处置、留人工），回查原单须 `REFUNDED` 且已退累计 ≥ 实收，否则 PENDING。子单、尝试两把锁下置 `RETURNED`、`refunded_minor = 实收`，`fail_code` 保留原异常原因。已挂进订单的那笔记一行负数流水抵掉（`recordTerminalReturn`：`purpose=REFUND`、`note=RETURN`、指回原收款行），**不改子单状态、不发 `SUB_ORDER_REFUNDED`**；没挂的不碰流水。推送与回查（A4）同一路径，谁后到都 DUPLICATE。RETURNED 后再到的收款推送回 DUPLICATE、不挂单 |
+| 订单详情 | 退款行 `kind` 多一个值 `RETURN`，`invoiceAction` 恒为 `NONE` |
+| 运营端 | `GET /ops/terminal-payments?status=EXCEPTION|RETURNED&limit=1..200`（默认 EXCEPTION、50），`pay:order:view`，只读：主体、门店、单号、支付单号、终端、实收、异常原因、卡组织与末四位、最近一次退回申请号与状态。运营端页面未做，已登记 `ops-web/known-orphan-endpoints.txt` |
+| 人工退款 | NearPay 运营端人工整笔退款时，`REFUND_SUCCEEDED` 推送同样走 `returned()` 置 RETURNED；部分退款不处置 |
+
+**要另两端配合**（契约面，已回报转达）：
+- **Pocket**：收款尝试 `status` 多一个终态 `RETURNED`（已退回，子单已释放，可重新收款）；EXCEPTION 的尝试上加「退回顾客」入口，调上面的端点（无金额输入；没权限时走店长授权单），之后与退款同一套：按 `refundNo/needCard` 在终端执行、`GET .../terminal-refunds/{refundAttemptNo}?refresh=true` 跟状态。订单详情退款行 `kind=RETURN` 显示为「退回异常收款」、不显示发票处理。错误码均为既有，无新增：70006 无权限、70103 授权单无效、70085 尝试不是待退回、70086 已有一笔在退、70087 无员工号、70092 终端当日退款额度、10404 / 10409。
+- **NearPay**：无新接口。退回就是对原支付单的一次普通预建退款（outRefundNo = TRA 尝试号，kind AUTO），走同一套 06 号契约 §6.11 与终端当日退款额度；退完须推 `REFUND_SUCCEEDED`（或查询可见 `REFUNDED`）。
+
+**Pocket 对接确认（2026-12-14）**
+- `GET /biz/payment/orders` 每行的 `refundedMinor`、`bizRef{kind,no}`，以及详情 `GET /biz/payment/orders/{payOrderNo}` 的 `amounts{paidMinor,refundedMinor,refundableMinor}`：ai-shop 原样转发 near-pay（`MerchantPaymentQueryService` 的 record 已声明这些字段，不会丢）。终端刷卡单在 near-pay 是 `bizType=MALL_ORDER`、`bizNo=子单号`，所以 `bizRef = {MALL_ORDER, OS…}`；`refundableMinor` = 实收 − 已退 − 预占。ai-shop 不需改。
+- 异常收款在 near-pay 是一张普通的已付支付单：会出现在 `/biz/payment/orders`，`refundableMinor` = 实收。near-pay 不知道 ai-shop 的 EXCEPTION。要在 Pocket 里认出它，按 `bizRef.no`（OS…）读 `/biz/order/{OS}/full` 取主单号（`order.payOrderNo`，OD…，任何子单状态都返回），再读 `GET /biz/store-orders/{OD}/terminal-payments`，按 `payOrderNo` 对上那笔尝试：`status=EXCEPTION` 走退回，`RETURNED` 已退回。**不能**沿用一般退款「子单已付且金额相等」的条件：AMOUNT / TERMINAL 等核对不过的子单仍是待付款，LATE_PAYMENT 的子单已取消，金额也可能不等。
+- 异常原因码共 9 个（`StoreTerminalPaymentService.EXCEPTION_REASONS`）：没挂进订单的 STORE_MISMATCH、CURRENCY_MISMATCH、BIZ_NO_MISMATCH、AMOUNT_MISMATCH、PAY_ORDER_MISMATCH、TERMINAL_MISMATCH、ATTACH_REJECTED；已挂进订单的 OVERPAID、LATE_PAYMENT。RETURNED 后保留原因码。端上不认识的码按「核对不过」兜底。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 （实现后填写；测试在本机 MySQL：`SHOP_TEST_DB=mysql`，涉及支付加 `-Dcheckout.test.native=true`）
@@ -158,6 +195,9 @@
 | AC8、AC14 | `StoreOrderMysqlTest#terminalPaidButMismatchedOrLateIsAnExceptionThatKeepsTheSubOrderBlocked` | ✅ 2026-12-10 |
 | AC9（补偿） | `StoreOrderMysqlTest#terminalReconcileExpiresClosedAttemptsAndLeavesFreshOnes` | ✅ 2026-12-10 |
 | AC12 | `StoreOrderMysqlTest#terminalCancelClosesFirstAndOnlyThenFreesTheSubOrder`；端口 `AcquiringStoreTerminalPaymentPortTest#close_returns_closed_order_and_unknown_as_empty` | ✅ 2026-12-10 |
+| B5（未挂单的整笔退回、释放子单、不写流水、运营列表） | `StoreOrderMysqlTest#terminalExceptionIsReturnedInFullWithoutTouchingTheOrderAndReleasesTheSubOrder` | ✅ 2026-12-14 |
+| B5（已挂单 LATE_PAYMENT 抵销流水、授权单、回查入账） | `StoreOrderMysqlTest#terminalLatePaymentReturnedByQueryOffsetsTheCollectionWithoutARefundEvent` | ✅ 2026-12-14 |
+| B5（端点入参与错误码） | `BizStoreOrderTerminalRefundControllerTest#returnTakesNoAmountAndCarriesTheSameScope` | ✅ 2026-12-14 |
 | AC10、推送分流 | `OrderPaymentResultServiceTest`（7 项，含 `terminalAttemptIsRoutedBeforeTheOrderLookup`） | ✅ 2026-12-10 |
 | 路由准入 | `StoreScopedDailyRoutesFlowTest#storeOrderRoutesPassAdmission`（30 项） | ✅ 2026-12-10 |
 
@@ -168,6 +208,11 @@
 | S-7 开票链 | `StoreOrderMysqlTest#terminalCardPaidOrderIsInvoicedOnPaidThroughTheRealOrderPaidEvent` | ✅ 2026-12-11 |
 | AC11 双终端 | `StoreOrderMysqlTest#twoTerminalsChargingTheSameAmountNeverCrossPost` | ✅ 2026-12-11 |
 | S-8 | `StoreOrderMysqlTest#terminalClosedEventReleasesOnlyAfterTheQueryConfirmsAndIsIdempotent`、`#terminalRefundEventsAreConfirmedByQueryIdempotentAndCloseTheSubOrderWhenFull`；`OrderPaymentResultServiceTest` 两项（契约 §3.2 载荷分流与 400） | ✅ 2026-12-11 |
+
+| §2.2 A4 | `StoreOrderMysqlTest#terminalRefundSucceededByQueryIsBookedOnceWhetherTheQueryOrThePushComesFirst`（开关关着回查入账、可退额减少；推送后到 DUPLICATE；推送先到、补偿回查只改行；退完子单 REFUNDED，流水各一行） | ✅ 2026-12-13 |
+| §2.2 B4 | `StoreOrderMysqlTest#terminalRefundFoundPreparedAfterUnknownGetsAFallbackDeadlineAndExpires` | ✅ 2026-12-13 |
+| §2.2 B7 | `PrintSnapshotJsonMysqlTest`（真 MySQL JSON 列读回，与 `PrintJsonCodec` 交叉核对） | ✅ 2026-12-13 |
+| §2.2 tradeNo、授权单、operatorNo | `StoreOrderMysqlTest#terminalCardFactsComeFromTheQueryAndOnlyFallBackToThePushMarkedAsEvent`（加 payOrderNo 断言）、`#terminalRefundWithoutThePermissionNeedsASingleUseManagerGrant`、两个终端控制器测试 | ✅ 2026-12-13 |
 
 ## §6 对账二 · 设计 → 实现
 

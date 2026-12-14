@@ -55,7 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 重放或补偿任务用同一尝试号重建 / 回查，不会出现两张支付单。建单超时置 UNKNOWN，只有明确拒绝才置 FAILED。
  *
  * <p><b>占用</b>：CREATING / PENDING / UNKNOWN / CLOSING / EXCEPTION 由生成列 {@code active_key} + 唯一键挡住第二笔；
- * 只有支付服务确认已关单 / 过期未付才释放，已付但核对不过（EXCEPTION）留给人工。
+ * 只有支付服务确认已关单 / 过期未付才释放，已付但核对不过（EXCEPTION）留给人工：整笔退回成功后置 RETURNED 才释放
+ * （P3 review B5，经 {@code StoreTerminalRefundService#returnException}）。
  *
  * <p><b>入账</b>：子单行锁下调 {@link StoreOrderSettlementService#attachCollection}（同一交易事务），按支付单号去重。
  */
@@ -67,7 +68,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     static final String CREATING = "CREATING", PENDING = "PENDING", UNKNOWN = "UNKNOWN", CLOSING = "CLOSING",
             EXCEPTION = "EXCEPTION", SUCCEEDED = "SUCCEEDED", FAILED = "FAILED", EXPIRED = "EXPIRED",
-            CANCELLED = "CANCELLED";
+            CANCELLED = "CANCELLED", RETURNED = "RETURNED";
     /** 占用子单（与 active_key 生成列同一集合） */
     static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
     /** 还要向支付服务回查才能定的 */
@@ -286,7 +287,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
-        if (SUCCEEDED.equals(row.getStatus())) return Outcome.DUPLICATE;
+        // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
+        if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;
         Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo);
         if (found.isEmpty()) {
@@ -359,7 +361,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
-            if (SUCCEEDED.equals(locked.getStatus())) return Outcome.DUPLICATE;
+            if (SUCCEEDED.equals(locked.getStatus()) || RETURNED.equals(locked.getStatus())) return Outcome.DUPLICATE;
             if (EXCEPTION.equals(locked.getStatus())) return Outcome.EXCEPTION;
             if (pushed != null && pushed.terminalNo() != null && !pushed.terminalNo().equals(locked.getTerminalNo())) {
                 // 以回查为准（入账按尝试号定子单，不按终端），只留痕
@@ -384,7 +386,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         unscoped(() -> writes.execute(tx -> {
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
-            if (!SUCCEEDED.equals(locked.getStatus())) {
+            if (!SUCCEEDED.equals(locked.getStatus()) && !RETURNED.equals(locked.getStatus())) {
                 card.write(attempts, locked.getId());
                 update(locked, EXCEPTION, reason, p, eventId);
             }
@@ -453,6 +455,12 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     public Outcome refunded(String attemptNo, String eventId, RefundFacts f) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
+        if (EXCEPTION.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return returned(row, eventId, f);
+        // 已按退款单号入过账的先认（推送与退款回查谁后到都走这里）：后到者算出的累计会超过实收，不能先当金额不符
+        if (SUCCEEDED.equals(row.getStatus()) && f.refundNo() != null && !f.refundNo().isBlank()
+                && unscoped(() -> offlinePayments.countRefund(row.getEntityNo(), f.refundNo())) > 0) {
+            return Outcome.DUPLICATE;
+        }
         String mismatch = !SUCCEEDED.equals(row.getStatus()) ? "ATTEMPT_" + row.getStatus()
                 : f.payOrderNo() != null && !f.payOrderNo().equals(row.getPayOrderNo()) ? "PAY_ORDER_MISMATCH"
                 : !row.getCurrency().equals(f.currency()) ? "CURRENCY_MISMATCH"
@@ -505,6 +513,56 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     f.kind(), f.refundedAt() == null ? now()
                             : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
                     f.operator()));
+            return Outcome.APPLIED;
+        }));
+    }
+
+    /**
+     * 异常收款的退款 = 整笔退回（P3 review B5）。不信推送：回查原单须已 REFUNDED 且已退累计不小于实收，否则 PENDING。
+     * 部分退款对不上任何一种处置（钱没进订单，无从折让），回 EXCEPTION 留给人工。子单、尝试两把锁下置 RETURNED；
+     * 那笔已挂进订单的（{@code ord_payment} 有原收款行）记一行负数流水抵掉，否则不碰流水。
+     */
+    private Outcome returned(OrdTerminalPayment row, String eventId, RefundFacts f) {
+        if (RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
+        long paid = row.getPaidMinor() == null ? 0 : row.getPaidMinor();
+        String mismatch = paid <= 0 || row.getPayOrderNo() == null ? "NOT_PAID"
+                : f.payOrderNo() != null && !f.payOrderNo().equals(row.getPayOrderNo()) ? "PAY_ORDER_MISMATCH"
+                : !row.getCurrency().equals(f.currency()) ? "CURRENCY_MISMATCH"
+                : f.refundNo() == null || f.refundNo().isBlank() || f.refundNo().length() > 64 ? "REFUND_NO_INVALID"
+                : f.refundMinor() != paid || f.refundedMinorTotal() != paid ? "RETURN_NOT_FULL"
+                : null;
+        if (mismatch != null) {
+            log.warn("[terminal-payment] 异常收款的退款不处置 attempt={} refund={} reason={}", row.getAttemptNo(),
+                    f.refundNo(), mismatch);
+            return Outcome.EXCEPTION;
+        }
+        Payment p = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), row.getAttemptNo()).orElse(null);
+        if (p == null || !"REFUNDED".equals(p.orderStatus()) || p.refundedMinor() != null && p.refundedMinor() < paid) {
+            log.warn("[terminal-payment] 异常收款退回回查未跟上 attempt={} refund={} query={}", row.getAttemptNo(),
+                    f.refundNo(), p == null ? null : p.orderStatus() + "/" + p.refundedMinor());
+            return Outcome.PENDING;
+        }
+        return unscoped(() -> writes.execute(tx -> {
+            subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                    .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
+            OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
+                    .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
+            if (RETURNED.equals(locked.getStatus())) return Outcome.DUPLICATE;
+            if (!EXCEPTION.equals(locked.getStatus())) return Outcome.EXCEPTION;
+            if (offlinePayments.countCollection(locked.getPayOrderNo()) > 0
+                    && offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) == 0) {
+                settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getSubOrderNo(),
+                        locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), paid, paid, true, f.kind(),
+                        f.refundedAt() == null ? now()
+                                : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
+                        f.operator()));
+            }
+            // fail_code 保留原异常原因，运营端已退回列表据此对账
+            attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId())
+                    .set("status", RETURNED).set("refunded_minor", paid).set("last_event_id", eventId)
+                    .set("settled_at", now()).set("updated_at", now()).setSql("version=version+1"));
+            log.info("[terminal-payment] 异常收款已整笔退回 attempt={} refund={} reason={}", locked.getAttemptNo(),
+                    f.refundNo(), locked.getFailCode());
             return Outcome.APPLIED;
         }));
     }

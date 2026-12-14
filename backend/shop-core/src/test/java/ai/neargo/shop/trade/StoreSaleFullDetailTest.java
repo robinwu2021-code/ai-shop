@@ -31,7 +31,7 @@ class StoreSaleFullDetailTest {
         sub.setTenantNo("MAIN");
         when(journal.storeSaleEvents("MAIN", "E1", "S1", "OS1")).thenReturn(java.util.List.of(
                 new ai.neargo.shop.trade.mapper.OfflinePaymentMapper.SaleEvent("REFUND", -100,
-                        java.time.LocalDateTime.of(2026, 12, 13, 13, 39), null)));
+                        java.time.LocalDateTime.of(2026, 12, 13, 13, 39), null, "REFUND", null)));
         var beans = new org.springframework.beans.factory.support.DefaultListableBeanFactory();
         service.setStoreSaleDetail(new ai.neargo.shop.trade.service.impl.StoreSaleDetail(journal,
                 beans.getBeanProvider(ai.neargo.shop.spi.invoice.InvoicePort.class)));

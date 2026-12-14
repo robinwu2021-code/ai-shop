@@ -85,10 +85,10 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /**
      * 挂在子单上的收款（只算收进来的：{@code purpose='PAY'}，终端退款流水 {@code purpose='REFUND'} 不算）。
-     * 指定终端收款的那笔连上尝试表取卡组织与卡号遮罩，给收银小票用（P3 刷卡任务书 S-6）。
+     * 指定终端收款的那笔连上尝试表取卡组织与卡号遮罩，给收银小票用（P3 刷卡任务书 S-6）；带上支付单号，小票刷卡行的 tradeNo 才有值（P3 review）。
      */
     @Select("""
-            SELECT p.amount_minor AS paid_minor,p.currency,p.pay_channel,t.card_brand,t.card_masked FROM ord_payment p
+            SELECT p.pay_order_no,p.amount_minor AS paid_minor,p.currency,p.pay_channel,t.card_brand,t.card_masked FROM ord_payment p
             LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
             WHERE p.tenant_no='MAIN' AND p.sub_order_no=#{sub} AND p.source='STORE_COLLECT'
                 AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0
@@ -153,15 +153,40 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     int insertCollection(OrdStoreCollection row, String recordNo);
 
-    record SaleEvent(String purpose, long amountMinor, LocalDateTime atTime, String actor) {}
+    /**
+     * 门店销售单的交易流水一行。{@code note} 区分退款方式（RETURN = 退回异常收款）；{@code attemptStatus} 是收款行
+     * 对应终端收款尝试的状态（EXCEPTION / RETURNED 的收款是挂上但核对不过的异常收款，不显示成收款成功）。
+     */
+    record SaleEvent(String purpose, long amountMinor, LocalDateTime atTime, String actor, String note,
+            String attemptStatus) {}
 
     @Select("""
-            SELECT purpose, amount_minor, COALESCE(received_at, created_at) AS at_time, recorded_by AS actor
-              FROM ord_payment
-             WHERE tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store}
-               AND sub_order_no=#{sub} AND deleted=0 AND status='CONFIRMED' AND purpose IN ('PAY','REFUND')
-             ORDER BY at_time, id
+            SELECT p.purpose, p.amount_minor, COALESCE(p.received_at, p.created_at) AS at_time,
+                   p.recorded_by AS actor, p.note,
+                   (SELECT t.status FROM ord_terminal_payment t WHERE p.pay_order_no IS NOT NULL
+                       AND t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no ORDER BY t.id DESC LIMIT 1)
+                       AS attempt_status
+              FROM ord_payment p
+             WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}
+               AND p.sub_order_no=#{sub} AND p.deleted=0 AND p.status='CONFIRMED' AND p.purpose IN ('PAY','REFUND')
+             ORDER BY at_time, p.id
             """)
     List<SaleEvent> storeSaleEvents(@Param("tenant") String tenant, @Param("entity") String entity,
+            @Param("store") String store, @Param("sub") String sub);
+
+    /** 没挂进流水的异常收款（核对不过的那 7 种原因）：钱在 near-pay、不在订单上，详情仍要看得到 */
+    record SaleException(long paidMinor, LocalDateTime paidAt, String status, String failCode,
+            LocalDateTime settledAt) {}
+
+    @Select("""
+            SELECT t.paid_minor, COALESCE(t.paid_at, t.created_at) AS paid_at, t.status, t.fail_code, t.settled_at
+              FROM ord_terminal_payment t
+             WHERE t.tenant_no=#{tenant} AND t.entity_no=#{entity} AND t.store_no=#{store} AND t.sub_order_no=#{sub}
+               AND t.status IN ('EXCEPTION','RETURNED') AND t.pay_order_no IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM ord_payment p WHERE p.tenant_no=t.tenant_no
+                   AND p.source='STORE_COLLECT' AND p.pay_order_no=t.pay_order_no)
+             ORDER BY t.id
+            """)
+    List<SaleException> storeSaleExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
             @Param("store") String store, @Param("sub") String sub);
 }

@@ -168,7 +168,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                 f.getSourceFactKey(),
                 f.getSourceOccurredAt().toInstant(ZoneOffset.UTC),
                 f.getPayloadSchemaVersion(),
-                new FrozenJson(f.getSnapshot(), f.getSnapshotHash()),
+                new FrozenJson(PrintSnapshotJson.canonical(json, f.getSnapshot()), f.getSnapshotHash()),
                 Printability.valueOf(f.getPrintability()),
                 f.getBlockCode(),
                 Arrays.asList(json.readValue(f.getDiagnostics(), String[].class)));

@@ -437,6 +437,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         long paidMinor = settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getSubOrderNo(),
                 order.getCurrency());
         var refunds = settlements.terminalRefunds(order.getEntityNo(), sub.getSubOrderNo()).stream().map(r -> {
+            // 退回异常收款（P3 review B5）：那笔不是这单的销售收入，没有发票要处理
+            if ("RETURN".equals(r.kind())) {
+                return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(), "NONE", null, null);
+            }
             var done = port == null ? java.util.Optional.<InvoicePort.RefundAdjustment>empty()
                     : port.refundAdjustment(invoiceScope, SOURCE_TYPE, sub.getSubOrderNo(), r.refundNo());
             return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(),

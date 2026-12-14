@@ -164,6 +164,7 @@ b-app GET /biz/store-orders/*/terminal-payments
 b-app GET /biz/store-orders/*/terminal-payments/*
 b-app POST /biz/store-orders/*/terminal-payments
 b-app POST /biz/store-orders/*/terminal-payments/*/cancel
+b-app POST /biz/store-orders/*/terminal-payments/*/return
 b-app POST /biz/store-orders/*/terminal-refunds
 b-app GET /biz/store-orders/*/terminal-refunds/*
 b-app POST /biz/auth/verify-password

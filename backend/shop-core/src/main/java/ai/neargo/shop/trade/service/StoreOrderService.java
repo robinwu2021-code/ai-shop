@@ -84,6 +84,7 @@ public interface StoreOrderService {
     /**
      * 终端退款与它的发票处理（P3 刷卡 T-10）。
      *
+     * @param kind          VOID 撤销 / REFUND 退款 / RETURN 退回异常收款（P3 review B5，不是本单销售收入，发票处理恒为 NONE）
      * @param invoiceAction VOIDED 已作废原发票 / ALLOWANCE 已开折让 / NONE 没有可处理的发票 / PENDING 待处理
      *                      （自动处理关着、在重试、或须人工）
      */
