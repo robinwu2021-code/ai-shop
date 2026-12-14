@@ -363,11 +363,22 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     @Override
     public void succeeded(String refundNo) {
         if (refundNo == null || refundNo.isBlank()) return;
-        // EXPIRED 也改：过期收尾是在查不到 near-pay 时做的，之后到的成功推送才是事实
+        // EXPIRED 也改：过期收尾是在查不到 near-pay 时做的，之后到的成功推送才是事实。
+        // FAILED 不改：near-pay 判过失败的单不会再推成功（其更新带 status='PROCESSING' 条件，2026-12-14 NearPay 确认），
+        // 真收到了就是两边对不上，可退额可能已被别的退款用掉，自动改成功会多退。记错误日志交人工核对。
         int n = unscoped(() -> refunds.update(null, new UpdateWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
-                .eq("refund_no", refundNo).ne("status", SUCCEEDED).set("status", SUCCEEDED).set("fail_code", null)
-                .set("settled_at", now()).set("updated_at", now()).setSql("version=version+1")));
-        if (n > 0) log.info("[terminal-refund] 退款成功 refund={}", refundNo);
+                .eq("refund_no", refundNo).notIn("status", SUCCEEDED, FAILED).set("status", SUCCEEDED)
+                .set("fail_code", null).set("settled_at", now()).set("updated_at", now()).setSql("version=version+1")));
+        if (n > 0) {
+            log.info("[terminal-refund] 退款成功 refund={}", refundNo);
+            return;
+        }
+        OrdTerminalRefund row = unscoped(() -> refunds.selectOne(new QueryWrapper<OrdTerminalRefund>()
+                .eq("tenant_no", TENANT).eq("refund_no", refundNo)));
+        if (row != null && FAILED.equals(row.getStatus())) {
+            log.error("[terminal-refund] 需人工核对：本地已判失败却收到退款成功推送，未自动改成功 attempt={} refund={} failCode={}",
+                    row.getRefundAttemptNo(), refundNo, row.getFailCode());
+        }
     }
 
     /**
@@ -562,6 +573,10 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         return at == null ? null : LocalDateTime.ofInstant(at, clock.getZone());
     }
 
+    /**
+     * {@code requestNo} 不落库、用 {@code refundNo} 填：near-pay 预建时两个字段用同一个值构造，永远相等；终端刷卡信封的
+     * AAD 由 near-pay 按 terminalNo|payOrderNo|refundNo 拼，requestNo 不参与（2026-12-14 NearPay 确认）。
+     */
     private RefundView view(OrdTerminalRefund r, boolean replayed) {
         return new RefundView(r.getRefundAttemptNo(), r.getOrderNo(), r.getPayOrderNo(), r.getRefundNo(),
                 r.getRefundNo(), r.getKind(), r.getNeedCard() == null ? null : r.getNeedCard() == 1,

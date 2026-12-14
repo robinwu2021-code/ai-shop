@@ -34,7 +34,7 @@ public interface StoreTerminalRefundPort {
 
     /**
      * 查 near-pay 退款单状态（{@code /internal/pay/v1/refunds/query}）。查不到回 empty，补偿任务过了执行时限按 EXPIRED
-     * 收尾，之后到的 REFUND_SUCCEEDED 仍会改成 SUCCEEDED；调用失败抛异常，调用方不改本地状态。默认实现回 empty（替身用）。
+     * 收尾，之后到的 REFUND_SUCCEEDED 仍会改成 SUCCEEDED（已判 FAILED 的不改，记日志交人工）；调用失败抛异常，调用方不改本地状态。默认实现回 empty（替身用）。
      */
     default Optional<Status> query(String entityNo, String refundNo, String outRefundNo) {
         return Optional.empty();

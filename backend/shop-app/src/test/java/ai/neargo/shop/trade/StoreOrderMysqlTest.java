@@ -1245,13 +1245,16 @@ class StoreOrderMysqlTest {
         // 过期释放了 300：可以再申请
         assertEquals("PREPARED", refund(REFUNDER, a, "TRR-5", 300, null).status());
 
-        // near-pay 有状态时以回查为准；过期后再到的成功推送仍改成 SUCCEEDED
+        // near-pay 有状态时以回查为准；过期后再到的成功推送仍改成 SUCCEEDED，判过失败的不改
         refundPay.remote.put(fresh.refundNo(), new StoreTerminalRefundPort.Status(fresh.refundNo(), "PROCESSING"));
         assertEquals("PROCESSING", terminalRefunds.get(REFUNDER, a.orderNo(), fresh.refundAttemptNo(), true).status());
         refundPay.remote.put(fresh.refundNo(), new StoreTerminalRefundPort.Status(fresh.refundNo(), "REJECTED"));
         assertEquals("FAILED", terminalRefunds.get(REFUNDER, a.orderNo(), fresh.refundAttemptNo(), true).status());
         terminalRefunds.succeeded(resent.refundNo());
         assertEquals("SUCCEEDED|", refundStatus(resent.refundAttemptNo()));
+        // 已判 FAILED 的再收到成功推送：不自动改成功（两边对不上、可能多退），留 FAILED 交人工（2026-12-14 与 NearPay 约定）
+        terminalRefunds.succeeded(fresh.refundNo());
+        assertEquals("FAILED|REJECTED", refundStatus(fresh.refundAttemptNo()));
 
         // 预建结果不明超过 30 分钟：按 outRefundNo 查一次定论，不再重发。查不到置 FAILED；查到就补上退款单号跟上
         refundPay.fails = new IllegalStateException("timeout");
