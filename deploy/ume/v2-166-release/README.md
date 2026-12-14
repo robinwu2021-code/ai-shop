@@ -784,7 +784,9 @@ sudo $B/run.sh restart
 - 结果：约 58 秒起好，health 200，重启 0 次；`[inbound] RabbitMQ 已启动：1 条外部订阅`，无声明报错；ERROR 只有原有的 ship-track 密钥未配。锁已解。
 - MQ：`conf/payment-sse.private.properties` 本就订 4 个键（`MALL.PAYMENT_SUCCEEDED`、`MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`），所以没有「补上」日志；
   `neargo` 账号进不了 broker 管理接口，broker 上的绑定照旧请 NearPay 在 .200 核对。
-- 建单冒烟（Oscar Retail QA 1121 建单再撤）：**未做**，待用户另行批准并提供门店登录方式。
+- 建单冒烟（Oscar Retail QA 1121 建单再撤）：用户已批准，**仍未做成**。pocket-card 的模拟器装的是 Pocket 2.1.4 正式包，刷卡只在 N5 硬件上开，到不了「待刷卡」；
+  .61 核对这家店最后一笔仍是 id 11（共 11 笔），没有新建尝试。要做须改用 N5 真机，或换 debug 测试台包（要卸载重装、重新登录），待用户定。
+- 换包后 1 小时日志：重启 0 次；新 ERROR 只有 21 条 `/biz/coupons` 的 `n_base.pmt_coupon` 缺表（原有问题，Pocket L1 回归触发），与本包无关。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-bd668a69d-20261214T133422Z $B/release-ref && sudo $B/run.sh restart`（库改动 36 / 37 对旧包无害，不用回退）。
 
 ## 执行记录：2026-12-14 .61 脚本 36（钱包付款方式列）与 37（状态注释）
