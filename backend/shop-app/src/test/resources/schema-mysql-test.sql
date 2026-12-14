@@ -15190,6 +15190,8 @@ CREATE TABLE IF NOT EXISTS ivc_store_setting
     store_no VARCHAR(64) NOT NULL,
     default_tax_type VARCHAR(16) NULL,
     invoice_timing VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    no_buyer_action VARCHAR(16) NULL,
+    donate_code VARCHAR(16) NULL,
     updated_by VARCHAR(64) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,

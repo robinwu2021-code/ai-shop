@@ -50,8 +50,8 @@ public final class InvoiceChannelRequestDtos {
             @NotBlank @Size(max = 128) String user,
             @NotBlank @Size(max = 256) String password,
             @Pattern(regexp = "[A-Fa-f0-9]{32}") String qrAesKeyHex,
-            @NotBlank @Size(max = 32) String rangeNo,
-            @NotNull @PositiveOrZero Long expectedRouteVersion) {
+            @Size(max = 32) String rangeNo,
+            @PositiveOrZero Long expectedRouteVersion) {
         @Override public String toString() { return "OpsCredentialsCommand[redacted]"; }
     }
 
@@ -65,10 +65,25 @@ public final class InvoiceChannelRequestDtos {
      * @param accountNo    完成时关联的通道账户；运营代建后即写入
      * @param handlerNo    认领的运营人员
      * @param rejectReason 驳回原因（给商家看）
+     * @param storeNo       送出门店（发票设置优化 S9：代办按主体，一个主体每家厂商一张进行中的单）
+     * @param relatedStores 运营端列表：同主体同厂商其他代办单的送出门店（O1 合并显示）；其余场合为空
      */
     public record RequestView(
             String requestNo, String entityNo, String storeNo, String regimeCode, String channelCode,
             String contactName, String contactPhone, String note, String status, String accountNo,
             String handlerNo, String rejectReason, String createdBy, LocalDateTime createdAt,
-            LocalDateTime updatedAt) {}
+            LocalDateTime updatedAt, java.util.List<String> relatedStores) {
+        public RequestView(String requestNo, String entityNo, String storeNo, String regimeCode, String channelCode,
+                String contactName, String contactPhone, String note, String status, String accountNo,
+                String handlerNo, String rejectReason, String createdBy, LocalDateTime createdAt,
+                LocalDateTime updatedAt) {
+            this(requestNo, entityNo, storeNo, regimeCode, channelCode, contactName, contactPhone, note, status,
+                    accountNo, handlerNo, rejectReason, createdBy, createdAt, updatedAt, java.util.List.of());
+        }
+
+        public RequestView withRelated(java.util.List<String> stores) {
+            return new RequestView(requestNo, entityNo, storeNo, regimeCode, channelCode, contactName, contactPhone,
+                    note, status, accountNo, handlerNo, rejectReason, createdBy, createdAt, updatedAt, stores);
+        }
+    }
 }

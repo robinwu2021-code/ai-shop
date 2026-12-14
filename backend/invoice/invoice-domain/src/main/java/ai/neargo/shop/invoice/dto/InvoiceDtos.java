@@ -121,9 +121,15 @@ public final class InvoiceDtos {
     /**
      * @param storeNo 号段归属门店（台湾发票 P1 S13：字轨按店）。B 端不传 = 当前门店；运营端必填
      */
-    public record ProviderRangeReq(@Pattern(regexp = "\\d{5}") String periodCode, @Size(max = 32) String storeNo) {
+    public record ProviderRangeReq(@Pattern(regexp = "\\d{5}") String periodCode, @Size(max = 32) String storeNo,
+            /** 用这个通道账户的凭据领号、号段归它（发票设置优化 S2）；不传＝营业人设定的账号、归使用中账户 */
+            @Size(max = 64) String accountNo) {
         public ProviderRangeReq(String periodCode) {
-            this(periodCode, null);
+            this(periodCode, null, null);
+        }
+
+        public ProviderRangeReq(String periodCode, String storeNo) {
+            this(periodCode, storeNo, null);
         }
     }
 
@@ -170,7 +176,14 @@ public final class InvoiceDtos {
              * 号段归属门店（台湾发票 P1 S13）：新号段必须属于某家店、且门店属于该主体，不再接受 {@code '*'}。
              * B 端不传 = 当前门店；运营端必填。
              */
-            @Size(max = 32) String storeNo) {}
+            @Size(max = 32) String storeNo,
+            /** 号段归这个通道账户（发票设置优化 S2）；不传＝归使用中账户 */
+            @Size(max = 64) String accountNo) {
+        public NumberRangeReq(String regimeCode, String periodCode, String track, Integer startNo, Integer endNo,
+                String storeNo) {
+            this(regimeCode, periodCode, track, startNo, endNo, storeNo, null);
+        }
+    }
 
     /**
      * 门店上传积压。pending 含待发、发送中、退避中；dueSoon = 已过预警时点未到期限；overdue = 已过法定期限仍未送达。
@@ -194,9 +207,10 @@ public final class InvoiceDtos {
     // ---- 运营端（TDD-发票模块 §18） ----
 
     /** 运营端发票查询：跨主体；主体 / 门店 / 号码都可选。 */
+    /** @param storeNo 门店号统一 32 位（发票设置优化 IS2） */
     public record OpsInvoiceQuery(
             @Size(max = 64) String entityNo,
-            @Size(max = 64) String storeNo,
+            @Size(max = 32) String storeNo,
             @Size(max = 32) String fiscalNumber,
             @Pattern(regexp = "[0-9]{5}") String periodCode,
             @Pattern(regexp = "ISSUED|VOIDED|REVOKING|REVOKED") String status,
@@ -312,7 +326,13 @@ public final class InvoiceDtos {
             long currentRemaining,
             /** 下一期期别与已备号码数（期末前要 > 0） */
             String nextPeriod,
-            long nextRemaining) {}
+            long nextRemaining,
+            /**
+             * 本店本期／下期可用号码数（发票设置优化 S10）：本店专用加主体共用；有使用中账户时只算绑它的号段
+             * （开票只取这些）。运营端（门店 {@code '*'}）等于主体合计。
+             */
+            long storeCurrentRemaining,
+            long storeNextRemaining) {}
 
     public record NumberRangeVO(
             String rangeNo,
@@ -326,7 +346,9 @@ public final class InvoiceDtos {
             int remaining,
             String status,
             /** MANUAL 商家登记 / PROVIDER 服务商配给 */
-            String allocationOwner) {}
+            String allocationOwner,
+            /** 号段归哪个通道账户（S10）；空＝未绑（没有路由时登记的） */
+            String channelAccountNo) {}
 
     public record InvoiceLineVO(
             int lineNo, String name, BigDecimal quantity, String unit, long unitPriceMinor, long amountMinor,
@@ -409,12 +431,26 @@ public final class InvoiceDtos {
 
     private static final String STORE_TAX_TYPE = "TAXABLE|ZERO_RATED|EXEMPT";
 
-    /** @param defaultTaxType null = 不带默认（自订行没填就是待补） */
+    /**
+     * @param defaultTaxType null = 不带默认（自订行没填就是待补）
+     * @param noBuyerAction  顾客没给载具或统编时（发票设置优化 S6）：PRINT 印证明联 / DONATE 捐赠 / ASK 收银时每次询问（付清自动开票问不了，按 PRINT）；null = PRINT
+     * @param donateCode     捐赠的爱心码（3–7 位数字），DONATE 时必填
+     */
     public record StoreSettingsReq(
             @Pattern(regexp = STORE_TAX_TYPE) String defaultTaxType,
-            @NotNull @Pattern(regexp = "ON_PAID|MANUAL|LATER") String invoiceTiming) {}
+            @NotNull @Pattern(regexp = "ON_PAID|MANUAL|LATER") String invoiceTiming,
+            @Pattern(regexp = "PRINT|DONATE|ASK") String noBuyerAction,
+            @Pattern(regexp = "[0-9]{3,7}") String donateCode) {
+        public StoreSettingsReq(String defaultTaxType, String invoiceTiming) {
+            this(defaultTaxType, invoiceTiming, null, null);
+        }
+    }
 
-    public record StoreSettingsVO(String defaultTaxType, String invoiceTiming) {}
+    public record StoreSettingsVO(String defaultTaxType, String invoiceTiming, String noBuyerAction, String donateCode) {
+        public StoreSettingsVO(String defaultTaxType, String invoiceTiming) {
+            this(defaultTaxType, invoiceTiming, null, null);
+        }
+    }
 
     /** @param sort 不传按 0；@param enabled 不传 = 启用 */
     public record StoreItemReq(
