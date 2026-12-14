@@ -774,7 +774,20 @@ sudo $B/run.sh restart
 
 名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
 
-## 待批准：交易库状态注释对齐（分支 `claude/doc27-schema-align-1214`，2026-12-14 起草，未执行）
+## 执行记录：2026-12-14 .61 脚本 36（钱包付款方式列）与 37（状态注释）
+
+- 依据：用户 12-14 在本会话「批准執行 36、37」。执行人：本会话。只动 .61 `n_trade_full`，未换包。
+- 连库：166 `~/v2deploy/q61.sh`。写前核对：MySQL 9.7.4、`read_only=0`、`super_read_only=0`、`server_id=1`、端口 3307；无 5 秒以上的事务；
+  `TOTAL_ROW_VERSIONS` ord_order 1、ord_terminal_payment 1、其余 0；`payment_method` 不在，`product_code` 与 36 号预期一致；`ord_terminal_payment` 27 行。
+  脚本上传到 `166:~/v2deploy/wallet-doc27-20261214/`，sha256 与本地一致（36 `603a34f1…`、37 `dafd6921…`）。
+- 结构留底：`166:~/v2deploy/backup/n_trade_full-before-36-37-20261214T131523Z.txt`（5 张表的 SHOW CREATE TABLE）。
+- **脚本 36**（21:15 台北）：`payment_method varchar(16)` 可空、默认 NULL，紧跟 `pay_channel`；`product_code` 注释已更新；27 行里 product_code 与 payment_method 都是空。
+- **脚本 37**（21:15 台北）：第 0 步 6 列 `matches` 全为 1、`all_six_match=1`；6 条全部执行，复核定义不变、注释已更新。
+- 旁注：`ord_terminal_payment.pay_channel` 等旧注释在 .61 上本来就是乱码（建表时客户端字符集不对，执行前即如此），这次没动。
+- 执行后 .81（仍跑 `b920d31e2-beauty`）health 200，近期日志无 Unknown column / SQL 语法错。
+- 回退：36 见脚本头（先撤含钱包的包，再 `DROP COLUMN payment_method`）；37 不需要。
+
+## 待批准：交易库状态注释对齐（分支 `claude/doc27-schema-align-1214`，2026-12-14 起草，**已执行，见上方执行记录**）
 
 27 号文档 §11.1 第 3 项。只改注释，与换包无先后要求。须用户在本会话里批准才执行。
 
@@ -782,7 +795,7 @@ sudo $B/run.sh restart
 |---|---|---|---|---|
 | 1 | `37-trade-status-comments.sql` | n_trade_full | 无要求 | 6 列只改 `COMMENT`（[审查单](../../../docs/technical/审查单-交易库-状态注释对齐-2026-12-14.md)）；`ALGORITHM=INSTANT`，定义不符即报错 |
 
-## 待批准：钱包扫码付（分支 `claude/wallet-qr`，2026-12-13 起草，未执行）
+## 待批准：钱包扫码付（分支 `claude/wallet-qr`，2026-12-13 起草；**第 1 步脚本 36 已于 12-14 执行**，换包未做）
 
 06 号契约 §7（定稿 v1）；TDD-门店销售单指定终端收款 §2.2。须用户在本会话里逐项批准才执行。
 
