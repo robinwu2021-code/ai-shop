@@ -423,7 +423,10 @@ class StoreScopedDailyRoutesFlowTest {
                 {"POST", "/biz/invoice-setup/provider-ranges"},
                 // 台湾发票 IV3 开通代办（I-S14）：12-07 模拟器验收在 .81 上 70006 STORE_ACCESS，即漏登记
                 {"GET", "/biz/invoice-channel-requests"}, {"POST", "/biz/invoice-channel-requests"},
-                {"POST", "/biz/invoice-channel-requests/ICR-MISSING/cancellation"}}) {
+                {"POST", "/biz/invoice-channel-requests/ICR-MISSING/cancellation"},
+                {"POST", "/biz/invoice-channel-accounts/ICB-MISSING/verification"},
+                {"POST", "/biz/invoice-channel-routes/activations"},
+                {"GET", "/biz/invoice-channel-routes/activations/check?accountNo=ICB-MISSING"}}) {
             var request = switch (r[0]) {
                 case "GET" -> get(r[1]);
                 case "PUT" -> put(r[1]);

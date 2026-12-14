@@ -193,10 +193,24 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 // 现场销售建单时明确 pointsIntegrated=false，实际冲正来自交易流水。
                 .withReturned(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
                         ? null : orderService.returnedOf(sub))
-                .withTrace(traceOf(sub))
+                .withTrace(logisticsOrNull("trace", sub, () -> traceOf(sub)))
                 .withPaymentResolution(paymentResolutionOf(sub))
                 .withLogisticsSync(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
-                        ? null : syncOf(sub.getSubOrderNo()));
+                        ? null : logisticsOrNull("sync", sub, () -> syncOf(sub.getSubOrderNo())));
+    }
+
+    /**
+     * 物流栏位读不到时留空，不让整张详情失败（发票设置优化 IS1，决策 Q4）：部署里物流表还没进 n_service 时，
+     * 详情 10500 会连带「開立發票」等入口一起打不开。物流迁库另做（B12）。
+     */
+    private <T> T logisticsOrNull(String part, OrdSubOrder sub, java.util.function.Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (org.springframework.dao.DataAccessException e) {
+            LOG.warn("ORDER_DETAIL_LOGISTICS_UNAVAILABLE {} {}: {}", part, sub.getSubOrderNo(),
+                    e.getMostSpecificCause().getMessage());
+            return null;
+        }
     }
 
 
