@@ -21,6 +21,18 @@ class NumberPrefixRegistryTest {
                 .map(NumberPrefixRegistry.Entry::prefix).collect(Collectors.toSet()))
                 .containsExactlyInAnyOrder("L","SH","DE","CM","EX");
     }
+    /** 状态口径（与 NearPay 一致）：本系统用工具发号的前缀须为 SEQ6，否则启动失败；RESERVED 可登记、不能发号 */
+    @Test void issuedPrefixesMustBeSeq6AndReservedIsAccepted() {
+        var registry=NumberPrefixRegistry.get();
+        registry.requireSequenced(List.of("OD","OS","TPA","TRA","MGA","L","SH","DE","CM","EX"));
+        assertThatThrownBy(()->registry.requireSequenced(List.of("MB"))).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SEQ6");
+        assertThat(registry.require("PO").sequenced()).isTrue();
+        assertThat(registry.require("PMB").format()).isEqualTo(NumberPrefixRegistry.LEGACY);
+        var reserved=NumberPrefixRegistry.parse(List.of("XR\texternal\tRESERVED\t1\tN\t外部号"));
+        assertThat(reserved.require("XR").format()).isEqualTo(NumberPrefixRegistry.RESERVED);
+        assertThatThrownBy(()->reserved.requireSequenced(List.of("XR"))).isInstanceOf(IllegalStateException.class);
+    }
     @Test void duplicateOrMalformedRowsAreRejected() {
         assertThatThrownBy(()->NumberPrefixRegistry.parse(List.of("OD\tai-shop\tSEQ6\t20\tN\t主单","OD\tnearpay\tPLANNED\t1\tN\t撞")))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("重复");

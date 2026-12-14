@@ -198,6 +198,7 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 **D1 统一号码工具（22 号 §2.2–2.5、2.8 第 3 步；本轮只切 TPA、TRA、MGA、OD、OS）**
 - 格式「前缀 + yyMMdd（业务时区，`shop.numbering.business-zone`）+ 6 位」，6 位按前缀全局计数（`sys_sequence` 键 `doc:<前缀>`，不含日期、不分日期行），满 999999 回到 000001。旧号原样保留；`DocumentNumberFormatter.isValid / dateOf` 新旧两种都认（新号 14/15 位，旧号 ≥16 位，不会撞）。
 - 前缀注册表 `backend/shop-base/src/main/resources/numbering/prefix-registry.tsv`（§2.5 初稿，74 个前缀，三端共用）：`format` = SEQ6（新格式，本工具发号）/ LEGACY（单据号服务旧格式，待迁）/ PLANNED（只登记）；`step` 号段步长；`offline` = Y 开放离线号段。`DocumentType` 的前缀必须登记（启动校验）；CI：`scripts/check-number-prefixes.py`（pre-push）与 `NumberPrefixRegistryTest`，前缀重复即失败。
+- 状态口径（2026-12-14 与 NearPay 定）：SEQ6 已由统一工具发号，本系统用工具发号的前缀（`PrefixSequences.ISSUED`：OD OS TPA TRA MGA L SH DE CM EX）启动时须为 SEQ6，否则启动失败；LEGACY 仍按旧格式或随机号发号，前缀已占用；PLANNED 只占前缀；RESERVED 外部或历史号，保留不再分配。NearPay PO/RQ/RF/RFV 为 SEQ6，会员号用 PMB。只支持单租户：加第二个租户前须先在号码里加租户段。
 - 统一工具 `SequenceNumbers`（shop-base SPI）/ `PrefixSequences`（shop-store-mybatis）：号段在独立短事务里领、内存缓存；领段时给 `cnt:<前缀>:<yyMMdd>` 加同样的数作「前缀 + 当天」出号量统计，超过 80 万告警（按领段计，略多于实际）；撞唯一键（回绕后）取下一个号，最多 3 次，仍撞就报错。
 - OD、OS 经单据号服务（`SegmentDocumentNumberGenerator` 对 SEQ6 类型委托统一工具，撞号按登记表判）；TPA、TRA、MGA 改由统一工具发号（按各自表的唯一键判撞号）。其余 DocumentType 仍旧格式；BizKey 底层替换与其它前缀本轮不做。
 - 离线号段 `POST /biz/number/segment/allocate` `{prefix, size(1..1000)}` → `{prefix, start, end}`（6 位序号闭区间）：只给注册表 offline=Y 的 L、SH、DE、CM、EX，其它回 10400；与在线出号同一计数器；号段不跨回绕点（可能少于 size）。登录到门店即可（`@perm.merchantAccount()` + 会话门店）。

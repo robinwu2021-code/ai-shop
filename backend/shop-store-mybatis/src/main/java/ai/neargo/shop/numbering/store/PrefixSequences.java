@@ -30,6 +30,12 @@ public final class PrefixSequences implements SequenceNumbers {
     private final Clock clock;
     private final Map<String, Segment> segments = new HashMap<>();
 
+    /**
+     * 本系统经本工具发号的前缀（22 号 D1 本轮：OD、OS、TPA、TRA、MGA，与 Pocket 离线号段 L、SH、DE、CM、EX）。
+     * 构造时检查都登记为 SEQ6，不是就启动失败。
+     */
+    public static final java.util.List<String> ISSUED = java.util.List.of("OD", "OS", "TPA", "TRA", "MGA", "L", "SH", "DE", "CM", "EX");
+
     public PrefixSequences(JdbcDocumentNumberRepository repository, ZoneId businessZone) {
         this(repository, Clock.system(businessZone));
     }
@@ -37,6 +43,7 @@ public final class PrefixSequences implements SequenceNumbers {
     public PrefixSequences(JdbcDocumentNumberRepository repository, Clock clock) {
         this.repository = Objects.requireNonNull(repository);
         this.clock = Objects.requireNonNull(clock);
+        NumberPrefixRegistry.get().requireSequenced(ISSUED);
     }
 
     LocalDate today() {

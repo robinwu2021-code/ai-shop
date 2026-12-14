@@ -40,8 +40,8 @@ public enum DocumentType {
                 throw new IllegalStateException("Duplicate or invalid document prefix: "+type);
             // 22 号 D1：前缀须先在注册表登记，且注册表说这个前缀由单据号服务发号
             var entry=NumberPrefixRegistry.get().require(type.prefix);
-            if(NumberPrefixRegistry.PLANNED.equals(entry.format()))
-                throw new IllegalStateException("Document prefix registered as PLANNED: "+type);
+            if(NumberPrefixRegistry.PLANNED.equals(entry.format()) || NumberPrefixRegistry.RESERVED.equals(entry.format()))
+                throw new IllegalStateException("Document prefix registered as "+entry.format()+": "+type);
         }
     }
 }

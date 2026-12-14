@@ -25,8 +25,8 @@ for n, raw in enumerate(REG.read_text(encoding='utf-8').splitlines(), 1):
     prefix, system, fmt, step, offline, _ = [c.strip() for c in cols]
     if not re.fullmatch(r'[A-Z]{1,3}', prefix):
         errors.append(f'第 {n} 行前缀不合法：{prefix}')
-    if fmt not in ('SEQ6', 'LEGACY', 'PLANNED'):
-        errors.append(f'第 {n} 行 format 只能是 SEQ6 / LEGACY / PLANNED')
+    if fmt not in ('SEQ6', 'LEGACY', 'PLANNED', 'RESERVED'):
+        errors.append(f'第 {n} 行 format 只能是 SEQ6 / LEGACY / PLANNED / RESERVED')
     if not step.isdigit() or not 1 <= int(step) <= 1000:
         errors.append(f'第 {n} 行 step 须在 1..1000')
     if offline not in ('Y', 'N') or (offline == 'Y' and fmt != 'SEQ6'):

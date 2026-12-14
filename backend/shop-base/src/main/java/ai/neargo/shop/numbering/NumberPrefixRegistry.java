@@ -17,10 +17,13 @@ import java.util.Optional;
 public final class NumberPrefixRegistry {
     /** 新格式：前缀 + yyMMdd + 6 位，按前缀全局计数、满 999999 回到 000001 */
     public static final String SEQ6 = "SEQ6";
-    /** 单据号服务的旧格式：前缀 + yyyyMMdd + ≥6 位，按天计数 */
+    /** 仍按旧格式发号（单据号服务按天计数，或 BizKey 随机号），前缀已被占用，以后再迁 */
     public static final String LEGACY = "LEGACY";
-    /** 只登记，本工具不发号 */
+    /** 只占前缀，本系统目前不发这种号 */
     public static final String PLANNED = "PLANNED";
+    /** 外部系统发号或历史号：前缀保留，不能再分配 */
+    public static final String RESERVED = "RESERVED";
+    private static final java.util.Set<String> FORMATS = java.util.Set.of(SEQ6, LEGACY, PLANNED, RESERVED);
 
     public static final String RESOURCE = "numbering/prefix-registry.tsv";
 
@@ -52,6 +55,17 @@ public final class NumberPrefixRegistry {
                 + "（先在 " + RESOURCE + " 登记）"));
     }
 
+    /**
+     * 启动检查：本系统经统一号码工具发号的前缀都必须登记为 SEQ6，否则启动失败（22 号 §2.5，与 NearPay 同一口径）。
+     */
+    public void requireSequenced(Collection<String> prefixes) {
+        for (String p : prefixes) {
+            Entry e = require(p);
+            if (!e.sequenced())
+                throw new IllegalStateException("号码前缀 " + p + " 由本系统按新格式发号，注册表须为 SEQ6，现为 " + e.format());
+        }
+    }
+
     public Collection<Entry> entries() {
         return entries.values();
     }
@@ -77,8 +91,8 @@ public final class NumberPrefixRegistry {
             String prefix = c[0].strip();
             if (!prefix.matches("[A-Z]{1,3}")) throw new IllegalStateException(RESOURCE + " 第 " + n + " 行前缀不合法：" + prefix);
             String format = c[2].strip();
-            if (!SEQ6.equals(format) && !LEGACY.equals(format) && !PLANNED.equals(format)) {
-                throw new IllegalStateException(RESOURCE + " 第 " + n + " 行 format 只能是 SEQ6 / LEGACY / PLANNED");
+            if (!FORMATS.contains(format)) {
+                throw new IllegalStateException(RESOURCE + " 第 " + n + " 行 format 只能是 SEQ6 / LEGACY / PLANNED / RESERVED");
             }
             int step;
             try {
