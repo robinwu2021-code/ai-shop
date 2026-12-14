@@ -1,6 +1,6 @@
 # 审查单 · 交易库 `ord_order` 加 `replaces_order_no` 与索引
 
-状态：**待独立审查、待用户批准**（设计 DDL、测试库、生成实体已在分支 `claude/merge-card-auth-1214` 上改好；**不在 .61 执行**，`deploy/ume/v2-166-release/34-trade-order-replaces.sql` 执行另需用户批准）
+状态：**独立审查有条件通过（2026-12-14），条件已按下方 §6 补齐；待用户批准执行**。目标库 .61 `n_trade_full`；脚本 `deploy/ume/v2-166-release/34-trade-order-replaces.sql`，执行须用户在会话里逐项批准
 关联：[TDD-门店销售单指定终端收款 §2.3](./TDD-门店销售单指定终端收款.md) · Pocket `04-执行计划/22-刷卡与权限-合并前完整方案-2026-12-14.md` §4.3 第 8–9 条
 创建：2026-12-14
 
@@ -15,7 +15,7 @@
 
 落点：`scripts/gen-retail-ddl.py`（ADD_COLUMNS / NAMED_INDEX）→ `05-n_trade.sql`（基础 DDL 不在本仓库，按生成器的位置手工同步：加列在 `deleted` 之后、索引在键表末尾）、美业测试库 `V1__trade_design.sql`；
 `schema-test-extra.sql` → `gen-mysql-test-schema.py` → `schema-mysql-test.sql`；`gen-trade-design-test-schema.py` → `schema-trade-design-mysql-test.sql`；`gen-trade-entities.py` → `store.entity.OrdOrder`。
-旧实体 `trade.entity.OrdOrder` **不加字段**：写读都用显式列名（建单时 `UPDATE … SET replaces_order_no`、回查 `replaces_order_no=?`），没加列的库只要不传 `replacesOrderNo` 就不受影响。
+旧实体 `trade.entity.OrdOrder` 不加字段，但生成实体 `store.entity.OrdOrder` 已含这一列，`OrderPlacementPortImpl` 的 `selectOne` 会展开它，`StoreTerminalPaymentServiceImpl#replaced` 也会查它。所以**新包连到没加列的库时，下单、刷卡入账都会报 `Unknown column`**：必须先执行脚本再换新包；回退时先回旧包，再 DROP。
 
 ## 2 为什么需要
 
@@ -35,3 +35,18 @@
 2. 索引列序：查询条件是 tenant + store + replaces，等值匹配。
 3. 不加唯一键：同一原单理论上可以被重开多次（第一张新单又结果不明时）。
 4. 回退：无数据时可 DROP。
+
+## 6 独立审查（2026-12-14）
+
+结论：有条件通过。脚本安全、可重复执行；字符集与单号列一致；索引的三列正是 `replaced()` 的等值条件。条件与处理：
+
+| 条件 | 处理 |
+|---|---|
+| 原文「没加列的库不受影响」与代码不符 | 已改正 §1：先脚本后新包，回退先回旧包 |
+| 未写明目标库 | 脚本头与本单写明 `n_trade_full`，命令行带库名；脚本第 0 步打印 `DATABASE()`；README 补 34 |
+| INSTANT 加列的前提 | 脚本头列出执行前只读核对：MySQL ≥ 8.0.29、`TOTAL_ROW_VERSIONS` < 64、`deleted` 列存在、无长事务 |
+| 元数据锁排队 | 脚本开头 `SET SESSION lock_wait_timeout = 5` |
+| 回退 | 先回旧包，确认 `replaces_order_no IS NOT NULL` 为 0 行再 DROP |
+
+测试库 `schema-mysql-test.sql`、`schema-test-extra.sql` 的列没写 `COLLATE utf8mb4_bin`、也没建索引，只影响测试，不挡发布，后续顺手补。
+

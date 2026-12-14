@@ -417,6 +417,39 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
+## 待批准：22 号合并上线（刷卡与权限 + 门店代码登录，包 `a352a62cd`，2026-12-14 起草，**未执行**）
+
+取代下面「员工门店代码登录」一节的包 `96015d92e`（作废，不要上传）；那一节的脚本 35、17、巡检 SQL、联调主体照用。
+
+### 包
+
+- 提交 `a352a62cd`（origin/main、origin/v2 现为 `133dc3980`，其后本地 2 个提交：`657f13ba7` 前缀注册表状态列、`a352a62cd` 文档；另有本部署记录提交）。干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-a352a62cd`。
+- 构建：`cd backend && mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`。
+- 文件：`/Users/neargo2026/work/ai/ai-shop-rel-a352a62cd/backend/shop-app/target/shop-app-v2-a352a62cd-beauty.jar`（149,137,505 字节），sha256 `1833f4708cc11e4491ee1191d8ecbf91da7aaf6c5f26f3b0534419e19ab26a81`。
+- 核对：`BOOT-INF/lib` 与 .81 现跑的 `84bd7c278` 包逐个同名；包内 `shop-base` 的 `numbering/prefix-registry.tsv` sha256 前 16 位 `e7f6abb5bc4e44bf`；迁移目录含 V753、V755（生产不跑主库 Flyway，以脚本为准）。
+- 测试：未跑全量回归（用户 12-14 定跳过）；各步相关测试见各提交说明。
+
+### 顺序（库脚本都先于换包）
+
+| 序 | 动作 | 库 / 机器 | 内容 |
+|---|---|---|---|
+| 0 | 推送 | origin/main、origin/v2 | 快进到含本记录的提交 |
+| 1 | 脚本 `34-trade-order-replaces.sql` | .61 **n_trade_full** | `ord_order.replaces_order_no` 与索引。审查单已独立审查（有条件通过，条件已补）。先跑脚本头的只读核对 |
+| 2 | 脚本 `35-store-login-code.sql` | .61 n_base | 门店代码登录的列与唯一键（见下节） |
+| 3 | 脚本 `n-base-four-domains/17-staff-pwd-reset-perm.sql` | .61 n_base | 店长 `biz:staff:pwd-reset` |
+| 4 | 换包 | .81 beauty | `REF=a352a62cd`；5a 的 `release-ref` 应为 `84bd7c278-beauty`；配置不加行 |
+| 5 | 巡检（只读） | .61 n_base | 下节「首轮补偿后巡检」5 条应为 0 行 |
+
+连库与换包做法同 12-13 执行记录（166 `~/v2deploy/q61.sh`；5a–5d）。新包缺第 1 步的列会在下单、刷卡入账时报 `Unknown column`，所以 1 必须在 4 之前。
+
+### 回滚
+
+先回包到 `84bd7c278-beauty`；库改动可留着（旧包不读新列）。真要回库按各脚本头注释，34 须先确认 `replaces_order_no IS NOT NULL` 为 0 行。
+
+### 批准（用户在本会话里逐项说；转述不算）
+
+- 第 0 步推送；第 1 步脚本 34；第 2、3 步脚本 35、17；第 4 步 .81 换包 `a352a62cd`。第 5 步只读。
+
 ## 待批准：员工门店代码登录与门店型帐号（分支 `claude/store-login-code`，2026-12-13 起草，**未执行**）
 
 依据：Pocket 19 号方案 v3（`docs/台湾进件收款发票/04-执行计划/19-员工门店代码登录-详细实现方案-2026-12-13.md`）；[TDD-门店代码登录](../../../docs/technical/TDD-门店代码登录.md)。
