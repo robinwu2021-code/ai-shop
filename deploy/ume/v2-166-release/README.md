@@ -417,6 +417,17 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
+## 执行记录：2026-12-14 22 号合并上线（第 0–3 步已执行，第 4 步换包暂停）
+
+- 依据：用户 12-14 在本会话「批准執行 0 到 4」。执行人：本会话。
+- **0 推送**：快进 `origin/main`、`origin/v2` `133dc3980..34058ace0`，pre-push 通过。
+- 连库：166 `~/v2deploy/q61.sh`。写前核对：MySQL 9.7.4、`read_only=0`、`super_read_only=0`、`server_id=1`、端口 3307。脚本上传到 `166:~/v2deploy/card-auth-20261214/`，sha256 与本地一致（34 `729e3bea…`、35 `f0db2220…`、17 `4f1f7d37…`）。
+- **1 脚本 34**（`n_trade_full`，13:24 台北）：跑前 `TOTAL_ROW_VERSIONS=0`、`deleted` 列在、无长事务，表约 57 行。结构留底 `166:~/v2deploy/backup/ord_order-before-34-20261214T052400Z.sql`。执行后 `replaces_order_no varchar(32)` 可空、默认 NULL、`utf8mb4_bin`；`idx_order_replaces` 三列。
+- **2 脚本 35**（`n_base`）：结构留底 `n_base-before-35-20261214T052414Z.sql`。跑前核对 6 项为 0，跑后 6 项为 1。
+- **3 脚本 17**（`n_base`）：角色留底 `n_base-roles-before-17-20261214T052414Z.txt`。店长 50 → 51，店员 18 不变；功能点 `biz:staff:pwd-reset` 已在。
+- **4 换包：暂停，未换**。5a 发现 `.81` 的 `release-ref` 是 `80571c264-full90b-beauty`，不是预期的 `84bd7c278-beauty`。12-13 14:05–14:55（服务器时间）有人先后换上 `84bd7c278-refund89`、`-refund89b`、`80571c264-full90`、`-full90b`，本文档无记录。`80571c264`（`codex/p3-payment-event-trade-tx` 合 v2）是本包 `a352a62cd` 的祖先，但 `-full90b` 包是否带提交以外的改动未核对。按规程停下，等找到当前包的主人。
+- 库改动对现跑的包无害：新列可空、有默认值，旧代码不读。
+
 ## 待批准：22 号合并上线（刷卡与权限 + 门店代码登录，包 `a352a62cd`，2026-12-14 起草，**未执行**）
 
 取代下面「员工门店代码登录」一节的包 `96015d92e`（作废，不要上传）；那一节的脚本 35、17、巡检 SQL、联调主体照用。
