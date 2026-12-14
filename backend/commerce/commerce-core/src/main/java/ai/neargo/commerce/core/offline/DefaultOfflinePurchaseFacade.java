@@ -34,7 +34,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     private boolean testAllowed(OrderQuery q) { return testStores.contains(q.store().storeNo()); }
     public DocumentationView documentation(ActorContext actor,OrderQuery q) {
         operator(actor);
-        return locked(actor,q,"commerce:mall:order:read",o->{
+        return read(actor,q,"commerce:mall:order:read",o->{
             var actions=offline.actions(actor.tenantNo(),q.orderNo());
             var confirmations=actions.stream().filter(a->"CONFIRM".equals(a.kind())).map(a->{
                 var c=a.review();
@@ -71,7 +71,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     public DefaultOfflinePurchaseFacade normalRefunds(ai.neargo.commerce.core.mall.RefundRepository repository){this.normalRefunds=repository;return this;}
     private List<OfflineCashRefundPort.View> lateRefunds(ActorContext a,OrderQuery q){
         if(normalRefunds==null)return List.of();
-        return locked(a,q,capability(a,"commerce:mall:order:read"),o->normalRefunds.forOrder(o).stream().filter(r->r.preview().refundNo().startsWith("late-")&&r.command()!=null).map(r->new OfflineCashRefundPort.View(r.preview().refundNo(),r.command().originalPaymentNo(),r.view().cashAmount(),r.view().status()==AsyncStatus.SUCCEEDED?"REFUNDED":r.view().status()==AsyncStatus.FAILED?"REJECTED":"AWAITING_PAYOUT","关闭后迟到款退回原付款方",null,List.of())).toList());
+        return read(a,q,capability(a,"commerce:mall:order:read"),o->normalRefunds.forOrder(o).stream().filter(r->r.preview().refundNo().startsWith("late-")&&r.command()!=null).map(r->new OfflineCashRefundPort.View(r.preview().refundNo(),r.command().originalPaymentNo(),r.view().cashAmount(),r.view().status()==AsyncStatus.SUCCEEDED?"REFUNDED":r.view().status()==AsyncStatus.FAILED?"REJECTED":"AWAITING_PAYOUT","关闭后迟到款退回原付款方",null,List.of())).toList());
     }
     private OfflineCashRefundPort.View lateRefund(ActorContext a,OrderQuery q,String no){return lateRefunds(a,q).stream().filter(r->r.refundNo().equals(no)).findFirst().orElseThrow(()->fail("NOT_FOUND"));}
     private OfflineCashRefundPort.View adoptLate(ActorContext a,OrderQuery q,String no){
@@ -80,8 +80,8 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     }
     public DefaultOfflinePurchaseFacade cashRefunds(OfflineCashRefundPort cashRefunds){this.cashRefunds=Objects.requireNonNull(cashRefunds);return this;}
     private OfflineCashRefundPort.Target cashTarget(OrderQuery q){if(cashRefunds==null)throw fail("REFUND_UNAVAILABLE");return new OfflineCashRefundPort.Target(q.store(),q.orderNo(),false);}
-    public List<OfflineCollectionPort.CashReceipt> cashReceipts(ActorContext a,OrderQuery q){operator(a);locked(a,q,"commerce:mall:order:read",o->null);uow.requireOutsideTransaction();return collection.receipts(a.tenantNo(),q.orderNo());}
-    public List<OfflineCashRefundPort.View> cashRefunds(ActorContext a,OrderQuery q){locked(a,q,capability(a,"commerce:mall:order:read"),o->null);var all=new ArrayList<>(cashRefunds.list(cashTarget(q)));for(var late:lateRefunds(a,q))if(all.stream().noneMatch(r->r.refundNo().equals(late.refundNo())))all.add(late);return List.copyOf(all);}
+    public List<OfflineCollectionPort.CashReceipt> cashReceipts(ActorContext a,OrderQuery q){operator(a);read(a,q,"commerce:mall:order:read",o->null);uow.requireOutsideTransaction();return collection.receipts(a.tenantNo(),q.orderNo());}
+    public List<OfflineCashRefundPort.View> cashRefunds(ActorContext a,OrderQuery q){read(a,q,capability(a,"commerce:mall:order:read"),o->null);var all=new ArrayList<>(cashRefunds.list(cashTarget(q)));for(var late:lateRefunds(a,q))if(all.stream().noneMatch(r->r.refundNo().equals(late.refundNo())))all.add(late);return List.copyOf(all);}
     public OfflineCashRefundPort.View requestCashRefund(ActorContext a,OrderQuery q,OfflineCashRefundPort.Request c){operator(a);locked(a,q,"commerce:mall:offline:refund:confirm",o->null);if(c==null)throw fail("INVALID_REQUEST");
         var receipt=collection.receipts(a.tenantNo(),q.orderNo()).stream().filter(r->r.paymentNo().equals(c.paymentNo())).findFirst().orElseThrow(()->fail("REFUND_ORIGINAL_UNPROVEN"));
         var original=locked(a,q,"commerce:mall:offline:refund:confirm",o->payment(o));
@@ -141,7 +141,14 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     }
     private static MallException fail(String code) { return new MallException(code); }
     private static void text(String v,int max) { if(v==null || v.isBlank() || v.length()>max)throw fail("INVALID_REQUEST"); }
+    private <T>T read(ActorContext a,OrderQuery q,String capability,Function<MallSnapshot.Order,T> work) {
+        return locked(a,q,capability,false,work);
+    }
+
     private <T>T locked(ActorContext a,OrderQuery q,String capability,Function<MallSnapshot.Order,T> work) {
+        return locked(a,q,capability,true,work);
+    }
+    private <T>T locked(ActorContext a,OrderQuery q,String capability,boolean write,Function<MallSnapshot.Order,T> work) {
         if(a==null || q==null || q.store()==null || !q.store().tenantNo().equals(a.tenantNo())
                 || a.principalNo()==null || a.accountSessionFingerprint()==null || a.accountSessionFingerprint().isBlank()
                 || a.subjectKind()!=SubjectKind.ACCOUNT && a.subjectKind()!=SubjectKind.OPERATOR)throw fail("FORBIDDEN");
@@ -149,7 +156,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
         return uow.required(()->{
             var allowed=auth.authorize(a,q.store(),capability);
             if(allowed==null || !allowed.allowed())throw fail("FORBIDDEN");
-            uow.requireStoreWriter(q.store());
+            if (write) uow.requireStoreWriter(q.store());
             var live=stores.find(q.store()).filter(s->s.store().equals(q.store()));
             var account=accounts.lockSubscriptionAccount(q.store());
             // Merchants act only on a live store. Operators must still record or fence real money
@@ -246,7 +253,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
         });
     }
     public String evidence(ActorContext actor,OrderQuery query,String key) {
-        var record=locked(actor,query,capability(actor,"commerce:mall:offline:evidence"),o->{
+        var record=read(actor,query,capability(actor,"commerce:mall:offline:evidence"),o->{
             var e=offline.evidence(actor.tenantNo(),key).orElseThrow(()->fail("NOT_FOUND"));
             if(!e.scope().orderNo().equals(query.orderNo()) || !e.scope().store().equals(query.store()))throw fail("EVIDENCE_FORBIDDEN");
             if(actor.subjectKind()==SubjectKind.ACCOUNT && (!"BUYER_RECEIPT".equals(e.scope().purpose())
@@ -299,10 +306,10 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
         return instructions(actor,order);
     }
     public InstructionsView instructions(ActorContext actor,OrderQuery order) {
-        return locked(actor,order,actor!=null && actor.subjectKind()==SubjectKind.OPERATOR?"commerce:mall:order:read":"commerce:mall:read",this::view);
+        return read(actor,order,actor!=null && actor.subjectKind()==SubjectKind.OPERATOR?"commerce:mall:order:read":"commerce:mall:read",this::view);
     }
     public List<ClaimView> claims(ActorContext actor,OrderQuery order) {
-        return locked(actor,order,actor!=null && actor.subjectKind()==SubjectKind.OPERATOR?"commerce:mall:order:read":"commerce:mall:read",o->
+        return read(actor,order,actor!=null && actor.subjectKind()==SubjectKind.OPERATOR?"commerce:mall:order:read":"commerce:mall:read",o->
             offline.claims(order.store().tenantNo(),o.orderNo()).stream()
                 .filter(c->actor.subjectKind()==SubjectKind.OPERATOR || actor.principalNo().equals(c.submitterNo()))
                 .map(OfflineRepository.Claim::view).toList());
@@ -372,7 +379,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     public Optional<ActionView> action(ActorContext actor, OrderQuery order, String actionNo) {
         operator(actor);
         text(actionNo,64);
-        return locked(actor,order,"commerce:mall:order:read",o ->
+        return read(actor,order,"commerce:mall:order:read",o ->
                 offline.action(actor.tenantNo(),o.orderNo(),actionNo).map(OfflineRepository.Action::view));
     }
 
