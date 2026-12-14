@@ -76,7 +76,8 @@ public class BizStoreOrderTerminalPaymentController {
     }
 
     /**
-     * 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务。找不到在职帐号时留空，
+     * 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务。找不到在职帐号时留空，建单回
+     * {@code PAY_OPERATOR_REQUIRED}（AS-A3），读不受影响；
      * 不拿会话主体号顶替（P3 review：主体号不是员工号，带给支付服务会被当成员工记账）。
      */
     private Scope scope() {

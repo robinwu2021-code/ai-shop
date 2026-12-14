@@ -79,7 +79,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
 
     private static AttemptView view() {
         return new AttemptView("TPA1", "OD1", "SO1", "PO1", "P3-01", 1000, "TWD", "PENDING",
-                Instant.parse("2026-12-11T00:10:00Z"), null, false, null, null, null, 0);
+                Instant.parse("2026-12-11T00:10:00Z"), null, false, null, null, null, 0, "MA1");
     }
 
     @Test
@@ -88,7 +88,8 @@ class BizStoreOrderTerminalPaymentControllerTest {
         mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON)
                         .content(BODY.replace("}", ",\"productCode\":\"NEWEBPAY_CARD\",\"storeNo\":\"S9\"}")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.payOrderNo").value("PO1"))
-                .andExpect(jsonPath("$.refundedMinor").value(0));
+                .andExpect(jsonPath("$.refundedMinor").value(0))
+                .andExpect(jsonPath("$.operatorNo").value("MA1"));
         verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
     }
 
@@ -121,7 +122,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
         for (ErrorCode code : List.of(ErrorCode.NOT_FOUND, ErrorCode.STORE_ORDER_STATE_INVALID,
                 ErrorCode.STORE_ORDER_CURRENCY_MISMATCH, ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE,
                 ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, ErrorCode.STORE_ORDER_TERMINAL_UNAVAILABLE,
-                ErrorCode.CONFLICT, ErrorCode.PAY_CHANNEL_UNAVAILABLE)) {
+                ErrorCode.CONFLICT, ErrorCode.PAY_CHANNEL_UNAVAILABLE, ErrorCode.PAY_OPERATOR_REQUIRED)) {
             when(service.create(any(), eq("OD1"), any())).thenThrow(new BizException(code));
             mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON).content(BODY))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(code.code()));

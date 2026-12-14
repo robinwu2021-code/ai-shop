@@ -797,6 +797,9 @@ class StoreOrderMysqlTest {
         var sent = terminalPay.creates.getFirst();
         assertEquals(view.subOrderNo(), sent.subOrderNo());
         assertEquals("P3-01", sent.terminalNo());
+        // AS-A3：视图回发起人员工号；建单带给 near-pay 的操作人与属主（主体、门店）同一套
+        assertEquals("U1", a.operatorNo());
+        assertEquals(List.of("U1", "E1", "S1"), List.of(sent.operatorNo(), sent.entityNo(), sent.storeNo()));
 
         var again = charge(view, "TP-K1", null);
         assertEquals(a.attemptNo(), again.attemptNo());
@@ -806,6 +809,22 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "TP-K2", null));
         assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> orders.cancel(CLERK, view.orderNo(), null));
         assertEquals(1, terminal.list(TILL, view.orderNo()).size());
+        assertEquals("U1", terminal.list(TILL, view.orderNo()).getFirst().operatorNo());
+        assertEquals("U1", terminal.get(TILL, view.orderNo(), a.attemptNo(), false).operatorNo());
+    }
+
+    @Test
+    void terminalChargeWithoutAnActiveStaffNoIsRefusedBeforeAnythingIsReserved() {
+        var view = sale("POS-TP-NOOP");
+        int sent = terminalPay.creates.size();
+        for (String none : new String[] {null, " "}) {
+            assertCode(ErrorCode.PAY_OPERATOR_REQUIRED, () -> terminal.create(
+                    new StoreTerminalPaymentService.Scope("E1", "S1", none), view.orderNo(),
+                    new StoreTerminalPaymentService.CreateCmd("TP-NOOP", "P3-01", null, "TWD")));
+        }
+        assertEquals(sent, terminalPay.creates.size(), "没有操作人不送 near-pay");
+        assertEquals(0, terminal.list(TILL, view.orderNo()).size(), "也不留占位行");
+        assertEquals("PENDING", charge(view, "TP-NOOP", null).status(), "同一张单换有员工号的人照常能收");
     }
 
     @Test

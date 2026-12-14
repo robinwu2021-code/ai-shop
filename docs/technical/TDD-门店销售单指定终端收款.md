@@ -96,10 +96,12 @@
   "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false,
   // 2026-12-11 S-6 起：
   "card": { "brand": "VISA", "last4": "3294", "entryMode": "CONTACTLESS" }, "authCode": "930412",
-  "paidAt": "…", "refundedMinor": 0 }
+  "paidAt": "…", "refundedMinor": 0,
+  // 2026-12-14 AS-A3 起：发起人员工号（mch_account_no，§6.6；即 near-pay 支付单 operator），旧行可能为 null
+  "operatorNo": "MA…" }
 ```
 
-错误按本仓库约定一律 HTTP 200 + 信封 `code`：`NOT_FOUND`(10404) / `STORE_ORDER_STATE_INVALID`(20024，已付、已取消、撤回时已付) / `STORE_ORDER_CURRENCY_MISMATCH`(20030) / `STORE_ORDER_AMOUNT_EXCEEDS_DUE`(20031) / `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`(20032) / `STORE_ORDER_TERMINAL_UNAVAILABLE`(20033) / `CONFLICT`(10409，同键不同内容) / `PAY_CHANNEL_UNAVAILABLE`(70045) / `BAD_REQUEST`(10400，入参与请求头)。没有 `ORDER_ALREADY_PAID`、`IDEMPOTENCY_CONFLICT` 这类码（方案稿旧名）。
+错误按本仓库约定一律 HTTP 200 + 信封 `code`：`NOT_FOUND`(10404) / `STORE_ORDER_STATE_INVALID`(20024，已付、已取消、撤回时已付) / `STORE_ORDER_CURRENCY_MISMATCH`(20030) / `STORE_ORDER_AMOUNT_EXCEEDS_DUE`(20031) / `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`(20032) / `STORE_ORDER_TERMINAL_UNAVAILABLE`(20033) / `CONFLICT`(10409，同键不同内容) / `PAY_CHANNEL_UNAVAILABLE`(70045) / `PAY_OPERATOR_REQUIRED`(70136，建单时找不到发起人的在职员工号，不建单不占位；2026-12-14 AS-A3) / `BAD_REQUEST`(10400，入参与请求头)。没有 `ORDER_ALREADY_PAID`、`IDEMPOTENCY_CONFLICT` 这类码（方案稿旧名）。
 
 `amountMinor` 不传 = 剩余应收；传了必须等于剩余应收（J-4）。
 
@@ -152,6 +154,7 @@
 | 小票 tradeNo | `OfflinePaymentMapper.collections` 选上 `p.pay_order_no`，收银小票刷卡行的 `tradeNo` 有值 | 无 |
 | 店长授权单 | 核销挪进原收款行锁内：先看同 key 是否已有行（并发首发的后到者回重放、不核销），再复核可退额，通过后才核销 | 无 |
 | operatorNo | 找不到在职员工号时不再拿会话主体号顶替：收款留空；退款申请回 `PAY_REFUND_OPERATOR_REQUIRED`（70087，已登记），读不受影响 | 新增一种失败 |
+| AS-A3 操作人（2026-12-14） | 收款尝试视图（建单、列表、单笔、撤回，新旧路径同形）加 `operatorNo`，取 `ord_terminal_payment.operator_no`；建单找不到在职员工号回 `PAY_OPERATOR_REQUIRED`（70136，新增），不再留空建单。near-pay 送渠道前核对 `X-Staff-No` 等于支付单 operator（Pocket `25-P3终端员工身份-加固方案` §3.1） | 应答加字段；新增一种失败 |
 
 **B5 退回异常收款（2026-12-14 实现；用户「按方案做」）**
 

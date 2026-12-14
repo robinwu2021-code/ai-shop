@@ -31,10 +31,14 @@ public interface StoreTerminalPaymentService {
      * 没挂进订单的 STORE_MISMATCH、CURRENCY_MISMATCH、BIZ_NO_MISMATCH、AMOUNT_MISMATCH、PAY_ORDER_MISMATCH、
      * TERMINAL_MISMATCH、ATTACH_REJECTED，以及原单已另开新单后才付成功的 DUPLICATE_AFTER_REORDER（22 号 D2）；
      * 已挂进订单（子单已不收款）的 OVERPAID、LATE_PAYMENT。
+     *
+     * <p>{@code operatorNo} 是发起这笔尝试的员工号（{@code mch_account_no}，06 §6.6），也就是 near-pay 支付单的 operator；
+     * 端上续用本机进行中的尝试前拿它比对当前收银员（AS-A3）。旧行可能为空。
      */
     record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
-                       boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) { }
+                       boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
+                       String operatorNo) { }
 
     /** {@code last4} 只有末四位；不给 BIN 与卡号 */
     record CardView(String brand, String last4, String entryMode) { }

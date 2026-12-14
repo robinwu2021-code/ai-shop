@@ -118,6 +118,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     @Override
     public AttemptView create(Scope scope, String orderNo, CreateCmd cmd) {
+        // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
+        if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
         // 摘要口径保持不变（末尾原是 productCode，S-5 删除后恒为空串），已落库尝试的同 key 重放不会误判冲突
         String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
@@ -691,7 +693,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                         : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
         return new AttemptView(r.getAttemptNo(), r.getOrderNo(), r.getSubOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
-                card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor());
+                card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
+                r.getOperatorNo());
     }
 
     private Instant instant(LocalDateTime at) {

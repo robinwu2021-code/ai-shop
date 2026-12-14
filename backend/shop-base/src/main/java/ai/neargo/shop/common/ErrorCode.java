@@ -1073,6 +1073,8 @@ public enum ErrorCode {
     PAY_REFUND_EXCEEDS(70086, "err.pay.refund_exceeds"),
     /** 退款必须由商家操作员发起：内部系统不能以系统身份退款 */
     PAY_REFUND_OPERATOR_REQUIRED(70087, "err.pay.refund_operator_required"),
+    /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
+    PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */
     PAY_APPROVAL_SAME_PERSON(70088, "err.pay.approval_same_person"),
     /** 收款商户绑定被拒：别的主体的门店、别的市场、商户不是 ACTIVE、渠道不符。回显原因 */
