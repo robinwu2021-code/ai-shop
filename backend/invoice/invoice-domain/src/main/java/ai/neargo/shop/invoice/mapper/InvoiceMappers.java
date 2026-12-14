@@ -61,6 +61,14 @@ public final class InvoiceMappers {
         long remainingForStore(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("regime") String regime, @Param("period") String period, @Param("store") String store);
 
+        /** 同上，只算绑了某通道账户的号段：有路由时开票只取这些（{@link #lockUsable}），余量要同口径（S10）。 */
+        @Select("SELECT COALESCE(SUM(end_no - next_no + 1), 0) FROM ivc_number_range WHERE tenant_no=#{tenant}"
+                + " AND entity_no=#{entity} AND regime_code=#{regime} AND period_code=#{period} AND status='ACTIVE'"
+                + " AND store_no IN (#{store}, '*') AND channel_account_no=#{account}")
+        long remainingForStoreAccount(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("regime") String regime, @Param("period") String period, @Param("store") String store,
+                @Param("account") String account);
+
         /** 主体下登记过专用号段的门店（任一期、任一状态）。 */
         @Select("SELECT DISTINCT store_no FROM ivc_number_range WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
                 + " AND regime_code=#{regime} AND store_no<>'*'")

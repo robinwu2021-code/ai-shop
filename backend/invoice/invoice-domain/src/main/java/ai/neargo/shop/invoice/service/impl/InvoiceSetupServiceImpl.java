@@ -122,7 +122,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     public Optional<RegimeProfileVO> profile(Scope scope) {
         return Optional.ofNullable(profiles.selectOne(new QueryWrapper<IvcRegimeProfile>()
                 .eq("tenant_no", scope.tenantNo()).eq("entity_no", scope.entityNo()).eq("status", "ACTIVE")
-                .last("LIMIT 1"))).map(this::view);
+                .last("LIMIT 1"))).map(p -> view(p, scope));
     }
 
     @Override
@@ -184,7 +184,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         others.setStatus("SUSPENDED");
         profiles.update(others, new QueryWrapper<IvcRegimeProfile>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).ne("regime_code", regime.code()));
-        return view(p);
+        return view(p, scope);
     }
 
     /** 营业人统编与名称（台湾发票 P1 S15）。 */
@@ -278,7 +278,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     @Override
     public NumberRangeVO addRange(Scope scope, NumberRangeReq req, String idempotencyKey) {
         String requestHash = PrintHashes.sha256(String.join("\n", "ADD_RANGE", req.regimeCode(), req.periodCode(),
-                req.track(), String.valueOf(req.startNo()), String.valueOf(req.endNo()), String.valueOf(req.storeNo())));
+                req.track(), String.valueOf(req.startNo()), String.valueOf(req.endNo()), String.valueOf(req.storeNo()),
+                String.valueOf(req.accountNo())));
         return commands.once(scope, "invoice.range.ADD", idempotencyKey, requestHash, NumberRangeVO.class,
                 () -> insertRange(scope, req));
     }
@@ -296,7 +297,8 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         r.setEntityNo(scope.entityNo());
         r.setRegimeCode(regime.code());
         r.setStoreNo(store);
-        r.setChannelAccountNo(routeAccount(scope, regime.code()));
+        r.setChannelAccountNo(req.accountNo() != null ? via(scope, req.accountNo()).accountNo()
+                : routeAccount(scope, regime.code()));
         r.setPeriodCode(req.periodCode());
         r.setTrack(req.track());
         r.setStartNo(req.startNo());
@@ -359,23 +361,47 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     }
 
     @Override
-    public NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo) {
-        return fetchRange(scope, periodCode, rangeStore(scope, storeNo));
+    public NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo, String accountNo) {
+        return fetchRange(scope, periodCode, rangeStore(scope, storeNo), accountNo);
     }
 
     /**
-     * @param store 号段归属门店；系统自动领号（巡检）仍写主体共用 {@code '*'}：按店水位与告警（I-S13b）上线前，
-     *              自动领号只按主体判断余量
+     * 调厂商用谁的账号（发票设置优化 S2）：带通道账户时用它封存的凭据、它的厂商，号段归它；
+     * 不带时用营业人设定的账号与厂商，号段归使用中账户。暂停（{@link #hold}）始终写真的营业人设定。
+     */
+    private record Via(IvcRegimeProfile owner, IvcRegimeProfile credentials, String gatewayCode, String accountNo) {}
+
+    private Via via(Scope scope, String accountNo) {
+        var owner = requireProfile(scope);
+        if (accountNo == null)
+            return new Via(owner, owner, policy.effective(owner).code(), routeAccount(scope, owner.getRegimeCode()));
+        if (channels == null) throw BizException.of(ErrorCode.INVOICE_NOT_FOUND);
+        var bound = channels.historical(scope.tenantNo(), scope.entityNo(), accountNo)
+                .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_NOT_FOUND));
+        return new Via(owner, bound.profile(), bound.channelCode(), bound.accountNo());
+    }
+
+    private <T> T capability(String gatewayCode, Class<T> type) {
+        return gateways.capability(gatewayCode, type).orElseThrow(() -> BizException.of(ErrorCode.INVOICE_STATE_INVALID));
+    }
+
+    /**
+     * @param store 号段归属门店；巡检逐店领号写该店（I-S13b），主体还没有门店时才写主体共用 {@code '*'}
      */
     private NumberRangeVO fetchRange(Scope scope, String periodCode, String store) {
+        return fetchRange(scope, periodCode, store, null);
+    }
+
+    private NumberRangeVO fetchRange(Scope scope, String periodCode, String store, String accountNo) {
         // 领号与开票同一开关、同一判断（评审 CR-07）：不具开立资格的主体开不出票，不该再以门店名义领真实字轨
         if (eligibility != null) eligibility.require(scope);
-        var p = requireProfile(scope);
+        var via = via(scope, accountNo);
+        var p = via.owner();
         var regime = regimes.require(p.getRegimeCode());
         String current = regime.periodOf(Instant.now());
         String period = periodCode != null ? periodCode : current;
         // 期别窗口（D6）：窗口外直接拒绝，不打服务商
-        var gatewayCode = policy.effective(p).code();
+        var gatewayCode = via.gatewayCode();
         var declared = gateways.find(gatewayCode).map(InvoiceGateway::profile).orElse(null);
         if (declared != null && !declared.allocatable(RangeWindow.ANY)) {
             var end = regime.periodEnd(current);
@@ -384,9 +410,11 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             if (window == null || !declared.allocatable(window))
                 throw BizException.of(ErrorCode.INVOICE_PROVIDER_UNSUPPORTED, gatewayCode, "period_window");
         }
-        var got = call(p, () -> capability(p, RangeCapability.class).allocate(account(p), period));
-        // 领号回传的 QR 金钥只在供应商声明 RANGE 时存（语义未确认前不当金钥用，D5）
-        if (declared != null && declared.qrKeySource() == QrKeySource.RANGE && got.qrKey() != null)
+        var got = call(p, () -> capability(gatewayCode, RangeCapability.class).allocate(account(via.credentials()),
+                period));
+        // 领号回传的 QR 金钥只在供应商声明 RANGE 时存（语义未确认前不当金钥用，D5）；
+        // 按通道账户领号时金钥随账户凭据提交，这里不写营业人设定
+        if (accountNo == null && declared != null && declared.qrKeySource() == QrKeySource.RANGE && got.qrKey() != null)
             storeQrKey(p, got.qrKey(), scope.actorNo());
         var same = ranges.selectOne(new QueryWrapper<IvcNumberRange>().eq("tenant_no", scope.tenantNo())
                 .eq("entity_no", scope.entityNo()).eq("regime_code", regime.code()).eq("period_code", period)
@@ -403,7 +431,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         r.setEntityNo(scope.entityNo());
         r.setRegimeCode(regime.code());
         r.setStoreNo(store);
-        r.setChannelAccountNo(routeAccount(scope, regime.code()));
+        r.setChannelAccountNo(via.accountNo());
         r.setPeriodCode(period);
         r.setTrack(got.track());
         r.setStartNo(got.startNo());
@@ -421,12 +449,13 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     }
 
     @Override
-    public ProviderTracksVO providerTracks(Scope scope, String periodCode) {
-        var p = requireProfile(scope);
+    public ProviderTracksVO providerTracks(Scope scope, String periodCode, String accountNo) {
+        var via = via(scope, accountNo);
+        var p = via.owner();
         var regime = regimes.require(p.getRegimeCode());
         String period = periodCode != null && !periodCode.isBlank() ? periodCode : regime.periodOf(Instant.now());
-        var track = capability(p, TrackCapability.class);
-        var account = account(p);
+        var track = capability(via.gatewayCode(), TrackCapability.class);
+        var account = account(via.credentials());
         var mode = call(p, () -> track.allocationMode(account, period));
         var downloaded = call(p, () -> track.downloadedTracks(account, period));
         return new ProviderTracksVO(period, mode.name(), downloaded.stream()
@@ -676,7 +705,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
         return s == null || s.isBlank() ? null : s.trim();
     }
 
-    private RegimeProfileVO view(IvcRegimeProfile p) {
+    private RegimeProfileVO view(IvcRegimeProfile p, Scope scope) {
         var regime = regimes.require(p.getRegimeCode());
         String current = regime.periodOf(Instant.now());
         var end = regime.periodEnd(current);
@@ -687,7 +716,18 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                 InvoiceProviderAccounts.qrKeyConfigured(p), p.getMemberCarrierType(), Boolean.TRUE.equals(p.getAutoIssue()), p.getStatus(),
                 p.getProviderAccountCode(), InvoiceProviderAccounts.accountConfigured(p), p.getProviderHoldReason(),
                 p.getProviderHeldAt(), lowWater(p), Boolean.TRUE.equals(p.getAutoFetchRanges()), current,
-                remaining(p, current), next, next == null ? 0 : remaining(p, next));
+                remaining(p, current), next, next == null ? 0 : remaining(p, next),
+                storeRemaining(p, current, scope), next == null ? 0 : storeRemaining(p, next, scope));
+    }
+
+    /** 本店可用（S10）：有使用中账户时只算绑它的号段；门店为 {@code '*'}（运营端）时是主体合计。 */
+    private long storeRemaining(IvcRegimeProfile p, String period, Scope scope) {
+        String store = scope.storeNo();
+        if (store == null || SHARED_STORE.equals(store)) return remaining(p, period);
+        String account = routeAccount(scope, p.getRegimeCode());
+        return account == null ? remaining(p, period, store)
+                : ranges.remainingForStoreAccount(p.getTenantNo(), p.getEntityNo(), p.getRegimeCode(), period, store,
+                        account);
     }
 
     @Override
@@ -699,7 +739,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             if (current == null) continue;   // 无期别的地区没有号段
             var end = regime.periodEnd(current);
             String next = end == null || now.isBefore(end.minus(prefetchBefore)) ? null : regime.periodOf(end);
-            boolean auto = autoFetchable(p) && !hasBoundRoute(p);
+            boolean auto = autoFetchable(p);
             for (var bucket : rangeBuckets(p)) watch(p, bucket, current, next, end, auto, counts);
         }
         return counts;
@@ -797,15 +837,32 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     }
 
     /** 只有「服务商配号」的通道才能自动领号；账号暂停中（M1-2）不去打服务商。 */
+    /**
+     * 有使用中通道账户时按该账户的厂商判断（发票设置优化 S13：原来有路由就不自动领，领号改按账户后放开）；
+     * 没有路由时按营业人设定的厂商。
+     */
     private boolean autoFetchable(IvcRegimeProfile p) {
-        return Boolean.TRUE.equals(p.getAutoFetchRanges()) && p.getProviderHeldAt() == null
-                && gateways.capability(policy.effective(p).code(), RangeCapability.class).isPresent();
+        if (!Boolean.TRUE.equals(p.getAutoFetchRanges()) || p.getProviderHeldAt() != null) return false;
+        String gateway = policy.effective(p).code();
+        String routed = routeAccount(systemScope(p), p.getRegimeCode());
+        if (routed != null) {
+            var bound = channels.historical(p.getTenantNo(), p.getEntityNo(), routed).orElse(null);
+            if (bound == null) return false;
+            gateway = bound.channelCode();
+        }
+        return gateways.capability(gateway, RangeCapability.class).isPresent();
+    }
+
+    private static Scope systemScope(IvcRegimeProfile p) {
+        return new Scope(p.getTenantNo(), p.getEntityNo(), SHARED_STORE, SYSTEM_ACTOR);
     }
 
     /** 业务动作：自动领号失败（服务商拒绝、号段冲突）不中断巡检，转为提醒，由人处理。 */
     private boolean autoFetch(IvcRegimeProfile p, String period, String store) {
         try {
-            fetchRange(new Scope(p.getTenantNo(), p.getEntityNo(), store, SYSTEM_ACTOR), period, store);
+            // 有路由时用使用中账户的凭据领、号段绑该账户（S2 的按账户领号）
+            fetchRange(new Scope(p.getTenantNo(), p.getEntityNo(), store, SYSTEM_ACTOR), period, store,
+                    routeAccount(systemScope(p), p.getRegimeCode()));
             log.info("INVOICE_RANGE_AUTO_FETCHED tenant={} entity={} store={} period={}", p.getTenantNo(),
                     p.getEntityNo(), store, period);
             return true;
@@ -841,6 +898,7 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
     private static NumberRangeVO view(IvcNumberRange r) {
         return new NumberRangeVO(r.getRangeNo(), r.getRegimeCode(), r.getStoreNo(), r.getPeriodCode(), r.getTrack(),
                 r.getStartNo(), r.getEndNo(), r.getNextNo(), Math.max(0, r.getEndNo() - r.getNextNo() + 1),
-                r.getStatus(), r.getAllocationOwner() == null ? "MANUAL" : r.getAllocationOwner());
+                r.getStatus(), r.getAllocationOwner() == null ? "MANUAL" : r.getAllocationOwner(),
+                r.getChannelAccountNo());
     }
 }

@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 524 个受控功能点**
-（另有 0 个登录即可、63 个「任一权限即可」）。
+统计：**56 个权限码 × 6 个角色 × 535 个受控功能点**
+（另有 0 个登录即可、66 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -21,8 +21,8 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 87 | ✅ | — | — | — | — | — |
-| `biz:stock` | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 91 | ✅ | — | — | — | — | — |
+| `biz:stock` | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
@@ -30,11 +30,11 @@
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
+| `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
-| `biz:print:config` | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
-| `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
+| `biz:print:config` | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
+| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | ✅ | — | — | — | ✅ |
-| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 12 | ✅ | ✅ | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 9 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 7 | ✅ | ✅ | ✅ | — | — | — |
@@ -53,7 +53,7 @@
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 2 | ✅ | — | ✅ | — | — | — |
-| `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | — | — | — | — | — |
+| `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | ✅ | ✅ | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -135,10 +135,14 @@
 | —（b-app 未接） | — | `/biz/staff/{}/status` | — | — |
 | —（b-app 未接） | — | `/biz/staff/{}/store` | — | — |
 | —（b-app 未接） | — | `/biz/staff/login` | — | — |
+| —（b-app 未接） | — | `/biz/staff/next-employee-code` | — | — |
+| —（b-app 未接） | — | `/biz/staff/contact` | — | — |
 | —（b-app 未接） | — | `/biz/role/{}` | — | — |
 | —（b-app 未接） | — | `/biz/role/{}/delete` | — | — |
 | —（b-app 未接） | — | `/biz/store/entity/relink-check` | — | — |
 | —（b-app 未接） | — | `/biz/store/entity` | — | — |
+| —（b-app 未接） | — | `/biz/store/photos` | — | — |
+| —（b-app 未接） | — | `/biz/store/photo/preview` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/entity/relink-check` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/entity` | — | — |
 | —（b-app 未接） | — | `/biz/x/commerce/account-operations` | — | — |
@@ -183,7 +187,7 @@
 
 ### `biz:stock`　改库存（含门店库存）
 
-**可用角色**：老板、店长、店员、理货员
+**可用角色**：老板、店长、理货员
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
@@ -502,6 +506,32 @@
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/confirm-attendance` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/list` | — | — |
 
+### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
+
+**可用角色**：老板、店长、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
+| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
+| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
+| 销售发票：按来源单开票 | POST | `/biz/invoices` | `mSiIssue` | sales-invoice-issue |
+| 销售发票：本店分页 | GET | `/biz/invoices` | `mSiList` | sales-invoices |
+| 销售发票：详情 | GET | `/biz/invoices/{invoiceNo}` | `mSiDetail` | sales-invoice |
+| 销售发票：可模拟打印的打印件 | GET | `/biz/invoices/{invoiceNo}/print-facts` | `mSiPrintFacts` | sales-invoice-print-sim |
+| 销售发票：本门店上传积压 | GET | `/biz/invoices/upload-backlog` | `mSiUploadBacklog` | sales-invoices |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/revisions` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/events` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/deliveries` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/documents` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/timeline` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-settings` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-items` | — | — |
+
 ### `biz:print:read`　更正与作废 App 外收款记录（原因必填、留痕）
 
 **可用角色**：老板、店长、店员
@@ -546,26 +576,27 @@
 | —（b-app 未接） | — | `/biz/print/templates` | — | — |
 | —（b-app 未接） | — | `/biz/print/templates/{}/versions` | — | — |
 
-### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
+### `biz:invoice:setup`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
-**可用角色**：老板、店长、店员
+**可用角色**：老板、店长
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| 销售发票：按来源单开票 | POST | `/biz/invoices` | `mSiIssue` | sales-invoice-issue |
-| 销售发票：本店分页 | GET | `/biz/invoices` | `mSiList` | sales-invoices |
-| 销售发票：详情 | GET | `/biz/invoices/{invoiceNo}` | `mSiDetail` | sales-invoice |
-| 销售发票：可模拟打印的打印件 | GET | `/biz/invoices/{invoiceNo}/print-facts` | `mSiPrintFacts` | sales-invoice-print-sim |
-| 销售发票：本门店上传积压 | GET | `/biz/invoices/upload-backlog` | `mSiUploadBacklog` | sales-invoices |
-| —（b-app 未接） | — | `/biz/invoice-applications` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/revisions` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/events` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/deliveries` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/documents` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/timeline` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-settings` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-items` | — | — |
+| 发票设置：向加值中心取号段 | POST | `/biz/invoice-setup/provider-ranges` | `mSiFetchProviderRange` | invoice-setup |
+| 发票设置：服务商配号方式与已下载字轨 | GET | `/biz/invoice-setup/provider-tracks` | `mSiProviderTracks` | invoice-setup |
+| 发票设置：上传下期字轨 | POST | `/biz/invoice-setup/provider-tracks` | `mSiUploadProviderTracks` | invoice-setup |
+| 发票设置：核验加值中心账号 | POST | `/biz/invoice-setup/provider-verification` | `mSiVerifyProvider` | invoice-setup |
+| 发票设置：字轨号段 | GET | `/biz/invoice-setup/ranges` | `mSiRanges` | invoice-setup |
+| 发票设置：登记字轨号段 | POST | `/biz/invoice-setup/ranges` | `mSiAddRange` | invoice-setup |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/credentials` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/verification` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-requests` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-requests/{}/cancellation` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes/activations` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes/activations/check` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/rejections` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/cancellations` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-items/{}` | — | — |
 
 ### `biz:aftersale`　售后同意/驳回/收货
 
@@ -585,28 +616,6 @@
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}` | — | — |
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}{}-decision` | — | — |
 | —（b-app 未接） | — | `/biz/stores/{}/channel-after-sale-decisions` | — | — |
-
-### `biz:invoice:setup`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
-
-**可用角色**：老板、店长
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
-| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
-| 发票设置：向加值中心取号段 | POST | `/biz/invoice-setup/provider-ranges` | `mSiFetchProviderRange` | invoice-setup |
-| 发票设置：服务商配号方式与已下载字轨 | GET | `/biz/invoice-setup/provider-tracks` | `mSiProviderTracks` | invoice-setup |
-| 发票设置：上传下期字轨 | POST | `/biz/invoice-setup/provider-tracks` | `mSiUploadProviderTracks` | invoice-setup |
-| 发票设置：核验加值中心账号 | POST | `/biz/invoice-setup/provider-verification` | `mSiVerifyProvider` | invoice-setup |
-| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
-| 发票设置：字轨号段 | GET | `/biz/invoice-setup/ranges` | `mSiRanges` | invoice-setup |
-| 发票设置：登记字轨号段 | POST | `/biz/invoice-setup/ranges` | `mSiAddRange` | invoice-setup |
-| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/credentials` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/rejections` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/cancellations` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-items/{}` | — | — |
 
 ### `biz:ship`　发货、标记自送送达
 
@@ -817,7 +826,7 @@
 
 ### `pay:cash:receive`　确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替
 
-**可用角色**：老板
+**可用角色**：老板、店长、店员
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
@@ -926,16 +935,16 @@
 | `deposit` | `biz:finance` | `biz:finance` | 老板 | — |
 | `entity-detail` | `biz:store:admin` | `biz:store`、`biz:finance` | 老板 | — |
 | `goods-edit` | `biz:goods` | `biz:store`、`biz:goods`、`biz:stock` | 老板、店长 | — |
-| `goods-list` | `biz:stock` | `biz:store`、`biz:stock`、`biz:goods` | 老板、店长、店员、理货员 | 店员（缺 biz:store、biz:goods）　理货员（缺 biz:store、biz:goods） |
+| `goods-list` | `biz:stock` | `biz:store`、`biz:stock`、`biz:goods` | 老板、店长、理货员 | 理货员（缺 biz:store、biz:goods） |
 | `goods-publish` | `biz:goods` | `biz:goods`、`biz:stock` | 老板、店长 | — |
 | `goods-revision` | `biz:goods` | `biz:goods` | 老板、店长 | — |
 | `goods-revisions` | `biz:goods` | `biz:goods` | 老板、店长 | — |
 | `group` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `group-open` | `biz:campaign` | `biz:campaign`、`biz:stock` | 老板、店长 | — |
 | `groups` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
-| `home` | **无** | `biz:customer`、`biz:finance`、`biz:store`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:finance）　店员（缺 biz:customer、biz:finance、biz:store）　理货员（缺 biz:customer、biz:finance、biz:store）　配送员（缺 biz:customer、biz:finance、biz:store、biz:stock）　客服（缺 biz:customer、biz:finance、biz:store、biz:stock） |
+| `home` | **无** | `biz:customer`、`biz:finance`、`biz:store`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:finance）　店员（缺 biz:customer、biz:finance、biz:store、biz:stock）　理货员（缺 biz:customer、biz:finance、biz:store）　配送员（缺 biz:customer、biz:finance、biz:store、biz:stock）　客服（缺 biz:customer、biz:finance、biz:store、biz:stock） |
 | `income` | `biz:finance` | `biz:finance` | 老板 | — |
-| `invoice-setup` | `biz:invoice:setup` | `biz:invoice:setup` | 老板、店长 | — |
+| `invoice-setup` | `biz:invoice:setup` | `biz:invoice:read`、`biz:invoice:setup` | 老板、店长 | — |
 | `locations` | `biz:store:admin` | `biz:stock`、`biz:store:admin` | 老板 | — |
 | `marketing` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `me` | **无** | `biz:store:admin` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:store:admin）　店员（缺 biz:store:admin）　理货员（缺 biz:store:admin）　配送员（缺 biz:store:admin）　客服（缺 biz:store:admin） |
@@ -949,7 +958,7 @@
 | `member-tags` | `biz:customer` | `biz:customer` | 老板、店长 | — |
 | `messages` | **无** | `biz:aftersale` | 老板、店长、店员、理货员、配送员、客服 | 店员（缺 biz:aftersale）　理货员（缺 biz:aftersale）　配送员（缺 biz:aftersale） |
 | `my-specs` | `biz:goods` | `biz:goods` | 老板、店长 | — |
-| `offline-sale` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
+| `offline-sale` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `order` | `biz:order:view` | `biz:ship`、`biz:order:view`、`biz:receive`、`biz:aftersale`、`biz:store` | 老板、店长、店员、配送员、客服 | 店员（缺 biz:aftersale、biz:store）　配送员（缺 biz:receive、biz:aftersale、biz:store）　客服（缺 biz:ship、biz:receive、biz:store） |
 | `orders` | `biz:order:view` | `biz:order:view`、`biz:aftersale` | 老板、店长、店员、配送员、客服 | 店员（缺 biz:aftersale）　配送员（缺 biz:aftersale） |
 | `payment` | `biz:finance` | `biz:finance` | 老板 | — |
@@ -960,7 +969,7 @@
 | `plan` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `platform-activities` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `platform-activity-apply` | `biz:campaign` | `biz:campaign`、`biz:stock` | 老板、店长 | — |
-| `purchase-edit` | `biz:stock` | `biz:stock`、`biz:campaign` | 老板、店长、店员、理货员 | 店员（缺 biz:campaign）　理货员（缺 biz:campaign） |
+| `purchase-edit` | `biz:stock` | `biz:stock`、`biz:campaign` | 老板、店长、理货员 | 理货员（缺 biz:campaign） |
 | `qualifications` | `biz:store` | `biz:store` | 老板、店长 | — |
 | `quotes` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `reach-task` | `biz:customer` | `biz:customer`、`biz:campaign` | 老板、店长 | — |
@@ -977,28 +986,28 @@
 | `staff` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `staff-detail` | `biz:store:admin` | `biz:store:admin` | 老板 | — |
 | `stats` | `biz:customer` | `biz:customer` | 老板、店长 | — |
-| `stock` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `stock-align` | `biz:stock` | `biz:stock`、`biz:store:admin` | 老板、店长、店员、理货员 | 店长（缺 biz:store:admin）　店员（缺 biz:store:admin）　理货员（缺 biz:store:admin） |
-| `stock-check` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `stock-cross` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `stock-detail` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `stock-docs` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `stock-out` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
+| `stock` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `stock-align` | `biz:stock` | `biz:stock`、`biz:store:admin` | 老板、店长、理货员 | 店长（缺 biz:store:admin）　理货员（缺 biz:store:admin） |
+| `stock-check` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `stock-cross` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `stock-detail` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `stock-docs` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `stock-out` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `stock-report` | `biz:customer` | `biz:customer` | 老板、店长 | — |
 | `stock-settings` | `biz:goods` | `biz:stock` | 老板、店长 | — |
-| `stock-sync-records` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
+| `stock-sync-records` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `store` | `biz:store` | `biz:store` | 老板、店长 | — |
 | `store-categories` | `biz:store:admin` | `biz:store`、`biz:stock` | 老板 | — |
 | `store-notice` | `biz:store` | `biz:store` | 老板、店长 | — |
 | `store-scope` | `biz:store` | `biz:store` | 老板、店长 | — |
-| `stored-value` | **无** | `pay:sv:account:read`、`pay:sv:plan:manage`、`biz:stock`、`pay:sv:consume:create` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　店员（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　理货员（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　配送员（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　客服（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create） |
+| `stored-value` | **无** | `pay:sv:account:read`、`pay:sv:plan:manage`、`biz:stock`、`pay:sv:consume:create` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　店员（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　理货员（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　配送员（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　客服（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create） |
 | `stored-value-account` | **无** | `pay:sv:account:read` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 pay:sv:account:read）　店员（缺 pay:sv:account:read）　理货员（缺 pay:sv:account:read）　配送员（缺 pay:sv:account:read）　客服（缺 pay:sv:account:read） |
 | `stored-value-plan-detail` | `pay:sv:plan:read` | `pay:sv:plan:read`、`pay:sv:plan:manage` | 老板 | — |
 | `stored-value-plan-edit` | `pay:sv:plan:manage` | `pay:sv:plan:read`、`pay:sv:plan:manage` | 老板 | — |
 | `stored-value-recharge` | `pay:sv:recharge:create` | `pay:sv:recharge:create`、`pay:sv:recharge:read`、`pay:sv:plan:manage`、`pay:sv:plan:read`、`biz:customer` | 老板 | — |
 | `stores` | `biz:store:admin` | `biz:finance`、`biz:store:admin`、`biz:customer` | 老板 | — |
-| `suppliers` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
-| `transfer` | `biz:stock` | `biz:stock` | 老板、店长、店员、理货员 | — |
+| `suppliers` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
+| `transfer` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `verify` | `biz:verify` | `biz:verify` | 老板、店长、店员 | — |
 
 > 「进得来的角色」只按 `denied` 门禁算，**不含页面内部按 `can()` 逐块裁的部分** ——
@@ -1025,7 +1034,7 @@
 | `/biz/chain/store-dispatch` | `biz:goods` | 老板、店长 |
 | `/biz/chain/store-dispatches` | `biz:goods` | 老板、店长 |
 | `/biz/chain/store-dispatches/apply` | `biz:goods` | 老板、店长 |
-| `/biz/checkout/{}/offline-receipts` | `pay:cash:receive` | 老板 |
+| `/biz/checkout/{}/offline-receipts` | `pay:cash:receive` | 老板、店长、店员 |
 | `/biz/checkout/{}/offline-receipts/lookup` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/checkout/{}/offline-receipts/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/entitlement-issue-batches` | `pay:ent:issue` | 老板 |
@@ -1039,9 +1048,9 @@
 | `/biz/entitlements/{}` | `pay:ent:read` | 老板 |
 | `/biz/goods/{}/skus/{}/pricing-policy` | `biz:pricing:tax:update` | 老板 |
 | `/biz/inventory/export` | `biz:customer` | 老板、店长 |
-| `/biz/inventory/food-stock-projections` | `biz:stock` | 老板、店长、店员、理货员 |
-| `/biz/inventory/food-stock-projections/{}` | `biz:stock` | 老板、店长、店员、理货员 |
-| `/biz/inventory/items/{}/valuation` | `biz:stock` | 老板、店长、店员、理货员 |
+| `/biz/inventory/food-stock-projections` | `biz:stock` | 老板、店长、理货员 |
+| `/biz/inventory/food-stock-projections/{}` | `biz:stock` | 老板、店长、理货员 |
+| `/biz/inventory/items/{}/valuation` | `biz:stock` | 老板、店长、理货员 |
 | `/biz/invoice-applications` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-applications/{}` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-applications/{}/cancellations` | `biz:invoice:setup` | 老板、店长 |
@@ -1049,9 +1058,14 @@
 | `/biz/invoice-applications/{}/issuances` | `biz:invoice:issue` | 老板、店长、店员 |
 | `/biz/invoice-applications/{}/rejections` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-applications/{}/revisions` | `biz:invoice:read` | 老板、店长、店员 |
-| `/biz/invoice-channel-accounts` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-accounts` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-channel-accounts/{}/credentials` | `biz:invoice:setup` | 老板、店长 |
-| `/biz/invoice-channel-routes` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-accounts/{}/verification` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-requests` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-requests/{}/cancellation` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-routes` | `biz:invoice:read` | 老板、店长、店员 |
+| `/biz/invoice-channel-routes/activations` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-routes/activations/check` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-setup/store-items` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-setup/store-items/{}` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-setup/store-settings` | `biz:invoice:read` | 老板、店长、店员 |
@@ -1149,10 +1163,10 @@
 | `/biz/print/reprints` | `biz:print:reprint` | 老板、店长、店员 |
 | `/biz/print/requests` | `biz:print:read` | 老板、店长、店员 |
 | `/biz/print/requests/{}` | `biz:print:read` | 老板、店长、店员 |
-| `/biz/print/routes/{}/versions/{}/dry-run` | `biz:print:config` | 老板、店长 |
-| `/biz/print/routes/{}/versions/{}/publish` | `biz:print:config` | 老板、店长 |
 | `/biz/print/routes` | `biz:print:config` | 老板、店长 |
 | `/biz/print/routes/{}/versions` | `biz:print:config` | 老板、店长 |
+| `/biz/print/routes/{}/versions/{}/dry-run` | `biz:print:config` | 老板、店长 |
+| `/biz/print/routes/{}/versions/{}/publish` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scene-policies` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scene-policies/{}` | `biz:print:config` | 老板、店长 |
 | `/biz/print/scenes` | `biz:print:read` | 老板、店长、店员 |
@@ -1161,11 +1175,11 @@
 | `/biz/print/simulations` | `biz:print:simulate` | 老板、店长、店员 |
 | `/biz/print/simulations/{}` | `biz:print:simulate` | 老板、店长、店员 |
 | `/biz/print/template-resolutions/preview` | `biz:print:config` | 老板、店长 |
+| `/biz/print/templates` | `biz:print:config` | 老板、店长 |
+| `/biz/print/templates/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/print/templates/{}/versions/{}` | `biz:print:config` | 老板、店长 |
 | `/biz/print/templates/{}/versions/{}/preview` | `biz:print:config` | 老板、店长 |
 | `/biz/print/templates/{}/versions/{}/publish` | `biz:print:config` | 老板、店长 |
-| `/biz/print/templates` | `biz:print:config` | 老板、店长 |
-| `/biz/print/templates/{}/versions` | `biz:print:config` | 老板、店长 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板、店长 |
 | `/biz/review/appeals` | `biz:review` | 老板、店长、客服 |
 | `/biz/review/{}` | `biz:review` | 老板、店长、客服 |
@@ -1178,19 +1192,27 @@
 | `/biz/service-orders/counter-quotes/{}/state` | `undefined` | 老板 |
 | `/biz/service-orders/manual-quotes` | `undefined` | 老板 |
 | `/biz/service-orders/{}/manual-admission` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
-| `/biz/service-orders/{}/manual-receipts` | `pay:cash:receive` | 老板 |
+| `/biz/service-orders/{}/manual-receipts` | `pay:cash:receive` | 老板、店长、店员 |
 | `/biz/service-orders/{}/manual-source` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
+| `/biz/staff/contact` | `biz:store:admin` | 老板 |
 | `/biz/staff/login` | `biz:store:admin` | 老板 |
+| `/biz/staff/next-employee-code` | `biz:store:admin` | 老板 |
+| `/biz/staff/temp-password` | `undefined` | 老板 |
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
 | `/biz/store-orders` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/store-orders/{}/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}/invoice-data` | `biz:invoice:issue` | 老板、店长、店员 |
+| `/biz/store-orders/{}/terminal-payments` | `undefined` | 老板 |
+| `/biz/store-orders/{}/terminal-payments/{}` | `undefined` | 老板 |
+| `/biz/store-orders/{}/terminal-payments/{}/cancel` | `undefined` | 老板 |
 | `/biz/store-sales-catalog` | `biz:goods` | 老板、店长 |
 | `/biz/store-sales-catalog/versions` | `biz:goods` | 老板、店长 |
 | `/biz/store/entity` | `biz:store:admin` | 老板 |
 | `/biz/store/entity/relink-check` | `biz:store:admin` | 老板 |
+| `/biz/store/photo/preview` | `biz:store:admin` | 老板 |
+| `/biz/store/photos` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/basic` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/contact` | `biz:store:admin` | 老板 |
 | `/biz/store/settings/hours` | `biz:store` | 老板、店长 |
@@ -1198,7 +1220,7 @@
 | `/biz/store/{}/entity` | `biz:store:admin` | 老板 |
 | `/biz/store/{}/entity/relink-check` | `biz:store:admin` | 老板 |
 | `/biz/store/{}/stock-reconcile` | `biz:store:admin` | 老板 |
-| `/biz/store/{}/stock-reconcile/{}` | `biz:stock` | 老板、店长、店员、理货员 |
+| `/biz/store/{}/stock-reconcile/{}` | `biz:stock` | 老板、店长、理货员 |
 | `/biz/stored-value/accounts` | `pay:sv:account:read` | 老板 |
 | `/biz/stored-value/plan-recharges/resolve` | `pay:sv:recharge:create` | 老板 |
 | `/biz/stored-value/recharges` | `pay:sv:recharge:create` | 老板 |
@@ -1346,6 +1368,8 @@
 - `/biz/entity/create-result`　
 - `/biz/entity/file/preview`　
 - `/biz/entity/files`　
+- `/biz/entity/onboarding-status`　
+- `/biz/entity/onboarding-status/refresh`　
 - `/biz/entity/profile-draft`　
 - `/biz/entity/profile-template`　
 - `/biz/entity/review-submissions`　
@@ -1364,6 +1388,7 @@
 - `/biz/merchant/store-openings`　
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
+- `/biz/pay/v2/channel-catalog`　
 - `/biz/store/context`　
 - `/biz/store/plan-status`　
 - `/biz/store/settings`　

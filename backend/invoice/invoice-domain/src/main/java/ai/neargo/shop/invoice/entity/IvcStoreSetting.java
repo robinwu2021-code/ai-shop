@@ -24,6 +24,10 @@ public class IvcStoreSetting {
     private String defaultTaxType;
     /** ON_PAID / MANUAL / LATER */
     private String invoiceTiming;
+    /** 顾客没给载具或统编时：PRINT / DONATE / ASK；null = PRINT（V22，发票设置优化 S6） */
+    private String noBuyerAction;
+    /** 捐赠爱心码；只在 DONATE 时有值 */
+    private String donateCode;
     @TableField(fill = FieldFill.INSERT)
     private String updatedBy;
     private LocalDateTime createdAt;

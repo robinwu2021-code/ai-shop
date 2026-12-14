@@ -160,6 +160,8 @@ export interface EInvoiceChannelRequest {
   createdBy?: string | null;
   createdAt: string;
   updatedAt?: string | null;
+  /** 同主体同厂商其他代办单的送出门店（发票设置优化 O1） */
+  relatedStores?: string[];
 }
 
 export interface EInvoiceChannelRequestQuery {

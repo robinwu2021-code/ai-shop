@@ -176,3 +176,8 @@ b-app POST /biz/auth/verify-password
 b-app POST /biz/staff/next-employee-code
 b-app POST /biz/staff/contact
 b-app POST /biz/staff/temp-password
+# 2026-12-15：发票设置优化 S1/S4（TDD-发票设置优化-S1至S14-2026-12-15）：换使用中帐户、换前检查、单帐户测试连线，
+# 只有 Pocket 调用（分支 claude/invoice-settings-follow）。uni-app b-app 不接；镜像同步 Pocket 之后从这里删。
+b-app GET /biz/invoice-channel-routes/activations/check
+b-app POST /biz/invoice-channel-accounts/*/verification
+b-app POST /biz/invoice-channel-routes/activations
