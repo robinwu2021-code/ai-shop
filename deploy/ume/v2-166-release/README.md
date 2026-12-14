@@ -427,6 +427,12 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - **3 脚本 17**（`n_base`）：角色留底 `n_base-roles-before-17-20261214T052414Z.txt`。店长 50 → 51，店员 18 不变；功能点 `biz:staff:pwd-reset` 已在。
 - **4 换包：暂停，未换**。5a 发现 `.81` 的 `release-ref` 是 `80571c264-full90b-beauty`，不是预期的 `84bd7c278-beauty`。12-13 14:05–14:55（服务器时间）有人先后换上 `84bd7c278-refund89`、`-refund89b`、`80571c264-full90`、`-full90b`，本文档无记录。`80571c264`（`codex/p3-payment-event-trade-tx` 合 v2）是本包 `a352a62cd` 的祖先，但 `-full90b` 包是否带提交以外的改动未核对。按规程停下，等找到当前包的主人。
 - 库改动对现跑的包无害：新列可空、有默认值，旧代码不读。
+- **现跑包比对（12-14，只读）**：从 .81 下载 `-full90` 与 `-full90b` 两个包，本机按同一组 profile 重建 `80571c264`，逐个类比 CRC（外层与 `BOOT-INF/lib` 内层都比）：
+  - `full90` 与 `full90b` 只差 `MerchantOrderServiceImpl`（含 `$Acc`、`$GoodsAcc`）三个类。
+  - 两者相对 `80571c264` 多出的类与改动，正好是 `2c88ad0ad`（「从交易流水和发票服务读取门店完整订单」）改的 3 个源文件：`OfflinePaymentMapper`（含 `SaleEvent`）、`MerchantOrderServiceImpl`、`StoreSaleDetail`；`full90b` 就是 `2c88ad0ad` 的最终版。
+  - 另有 commerce 两个 jar 的 `module-info.class` 只差编译器版本标记（`21.0.13.1` 对 `21.0.13`），构建机 JDK 不同，不是代码改动。
+  - `2c88ad0ad` 是本包 `a352a62cd` 的祖先；`full90b` 的 `MerchantOrderServiceImpl` 三个类与本包逐字节相同。`StoreSaleDetail`、`SaleEvent` 本包是合并后的新版（B5 异常收款显示）。
+  - 结论：换成 `a352a62cd` 不会丢掉现跑包里的任何改动。
 
 ## 待批准：22 号合并上线（刷卡与权限 + 门店代码登录，包 `a352a62cd`，2026-12-14 起草，**未执行**）
 
