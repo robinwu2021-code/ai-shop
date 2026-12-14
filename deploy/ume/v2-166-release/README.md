@@ -417,7 +417,7 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
-## 执行记录：2026-12-14 22 号合并上线（第 0–3 步已执行，第 4 步换包暂停）
+## 执行记录：2026-12-14 22 号合并上线（第 0–5 步已执行）
 
 - 依据：用户 12-14 在本会话「批准執行 0 到 4」。执行人：本会话。
 - **0 推送**：快进 `origin/main`、`origin/v2` `133dc3980..34058ace0`，pre-push 通过。
@@ -433,6 +433,13 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
   - 另有 commerce 两个 jar 的 `module-info.class` 只差编译器版本标记（`21.0.13.1` 对 `21.0.13`），构建机 JDK 不同，不是代码改动。
   - `2c88ad0ad` 是本包 `a352a62cd` 的祖先；`full90b` 的 `MerchantOrderServiceImpl` 三个类与本包逐字节相同。`StoreSaleDetail`、`SaleEvent` 本包是合并后的新版（B5 异常收款显示）。
   - 结论：换成 `a352a62cd` 不会丢掉现跑包里的任何改动。
+- **4 换包（已执行）**：用户看过比对结果后说「換包」。14:30（台北，T=`20261214T063034Z`）：包上传后 sha256 `1833f470…6a81` 一致，放入 `releases/`；留底 `release-ref.before-a352a62cd-20261214T063034Z`（内容 `80571c264-full90b-beauty`）；`release-ref` 改为 `a352a62cd-beauty`；配置未改；`run.sh restart`。
+  - 核对：55 秒起好，health 200；容器 Up、标签 `v2-a352a62cd-beauty`、重启 0 次；启动日志无 `Unknown column`、`doesn't exist`、新代码报错；`store-terminal-payment-recon` 由 `ume-els2` 在 06:32:03Z 刷新。发布锁已删。
+  - 补偿任务：第一轮（06:32Z）补发 500 家门店代码、调整 505 个员工编号；第二轮（06:37Z）补发 335 家、调整 261 个。
+- **5 巡检（只读）**：5 条全部 0 行。創科门店 `ST2611247EB2YDAA8E` 的门店代码已发（交 Pocket 联调）。
+- 既有问题（不是本包引入）：`GET /biz/coupons` 报 `n_base.pmt_coupon doesn't exist`（10500）。优惠券代码在 `80571c264..a352a62cd` 之间没有改动，`n_base` 没有这张表。另行处理。
+- **未核对**（需要登录态）：Pocket 新 POST 路径、门店代码登录、D2 重开单、D8 储值授权退款。
+- 回滚：`release-ref` 恢复为 `80571c264-full90b-beauty`（留底文件），`run.sh restart`；库改动可留着。
 
 ## 待批准：22 号合并上线（刷卡与权限 + 门店代码登录，包 `a352a62cd`，2026-12-14 起草，**未执行**）
 
