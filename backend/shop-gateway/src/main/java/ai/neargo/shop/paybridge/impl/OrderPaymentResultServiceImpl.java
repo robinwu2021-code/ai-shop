@@ -181,7 +181,8 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         JsonNode card = fact.path("card");
         return new StoreTerminalPaymentResultPort.PaidFacts(text(fact, "terminalNo"), text(fact, "authCode"),
                 text(card, "brand"), text(card, "last4"), text(card, "entryMode"), text(fact, "channelTradeNo"),
-                fact.path("succeededAt").isNumber() ? fact.path("succeededAt").asLong() : null);
+                fact.path("succeededAt").isNumber() ? fact.path("succeededAt").asLong() : null,
+                text(fact, "paymentMethod"));
     }
 
     private static String text(JsonNode node, String field) {

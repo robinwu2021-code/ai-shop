@@ -66,6 +66,7 @@ class AcquiringStoreTerminalPaymentPortTest {
         verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
         assertThat(cmd.getValue()).isEqualTo(new CreateOrder("MALL_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
                 "门店销售", 1_600_000L, "T1", "MA1"));
+        assertThat(cmd.getValue().terminalMethod()).as("刷卡不带 terminalMethod（空 = CARD）").isNull();
         JsonNode body = JSON.valueToTree(cmd.getValue());
         assertThat(body.path("terminalNo").asString()).isEqualTo("T1");
         assertThat(body.path("operatorNo").asString()).as("S-6：操作人员工号带给 near-pay").isEqualTo("MA1");
@@ -101,6 +102,23 @@ class AcquiringStoreTerminalPaymentPortTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
         verifyNoInteractions(api, links);
+    }
+
+    /** 06 号契约 §7.9：钱包单带 terminalMethod=WALLET_QR；刷卡不带（create_sends_terminal_and_attempt_no）；门店没开通原样回码 */
+    @Test
+    void wallet_qr_sends_terminal_method_and_passes_the_channel_rejection_back() {
+        linked();
+        when(api.create(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())))
+                .thenReturn(PortResult.rejected("PAY_CHANNEL_UNAVAILABLE", List.of()));
+        var wallet = new Create("TPA1", "SO1", "E1", "ST1", "T1", 10000, "TWD", "门店销售", EXPIRE, "MA1", "WALLET_QR");
+
+        assertThat(port.create(wallet).payment().payOrderNo()).isEqualTo("PYO1");
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
+        assertThat(cmd.getValue().terminalMethod()).isEqualTo("WALLET_QR");
+        assertThat(JSON.valueToTree(cmd.getValue()).path("terminalMethod").asString()).isEqualTo("WALLET_QR");
+
+        assertThat(port.create(wallet).rejectCode()).isEqualTo("PAY_CHANNEL_UNAVAILABLE");
     }
 
     /** 契约 §3.2：渠道交易号取顶层 channelTradeNo（蓝新 TradeNo），不取 attempts[].outTradeNo（发给蓝新的请求号） */
@@ -190,6 +208,20 @@ class AcquiringStoreTerminalPaymentPortTest {
     }
 
     /** S-6：查单返回 P3 字段（契约 §4.1）时原样带出；没返回时为空（OrderView 11 参构造即旧报文） */
+    /** 06 号契约 §7.3：查单的 paymentMethod 原样带给交易域；旧查单没有该字段时为空 */
+    @Test
+    void query_carries_payment_method() throws Exception {
+        linked();
+        var wallet = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
+                List.of(), "NEWEBPAY_WALLET", null, null, 1_765_400_000_000L, 0L, "NW1", null, "APPLE_PAY", "WALLET_QR");
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(wallet))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isEqualTo("APPLE_PAY");
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isNull();
+        assertThat(JSON.readValue("{\"payOrderNo\":\"PYO1\",\"amountMinor\":1,\"paidMinor\":1,\"paymentMethod\":\"CARD_WEB\"}", OrderView.class)
+                .paymentMethod()).isEqualTo("CARD_WEB");
+    }
+
     @Test
     void query_carries_card_facts_when_near_pay_returns_them() {
         linked();

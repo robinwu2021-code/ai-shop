@@ -68,17 +68,28 @@ public interface AcquiringOrderApi {
      * {@code operatorNo}：门店操作人员工号（mch_account_no，06 号契约 §6.2），near-pay 写进支付单；为空不发。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    /**
+     * {@code terminalMethod}（06 号契约 §7.9）：{@code CARD} / {@code WALLET_QR}，空 = CARD，只能与 {@code terminalNo} 同用；
+     * 计入 near-pay 建单摘要（同一 outOrderNo 换方式回 70084），门店没开通钱包回 70045。
+     */
     record CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
-                       String currency, String subject, long expireAt, String terminalNo, String operatorNo) {
+                       String currency, String subject, long expireAt, String terminalNo, String operatorNo,
+                       String terminalMethod) {
+
+        public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
+                           String currency, String subject, long expireAt, String terminalNo, String operatorNo) {
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, terminalNo, operatorNo,
+                    null);
+        }
 
         public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
                            String currency, String subject, long expireAt, String terminalNo) {
-            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, terminalNo, null);
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, terminalNo, null, null);
         }
 
         public CreateOrder(String bizType, String bizNo, String outOrderNo, Owner owner, long amountMinor,
                            String currency, String subject, long expireAt) {
-            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, null, null);
+            this(bizType, bizNo, outOrderNo, owner, amountMinor, currency, subject, expireAt, null, null, null);
         }
     }
 
@@ -96,13 +107,32 @@ public interface AcquiringOrderApi {
     record OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                      String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
                      String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
-                     String channelTradeNo, String terminalNo) {
+                     String channelTradeNo, String terminalNo, String paymentMethod, String terminalMethod) {
+
+        /** 没带 {@code terminalMethod}（06 号契约 §7.9 之前的查单） */
+        public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
+                         String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                         String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
+                         String channelTradeNo, String terminalNo, String paymentMethod) {
+            this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
+                    platformProduct, authCode, card, paidAt, refundedMinor, channelTradeNo, terminalNo, paymentMethod,
+                    null);
+        }
+
+        /** 没带 {@code paymentMethod}（06 号契约 §7.3：CARD / APPLE_PAY / GOOGLE_PAY / CARD_WEB，付款成功后才有） */
+        public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
+                         String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
+                         String platformProduct, String authCode, CardView card, Long paidAt, Long refundedMinor,
+                         String channelTradeNo, String terminalNo) {
+            this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
+                    platformProduct, authCode, card, paidAt, refundedMinor, channelTradeNo, terminalNo, null, null);
+        }
 
         public OrderView(String payOrderNo, String bizType, String bizNo, String outOrderNo, Owner owner,
                          String status, long amountMinor, String currency, long paidMinor, List<AttemptView> attempts,
                          String platformProduct) {
             this(payOrderNo, bizType, bizNo, outOrderNo, owner, status, amountMinor, currency, paidMinor, attempts,
-                    platformProduct, null, null, null, null, null, null);
+                    platformProduct, null, null, null, null, null, null, null, null);
         }
 
         /** 契约修订（Pocket {@code 6d071a76}）前的 P3 查单报文：没有顶层 {@code channelTradeNo}、{@code terminalNo} */

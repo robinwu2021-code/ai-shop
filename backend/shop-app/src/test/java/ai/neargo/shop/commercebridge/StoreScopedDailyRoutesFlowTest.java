@@ -494,7 +494,10 @@ class StoreScopedDailyRoutesFlowTest {
                 // D4 新路径：过滤器改写成上面的旧路径之后再过门店准入
                 {"POST", "/biz/store-order/terminal-refund/create", "{\"orderNo\":\"OD-NO-SUCH\"}"},
                 {"POST", "/biz/store-order/terminal-refund/get", "{\"orderNo\":\"OD-NO-SUCH\",\"refundAttemptNo\":\"TRA-NO-SUCH\"}"},
-                {"POST", "/biz/store-order/terminal-payment/return", "{\"orderNo\":\"OD-NO-SUCH\",\"attemptNo\":\"TPA-NO-SUCH\"}"}};
+                {"POST", "/biz/store-order/terminal-payment/return", "{\"orderNo\":\"OD-NO-SUCH\",\"attemptNo\":\"TPA-NO-SUCH\"}"},
+                // 钱包扫码付（06 §7）：同一建单端点多带 method，旧路径与 D4 新路径都要过门店准入
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments", "{\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"},
+                {"POST", "/biz/store-order/terminal-payment/create", "{\"orderNo\":\"OD-NO-SUCH\",\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"}};
         for (String[] r : routes) {
             String member = admissionBody(r, o[0], o[1]);
             assertFalse(member.contains("STORE_ACCESS"), "成员 " + r[0] + " " + r[1] + " → " + member);

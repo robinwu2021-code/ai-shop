@@ -121,9 +121,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
-        // 摘要口径保持不变（末尾原是 productCode，S-5 删除后恒为空串），已落库尝试的同 key 重放不会误判冲突
+        // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
         String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
-                + cmd.currency() + "|");
+                + cmd.currency() + "|" + productCode(cmd.method()));
         OrdTerminalPayment row;
         boolean replayed;
         try {
@@ -185,6 +185,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         row.setRequestSha256(sha);
         row.setExpireAt(now().plus(expireAfter));
         row.setOperatorNo(scope.operatorNo());
+        row.setProductCode(productCode(cmd.method()).isEmpty() ? null : productCode(cmd.method()));
         attempts.insert(row);
         return new Reserved(row, false);
     }
@@ -196,7 +197,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getSubOrderNo(),
                     row.getEntityNo(), row.getStoreNo(), row.getTerminalNo(), row.getAmountMinor(), row.getCurrency(),
                     "门店销售 " + row.getOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant(),
-                    row.getOperatorNo()));
+                    row.getOperatorNo(), method(row)));
         } catch (BizException rejected) {
             transition(row, Set.of(CREATING, UNKNOWN), FAILED, rejected.errorCode().name(), null);
             throw rejected;
@@ -431,7 +432,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
      * 末四位不是 4 位数字就不存（防把卡号写进来）。
      */
     record CardFacts(String brand, String masked, String entryMode, String authCode, String source,
-                     LocalDateTime paidAt) {
+                     LocalDateTime paidAt, String paymentMethod) {
+
+        /** 06 号契约 §7.2：只收这四个；别的值不落库（记日志），视图按空处理 */
+        static final Set<String> PAYMENT_METHODS = Set.of("CARD", "APPLE_PAY", "GOOGLE_PAY", "CARD_WEB");
 
         static CardFacts of(Payment p, PaidFacts pushed, LocalDateTime fallbackPaidAt, java.time.ZoneId zone) {
             boolean queried = p.card() != null || p.authCode() != null;
@@ -445,12 +449,19 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             Long millis = p.paidAt() != null ? p.paidAt() : pushed == null ? null : pushed.paidAt();
             LocalDateTime paidAt = millis == null ? fallbackPaidAt
                     : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone);
+            String method = clip(p.paymentMethod() != null ? p.paymentMethod()
+                    : pushed == null ? null : pushed.paymentMethod(), 16);
+            if (method != null && !PAYMENT_METHODS.contains(method)) {
+                log.warn("[terminal-payment] 不认识的付款方式 payOrder={} method={}", p.payOrderNo(), method);
+                method = null;
+            }
             return new CardFacts(clip(brand, 16), last4 != null && last4.matches("[0-9]{4}") ? "**** " + last4 : null,
-                    clip(entry, 16), clip(auth, 16), source, paidAt);
+                    clip(entry, 16), clip(auth, 16), source, paidAt, method);
         }
 
         void write(TerminalPaymentMapper attempts, Long id) {
             var w = new UpdateWrapper<OrdTerminalPayment>().eq("id", id).set("paid_at", paidAt);
+            if (paymentMethod != null) w.set("payment_method", paymentMethod);
             if (source != null) {
                 w.set("card_brand", brand).set("card_masked", masked).set("entry_mode", entryMode)
                         .set("auth_code", authCode).set("card_source", source);
@@ -687,14 +698,37 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return LocalDateTime.now(clock);
     }
 
+    /** 收款方式落 {@code product_code}（06 号契约 §7.2）：刷卡写空，钱包扫码写 {@code WALLET_QR} */
+    private static String productCode(String method) {
+        if (StoreTerminalPaymentPort.CARD.equals(method)) return "";
+        if (StoreTerminalPaymentPort.WALLET_QR.equals(method)) return StoreTerminalPaymentPort.WALLET_QR;
+        throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
+    private static String method(OrdTerminalPayment r) {
+        return r.getProductCode() == null ? StoreTerminalPaymentPort.CARD : r.getProductCode();
+    }
+
+    /**
+     * 实际付款方式。已存的照用；历史行（已付、刷卡方式、没存）只可能是 P3 刷卡，回 {@code CARD}；其余空就是空
+     */
+    private static String paymentMethod(OrdTerminalPayment r) {
+        if (r.getPaymentMethod() != null) return r.getPaymentMethod();
+        boolean paid = SUCCEEDED.equals(r.getStatus()) || EXCEPTION.equals(r.getStatus()) && r.getPaidMinor() != null;
+        return paid && r.getProductCode() == null ? StoreTerminalPaymentPort.CARD : null;
+    }
+
     private AttemptView view(OrdTerminalPayment r, boolean replayed) {
-        CardView card = r.getCardBrand() == null && r.getCardMasked() == null ? null
+        String paymentMethod = paymentMethod(r);
+        // 06 号契约 §7.2：card 只在 P3 刷卡时给；钱包没有卡号，CARD_WEB 一期 near-pay 不给末四位
+        CardView card = paymentMethod != null && !StoreTerminalPaymentPort.CARD.equals(paymentMethod)
+                || r.getCardBrand() == null && r.getCardMasked() == null ? null
                 : new CardView(r.getCardBrand(), r.getCardMasked() == null ? null
                         : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
         return new AttemptView(r.getAttemptNo(), r.getOrderNo(), r.getSubOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
                 card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
-                r.getOperatorNo());
+                method(r), paymentMethod, r.getOperatorNo());
     }
 
     private Instant instant(LocalDateTime at) {

@@ -45,7 +45,13 @@ public interface StoreTerminalPaymentResultPort {
 
     /** {@code PAYMENT_SUCCEEDED} 推送里的 P3 字段（契约 §3.1），都可空 */
     record PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
-                     String channelTradeNo, Long paidAt) { }
+                     String channelTradeNo, Long paidAt, String paymentMethod) {
+        /** 推送没带实际付款方式时（06 号契约 §7.3 之前的事件） */
+        public PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
+                         String channelTradeNo, Long paidAt) {
+            this(terminalNo, authCode, cardBrand, cardLast4, entryMode, channelTradeNo, paidAt, null);
+        }
+    }
 
     /** {@code REFUND_SUCCEEDED} 推送（契约 §3.2）；{@code kind}：VOID 请款前撤销 / REFUND 请款后退款 */
     record RefundFacts(String payOrderNo, String refundNo, long refundMinor, long refundedMinorTotal, String currency,

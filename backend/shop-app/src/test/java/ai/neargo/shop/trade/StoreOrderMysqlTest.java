@@ -827,6 +827,22 @@ class StoreOrderMysqlTest {
         assertEquals("PENDING", charge(view, "TP-NOOP", null).status(), "同一张单换有员工号的人照常能收");
     }
 
+    /** AS-A3 对钱包单同样生效：建单回 operatorNo、送 near-pay 的 operator 是员工号；没有员工号回 70136、什么都不留 */
+    @Test
+    void walletChargeCarriesTheOperatorAndIsRefusedWithoutAnActiveStaffNo() {
+        var view = sale("POS-WQ-OP");
+        int sent = terminalPay.creates.size();
+        assertCode(ErrorCode.PAY_OPERATOR_REQUIRED, () -> terminal.create(
+                new StoreTerminalPaymentService.Scope("E1", "S1", " "), view.orderNo(),
+                new StoreTerminalPaymentService.CreateCmd("WQ-NOOP", "P3-01", null, "TWD", "WALLET_QR")));
+        assertEquals(sent, terminalPay.creates.size(), "没有操作人不送 near-pay");
+        assertEquals(0, terminal.list(TILL, view.orderNo()).size(), "也不留占位行");
+        var w = wallet(view, "WQ-OP");
+        assertEquals(List.of("WALLET_QR", "U1"), List.of(w.method(), w.operatorNo()));
+        assertEquals("U1", terminalPay.creates.getLast().operatorNo());
+        assertEquals("U1", terminal.get(TILL, view.orderNo(), w.attemptNo(), false).operatorNo());
+    }
+
     @Test
     void terminalChargeAmountMustEqualTheRemainderAndPartialCashCounts() {
         var view = sale("POS-TP-AMT");
@@ -957,6 +973,49 @@ class StoreOrderMysqlTest {
         terminalPay.pay(resumed.attemptNo(), 1000);
         assertEquals("SUCCEEDED", terminal.get(TILL, view.orderNo(), resumed.attemptNo(), true).status());
         assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+    }
+
+    /** 06 号契约 §7.1–7.2：撤回刷卡（CANCELLED）后，同一子单换新 key 以钱包扫码建尝试；方式落 product_code、带给支付服务 */
+    @Test
+    void walletQrAttemptFollowsACancelledCardAttemptAndKeepsItsMethod() {
+        var view = sale("POS-WQ-1");
+        var card = charge(view, "WQ-CARD", null);
+        assertEquals("CARD", card.method());
+        assertEquals("CARD", terminalPay.creates.getFirst().method());
+
+        terminalPay.closeUnknown = true;
+        assertEquals("CLOSING", terminal.cancel(TILL, view.orderNo(), card.attemptNo()).status());
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> wallet(view, "WQ-WALLET"));
+        terminalPay.closeUnknown = false;
+        assertEquals("CANCELLED", terminal.cancel(TILL, view.orderNo(), card.attemptNo()).status());
+
+        var w = wallet(view, "WQ-WALLET");
+        assertEquals("PENDING", w.status());
+        assertEquals("WALLET_QR", w.method());
+        assertEquals("WALLET_QR", terminalPay.creates.getLast().method());
+        assertEquals("WALLET_QR", jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, w.attemptNo()));
+        assertNull(jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, card.attemptNo()), "刷卡尝试的 product_code 仍为空");
+
+        assertTrue(wallet(view, "WQ-WALLET").replayed(), "同 key 同方式是重放");
+        assertCode(ErrorCode.CONFLICT, () -> charge(view, "WQ-WALLET", null));
+        assertEquals("WALLET_QR", terminal.get(TILL, view.orderNo(), w.attemptNo(), false).method());
+    }
+
+    /** 门店没开通钱包：支付服务拒绝建单，透传 70045，子单释放 */
+    @Test
+    void walletQrRejectedByThePaymentServiceIsChannelUnavailable() {
+        var view = sale("POS-WQ-REJECT");
+        terminalPay.rejectCode = "PAY_CHANNEL_WALLET_DISABLED";
+        assertCode(ErrorCode.PAY_CHANNEL_UNAVAILABLE, () -> wallet(view, "WQ-REJECT"));
+        terminalPay.rejectCode = null;
+        assertEquals("PENDING", charge(view, "WQ-REJECT-CARD", null).status());
+    }
+
+    private StoreTerminalPaymentService.AttemptView wallet(StoreSaleView view, String key) {
+        return terminal.create(TILL, view.orderNo(),
+                new StoreTerminalPaymentService.CreateCmd(key, "P3-01", null, "TWD", "WALLET_QR"));
     }
 
     @Test
@@ -1098,6 +1157,52 @@ class StoreOrderMysqlTest {
         assertNull(jdbc.queryForObject("SELECT card_masked FROM ord_terminal_payment WHERE attempt_no=?",
                 String.class, ba.attemptNo()));
         assertNull(terminal.get(TILL, c.orderNo(), ba.attemptNo(), false).authCode());
+    }
+
+    /** 06 号契约 §7.2–7.3：实际付款方式回查优先、推送补缺，只收四个取值；card 只在刷卡时给；历史刷卡行回 CARD */
+    @Test
+    void walletPaymentMethodComesFromTheQueryThenThePushAndHistoricCardRowsReadAsCard() {
+        // 回查给了 APPLE_PAY：推送里不同的值不用；钱包单没有 card
+        var a = sale("POS-WQ-APPLE");
+        var wa = wallet(a, "WQ-APPLE");
+        terminalPay.payBy(wa.attemptNo(), 1000, "APPLE_PAY");
+        assertEquals(Outcome.APPLIED, terminal.apply(wa.attemptNo(), "EV-W1", new StoreTerminalPaymentResultPort
+                .PaidFacts("P3-01", null, "VISA", "3294", null, null, null, "GOOGLE_PAY")));
+        var v = terminal.get(TILL, a.orderNo(), wa.attemptNo(), false);
+        assertEquals("SUCCEEDED", v.status());
+        assertEquals("WALLET_QR", v.method());
+        assertEquals("APPLE_PAY", v.paymentMethod());
+        assertNull(v.card(), "钱包单不给 card");
+        assertEquals("PAID", orders.get(CLERK, a.orderNo()).status());
+
+        // 回查还没给：取推送的 CARD_WEB
+        var b = sale("POS-WQ-WEB");
+        var wb = wallet(b, "WQ-WEB");
+        terminalPay.pay(wb.attemptNo(), 1000);
+        terminal.apply(wb.attemptNo(), "EV-W2", new StoreTerminalPaymentResultPort.PaidFacts(null, null, null, null,
+                null, null, null, "card_web"));
+        assertEquals("CARD_WEB", terminal.get(TILL, b.orderNo(), wb.attemptNo(), false).paymentMethod());
+
+        // 不认识的取值不落库
+        var c = sale("POS-WQ-ODD");
+        var wc = wallet(c, "WQ-ODD");
+        terminalPay.payBy(wc.attemptNo(), 1000, "TWQR");
+        terminal.apply(wc.attemptNo(), "EV-W3", null);
+        assertNull(jdbc.queryForObject("SELECT payment_method FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, wc.attemptNo()));
+        assertNull(terminal.get(TILL, c.orderNo(), wc.attemptNo(), false).paymentMethod());
+
+        // 刷卡单：回查给 CARD 时落库；历史行没存时视图也回 CARD，card 照给
+        var d = sale("POS-WQ-CARD");
+        var cd = charge(d, "WQ-CARD-PAID", null);
+        terminalPay.payWithCard(cd.attemptNo(), 1000, "VISA", "4242", "A1", 1_765_400_000_000L);
+        terminal.apply(cd.attemptNo(), "EV-W4", null);
+        assertNull(jdbc.queryForObject("SELECT payment_method FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, cd.attemptNo()), "旧查单没给付款方式");
+        var cv = terminal.get(TILL, d.orderNo(), cd.attemptNo(), false);
+        assertEquals("CARD", cv.paymentMethod());
+        assertEquals(new StoreTerminalPaymentService.CardView("VISA", "4242", "CHIP"), cv.card());
+        assertNull(charge(sale("POS-WQ-PENDING"), "WQ-PENDING", null).paymentMethod(), "未付没有付款方式");
     }
 
     // ------------------------------------------------------------------ S-8 关单 / 退款推送（契约 §3.2）
@@ -1547,6 +1652,40 @@ class StoreOrderMysqlTest {
         sub.setCreatedAt((java.time.LocalDateTime) row.get("created_at"));
         var detail = new StoreSaleDetail(collectionRows, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class));
         return detail.operations(sub).stream().map(x -> x.event()).toList();
+    }
+
+    /**
+     * 06 号契约 §7.4：钱包单退款与刷卡同一端点、同一状态机，不改代码。near-pay 回 needCard=false，
+     * 不进终端，回查到 SUCCEEDED 即成功；VOID 与 REFUND 都照常；退款事件照常累计到钱包尝试上。
+     */
+    @Test
+    void walletRefundNeedsNoCardAndFollowsTheQueryLikeACardRefund() {
+        var view = sale("POS-WQ-REFUND");
+        var w = wallet(view, "WQ-REFUND");
+        terminalPay.payBy(w.attemptNo(), 1000, "GOOGLE_PAY");
+        assertEquals(Outcome.APPLIED, terminal.apply(w.attemptNo(), "EV-WQ-REFUND", null));
+        var paid = terminal.get(TILL, view.orderNo(), w.attemptNo(), false);
+        assertEquals("GOOGLE_PAY", paid.paymentMethod());
+
+        refundPay.needCard = false;
+        var r = refund(REFUNDER, paid, "WQR-1", 400, null);
+        assertEquals("PREPARED", r.status());
+        assertEquals(Boolean.FALSE, r.needCard());
+        assertEquals("AUTO", refundPay.prepares.getLast().kind());
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "SUCCEEDED"));
+        // review A4：原支付单回查跟上后，刷新回查到成功即入账（与刷卡同一条路）
+        terminalPay.refund(w.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, view.orderNo(), r.refundAttemptNo(), true).status());
+        assertEquals(400, terminal.get(TILL, view.orderNo(), w.attemptNo(), false).refundedMinor());
+        // 之后才到的推送：已入过
+        assertEquals(Outcome.DUPLICATE, terminal.refunded(w.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
+                refundFacts(paid, r.refundNo(), 400, 400)));
+        assertEquals(400, terminal.get(TILL, view.orderNo(), w.attemptNo(), false).refundedMinor());
+
+        var v = terminalRefunds.create(REFUNDER, view.orderNo(),
+                new StoreTerminalRefundService.CreateCmd("WQR-VOID", paid.payOrderNo(), 600, "VOID", null, null));
+        assertEquals("VOID", v.kind());
+        assertEquals(Boolean.FALSE, v.needCard());
     }
 
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
@@ -2118,6 +2257,13 @@ class StoreOrderMysqlTest {
                     new Card(brand, last4, "CHIP"), paidAt, 0L));
         }
 
+        /** 已付，回查带了实际付款方式（06 号契约 §7.3；钱包没有卡资料） */
+        void payBy(String attemptNo, long paid, String paymentMethod) {
+            byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
+                    "SUCCEEDED", p.amountMinor(), paid, p.currency(), "NEWEBPAY", "TX-" + k, "SUCCEEDED", null, null,
+                    null, 0L, null, paymentMethod));
+        }
+
         /** 已付，回查带了终端号（契约修订后 near-pay 查单返回 terminalNo） */
         void payOn(String attemptNo, long paid, String terminalNo) {
             byAttempt.computeIfPresent(attemptNo, (k, p) -> new Payment(p.payOrderNo(), k, p.bizNo(), p.storeNo(),
@@ -2170,6 +2316,8 @@ class StoreOrderMysqlTest {
         final Map<String, Status> remote = new ConcurrentHashMap<>();
         volatile BizException reject;
         volatile RuntimeException fails;
+        /** near-pay 说不用刷卡（钱包单、CARD_WEB，06 号契约 §7.4）；空 = 按 kind（REFUND 要刷卡） */
+        volatile Boolean needCard;
 
         void clear() {
             prepares.clear();
@@ -2177,6 +2325,7 @@ class StoreOrderMysqlTest {
             remote.clear();
             reject = null;
             fails = null;
+            needCard = null;
         }
 
         @Override
@@ -2186,7 +2335,8 @@ class StoreOrderMysqlTest {
             if (reject != null) throw reject;
             String kind = "AUTO".equals(c.kind()) ? "REFUND" : c.kind();
             return byOut.computeIfAbsent(c.outRefundNo(), k -> new Prepared("RF-" + k, "RF-" + k, kind,
-                    "REFUND".equals(kind), c.amountMinor(), java.time.Instant.now().plusSeconds(1800)));
+                    needCard != null ? needCard : "REFUND".equals(kind), c.amountMinor(),
+                    java.time.Instant.now().plusSeconds(1800)));
         }
 
         @Override

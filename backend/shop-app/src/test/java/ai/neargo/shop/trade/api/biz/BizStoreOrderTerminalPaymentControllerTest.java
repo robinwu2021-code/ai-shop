@@ -79,7 +79,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
 
     private static AttemptView view() {
         return new AttemptView("TPA1", "OD1", "SO1", "PO1", "P3-01", 1000, "TWD", "PENDING",
-                Instant.parse("2026-12-11T00:10:00Z"), null, false, null, null, null, 0, "MA1");
+                Instant.parse("2026-12-11T00:10:00Z"), null, false, null, null, null, 0, "CARD", null, "MA1");
     }
 
     @Test
@@ -91,6 +91,20 @@ class BizStoreOrderTerminalPaymentControllerTest {
                 .andExpect(jsonPath("$.refundedMinor").value(0))
                 .andExpect(jsonPath("$.operatorNo").value("MA1"));
         verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
+    }
+
+    /** 06 号契约 §7.2：method 缺省 CARD，WALLET_QR 原样交给服务，其余取值在进服务前拒绝 */
+    @Test
+    void createPassesTheMethodThroughAndRejectsUnknownOnes() throws Exception {
+        when(service.create(any(), any(), any())).thenReturn(view());
+        mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY.replace("}", ",\"method\":\"WALLET_QR\"}")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("CARD"));
+        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1",
+                new CreateCmd("K1", "P3-01", 1000L, "TWD", "WALLET_QR"));
+        mvc.perform(post(URL).header("Idempotency-Key", "K2").contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY.replace("}", ",\"method\":\"TWQR\"}")))
+                .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
     }
 
     @Test

@@ -273,6 +273,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     expire_at datetime(3) NOT NULL,
     paid_minor bigint DEFAULT NULL,
     pay_channel varchar(32) DEFAULT NULL,
+    payment_method varchar(16) DEFAULT NULL,
     channel_trade_no varchar(128) DEFAULT NULL,
     card_brand varchar(16) DEFAULT NULL,
     card_masked varchar(24) DEFAULT NULL,

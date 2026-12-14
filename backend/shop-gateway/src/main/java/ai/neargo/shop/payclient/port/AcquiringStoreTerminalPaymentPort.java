@@ -71,7 +71,9 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         Owner owner = owner(r.entityNo(), r.storeNo());
         var cmd = new CreateOrder(BIZ_TYPE, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
-                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo());
+                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo(),
+                // 06 号契约 §7.9：刷卡不带（空 = CARD，请求与之前逐字相同），钱包带 WALLET_QR；门店没开通 near-pay 回 70045
+                CARD.equals(r.method()) ? null : r.method());
         String app = AcquiringCallers.appOf(BIZ_TYPE);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
@@ -158,6 +160,6 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
                 // 契约 §3.2：渠道交易号取顶层 channelTradeNo；attempts[].outTradeNo 是 near-pay 发给渠道的请求号，不用
                 paid ? v.channelTradeNo() : null, v.status(), v.authCode(),
                 v.card() == null ? null : new Card(v.card().brand(), v.card().last4(), v.card().entryMode()),
-                v.paidAt(), v.refundedMinor(), v.terminalNo());
+                v.paidAt(), v.refundedMinor(), v.terminalNo(), v.paymentMethod());
     }
 }

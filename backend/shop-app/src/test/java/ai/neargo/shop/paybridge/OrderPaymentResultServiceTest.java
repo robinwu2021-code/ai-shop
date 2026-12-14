@@ -105,13 +105,14 @@ class OrderPaymentResultServiceTest {
         String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"")
                 .replace("\"platformProduct\"", "\"terminalNo\":\"P3-01\",\"authCode\":\"930412\","
                         + "\"card\":{\"brand\":\"VISA\",\"last4\":\"3294\",\"entryMode\":\"CONTACTLESS\"},"
-                        + "\"platformProduct\"");
+                        + "\"paymentMethod\":\"CARD\",\"platformProduct\"");
         when(terminal.apply(any(), any(), any())).thenReturn(Outcome.APPLIED);
 
         assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
 
         verify(terminal).apply("TPA2612100000000001", "PAYMENT_SUCCEEDED|PO1|2",
-                new StoreTerminalPaymentResultPort.PaidFacts("P3-01", "930412", "VISA", "3294", "CONTACTLESS", "T1", 1000L));
+                new StoreTerminalPaymentResultPort.PaidFacts("P3-01", "930412", "VISA", "3294", "CONTACTLESS", "T1", 1000L,
+                        "CARD"));
         // 旧载荷（没有 P3 字段）也照收，字段为空
         routed.receive(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000002\""));
         verify(terminal).apply("TPA2612100000000002", "PAYMENT_SUCCEEDED|PO1|2",
