@@ -882,6 +882,52 @@ _无字段_
 | `quantity` | `number` | 是 | — |
 
 
+#### POST `/ops/biz-mall/orders/{orderNo}/recover`
+
+重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `orderNo` | path | `string` | 是 | 订单单号（按商家拆单后的子订单） |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`MallOrderDetailView`](#mallorderdetailview)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `deliveredSources` | `object`（见下）\[\] | 否 | 订单已交付的权益周期、权益代码和状态 |
+| `hardwareItems` | `object`（见下）\[\] | 否 | 原订单的硬件组件、SKU 和数量 |
+| `summary` | [`MallOrderSummary`](#mallordersummary) | 否 | 概览与三维状态 |
+| `quote` | [`MallQuoteView`](#mallquoteview) | 否 | 冻结报价 |
+| `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 否 | 收货地址 |
+| `paymentAttempts` | [`MallPaymentAttempt`](#mallpaymentattempt)\[\] | 否 | 付款尝试 |
+| `shipments` | [`MallShipment`](#mallshipment)\[\] | 否 | 发货 |
+| `refunds` | [`MallRefundView`](#mallrefundview)\[\] | 否 | 退款 |
+
+`deliveredSources[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `periodNo` | `string` | 是 | — |
+| `planVersionNo` | `string,null` | 否 | — |
+| `entitlementCodes` | `string`\[\] | 是 | — |
+| `lifecycle` | `string` | 是 | — |
+
+`hardwareItems[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `orderComponentNo` | `string` | 是 | — |
+| `hardwareSkuNo` | `string` | 是 | — |
+| `quantity` | `number` | 是 | — |
+
+
 #### POST `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve`
 
 批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */
@@ -970,7 +1016,7 @@ _无字段_
 
 #### POST `/ops/biz-mall/orders/{orderNo}/shipments`
 
-硬件发货（operationNo 幂等，组件/数量/承运/单号不可变） */
+shipMallOrder
 
 **入参**
 
@@ -6884,6 +6930,116 @@ _无字段_
 
 ### invoice
 
+#### GET `/ops/invoice-channel-accounts`
+
+营业人在本环境的开票通道账户与使用中的路由 */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/invoice-channel-accounts`
+
+代建通道账户
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/invoice-channel-accounts/{accountNo}/credentials`
+
+代录凭据（finance:invoice:credential）
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `accountNo` | path | `string` | 是 | — |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/invoice-channel-requests`
+
+开通代办队列（未完成的排前面），按运营数据范围过滤 */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`（见下）
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `records` | `object`\[\] | 是 | — |
+| `total` | `integer` | 是 | — |
+| `page` | `integer` | 是 | — |
+| `size` | `integer` | 是 | — |
+
+
+#### POST `/ops/invoice-channel-requests/{requestNo}/claims`
+
+认领代办：SUBMITTED → PROCESSING */
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `requestNo` | path | `string` | 是 | 求团需求单号 |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/invoice-channel-requests/{requestNo}/rejection`
+
+驳回代办
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `requestNo` | path | `string` | 是 | 求团需求单号 |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/invoice-channel-routes/activations`
+
+把已核验账户设为使用中 */
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
 #### GET `/ops/sales-invoice-sellers`
 
 eInvoiceSellers
@@ -6930,6 +7086,41 @@ _无字段_
 | 参数 | 位置 | 类型 | 必填 | 说明 |
 |---|---|---|:---:|---|
 | `entityNo` | path | `string` | 是 | — |
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/sales-invoice-sellers/{entityNo}/ranges`
+
+营业人的号段
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | path | `string` | 是 | — |
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### PUT `/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store`
+
+把没用过的主体共用号段（"*"）改派到某家店 */
+
+**入参**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|---|---|---|:---:|---|
+| `entityNo` | path | `string` | 是 | — |
+| `rangeNo` | path | `string` | 是 | — |
 
 _无字段_
 
@@ -11408,6 +11599,19 @@ payOpsRequestLog
 
 ### print
 
+#### GET `/ops/print/alerts`
+
+Scoped alerts derived from print state; optional severity filter (CRITICAL / WARN / INFO). */
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`PrintAlert`](#printalert)\[\]
+
+
 #### GET `/ops/print/health`
 
 Scoped fleet health from PrintMonitorDtos. */
@@ -11426,58 +11630,9 @@ Scoped fleet health from PrintMonitorDtos. */
 | `asOf` | `string` | 是 | Fleet snapshot Instant. |
 
 
-#### GET `/ops/print/incidents`
-
-Scoped incident page; backend status codes pass through unchanged. */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：`object`（见下）
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `records` | [`PrintIncident`](#printincident)\[\] | 是 | — |
-| `total` | `integer` | 是 | — |
-| `page` | `integer` | 是 | — |
-| `size` | `integer` | 是 | — |
-
-
-#### GET `/ops/print/operations/{operationNo}`
-
-Read an operation only within the explicit target. */
-
-> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `operationNo` | path | `string` | 是 | — |
-
-**出参**（`data`）
-
-类型：[`PrintOperation`](#printoperation)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `operationNo` | `string` | 是 | Operation business reference. |
-| `type` | `string` | 是 | Backend operation type. |
-| `status` | `PENDING` \| `UNKNOWN` \| `SUCCEEDED` \| `FAILED` | 是 | PENDING/UNKNOWN are unfinished; SUCCEEDED describes operation only, never physical output. |
-| `targetType` | `string` | 是 | Backend target type. |
-| `targetNo` | `string` | 是 | Backend target reference. |
-| `result` | `object`（见下） \| `null` | 是 | Frozen backend result, may be absent while pending. |
-| `error` | `object`（见下） \| `null` | 是 | Backend error metadata, not a retry authorization. |
-| `createdAt` | `string` | 是 | Creation Instant. |
-| `finishedAt` | `string,null` | 是 | Completion Instant, absent when unfinished. |
-
-
 #### POST `/ops/print/reconciliations`
 
-Audited maintenance; same key is retained for exact-intent error recovery. */
+Audited maintenance; same key is retained for exact-intent error recovery. The result is returned once, there is no operation lookup. */
 
 **入参**
 
@@ -19179,6 +19334,22 @@ PointsTypeConfig 的 status 取值域，按服务端契约校验。
 - `REJECTED`
 - `OFFLINE`
 
+### PrintAlert
+
+PrintMonitorDtos.AlertVO: derived from current print state (no alert table); key = type + target.
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `alertKey` | `string` | 是 | Alert key, type plus target reference. |
+| `alertType` | `string` | 是 | Backend alert classification. |
+| `severity` | `string` | 是 | CRITICAL / WARN / INFO. |
+| `targetType` | `string` | 是 | Backend target classification. |
+| `targetNo` | `string` | 是 | Target business reference. |
+| `storeNo` | `string` | 是 | Owning store reference. |
+| `since` | `string` | 是 | Instant the target entered this state. |
+| `revision` | `number,null` | 是 | Target row revision, absent for non-acknowledgeable alerts. |
+| `acknowledgeable` | `boolean` | 是 | Whether the merchant side can acknowledge it directly. |
+
 ### PrintFleetHealth
 
 PrintMonitorDtos.FleetHealthVO; store order is backend-owned.
@@ -19199,24 +19370,6 @@ PrintMonitorDtos.GetHealthVO; counts are integer jobs/devices, timestamps are IS
 | `unknownJobs` | `number` | 是 | Unknown outcome job count; never implies completion. |
 | `blockedRequests` | `number` | 是 | Blocked request count. |
 | `asOf` | `string` | 是 | Server snapshot Instant. |
-
-### PrintIncident
-
-PrintMonitorDtos.IncidentVO.
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `incidentNo` | `string` | 是 | Incident business reference. |
-| `storeNo` | `string` | 是 | Owning store reference. |
-| `incidentType` | `string` | 是 | Backend incident classification. |
-| `targetType` | `string` | 是 | Backend target classification. |
-| `targetNo` | `string` | 是 | Target business reference. |
-| `severity` | `string` | 是 | Backend severity code. |
-| `status` | `string` | 是 | Backend status code. |
-| `occurrenceCount` | `number` | 是 | Number of occurrences. |
-| `firstSeenAt` | `string` | 是 | First observed Instant. |
-| `lastSeenAt` | `string` | 是 | Last observed Instant. |
-| `revision` | `number` | 是 | Optimistic revision, no UI write endpoint. |
 
 ### PrintOperation
 
