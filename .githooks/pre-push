@@ -250,6 +250,12 @@ if ! gate_run node scripts/check-sql-portability.mjs --check; then
   exit 1
 fi
 
+# 号码前缀注册表（22 号 D1 §2.5）：三端共用，前缀不能重复，单据号服务的前缀都要登记。
+if ! gate_run python3 scripts/check-number-prefixes.py; then
+  echo "  ↑ 本机重现：python3 scripts/check-number-prefixes.py"
+  exit 1
+fi
+
 # 进销存独立性闸门（I2–I4）已随服务迁到 ../inventory 仓库的 .githooks/pre-push（TDD §2.37）。
 
 # 生成物有没有跟着源码走。**在本条之前只有界面清单有闸门**，

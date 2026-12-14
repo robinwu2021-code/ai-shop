@@ -72,6 +72,8 @@ class BizEndpointPermTest {
                     "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
                     "/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return",
+                    // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
+                    "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
                     "/biz/stored-value/consumptions/order/{orderNo}/refund",
                     // 退出登录：作用对象是当前会话本身

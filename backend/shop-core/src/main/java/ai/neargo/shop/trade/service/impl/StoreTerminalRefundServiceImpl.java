@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
@@ -166,6 +167,14 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                 held.getPaidMinor(), cmd.reason(), cmd.grantNo(), cmd.idemKey(), sha);
     }
 
+    /** 22 号 D1：TRA 由统一号码工具发号（前缀 + yyMMdd + 6 位）；没有这个 bean 的装配（单测）退回 BizKey 随机号 */
+    private SequenceNumbers sequences;
+
+    @Autowired(required = false)
+    public void setSequenceNumbers(SequenceNumbers sequences) {
+        this.sequences = sequences;
+    }
+
     /**
      * 申请与退回共用：权限 / 授权单前置检查，原收款行锁下排队、复核可退额、核销授权单、落库，再预建。
      * {@code source} 按是否加锁取原收款行（普通退款认 SUCCEEDED，退回认 EXCEPTION）。
@@ -173,7 +182,10 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private RefundView open(StoreTerminalRefundPort port, Scope scope, OrdOrder order, OrdTerminalPayment paid,
             Function<Boolean, OrdTerminalPayment> source, String kindRequested, long amount,
             String reason, String grantNo, String idemKey, String sha) {
-        String attemptNo = BizKey.next(BizKey.TERMINAL_REFUND_ATTEMPT);
+        String attemptNo = sequences == null ? BizKey.next(BizKey.TERMINAL_REFUND_ATTEMPT)
+                : sequences.next(BizKey.TERMINAL_REFUND_ATTEMPT,
+                        no -> unscoped(() -> refunds.selectCount(new QueryWrapper<OrdTerminalRefund>()
+                                .eq("tenant_no", TENANT).eq("refund_attempt_no", no))) > 0);
         ManagerGrantPort grantPort = null;
         if (!scope.canRefund()) {
             grantPort = grants.getIfAvailable();

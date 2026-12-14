@@ -1,5 +1,7 @@
 package ai.neargo.shop.merchantbridge.impl;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.BizPerms;
@@ -101,7 +103,7 @@ public class ManagerGrantService {
         if (!can(approver, r.merchantNo(), r.storeNo(), r.perm())) throw denied("NO_PERM");
         long now = clock.millis();
         long expires = now + TTL.toMillis();
-        String grantNo = BizKey.next(BizKey.MANAGER_APPROVAL);
+        String grantNo = newGrantNo();
         db.update("""
                 INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,approver_no,method,
                                               approved_at_ms,expires_at_ms)
@@ -117,7 +119,7 @@ public class ManagerGrantService {
         boolean hadPerm = can(r.approverNo(), r.merchantNo(), r.storeNo(), r.perm());
         if (!hadPerm && !memberOfStore(r.approverNo(), r.merchantNo(), r.storeNo())) throw denied("APPROVER_UNKNOWN");
         long at = r.at().toEpochMilli();
-        String grantNo = BizKey.next(BizKey.MANAGER_APPROVAL);
+        String grantNo = newGrantNo();
         try {
             db.update("""
                     INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,approver_no,method,
@@ -134,6 +136,22 @@ public class ManagerGrantService {
                     """, (rs, i) -> new Recorded(rs.getString(1), rs.getInt(2) == 1),
                     r.tenantNo(), r.merchantNo(), r.requesterNo(), r.grantLocalId());
         }
+    }
+
+    /** 22 号 D1：MGA 由统一号码工具发号（前缀 + yyMMdd + 6 位）；没有这个 bean 的装配（单测）退回 BizKey 随机号 */
+    private SequenceNumbers sequences;
+
+    @Autowired(required = false)
+    public void setSequenceNumbers(SequenceNumbers sequences) {
+        this.sequences = sequences;
+    }
+
+    private String newGrantNo() {
+        if (sequences == null) return BizKey.next(BizKey.MANAGER_APPROVAL);
+        return sequences.next(BizKey.MANAGER_APPROVAL, no -> {
+            Integer n = db.queryForObject("SELECT COUNT(*) FROM mch_manager_grant WHERE grant_no=?", Integer.class, no);
+            return n != null && n > 0;
+        });
     }
 
     public Approval consume(String merchantNo, String storeNo, String grantNo, String perm, String requesterNo,

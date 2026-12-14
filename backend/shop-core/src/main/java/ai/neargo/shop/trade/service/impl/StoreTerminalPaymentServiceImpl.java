@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -166,7 +167,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
         var row = new OrdTerminalPayment();
         row.setTenantNo(TENANT);
-        row.setAttemptNo(BizKey.next(BizKey.TERMINAL_PAYMENT_ATTEMPT));
+        row.setAttemptNo(sequences == null ? BizKey.next(BizKey.TERMINAL_PAYMENT_ATTEMPT)
+                : sequences.next(BizKey.TERMINAL_PAYMENT_ATTEMPT,
+                        no -> unscoped(() -> attempts.selectCount(new QueryWrapper<OrdTerminalPayment>()
+                                .eq("tenant_no", TENANT).eq("attempt_no", no))) > 0));
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
         row.setOrderNo(order.getOrderNo());
@@ -387,6 +391,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             update(locked, exception == null ? SUCCEEDED : EXCEPTION, exception, p, eventId);
             return exception == null ? Outcome.APPLIED : Outcome.EXCEPTION;
         }));
+    }
+
+    /** 22 号 D1：TPA 由统一号码工具发号（前缀 + yyMMdd + 6 位）；没有这个 bean 的装配（单测）退回 BizKey 随机号 */
+    private SequenceNumbers sequences;
+
+    @Autowired(required = false)
+    public void setSequenceNumbers(SequenceNumbers sequences) {
+        this.sequences = sequences;
     }
 
     /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */

@@ -195,6 +195,13 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - 储值金退款 `POST /biz/stored-value/consumptions/order/{orderNo}/refund` 请求体加可选 `grantNo`：有 `mch:pay:refund` 直接放行，没有时凭对应该权限的店长授权单（门店、权限码、申请人要对得上；按 `SVR:<orderNo>` 核销）。授权单核销改为「同一业务号重试仍放行」，别的业务号仍回 `USED`。缺权限且没带授权单回 70006；没有员工号回 70087。
 - `biz:report:export` 移出「App 没有入口」，自订角色可勾选（`BizPerms.selectableCodes`）。
 
+**D1 统一号码工具（22 号 §2.2–2.5、2.8 第 3 步；本轮只切 TPA、TRA、MGA、OD、OS）**
+- 格式「前缀 + yyMMdd（业务时区，`shop.numbering.business-zone`）+ 6 位」，6 位按前缀全局计数（`sys_sequence` 键 `doc:<前缀>`，不含日期、不分日期行），满 999999 回到 000001。旧号原样保留；`DocumentNumberFormatter.isValid / dateOf` 新旧两种都认（新号 14/15 位，旧号 ≥16 位，不会撞）。
+- 前缀注册表 `backend/shop-base/src/main/resources/numbering/prefix-registry.tsv`（§2.5 初稿，74 个前缀，三端共用）：`format` = SEQ6（新格式，本工具发号）/ LEGACY（单据号服务旧格式，待迁）/ PLANNED（只登记）；`step` 号段步长；`offline` = Y 开放离线号段。`DocumentType` 的前缀必须登记（启动校验）；CI：`scripts/check-number-prefixes.py`（pre-push）与 `NumberPrefixRegistryTest`，前缀重复即失败。
+- 统一工具 `SequenceNumbers`（shop-base SPI）/ `PrefixSequences`（shop-store-mybatis）：号段在独立短事务里领、内存缓存；领段时给 `cnt:<前缀>:<yyMMdd>` 加同样的数作「前缀 + 当天」出号量统计，超过 80 万告警（按领段计，略多于实际）；撞唯一键（回绕后）取下一个号，最多 3 次，仍撞就报错。
+- OD、OS 经单据号服务（`SegmentDocumentNumberGenerator` 对 SEQ6 类型委托统一工具，撞号按登记表判）；TPA、TRA、MGA 改由统一工具发号（按各自表的唯一键判撞号）。其余 DocumentType 仍旧格式；BizKey 底层替换与其它前缀本轮不做。
+- 离线号段 `POST /biz/number/segment/allocate` `{prefix, size(1..1000)}` → `{prefix, start, end}`（6 位序号闭区间）：只给注册表 offline=Y 的 L、SH、DE、CM、EX，其它回 10400；与在线出号同一计数器；号段不跨回绕点（可能少于 size）。登录到门店即可（`@perm.merchantAccount()` + 会话门店）。
+
 
 ## §5 对账三 · 实现 → 需求（测试）
 

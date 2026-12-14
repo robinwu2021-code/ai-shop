@@ -30,10 +30,12 @@ import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentNumberGenerator;
 import ai.neargo.shop.numbering.DocumentOwner;
+import java.time.ZoneId;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.numbering.store.JdbcDocumentNumberRepository;
+import ai.neargo.shop.numbering.store.PrefixSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
@@ -1435,6 +1437,10 @@ class StoreOrderMysqlTest {
     void originalPaidAfterReorderIsADuplicateExceptionLeftForReturn() {
         var original = sale("POS-D2-ORIG");
         var a = charge(original, "TP-D2-ORIG", null);
+        // 22 号 D1：主单 / 子单 / 收款尝试号都是「前缀 + yyMMdd + 6 位」
+        assertTrue(original.orderNo().matches("OD[0-9]{12}"), original.orderNo());
+        assertTrue(original.subOrderNo().matches("OS[0-9]{12}"), original.subOrderNo());
+        assertTrue(a.attemptNo().matches("TPA[0-9]{12}"), a.attemptNo());
         var lines = List.of(custom(1, 1000, null, null));
         // 原单要是本店的门店销售单：别店 / 不存在 → NOT_FOUND
         assertCode(ErrorCode.NOT_FOUND, () -> orders.create(new Scope("E1", "S2", "U1", false, false),
@@ -1454,6 +1460,7 @@ class StoreOrderMysqlTest {
         assertTrue(exceptionCase("EXCEPTION", a.attemptNo()).isPresent(), "进运营端异常收款列表");
         var r = returnOf(REFUNDER, terminal.get(TILL, original.orderNo(), a.attemptNo(), false), "D2-RET", null);
         assertEquals("PREPARED", r.status(), "可走 B5 退回");
+        assertTrue(r.refundAttemptNo().matches("TRA[0-9]{12}"), r.refundAttemptNo());
 
         // 新单已取消：原单之后付成功就是正常收款
         var other = sale("POS-D2-ORIG2");
@@ -1854,6 +1861,9 @@ class StoreOrderMysqlTest {
             var refundDdl = Pattern.compile("CREATE TABLE `ord_terminal_refund` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);
             if (refundDdl.find()) jdbc.execute(refundDdl.group());
+            // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
+            jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
+                    + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
             for (var col : jdbc.queryForList("SELECT table_name t, column_name c FROM information_schema.columns"
                     + " WHERE table_schema=DATABASE() AND is_nullable='NO' AND column_default IS NULL"
                     + " AND extra NOT LIKE '%auto_increment%'")) {
@@ -2258,9 +2268,17 @@ class StoreOrderMysqlTest {
         StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
                 OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
                 PlatformTransactionManager tx) {
-            return new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
+            var service = new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
                     new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
                             .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
+            service.setSequenceNumbers(sequences(tx));
+            return service;
+        }
+
+        /** 22 号 D1：TPA、TRA 走统一号码工具（前缀 + yyMMdd + 6 位） */
+        static PrefixSequences sequences(PlatformTransactionManager tx) {
+            return new PrefixSequences(new JdbcDocumentNumberRepository(DocumentOwner.CORE,
+                    (DataSourceTransactionManager) tx), ZoneId.of("Asia/Taipei"));
         }
 
         @Bean
@@ -2277,12 +2295,14 @@ class StoreOrderMysqlTest {
         StoreTerminalRefundService terminalRefunds(TerminalRefundMapper refunds, TerminalPaymentMapper attempts,
                 OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, StoreTerminalPaymentService terminal,
                 PlatformTransactionManager tx) {
-            return new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
+            var service = new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
                     new StaticListableBeanFactory(Map.of("refundPay", refundPay))
                             .getBeanProvider(StoreTerminalRefundPort.class),
                     new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class),
                     new StaticListableBeanFactory(Map.of("terminal", terminal))
                             .getBeanProvider(StoreTerminalPaymentService.class), tx);
+            service.setSequenceNumbers(sequences(tx));
+            return service;
         }
 
         @Bean

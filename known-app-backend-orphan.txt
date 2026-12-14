@@ -167,4 +167,6 @@ b-app POST /biz/store-orders/*/terminal-payments/*/cancel
 b-app POST /biz/store-orders/*/terminal-payments/*/return
 b-app POST /biz/store-orders/*/terminal-refunds
 b-app GET /biz/store-orders/*/terminal-refunds/*
+# 2026-12-14：Pocket 离线号段（22 号 D1 §2.6），只有 Pocket 调用；出口同上。
+b-app POST /biz/number/segment/allocate
 b-app POST /biz/auth/verify-password

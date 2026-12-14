@@ -18,11 +18,17 @@ public class CoreDocumentNumberConfiguration {
         if(!(manager instanceof DataSourceTransactionManager jdbc))throw new IllegalStateException("Document numbers require a local JDBC transaction manager");
         return new JdbcDocumentNumberRepository(DocumentOwner.CORE,jdbc,registerTable);
     }
+    /** 统一号码工具（22 号 D1）：TPA、TRA、MGA、OD、OS 与 Pocket 离线前缀，一个前缀一个全局计数器 */
+    @Bean
+    public PrefixSequences sequenceNumbers(@Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository repository,
+            @Value("${shop.numbering.business-zone:${shop.business-zone:+08:00}}") String zone) {
+        return new PrefixSequences(repository,ZoneId.of(zone));
+    }
     @Bean("coreDocumentNumberGenerator")
     public DocumentNumberGenerator generator(@Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository repository,
             @Value("${shop.numbering.business-zone:${shop.business-zone:+08:00}}") String zone,
-            @Value("${shop.numbering.segment-size:100}") int size) {
-        return new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of(zone),size));
+            @Value("${shop.numbering.segment-size:100}") int size, PrefixSequences sequences) {
+        return new SegmentDocumentNumberGenerator(repository,new DocumentNumberProperties(ZoneId.of(zone),size),sequences);
     }
     @Bean("coreDocumentNumberCoordinator")
     public DocumentNumberCoordinator coordinator(@Qualifier("coreDocumentNumbers") JdbcDocumentNumberRepository repository,
