@@ -68,11 +68,13 @@ class StoreScopedDailyRoutesFlowTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired OtpStore otp;
+    /** 与线上同序：别名过滤器（-110）在安全链之前把 D4 新路径改写成旧路径 */
+    @Autowired ai.neargo.shop.gateway.biz.NoIdPathAliasFilter aliases;
     MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(aliases).apply(springSecurity()).build();
     }
 
     private String login(String phone) throws Exception {
@@ -474,6 +476,40 @@ class StoreScopedDailyRoutesFlowTest {
             String body = response.getContentAsString();
             assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
         }
+    }
+
+    @Test
+    @DisplayName("★★★ P3 刷卡退款、退回异常收款、店长授权、离线号段（旧路径与 D4 新路径）：本店成员进得了门店，别家店主进不了")
+    void cardRefundGrantAndSegmentRoutesPassAdmissionForMembersOnly() throws Exception {
+        // 2026-12-14 .81 a352a62cd 上这几条没登记，新模型门店一律 70006
+        String[] o = newModelOwner("15965020150");
+        String[] other = newModelOwner("15965020151");
+        String[][] routes = {
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-refunds", "{}"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-refunds/TRA-NO-SUCH", null},
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH/return", "{}"},
+                {"POST", "/biz/auth/manager-grants", "{\"storeNo\":\"%s\"}"},
+                {"POST", "/biz/auth/manager-grants/offline", "{\"storeNo\":\"%s\"}"},
+                {"POST", "/biz/number/segment/allocate", "{}"},
+                // D4 新路径：过滤器改写成上面的旧路径之后再过门店准入
+                {"POST", "/biz/store-order/terminal-refund/create", "{\"orderNo\":\"OD-NO-SUCH\"}"},
+                {"POST", "/biz/store-order/terminal-refund/get", "{\"orderNo\":\"OD-NO-SUCH\",\"refundAttemptNo\":\"TRA-NO-SUCH\"}"},
+                {"POST", "/biz/store-order/terminal-payment/return", "{\"orderNo\":\"OD-NO-SUCH\",\"attemptNo\":\"TPA-NO-SUCH\"}"}};
+        for (String[] r : routes) {
+            String member = admissionBody(r, o[0], o[1]);
+            assertFalse(member.contains("STORE_ACCESS"), "成员 " + r[0] + " " + r[1] + " → " + member);
+            assertNotEquals(70006, json.readTree(member).path("code").asInt(), "成员 " + r[0] + " " + r[1] + " → " + member);
+            String stranger = admissionBody(r, other[0], o[1]);
+            assertNotEquals(0, json.readTree(stranger).path("code").asInt(), "非成员 " + r[0] + " " + r[1] + " → " + stranger);
+        }
+    }
+
+    private String admissionBody(String[] r, String token, String store) throws Exception {
+        var request = "GET".equals(r[0]) ? get(r[1]) : post(r[1]).contentType(MediaType.APPLICATION_JSON)
+                .content(r[2] == null ? "{}" : r[2].formatted(store));
+        return mvc.perform(request.header("Authorization", "Bearer " + token).header("X-Store-No", store)
+                        .header("Idempotency-Key", "K-ROUTE"))
+                .andReturn().getResponse().getContentAsString();
     }
 
     @Test

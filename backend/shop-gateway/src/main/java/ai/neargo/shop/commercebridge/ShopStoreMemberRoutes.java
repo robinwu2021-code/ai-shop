@@ -122,6 +122,21 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/store-orders/" + ID + "/terminal-payments"),
             HostRoute.of("GET", "/biz/store-orders/" + ID + "/terminal-payments/" + ID),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/cancel"),
+            // 以下几组 12-14 才补登记（.81 a352a62cd 上新模型门店 70006；PocketRoutesAdmissionTest 盯着）。
+            // 刷卡退款与退回异常收款（06 §6.12–6.13）：控制器 merchantAccount + 服务层按所选门店与权限码判
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-refunds"),
+            HostRoute.of("GET", "/biz/store-orders/" + ID + "/terminal-refunds/" + ID),
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/return"),
+            // 店长授权（06 §6.10）：控制器 memberOfSelectedStore
+            HostRoute.of("POST", "/biz/auth/manager-grants(?:/offline)?"),
+            // 离线号段（D1）：控制器 merchantAccount
+            HostRoute.of("POST", "/biz/number/segment/allocate"),
+            // 离线收款补录（现金等）：控制器 canBiz 判 cash-receive / order-view
+            HostRoute.of("POST", "/biz/checkout/" + ID + "/offline-receipts(?:/lookup)?"),
+            HostRoute.of("GET", "/biz/checkout/" + ID + "/offline-receipts/" + ID),
+            // 门店照片（台湾 P0 S7b）：所选门店，控制器 canBiz biz:store:admin
+            HostRoute.of("GET,POST", "/biz/store/photos"),
+            HostRoute.of("GET", "/biz/store/photo/preview"),
             // 通知设置
             HostRoute.of("GET,PUT", "/biz/notify/(?:setting|sms-phones|email|wecom)"),
             // 自提与自提点
