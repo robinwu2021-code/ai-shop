@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 489,
+        "b-app": 488,
         "c-app": 335
       }
     },
@@ -1699,7 +1699,7 @@
         "margin-top": "10px"
       },
       "usage": {
-        "b-app": 82,
+        "b-app": 81,
         "c-app": 3
       }
     },
@@ -1777,7 +1777,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 104,
+        "b-app": 103,
         "c-app": 31
       }
     },
@@ -1799,7 +1799,7 @@
         "margin-bottom": "6px"
       },
       "usage": {
-        "b-app": 94,
+        "b-app": 93,
         "c-app": 0
       }
     },
@@ -4972,7 +4972,7 @@
       "components": [
         "sh-scaffold"
       ],
-      "libClassHits": 85,
+      "libClassHits": 81,
       "localSelectors": 5,
       "localCssLines": 2,
       "rolled": []

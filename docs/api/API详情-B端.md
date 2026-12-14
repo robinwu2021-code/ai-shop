@@ -1188,6 +1188,12 @@ _无字段_
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
+| `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
+| `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
+| `displayName` | `string` | 否 | 显示名：员工姓名，取不到时用手机或邮箱 |
+| `employeeCode` | `string,null` | 否 | 工号（商家自定）；没设时为 null |
+| `pinEnabled` | `boolean` | 否 | 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 |
+| `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
 | `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
@@ -9999,6 +10005,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 #### GET `/biz/staff/logs`
@@ -10040,6 +10050,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 #### POST `/biz/staff/store`
@@ -10072,6 +10086,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 ### store
@@ -10112,6 +10130,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store`
@@ -10154,6 +10173,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/{storeNo}/freight-template`
@@ -10592,6 +10612,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/announcement/recent/remove`
@@ -10630,6 +10651,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/categories`
@@ -10783,6 +10805,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/default`
@@ -10828,6 +10851,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/fulfillment`
@@ -10973,6 +10997,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/poster`
@@ -11057,6 +11082,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/scope-preview`
@@ -11163,6 +11189,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/status`
@@ -11209,6 +11236,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 ### store-spec-dims
@@ -13546,6 +13574,12 @@ App 平台（版本策略按它分行）。与后端 sys_app_version.platform �
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
+| `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
+| `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
+| `displayName` | `string` | 否 | 显示名：员工姓名，取不到时用手机或邮箱 |
+| `employeeCode` | `string,null` | 否 | 工号（商家自定）；没设时为 null |
+| `pinEnabled` | `boolean` | 否 | 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 |
+| `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
 | `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
@@ -16103,6 +16137,10 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 ### MerchantStats
 
@@ -18730,6 +18768,7 @@ Processing state of a persisted stock synchronization command.
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 ### StoreActivity
 
@@ -19173,6 +19212,7 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 ### StoreQrcode
 

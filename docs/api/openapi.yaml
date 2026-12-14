@@ -4818,6 +4818,28 @@ components:
           items:
             type: "string"
           description: "主体已获批的经营类目码（如 `[\"FRESH_VEG\"]`）。\n\n**与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。"
+        userNo:
+          type: "string"
+          description: "登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3）"
+        staffNo:
+          type: "string"
+          description: "员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它"
+        displayName:
+          type: "string"
+          description: "显示名：员工姓名，取不到时用手机或邮箱"
+        employeeCode:
+          type:
+            - "string"
+            - "null"
+          description: "工号（商家自定）；没设时为 null"
+        pinEnabled:
+          type: "boolean"
+          description: "本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5）"
         switches:
           "$ref": "#/components/schemas/Record_string_boolean"
           description: "平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。\n\n<p>`categoryGate`：类目资质校验**是否真的拦人**。\n\n<p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。\n\n<p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。"
@@ -5861,6 +5883,11 @@ components:
         shareUrl:
           type: "string"
           description: "这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。\n\n**空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "门店代码（8 位，员工门店代码登录用；19 号方案 A11）"
       required:
         - "storeNo"
         - "name"
@@ -5974,6 +6001,21 @@ components:
           items:
             "$ref": "#/components/schemas/StoreRole"
           description: "他在各门店的角色。老板为空 —— 不是\"没授权\"，是\"不需要授权\""
+        accountKind:
+          type: "string"
+          enum:
+            - "CONTACT"
+            - "STORE_ONLY"
+          description: "帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket）"
+        pwdChangeRequired:
+          type: "boolean"
+          description: "拿着临时密码、还没改过（「待改密碼」）"
+        tempPassword:
+          type: "string"
+          description: "只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到"
+        tempPasswordExpiresAt:
+          type: "string"
+          description: "临时密码过期时间（24 小时）"
       required:
         - "mchAccountNo"
         - "loginPhone"
@@ -9523,6 +9565,11 @@ components:
             - "$ref": "#/components/schemas/StoreState"
             - type: "null"
           description: "门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "门店代码（8 位，员工门店代码登录用；19 号方案 A11）"
       required:
         - "announcement"
         - "openHours"
