@@ -60,3 +60,23 @@
 |---|---|
 | 2026-11-19 | 草稿并按用户「自动进行」直接实施 |
 | 2026-11-19 | 实现 `08a0025db`；覆盖部署 ai-shop `a43238a6ecc1 → dae705102e65`（备份 `shop-app.jar.before-ume-migrate-20261119-08a0025db`）；全量迁移完成，见 [交接](../handoff/ume-sync-2026-11-19/README.md) |
+
+## 数据库选择 · 2026-11-27
+
+### §0 验收
+
+UME 批次计划、只读对账、主账号导入和测试运营账号维护从显式指定的库运行。缺少目标库时禁止继续执行。
+
+### §1 业务归属
+
+批次计划和只读对账沿用原 SQL 的表关系。ai-shop 表从 MySQL 客户端选择的 schema 解析，支付表继续指向原支付 schema。
+
+### §2 执行入口
+
+- `deploy/ume/batch-sync/build-plan-tables.sql` 和 `deploy/ume/sync-check/reconcile.sql` 由 MySQL 客户端的 `--database` 指定 ai-shop schema。
+- `scripts/seed-ume-primary-accounts.py` 要求 `--database`，生成的 SQL 和计划记录使用同一个库名。
+- `scripts/automation/set_test_staff_password.py` 要求 `V2_DB_NAME`，在输入密码前校验并传给 MySQL 客户端。
+
+### §5 验证
+
+本地 MySQL 9 用两个隔离 schema 验证批次生成和只读对账，未指定当前库时均报错。合成导入数据验证生成的 SQL 指向所选库，缺少库名或名称非法时拒绝生成。测试账号维护脚本用模拟 SSH 核对目标库传参和缺参退出。
