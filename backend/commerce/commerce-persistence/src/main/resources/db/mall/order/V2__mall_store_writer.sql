@@ -1,4 +1,4 @@
-CREATE TABLE mall_store_writer (
+CREATE TABLE IF NOT EXISTS mall_store_writer (
     tenant_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(64) NOT NULL,
     provider ENUM('EMBEDDED','PLATSTORE') NOT NULL,
@@ -10,7 +10,7 @@ CREATE TABLE mall_store_writer (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 -- An unacknowledged command survives process loss and holds the store in drain until reconciled.
-CREATE TABLE mall_store_writer_ticket (
+CREATE TABLE IF NOT EXISTS mall_store_writer_ticket (
     ticket_no CHAR(36) NOT NULL,
     executor_instance VARCHAR(255) NOT NULL,
     tenant_no VARCHAR(32) NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE mall_store_writer_ticket (
     KEY ix_drain (tenant_no,store_no,epoch)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
-CREATE TABLE mall_store_writer_change (
+CREATE TABLE IF NOT EXISTS mall_store_writer_change (
     id BIGINT NOT NULL AUTO_INCREMENT,
     tenant_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(64) NOT NULL,
@@ -36,5 +36,5 @@ CREATE TABLE mall_store_writer_change (
     KEY ix_store (tenant_no,store_no,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
-INSERT INTO mall_store_writer(tenant_no,store_no,provider,epoch,state,updated_by)
+INSERT IGNORE INTO mall_store_writer(tenant_no,store_no,provider,epoch,state,updated_by)
 SELECT DISTINCT tenant_no,store_no,'EMBEDDED',1,'ACTIVE','migration' FROM mall_order;
