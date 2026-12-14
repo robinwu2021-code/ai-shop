@@ -133,7 +133,7 @@ v2-1 未直接合并：main 在 12-03 删除内建支付域（`778f7bc4a`，主�
 | 餐饮 KDS 数据源 | `KdsPersistence` 独立命名数据源 + 行业库工位目录 | 不带：main 已把 KDS 与工位目录放在行业句柄并做启动期校验（`e3d5e5417`），事件流与相关旧表已退役（`cba11f2a4`、`d9096e2d5`）；只带 UME 脚本显式库名部分（`823af2ac9`），见盘点 §6 #1 |
 | 商城 HTTP 先判权再解析 | `buyer(...)`/`operator(...)` 外先 `json.read` 请求体 | 请求体在路由 lambda 内、判权之后解析：无权买家带坏请求体返回 403 而非 400（main 的 `BuyerMallHttpContractTest`） |
 | main 独有端点 | — | `/ops/biz-mall/orders/{orderNo}/recover`（零元单自愈）同样经 `operator(...)` 路由；K5 报价/订单视图、零元结算与轮询自愈保留在 `buyer(...)` 内 |
-| 接口路径不放编号闸（main 12-14 新增） | — | 带入的 3 条路径（Pocket 预览、`/internal/platstore/host/{port}/{method}`、`/internal/platstore/providers/{storeNo}`）不在 `known-id-paths.txt` 基线，`check-no-id-paths.py` 报 NEW；基线「只准变短」，是否登记或改契约待用户决定 |
+| 接口路径不放编号闸（main 12-14 新增） | — | 带入的 3 条路径（Pocket 预览、`/internal/platstore/host/{port}/{method}`、`/internal/platstore/providers/{storeNo}`）是这道闸之前定下的契约；用户 2026-12-14 批准作为例外登记进 `known-id-paths.txt`，不改路径 |
 | 迁移 | commerce `V15`、mall/order `V2`、`n_platform/V4` | 文件进分支；按交易库规则走审查单、独立审查、用户批准，批准前不随包上线 |
 
 ## §3 从门店选购到可用权益

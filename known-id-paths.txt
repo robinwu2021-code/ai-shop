@@ -1,5 +1,6 @@
 # 立闸时（2026-12-14，22 号 D4）已有的带编号路径，由 scripts/check-no-id-paths.py 读。
 # 只准变短：D4 第二到第四批改掉一条就跑 --shrink 删一条；新写的接口一律 POST、编号放请求体。
+# 2026-12-14 用户批准例外登记 3 条：v2-1 门店商城移植带入，契约先于本闸——Pocket 预览沿用已有路径；/internal/platstore/* 为与 platstore 约定的内部契约（platstore-internal-v1.openapi.yaml）。
 /active-address/{addressId}
 /address/{addressId}/archive
 /address/{addressId}/default
@@ -318,6 +319,7 @@
 /biz/stored-value/recharges/{rechargeNo}/receive
 /biz/stored-value/recharges/{rechargeNo}/submit
 /biz/stored-value/records/{recordNo}
+/biz/stores/${shop.commerce.preview.store}/mall/products
 /biz/stores/{storeNo}/appointment-slots
 /biz/stores/{storeNo}/channel-after-sale-decisions
 /biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued
@@ -568,6 +570,8 @@
 /cash-refunds/{refundNo}/recover
 /device/print/v1/attempts/{attemptNo}
 /device/print/v1/attempts/{attemptNo}/result
+/internal/platstore/host/{port}/{method}
+/internal/platstore/providers/{storeNo}
 /internal/stored-value/commands/{commandNo}
 /internal/stored-value/maintenance/{action}
 /members/{personNo}
