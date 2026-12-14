@@ -172,23 +172,91 @@ export interface MallQuoteLine {
   quantity: number;
 }
 
-/** 报价请求 */
+/** 线下收款方式。 */
+export type MallCollectionMethod = "BANK_TRANSFER" | "SALES_COLLECTION";
+
+/** 报价请求。 */
 export interface MallQuoteRequest {
+  /** 此 SKU 提供的线下收款方式；旧调用默认银行转账。 */
+  collectionMethod?: MallCollectionMethod;
   /** 报价行；首期一单一个 SKU */
   lines: MallQuoteLine[];
   /** 币种，取本店结算币种 */
   currency: string;
 }
 
+export interface MallPlanOffer {
+  /** 当前门店及账号是否可购买。 */
+  purchaseAvailable?: boolean;
+  /** 商品规格号。 */
+  skuNo: string;
+  /** 报价引用的已发布 SKU 版本号。 */
+  skuVersionNo: string;
+  /** 此购买选项的展示名称。 */
+  title: string;
+  /** 售价，minor 为该币种最小单位的金额。 */
+  price: { currency: string; minor: number | string };
+  /** 购买后生效的天数。 */
+  periodDays: number;
+}
+export interface MallPlanCard {
+  /** 已发布的方案版本号。 */
+  planVersionNo: string;
+  /** 向商户展示的方案名称。 */
+  displayName: string;
+  /** 方案说明。 */
+  summary?: string;
+  /** 方案交付的门店权益码。 */
+  entitlementCodes: string[];
+  /** 按 SKU 版本及期限区分的可选价格。 */
+  priceOptions: MallPlanOffer[];
+  /** 当前门店及账号是否可购买。 */
+  purchaseAvailable: boolean;
+}
+export interface MallPlanCatalog {
+  /** 本店所属行业编码。 */
+  businessTypeCode: string;
+  /** 适用于该行业的已发布方案。 */
+  plans: MallPlanCard[];
+}
+export interface MallPlanSource {
+  /** 向商户展示的方案名称。 */
+  displayName: string;
+  /** 方案结束时间（毫秒时间戳），空值表示未指定截止时间。 */
+  planEndsAt: number | null;
+}
+export interface MallStoreRights {
+  /** 权益所属门店编号。 */
+  storeNo: string;
+  /** 门店权益及按来源划分的有效区间。 */
+  items: {
+    entitlementCode: string;
+    slices: { sourceNo: string; startsAt: number; endsAt: number | null }[];
+  }[];
+}
+export interface MallStoreFeatures {
+  /** 权益所属门店编号。 */
+  storeNo: string;
+  /** 门店功能可用性列表。 */
+  features: { featureCode: string; entitlementCode: string; canUse: boolean }[];
+}
+
 /** 门店当前订阅的并发校验信息。 */
 export interface MallSubscriptionVersion {
+  /** 门店已有的免费方案来源。 */
+  free?: MallPlanSource | null;
+  /** 门店当前生效的付费方案来源。 */
+  currentPlan?: MallPlanSource | null;
   /** 权益归属门店 */
+  /** 权益所属门店编号。 */
   storeNo: string;
   /** 升级报价使用的当前权益版本 */
   entitlementVersion: number | null;
 }
 
 export interface MallUpgradeQuoteRequest {
+  /** 冻结升级报价使用的线下收款方式。 */
+  collectionMethod?: MallCollectionMethod;
   /** 已选 SKU 的套餐方案版本 */
   targetPlanVersionNo: string;
   /** 门店选中的已发布 SKU 版本 */
@@ -354,6 +422,8 @@ export type MallOfflineClaimStatus = "SUBMITTED" | "REVIEWING" | "CONFIRMED" | "
 
 /** 商家的付款申报 */
 export interface MallOfflineClaim {
+  /** 运营审核付款申报时给出的说明。 */
+  reviewNote?: string | null;
   /** 申报号 */
   claimNo: string;
   /** 申报状态 */
@@ -399,6 +469,9 @@ export interface MallEvidenceUploaded {
 }
 
 export interface MallApi {
+  mMallPlans(storeNo: string, typeCode: string): Promise<MallPlanCatalog>;
+  mMallRights(storeNo: string): Promise<MallStoreRights>;
+  mMallFeatures(storeNo: string): Promise<MallStoreFeatures>;
   mMallRefundPreview(storeNo: string, orderNo: string, body: MallRefundSelection): Promise<MallRefundPreview>;
   mMallRefund(storeNo: string, orderNo: string, body: MallRefundRequest): Promise<MallRefundResult>;
   /** 本店能买的商品 */
