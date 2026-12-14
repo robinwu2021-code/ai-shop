@@ -53,18 +53,16 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
             @RequestParam("storeNo") String store,
             @RequestParam(value = "afterOrderNo", required = false) String after,
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
-        var actor = context.operator("commerce:mall:order:read");
-        return ok(queries.orders(actor, new StoreRef(actor.tenantNo(), code(store)), after, limit));
+        return operator(store, "commerce:mall:order:read", null, actor -> ok(queries.orders(actor, new StoreRef(actor.tenantNo(), code(store)), after, limit)));
     }
 
     @GetMapping("/{orderNo}")
     public Object order(
             @PathVariable("orderNo") String order, @RequestParam("storeNo") String store) {
-        var actor = context.operator("commerce:mall:order:read");
-        return ok(
+        return operator(store, "commerce:mall:order:read", null, actor -> ok(
                 queries.order(
                         actor,
-                        new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order))));
+                        new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order)))));
     }
 
     /**
@@ -74,12 +72,14 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
     @PostMapping("/{orderNo}/recover")
     public Object recover(
             @PathVariable("orderNo") String order, @RequestParam("storeNo") String store) {
-        var actor = context.operator("commerce:mall:order:read");
-        var query = new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order));
-        queries.order(actor, query);
-        if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
-        payments.refresh(new ai.neargo.commerce.api.fulfillment.FulfillmentQuery(actor.tenantNo(), query.orderNo()));
-        return ok(queries.order(actor, query));
+        // Routed like the other order actions: a store whose mall belongs to platstore recovers there.
+        return operator(store, "commerce:mall:order:read", null, actor -> {
+            var query = new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order));
+            queries.order(actor, query);
+            if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
+            payments.refresh(new ai.neargo.commerce.api.fulfillment.FulfillmentQuery(actor.tenantNo(), query.orderNo()));
+            return ok(queries.order(actor, query));
+        });
     }
 
     public record ShipmentRequest(
@@ -95,22 +95,23 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
             @PathVariable("orderNo") String order,
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
-        var d = json.read(body, ShipmentRequest.class);
-        var actor = context.operator("commerce:mall:shipment:write");
-        var query = new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order));
-        queries.order(actor, query);
-        if (fulfillment == null) throw new MallException("FULFILLMENT_UNAVAILABLE");
-        fulfillment.confirmShipment(
-                new ai.neargo.commerce.api.fulfillment.HardwareShipmentCommand(
-                        actor.tenantNo(),
-                        code(order),
-                        code(d.orderComponentNo()),
-                        d.operationNo(),
-                        d.carrierCode(),
-                        d.trackingNo(),
-                        d.quantity(),
-                        actor.principalNo(), d.deviceSerials()));
-        return ok(queries.order(actor, query));
+        return operator(store, "commerce:mall:shipment:write", body, actor -> {
+            var d = json.read(body, ShipmentRequest.class);
+            var query = new OrderQuery(new StoreRef(actor.tenantNo(), code(store)), code(order));
+            queries.order(actor, query);
+            if (fulfillment == null) throw new MallException("FULFILLMENT_UNAVAILABLE");
+            fulfillment.confirmShipment(
+                    new ai.neargo.commerce.api.fulfillment.HardwareShipmentCommand(
+                            actor.tenantNo(),
+                            code(order),
+                            code(d.orderComponentNo()),
+                            d.operationNo(),
+                            d.carrierCode(),
+                            d.trackingNo(),
+                            d.quantity(),
+                            actor.principalNo(), d.deviceSerials()));
+            return ok(queries.order(actor, query));
+        });
     }
 
     public record ReviewRequest(String requestDigest, String reviewQuoteNo) {}
@@ -121,18 +122,19 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
             @PathVariable("refundNo") String refund,
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
-        var d = json.read(body, ReviewRequest.class);
-        var actor = context.operator("commerce:refund:review");
-        available();
-        return ok(
-                refunds.reviewQuote(
-                        actor,
-                        new RefundReviewQuoteCommand(
-                                new StoreRef(actor.tenantNo(), code(store)),
-                                code(order),
-                                code(refund),
-                                d.requestDigest(),
-                                d.reviewQuoteNo())));
+        return operator(store, "commerce:refund:review", body, actor -> {
+            var d = json.read(body, ReviewRequest.class);
+            available();
+            return ok(
+                    refunds.reviewQuote(
+                            actor,
+                            new RefundReviewQuoteCommand(
+                                    new StoreRef(actor.tenantNo(), code(store)),
+                                    code(order),
+                                    code(refund),
+                                    d.requestDigest(),
+                                    d.reviewQuoteNo())));
+        });
     }
 
     public record ApproveRequest(
@@ -157,7 +159,8 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
             if (decision.held().isPresent()) return ok(decision.held().get());
             approvalNo = decision.approvalNo();
         }
-        return ok(
+        final String approved = approvalNo;
+        return dispatch(actor, store, "commerce:refund:review", body, gate != null, approved, () -> ok(
                 refunds.approve(
                         actor,
                         new RefundApprovalCommand(
@@ -168,7 +171,7 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
                                 d.cashAmount(),
                                 d.restoreCredit(),
                                 d.reviewEvidence(),
-                                d.reviewQuoteNo()), approvalNo));
+                                d.reviewQuoteNo()), approved)));
     }
 
     public record RejectRequest(String requestDigest, String reviewEvidence) {}
@@ -179,18 +182,19 @@ public final class CommerceOpsMallHttpController extends MallHttpSupport {
             @PathVariable("refundNo") String refund,
             @RequestParam("storeNo") String store,
             @RequestBody String body) {
-        var d = json.read(body, RejectRequest.class);
-        var actor = context.operator("commerce:refund:review");
-        available();
-        return ok(
-                refunds.reject(
-                        actor,
-                        new RefundRejectionCommand(
-                                new StoreRef(actor.tenantNo(), code(store)),
-                                code(order),
-                                code(refund),
-                                d.requestDigest(),
-                                d.reviewEvidence())));
+        return operator(store, "commerce:refund:review", body, actor -> {
+            var d = json.read(body, RejectRequest.class);
+            available();
+            return ok(
+                    refunds.reject(
+                            actor,
+                            new RefundRejectionCommand(
+                                    new StoreRef(actor.tenantNo(), code(store)),
+                                    code(order),
+                                    code(refund),
+                                    d.requestDigest(),
+                                    d.reviewEvidence())));
+        });
     }
 
     private void available() {

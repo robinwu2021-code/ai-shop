@@ -122,6 +122,11 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
+                <groupId>ai.neargo.shop</groupId>
+                <artifactId>svc-client</artifactId>
+                <version>0.1.1-SNAPSHOT</version>
+            </dependency>
+            <dependency>
                 <groupId>cloud.tianai.captcha</groupId>
                 <artifactId>tianai-captcha</artifactId>
                 <version>1.5.6</version>

@@ -3,6 +3,11 @@ package ai.neargo.commerce.starter.http;
 import ai.neargo.commerce.api.catalog.CatalogException;
 import ai.neargo.commerce.api.mall.MallException;
 
+import java.util.function.Function;
+import java.util.function.Supplier;
+import ai.neargo.commerce.api.common.ActorContext;
+import ai.neargo.commerce.api.common.StoreRef;
+import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.ResponseEntity;
@@ -16,6 +21,33 @@ abstract class MallHttpSupport {
     MallHttpSupport(MallHttpContextPort context, MallHttpEnvelopePort envelope) {
         this.context = context;
         this.envelope = envelope;
+    }
+
+    private MallHttpDispatchPort dispatcher = (call, embedded) -> embedded.get();
+
+    @Autowired(required = false)
+    void dispatchWith(MallHttpDispatchPort dispatcher) {
+        this.dispatcher = dispatcher;
+    }
+
+    Object buyer(String store, String capability, Object body,
+            Function<MallHttpContextPort.Buyer, Object> embedded) {
+        var buyer = context.buyer(store, capability);
+        return dispatcher.dispatch(new MallHttpDispatchPort.Call(buyer.actor(), buyer.store(), capability,
+                body, false, null), () -> embedded.apply(buyer));
+    }
+
+    Object operator(String store, String capability, Object body,
+            Function<ActorContext, Object> embedded) {
+        var actor = context.operator(capability);
+        return dispatch(actor, store, capability, body, false, null, () -> embedded.apply(actor));
+    }
+
+    Object dispatch(ActorContext actor, String store, String capability,
+            Object body, boolean approvalChecked, String approvalNo, Supplier<Object> embedded) {
+        return dispatcher.dispatch(new MallHttpDispatchPort.Call(actor,
+                new StoreRef(actor.tenantNo(), code(store)),
+                capability, body, approvalChecked, approvalNo), embedded);
     }
 
     Object ok(Object value) {
@@ -34,9 +66,9 @@ abstract class MallHttpSupport {
 
     /** Operator routes name the store explicitly; tenant always comes from the trusted actor. */
     static ai.neargo.commerce.api.mall.OrderQuery opsOrder(
-            ai.neargo.commerce.api.common.ActorContext actor, String store, String order) {
+            ActorContext actor, String store, String order) {
         return new ai.neargo.commerce.api.mall.OrderQuery(
-                new ai.neargo.commerce.api.common.StoreRef(actor.tenantNo(), code(store)), code(order));
+                new StoreRef(actor.tenantNo(), code(store)), code(order));
     }
 
     static ai.neargo.commerce.api.port.PrivateEvidencePort.Upload upload(byte[] body, String contentType) {
