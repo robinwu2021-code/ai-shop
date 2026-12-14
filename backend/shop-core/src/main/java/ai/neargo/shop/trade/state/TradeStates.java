@@ -37,6 +37,22 @@ public final class TradeStates {
             OrderStatus.REFUNDED, "REFUNDED");
     /** 设计注释里的「待付款」写法 {@code TO_PAY} 与 {@code WAIT_PAY} 同义（T1-Q1）。 */
     public static final Set<String> UNPAID = Set.of("WAIT_PAY", "TO_PAY");
+    /*
+     * 短值收口（TDD-零售域对齐门店交易库 §2.9、R7）之前，库里同一个状态有两种写法：本类写短值，
+     * 其余写库方还写旧值。读的一方两种都认，否则同一状态的单一半筛不到、一半进状态机就报非法
+     * （订单页完整方案 S04）。收口后旧值从集合里删掉即可。
+     */
+    /** 子单已付款待履约：短值 {@code TO_FULFILL}，旧值 {@code WAIT_FULFILL} */
+    public static final Set<String> TO_FULFILL = Set.of("TO_FULFILL", "WAIT_FULFILL");
+    /** 支付单待当面收款：短值 {@code TO_OFF_PAY}，旧值 {@code WAIT_OFFLINE_PAY} */
+    public static final Set<String> TO_OFF_PAY = Set.of("TO_OFF_PAY", "WAIT_OFFLINE_PAY");
+    /** 支付单积分待确认：短值 {@code TO_POINTS}，旧值 {@code POINTS_PENDING} */
+    public static final Set<String> TO_POINTS = Set.of("TO_POINTS", "POINTS_PENDING");
+
+    /** {@code codes} 里有没有 {@code code}；空值算没有（{@code Set.of} 的 contains 遇到 null 会抛异常） */
+    public static boolean in(Set<String> codes, String code) {
+        return code != null && codes.contains(code);
+    }
 
     private TradeStates() {
     }
@@ -58,6 +74,8 @@ public final class TradeStates {
 
     public static PaymentStatus paymentStatus(String code) {
         if ("TO_PAY".equals(code)) return PaymentStatus.WAIT_PAY;
+        if (in(TO_OFF_PAY, code)) return PaymentStatus.WAIT_OFFLINE_PAY;
+        if (in(TO_POINTS, code)) return PaymentStatus.POINTS_PENDING;
         for (var e : PAYMENT_CODE.entrySet()) {
             if (e.getValue().equals(code)) return e.getKey();
         }
@@ -66,6 +84,7 @@ public final class TradeStates {
 
     public static OrderStatus orderStatus(String code) {
         if ("TO_PAY".equals(code)) return OrderStatus.WAIT_PAY;
+        if (in(TO_FULFILL, code)) return OrderStatus.WAIT_FULFILL;
         for (var e : ORDER_CODE.entrySet()) {
             if (e.getValue().equals(code)) return e.getKey();
         }

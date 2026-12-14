@@ -511,6 +511,9 @@ class IndustryOrderServiceTest {
         assertThat(result.status()).isEqualTo("WAIT_PAY");
         assertThat(result.payAmountMinor()).isEqualTo(due);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
+        // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
+        assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
+        assertThat(writtenSub.get().getCaller()).isEqualTo("FOOD");
         assertThat(intent.get().getRequestHash())
                 .isEqualTo(
                         Fulfillments.DINE_IN.equals(fulfillment)

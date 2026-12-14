@@ -401,10 +401,15 @@ class BizOrderFulfillFlowTest {
         Ctx c = prepare("13400134202", "页签测试·已发货", "13410134202");
         ship(c, "SF-TAB-1");
 
+        // 「已发货」是 FULFILLING × 快递（2026-08-17 起展示词不再是状态）
         mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
-                        .param("status", "SHIPPED"))
+                        .param("status", "FULFILLING"))
                 .andExpect(jsonPath("$.data.total")
                         .value(org.hamcrest.Matchers.greaterThan(0)));
+        // 旧词 SHIPPED 不认识：回 BAD_REQUEST，不再当作「不过滤」列出全部（订单页完整方案 S10）
+        mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
+                        .param("status", "SHIPPED"))
+                .andExpect(jsonPath("$.code").value(10400));
         mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
                         .param("status", "PAID"))
                 .andExpect(jsonPath("$.data.total").value(0));

@@ -267,6 +267,19 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         return placeOriginal(command, key, staff, fulfillment);
     }
 
+    /** 行业码（FOOD / BEAUTY / RETAIL）可以记进 {@code caller} 的来源系统 */
+    private static final Set<String> INDUSTRIES = Set.of("FOOD", "BEAUTY", "RETAIL");
+
+    /**
+     * 订单属于哪个行业 = 来源系统（餐饮点餐车 {@code FOOD/CART}）。写进主单、子单的 {@code caller}，
+     * 与美业一致（TDD-行业订单来源并入商家订单 §2.2「source_system → ord_sub_order.caller」）。
+     * 此前餐饮单的 caller 为空，被「零售连同空值」的列表口径算成零售单（订单页完整方案 S03）。
+     */
+    static String industry(Command command) {
+        String system = command.source() == null ? null : command.source().sourceSystem();
+        return INDUSTRIES.contains(system) ? system : null;
+    }
+
     private static String placementHash(Command command, String fulfillment) {
         if (Fulfillments.DINE_IN.equals(fulfillment))
             return PricingSnapshotHash.of(List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command));
@@ -780,6 +793,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         order.setPayAmount(quote.totals().receivableMinor());
         order.setCurrency(quote.currency());
         order.setStatus(OrdOrder.WAIT_PAY);
+        order.setCaller(industry(command));
         order.setPayScene(PayScenes.normalize(command.payScene()));
         order.setPointsIntegrated(false);
         // A postpaid service debt has no prepayment timeout; accepting it does not acknowledge
@@ -820,6 +834,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPointsDeductMinor(0L);
         sub.setPayAmount(order.getPayAmount());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
+        sub.setCaller(order.getCaller());
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
         subOrders.insert(sub);

@@ -787,6 +787,14 @@ sudo $B/run.sh restart
 - 执行后 .81（仍跑 `b920d31e2-beauty`）health 200，近期日志无 Unknown column / SQL 语法错。
 - 回退：36 见脚本头（先撤含钱包的包，再 `DROP COLUMN payment_method`）；37 不需要。
 
+## 待批准：餐饮单补行业码（分支 `claude/order-page-b1`，2026-12-14 起草，**未执行**）
+
+Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14.md`）B1 的 S03；ai-shop `TDD-订单页B1-状态与行业修正.md`。只改数据。须用户在本会话里批准才执行。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `38-trade-order-caller-food.sql` | n_trade_full | 无要求 | `caller` 为空的堂食子单记 `FOOD`，全部子单都是 `FOOD` 的主单跟着记；第 0 步留单号清单供回退 |
+
 ## 待批准：交易库状态注释对齐（分支 `claude/doc27-schema-align-1214`，2026-12-14 起草，**已执行，见上方执行记录**）
 
 27 号文档 §11.1 第 3 项。只改注释，与换包无先后要求。须用户在本会话里批准才执行。
