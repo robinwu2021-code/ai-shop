@@ -774,6 +774,19 @@ sudo $B/run.sh restart
 
 名册给绑在本店的设备下发 4 位 PIN 的 PBKDF2 哈希，拿到名册的设备可离线穷举（约数小时级）。缓解与依据见 TDD S-5 细则；PIN 默认关，由商户在主体上打开。
 
+## 执行记录：2026-12-14 .81 换包 `bd668a69d-beauty`（钱包代码在包内、未开放）
+
+- 依据：刷卡联调转告 NearPay main `bfe1db70` 已上 166；用户 12-14 在本会话「批准推送並換包」。执行人：本会话。
+- 推送：`origin/main`、`origin/v2` 快进 `bd668a69d..f25fa3629`（只多执行记录）。
+- 包：本机按 `bd668a69d` 打（profile beauty-embedded、commerce-embedded、retail-commerce-embedded），sha256 `52890fd0…`，上传后一致。
+  与现跑 `b920d31e2-beauty` 逐类比对：条目数相同，只差 33 个类，全属钱包扫码付、MQ 路由键补齐、27 号注释对齐三批。
+- 换包（21:34 台北）：先上锁 `.claude-bd668a69d-release.lock`，核对 `release-ref` 为 `b920d31e2-beauty`；留 `release-ref.before-bd668a69d-20261214T133422Z`；`run.sh restart`。
+- 结果：约 58 秒起好，health 200，重启 0 次；`[inbound] RabbitMQ 已启动：1 条外部订阅`，无声明报错；ERROR 只有原有的 ship-track 密钥未配。锁已解。
+- MQ：`conf/payment-sse.private.properties` 本就订 4 个键（`MALL.PAYMENT_SUCCEEDED`、`MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`），所以没有「补上」日志；
+  `neargo` 账号进不了 broker 管理接口，broker 上的绑定照旧请 NearPay 在 .200 核对。
+- 建单冒烟（Oscar Retail QA 1121 建单再撤）：**未做**，待用户另行批准并提供门店登录方式。
+- 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-bd668a69d-20261214T133422Z $B/release-ref && sudo $B/run.sh restart`（库改动 36 / 37 对旧包无害，不用回退）。
+
 ## 执行记录：2026-12-14 .61 脚本 36（钱包付款方式列）与 37（状态注释）
 
 - 依据：用户 12-14 在本会话「批准執行 36、37」。执行人：本会话。只动 .61 `n_trade_full`，未换包。
@@ -795,7 +808,7 @@ sudo $B/run.sh restart
 |---|---|---|---|---|
 | 1 | `37-trade-status-comments.sql` | n_trade_full | 无要求 | 6 列只改 `COMMENT`（[审查单](../../../docs/technical/审查单-交易库-状态注释对齐-2026-12-14.md)）；`ALGORITHM=INSTANT`，定义不符即报错 |
 
-## 待批准：钱包扫码付（分支 `claude/wallet-qr`，2026-12-13 起草；**第 1 步脚本 36 已于 12-14 执行**，换包未做）
+## 待批准：钱包扫码付（分支 `claude/wallet-qr`，2026-12-13 起草；**第 1 步脚本 36、换包 `bd668a69d` 均已于 12-14 执行**，钱包入口待 Pocket 2.1.4）
 
 06 号契约 §7（定稿 v1）；TDD-门店销售单指定终端收款 §2.2。须用户在本会话里逐项批准才执行。
 
