@@ -187,6 +187,8 @@ export interface Store {
    * **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。
    */
   shareUrl?: string;
+  /** 门店代码（8 位，员工门店代码登录用；19 号方案 A11） */
+  loginCode?: string | null;
 }
 /** 门店经营模式。与后端 MchStore.SELF_OPERATED / THIRD_PARTY、ops-web 的 BusinessMode 同一套取值 */
 export type BusinessMode = "SELF_OPERATED" | "THIRD_PARTY";
@@ -308,6 +310,8 @@ export interface StoreProfile {
   planSuspended?: boolean | null;
   /** 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 */
   state?: StoreState | null;
+  /** 门店代码（8 位，员工门店代码登录用；19 号方案 A11） */
+  loginCode?: string | null;
 }
 /** 店铺码（C-ST-08 扫码进店的商家侧） */
 export interface StoreQrcode {

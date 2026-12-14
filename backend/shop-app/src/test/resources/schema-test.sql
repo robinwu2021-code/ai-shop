@@ -1662,6 +1662,10 @@ CREATE TABLE IF NOT EXISTS mch_account
     login_email VARCHAR(191) DEFAULT NULL,
     employee_code VARCHAR(8) DEFAULT NULL,
     login_user_no VARCHAR(64) DEFAULT NULL,
+    account_kind VARCHAR(12) NOT NULL DEFAULT 'CONTACT',
+    pwd_change_required TINYINT NOT NULL DEFAULT 0,
+    temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
+    temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -1754,6 +1758,9 @@ CREATE TABLE IF NOT EXISTS mch_store
     operational_decided_at BIGINT NULL,
     contact_name VARCHAR(64) NULL,
     contact_phone VARCHAR(32) NULL,
+    login_code    CHAR(8)     DEFAULT NULL,
+    login_code_at DATETIME(3) DEFAULT NULL,
+    CONSTRAINT uk_mch_store_login_code UNIQUE (login_code),
     CONSTRAINT uk_mch_store_slug UNIQUE (slug),
     CONSTRAINT uk_mch_store_code UNIQUE (store_code),
     PRIMARY KEY (id),
@@ -1781,6 +1788,7 @@ CREATE TABLE IF NOT EXISTS usr_account
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     user_no VARCHAR(64) NOT NULL,
+    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     nickname VARCHAR(64) DEFAULT NULL,
     avatar VARCHAR(512) DEFAULT NULL,
     phone VARCHAR(32) DEFAULT NULL,
@@ -4083,6 +4091,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log
     reason     VARCHAR(64),
     client_ip  VARCHAR(64),
     user_agent VARCHAR(255),
+    login_method   VARCHAR(24) DEFAULT NULL,
+    store_no       VARCHAR(32) DEFAULT NULL,
+    mch_account_no VARCHAR(32) DEFAULT NULL,
+    device_id      VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id)
 );
 
@@ -20749,6 +20761,8 @@ UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CA
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device:update"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device:update"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0;
+INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0);
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0;

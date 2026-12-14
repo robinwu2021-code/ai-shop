@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -138,7 +139,20 @@ public class BizPickupController {
                         "invoice", invoicePort.getIfAvailable() != null),
                 SecurityUtils.currentUserNo(),
                 operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
-                pinEnabled(ctx.merchantNo()));
+                pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()));
+    }
+
+    private ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes;
+
+    @Autowired(required = false)
+    public void setLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes) {
+        this.loginCodes = loginCodes;
+    }
+
+    /** 当前门店的门店代码；还没发时顺手发（发不出就为空，端上显示「產生中」） */
+    private String loginCodeOf(String storeNo) {
+        if (loginCodes == null || storeNo == null || storeNo.isBlank()) return null;
+        return loginCodes.ensure(storeNo).orElse(null);
     }
 
     private boolean pinEnabled(String merchantNo) {
@@ -198,7 +212,12 @@ public class BizPickupController {
                                 * 本主体是否启用收银 PIN（mch_entity.pos_pin_enabled，NULL 即关；06 号契约 §6.9）。
                                 * 关时 Pocket 不显示 PIN 入口、名册不下发、店长授权只收密码。
                                 */
-                               boolean pinEnabled) {
+                               boolean pinEnabled,
+                               /**
+                                * 当前门店的门店代码（19 号方案 A1）：8 位数字，员工在本店绑定的设备上用它 + 员工编号 + 密码登录。
+                                * 刚建店还没发出时为空
+                                */
+                               String loginCode) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")

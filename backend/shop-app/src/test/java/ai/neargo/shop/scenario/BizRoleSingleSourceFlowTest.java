@@ -351,7 +351,8 @@ class BizRoleSingleSourceFlowTest {
         mvc().perform(post("/biz/staff/login").header("Authorization", "Bearer " + owner)
                         .header("Idempotency-Key", "login-3").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"mchAccountNo\":\"" + ownerAccount + "\",\"employeeCode\":\"8802\"}"))
-                .andExpect(jsonPath("$.code").value(10409));
+                // 老板固定 1001，编号不能改（19 号方案 A8：70006 OWNER_EMPLOYEE_CODE_FIXED，原为 10409）
+                .andExpect(jsonPath("$.code").value(70006));
     }
 
     // ---------------------------------------------------------------- 装配

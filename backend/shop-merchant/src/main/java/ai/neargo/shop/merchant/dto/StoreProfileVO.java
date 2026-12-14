@@ -41,7 +41,9 @@ public record StoreProfileVO(String announcement, Long announcementUntil,
                              String name, String slug, String status,
                              Boolean isDefault, Boolean planSuspended,
                              String contactName, String contactPhone,
-                             ai.neargo.shop.spi.user.StoreState state) {
+                             ai.neargo.shop.spi.user.StoreState state,
+                             /** 门店代码（19 号方案 A11）；还没发时为空 */
+                             String loginCode) {
 
     /**
      * 一条覆盖项。

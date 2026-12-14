@@ -25,14 +25,27 @@ public class BizIdentityController {
         this.identities = identities; this.merchants = merchants;
     }
 
-    public record VerifyReq(@NotBlank @Pattern(regexp="PHONE_OTP|EMAIL_OTP|PASSWORD|EMPLOYEE_PASSWORD") String grantType,
+    public record VerifyReq(@NotBlank @Pattern(regexp="PHONE_OTP|EMAIL_OTP|PASSWORD|EMPLOYEE_PASSWORD|STORE_EMPLOYEE_PASSWORD") String grantType,
                             @NotBlank @Size(max=191) String principal,
                             @NotBlank @Size(max=1024) String credential,
                             Boolean agreed, @Size(max=16) String marketCode,
                             @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String companyCode,
-                            @Size(min=8, max=72) String newPassword) {}
+                            @Size(min=8, max=72) String newPassword,
+                            /* 门店代码（19 号方案 §4.1），只配 STORE_EMPLOYEE_PASSWORD */
+                            @Pattern(regexp="[0-9]{8}") String storeCode) {
+        public VerifyReq(String grantType, String principal, String credential, Boolean agreed, String marketCode,
+                         String companyCode, String newPassword) {
+            this(grantType, principal, credential, agreed, marketCode, companyCode, newPassword, null);
+        }
+    }
+    /** @param newPassword 拿临时密码登录（票据 {@code mustChangePassword}）时必带，8–72 位（19 号方案 §15.4） */
     public record EnterReq(@NotBlank @Size(max=128) String ticket,
-                           @NotBlank @Size(max=80) String identityNo) {}
+                           @NotBlank @Size(max=80) String identityNo,
+                           @Size(max=72) String newPassword) {
+        public EnterReq(String ticket, String identityNo) {
+            this(ticket, identityNo, null);
+        }
+    }
 
     @PostMapping("/biz/auth/identities")
     public LoginIdentityService.IdentityChoice list(@RequestBody @Valid VerifyReq req, Locale locale, HttpServletRequest http) {
@@ -42,6 +55,13 @@ public class BizIdentityController {
                 throw ai.neargo.shop.common.BizException.of(ErrorCode.BAD_REQUEST);
             return identities.resetEmployeePassword(req.grantType(), req.principal(), req.credential(),
                     req.newPassword(), req.agreed(), req.marketCode());
+        }
+        if ("STORE_EMPLOYEE_PASSWORD".equals(req.grantType())) {
+            if (req.storeCode() == null || !req.principal().matches("[0-9]{4,8}"))
+                throw ai.neargo.shop.common.BizException.of(ErrorCode.BAD_REQUEST);
+            return identities.verifyStoreEmployee(req.storeCode(), req.principal(), req.credential(),
+                    trimmed(http.getHeader("X-Device-Id"), 64), trimmed(http.getHeader("X-Device-Token"), 128),
+                    req.agreed(), req.marketCode(), locale);
         }
         if ("EMPLOYEE_PASSWORD".equals(req.grantType())) {
             if (req.companyCode() == null || !req.principal().matches("[0-9]{4,8}"))
@@ -72,8 +92,17 @@ public class BizIdentityController {
 
     @PostMapping("/biz/auth/identities/enter")
     public BizAuthController.MerchantLoginResp enter(@RequestBody @Valid EnterReq req, Locale locale) {
-        return identities.enter(req.ticket(), req.identityNo(), locale,
-                (user, token) -> new BizAuthController.MerchantLoginResp(token, merchants.profileOf(user, null, null)));
+        // 门店代码登录的票据带着门店：进入后直接落在那家店（19 号方案 §4.3）
+        return identities.enter(req.ticket(), req.identityNo(), locale, req.newPassword(),
+                (LoginIdentityService.EnterResponse<BizAuthController.MerchantLoginResp>) (user, token, storeNo) ->
+                        new BizAuthController.MerchantLoginResp(token, storeNo == null
+                                ? merchants.profileOf(user, null, null) : merchants.profileAt(user, storeNo)));
+    }
+
+    private static String trimmed(String header, int max) {
+        if (header == null || header.isBlank()) return null;
+        String v = header.trim();
+        return v.length() > max ? null : v;
     }
 
     /** Invalid selection keeps its ticket; its persisted allowed identities have already narrowed. */

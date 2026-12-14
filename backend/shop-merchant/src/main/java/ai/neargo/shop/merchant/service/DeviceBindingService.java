@@ -19,7 +19,26 @@ public interface DeviceBindingService {
      * @param entityNo   解析器解析出的门店所属主体
      * @throws ai.neargo.shop.common.BizException CONFLICT：门店不是 ACTIVE、或同键换门店
      */
-    void bind(LoginUser user, String deviceId, String requestKey, String entityNo, String storeNo);
+    default void bind(LoginUser user, String deviceId, String requestKey, String entityNo, String storeNo) {
+        bind(user, deviceId, requestKey, entityNo, storeNo, false);
+    }
+
+    /**
+     * 绑定并（有权时）签发设备密钥（19 号方案 §5.3、A3）。
+     *
+     * <p>每次真正的改绑都换密钥、旧的立即作废；{@code issueSecret=false}（调用人在这家店没有 {@code pos:device}）
+     * 时清空密钥，这台设备暂时不能用门店代码登录。同一 Idempotency-Key 同店重放不换密钥：10 分钟内返回同一个原文，
+     * 之后返回空（原文不落库，只在本实例内存里留 10 分钟）。
+     *
+     * @return 设备密钥原文；没签发时为空
+     */
+    String bind(LoginUser user, String deviceId, String requestKey, String entityNo, String storeNo, boolean issueSecret);
+
+    /** 门店代码登录核对设备（§5.3）：设备绑定中、绑的是这家店、密钥哈希一致 */
+    boolean verifySecret(String tenantNo, String deviceId, String deviceToken, String storeNo);
+
+    /** 营运后台停用设备绑定（O3）：改为解绑、清空门店与密钥。没有绑定时返回 false */
+    boolean revoke(String tenantNo, String deviceId, String actorNo);
 
     /**
      * 解绑设备。没有绑定（或已解绑）时什么都不做。

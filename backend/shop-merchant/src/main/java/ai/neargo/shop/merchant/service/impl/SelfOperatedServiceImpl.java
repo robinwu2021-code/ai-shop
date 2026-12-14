@@ -39,6 +39,14 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
     private final MerchantGovernService governService;
     private final MchEntityMapper entityMapper;
     private final MchStoreMapper storeMapper;
+
+    /** 建店后发门店代码（19 号方案 §2.4）；测试里直接 new 的实例可以没有，补偿任务兜底 */
+    private ai.neargo.shop.merchant.service.StoreLoginCodes storeLoginCodes;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStoreLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes codes) { this.storeLoginCodes = codes; }
+    private void issueLoginCode(String storeNo) {
+        if (storeLoginCodes != null) storeLoginCodes.ensure(storeNo);
+    }
     private final MasterDataPort masterDataPort;
     /** 回读「现在对多少个小区可见」——可见性的唯一出口，别在这里另算一份 */
     private final MerchantQueryPort merchantQueryPort;
@@ -254,6 +262,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
         st.setStatus(MchStore.ACTIVE);
         st.setCreatedBy(operatorNo);
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(st));
+        issueLoginCode(st.getStoreNo());
         payMirror.changed(cmd.merchantNo()); // 收款商户双写（I4 S4）：提交后同步新表
 
         /*

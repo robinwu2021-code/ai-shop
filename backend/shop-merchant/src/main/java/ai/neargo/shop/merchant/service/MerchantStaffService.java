@@ -125,6 +125,54 @@ public interface MerchantStaffService {
                         String employeeCode);
 
     /**
+     * 加员工页的默认员工编号（19 号方案 A9）：主体内现有纯数字编号最大值 + 1（至少 1002）。
+     * 只是建议、不占号；真正分配在加员工时锁主体后完成。
+     */
+    /**
+     * 门店型员工（19 号方案 §15.5 A7）：建 {@code mch_account(STORE_ONLY)}、授门店角色、记临时密码的过期时间与发放人。
+     * {@code loginUserNo} 是调用方在同一事务里刚建好的 STAFF 帐号；门店与角色必填（门店型只能进这家店）。
+     */
+    default StaffVO addStoreOnly(String merchantNo, String displayName, String employeeCode, String storeNo,
+                                 String role, String loginUserNo, java.time.LocalDateTime tempExpiresAt,
+                                 String issuedBy) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 重发临时密码的对象（A12）：只能是本主体启用中的门店型员工。{@code byOwner=false}（店长）时
+     * 还要求他在 {@code actorStoreNo} 有角色、且所有角色都不是店长 —— 否则 70006 TARGET_NOT_MANAGEABLE。
+     *
+     * @return 目标员工的登录身份（STAFF 帐号 user_no）
+     */
+    default String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** 记下新临时密码（A12）：要求改密、过期时间、发放人；吊销他的全部会话；写「重發臨時密碼」（不含密码） */
+    default void markTempPassword(String merchantNo, String mchAccountNo, java.time.LocalDateTime expiresAt,
+                                  String issuedBy) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * 门店型转联络型的对象与校验（A13）：本主体门店型员工；手机号或 Email 恰好一个；本主体里别人用着 → 70105。
+     *
+     * @return 目标员工的登录身份（STAFF 帐号 user_no）
+     */
+    default String contactTarget(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** 门店型转联络型（A13）：写手机号或 Email、{@code account_kind = CONTACT}；密码不变 */
+    default StaffVO convertToContact(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        throw new UnsupportedOperationException();
+    }
+
+    default String suggestEmployeeCode(String merchantNo) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * 授权到店：给这个员工在某家门店一个角色。
      *
      * <p><b>逐店授权</b>，A 店店长可以同时是 B 店店员 —— 这是小连锁的常态：

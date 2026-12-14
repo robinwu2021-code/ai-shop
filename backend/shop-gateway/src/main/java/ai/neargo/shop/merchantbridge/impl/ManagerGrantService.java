@@ -182,7 +182,28 @@ public class ManagerGrantService {
         throw invalid("EXPIRED");
     }
 
+    private EmployeeCodeAccounts employeeCodes;
+
+    /** 员工编号授权（19 号方案 §4.4）；setter 注入，手工构造本类的测试可以没有 */
+    @Autowired(required = false)
+    void setEmployeeCodes(EmployeeCodeAccounts employeeCodes) {
+        this.employeeCodes = employeeCodes;
+    }
+
     private String passwordApprover(String merchantNo, String principal, String password) {
+        if (employeeCodes != null && principal.matches("[0-9]{4,8}")) {
+            // 4–8 位纯数字是员工编号：在当前主体内找人（含老板 1001），按人核对密码
+            var row = employeeCodes.find(merchantNo, principal, false);
+            String person = row == null ? null : employeeCodes.personOf(row);
+            if (person == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+            try {
+                auth.verifyPasswordOf(person, password);
+            } catch (BizException wrong) {
+                if (wrong.errorCode() == ErrorCode.PASSWORD_NOT_SET) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+                throw wrong;
+            }
+            return row.getMchAccountNo();
+        }
         AuthService.VerifiedPrincipal verified;
         try {
             verified = auth.verify(new AuthService.LoginCommand("PASSWORD", principal, password, null, null, null, null));

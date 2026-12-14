@@ -29,4 +29,9 @@ public class MchDeviceBinding extends BaseEntity {
     /** 最近一次改绑的 Idempotency-Key；同键换门店拒绝 */
     private String requestKey;
     private LocalDateTime boundAt;
+    /** 设备密钥的 SHA-256（十六进制，V753 / 生产脚本 35）；门店代码登录时核对。空 = 没有密钥，这台设备不能用门店代码登录。原文不落库 */
+    private String deviceSecretHash;
+    private LocalDateTime secretIssuedAt;
+    /** 签发人，带前缀（MCH: / USR:） */
+    private String secretIssuedBy;
 }

@@ -417,6 +417,93 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
+## 待批准：员工门店代码登录与门店型帐号（分支 `claude/store-login-code`，2026-12-13 起草，**未执行**）
+
+依据：Pocket 19 号方案 v3（`docs/台湾进件收款发票/04-执行计划/19-员工门店代码登录-详细实现方案-2026-12-13.md`）；[TDD-门店代码登录](../../../docs/technical/TDD-门店代码登录.md)。
+下列每一步都**须用户在本会话里逐项批准**才执行；本节只是计划。生产库不建 1002/1003 帐号、不设任何密码：由老板 oscar 登录 Pocket 后自己加（方案 §15.8）。
+
+### 顺序
+
+| 序 | 动作 | 库 / 机器 | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | 脚本 `35-store-login-code.sql` | .61 **n_base**（单文件，不拆 35a/35b：.81 主库、平台句柄、`sys_sequence` 都在 n_base） | **先于**新包 | `mch_store` 门店代码两列与唯一键；`mch_login_log` 4 列与索引；`mch_device_binding` 设备密钥 3 列；`sys_sequence` 一行；`mch_account` 4 列（门店型、临时密码）；`usr_account.account_origin` |
+| 2 | 脚本 `n-base-four-domains/17-staff-pwd-reset-perm.sql` | .61 n_base | 先于新包 | 功能点 `biz:staff:pwd-reset` 与店长预置角色的这个码，可重复执行。（原计划追加到 14 重跑；2026-12-14 按 22 号合并改为新脚本，14 保持 12-13 已执行的原样） |
+| 3 | 换包 | .81 beauty | — | `96015d92e-beauty`（现跑 `84bd7c278-beauty`） |
+| 4 | 首轮补偿后巡检 | .61 n_base（只读） | 换包后约 1–6 分钟 | 门店代码、员工编号补偿任务：启动后 60 秒首轮，之后每 5 分钟；跑完后下面 5 条巡检 SQL 都应为 0 行 |
+
+**必须先跑脚本再换包**：新包读写 `mch_account.account_kind` 等列，缺列会报错；旧包不读这些列，新列 NOT NULL 都带默认值，旧包插入照常成功。
+
+### 文件与校验
+
+- 脚本 35：`deploy/ume/v2-166-release/35-store-login-code.sql`，sha256 `f0db2220792e29304b20b347cca441d63dbe7f2ef888342ad2b52f179185e6ec`。每段先查 `information_schema`，可重复执行；脚本头有回滚语句。
+- 脚本 17：`deploy/ume/n-base-four-domains/17-staff-pwd-reset-perm.sql`，sha256 `4f1f7d37b356bba730a94caa17f2ebbfc2c7ca20e06783529ef49ccbf1261ab0`。脚本 14 不再改动。
+- 包：提交 ``96015d92e1391ec07b707d0a1a34c17011f3260c``；干净工作树 `/Users/neargo2026/work/ai/ai-shop-rel-96015d92e`；构建 `mvn -o -pl shop-app -am package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded`（与 `84bd7c278` 同一组 profile）；文件 `/Users/neargo2026/work/ai/ai-shop-rel-96015d92e/backend/shop-app/target/shop-app-v2-96015d92e-beauty.jar`（149,093,843 字节），sha256 `7431a59f75471ef3125e0347497474d28e81f7ddaa8292b85a7682fdefd57cd0`。`BOOT-INF/lib` 212 项。
+- 先在 `c1d067e98` 打过一个包（sha256 `19f4b848…f6f7`，`ai-shop-rel-c1d067e98`），**作废**，不要上传。
+- 测试：只跑了本次相关的测试（U1–U9、I1–I13、BizManagerGrantFlowTest、DeviceStoreSwitchTest、BizEndpointPermTest、BizRoleSingleSourceFlowTest），**未跑全量回归**；pre-push 停在 `check-sql-portability`（基线上同样红，22 个文件，都不是本分支的）。
+- 相对 .81 现跑的 `84bd7c278`：中间只有部署记录文档提交（`fff9df3d6..b34eee806`）与本分支提交，不带其它业务改动。
+
+### 1. 脚本 35（.61 n_base）
+
+跑前：`mysqldump --single-transaction --no-data n_base mch_store mch_login_log mch_device_binding mch_account usr_account > n_base-before-35-<时间>.sql`。客户端 `--default-character-set=utf8mb4`，不加 `--force`。
+脚本第 0 段「跑前核对」后六项应为 0；第 5 段「跑后核对」六项都应为 1。重跑一次结果不变。
+
+### 2. 脚本 17（.61 n_base）
+
+跑前留底：`SELECT role_code, perm_code FROM mch_role_point WHERE entity_no='*' AND role_code IN ('MANAGER','CLERK') ORDER BY 1,2;`
+预期：店长 50 → 51（`+biz:staff:pwd-reset`），店员 18 不变；`sys_function_point` 多一行 `biz:staff:pwd-reset`。
+
+### 3. 换包（.81 beauty）
+
+照上节「第 5 步换包」5a–5d 的做法，把 `REF` 换成 `96015d92e`、sha256 换成上面的值；5a 的 `release-ref` 应为 `84bd7c278-beauty`；**配置不加任何行**（`shop.pos.staff-roster.new-min-version` 已在 12-13 加过）。
+补偿任务开关 `shop.store-login.backfill.enabled` 缺省为开，不用配；它用 shedlock 锁 `store-login-backfill`，多实例只有一台在跑。
+
+### 4. 首轮补偿后巡检（.61 n_base，只读，应全部 0 行）
+
+```sql
+-- 老板不是 1001
+SELECT entity_no, mch_account_no FROM mch_account WHERE is_owner = 1 AND deleted = 0 AND (employee_code IS NULL OR employee_code <> '1001');
+-- 非老板占用 1001
+SELECT entity_no, mch_account_no FROM mch_account WHERE is_owner = 0 AND employee_code = '1001' AND deleted = 0;
+-- 在职员工没有编号
+SELECT entity_no, mch_account_no FROM mch_account WHERE is_owner = 0 AND status = 'ACTIVE' AND employee_code IS NULL AND deleted = 0;
+-- 门店没有代码 / 代码格式不对
+SELECT store_no FROM mch_store WHERE deleted = 0 AND status <> 'CLOSED' AND (login_code IS NULL OR login_code NOT REGEXP '^[0-9]{4}[1-9][0-9]{3}$');
+-- 门店型员工是老板，或没有登录身份（v3）
+SELECT entity_no, mch_account_no FROM mch_account WHERE account_kind = 'STORE_ONLY' AND deleted = 0 AND (is_owner = 1 OR login_user_no IS NULL);
+```
+
+不为 0 时：看 .81 日志 `[employee-code]`、`STORE_LOGIN_CODE_EXHAUSTED`；主体有多个老板行的会记 ERROR 并跳过（数据异常，人工处理）。补偿每轮最多 500 家门店，存量多时等下一轮再查。
+
+oscar 的主体（12-13 只读查询）：
+
+| 主体 | 门店 | 补偿后编号 |
+|---|---|---|
+| `MUME88600253990002308` 李昱達 | `STUME12517541085359112192` ume早餐店（默认）、`STUME12811472160039108608` ume咖啡廳、`ST2611210W463ZZ12A` Oscar Retail QA 1121 | 已停用员工占着 1001 → 挪到 1002；在职员工补 1003；**新加的门店型员工从 1004 起** |
+| `MUME02380159443150569472` 創科系統有限公司 | `ST2611247EB2YDAA8E` Oscar Beauty QA 1124 | 7 个员工都已停用、都没编号；**新加的从 1002 起** |
+| `M261208VTG43HB60D` PocketQA1208 | 无门店 | 不能用于联调 |
+
+**联调主体定为「創科」**（用户 12-13 原话「用創科」，经 刷卡联调 会话转达）：主体 `MUME02380159443150569472` 創科系統有限公司，
+唯一门店 **Oscar Beauty QA 1124**，门店号 `ST2611247EB2YDAA8E`（默认店、ACTIVE、未删除；行业 SERVICE / SERVICE_SKIN）。12-13 .61 只读查询。
+门店代码（8 位）由换包后首轮补偿发放，巡检后用 `SELECT login_code FROM mch_store WHERE store_no='ST2611247EB2YDAA8E';` 查出交给 Pocket；
+老板编号 1001，新加的门店型员工从 1002 起（由老板在 Pocket 里自己加，生产库不预建帐号、不设密码）。
+
+### 回滚
+
+先回包（5d，回到 `84bd7c278-beauty`），库改动可以留着（旧包不读新列，新列有默认值）。
+真要回库：脚本 35 头注释的回滚语句（`usr_account.account_origin` 先确认 `SELECT COUNT(*) FROM usr_account WHERE account_origin='STAFF'` 为 0，否则那些门店型员工帐号会变成普通 C 端帐号）；脚本 17：头注释的回退语句（`DELETE FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code='biz:staff:pwd-reset' AND created_by='SYS:staff_pwd_reset';`）。
+已发的门店代码回滚后再上线会重新发；回滚前先确认是否要保留。
+
+### 推送
+
+本分支 `claude/store-login-code` 在 `origin/v2`（`b34eee806`）之上 5 个提交（`c1d067e98` 功能、`0e3368e4b` 与 `91821fc68` 两份出口基线、`96015d92e` 契约字段、本部署记录），未推送。推送是单独一项批准。
+
+### 批准原话（用户在本会话里说，逐项；转述不算）
+
+- 推送：「批准把 claude/store-login-code 推到 origin/v2」
+- 第 1、2 步：「批准在 .61 n_base 执行脚本 35 和重跑脚本 14」
+- 第 3 步：「批准 .81 换包 96015d92e」
+- 第 4 步只读，不需要批准。
+
 ## 执行记录：2026-12-13 POS 统一登录与刷卡退款上线（.61 脚本 + .81 换包 `84bd7c278`）
 
 - 依据：用户 12-13 在本会话「批准推送和部署，按顺序执行 1 到 4」。执行人：本会话。脚本 33、34 与建测试帐号（第 5 项）本次未做。

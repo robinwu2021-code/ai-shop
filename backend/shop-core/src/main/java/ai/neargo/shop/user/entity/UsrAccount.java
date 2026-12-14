@@ -35,8 +35,16 @@ public class UsrAccount extends BaseEntity {
      * 没有任何意义，却长得像个真名字 —— 于是没人意识到自己可以改。
      */
     public static final String DEFAULT_NICKNAME = "微信用户";
+    /** 门店型员工由系统建立的帐号（19 号方案 §15.1）：只用于 B 端门店代码登录，C 端登录、建户、下单都排除。 */
+    public static final String ORIGIN_STAFF = "STAFF";
+
+    public boolean staffOrigin() {
+        return ORIGIN_STAFF.equals(accountOrigin);
+    }
 
     private String userNo;
+    /** 帐号来源（19 号方案 §15.1）：USER 本人注册 / STAFF 门店型员工由系统建立，C 端一律排除。 */
+    private String accountOrigin;
     private String nickname;
     private String avatar;
     private String phone;

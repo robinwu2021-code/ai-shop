@@ -39,6 +39,14 @@ public class StoreAdminServiceImpl implements StoreAdminService {
     private final MerchantStoreCreation commerce;
     private final StoreCategoryService categories;
     private final MchStoreMapper storeMapper;
+
+    /** 建店后发门店代码（19 号方案 §2.4）；测试里直接 new 的实例可以没有，补偿任务兜底 */
+    private ai.neargo.shop.merchant.service.StoreLoginCodes storeLoginCodes;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStoreLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes codes) { this.storeLoginCodes = codes; }
+    private void issueLoginCode(String storeNo) {
+        if (storeLoginCodes != null) storeLoginCodes.ensure(storeNo);
+    }
     private final PayMerchantMirror payMirror;
     private ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership;
     @org.springframework.beans.factory.annotation.Autowired
@@ -148,6 +156,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         s.setStatus(MchStore.ACTIVE);
         payMirror.changed(merchantNo); // 收款商户双写（I4 S4）：提交后同步新表
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(s));
+        issueLoginCode(s.getStoreNo());
         commerce.inserted(s, actor);
         inheritServiceAreas(merchantNo, existing, s.getStoreNo());
         if (cmd.categoryNos() != null) {
@@ -445,7 +454,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
                         null),
                 // 经营市场由调用方按主体补（StoreVO#withMarket）；这里带门店自己的经营类型与建店选的行业码（V643）
                 null, null, null, null, s.getIndustryCode(), s.getSubIndustryCode(), s.getBusinessTypeCode(),
-                s.getIndustryText(), s.getSubIndustryText(), s.state());
+                s.getIndustryText(), s.getSubIndustryText(), s.state(), s.getLoginCode());
     }
 
     /** 主体是不是平台自营（V329）。与 StoreCategoryServiceImpl 免资质同一个判据 */
