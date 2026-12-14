@@ -1181,9 +1181,11 @@ class BizEndpointPermTest {
 
     private static final String MALL_BUYER_PREFIX = "/biz/stores/{storeNo}/mall/";
 
+    private static final String PREVIEW_PRODUCTS = "/biz/stores/${shop.commerce.preview.store}/mall/products";
+
     private static boolean commerceDecided(String path) {
         return FOUNDATION_READS.containsKey(path) || END_ENTRY_DUTY.contains(path)
-                || path.startsWith(MALL_BUYER_PREFIX);
+                || path.startsWith(MALL_BUYER_PREFIX) || path.equals(PREVIEW_PRODUCTS);
     }
 
     @Test
@@ -1197,6 +1199,10 @@ class BizEndpointPermTest {
                 .filter(m -> m.owner().equals("MallHttpSupport") && m.name().equals("buyer"))
                 .anyMatch(m -> m.calls("context.buyer(store, capability)"));
         assertThat(buyerGuard).as("Routed purchases must check the buyer's store and capability").isTrue();
+        Path preview = Path.of("../shop-gateway/src/main/java/ai/neargo/shop/commercebridge/StorePreviewReader.java");
+        assertThat(BizEndpointSource.parse(Files.readString(preview)).methods())
+                .filteredOn(method -> method.name().equals("products"))
+                .singleElement().satisfies(method -> assertThat(method.calls("authority.buyer(store, BROWSE)")).isTrue());
         for (var e : sourceEndpoints()) {
             String path = e.path();
             if (!commerceDecided(path)) continue;
@@ -1205,12 +1211,14 @@ class BizEndpointPermTest {
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
             else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
+            else if (path.equals(PREVIEW_PRODUCTS)) ok = e.method().calls("preview.products()");
             else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
                     || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());
         }
         Set<String> stale = new TreeSet<>(FOUNDATION_READS.keySet());
         stale.addAll(END_ENTRY_DUTY);
+        stale.add(PREVIEW_PRODUCTS);
         stale.removeAll(seen);
         assertThat(missing).as("这些商城/建店端点登记了判权方式，代码里却没有对应的判权：").isEmpty();
         assertThat(stale).as("这些登记的端点已经不存在了：").isEmpty();
