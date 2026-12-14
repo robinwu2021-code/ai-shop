@@ -417,6 +417,16 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
+## 执行记录：2026-12-14 AS-A3 收款尝试回 operatorNo、无员工号拒绝建单（包 `b920d31e2`）
+
+- 依据：用户 12-14 在本会话「推到 main」后「換包上 .81」。只换包，不改库、不改配置。
+- 代码：`origin/main` 快进 `d9239a65d..b920d31e2`（含 `37ed70ab6` 部署记录、`b920d31e2` AS-A3）。`origin/v2` 未推，仍在 `d9239a65d`。
+- 包：`shop-app-v2-b920d31e2-beauty.jar`，149,138,173 字节，sha256 `de6c8684c6e677b4…`，profile 同上。与 `d9239a65d` 包比对只差 AS-A3 改动的文件：三份 i18n、`ErrorCode`、终端收款控制器与服务（含内部类，行号变化）。
+- 换包（16:18 台北，T=`20261214T081839Z`）：前一版 `d9239a65d-beauty`，留底 `release-ref.before-b920d31e2-20261214T081839Z`；`run.sh restart`。
+- 核对：约 55 秒起好，health 200；标签 `v2-b920d31e2-beauty`、重启 0 次；启动日志无报错；`[inbound] RabbitMQ 已启动：1 条外部订阅`；`store-terminal-payment-recon` 由 `ume-els2` 在 08:20:06Z 刷新。发布锁已删（剩 0 个）。
+- 生效：收款尝试应答多 `operatorNo`；建单找不到在职员工号回 `70136`（Pocket `da5d09c9` 已按码提示）。
+- 回滚：`release-ref` 恢复为 `d9239a65d-beauty`，`run.sh restart`。
+
 ## 执行记录：2026-12-14 门店准入补登记 + 退款失败不改成功（包 `d9239a65d`）
 
 - 依据：用户 12-14 在本会话「推送並換包」。只换包，不改库、不改配置。
