@@ -10,6 +10,7 @@ import ai.neargo.commerce.core.offline.OfflineRepository;
 import ai.neargo.commerce.core.spi.*;
 import ai.neargo.commerce.persistence.*;
 import javax.sql.DataSource;
+import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,8 +37,15 @@ public class CommerceMallDatabaseAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    CommerceUnitOfWork mallUnitOfWork(MallStorage storage) {
-        return new JdbcCommerceUnitOfWork(storage.mall(), storage.transactions());
+    JdbcMallStoreWriter mallStoreWriter(MallStorage storage) {
+        return new JdbcMallStoreWriter(storage.mall());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    CommerceUnitOfWork mallUnitOfWork(MallStorage storage, JdbcMallStoreWriter writers,
+            @Value("${commerce.mall.executor:EMBEDDED}") Provider executor) {
+        return new JdbcCommerceUnitOfWork(storage.mall(), storage.transactions(), writers, executor);
     }
 
     @Bean
@@ -62,8 +70,9 @@ public class CommerceMallDatabaseAutoConfiguration {
     @Lazy
     @ConditionalOnMissingBean
     JdbcEndActivation mallEndActivation(MallStorage storage, @Qualifier("platformDataSource") DataSource platform,
-            CommerceIdGenerator ids) {
-        return new JdbcEndActivation(storage.mall(), platform, ids);
+            CommerceIdGenerator ids, JdbcMallStoreWriter writers,
+            @Value("${commerce.mall.executor:EMBEDDED}") Provider executor) {
+        return new JdbcEndActivation(storage.mall(), platform, ids, writers, executor);
     }
 
     @Bean

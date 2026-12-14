@@ -149,6 +149,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
         return uow.required(()->{
             var allowed=auth.authorize(a,q.store(),capability);
             if(allowed==null || !allowed.allowed())throw fail("FORBIDDEN");
+            uow.requireStoreWriter(q.store());
             var live=stores.find(q.store()).filter(s->s.store().equals(q.store()));
             var account=accounts.lockSubscriptionAccount(q.store());
             // Merchants act only on a live store. Operators must still record or fence real money
@@ -263,6 +264,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
     private <T>T trusted(FulfillmentQuery q,Function<MallSnapshot.Order,T> work) {
         return uow.required(()->{
             var location=operations.locate(q.tenantNo(),q.orderNo()).orElseThrow(()->fail("NOT_FOUND"));
+            uow.requireStoreWriter(location.store());
             accounts.lockSubscriptionAccount(location.store());
             orders.lockBalance(location.store(),location.currency());orders.lockSources(location.store(),clock.millis());
             orders.lockLots(location.store(),location.currency(),clock.millis());
@@ -500,7 +502,7 @@ public final class DefaultOfflinePurchaseFacade implements OfflinePurchaseFacade
         var orders=uow.required(()->offline.pendingOrders(tenant,after,limit));
         int failed=0;
         for(String order:orders) {
-            try { recover(new FulfillmentQuery(tenant,order)); }
+            try { uow.recoverOrder(tenant,order,() -> recover(new FulfillmentQuery(tenant,order))); }
             catch(RuntimeException retry) { failed++; }
         }
         return new Sweep(orders.size(),failed,orders.size()<limit?null:orders.getLast());

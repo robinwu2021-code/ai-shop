@@ -14,6 +14,8 @@ import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import javax.sql.DataSource;
+import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
+import org.springframework.beans.factory.annotation.Value;
 
 /** Opt-in only. The shared mode requires its host migrations and JDBC transaction manager. */
 @AutoConfiguration(after = FlywayAutoConfiguration.class)
@@ -30,9 +32,17 @@ public class CommercePersistenceAutoConfiguration {
 
     @Bean
     @DependsOn("commerceMigrationInitializer")
+    @ConditionalOnMissingBean(JdbcMallStoreWriter.class)
+    JdbcMallStoreWriter commerceStoreWriter(DataSource ds) {
+        return new JdbcMallStoreWriter(ds);
+    }
+
+    @Bean
+    @DependsOn("commerceMigrationInitializer")
     @ConditionalOnMissingBean(CommerceUnitOfWork.class)
-    CommerceUnitOfWork commerceUnitOfWork(DataSource ds, PlatformTransactionManager manager) {
-        return new JdbcCommerceUnitOfWork(ds, manager);
+    CommerceUnitOfWork commerceUnitOfWork(DataSource ds, PlatformTransactionManager manager,
+            JdbcMallStoreWriter writers, @Value("${commerce.mall.executor:EMBEDDED}") Provider executor) {
+        return new JdbcCommerceUnitOfWork(ds, manager, writers, executor);
     }
 
     @Bean
