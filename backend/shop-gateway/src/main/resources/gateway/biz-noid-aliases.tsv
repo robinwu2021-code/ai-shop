@@ -79,3 +79,16 @@ PUT	/biz/goods/skus/pricing-policy	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-pol
 PUT	/biz/inventory/count/lines	/biz/inventory/counts/{countNo}/lines
 PUT	/biz/member-tag	/biz/member-tags/{tagNo}
 PUT	/biz/store-order/invoice-data	/biz/store-orders/{orderNo}/invoice-data
+# 22 号 D4 第一批（刷卡与权限链路，2026-12-14）：一律 POST，编号全在 body。第 4 列是现有端点的方法（与新路径不同才写）。
+# 旧路径（含上面 GET /biz/store-order、PUT /biz/store-order/invoice-data、GET /biz/order/full、GET /biz/payment/order 四行）保留为弃用别名，命中归零后删。
+POST	/biz/store-order/get	/biz/store-orders/{orderNo}	GET
+POST	/biz/store-order/invoice-data/update	/biz/store-orders/{orderNo}/invoice-data	PUT
+POST	/biz/store-order/terminal-payment/list	/biz/store-orders/{orderNo}/terminal-payments	GET
+POST	/biz/store-order/terminal-payment/create	/biz/store-orders/{orderNo}/terminal-payments
+POST	/biz/store-order/terminal-payment/get	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}	GET
+POST	/biz/store-order/terminal-payment/cancel	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel
+POST	/biz/store-order/terminal-payment/return	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return
+POST	/biz/store-order/terminal-refund/create	/biz/store-orders/{orderNo}/terminal-refunds
+POST	/biz/store-order/terminal-refund/get	/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}	GET
+POST	/biz/order/full	/biz/order/{subOrderNo}/full	GET
+POST	/biz/payment/order/get	/biz/payment/orders/{payOrderNo}	GET

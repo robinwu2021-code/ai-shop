@@ -202,6 +202,13 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - OD、OS 经单据号服务（`SegmentDocumentNumberGenerator` 对 SEQ6 类型委托统一工具，撞号按登记表判）；TPA、TRA、MGA 改由统一工具发号（按各自表的唯一键判撞号）。其余 DocumentType 仍旧格式；BizKey 底层替换与其它前缀本轮不做。
 - 离线号段 `POST /biz/number/segment/allocate` `{prefix, size(1..1000)}` → `{prefix, start, end}`（6 位序号闭区间）：只给注册表 offline=Y 的 L、SH、DE、CM、EX，其它回 10400；与在线出号同一计数器；号段不跨回绕点（可能少于 size）。登录到门店即可（`@perm.merchantAccount()` + 会话门店）。
 
+**D4 第一批：接口路径不放编号、一律 POST（22 号 §3）**
+- 新路径登记在网关别名表 `biz-noid-aliases.tsv` 末段，由 `NoIdPathAliasFilter` 在安全链之前改写到现有端点：`POST /biz/store-order/get`、`/invoice-data/update`、`/terminal-payment/list|create|get|cancel|return`、`/terminal-refund/create|get`，`POST /biz/order/full`，`POST /biz/payment/order/get|query`（`/biz/store-order/cancel` 早已在表里）。别名表加第 4 列「现有端点的方法」：POST 改写到 GET 时，body 里删掉编号后剩下的顶层字段变成查询参数（`refresh`），应答加 `Cache-Control: no-store`。
+- 准入、权限码、`@PreAuthorize`、业务方法看到的仍是现有端点，新旧两条路径行为逐字一致；所以门店准入路由表（`ShopStoreMemberRoutes`）与网关资源索引不用重登。旧路径保留为弃用别名。
+- `BizAccessDecider` 取资源号时，路径变量和查询参数都没有，再取请求体顶层同名字段：过滤器解析过一次 body，放在请求属性 `NoIdPathAliasFilter.BODY_FIELDS`，判定时不再读 body。
+- CI：`scripts/check-no-id-paths.py`（pre-push）；规范 09-API设计 §0.6 改为「一律 POST」。
+- 与 22 号 §3.4 的差异：方向仍是「新路径 → 现有处理器」（22 号写的是旧路径改写到新处理器）；旧路径命中计数未做。第二批起再翻转方向、补计数。
+
 
 ## §5 对账三 · 实现 → 需求（测试）
 

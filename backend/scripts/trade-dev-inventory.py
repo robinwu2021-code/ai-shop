@@ -963,8 +963,8 @@ def main():
     if os.path.exists(alias_file):
         for line in open(alias_file, encoding='utf-8'):
             cols = line.rstrip('\n').split('\t')
-            if len(cols) == 3 and not line.startswith('#'):
-                aliases[api_key(cols[0], cols[1])] = api_key(cols[0], cols[2])
+            if len(cols) in (3, 4) and not line.startswith('#'):
+                aliases[api_key(cols[0], cols[1])] = api_key(cols[3] if len(cols) == 4 else cols[0], cols[2])
     for c in sorted(pc, key=lambda c: (c['module'], c['file'])):
         hits = backend_by_key.get(c['key'], [])
         note = ''

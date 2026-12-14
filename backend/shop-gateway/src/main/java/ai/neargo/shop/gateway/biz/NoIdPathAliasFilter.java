@@ -39,16 +39,30 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>编号从哪来：查询串；写操作的 JSON body 顶层字段（取到后从 body 删掉，现有端点的 body 从来不含它）；
  * {@code storeNo}、{@code entityNo} 都没传时取 {@code X-Store-No}、{@code X-Entity-No}。
  * 取不到或不是编号的样子回 400。编号只认 {@code [A-Za-z0-9_.:-]{1,64}}，拼进路径前就挡住 {@code ../}、{@code %}。
+ *
+ * <p>「一律 POST」（22 号 D4 §3.1）：别名表第 4 列写现有端点的方法，与新路径不同时连方法一起改写。
+ * POST 改写到 GET 时，body 里剩下的顶层字段变成查询参数（如 {@code refresh}），body 丢弃；应答加
+ * {@code Cache-Control: no-store}，查询类 POST 不被缓存。
+ *
+ * <p>读过的 body 顶层字段（删编号之前）放在请求属性 {@link #BODY_FIELDS}，网关范围判定从这里取，不再读一次 body。
  */
 public final class NoIdPathAliasFilter extends OncePerRequestFilter {
     static final String ENTITY_HEADER = "X-Entity-No";
     /** 改写前的路径，留给访问日志。 */
     public static final String ORIGINAL_PATH = NoIdPathAliasFilter.class.getName() + ".originalPath";
+    /** 新路径请求 body 的顶层标量字段（名 → 文本值），只读；网关范围判定用（22 号 D4 §3.4）。 */
+    public static final String BODY_FIELDS = NoIdPathAliasFilter.class.getName() + ".bodyFields";
+    private static final java.util.Set<String> METHODS = java.util.Set.of("GET", "POST", "PUT", "DELETE");
 
     private static final Pattern VAR = Pattern.compile("\\{([A-Za-z]+)}");
     private static final Pattern VALUE = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
 
-    record Alias(String method, String path, String template, List<String> vars) {}
+    /** {@code targetMethod}：现有端点的方法，表里不写第 4 列时与 {@code method} 相同。 */
+    record Alias(String method, String path, String template, List<String> vars, String targetMethod) {
+        Alias(String method, String path, String template, List<String> vars) {
+            this(method, path, template, vars, method);
+        }
+    }
 
     private final Map<String, Alias> aliases;
     private final ObjectMapper json;
@@ -63,7 +77,7 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         this.json = json;
     }
 
-    /** 读别名表：每行「方法 TAB 新路径 TAB 现有端点模板」，{@code #} 开头是注释。 */
+    /** 读别名表：每行「方法 TAB 新路径 TAB 现有端点模板 [TAB 现有端点方法]」，{@code #} 开头是注释。 */
     static List<Alias> load(InputStream in) {
         var out = new ArrayList<Alias>();
         try (var reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -71,12 +85,13 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 String[] c = line.split("\t");
-                if (c.length != 3 || c[1].contains("{") || !c[2].contains("{"))
+                if (c.length < 3 || c.length > 4 || c[1].contains("{") || !c[2].contains("{")
+                        || !METHODS.contains(c[0]) || (c.length == 4 && !METHODS.contains(c[3])))
                     throw new IllegalStateException("别名表格式不对：" + line);
                 var vars = new ArrayList<String>();
                 Matcher m = VAR.matcher(c[2]);
                 while (m.find()) vars.add(m.group(1));
-                out.add(new Alias(c[0], c[1], c[2], List.copyOf(vars)));
+                out.add(new Alias(c[0], c[1], c[2], List.copyOf(vars), c.length == 4 ? c[3] : c[0]));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -112,6 +127,13 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
                 if (node instanceof ObjectNode o) body = o;
             }
         }
+        Map<String, String> fields = new LinkedHashMap<>();
+        if (body != null) {
+            for (var e : body.properties()) {
+                if (e.getValue().isValueNode() && !e.getValue().isNull()) fields.put(e.getKey(), e.getValue().asString());
+            }
+        }
+        req.setAttribute(BODY_FIELDS, Map.copyOf(fields));
         var target = new StringBuilder();
         Matcher m = VAR.matcher(alias.template());
         boolean bodyChanged = false;
@@ -135,9 +157,25 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
             m.appendReplacement(target, Matcher.quoteReplacement(value));
         }
         m.appendTail(target);
-        if (bodyChanged) raw = json.writeValueAsBytes(body);
+        Map<String, String> params = Map.of();
+        boolean toGet = "GET".equals(alias.targetMethod()) && !"GET".equals(alias.method());
+        if (toGet) {
+            // 查询类 POST：剩下的顶层标量字段当查询参数（查询串里已有的同名参数优先），body 不往下传
+            var extra = new LinkedHashMap<String, String>();
+            if (body != null) {
+                for (var e : body.properties()) {
+                    if (!e.getValue().isValueNode() || e.getValue().isNull() || req.getParameter(e.getKey()) != null) continue;
+                    extra.put(e.getKey(), e.getValue().asString());
+                }
+            }
+            params = extra;
+            raw = new byte[0];
+            resp.setHeader("Cache-Control", "no-store");
+        } else if (bodyChanged) {
+            raw = json.writeValueAsBytes(body);
+        }
         req.setAttribute(ORIGINAL_PATH, path);
-        var rewritten = new Rewritten(req, req.getContextPath() + target, raw);
+        var rewritten = new Rewritten(req, req.getContextPath() + target, raw, alias.targetMethod(), params);
         // 前面的过滤器可能已按原路径解析并缓存在请求属性里；换成新路径，后面的匹配才看得到改写结果
         rewritten.removeAttribute(UrlPathHelper.PATH_ATTRIBUTE);
         ServletRequestPathUtils.parseAndCache(rewritten);
@@ -164,11 +202,45 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
     private static final class Rewritten extends HttpServletRequestWrapper {
         private final String uri;
         private final byte[] body;
+        private final String method;
+        private final Map<String, String> params;
 
-        Rewritten(HttpServletRequest req, String uri, byte[] body) {
+        Rewritten(HttpServletRequest req, String uri, byte[] body, String method, Map<String, String> params) {
             super(req);
             this.uri = uri;
             this.body = body;
+            this.method = method;
+            this.params = params;
+        }
+
+        @Override
+        public String getMethod() {
+            return method;
+        }
+
+        @Override
+        public String getParameter(String name) {
+            String v = params.get(name);
+            return v != null ? v : super.getParameter(name);
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            if (params.isEmpty()) return super.getParameterMap();
+            var merged = new LinkedHashMap<>(super.getParameterMap());
+            params.forEach((k, v) -> merged.putIfAbsent(k, new String[] {v}));
+            return java.util.Collections.unmodifiableMap(merged);
+        }
+
+        @Override
+        public java.util.Enumeration<String> getParameterNames() {
+            return java.util.Collections.enumeration(getParameterMap().keySet());
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            String v = params.get(name);
+            return v != null ? new String[] {v} : super.getParameterValues(name);
         }
 
         @Override

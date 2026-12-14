@@ -148,6 +148,20 @@ class NoIdPathAliasFlowTest {
                 .header("X-Store-No", o[1])).andReturn().getResponse().getStatus());
     }
 
+    /** 22 号 D4 第一批：POST /biz/store-order/get 与 GET /biz/store-orders/{no} 走同一个处理器（准入、权限同判），应答不缓存 */
+    @Test
+    void d4_post_paths_reach_the_same_handler_as_the_old_get() throws Exception {
+        String[] o = newModelOwner("15965031041");
+        JsonNode viaOld = call(o[0], o[1], get("/biz/store-orders/OD261214999999"));
+        var resp = mvc.perform(body(post("/biz/store-order/get"), "{\"orderNo\":\"OD261214999999\"}")
+                .header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])).andReturn().getResponse();
+        assertEquals(viaOld, json.readTree(resp.getContentAsString()));
+        assertNotEquals(0, viaOld.path("code").asInt(), "没有这张单");
+        assertEquals("no-store", resp.getHeader("Cache-Control"));
+        assertEquals(400, mvc.perform(body(post("/biz/store-order/get"), "{}").header("Authorization", "Bearer " + o[0])
+                .header("X-Store-No", o[1])).andReturn().getResponse().getStatus());
+    }
+
     @Test
     void handheld_sync_endpoints_are_admitted_on_a_new_model_store() throws Exception {
         String[] o = newModelOwner("15965031011");
