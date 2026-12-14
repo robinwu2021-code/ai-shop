@@ -417,6 +417,16 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
 - 注意：.81 是共用机（堆 896 MiB），不登记 Nacos、不跑定时任务、关投递泵。.80 恢复后可改回。
 - 回退：`sudo cp -p ai-shop-ops-v2.locations.conf.before-ops81-20261212 ai-shop-ops-v2.locations.conf && sudo nginx -t && sudo systemctl reload nginx`。
 
+## 执行记录：2026-12-14 门店准入补登记 + 退款失败不改成功（包 `d9239a65d`）
+
+- 依据：用户 12-14 在本会话「推送並換包」。只换包，不改库、不改配置。
+- 推送：`origin/main`、`origin/v2` 快进 `4a1bdfdaf..d9239a65d`（含 `450ce8c70` 门店准入补登记、`d9239a65d` 已判 FAILED 的退款收到成功推送不再改成功）。
+- 包：`shop-app-v2-d9239a65d-beauty.jar`，149,137,936 字节，sha256 `42456bee9bdb5225…`，profile 同上一包。与 `a352a62cd` 包逐类比对只差 `ShopStoreMemberRoutes`、`StoreTerminalRefundServiceImpl` 两个类。
+- 换包（15:22 台北，T=`20261214T072209Z`）：前一版 `a352a62cd-beauty`，留底 `release-ref.before-d9239a65d-20261214T072209Z`；`run.sh restart`。
+- 核对：约 60 秒起好，health 200；标签 `v2-d9239a65d-beauty`、重启 0 次；启动日志无报错；`[inbound] RabbitMQ 已启动：1 条外部订阅`，无拓扑声明失败；`store-terminal-payment-recon` 由 `ume-els2` 在 07:27:43Z 刷新。发布锁已删（核对剩 0 个）。
+- MQ（只读核对）：`conf/payment-sse.private.properties` 订 `MALL.PAYMENT_SUCCEEDED`、`MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`、`MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`，由 ai-shop 启动时声明绑定。
+- 回滚：`release-ref` 恢复为 `a352a62cd-beauty`，`run.sh restart`。
+
 ## 执行记录：2026-12-14 22 号合并上线（第 0–5 步已执行）
 
 - 依据：用户 12-14 在本会话「批准執行 0 到 4」。执行人：本会话。
@@ -434,7 +444,7 @@ Pocket 显示「超过终端当日退款额度」，行置 FAILED。
   - `2c88ad0ad` 是本包 `a352a62cd` 的祖先；`full90b` 的 `MerchantOrderServiceImpl` 三个类与本包逐字节相同。`StoreSaleDetail`、`SaleEvent` 本包是合并后的新版（B5 异常收款显示）。
   - 结论：换成 `a352a62cd` 不会丢掉现跑包里的任何改动。
 - **4 换包（已执行）**：用户看过比对结果后说「換包」。14:30（台北，T=`20261214T063034Z`）：包上传后 sha256 `1833f470…6a81` 一致，放入 `releases/`；留底 `release-ref.before-a352a62cd-20261214T063034Z`（内容 `80571c264-full90b-beauty`）；`release-ref` 改为 `a352a62cd-beauty`；配置未改；`run.sh restart`。
-  - 核对：55 秒起好，health 200；容器 Up、标签 `v2-a352a62cd-beauty`、重启 0 次；启动日志无 `Unknown column`、`doesn't exist`、新代码报错；`store-terminal-payment-recon` 由 `ume-els2` 在 06:32:03Z 刷新。发布锁已删。
+  - 核对：55 秒起好，health 200；容器 Up、标签 `v2-a352a62cd-beauty`、重启 0 次；启动日志无 `Unknown column`、`doesn't exist`、新代码报错；`store-terminal-payment-recon` 由 `ume-els2` 在 06:32:03Z 刷新。发布锁**当时没删**（记录写错），12-14 换 `d9239a65d` 前发现 `.claude-a352a62cd-release.lock` 仍在，确认是本次留下的后删除。
   - 补偿任务：第一轮（06:32Z）补发 500 家门店代码、调整 505 个员工编号；第二轮（06:37Z）补发 335 家、调整 261 个。
 - **5 巡检（只读）**：5 条全部 0 行。創科门店 `ST2611247EB2YDAA8E` 的门店代码已发（交 Pocket 联调）。
 - 既有问题（不是本包引入）：`GET /biz/coupons` 报 `n_base.pmt_coupon doesn't exist`（10500）。优惠券代码在 `80571c264..a352a62cd` 之间没有改动，`n_base` 没有这张表。另行处理。
