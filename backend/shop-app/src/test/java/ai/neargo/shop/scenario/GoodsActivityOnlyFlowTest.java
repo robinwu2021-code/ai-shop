@@ -121,7 +121,7 @@ class GoodsActivityOnlyFlowTest {
         assertThat(code(r)).as("集单走的就是普通下单：" + r).isZero();
         String payOrderNo = r.get("data").get("payOrderNo").asString();
         Object period = jdbc.queryForObject(
-                "select period_no from ord_sub_order where order_no=? limit 1", Object.class, payOrderNo);
+                "select period_no from ord_store_order where pay_group_no=? limit 1", Object.class, payOrderNo);
         assertThat(period).as("放行了但没挂上期 —— 那就成了一张仅活动的货的单买").isNotNull();
     }
 
@@ -135,7 +135,7 @@ class GoodsActivityOnlyFlowTest {
         JsonNode r = order(buyer, false);
         assertThat(code(r)).as("特价走的就是普通下单：" + r).isZero();
         Long goodsAmount = jdbc.queryForObject(
-                "select goods_amount from ord_sub_order where order_no=? limit 1", Long.class,
+                "select goods_amount from ord_store_order where pay_group_no=? limit 1", Long.class,
                 r.get("data").get("payOrderNo").asString());
         assertThat(goodsAmount).as("放行了却按原价收 —— 仅活动的货按原价卖了出去").isEqualTo(1234L);
     }

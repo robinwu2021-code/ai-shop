@@ -8,15 +8,15 @@ import lombok.Setter;
 /**
  * 支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水
  *
- * <p>表 {@code ord_order}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
+ * <p>表 {@code ord_pay_group}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
  */
 @Getter
 @Setter
-@TableName("ord_order")
-public class OrdOrder extends BaseEntity {
+@TableName("ord_pay_group")
+public class OrdPayGroup extends BaseEntity {
 
     /** 支付单号：顾客一次结账付款的业务单号，全局唯一 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 下单顾客的用户编号；临客为空 */
     private String userNo;
@@ -115,5 +115,5 @@ public class OrdOrder extends BaseEntity {
     private Long payableSealedAt;
 
     /** 这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER */
-    private String replacesOrderNo;
+    private String replacesPayGroupNo;
 }

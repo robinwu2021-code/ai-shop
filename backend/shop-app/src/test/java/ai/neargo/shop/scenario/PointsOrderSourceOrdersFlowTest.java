@@ -56,26 +56,26 @@ class PointsOrderSourceOrdersFlowTest {
                 .executeWithoutResult(s -> source.finish(f.draft, f.outcome));
         assertThat(
                         jdbc.queryForObject(
-                                "select status from ord_order where order_no=?",
+                                "select status from ord_pay_group where pay_group_no=?",
                                 String.class,
                                 f.root))
                 .isEqualTo("WAIT_PAY");
         assertThat(
                         jdbc.queryForObject(
-                                "select pay_amount from ord_order where order_no=?",
+                                "select pay_amount from ord_pay_group where pay_group_no=?",
                                 Long.class,
                                 f.root))
                 .isEqualTo(90);
         assertThat(
                         jdbc.queryForObject(
-                                "select points_deduct from ord_sub_order where sub_order_no=?",
+                                "select points_deduct from ord_store_order where store_order_no=?",
                                 Integer.class,
                                 f.sub))
                 .isEqualTo(20);
         assertThat(
                         jdbc.queryForObject(
-                                "select points_deduct_minor from ord_sub_order where"
-                                        + " sub_order_no=?",
+                                "select points_deduct_minor from ord_store_order where"
+                                        + " store_order_no=?",
                                 Long.class,
                                 f.sub))
                 .isEqualTo(10);
@@ -113,7 +113,7 @@ class PointsOrderSourceOrdersFlowTest {
                 .hasMessageContaining("POINTS_SOURCE_SHARES_INVALID");
         assertThat(
                         jdbc.queryForObject(
-                                "select status from ord_order where order_no=?",
+                                "select status from ord_pay_group where pay_group_no=?",
                                 String.class,
                                 f.root))
                 .isEqualTo("POINTS_PENDING");
@@ -139,13 +139,13 @@ class PointsOrderSourceOrdersFlowTest {
         String store = "ST-" + suffix;
         jdbc.update(
                 "insert into"
-                    + " ord_order(order_no,user_no,status,pay_amount,goods_amount,currency,points_integrated,created_at,updated_at)"
+                    + " ord_pay_group(pay_group_no,user_no,status,pay_amount,goods_amount,currency,points_integrated,created_at,updated_at)"
                     + " values(?, 'U',"
                     + " 'POINTS_PENDING',100,100,'CNY',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 root);
         jdbc.update(
                 "insert into"
-                    + " ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,pay_amount,goods_amount,freight_amount,discount_amount,created_at,updated_at)"
+                    + " ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,pay_amount,goods_amount,freight_amount,discount_amount,created_at,updated_at)"
                     + " values(?,?,'U','M',?,'WAIT_PAY',100,100,0,0,"
                     + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 sub,
@@ -153,7 +153,7 @@ class PointsOrderSourceOrdersFlowTest {
                 store);
         jdbc.update(
                 "insert into"
-                    + " ord_item(sub_order_no,order_no,goods_no,sku_no,qty,amount,paid_share_minor,supply_store_no,created_at,updated_at)"
+                    + " ord_item(store_order_no,pay_group_no,goods_no,sku_no,qty,amount,paid_share_minor,supply_store_no,created_at,updated_at)"
                     + " values(?,?,'G','SKU',1,100,100,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 sub,
                 root,
@@ -161,7 +161,7 @@ class PointsOrderSourceOrdersFlowTest {
         String item =
                 String.valueOf(
                         jdbc.queryForObject(
-                                "select id from ord_item where sub_order_no=?", Long.class, sub));
+                                "select id from ord_item where store_order_no=?", Long.class, sub));
         var target =
                 new PointsRedeemPort.Target(
                         sub,

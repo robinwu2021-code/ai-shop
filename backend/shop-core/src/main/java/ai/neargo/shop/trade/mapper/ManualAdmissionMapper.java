@@ -77,13 +77,13 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
     List<OrdManualServiceAdmission> pending(@Param("limit") int limit);
 
     @Select(
-            "SELECT * FROM ord_order WHERE tenant_no='MAIN' AND order_no=#{order} AND deleted=0 FOR"
+            "SELECT *, pay_group_no AS order_no FROM ord_pay_group WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0 FOR"
                     + " UPDATE")
     OrdOrder lockParent(@Param("order") String order);
 
     @Select(
-            "SELECT * FROM ord_sub_order WHERE tenant_no='MAIN' AND order_no=#{order} AND deleted=0"
-                    + " ORDER BY sub_order_no FOR UPDATE")
+            "SELECT *, store_order_no AS sub_order_no, pay_group_no AS order_no FROM ord_store_order WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0"
+                    + " ORDER BY store_order_no FOR UPDATE")
     List<OrdSubOrder> lockChildren(@Param("order") String order);
 
     @Select(
@@ -104,8 +104,8 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
 
     @Select(
             "SELECT (SELECT COUNT(*) FROM ord_after_sale WHERE tenant_no='MAIN' AND"
-                    + " sub_order_no=#{sub} AND deleted=0)+(SELECT COUNT(*) FROM ord_sub_order WHERE"
-                    + " tenant_no='MAIN' AND sub_order_no=#{sub} AND open_after_sale_no IS NOT NULL AND"
+                    + " store_order_no=#{sub} AND deleted=0)+(SELECT COUNT(*) FROM ord_store_order WHERE"
+                    + " tenant_no='MAIN' AND store_order_no=#{sub} AND open_after_sale_no IS NOT NULL AND"
                     + " deleted=0)")
     int afterSaleConflicts(@Param("sub") String sub);
 
@@ -114,11 +114,11 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
      * authority.
      */
     @Update(
-            "UPDATE ord_order o SET"
+            "UPDATE ord_pay_group o SET"
                     + " status='PAID',paid_at=#{received},receipt_provenance='MANUAL_DECLARATION',"
                     + " offline_confirmed_by=#{actor},offline_confirmed_at=#{recorded},"
                     + "updated_at=CURRENT_TIMESTAMP(3),version=version+1"
-                    + " WHERE o.tenant_no='MAIN' AND o.order_no=#{order} AND o.deleted=0 AND"
+                    + " WHERE o.tenant_no='MAIN' AND o.pay_group_no=#{order} AND o.deleted=0 AND"
                     + " o.version=#{revision} AND o.status='" + OrdOrder.WAIT_OFFLINE_PAY + "' AND"
                     + " o.admission_kind='MANUAL_OFFLINE' AND o.pay_channel IS NULL AND o.pay_trade_no"
                     + " IS NULL AND o.points_integrated=0 AND EXISTS (SELECT 1 FROM"
@@ -141,17 +141,17 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
             @Param("actor") String actor);
 
     @Update(
-            "UPDATE ord_sub_order s SET"
+            "UPDATE ord_store_order s SET"
                     + " status='FULFILLING',updated_at=CURRENT_TIMESTAMP(3),version=version+1 WHERE"
-                    + " s.tenant_no='MAIN' AND s.sub_order_no=#{sub} AND s.order_no=#{order} AND"
+                    + " s.tenant_no='MAIN' AND s.store_order_no=#{sub} AND s.pay_group_no=#{order} AND"
                     + " s.deleted=0 AND s.version=#{revision} AND s.status='WAIT_PAY' AND"
                     + " s.admission_kind='MANUAL_OFFLINE' AND"
                     + " s.fulfillment_authority='SERVICE_EXECUTION' AND s.fulfillment='STORE_VERIFY'"
                     + " AND s.source_operation_no=#{operation} AND s.open_after_sale_no IS NULL AND"
                     + " s.group_no IS NULL AND s.period_no IS NULL AND s.points_deduct=0 AND"
                     + " s.points_deduct_minor=0 AND EXISTS (SELECT 1 FROM ord_manual_service_admission"
-                    + " d WHERE d.tenant_no=s.tenant_no AND d.order_no=s.order_no AND"
-                    + " d.sub_order_no=s.sub_order_no AND d.declaration_no=#{declaration} AND"
+                    + " d WHERE d.tenant_no=s.tenant_no AND d.order_no=s.pay_group_no AND"
+                    + " d.sub_order_no=s.store_order_no AND d.declaration_no=#{declaration} AND"
                     + " d.payload_hash=#{payload} AND d.phase='" + ManualServiceAdmissionPort.STOCK_PENDING + "' AND"
                     + " d.admission_kind='MANUAL_OFFLINE' AND d.deleted=0)")
     int confirmChild(
@@ -173,7 +173,7 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " WHERE d.id=#{row.id} AND d.tenant_no='MAIN' AND d.version=#{expected} AND"
                     + " d.order_revision=#{row.orderRevision} AND d.declaration_no=#{row.declarationNo}"
                     + " AND d.payload_hash=#{row.payloadHash} AND d.deleted=0 AND EXISTS (SELECT 1 FROM"
-                    + " ord_order o WHERE o.tenant_no=d.tenant_no AND o.order_no=d.order_no AND"
+                    + " ord_pay_group o WHERE o.tenant_no=d.tenant_no AND o.order_no=d.order_no AND"
                     + " o.version=d.order_revision AND o.status='PAID' AND"
                     + " o.admission_kind='MANUAL_OFFLINE' AND o.receipt_provenance='MANUAL_DECLARATION'"
                     + " AND o.deleted=0)")

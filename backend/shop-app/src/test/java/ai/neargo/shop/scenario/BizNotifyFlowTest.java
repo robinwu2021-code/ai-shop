@@ -154,7 +154,7 @@ class BizNotifyFlowTest {
         dispatcher.dispatchPending();
         String subOrderNo = latestSubOrderNo(buyer);
         // 既有测试用 STORE_PICKUP，支付后直接 FULFILLING；设置已备货事实只用于通知场景。
-        jdbc.update("update ord_sub_order set status='WAIT_FULFILL', prepared_at=? where sub_order_no=?",
+        jdbc.update("update ord_store_order set status='WAIT_FULFILL', prepared_at=? where store_order_no=?",
                 System.currentTimeMillis(), subOrderNo);
 
         mvc().perform(post("/mp/order/" + subOrderNo + "/after-sale")

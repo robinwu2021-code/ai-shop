@@ -113,7 +113,7 @@ public class CanonicalRefundExecutionJournal {
         row.setId(((Number) stored.get("id")).longValue());
         row.setExecutionNo((String) stored.get("execution_no"));
         row.setAfterSaleNo((String) stored.get("after_sale_no"));
-        row.setSubOrderNo((String) stored.get("sub_order_no"));
+        row.setSubOrderNo((String) stored.get("store_order_no"));
         row.setCurrency((String) stored.get("currency"));
         row.setAmountMinor(((Number) stored.get("amount_minor")).longValue());
         row.setErrorCode((String) stored.get("error_code"));

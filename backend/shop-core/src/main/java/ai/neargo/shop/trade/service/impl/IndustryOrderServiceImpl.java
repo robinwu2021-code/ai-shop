@@ -625,7 +625,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("order_no", orderNo)
+                                                .eq("pay_group_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -1325,7 +1325,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("order_no", orderNo)
+                        .eq("pay_group_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);

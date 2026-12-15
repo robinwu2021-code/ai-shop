@@ -162,7 +162,7 @@ class OrderLogisticsFinalFlowTest {
                 + "AND status='DELIVERED'", Long.class, source)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lgs_push_event "
                 + "WHERE callback_id=? AND outcome='ACCEPTED'", Long.class, callbackId)).isEqualTo(3);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
 

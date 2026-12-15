@@ -62,7 +62,7 @@ class FoodFirstTradeMapperDatabaseTest {
             new ResourceDatabasePopulator(new ClassPathResource("food-primary-fixture.sql"))
                     .execute(primarySource);
             var primarySql = new JdbcTemplate(primarySource);
-            for (String table : new String[] {"prd_goods", "ord_order"}) {
+            for (String table : new String[] {"prd_goods", "ord_pay_group"}) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + primary + "." + table);
                 primarySql.execute("DROP TABLE " + table);
             }

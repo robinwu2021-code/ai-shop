@@ -69,11 +69,11 @@ class AddressSalutationTest {
             mvc().perform(post("/mp/order").header("Authorization", "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(0));
             assertThat(jdbc.queryForList(
-                    "SELECT receiver_salutation FROM ord_sub_order WHERE address_id = ?", String.class, id))
+                    "SELECT receiver_salutation FROM ord_store_order WHERE address_id = ?", String.class, id))
                     .containsExactly("MS");
             save(token, id, ",\"salutation\":\"MR\"");
             assertThat(jdbc.queryForList(
-                    "SELECT receiver_salutation FROM ord_sub_order WHERE address_id = ?", String.class, id))
+                    "SELECT receiver_salutation FROM ord_store_order WHERE address_id = ?", String.class, id))
                     .containsExactly("MS");
         } finally {
             // The seed is shared with pickup-order tests; restore even if a snapshot assertion fails.

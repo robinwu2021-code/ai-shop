@@ -59,14 +59,14 @@ class EntitlementAuthorizationPersistenceFlowTest {
         orderNo = "EA-ORDER-" + UUID.randomUUID();
         subOrderNo = "EA-SUB-" + UUID.randomUUID();
         userNo = "EA-USER-" + UUID.randomUUID();
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,status,pay_amount,currency,tenant_no,created_at,updated_at,"
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,pay_amount,currency,tenant_no,created_at,updated_at,"
                 + "version,deleted) VALUES (?,?,'WAIT_PAY',1000,'CNY','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,0)",
                 orderNo, userNo);
-        jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
                 + "pay_amount,tenant_no,created_at,updated_at,version,deleted) VALUES (?,?,?,'EA-ENTITY','EA-STORE',"
                 + "'WAIT_PAY','SERVICE',1000,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,0)",
                 subOrderNo, orderNo, userNo);
-        jdbc.update("INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,title,price,qty,amount,tenant_no,"
+        jdbc.update("INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,price,qty,amount,tenant_no,"
                 + "created_at,updated_at,version,deleted) VALUES (?,?,'EA-GOODS','EA-SKU','测试项目',1000,1,1000,'MAIN',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,0)", subOrderNo, orderNo);
     }
@@ -109,7 +109,7 @@ class EntitlementAuthorizationPersistenceFlowTest {
         var quote = "EA-QUOTE-" + UUID.randomUUID();
         authorization.stageTrustedIntent("MAIN", orderNo, source, quote, "c".repeat(64), 1000, "CNY",
                 Instant.now().plusSeconds(180));
-        jdbc.update("UPDATE ord_item SET price=900,amount=900 WHERE order_no=?", orderNo);
+        jdbc.update("UPDATE ord_item SET price=900,amount=900 WHERE pay_group_no=?", orderNo);
         assertThatThrownBy(() -> authorization.confirm("MAIN", userNo, orderNo,
                 new AuthorizationCommand(0, quote, "c".repeat(64), "EA-REQUEST-3")))
                 .isInstanceOf(BizException.class);

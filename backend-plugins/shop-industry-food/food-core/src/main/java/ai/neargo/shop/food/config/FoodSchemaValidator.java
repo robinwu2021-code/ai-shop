@@ -70,9 +70,9 @@ public final class FoodSchemaValidator {
         Map<String, Set<String>> expected = expectedColumns();
         expected.keySet().removeAll(FoodIndustryTables.retired());
         Map<String, Set<String>> before = columns(source);
-        var tradeFacts = separateTrade ? columns(trade, Set.of("prd_goods", "ord_order")) : before;
+        var tradeFacts = separateTrade ? columns(trade, Set.of("prd_goods", "ord_pay_group")) : before;
         require(tradeFacts.containsKey("prd_goods"), "missing trade fact: prd_goods");
-        require(tradeFacts.containsKey("ord_order"), "missing trade fact: ord_order");
+        require(tradeFacts.containsKey("ord_pay_group"), "missing trade fact: ord_pay_group");
         boolean history = before.containsKey(HISTORY);
         boolean existing =
                 before.keySet().stream().anyMatch(n -> n.startsWith("fnb_") && !n.equals(HISTORY));
@@ -1101,7 +1101,7 @@ public final class FoodSchemaValidator {
                             "envelope_snapshot",
                             "status",
                             "core_order_no",
-                            "core_sub_order_no",
+                            "core_store_order_no",
                             "core_acceptance_receipt_ref",
                             "core_preparation_snapshot",
                             "core_acceptance_snapshot",

@@ -815,6 +815,15 @@ sudo $B/run.sh restart
 - 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
 
+## 待批准：订单改名 D1a（分支 `claude/order-d1a-rename`，2026-12-15 起草，**未执行**）
+
+`ord_sub_order` → `ord_store_order`、`ord_order` → `ord_pay_group`，单号列与带旧称呼的索引一起改名；设计 `docs/technical/TDD-订单改名D1a-表与列.md`。须用户在本会话里批准才执行。**改名后旧包读不到表，必须在停写窗口里：先执行脚本，再换含 D1a 的新包**；回退先回旧包，再跑回退脚本。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `39-trade-order-store-rename.sql` | n_trade_full | **紧接着**换新包（停写窗口内） | 改表名、列名、索引名；`ord_terminal_payment.active_key` 依赖旧列，先删 `uk_otp_active` 与该生成列，改名后加回。可重复执行；本机 MySQL 9.7 上验证过 |
+| 回退 | `39-trade-order-store-rename-rollback.sql` | n_trade_full | 先回旧包 | 全部改回 |
+
 ## 待批准：餐饮单补行业码（分支 `claude/order-page-b1`，2026-12-14 起草，**未执行**）
 
 Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14.md`）B1 的 S03；ai-shop `TDD-订单页B1-状态与行业修正.md`。只改数据。须用户在本会话里批准才执行。

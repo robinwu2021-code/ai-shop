@@ -727,7 +727,7 @@ class FoodPrimaryDatabaseTest {
         var adminSql = new JdbcTemplate(admin());
         adminSql.execute("CREATE DATABASE " + tradeDatabase);
         try {
-            for (String table : List.of("prd_goods", "ord_order")) {
+            for (String table : List.of("prd_goods", "ord_pay_group")) {
                 tradeSql.execute("CREATE TABLE " + table + " LIKE " + database + "." + table);
             }
             new JdbcTemplate(source).execute("ALTER TABLE fnb_channel_import_guard DROP INDEX uk_fnb_channel_import_guard");
@@ -748,7 +748,7 @@ class FoodPrimaryDatabaseTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"prd_goods", "ord_order"})
+    @ValueSource(strings = {"prd_goods", "ord_pay_group"})
     void rejectsMissingTradeFactEvenWhenPrimaryCopyExists(String missingFact) {
         String tradeDatabase = database + "_trade";
         var credentials = (DriverManagerDataSource) source;
@@ -757,7 +757,7 @@ class FoodPrimaryDatabaseTest {
         var adminSql = new JdbcTemplate(admin());
         adminSql.execute("CREATE DATABASE " + tradeDatabase);
         try {
-            String existingFact = "prd_goods".equals(missingFact) ? "ord_order" : "prd_goods";
+            String existingFact = "prd_goods".equals(missingFact) ? "ord_pay_group" : "prd_goods";
             new JdbcTemplate(trade).execute("CREATE TABLE " + existingFact + " LIKE " + database + "." + existingFact);
             runnerWithTrade(trade).run(context -> {
                 assertThat(context).hasFailed();

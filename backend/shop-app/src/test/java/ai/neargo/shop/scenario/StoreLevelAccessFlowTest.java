@@ -213,12 +213,12 @@ class StoreLevelAccessFlowTest {
         String order = "ORD-" + k;
         String sub = "SUB-" + k;
         String as = "AS-" + k;
-        jdbc.update("insert into ord_order(order_no,user_no,status,pay_amount,goods_amount,currency,tenant_no,"
+        jdbc.update("insert into ord_pay_group(pay_group_no,user_no,status,pay_amount,goods_amount,currency,tenant_no,"
                 + "created_at,updated_at) values (?, 'U-SLA', 'PAID', 1000, 1000, 'CNY', 'MAIN', now(), now())", order);
-        jdbc.update("insert into ord_sub_order(sub_order_no, order_no, user_no, entity_no, store_no, fulfillment,"
+        jdbc.update("insert into ord_store_order(store_order_no, pay_group_no, user_no, entity_no, store_no, fulfillment,"
                 + " status, pay_amount, created_at, updated_at) values (?, ?, 'U-SLA', ?, ?, 'EXPRESS',"
                 + " 'WAIT_FULFILL', 1000, now(), now())", sub, order, s.entityNo(), storeNo);
-        jdbc.update("insert into ord_after_sale (after_sale_no, sub_order_no, order_no, user_no, entity_no, type,"
+        jdbc.update("insert into ord_after_sale (after_sale_no, store_order_no, pay_group_no, user_no, entity_no, type,"
                 + " status, reason, refund_minor, tenant_no, deleted, version, created_at, updated_at)"
                 + " values (?, ?, ?, 'U-SLA', ?, 'REFUND', 'APPLIED', '测试', 100, 'MAIN', 0, 0, now(), now())",
                 as, sub, order, s.entityNo());

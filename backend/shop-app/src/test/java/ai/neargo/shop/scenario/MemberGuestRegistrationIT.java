@@ -89,7 +89,7 @@ class MemberGuestRegistrationIT {
         scope = scope(actor, "MCH", store);
     }
     @Test void registrationReplayIsDurableEncryptedAndHasNoAccountOrOrderSideEffects() {
-        long accounts = count("usr_account"), members = count("mbr_member"), orders = count("ord_order");
+        long accounts = count("usr_account"), members = count("mbr_member"), orders = count("ord_pay_group");
         var result = as(scope, () -> guests.register(scope, command));
         assertThat(result.claimToken()).matches("[A-Za-z0-9_-]{43}");
         assertThat(result.state()).isEqualTo("REGISTERED");
@@ -103,7 +103,7 @@ class MemberGuestRegistrationIT {
         assertThat(result.toString() + command).doesNotContain(result.claimToken(), command.contact());
         assertThat(count("usr_account")).isEqualTo(accounts);
         assertThat(count("mbr_member")).isEqualTo(members);
-        assertThat(count("ord_order")).isEqualTo(orders);
+        assertThat(count("ord_pay_group")).isEqualTo(orders);
         rejected(() -> as(scope, () -> guests.register(scope, new RegisterCommand("changed", "Guest", true, "reg-1"))),
                 ErrorCode.CONFLICT);
     }
@@ -143,7 +143,7 @@ class MemberGuestRegistrationIT {
     @Test void concurrentClaimsHaveOneRealUserWinnerAndFailureLeavesNoSideEffects() throws Exception {
         var result = as(scope, () -> guests.register(scope, command));
         String first = reference(scope, user), second = reference(scope, other);
-        long accounts = count("usr_account"), orders = count("ord_order");
+        long accounts = count("usr_account"), orders = count("ord_pay_group");
         var start = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var futures = List.of(first, second).stream().map(ref -> pool.submit(() -> {
@@ -162,7 +162,7 @@ class MemberGuestRegistrationIT {
             assertThat(winners).isEqualTo(1);
         }
         assertThat(as(scope, () -> guests.get(scope, result.guestNo())).userNo()).isIn(user, other);
-        assertThat(count("usr_account")).isEqualTo(accounts); assertThat(count("ord_order")).isEqualTo(orders);
+        assertThat(count("usr_account")).isEqualTo(accounts); assertThat(count("ord_pay_group")).isEqualTo(orders);
     }
     @Test void invalidInputsAndTamperedCiphertextFailClosed() {
         for (var invalid : List.of(new RegisterCommand(null, "Guest", false, "x"),

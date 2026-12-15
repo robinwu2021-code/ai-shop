@@ -28,10 +28,10 @@ public class OrdTerminalPayment extends BaseEntity {
     private String storeNo;
 
     /** 销售主单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 销售子单号；即发给 near-pay 的 bizNo */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** near-pay 终端号（宽度同 acq_pay_order.terminal_no） */
     private String terminalNo;

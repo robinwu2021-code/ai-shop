@@ -24,7 +24,7 @@ STAGES = [
     ("1 商品/SKU/价格", r"^(prd_|fnb_(dish|bundle|menu|modifier|option|combo|recipe|station_req|sold_out|item)|bty_(service_item|project|package|card_template))"),
     ("2 购物车", r"^(ord_cart|trd_cart|fnb_check_cart|fnb_cart)"),
     ("3 报价/结账", r"^(ord_price_quote|ord_pricing|ord_checkout_(?!payment)|ord_channel_quote|ord_ent_|ord_manual_price|ord_pos_activity|ord_legacy_coupon|ord_create_intent)"),
-    ("4 下单/容器", r"^(ord_order|ord_sub_order|ord_item|ord_business_day|ord_offline_draft|ord_visit|ord_appointment|ord_industry_order|ord_store_order|fnb_check$|fnb_check_|fnb_order|fnb_table|fnb_seat|fnb_core_order|bty_work_order|bty_appointment|ord_request_receipt)"),
+    ("4 下单/容器", r"^(ord_pay_group|ord_store_order|ord_item|ord_business_day|ord_offline_draft|ord_visit|ord_appointment|ord_industry_order|ord_store_order|fnb_check$|fnb_check_|fnb_order|fnb_table|fnb_seat|fnb_core_order|bty_work_order|bty_appointment|ord_request_receipt)"),
     ("5 收款", r"^(ord_payment|ord_offline_record|ord_store_collection|ord_split|ord_checkout_payment|stl_payment|ord_ent_payment|fnb_settlement|fnb_charge|fnb_core_line_alloc|fnb_close|fnb_business_share|bty_checkout|bty_payment)"),
     ("6 子单/履约/执行", r"^(ord_fulfillment|ord_execution|ord_assignment|ord_industry_fulfillment|ful_|ord_shipment|ord_service_execution|ord_manual_service|fnb_(kitchen|production|ticket|kds|station|pass|serve|dining_service|custody|handover)|bty_(service|step|technician|execution)|ind_|rsv_|mch_resource|mch_booking|mch_schedule|chn_|ord_channel_(?!quote|after)|cmt_|rfq_)"),
     ("7 售后", r"^(ord_after_sale|ord_refund|ord_channel_after_sale|ord_industry_amendment|ord_points_refund|fnb_(refund|void|return))"),

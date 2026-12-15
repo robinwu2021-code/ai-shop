@@ -141,7 +141,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
         // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）
         if (cmd.replacesOrderNo() != null
-                && unscoped(() -> orders.selectCount(storeOrders(scope).eq("order_no", cmd.replacesOrderNo()))) == 0) {
+                && unscoped(() -> orders.selectCount(storeOrders(scope).eq("pay_group_no", cmd.replacesOrderNo()))) == 0) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         var plan = plan(scope, cmd);
@@ -285,7 +285,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (cmd.replacesOrderNo() != null) {
             // 显式 SQL：旧实体不带这一列，没加列的库只要不传 replacesOrderNo 就不受影响
             orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                    .eq("order_no", order.getOrderNo()).set("replaces_order_no", cmd.replacesOrderNo()));
+                    .eq("pay_group_no", order.getOrderNo()).set("replaces_pay_group_no", cmd.replacesOrderNo()));
         }
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
@@ -426,7 +426,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     private StoreSaleView view(Scope scope, OrdOrder order) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("order_no", order.getOrderNo()).last("LIMIT 1")));
+                .eq("pay_group_no", order.getOrderNo()).last("LIMIT 1")));
         var lines = unscoped(() -> linesOf(sub.getSubOrderNo()));
         var missing = InvoiceReadinessPolicy.missing(lines);
         var port = invoices.getIfAvailable();
@@ -478,7 +478,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             boolean replay = fills.selectCount(new QueryWrapper<OrdInvoiceDataFill>().eq("tenant_no", TENANT)
-                    .eq("sub_order_no", sub.getSubOrderNo()).eq("request_key_hash", keyHash)) > 0;
+                    .eq("store_order_no", sub.getSubOrderNo()).eq("request_key_hash", keyHash)) > 0;
             if (replay) return null;
             var port = invoices.getIfAvailable();
             var invoiceScope = invoiceScope(scope);
@@ -577,7 +577,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             if (settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getSubOrderNo(),
                     order.getCurrency()) > 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             int changed = orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                    .eq("order_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
+                    .eq("pay_group_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
                     .set("status", OrdOrder.CANCELLED).set("cancel_reason", reason).setSql("version=version+1"));
             if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
@@ -606,18 +606,18 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     }
 
     private OrdOrder requireOrder(Scope scope, String orderNo) {
-        var order = orders.selectOne(storeOrders(scope).eq("order_no", orderNo));
+        var order = orders.selectOne(storeOrders(scope).eq("pay_group_no", orderNo));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }
 
     private OrdSubOrder lockSub(OrdOrder order) {
         return subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("order_no", order.getOrderNo()).last("LIMIT 1 FOR UPDATE"));
+                .eq("pay_group_no", order.getOrderNo()).last("LIMIT 1 FOR UPDATE"));
     }
 
     private List<OrdItem> linesOf(String subOrderNo) {
-        return items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", TENANT).eq("sub_order_no", subOrderNo)
+        return items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", TENANT).eq("store_order_no", subOrderNo)
                 .orderByAsc("id"));
     }
 

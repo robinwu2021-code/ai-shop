@@ -155,7 +155,7 @@ class ComboActivityFlowTest {
     }
 
     private long discountOf(String orderNo) {
-        return jdbc.queryForObject("select discount_amount from ord_sub_order where order_no=? limit 1",
+        return jdbc.queryForObject("select discount_amount from ord_store_order where pay_group_no=? limit 1",
                 Long.class, orderNo);
     }
 

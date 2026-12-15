@@ -170,7 +170,7 @@ public final class StoreEntityClaimLocalLauncher {
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/V645__merchant_login_ticket.sql")).execute(f.db.ds);
             }
             // Fail startup on incomplete owned history instead of interpreting a missing table as clean.
-            for (String table : List.of("ord_order", "ord_sub_order", "ord_offline_record", "ord_after_sale",
+            for (String table : List.of("ord_pay_group", "ord_store_order", "ord_offline_record", "ord_after_sale",
                     "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
                     "mch_subscription_account", "mch_subscription_period", "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
@@ -276,7 +276,7 @@ public final class StoreEntityClaimLocalLauncher {
 
     /** Physical owner facts only, extracted from frozen production SQL without H2 conversion. */
     private static void historySchema(BizLoginStoreNativeMysqlTest.LoginFixture f) throws IOException {
-        production(f, "V1__baseline.sql", "ord_order", "ord_sub_order", "ord_after_sale", "mkt_coupon", "prd_goods", "prd_sku");
+        production(f, "V1__baseline.sql", "ord_pay_group", "ord_store_order", "ord_after_sale", "mkt_coupon", "prd_goods", "prd_sku");
         production(f, "V637__ord_offline_record.sql", "ord_offline_record");
         production(f, "V599__checkout_source_foundation.sql", "ord_checkout_operation", "ord_checkout_confirmation");
         production(f, "V495__entitlement_service_order.sql", "ord_ent_service_order");
@@ -297,8 +297,8 @@ public final class StoreEntityClaimLocalLauncher {
         production(f, "V187__store_fulfillment_channel.sql", "mch_fulfillment_channel");
         production(f, "V1__baseline.sql", "mch_entity_community");
         // Retain original full ALTER constraints; only these physical scope additions are needed.
-        firstAlter(f, "V601__manual_service_admission.sql", "ord_order");
-        firstAlter(f, "V602__shared_manual_order_customer_party.sql", "ord_order");
+        firstAlter(f, "V601__manual_service_admission.sql", "ord_pay_group");
+        firstAlter(f, "V602__shared_manual_order_customer_party.sql", "ord_pay_group");
         firstAlter(f, "V602__shared_manual_order_customer_party.sql", "ord_checkout_confirmation");
         firstAlter(f, "V384__goods_store_no.sql", "prd_goods");
         firstAlter(f, "V381__service_area_store_no.sql", "mch_service_area");

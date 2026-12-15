@@ -48,8 +48,8 @@ public class RefundObligationServiceImpl implements RefundObligationService {
             if(row==null) return null;
             boolean ready="COMMITTED".equals(row.get("state"))
                     && ("POINTS_CONFIRMED".equals(row.get("phase")) || "COMMITTED".equals(row.get("phase")));
-            return new Source((String)row.get("order_no"), (String)row.get("after_sale_no"),
-                    (String)row.get("sub_order_no"), ((Number)row.get("closure_version")).intValue(),
+            return new Source((String)row.get("pay_group_no"), (String)row.get("after_sale_no"),
+                    (String)row.get("store_order_no"), ((Number)row.get("closure_version")).intValue(),
                     Boolean.TRUE.equals(row.get("return_coupon")) || row.get("return_coupon") instanceof Number n && n.intValue()==1,ready);
         }
         var row=executions.read(no);

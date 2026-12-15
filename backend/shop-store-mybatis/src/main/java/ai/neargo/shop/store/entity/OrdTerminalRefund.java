@@ -26,10 +26,10 @@ public class OrdTerminalRefund extends BaseEntity {
     private String storeNo;
 
     /** 销售主单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 销售子单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 原终端收款尝试号（ord_terminal_payment.attempt_no） */
     private String paymentAttemptNo;

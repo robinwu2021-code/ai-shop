@@ -153,7 +153,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         if (rows.size() != 1) conflict();
         var row = rows.getFirst();
         if(!text(frozen.getFirst(),"resource_no").equals(text(row,"promo_no")))conflict();
-        var items = db.queryForList("SELECT id,qty,amount FROM ord_item WHERE tenant_no=? AND sub_order_no=? "
+        var items = db.queryForList("SELECT id,qty,amount FROM ord_item WHERE tenant_no=? AND store_order_no=? "
                 + "AND deleted=0 ORDER BY id", tenant, text(row, "sub_order_no"));
         long amount = value(row, "amount_minor");
         var parts = CouponCalculation.allocate(amount, items.stream().map(i -> value(i, "amount")).toList());
@@ -176,7 +176,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         var fixed = snapshots(tenant, "COUPON", version);
         if (fixed.size() != 1) conflict();
         var c = fact.command();
-        var subs = db.queryForList("SELECT order_no FROM ord_sub_order WHERE tenant_no=? AND sub_order_no=? "
+        var subs = db.queryForList("SELECT pay_group_no FROM ord_store_order WHERE tenant_no=? AND store_order_no=? "
                 + "AND entity_no=? AND store_no=?", tenant, c.sourceRef().sourceNo(), c.entityNo(), c.storeNo());
         if (subs.size() != 1) conflict();
         var basis = new ArrayList<Line>();
@@ -185,13 +185,13 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 basis.add(new Line(0, 1, allocation.discountMinor()));
             } else {
                 long id = Long.parseLong(allocation.orderLineNo().substring(2));
-                var rows = db.queryForList("SELECT qty FROM ord_item WHERE tenant_no=? AND id=? AND sub_order_no=?",
+                var rows = db.queryForList("SELECT qty FROM ord_item WHERE tenant_no=? AND id=? AND store_order_no=?",
                         tenant, id, c.sourceRef().sourceNo());
                 if (rows.size() != 1) conflict();
                 basis.add(new Line(id, (int)value(rows.getFirst(), "qty"), allocation.discountMinor()));
             }
         }
-        var originalItems=db.queryForList("SELECT id,qty FROM ord_item WHERE tenant_no=? AND sub_order_no=?",
+        var originalItems=db.queryForList("SELECT id,qty FROM ord_item WHERE tenant_no=? AND store_order_no=?",
                 tenant,c.sourceRef().sourceNo());
         for(var item:originalItems) {
             long id=value(item,"id");
@@ -205,7 +205,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             String entity, String store, long amount, List<Line> basis, Map<String,Object> snapshot) {
         if (!frozenStores(snapshot).contains(new Store(store, entity)) || amount <= 0
                 || basis.stream().mapToLong(Line::costMinor).reduce(0, Math::addExact) != amount) conflict();
-        var orderRows=db.queryForList("SELECT currency FROM ord_order WHERE tenant_no=? AND order_no=?",tenant,order);
+        var orderRows=db.queryForList("SELECT currency FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=?",tenant,order);
         if(orderRows.size()!=1 || !text(snapshot,"currency").equals(text(orderRows.getFirst(),"currency")))conflict();
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
         String hash = ActivityCommandDeduplicator.hash(content);
@@ -321,7 +321,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "AND p.resource_type=s.source_type AND p.resource_version=s.resource_version WHERE p.tenant_no=? "
                 + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? ORDER BY s.id FOR UPDATE",args);
         for(var source:sources) {
-            var orders=db.queryForList("SELECT paid_at FROM ord_order WHERE tenant_no=? AND order_no=? "
+            var orders=db.queryForList("SELECT paid_at FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=? "
                     + "AND paid_at IS NOT NULL AND paid_at<=?",actor.tenantNo(),text(source,"order_no"),through.toEpochMilli());
             if(orders.isEmpty())continue;
             var original=PromotionCostShares.allocate(value(source,"total_minor"),(int)value(source,"headquarters_bp"),

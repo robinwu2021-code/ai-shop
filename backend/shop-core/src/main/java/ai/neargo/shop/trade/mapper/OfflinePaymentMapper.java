@@ -19,7 +19,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             SELECT id,tenant_no,entity_no,store_no,record_no,amount_minor,currency,
                    CASE method WHEN 'TRANSFER' THEN 'BANK_TRANSFER' WHEN 'CARD' THEN 'EXTERNAL_POS'
                        ELSE method END AS method,
-                   sub_order_no AS order_no,biz_no,note,received_at,corrected,recorded_by,
+                   store_order_no AS order_no,biz_no,note,received_at,corrected,recorded_by,
                    CASE status WHEN 'CONFIRMED' THEN 'RECORDED' WHEN 'CANCELLED' THEN 'VOIDED'
                        WHEN 'REVERSED' THEN 'REFUNDED' ELSE status END AS status,
                    offline_request_hash AS request_hash,offline_history,version,created_at
@@ -44,12 +44,12 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     long sumRecorded(String tenant, String entity, String store, LocalDateTime from, LocalDateTime to);
 
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
-            + " AND status='CONFIRMED' AND sub_order_no=#{sub} AND currency=#{currency}")
+            + " AND status='CONFIRMED' AND store_order_no=#{sub} AND currency=#{currency}")
     long sumRecordedOfOrder(String tenant, String entity, String store, String sub, String currency);
 
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
-                order_no,sub_order_no,biz_type,biz_no,note,received_at,status,source,purpose,corrected,recorded_by,
+                pay_group_no,store_order_no,biz_type,biz_no,note,received_at,status,source,purpose,corrected,recorded_by,
                 request_key,offline_request_hash,offline_history,version,created_at)
             VALUES(#{row.tenantNo},#{row.entityNo},#{row.storeNo},#{row.recordNo},#{row.amountMinor},#{row.currency},
                 CASE #{row.method} WHEN 'BANK_TRANSFER' THEN 'TRANSFER' WHEN 'EXTERNAL_POS' THEN 'CARD'
@@ -75,9 +75,9 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
-                order_no,sub_order_no,biz_type,biz_no,received_at,status,source,purpose,corrects_record_no,recorded_by)
+                pay_group_no,store_order_no,biz_type,biz_no,received_at,status,source,purpose,corrects_record_no,recorded_by)
             SELECT tenant_no,entity_no,store_no,#{no},-amount_minor,currency,method,
-                order_no,sub_order_no,biz_type,biz_no,#{at},'CONFIRMED','OFFLINE','PAY',record_no,#{actor}
+                pay_group_no,store_order_no,biz_type,biz_no,#{at},'CONFIRMED','OFFLINE','PAY',record_no,#{actor}
             FROM ord_payment WHERE tenant_no=#{row.tenantNo} AND entity_no=#{row.entityNo} AND store_no=#{row.storeNo}
                 AND record_no=#{row.recordNo} AND status='REVERSED' AND
             """ + SCOPE)
@@ -90,7 +90,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @Select("""
             SELECT p.pay_order_no,p.amount_minor AS paid_minor,p.currency,p.pay_channel,t.card_brand,t.card_masked FROM ord_payment p
             LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
-            WHERE p.tenant_no='MAIN' AND p.sub_order_no=#{sub} AND p.source='STORE_COLLECT'
+            WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.source='STORE_COLLECT'
                 AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0
             """)
     List<OrdStoreCollection> collections(String sub);
@@ -120,7 +120,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @Select("""
             SELECT request_key AS refund_no, -amount_minor AS amount_minor, note AS kind, received_at AS refunded_at
             FROM ord_payment
-            WHERE entity_no=#{entityNo} AND sub_order_no=#{subOrderNo} AND source='STORE_COLLECT' AND purpose='REFUND'
+            WHERE entity_no=#{entityNo} AND store_order_no=#{subOrderNo} AND source='STORE_COLLECT' AND purpose='REFUND'
             ORDER BY id
             """)
     List<java.util.Map<String, Object>> terminalRefunds(String entityNo, String subOrderNo);
@@ -133,7 +133,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
      */
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
-                sub_order_no,biz_type,biz_no,source,purpose,status,pay_channel,refund_no,request_key,corrects_record_no,
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_channel,refund_no,request_key,corrects_record_no,
                 note,received_at,recorded_by)
             VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},'CARD',
                 #{subOrderNo},'SUB_ORDER',#{subOrderNo},'STORE_COLLECT','REFUND','CONFIRMED',#{payChannel},
@@ -145,8 +145,8 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             LocalDateTime refundedAt, String operator);
 
     @Insert("""
-            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,order_no,
-                sub_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)
             VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},
                 #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',#{row.subOrderNo},'STORE_COLLECT','PAY','CONFIRMED',
                 #{row.payOrderNo},#{row.payChannel})
@@ -168,7 +168,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                        AS attempt_status
               FROM ord_payment p
              WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}
-               AND p.sub_order_no=#{sub} AND p.deleted=0 AND p.status='CONFIRMED' AND p.purpose IN ('PAY','REFUND')
+               AND p.store_order_no=#{sub} AND p.deleted=0 AND p.status='CONFIRMED' AND p.purpose IN ('PAY','REFUND')
              ORDER BY at_time, p.id
             """)
     List<SaleEvent> storeSaleEvents(@Param("tenant") String tenant, @Param("entity") String entity,
@@ -181,7 +181,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @Select("""
             SELECT t.paid_minor, COALESCE(t.paid_at, t.created_at) AS paid_at, t.status, t.fail_code, t.settled_at
               FROM ord_terminal_payment t
-             WHERE t.tenant_no=#{tenant} AND t.entity_no=#{entity} AND t.store_no=#{store} AND t.sub_order_no=#{sub}
+             WHERE t.tenant_no=#{tenant} AND t.entity_no=#{entity} AND t.store_no=#{store} AND t.store_order_no=#{sub}
                AND t.status IN ('EXCEPTION','RETURNED') AND t.pay_order_no IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM ord_payment p WHERE p.tenant_no=t.tenant_no
                    AND p.source='STORE_COLLECT' AND p.pay_order_no=t.pay_order_no)

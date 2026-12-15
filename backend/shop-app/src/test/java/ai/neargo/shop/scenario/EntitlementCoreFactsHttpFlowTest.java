@@ -65,14 +65,14 @@ class EntitlementCoreFactsHttpFlowTest {
                 + "VALUES (?,?,'owner facts','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", entity, user);
         jdbc.update("INSERT INTO mch_store(store_no,entity_no,name,status,tenant_no,created_at,updated_at) "
                 + "VALUES (?,?,'facts store','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store, entity);
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,status,pay_amount,goods_amount,freight_amount,"
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,pay_amount,goods_amount,freight_amount,"
                 + "discount_amount,currency,tenant_no,created_at,updated_at) VALUES (?,?,'WAIT_PAY',900,1000,0,100,"
                 + "'CNY','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", order, user);
-        jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
                 + "goods_amount,freight_amount,discount_amount,pay_amount,tenant_no,created_at,updated_at) "
                 + "VALUES (?,?,?,?,?,'WAIT_PAY','SERVICE',1000,0,100,900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 sub, order, user, entity, store);
-        jdbc.update("INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,title,qty,price,amount,paid_share_minor,"
+        jdbc.update("INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,qty,price,amount,paid_share_minor,"
                 + "tenant_no,created_at,updated_at) VALUES (?,?,'GOODS1','SKU1','Care',1,1000,1000,1,'MAIN',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, order);
     }

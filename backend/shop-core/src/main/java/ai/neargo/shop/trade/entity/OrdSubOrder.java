@@ -23,7 +23,7 @@ import java.util.Set;
  */
 @Getter
 @Setter
-@TableName("ord_sub_order")
+@TableName("ord_store_order")
 public class OrdSubOrder extends BaseEntity {
     /** Shared industry business fee, unrelated to platform commission. */
     private Long feeMinor;
@@ -101,7 +101,9 @@ public class OrdSubOrder extends BaseEntity {
     /** Copied from the immutable checkout operation, never a public pay-mode flag. */
     private String admissionKind;
 
+    @TableField("store_order_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String subOrderNo;
+    @TableField("pay_group_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String orderNo;
     private String userNo;
     private String entityNo;

@@ -54,7 +54,7 @@ class OrderCreateCashWiringFlowTest {
         assertThat(first.path("code").asInt()).isZero();
         assertThat(create(token, key, command(2)).path("code").asInt()).isEqualTo(10409);
         String payNo = first.path("data").path("payOrderNo").asString();
-        assertThat(jdbc.queryForObject("select sum(qty) from ord_item where order_no=?", Integer.class, payNo))
+        assertThat(jdbc.queryForObject("select sum(qty) from ord_item where pay_group_no=?", Integer.class, payNo))
                 .isEqualTo(1);
     }
 
@@ -83,7 +83,7 @@ class OrderCreateCashWiringFlowTest {
             assertThat(b.path("code").asInt()).isZero();
             String payNo = a.path("data").path("payOrderNo").asString();
             assertThat(b.path("data").path("payOrderNo").asString()).isEqualTo(payNo);
-            assertThat(jdbc.queryForObject("select count(*) from ord_sub_order where order_no=?", Long.class, payNo))
+            assertThat(jdbc.queryForObject("select count(*) from ord_store_order where pay_group_no=?", Long.class, payNo))
                     .isEqualTo(1L);
             assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_lock where lock_no=?", Long.class, payNo))
                     .isEqualTo(1L);
@@ -95,7 +95,7 @@ class OrderCreateCashWiringFlowTest {
         String token = buyer("13107020005");
         JsonNode original = create(token, key(), command(1));
         String payNo = original.path("data").path("payOrderNo").asString();
-        String owner = jdbc.queryForObject("select user_no from ord_order where order_no=?", String.class, payNo);
+        String owner = jdbc.queryForObject("select user_no from ord_pay_group where pay_group_no=?", String.class, payNo);
         String legacyKey = key();
         jdbc.update("insert into sys_idempotent (idem_key,endpoint,user_no,result_json,created_at,expire_at)"
                         + " values (?, 'POST /mp/order', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",

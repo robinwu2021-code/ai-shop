@@ -82,7 +82,7 @@ class ActivityQuotaOrderFlowTest {
         assertThat(r.get("code").asInt()).as("下单失败：" + r).isZero();
         String orderNo = r.get("data").get("orderNo").asString();
 
-        assertThat(jdbc.queryForObject("select count(*) from ord_item where order_no=? and is_gift=1",
+        assertThat(jdbc.queryForObject("select count(*) from ord_item where pay_group_no=? and is_gift=1",
                 Integer.class, orderNo)).as("前提：这一单确实送了赠品").isPositive();
         assertThat(mm.queryForObject("select quota_used from pmt_activity where activity_no=?",
                 Integer.class, activityNo)).as("★ 送出了赠品，买赠活动的限量却没被扣").isEqualTo(1);

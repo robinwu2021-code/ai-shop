@@ -67,7 +67,7 @@ class BasicOrderCancellationFlowTest {
                         .andReturn().getResponse().getContentAsString());
                 assertThat(cancelled.path("code").asInt()).as(cancelled.toString()).isZero();
             }
-            assertThat(jdbc.queryForObject("select status from ord_order where order_no=?", String.class, payNo))
+            assertThat(jdbc.queryForObject("select status from ord_pay_group where pay_group_no=?", String.class, payNo))
                     .isEqualTo("CANCELLED");
             assertThat(quota(activity)).as("cancellation returns reserved activity quota").isZero();
             assertThat(budget(activity)).isZero();

@@ -136,19 +136,19 @@ class OfflineReceiptFlowTest extends CheckoutFlowFixture {
                     .isEqualTo("SUCCESS");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT status FROM ord_order WHERE order_no=?",
+                                    "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                     String.class,
                                     placed.orderNo()))
                     .isEqualTo("PAID");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                                    "SELECT status FROM ord_store_order WHERE store_order_no=?",
                                     String.class,
                                     placed.subOrderNo()))
                     .isEqualTo("FULFILLING");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT verify_code FROM ord_sub_order WHERE sub_order_no=?",
+                                    "SELECT verify_code FROM ord_store_order WHERE store_order_no=?",
                                     String.class,
                                     placed.subOrderNo()))
                     .isNull();
@@ -197,7 +197,7 @@ class OfflineReceiptFlowTest extends CheckoutFlowFixture {
             assertThat(result.path("data").path("receiptNo").asString()).startsWith("RC");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT status FROM ord_order WHERE order_no=?",
+                                    "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                     String.class,
                                     placed.orderNo()))
                     .isEqualTo("CANCELLED");

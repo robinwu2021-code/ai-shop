@@ -320,7 +320,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         assertThat(binding.coreOrderNo()).isEqualTo(prepared.corePreparation().orderNo());
         assertThat(
                         sql.queryForObject(
-                                "SELECT paid_at FROM ord_order WHERE order_no=?",
+                                "SELECT paid_at FROM ord_pay_group WHERE pay_group_no=?",
                                 Object.class,
                                 binding.coreOrderNo()))
                 .isNull();

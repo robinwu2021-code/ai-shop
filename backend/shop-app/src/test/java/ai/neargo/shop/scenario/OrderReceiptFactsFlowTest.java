@@ -29,7 +29,7 @@ class OrderReceiptFactsFlowTest {
     void unpaidParentCannotCompleteEvenWhenChildLooksDispatched() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
         String shipment = OrderReceiptFixture.ship(shipping, sub);
-        jdbc.update("UPDATE ord_order SET status='WAIT_PAY' WHERE order_no=?", "O-" + sub);
+        jdbc.update("UPDATE ord_pay_group SET status='WAIT_PAY' WHERE pay_group_no=?", "O-" + sub);
         assertThatThrownBy(() -> receipts.confirmCurrent(sub, OrderActor.buyer(BUYER)))
                 .isInstanceOf(BizException.class);
         assertThat(packageStatus(shipment)).isEqualTo("CREATED");
@@ -41,7 +41,7 @@ class OrderReceiptFactsFlowTest {
         String shipment = OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis();
         OrderReceiptFixture.due(jdbc, sub, now - 20L * 86_400_000L);
-        jdbc.update("UPDATE ord_order SET status='CLOSED' WHERE order_no=?", "O-" + sub);
+        jdbc.update("UPDATE ord_pay_group SET status='CLOSED' WHERE pay_group_no=?", "O-" + sub);
         assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
         assertThat(packageStatus(shipment)).isEqualTo("CREATED");
     }
@@ -50,7 +50,7 @@ class OrderReceiptFactsFlowTest {
     void createdPackageWithNoDispatchedQuantityCannotBeReceived() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
         String shipment = OrderReceiptFixture.ship(shipping, sub);
-        jdbc.update("UPDATE ord_item SET shipped_qty=0 WHERE sub_order_no=?", sub);
+        jdbc.update("UPDATE ord_item SET shipped_qty=0 WHERE store_order_no=?", sub);
         assertThatThrownBy(() -> receipts.confirmReceipt(sub, shipment, OrderActor.buyer(BUYER)))
                 .isInstanceOf(BizException.class);
         assertThat(packageStatus(shipment)).isEqualTo("CREATED");

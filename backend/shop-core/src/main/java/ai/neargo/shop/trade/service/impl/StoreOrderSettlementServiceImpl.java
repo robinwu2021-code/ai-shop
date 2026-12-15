@@ -142,7 +142,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public boolean attachCollection(PaidCollection c) {
         if (c.bizNo() == null || c.storeNo() == null) return false;
         var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", c.bizNo()).eq("store_no", c.storeNo())
+                .eq("store_order_no", c.bizNo()).eq("store_no", c.storeNo())
                 .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
         if (target == null) return false;
         Boolean attached = unscoped(() -> writes.execute(tx -> {
@@ -222,7 +222,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
+                .eq("store_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
         // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
         var order = orderOf(sub);
@@ -286,7 +286,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         boolean active = facts != null && facts.memberNo() != null
                 && unscoped(() -> posMembers.active(tenant, sub.getEntityNo(), sub.getStoreNo(), facts.memberNo()));
         int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
-                .eq("order_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
+                .eq("pay_group_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
                 .set("status", OrdOrder.PAID).set("paid_at", now).set("pay_channel", channel)
                 .setSql("version=version+1")));
         if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -345,13 +345,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private OrdSubOrder lockStoreSale(String entityNo, String storeNo, String subOrderNo) {
         if (subOrderNo == null) return null;
         return unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
+                .eq("store_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
                 .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).last("LIMIT 1 FOR UPDATE")));
     }
 
     private OrdOrder orderOf(OrdSubOrder sub) {
         return unscoped(() -> orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", "MAIN")
-                .eq("order_no", sub.getOrderNo())));
+                .eq("pay_group_no", sub.getOrderNo())));
     }
 
     private List<OrdStoreCollection> collectionsOf(String subOrderNo) {

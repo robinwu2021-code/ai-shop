@@ -86,7 +86,7 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
         String orderNo = json.readValue(event.getPayload(), OrderEvents.OrderPaid.class).orderNo();
         if (!orderNo.equals(event.getAggregateId())) throw new IllegalArgumentException("Order identity mismatch");
         RuntimeException retry = null;
-        for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("order_no", orderNo))) {
+        for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("pay_group_no", orderNo))) {
             if (!PAID.contains(sub.getStatus()) || sub.getEntityNo() == null || sub.getStoreNo() == null) continue;
             var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), "SYSTEM");
             try {
@@ -123,7 +123,7 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
     /** 门店零售单：本单开票时机优先，其次门店设定；ON_PAID 才用预存买受人（没有按一般消费者）开。 */
     private void issueStoreSale(InvoicePort.Scope scope, OrdSubOrder sub) {
         var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", sub.getTenantNo())
-                .eq("order_no", sub.getOrderNo()));
+                .eq("pay_group_no", sub.getOrderNo()));
         String timing = order == null || order.getInvoiceTiming() == null
                 ? invoices.storeSettings(scope).invoiceTiming() : order.getInvoiceTiming();
         if (!InvoicePort.StoreSettings.ON_PAID.equals(timing)) return;

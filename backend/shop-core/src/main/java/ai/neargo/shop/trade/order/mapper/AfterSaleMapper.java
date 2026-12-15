@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Select;
 public interface AfterSaleMapper extends TradeTableMapper<OrdAfterSale> {
 
     /** After-sales cases of one store that are not finished (refunded, rejected or closed). */
-    @Select("SELECT COUNT(*) FROM ord_after_sale a JOIN ord_sub_order s ON s.sub_order_no = a.sub_order_no"
+    @Select("SELECT COUNT(*) FROM ord_after_sale a JOIN ord_store_order s ON s.store_order_no = a.store_order_no"
             + " WHERE s.store_no = #{storeNo} AND a.deleted = 0"
             + " AND a.status NOT IN ('REFUNDED','REJECTED','CLOSED')")
     long countOpenByStore(@Param("storeNo") String storeNo);

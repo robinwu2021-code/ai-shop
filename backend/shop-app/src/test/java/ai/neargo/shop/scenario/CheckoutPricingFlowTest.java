@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 class CheckoutPricingFlowTest extends CheckoutFlowFixture {
     @Test
     void prepareQuotesActualServicePriceWithoutCreatingOrdersOrReservingStock() {
-        long beforeOrders = count("ord_order");
+        long beforeOrders = count("ord_pay_group");
         long beforeIntents = count("ord_create_intent");
         var request =
                 new CheckoutPort.PrepareCheckoutReq(
@@ -61,7 +61,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
                             assertThat(line.unitPriceMinor()).isEqualTo(101);
                             assertThat(line.dueMinor()).isEqualTo(303);
                         });
-        assertThat(count("ord_order")).isEqualTo(beforeOrders);
+        assertThat(count("ord_pay_group")).isEqualTo(beforeOrders);
         assertThat(count("ord_create_intent")).isEqualTo(beforeIntents);
         assertThat(
                         jdbc.queryForObject(
@@ -212,8 +212,8 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
             assertThat(placed.phase()).isEqualTo("CREATED");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT source_operation_no FROM ord_sub_order WHERE"
-                                            + " sub_order_no=?",
+                                    "SELECT source_operation_no FROM ord_store_order WHERE"
+                                            + " store_order_no=?",
                                     String.class,
                                     placed.subOrderNo()))
                     .isEqualTo(quote.operation().operationNo());
@@ -298,7 +298,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
         assertThat(placed.phase()).isEqualTo("CREATED");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT paid_share_minor FROM ord_item WHERE sub_order_no=?",
+                                "SELECT paid_share_minor FROM ord_item WHERE store_order_no=?",
                                 Long.class,
                                 placed.subOrderNo()))
                 .isEqualTo(280);
@@ -321,7 +321,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
         String coupon = promoCoupon("ALL", 0, 1);
         var q = asMerchant(() -> checkout.prepare(scope, request(coupon)));
         var c = asBuyer(() -> confirm(q));
-        long beforeOrders = count("ord_order"), beforeIntents = count("ord_create_intent");
+        long beforeOrders = count("ord_pay_group"), beforeIntents = count("ord_create_intent");
         try (var connection = dataSource.getConnection();
                 var threads = Executors.newSingleThreadExecutor()) {
             connection.setAutoCommit(false);
@@ -400,7 +400,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
 
     private void assertStaleWithoutEffects(
             CheckoutPort.CheckoutQuote q, CheckoutPort.BuyerConfirmation c) {
-        long orders = count("ord_order"), intents = count("ord_create_intent");
+        long orders = count("ord_pay_group"), intents = count("ord_create_intent");
         assertThatThrownBy(() -> asBuyer(() -> checkout.place(place(q, c))))
                 .isInstanceOfSatisfying(
                         BizException.class,
@@ -415,7 +415,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
     }
 
     private void noWriterEffects(long orders, long intents) {
-        assertThat(count("ord_order")).isEqualTo(orders);
+        assertThat(count("ord_pay_group")).isEqualTo(orders);
         assertThat(count("ord_create_intent")).isEqualTo(intents);
         assertThat(
                         jdbc.queryForObject(
@@ -558,7 +558,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
                                                                 .UNRESTRICTED,
                                                         List.of()))),
                                 "scheduled-" + sku));
-        long orders = count("ord_order"), intents = count("ord_create_intent");
+        long orders = count("ord_pay_group"), intents = count("ord_create_intent");
         try (var connection = dataSource.getConnection();
                 var threads = Executors.newSingleThreadExecutor()) {
             connection.setAutoCommit(false);
@@ -685,7 +685,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
         var created = asBuyer(() -> checkout.place(place(q, c)));
         assertThat(
                         jdbc.queryForList(
-                                "SELECT paid_share_minor FROM ord_item WHERE sub_order_no=? ORDER"
+                                "SELECT paid_share_minor FROM ord_item WHERE store_order_no=? ORDER"
                                         + " BY id",
                                 Long.class,
                                 created.subOrderNo()))
@@ -699,7 +699,7 @@ class CheckoutPricingFlowTest extends CheckoutFlowFixture {
                 .containsExactly("second-first", "first-second");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT discount_merchant FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT discount_merchant FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 created.subOrderNo()))
                 .isEqualTo(23);

@@ -1940,8 +1940,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -1988,8 +1988,8 @@ $$
 CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -2031,10 +2031,10 @@ CREATE TABLE IF NOT EXISTS ord_item
     PRIMARY KEY (id)
 )
 $$
-CREATE TABLE IF NOT EXISTS ord_order
+CREATE TABLE IF NOT EXISTS ord_pay_group
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     community_no VARCHAR(64) DEFAULT NULL,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
@@ -2077,7 +2077,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     pos_member_at_payment BOOLEAN NULL,
     CONSTRAINT uk_order_client_no UNIQUE (tenant_no,store_no,client_order_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_order_no UNIQUE (order_no),
+    CONSTRAINT uk_order_no UNIQUE (pay_group_no),
     CONSTRAINT ck_order_manual_provenance CHECK (receipt_provenance IS NULL OR
          (admission_kind='MANUAL_OFFLINE' AND receipt_provenance='MANUAL_DECLARATION'
           AND pay_channel IS NULL AND pay_trade_no IS NULL)),
@@ -2128,11 +2128,11 @@ CREATE TABLE IF NOT EXISTS ord_status_log
     PRIMARY KEY (id)
 )
 $$
-CREATE TABLE IF NOT EXISTS ord_sub_order
+CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -2201,7 +2201,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     caller VARCHAR(16)  NULL,
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_sub_order_no UNIQUE (sub_order_no),
+    CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)
@@ -6480,7 +6480,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale_item
 (
     id            BIGINT(20)  NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(40) NOT NULL,
-    sub_order_no  VARCHAR(40) NOT NULL,
+    store_order_no  VARCHAR(40) NOT NULL,
     item_id       BIGINT(20)  NOT NULL,
     qty           INT(11)     NOT NULL,
     refund_minor  BIGINT(20)  NOT NULL DEFAULT 0,
@@ -12159,8 +12159,8 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     entity_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(32) NULL,
-    sub_order_no VARCHAR(32) NULL,
+    pay_group_no VARCHAR(32) NULL,
+    store_order_no VARCHAR(32) NULL,
     source_type VARCHAR(32) NOT NULL,
     source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
@@ -25791,10 +25791,10 @@ CREATE TABLE IF NOT EXISTS ord_payment
     amount_minor bigint NOT NULL DEFAULT 0,
     currency char(3) DEFAULT NULL,
     method varchar(16) DEFAULT NULL,
-    order_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
     biz_type varchar(16) DEFAULT NULL,
     biz_no varchar(64) DEFAULT NULL,
-    sub_order_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
     source varchar(16) DEFAULT NULL,
     purpose varchar(16) DEFAULT NULL,
     note varchar(400) DEFAULT NULL,
@@ -25843,15 +25843,15 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     attempt_no varchar(32) NOT NULL,
     entity_no varchar(32) NOT NULL,
     store_no varchar(32) NOT NULL,
-    order_no varchar(32) NOT NULL,
-    sub_order_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) NOT NULL,
+    store_order_no varchar(32) NOT NULL,
     terminal_no varchar(64) NOT NULL,
     pay_order_no varchar(100) DEFAULT NULL,
     amount_minor bigint NOT NULL,
     currency char(3) NOT NULL,
     product_code varchar(32) DEFAULT NULL,
     status varchar(12) NOT NULL,
-    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN sub_order_no END),
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN store_order_no END),
     idem_key varchar(64) NOT NULL,
     request_sha256 char(64) NOT NULL,
     expire_at datetime(3) NOT NULL,
@@ -25890,8 +25890,8 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     refund_attempt_no varchar(32) NOT NULL,
     entity_no varchar(32) NOT NULL,
     store_no varchar(32) NOT NULL,
-    order_no varchar(32) NOT NULL,
-    sub_order_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) NOT NULL,
+    store_order_no varchar(32) NOT NULL,
     payment_attempt_no varchar(32) NOT NULL,
     pay_order_no varchar(100) NOT NULL,
     refund_no varchar(64) DEFAULT NULL,
@@ -25922,43 +25922,43 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 )
 $$
-ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL
 $$
-ALTER TABLE ord_order ADD COLUMN replaces_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN replaces_pay_group_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN source_system varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN source_system varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN external_revision varchar(128) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN external_revision varchar(128) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN business_date date DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN business_date date DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN cart_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN cart_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN quote_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN quote_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN operator_no varchar(64) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN operator_no varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN service_date date DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN service_date date DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
 $$
@@ -25986,9 +25986,9 @@ ALTER TABLE ord_price_quote ADD COLUMN confirmed_at datetime(3) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote ADD COLUMN confirmed_by varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN pay_group_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN currency char(3) DEFAULT NULL
 $$
@@ -26048,7 +26048,7 @@ ALTER TABLE ord_after_sale ADD COLUMN net_delta_minor bigint NOT NULL DEFAULT 0
 $$
 ALTER TABLE ord_after_sale ADD COLUMN tax_delta_minor bigint NOT NULL DEFAULT 0
 $$
-ALTER TABLE ord_after_sale ADD COLUMN replacement_sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_after_sale ADD COLUMN replacement_store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
 $$
@@ -26084,7 +26084,7 @@ ALTER TABLE ord_refund_obligation ADD COLUMN tenant_no varchar(32) NOT NULL DEFA
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN after_sale_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_refund_obligation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_refund_obligation ADD COLUMN store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN currency varchar(8) DEFAULT NULL
 $$
