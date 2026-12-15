@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import ai.neargo.commerce.api.common.CommerceModel;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.invbridge.OfflineSaleRemote;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +43,10 @@ import tools.jackson.databind.ObjectMapper;
             "shop.auth.token-store=db",
             "shop.pos-pin.pepper=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             "shop.sms.stub=true",
+            // 线下卖出只在配了库存服务时装配；地址连不上，真正的转发由下面的 offlineSales 顶替
+            "shop.inventory.service.base-url=http://127.0.0.1:9",
+            "shop.inventory.service.app-key=test-key",
+            "shop.inventory.service.app-secret=test-secret",
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -65,6 +73,7 @@ class NoIdPathAliasFlowTest {
     @Autowired OtpStore otp;
     @Autowired NoIdPathAliasFilter aliases;
     @MockitoBean FoundationQueryFacade foundation;
+    @MockitoBean OfflineSaleRemote offlineSales;
     MockMvc mvc;
 
     @BeforeEach
@@ -103,7 +112,11 @@ class NoIdPathAliasFlowTest {
     private JsonNode call(String token, String store, MockHttpServletRequestBuilder req) throws Exception {
         req.header("Authorization", "Bearer " + token);
         if (store != null) req.header("X-Store-No", store);
-        return json.readTree(mvc.perform(req).andReturn().getResponse().getContentAsString());
+        var resp = mvc.perform(req).andReturn().getResponse();
+        JsonNode env = json.readTree(resp.getContentAsString());
+        // 没到控制器的空返回也会被 asInt() 读成 0（成功），所以必须真有 code
+        assertTrue(env.path("code").isInt(), "HTTP " + resp.getStatus() + " 没有返回 code：" + resp.getContentAsString());
+        return env;
     }
 
     private JsonNode ok(String token, String store, MockHttpServletRequestBuilder req) throws Exception {
@@ -200,9 +213,19 @@ class NoIdPathAliasFlowTest {
         assertEquals(bad, call(token, a, body(post("/biz/goods/toggle"), "{\"goodsNo\":\"G-NONE\"}")).path("code").asInt());
         assertEquals(bad, call(token, a, body(post("/biz/my-spec-dim/archive"), "{\"dimNo\":\"D-NONE\"}"))
                 .path("code").asInt());
-        // 权限码按 X-Store-No=A 判，路径写 B 的线下销售记账要拒
-        assertEquals(forbidden, call(token, a, body(post("/biz/store/" + b + "/offline-sale"), "{\"lines\":[{\"skuNo\":\"K1\",\"qty\":1}]}"))
-                .path("code").asInt());
+        // 权限码按 X-Store-No=A 判，路径写 B 的线下销售记账、查看、撤销都要拒，且一次也不转给库存服务
+        String sale = "{\"lines\":[{\"skuNo\":\"K1\",\"qty\":1}]}";
+        assertEquals(forbidden, call(token, a, body(post("/biz/store/" + b + "/offline-sale"), sale)).path("code").asInt());
+        assertEquals(forbidden, call(token, a, get("/biz/store/" + b + "/offline-sale")).path("code").asInt());
+        assertEquals(forbidden, call(token, a, post("/biz/store/" + b + "/offline-sale/DOC-1/revoke")).path("code").asInt());
+        verifyNoInteractions(offlineSales);
+        // 本店照常走到库存服务
+        when(offlineSales.sell(eq(a), any(), any(), any(), any())).thenReturn("DOC-1");
+        when(offlineSales.revoke(a, "DOC-1")).thenReturn("DOC-2");
+        assertEquals("DOC-1", ok(token, a, body(post("/biz/store/" + a + "/offline-sale"), sale)).path("docNo").asText());
+        ok(token, a, get("/biz/store/" + a + "/offline-sale"));
+        verify(offlineSales).list(eq(a), any());
+        assertEquals("DOC-2", ok(token, a, post("/biz/store/" + a + "/offline-sale/DOC-1/revoke")).path("docNo").asText());
 
         // 只授权到 A 店的店长看不到 B 店的货架类目
         ok(token, a, body(post("/biz/staff/store"),
