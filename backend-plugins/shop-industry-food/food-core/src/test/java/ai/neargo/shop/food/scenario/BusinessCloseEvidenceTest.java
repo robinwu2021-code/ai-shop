@@ -25,6 +25,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.food.entity.FnbCloseAdjustment;
 import ai.neargo.shop.food.entity.FnbCloseException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
@@ -111,6 +112,35 @@ class BusinessCloseEvidenceTest {
         assertThat(report.settlementCompleteness()).isEqualTo("UNKNOWN");
         assertThat(report.salesCompleteness()).isEqualTo("QUANTITY_ONLY");
         assertThat(report.issues()).contains(new Issue("PAY_UNKNOWN","SET"),new Issue("AR",batch.getBatchNo()));
+    }
+
+    /** 订单改造 V2：后付结帐的门店订单核对已付清 → 它覆盖的批次不报 AR、结帐不报 PAY_UNKNOWN；没付足照旧报 */
+    @Test void postpayCheckoutPaidOnTheStoreOrderClearsArAndPayUnknown() {
+        for (long paidMinor : new long[] {1200L, 1000L}) {
+            var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED");
+            var binding=new FnbCoreOrderBinding(); binding.setStatus("BOUND"); binding.setPaymentRootNo("ROOT"); binding.setBatchNo("B");
+            when(f.bindings.selectList(any())).thenReturn(List.of(binding));
+            var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("ROOT"); item.setStoreOrderNo("OS1");
+            when(f.items.selectList(any())).thenReturn(List.of(item));
+            var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
+            settlement.setDueMinor(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
+            when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
+            var port=mock(IndustryStoreOrderPort.class);
+            when(port.get("E","S","OS1")).thenReturn(new IndustryStoreOrderPort.View("OS1","SET",
+                    paidMinor == 1200L ? "PAID" : "WAIT_PAY","CNY",1200L,paidMinor));
+            @SuppressWarnings("unchecked") ObjectProvider<IndustryStoreOrderPort> providers=mock(ObjectProvider.class);
+            when(providers.getIfUnique()).thenReturn(port);
+            var before=f.service.report("E","S","A",f.query);
+            f.service.checkoutOrderProvider(providers);
+            var report=f.service.report("E","S","A",f.query);
+            if (paidMinor == 1200L) {
+                assertThat(report.issues()).doesNotContain(new Issue("AR","B"),new Issue("PAY_UNKNOWN","SET"));
+                assertThat(report.sourceHash()).isNotEqualTo(before.sourceHash());
+            } else {
+                assertThat(report.issues()).contains(new Issue("AR","B"),new Issue("PAY_UNKNOWN","SET"));
+                assertThat(report.sourceHash()).isEqualTo(before.sourceHash());
+            }
+        }
     }
 
     @Test void originalCoreCorrectionsInvalidateCloseEvidenceWithoutHoldingFoodLocksDuringRpc() {

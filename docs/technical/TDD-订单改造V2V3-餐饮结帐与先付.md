@@ -53,7 +53,7 @@
 1. **「加菜只写 `fnb_order_batch` / `fnb_order_line`，不每批建核心单」没做。** 每批的核心单现在被这些地方直接依赖：退菜（`DiningReturnServiceImpl` 走核心售后）、营业退款（`BusinessReturnServiceImpl`）、日结（`BusinessCloseServiceImpl.coreSources` 按批次读核心应收）、分帐（`BusinessShareServiceImpl`）、厨房寄存（`KitchenTaskServiceImpl` 要求 BOUND 绑定）、取餐核销、协作点菜、报表事实。去掉要先把这些都改成以餐饮行 + 结帐门店订单为准，是单独一块工作。
    - 后果一：每批的核心单仍在，且**一直是未付**（后付 `acceptUnpaid`）；钱收在结帐建的门店订单上。
    - 后果二：门店订单页 STORE 标签会同时列出每批的根和结帐单（重复）。
-   - 后果三：日结按批次读核心应收，会把已经在结帐单上收齐的批次算成未收。**日结对帐要改成认 `fnb_settlement_item`（批次 → 结帐门店订单）**，或等第 1 条做完。上线后付结帐前要先定。
+   - 后果三（**已处理，12-15**）：日结按批次读核心应收，原来会把已经在结帐单上收齐的批次报成 `AR`、把结帐单报成 `PAY_UNKNOWN`。现在 `BusinessCloseServiceImpl.paidCheckouts` 在事务外向核心读结帐门店订单（`IndustryStoreOrderPort.get`）：结帐单是 `CHECK:` 开头、`SETTLED`，门店订单 `PAID`、付足、币种与应付相同时，结帐单不报 `PAY_UNKNOWN`，经 `fnb_settlement_item` 挂在它上面的批次不报 `AR`；核对结果并进日结的来源哈希。没装门店订单端口、读不到或对不上的照旧报。先付批次、旧的结帐单不变；付款后再退菜仍报 `REFUND`。测试 `BusinessCloseEvidenceTest.postpayCheckoutPaidOnTheStoreOrderClearsArAndPayUnknown`。
 2. 结帐单冻结后到写入前、以及付清前又受理了新批次：冻结时会比对批次集合（不同就 409）；付清时不同就不关账单。`staffPlace` 的「结帐中不加菜」检查不在同一把锁里，极小的并发窗口里新批次仍可能受理，这时账单不关、下一次结帐收它。是否要在加菜时锁账单行，待定。
 3. 结帐后退菜（门店订单已付）：现在退菜仍走每批核心单的售后，不会动结帐门店订单。退款应该退在结帐单上（通用门店订单退款），这要和第 1 条一起定。
 4. `FOOD_CHECK` 的结果推送能不能到 ai-shop：near-pay 侧 `FOOD` 应用的结果目的地是否指向 ai-shop 的 `/internal/.../payment-results`，本次没核（不在这个仓）。没配到的话餐饮先付仍靠下单方主动查（`queryPayment` → `markPaid`）和事件。打开 C7 开关后走 `PAY_GROUP`，与商城同一目的地。
