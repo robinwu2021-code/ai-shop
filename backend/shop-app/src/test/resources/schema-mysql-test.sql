@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS auth_ticket (
   ticket_hash char(64) DEFAULT NULL,
   purpose varchar(16) DEFAULT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   customer_no varchar(64) DEFAULT NULL,
   verified_type varchar(16) DEFAULT NULL,
   verified_value varchar(191) DEFAULT NULL,
@@ -92,6 +93,7 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   tier varchar(16) DEFAULT NULL,
   description varchar(512) DEFAULT NULL,
   owner_user_no varchar(64) DEFAULT NULL,
+  owner_login_no varchar(64) DEFAULT NULL,
   legal_subject_no varchar(64) DEFAULT NULL,
   verified tinyint DEFAULT 0,
   breach_count int DEFAULT 0,
@@ -154,6 +156,7 @@ CREATE TABLE IF NOT EXISTS mch_session (
   id bigint NOT NULL AUTO_INCREMENT,
   token_hash char(64) DEFAULT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   subject_kind varchar(8) DEFAULT NULL,
   client_kind varchar(16) DEFAULT NULL,
   terminal_no varchar(64) DEFAULT NULL,
@@ -176,6 +179,7 @@ CREATE TABLE IF NOT EXISTS mch_login_log (
   at datetime NOT NULL,
   event varchar(24) NOT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   success tinyint NOT NULL,
   reason varchar(64) DEFAULT NULL,
   client_ip varchar(64) DEFAULT NULL,
@@ -826,6 +830,49 @@ CREATE TABLE IF NOT EXISTS mch_manager_grant (
   PRIMARY KEY (id),
   CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
   CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_login (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_entity_no varchar(64) DEFAULT NULL,
+  display_name varchar(64) DEFAULT NULL,
+  status varchar(10) NOT NULL DEFAULT 'ACTIVE',
+  pwd_change_required tinyint NOT NULL DEFAULT 0,
+  temp_pwd_expires_at datetime(3) DEFAULT NULL,
+  pwd_set_by varchar(32) DEFAULT NULL,
+  pwd_changed_at datetime(3) DEFAULT NULL,
+  last_login_at datetime(3) DEFAULT NULL,
+  origin varchar(16) NOT NULL,
+  migrated_from_user_no varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login__uk_mch_login_no UNIQUE (login_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_login_credential (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_key varchar(32) NOT NULL,
+  cred_type varchar(16) NOT NULL,
+  cred_value varchar(191) NOT NULL,
+  lookup_value varchar(191) GENERATED ALWAYS AS (CASE WHEN cred_type IN ('PHONE','EMAIL') THEN cred_value END),
+  verified_at datetime(3) DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login_credential__uk_cred_login_type UNIQUE (login_no, cred_type),
+  CONSTRAINT mch_login_credential__uk_cred_lookup UNIQUE (tenant_no, scope_key, cred_type, lookup_value)
 )
 $$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
@@ -3040,6 +3087,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_apply
     market_code VARCHAR(8) NULL,
     store_profile TEXT NULL,
     store_no VARCHAR(32) NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_apply_no UNIQUE (apply_no),
     CONSTRAINT uk_apply_active_owner UNIQUE (active_owner)
@@ -3123,6 +3171,8 @@ CREATE TABLE IF NOT EXISTS mch_account
     pwd_change_required TINYINT NOT NULL DEFAULT 0,
     temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
     temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
+    login_no VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_mch_account_entity_login UNIQUE (entity_no, login_no),
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -14248,6 +14298,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_creation_request
     created_at BIGINT NOT NULL,
     initial_profile_hash CHAR(64) NULL,
     profile_request_no VARCHAR(64)  NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (tenant_no, user_no, request_no)
 )
 $$

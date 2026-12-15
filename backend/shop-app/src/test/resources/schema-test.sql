@@ -1583,6 +1583,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_apply
     market_code VARCHAR(8) NULL,
     store_profile TEXT NULL,
     store_no VARCHAR(32) NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_apply_no UNIQUE (apply_no),
     CONSTRAINT uk_apply_active_owner UNIQUE (active_owner)
@@ -1666,6 +1667,8 @@ CREATE TABLE IF NOT EXISTS mch_account
     pwd_change_required TINYINT NOT NULL DEFAULT 0,
     temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
     temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
+    login_no VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_mch_account_entity_login UNIQUE (entity_no, login_no),
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -12801,6 +12804,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_creation_request
     created_at BIGINT NOT NULL,
     initial_profile_hash CHAR(64) NULL,
     profile_request_no VARCHAR(64)  NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (tenant_no, user_no, request_no)
 );
 

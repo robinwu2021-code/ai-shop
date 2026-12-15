@@ -19,6 +19,8 @@ retail-ddl/service-definition-tables.sql，接在 prd_fulfillment_requirement �
 ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_release 挂连锁（D2），补 mch_settlement_designation（D3，
 取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
 店长授权单（S-4）：平台库补 mch_manager_grant，取自 retail-ddl/manager-grant-tables.sql，接在 mch_pos_staff_pin 之后。
+商家端独立登录（TDD-商家端独立登录与员工帐号 W1）：平台库补 mch_login、mch_login_credential，取自
+retail-ddl/merchant-login-tables.sql，接在 mch_login_log 之后；会话、票据、成员、主体等表加 login_no 列（merchant_login()）。
 打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
 产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
 """
@@ -32,6 +34,7 @@ BEAUTY = ROOT / 'docs/technical/design/schema/retail-ddl/beauty-execution-tables
 FOOD_DEVICE = ROOT / 'docs/technical/design/schema/retail-ddl/food-industry-tables.sql'
 CHAIN_PLATFORM = ROOT / 'docs/technical/design/schema/retail-ddl/chain-platform-tables.sql'
 MANAGER_GRANT = ROOT / 'docs/technical/design/schema/retail-ddl/manager-grant-tables.sql'
+MERCHANT_LOGIN = ROOT / 'docs/technical/design/schema/retail-ddl/merchant-login-tables.sql'
 # 设备出口（TDD-餐饮域迁移新库 §2.8）：行业库里被取代的表 -> 取代它的表（放在原位置）
 INDUSTRY_REPLACED = {'fnb_kds_subscription': ['ind_store_device', 'fnb_kds_subscription'],
                      'fnb_kds_event': ['fnb_kitchen_event', 'fnb_kds_voice_command']}
@@ -646,7 +649,58 @@ def build(base_dir):
     grant = MANAGER_GRANT.read_text(encoding='utf-8')
     grant = grant[grant.index('CREATE TABLE'):]
     platform_sql = platform_sql[:m.end()] + '\n' + grant + platform_sql[m.end():]
+    platform_sql = merchant_login(platform_sql)
     return platform_sql, trade_sql, ind_sql, len(torder), len(iorder)
+
+
+# 商家端独立登录 W1：(表, 锚点, 替换) —— 锚点在该表里必须恰好出现一次
+MERCHANT_LOGIN_PATCHES = [
+    ('mch_account', "  `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',\n",
+     "  `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',\n"
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）：老板指全局登录人，员工指本主体登录人；回填后改 NOT NULL',\n"),
+    ('mch_account', "  UNIQUE KEY `uk_mch_account_entity_employee_code` (`entity_no`, `employee_code`),\n",
+     "  UNIQUE KEY `uk_mch_account_entity_employee_code` (`entity_no`, `employee_code`),\n"
+     "  UNIQUE KEY `uk_mch_account_entity_login` (`entity_no`, `login_no`),\n"
+     "  KEY `idx_mch_account_login` (`login_no`),\n"),
+    ('mch_entity', "  KEY `idx_owner` (`owner_user_no`),\n",
+     "  KEY `idx_owner` (`owner_user_no`),\n  KEY `idx_owner_login` (`owner_login_no`),\n"),
+    ('mch_entity', "COMMENT '创建者（真实所有人）的用户号，仅作创建记录；登录身份以 mch_account 为准',\n",
+     "COMMENT '创建者（真实所有人）的会员用户号，已冻结：商家端改用 owner_login_no',\n"
+     "  `owner_login_no` varchar(32) DEFAULT NULL COMMENT '主体所有人的商家登录人号（mch_login.login_no）',\n"),
+    ('mch_pos_staff_pin', "  PRIMARY KEY (`id`)\n",
+     "  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_pos_staff_pin_actor` (`tenant_no`, `entity_no`, `store_no`, `subject_kind`, `actor_no`)\n"),
+    ('mch_session', "  `user_no` varchar(32) DEFAULT NULL COMMENT '会话所属的 B 端账号号',\n",
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：旧会话所属号，新会话改看 login_no',\n"
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '会话所属的商家登录人（mch_login.login_no）',\n"),
+    ('mch_session', "  KEY `idx_mch_session_user` (`user_no`, `revoked_at`),\n",
+     "  KEY `idx_mch_session_user` (`user_no`, `revoked_at`),\n  KEY `idx_mch_session_login` (`login_no`, `revoked_at`),\n"),
+    ('mch_login_log', "  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',\n",
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：迁移前的账号号',\n"
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人，登录失败未识别时可空',\n"),
+    ('mch_login_log', "  KEY `idx_mch_login_user` (`user_no`, `at`),\n",
+     "  KEY `idx_mch_login_user` (`user_no`, `at`),\n  KEY `idx_mch_login_login` (`login_no`, `at`),\n"),
+    ('mch_trusted_device', "  `account_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号',\n",
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）',\n"),
+    ('mch_trusted_device', "  PRIMARY KEY (`id`)\n",
+     "  PRIMARY KEY (`id`),\n  KEY `idx_trusted_device_login` (`login_no`)\n"),
+    ('auth_ticket', "  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的用户号（顾客或登录人）',\n",
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的会员用户号（会员码等 C 端用途）；商家登录用途已冻结',\n"
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录用途的登录人；验证码登录一张票可对应多个登录人，故可空',\n"),
+]
+
+
+def merchant_login(platform_sql):
+    """商家端独立登录 W1：补两张表、各表加 login_no。"""
+    for table, a, b in MERCHANT_LOGIN_PATCHES:
+        m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n' % table, platform_sql, re.S)
+        if m is None or m.group(0).count(a) != 1:
+            raise SystemExit('platform: merchant login anchor not found once in ' + table)
+        body = m.group(0).replace(a, b)
+        platform_sql = platform_sql[:m.start()] + body + platform_sql[m.end():]
+    m = re.search(r'CREATE TABLE `mch_login_log` \(.*?\n\)[^;]*;\n', platform_sql, re.S)
+    login = MERCHANT_LOGIN.read_text(encoding='utf-8')
+    login = login[login.index('CREATE TABLE'):]
+    return platform_sql[:m.end()] + '\n' + login + platform_sql[m.end():]
 
 
 def main():

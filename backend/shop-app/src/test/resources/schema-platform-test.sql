@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS auth_ticket (
   ticket_hash char(64) DEFAULT NULL,
   purpose varchar(16) DEFAULT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   customer_no varchar(64) DEFAULT NULL,
   verified_type varchar(16) DEFAULT NULL,
   verified_value varchar(191) DEFAULT NULL,
@@ -89,6 +90,7 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   tier varchar(16) DEFAULT NULL,
   description varchar(512) DEFAULT NULL,
   owner_user_no varchar(64) DEFAULT NULL,
+  owner_login_no varchar(64) DEFAULT NULL,
   legal_subject_no varchar(64) DEFAULT NULL,
   verified tinyint DEFAULT 0,
   breach_count int DEFAULT 0,
@@ -151,6 +153,7 @@ CREATE TABLE IF NOT EXISTS mch_session (
   id bigint NOT NULL AUTO_INCREMENT,
   token_hash char(64) DEFAULT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   subject_kind varchar(8) DEFAULT NULL,
   client_kind varchar(16) DEFAULT NULL,
   terminal_no varchar(64) DEFAULT NULL,
@@ -173,6 +176,7 @@ CREATE TABLE IF NOT EXISTS mch_login_log (
   at datetime NOT NULL,
   event varchar(24) NOT NULL,
   user_no varchar(64) DEFAULT NULL,
+  login_no varchar(64) DEFAULT NULL,
   success tinyint NOT NULL,
   reason varchar(64) DEFAULT NULL,
   client_ip varchar(64) DEFAULT NULL,
@@ -823,6 +827,49 @@ CREATE TABLE IF NOT EXISTS mch_manager_grant (
   PRIMARY KEY (id),
   CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
   CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+);
+
+CREATE TABLE IF NOT EXISTS mch_login (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_entity_no varchar(64) DEFAULT NULL,
+  display_name varchar(64) DEFAULT NULL,
+  status varchar(10) NOT NULL DEFAULT 'ACTIVE',
+  pwd_change_required tinyint NOT NULL DEFAULT 0,
+  temp_pwd_expires_at datetime(3) DEFAULT NULL,
+  pwd_set_by varchar(32) DEFAULT NULL,
+  pwd_changed_at datetime(3) DEFAULT NULL,
+  last_login_at datetime(3) DEFAULT NULL,
+  origin varchar(16) NOT NULL,
+  migrated_from_user_no varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login__uk_mch_login_no UNIQUE (login_no)
+);
+
+CREATE TABLE IF NOT EXISTS mch_login_credential (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_key varchar(32) NOT NULL,
+  cred_type varchar(16) NOT NULL,
+  cred_value varchar(191) NOT NULL,
+  lookup_value varchar(191) GENERATED ALWAYS AS (CASE WHEN cred_type IN ('PHONE','EMAIL') THEN cred_value END),
+  verified_at datetime(3) DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login_credential__uk_cred_login_type UNIQUE (login_no, cred_type),
+  CONSTRAINT mch_login_credential__uk_cred_lookup UNIQUE (tenant_no, scope_key, cred_type, lookup_value)
 );
 
 CREATE TRIGGER IF NOT EXISTS mch_role_perms_to_points AFTER INSERT, UPDATE, DELETE ON mch_role FOR EACH ROW CALL "ai.neargo.shop.support.RolePermsToPointsTrigger";
