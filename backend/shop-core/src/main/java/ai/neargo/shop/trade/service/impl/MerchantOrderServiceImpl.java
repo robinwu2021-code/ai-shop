@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -1628,8 +1629,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          */
         OrderStatus toStatus;
         try {
-            toStatus = OrderStatus.valueOf(stored);
-        } catch (IllegalArgumentException e) {
+            // 库值有短值与旧值两种写法（TO_FULFILL／WAIT_FULFILL），经 TradeStates 换成同一个状态
+            toStatus = TradeStates.orderStatus(stored);
+        } catch (BizException e) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         statusWriter.order(sub, OrderEvent.INTERVENE, Actor.PLATFORM, operatorNo,
