@@ -129,8 +129,8 @@ v2-1 未直接合并：main 在 12-03 删除内建支付域（`778f7bc4a`，主�
 |---|---|---|
 | 资金恢复（§2.2 环节 8） | `ShopMallPaymentRecovery.recover` 先经 `MallCashHandoff` 判定执行方 | 内建回收器已删；`MallCashHandoff` 端口与 `MallProviderRouter` 照带，暂无付费到账回执可接（main 商城只收零元单，`ZeroOnlyPlatformPaymentPort`）。near-pay 平台代收接通后在其回执处理处接入，记为后续项 |
 | 事件投递车道 | `BrokerSubscription.Lane {BROADCAST, NOTIFICATION, DURABLE}` | 保留 main 的 `broadcast`（每实例一份）语义与调用；另加正交的投递车道，缺省为原行为 |
-| Oscar 沙箱 SKU 退款 | `SandboxSku*` | 照带（`e51b14422`）：它走 near-pay pay-api，不依赖已删的内建支付；默认关闭（`shop.pay.sandbox-sku.enabled`） |
-| 餐饮 KDS 数据源 | `KdsPersistence` 独立命名数据源 + 行业库工位目录 | 不带：main 已把 KDS 与工位目录放在行业句柄并做启动期校验（`e3d5e5417`），事件流与相关旧表已退役（`cba11f2a4`、`d9096e2d5`）；只带 UME 脚本显式库名部分（`823af2ac9`），见盘点 §6 #1 |
+| Oscar 沙箱 SKU 退款 | `SandboxSku*` | 照带（`4f7f42e2c`）：它走 near-pay pay-api，不依赖已删的内建支付；默认关闭（`shop.pay.sandbox-sku.enabled`） |
+| 餐饮 KDS 数据源 | `KdsPersistence` 独立命名数据源 + 行业库工位目录 | 不带：main 已把 KDS 与工位目录放在行业句柄并做启动期校验（`e3d5e5417`），事件流与相关旧表已退役（`cba11f2a4`、`d9096e2d5`）；只带 UME 脚本显式库名部分（`7c29113de`），见盘点 §6 #1 |
 | 商城 HTTP 先判权再解析 | `buyer(...)`/`operator(...)` 外先 `json.read` 请求体 | 请求体在路由 lambda 内、判权之后解析：无权买家带坏请求体返回 403 而非 400（main 的 `BuyerMallHttpContractTest`） |
 | main 独有端点 | — | `/ops/biz-mall/orders/{orderNo}/recover`（零元单自愈）同样经 `operator(...)` 路由；K5 报价/订单视图、零元结算与轮询自愈保留在 `buyer(...)` 内 |
 | 接口路径不放编号闸（main 12-14 新增） | — | 带入的 3 条路径（Pocket 预览、`/internal/platstore/host/{port}/{method}`、`/internal/platstore/providers/{storeNo}`）是这道闸之前定下的契约；用户 2026-12-14 批准作为例外登记进 `known-id-paths.txt`，不改路径 |
