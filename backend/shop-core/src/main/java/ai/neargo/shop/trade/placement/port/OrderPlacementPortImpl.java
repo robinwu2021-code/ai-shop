@@ -46,6 +46,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * T1 开单（TDD-主干挂接端口 §2.6）。只用交易句柄，单库单事务；不新增表或列（12-04 用户定「只考虑零售部分的需求」）。
@@ -57,6 +59,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "true")
 public class OrderPlacementPortImpl implements OrderPlacementPort {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     static final String WAIT_PAY = "WAIT_PAY";
     static final String CANCELLED = "CANCELLED";
     private static final Set<String> UNPAID = TradeStates.UNPAID;
@@ -417,7 +427,9 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             sub.setPayGroupNo(order.getPayGroupNo());
             insertOrConflict(() -> orders.insert(order));
         }
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         insertOrConflict(() -> subOrders.insert(sub));
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         return byOperation(id.tenantNo(), operationNo);
     }
 

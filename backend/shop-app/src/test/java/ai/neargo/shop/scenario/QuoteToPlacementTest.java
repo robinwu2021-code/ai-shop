@@ -140,12 +140,12 @@ class QuoteToPlacementTest {
         assertThat(count("ord_visit_line WHERE check_no=? AND batch_no=?", checkNo, placed.subOrderNo())).isEqualTo(1);
 
         Payable p = payments.open(new Open(scope, "U1", "OP" + uid(8), true, checkNo, List.of(placed.subOrderNo()), "POS"));
-        assertThat(p.status()).isEqualTo("TO_OFF_PAY");
+        assertThat(p.status()).isEqualTo("WAIT_OFFLINE_PAY");
         Payable full = payments.record(new Record(scope, "U1", p.orderNo(), "rk1", PaymentPort.OFFLINE, "CASH", 9450,
                 null, null, null, null));
         Payable paid = payments.settle(new Settle(scope, "U1", p.orderNo(), full.version()));
         assertThat(paid.status()).isEqualTo("PAID");
-        assertThat(paid.subOrders()).singleElement().satisfies(s -> assertThat(s.status()).isEqualTo("TO_FULFILL"));
+        assertThat(paid.subOrders()).singleElement().satisfies(s -> assertThat(s.status()).isEqualTo("WAIT_FULFILL"));
     }
 
     // —— helpers ——

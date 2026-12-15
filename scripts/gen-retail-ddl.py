@@ -108,6 +108,28 @@ TABLE_COMMENT = {
 
 # ---------- 加列（B2 等） ----------
 ADD_COLUMNS = {
+    # 订单改造 D2（2026-12-15，TDD-订单改造D2-门店订单加列与双写）：门店订单带上付款、渠道、履约；顺序见设计 DDL
+    'ord_sub_order': [
+        "`order_channel` varchar(16) NOT NULL DEFAULT 'STORE' COMMENT '下单渠道：STORE 门店、ONLINE 自家线上、PLATFORM 外部平台；建单时写定'",
+        "`pay_state` varchar(20) NOT NULL DEFAULT 'UNPAID' COMMENT '付款状态（页面用，不参与状态机）：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID'",
+        "`pay_stage` varchar(16) NOT NULL DEFAULT 'NONE' COMMENT '待付款的子阶段：NONE 普通、POINTS_PENDING 等积分确认、OFFLINE 等线下付款；付清后为 NONE'",
+        "`progress` varchar(20) NOT NULL DEFAULT 'NONE' COMMENT '履约状态（页面用）：NONE 门店单、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED'",
+        "`pay_summary` varchar(64) DEFAULT NULL COMMENT '付款方式摘要：CARD、QR、LINK、CASH，分次用 + 连接'",
+        "`checkout_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '启动结帐时间；列表排序、按日期筛'",
+        "`currency` varchar(8) NOT NULL DEFAULT 'TWD' COMMENT '币种，ISO 4217 代码'",
+        "`paid_at` bigint DEFAULT NULL COMMENT '付款成功时间（毫秒时间戳）'",
+        "`pay_deadline_at` bigint DEFAULT NULL COMMENT '付款截止时间（毫秒时间戳），超过自动取消'",
+        "`payable_sealed_at` bigint DEFAULT NULL COMMENT '应付金额封存时间（毫秒时间戳）：发起收款后禁止改价'",
+        "`pay_scene` varchar(16) DEFAULT NULL COMMENT '下单端：MP_WECHAT、MP_ALIPAY、IOS、ANDROID、H5、POS'",
+        "`receipt_provenance` varchar(24) DEFAULT NULL COMMENT '收款依据来源：PAY_DOMAIN 支付库回执、MERCHANT_DECLARED 商家自报线下收款'",
+        "`offline_confirmed_by` varchar(32) DEFAULT NULL COMMENT '线下收款的确认人（B 端操作员编号）'",
+        "`offline_confirmed_at` bigint DEFAULT NULL COMMENT '线下收款的确认时间（毫秒时间戳）'",
+        "`client_order_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '客户端（POS/小程序）生成的本地单号，用于对账与离线补传'",
+        "`invoice_timing` varchar(16) DEFAULT NULL COMMENT '开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票'",
+        "`replaces_store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单）'",
+        "`points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否'",
+        "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
+    ],
     # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
     'prd_goods': [
         "`source_goods_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪件总部商品；空 = 本店自建'",
@@ -200,6 +222,9 @@ ADD_COLUMNS = {
 
 # ---------- 改列（整行替换基础 DDL 里的列定义） ----------
 REPLACE_COLUMNS = {
+    # 订单改造 D3（2026-12-15）：状态列放宽到 24，只写长名（WAIT_FULFILL、WAIT_OFFLINE_PAY、POINTS_PENDING）；注释见 COMMENT_OVERRIDES
+    ('ord_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
+    ('ord_sub_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
     # 取消原因放宽到 500：取消与爽约请求的原因最长 500 字，原来只记在美业操作日志里（TDD-美业域迁移新库 §2.6 第 12 项）
     ('ord_appointment', 'cancel_reason'): "`cancel_reason` varchar(500) DEFAULT NULL COMMENT '取消或爽约原因'",
     ('ord_appointment_revision', 'status'): "`status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿、APPLYING 在途（资源命令已发）、"
@@ -247,6 +272,9 @@ DROP_KEYS = {
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
 NAMED_INDEX = {
+    # 订单改造 D4（2026-12-15，订单调用链与查询方案 §6 I1–I3、I5、I6）：订单页、现金标签的查询
+    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id'))],
+    'ord_payment': [('idx_payment_store_order', ('tenant_no', 'sub_order_no')), ('idx_payment_store_method_time', ('tenant_no', 'store_no', 'method', 'received_at', 'id'))],
     'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
@@ -303,8 +331,8 @@ COMMENT_OVERRIDES = {
     ('ord_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
     ('ord_sub_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
     ('ord_sub_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
-    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）',
-    ('ord_sub_order', 'status'): '门店订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款',
+    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY，TO_CH_PAY 预留未写',
+    ('ord_sub_order', 'status'): '门店订单状态：WAIT_PAY 待付款、WAIT_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款；旧行可能是同义的短写 TO_PAY、TO_FULFILL',
     ('ord_payment', 'purpose'): '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
     ('ord_payment', 'refund_no'): 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',
 }

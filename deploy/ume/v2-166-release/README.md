@@ -815,6 +815,18 @@ sudo $B/run.sh restart
 - 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
 
+## 待批准：订单改造第 2 波 D2、D3、D4（分支 `claude/order-wave2`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 D2–D4；设计 `docs/technical/TDD-订单改造D2-门店订单加列与双写.md`。三份都在本机 MySQL 9.7 上各跑两遍验过（结构与新设计 DDL 逐表相同；2 万行下 `EXPLAIN` 都走新索引、没有 filesort）。须用户在本会话里逐份批准才执行。**都要 39 已执行**。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `42-trade-store-order-projection.sql` | n_trade_full | **新包之前** | 门店订单加 19 列（渠道、付款状态、履约状态、从合并支付单抄的付款字段）；回填 `caller` POS→RETAIL、渠道、结帐时间、被替代单号、收款纪录的门店订单号，再整表刷新一次；不改 `updated_at`；加列逐列判断、可重复执行；`ALGORITHM=INSTANT` |
+| 2 | `43-trade-order-status-widen.sql` | n_trade_full | **新包之前**（新包写长名，10 放不下） | 两张表 `status` 放宽到 `varchar(24)`（两列当前定义都对得上才改；`ALGORITHM=INPLACE, LOCK=NONE` 只改元数据），再把旧行的短写 `TO_*` 改成长名（不动 `updated_at`；旧包正在条件写的那一笔会冲突一次，放停写窗口或低峰） |
+| 3 | `44-trade-order-page-indexes.sql` | n_trade_full；再对存放 `payment_collection_receipt`、`fnb_settlement_item` 的库各跑一遍 | 42 之后；与换包无关 | I1–I3、I5、I6、I7、I11；本库没有的表、已有的索引都跳过；`ALGORITHM=INPLACE, LOCK=NONE` |
+
+待确认：旧索引 `ord_store_order.idx_sub_order_store (store_no, status)`、`idx_entity_status (entity_no, status)` 订单页不再用，删之前要确认报表不用。新包上线后，旧包期间写进来的 `caller='POS'` 再跑一次 42 即改掉（其余步骤会跳过）。
+
 ## 待批准：订单改造第 1 波 Q5、D6（分支 `claude/order-wave1`，2026-12-15 起草，**未执行**）
 
 Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 Q5、D6。两份都在本机 MySQL 9.7 上各跑两遍验过。须用户在本会话里逐份批准才执行。

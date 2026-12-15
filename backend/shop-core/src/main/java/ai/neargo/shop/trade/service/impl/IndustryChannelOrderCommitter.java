@@ -33,6 +33,8 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * Atomic original order creation after independent inventory authorization, without a local payment
@@ -40,6 +42,14 @@ import java.util.Map;
  */
 @Component
 public final class IndustryChannelOrderCommitter {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     private final IndustryChannelOrderStore store;
     private final PaymentMapper orders;
     private final StoreOrderMapper subOrders;
@@ -156,7 +166,9 @@ public final class IndustryChannelOrderCommitter {
                         sub.setReceiverAddress(data.delivery().address());
                         sub.setRemark(data.delivery().instruction());
                     }
+                    sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
                     subOrders.insert(sub);
+                    if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
                     var allocations = new ArrayList<Allocation>();
                     var nativeAllocations = new ArrayList<IndustryOrderPort.Allocation>();
                     for (var component : data.components()) {
