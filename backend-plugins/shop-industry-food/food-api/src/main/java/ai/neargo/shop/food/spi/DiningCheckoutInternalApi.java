@@ -22,6 +22,9 @@ public interface DiningCheckoutInternalApi {
     @PostExchange(ROOT + "/finalize") DiningSettlementVO customerFinalize(@RequestBody Reference request);
     @PostExchange(ROOT + "/cancel") DiningSettlementVO customerCancel(@RequestBody Cancel request);
     @PostExchange(ROOT + "/staff/get") DiningSettlementVO staffGet(@RequestBody StaffGet request);
+    /** 订单改造 V2：后付一桌结帐 */
+    record StaffCheckout(String entity, String store, String actor, String checkNo, String key) { }
+    @PostExchange(ROOT + "/staff/checkout") DiningSettlementVO staffCheckout(@RequestBody StaffCheckout request);
     record Original(String entity, String store, String number) { }
     @PostExchange(ROOT + "/recover-original") DiningSettlementVO recoverOriginal(@RequestBody Original request);
 }

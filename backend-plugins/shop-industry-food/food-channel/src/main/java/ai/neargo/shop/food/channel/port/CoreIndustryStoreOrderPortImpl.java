@@ -1,0 +1,47 @@
+package ai.neargo.shop.food.channel.port;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderInternalApi;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.svc.ServiceName;
+import ai.neargo.svc.client.ServiceCallException;
+import ai.neargo.svc.client.ServiceCalls;
+import java.util.function.Supplier;
+
+/** 订单改造 V2：独立部署的餐饮结帐经核心内部接口建门店订单、查状态；传输不重试，结帐单号就是幂等键 */
+public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
+    private final Supplier<IndustryStoreOrderInternalApi> api;
+
+    public CoreIndustryStoreOrderPortImpl(Supplier<IndustryStoreOrderInternalApi> api) { this.api = api; }
+
+    @Override public View create(CreateCommand command) {
+        var view = invoke(() -> api.get().create(command));
+        if (!command.clientOrderNo().equals(view.clientOrderNo())) throw malformed();
+        return view;
+    }
+
+    @Override public View get(String entityNo, String storeNo, String storeOrderNo) {
+        var view = invoke(() -> api.get().get(new IndustryStoreOrderInternalApi.Reference(entityNo, storeNo, storeOrderNo)));
+        if (!storeOrderNo.equals(view.storeOrderNo())) throw malformed();
+        return view;
+    }
+
+    private static View invoke(Supplier<View> operation) {
+        try {
+            var value = ServiceCalls.call(ServiceName.PLATFORM, operation::get);
+            if (value == null || value.storeOrderNo() == null || value.status() == null || value.currency() == null
+                    || value.totalMinor() < 0 || value.paidMinor() < 0) throw malformed();
+            return value;
+        } catch (ServiceCallException failure) {
+            ErrorCode code = switch (failure.statusCode()) {
+                case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;
+                case 409 -> ErrorCode.CONFLICT; case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED; default -> null;
+            };
+            if (code != null) throw BizException.of(code);
+            throw failure;
+        }
+    }
+
+    private static BizException malformed() { return BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED); }
+}

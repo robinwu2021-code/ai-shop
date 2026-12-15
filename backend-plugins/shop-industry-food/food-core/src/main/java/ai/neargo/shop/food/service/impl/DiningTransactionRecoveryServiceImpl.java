@@ -394,6 +394,9 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             }
             case CHECKOUT -> {
                 var result = checkout.recoverOriginal(row.entity(), row.store(), row.number());
+                // 订单改造 V2：后付一桌结帐（没有批次）付清或门店订单取消即收尾
+                if (result != null && result.batchNo() == null)
+                    yield List.of("SETTLED", "CANCELLED").contains(result.status());
                 // Settled cash alone cannot accept original full kitchen quantities after a partial
                 // refund.
                 yield result != null
