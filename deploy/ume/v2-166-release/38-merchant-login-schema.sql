@@ -81,9 +81,9 @@ SET @ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schem
   'ALTER TABLE mch_entity_creation_request ADD COLUMN applicant_login_no varchar(32) DEFAULT NULL COMMENT ''申请人的商家登录人号''', 'DO 0');
 PREPARE s FROM @ddl; EXECUTE s; DEALLOCATE PREPARE s;
 
--- 2b. 会话主体号注释：老板会话改存商家登录人号（subject_kind=LOGIN）
-ALTER TABLE mch_session MODIFY COLUMN subject_kind varchar(8) DEFAULT NULL COMMENT '会话主体类型：LOGIN 商家全局登录人（老板）/ MCH 商户成员（员工）',
-  MODIFY COLUMN user_no varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=LOGIN 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）';
+-- 2b. 会话主体号注释：老板会话改存商家登录人号（subject_kind 仍为 USR）
+ALTER TABLE mch_session MODIFY COLUMN subject_kind varchar(8) DEFAULT NULL COMMENT '会话主体类型：USR 商家全局登录人（老板）/ MCH 商户成员（员工）',
+  MODIFY COLUMN user_no varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=USR 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）';
 
 -- 3. mch_trusted_device.account_no 改名 login_no（现网 0 行、代码未引用）
 SET @ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'mch_trusted_device' AND column_name = 'account_no') = 1,

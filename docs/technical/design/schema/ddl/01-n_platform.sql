@@ -579,8 +579,8 @@ CREATE TABLE `mch_manager_grant` (
 CREATE TABLE `mch_session` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `token_hash` char(64) DEFAULT NULL COMMENT '登录令牌的 SHA-256 摘要，不存原文',
-  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=LOGIN 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',
-  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型：LOGIN 商家全局登录人（老板）/ MCH 商户成员（员工）',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=USR 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',
+  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型：USR 商家全局登录人（老板）/ MCH 商户成员（员工）',
   `client_kind` varchar(16) DEFAULT NULL COMMENT '登录端：APP 商家 App / WEB 商家网页 / POS_TERMINAL 支付终端',
   `terminal_no` varchar(32) DEFAULT NULL COMMENT '在支付终端上登录时的终端号（引用支付库），其他端为空',
   `membership_no` varchar(32) DEFAULT NULL COMMENT '终端登录时所用的门店成员关系号，用于核对是否仍在岗',

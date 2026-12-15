@@ -46,7 +46,7 @@
 
 - **库表**（n_base，平台基础库；交易库不动）：
   - 脚本 `38-merchant-login-schema.sql`（只加不删，旧包可照跑）：新建 `mch_login`、`mch_login_credential`；`mch_account.login_no`、`mch_entity.owner_login_no`、`mch_entity_apply.applicant_login_no`、`mch_entity_creation_request.applicant_login_no`；`mch_trusted_device.account_no → login_no`；`mch_pos_staff_pin` 唯一键。
-  - 脚本 `39-merchant-login-migrate.sql`（数据，可重跑）：建登录人、复制凭证（手机换算 E.164）、回填 `login_no`、改写 `mch_group.owner_actor_no`（`USER:` → `LOGIN:`）、补员工编号、搬临时密码状态。附 `39-rollback.sql`（按 `migrated_from_user_no` 把 `owner_actor_no` 还原为 `USER:`，供退回旧包）。
+  - 脚本 `39-merchant-login-migrate.sql`（数据，可重跑）：建登录人、复制凭证（手机换算 E.164）、回填 `login_no`、改写 `mch_group.owner_actor_no`（`USER:<user_no>` → `USER:<login_no>`，前缀不变）、补员工编号、搬临时密码状态。附 `39-rollback.sql`（按 `migrated_from_user_no` 把 `owner_actor_no` 里的号还原为旧会员号，供退回旧包）。
   - 脚本 `40-merchant-login-freeze.sql`（新包稳定一版后）：`mch_account.login_no NOT NULL`；删除冻结列。
   - 设计 DDL：`retail-ddl/merchant-login-tables.sql` → `01-n_platform.sql`（生成器），测试 schema 重新生成。
 - **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 写端点；`/biz/auth/*` 路径不变。
@@ -64,7 +64,7 @@
 | W2 | 新增 | `MerchantLoginService`（+Impl） | 建登录人、设 / 验密码（`PasswordHasher`，6–32）、按号找人（全局 / 主体 / 跨主体已验证）、改凭证、停用、吊销会话；手机统一经 `PhoneRegions.e164` |
 | W3 | 修改 | `LoginIdentityServiceImpl`、`BizAuthController`、`BizIdentityController`、`PasswordResetServiceImpl`、`StoreOnlyStaffService`（改名 `StaffLoginAccounts`）、`PosPinRecoveryService`、`ManagerGrantService` | 全部改调 `MerchantLoginService`；`NEW_OWNER` 建 `mch_login(origin=SIGNUP)`；旧 `/biz/auth/login` 不再发会员令牌 |
 | W3 | 修改 | `LoginUser` / `SubjectKind`（`USR` → `LOGIN`）、`mch_session` 签发与校验、`PayBizSessionVerifier`、`DbAccountSessionVerifier`、`IdentityLoader` | 会话主体改认 `login_no`；去掉 `JOIN usr_account` |
-| W4 | 修改 | 13 处 `"USER:"+userNo`（`StoreRoleGrants`、`ManagementAccess`、`OwnershipTransferServiceImpl`、`OperatingEntityServiceImpl` 等）、`BizIdentityResolverImpl`、储值授权三处、`ManagementRepository`、`StoreRelinkLocalPolicy`、`HostStoreCreationAuthority`、`BizMerchantController#myApply` | 老板身份键改为 `LOGIN:<login_no>` / `owner_login_no` / `applicant_login_no` |
+| W4 | 修改 | `BizIdentityResolverImpl`、储值授权三处、`ManagementRepository`、`StoreRelinkLocalPolicy`、`HostStoreCreationAuthority`、`BizMerchantController#myApply` | 老板身份键随会话号变为 `USER:<login_no>`（13 处代码不改）；查询改 `owner_login_no` / `applicant_login_no` |
 | W4 | 修改 | `OwnershipTransferServiceImpl` | 移给员工时为其建全局登录人并改挂（AC15） |
 | W4 | 新增 | `LegacyActorResolver` | 历史 `created_by` / `operator_no` 中的会员号经 `migrated_from_user_no` 反查显示名 |
 | W5 | 修改 | `BizStaffController`、`MerchantStaffServiceImpl`、`BizAccountController`、`StaffAuditLogger` | A1、A2、A4、A5、A6；审计动作码 `STAFF_PWD_RESET`、`STAFF_CONTACT_CHANGE`、`STAFF_LOGIN_CHANGE` |
@@ -136,3 +136,5 @@ public interface MerchantLoginService {
 | 偏差 | 说明 |
 |---|---|
 | 1. `mch_session`、`mch_login_log`、`auth_ticket` 不加 `login_no` | 三张表与会员、运营的同名表共用存取代码（`SessionDao`、`LoginLogDao`、票据服务），主体号一直存在 `user_no` 列（员工会话本来就存 `mch_account_no`）。老板会话改存 `login_no`、`subject_kind=LOGIN` 即可区分，另加一列只会多一个要同步的真源。W1 提交后、任何脚本执行前改掉（脚本 38 改为改两条列注释） |
+| 2. 老板会话主体类型名沿用 `USR`，不改 `LOGIN` | `USR` 已落在交易结账授权、方案购买的操作人类型里，也在与支付的委托身份契约中（`MERCHANT`+`USR` = 老板）。改名要改跨服务契约与存量数据。保留名字、只换指向：商家端池的 `USR` 由 `MerchantOwnerIdentityLoader` 从 `mch_login` 载入，号码是 `login_no`。用户 2026-12-15 确认「Keep, numbers only」 |
+| 3. 集团所有人键沿用 `USER:` 前缀 | 键由会话现算（`"USER:"+userNo`），会话号换成 `login_no` 后自动变成 `USER:<login_no>`；迁移只把 `mch_group.owner_actor_no` 里的号换成新号。改 `LOGIN:` 要动 13 处代码与存量键，功能无差别。用户同日确认 |
