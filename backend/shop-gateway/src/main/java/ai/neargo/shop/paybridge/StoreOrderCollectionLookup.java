@@ -33,6 +33,11 @@ public class StoreOrderCollectionLookup {
      * @throws RuntimeException near-pay 不可达等暂时错误，调用方重试
      */
     public Optional<PaidCollection> paid(String storeNo, String payOrderNo, String bizType) {
+        return paidAsAnyOf(storeNo, payOrderNo, java.util.Set.of(bizType));
+    }
+
+    /** 同上，业务类型是其中之一即可（对帐：门店订单出码 STORE_ORDER，与「＋收款」带订单号的 BIZ_COLLECT） */
+    public Optional<PaidCollection> paidAsAnyOf(String storeNo, String payOrderNo, java.util.Set<String> bizTypes) {
         MerchantPaymentQueryService.Detail detail;
         try {
             detail = RemoteBizPaymentAppService.unwrap(() -> pay.paymentDetail(storeNo, payOrderNo, OPERATOR));
@@ -42,14 +47,17 @@ public class StoreOrderCollectionLookup {
         }
         var row = detail == null ? null : detail.row();
         if (row == null || row.paidMinor() <= 0 || row.bizRef() == null || row.bizRef().no() == null
-                || !bizType.equals(row.bizRef().kind()) || !payOrderNo.equals(row.payOrderNo())) {
+                || !bizTypes.contains(row.bizRef().kind()) || !payOrderNo.equals(row.payOrderNo())) {
             return Optional.empty();
         }
         return Optional.of(new PaidCollection(row.payOrderNo(), storeNo, row.bizRef().no(), row.currency(),
                 row.paidMinor(), row.channel()));
     }
 
-    /** 本店记在这张业务单名下、已收成功的「＋收款」支付单号（near-pay 只列 {@code BIZ_COLLECT}，最多 50 笔） */
+    /**
+     * 本店记在这张业务单名下、已收成功的收款单号（最多 50 笔）。near-pay C4 起含门店订单出码 / 付款链接（{@code STORE_ORDER}），
+     * 之前只列「＋收款」（{@code BIZ_COLLECT}）
+     */
     public List<String> paidCollectionsOf(String storeNo, String bizNo) {
         var receipts = RemoteBizPaymentAppService.unwrap(() -> pay.receipts(storeNo, OPERATOR, bizNo));
         if (receipts == null || receipts.links() == null) return List.of();
