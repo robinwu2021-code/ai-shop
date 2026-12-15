@@ -1,6 +1,11 @@
 -- 39 回退：把 39-trade-order-store-rename.sql 的改名改回去。**未经用户批准不得在 .61 执行**。
 -- 本文件由 python3 scripts/order_store_rename.py deploy --rollback 生成。
 -- 顺序：**先回旧包（停写）→ 执行本脚本**。可重复执行。
+-- **新包开始建单后不能再退回旧包。** 新包建的单店零售单没有合并支付单（pay_group_no 为空），旧包按主单查单，
+--     查不到这些单，也就收不了款、退不了款。执行前先核对，任何一项不为 0 就不要执行本脚本，改为修好新包继续用：
+--       SELECT (SELECT COUNT(*) FROM ord_store_order WHERE pay_group_no IS NULL) AS new_sales,
+--              (SELECT COUNT(*) FROM ord_terminal_payment WHERE pay_group_no IS NULL) AS new_terminal_payments,
+--              (SELECT COUNT(*) FROM ord_terminal_refund WHERE pay_group_no IS NULL) AS new_terminal_refunds;
 --     mysql --default-character-set=utf8mb4 n_trade_full < 39-trade-order-store-rename-rollback.sql
 
 SET SESSION lock_wait_timeout = 5;
