@@ -62,6 +62,7 @@ POST	/biz/merchant/payment/refresh	/biz/merchant/payment/{payChannel}/refresh
 POST	/biz/message/read	/biz/message/{messageNo}/read
 POST	/biz/my-spec-dim/archive	/biz/my-spec-dims/{dimNo}/archive
 POST	/biz/my-spec-dim/rename	/biz/my-spec-dims/{dimNo}/rename
+POST	/biz/payment/link/reissue	/biz/payment/links/{payOrderNo}/reissue
 POST	/biz/payment/link/void	/biz/payment/links/{payOrderNo}/void
 POST	/biz/payment/offline-record/refund	/biz/payment/offline-records/{recordNo}/refund
 POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
