@@ -298,8 +298,13 @@ def col_name(line):
 # 状态 / 用途列注释跟上代码（27 号文档 §11.1 第 3 项，2026-12-14；.61 由 37-trade-status-comments.sql 同步）。
 # 已是短值，换值表不再改它们；基础 DDL 的旧注释整条换掉。终端收款 / 退款两张表的注释在 retail-ddl/terminal-payment-tables.sql。
 COMMENT_OVERRIDES = {
-    ('ord_order', 'status'): '支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）',
-    ('ord_sub_order', 'status'): '子订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款',
+    # Q5（订单改造 2026-12-15）：受理方式、顾客类型按代码实际写入的值
+    ('ord_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
+    ('ord_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
+    ('ord_sub_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
+    ('ord_sub_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
+    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）',
+    ('ord_sub_order', 'status'): '门店订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款',
     ('ord_payment', 'purpose'): '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
     ('ord_payment', 'refund_no'): 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',
 }

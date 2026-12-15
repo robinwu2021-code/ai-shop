@@ -815,6 +815,16 @@ sudo $B/run.sh restart
 - 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
 
+## 待批准：订单改造第 1 波 Q5、D6（分支 `claude/order-wave1`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 Q5、D6。两份都在本机 MySQL 9.7 上各跑两遍验过。须用户在本会话里逐份批准才执行。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `40-trade-order-kind-comments.sql` | n_trade_full | **39 之后**；与换包无关 | 门店订单、合并支付单的 `admission_kind`、`customer_kind`、`status` 只改 `COMMENT`，按代码实际写入的值；6 列逐列比对，不符就全部跳过；`ALGORITHM=INSTANT` |
+| 2 | `41-trade-missing-order-tables.sql` | n_trade_full | 无要求 | 补建美业、餐饮建单在用的 9 张表（`ord_create_intent`、`ord_industry_order_source`、`ord_checkout_*` 5 张、`ord_manual_service_admission` 及 `_action`）；`IF NOT EXISTS`，已有的表跳过 |
+| 回退 | `41-trade-missing-order-tables-rollback.sql` | n_trade_full | — | 只删空表，非空的打印 skipped |
+
 ## 待批准：订单改名 D1a（分支 `claude/order-d1a-rename`，2026-12-15 起草，**未执行**）
 
 `ord_sub_order` → `ord_store_order`、`ord_order` → `ord_pay_group`，单号列与带旧称呼的索引一起改名；设计 `docs/technical/TDD-订单改名D1a-表与列.md`。须用户在本会话里批准才执行。**改名后旧包读不到表，必须在停写窗口里：先执行脚本，再换含 D1a 的新包**；回退先回旧包，再跑回退脚本。
