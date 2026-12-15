@@ -144,8 +144,9 @@ class StoreOrderProjectionTest {
         String s = "SO" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
                 + "order_channel,pay_amount,refunded_minor,goods_amount,freight_amount,created_at,updated_at)"
-                + " VALUES(?,?,'USER','MERCHANT','STORE',?,?,?,?,?,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                s, g, status, fulfillment, channel, pay, refunded);
+                + " VALUES(?,?,'USER','MERCHANT',?,?,?,?,?,?,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                // 一张合并支付单下每店一张门店订单（订单改造 K3：本地单号按店唯一，uk_store_client_no）
+                s, g, "ST" + s, status, fulfillment, channel, pay, refunded);
         return s;
     }
 }

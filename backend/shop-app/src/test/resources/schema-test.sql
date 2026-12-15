@@ -484,7 +484,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -532,7 +532,7 @@ CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -675,7 +675,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -706,6 +706,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     invoice_timing varchar(16) DEFAULT NULL,
     replaces_store_order_no varchar(32) DEFAULT NULL,
     points_integrated tinyint NOT NULL DEFAULT 0,
+    operation_no varchar(64) DEFAULT NULL,
     verify_code VARCHAR(16) DEFAULT NULL,
     remark VARCHAR(255) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -764,6 +765,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
     CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
+    CONSTRAINT uk_store_client_no UNIQUE (tenant_no,store_no,client_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)

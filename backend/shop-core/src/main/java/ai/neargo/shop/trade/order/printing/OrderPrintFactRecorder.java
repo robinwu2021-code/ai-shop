@@ -280,14 +280,20 @@ public class OrderPrintFactRecorder {
 
     private Source load(String orderNo, String subNo) {
         var c = new Source();
-        c.order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", orderNo));
-        c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("pay_group_no", orderNo).eq("store_order_no", subNo));
-        if (c.order == null || c.sub == null) throw new IllegalStateException("Print source order missing");
+        // 订单改造 K3：单店零售单没有合并支付单，orderNo 就是门店订单号；币别读门店订单（旧单退回合并支付单）
+        c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", subNo)
+                .and(w -> w.eq("pay_group_no", orderNo).or(x -> x.isNull("pay_group_no").eq("store_order_no", orderNo))));
+        c.order = c.sub == null || c.sub.getPayGroupNo() == null ? null
+                : orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", orderNo));
+        if (c.sub == null || (c.sub.getPayGroupNo() != null && c.order == null)) {
+            throw new IllegalStateException("Print source order missing");
+        }
         if (c.sub.getEntityNo() == null) throw new IllegalStateException("Print source suborder has no entity");
-        c.tenant = c.order.getTenantNo() == null ? "MAIN" : c.order.getTenantNo();
+        String tenantNo = c.sub.getTenantNo() != null ? c.sub.getTenantNo() : c.order == null ? null : c.order.getTenantNo();
+        c.tenant = tenantNo == null ? "MAIN" : tenantNo;
         c.store = c.sub.getStoreNo() == null || c.sub.getStoreNo().isBlank() ? "UNASSIGNED" : c.sub.getStoreNo();
         if (c.store.equals("UNASSIGNED")) c.diagnostics.add("print.sourceStoreMissing");
-        c.currency = c.order.getCurrency();
+        c.currency = c.sub.getCurrency() != null ? c.sub.getCurrency() : c.order == null ? null : c.order.getCurrency();
         try {
             c.scale = Currency.getInstance(c.currency).getDefaultFractionDigits();
             if (c.scale < 0) throw new IllegalArgumentException();
@@ -296,8 +302,7 @@ public class OrderPrintFactRecorder {
             c.currency = c.currency == null ? "" : c.currency;
             c.scale = 2;
         }
-        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("pay_group_no", orderNo).eq("store_order_no", subNo)
-                .orderByAsc("id"));
+        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", subNo).orderByAsc("id"));
         if (lines.isEmpty() || lines.size() > 500) c.diagnostics.add("print.sourceLinesInvalid");
         for (var line : lines) {
             if (line.getQty() == null || line.getAmount() == null || line.getTitle() == null) {
@@ -346,7 +351,7 @@ public class OrderPrintFactRecorder {
         f.setEntityNo(c.sub.getEntityNo());
         f.setStoreNo(c.store);
         f.setPrintFactNo(factNo);
-        f.setPayGroupNo(c.order.getPayGroupNo());
+        f.setPayGroupNo(c.sub.getPayGroupNo());
         f.setStoreOrderNo(subNo);
         f.setSourceType(PrintFactSourceTypes.ORDER);
         f.setSourceNo(subNo);

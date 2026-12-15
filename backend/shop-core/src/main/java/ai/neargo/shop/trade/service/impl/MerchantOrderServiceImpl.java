@@ -234,9 +234,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     public MerchantOrderFullVO full(String merchantNo, String storeNo, String subOrderNo) {
         OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
         OrderVO order = detailOf(sub);
-        OrdOrder main = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
+        // 订单改造 K3：单店零售单没有合并支付单，币别、付款时间读门店订单上抄好的列（第 2 波 D2）
+        OrdOrder main = sub.getPayGroupNo() == null ? null : DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).last("limit 1")));
-        String currency = main == null || main.getCurrency() == null ? "CNY" : main.getCurrency();
+        String currency = sub.getCurrency() != null ? sub.getCurrency()
+                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency();
 
         MerchantOrderFullVO.Customer customer = new MerchantOrderFullVO.Customer(order.buyerNickname(),
                 order.receiver() == null ? null : order.receiver().name(),
@@ -252,6 +254,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
                     main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null));
+        } else if (main == null && sub.getPaidAt() != null) {
+            payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
+                    sub.getPaidAt(), null, sub.getStoreOrderNo(), null));
         }
 
         if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
@@ -791,7 +796,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 .toList();
 
         // paidAt 只在主单上（子单没有这一列），同 toOpsVO 的做法 join 回去取
-        var main = DataScopeContext.executeWithoutScope(() ->
+        var main = s.getPayGroupNo() == null ? null : DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
                         .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, s.getPayGroupNo())
                         .last("limit 1")));
@@ -804,12 +809,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 OrderVO.Amount.of(nz(s.getGoodsAmount()), nz(s.getFreightAmount()),
                         nz(s.getDiscountAmount()), nz(s.getPayAmount()),
                         // 币种取主单（P2）：此前写死 CNY，台湾门店的单在商家端显示成人民币
-                        main == null || main.getCurrency() == null ? "CNY" : main.getCurrency()),
+                        s.getCurrency() != null ? s.getCurrency()
+                                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency()),
                 s.getVerifyCode(), s.getPickupNo(), s.getPickupName(),
                 null,
                 s.getCreatedAt() == null ? 0L
                         : s.getCreatedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                main == null ? null : main.getPaidAt(),
+                s.getPaidAt() != null ? s.getPaidAt() : main == null ? null : main.getPaidAt(),
                 // 商家也要看得到自己填了什么单号 —— 否则改单号之后无从核对
                 s.getExpressNo(), s.getTrafficSource(), s.getAppointmentAt(),
                 receiverFor(s), List.of(), null,
@@ -1685,7 +1691,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
                         .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())));
         // 社区在主单上，子单没有
-        var main = DataScopeContext.executeWithoutScope(() ->
+        var main = s.getPayGroupNo() == null ? null : DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
                         .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, s.getPayGroupNo())
                         .last("limit 1")));

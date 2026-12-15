@@ -430,13 +430,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getPayGroupNo)
+                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getPayGroupNo)
                         .eq(OrdSubOrder::getStoreOrderNo, orderNo)
                         .eq(OrdSubOrder::getEntityNo, scope.entityNo())
                         .eq(OrdSubOrder::getStoreNo, scope.storeNo())));
-        if (row == null || row.getPayGroupNo() == null) {
+        if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        // 订单改造 K3：单店零售单没有合并支付单，收款记录的 pay_group_no 留空
         return row.getPayGroupNo();
     }
 

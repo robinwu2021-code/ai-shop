@@ -92,9 +92,20 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
             sub = subOrders.selectOne(query.last("FOR UPDATE"));
         }
         if (sub == null || !PAID.contains(sub.getStatus()) || value(sub.getRefundedMinor()) > 0) throw notReady();
-        var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("pay_group_no", sub.getPayGroupNo()));
-        if (order == null || order.getPaidAt() == null) throw notReady();
+        // 订单改造 K3：币别、付款时间读门店订单；第 2 波回填前的旧单退回合并支付单
+        String currency = sub.getCurrency();
+        Long paidAt = sub.getPaidAt();
+        if (paidAt == null && sub.getPayGroupNo() != null) {
+            var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
+                    .eq("pay_group_no", sub.getPayGroupNo()));
+            if (order != null) {
+                currency = order.getCurrency();
+                paidAt = order.getPaidAt();
+            }
+        }
+        if (paidAt == null || currency == null) throw notReady();
+        final String saleCurrency = currency;
+        final long salePaidAt = paidAt;
         var binding = industrySources.selectOne(new QueryWrapper<OrdIndustryOrderSource>()
                 .eq("tenant_no", scope.tenantNo()).eq("sub_order_no", subOrderNo).last("LIMIT 1"));
         var rows = items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", subOrderNo).orderByAsc("id"));
@@ -124,7 +135,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         if (weigh != 0) addSplit(lines, weightByType, "WEIGH", "秤重調整", weigh);
         String industry = binding == null || "CORE".equals(binding.getSourceSystem()) ? "RETAIL"
                 : binding.getSourceSystem();
-        return new InvoiceSource(industry, order.getCurrency(), Instant.ofEpochMilli(order.getPaidAt()),
+        return new InvoiceSource(industry, saleCurrency, Instant.ofEpochMilli(salePaidAt),
                 value(sub.getPayAmount()), lines, blankToNull(sub.getUserNo()));
     }
 

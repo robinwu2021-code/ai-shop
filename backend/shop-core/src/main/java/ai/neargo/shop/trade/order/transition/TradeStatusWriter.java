@@ -116,7 +116,9 @@ public class TradeStatusWriter {
         sub.setStatus(f.to().name());
         if (f.changed() && projection != null) projection.storeOrder(sub.getStoreOrderNo());
         if (f.changed() && f.to() == OrderStatus.CANCELLED && printFacts != null) {
-            printFacts.recordControl(sub.getPayGroupNo(),sub.getStoreOrderNo(),"CANCELLED",
+            // 订单改造 K3：单店零售单没有合并支付单，对外单号就是门店订单号
+            printFacts.recordControl(sub.getPayGroupNo() != null ? sub.getPayGroupNo() : sub.getStoreOrderNo(),
+                sub.getStoreOrderNo(),"CANCELLED",
                 "CANCEL:"+sub.getStoreOrderNo()+":"+sub.getVersion(),java.time.Instant.now());
         }
         if (f.changed() && f.to() == OrderStatus.COMPLETED) {
