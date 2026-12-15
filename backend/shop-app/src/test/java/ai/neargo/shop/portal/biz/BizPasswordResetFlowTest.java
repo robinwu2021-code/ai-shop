@@ -109,6 +109,32 @@ class BizPasswordResetFlowTest {
                 .andExpect(jsonPath("$.code").value(10455));
     }
 
+    @Test
+    @DisplayName("商户端密码 6–32 位（2026-12-15 用户定）：重设与设密码都按这个范围，5 位、33 位被拒，6 位、32 位通过")
+    void merchantPasswordIsSixToThirtyTwo() throws Exception {
+        String phone = "18700290009";
+        String owner = merchant(phone, "密码长度店");
+        String code = sendCode(phone, "SMS", Channel.SMS);
+        for (String bad : new String[]{"Ab1cd", "Ab1" + "x".repeat(30)}) {
+            var r = call("/biz/auth/password/reset", "{\"principal\":\"" + phone + "\",\"otp\":\"" + code
+                    + "\",\"newPassword\":\"" + bad + "\"}").andReturn().getResponse().getContentAsString();
+            assertThat(r).as(bad.length() + " 位应被拒").doesNotContain("\"code\":0");
+        }
+        call("/biz/auth/password/reset", "{\"principal\":\"" + phone + "\",\"otp\":\"" + code
+                + "\",\"newPassword\":\"Ab1cde\"}").andExpect(jsonPath("$.code").value(0));
+        assertThat(passwordLogin(phone, "Ab1cde").path("code").asInt()).as("6 位能登录").isZero();
+
+        owner = TestLogin.merchantOwner(mvc(), json, otpStore, phone); // 重设让旧会话失效，重新登录
+        String thirtyTwo = "Ab1" + "y".repeat(29);
+        mvc().perform(post("/biz/auth/password").header("Authorization", "Bearer " + owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + thirtyTwo + "\"}"))
+                .andExpect(jsonPath("$.code").value(0));
+        var tooLong = mvc().perform(post("/biz/auth/password").header("Authorization", "Bearer " + owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + thirtyTwo + "z\"}"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(tooLong).as("33 位应被拒").doesNotContain("\"code\":0");
+    }
+
     // ---------------------------------------------------------------- 装配
 
     private String sendCode(String principal, String channel, Channel ch) throws Exception {

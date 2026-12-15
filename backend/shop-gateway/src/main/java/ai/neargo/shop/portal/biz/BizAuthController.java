@@ -172,7 +172,7 @@ public class BizAuthController {
      * 而店里那台共用手机换人时，验证码还得找到号主本人。
      */
     @PostMapping("/biz/auth/password")
-    public void setPassword(@RequestBody PasswordReq req) {
+    public void setPassword(@RequestBody @jakarta.validation.Valid PasswordReq req) {
         authService.setPassword(personalUser().userNo(), req.password());
     }
 
@@ -183,8 +183,9 @@ public class BizAuthController {
                 authService.hasPassword(personalUser().userNo()));
     }
 
-    /** @param password 新密码明文（HTTPS 传输，服务端 bcrypt 存储，**不回显、不入日志**） */
-    public record PasswordReq(String password) {
+    /** @param password 新密码明文，6–32 位（2026-12-15 用户定商户端口径；HTTPS 传输，服务端 bcrypt 存储，**不回显、不入日志**） */
+    public record PasswordReq(
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
     }
 
     /** @param hasPassword 是否已设过密码 */
