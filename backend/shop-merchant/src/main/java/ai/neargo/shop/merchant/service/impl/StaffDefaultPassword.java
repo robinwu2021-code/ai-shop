@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * 员工预设密码（{@code shop.staff.default-password}，环境变量 {@code SHOP_STAFF_DEFAULT_PASSWORD}）。
  *
  * <p>老板建员工、重设员工密码时不传密码就用它，并要求员工首次登录改密（TDD-商家端独立登录与员工帐号 AC6、AC7）。
- * 各环境私有配置，不进仓库；没配时不传密码的请求一律拒绝。原文不打日志、不回显。
+ * 默认值在 {@code application.yml}；覆盖成空值时不传密码的请求一律拒绝。原文不打日志、不回显。
  */
 @Component
 public class StaffDefaultPassword {
