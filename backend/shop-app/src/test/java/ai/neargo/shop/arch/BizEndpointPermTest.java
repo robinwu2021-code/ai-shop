@@ -72,6 +72,9 @@ class BizEndpointPermTest {
                     "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
                     "/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return",
+                    // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
+                    "/biz/store-orders/refunds",
+                    "/biz/store-orders/refunds/get",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -303,6 +306,8 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/{orderNo}/cancel", BizPerms.ORDER_CREATE);
                     // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）
                     put("/biz/store-orders/{orderNo}/terminal-payments", BizPerms.PAY_COLLECT);
+                    // 订单改造 C4：门店订单出码与付款链接
+                    put("/biz/store-orders/collections", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
                     // 发票设置优化 S8：店员可看账户与路由（GET 读码，POST 设置码；同一路径登记读的那一个）

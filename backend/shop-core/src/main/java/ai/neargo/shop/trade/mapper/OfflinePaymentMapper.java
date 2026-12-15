@@ -144,6 +144,59 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             String subOrderNo, String payChannel, String refundNo, String correctsRecordNo, String kind,
             LocalDateTime refundedAt, String operator);
 
+    /**
+     * 订单改造 C8：一张门店订单可退的收款来源（收进来的每一笔，最近的在前），各带已退累计（{@code corrects_record_no} 指向它的
+     * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款。
+     */
+    @Select("""
+            SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.amount_minor,p.currency,
+                CASE WHEN t.attempt_no IS NULL THEN 0 ELSE 1 END AS terminal,
+                COALESCE((SELECT SUM(-r.amount_minor) FROM ord_payment r WHERE r.tenant_no='MAIN'
+                    AND r.corrects_record_no=p.record_no AND r.purpose='REFUND' AND r.deleted=0),0) AS refunded_minor
+            FROM ord_payment p
+            LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
+            WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.purpose='PAY' AND p.status='CONFIRMED'
+                AND p.deleted=0 AND (p.source='STORE_COLLECT' OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
+            ORDER BY p.id DESC
+            """)
+    List<java.util.Map<String, Object>> refundSources(String sub);
+
+    /** 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端），金额为正；{@code kind} 是 note（退回异常收款为 RETURN） */
+    @Select("""
+            SELECT -amount_minor AS amount_minor, note AS kind FROM ord_payment
+            WHERE entity_no=#{entityNo} AND store_order_no=#{subOrderNo} AND purpose='REFUND'
+                AND source IN ('STORE_COLLECT','OFFLINE') AND deleted=0
+            """)
+    List<java.util.Map<String, Object>> orderRefunds(String entityNo, String subOrderNo);
+
+    @Select("""
+            SELECT COUNT(*) FROM ord_payment
+            WHERE entity_no=#{entityNo} AND source=#{source} AND request_key=#{key}
+            """)
+    long countRefundKey(String entityNo, String source, String key);
+
+    /** 收款单（出码、付款链接）挂到的那一行：门店订单号与收款记录号（C8：近端退款结果落帐用） */
+    @Select("""
+            SELECT store_order_no,record_no,pay_channel FROM ord_payment
+            WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source='STORE_COLLECT' AND purpose='PAY' AND deleted=0
+            LIMIT 1
+            """)
+    java.util.Map<String, Object> collectionRow(String no);
+
+    /** 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退 */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,refund_no,request_key,
+                corrects_record_no,note,received_at,recorded_by)
+            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{method},
+                #{subOrderNo},'SUB_ORDER',#{subOrderNo},#{source},'REFUND','CONFIRMED',#{payOrderNo},#{payChannel},
+                CASE WHEN CHAR_LENGTH(#{requestKey}) <= 32 THEN #{requestKey} END,
+                #{requestKey},#{correctsRecordNo},#{kind},#{refundedAt},#{operator})
+            """)
+    int insertOrderRefund(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
+            String method, String subOrderNo, String source, String payOrderNo, String payChannel, String requestKey,
+            String correctsRecordNo, String kind, LocalDateTime refundedAt, String operator);
+
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
                 store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)

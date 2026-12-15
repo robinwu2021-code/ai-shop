@@ -123,9 +123,21 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 || !eventId.equals(REFUND_EVENT + "|" + refundNo + "|1")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
-        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) || terminalPayments == null) {
+        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX)) {
+            // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可
+            if (settlements != null && "STORE_ORDER".equals(fact.path("bizType").asString())) {
+                java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
+                        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
+                                java.time.ZoneId.systemDefault())
+                        : java.time.LocalDateTime.now();
+                if (settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at,
+                        text(fact, "operator"))) {
+                    return new Ack(eventId, sha, "APPLIED", null);
+                }
+            }
             return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
         }
+        if (terminalPayments == null) return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
         var facts = new StoreTerminalPaymentResultPort.RefundFacts(payOrderNo, refundNo, refund, total,
                 text(fact, "currency"), text(fact, "kind"),
                 fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null, text(fact, "operator"));

@@ -177,6 +177,8 @@ class StoreOrderMysqlTest {
     @Autowired FakeRefunds refundPay;
     @Autowired FakeGrants grants;
     @Autowired FakeOpenCollections openCollections;
+    @Autowired ai.neargo.shop.trade.service.StoreOrderRefundService refunds;
+    @Autowired FakeCollectionRefunds collectionRefunds;
 
     @BeforeEach
     void reset() {
@@ -195,6 +197,8 @@ class StoreOrderMysqlTest {
         grants.consumed.clear();
         openCollections.voided.clear();
         openCollections.clear = true;
+        collectionRefunds.status = "PROCESSING";
+        collectionRefunds.calls.clear();
     }
 
     @Test
@@ -371,6 +375,75 @@ class StoreOrderMysqlTest {
     }
 
     // ------------------------------------------------------------------ 取消
+
+    private String orderState(StoreSaleView view) {
+        return jdbc.queryForObject("SELECT CONCAT(status,'|',refunded_minor) FROM ord_store_order WHERE store_order_no=?",
+                String.class, view.subOrderNo());
+    }
+
+    private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refund(StoreSaleView view, Long amount,
+            String key) {
+        return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.orderNo(), amount, "客人退货", key));
+    }
+
+    /** 订单改造 C8：现金先退一部分、再退剩余；退完转已退款并归还库存；同键重放不多退，同键不同金额冲突 */
+    @Test
+    void cashRefundsInPartsThenInFullRestoresStockAndReplaysByKey() {
+        var view = create(CLERK, "POS-C8-CASH", "K-C8-CASH", List.of(sku("SKU-A", 2, 2500)), List.of(), null);
+        pay(view, 5000);
+        var first = refund(view, 400L, "C8-CASH-0001");
+        assertEquals(List.of("CASH", 400L, "CASH_TO_RETURN"), List.of(first.legs().getFirst().kind(),
+                first.legs().getFirst().amountMinor(), first.legs().getFirst().outcome()));
+        assertFalse(first.replayed());
+        assertEquals("COMPLETED|400", orderState(view));
+        var again = refund(view, 400L, "C8-CASH-0001");
+        assertTrue(again.replayed());
+        assertEquals(first.refundNo(), again.refundNo());
+        assertEquals("COMPLETED|400", orderState(view), "重放不多退");
+        assertCode(ErrorCode.CONFLICT, () -> refund(view, 500L, "C8-CASH-0001"));
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 4700L, "C8-CASH-0002"));
+
+        var rest = refund(view, null, "C8-CASH-0003");
+        assertEquals(4600, rest.amountMinor());
+        assertEquals("REFUNDED|5000", orderState(view));
+        assertTrue(stock.calls.contains("restore:SRF" + view.subOrderNo() + ":SKU-A*2@S1"), stock.calls.toString());
+        assertEquals(2, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND source='OFFLINE' AND store_order_no='"
+                + view.subOrderNo() + "'"));
+        var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+                view.orderNo(), null);
+        assertEquals(rest.refundNo(), latest.refundNo());
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
+    }
+
+    /** 订单改造 C8：现金 + 扫码混合，倒序先退扫码（原路退，结果走事件 / 回查）再退现金；未付的单不能退 */
+    @Test
+    void mixedRefundGoesNewestFirstAndCollectionRefundSettlesByEventOrRefresh() {
+        var view = sale("POS-C8-MIX");
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-MIX-0000"));
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-C8-MIX", "S1", view.subOrderNo(), "TWD", 600)));
+        var r = refund(view, 800L, "C8-MIX-0001");
+        assertEquals(List.of("COLLECT|600|PROCESSING", "CASH|200|CASH_TO_RETURN"), r.legs().stream()
+                .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
+        assertEquals("PYO-C8-MIX", r.legs().getFirst().payOrderNo());
+        assertEquals("COMPLETED|200", orderState(view), "原路退还没结果，只有现金那笔算已退");
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(view, 300L, "C8-MIX-0002"));
+        // near-pay 退款成功事件到了
+        String nearPayNo = r.legs().getFirst().refundNo();
+        assertTrue(settlements.recordCollectionRefund("PYO-C8-MIX", nearPayNo, 600, java.time.LocalDateTime.now(), "U1"));
+        assertEquals("COMPLETED|800", orderState(view));
+        // 回查：near-pay 回已退，同一个退款号不再记第二次
+        collectionRefunds.status = "SUCCEEDED";
+        var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+                view.orderNo(), r.refundNo());
+        assertEquals("SUCCEEDED", got.legs().getFirst().outcome());
+        assertEquals("COMPLETED|800", orderState(view));
+        var last = refund(view, null, "C8-MIX-0003");
+        assertEquals(List.of("CASH|200|CASH_TO_RETURN"), last.legs().stream()
+                .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
+        assertEquals("REFUNDED|1000", orderState(view));
+    }
 
     /** 订单改造 C6：取消先作废本单的收款码 / 付款链接；作废不了（付款待确认）就不取消 */
     @Test
@@ -2077,6 +2150,10 @@ class StoreOrderMysqlTest {
             var refundDdl = Pattern.compile("CREATE TABLE `ord_terminal_refund` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);
             if (refundDdl.find()) jdbc.execute(refundDdl.group());
+            // 订单改造 C8：统一退款的计划借退款义务表，按设计 DDL 原样建
+            var obligationDdl = Pattern.compile("CREATE TABLE `ord_refund_obligation` \\(.*?\\n\\) ENGINE[^;]*",
+                    Pattern.DOTALL).matcher(design);
+            if (obligationDdl.find()) jdbc.execute(obligationDdl.group());
             // 统一号码工具的计数器（22 号 D1，基础库的 sys_sequence；这里与交易表同库即可）
             jdbc.execute("CREATE TABLE sys_sequence(seq_name varchar(64) PRIMARY KEY, next_value bigint NOT NULL,"
                     + " updated_at timestamp DEFAULT CURRENT_TIMESTAMP)");
@@ -2283,6 +2360,19 @@ class StoreOrderMysqlTest {
     }
 
     /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
+    /** 订单改造 C8：near-pay 原路退；同一个外部退款号回同一笔 */
+    static final class FakeCollectionRefunds implements ai.neargo.shop.spi.pay.CollectionRefundPort {
+        final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile String status = "PROCESSING";
+
+        @Override
+        public Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
+                             String outRefundNo) {
+            calls.add(payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L);
+        }
+    }
+
     /** 订单改造 C6：支付服务那边的收款码 / 付款链接 */
     static final class FakeOpenCollections implements ai.neargo.shop.spi.pay.OpenCollectionPort {
         final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -2544,6 +2634,24 @@ class StoreOrderMysqlTest {
         @Bean
         FakeTerminal terminalPay() {
             return new FakeTerminal();
+        }
+
+        @Bean
+        FakeCollectionRefunds fakeCollectionRefunds() {
+            return new FakeCollectionRefunds();
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.StoreOrderRefundService storeOrderRefunds(SubOrderMapper subs,
+                OfflinePaymentMapper payments, ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
+                FakeCollectionRefunds collectionRefunds, PlatformTransactionManager tx) {
+            return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, settlements,
+                    new StaticListableBeanFactory(Map.of("t", terminalRefunds))
+                            .getBeanProvider(StoreTerminalRefundService.class),
+                    new StaticListableBeanFactory(Map.of("c", collectionRefunds))
+                            .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
+                    tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean

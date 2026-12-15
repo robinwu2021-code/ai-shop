@@ -176,6 +176,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, actorNo,
                 "CASH_REFUND", OrderContext.authorizedOnly().withFullyRefunded(true)));
         if (!fired.changed()) throw BizException.of(ErrorCode.CONFLICT);
+        restoreStock(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
@@ -238,14 +239,67 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public void recordTerminalRefund(TerminalRefund r) {
         var sub = insertRefundRow(r, r.kind());
-        // 子单投影按这张子单下全部收款累计（门店销售允许现金 + 多笔刷卡拆单付款，推送里的累计只是单笔收款的）。
-        // 同一事务、子单已由调用方锁住，乱序事件不影响：每次都按已去重入账的流水重算。
+        applyRefund(sub, r.payOrderNo(), r.refundNo(), r.refundMinor(), r.kind(), "TERMINAL_" + r.kind(),
+                "VOID".equals(r.kind()) ? "终端撤销" : "终端退款");
+    }
+
+    @Override
+    public boolean recordOrderRefund(OrderRefund r) {
+        return Boolean.TRUE.equals(writes.execute(tx -> {
+            var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                    .eq("store_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)
+                    .last("LIMIT 1 FOR UPDATE")));
+            if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), r.source(), r.requestKey())) > 0) {
+                return false;
+            }
+            long refunded = refundedOf(sub)[0];
+            long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency());
+            if (r.refundMinor() <= 0 || refunded + r.refundMinor() > paid) {
+                throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, Math.max(0, paid - refunded));
+            }
+            String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
+            unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
+                    BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), r.method(),
+                    // 支付单号不落在退款行上（uk_ord_payment_pay_order_no 只给收款行），靠 corrects_record_no 指回原收款
+                    sub.getStoreOrderNo(), r.source(), null, r.payChannel(), r.requestKey(),
+                    r.correctsRecordNo(), r.kind(), r.refundedAt(), operator));
+            applyRefund(sub, r.payOrderNo(), r.requestKey(), r.refundMinor(), r.kind(), r.source() + "_REFUND",
+                    "OFFLINE".equals(r.source()) ? "现金退款" : "原路退款");
+            return true;
+        }));
+    }
+
+    @Override
+    public boolean recordCollectionRefund(String payOrderNo, String refundNo, long refundMinor,
+                                          java.time.LocalDateTime refundedAt, String operator) {
+        var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
+        if (row == null) return false;
+        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), "STORE_COLLECT", null, payOrderNo,
+                (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor, "REFUND",
+                refundedAt, operator));
+        return true;
+    }
+
+    /** {已退（不含退回异常收款）, 退回异常收款} */
+    private long[] refundedOf(OrdSubOrder sub) {
         long refunded = 0, returned = 0;
-        for (var x : unscoped(() -> offlinePayments.terminalRefunds(sub.getEntityNo(), sub.getStoreOrderNo()))) {
+        for (var x : unscoped(() -> offlinePayments.orderRefunds(sub.getEntityNo(), sub.getStoreOrderNo()))) {
             long amount = ((Number) col(x, "amount_minor")).longValue();
             if (RETURN_NOTE.equals(col(x, "kind"))) returned += amount;
             else refunded += amount;
         }
+        return new long[] {refunded, returned};
+    }
+
+    /**
+     * 退款行已记之后：按这张门店订单下全部退款行重算已退（现金 + 收款单 + 多笔刷卡），改投影；退完经 O10 转已退款、归还库存；发事件。
+     * 同一事务、门店订单已锁，乱序事件不影响。
+     */
+    private void applyRefund(OrdSubOrder sub, String payOrderNo, String refundNo, long refundMinor, String kind,
+                             String reason, String label) {
+        long[] sums = refundedOf(sub);
+        long refunded = sums[0], returned = sums[1];
         long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency()) - returned;
         boolean full = paid > 0 && refunded >= paid;
         var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
@@ -258,27 +312,50 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (unscoped(() -> subOrders.update(null, projection)) != 1) {
             // 流水已记（退款事实不丢）；投影更新不到只告警，不抛：抛了这一事务回滚、回 503，near-pay 会无限重推
             log.warn("[store-order] {} 退款 {} 子单投影未更新（状态 {} / 已退 {} → {}）", sub.getStoreOrderNo(),
-                    r.refundNo(), sub.getStatus(), sub.getRefundedMinor(), refunded);
+                    refundNo, sub.getStatus(), sub.getRefundedMinor(), refunded);
         } else if (full) {
             try {
-                unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
-                        "TERMINAL_" + r.kind(), OrderContext.authorizedOnly().withFullyRefunded(true)));
+                var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
+                        reason, OrderContext.authorizedOnly().withFullyRefunded(true)));
+                if (fired.changed()) restoreStock(sub);
             } catch (BizException illegal) {
                 // 同上：不抛，免得 near-pay 无限重推；状态留给人工 / 兜底核对
                 log.warn("[store-order] {} 退款 {} 已退完但状态 {} 转不到 REFUNDED：{}", sub.getStoreOrderNo(),
-                        r.refundNo(), sub.getStatus(), illegal.getMessage());
+                        refundNo, sub.getStatus(), illegal.getMessage());
             }
         }
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), StoreSaleNumbers.saleNo(sub), sub.getEntityNo(),
-                sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), refunded, full,
-                r.kind()));
+                sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
+                kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), r.refundNo(), r.refundMinor(), refunded, full));
-        log.info("[store-order] {} 终端{} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
-                "VOID".equals(r.kind()) ? "撤销" : "退款", r.refundNo(), r.refundMinor(), refunded,
+                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full));
+        log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
+                label, refundNo, refundMinor, refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
+
+    /** 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行；库存那边失败只告警，不回滚退款 */
+    private void restoreStock(OrdSubOrder sub) {
+        if (itemLines == null) return;
+        try {
+            var qty = new java.util.LinkedHashMap<String, Integer>();
+            for (var line : unscoped(() -> itemLines.selectList(new QueryWrapper<ai.neargo.shop.trade.entity.OrdItem>()
+                    .eq("tenant_no", "MAIN").eq("store_order_no", sub.getStoreOrderNo())))) {
+                if (ai.neargo.shop.trade.entity.OrdItem.LINE_SKU.equals(line.getLineKind())) {
+                    qty.merge(line.getSkuNo(), line.getQty(), Integer::sum);
+                }
+            }
+            if (qty.isEmpty()) return;
+            stock.restore("SRF" + sub.getStoreOrderNo(), qty.entrySet().stream()
+                    .map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), sub.getStoreNo())).toList());
+        } catch (RuntimeException e) {
+            log.warn("[store-order] {} 已退完，归还库存失败，待人工：{}", sub.getStoreOrderNo(), e.toString());
+        }
+    }
+
+    @Autowired(required = false)
+    private ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper itemLines;
 
     @Override
     public void recordTerminalReturn(TerminalRefund r) {

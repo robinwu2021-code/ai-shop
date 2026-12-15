@@ -1,0 +1,286 @@
+package ai.neargo.shop.trade.service.impl;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.spi.pay.CollectionRefundPort;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreTerminalRefundService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * {@link StoreOrderRefundService}（订单改造 C8）。先在锁住门店订单的事务里定好计划（哪几笔收款各退多少，写进退款义务表），
+ * 提交后逐笔执行：现金直接记负数流水（请店员退现金）；终端刷卡交给 {@link StoreTerminalRefundService} 预建、到终端执行；
+ * 收款码、付款链接、线上收款调 near-pay 原路退。三条最后都经结算服务落帐（已退、O10、事件、退完归还库存）。
+ */
+@Service
+public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
+
+    private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
+    static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT";
+    private static final String PENDING = "PENDING", PROCESSING = "PROCESSING", SUCCEEDED = "SUCCEEDED",
+            FAILED = "FAILED";
+    private static final Set<String> PAID_STATES = Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING,
+            OrdSubOrder.COMPLETED);
+
+    private final SubOrderMapper subOrders;
+    private final OfflinePaymentMapper payments;
+    private final StoreOrderRefundMapper plans;
+    private final StoreOrderSettlementService settlements;
+    private final ObjectProvider<StoreTerminalRefundService> terminal;
+    private final ObjectProvider<CollectionRefundPort> collections;
+    private final TransactionTemplate writes;
+    private final Clock clock;
+
+    public StoreOrderRefundServiceImpl(SubOrderMapper subOrders, OfflinePaymentMapper payments,
+            StoreOrderRefundMapper plans, StoreOrderSettlementService settlements,
+            ObjectProvider<StoreTerminalRefundService> terminal, ObjectProvider<CollectionRefundPort> collections,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<Clock> clock) {
+        this.subOrders = subOrders;
+        this.payments = payments;
+        this.plans = plans;
+        this.settlements = settlements;
+        this.terminal = terminal;
+        this.collections = collections;
+        this.writes = new TransactionTemplate(manager);
+        this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.clock = clock.getIfAvailable(Clock::systemDefaultZone);
+    }
+
+    @Override
+    public RefundResult refund(Scope scope, RefundCmd cmd) {
+        String key = IdempotencyScope.requireKey(cmd.requestKey());
+        if (cmd.amountMinor() != null && cmd.amountMinor() <= 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
+            throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
+        }
+        var sub = unscoped(() -> requireOrder(scope, cmd.storeOrderNo(), false));
+        String executionNo = StoreOrderRefundMapper.PREFIX + hash(scope.entityNo(), scope.storeNo(),
+                sub.getStoreOrderNo(), key).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
+        String input = hash(String.valueOf(cmd.amountMinor()), cmd.reason() == null ? "" : cmd.reason());
+        Boolean created = writes.execute(tx -> unscoped(() -> plan(scope, sub.getStoreOrderNo(), executionNo, input,
+                cmd.amountMinor())));
+        for (var leg : unscoped(() -> plans.legs(executionNo))) {
+            if (PENDING.equals(col(leg, "state"))) execute(scope, sub, leg, cmd.reason());
+        }
+        return result(scope, sub, executionNo, !Boolean.TRUE.equals(created), false);
+    }
+
+    @Override
+    public RefundResult get(Scope scope, String storeOrderNo, String refundNo) {
+        var sub = unscoped(() -> requireOrder(scope, storeOrderNo, false));
+        String executionNo = refundNo != null ? refundNo : unscoped(() -> plans.latest(sub.getStoreOrderNo()));
+        if (executionNo == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var legs = unscoped(() -> plans.legs(executionNo));
+        if (legs.isEmpty() || !sub.getStoreOrderNo().equals(legs.getFirst().get("store_order_no"))) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return result(scope, sub, executionNo, true, true);
+    }
+
+    // ------------------------------------------------------------------ 计划
+
+    /** 锁单、定计划；这个退款号已有计划就不再定（重放），金额或原因不同报冲突。回 true = 新定的 */
+    private boolean plan(Scope scope, String storeOrderNo, String executionNo, String input, Long amountMinor) {
+        var sub = requireOrder(scope, storeOrderNo, true);
+        var existing = plans.legs(executionNo);
+        if (!existing.isEmpty()) {
+            if (!input.equals(existing.getFirst().get("input_hash"))) throw BizException.of(ErrorCode.CONFLICT);
+            return false;
+        }
+        if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 收款来源，最近的在前；可退 = 实收 − 已退 − 别的退款在途
+        var sources = new ArrayList<long[]>();
+        var rows = payments.refundSources(sub.getStoreOrderNo());
+        long total = 0;
+        for (var row : rows) {
+            long left = num(row, "amount_minor") - num(row, "refunded_minor")
+                    - plans.inFlight((String) col(row, "record_no"));
+            sources.add(new long[] {Math.max(0, left)});
+            total += Math.max(0, left);
+        }
+        long want = amountMinor == null ? total : amountMinor;
+        if (want <= 0 || want > total) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, total);
+        if ("TWD".equals(sub.getCurrency()) && want % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        for (int i = 0; i < rows.size() && want > 0; i++) {
+            long take = Math.min(want, sources.get(i)[0]);
+            if (take <= 0) continue;
+            var row = rows.get(i);
+            plans.insertLeg(executionNo, sub.getStoreOrderNo(), kindOf(row), (String) col(row, "record_no"),
+                    sub.getCurrency(), take, (String) col(row, "pay_order_no"), input, scope.operatorNo());
+            want -= take;
+        }
+        return true;
+    }
+
+    private static String kindOf(Map<String, Object> row) {
+        if ("OFFLINE".equals(col(row, "source"))) return CASH;
+        return num(row, "terminal") == 1 ? CARD : COLLECT;
+    }
+
+    // ------------------------------------------------------------------ 执行
+
+    private void execute(Scope scope, OrdSubOrder sub, Map<String, Object> leg, String reason) {
+        long id = num(leg, "id");
+        String kind = (String) col(leg, "kind"), source = (String) col(leg, "source_no");
+        String payOrderNo = (String) col(leg, "pay_order_no");
+        long amount = num(leg, "amount_minor");
+        String legKey = "SRK" + hash((String) col(leg, "execution_no"), source).substring(0, 29)
+                .toUpperCase(java.util.Locale.ROOT);
+        try {
+            switch (kind) {
+                case CASH -> {
+                    settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
+                            "OFFLINE", CASH, null, null, legKey, source, amount, CASH, now(), scope.operatorNo()));
+                    mark(id, SUCCEEDED, legKey, null);
+                }
+                case CARD -> {
+                    var port = terminal.getIfAvailable();
+                    if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+                    var view = port.create(new StoreTerminalRefundService.Scope(scope.entityNo(), scope.storeNo(),
+                                    scope.operatorNo(), true), StoreSaleNumbers.saleNo(sub),
+                            new StoreTerminalRefundService.CreateCmd(legKey, payOrderNo, amount, "AUTO", reason, null));
+                    mark(id, terminalState(view.status()), view.refundAttemptNo(), view.failCode());
+                }
+                default -> {
+                    var port = collections.getIfAvailable();
+                    if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+                    var r = port.refund(scope.storeNo(), scope.operatorNo(), payOrderNo, amount, reason, legKey);
+                    collectionDone(id, payOrderNo, amount, r, scope.operatorNo());
+                }
+            }
+        } catch (BizException e) {
+            log.warn("[store-order-refund] {} {} {} 退 {} 失败：{}", sub.getStoreOrderNo(), kind, payOrderNo, amount,
+                    e.errorCode());
+            mark(id, FAILED, null, e.errorCode().name());
+        }
+    }
+
+    private void collectionDone(long id, String payOrderNo, long amount, CollectionRefundPort.Result r,
+                                String operator) {
+        String state = SUCCEEDED.equals(r.status()) ? SUCCEEDED : FAILED.equals(r.status()) ? FAILED : PROCESSING;
+        if (SUCCEEDED.equals(state)) {
+            LocalDateTime at = r.succeededAt() == null ? now()
+                    : LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
+            settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);
+        }
+        mark(id, state, r.refundNo(), FAILED.equals(state) ? "PAY_REFUND_FAILED" : null);
+    }
+
+    private static String terminalState(String status) {
+        return switch (status == null ? "" : status) {
+            case "SUCCEEDED" -> SUCCEEDED;
+            case "FAILED", "EXPIRED" -> FAILED;
+            default -> PROCESSING;
+        };
+    }
+
+    // ------------------------------------------------------------------ 结果
+
+    private RefundResult result(Scope scope, OrdSubOrder sub, String executionNo, boolean replayed, boolean refresh) {
+        var legs = new ArrayList<Leg>();
+        long total = 0;
+        for (var leg : unscoped(() -> plans.legs(executionNo))) {
+            if (refresh && PROCESSING.equals(col(leg, "state"))) leg = refresh(scope, sub, leg);
+            String kind = (String) col(leg, "kind"), state = (String) col(leg, "state");
+            long amount = num(leg, "amount_minor");
+            total += amount;
+            String outcome = FAILED.equals(state) ? FAILED
+                    : CASH.equals(kind) ? "CASH_TO_RETURN"
+                    : SUCCEEDED.equals(state) ? SUCCEEDED
+                    : CARD.equals(kind) ? "TERMINAL_REQUIRED" : PROCESSING;
+            legs.add(new Leg(kind, (String) col(leg, "pay_order_no"), amount, outcome,
+                    (String) col(leg, "authority_proof"), (String) col(leg, "error_code")));
+        }
+        return new RefundResult(executionNo, sub.getStoreOrderNo(), total, sub.getCurrency(), List.copyOf(legs),
+                replayed);
+    }
+
+    /** 在途的一笔回查：终端看退款尝试，原路退向 near-pay 重发同一个退款号（幂等，回当前状态） */
+    private Map<String, Object> refresh(Scope scope, OrdSubOrder sub, Map<String, Object> leg) {
+        long id = num(leg, "id");
+        try {
+            if (CARD.equals(col(leg, "kind"))) {
+                var port = terminal.getIfAvailable();
+                if (port == null) return leg;
+                var view = port.get(new StoreTerminalRefundService.Scope(scope.entityNo(), scope.storeNo(),
+                        scope.operatorNo(), true), StoreSaleNumbers.saleNo(sub), (String) col(leg, "authority_proof"), true);
+                mark(id, terminalState(view.status()), null, view.failCode());
+            } else if (COLLECT.equals(col(leg, "kind"))) {
+                var port = collections.getIfAvailable();
+                if (port == null) return leg;
+                String legKey = "SRK" + hash((String) col(leg, "execution_no"), (String) col(leg, "source_no"))
+                        .substring(0, 29).toUpperCase(java.util.Locale.ROOT);
+                var r = port.refund(scope.storeNo(), scope.operatorNo(), (String) col(leg, "pay_order_no"),
+                        num(leg, "amount_minor"), null, legKey);
+                collectionDone(id, (String) col(leg, "pay_order_no"), num(leg, "amount_minor"), r, scope.operatorNo());
+            }
+        } catch (RuntimeException e) {
+            log.info("[store-order-refund] 回查 {} 失败，下次再查：{}", col(leg, "authority_proof"), e.toString());
+            return leg;
+        }
+        return unscoped(() -> plans.legs((String) col(leg, "execution_no"))).stream()
+                .filter(x -> num(x, "id") == id).findFirst().orElse(leg);
+    }
+
+    // ------------------------------------------------------------------ 工具
+
+    private void mark(long id, String state, String proof, String errorCode) {
+        unscoped(() -> plans.mark(id, state, proof, errorCode, clock.millis()));
+    }
+
+    private OrdSubOrder requireOrder(Scope scope, String orderNo, boolean lock) {
+        if (orderNo == null || orderNo.isBlank()) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var q = new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("entity_no", scope.entityNo())
+                .eq("store_no", scope.storeNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)
+                .apply(StoreSaleNumbers.MATCH, orderNo).last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1");
+        OrdSubOrder sub = subOrders.selectOne(q);
+        if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return sub;
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
+    }
+
+    private static String hash(String... parts) {
+        return IdempotencyScope.requestHash(parts);
+    }
+
+    private static Object col(Map<String, Object> row, String name) {
+        Object v = row.get(name);
+        return v != null ? v : row.get(name.toUpperCase(java.util.Locale.ROOT));
+    }
+
+    private static long num(Map<String, Object> row, String name) {
+        Object v = col(row, name);
+        return v == null ? 0 : ((Number) v).longValue();
+    }
+
+    private static <T> T unscoped(Supplier<T> action) {
+        return DataScopeContext.executeWithoutScope(action::get);
+    }
+}
