@@ -60,10 +60,10 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
     private void notifyShipping(OrdSubOrder sub) {
         if (shippingUploadPort == null) {
             WXSHIP_LOG.error("[wxship] 装配里没有 ShippingUploadPort，子单 {} 不会上报 —— 这笔钱会结不出来",
-                    sub.getSubOrderNo());
+                    sub.getStoreOrderNo());
             return;
         }
-        shippingUploadPort.enqueue(sub.getOrderNo(), sub.getSubOrderNo(), sub.getFulfillment());
+        shippingUploadPort.enqueue(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getFulfillment());
     }
 
     private static final org.slf4j.Logger WXSHIP_LOG =
@@ -141,13 +141,13 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
     public boolean complete(String subOrderNo, String operatorNo, String label) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
         if (sub == null || OrdSubOrder.COMPLETED.equals(sub.getStatus())) {
             return false;
         }
         // Source-owned orders must use their handover/code/receipt-aware owner, including degraded pickup.
         long owned = DataScopeContext.executeWithoutScope(() -> subOrderMapper.countIndustrySources(
-                sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getOrderNo(), sub.getSubOrderNo()));
+                sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getPayGroupNo(), sub.getStoreOrderNo()));
         if (owned > 0) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
@@ -194,13 +194,13 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
 
     private PickupOrder toPickupOrder(OrdSubOrder s) {
         List<PickupOrder.Item> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, s.getSubOrderNo())).stream()
+                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())).stream()
                 .map(i -> new PickupOrder.Item(i.getGoodsNo(), i.getSkuNo(), i.getTitle(),
                         i.getCover(), i.getSpec(), i.getQty() == null ? 0 : i.getQty()))
                 .toList();
 
         var buyer = userPort.find(s.getUserNo());
-        return new PickupOrder(s.getSubOrderNo(), s.getVerifyCode(), s.getStatus(),
+        return new PickupOrder(s.getStoreOrderNo(), s.getVerifyCode(), s.getStatus(),
                 s.getPickupNo(), s.getEntityNo(), s.getEntityName(),
                 buyer.map(UserQueryPort.UserBrief::nickname).orElse("邻居"),
                 buyer.map(UserQueryPort.UserBrief::phoneTail).orElse(""),
@@ -215,7 +215,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
         }
         List<OrdSubOrder> rows = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)));
+                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
 
         List<String> moved = new java.util.ArrayList<>();
         for (OrdSubOrder sub : rows) {
@@ -239,7 +239,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
              * 而那时看起来像是我们没发货，实际只是报晚了。见 WxLogisticsTypes 类注释。
              */
             notifyShipping(sub);
-            moved.add(sub.getSubOrderNo());
+            moved.add(sub.getStoreOrderNo());
         }
 
         /*
@@ -247,10 +247,10 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
          * 逐单发事件会让他收到三条「到货了」。事件与状态变更同事务（Outbox）。
          */
         rows.stream()
-                .filter(s -> moved.contains(s.getSubOrderNo()))
+                .filter(s -> moved.contains(s.getStoreOrderNo()))
                 .collect(java.util.stream.Collectors.groupingBy(OrdSubOrder::getUserNo,
                         java.util.LinkedHashMap::new,
-                        java.util.stream.Collectors.mapping(OrdSubOrder::getSubOrderNo,
+                        java.util.stream.Collectors.mapping(OrdSubOrder::getStoreOrderNo,
                                 java.util.stream.Collectors.toList())))
                 .forEach((userNo, subNos) -> eventBus.publish(
                         new OrderEvents.SubOrdersArrived(userNo, pickupNo, subNos)));
@@ -262,7 +262,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
     public void reportException(String subOrderNo, String operatorNo, String label) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
         if (sub == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

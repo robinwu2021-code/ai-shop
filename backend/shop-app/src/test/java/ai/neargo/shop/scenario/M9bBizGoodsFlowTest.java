@@ -783,7 +783,7 @@ class M9bBizGoodsFlowTest {
         var sub = subOrderMapper.selectOne(
                 com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)
                         .last("limit 1"));
         assertThat(sub.getEntityNo()).as("结算键").isEqualTo(merchantNo);
         assertThat(sub.getStoreNo()).as("履约键 —— 漏写不会有任何症状，直到多门店放开那天")

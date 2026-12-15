@@ -197,7 +197,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 .withTrace(logisticsOrNull("trace", sub, () -> traceOf(sub)))
                 .withPaymentResolution(paymentResolutionOf(sub))
                 .withLogisticsSync(StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
-                        ? null : logisticsOrNull("sync", sub, () -> syncOf(sub.getSubOrderNo())));
+                        ? null : logisticsOrNull("sync", sub, () -> syncOf(sub.getStoreOrderNo())));
     }
 
     /**
@@ -208,7 +208,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         try {
             return read.get();
         } catch (org.springframework.dao.DataAccessException e) {
-            LOG.warn("ORDER_DETAIL_LOGISTICS_UNAVAILABLE {} {}: {}", part, sub.getSubOrderNo(),
+            LOG.warn("ORDER_DETAIL_LOGISTICS_UNAVAILABLE {} {}: {}", part, sub.getStoreOrderNo(),
                     e.getMostSpecificCause().getMessage());
             return null;
         }
@@ -235,7 +235,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
         OrderVO order = detailOf(sub);
         OrdOrder main = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, sub.getOrderNo()).last("limit 1")));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).last("limit 1")));
         String currency = main == null || main.getCurrency() == null ? "CNY" : main.getCurrency();
 
         MerchantOrderFullVO.Customer customer = new MerchantOrderFullVO.Customer(order.buyerNickname(),
@@ -248,10 +248,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
         if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getOfflineConfirmedAt(), null, main.getOrderNo(), main.getOfflineConfirmedBy()));
+                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy()));
         } else if (main != null && main.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getPaidAt(), main.getPayTradeNo(), main.getOrderNo(), null));
+                    main.getPaidAt(), main.getPayTradeNo(), main.getPayGroupNo(), null));
         }
 
         if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
@@ -261,7 +261,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         List<MerchantOrderFullVO.Operation> operations = DataScopeContext.executeWithoutScope(() ->
                 statusLogMapper.selectList(Wrappers.<OrdStatusLog>lambdaQuery()
-                        .eq(OrdStatusLog::getSubOrderNo, sub.getSubOrderNo())
+                        .eq(OrdStatusLog::getSubOrderNo, sub.getStoreOrderNo())
                         .orderByAsc(OrdStatusLog::getAt).orderByAsc(OrdStatusLog::getId))).stream()
                 .map(l -> new MerchantOrderFullVO.Operation(l.getAt() == null ? 0L : l.getAt(), l.getEvent(),
                         l.getFromStatus(), l.getStatus(), l.getLabel(), l.getOperatorType(), l.getOperatorNo()))
@@ -270,7 +270,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         MerchantOrderFullVO.Invoice invoice = null;
         if (invoiceRequests != null) {
             OrdInvoiceRequest r = DataScopeContext.executeWithoutScope(() -> invoiceRequests.selectOne(
-                    Wrappers.<OrdInvoiceRequest>lambdaQuery().eq(OrdInvoiceRequest::getOrderNo, sub.getOrderNo())
+                    Wrappers.<OrdInvoiceRequest>lambdaQuery().eq(OrdInvoiceRequest::getOrderNo, sub.getPayGroupNo())
                             .orderByDesc(OrdInvoiceRequest::getId).last("limit 1")));
             if (r != null) {
                 invoice = new MerchantOrderFullVO.Invoice(r.getRequestNo(), r.getStatus(), r.getTitleType(),
@@ -301,9 +301,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 || sub.getExpressNo() == null || sub.getExpressNo().isBlank()) {
             return null;
         }
-        var tracked = logisticsPort.track(LogisticsPort.TrackQuery.subOrder(sub.getSubOrderNo(), "BIZ", refresh));
+        var tracked = logisticsPort.track(LogisticsPort.TrackQuery.subOrder(sub.getStoreOrderNo(), "BIZ", refresh));
         if (refresh && shipmentConverger != null) {
-            logisticsPort.shipmentSnapshotOf(sub.getSubOrderNo()).ifPresent(snapshot ->
+            logisticsPort.shipmentSnapshotOf(sub.getStoreOrderNo()).ifPresent(snapshot ->
                     shipmentConverger.converge(snapshot.sourceShipmentNo(), snapshot.sourceShipmentVersion(),
                             snapshot.waybillNo(), snapshot.status(), snapshot.signedAt(),
                             snapshot.signedNodeAt(), snapshot.firstTraceAt(), snapshot.source()));
@@ -321,7 +321,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     public List<LogisticsPort.UpdateRecord> logisticsUpdates(String merchantNo, String storeNo, String subOrderNo) {
         OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
         return logisticsPort == null || !OrdSubOrder.EXPRESS.equals(sub.getFulfillment())
-                ? List.of() : logisticsPort.updatesOf(sub.getSubOrderNo());
+                ? List.of() : logisticsPort.updatesOf(sub.getStoreOrderNo());
     }
 
     /**
@@ -341,7 +341,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          */
         if (logisticsPort == null) {
             // 没装配 logistics 域时回落到换源前的读法，保证不比之前少给
-            return shipmentTracePort.traceOf(sub.getSubOrderNo())
+            return shipmentTracePort.traceOf(sub.getStoreOrderNo())
                     .map(ct -> new OrderVO.Trace(ct.status(), ct.nodes().stream()
                             // **坐标要带上**：sh-trace 的地图要「至少两个带坐标的点」才画。
                             // 此前这里用 3 参构造，与 /trace 那个出口给的不是同一份东西 ——
@@ -350,7 +350,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                                     n.latE6(), n.lngE6())).toList()))
                     .orElse(null);
         }
-        return logisticsPort.track(LogisticsPort.TrackQuery.cachedSubOrder(sub.getSubOrderNo(), "BIZ"))
+        return logisticsPort.track(LogisticsPort.TrackQuery.cachedSubOrder(sub.getStoreOrderNo(), "BIZ"))
                 .map(v -> new OrderVO.Trace(v.status(),
                                 v.nodes().stream().map(n -> new OrderVO.Trace.Node(n.at(), n.text(),
                                         n.location(), n.latE6(), n.lngE6())).toList(),
@@ -397,7 +397,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (shipped && no.equals(sub.getExpressNo()) && expressCompany.equals(sub.getExpressCompany())) {
             return toVO(sub);
         }
-        if (hasOpenAfterSale(sub.getSubOrderNo())) {
+        if (hasOpenAfterSale(sub.getStoreOrderNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         OrderStateMachine.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
@@ -406,7 +406,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,
                     "商家发货：" + no, OrderContext.authorizedOnly());
             if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment()))
-                orderPrintFacts.recordDeliveryHandover(sub.getOrderNo(), sub.getSubOrderNo(), no);
+                orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), no);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
@@ -430,8 +430,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 经门（原地动作）：只在待发货时能点；**有进行中售后时不许点**（退货退款逻辑 §12-4）——
         // 买家已经在申请退款了，此刻再点备货只会让那张申请多一层「已备货」的说法
         statusWriter.order(sub, OrderEvent.PREPARE, Actor.MERCHANT, merchantNo, "商家开始备货",
-                OrderContext.authorizedOnly().withOpenAfterSale(hasOpenAfterSale(sub.getSubOrderNo())));
-        if (orderPrintFacts != null) orderPrintFacts.recordPicking(sub.getOrderNo(), sub.getSubOrderNo());
+                OrderContext.authorizedOnly().withOpenAfterSale(hasOpenAfterSale(sub.getStoreOrderNo())));
+        if (orderPrintFacts != null) orderPrintFacts.recordPicking(sub.getPayGroupNo(), sub.getStoreOrderNo());
         return toVO(sub);
     }
 
@@ -444,19 +444,19 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         }
         var order=DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo,sub.getOrderNo()).last("LIMIT 1")));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo,sub.getPayGroupNo()).last("LIMIT 1")));
         if(order==null || !OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus())) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         // Source/pay checks run before acquiring a core write lock. Repeat ownership/state checks under the lock.
-        if(cardPaymentGate!=null) cardPaymentGate.requireReady(order.getTenantNo(),order.getOrderNo());
+        if(cardPaymentGate!=null) cardPaymentGate.requireReady(order.getTenantNo(),order.getPayGroupNo());
         return offlineTransactions.execute(status -> confirmOfflinePayLocked(merchantNo,storeNo,subOrderNo,operator));
     }
 
     private OrderVO confirmOfflinePayLocked(String merchantNo,String storeNo,String subOrderNo,String operator) {
         OrdSubOrder sub = require(merchantNo, storeNo, subOrderNo);
         List<OrdSubOrder> siblings = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getOrderNo, sub.getOrderNo())));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, sub.getPayGroupNo())));
         if (siblings.stream()
                 .anyMatch(
                         row ->
@@ -473,7 +473,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 已验证完整集合；B端SELF维度不等于主单买家，资金入口读取须解域。
         OrdOrder order = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                        .eq(OrdOrder::getOrderNo, sub.getOrderNo()).last("FOR UPDATE")));
+                        .eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).last("FOR UPDATE")));
         if (order == null || !OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus())) {
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
@@ -483,7 +483,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         DataScopeContext.executeWithoutScope(() -> orderMapper.updateById(order));
 
         DataScopeContext.executeWithoutScope(() -> {
-            orderService.markPaid(order.getOrderNo(), PayModes.OFFLINE, "OFFLINE:" + operator);
+            orderService.markPaid(order.getPayGroupNo(), PayModes.OFFLINE, "OFFLINE:" + operator);
             return null;
         });
         OrdSubOrder after = require(merchantNo, storeNo, subOrderNo);
@@ -541,7 +541,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return;   // 裁剪部署 / 单测里没装事件总线，不拦业务
         }
         eventBus.publish(new ai.neargo.shop.spi.trade.OrderEvents.SubOrderShipped(
-                sub.getSubOrderNo(), sub.getOrderNo(), sub.getEntityNo(), sub.getUserNo(),
+                sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getEntityNo(), sub.getUserNo(),
                 sub.getFulfillment(), expressCompany, expressNo));
     }
 
@@ -563,10 +563,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private void notifyShipping(OrdSubOrder sub) {
         if (shippingUploadPort == null) {
             LOG.error("[wxship] 装配里没有 ShippingUploadPort，子单 {} 不会上报 —— 这笔钱会结不出来",
-                    sub.getSubOrderNo());
+                    sub.getStoreOrderNo());
             return;
         }
-        shippingUploadPort.enqueue(sub.getOrderNo(), sub.getSubOrderNo(), sub.getFulfillment());
+        shippingUploadPort.enqueue(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getFulfillment());
     }
 
     /**
@@ -578,7 +578,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private OrdSubOrder require(String merchantNo, String storeNo, String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo)
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo)
                         .eq(OrdSubOrder::getEntityNo, merchantNo)
                         // 门店维度再收窄：只按主体判的话，A 店店员能翻出 B 店的单
                         .eq(storeNo != null && !storeNo.isBlank(), OrdSubOrder::getStoreNo, storeNo)
@@ -591,7 +591,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     private void requireGenericFulfillment(OrdSubOrder sub) {
         long owned = DataScopeContext.executeWithoutScope(() -> subOrderMapper.countIndustrySources(
-                sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getOrderNo(), sub.getSubOrderNo()));
+                sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getPayGroupNo(), sub.getStoreOrderNo()));
         if (owned > 0) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
@@ -605,7 +605,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private boolean hasOpenAfterSale(String subOrderNo) {
         Long n = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectCount(
                 Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdAfterSale::getSubOrderNo, subOrderNo)
+                        .eq(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .notIn(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REFUNDED,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REJECTED,
@@ -615,7 +615,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     private void log(OrdSubOrder sub, String status, String label, String operatorNo) {
         OrdStatusLog row = new OrdStatusLog();
-        row.setSubOrderNo(sub.getSubOrderNo());
+        row.setSubOrderNo(sub.getStoreOrderNo());
         row.setStatus(status);
         row.setLabel(label);
         row.setOperatorType("MERCHANT");
@@ -705,9 +705,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         Page<OrdSubOrder> p = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectPage(Page.of(page, size), w));
         Map<String, LogisticsPort.SyncResult> summaries = logisticsPort == null ? Map.of()
-                : logisticsPort.summariesOf(p.getRecords().stream().map(OrdSubOrder::getSubOrderNo).toList());
+                : logisticsPort.summariesOf(p.getRecords().stream().map(OrdSubOrder::getStoreOrderNo).toList());
         List<OrderVO> records = p.getRecords().stream().map(sub -> toVO(sub)
-                .withLogisticsSync(asSync(summaries.get(sub.getSubOrderNo())))).toList();
+                .withLogisticsSync(asSync(summaries.get(sub.getStoreOrderNo())))).toList();
         return PageData.of(records, p.getTotal(), p.getCurrent(), p.getSize());
     }
 
@@ -738,21 +738,21 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 + "ord_store_order.created_at ASC, ord_store_order.store_order_no ASC");
         Page<OrdSubOrder> selected = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectPage(Page.of(page, size), w));
-        List<String> nos = selected.getRecords().stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> nos = selected.getRecords().stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, ai.neargo.shop.trade.entity.OrdAfterSale> afterSales = new java.util.HashMap<>();
         if (includeAfterSale && !nos.isEmpty()) {
             DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                     Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
-                            .in(ai.neargo.shop.trade.entity.OrdAfterSale::getSubOrderNo, nos)
+                            .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, nos)
                             .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.RETURNING,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.WAIT_RECEIPT)
                             .orderByDesc(ai.neargo.shop.trade.entity.OrdAfterSale::getId)))
-                    .forEach(as -> afterSales.putIfAbsent(as.getSubOrderNo(), as));
+                    .forEach(as -> afterSales.putIfAbsent(as.getStoreOrderNo(), as));
         }
         List<WorkItem> rows = selected.getRecords().stream().map(sub -> {
-            var as = afterSales.get(sub.getSubOrderNo());
+            var as = afterSales.get(sub.getStoreOrderNo());
             String action = as != null ? "AFTER_SALE" : OrdSubOrder.WAIT_PAY.equals(sub.getStatus())
                     ? "RECEIVE_PAYMENT" : OrdSubOrder.WAIT_FULFILL.equals(sub.getStatus())
                     ? "FULFILL" : "VERIFY";
@@ -780,7 +780,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      */
     private OrderVO toVO(OrdSubOrder s) {
         List<OrderVO.ItemVO> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, s.getSubOrderNo())).stream()
+                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())).stream()
                 .map(i -> new OrderVO.ItemVO(i.getGoodsNo(), s.getEntityNo(), i.getSkuNo(),
                         i.getTitle(), i.getCover(), i.getSpec(),
                         i.getPrice() == null ? 0L : i.getPrice(),
@@ -793,10 +793,10 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // paidAt 只在主单上（子单没有这一列），同 toOpsVO 的做法 join 回去取
         var main = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getOrderNo, s.getOrderNo())
+                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, s.getPayGroupNo())
                         .last("limit 1")));
 
-        return new OrderVO(s.getSubOrderNo(), s.getOrderNo(),
+        return new OrderVO(s.getStoreOrderNo(), s.getPayGroupNo(),
                 // 同 C 端：下发展示状态。b-app 的「待发货/已发货/待核销」三个标签页靠它区分；
                 // 带主单状态 —— 不带的话货到付款单显示「待付款」，「确认收款」按钮永远不出
                 OrderStatusView.toContract(s.getStatus(), main == null ? null : main.getStatus()), s.getFulfillment(),
@@ -1225,16 +1225,16 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return;
         }
         java.util.Set<String> subNos = refunds.stream()
-                .map(ai.neargo.shop.trade.entity.OrdAfterSale::getSubOrderNo)
+                .map(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo)
                 .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         java.util.Map<String, OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                         subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                                .in(OrdSubOrder::getSubOrderNo, subNos)))
+                                .in(OrdSubOrder::getStoreOrderNo, subNos)))
                 .stream().collect(java.util.stream.Collectors.toMap(
-                        OrdSubOrder::getSubOrderNo, x -> x, (x, y) -> x));
+                        OrdSubOrder::getStoreOrderNo, x -> x, (x, y) -> x));
 
         for (ai.neargo.shop.trade.entity.OrdAfterSale r : refunds) {
-            OrdSubOrder sub = subs.get(r.getSubOrderNo());
+            OrdSubOrder sub = subs.get(r.getStoreOrderNo());
             if (sub == null || sub.getStoreNo() == null) {
                 continue;
             }
@@ -1309,20 +1309,20 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return List.of();
         }
         java.util.Map<String, OrdSubOrder> subs = sold.stream()
-                .filter(o -> o.getSubOrderNo() != null && o.getStoreNo() != null && o.getCreatedAt() != null)
+                .filter(o -> o.getStoreOrderNo() != null && o.getStoreNo() != null && o.getCreatedAt() != null)
                 .collect(java.util.stream.Collectors.toMap(
-                        OrdSubOrder::getSubOrderNo, x -> x, (x, y) -> x));
+                        OrdSubOrder::getStoreOrderNo, x -> x, (x, y) -> x));
         if (subs.isEmpty()) {
             return List.of();
         }
 
         List<ai.neargo.shop.trade.entity.OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(Wrappers.<ai.neargo.shop.trade.entity.OrdItem>lambdaQuery()
-                        .in(ai.neargo.shop.trade.entity.OrdItem::getSubOrderNo, subs.keySet())));
+                        .in(ai.neargo.shop.trade.entity.OrdItem::getStoreOrderNo, subs.keySet())));
 
         java.util.Map<String, GoodsAcc> acc = new java.util.LinkedHashMap<>();
         for (ai.neargo.shop.trade.entity.OrdItem it : items) {
-            OrdSubOrder sub = subs.get(it.getSubOrderNo());
+            OrdSubOrder sub = subs.get(it.getStoreOrderNo());
             if (sub == null || it.getGoodsNo() == null) {
                 continue;
             }
@@ -1513,8 +1513,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             w.eq(OrdSubOrder::getEntityNo, merchantNo);
         }
         if (keyword != null && !keyword.isBlank()) {
-            w.and(x -> x.like(OrdSubOrder::getSubOrderNo, keyword)
-                    .or().like(OrdSubOrder::getOrderNo, keyword));
+            w.and(x -> x.like(OrdSubOrder::getStoreOrderNo, keyword)
+                    .or().like(OrdSubOrder::getPayGroupNo, keyword));
         }
         w.orderByDesc(OrdSubOrder::getId);
 
@@ -1545,7 +1545,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 走数据域：兄弟单里不属于自己域的那几条不该出现 ——
         // 「他这一单还买了别家什么」对配了商家域的运营来说，答案本来就该是残缺的
         return subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, parentNo)
+                        .eq(OrdSubOrder::getPayGroupNo, parentNo)
                         .orderByAsc(OrdSubOrder::getId))
                 .stream().map(this::toOpsVO).toList();
     }
@@ -1648,7 +1648,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
      */
     private OrdSubOrder requireInScope(String subOrderNo) {
         OrdSubOrder sub = subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1"));
+                .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1"));
         if (sub == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -1667,7 +1667,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private OrdSubOrder requireAny(String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
         if (sub == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -1676,18 +1676,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     private PaymentResolutionView paymentResolutionOf(OrdSubOrder sub) {
         OrdOrder parent = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, sub.getOrderNo()).last("LIMIT 1")));
-        return parent == null ? null : paymentResolutions.view(parent.getOrderNo(), parent.getUserNo());
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).last("LIMIT 1")));
+        return parent == null ? null : paymentResolutions.view(parent.getPayGroupNo(), parent.getUserNo());
     }
 
     private OpsOrderVO toOpsVO(OrdSubOrder s) {
         List<OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, s.getSubOrderNo())));
+                        .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())));
         // 社区在主单上，子单没有
         var main = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getOrderNo, s.getOrderNo())
+                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, s.getPayGroupNo())
                         .last("limit 1")));
 
         long created = s.getCreatedAt() == null ? 0L
@@ -1699,13 +1699,13 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          */
         OrdStatusLog last = DataScopeContext.executeWithoutScope(() ->
                 statusLogMapper.selectOne(Wrappers.<OrdStatusLog>lambdaQuery()
-                        .eq(OrdStatusLog::getSubOrderNo, s.getSubOrderNo())
+                        .eq(OrdStatusLog::getSubOrderNo, s.getStoreOrderNo())
                         .orderByDesc(OrdStatusLog::getId).last("limit 1")));
         long statusAt = last != null && last.getAt() != null ? last.getAt()
                 : (s.getUpdatedAt() == null ? created
                 : s.getUpdatedAt().atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
 
-        return new OpsOrderVO(s.getSubOrderNo(), s.getOrderNo(),
+        return new OpsOrderVO(s.getStoreOrderNo(), s.getPayGroupNo(),
                 OrderStatusView.toContract(s.getStatus(), main == null ? null : main.getStatus()),
                 s.getEntityNo(), s.getEntityName(),
                 main == null ? null : main.getCommunityNo(),

@@ -77,8 +77,8 @@ public class RefundExecutionStore {
         boolean valid =
                 child != null
                         && "LEGACY_FUNDED".equals(child.getAdmissionKind())
-                        && Objects.equals(row.getSubOrderNo(), child.getSubOrderNo())
-                        && Objects.equals(row.getOrderNo(), child.getOrderNo())
+                        && Objects.equals(row.getSubOrderNo(), child.getStoreOrderNo())
+                        && Objects.equals(row.getOrderNo(), child.getPayGroupNo())
                         && Objects.equals(row.getTenantNo(), child.getTenantNo())
                         && Objects.equals(row.getSubOrderNo(), hint.getSubOrderNo())
                         && Objects.equals(row.getOrderNo(), hint.getOrderNo())

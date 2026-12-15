@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
 public interface StatusCasMapper extends TradeSqlMapper {
 
     /** 单笔完成先锁当前事实，售后占位与同订单其他写入不能穿过该串行点。 */
-    @Select("SELECT *, store_order_no AS sub_order_no, pay_group_no AS order_no FROM ord_store_order WHERE store_order_no = #{no} AND deleted = 0 FOR UPDATE")
+    @Select("SELECT * FROM ord_store_order WHERE store_order_no = #{no} AND deleted = 0 FOR UPDATE")
     OrdSubOrder lockOrder(@Param("no") String no);
 
     @Update(

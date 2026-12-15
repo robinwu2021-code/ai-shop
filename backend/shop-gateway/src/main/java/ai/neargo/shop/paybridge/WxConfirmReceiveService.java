@@ -156,7 +156,7 @@ public class WxConfirmReceiveService {
     private String orderNoOf(String subOrderNo) {
         OrdSubOrder s = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
-        return s == null ? null : s.getOrderNo();
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
+        return s == null ? null : s.getPayGroupNo();
     }
 }

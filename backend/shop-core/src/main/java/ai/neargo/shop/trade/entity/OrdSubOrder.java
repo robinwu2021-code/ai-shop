@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.Fulfillments;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
@@ -101,10 +102,10 @@ public class OrdSubOrder extends BaseEntity {
     /** Copied from the immutable checkout operation, never a public pay-mode flag. */
     private String admissionKind;
 
-    @TableField("store_order_no") // D1a：列已改名，Java 字段名 D1b 再改
-    private String subOrderNo;
-    @TableField("pay_group_no") // D1a：列已改名，Java 字段名 D1b 再改
-    private String orderNo;
+    @JsonProperty("subOrderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String storeOrderNo;
+    @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String payGroupNo;
     private String userNo;
     private String entityNo;
 

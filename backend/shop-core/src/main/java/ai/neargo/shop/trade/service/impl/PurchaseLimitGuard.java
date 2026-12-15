@@ -75,17 +75,17 @@ public class PurchaseLimitGuard {
         }
         List<String> subNos = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
                         Wrappers.<OrdSubOrder>lambdaQuery()
-                                .select(OrdSubOrder::getSubOrderNo)
+                                .select(OrdSubOrder::getStoreOrderNo)
                                 .eq(OrdSubOrder::getUserNo, userNo)
                                 .notIn(OrdSubOrder::getStatus, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED)
                                 .last(currentRead, "FOR UPDATE")))
-                .stream().map(OrdSubOrder::getSubOrderNo).toList();
+                .stream().map(OrdSubOrder::getStoreOrderNo).toList();
         if (subNos.isEmpty()) {
             return out;
         }
         List<OrdItem> rows = DataScopeContext.executeWithoutScope(() -> itemMapper.selectList(
                 Wrappers.<OrdItem>lambdaQuery()
-                        .in(OrdItem::getSubOrderNo, subNos)
+                        .in(OrdItem::getStoreOrderNo, subNos)
                         .in(OrdItem::getGoodsNo, goodsNos)
                         .last(currentRead, "FOR UPDATE")));
         for (OrdItem r : rows) {
@@ -107,14 +107,14 @@ public class PurchaseLimitGuard {
     public void requireMeasured(String userNo, Map<String, BigDecimal> wanted, Map<String, Integer> limits) {
         if (limits.isEmpty() || !enforced()) return;
         var subNos = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().select(OrdSubOrder::getSubOrderNo)
+                Wrappers.<OrdSubOrder>lambdaQuery().select(OrdSubOrder::getStoreOrderNo)
                         .eq(OrdSubOrder::getUserNo, userNo)
                         .notIn(OrdSubOrder::getStatus, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED)))
-                .stream().map(OrdSubOrder::getSubOrderNo).toList();
+                .stream().map(OrdSubOrder::getStoreOrderNo).toList();
         var bought = new HashMap<String, BigDecimal>();
         if (!subNos.isEmpty()) {
             var rows = DataScopeContext.executeWithoutScope(() -> itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                    .in(OrdItem::getSubOrderNo, subNos).in(OrdItem::getGoodsNo, limits.keySet())));
+                    .in(OrdItem::getStoreOrderNo, subNos).in(OrdItem::getGoodsNo, limits.keySet())));
             for (var row : rows) if (!Boolean.TRUE.equals(row.getIsGift())) {
                 var quantity = row.getSaleQuantity() != null ? row.getSaleQuantity()
                         : row.getQty() == null ? BigDecimal.ZERO : BigDecimal.valueOf(row.getQty());

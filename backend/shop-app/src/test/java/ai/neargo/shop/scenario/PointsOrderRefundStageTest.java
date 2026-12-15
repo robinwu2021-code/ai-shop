@@ -161,8 +161,8 @@ class PointsOrderRefundStageTest {
         assertThat(refunds.confirmedTotals(f.sub)).isEqualTo(
                 new OrderPointsRefundCoordinator.ConfirmedTotals(7,3));
         var refundedSub=new ai.neargo.shop.trade.entity.OrdSubOrder();
-        refundedSub.setSubOrderNo(f.sub);
-        refundedSub.setOrderNo(f.proof.orderNo());
+        refundedSub.setStoreOrderNo(f.sub);
+        refundedSub.setPayGroupNo(f.proof.orderNo());
         refundedSub.setStatus(ai.neargo.shop.trade.entity.OrdSubOrder.REFUNDED);
         assertThat(orders.returnedOf(refundedSub).pointsReturned()).isEqualTo(7);
         assertThat(orders.returnedOf(refundedSub).pointsClawedBack()).isEqualTo(3);

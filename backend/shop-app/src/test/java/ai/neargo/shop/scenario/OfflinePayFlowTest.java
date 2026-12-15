@@ -480,7 +480,7 @@ class OfflinePayFlowTest {
          */
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         assertThat(sub.getPointsFeeMinor() == null ? 0L : sub.getPointsFeeMinor())
                 .as("线下收不到这笔钱 —— 记上就是给积分池挂一笔永远不到账的应收")
                 .isZero();
@@ -581,7 +581,7 @@ class OfflinePayFlowTest {
     private OrdOrder order(String orderNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                        .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1")));
+                        .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1")));
     }
 
     /**

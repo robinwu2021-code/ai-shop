@@ -29,16 +29,16 @@ public final class OrderAssembler {
     /** 组装买家订单详情。{@code subs} 为该主单下全部子单（按稳定序），{@code items} 为全部行。 */
     public static UnifiedOrderVO toUnified(OrdOrder order, List<OrdSubOrder> subs, List<OrdItem> items) {
         Map<String, List<OrdItem>> itemsBySub = items.stream()
-                .collect(Collectors.groupingBy(OrdItem::getSubOrderNo));
+                .collect(Collectors.groupingBy(OrdItem::getStoreOrderNo));
         List<OrderPackageVO> packages = new ArrayList<>();
         int seq = 0;
         for (OrdSubOrder s : subs) {
             seq++;
             packages.add(toPackage("P" + seq, s,
-                    itemsBySub.getOrDefault(s.getSubOrderNo(), List.of()), order.getStatus()));
+                    itemsBySub.getOrDefault(s.getStoreOrderNo(), List.of()), order.getStatus()));
         }
         String status = OrderStatusProjector.aggregate(order.getStatus(), subStatuses(subs));
-        return new UnifiedOrderVO(order.getOrderNo(), status,
+        return new UnifiedOrderVO(order.getPayGroupNo(), status,
                 order.getPayAmount(), order.getPaidAt(), packages.size(), packages);
     }
 
@@ -47,14 +47,14 @@ public final class OrderAssembler {
         String status = OrderStatusProjector.aggregate(order.getStatus(), subStatuses(subs));
         OrdItem first = items.isEmpty() ? null : items.get(0);
         int count = items.stream().mapToInt(i -> i.getQty() == null ? 0 : i.getQty()).sum();
-        return new OrderListItemVO(order.getOrderNo(), status, order.getPayAmount(), subs.size(),
+        return new OrderListItemVO(order.getPayGroupNo(), status, order.getPayAmount(), subs.size(),
                 first == null ? null : first.getTitle(), first == null ? null : first.getCover(), count);
     }
 
     static OrderPackageVO toPackage(String packageId, OrdSubOrder s, List<OrdItem> items, String mainStatus) {
         String status = OrderStatusProjector.contract(s.getStatus(), mainStatus);
         List<OrderLineVO> lines = items.stream().map(OrderAssembler::toLine).toList();
-        return new OrderPackageVO(packageId, s.getSubOrderNo(), s.getEntityNo(), s.getEntityName(),
+        return new OrderPackageVO(packageId, s.getStoreOrderNo(), s.getEntityNo(), s.getEntityName(),
                 s.getStoreNo(), status, s.getFulfillment(), s.getExpressCompany(), s.getExpressNo(),
                 s.getVerifyCode(), s.getReceiverName(), s.getReceiverPhone(), s.getReceiverAddress(), lines);
     }

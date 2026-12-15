@@ -27,8 +27,8 @@ class RefundFinancialOwnerServiceTest {
 
     @Test void sourceMoneyUsesOnlyRemoteOriginalAttemptWhileLegacyOwnerRemainsUntouched() {
         var child = new OrdSubOrder(); child.setTenantNo("MAIN"); child.setEntityNo("E1"); child.setStoreNo("ST1");
-        child.setUserNo("U1"); child.setOrderNo("O1"); child.setSubOrderNo("S1");
-        var sale = new OrdAfterSale(); sale.setAfterSaleNo("AS1"); sale.setOrderNo("O1"); sale.setSubOrderNo("S1");
+        child.setUserNo("U1"); child.setPayGroupNo("O1"); child.setStoreOrderNo("S1");
+        var sale = new OrdAfterSale(); sale.setAfterSaleNo("AS1"); sale.setPayGroupNo("O1"); sale.setStoreOrderNo("S1");
         sale.setEntityNo("E1"); sale.setUserNo("U1"); sale.setSourceSystem("FOOD");
         var binding = new OrdIndustryOrderSource(); binding.setTenantNo("MAIN"); binding.setEntityNo("E1");
         binding.setStoreNo("ST1"); binding.setBuyerNo("U1"); binding.setOrderNo("O1"); binding.setSubOrderNo("S1");
@@ -36,7 +36,7 @@ class RefundFinancialOwnerServiceTest {
         when(sources.selectOne(any())).thenReturn(binding); when(children.selectOne(any())).thenReturn(child);
         when(cases.selectOne(any())).thenReturn(sale); when(payments.getObject()).thenReturn(remotePayments);
         when(refunds.getObject()).thenReturn(remoteRefunds);
-        var parent = new OrdOrder(); parent.setOrderNo("O1"); parent.setPayAmount(100L); parent.setCurrency("USD");
+        var parent = new OrdOrder(); parent.setPayGroupNo("O1"); parent.setPayAmount(100L); parent.setCurrency("USD");
         parent.setPayChannel("WECHAT"); parent.setPayTradeNo("TX1");
         var attempt = new OrdinaryPaymentPort.Attempt("REMOTE-P1", "O1-2", "O1", "U1", "E1", "WECHAT", "TX1",
                 100L, "USD", "SUCCESS", "DOC1");

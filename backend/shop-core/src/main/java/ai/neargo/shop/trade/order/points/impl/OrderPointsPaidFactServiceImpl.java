@@ -55,7 +55,7 @@ public class OrderPointsPaidFactServiceImpl implements OrderPointsPaidFactServic
                         () ->
                                 orders.selectOne(
                                         Wrappers.<OrdOrder>lambdaQuery()
-                                                .eq(OrdOrder::getOrderNo, orderNo)
+                                                .eq(OrdOrder::getPayGroupNo, orderNo)
                                                 .last("FOR UPDATE")));
         require(
                 root != null
@@ -92,11 +92,11 @@ public class OrderPointsPaidFactServiceImpl implements OrderPointsPaidFactServic
                             () ->
                                     subs.selectOne(
                                             Wrappers.<OrdSubOrder>lambdaQuery()
-                                                    .eq(OrdSubOrder::getSubOrderNo, a.subOrderNo())
+                                                    .eq(OrdSubOrder::getStoreOrderNo, a.subOrderNo())
                                                     .last("FOR UPDATE")));
             require(
                     child != null
-                            && orderNo.equals(child.getOrderNo())
+                            && orderNo.equals(child.getPayGroupNo())
                             && a.userNo().equals(child.getUserNo())
                             && a.merchantNo().equals(child.getEntityNo())
                             && a.storeNo().equals(child.getStoreNo()),
@@ -121,7 +121,7 @@ public class OrderPointsPaidFactServiceImpl implements OrderPointsPaidFactServic
                             () ->
                                     items.selectList(
                                             Wrappers.<OrdItem>lambdaQuery()
-                                                    .eq(OrdItem::getSubOrderNo, a.subOrderNo())));
+                                                    .eq(OrdItem::getStoreOrderNo, a.subOrderNo())));
             Map<String, OrdItem> byItem = new HashMap<>();
             for (var item : actual)
             if (!Boolean.TRUE.equals(item.getIsGift()))

@@ -95,9 +95,9 @@ class IndustryCheckoutServiceTest {
         binding.setSourceSystem("FOOD"); binding.setSourceType("CART"); binding.setSourceNo("C");
         binding.setSourceHash("a".repeat(64)); binding.setEconomicsHash("b".repeat(64)); binding.setConfirmationDigest("d".repeat(64));
         binding.setAllocationsJson("{\"allocations\":[{\"orderItemId\":10}],\"evidence\":[{\"source\":{\"skuNo\":\"SKU\"},\"allocation\":{\"qty\":2}}]}");
-        var order = new OrdOrder(); order.setTenantNo("MAIN"); order.setOrderNo("O"); order.setUserNo("U");
+        var order = new OrdOrder(); order.setTenantNo("MAIN"); order.setPayGroupNo("O"); order.setUserNo("U");
         order.setCurrency("CNY"); order.setPayAmount(210L); order.setStatus(OrdOrder.WAIT_PAY); order.setPayDeadlineAt(System.currentTimeMillis() + 900_000);
-        var sub = new OrdSubOrder(); sub.setSubOrderNo("OS"); sub.setPayAmount(210L); sub.setInventoryLifecycleVersion(2);
+        var sub = new OrdSubOrder(); sub.setStoreOrderNo("OS"); sub.setPayAmount(210L); sub.setInventoryLifecycleVersion(2);
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         var route = new MerchantQueryPort.PaymentRoute("E", "S", "PM", "WECHAT", "SUB_MCH", "ACCOUNT:2", "DIRECT");
         var request = new SettlePort.PaymentOpen("O", "U", "E", "WECHAT", 210, "订单 O", "CNY", List.of(new SettlePort.PaymentStore("OS", route)));

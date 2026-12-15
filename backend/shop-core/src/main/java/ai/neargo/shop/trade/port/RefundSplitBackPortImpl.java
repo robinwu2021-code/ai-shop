@@ -92,7 +92,7 @@ public class RefundSplitBackPortImpl implements RefundSplitBackPort {
             if (execution != null) progress.put(no, execution);
         }
         return rows.stream().map(as -> new PendingBack(
-                as.getAfterSaleNo(), as.getSubOrderNo(), as.getOrderNo(),
+                as.getAfterSaleNo(), as.getStoreOrderNo(), as.getPayGroupNo(),
                 as.getEntityNo(),
                 java.util.Optional.ofNullable(merchants.get(as.getEntityNo()))
                         .map(MerchantQueryPort.MerchantBrief::merchantName).orElse(null),
@@ -103,7 +103,7 @@ public class RefundSplitBackPortImpl implements RefundSplitBackPort {
                 // **必须是列表不是 null**：运营端契约把 images 声明成必填数组，
                 // 缺了会在渲染时 `.map of undefined` —— 那是整块不渲染，不是显示空白
                 readImages(as.getImages()),
-                as.getLiability(), verdictOf(as.getSubOrderNo()),
+                as.getLiability(), verdictOf(as.getStoreOrderNo()),
                 as.getCreatedAt() == null ? 0L
                         : as.getCreatedAt().atZone(java.time.ZoneId.systemDefault())
                                 .toInstant().toEpochMilli(), as.getSplitReversed(), progress(progress.get(as.getAfterSaleNo()))))

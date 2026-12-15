@@ -45,8 +45,8 @@ class OrderCreationNumberReservationsTest {
     @Test void cancellationReservesWhenPaymentChangesFromWaitingToPaidAfterPlanning() {
         var numbers = mock(DocumentNumberCoordinator.class);
         var payments = mock(PaymentMapper.class); var children = mock(StoreOrderMapper.class);
-        var child = new ai.neargo.shop.trade.entity.OrdSubOrder(); child.setOrderNo("MAIN");
-        var payment = new ai.neargo.shop.trade.entity.OrdOrder(); payment.setOrderNo("MAIN"); payment.setStatus("WAIT_PAY");
+        var child = new ai.neargo.shop.trade.entity.OrdSubOrder(); child.setPayGroupNo("MAIN");
+        var payment = new ai.neargo.shop.trade.entity.OrdOrder(); payment.setPayGroupNo("MAIN"); payment.setStatus("WAIT_PAY");
         when(children.selectOne(any())).thenReturn(child); when(payments.selectOne(any())).thenReturn(payment);
         when(children.selectCount(any())).thenReturn(3L);
         when(numbers.withReservation(anyMap(), any())).thenAnswer(call -> {

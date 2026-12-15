@@ -34,7 +34,7 @@ public class MybatisRefundSourceStore implements RefundSourceStore {
     @Override
     public String payChannel(String orderNo) {
         OrdOrder o = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1")));
+                .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1")));
         return o == null ? null : o.getPayChannel();
     }
 }

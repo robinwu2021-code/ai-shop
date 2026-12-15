@@ -47,10 +47,10 @@ public interface RefundExecutionMapper extends TradeTableMapper<OrdRefundExecuti
     @Select(LOCK_SUB)
     OrdSubOrder lockSub(String sub);
 
-    @Select("SELECT *, store_order_no AS sub_order_no, pay_group_no AS order_no FROM ord_after_sale WHERE after_sale_no=#{as} AND deleted=0 FOR UPDATE")
+    @Select("SELECT * FROM ord_after_sale WHERE after_sale_no=#{as} AND deleted=0 FOR UPDATE")
     OrdAfterSale lockAfterSale(String as);
 
-    @Select("SELECT *, store_order_no AS sub_order_no, pay_group_no AS order_no FROM ord_item WHERE store_order_no=#{sub} AND deleted=0 ORDER BY id FOR UPDATE")
+    @Select("SELECT * FROM ord_item WHERE store_order_no=#{sub} AND deleted=0 ORDER BY id FOR UPDATE")
     List<OrdItem> items(String sub);
 
     @Select("SELECT * FROM ord_points_refund_execution WHERE after_sale_no=#{as} AND deleted=0")

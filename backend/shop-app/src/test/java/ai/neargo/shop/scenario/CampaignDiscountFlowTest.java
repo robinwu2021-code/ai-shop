@@ -254,14 +254,14 @@ class CampaignDiscountFlowTest {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdItem>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdItem::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdItem::getPayGroupNo, orderNo)));
     }
 
     private long payAmountOf(String orderNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getOrderNo, orderNo))).getPayAmount();
+                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, orderNo))).getPayAmount();
     }
 
     private void flash(String entityNo, long price, String goodsNo) {
@@ -381,7 +381,7 @@ class CampaignDiscountFlowTest {
         var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)));
         return subs.stream()
                 .mapToLong(s -> "discountMerchant".equals(field)
                         ? nz(s.getDiscountMerchant()) : nz(s.getDiscountPlatform()))

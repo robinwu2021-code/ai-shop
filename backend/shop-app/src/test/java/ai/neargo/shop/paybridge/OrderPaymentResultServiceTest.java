@@ -45,7 +45,7 @@ class OrderPaymentResultServiceTest {
 
     private static OrdOrder order(String status) {
         var o = new OrdOrder();
-        o.setOrderNo("O1");
+        o.setPayGroupNo("O1");
         o.setUserNo("U1");
         o.setStatus(status);
         o.setPayAmount(10000L);

@@ -121,17 +121,17 @@ public final class LegacyOrderStatusView {
             return;
         }
         if (WAIT_OFFLINE_PAY.equals(view)) {
-            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getOrderNo, OFFLINE_PENDING_ORDERS);
+            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getPayGroupNo, OFFLINE_PENDING_ORDERS);
             return;
         }
         if (POINTS_PROCESSING.equals(view)) {
-            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getOrderNo, POINTS_PENDING_ORDERS);
+            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getPayGroupNo, POINTS_PENDING_ORDERS);
             return;
         }
         if (WAIT_PAY.equals(view)) {
             w.in(OrdSubOrder::getStatus, TradeStates.UNPAID)
-                    .notInSql(OrdSubOrder::getOrderNo, OFFLINE_PENDING_ORDERS)
-                    .notInSql(OrdSubOrder::getOrderNo, POINTS_PENDING_ORDERS);
+                    .notInSql(OrdSubOrder::getPayGroupNo, OFFLINE_PENDING_ORDERS)
+                    .notInSql(OrdSubOrder::getPayGroupNo, POINTS_PENDING_ORDERS);
             return;
         }
         List<String> stored = toStored(view);

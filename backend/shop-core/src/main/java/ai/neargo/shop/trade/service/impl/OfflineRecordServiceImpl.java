@@ -430,14 +430,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getOrderNo)
-                        .eq(OrdSubOrder::getSubOrderNo, orderNo)
+                        .select(OrdSubOrder::getPayGroupNo)
+                        .eq(OrdSubOrder::getStoreOrderNo, orderNo)
                         .eq(OrdSubOrder::getEntityNo, scope.entityNo())
                         .eq(OrdSubOrder::getStoreNo, scope.storeNo())));
-        if (row == null || row.getOrderNo() == null) {
+        if (row == null || row.getPayGroupNo() == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return row.getOrderNo();
+        return row.getPayGroupNo();
     }
 
     private OfflineRecordView replay(OrdOfflineRecord row, String requestHash, MarketBrief market) {

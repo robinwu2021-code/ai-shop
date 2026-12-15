@@ -30,7 +30,7 @@ class OrderTransitionsTest {
 
     private OrdSubOrder sub(String no, String status) {
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
+        s.setStoreOrderNo(no);
         s.setStatus(status);
         store.track(s);
         return s;

@@ -68,7 +68,7 @@ public class ShipmentSnapshotConvergerImpl implements ShipmentSnapshotConverger 
                         && firstTraceAt != null && firstTraceAt >= dispatchedAt - DATETIME_PRECISION_MS;
                 if (verified) {
                     store.verifiedSignedAt(shipment, signedNodeAt);
-                    receipts.completeSigned(facts.order().getSubOrderNo(), shipmentNo, signedNodeAt, source);
+                    receipts.completeSigned(facts.order().getStoreOrderNo(), shipmentNo, signedNodeAt, source);
                 } else {
                     store.signedAt(shipment, signedAt);
                 }

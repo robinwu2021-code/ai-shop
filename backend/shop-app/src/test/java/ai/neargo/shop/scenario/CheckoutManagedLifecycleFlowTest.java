@@ -101,7 +101,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
         OrdOrder order =
                 orderMapper.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
-                                .eq(OrdOrder::getOrderNo, result.orderNo()));
+                                .eq(OrdOrder::getPayGroupNo, result.orderNo()));
         assertThatThrownBy(() -> payments.requireConfirmed(order, "OFFLINE", "OFFLINE:" + actor))
                 .isInstanceOf(BizException.class);
     }

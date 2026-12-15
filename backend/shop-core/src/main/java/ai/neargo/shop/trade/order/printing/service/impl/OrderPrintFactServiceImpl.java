@@ -59,16 +59,16 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                     facts.selectList(
                             new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
                                     .eq("pay_group_no", no)
-                                    .eq("store_order_no", sub.getSubOrderNo())
+                                    .eq("store_order_no", sub.getStoreOrderNo())
                                     .eq("scene", "ORDER_PAID"));
             if (!existing.isEmpty()) {
                 result.add(ref(existing.getFirst()));
                 continue;
             }
-            var fact = recorder.capturePaidSubOrder(no, sub.getSubOrderNo(), confirmed);
+            var fact = recorder.capturePaidSubOrder(no, sub.getStoreOrderNo(), confirmed);
             facts.insert(fact);
             var ref = ref(fact);
-            events.publish(new OrderPrintFactReady(no, sub.getSubOrderNo(), ref));
+            events.publish(new OrderPrintFactReady(no, sub.getStoreOrderNo(), ref));
             result.add(ref);
         }
         return List.copyOf(result);

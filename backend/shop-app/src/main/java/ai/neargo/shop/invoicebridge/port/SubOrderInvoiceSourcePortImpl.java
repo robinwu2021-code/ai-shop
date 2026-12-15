@@ -93,7 +93,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         }
         if (sub == null || !PAID.contains(sub.getStatus()) || value(sub.getRefundedMinor()) > 0) throw notReady();
         var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("pay_group_no", sub.getOrderNo()));
+                .eq("pay_group_no", sub.getPayGroupNo()));
         if (order == null || order.getPaidAt() == null) throw notReady();
         var binding = industrySources.selectOne(new QueryWrapper<OrdIndustryOrderSource>()
                 .eq("tenant_no", scope.tenantNo()).eq("sub_order_no", subOrderNo).last("LIMIT 1"));
@@ -134,7 +134,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
                         .eq("tenant_no", tenantNo).eq("pay_group_no", orderNo).eq("user_no", buyerUserNo)
                         .notIn("status", OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED).orderByAsc("id"))
                 .stream().filter(s -> s.getEntityNo() != null && s.getStoreNo() != null)
-                .map(s -> new BuyerSource(SOURCE_TYPE, s.getSubOrderNo(), s.getEntityNo(), s.getStoreNo(),
+                .map(s -> new BuyerSource(SOURCE_TYPE, s.getStoreOrderNo(), s.getEntityNo(), s.getStoreNo(),
                         PAID.contains(s.getStatus())))
                 .toList());
     }

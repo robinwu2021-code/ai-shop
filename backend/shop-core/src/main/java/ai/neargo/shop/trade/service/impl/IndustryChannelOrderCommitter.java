@@ -106,7 +106,7 @@ public final class IndustryChannelOrderCommitter {
                     var totals = data.totals();
                     var order = new OrdOrder();
                     store.audit(order, ref.scope());
-                    order.setOrderNo(row.getOrderNo());
+                    order.setPayGroupNo(row.getOrderNo());
                     order.setCustomerKind("CHANNEL");
                     order.setAdmissionKind("CHANNEL");
                     order.setCaller(ref.sourceSystem());
@@ -124,8 +124,8 @@ public final class IndustryChannelOrderCommitter {
                     orders.insert(order);
                     var sub = new OrdSubOrder();
                     store.audit(sub, ref.scope());
-                    sub.setOrderNo(row.getOrderNo());
-                    sub.setSubOrderNo(row.getSubOrderNo());
+                    sub.setPayGroupNo(row.getOrderNo());
+                    sub.setStoreOrderNo(row.getSubOrderNo());
                     sub.setCustomerKind("CHANNEL");
                     sub.setAdmissionKind("CHANNEL");
                     sub.setCaller(ref.sourceSystem());
@@ -164,8 +164,8 @@ public final class IndustryChannelOrderCommitter {
                         require(sku != null);
                         var item = new OrdItem();
                         store.audit(item, ref.scope());
-                        item.setOrderNo(row.getOrderNo());
-                        item.setSubOrderNo(row.getSubOrderNo());
+                        item.setPayGroupNo(row.getOrderNo());
+                        item.setStoreOrderNo(row.getSubOrderNo());
                         item.setGoodsNo(component.goodsNo());
                         item.setSkuNo(component.skuNo());
                         item.setTitle(component.title());

@@ -368,7 +368,7 @@ public class OrderCreationRecoveryServiceImpl implements OrderCreationRecoverySe
             return null;
         }
         OrdOrder payment = payments.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, no).last("FOR UPDATE"));
+                .eq(OrdOrder::getPayGroupNo, no).last("FOR UPDATE"));
         if (payment != null) {
             finish(no, OrdCreateIntent.COMMITTED, null, now);
             return null;

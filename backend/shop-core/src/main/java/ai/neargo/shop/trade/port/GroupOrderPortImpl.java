@@ -53,12 +53,12 @@ public class GroupOrderPortImpl implements GroupOrderPort {
         for (OrdSubOrder s : subs) {
             // 逐张独立：一张的分账回退失败停在 REFUNDING 等重试，不连累同团其余买家
             try {
-                if (afterSaleService.systemRefund(s.getSubOrderNo(), reason, reason).isPresent()) {
+                if (afterSaleService.systemRefund(s.getStoreOrderNo(), reason, reason).isPresent()) {
                     started++;
                 }
             } catch (RuntimeException e) {
                 log.warn("[拼团] 退款未完成 group={} sub={}：{}（已留在售后单上等重试）",
-                        groupNo, s.getSubOrderNo(), e.getMessage());
+                        groupNo, s.getStoreOrderNo(), e.getMessage());
             }
         }
         return started;

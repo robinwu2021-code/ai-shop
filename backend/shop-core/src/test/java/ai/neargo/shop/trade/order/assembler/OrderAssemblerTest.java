@@ -17,7 +17,7 @@ class OrderAssemblerTest {
 
     private OrdOrder order(String no, String status) {
         OrdOrder o = new OrdOrder();
-        o.setOrderNo(no);
+        o.setPayGroupNo(no);
         o.setStatus(status);
         o.setPayAmount(15760L);
         return o;
@@ -25,8 +25,8 @@ class OrderAssemblerTest {
 
     private OrdSubOrder sub(String no, String orderNo, String entityNo, String status, String fulfillment) {
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
-        s.setOrderNo(orderNo);
+        s.setStoreOrderNo(no);
+        s.setPayGroupNo(orderNo);
         s.setEntityNo(entityNo);
         s.setEntityName(entityNo + "-名");
         s.setStatus(status);
@@ -36,7 +36,7 @@ class OrderAssemblerTest {
 
     private OrdItem item(String subNo, String sku, String title, int qty) {
         OrdItem i = new OrdItem();
-        i.setSubOrderNo(subNo);
+        i.setStoreOrderNo(subNo);
         i.setSkuNo(sku);
         i.setTitle(title);
         i.setQty(qty);

@@ -364,8 +364,8 @@ class AiDataEndpointTest {
     private String subOrder(Ctx c, String status, long payMinor, LocalDateTime createdAt) {
         String no = "SUBAI" + System.nanoTime() % 1_000_000_000L;
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
-        s.setOrderNo("ORDAI" + System.nanoTime() % 1_000_000_000L);
+        s.setStoreOrderNo(no);
+        s.setPayGroupNo("ORDAI" + System.nanoTime() % 1_000_000_000L);
         s.setUserNo("UAI" + System.nanoTime() % 100_000_000L);
         s.setIdentityRevision(1L);
         s.setEntityNo(c.merchantNo);
@@ -380,8 +380,8 @@ class AiDataEndpointTest {
     private void refund(Ctx c, String subOrderNo, long minor, long refundedAt) {
         OrdAfterSale a = new OrdAfterSale();
         a.setAfterSaleNo("ASAI" + System.nanoTime() % 1_000_000_000L);
-        a.setSubOrderNo(subOrderNo);
-        a.setOrderNo("ORDAI-R");
+        a.setStoreOrderNo(subOrderNo);
+        a.setPayGroupNo("ORDAI-R");
         a.setUserNo("UAI-R");
         a.setEntityNo(c.merchantNo);
         a.setType(OrdAfterSale.REFUND_ONLY);
@@ -394,8 +394,8 @@ class AiDataEndpointTest {
 
     private void item(String subOrderNo, String goodsNo, String title, int qty, long amount) {
         OrdItem it = new OrdItem();
-        it.setSubOrderNo(subOrderNo);
-        it.setOrderNo("ORDAI-I");
+        it.setStoreOrderNo(subOrderNo);
+        it.setPayGroupNo("ORDAI-I");
         it.setGoodsNo(goodsNo);
         it.setSkuNo(goodsNo + "-S");
         it.setTitle(title);

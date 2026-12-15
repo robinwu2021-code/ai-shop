@@ -288,8 +288,8 @@ class MyStoreFlowTest {
     private void paidSubOrder(String userNo, String entityNo, String storeNo, String status) {
         OrdSubOrder o = new OrdSubOrder();
         String no = "SO-MYS-" + System.nanoTime();
-        o.setSubOrderNo(no);
-        o.setOrderNo("O" + no);
+        o.setStoreOrderNo(no);
+        o.setPayGroupNo("O" + no);
         o.setUserNo(userNo);
         o.setIdentityRevision(1L);
         o.setEntityNo(entityNo);

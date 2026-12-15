@@ -756,7 +756,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             IndustryOrderAllocationPolicy.requireIncludedZero(
                     json,
                     facts.source().getAllocationsJson(),
-                    facts.order().getOrderNo(),
+                    facts.order().getPayGroupNo(),
                     allocation);
         }
         if (gross != allocation.amountMinor()) throw conflict();
@@ -1023,14 +1023,14 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 orders.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
                                 .eq(OrdOrder::getTenantNo, ref.scope().tenantNo())
-                                .eq(OrdOrder::getOrderNo, ref.orderNo())
+                                .eq(OrdOrder::getPayGroupNo, ref.orderNo())
                                 .last(lock ? "FOR UPDATE" : ""));
         var sub =
                 subs.selectOne(
                         Wrappers.<OrdSubOrder>lambdaQuery()
                                 .eq(OrdSubOrder::getTenantNo, ref.scope().tenantNo())
-                                .eq(OrdSubOrder::getOrderNo, ref.orderNo())
-                                .eq(OrdSubOrder::getSubOrderNo, ref.subOrderNo())
+                                .eq(OrdSubOrder::getPayGroupNo, ref.orderNo())
+                                .eq(OrdSubOrder::getStoreOrderNo, ref.subOrderNo())
                                 .eq(OrdSubOrder::getEntityNo, ref.scope().entityNo())
                                 .eq(OrdSubOrder::getStoreNo, ref.scope().storeNo())
                                 .last(lock ? "FOR UPDATE" : ""));
@@ -1039,8 +1039,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 items.selectList(
                         Wrappers.<OrdItem>lambdaQuery()
                                 .eq(OrdItem::getTenantNo, ref.scope().tenantNo())
-                                .eq(OrdItem::getOrderNo, ref.orderNo())
-                                .eq(OrdItem::getSubOrderNo, ref.subOrderNo()));
+                                .eq(OrdItem::getPayGroupNo, ref.orderNo())
+                                .eq(OrdItem::getStoreOrderNo, ref.subOrderNo()));
         return new Facts(source, order, sub, original);
     }
 
@@ -1055,9 +1055,9 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
     }
 
     private void exclusive(Facts f) {
-        if (persistence.pendingAmendments(f.source().getTenantNo(), f.sub().getSubOrderNo()) > 0
+        if (persistence.pendingAmendments(f.source().getTenantNo(), f.sub().getStoreOrderNo()) > 0
                 || persistence.pendingFulfillments(
-                                f.source().getTenantNo(), f.sub().getSubOrderNo())
+                                f.source().getTenantNo(), f.sub().getStoreOrderNo())
                         > 0) throw conflict();
     }
 
@@ -1069,7 +1069,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                         f.source().getDemandPlanSnapshot(), InventoryDemandPlanPort.Plan.class);
         InventoryDemandPlanFacts.validate(p);
         if (!p.planHash().equals(f.source().getDemandPlanHash())
-                || !p.scope().externalRef().equals(f.order().getOrderNo())) throw conflict();
+                || !p.scope().externalRef().equals(f.order().getPayGroupNo())) throw conflict();
         return p;
     }
 

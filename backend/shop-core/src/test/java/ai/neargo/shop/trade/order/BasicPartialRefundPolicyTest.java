@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class BasicPartialRefundPolicyTest {
     @Test void sequentialThirdsConsumeExactOriginalGrossWithoutLosingTail() {
-        var sub = new OrdSubOrder(); sub.setSubOrderNo("S"); sub.setPayAmount(101L); sub.setFreightAmount(0L); sub.setStatus(OrdSubOrder.WAIT_FULFILL);
+        var sub = new OrdSubOrder(); sub.setStoreOrderNo("S"); sub.setPayAmount(101L); sub.setFreightAmount(0L); sub.setStatus(OrdSubOrder.WAIT_FULFILL);
         sub.setRefundedMinor(0L);
         var item = new OrdItem(); item.setId(1L); item.setQty(3); item.setShippedQty(0); item.setPaidShareMinor(101L);
         item.setRefundedQty(0); item.setRefundedMinor(0L);
@@ -30,7 +30,7 @@ class BasicPartialRefundPolicyTest {
                 .isInstanceOf(RuntimeException.class);
     }
     @Test void partialRequiresFrozenMoneyAndRejectsBenefitAndDuplicateLineClaims() {
-        var sub = new OrdSubOrder(); sub.setSubOrderNo("S"); sub.setPayAmount(100L); sub.setFreightAmount(0L); sub.setStatus(OrdSubOrder.WAIT_FULFILL);
+        var sub = new OrdSubOrder(); sub.setStoreOrderNo("S"); sub.setPayAmount(100L); sub.setFreightAmount(0L); sub.setStatus(OrdSubOrder.WAIT_FULFILL);
         var item = new OrdItem(); item.setId(1L); item.setQty(2); item.setShippedQty(0); item.setAmount(100L);
         assertThatThrownBy(() -> BasicRefundPolicy.select(sub, List.of(item), List.of(new RefundLine(1,1,0)), null))
                 .isInstanceOf(RuntimeException.class);
@@ -88,7 +88,7 @@ class BasicPartialRefundPolicyTest {
     }
 
     private static OrdSubOrder unshippedChild(long paid) {
-        var sub = new OrdSubOrder(); sub.setSubOrderNo("S"); sub.setPayAmount(paid);
+        var sub = new OrdSubOrder(); sub.setStoreOrderNo("S"); sub.setPayAmount(paid);
         sub.setFreightAmount(0L); sub.setRefundedMinor(0L); sub.setStatus(OrdSubOrder.WAIT_FULFILL);
         return sub;
     }

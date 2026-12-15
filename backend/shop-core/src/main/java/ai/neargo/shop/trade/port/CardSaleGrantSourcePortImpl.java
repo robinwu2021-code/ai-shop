@@ -63,7 +63,7 @@ public class CardSaleGrantSourcePortImpl implements EntitlementGrantSourcePort, 
                 || !Objects.equals(row.getSnapshotHash(), c.benefitSnapshotHash())) conflict();
         var order = order(ctx, row);
         if (order == null || !Objects.equals(ctx.tenantNo(), order.getTenantNo())
-                || !Objects.equals(row.getOrderNo(), order.getOrderNo())
+                || !Objects.equals(row.getOrderNo(), order.getPayGroupNo())
                 || !Objects.equals(row.getUserNo(), order.getUserNo())
                 || !Objects.equals(row.getCurrency(), order.getCurrency())) conflict();
         var truth = decision(ctx, c.sourceRef(), row);
@@ -105,7 +105,7 @@ public class CardSaleGrantSourcePortImpl implements EntitlementGrantSourcePort, 
                     || order.getPaidAt() != null && order.getPaidAt() > 0
                     || row.getPaidAt() != null || row.getPaidFactNo() != null
                     || !Objects.equals(ctx.tenantNo(), order.getTenantNo())
-                    || !Objects.equals(row.getOrderNo(), order.getOrderNo())
+                    || !Objects.equals(row.getOrderNo(), order.getPayGroupNo())
                     || !Objects.equals(row.getUserNo(), order.getUserNo())
                     || !Objects.equals(row.getCurrency(), order.getCurrency())
                     || !source.equals(recorded.source())
@@ -155,20 +155,20 @@ public class CardSaleGrantSourcePortImpl implements EntitlementGrantSourcePort, 
         // These are the current cash collection paths; new channels require an explicit source-owner integration.
         if (!Set.of("WECHAT", "ALIPAY", "OFFLINE").contains(Objects.toString(order.getPayChannel(), ""))
                 || !Objects.equals(ctx.tenantNo(), order.getTenantNo())
-                || !Objects.equals(row.getOrderNo(), order.getOrderNo())
+                || !Objects.equals(row.getOrderNo(), order.getPayGroupNo())
                 || order.getPayAmount() == null || order.getPayAmount() <= 0
                 || !Objects.equals(order.getUserNo(), row.getUserNo())
                 || !Objects.equals(order.getCurrency(), row.getCurrency()) || order.getPaidAt() == null
                 || row.getPaidAt().toInstant(ZoneOffset.UTC).toEpochMilli() != order.getPaidAt()) conflict();
         String fact = order.getPayTradeNo() == null || order.getPayTradeNo().isBlank()
-                ? order.getOrderNo() : order.getPayTradeNo();
+                ? order.getPayGroupNo() : order.getPayTradeNo();
         if (!fact.equals(row.getPaidFactNo())) conflict();
         return true;
     }
 
     private OrdOrder order(EntitlementContext ctx, OrdCardSaleSnapshot row) {
         return DataScopeContext.executeWithoutScope(() -> orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo, ctx.tenantNo()).eq(OrdOrder::getOrderNo, row.getOrderNo())));
+                .eq(OrdOrder::getTenantNo, ctx.tenantNo()).eq(OrdOrder::getPayGroupNo, row.getOrderNo())));
     }
 
     private static void conflict() { throw BizException.of(ErrorCode.CONFLICT); }

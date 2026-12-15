@@ -315,7 +315,7 @@ public class CheckoutQuoteGuard {
         row.setOperationNo(expected.operationNo());
         row.setSourceLineNo("CL" + UUID.randomUUID().toString().replace("-", ""));
         row.setClientLineRef(economic.clientLineRef());
-        row.setSubOrderNo(item.getSubOrderNo());
+        row.setSubOrderNo(item.getStoreOrderNo());
         row.setOrderItemId(item.getId());
         row.setGoodsNo(item.getGoodsNo());
         row.setSkuNo(item.getSkuNo());

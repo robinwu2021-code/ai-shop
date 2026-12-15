@@ -11,7 +11,7 @@ public final class StoreOrderAssembler {
 
     public static StoreOrderView view(StoreOrderMaterial material) {
         var order = material.order();
-        return new StoreOrderView(order.getSubOrderNo(), order.getOrderNo(), order.getStoreNo(), status(material),
+        return new StoreOrderView(order.getStoreOrderNo(), order.getPayGroupNo(), order.getStoreNo(), status(material),
                 nz(order.getPayAmount()), nz(order.getRefundedMinor()), nz(order.getVersion()),
                 material.items().stream().map(line -> new StoreOrderView.Item(line.getGoodsNo(), line.getSkuNo(),
                         line.getTitle(), line.getCover(), line.getSpec(), nz(line.getPrice()),
@@ -25,7 +25,7 @@ public final class StoreOrderAssembler {
     public static StoreOrderSummary summary(StoreOrderMaterial material) {
         var order = material.order();
         var first = material.items().isEmpty() ? null : material.items().get(0);
-        return new StoreOrderSummary(order.getSubOrderNo(), order.getOrderNo(), order.getStoreNo(), status(material),
+        return new StoreOrderSummary(order.getStoreOrderNo(), order.getPayGroupNo(), order.getStoreNo(), status(material),
                 nz(order.getPayAmount()), nz(order.getRefundedMinor()), nz(order.getVersion()), order.getFulfillment(),
                 first == null ? null : first.getTitle(), first == null ? null : first.getCover(),
                 material.items().stream().mapToInt(item -> item.getQty() == null ? 0 : item.getQty()).sum());

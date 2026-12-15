@@ -36,7 +36,7 @@ public class RefundableViewFactory {
         long itemsRefunded = lines.stream().mapToLong(RefundableLine::refundedMinor).sum();
         long freightRefunded = Math.max(0L, nz(sub.getRefundedMinor()) - itemsRefunded);
         long freightRemaining = Math.max(0L, nz(sub.getFreightAmount()) - freightRefunded);
-        return new RefundableView(sub.getSubOrderNo(), lines, freightRemaining,
+        return new RefundableView(sub.getStoreOrderNo(), lines, freightRemaining,
                 window.deadlineAt(sub.getCompletedAt(), null), channels.supportsPartial(payChannel));
     }
 

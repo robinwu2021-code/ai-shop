@@ -28,7 +28,7 @@ public class OrderPersister {
         if (existing != null) {
             return existing;
         }
-        String payNo = draft.payment().getOrderNo();
+        String payNo = draft.payment().getPayGroupNo();
         List<String> failed = stock.lock(payNo, stockNeeds(draft));
         if (failed != null && !failed.isEmpty()) {
             throw BizException.of(ErrorCode.STOCK_SHORT_ITEMS, String.join(",", failed));

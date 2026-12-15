@@ -24,7 +24,7 @@ final class PosSaleQuote {
                        List<OrdItem> lines, List<Share> shares, long[] activityTotals) {
         String quoteNo = BizKey.next("PQ");
         String tenant = order.getTenantNo();
-        String orderNo = order.getOrderNo();
+        String orderNo = order.getPayGroupNo();
         long activity = shares.stream().mapToLong(Share::discount).reduce(0, Math::addExact);
         var quote = new Quote(tenant, quoteNo, orderNo, subNo, order.getEntityNo(), order.getStoreNo(),
                 order.getUserNo(), memberNo, schemaVersion, order.getCurrency(), order.getGoodsAmount(),

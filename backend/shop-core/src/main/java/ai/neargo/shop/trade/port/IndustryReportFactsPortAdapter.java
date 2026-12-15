@@ -76,10 +76,10 @@ public class IndustryReportFactsPortAdapter implements IndustryReportFactsServic
                     .eq(OrdIndustryOrderSource::getSourceSystem,"FOOD").eq(OrdIndustryOrderSource::getDeleted,0));
             if (binding==null || !Set.of("BOUND","ACCEPTED").contains(binding.getStatus())) unavailable();
             var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,s.tenantNo())
-                    .eq(OrdOrder::getOrderNo,ref).eq(OrdOrder::getDeleted,0));
+                    .eq(OrdOrder::getPayGroupNo,ref).eq(OrdOrder::getDeleted,0));
             var sub=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,s.tenantNo())
                     .eq(OrdSubOrder::getEntityNo,s.entityNo()).eq(OrdSubOrder::getStoreNo,s.storeNo())
-                    .eq(OrdSubOrder::getOrderNo,ref).eq(OrdSubOrder::getSubOrderNo,binding.getSubOrderNo()).eq(OrdSubOrder::getDeleted,0));
+                    .eq(OrdSubOrder::getPayGroupNo,ref).eq(OrdSubOrder::getStoreOrderNo,binding.getSubOrderNo()).eq(OrdSubOrder::getDeleted,0));
             if (order==null || sub==null || order.getPayAmount()==null || order.getCurrency()==null) unavailable();
             long change=amendments.receivableAdjustment(s.tenantNo(),s.entityNo(),ref);
             long actual=Math.addExact(order.getPayAmount(),change);

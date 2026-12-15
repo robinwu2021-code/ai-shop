@@ -86,8 +86,8 @@ class GoodsAggregateGiftTest {
     private String seedSubOrder() {
         OrdSubOrder o = new OrdSubOrder();
         long n = System.nanoTime();
-        o.setSubOrderNo("SO-GIFT-PROBE-" + n);
-        o.setOrderNo("O-GIFT-PROBE-" + n);
+        o.setStoreOrderNo("SO-GIFT-PROBE-" + n);
+        o.setPayGroupNo("O-GIFT-PROBE-" + n);
         o.setUserNo("U-GIFT-PROBE");
         o.setIdentityRevision(1L);
         o.setEntityNo(ENTITY);
@@ -98,13 +98,13 @@ class GoodsAggregateGiftTest {
         o.setDeleted(0);
         DataScopeContext.executeWithoutScope(() -> subOrders.insert(o));
         seededSubs.add(o.getId());
-        return o.getSubOrderNo();
+        return o.getStoreOrderNo();
     }
 
     private void seedItem(String subOrderNo, int qty, long amount, boolean gift) {
         OrdItem it = new OrdItem();
-        it.setSubOrderNo(subOrderNo);
-        it.setOrderNo("O-GIFT-PROBE");
+        it.setStoreOrderNo(subOrderNo);
+        it.setPayGroupNo("O-GIFT-PROBE");
         it.setGoodsNo(GOODS);
         it.setSkuNo(GOODS + "-SKU");
         it.setTitle("赠品探针商品");

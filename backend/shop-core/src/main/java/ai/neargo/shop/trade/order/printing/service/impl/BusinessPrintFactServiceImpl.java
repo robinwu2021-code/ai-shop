@@ -55,8 +55,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                 || !OrdRefundExecution.SUCCEEDED.equals(execution.getStatus())
                 || !Integer.valueOf(2).equals(execution.getClosureVersion())
                 || !Objects.equals(sale.getAfterSaleNo(),execution.getAfterSaleNo())
-                || !Objects.equals(sale.getSubOrderNo(),sub.getSubOrderNo())
-                || !Objects.equals(sub.getSubOrderNo(),execution.getSubOrderNo())
+                || !Objects.equals(sale.getStoreOrderNo(),sub.getStoreOrderNo())
+                || !Objects.equals(sub.getStoreOrderNo(),execution.getSubOrderNo())
                 || !Objects.equals(sale.getEntityNo(),sub.getEntityNo()))
             throw new IllegalArgumentException("Refund receipt requires the owner's terminal proof");
         return freezeRefund(sale,sub,new RefundReceiptProof(execution.getExecutionNo(),execution.getCurrency(),
@@ -73,8 +73,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                 || !Set.of(ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Phase.POINTS_CONFIRMED,
                         ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Phase.COMMITTED).contains(binding.phase())
                 || !Objects.equals(sale.getAfterSaleNo(),binding.afterSaleNo())
-                || !Objects.equals(sale.getSubOrderNo(),binding.subOrderNo())
-                || !Objects.equals(sub.getSubOrderNo(),binding.subOrderNo())
+                || !Objects.equals(sale.getStoreOrderNo(),binding.subOrderNo())
+                || !Objects.equals(sub.getStoreOrderNo(),binding.subOrderNo())
                 || !Objects.equals(sub.getEntityNo(),sale.getEntityNo()))
             throw new IllegalArgumentException("Points receipt requires the owner's terminal proof");
         var payment=binding.command().payment();
@@ -88,7 +88,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
             String getPayChannel,Long getAmountMinor,String getPaymentNo,Long getSucceededAt,String getPlanJson) {}
 
     private PrintFactRef freezeRefund(OrdAfterSale sale,OrdSubOrder sub,RefundReceiptProof execution,Map<String,Object> benefits) {
-        var order=orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no",sub.getOrderNo())
+        var order=orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no",sub.getPayGroupNo())
                 .eq("tenant_no",sub.getTenantNo()));
         if (order==null || !Objects.equals(order.getCurrency(),execution.getCurrency()))
             throw new IllegalArgumentException("Refund currency or order binding mismatch");
@@ -112,7 +112,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         long sum=0;
         for (var l:plan.lines()) {
             var item=items.selectOne(new QueryWrapper<OrdItem>().eq("id",l.itemId())
-                    .eq("pay_group_no",sub.getOrderNo()).eq("store_order_no",sub.getSubOrderNo()));
+                    .eq("pay_group_no",sub.getPayGroupNo()).eq("store_order_no",sub.getStoreOrderNo()));
             if(item==null || item.getTitle()==null) { diagnostics.add("print.sourceRefundLineMissing"); continue; }
             lines.add(Map.of("lineRef",String.valueOf(l.itemId()),"title",item.getTitle(),
                     "quantity",String.valueOf(l.qty()),"unit","件","refundAmount",money(l.amountMinor(),execution.getCurrency())));
@@ -130,7 +130,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         owner.put("executionNo",execution.getExecutionNo()); owner.put("plan",plan); owner.put("fields",fields);
         owner.put("currency",execution.getCurrency()); owner.put("succeededAt",execution.getSucceededAt());
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",sale.getAfterSaleNo(),
-                sub.getOrderNo(),sub.getSubOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",
+                sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",
                 execution.getSucceededAt()==null ? Instant.EPOCH:Instant.ofEpochMilli(execution.getSucceededAt()),
                 execution.getCurrency(),fields,lines,json.writeValueAsString(owner),diagnostics);
     }

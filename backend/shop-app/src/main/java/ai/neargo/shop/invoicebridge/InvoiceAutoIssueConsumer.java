@@ -91,19 +91,19 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
             var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), "SYSTEM");
             try {
                 if (STORE_SALE.equals(sub.getAdmissionKind())) issueStoreSale(scope, sub);
-                else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getSubOrderNo())
+                else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getStoreOrderNo())
                         .ifPresent(r -> invoices.uploadNow(scope, r.invoiceNo()));
             } catch (BizException e) {
                 if (skipped(e)) {
-                    log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getSubOrderNo(), reason(e));
+                    log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getStoreOrderNo(), reason(e));
                 } else if (retry == null) {
                     retry = e;
                 } else {
-                    log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试：{}", sub.getSubOrderNo(), reason(e));
+                    log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试：{}", sub.getStoreOrderNo(), reason(e));
                 }
             } catch (RuntimeException e) {
                 if (retry == null) retry = e;
-                else log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试", sub.getSubOrderNo(), e);
+                else log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试", sub.getStoreOrderNo(), e);
             }
         }
         if (retry != null) throw retry;
@@ -123,13 +123,13 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
     /** 门店零售单：本单开票时机优先，其次门店设定；ON_PAID 才用预存买受人（没有按一般消费者）开。 */
     private void issueStoreSale(InvoicePort.Scope scope, OrdSubOrder sub) {
         var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", sub.getTenantNo())
-                .eq("pay_group_no", sub.getOrderNo()));
+                .eq("pay_group_no", sub.getPayGroupNo()));
         String timing = order == null || order.getInvoiceTiming() == null
                 ? invoices.storeSettings(scope).invoiceTiming() : order.getInvoiceTiming();
         if (!InvoicePort.StoreSettings.ON_PAID.equals(timing)) return;
-        var buyer = invoices.rememberedBuyer(scope, "SUB_ORDER", sub.getSubOrderNo())
+        var buyer = invoices.rememberedBuyer(scope, "SUB_ORDER", sub.getStoreOrderNo())
                 .orElse(InvoicePort.Buyer.consumer());
-        var receipt = invoices.issue(scope, "SUB_ORDER", sub.getSubOrderNo(), buyer);
+        var receipt = invoices.issue(scope, "SUB_ORDER", sub.getStoreOrderNo(), buyer);
         invoices.uploadNow(scope, receipt.invoiceNo());
     }
 }

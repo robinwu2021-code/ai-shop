@@ -55,7 +55,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
     }
 
     private StoreOrderMaterial findReadableLocal(String no, CustomerReadScope scope) {
-        var row = orders.selectOne(readable(scope).eq(OrdSubOrder::getSubOrderNo, no));
+        var row = orders.selectOne(readable(scope).eq(OrdSubOrder::getStoreOrderNo, no));
         if (row == null) {
             return null;
         }
@@ -185,7 +185,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         OrdSubOrder order =
                 orders.selectOne(
                         Wrappers.<OrdSubOrder>lambdaQuery()
-                                .eq(OrdSubOrder::getSubOrderNo, no)
+                                .eq(OrdSubOrder::getStoreOrderNo, no)
                                 .eq(OrdSubOrder::getUserNo, buyer)
                                 .eq(OrdSubOrder::getCustomerKind, "USER")
                                 .isNull(OrdSubOrder::getGuestNo)
@@ -232,11 +232,11 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         if (rows.isEmpty()) {
             return List.of();
         }
-        List<String> payNos = rows.stream().map(OrdSubOrder::getOrderNo).distinct().toList();
+        List<String> payNos = rows.stream().map(OrdSubOrder::getPayGroupNo).distinct().toList();
         var parentQuery =
                 Wrappers.<OrdOrder>lambdaQuery()
                         .eq(OrdOrder::getTenantNo, "MAIN")
-                        .in(OrdOrder::getOrderNo, payNos);
+                        .in(OrdOrder::getPayGroupNo, payNos);
         if (scope == null) {
             parentQuery
                     .eq(OrdOrder::getCustomerKind, "USER")
@@ -246,18 +246,18 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         Map<String, OrdOrder> parents =
                 payments.selectList(parentQuery).stream()
                         .filter(parent -> scope == null || readableParent(parent, scope))
-                        .collect(Collectors.toMap(OrdOrder::getOrderNo, Function.identity()));
+                        .collect(Collectors.toMap(OrdOrder::getPayGroupNo, Function.identity()));
         List<OrdSubOrder> owned =
                 rows.stream()
-                        .filter(row -> matchingParent(parents.get(row.getOrderNo()), row))
+                        .filter(row -> matchingParent(parents.get(row.getPayGroupNo()), row))
                         .toList();
         if (owned.isEmpty()) {
             return List.of();
         }
-        List<String> subs = owned.stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> subs = owned.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, List<OrdItem>> lines = items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .in(OrdItem::getSubOrderNo, subs).orderByAsc(OrdItem::getId)).stream()
-                .collect(Collectors.groupingBy(OrdItem::getSubOrderNo));
+                .in(OrdItem::getStoreOrderNo, subs).orderByAsc(OrdItem::getId)).stream()
+                .collect(Collectors.groupingBy(OrdItem::getStoreOrderNo));
         Map<String, List<OrdStatusLog>> timeline = logs.selectList(Wrappers.<OrdStatusLog>lambdaQuery()
                 .in(OrdStatusLog::getSubOrderNo, subs).orderByAsc(OrdStatusLog::getAt)
                 .orderByAsc(OrdStatusLog::getId)).stream().collect(Collectors.groupingBy(OrdStatusLog::getSubOrderNo));
@@ -268,10 +268,10 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                 .filter(Objects::nonNull).filter(no -> !no.isBlank()).distinct().toList();
         Map<String, String> names = stores.isEmpty() ? Map.of()
                 : DataScopeContext.executeWithoutScope(() -> merchants.storeNames(stores));
-        return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getOrderNo()),
-                lines.getOrDefault(row.getSubOrderNo(), List.of()),
-                timeline.getOrDefault(row.getSubOrderNo(), List.of()),
+        return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getPayGroupNo()),
+                lines.getOrDefault(row.getStoreOrderNo(), List.of()),
+                timeline.getOrDefault(row.getStoreOrderNo(), List.of()),
                 row.getStoreNo() == null ? null : names.get(row.getStoreNo()),
-                packages.getOrDefault(row.getSubOrderNo(), List.of()))).toList();
+                packages.getOrDefault(row.getStoreOrderNo(), List.of()))).toList();
     }
 }

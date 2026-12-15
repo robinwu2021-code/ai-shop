@@ -166,7 +166,7 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
             return;
         }
         OrdAfterSale as = afterSale(restoreNo);
-        route.restore(as.getEntityNo(), restoreNo, as.getOrderNo(), items);
+        route.restore(as.getEntityNo(), restoreNo, as.getPayGroupNo(), items);
     }
 
     /** 退款资源的原单回补（用途号不是售后单号）：按 SKU 所属商家分组 */
@@ -268,7 +268,7 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     private OrdAfterSale afterSale(String afterSaleNo) {
         var rows = DataScopeContext.executeWithoutScope(() -> afterSales.selectList(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)));
-        if (rows.size() != 1 || rows.getFirst().getOrderNo() == null || rows.getFirst().getEntityNo() == null) {
+        if (rows.size() != 1 || rows.getFirst().getPayGroupNo() == null || rows.getFirst().getEntityNo() == null) {
             throw new IllegalStateException("STOCK_RETURN_SOURCE_UNAVAILABLE");
         }
         return rows.getFirst();
