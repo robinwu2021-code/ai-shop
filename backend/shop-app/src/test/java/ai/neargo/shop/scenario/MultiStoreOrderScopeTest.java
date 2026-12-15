@@ -210,6 +210,28 @@ class MultiStoreOrderScopeTest {
         assertThat(rows.getFirst().get("PURPOSE")).isEqualTo("PAY");
     }
 
+    @Test
+    @DisplayName("订单改造 Q4：线上订单按 progress 筛选与计数（GET /biz/order?orderChannel=ONLINE、/biz/order/summary）")
+    void onlineOrdersFilterAndCountByProgress() throws Exception {
+        String token = merchant("18600180004", "线上进度店");
+        buyAndPayFrom(token, "13000180004", "scope-4");
+        JsonNode page = bizGet(token, null, "/biz/order?orderChannel=ONLINE&orderChannel=PLATFORM&size=10");
+        assertThat(page.get("items")).hasSize(1);
+        String progress = page.get("items").get(0).get("progress").asString();
+        assertThat(progress).isIn("PREPARING", "READY_PICKUP");
+        assertThat(page.get("items").get(0).get("payState").asString()).isEqualTo("PAID");
+        assertThat(page.get("items").get(0).get("itemCount").asInt()).isEqualTo(1);
+        assertThat(page.get("nextCursor").isNull()).isTrue();
+        JsonNode same = bizGet(token, null, "/biz/order?orderChannel=ONLINE&progress=" + progress);
+        assertThat(same.get("items")).hasSize(1);
+        JsonNode other = bizGet(token, null, "/biz/order?orderChannel=ONLINE&progress=DONE");
+        assertThat(other.get("items")).isEmpty();
+        JsonNode counts = bizGet(token, null, "/biz/order/summary?orderChannel=ONLINE");
+        assertThat(counts.get(progress).asLong()).isEqualTo(1);
+        // 旧端不带 orderChannel：照旧分页
+        assertThat(bizGet(token, null, "/biz/order").get("records")).hasSize(1);
+    }
+
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 

@@ -316,6 +316,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setRefundProgress("NONE");
         sub.setRequireBuyerConfirm(0);
         sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
+        // 订单改造 Q1：零售建单即结帐；门店订单列表按 checkout_at 排序、走 idx_store_channel_time
+        sub.setCheckoutAt(java.time.LocalDateTime.now());
         subOrders.insert(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         for (var item : plan.lines()) {

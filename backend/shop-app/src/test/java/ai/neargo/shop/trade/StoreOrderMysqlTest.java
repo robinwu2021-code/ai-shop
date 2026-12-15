@@ -179,6 +179,7 @@ class StoreOrderMysqlTest {
     @Autowired FakeOpenCollections openCollections;
     @Autowired ai.neargo.shop.trade.service.StoreOrderRefundService refunds;
     @Autowired FakeCollectionRefunds collectionRefunds;
+    @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
 
     @BeforeEach
     void reset() {
@@ -385,6 +386,52 @@ class StoreOrderMysqlTest {
             String key) {
         return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
                 new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.orderNo(), amount, "客人退货", key));
+    }
+
+    private static ai.neargo.shop.trade.service.OrderPageQueryService.Query storeTab(List<String> payStates, String cursor,
+            int size) {
+        return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(List.of("STORE"), payStates, null, null, null,
+                "RETAIL", cursor, size);
+    }
+
+    /** 订单改造 Q1：门店订单 › 订单按付款状态筛选、计数，游标翻页，行上带付款状态、商品摘要 */
+    @Test
+    void storeOrderTabFiltersByPayStateCountsAndPagesByCursor() {
+        var before = queries.summary("E1", List.of("S1"), storeTab(null, null, 1));
+        var paid = create(CLERK, "POS-Q1-PAID", "K-Q1-PAID", List.of(custom(2, 500, "茶葉", "TAXABLE")), List.of(), null);
+        pay(paid, 1000);
+        var unpaid = sale("POS-Q1-UNPAID");
+        var cancelled = sale("POS-Q1-CNL");
+        orders.cancel(CLERK, cancelled.orderNo(), null);
+        var after = queries.summary("E1", List.of("S1"), storeTab(null, null, 1));
+        for (String state : List.of("PAID", "UNPAID", "CANCELLED")) {
+            assertEquals(before.getOrDefault(state, 0L) + 1, after.get(state), state);
+        }
+        // 计数和列表对得上：未付标签的行数 = 计数
+        var unpaidRows = new java.util.ArrayList<ai.neargo.shop.trade.service.OrderPageQueryService.Row>();
+        String cursor = null;
+        do {
+            var page = queries.page("E1", List.of("S1"), storeTab(List.of("UNPAID"), cursor, 50));
+            unpaidRows.addAll(page.items());
+            cursor = page.nextCursor();
+        } while (cursor != null);
+        assertEquals(after.get("UNPAID"), (long) unpaidRows.size());
+        assertTrue(unpaidRows.stream().allMatch(r -> "UNPAID".equals(r.payState())));
+        assertTrue(unpaidRows.stream().anyMatch(r -> r.storeOrderNo().equals(unpaid.subOrderNo())));
+        // 最新的在前；两行一页，第二页接着第一页
+        var first = queries.page("E1", List.of("S1"), storeTab(null, null, 2));
+        assertEquals(List.of(cancelled.subOrderNo(), unpaid.subOrderNo()),
+                first.items().stream().map(ai.neargo.shop.trade.service.OrderPageQueryService.Row::storeOrderNo).toList());
+        var second = queries.page("E1", List.of("S1"), storeTab(null, first.nextCursor(), 1));
+        assertEquals(paid.subOrderNo(), second.items().getFirst().storeOrderNo());
+        var row = second.items().getFirst();
+        assertEquals(List.of("PAID", "茶葉", 2, 1000L), List.of(row.payState(), row.itemSummary(), row.itemCount(),
+                row.payAmount()));
+        assertNotNull(row.checkoutAt());
+        assertEquals(List.of(), queries.page("E1", List.of(), storeTab(null, null, 5)).items(), "没有门店权限一行不给");
+        assertCode(ErrorCode.BAD_REQUEST, () -> queries.page("E1", List.of("S1"),
+                new ai.neargo.shop.trade.service.OrderPageQueryService.Query(List.of("STORE", "ONLINE"), null, null,
+                        null, null, null, null, 5)));
     }
 
     /** 订单改造 K6：取消后才付成功的收款记 LATE，任务原路退全额并记一行退回；订单仍是已取消、已退不变；重跑不再退 */
@@ -2661,6 +2708,12 @@ class StoreOrderMysqlTest {
         @Bean
         FakeTerminal terminalPay() {
             return new FakeTerminal();
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
+                ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts);
         }
 
         @Bean

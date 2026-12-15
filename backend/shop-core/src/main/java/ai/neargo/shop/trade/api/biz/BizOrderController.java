@@ -50,14 +50,59 @@ public class BizOrderController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
     @GetMapping("/biz/order")
-    public PageData<?> orders(@RequestParam(required = false) String status,
+    public Object orders(@RequestParam(required = false) String status,
                               @RequestParam(required = false) java.util.List<String> fulfillments,
                               @RequestParam(required = false) Boolean allStores,
                               @RequestParam(required = false) String from,
                               @RequestParam(required = false) String to,
                               @RequestParam(required = false) String caller,
                               @RequestParam(defaultValue = "1") long page,
-                              @RequestParam(defaultValue = "10") long size) {
+                              @RequestParam(defaultValue = "10") long size,
+                              @RequestParam(required = false) java.util.List<String> orderChannel,
+                              @RequestParam(required = false) java.util.List<String> payState,
+                              @RequestParam(required = false) java.util.List<String> progress,
+                              @RequestParam(required = false) String cursor) {
+        // 订单改造 Q1、Q4：带 orderChannel 走新查询（游标、不计总数、行上回付款状态与摘要）；不带的旧端照旧
+        if (orderChannel != null && !orderChannel.isEmpty()) {
+            var ctx = BizContext.current();
+            return storeOrderQueries.page(ctx.requireMerchantNo(), storesOf(ctx, allStores),
+                    query(orderChannel, payState, progress, from, to, caller, cursor, size));
+        }
+        return legacyOrders(status, fulfillments, allStores, from, to, caller, page, size);
+    }
+
+    /** 订单改造 Q1、Q4：标签计数，门店订单按 payState、线上按 progress */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @GetMapping("/biz/order/summary")
+    public java.util.Map<String, Long> summary(@RequestParam java.util.List<String> orderChannel,
+                                               @RequestParam(required = false) java.util.List<String> payState,
+                                               @RequestParam(required = false) java.util.List<String> progress,
+                                               @RequestParam(required = false) Boolean allStores,
+                                               @RequestParam(required = false) String from,
+                                               @RequestParam(required = false) String to,
+                                               @RequestParam(required = false) String caller) {
+        var ctx = BizContext.current();
+        return storeOrderQueries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores),
+                query(orderChannel, payState, progress, from, to, caller, null, 1));
+    }
+
+    private static java.util.Collection<String> storesOf(BizContext ctx, Boolean allStores) {
+        return Boolean.TRUE.equals(allStores) ? ctx.allowedStoresOrAll()
+                : java.util.List.of(ctx.currentStoreNo() == null ? "" : ctx.currentStoreNo());
+    }
+
+    private static ai.neargo.shop.trade.service.OrderPageQueryService.Query query(java.util.List<String> channels,
+            java.util.List<String> payStates, java.util.List<String> progresses, String from, String to, String caller,
+            String cursor, long size) {
+        return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(channels, payStates, progresses,
+                parseDay(from, "from"), parseDay(to, "to"), caller, cursor, (int) Math.min(Math.max(size, 1), 50));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries;
+
+    private PageData<?> legacyOrders(String status, java.util.List<String> fulfillments, Boolean allStores,
+                                     String from, String to, String caller, long page, long size) {
         /*
          * 默认只给**当前门店**的单。要看全部时端上传 allStores=true ——
          * 默认给全部的话，多门店老板打开订单页看到的是几家店混在一起的流水，

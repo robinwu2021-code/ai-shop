@@ -3748,6 +3748,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                     sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
                     payChannel));
         }
+        // 订单改造 Q4：付款后在同一事务里刷新门店订单投影（pay_state、progress），线上订单页不用等兜底任务
+        if (projection != null) projection.payGroup(orderNo);
     }
 
     // ---------------------------------------------------------------- 查询与取消
