@@ -555,6 +555,35 @@ class StoreOrderMysqlTest {
                 new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", order.subOrderNo()));
     }
 
+    /** 订单改造 C5：分次付现金，累计到应付才付清 */
+    @Test
+    void cashInInstalmentsSettlesOnlyAtTheTotal() {
+        var view = sale("POS-C5-SPLIT");
+        pay(view, 300);
+        pay(view, 300);
+        assertEquals(600, orders.get(CLERK, view.orderNo()).paidMinor());
+        assertNotEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        pay(view, 400);
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals(3, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no='"
+                + view.subOrderNo() + "'"));
+    }
+
+    /** C5：现金 + 刷卡混合付清；终端收款进行中不收现金（否则终端按旧应付收款会多收） */
+    @Test
+    void cashThenCardSettlesAndCashWhileTheTerminalIsChargingIsRejected() {
+        var view = sale("POS-C5-MIX");
+        pay(view, 400);
+        var a = charge(view, "C5-MIX", null);
+        assertEquals(600, a.amountMinor());
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> pay(view, 100));
+        assertEquals(400, orders.get(CLERK, view.orderNo()).paidMinor(), "被拒的现金不落");
+        terminalPay.pay(a.attemptNo(), 600);
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-C5"));
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals(1000, orders.get(CLERK, view.orderNo()).paidMinor());
+    }
+
     @Test
     void cashInAnotherCurrencyOrOnACancelledOrderIsRejectedAndNothingIsRecorded() {
         var usd = orders.create(CLERK, new CreateCmd("K-P2-USD", "POS-P2-USD", "POS", "USD",
