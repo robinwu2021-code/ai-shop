@@ -18,7 +18,9 @@ import lombok.Setter;
 @TableName("ord_item")
 public class OrdItem extends BaseEntity {
 
+    @TableField("store_order_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String subOrderNo;
+    @TableField("pay_group_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String orderNo;
 
     private String goodsNo;

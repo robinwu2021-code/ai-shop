@@ -34,19 +34,19 @@ public class OrderPrintFactRecorder {
 
     public BizPrintFact capturePaidSubOrder(
             String orderNo, String subNo, ConfirmedPayment confirmed) {
-        var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("order_no", orderNo));
+        var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", orderNo));
         var sub =
                 subs.selectOne(
                         new QueryWrapper<OrdSubOrder>()
-                                .eq("order_no", orderNo)
-                                .eq("sub_order_no", subNo));
+                                .eq("pay_group_no", orderNo)
+                                .eq("store_order_no", subNo));
         if (order == null || sub == null)
             throw new IllegalStateException("Print source order missing");
         var lines =
                 items.selectList(
                         new QueryWrapper<OrdItem>()
-                                .eq("order_no", orderNo)
-                                .eq("sub_order_no", subNo)
+                                .eq("pay_group_no", orderNo)
+                                .eq("store_order_no", subNo)
                                 .orderByAsc("id"));
         String tenant = order.getTenantNo() == null ? "MAIN" : order.getTenantNo();
         String store =
@@ -167,8 +167,8 @@ public class OrderPrintFactRecorder {
         f.setEntityNo(sub.getEntityNo());
         f.setStoreNo(store);
         f.setPrintFactNo(factNo);
-        f.setOrderNo(orderNo);
-        f.setSubOrderNo(subNo);
+        f.setPayGroupNo(orderNo);
+        f.setStoreOrderNo(subNo);
         f.setSourceType(PrintFactSourceTypes.ORDER);
         f.setSourceNo(subNo);
         f.setSourceFactKey(PrintHashes.sha256(identity + ":" + subNo));
@@ -280,8 +280,8 @@ public class OrderPrintFactRecorder {
 
     private Source load(String orderNo, String subNo) {
         var c = new Source();
-        c.order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("order_no", orderNo));
-        c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("order_no", orderNo).eq("sub_order_no", subNo));
+        c.order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", orderNo));
+        c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("pay_group_no", orderNo).eq("store_order_no", subNo));
         if (c.order == null || c.sub == null) throw new IllegalStateException("Print source order missing");
         if (c.sub.getEntityNo() == null) throw new IllegalStateException("Print source suborder has no entity");
         c.tenant = c.order.getTenantNo() == null ? "MAIN" : c.order.getTenantNo();
@@ -296,7 +296,7 @@ public class OrderPrintFactRecorder {
             c.currency = c.currency == null ? "" : c.currency;
             c.scale = 2;
         }
-        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("order_no", orderNo).eq("sub_order_no", subNo)
+        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("pay_group_no", orderNo).eq("store_order_no", subNo)
                 .orderByAsc("id"));
         if (lines.isEmpty() || lines.size() > 500) c.diagnostics.add("print.sourceLinesInvalid");
         for (var line : lines) {
@@ -346,8 +346,8 @@ public class OrderPrintFactRecorder {
         f.setEntityNo(c.sub.getEntityNo());
         f.setStoreNo(c.store);
         f.setPrintFactNo(factNo);
-        f.setOrderNo(c.order.getOrderNo());
-        f.setSubOrderNo(subNo);
+        f.setPayGroupNo(c.order.getOrderNo());
+        f.setStoreOrderNo(subNo);
         f.setSourceType(PrintFactSourceTypes.ORDER);
         f.setSourceNo(subNo);
         f.setSourceFactKey(PrintHashes.sha256(identity));

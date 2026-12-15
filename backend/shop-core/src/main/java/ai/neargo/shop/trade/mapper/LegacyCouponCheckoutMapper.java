@@ -11,7 +11,7 @@ public interface LegacyCouponCheckoutMapper extends TradeTableMapper<OrdLegacyCo
         SELECT s.after_sale_no AS afterSaleNo, CASE WHEN COUNT(l.id)=COUNT(l.coupon_return_minor) THEN SUM(l.coupon_return_minor) END AS amountMinor
         FROM ord_after_sale s LEFT JOIN ord_after_sale_item l
             ON l.tenant_no=s.tenant_no AND l.after_sale_no=s.after_sale_no AND l.deleted=0
-        WHERE s.tenant_no=#{tenant} AND s.order_no=#{order} AND s.user_no=#{user}
+        WHERE s.tenant_no=#{tenant} AND s.pay_group_no=#{order} AND s.user_no=#{user}
           AND s.status='REFUNDED' AND s.refunded_at IS NOT NULL AND s.deleted=0
         GROUP BY s.after_sale_no,s.refunded_at ORDER BY s.refunded_at,s.after_sale_no
         """)

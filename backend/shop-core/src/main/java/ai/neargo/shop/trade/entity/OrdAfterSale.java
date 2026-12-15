@@ -71,7 +71,9 @@ public class OrdAfterSale extends BaseEntity {
             REASON_QUALITY, REASON_EXPIRED, REASON_OTHER);
 
     private String afterSaleNo;
+    @TableField("store_order_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String subOrderNo;
+    @TableField("pay_group_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String orderNo;
     private String userNo;
     private String entityNo;

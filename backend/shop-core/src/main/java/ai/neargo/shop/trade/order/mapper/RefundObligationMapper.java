@@ -19,7 +19,7 @@ public interface RefundObligationMapper extends TradeSqlMapper {
     }
     @Insert("INSERT INTO ord_refund_coupon_scope(order_no,coupon_no,payload_json,input_hash) VALUES(#{order},#{coupon},#{payload},#{hash})")
     int freezeScope(@Param("order") String order,@Param("coupon") String coupon,@Param("payload") String payload,@Param("hash") String hash);
-    @Select("SELECT a.order_no,a.after_sale_no,a.sub_order_no,a.status AS after_sale_status,e.closure_version,e.return_coupon,e.state, "
+    @Select("SELECT a.pay_group_no,a.after_sale_no,a.store_order_no,a.status AS after_sale_status,e.closure_version,e.return_coupon,e.state, "
         + "e.net_cash_minor,e.cash_payment_no,b.preparation_json,b.phase FROM ord_points_refund_execution e"
         + " JOIN ord_after_sale a ON a.after_sale_no=e.after_sale_no AND a.deleted=0"
         + " JOIN ord_points_refund_binding b ON b.after_sale_no=e.after_sale_no"
@@ -27,13 +27,13 @@ public interface RefundObligationMapper extends TradeSqlMapper {
     Map<String,Object> pointsSource(String as);
     @Select("SELECT * FROM ord_refund_coupon_scope WHERE order_no=#{order}")
     Map<String,Object> scope(String order);
-    @Select("SELECT * FROM ord_order WHERE order_no=#{order} AND deleted=0 FOR UPDATE")
+    @Select("SELECT *, pay_group_no AS order_no FROM ord_pay_group WHERE pay_group_no=#{order} AND deleted=0 FOR UPDATE")
     OrdOrder lockPayment(String order);
-    @Select("SELECT status FROM ord_sub_order WHERE sub_order_no=#{sub} AND deleted=0")
+    @Select("SELECT status FROM ord_store_order WHERE store_order_no=#{sub} AND deleted=0")
     String childStatus(String sub);
-    @Select("SELECT COUNT(*) FROM ord_item WHERE sub_order_no=#{sub} AND deleted=0")
+    @Select("SELECT COUNT(*) FROM ord_item WHERE store_order_no=#{sub} AND deleted=0")
     int itemCount(String sub);
-    @Select("SELECT COUNT(*) FROM ord_item WHERE sub_order_no=#{sub} AND deleted=0 AND (refunded_qty IS NULL OR refunded_qty<qty)")
+    @Select("SELECT COUNT(*) FROM ord_item WHERE store_order_no=#{sub} AND deleted=0 AND (refunded_qty IS NULL OR refunded_qty<qty)")
     int unrefundedItems(String sub);
     @Select("SELECT * FROM ord_refund_obligation WHERE execution_no=#{no} ORDER BY id FOR UPDATE")
     List<Map<String,Object>> lockRows(String no);
@@ -48,7 +48,7 @@ public interface RefundObligationMapper extends TradeSqlMapper {
     int createStock(@Param("no") String no,@Param("source") String source,@Param("hash") String hash,
         @Param("payload") String payload,@Param("state") String state,@Param("proof") String proof);
 
-    @Insert("INSERT INTO ord_refund_obligation(execution_no,after_sale_no,sub_order_no,kind,source_no,"
+    @Insert("INSERT INTO ord_refund_obligation(execution_no,after_sale_no,store_order_no,kind,source_no,"
             + "input_hash,payload_json,state,authority_proof)"
             + " VALUES(#{no},#{afterSale},#{subOrder},#{kind},#{source},#{hash},#{payload},#{state},#{proof})")
     int createCanonical(@Param("no") String no, @Param("afterSale") String afterSale,

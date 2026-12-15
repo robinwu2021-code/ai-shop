@@ -69,8 +69,8 @@ class OrderReceiptWiringFlowTest {
     void actualLegacyExpressShipmentCanStillBeReceived() throws Exception {
         Buyer buyer = buyer();
         String sub = OrderReceiptFixture.seed(jdbc, buyer.no());
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING',express_company='SF',express_no=? "
-                + "WHERE sub_order_no=?", "SF" + sub, sub);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING',express_company='SF',express_no=? "
+                + "WHERE store_order_no=?", "SF" + sub, sub);
         jdbc.update("INSERT INTO ord_status_log (sub_order_no,status,label,operator_type,at,created_at) "
                 + "VALUES (?,'FULFILLING','商家发货','MERCHANT',?,CURRENT_TIMESTAMP)",
                 sub, System.currentTimeMillis());
@@ -92,7 +92,7 @@ class OrderReceiptWiringFlowTest {
             assertThat(orderStatus(sub)).isEqualTo("FULFILLING");
             assertThat(packageStatus(shipment)).isEqualTo("CREATED");
             assertThat(completionLogs(sub)).isZero();
-            assertThat(jdbc.queryForObject("SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+            assertThat(jdbc.queryForObject("SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                     Long.class, sub)).isNull();
         } finally {
             jdbc.execute("ALTER TABLE ord_status_log DROP CONSTRAINT receipt_log_failure");
@@ -118,7 +118,7 @@ class OrderReceiptWiringFlowTest {
         return jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, no);
     }
     private String orderStatus(String no) {
-        return jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, no);
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, no);
     }
     private long completionLogs(String no) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM ord_status_log WHERE sub_order_no=? "

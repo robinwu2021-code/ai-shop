@@ -608,7 +608,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             List<String> stores = List.copyOf(storeNos);
             String placeholders = java.util.stream.IntStream.range(0, stores.size())
                     .mapToObj(i -> "{" + i + "}").collect(java.util.stream.Collectors.joining(","));
-            w.apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = ord_after_sale.sub_order_no "
+            w.apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = ord_after_sale.store_order_no "
                     + "AND so.store_no IN (" + placeholders + ") AND so.deleted = 0)", stores.toArray());
         }
         w.orderByDesc(OrdAfterSale::getId);
@@ -630,7 +630,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return ai.neargo.shop.common.PageData.empty(page, size);
         }
         var query = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
-                .apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = ord_after_sale.sub_order_no "
+                .apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = ord_after_sale.store_order_no "
                         + "AND so.store_no = {0} AND so.deleted = 0)", storeNo);
         if (pending) {
             query.in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED, OrdAfterSale.WAIT_RECEIPT,
@@ -1326,8 +1326,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 .in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED, OrdAfterSale.RETURNING,
                         OrdAfterSale.WAIT_RECEIPT);
         if (storeNo != null && !storeNo.isBlank()) {
-            q.apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = "
-                    + "ord_after_sale.sub_order_no AND so.store_no = {0} AND so.deleted = 0)", storeNo);
+            q.apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = "
+                    + "ord_after_sale.store_order_no AND so.store_no = {0} AND so.deleted = 0)", storeNo);
         }
         Long n = DataScopeContext.executeWithoutScope(() ->
                 afterSaleMapper.selectCount(q));
@@ -1345,8 +1345,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .in(OrdAfterSale::getAfterSaleNo, afterSaleNos)
                         .in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED,
                                 OrdAfterSale.RETURNING, OrdAfterSale.WAIT_RECEIPT)
-                        .apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = "
-                                + "ord_after_sale.sub_order_no AND so.store_no = {0} AND so.deleted = 0)",
+                        .apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = "
+                                + "ord_after_sale.store_order_no AND so.store_no = {0} AND so.deleted = 0)",
                                 storeNo)), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo))
                 .stream().map(OrdAfterSale::getAfterSaleNo).collect(java.util.stream.Collectors.toSet());
     }

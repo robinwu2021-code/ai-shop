@@ -246,7 +246,7 @@ class PlatformActivityFlowTest {
 
     private Map<String, Object> subOf(String orderNo) {
         return jdbc.queryForMap("select discount_amount, discount_platform, discount_merchant "
-                + "from ord_sub_order where order_no=? limit 1", orderNo);
+                + "from ord_store_order where pay_group_no=? limit 1", orderNo);
     }
 
     private String phone() {

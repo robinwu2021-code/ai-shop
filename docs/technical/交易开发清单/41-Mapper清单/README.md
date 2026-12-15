@@ -19,7 +19,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 2 Mapper 清单（69）
 
-处置：已完成 34；新建 6；替换为生成版 12；替换（收为一个） 9。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
+处置：已完成 34；新建 8；替换为生成版 12；替换（收为一个） 7。明细（实体全名、继承、唯一键、状态列、JSON 列、现有类）：[mappers.tsv](mappers.tsv)。
 
 ### 商品（10）
 
@@ -65,11 +65,11 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `ord_business_day` | `OrdBusinessDay` | `OrderMappers.BusinessDayMapper` | trade | 9 | uk_food_1 等 2 个 | 已完成 |
 | `ord_cart` | `OrdCart` | `OrderMappers.CartMapper` | trade | 17 | uk_food_1 | 已完成 |
 | `ord_cart_item` | `OrdCartItem` | `OrderMappers.CartItemMapper` | trade | 12 | uk_ord_cart_item_cart_item_no | 替换为生成版 |
-| `ord_item` | `OrdItem` | `OrderMappers.ItemMapper` | trade | 37 | uk_ord_item_sub_order_no_line_no | 替换（收为一个） |
+| `ord_item` | `OrdItem` | `OrderMappers.ItemMapper` | trade | 37 | uk_ord_item_store_order_no_line_no | 替换（收为一个） |
 | `ord_item_component` | `OrdItemComponent` | `OrderMappers.ItemComponentMapper` | trade | 11 | uk_food_1 | 已完成 |
 | `ord_offline_draft` | `OrdOfflineDraft` | `OrderMappers.OfflineDraftMapper` | trade | 16 | uk_offline_draft_no | 已完成 |
-| `ord_order` | `OrdOrder` | `OrderMappers.OrderMapper` | trade | 33 | uk_order_client_no 等 2 个 | 替换（收为一个） |
-| `ord_sub_order` | `OrdSubOrder` | `OrderMappers.SubOrderMapper` | trade | 77 | uk_sub_checkout_operation 等 4 个 | 替换（收为一个） |
+| `ord_pay_group` | `OrdPayGroup` | `OrderMappers.PayGroupMapper` | trade | 34 | uk_order_client_no 等 2 个 | 新建 |
+| `ord_store_order` | `OrdStoreOrder` | `OrderMappers.StoreOrderMapper` | trade | 77 | uk_sub_checkout_operation 等 4 个 | 新建 |
 
 ### 计价与报价（4）
 
@@ -93,7 +93,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 | 表 | 实体 | Mapper | 句柄 | 业务列 | 唯一键 | 现有处置 |
 |---|---|---|---|---:|---|---|
-| `ord_terminal_payment` | `OrdTerminalPayment` | `PaymentMappers.TerminalPaymentMapper` | trade | 29 | uk_otp_attempt 等 4 个 | 新建 |
+| `ord_terminal_payment` | `OrdTerminalPayment` | `PaymentMappers.TerminalPaymentMapper` | trade | 30 | uk_otp_attempt 等 4 个 | 新建 |
 | `ord_terminal_refund` | `OrdTerminalRefund` | `PaymentMappers.TerminalRefundMapper` | trade | 23 | uk_otr_attempt 等 3 个 | 新建 |
 
 ### 售后与退款（3）
@@ -166,10 +166,10 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | T1 | `trade.service.impl.CartServiceImpl` | 购物车 | OrderMappers.CartMapper OrderMappers.CartItemMapper |
 | T0 | `trade.service.impl.PricingDefinitionServiceImpl` | 计价定义（模板、门店配置、费用、运费、改价权限） | QuoteMappers.PricingDefinitionMapper |
 | T0 | `trade.service.impl.PriceQuoteServiceImpl` | 报价唯一存取：存、取、取代、确认、消费 | QuoteMappers.PriceQuoteMapper QuoteMappers.PriceQuoteLineMapper QuoteMappers.PriceQuoteAllocationMapper |
-| T1 | `trade.service.impl.OrderPlacementServiceImpl` | 统一开单（经 OrderLineAssembler 组装行） | OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper |
+| T1 | `trade.service.impl.OrderPlacementServiceImpl` | 统一开单（经 OrderLineAssembler 组装行） | OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper |
 | T1 | `trade.service.impl.OfflineDraftServiceImpl` | 离线草稿转正 | OrderMappers.OfflineDraftMapper |
-| T7 | `trade.service.impl.OrderStateServiceImpl` | 主单/子单状态迁移唯一入口（经 OrderMachine） | OrderMappers.OrderMapper OrderMappers.SubOrderMapper |
-| T1 | `trade.service.impl.OrderQueryServiceImpl` | 订单读（列表、详情） | OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper |
+| T7 | `trade.service.impl.OrderStateServiceImpl` | 主单/子单状态迁移唯一入口（经 OrderMachine） | OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper |
+| T1 | `trade.service.impl.OrderQueryServiceImpl` | 订单读（列表、详情） | OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper |
 | T2 | `trade.service.impl.PaymentServiceImpl` | 收款：发起、回执、线下确认、结清、冲正 | PaymentMappers.PaymentMapper PaymentMappers.PaymentRedemptionItemMapper |
 | T2 | `trade.service.impl.SplitPaymentServiceImpl` | 分摊（AA） | PaymentMappers.SplitPlanMapper PaymentMappers.SplitShareMapper |
 | T4 | `trade.service.impl.AfterSaleApplyServiceImpl` | 售后申请与审核 | AfterSaleMappers.AfterSaleMapper AfterSaleMappers.AfterSaleItemMapper |
@@ -190,13 +190,11 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 
 ## 4 现有服务 → 目标 Mapper（迁移依赖）
 
-现有服务里直接碰交易表的 361 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
+现有服务里直接碰交易表的 360 个；重写时它们要改用的目标 Mapper 与要搬走的旧表见 [service-migration.tsv](service-migration.tsv)。按目标 Mapper 看（被多少个现有服务依赖，即迁移面）：
 
 | 目标 Mapper | 表 | 依赖它的现有服务数 | 其中最大的 |
 |---|---|---:|---|
-| `OrderMappers.SubOrderMapper` | `ord_sub_order` | 106 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
 | `OrderMappers.ItemMapper` | `ord_item` | 91 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
-| `OrderMappers.OrderMapper` | `ord_order` | 71 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1678) |
 | `AfterSaleMappers.AfterSaleMapper` | `ord_after_sale` | 59 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`AfterSaleServiceImpl`(2038) |
 | `PaymentMappers.PaymentMapper` | `ord_payment` | 57 | `OrderServiceImpl`(5802)、`CheckoutServiceImpl`(2047)、`MerchantOrderServiceImpl`(1678) |
 | `GoodsMappers.GoodsMapper` | `prd_goods` | 55 | `SpecLibraryServiceImpl`(1538)、`GoodsServiceImpl`(1030)、`ReviewServiceImpl`(775) |
@@ -251,24 +249,24 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `RfqMappers.RequestMapper` | `rfq_request` | 1 | `GroupServiceImpl`(1245) |
 | `RfqMappers.RequestInterestMapper` | `rfq_request_interest` | 1 | `GroupServiceImpl`(1245) |
 
-没有现有服务碰的设计表 5 张（重写后由目标服务新建使用）：biz_print_fact, ord_split_share, ord_terminal_payment, ord_terminal_refund, prd_sku_barcode。
+没有现有服务碰的设计表 7 张（重写后由目标服务新建使用）：biz_print_fact, ord_pay_group, ord_split_share, ord_store_order, ord_terminal_payment, ord_terminal_refund, prd_sku_barcode。
 
 **改动最大的现有服务**（重写后要依赖的目标 Mapper 最多）
 
 | 现有服务 | 行数 | 目标 Mapper 数 | 并入的旧表数 | 移出的表数 |
 |---|---:|---:|---:|---:|
-| `trade.service.impl.ManualServiceAdmissionServiceImpl` | 1203 | 11 | 9 | 6 |
-| `trade.service.impl.CheckoutServiceImpl` | 2047 | 10 | 7 | 3 |
-| `trade.service.impl.ManualExecutionSourceReader` | 491 | 10 | 9 | 3 |
-| `trade.service.impl.OrderServiceImpl` | 5802 | 10 | 8 | 4 |
-| `trade.service.impl.StoreOrderServiceImpl` | 607 | 10 | 2 | 2 |
-| `trade.service.impl.StoreOrderSettlementServiceImpl` | 282 | 10 | 3 | 1 |
-| `trade.service.impl.IndustryFulfillmentServiceImpl` | 1280 | 9 | 6 | 2 |
-| `trade.service.impl.PosActivityEffectServiceImpl` | 109 | 9 | 2 | 1 |
-| `food.service.impl.BusinessShareServiceImpl` | 917 | 8 | 13 | 0 |
-| `food.service.impl.CheckCartServiceImpl` | 1195 | 8 | 10 | 0 |
-| `food.service.impl.KitchenTaskServiceImpl` | 1851 | 8 | 12 | 0 |
-| `trade.order.refund.service.impl.RefundExecutionServiceImpl` | 375 | 8 | 4 | 2 |
-| `trade.order.refund.service.impl.RefundResultServiceImpl` | 219 | 8 | 6 | 1 |
-| `food.assembler.FoodPrintDocumentAssembler` | 459 | 7 | 10 | 0 |
-| `food.service.impl.CheckServiceImpl` | 1693 | 7 | 8 | 0 |
+| `trade.service.impl.ManualServiceAdmissionServiceImpl` | 1203 | 9 | 9 | 6 |
+| `trade.service.impl.CheckoutServiceImpl` | 2047 | 8 | 7 | 3 |
+| `trade.service.impl.ManualExecutionSourceReader` | 491 | 8 | 9 | 3 |
+| `trade.service.impl.OrderServiceImpl` | 5802 | 8 | 7 | 5 |
+| `trade.service.impl.StoreOrderServiceImpl` | 607 | 8 | 2 | 2 |
+| `trade.service.impl.StoreOrderSettlementServiceImpl` | 282 | 8 | 3 | 1 |
+| `food.service.impl.BusinessShareServiceImpl` | 917 | 7 | 12 | 1 |
+| `food.service.impl.CheckCartServiceImpl` | 1195 | 7 | 9 | 1 |
+| `food.service.impl.KitchenTaskServiceImpl` | 1851 | 7 | 11 | 1 |
+| `product.service.impl.SpecLibraryServiceImpl` | 1538 | 7 | 0 | 0 |
+| `trade.service.impl.IndustryFulfillmentServiceImpl` | 1280 | 7 | 5 | 3 |
+| `trade.service.impl.PosActivityEffectServiceImpl` | 109 | 7 | 2 | 1 |
+| `food.assembler.FoodPrintDocumentAssembler` | 459 | 6 | 9 | 1 |
+| `food.service.impl.CheckServiceImpl` | 1693 | 6 | 7 | 1 |
+| `product.stats.impl.ProductStatsServiceImpl` | 124 | 6 | 0 | 0 |

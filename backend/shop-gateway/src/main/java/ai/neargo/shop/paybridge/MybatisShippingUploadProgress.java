@@ -34,8 +34,8 @@ public class MybatisShippingUploadProgress implements ShippingUploadProgress {
     }
 
     private Map<String, UploadState> capture(List<String> subOrderNos) {
-        List<String> paymentNos = orders.selectList(Wrappers.<OrdSubOrder>query()
-                .select("sub_order_no", "order_no").in("sub_order_no", subOrderNos)).stream()
+        List<String> paymentNos = orders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                .select(OrdSubOrder::getSubOrderNo, OrdSubOrder::getOrderNo).in(OrdSubOrder::getSubOrderNo, subOrderNos)).stream()
                 .map(OrdSubOrder::getOrderNo).distinct().toList();
         if (paymentNos.isEmpty()) { return Map.of(); }
         Map<String, UploadState> result = new LinkedHashMap<>();

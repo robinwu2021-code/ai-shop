@@ -22,8 +22,8 @@ public interface StoreOrderMapper extends TradeTableMapper<OrdSubOrder> {
      * @return 1 = 这次由你来还；0 = 别人已经还过了，什么都别做
      */
     @Update("""
-            UPDATE ord_sub_order SET appointment_released_at = #{at}, version = version + 1
-            WHERE sub_order_no = #{subOrderNo} AND deleted = 0
+            UPDATE ord_store_order SET appointment_released_at = #{at}, version = version + 1
+            WHERE store_order_no = #{subOrderNo} AND deleted = 0
               AND appointment_slot_no IS NOT NULL AND appointment_released_at IS NULL
             """)
     int markAppointmentReleased(@Param("subOrderNo") String subOrderNo, @Param("at") long at);

@@ -158,12 +158,12 @@ class BizExpressCompanyFlowTest {
 
     private String seed(ShippingMerchantFixture.Scope s) {
         String sub = "SE" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
                 + "VALUES (?,?,'PAID',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, "EXP-BUYER");
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,created_at,updated_at) VALUES (?,?,?,?,?,'EXPRESS','WAIT_FULFILL',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, "EXP-BUYER", s.merchant(), s.store());
-        jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,qty,is_gift,created_at,"
+        jdbc.update("INSERT INTO ord_item (store_order_no,pay_group_no,goods_no,sku_no,qty,is_gift,created_at,"
                 + "updated_at) VALUES (?,?,'EXP-GOODS','EXP-SKU',1,FALSE,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                 sub, "O-" + sub);
         return sub;
@@ -188,7 +188,7 @@ class BizExpressCompanyFlowTest {
     }
 
     private String expressCompany(String sub) {
-        return jdbc.queryForObject("SELECT express_company FROM ord_sub_order WHERE sub_order_no=?",
+        return jdbc.queryForObject("SELECT express_company FROM ord_store_order WHERE store_order_no=?",
                 String.class, sub);
     }
 

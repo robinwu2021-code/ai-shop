@@ -85,7 +85,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
 
     private InvoiceSource read(Scope scope, String subOrderNo) {
         var query = new QueryWrapper<OrdSubOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("sub_order_no", subOrderNo);
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("store_order_no", subOrderNo);
         var sub = subOrders.selectOne(query);
         if (sub != null && "STORE_SALE".equals(sub.getAdmissionKind())) {
             // Read the current state under the same row lock used by cash refund.
@@ -93,11 +93,11 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         }
         if (sub == null || !PAID.contains(sub.getStatus()) || value(sub.getRefundedMinor()) > 0) throw notReady();
         var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("order_no", sub.getOrderNo()));
+                .eq("pay_group_no", sub.getOrderNo()));
         if (order == null || order.getPaidAt() == null) throw notReady();
         var binding = industrySources.selectOne(new QueryWrapper<OrdIndustryOrderSource>()
                 .eq("tenant_no", scope.tenantNo()).eq("sub_order_no", subOrderNo).last("LIMIT 1"));
-        var rows = items.selectList(new QueryWrapper<OrdItem>().eq("sub_order_no", subOrderNo).orderByAsc("id"));
+        var rows = items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", subOrderNo).orderByAsc("id"));
         boolean frozenData = InvoiceReadinessPolicy.carriesInvoiceData(rows);
         if (frozenData) {
             var missing = InvoiceReadinessPolicy.missing(rows);
@@ -131,7 +131,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
     @Override
     public List<BuyerSource> sourcesOfBuyerOrder(String tenantNo, String buyerUserNo, String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
-                        .eq("tenant_no", tenantNo).eq("order_no", orderNo).eq("user_no", buyerUserNo)
+                        .eq("tenant_no", tenantNo).eq("pay_group_no", orderNo).eq("user_no", buyerUserNo)
                         .notIn("status", OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED).orderByAsc("id"))
                 .stream().filter(s -> s.getEntityNo() != null && s.getStoreNo() != null)
                 .map(s -> new BuyerSource(SOURCE_TYPE, s.getSubOrderNo(), s.getEntityNo(), s.getStoreNo(),

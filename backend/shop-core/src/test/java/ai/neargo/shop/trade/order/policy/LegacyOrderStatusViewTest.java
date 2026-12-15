@@ -50,7 +50,7 @@ class LegacyOrderStatusViewTest {
     @DisplayName("S04：待当面收款按主单两种写法认；待付款排除它和积分待确认")
     void offlineAndPointsReadBothSpellings() {
         assertThat(filter("WAIT_OFFLINE_PAY")).contains("'TO_OFF_PAY','WAIT_OFFLINE_PAY'").doesNotContain("NOT IN");
-        assertThat(filter("WAIT_PAY")).contains("NOT IN (select order_no from ord_order where status in ('TO_OFF_PAY','WAIT_OFFLINE_PAY'))")
+        assertThat(filter("WAIT_PAY")).contains("NOT IN (select pay_group_no from ord_pay_group where status in ('TO_OFF_PAY','WAIT_OFFLINE_PAY'))")
                 .contains("'POINTS_PENDING','TO_POINTS'");
         assertThat(filter("POINTS_PROCESSING")).contains("'POINTS_PENDING','TO_POINTS'");
     }

@@ -764,7 +764,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(1);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM ord_order WHERE order_no=?",
+                                    "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                     String.class,
                                     batch.path("orderNo").asString()))
                     .isEqualTo("WAIT_PAY");
@@ -1718,7 +1718,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         String originalOrder = original.path("orderNo").asString();
         var oldItems =
                 sql.queryForList(
-                        "SELECT * FROM ord_item WHERE order_no=? ORDER BY id", originalOrder);
+                        "SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id", originalOrder);
         assertThat(oldItems).isNotEmpty();
         String cartNo = replacement.cart().path("cartNo").asString();
         var line = new LinkedHashMap<String, Object>(sourceLine);
@@ -1804,12 +1804,12 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(request("POST", path, body, token, key()).path("code").asInt()).isEqualTo(10409);
         assertThat(
                         sql.queryForList(
-                                "SELECT * FROM ord_item WHERE order_no=? ORDER BY id",
+                                "SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id",
                                 originalOrder))
                 .isEqualTo(oldItems);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE order_no IN (?,?) AND"
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no IN (?,?) AND"
                                         + " status='WAIT_PAY' AND paid_at IS NULL",
                                 Integer.class,
                                 originalOrder,
@@ -2130,17 +2130,17 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String batchNo = batch.path("batchNo").asString(),
                     order = batch.path("orderNo").asString();
             var originalItems =
-                    sql.queryForList("SELECT * FROM ord_item WHERE order_no=? ORDER BY id", order);
+                    sql.queryForList("SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id", order);
             assertThat(originalItems).hasSize(2);
             assertThat(
                             sql.queryForList(
-                                    "SELECT sku_no FROM ord_item WHERE order_no=? ORDER BY sku_no",
+                                    "SELECT sku_no FROM ord_item WHERE pay_group_no=? ORDER BY sku_no",
                                     String.class,
                                     order))
                     .containsExactlyElementsOf(skus);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT pay_amount FROM ord_order WHERE order_no=?",
+                                    "SELECT pay_amount FROM ord_pay_group WHERE pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(24140L);
@@ -2355,7 +2355,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(-24140L);
             assertThat(
                             sql.queryForList(
-                                    "SELECT * FROM ord_item WHERE order_no=? ORDER BY id", order))
+                                    "SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id", order))
                     .isEqualTo(originalItems);
             assertThat(inv.queryForObject("SELECT COUNT(*) FROM inv_ledger", Long.class))
                     .isEqualTo(ledgerBefore + 2);
@@ -2375,13 +2375,13 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(consumedOnHand);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM ord_order WHERE order_no=?",
+                                    "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                     String.class,
                                     order))
                     .isEqualTo("WAIT_PAY");
             assertThat(
                             sql.queryForObject(
-                                    "SELECT paid_at FROM ord_order WHERE order_no=?",
+                                    "SELECT paid_at FROM ord_pay_group WHERE pay_group_no=?",
                                     Object.class,
                                     order))
                     .isNull();

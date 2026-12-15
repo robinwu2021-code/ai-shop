@@ -88,7 +88,7 @@ class OrderCreateStockFallbackFlowTest {
             String no = result.path("data").path("payOrderNo").asString();
             assertThat(jdbc.queryForObject("select sum(qty) from prd_stock_lock where lock_no=?", Integer.class, no))
                     .isEqualTo(1);
-            assertThat(jdbc.queryForObject("select count(*) from ord_item where order_no=? and is_gift=1",
+            assertThat(jdbc.queryForObject("select count(*) from ord_item where pay_group_no=? and is_gift=1",
                     Integer.class, no)).isZero();
         } finally {
             campaigns.deleteById(gift.getId());

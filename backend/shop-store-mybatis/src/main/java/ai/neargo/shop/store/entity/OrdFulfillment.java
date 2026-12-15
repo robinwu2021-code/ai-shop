@@ -26,10 +26,10 @@ public class OrdFulfillment extends BaseEntity {
     private String storeNo;
 
     /** 所属支付单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 履约来源：SELF 自有、MEITUAN 等外部渠道 */
     private String sourceSystem;

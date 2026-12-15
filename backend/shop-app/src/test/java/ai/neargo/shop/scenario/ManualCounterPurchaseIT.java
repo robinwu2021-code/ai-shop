@@ -443,7 +443,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                 .isEqualTo(acceptance);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE order_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no=?",
                                 Long.class,
                                 created.orderNo()))
                 .isEqualTo(1);
@@ -502,19 +502,19 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
             assertThat(created.phase()).isEqualTo("CREATED");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_order WHERE order_no=?",
+                                    "SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no=?",
                                     Integer.class,
                                     created.orderNo()))
                     .isEqualTo(1);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_sub_order WHERE order_no=?",
+                                    "SELECT COUNT(*) FROM ord_store_order WHERE pay_group_no=?",
                                     Integer.class,
                                     created.orderNo()))
                     .isEqualTo(1);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_item WHERE order_no=?",
+                                    "SELECT COUNT(*) FROM ord_item WHERE pay_group_no=?",
                                     Integer.class,
                                     created.orderNo()))
                     .isEqualTo(1);
@@ -532,8 +532,8 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                     .isEqualTo(1);
             var party =
                     jdbc.queryForMap(
-                            "SELECT customer_kind,user_no,guest_no,identity_revision FROM ord_order"
-                                    + " WHERE order_no=?",
+                            "SELECT customer_kind,user_no,guest_no,identity_revision FROM ord_pay_group"
+                                    + " WHERE pay_group_no=?",
                             created.orderNo());
             assertThat(party)
                     .containsEntry("customer_kind", selection.kind())
@@ -541,7 +541,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                     .containsEntry("guest_no", quote.party().guestNo());
             long revision =
                     jdbc.queryForObject(
-                            "SELECT version FROM ord_order WHERE order_no=?",
+                            "SELECT version FROM ord_pay_group WHERE pay_group_no=?",
                             Long.class,
                             created.orderNo());
             var receipt =
@@ -605,7 +605,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
         var legacyCreated = asBuyer(() -> checkout.place(place(legacyQuote, legacyConfirmation)));
         long legacyVersion =
                 jdbc.queryForObject(
-                        "SELECT version FROM ord_order WHERE order_no=?",
+                        "SELECT version FROM ord_pay_group WHERE pay_group_no=?",
                         Long.class,
                         legacyCreated.orderNo());
         var legacyReceipt =
@@ -853,7 +853,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                     .isEqualTo(1);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_order WHERE order_no=?",
+                                    "SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no=?",
                                     Integer.class,
                                     created.orderNo()))
                     .isEqualTo(1);
@@ -972,7 +972,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
         assertThat(created.phase()).isEqualTo("CREATED");
         long revision =
                 jdbc.queryForObject(
-                        "SELECT version FROM ord_order WHERE order_no=?",
+                        "SELECT version FROM ord_pay_group WHERE pay_group_no=?",
                         Long.class,
                         created.orderNo());
         asMerchant(
@@ -990,8 +990,8 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                                         null)));
         var rows =
                 Map.of(
-                        "ord_order", Map.entry("order_no", created.orderNo()),
-                        "ord_sub_order", Map.entry("sub_order_no", created.subOrderNo()),
+                        "ord_pay_group", Map.entry("order_no", created.orderNo()),
+                        "ord_store_order", Map.entry("sub_order_no", created.subOrderNo()),
                         "ord_create_intent", Map.entry("pay_no", created.orderNo()),
                         "ord_checkout_operation",
                                 Map.entry("operation_no", quote.quote().operation().operationNo()),
@@ -1014,8 +1014,8 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
             rejectPartyMutation(row.getKey(), id, "guest_no=NULL");
             rejectPartyMutation(row.getKey(), id, "identity_revision=0");
             String buyerColumn =
-                    row.getKey().equals("ord_order")
-                                    || row.getKey().equals("ord_sub_order")
+                    row.getKey().equals("ord_pay_group")
+                                    || row.getKey().equals("ord_store_order")
                                     || row.getKey().equals("ord_create_intent")
                             ? "user_no"
                             : "buyer_no";
@@ -1054,7 +1054,7 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
     private void noOrderOrStock(OperationRef operation) {
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE operation_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE operation_no=?",
                                 Integer.class,
                                 operation.operationNo()))
                 .isZero();

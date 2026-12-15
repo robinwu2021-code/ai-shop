@@ -48,7 +48,7 @@ class OrderMappedOpsLogisticsFlowTest {
         drain();
         long oldSignedAt = System.currentTimeMillis() - 86_400_000L;
         snapshots.converge(source, 0, number, "DELIVERED", oldSignedAt, oldSignedAt, oldSignedAt);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
         long signedAt = System.currentTimeMillis();
         java.time.LocalDateTime sourceCreated = jdbc.queryForObject(
@@ -59,9 +59,9 @@ class OrderMappedOpsLogisticsFlowTest {
         snapshots.converge(source, 0, number, "DELIVERED", signedAt, signedAt, signedAt);
         assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, source))
                 .isEqualTo("RECEIVED");
-        assertThat(jdbc.queryForObject("SELECT shipped_qty FROM ord_item WHERE sub_order_no=?", Integer.class, sub))
+        assertThat(jdbc.queryForObject("SELECT shipped_qty FROM ord_item WHERE store_order_no=?", Integer.class, sub))
                 .isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("COMPLETED");
     }
 
@@ -78,7 +78,7 @@ class OrderMappedOpsLogisticsFlowTest {
         drain();
         assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE biz_ref=?", String.class, sub))
                 .isEqualTo("DELIVERED");
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
 
@@ -90,7 +90,7 @@ class OrderMappedOpsLogisticsFlowTest {
                 new OrderActor("LG-MERCHANT", "LG-STORE")).shipmentId();
         drain();
         snapshots.converge(source, 0, number, "DELIVERED", System.currentTimeMillis(), null, null);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
 
@@ -104,7 +104,7 @@ class OrderMappedOpsLogisticsFlowTest {
         long signedAt = System.currentTimeMillis();
         snapshots.converge(source, 0, number, "DELIVERED", signedAt, signedAt,
                 signedAt - 86_400_000L);
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("FULFILLING");
     }
 
@@ -179,7 +179,7 @@ class OrderMappedOpsLogisticsFlowTest {
                 .isEqualTo("SENT");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_shipment WHERE sub_order_no=? "
                 + "AND status<>'VOIDED'", String.class, sub)).isEqualTo("DELIVERED");
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, sub)).isEqualTo("FULFILLING");
     }
 

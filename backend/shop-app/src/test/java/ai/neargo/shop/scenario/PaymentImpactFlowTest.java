@@ -48,8 +48,8 @@ class PaymentImpactFlowTest {
         String admin = TestLogin.admin(mvc(), json);
         for (boolean allNull : new boolean[]{true, false}) {
             String no = fixtures().payment("WAIT_PAY");
-            jdbc.update("update ord_sub_order set store_no = null where sub_order_no = ?", no + "A");
-            if (allNull) jdbc.update("update ord_sub_order set store_no = null where sub_order_no = ?", no + "B");
+            jdbc.update("update ord_store_order set store_no = null where store_order_no = ?", no + "A");
+            if (allNull) jdbc.update("update ord_store_order set store_no = null where store_order_no = ?", no + "B");
             JsonNode data = preview(admin, no + "A");
             assertThat(data.path("canCancel").asBoolean()).isTrue();
             assertThat(data.path("currency").asString()).isEqualTo("CNY");
@@ -59,7 +59,7 @@ class PaymentImpactFlowTest {
             assertThat(legacy.has("storeName")).isTrue();
             assertThat(legacy.get("storeName").isNull()).isTrue();
             assertUnchanged(no, "WAIT_PAY");
-            assertThat(jdbc.queryForObject("select version from ord_order where order_no = ?", Long.class, no)).isZero();
+            assertThat(jdbc.queryForObject("select version from ord_pay_group where pay_group_no = ?", Long.class, no)).isZero();
             verify(stock, never()).release(no);
         }
     }
@@ -98,7 +98,7 @@ class PaymentImpactFlowTest {
         assertThat(data.path("affectedOrders").size()).isEqualTo(2);
         cancel(admin, no + "A", 0);
         assertThat(status(no)).isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForList("select status from ord_sub_order where order_no = ?", String.class, no))
+        assertThat(jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, no))
                 .containsOnly("CANCELLED").hasSize(2);
         cancel(admin, no + "A", 20004);
         verify(stock, times(1)).release(no);
@@ -109,7 +109,7 @@ class PaymentImpactFlowTest {
         String admin = TestLogin.admin(mvc(), json);
         String no = fixtures().payment("WAIT_PAY");
         assertThat(preview(admin, no + "A").path("canCancel").asBoolean()).isTrue();
-        jdbc.update("update ord_order set status = 'PAID', version = version + 1 where order_no = ?", no);
+        jdbc.update("update ord_pay_group set status = 'PAID', version = version + 1 where pay_group_no = ?", no);
         cancel(admin, no + "A", 20004);
         assertUnchanged(no, "PAID");
         verify(stock, never()).release(no);
@@ -123,7 +123,7 @@ class PaymentImpactFlowTest {
         assertThat(failure).isInstanceOf(BizException.class);
         assertThat(((BizException) failure).errorCode()).isEqualTo(ErrorCode.PAY_MODE_NOT_SUPPORTED);
         assertUnchanged(no, "WAIT_OFFLINE_PAY");
-        assertThat(jdbc.queryForObject("select offline_confirmed_at from ord_order where order_no = ?",
+        assertThat(jdbc.queryForObject("select offline_confirmed_at from ord_pay_group where pay_group_no = ?",
                 Long.class, no)).isNull();
     }
 
@@ -141,11 +141,11 @@ class PaymentImpactFlowTest {
     }
 
     private String status(String no) {
-        return jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, no);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, no);
     }
     private void assertUnchanged(String no, String mainStatus) {
         assertThat(status(no)).isEqualTo(mainStatus);
-        assertThat(jdbc.queryForList("select status from ord_sub_order where order_no = ?", String.class, no))
+        assertThat(jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, no))
                 .containsOnly("WAIT_PAY").hasSize(2);
     }
 }

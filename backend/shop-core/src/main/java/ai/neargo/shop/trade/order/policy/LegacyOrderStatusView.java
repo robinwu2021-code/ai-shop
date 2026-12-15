@@ -98,10 +98,10 @@ public final class LegacyOrderStatusView {
 
     /** 主单在等当面收款的那些订单号（线下单的子单停在 WAIT_PAY，只能从主单认出来） */
     private static final String OFFLINE_PENDING_ORDERS =
-            "select order_no from ord_order where status in " + sqlIn(TradeStates.TO_OFF_PAY);
+            "select pay_group_no from ord_pay_group where status in " + sqlIn(TradeStates.TO_OFF_PAY);
     /** 主单积分待确认的那些订单号 */
     private static final String POINTS_PENDING_ORDERS =
-            "select order_no from ord_order where status in " + sqlIn(TradeStates.TO_POINTS);
+            "select pay_group_no from ord_pay_group where status in " + sqlIn(TradeStates.TO_POINTS);
 
     /** 常量集合 → SQL 的 {@code ('A','B')}；只用于本类的固定状态值，不接端上输入 */
     private static String sqlIn(java.util.Set<String> codes) {

@@ -143,7 +143,7 @@ class WxSubscribeMoreFlowTest {
         grant(b.userNo, WxSubscribePort.SCENE_DELIVERY_START);
 
         String express = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "EXPRESS");
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", express);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", express);
         String expressEvent = "WSM-EXPRESS-" + express;
         eventBus.publish(expressEvent, new OrderEvents.SubOrderShipped(express, "O-" + express, "LG-MERCHANT", b.userNo,
                 "EXPRESS", "SF", "SF4001"));
@@ -152,7 +152,7 @@ class WxSubscribeMoreFlowTest {
         assertThat(sentTo(b.openId)).as("快递发货再发一条微信就是重复").isEmpty();
 
         String delivery = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "MERCHANT_DELIVERY");
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", delivery);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", delivery);
         String deliveryEvent = "WSM-DELIVERY-" + delivery;
         eventBus.publish(deliveryEvent, new OrderEvents.SubOrderShipped(delivery, "O-" + delivery, "LG-MERCHANT", b.userNo,
                 "MERCHANT_DELIVERY", null, null));

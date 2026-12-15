@@ -70,7 +70,7 @@ class RetailPaymentResolutionFlowTest {
         var sent = org.mockito.ArgumentCaptor.forClass(OrdinaryRefundPort.Execution.class);
         verify(refunds).request(sent.capture());
         verify(refunds, times(2)).query(sent.getValue());
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_order WHERE order_no=?", String.class, order))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, order))
                 .isEqualTo("CANCELLED");
     }
 
@@ -138,7 +138,7 @@ class RetailPaymentResolutionFlowTest {
 
     private String seed(String reason, String state, boolean coordinates) {
         String order = "R02" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,status,pay_amount,currency,created_at,updated_at)"
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,pay_amount,currency,created_at,updated_at)"
                 + " VALUES (?,'R02-BUYER',?,1000,'CNY',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", order, state);
         child(order, "S-" + order, "M-" + order);
         jdbc.update("INSERT INTO ord_payment_resolution(pay_no,payment_no,user_no,source_user_no,source_pay_no,"
@@ -150,7 +150,7 @@ class RetailPaymentResolutionFlowTest {
     }
 
     private void child(String order, String sub, String merchant) {
-        jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,status,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,status,fulfillment,"
                 + "created_at,updated_at) VALUES (?,?,'R02-BUYER',?,'CANCELLED','EXPRESS',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, order, merchant);
     }

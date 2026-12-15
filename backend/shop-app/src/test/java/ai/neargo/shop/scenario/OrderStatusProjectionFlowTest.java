@@ -86,7 +86,7 @@ class OrderStatusProjectionFlowTest {
                         .content("{\"outTradeNo\":\"" + payNo + "\",\"transactionId\":\"tx-" + key
                                 + "\",\"sign\":\"stub-secret\"}"))
                 .andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, payNo))
+        assertThat(jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, payNo))
                 .as("前置：主单应已付款").isEqualTo("PAID");
         return payNo;
     }
@@ -99,12 +99,12 @@ class OrderStatusProjectionFlowTest {
     }
 
     private List<String> subNos(String payNo) {
-        return jdbc.queryForList("select sub_order_no from ord_sub_order where order_no = ? order by id",
+        return jdbc.queryForList("select store_order_no from ord_store_order where pay_group_no = ? order by id",
                 String.class, payNo);
     }
 
     private void setSub(String subNo, String status) {
-        assertThat(jdbc.update("update ord_sub_order set status = ? where sub_order_no = ?", status, subNo))
+        assertThat(jdbc.update("update ord_store_order set status = ? where store_order_no = ?", status, subNo))
                 .isEqualTo(1);
     }
 

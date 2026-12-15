@@ -54,8 +54,8 @@ class OrderLogisticsReadFlowTest {
         String profile = mvc.perform(get("/mp/user/profile").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getContentAsString();
         String user = json.readTree(profile).path("data").path("cUserNo").asString("");
-        jdbc.update("UPDATE ord_order SET user_no=? WHERE order_no=?", user, "O-" + sub);
-        jdbc.update("UPDATE ord_sub_order SET user_no=? WHERE sub_order_no=?", user, sub);
+        jdbc.update("UPDATE ord_pay_group SET user_no=? WHERE pay_group_no=?", user, "O-" + sub);
+        jdbc.update("UPDATE ord_store_order SET user_no=? WHERE store_order_no=?", user, sub);
         shipping.ship(sub, new ShipCommand(List.of(), "STO", number), new OrderActor("LG-MERCHANT", "LG-STORE"));
         for (int i = 0; i < 8; i++) { dispatcher.dispatchPending(); }
         jdbc.update("UPDATE lgs_waybill SET profile='WX',display_token='LOCAL-TOKEN',wx_status_checked_at=NULL "
@@ -93,8 +93,8 @@ class OrderLogisticsReadFlowTest {
         String user = json.readTree(mvc.perform(get("/mp/user/profile")
                 .header("Authorization", "Bearer " + buyer)).andReturn().getResponse().getContentAsString())
                 .path("data").path("cUserNo").asString("");
-        jdbc.update("UPDATE ord_order SET user_no=? WHERE order_no=?", user, "O-" + sub);
-        jdbc.update("UPDATE ord_sub_order SET user_no=? WHERE sub_order_no=?", user, sub);
+        jdbc.update("UPDATE ord_pay_group SET user_no=? WHERE pay_group_no=?", user, "O-" + sub);
+        jdbc.update("UPDATE ord_store_order SET user_no=? WHERE store_order_no=?", user, sub);
         shipping.ship(sub, new ShipCommand(List.of(), "STO", number), new OrderActor("LG-MERCHANT", "LG-STORE"));
         for (int i = 0; i < 8; i++) { dispatcher.dispatchPending(); }
         jdbc.update("UPDATE lgs_waybill SET sub_channel='kuaidi100',sub_state='DONE',profile='WX',"

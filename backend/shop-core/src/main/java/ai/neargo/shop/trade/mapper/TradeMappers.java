@@ -75,8 +75,8 @@ public final class TradeMappers {
          */
         @Update(
                 """
-                UPDATE ord_sub_order SET appointment_released_at = #{at}, version = version + 1
-                WHERE sub_order_no = #{subOrderNo} AND deleted = 0
+                UPDATE ord_store_order SET appointment_released_at = #{at}, version = version + 1
+                WHERE store_order_no = #{subOrderNo} AND deleted = 0
                   AND appointment_slot_no IS NOT NULL AND appointment_released_at IS NULL
                 """)
         int markAppointmentReleased(@Param("subOrderNo") String subOrderNo, @Param("at") long at);
@@ -92,8 +92,8 @@ public final class TradeMappers {
 
     public interface CardSaleSnapshotMapper extends TradeTableMapper<OrdCardSaleSnapshot> {
         @Select(
-                "SELECT DISTINCT s.order_no FROM ord_card_sale_snapshot s JOIN ord_order o ON"
-                    + " o.tenant_no=s.tenant_no AND o.order_no=s.order_no WHERE"
+                "SELECT DISTINCT s.order_no FROM ord_card_sale_snapshot s JOIN ord_pay_group o ON"
+                    + " o.tenant_no=s.tenant_no AND o.pay_group_no=s.order_no WHERE"
                     + " s.tenant_no=#{tenant} AND s.deleted=0 AND o.deleted=0 AND"
                     + " s.delivery_status='PENDING' AND o.status IN ('PAID','CANCELLED','CLOSED')"
                     + " AND s.order_no > #{after} ORDER BY s.order_no LIMIT #{limit}")
@@ -106,8 +106,8 @@ public final class TradeMappers {
                 "UPDATE ord_card_sale_snapshot SET"
                     + " delivery_status='ACKNOWLEDGED',version=version+1,updated_at=#{at},updated_by=#{actor}"
                     + " WHERE tenant_no=#{tenant} AND order_no=#{no} AND deleted=0 AND"
-                    + " delivery_status='PENDING' AND EXISTS (SELECT 1 FROM ord_order o WHERE"
-                    + " o.tenant_no=#{tenant} AND o.order_no=#{no} AND o.deleted=0 AND o.status IN"
+                    + " delivery_status='PENDING' AND EXISTS (SELECT 1 FROM ord_pay_group o WHERE"
+                    + " o.tenant_no=#{tenant} AND o.pay_group_no=#{no} AND o.deleted=0 AND o.status IN"
                     + " ('PAID','CANCELLED','CLOSED'))")
         int acknowledgeDelivery(
                 @Param("tenant") String tenant,

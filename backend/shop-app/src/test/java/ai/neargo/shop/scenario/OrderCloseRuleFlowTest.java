@@ -71,9 +71,9 @@ class OrderCloseRuleFlowTest {
      * 拨数据比拨时钟安全，而且拨的正是 Job 真正读的那一列。
      */
     private void backdate(String orderNo) {
-        int rows = jdbc.update("update ord_order set pay_deadline_at = ? where order_no = ?",
+        int rows = jdbc.update("update ord_pay_group set pay_deadline_at = ? where pay_group_no = ?",
                 System.currentTimeMillis() - 60_000L, orderNo);
-        assertThat(rows).as("没有拨到任何一行 —— 单号 %s 不在 ord_order 里？", orderNo).isEqualTo(1);
+        assertThat(rows).as("没有拨到任何一行 —— 单号 %s 不在 ord_pay_group 里？", orderNo).isEqualTo(1);
     }
 
     private MockMvc mvc() {
@@ -306,7 +306,7 @@ class OrderCloseRuleFlowTest {
     }
 
     private String mainStatusInDb(String orderNo) {
-        return jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, orderNo);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, orderNo);
     }
 
     private long payDeadlineOf(String token, String orderNo) throws Exception {

@@ -109,9 +109,9 @@ class OrderLineIntegrityFlowTest {
         assertThat(r.get("code").asInt()).as(r.toString()).isZero();
         String orderNo = r.get("data").get("orderNo").asString();
 
-        Integer gifts = jdbc.queryForObject("select coalesce(sum(qty),0) from ord_item where order_no=? and is_gift=true",
+        Integer gifts = jdbc.queryForObject("select coalesce(sum(qty),0) from ord_item where pay_group_no=? and is_gift=true",
                 Integer.class, orderNo);
-        Integer paid = jdbc.queryForObject("select coalesce(sum(qty),0) from ord_item where order_no=? and is_gift=false",
+        Integer paid = jdbc.queryForObject("select coalesce(sum(qty),0) from ord_item where pay_group_no=? and is_gift=false",
                 Integer.class, orderNo);
         assertThat(paid).isEqualTo(10);
         assertThat(gifts).as("★ 赠品按「每行读一次汇总数」被放大成了 25 件").isEqualTo(5);

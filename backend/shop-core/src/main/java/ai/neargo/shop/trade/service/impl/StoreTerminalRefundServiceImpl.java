@@ -199,8 +199,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         row.setRefundAttemptNo(attemptNo);
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
-        row.setOrderNo(order.getOrderNo());
-        row.setSubOrderNo(paid.getSubOrderNo());
+        row.setPayGroupNo(order.getOrderNo());
+        row.setStoreOrderNo(paid.getStoreOrderNo());
         row.setPaymentAttemptNo(paid.getAttemptNo());
         row.setPayOrderNo(paid.getPayOrderNo());
         row.setKindRequested(kindRequested);
@@ -243,7 +243,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     }
 
     private RefundView replay(StoreTerminalRefundPort port, OrdTerminalRefund same, String sha, String orderNo) {
-        if (!sha.equals(same.getRequestSha256()) || !same.getOrderNo().equals(orderNo)) {
+        if (!sha.equals(same.getRequestSha256()) || !same.getPayGroupNo().equals(orderNo)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         OrdTerminalRefund row = UNSENT.contains(same.getStatus()) ? prepareRemote(port, same) : same;
@@ -275,7 +275,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private void checkRefundable(OrdTerminalPayment paid, long amount) {
         long refunded = paid.getRefundedMinor() == null ? 0 : paid.getRefundedMinor();
         long open = unscoped(() -> refunds.selectList(new QueryWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
-                .eq("order_no", paid.getOrderNo()).eq("payment_attempt_no", paid.getAttemptNo())
+                .eq("pay_group_no", paid.getPayGroupNo()).eq("payment_attempt_no", paid.getAttemptNo())
                 .in("status", OPEN))).stream()
                 .mapToLong(OrdTerminalRefund::getAmountMinor).sum();
         long refundable = paid.getPaidMinor() - refunded - open;
@@ -288,7 +288,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     public RefundView get(Scope scope, String orderNo, String refundAttemptNo, boolean refresh) {
         OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalRefund row = reload(refundAttemptNo);
-        if (row == null || !row.getOrderNo().equals(order.getOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row == null || !row.getPayGroupNo().equals(order.getOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         if (refresh) {
             try {
                 row = sync(row);
@@ -470,8 +470,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         return rows.stream().map(p -> {
             OrdTerminalRefund r = latest.get(p.getAttemptNo());
             String masked = p.getCardMasked();
-            return new ExceptionCase(p.getAttemptNo(), p.getEntityNo(), p.getStoreNo(), p.getOrderNo(),
-                    p.getSubOrderNo(), p.getPayOrderNo(), p.getTerminalNo(),
+            return new ExceptionCase(p.getAttemptNo(), p.getEntityNo(), p.getStoreNo(), p.getPayGroupNo(),
+                    p.getStoreOrderNo(), p.getPayOrderNo(), p.getTerminalNo(),
                     p.getPaidMinor() == null ? 0 : p.getPaidMinor(), p.getCurrency(), p.getStatus(), p.getFailCode(),
                     p.getCardBrand(), masked == null ? null : masked.substring(Math.max(0, masked.length() - 4)),
                     instant(p.getPaidAt()), instant(p.getSettledAt()),
@@ -517,14 +517,14 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private OrdOrder requireOrder(Scope scope, String orderNo) {
         OrdOrder order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("order_no", orderNo));
+                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("pay_group_no", orderNo));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }
 
     /** 本单在终端上收成功的那笔；不是本单的支付单回 NOT_FOUND，没收成功回 PAY_ORDER_STATE */
     private OrdTerminalPayment requirePaid(OrdOrder order, String payOrderNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("order_no", order.getOrderNo())
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getOrderNo())
                 .eq("pay_order_no", payOrderNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
@@ -537,7 +537,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     /** 本单待退回的异常收款：不是本单的尝试回 NOT_FOUND，不是 EXCEPTION 或没有实收回 PAY_ORDER_STATE */
     private OrdTerminalPayment requireException(OrdOrder order, String attemptNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("order_no", order.getOrderNo())
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getOrderNo())
                 .eq("attempt_no", attemptNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
@@ -578,7 +578,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
      * AAD 由 near-pay 按 terminalNo|payOrderNo|refundNo 拼，requestNo 不参与（2026-12-14 NearPay 确认）。
      */
     private RefundView view(OrdTerminalRefund r, boolean replayed) {
-        return new RefundView(r.getRefundAttemptNo(), r.getOrderNo(), r.getPayOrderNo(), r.getRefundNo(),
+        return new RefundView(r.getRefundAttemptNo(), r.getPayGroupNo(), r.getPayOrderNo(), r.getRefundNo(),
                 r.getRefundNo(), r.getKind(), r.getNeedCard() == null ? null : r.getNeedCard() == 1,
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(),
                 r.getExpireAt() == null ? null : r.getExpireAt().atZone(clock.getZone()).toInstant(), r.getFailCode(),

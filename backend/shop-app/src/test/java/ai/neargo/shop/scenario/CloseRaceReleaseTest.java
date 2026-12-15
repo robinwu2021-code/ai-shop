@@ -97,11 +97,11 @@ class CloseRaceReleaseTest {
 
         verify(couponPort, never()).release(anyString());
         assertThat(paymentStatus(payNo)).isEqualTo("PAID");
-        assertThat(jdbc.queryForList("select status from ord_sub_order where order_no = ?", String.class, payNo))
+        assertThat(jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, payNo))
                 .doesNotContain("CANCELLED");
     }
 
     private String paymentStatus(String payNo) {
-        return jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, payNo);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, payNo);
     }
 }

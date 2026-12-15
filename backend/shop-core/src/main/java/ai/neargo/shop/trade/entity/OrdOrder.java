@@ -16,7 +16,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-@TableName("ord_order")
+@TableName("ord_pay_group")
 public class OrdOrder extends BaseEntity {
     /** Shared industry business fee, unrelated to platform commission. */
     private Long feeMinor;
@@ -70,6 +70,7 @@ public class OrdOrder extends BaseEntity {
 
     private String receiptProvenance;
 
+    @TableField("pay_group_no") // D1a：列已改名，Java 字段名 D1b 再改
     private String orderNo;
     private String userNo;
 

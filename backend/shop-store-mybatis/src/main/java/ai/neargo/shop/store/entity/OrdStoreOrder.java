@@ -10,18 +10,18 @@ import lombok.Setter;
 /**
  * 商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号）
  *
- * <p>表 {@code ord_sub_order}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
+ * <p>表 {@code ord_store_order}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
  */
 @Getter
 @Setter
-@TableName("ord_sub_order")
-public class OrdSubOrder extends BaseEntity {
+@TableName("ord_store_order")
+public class OrdStoreOrder extends BaseEntity {
 
     /** 商家订单号，全局唯一 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 所属支付单号；先吃后付未结账时为空 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 下单顾客的用户编号；临客为空 */
     private String userNo;

@@ -194,7 +194,7 @@ class OfflinePayFlowTest {
         MchStore store = offlineSecondStore(suffix);
         PrdGoods goods = offlineSecondGoods(store.getStoreNo(), suffix);
         PrdSku sku = offlineSecondSku(goods.getGoodsNo(), suffix);
-        long before = jdbc.queryForObject("select count(*) from ord_order", Long.class);
+        long before = jdbc.queryForObject("select count(*) from ord_pay_group", Long.class);
         JsonNode response = null;
         try {
             String body = "{\"fulfillment\":\"STORE_PICKUP\",\"payMode\":\"OFFLINE\",\"items\":["
@@ -208,7 +208,7 @@ class OfflinePayFlowTest {
             assertThat(modes.toString()).doesNotContain("OFFLINE");
             response = json.readTree(createRaw(token, "offline-multi-" + suffix, body));
             assertThat(response.path("code").asInt()).isEqualTo(80011);
-            assertThat(jdbc.queryForObject("select count(*) from ord_order", Long.class)).isEqualTo(before);
+            assertThat(jdbc.queryForObject("select count(*) from ord_pay_group", Long.class)).isEqualTo(before);
             assertThat(jdbc.queryForObject("select count(*) from prd_stock_lock where sku_no = ?",
                     Long.class, sku.getSkuNo())).isZero();
         } finally {

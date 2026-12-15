@@ -73,7 +73,7 @@ for table in ['ord_terminal_payment', 'ord_terminal_refund']:
     for k, c in keys:
         body.append('    CONSTRAINT %s UNIQUE (%s)' % (k, c.replace('`', '').replace(' ', '')))
     lines.append('CREATE TABLE IF NOT EXISTS %s\n(\n' % table + ',\n'.join(body) + '\n);')
-for table in ['ord_order', 'ord_sub_order', 'ord_item', 'ord_price_quote', 'ord_price_quote_allocation',
+for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote', 'ord_price_quote_allocation',
               'ord_after_sale', 'ord_after_sale_item', 'ord_refund_obligation']:
     have = test_cols(table)
     cols, _ = design_cols(table)

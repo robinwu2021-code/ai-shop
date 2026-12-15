@@ -69,10 +69,10 @@ class StoreOrderQueryWiringFlowTest {
         String second = buyer("13107220003");
         String parentA = create(first);
         String parentB = create(second);
-        String secondNo = jdbc.queryForObject("select user_no from ord_order where order_no=?", String.class, parentB);
-        String sub = jdbc.queryForObject("select sub_order_no from ord_sub_order where order_no=?",
+        String secondNo = jdbc.queryForObject("select user_no from ord_pay_group where pay_group_no=?", String.class, parentB);
+        String sub = jdbc.queryForObject("select store_order_no from ord_store_order where pay_group_no=?",
                 String.class, parentA);
-        jdbc.update("update ord_sub_order set user_no=? where sub_order_no=?", secondNo, sub);
+        jdbc.update("update ord_store_order set user_no=? where store_order_no=?", secondNo, sub);
         mvc().perform(get("/mp/order/" + sub).header("Authorization", "Bearer " + second))
                 .andExpect(jsonPath("$.code").value(10404));
         assertThat(DataScopeContext.executeWithoutScope(() -> storeQueries.detail(sub, secondNo))).isNull();
@@ -82,15 +82,15 @@ class StoreOrderQueryWiringFlowTest {
     void detailAndListKeepParentAndChildAmountsSeparateAndDoNotWrite() throws Exception {
         String token = buyer("13107220004");
         String parent = create(token);
-        String sub = jdbc.queryForObject("select sub_order_no from ord_sub_order where order_no=?",
+        String sub = jdbc.queryForObject("select store_order_no from ord_store_order where pay_group_no=?",
                 String.class, parent);
-        long version = jdbc.queryForObject("select version from ord_sub_order where sub_order_no=?", Long.class, sub);
+        long version = jdbc.queryForObject("select version from ord_store_order where store_order_no=?", Long.class, sub);
         JsonNode detail = json.readTree(mvc().perform(get("/mp/order/" + sub)
                 .header("Authorization", "Bearer " + token)).andReturn().getResponse().getContentAsString());
         assertThat(detail.path("data").path("orderNo").asString()).isEqualTo(sub);
         assertThat(detail.path("data").path("payOrderNo").asString()).isEqualTo(parent);
         assertThat(detail.path("data").path("items").size()).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select version from ord_sub_order where sub_order_no=?", Long.class, sub))
+        assertThat(jdbc.queryForObject("select version from ord_store_order where store_order_no=?", Long.class, sub))
                 .isEqualTo(version);
     }
 
@@ -112,7 +112,7 @@ class StoreOrderQueryWiringFlowTest {
             var created = json.readTree(body).path("data");
             assertThat(created.path("amount").path("payableMinor").asLong()).isEqualTo(3000);
             String payNo = created.path("payOrderNo").asString();
-            String buyerNo = jdbc.queryForObject("select user_no from ord_order where order_no=?", String.class, payNo);
+            String buyerNo = jdbc.queryForObject("select user_no from ord_pay_group where pay_group_no=?", String.class, payNo);
             var list = storeQueries.list(buyerNo, new StoreOrderQuery("WAIT_PAY", null), 1, 20);
             assertThat(list.records()).hasSize(2);
             assertThat(list.records()).extracting(row -> row.payAmountMinor()).containsExactlyInAnyOrder(1000L, 2000L);

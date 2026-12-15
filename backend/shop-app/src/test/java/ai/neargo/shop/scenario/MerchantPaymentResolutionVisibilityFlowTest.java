@@ -50,10 +50,10 @@ class MerchantPaymentResolutionVisibilityFlowTest {
 
     private String seed(ShippingMerchantFixture.Scope scope) {
         String sub = "SPR" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,community_no,status,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,community_no,status,created_at,updated_at) "
                 + "VALUES (?,'RESOLUTION-BUYER','C0001','CANCELLED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub);
         // Deliberately stale child buyer proves lookup uses the authoritative payment order buyer.
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,created_at,updated_at) VALUES (?,?,'STALE-CHILD-BUYER',?,?,'EXPRESS','CANCELLED',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, scope.merchant(), scope.store());
         jdbc.update("INSERT INTO ord_payment_resolution (pay_no,payment_no,user_no,amount_minor,currency,"

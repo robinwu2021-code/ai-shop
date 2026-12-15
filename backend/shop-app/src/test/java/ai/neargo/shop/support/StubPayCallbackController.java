@@ -59,7 +59,7 @@ public class StubPayCallbackController {
 
     /** 老用例直接拿订单号当商户单号：near-pay 上还没有这笔收款时按订单开一笔（与下单后发起支付等价）。 */
     private SettlePort.PaymentOpen openFor(String orderNo) {
-        var rows = jdbc.queryForList("SELECT user_no,pay_amount,pay_channel FROM ord_order WHERE order_no=?", orderNo);
+        var rows = jdbc.queryForList("SELECT user_no,pay_amount,pay_channel FROM ord_pay_group WHERE pay_group_no=?", orderNo);
         if (rows.isEmpty()) return null;
         var row = rows.getFirst();
         String channel = row.get("pay_channel") == null ? "WECHAT" : (String) row.get("pay_channel");

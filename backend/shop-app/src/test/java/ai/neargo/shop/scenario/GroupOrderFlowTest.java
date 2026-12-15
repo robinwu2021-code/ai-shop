@@ -121,7 +121,7 @@ class GroupOrderFlowTest {
         pay(orderA, "TX-G1-" + seq);
         assertThat(joined(groupNo)).as("付款成功应当落成员").isEqualTo(1);
         assertThat(mm.queryForObject("select sub_order_no from pmt_group_member where group_no=?",
-                String.class, groupNo)).isEqualTo(subA.get("sub_order_no"));
+                String.class, groupNo)).isEqualTo(subA.get("store_order_no"));
 
         pay(orderA, "TX-G1-" + seq);   // 渠道重发同一笔回调
         assertThat(joined(groupNo)).as("★ 回调重放把同一个人加了两次").isEqualTo(1);
@@ -291,7 +291,7 @@ class GroupOrderFlowTest {
     }
 
     private long itemPrice(String orderNo, String sku) {
-        return jdbc.queryForObject("select price from ord_item where order_no=? and sku_no=? and is_gift=false",
+        return jdbc.queryForObject("select price from ord_item where pay_group_no=? and sku_no=? and is_gift=false",
                 Long.class, orderNo, sku);
     }
 
@@ -303,7 +303,7 @@ class GroupOrderFlowTest {
         String g1 = merchantGroup();
         pay(order(a, g1, false), "TX-M1-" + seq);
         String g2 = (String) subOf(order(a, null, true)).get("group_no");
-        pay(jdbc.queryForObject("select order_no from ord_sub_order where group_no=? limit 1", String.class, g2),
+        pay(jdbc.queryForObject("select pay_group_no from ord_store_order where group_no=? limit 1", String.class, g2),
                 "TX-M2-" + seq);
         // 对照：另一个人开的团，**而且付了款** —— 没付款不进成员表，
         // 那样「按人过滤」去掉了也看不出区别（第一版就是这样，消融没变红）
@@ -329,7 +329,7 @@ class GroupOrderFlowTest {
         String a = login(phone());
         String payNo = order(a, groupNo, false);
         pay(payNo, "TX-M3-" + seq);
-        String sub = (String) subOf(payNo).get("sub_order_no");
+        String sub = (String) subOf(payNo).get("store_order_no");
 
         JsonNode mineView = json.readTree(mvc().perform(get("/mp/group-buy/" + groupNo)
                 .header("Authorization", "Bearer " + a)).andReturn().getResponse().getContentAsString()).get("data");
@@ -397,8 +397,8 @@ class GroupOrderFlowTest {
     }
 
     private Map<String, Object> subOf(String orderNo) {
-        return jdbc.queryForMap("select sub_order_no, group_no, status, goods_amount "
-                + "from ord_sub_order where order_no=? limit 1", orderNo);
+        return jdbc.queryForMap("select store_order_no, group_no, status, goods_amount "
+                + "from ord_store_order where pay_group_no=? limit 1", orderNo);
     }
 
     private int joined(String groupNo) {

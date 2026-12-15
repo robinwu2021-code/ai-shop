@@ -58,9 +58,9 @@ class BizRetailOrderDetailFlowTest {
     @DisplayName("★★★ B2 完整详情：币种取主单（不再写死 CNY）、顾客备注、付款列表带渠道交易号、操作记录")
     void fullDetail() throws Exception {
         Ctx c = prepare("18600139101", "完整详情店", "18600139102");
-        jdbc.update("UPDATE ord_sub_order SET remark=? WHERE sub_order_no=?", "放门口，不用按铃", c.subOrderNo());
-        jdbc.update("UPDATE ord_order SET currency='TWD' WHERE order_no=(SELECT order_no FROM ord_sub_order"
-                + " WHERE sub_order_no=?)", c.subOrderNo());
+        jdbc.update("UPDATE ord_store_order SET remark=? WHERE store_order_no=?", "放门口，不用按铃", c.subOrderNo());
+        jdbc.update("UPDATE ord_pay_group SET currency='TWD' WHERE pay_group_no=(SELECT pay_group_no FROM ord_store_order"
+                + " WHERE store_order_no=?)", c.subOrderNo());
         mvc().perform(post("/biz/order/" + c.subOrderNo() + "/ship")
                         .header("Authorization", "Bearer " + c.merchantToken())
                         .contentType(MediaType.APPLICATION_JSON)

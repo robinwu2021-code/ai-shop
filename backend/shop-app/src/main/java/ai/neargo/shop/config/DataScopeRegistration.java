@@ -51,7 +51,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         // SELF 必须登记，理由见类注释第 2 条。
         // COMMUNITY 是运营端接入时补的（V137 的冗余列）：运营会话的维度是
         // MERCHANT/COMMUNITY/PICKUP，缺哪一个，配了那个维度的运营就整页空白。
-        registry.register("ord_sub_order", Map.of(
+        registry.register("ord_store_order", Map.of(
                 ScopeDim.SELF, "user_no",
                 ScopeDim.MERCHANT, "entity_no",
                 ScopeDim.COMMUNITY, "community_no",
@@ -59,7 +59,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
 
         // 主单跨商家（一次结算拆成多个商家的子单），没有单一 entity_no/pickup_no ——
         // 运营端不列主单，只经已授权子单按主键回捞（见 MerchantOrderServiceImpl#toOpsVO）。
-        registry.register("ord_order", Map.of(
+        registry.register("ord_pay_group", Map.of(
                 ScopeDim.SELF, "user_no",
                 ScopeDim.COMMUNITY, "community_no"));
 

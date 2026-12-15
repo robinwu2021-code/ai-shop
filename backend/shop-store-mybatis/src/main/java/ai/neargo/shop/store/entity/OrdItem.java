@@ -17,10 +17,10 @@ import lombok.Setter;
 public class OrdItem extends BaseEntity {
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 所属支付单号；先吃后付未结账时为空 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 商品编号 */
     private String goodsNo;

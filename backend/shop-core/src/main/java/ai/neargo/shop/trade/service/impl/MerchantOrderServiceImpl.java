@@ -718,11 +718,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return PageData.of(List.of(), 0, page, size);
         }
         // Sort before LIMIT. Fetching a recent-orders page and sorting it in the app hides older refunds.
-        String active = "EXISTS (SELECT 1 FROM ord_after_sale a WHERE a.sub_order_no = "
-                + "ord_sub_order.sub_order_no AND a.deleted = 0 AND "
+        String active = "EXISTS (SELECT 1 FROM ord_after_sale a WHERE a.store_order_no = "
+                + "ord_store_order.store_order_no AND a.deleted = 0 AND "
                 + "a.status IN ('APPLIED','RETURNING','" + OrdAfterSale.WAIT_RECEIPT + "'))";
-        String offlineDue = "EXISTS (SELECT 1 FROM ord_order main WHERE main.order_no = "
-                + "ord_sub_order.order_no AND main.status = '" + OrdOrder.WAIT_OFFLINE_PAY + "' AND main.deleted = 0)";
+        String offlineDue = "EXISTS (SELECT 1 FROM ord_pay_group main WHERE main.pay_group_no = "
+                + "ord_store_order.pay_group_no AND main.status = '" + OrdOrder.WAIT_OFFLINE_PAY + "' AND main.deleted = 0)";
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo);
         if (storeNos != null) w.in(OrdSubOrder::getStoreNo, storeNos);
         w.and(actions -> {
@@ -733,9 +733,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         });
         if (!includeAfterSale) w.apply("NOT " + active);
         String rank = includeAfterSale ? "CASE WHEN " + active + " THEN 0 " : "CASE ";
-        w.last("ORDER BY " + rank + "WHEN ord_sub_order.status = 'WAIT_PAY' THEN 1 "
-                + "WHEN ord_sub_order.status = '" + OrdSubOrder.WAIT_FULFILL + "' THEN 2 ELSE 3 END, "
-                + "ord_sub_order.created_at ASC, ord_sub_order.sub_order_no ASC");
+        w.last("ORDER BY " + rank + "WHEN ord_store_order.status = 'WAIT_PAY' THEN 1 "
+                + "WHEN ord_store_order.status = '" + OrdSubOrder.WAIT_FULFILL + "' THEN 2 ELSE 3 END, "
+                + "ord_store_order.created_at ASC, ord_store_order.store_order_no ASC");
         Page<OrdSubOrder> selected = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectPage(Page.of(page, size), w));
         List<String> nos = selected.getRecords().stream().map(OrdSubOrder::getSubOrderNo).toList();

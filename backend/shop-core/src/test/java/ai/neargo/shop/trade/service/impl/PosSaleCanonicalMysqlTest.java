@@ -30,7 +30,7 @@ class PosSaleCanonicalMysqlTest {
                 Files.readString(Path.of(System.getProperty("pos.sale.mysql.password-file"))).trim());
         var db = new JdbcTemplate(dataSource);
         var ddl = Files.readString(Path.of("../../docs/technical/design/schema/ddl/05-n_trade.sql"));
-        for (String table : List.of("ord_order", "ord_sub_order", "ord_item", "ord_price_quote",
+        for (String table : List.of("ord_pay_group", "ord_store_order", "ord_item", "ord_price_quote",
                 "ord_price_quote_line", "ord_price_quote_allocation", "ord_payment",
                 "ord_after_sale", "ord_after_sale_item")) {
             String prefix = "CREATE TABLE `" + table + "` (";
@@ -47,14 +47,14 @@ class PosSaleCanonicalMysqlTest {
         var facts = new SqlSessionTemplate(factory.getObject()).getMapper(PosActivitySaleMapper.class);
 
         db.update("""
-            INSERT INTO ord_order(order_no,entity_no,store_no,user_no,currency,pay_amount,admission_kind,status)
+            INSERT INTO ord_pay_group(pay_group_no,entity_no,store_no,user_no,currency,pay_amount,admission_kind,status)
             VALUES ('O1','E1','S1','U1','TWD',280,'STORE_SALE','WAIT_PAY')
             """);
         db.update("""
-            INSERT INTO ord_sub_order(sub_order_no,order_no,entity_no,store_no,admission_kind)
+            INSERT INTO ord_store_order(store_order_no,pay_group_no,entity_no,store_no,admission_kind)
             VALUES ('S01','O1','E1','S1','STORE_SALE')
             """);
-        db.update("INSERT INTO ord_item(id,sub_order_no,qty,paid_share_minor) VALUES (1,'S01',2,230),(2,'S01',1,50)");
+        db.update("INSERT INTO ord_item(id,store_order_no,qty,paid_share_minor) VALUES (1,'S01',2,230),(2,'S01',1,50)");
         var order = new OrdOrder();
         order.setTenantNo("MAIN");
         order.setOrderNo("O1");
@@ -71,7 +71,7 @@ class PosSaleCanonicalMysqlTest {
 
         assertThat(facts.canonicalFacts("MAIN", "S01", "O1")).isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
         assertThat(db.queryForObject("""
-            SELECT COUNT(*) FROM ord_item i JOIN ord_sub_order s ON s.tenant_no=i.tenant_no AND s.sub_order_no=i.sub_order_no
+            SELECT COUNT(*) FROM ord_item i JOIN ord_store_order s ON s.tenant_no=i.tenant_no AND s.store_order_no=i.store_order_no
             JOIN ord_price_quote_line q ON q.tenant_no=i.tenant_no AND q.quote_no=s.quote_no AND q.source_line_no=i.line_no
             """, Long.class)).isEqualTo(2);
         assertThat(db.queryForObject("""
@@ -84,8 +84,8 @@ class PosSaleCanonicalMysqlTest {
         assertThat(facts.recordCanonicalMembership("MAIN", "S01", "O1", false)).isEqualTo(1);
         assertThat(facts.decideAllocations("MAIN", "S01", "O1", "COMMITTED")).isEqualTo(1);
         assertThat(facts.decideAllocations("MAIN", "S01", "O1", "CANCELLED")).isZero();
-        db.update("UPDATE ord_order SET status='PAID',paid_at=1000 WHERE order_no='O1'");
-        db.update("UPDATE ord_sub_order SET status='COMPLETED' WHERE sub_order_no='S01'");
+        db.update("UPDATE ord_pay_group SET status='PAID',paid_at=1000 WHERE pay_group_no='O1'");
+        db.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no='S01'");
         var endUtc = LocalDateTime.of(2026, 11, 28, 0, 0);
         assertThat(facts.canonicalCoverage("MAIN", "E1", "S1", 2000))
                 .containsExactly(new PosActivitySaleMapper.Coverage("TWD", 1000L));

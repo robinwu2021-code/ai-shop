@@ -36,7 +36,7 @@ public class OrdPayment extends BaseEntity {
     private String method;
 
     /** 所属支付单号；订金挂在预约单、到店单时可为空 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 收款挂靠对象：ORDER 支付单、SUB_ORDER 商家订单、APPOINTMENT 预约单、VISIT 到店单 */
     private String bizType;
@@ -45,7 +45,7 @@ public class OrdPayment extends BaseEntity {
     private String bizNo;
 
     /** 对应商家订单号（门店代收时） */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 收款来源：ONLINE 线上支付回执、OFFLINE 线下记账、STORE_COLLECT 门店代收、EXTERNAL_VOUCHER 外部凭证核销、ROOM_CHARGE 挂房账 */
     private String source;
