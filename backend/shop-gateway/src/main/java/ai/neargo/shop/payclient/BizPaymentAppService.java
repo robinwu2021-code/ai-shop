@@ -40,6 +40,14 @@ public interface BizPaymentAppService {
                         String presentAs);
 
     /**
+     * 同上，带幂等键（订单改造 C9）：收款单号由门店与请求键算出，near-pay 按它幂等。{@code requestKey} 为空即上一个方法
+     */
+    default CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                                String presentAs, String requestKey) {
+        return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs);
+    }
+
+    /**
      * 门店订单出码 / 付款链接（订单改造 C4）：near-pay 建 {@code STORE_ORDER} 收款单，{@code bizNo} 是门店订单号，按
      * {@code outOrderNo} 幂等。金额、单号由 {@code StoreOrderCollectionService} 校验后给出，这里不再校验。
      */

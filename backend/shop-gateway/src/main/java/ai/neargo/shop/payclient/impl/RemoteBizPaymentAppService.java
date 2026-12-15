@@ -109,13 +109,31 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
                                String presentAs) {
+        return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs, null);
+    }
+
+    @Override
+    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                               String presentAs, String requestKey) {
         var sandbox = sandbox(storeNo);
         if (sandbox != null) sandbox.reserve(bizNo, amountMinor);
+        String out = requestKey == null ? null : collectNo(storeNo, requestKey);
         CollectView result = unwrap(() -> pay.collect(storeNo,
-                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo, presentAs)));
+                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo, presentAs, null, out)));
         if (sandbox != null) sandbox.bind(bizNo, result.payOrderNo());
         auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "代客收款 " + amountMinor);
         return result;
+    }
+
+    /** 「＋收款」收款单号（C9）：{@code BZK} + SHA-256(门店｜请求键) 前 29 位十六进制；与门店订单的 {@code SOC…} 分开 */
+    static String collectNo(String storeNo, String requestKey) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((storeNo + "|" + requestKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return "BZK" + java.util.HexFormat.of().formatHex(h).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override
