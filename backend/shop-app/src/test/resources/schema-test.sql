@@ -585,7 +585,7 @@ CREATE TABLE IF NOT EXISTS ord_pay_group
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     currency VARCHAR(8) NOT NULL DEFAULT 'CNY',
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
     pay_channel VARCHAR(16) DEFAULT NULL,
     pay_trade_no VARCHAR(64) DEFAULT NULL,
     paid_at BIGINT(20) DEFAULT NULL,
@@ -646,7 +646,7 @@ CREATE TABLE IF NOT EXISTS ord_pay_group
         AND operation_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
         AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND operation_no IS NOT NULL
             AND client_order_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0
@@ -687,7 +687,25 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
+    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
+    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
+    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
+    progress varchar(20) NOT NULL DEFAULT 'NONE',
+    pay_summary varchar(64) DEFAULT NULL,
+    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    currency varchar(8) NOT NULL DEFAULT 'TWD',
+    paid_at bigint DEFAULT NULL,
+    pay_deadline_at bigint DEFAULT NULL,
+    payable_sealed_at bigint DEFAULT NULL,
+    pay_scene varchar(16) DEFAULT NULL,
+    receipt_provenance varchar(24) DEFAULT NULL,
+    offline_confirmed_by varchar(32) DEFAULT NULL,
+    offline_confirmed_at bigint DEFAULT NULL,
+    client_order_no varchar(64) DEFAULT NULL,
+    invoice_timing varchar(16) DEFAULT NULL,
+    replaces_store_order_no varchar(32) DEFAULT NULL,
+    points_integrated tinyint NOT NULL DEFAULT 0,
     verify_code VARCHAR(16) DEFAULT NULL,
     remark VARCHAR(255) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -729,6 +747,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     express_company VARCHAR(32) DEFAULT NULL,
     prepared_at BIGINT NULL,
     completed_at    BIGINT(20) DEFAULT NULL,
+    ready_at datetime(3) DEFAULT NULL,
     refunded_minor  BIGINT(20) NOT NULL DEFAULT 0,
     refund_progress VARCHAR(8) NOT NULL DEFAULT 'NONE',
     open_after_sale_no VARCHAR(40) DEFAULT NULL,
@@ -777,7 +796,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
         AND CHAR_LENGTH(TRIM(entity_no))>0 AND CHAR_LENGTH(TRIM(store_no))>0
         AND fulfillment_authority IS NULL AND source_operation_no IS NULL)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND fulfillment_authority IS NULL AND source_operation_no IS NULL))
 );

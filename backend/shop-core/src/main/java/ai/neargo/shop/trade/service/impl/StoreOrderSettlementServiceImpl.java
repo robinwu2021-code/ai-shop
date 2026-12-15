@@ -35,6 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -51,6 +52,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementService {
+
+    /** 订单改造 D2：付清后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderSettlementServiceImpl.class);
     static final String CHANNEL_MIXED = "MIXED";
@@ -301,6 +310,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .setSql("version=version+1")));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
         stock.confirm(sub.getStoreOrderNo());
+        if (projection != null) projection.payGroup(order.getPayGroupNo());
         if (orderPrintFacts != null) {
             var tenders = new java.util.ArrayList<ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender>();
             if (cash > 0)

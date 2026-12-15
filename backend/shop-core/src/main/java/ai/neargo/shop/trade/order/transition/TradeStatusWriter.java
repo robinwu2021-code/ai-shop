@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.BeanUtils;
 
 import java.util.List;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
  * 业务服务用的状态写入口（TDD-订单状态机 §2B）：按实体执行一次迁移，经转换门 CAS 落库 + 记流水。
@@ -49,6 +50,14 @@ import java.util.List;
  */
 @Component
 public class TradeStatusWriter {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
 
     private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService printFacts;
     @org.springframework.beans.factory.annotation.Autowired
@@ -80,6 +89,7 @@ public class TradeStatusWriter {
                         operatorNo, reason, ctx));
         sync(order, f.changed());
         order.setStatus(f.to().name());
+        if (f.changed() && projection != null) projection.payGroup(order.getPayGroupNo());
         return f;
     }
 
@@ -104,6 +114,7 @@ public class TradeStatusWriter {
                         operatorNo, reason, ctx));
         sync(sub, f.changed());
         sub.setStatus(f.to().name());
+        if (f.changed() && projection != null) projection.storeOrder(sub.getStoreOrderNo());
         if (f.changed() && f.to() == OrderStatus.CANCELLED && printFacts != null) {
             printFacts.recordControl(sub.getPayGroupNo(),sub.getStoreOrderNo(),"CANCELLED",
                 "CANCEL:"+sub.getStoreOrderNo()+":"+sub.getVersion(),java.time.Instant.now());

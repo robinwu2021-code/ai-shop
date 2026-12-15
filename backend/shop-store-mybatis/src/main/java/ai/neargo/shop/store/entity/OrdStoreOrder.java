@@ -56,8 +56,62 @@ public class OrdStoreOrder extends BaseEntity {
     /** 本商家订单应付（分） */
     private Long payAmount;
 
-    /** 子订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款 */
+    /** 门店订单状态：WAIT_PAY 待付款、WAIT_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款；旧行可能是同义的短写 TO_PAY、TO_FULFILL */
     private String status;
+
+    /** 下单渠道：STORE 门店、ONLINE 自家线上、PLATFORM 外部平台；建单时写定 */
+    private String orderChannel;
+
+    /** 付款状态（页面用，不参与状态机）：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID */
+    private String payState;
+
+    /** 待付款的子阶段：NONE 普通、POINTS_PENDING 等积分确认、OFFLINE 等线下付款；付清后为 NONE */
+    private String payStage;
+
+    /** 履约状态（页面用）：NONE 门店单、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED */
+    private String progress;
+
+    /** 付款方式摘要：CARD、QR、LINK、CASH，分次用 + 连接 */
+    private String paySummary;
+
+    /** 启动结帐时间；列表排序、按日期筛 */
+    private LocalDateTime checkoutAt;
+
+    /** 币种，ISO 4217 代码 */
+    private String currency;
+
+    /** 付款成功时间（毫秒时间戳） */
+    private Long paidAt;
+
+    /** 付款截止时间（毫秒时间戳），超过自动取消 */
+    private Long payDeadlineAt;
+
+    /** 应付金额封存时间（毫秒时间戳）：发起收款后禁止改价 */
+    private Long payableSealedAt;
+
+    /** 下单端：MP_WECHAT、MP_ALIPAY、IOS、ANDROID、H5、POS */
+    private String payScene;
+
+    /** 收款依据来源：PAY_DOMAIN 支付库回执、MERCHANT_DECLARED 商家自报线下收款 */
+    private String receiptProvenance;
+
+    /** 线下收款的确认人（B 端操作员编号） */
+    private String offlineConfirmedBy;
+
+    /** 线下收款的确认时间（毫秒时间戳） */
+    private Long offlineConfirmedAt;
+
+    /** 客户端（POS/小程序）生成的本地单号，用于对账与离线补传 */
+    private String clientOrderNo;
+
+    /** 开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票 */
+    private String invoiceTiming;
+
+    /** 这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单） */
+    private String replacesStoreOrderNo;
+
+    /** 是否已接入积分抵扣/发放计算：1 是、0 否 */
+    private Integer pointsIntegrated;
 
     /** 取货/核销码，支付成功后生成 */
     private String verifyCode;
@@ -161,6 +215,9 @@ public class OrdStoreOrder extends BaseEntity {
     /** 订单完成时间（毫秒时间戳），售后期从此起算 */
     private Long completedAt;
 
+    /** 已备好时间（线上订单）；算 progress 的 READY_* 用 */
+    private LocalDateTime readyAt;
+
     /** 已退总额（分，含运费） */
     private Long refundedMinor;
 
@@ -185,10 +242,10 @@ public class OrdStoreOrder extends BaseEntity {
     /** 生成本单的结账操作号，不可变 */
     private String sourceOperationNo;
 
-    /** 受理方式：ORDINARY 顾客自助、MANUAL 商家代客录入、CHANNEL 外部渠道导入 */
+    /** 受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入 */
     private String admissionKind;
 
-    /** 顾客类型：MEMBER 平台用户、GUEST 临客 */
+    /** 顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客 */
     private String customerKind;
 
     /** 临客编号 */

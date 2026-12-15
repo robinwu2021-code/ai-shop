@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -217,6 +218,34 @@ public class OrdSubOrder extends BaseEntity {
 
     /** 完成时刻（毫秒，V404）：售后期起算点。由转换门在迁到 COMPLETED 时写 */
     private Long completedAt;
+
+    // ---- 订单改造 D2（TDD-订单改造D2-门店订单加列与双写）：渠道、投影列、从合并支付单抄来的付款字段 ----
+    /** 下单渠道：STORE / ONLINE / PLATFORM，建单时写定（{@code StoreOrderChannel}） */
+    private String orderChannel;
+    /** 付款状态（投影，{@code StoreOrderProjection} 刷新） */
+    private String payState;
+    /** 待付款的子阶段（投影） */
+    private String payStage;
+    /** 履约状态（投影） */
+    private String progress;
+    /** 付款方式摘要（K2 写） */
+    private String paySummary;
+    /** 启动结帐时间 */
+    private LocalDateTime checkoutAt;
+    /** 已备好时间（线上订单） */
+    private LocalDateTime readyAt;
+    private String currency;
+    private Long paidAt;
+    private Long payDeadlineAt;
+    private Long payableSealedAt;
+    private String payScene;
+    private String receiptProvenance;
+    private String offlineConfirmedBy;
+    private Long offlineConfirmedAt;
+    private String clientOrderNo;
+    private String invoiceTiming;
+    private String replacesStoreOrderNo;
+    private Integer pointsIntegrated;
 
     /** 已退总额（含运费，V404） */
     private Long refundedMinor;

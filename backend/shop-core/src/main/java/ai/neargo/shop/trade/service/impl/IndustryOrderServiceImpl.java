@@ -102,6 +102,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * Frozen industry quote placement into the original order tables. Source/stock calls never run
@@ -109,6 +111,14 @@ import java.util.stream.Collectors;
  */
 @Service
 public class IndustryOrderServiceImpl implements IndustryOrderService {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
@@ -837,7 +847,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setCaller(order.getCaller());
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         subOrders.insert(sub);
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {

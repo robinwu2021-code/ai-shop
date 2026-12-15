@@ -47,6 +47,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * 门店零售单的唯一实现（TDD-统一订单与开票资料 P1 / P2）。
@@ -67,10 +69,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class StoreOrderServiceImpl implements StoreOrderService {
 
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
+
     static final String TENANT = "MAIN";
     static final String WALK_IN = "WALK_IN";
     static final String STORE_SALE = "STORE_SALE";
-    static final String CALLER = "POS";
+    static final String CALLER = "RETAIL";  // 订单改造 D2：旧行由发布脚本 42 从 POS 改过来
     static final String SOURCE_TYPE = "SUB_ORDER";
     static final String SOURCE_GOODS = "GOODS";
     static final String SOURCE_ENTERED = "ENTERED";
@@ -308,7 +318,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setRefundedMinor(0L);
         sub.setRefundProgress("NONE");
         sub.setRequireBuyerConfirm(0);
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         subOrders.insert(sub);
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         for (var item : plan.lines()) {
             item.setTenantNo(TENANT);
             item.setPayGroupNo(orderNo.value());

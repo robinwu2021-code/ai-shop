@@ -145,6 +145,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * 交易主干实现。下单链路严格按 TDD-backend §7.1 的八步走。
@@ -155,6 +157,14 @@ import tools.jackson.databind.SerializationFeature;
 @Service
 public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingService, LegacyCouponBoundOrderService,
                 CheckoutOrderWriter {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) {
@@ -2640,7 +2650,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
+            sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
             subOrderMapper.insert(sub);
+            if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
             bindOrderDocument(DocumentType.TRADE_SUBORDER,
                     new DocumentSource(sub.getTenantNo() == null ? "MAIN" : sub.getTenantNo(),
                             "CORE", "TRADE_SUBORDER", subOrderNo), subDocuments.get(g.key()));
