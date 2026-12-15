@@ -69,7 +69,47 @@ public interface StoreOrderSettlementService {
      */
     void recordTerminalReturn(TerminalRefund refund);
 
+    /**
+     * 订单改造 C8：记一笔退款（现金或收款单原路退），同一 {@code source} + {@code requestKey} 只记一次。锁门店订单，退款累计不能超过已收；
+     * 退完经 O10 转已退款并归还库存，发 {@code StoreOrderRefunded}。
+     *
+     * @return 这次真的记了（重放回 false）
+     */
+    boolean recordOrderRefund(OrderRefund refund);
+
+    /**
+     * 订单改造 C8：收款单（出码、付款链接）的退款成功结果（near-pay 事件或回查）。找不到那笔收款挂在哪张门店订单上回 false。
+     */
+    boolean recordCollectionRefund(String payOrderNo, String refundNo, long refundMinor, java.time.LocalDateTime refundedAt,
+                                   String operator);
+
+    /**
+     * @param source           OFFLINE（现金退款）或 STORE_COLLECT（收款单原路退）
+     * @param requestKey       去重键：现金退款是退款计划给的键，收款单是 near-pay 退款单号
+     * @param correctsRecordNo 退的是哪一行收款
+     */
+    record OrderRefund(String subOrderNo, String source, String method, String payOrderNo, String payChannel,
+                       String requestKey, String correctsRecordNo, long refundMinor, String kind,
+                       java.time.LocalDateTime refundedAt, String operator) { }
+
     record TerminalRefund(String subOrderNo, String payOrderNo, String payChannel, String refundNo, long refundMinor,
                           long refundedMinorTotal, boolean full, String kind, java.time.LocalDateTime refundedAt,
                           String operator) { }
+
+    /**
+     * 订单改造 C7 / G4：线上单（合并支付单）关了之后才付成功。记在第一张门店订单上，异常 LATE，不转状态；
+     * 由 {@code LateCollectionReturnJob} 原路退全额。同一支付单只记一次。
+     *
+     * @return 这次记上了
+     */
+    default boolean recordLateOnline(String payGroupNo, String payOrderNo, String bizType, long paidMinor,
+                                     String currency, String payChannel) {
+        return false;
+    }
+
+    /** 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false */
+    default boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
+                                           java.time.LocalDateTime refundedAt) {
+        return false;
+    }
 }

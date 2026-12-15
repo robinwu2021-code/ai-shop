@@ -35763,6 +35763,12 @@
           "ar": "مبلغ الدفعة لا يطابق المبلغ المتبقي المستحق على هذا الطلب"
         },
         {
+          "key": "err.trade.store_order_collection_pending",
+          "zh-CN": "这张订单的收款码或付款链接还有付款在确认中，请稍后再取消",
+          "en": "A QR code or pay link payment for this order is still being confirmed; try cancelling again later",
+          "ar": "لا يزال يجري تأكيد دفعة عبر رمز QR أو رابط الدفع لهذا الطلب؛ حاول الإلغاء لاحقًا"
+        },
+        {
           "key": "err.trade.store_order_currency_mismatch",
           "zh-CN": "收款币别与订单币别不同，不能挂到这张订单",
           "en": "The payment currency differs from the order currency, so it cannot be attached to this order",
@@ -46853,6 +46859,7 @@
           "STORE_ORDER_AMOUNT_EXCEEDS_DUE",
           "STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
+          "STORE_ORDER_COLLECTION_PENDING",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",

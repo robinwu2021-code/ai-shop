@@ -165,7 +165,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         ZoneId zone = ZoneId.of(market.timeZone());
         LocalDate[] range = range(query.from(), query.to(), zone);
         QueryWrapper<OrdOfflineRecord> where = inRange(scope, range, zone);
-        if (query.methods() != null && !query.methods().isEmpty()) {
+        // 订单改造 Q3：现金标签只看现金，条件放原表、走 I6；其余组合照旧
+        boolean cashOnly = List.of("CASH").equals(query.methods()) && (query.statuses() == null || query.statuses().isEmpty())
+                && query.orderNo() == null && query.q() == null;
+        if (cashOnly) where.eq("method", "CASH");
+        else if (query.methods() != null && !query.methods().isEmpty()) {
             where.in("method", query.methods());
         }
         if (query.statuses() != null && !query.statuses().isEmpty()) {
@@ -187,7 +191,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         }
         where.orderByDesc("received_at").orderByDesc("id")
                 .last("LIMIT " + (query.size() + 1));
-        List<OrdOfflineRecord> rows = listRows(where);
+        List<OrdOfflineRecord> rows = cashOnly ? unscopedRaw(where) : listRows(where);
         String next = null;
         if (rows.size() > query.size()) {
             rows = rows.subList(0, query.size());
@@ -512,6 +516,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     private List<OrdOfflineRecord> listRows(QueryWrapper<OrdOfflineRecord> where) {
         return offlinePayments.list(where);
+    }
+
+    private List<OrdOfflineRecord> unscopedRaw(QueryWrapper<OrdOfflineRecord> where) {
+        return offlinePayments.listRaw(where);
     }
 
     private static String canonicalKey(Scope scope, String hash) {

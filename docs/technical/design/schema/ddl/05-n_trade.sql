@@ -1391,7 +1391,7 @@ CREATE TABLE `ord_payment` (
   KEY `idx_offline_record_store_time` (`tenant_no`, `store_no`, `received_at`, `id`),
   UNIQUE KEY `uk_offline_record_no` (`tenant_no`, `record_no`),
   UNIQUE KEY `uk_ord_payment_entity_no_source_request_key` (`entity_no`, `source`, `request_key`),
-  UNIQUE KEY `uk_ord_payment_pay_order_no` (`pay_order_no`),
+  UNIQUE KEY `uk_ord_payment_pay_order_no` (`pay_order_no`, `store_order_no`),
   UNIQUE KEY `uk_ord_payment_redemption_n` (`redemption_no`),
   UNIQUE KEY `uk_ord_payment_reversal_no` (`reversal_no`),
   KEY `idx_payment_store_order` (`tenant_no`, `store_order_no`),

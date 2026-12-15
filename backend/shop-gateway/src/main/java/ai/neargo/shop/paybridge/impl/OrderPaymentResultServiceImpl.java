@@ -124,8 +124,20 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
         if (!terminalResult(fact, orderNo)) {
+            // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可
+            if (settlements != null && "STORE_ORDER".equals(fact.path("bizType").asString())) {
+                java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
+                        ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
+                                java.time.ZoneId.systemDefault())
+                        : java.time.LocalDateTime.now();
+                if (settlements.recordCollectionRefund(payOrderNo, refundNo, refund, at,
+                        text(fact, "operator"))) {
+                    return new Ack(eventId, sha, "APPLIED", null);
+                }
+            }
             return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
         }
+        if (terminalPayments == null) return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
         var facts = new StoreTerminalPaymentResultPort.RefundFacts(payOrderNo, refundNo, refund, total,
                 text(fact, "currency"), text(fact, "kind"),
                 fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null, text(fact, "operator"));
@@ -156,14 +168,21 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             return terminal(eventId, sha, orderNo, paidFacts(fact));
         }
         if (STORE_ORDER.equals(bizType)) return storeOrderCollection(fact, eventId, sha, payOrderNo, paid);
-        // 合并支付单的线上收款随 C7 接入；「＋收款」的成功事实走 MERCHANT_COLLECTION，这里送达即可
-        if (!PaymentPort.MALL_ORDER.equals(bizType)) return ignored(eventId, sha, orderNo, bizType + " result not routed here");
+        // 订单改造 C7：线上单统一后业务类型是 PAY_GROUP（调用方单号 = 合并支付单号），与商城单同一条路；
+        // 「＋收款」的成功事实走 MERCHANT_COLLECTION，这里送达即可
+        if (!PaymentPort.MALL_ORDER.equals(bizType) && !PAY_GROUP.equals(bizType)) {
+            return ignored(eventId, sha, orderNo, bizType + " result not routed here");
+        }
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
         if (OrdOrder.PAID.equals(order.getStatus())) return new Ack(eventId, sha, "DUPLICATE", null);
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus())) {
-            // 钱收到了但订单已不待付（关单后到账等）：送达即可，留给人工核对与原路退款
+            if (settlements != null && (OrdOrder.CANCELLED.equals(order.getStatus())
+                    || OrdOrder.CLOSED.equals(order.getStatus()))) {
+                return latePayment(eventId, sha, orderNo, payOrderNo, bizType, paid, order);
+            }
+            // 钱收到了但订单已不待付（已付后重复到账等）：送达即可，留给人工核对与原路退款
             return ignored(eventId, sha, orderNo, "order status " + order.getStatus());
         }
         SettlePort.PaymentReceipt receipt;
@@ -184,6 +203,32 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         // 交易号用回查结果的：markPaid 内部会再回查一次并核对渠道与交易号（查单补上渠道交易号前见 G2）
         repair.markPaid(orderNo, receipt.payChannel(), receipt.tradeNo());
         return new Ack(eventId, sha, "APPLIED", null);
+    }
+
+    /**
+     * 订单改造 C7 / G4：线上单关了以后才付成功。回查确认是这张支付单、金额一致，记成晚到（LATE），由
+     * {@code LateCollectionReturnJob} 自动原路退回；回查不符让 near-pay 稍后再推。
+     */
+    private Ack latePayment(String eventId, String sha, String orderNo, String payOrderNo, String bizType, long paid,
+                            OrdOrder order) {
+        SettlePort.PaymentReceipt receipt;
+        try {
+            receipt = settle.successPayment(orderNo);
+        } catch (RuntimeException unavailable) {
+            log.warn("[order-payment-result] 回查 near-pay 失败 order={} cause={}", orderNo, unavailable.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment query unavailable");
+        }
+        if (receipt == null || !"SUCCESS".equals(receipt.status()) || !payOrderNo.equals(receipt.outTradeNo())
+                || !Objects.equals(receipt.amountMinor(), paid)) {
+            log.warn("[order-payment-result] 晚到付款推送与回查不符 order={} payOrder={} paid={} receipt={}",
+                    orderNo, payOrderNo, paid, receipt);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
+        }
+        String currency = receipt.currency() != null ? receipt.currency() : order.getCurrency();
+        boolean recorded = settlements.recordLateOnline(orderNo, payOrderNo, bizType, paid, currency,
+                receipt.payChannel());
+        return recorded ? new Ack(eventId, sha, "APPLIED", null)
+                : ignored(eventId, sha, orderNo, "late payment already recorded");
     }
 
     /**

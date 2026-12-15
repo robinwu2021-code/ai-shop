@@ -248,6 +248,12 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     private void openPayOrder(Bound bound, SettlePort.PaymentOpen request) {
         PaymentPort port = paymentPorts == null ? null : paymentPorts.getIfAvailable();
         if (port == null || request.stores().isEmpty()) return;
+        if (onlinePayments != null) {
+            // 订单改造 C7：餐饮先付也走线上收款统一入口
+            onlinePayments.open(request.orderNo(), request.stores().get(0).route().storeNo(), true,
+                    request.amountMinor(), request.currency(), request.subject(), null);
+            return;
+        }
         merchants.payStoreOf(request.stores().get(0).route().storeNo()).ifPresent(s -> port.createPayment(
                 new PaymentPort.InternalCreatePaymentCmd(PaymentPort.FOOD_CHECK, request.orderNo(), request.orderNo(),
                         s.storeId(), s.storeName(), s.entityName(), s.market(), request.amountMinor(),
@@ -256,6 +262,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
 
     @Autowired(required = false) private ObjectProvider<PaymentPort> paymentPorts;
+    @Autowired(required = false) private ai.neargo.shop.trade.payment.OnlinePaymentService onlinePayments;
 
     private Bound bound(Identity identity, String orderNo) {
         identity(identity); key(orderNo);

@@ -61,8 +61,14 @@ public class BizPaymentController {
     /**
      * @param bizNo     业务单号（可空）：餐饮结算单、美业工单等，供业务单收款汇总（TDD-业务单收款汇总 AC8）
      * @param presentAs 怎么给顾客（可空）：QR 显示收款码 / LINK 付款链接；不传按 LINK。其余值 near-pay 回 400
+     * @param requestKey 幂等键（可空，订单改造 C9）：8–64 位 {@code [A-Za-z0-9_.:-]}。同一个键重放回同一张收款单（换发令牌，
+     *                   旧码失效），不会建出第二张；不带照旧每次新建
      */
-    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs) {
+    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs,
+                             String requestKey) {
+        public CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs) {
+            this(amountMinor, subject, expireMinutes, bizNo, presentAs, null);
+        }
     }
 
     public record VoidLinkReq(String reason) {
@@ -112,8 +118,11 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
     @PostMapping("/biz/payment/collection")
     public CollectView collect(@RequestBody CollectReq req) {
+        if (req.requestKey() != null && !req.requestKey().matches("[A-Za-z0-9_.:-]{8,64}")) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        }
         return app.collect(BizContext.requireStoreNo(), req.amountMinor(), req.subject(), req.expireMinutes(),
-                req.bizNo(), req.presentAs());
+                req.bizNo(), req.presentAs(), req.requestKey());
     }
 
     // ---- 本店静态收款码（F45） ----
@@ -206,9 +215,12 @@ public class BizPaymentController {
                                      @RequestParam(required = false) String q,
                                      @RequestParam(required = false) String cursor,
                                      @RequestParam(required = false) Integer size,
+                                     @RequestParam(required = false) List<String> payEntryGroup,
+                                     @RequestParam(required = false) List<String> payState,
                                      @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
-        return reads.orders(environment,
-                new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q, cursor, size));
+        // 订单改造 Q2：按收款入口分组（CARD/LINK/ONLINE/SCAN）、付款状态维度代码筛，原样转给 near-pay
+        return reads.orders(environment, new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q,
+                cursor, size, payEntryGroup, payState));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")

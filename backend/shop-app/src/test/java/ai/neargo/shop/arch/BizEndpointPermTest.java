@@ -72,6 +72,9 @@ class BizEndpointPermTest {
                     "/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
                     "/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return",
+                    // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
+                    "/biz/store-orders/refunds",
+                    "/biz/store-orders/refunds/get",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -297,6 +300,7 @@ class BizEndpointPermTest {
                     // 发票（ADR-063）：同一路径上查与开分属两个码，这里登记读的那一个，开 / 作废在注解里各自判
                     // 门店零售单（TDD-统一订单与开票资料 P1）：建 / 取消用建单码，看单沿订单查看码，
                     // 补开票资料是开票前一步，用开票码（店员有）。改价、零税率 / 免税在服务里按行另判
+                    put("/biz/order/summary", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);

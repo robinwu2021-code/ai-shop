@@ -76,6 +76,24 @@ class RemoteBizPaymentAppServiceTest {
     }
 
     @Test
+    @DisplayName("订单改造 C9：「＋收款」带幂等键时收款单号由门店与键算出，同键同号")
+    void plainCollectionWithRequestKeyCarriesAStableOutOrderNo() {
+        var view = new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PO1", "tok", 1L, "https://x/c/tok", 500L, "TWD",
+                "S", "S");
+        when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(PortResult.ok(view));
+        remote.collect("S-1", 500L, "Tea", null, null, "QR", "KEY-00000001");
+        remote.collect("S-1", 500L, "Tea", null, null, "QR", "KEY-00000001");
+        var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);
+        verify(api, org.mockito.Mockito.times(2)).collect(org.mockito.ArgumentMatchers.eq("S-1"), req.capture());
+        String out = RemoteBizPaymentAppService.collectNo("S-1", "KEY-00000001");
+        assertThat(req.getAllValues()).extracting(PayBizInternalApi.CollectReq::outOrderNo).containsOnly(out);
+        assertThat(req.getAllValues().get(0).bizType()).as("「＋收款」不带业务类型").isNull();
+        assertThat(out).startsWith("BZK").hasSize(32)
+                .isNotEqualTo(RemoteBizPaymentAppService.collectNo("S-2", "KEY-00000001"));
+    }
+
+    @Test
     @DisplayName("主体渠道账户按主体号与门店同步的来源范围转发，读取留痕（TDD-门店代码与商户渠道展示 C1）")
     void entityChannelAccountsCarryEntityAndSourceScope() {
         var accounts = new PayBizInternalApi.EntityChannelAccounts("MUME1", "PM1", List.of());

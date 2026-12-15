@@ -112,6 +112,29 @@ class BizOfflineRecordFlowTest {
     }
 
     @Test
+    @DisplayName("订单改造 Q3：现金标签（method=CASH）只回现金，转帐不混进来；游标翻页接得上")
+    void cash_tab_lists_only_cash_and_pages_by_cursor() throws Exception {
+        Shop s = shop();
+        for (long amount : new long[] {1000, 2000, 3000}) {
+            data(record(s.clerk(), s, key(), body(amount, "TWD", "CASH", null, null, null)));
+        }
+        data(record(s.owner(), s, key(), body(12000, "TWD", "BANK_TRANSFER", null, null, null)));
+        JsonNode first = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2")));
+        assertThat(first.get("items")).hasSize(2);
+        assertThat(first.get("nextCursor").asString()).isNotBlank();
+        JsonNode second = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2&cursor="
+                + first.get("nextCursor").asString())));
+        assertThat(second.get("items")).hasSize(1);
+        var all = new java.util.ArrayList<JsonNode>();
+        first.get("items").forEach(all::add);
+        second.get("items").forEach(all::add);
+        assertThat(all).extracting(n -> n.get("method").asString()).containsOnly("CASH");
+        assertThat(all).extracting(n -> n.get("amountMinor").asLong()).containsExactlyInAnyOrder(1000L, 2000L, 3000L);
+        JsonNode everything = data(call(s.clerk(), s, get("/biz/payment/offline-records")));
+        assertThat(everything.get("items")).hasSize(4);
+    }
+
+    @Test
     @DisplayName("★★ /biz/context 的 actorNo 与记录的 recordedBy 同值：店主、店员都能认出「我记的」（2026-11-09 166 联调）")
     void context_actor_no_matches_recorded_by_for_owner_and_clerk() throws Exception {
         Shop s = shop();
