@@ -104,7 +104,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 || !eventId.equals(CLOSED_EVENT + "|" + payOrderNo + "|1")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
-        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) || terminalPayments == null) {
+        if (!terminalResult(fact, orderNo)) {
             return ignored(eventId, sha, orderNo, "closed event for a non-terminal order");
         }
         return terminalAck(eventId, sha, orderNo, () -> terminalPayments.closed(orderNo, eventId));
@@ -123,13 +123,19 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 || !eventId.equals(REFUND_EVENT + "|" + refundNo + "|1")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
-        if (!orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) || terminalPayments == null) {
+        if (!terminalResult(fact, orderNo)) {
             return ignored(eventId, sha, orderNo, "refund event for a non-terminal order");
         }
         var facts = new StoreTerminalPaymentResultPort.RefundFacts(payOrderNo, refundNo, refund, total,
                 text(fact, "currency"), text(fact, "kind"),
                 fact.path("refundedAt").isNumber() ? fact.path("refundedAt").asLong() : null, text(fact, "operator"));
         return terminalAck(eventId, sha, orderNo, () -> terminalPayments.refunded(orderNo, eventId, facts));
+    }
+
+    /** 终端收款的结果：尝试号（TPA…）且业务类型是 {@code STORE_ORDER}（28 号 AS2：不再收 {@code MALL_ORDER} 的终端结果） */
+    private boolean terminalResult(JsonNode fact, String orderNo) {
+        return terminalPayments != null && orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX)
+                && STORE_ORDER.equals(fact.path("bizType").asString());
     }
 
     private Ack succeeded(JsonNode fact, String raw) {
@@ -146,9 +152,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         String sha = sha256(raw);
         // 门店销售单的指定终端收款：outOrderNo 是尝试号，不是订单号。必须在查 ord_order 之前分流 ——
         // 查不到订单会回 IGNORED（200），near-pay 就不再重推，这笔钱只能靠补偿任务捞回（TDD-门店销售单指定终端收款 §1）
-        // 订单改造 C2：门店订单的终端收款（C3 起 bizType=STORE_ORDER）同样按尝试号分流
-        if (orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) && terminalPayments != null
-                && (PaymentPort.MALL_ORDER.equals(bizType) || STORE_ORDER.equals(bizType))) {
+        if (terminalResult(fact, orderNo)) {
             return terminal(eventId, sha, orderNo, paidFacts(fact));
         }
         if (STORE_ORDER.equals(bizType)) return storeOrderCollection(fact, eventId, sha, payOrderNo, paid);

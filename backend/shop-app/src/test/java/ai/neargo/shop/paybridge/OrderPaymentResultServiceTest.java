@@ -80,7 +80,7 @@ class OrderPaymentResultServiceTest {
         var terminal = mock(StoreTerminalPaymentResultPort.class);
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
                 new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
-        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"");
+        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"").replace("MALL_ORDER", "STORE_ORDER");
         when(terminal.apply(eq("TPA2612100000000001"), eq("PAYMENT_SUCCEEDED|PO1|2"), any()))
                 .thenReturn(Outcome.APPLIED, Outcome.DUPLICATE, Outcome.EXCEPTION, Outcome.PENDING)
                 .thenThrow(new IllegalStateException("pay down"));
@@ -102,7 +102,7 @@ class OrderPaymentResultServiceTest {
         var terminal = mock(StoreTerminalPaymentResultPort.class);
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
                 new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
-        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"")
+        String raw = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\"").replace("MALL_ORDER", "STORE_ORDER")
                 .replace("\"platformProduct\"", "\"terminalNo\":\"P3-01\",\"authCode\":\"930412\","
                         + "\"card\":{\"brand\":\"VISA\",\"last4\":\"3294\",\"entryMode\":\"CONTACTLESS\"},"
                         + "\"paymentMethod\":\"CARD\",\"platformProduct\"");
@@ -114,19 +114,19 @@ class OrderPaymentResultServiceTest {
                 new StoreTerminalPaymentResultPort.PaidFacts("P3-01", "930412", "VISA", "3294", "CONTACTLESS", "T1", 1000L,
                         "CARD"));
         // 旧载荷（没有 P3 字段）也照收，字段为空
-        routed.receive(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000002\""));
+        routed.receive(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000002\"").replace("MALL_ORDER", "STORE_ORDER"));
         verify(terminal).apply("TPA2612100000000002", "PAYMENT_SUCCEEDED|PO1|2",
                 new StoreTerminalPaymentResultPort.PaidFacts(null, null, null, null, null, "T1", 1000L));
     }
 
     /** 三端契约 §3.2 的关单事件载荷 */
     private static final String CLOSED = """
-            {"schemaVersion":1,"eventId":"PAYMENT_CLOSED|PO1|1","eventType":"PAYMENT_CLOSED","bizType":"MALL_ORDER",\
+            {"schemaVersion":1,"eventId":"PAYMENT_CLOSED|PO1|1","eventType":"PAYMENT_CLOSED","bizType":"STORE_ORDER",\
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","amountMinor":10000,"currency":"TWD",\
             "closedAt":1765400000000,"reason":"CANCELLED"}""";
     /** 三端契约 §3.2 的退款事件载荷 */
     private static final String REFUND = """
-            {"schemaVersion":1,"eventId":"REFUND_SUCCEEDED|RF1|1","eventType":"REFUND_SUCCEEDED","bizType":"MALL_ORDER",\
+            {"schemaVersion":1,"eventId":"REFUND_SUCCEEDED|RF1|1","eventType":"REFUND_SUCCEEDED","bizType":"STORE_ORDER",\
             "bizNo":"SO1","outOrderNo":"TPA2612100000000001","payOrderNo":"PO1","refundNo":"RF1","refundMinor":3000,\
             "refundedMinorTotal":3000,"currency":"TWD","kind":"VOID","refundedAt":1765400000000,"operator":"U9"}""";
 
@@ -154,20 +154,33 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(orders, settle, repair);
     }
 
+    /** 28 号 AS2：终端结果只认 STORE_ORDER；带尝试号的 MALL_ORDER 三种事件都不入账，也不碰订单 */
+    @Test
+    void terminalResultsWithMallOrderAreNotBooked() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
+        for (String raw : List.of(RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"TPA2612100000000001\""),
+                CLOSED.replace("STORE_ORDER", "MALL_ORDER"), REFUND.replace("STORE_ORDER", "MALL_ORDER"))) {
+            assertThat(routed.receive(raw).status()).as(raw).isEqualTo("IGNORED");
+        }
+        verifyNoInteractions(terminal, settle, repair);
+    }
+
     @Test
     void closedAndRefundEventsForMallOrdersAreDeliveredOnlyAndMalformedOnesRejected() {
         var terminal = mock(StoreTerminalPaymentResultPort.class);
         var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
                 new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentResultPort.class));
         // 商城单：送达即可
-        assertThat(routed.receive(CLOSED.replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
-        assertThat(routed.receive(REFUND.replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
+        assertThat(routed.receive(CLOSED.replace("STORE_ORDER", "MALL_ORDER").replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
+        assertThat(routed.receive(REFUND.replace("STORE_ORDER", "MALL_ORDER").replace("TPA2612100000000001", "O1")).status()).isEqualTo("IGNORED");
         // eventId 与单号对不上、金额不对、累计小于本笔：400
         for (String bad : List.of(CLOSED.replace("PAYMENT_CLOSED|PO1|1", "PAYMENT_CLOSED|PO2|1"),
                 REFUND.replace("REFUND_SUCCEEDED|RF1|1", "REFUND_SUCCEEDED|RF2|1"),
                 REFUND.replace("\"refundMinor\":3000", "\"refundMinor\":0"),
                 REFUND.replace("\"refundedMinorTotal\":3000", "\"refundedMinorTotal\":2000"),
-                REFUND.replace("MALL_ORDER", "TOPUP"))) {
+                REFUND.replace("STORE_ORDER", "TOPUP"))) {
             assertThatThrownBy(() -> routed.receive(bad)).as(bad).isInstanceOf(ResponseStatusException.class)
                     .hasMessageContaining("400");
         }
@@ -235,8 +248,8 @@ class OrderPaymentResultServiceTest {
         when(terminal.refunded(any(), any(), any())).thenReturn(Outcome.APPLIED);
 
         assertThat(routed.receive(STORE_COLLECTION.replace("PYX1", "TPA2612150000001")).status()).isEqualTo("APPLIED");
-        assertThat(routed.receive(CLOSED.replace("MALL_ORDER", "STORE_ORDER")).status()).isEqualTo("APPLIED");
-        assertThat(routed.receive(REFUND.replace("MALL_ORDER", "STORE_ORDER")).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(CLOSED).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(REFUND).status()).isEqualTo("APPLIED");
         verify(terminal).apply(eq("TPA2612150000001"), eq("PAYMENT_SUCCEEDED|PO1|2"), any());
         verifyNoInteractions(lookup, settlements, orders);
     }
@@ -246,9 +259,9 @@ class OrderPaymentResultServiceTest {
     void payGroupAndBizCollectEventsAreDeliveredOnly() {
         var routed = storeOrderRouted(mock(StoreTerminalPaymentResultPort.class));
         assertThat(routed.receive(STORE_COLLECTION.replace("STORE_ORDER", "PAY_GROUP")).status()).isEqualTo("IGNORED");
-        assertThat(routed.receive(CLOSED.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
+        assertThat(routed.receive(CLOSED.replace("STORE_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
                 .status()).isEqualTo("IGNORED");
-        assertThat(routed.receive(REFUND.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
+        assertThat(routed.receive(REFUND.replace("STORE_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
                 .status()).isEqualTo("IGNORED");
         verifyNoInteractions(lookup, settlements, orders, settle, repair);
     }
