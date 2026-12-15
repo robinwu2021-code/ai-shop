@@ -141,6 +141,11 @@ public class BizStaffController {
     public record PasswordResetReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64)
                                    String mchAccountNo,
                                    @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
+        /** 密码框留空等同不传：用预设密码 */
+        public PasswordResetReq {
+            if (password != null && password.isBlank()) password = null;
+        }
+
         @Override public String toString() { return "PasswordResetReq[" + mchAccountNo + "]"; }
     }
 
@@ -486,6 +491,11 @@ public class BizStaffController {
                            @jakarta.validation.constraints.Size(max = 32) String role,
                            @jakarta.validation.constraints.Pattern(regexp = "CONTACT|STORE_ONLY") String accountKind,
                            @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
+        /** 密码框留空等同不传：用预设密码 */
+        public StaffReq {
+            if (password != null && password.isBlank()) password = null;
+        }
+
         public StaffReq(String loginPhone, String displayName) {
             this(loginPhone, displayName, null, null, null, null, null, null);
         }

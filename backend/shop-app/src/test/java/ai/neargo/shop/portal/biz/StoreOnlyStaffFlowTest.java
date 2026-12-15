@@ -326,6 +326,12 @@ class StoreOnlyStaffFlowTest {
         assertThat(in.path("code").asInt()).as(in.toString()).isZero();
         assertThat(in.get("data").get("mustChangePassword").asBoolean()).isFalse();
 
+        JsonNode blank = addStaff(s, Map.of("displayName", "留空", "storeNo", s.store(), "role", "CLERK", "password", ""));
+        assertThat(blank.path("code").asInt()).as(blank.toString()).isZero();
+        assertThat(blank.get("data").get("pwdChangeRequired").asBoolean()).isTrue();
+        assertThat(storeLogin(s, blank.get("data").get("employeeCode").asString(), DEFAULT_PWD, "10.15.6.3")
+                .path("code").asInt()).isZero();
+
         assertThat(addStaff(s, Map.of("displayName", "短", "storeNo", s.store(), "role", "CLERK", "password", "12345"))
                 .path("code").asInt()).isEqualTo(10400);
 
@@ -338,6 +344,15 @@ class StoreOnlyStaffFlowTest {
         } finally {
             org.springframework.test.util.ReflectionTestUtils.setField(defaults, "value", saved);
         }
+    }
+
+    @Test
+    @DisplayName("application.yml 的员工预设密码默认 666666")
+    void shippedDefaultPassword() throws Exception {
+        var yml = new org.springframework.boot.env.YamlPropertySourceLoader()
+                .load("app", new org.springframework.core.io.FileSystemResource("src/main/resources/application.yml")).getFirst();
+        assertThat(yml.getProperty("shop.staff.default-password"))
+                .hasToString("${SHOP_STAFF_DEFAULT_PASSWORD:666666}");
     }
 
     @Test

@@ -53,7 +53,7 @@
 - **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 三个端点（§6 偏差 18）；`/biz/auth/*` 路径不变。
 - **权限码**：无新增。`biz:staff:pwd-reset` 含义扩为「管理本店员工登录资料」：A2、临时密码、A3（`/biz/staff/login` 由 `biz:store:admin` 改认它）共用；店长范围放宽到本店所有非店长员工。说明文案四语改写（表结构方案 §12、§13，用户 2026-12-15 定）。
 - **i18n**：新错误原因 `PERSONAL_ACCOUNT` 不再需要（员工都是本主体登录人）；新增 `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 文案（四语）。
-- **配置**：`shop.staff.default-password`（`SHOP_STAFF_DEFAULT_PASSWORD`，各环境私有配置，不进仓库）。
+- **配置**：`shop.staff.default-password`（`application.yml` 默认 `666666`，`SHOP_STAFF_DEFAULT_PASSWORD` 可覆盖；密码传空字符串等同不传）。
 
 ### 模块设计（开发顺序即 W 编号）
 
@@ -150,7 +150,7 @@ public interface MerchantLoginService {
 | 11. A1 只给手机时仍走「已停用的重新启用」 | 离职再回来是常事，沿用原 `add` 分支；加回已有员工时，只有老板明确传了 `password` 才覆盖他原来的密码，不用预设密码冲掉员工自己设的 |
 | 12. 被邀请员工首次用 Email 找回密码仍要同意条款 | 加员工后员工都有预设密码，原来「没有密码 = 第一次」的判断会让条款永远不再出现。改为「没有密码，或只有老板给的预设 / 临时密码（`pwd_change_required=1`）」都算第一次 |
 | 13. `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 不进服务端语言包 | 本仓库没有任何 `reason` 码的翻译（`TARGET_NOT_MANAGEABLE`、`EMPLOYEE_CODE_RESERVED` 等都由 App 按码显示），两个新码同口径，由 Pocket / b-app 按码翻译 |
-| 14. 预设密码配置 | `shop.staff.default-password`（环境变量 `SHOP_STAFF_DEFAULT_PASSWORD`），`application.yml` 默认空；测试 profile 给一个仅测试用的值。各环境的真实值由运维私下配置，不进仓库 |
+| 14. 预设密码配置 | `shop.staff.default-password`（环境变量 `SHOP_STAFF_DEFAULT_PASSWORD`），`application.yml` 默认 `666666`（用户 2026-12-15 定，取代原先「默认空、不进仓库」），环境变量可覆盖；测试 profile 给一个仅测试用的值。用预设密码的员工首次登录必须改密，且不能改回预设密码 |
 | 15. W6 只删会员换商家身份那一路，`/mp/merchant/apply` 写端点挪到 W8 | 删了 `/mp/user/switch-to-merchant`、`AuthService#switchToMerchant` / `#merchantRoleOf`、`StaffSessionPort`（只为切换存在）、门店型员工进 `usr_*` 的旧方法（`createStaffAccount`、`bindStaffContact`、`contactTaken`）与 `MerchantStaffService#hasActiveStaffAccount`；`/mp/user/profile` 的 `merchantRole` 恒为空（字段保留）。入驻写端点生产上已被 `LegacyApplyGuard` 挡住（10409），但 80 个测试文件拿它建店当脚手架、c-app「我的」页还调它；用户同日确认挪到 W8 与测试脚手架一起改，届时删端点与 c-app 入口 |
 | 16. 迁移脚本的登录人号不带日期 | 老板 `MLGO`＋会员行 id、员工 `MLGS`＋成员行 id（各补零 12 位），可重复推算；程序发的号是 `MLG`＋日期数字，不会相撞 |
 | 17. 先停旧包再跑 47 | 47 改写集团所有人后旧包认不得，且迁移期间旧包新建的数据会漏。顺序：备份 → 停旧包 → 47 → 起新包 |
