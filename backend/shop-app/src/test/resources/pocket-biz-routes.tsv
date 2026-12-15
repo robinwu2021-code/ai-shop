@@ -214,6 +214,8 @@ POST	/biz/invoice-setup/ranges	/biz/invoice-setup/ranges
 POST	/biz/invoices	/biz/invoices
 POST	/biz/invoices/{invoiceNo}/allowances	/biz/invoice/allowances
 POST	/biz/invoices/{invoiceNo}/allowances	/biz/invoices/$ref/allowances
+POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	/biz/invoice/allowance/cancel
+POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	/biz/invoices/$ref/allowances/$allowanceNo/void
 POST	/biz/invoices/{invoiceNo}/deliveries	/biz/invoice/deliveries
 POST	/biz/invoices/{invoiceNo}/deliveries	/biz/invoices/$invoiceNo/deliveries
 POST	/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends	/biz/invoice/delivery/resends

@@ -802,6 +802,19 @@ sudo $B/run.sh restart
 - 执行后 .81（仍跑 `b920d31e2-beauty`）health 200，近期日志无 Unknown column / SQL 语法错。
 - 回退：36 见脚本头（先撤含钱包的包，再 `DROP COLUMN payment_method`）；37 不需要。
 
+## 执行记录：2026-12-15 .61 `n_service` V9 与 .81 换包 `88477b92f-beauty`（发票设置 S1–S14 + 号段巡检修复）
+
+- 依据：用户 12-15 在本会话「部署 v2 到 .81」，并选「只上发票」。执行人：本会话。Pocket 侧的同一份记录在 Pocket 仓库 `docs/台湾进件收款发票/05-上线与运维/03-部署与执行记录.md`（D1）。
+- **为什么不是 `origin/v2`**：`origin/v2` 已合入门店商城移植（`e801f2456`），它的审查单未批、.61 也缺它要的表。所以包按 `82509bb84`（发票设置 S1–S14 合入 v2 的提交）再 cherry-pick 号段巡检修复 `8524a7189` 打，得 `88477b92f`，在本地分支 `claude/rel-81-invoice`，**未推送**。.81 现在跑的不是 `origin/v2` 上的任何一个提交，下次部署前要定版本线（Pocket 任务 IA14）。
+- 包：profile beauty-embedded、commerce-embedded、retail-commerce-embedded，sha256 `09b65153…7e32`，上传后一致。与现跑 `bd668a69d-beauty`（`52890fd0…`）比对：lib 211 个同名；shop-app 自身的类相同；invoice 包里两个告警键 upsert 已是 `@Insert`，带 V22。
+- **.61 `n_service` V9**（09:51 台北）：`backend/invoice/invoice-domain/src/test/resources/db/n_service/V9__ivc_settings_s6_s9.sql`，sha256 `6c87f24b…`。连库 `.61:~/deploy/v2-166-release-91ce0a3a6/mysqlw`。写前：`read_only=0`、无长事务；脚本头的跨门店重复查询 0 行（`ivc_channel_request` 是空表）。结构留底 `.61:~/deploy/backup/n_service-before-v9-20261215T015152Z.txt`。执行退出 0，复核两列、检查约束、唯一键 `(tenant_no, entity_no, channel_code, open_slot)` 都在。
+  - 与脚本头「先换包再执行」相反，这次先执行 V9：新包的实体带 `no_buyer_action`、`donate_code`，先换包会有一段读门店设定报列不存在；旧包不读这两列。
+- **换包**（09:52 台北）：先上锁，核对 `release-ref` 为 `bd668a69d-beauty`，改为 `88477b92f-beauty`；留 `release-ref.before-88477b92f-20261215T015242Z`；`run.sh restart`。
+- 结果：约 55 秒起好，health 200，重启 0 次，无新 ERROR；`INVOICE_LOCAL_WORKER_STARTED`（3 个任务）。锁已解。
+- 号段巡检：10:05:20 台北第一轮成功（`alerts=1 fetched=0 blank=0`），测试门店告警键写入 `11512:EMPTY`。修复前约 12-08 起每轮在 `DataPermissionInterceptor` 抛 `UnsupportedOperationException`。
+- 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
+- 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
+
 ## 待批准：餐饮单补行业码（分支 `claude/order-page-b1`，2026-12-14 起草，**未执行**）
 
 Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14.md`）B1 的 S03；ai-shop `TDD-订单页B1-状态与行业修正.md`。只改数据。须用户在本会话里批准才执行。
