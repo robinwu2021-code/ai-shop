@@ -513,6 +513,41 @@ class StoreScopedDailyRoutesFlowTest {
         }
     }
 
+    @Test
+    @DisplayName("★★★ 门店订单出码（C4）在新模型门店：有收款权限的成员进得了业务层，没权限的成员和别家店主被拒")
+    void storeOrderCollectionFollowsMembershipAndCollectPermission() throws Exception {
+        String[] owner = newModelOwner("15965020160");
+        String[] other = newModelOwner("15965020161");
+        String clerk = staffWithRole(owner, "15965020162", "CLERK");
+        String picker = staffWithRole(owner, "15965020163", "PICKER");
+        var body = json.createObjectNode().put("storeOrderNo", "OS-NO-SUCH").put("presentAs", "QR")
+                .put("requestKey", "REQ-ROUTE-2");
+        String path = "/biz/store-orders/collections";
+
+        // 走到业务层才会说「单不存在」：准入与权限都已通过
+        JsonNode missing = write(HttpMethod.POST, owner[0], owner[1], path, body);
+        assertEquals(ErrorCode.NOT_FOUND.code(), missing.path("code").asInt(), missing.toString());
+        JsonNode byClerk = write(HttpMethod.POST, clerk, owner[1], path, body);
+        assertEquals(missing.path("code").asInt(), byClerk.path("code").asInt(), byClerk.toString());
+
+        JsonNode byPicker = write(HttpMethod.POST, picker, owner[1], path, body);
+        assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN.code(), byPicker.path("code").asInt(), byPicker.toString());
+        JsonNode byStranger = write(HttpMethod.POST, other[0], owner[1], path, body);
+        assertNotEquals(0, byStranger.path("code").asInt(), byStranger.toString());
+        assertNotEquals(missing.path("code").asInt(), byStranger.path("code").asInt(), byStranger.toString());
+    }
+
+    private String staffWithRole(String[] owner, String phone, String role) throws Exception {
+        JsonNode staff = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff",
+                json.createObjectNode().put("loginPhone", phone));
+        assertEquals(0, staff.path("code").asInt(-1), staff.toString());
+        JsonNode grant = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff/store", json.createObjectNode()
+                .put("mchAccountNo", staff.path("data").path("mchAccountNo").asText())
+                .put("storeNo", owner[1]).put("role", role));
+        assertEquals(0, grant.path("code").asInt(-1), grant.toString());
+        return login(phone);
+    }
+
     private String admissionBody(String[] r, String token, String store) throws Exception {
         var request = "GET".equals(r[0]) ? get(r[1]) : post(r[1]).contentType(MediaType.APPLICATION_JSON)
                 .content(r[2] == null ? "{}" : r[2].formatted(store));
