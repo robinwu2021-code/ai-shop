@@ -60,18 +60,18 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
             return List.of();
         }
         Map<String, OrdSubOrder> byNo = subs.stream()
-                .collect(Collectors.toMap(OrdSubOrder::getSubOrderNo, s -> s, (a, b) -> a));
+                .collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, s -> s, (a, b) -> a));
         List<OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .in(OrdItem::getSubOrderNo, byNo.keySet())
+                        .in(OrdItem::getStoreOrderNo, byNo.keySet())
                         .orderByAsc(OrdItem::getId)));
         List<PeriodLine> out = new ArrayList<>(items.size());
         for (OrdItem i : items) {
             if (Boolean.TRUE.equals(i.getIsGift())) {
                 continue;   // 赠品不算份数：它不是买家订的，也不该让起订量「看着够了」
             }
-            OrdSubOrder s = byNo.get(i.getSubOrderNo());
-            out.add(new PeriodLine(s.getPeriodNo(), s.getSubOrderNo(), s.getUserNo(), s.getStatus(),
+            OrdSubOrder s = byNo.get(i.getStoreOrderNo());
+            out.add(new PeriodLine(s.getPeriodNo(), s.getStoreOrderNo(), s.getUserNo(), s.getStatus(),
                     s.getPickupNo(), s.getPickupName(),
                     i.getGoodsNo(), i.getSkuNo(), i.getTitle(), i.getSpec(),
                     i.getQty() == null ? 0 : i.getQty(),
@@ -96,11 +96,11 @@ public class PeriodOrderPortImpl implements PeriodOrderPort {
              * 不能让它把同一期里其余买家的退款一起回滚掉。
              */
             try {
-                afterSaleService.systemRefund(s.getSubOrderNo(), reason, reason);
+                afterSaleService.systemRefund(s.getStoreOrderNo(), reason, reason);
                 started++;
             } catch (RuntimeException e) {
                 log.warn("[集单] 退款未完成 period={} sub={}：{}（已留在售后单上等重试）",
-                        periodNo, s.getSubOrderNo(), e.getMessage());
+                        periodNo, s.getStoreOrderNo(), e.getMessage());
             }
         }
         return started;

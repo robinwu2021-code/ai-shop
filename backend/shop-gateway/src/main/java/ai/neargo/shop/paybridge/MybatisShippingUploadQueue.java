@@ -25,7 +25,7 @@ public class MybatisShippingUploadQueue implements ShippingUploadQueue {
     @Override
     public void lockPayment(String orderNo) {
         DataScopeContext.executeWithoutScope(() -> payments.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1 FOR UPDATE")));
+                .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1 FOR UPDATE")));
     }
 
     @Override

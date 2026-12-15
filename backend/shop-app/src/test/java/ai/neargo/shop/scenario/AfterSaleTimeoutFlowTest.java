@@ -365,7 +365,7 @@ class AfterSaleTimeoutFlowTest {
         String list = mvc().perform(get("/mp/order").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getContentAsString();
         String sub = json.readTree(list).get("data").get("records").get(0).get("orderNo").asString();
-        var owner = jdbc.queryForMap("SELECT entity_no,store_no FROM ord_sub_order WHERE sub_order_no=?", sub);
+        var owner = jdbc.queryForMap("SELECT entity_no,store_no FROM ord_store_order WHERE store_order_no=?", sub);
         merchantOrders.prepare((String) owner.get("entity_no"), (String) owner.get("store_no"), sub);
         return sub;
     }
@@ -385,7 +385,7 @@ class AfterSaleTimeoutFlowTest {
         String list = mvc().perform(get("/mp/order").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getContentAsString();
         String sub = json.readTree(list).get("data").get("records").get(0).get("orderNo").asString();
-        var owner = jdbc.queryForMap("SELECT entity_no,store_no FROM ord_sub_order WHERE sub_order_no=?", sub);
+        var owner = jdbc.queryForMap("SELECT entity_no,store_no FROM ord_store_order WHERE store_order_no=?", sub);
         merchantOrders.prepare((String) owner.get("entity_no"), (String) owner.get("store_no"), sub);
         return sub;
     }

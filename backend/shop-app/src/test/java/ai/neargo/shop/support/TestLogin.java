@@ -112,7 +112,7 @@ public final class TestLogin {
      */
     public static String merchantOwner(MockMvc mvc, ObjectMapper json, OtpStore otpStore, String phone)
             throws Exception {
-        // 旧种子把会员号写成老板：先照迁移脚本 39 挂到这个手机的商家登录人上
+        // 旧种子把会员号写成老板：先照迁移脚本 47 挂到这个手机的商家登录人上
         LegacyOwnerBridge.link(mvc, phone);
         mvc.perform(post("/biz/auth/otp/send").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"phone\":\"" + phone + "\"}"));

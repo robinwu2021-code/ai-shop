@@ -47,7 +47,7 @@ class RefundObligationStorageTest {
         assertThat(row)
                 .containsEntry("state", "SKIPPED")
                 .containsEntry("after_sale_no", "AS1")
-                .containsEntry("sub_order_no", "SUB1")
+                .containsEntry("store_order_no", "SUB1")
                 .containsEntry("authority_proof", "POLICY:RF-AS1");
     }
 
@@ -71,7 +71,7 @@ class RefundObligationStorageTest {
                         id BIGINT AUTO_INCREMENT PRIMARY KEY,
                         execution_no VARCHAR(32) NOT NULL,
                         after_sale_no VARCHAR(32),
-                        sub_order_no VARCHAR(32),
+                        store_order_no VARCHAR(32),
                         kind VARCHAR(24) NOT NULL,
                         source_no VARCHAR(32) NOT NULL,
                         input_hash CHAR(64) NOT NULL,
@@ -84,7 +84,7 @@ class RefundObligationStorageTest {
                         UNIQUE (execution_no, kind, source_no)
                     )
                     """);
-            jdbc.execute("CREATE TABLE ord_order (id BIGINT PRIMARY KEY, order_no VARCHAR(32),"
+            jdbc.execute("CREATE TABLE ord_pay_group (id BIGINT PRIMARY KEY, pay_group_no VARCHAR(32),"
                     + " deleted TINYINT NOT NULL DEFAULT 0)");
             jdbc.execute("CREATE TABLE ord_refund_coupon_scope (order_no VARCHAR(32) PRIMARY KEY,"
                     + " coupon_no VARCHAR(32), payload_json MEDIUMTEXT, input_hash CHAR(64))");
@@ -102,7 +102,7 @@ class RefundObligationStorageTest {
         }
 
         void prepareSkippedCoupon() {
-            jdbc.update("INSERT INTO ord_order (id, order_no) VALUES (1, 'ORDER1')");
+            jdbc.update("INSERT INTO ord_pay_group (id, pay_group_no) VALUES (1, 'ORDER1')");
             String payload = json.writeValueAsString(new Scope("ORDER1", null, List.of()));
             mapper.freezeScope("ORDER1", null, payload, RefundCouponScopeServiceImpl.hash(payload));
             var execution = new OrdRefundExecution();

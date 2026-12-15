@@ -67,7 +67,7 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
                     var sub =
                             subs.selectOne(
                                     Wrappers.<OrdSubOrder>lambdaQuery()
-                                            .eq(OrdSubOrder::getSubOrderNo, plan.subOrderNo())
+                                            .eq(OrdSubOrder::getStoreOrderNo, plan.subOrderNo())
                                             .last("FOR UPDATE"));
                     require(sub != null, "POINTS_REFUND_SOURCE_UNKNOWN");
                     var prior = decode(mapper.lock(afterSaleNo));
@@ -91,7 +91,7 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
                     var root =
                             orders.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
-                                            .eq(OrdOrder::getOrderNo, sub.getOrderNo())
+                                            .eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo())
                                             .last("FOR UPDATE"));
                     require(
                             as != null
@@ -100,8 +100,8 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
                                     && OrdOrder.PAID.equals(root.getStatus())
                                     && OrdAfterSale.REFUNDING.equals(as.getStatus())
                                     && afterSaleNo.equals(as.getAfterSaleNo())
-                                    && plan.subOrderNo().equals(as.getSubOrderNo())
-                                    && sub.getOrderNo().equals(payment.orderNo())
+                                    && plan.subOrderNo().equals(as.getStoreOrderNo())
+                                    && sub.getPayGroupNo().equals(payment.orderNo())
                                     && root.getUserNo().equals(payment.userNo())
                                     && root.getCurrency().equals(payment.currency())
                                     && Objects.equals(root.getPayAmount(), payment.amountMinor()),
@@ -114,7 +114,7 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
                     require(
                             binding != null
                                     && binding.phase() == OrderPointsBindingService.Phase.BOUND
-                                    && binding.admission().orderNo().equals(root.getOrderNo())
+                                    && binding.admission().orderNo().equals(root.getPayGroupNo())
                                     && binding.admission().storeNo().equals(sub.getStoreNo())
                                     && binding.admission().merchantNo().equals(sub.getEntityNo()),
                             "POINTS_REFUND_BINDING_MISSING");
@@ -132,7 +132,7 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
                     var actual =
                             items.selectList(
                                     Wrappers.<OrdItem>lambdaQuery()
-                                            .eq(OrdItem::getSubOrderNo, plan.subOrderNo()));
+                                            .eq(OrdItem::getStoreOrderNo, plan.subOrderNo()));
                     Map<String, OrdItem> byItem = new HashMap<>();
                     for (var item : actual)
                         if (!Boolean.TRUE.equals(item.getIsGift()))
@@ -634,7 +634,7 @@ public class OrderPointsRefundCoordinatorImpl implements OrderPointsRefundCoordi
         var first=mapper.find(no);
         require(first!=null,"POINTS_REFUND_BINDING_UNKNOWN");
         subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo,(String)first.get("sub_order_no")).last("FOR UPDATE"));
+                .eq(OrdSubOrder::getStoreOrderNo,(String)first.get("sub_order_no")).last("FOR UPDATE"));
         return mapper.lock(no);
     }
 

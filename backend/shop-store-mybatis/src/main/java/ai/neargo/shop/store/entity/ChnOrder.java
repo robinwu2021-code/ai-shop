@@ -86,10 +86,10 @@ public class ChnOrder extends BaseEntity {
     private String cartNo;
 
     /** 对应的商家订单号，导入成功后回填 */
-    private String coreOrderRef;
+    private String corePayGroupNo;
 
     /** 对应的商家子订单号 */
-    private String coreSubOrderNo;
+    private String coreStoreOrderNo;
 
     /** 履约进度：PENDING 待履约 / DOING 履约中 / DELIVERED 已送达或已取货 / CANCELLED 已取消 */
     private String fulfillmentStatus;

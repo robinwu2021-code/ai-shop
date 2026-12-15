@@ -55,8 +55,8 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                     if (child == null
                             || !"LEGACY_FUNDED".equals(child.getAdmissionKind())
                             || sources.fundedSource(
-                                            child.getOrderNo(),
-                                            child.getSubOrderNo(),
+                                            child.getPayGroupNo(),
+                                            child.getStoreOrderNo(),
                                             as.getAfterSaleNo(),
                                             child.getTenantNo(),
                                             child.getEntityNo())
@@ -90,7 +90,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                     var original =
                             intents.selectOne(
                                     Wrappers.<OrdCreateIntent>lambdaQuery()
-                                            .eq(OrdCreateIntent::getPayNo, child.getOrderNo()));
+                                            .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
                     var lines =
                             plan.lines().stream()
                                     .filter(line -> line.qty() > 0)
@@ -119,8 +119,8 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                     var command =
                             new Command(
                                     as.getAfterSaleNo(),
-                                    child.getOrderNo(),
-                                    child.getSubOrderNo(),
+                                    child.getPayGroupNo(),
+                                    child.getStoreOrderNo(),
                                     original == null ? null : original.getStockAuthority(),
                                     lifecycle2,
                                     unshipped,
@@ -130,7 +130,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                     String hash = RefundCouponScopeServiceImpl.hash(payload);
                     String proof = needed ? null : "STOCK_POLICY:" + as.getAfterSaleNo();
                     boolean pending = needed && !lines.isEmpty();
-                    tasks.createCanonical(no, as.getAfterSaleNo(), child.getSubOrderNo(), "STOCK",
+                    tasks.createCanonical(no, as.getAfterSaleNo(), child.getStoreOrderNo(), "STOCK",
                             as.getAfterSaleNo(), hash, payload,
                             pending ? "PENDING" : RefundObligationMapper.SKIPPED, proof);
                     return null;
@@ -242,15 +242,15 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                 child != null
                         && source != null
                         && "COMMITTED".equals(source.get("state"))
-                        && Objects.equals(source.get("sub_order_no"), child.getSubOrderNo())
+                        && Objects.equals(source.get("sub_order_no"), child.getStoreOrderNo())
                         // Historical execution rows have a nullable tenant; the funded parent/child join below
                         // owns that scope. A populated execution tenant must still match exactly.
                         && (source.get("tenant_no") == null
                                 || Objects.equals(source.get("tenant_no"), child.getTenantNo()))
                         && "LEGACY_FUNDED".equals(child.getAdmissionKind())
                         && sources.fundedSource(
-                                        child.getOrderNo(),
-                                        child.getSubOrderNo(),
+                                        child.getPayGroupNo(),
+                                        child.getStoreOrderNo(),
                                         afterSaleNo,
                                         child.getTenantNo(),
                                         child.getEntityNo())
@@ -264,8 +264,8 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                 command = json.readValue(payload, Command.class);
                 valid =
                         Objects.equals(afterSaleNo, command.afterSaleNo())
-                                && Objects.equals(command.subOrderNo(), child.getSubOrderNo())
-                                && Objects.equals(command.orderNo(), child.getOrderNo())
+                                && Objects.equals(command.subOrderNo(), child.getStoreOrderNo())
+                                && Objects.equals(command.orderNo(), child.getPayGroupNo())
                                 && RefundCouponScopeServiceImpl.hash(payload)
                                         .equals(row.get("input_hash"))
                                 && command.lines() != null;
@@ -274,7 +274,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                 return row;
             }
             if (valid) {
-                var items = sources.items(child.getSubOrderNo());
+                var items = sources.items(child.getStoreOrderNo());
                 boolean lifecycle2 =
                         Integer.valueOf(2).equals(child.getInventoryLifecycleVersion());
                 boolean noShippedQuantity =
@@ -286,7 +286,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                 var original =
                         intents.selectOne(
                                 Wrappers.<OrdCreateIntent>lambdaQuery()
-                                        .eq(OrdCreateIntent::getPayNo, child.getOrderNo()));
+                                        .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
                 valid =
                         original != null
                                 && Objects.equals(original.getStockAuthority(), command.authority())

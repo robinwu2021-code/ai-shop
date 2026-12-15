@@ -60,10 +60,10 @@ public final class OrderJourneyFixture implements AutoCloseable {
         postData(buyer, "/mp/order/" + payNo + "/pay", Map.of());
         assertThat(nearPay.markPaid(payNo)).isNotNull();
         assertThat(getData(buyer, "/mp/order/" + payNo + "/pay-result").path("status").asString()).isEqualTo("PAID");
-        String subNo = jdbc.queryForObject("select sub_order_no from ord_sub_order where order_no=?",
+        String subNo = jdbc.queryForObject("select store_order_no from ord_store_order where pay_group_no=?",
                 String.class, payNo);
         assertThat(getData(buyer, "/mp/order/" + subNo).path("status").asString()).isEqualTo("PAID");
-        assertThat(jdbc.queryForObject("select status from ord_sub_order where sub_order_no=?",
+        assertThat(jdbc.queryForObject("select status from ord_store_order where store_order_no=?",
                 String.class, subNo)).isEqualTo("WAIT_FULFILL");
         return new Purchase(payNo, subNo);
     }

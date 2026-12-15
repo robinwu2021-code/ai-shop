@@ -45,7 +45,7 @@ public class ReviewableOrderPortImpl implements ReviewableOrderPort {
     @Override
     public Optional<ReviewableItem> findItem(String orderNo, String goodsNo) {
         List<OrdItem> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .and(w -> w.eq(OrdItem::getSubOrderNo, orderNo).or().eq(OrdItem::getOrderNo, orderNo))
+                .and(w -> w.eq(OrdItem::getStoreOrderNo, orderNo).or().eq(OrdItem::getPayGroupNo, orderNo))
                 .eq(OrdItem::getGoodsNo, goodsNo));
         if (items.isEmpty()) {
             return Optional.empty();
@@ -56,7 +56,7 @@ public class ReviewableOrderPortImpl implements ReviewableOrderPort {
          * 所以这种情况只能当作没找到 —— 让调用方报「找不到」，而不是安静地评错人。
          * C 端不会走到这里（它传的一直是子单号）。
          */
-        if (items.stream().map(OrdItem::getSubOrderNo).distinct().count() > 1) {
+        if (items.stream().map(OrdItem::getStoreOrderNo).distinct().count() > 1) {
             return Optional.empty();
         }
         // 同一商品在一单里可能有多行（不同 SKU）。评价是**按商品**的，取第一行的规格做展示快照即可 ——
@@ -68,13 +68,13 @@ public class ReviewableOrderPortImpl implements ReviewableOrderPort {
         }
 
         OrdSubOrder sub = subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, item.getSubOrderNo()));
+                .eq(OrdSubOrder::getStoreOrderNo, item.getStoreOrderNo()));
         if (sub == null) {
             return Optional.empty();
         }
 
         return Optional.of(new ReviewableItem(
-                sub.getSubOrderNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getUserNo(),
+                sub.getStoreOrderNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getUserNo(),
                 item.getSkuNo(), item.getSpec(),
                 "COMPLETED".equals(sub.getStatus())));
     }

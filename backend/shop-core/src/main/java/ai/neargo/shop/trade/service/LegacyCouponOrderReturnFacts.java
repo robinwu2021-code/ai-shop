@@ -21,10 +21,10 @@ public class LegacyCouponOrderReturnFacts {
     public record Eligible(String orderNo,String userNo,String currency,String reason,String sourceRefNo) { }
     public Optional<Eligible> cancelled(EntitlementContext ctx,String no) {
         return DataScopeContext.executeWithoutScope(()->{
-            var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo()).eq(OrdOrder::getOrderNo,no));
+            var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo()).eq(OrdOrder::getPayGroupNo,no));
             if(order==null) throw BizException.of(ErrorCode.NOT_FOUND);
             if(!Set.of(OrdOrder.CANCELLED,OrdOrder.CLOSED).contains(order.getStatus())) return Optional.empty();
-            var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getOrderNo,no));
+            var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getPayGroupNo,no));
             if(children.isEmpty() || children.stream().anyMatch(child->!OrdSubOrder.CANCELLED.equals(child.getStatus())))
                 throw BizException.of(ErrorCode.CONFLICT);
             return Optional.of(new Eligible(no,order.getUserNo(),order.getCurrency(),"CANCELLED",no));
@@ -35,22 +35,22 @@ public class LegacyCouponOrderReturnFacts {
             var sale=afterSales.selectOne(Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getTenantNo,ctx.tenantNo()).eq(OrdAfterSale::getAfterSaleNo,afterSaleNo));
             if(sale==null) throw BizException.of(ErrorCode.NOT_FOUND);
             if(!OrdAfterSale.REFUNDED.equals(sale.getStatus()) || sale.getRefundedAt()==null) throw BizException.of(ErrorCode.CONFLICT);
-            var child=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getSubOrderNo,sale.getSubOrderNo()));
-            if(child==null || !sale.getOrderNo().equals(child.getOrderNo()) || !sale.getUserNo().equals(child.getUserNo())
+            var child=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getStoreOrderNo,sale.getStoreOrderNo()));
+            if(child==null || !sale.getPayGroupNo().equals(child.getPayGroupNo()) || !sale.getUserNo().equals(child.getUserNo())
                     || !sale.getEntityNo().equals(child.getEntityNo())) throw BizException.of(ErrorCode.CONFLICT);
-            var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo()).eq(OrdOrder::getOrderNo,sale.getOrderNo()));
+            var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo()).eq(OrdOrder::getPayGroupNo,sale.getPayGroupNo()));
             if(order==null || !order.getUserNo().equals(sale.getUserNo())) throw BizException.of(ErrorCode.CONFLICT);
             if(!OrdOrder.PAID.equals(order.getStatus())) return Optional.empty();
-            var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getOrderNo,order.getOrderNo()));
+            var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo()).eq(OrdSubOrder::getPayGroupNo,order.getPayGroupNo()));
             if(children.isEmpty() || children.stream().anyMatch(row->!fullyReturned(ctx,row))) return Optional.empty();
-            return Optional.of(new Eligible(order.getOrderNo(),order.getUserNo(),order.getCurrency(),"FULL_REFUND",afterSaleNo));
+            return Optional.of(new Eligible(order.getPayGroupNo(),order.getUserNo(),order.getCurrency(),"FULL_REFUND",afterSaleNo));
         });
     }
     private boolean fullyReturned(EntitlementContext ctx,OrdSubOrder child) {
         if(OrdSubOrder.CANCELLED.equals(child.getStatus())) return true;
         if(!OrdSubOrder.REFUNDED.equals(child.getStatus())) return false;
         var settled=afterSales.selectList(Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getTenantNo,ctx.tenantNo())
-                .eq(OrdAfterSale::getOrderNo,child.getOrderNo()).eq(OrdAfterSale::getSubOrderNo,child.getSubOrderNo())
+                .eq(OrdAfterSale::getPayGroupNo,child.getPayGroupNo()).eq(OrdAfterSale::getStoreOrderNo,child.getStoreOrderNo())
                 .eq(OrdAfterSale::getUserNo,child.getUserNo()).eq(OrdAfterSale::getEntityNo,child.getEntityNo())
                 .eq(OrdAfterSale::getStatus,OrdAfterSale.REFUNDED).isNotNull(OrdAfterSale::getRefundedAt));
         if(settled.isEmpty()) return false;

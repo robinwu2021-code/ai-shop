@@ -102,6 +102,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * Frozen industry quote placement into the original order tables. Source/stock calls never run
@@ -109,6 +111,14 @@ import java.util.stream.Collectors;
  */
 @Service
 public class IndustryOrderServiceImpl implements IndustryOrderService {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
@@ -265,6 +275,19 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !Set.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
                         .contains(Objects.toString(fulfillment, ""))) throw unsupported();
         return placeOriginal(command, key, staff, fulfillment);
+    }
+
+    /** 行业码（FOOD / BEAUTY / RETAIL）可以记进 {@code caller} 的来源系统 */
+    private static final Set<String> INDUSTRIES = Set.of("FOOD", "BEAUTY", "RETAIL");
+
+    /**
+     * 订单属于哪个行业 = 来源系统（餐饮点餐车 {@code FOOD/CART}）。写进主单、子单的 {@code caller}，
+     * 与美业一致（TDD-行业订单来源并入商家订单 §2.2「source_system → ord_sub_order.caller」）。
+     * 此前餐饮单的 caller 为空，被「零售连同空值」的列表口径算成零售单（订单页完整方案 S03）。
+     */
+    static String industry(Command command) {
+        String system = command.source() == null ? null : command.source().sourceSystem();
+        return INDUSTRIES.contains(system) ? system : null;
     }
 
     private static String placementHash(Command command, String fulfillment) {
@@ -474,7 +497,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             payments.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
                                             .eq(OrdOrder::getTenantNo, identity.tenantNo())
-                                            .eq(OrdOrder::getOrderNo, orderNo)
+                                            .eq(OrdOrder::getPayGroupNo, orderNo)
                                             .eq(OrdOrder::getUserNo, identity.buyerNo())
                                             .last("FOR UPDATE"));
                     var locked = binding(identity, orderNo, true);
@@ -491,8 +514,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                             .eq(OrdSubOrder::getTenantNo, identity.tenantNo())
                                             .eq(OrdSubOrder::getEntityNo, identity.entityNo())
                                             .eq(OrdSubOrder::getStoreNo, identity.storeNo())
-                                            .eq(OrdSubOrder::getOrderNo, orderNo)
-                                            .eq(OrdSubOrder::getSubOrderNo, locked.getSubOrderNo())
+                                            .eq(OrdSubOrder::getPayGroupNo, orderNo)
+                                            .eq(OrdSubOrder::getStoreOrderNo, locked.getSubOrderNo())
                                             .last("FOR UPDATE"));
                     if (sub == null
                             || !Integer.valueOf(3).equals(sub.getInventoryLifecycleVersion())
@@ -511,9 +534,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         if (subOrders.updateById(sub) != 1) throw conflict();
                         var log = new OrdStatusLog();
                         log.setTenantNo(identity.tenantNo());
-                        log.setSubOrderNo(sub.getSubOrderNo());
+                        log.setSubOrderNo(sub.getStoreOrderNo());
                         log.setAggregateType("ORDER");
-                        log.setAggregateNo(sub.getSubOrderNo());
+                        log.setAggregateNo(sub.getStoreOrderNo());
                         log.setEvent("ACCEPT_UNPAID");
                         log.setFromStatus(OrdSubOrder.WAIT_PAY);
                         log.setStatus(OrdSubOrder.WAIT_FULFILL);
@@ -612,7 +635,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("order_no", orderNo)
+                                                .eq("pay_group_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -769,7 +792,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var identity = command.identity();
         var order = new OrdOrder();
         audit(order, identity);
-        order.setOrderNo(orderNo);
+        order.setPayGroupNo(orderNo);
         order.setUserNo(identity.buyerNo());
         order.setIdentityRevision(1L);
         order.setCommunityNo(guard.communityNo());
@@ -780,6 +803,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         order.setPayAmount(quote.totals().receivableMinor());
         order.setCurrency(quote.currency());
         order.setStatus(OrdOrder.WAIT_PAY);
+        order.setCaller(industry(command));
         order.setPayScene(PayScenes.normalize(command.payScene()));
         order.setPointsIntegrated(false);
         // A postpaid service debt has no prepayment timeout; accepting it does not acknowledge
@@ -791,8 +815,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         payments.insert(order);
         var sub = new OrdSubOrder();
         audit(sub, identity);
-        sub.setOrderNo(orderNo);
-        sub.setSubOrderNo(binding.getSubOrderNo());
+        sub.setPayGroupNo(orderNo);
+        sub.setStoreOrderNo(binding.getSubOrderNo());
         sub.setUserNo(identity.buyerNo());
         sub.setIdentityRevision(1L);
         sub.setEntityNo(identity.entityNo());
@@ -820,9 +844,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPointsDeductMinor(0L);
         sub.setPayAmount(order.getPayAmount());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
+        sub.setCaller(order.getCaller());
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         subOrders.insert(sub);
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {
@@ -844,8 +871,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             var sku = guard.skus().get(unit.skuNo());
             var item = new OrdItem();
             audit(item, identity);
-            item.setOrderNo(orderNo);
-            item.setSubOrderNo(sub.getSubOrderNo());
+            item.setPayGroupNo(orderNo);
+            item.setStoreOrderNo(sub.getStoreOrderNo());
             item.setGoodsNo(unit.goodsNo());
             item.setSkuNo(unit.skuNo());
             item.setTitle(sku.title());
@@ -936,7 +963,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             new Scope(identity.tenantNo(), identity.entityNo(), identity.storeNo()),
                             identity.actorNo(),
                             orderNo,
-                            sub.getSubOrderNo(),
+                            sub.getStoreOrderNo(),
                             command.quoteNo(),
                             feePlan);
         } else if (order.getFeeMinor() != 0) throw conflict();
@@ -952,9 +979,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         update(intent);
         var log = new OrdStatusLog();
         log.setTenantNo(identity.tenantNo());
-        log.setSubOrderNo(sub.getSubOrderNo());
+        log.setSubOrderNo(sub.getStoreOrderNo());
         log.setAggregateType("ORDER");
-        log.setAggregateNo(sub.getSubOrderNo());
+        log.setAggregateNo(sub.getStoreOrderNo());
         log.setStatus(OrdSubOrder.WAIT_PAY);
         log.setLabel("已下单，待付款");
         log.setOperatorType(OrdStatusLog.BY_USER);
@@ -966,11 +993,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 new OrderEvents.OrderCreated(
                         orderNo,
                         identity.buyerNo(),
-                        List.of(sub.getSubOrderNo()),
+                        List.of(sub.getStoreOrderNo()),
                         order.getPayAmount()));
         return new Result(
                 orderNo,
-                sub.getSubOrderNo(),
+                sub.getStoreOrderNo(),
                 command.quoteNo(),
                 order.getStatus(),
                 order.getCurrency(),
@@ -1210,7 +1237,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                 payments.selectOne(
                                         Wrappers.<OrdOrder>lambdaQuery()
                                                 .eq(OrdOrder::getTenantNo, binding.getTenantNo())
-                                                .eq(OrdOrder::getOrderNo, binding.getOrderNo())
+                                                .eq(OrdOrder::getPayGroupNo, binding.getOrderNo())
                                                 .eq(OrdOrder::getUserNo, binding.getBuyerNo())
                                                 .eq(OrdOrder::getDeleted, 0)));
         if (order == null) throw conflict();
@@ -1224,9 +1251,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq(OrdSubOrder::getTenantNo, binding.getTenantNo())
                                                 .eq(OrdSubOrder::getEntityNo, binding.getEntityNo())
                                                 .eq(OrdSubOrder::getStoreNo, binding.getStoreNo())
-                                                .eq(OrdSubOrder::getOrderNo, binding.getOrderNo())
+                                                .eq(OrdSubOrder::getPayGroupNo, binding.getOrderNo())
                                                 .eq(
-                                                        OrdSubOrder::getSubOrderNo,
+                                                        OrdSubOrder::getStoreOrderNo,
                                                         binding.getSubOrderNo())));
         boolean accepted = lifecycle == 3 && "ACCEPTED".equals(binding.getStatus());
         if (accepted
@@ -1266,7 +1293,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         Long effective = adjustment == 0 ? null : Math.addExact(order.getPayAmount(), adjustment);
         if (effective != null && effective < 0) throw conflict();
         return new Result(
-                order.getOrderNo(),
+                order.getPayGroupNo(),
                 binding.getSubOrderNo(),
                 binding.getQuoteNo(),
                 order.getStatus(),
@@ -1310,7 +1337,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("order_no", orderNo)
+                        .eq("pay_group_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);

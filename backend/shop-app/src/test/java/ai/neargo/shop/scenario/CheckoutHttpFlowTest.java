@@ -325,9 +325,9 @@ class CheckoutHttpFlowTest extends CheckoutFlowFixture {
         var q = asMerchant(() -> checkout.prepare(scope, request(null)));
         var c = asBuyer(() -> confirm(q));
         var created = asBuyer(() -> checkout.place(place(q, c)));
-        jdbc.update("UPDATE ord_order SET status='PAID' WHERE order_no=?", created.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET status='PAID' WHERE pay_group_no=?", created.orderNo());
         jdbc.update(
-                "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?",
                 created.subOrderNo());
         jdbc.update(
                 "INSERT INTO"
@@ -352,13 +352,13 @@ class CheckoutHttpFlowTest extends CheckoutFlowFixture {
             assertThat(response.path("code").asInt()).isEqualTo(20018);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                                    "SELECT status FROM ord_store_order WHERE store_order_no=?",
                                     String.class,
                                     created.subOrderNo()))
                     .isEqualTo("FULFILLING");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+                                    "SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                                     Long.class,
                                     created.subOrderNo()))
                     .isNull();

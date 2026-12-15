@@ -14,9 +14,9 @@
 | `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
 | `19-trade-full-beauty-operation.sql` | `n_trade_full` | 美业预约操作表（过渡表，空表），结构照 `n_trade_v2`；取代作废的 13 号（主库 `n_platform` 版） | 是（`IF NOT EXISTS`） | 包含 `75499fe45` 的包；81 交易库为 `n_trade_full` |
-| `38-merchant-login-schema.sql` | `n_base` | 商家端独立登录：建 `mch_login`、`mch_login_credential`，加可空列与索引，`mch_trusted_device.account_no` 改名 `login_no`（TDD-商家端独立登录与员工帐号 W1） | 是 | **未执行**；先于新包 |
-| `39-merchant-login-migrate.sql` | `n_base` | 老板、员工从会员表迁到商家登录表，改写老板身份键，补员工编号，吊销全部商家会话（同 TDD W7）；第 0 步有非 0 项即报错中止、整体回滚 | 是（只处理没有登录人的行） | **未执行**；38 已执行、已备份、旧包已停；跑完再起新包 |
-| `39-rollback.sql` | `n_base` | 撤销 39，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
+| `46-merchant-login-schema.sql` | `n_base` | 商家端独立登录：建 `mch_login`、`mch_login_credential`，加可空列与索引，`mch_trusted_device.account_no` 改名 `login_no`（TDD-商家端独立登录与员工帐号 W1） | 是 | **未执行**；先于新包 |
+| `47-merchant-login-migrate.sql` | `n_base` | 老板、员工从会员表迁到商家登录表，改写老板身份键，补员工编号，吊销全部商家会话（同 TDD W7）；第 0 步有非 0 项即报错中止、整体回滚 | 是（只处理没有登录人的行） | **未执行**；46 已执行、已备份、旧包已停；跑完再起新包 |
+| `47-merchant-login-rollback.sql` | `n_base` | 撤销 47，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
@@ -804,6 +804,68 @@ sudo $B/run.sh restart
 - 旁注：`ord_terminal_payment.pay_channel` 等旧注释在 .61 上本来就是乱码（建表时客户端字符集不对，执行前即如此），这次没动。
 - 执行后 .81（仍跑 `b920d31e2-beauty`）health 200，近期日志无 Unknown column / SQL 语法错。
 - 回退：36 见脚本头（先撤含钱包的包，再 `DROP COLUMN payment_method`）；37 不需要。
+
+## 执行记录：2026-12-15 .61 `n_service` V9 与 .81 换包 `88477b92f-beauty`（发票设置 S1–S14 + 号段巡检修复）
+
+- 依据：用户 12-15 在本会话「部署 v2 到 .81」，并选「只上发票」。执行人：本会话。Pocket 侧的同一份记录在 Pocket 仓库 `docs/台湾进件收款发票/05-上线与运维/03-部署与执行记录.md`（D1）。
+- **为什么不是 `origin/v2`**：`origin/v2` 已合入门店商城移植（`e801f2456`），它的审查单未批、.61 也缺它要的表。所以包按 `82509bb84`（发票设置 S1–S14 合入 v2 的提交）再 cherry-pick 号段巡检修复 `8524a7189` 打，得 `88477b92f`，在本地分支 `claude/rel-81-invoice`，**未推送**。.81 现在跑的不是 `origin/v2` 上的任何一个提交，下次部署前要定版本线（Pocket 任务 IA14）。
+- 包：profile beauty-embedded、commerce-embedded、retail-commerce-embedded，sha256 `09b65153…7e32`，上传后一致。与现跑 `bd668a69d-beauty`（`52890fd0…`）比对：lib 211 个同名；shop-app 自身的类相同；invoice 包里两个告警键 upsert 已是 `@Insert`，带 V22。
+- **.61 `n_service` V9**（09:51 台北）：`backend/invoice/invoice-domain/src/test/resources/db/n_service/V9__ivc_settings_s6_s9.sql`，sha256 `6c87f24b…`。连库 `.61:~/deploy/v2-166-release-91ce0a3a6/mysqlw`。写前：`read_only=0`、无长事务；脚本头的跨门店重复查询 0 行（`ivc_channel_request` 是空表）。结构留底 `.61:~/deploy/backup/n_service-before-v9-20261215T015152Z.txt`。执行退出 0，复核两列、检查约束、唯一键 `(tenant_no, entity_no, channel_code, open_slot)` 都在。
+  - 与脚本头「先换包再执行」相反，这次先执行 V9：新包的实体带 `no_buyer_action`、`donate_code`，先换包会有一段读门店设定报列不存在；旧包不读这两列。
+- **换包**（09:52 台北）：先上锁，核对 `release-ref` 为 `bd668a69d-beauty`，改为 `88477b92f-beauty`；留 `release-ref.before-88477b92f-20261215T015242Z`；`run.sh restart`。
+- 结果：约 55 秒起好，health 200，重启 0 次，无新 ERROR；`INVOICE_LOCAL_WORKER_STARTED`（3 个任务）。锁已解。
+- 号段巡检：10:05:20 台北第一轮成功（`alerts=1 fetched=0 blank=0`），测试门店告警键写入 `11512:EMPTY`。修复前约 12-08 起每轮在 `DataPermissionInterceptor` 抛 `UnsupportedOperationException`。
+- 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
+- 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
+
+## 待批准：订单改造第 3 波后半 K3 零售单店不建合并支付单（分支 `claude/order-wave3b`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 K3；设计 `docs/technical/TDD-订单改造第3波后半-零售单店不建合并支付单.md`。在本机 MySQL 9.7 上用 origin/v2 的测试库结构验过：回填只动「合并支付单下只有这一张门店订单」的行、不改 `updated_at`；本地单号重复时不建唯一键并打印组数；连跑两遍第二遍全部 skipped。须用户在本会话里批准才执行。**要 42 已执行**。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `45-trade-store-order-operation.sql` | n_trade_full | **含 K3 的新包之前**（旧包不读这些列，先跑无妨） | 门店订单加 `operation_no` 并从唯一对应的合并支付单回填；加唯一键 `uk_store_client_no (tenant_no, store_no, client_order_no)`、索引 I4 `idx_store_operation`；终端收款 / 退款尝试与门店订单的 `pay_group_no` 改可空（已可空的跳过）；`ALGORITHM=INSTANT` / `INPLACE, LOCK=NONE` |
+
+新包上线后：零售新单 `pay_group_no` 为空，对外单号就是门店订单号（`OS…`）；旧单仍按合并支付单号（`OD…`）查得到。走旧链 Flyway 的环境（.81）由 `V758__store_order_operation_no.sql` 做同样的事。
+
+## 待批准：订单改造第 2 波 D2、D3、D4（分支 `claude/order-wave2`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 D2–D4；设计 `docs/technical/TDD-订单改造D2-门店订单加列与双写.md`。三份都在本机 MySQL 9.7 上各跑两遍验过（结构与新设计 DDL 逐表相同；2 万行下 `EXPLAIN` 都走新索引、没有 filesort）。须用户在本会话里逐份批准才执行。**都要 39 已执行**。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `42-trade-store-order-projection.sql` | n_trade_full | **新包之前** | 门店订单加 19 列（渠道、付款状态、履约状态、从合并支付单抄的付款字段）；回填 `caller` POS→RETAIL、渠道、结帐时间、被替代单号、收款纪录的门店订单号，再整表刷新一次；不改 `updated_at`；加列逐列判断、可重复执行；`ALGORITHM=INSTANT` |
+| 2 | `43-trade-order-status-widen.sql` | n_trade_full | **新包之前**（新包写长名，10 放不下） | 两张表 `status` 放宽到 `varchar(24)`（两列当前定义都对得上才改；`ALGORITHM=INPLACE, LOCK=NONE` 只改元数据），再把旧行的短写 `TO_*` 改成长名（不动 `updated_at`；旧包正在条件写的那一笔会冲突一次，放停写窗口或低峰） |
+| 3 | `44-trade-order-page-indexes.sql` | n_trade_full；再对存放 `payment_collection_receipt`、`fnb_settlement_item` 的库各跑一遍 | 42 之后；与换包无关 | I1–I3、I5、I6、I7、I11；本库没有的表、已有的索引都跳过；`ALGORITHM=INPLACE, LOCK=NONE` |
+
+待确认：旧索引 `ord_store_order.idx_sub_order_store (store_no, status)`、`idx_entity_status (entity_no, status)` 订单页不再用，删之前要确认报表不用。新包上线后，旧包期间写进来的 `caller='POS'` 再跑一次 42 即改掉（其余步骤会跳过）。
+
+## 待批准：订单改造第 1 波 Q5、D6（分支 `claude/order-wave1`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 Q5、D6。两份都在本机 MySQL 9.7 上各跑两遍验过。须用户在本会话里逐份批准才执行。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `40-trade-order-kind-comments.sql` | n_trade_full | **39 之后**；与换包无关 | 门店订单、合并支付单的 `admission_kind`、`customer_kind`、`status` 只改 `COMMENT`，按代码实际写入的值；6 列逐列比对，不符就全部跳过；`ALGORITHM=INSTANT` |
+| 2 | `41-trade-missing-order-tables.sql` | n_trade_full | 无要求 | 补建美业、餐饮建单在用的 9 张表（`ord_create_intent`、`ord_industry_order_source`、`ord_checkout_*` 5 张、`ord_manual_service_admission` 及 `_action`）；`IF NOT EXISTS`，已有的表跳过 |
+| 回退 | `41-trade-missing-order-tables-rollback.sql` | n_trade_full | — | 只删空表，非空的打印 skipped |
+
+## 待批准：订单改名 D1a（分支 `claude/order-d1a-rename`，2026-12-15 起草，**未执行**）
+
+`ord_sub_order` → `ord_store_order`、`ord_order` → `ord_pay_group`，单号列与带旧称呼的索引一起改名；设计 `docs/technical/TDD-订单改名D1a-表与列.md`。须用户在本会话里批准才执行。**改名后旧包读不到表，必须在停写窗口里：先执行脚本，再换含 D1a 的新包**；回退先回旧包，再跑回退脚本。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `39-trade-order-store-rename.sql` | n_trade_full | **紧接着**换新包（停写窗口内） | 改表名、列名、索引名；`ord_terminal_payment.active_key` 依赖旧列，先删 `uk_otp_active` 与该生成列，改名后加回。可重复执行；本机 MySQL 9.7 上验证过 |
+| 回退 | `39-trade-order-store-rename-rollback.sql` | n_trade_full | 先回旧包 | 全部改回 |
+
+## 待批准：餐饮单补行业码（分支 `claude/order-page-b1`，2026-12-14 起草，**未执行**）
+
+Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14.md`）B1 的 S03；ai-shop `TDD-订单页B1-状态与行业修正.md`。只改数据。须用户在本会话里批准才执行。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `38-trade-order-caller-food.sql` | n_trade_full | 无要求 | `caller` 为空的堂食子单记 `FOOD`，全部子单都是 `FOOD` 的主单跟着记；第 0 步留单号清单供回退 |
 
 ## 待批准：交易库状态注释对齐（分支 `claude/doc27-schema-align-1214`，2026-12-14 起草，**已执行，见上方执行记录**）
 

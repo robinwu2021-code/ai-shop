@@ -280,7 +280,7 @@
       },
       "usage": {
         "b-app": 501,
-        "c-app": 109
+        "c-app": 103
       }
     },
     {
@@ -318,7 +318,7 @@
       },
       "usage": {
         "b-app": 496,
-        "c-app": 335
+        "c-app": 327
       }
     },
     {
@@ -454,7 +454,7 @@
       },
       "usage": {
         "b-app": 48,
-        "c-app": 58
+        "c-app": 55
       }
     },
     {
@@ -470,7 +470,7 @@
       },
       "usage": {
         "b-app": 103,
-        "c-app": 38
+        "c-app": 36
       }
     },
     {
@@ -536,7 +536,7 @@
       },
       "usage": {
         "b-app": 148,
-        "c-app": 39
+        "c-app": 38
       }
     },
     {
@@ -636,7 +636,7 @@
       },
       "usage": {
         "b-app": 398,
-        "c-app": 105
+        "c-app": 104
       }
     },
     {
@@ -828,7 +828,7 @@
       },
       "usage": {
         "b-app": 373,
-        "c-app": 98
+        "c-app": 93
       }
     },
     {
@@ -904,7 +904,7 @@
       },
       "usage": {
         "b-app": 82,
-        "c-app": 18
+        "c-app": 17
       }
     },
     {
@@ -940,7 +940,7 @@
       },
       "usage": {
         "b-app": 133,
-        "c-app": 12
+        "c-app": 11
       }
     },
     {
@@ -980,7 +980,7 @@
       },
       "usage": {
         "b-app": 96,
-        "c-app": 27
+        "c-app": 24
       }
     },
     {
@@ -1444,7 +1444,7 @@
       },
       "usage": {
         "b-app": 222,
-        "c-app": 101
+        "c-app": 100
       }
     },
     {
@@ -1480,7 +1480,7 @@
       },
       "usage": {
         "b-app": 776,
-        "c-app": 230
+        "c-app": 226
       }
     },
     {
@@ -1512,7 +1512,7 @@
       },
       "usage": {
         "b-app": 470,
-        "c-app": 120
+        "c-app": 116
       }
     },
     {
@@ -1778,7 +1778,7 @@
       },
       "usage": {
         "b-app": 103,
-        "c-app": 31
+        "c-app": 26
       }
     },
     {
@@ -2726,7 +2726,7 @@
       ],
       "usage": {
         "b-app": 49,
-        "c-app": 14,
+        "c-app": 11,
         "lib": 1
       },
       "note": "底部弹层",
@@ -6319,12 +6319,11 @@
       "file": "c-app/src/pages/me/index.vue",
       "components": [
         "sh-scaffold",
-        "sh-sheet",
         "sh-theme-sheet"
       ],
-      "libClassHits": 148,
-      "localSelectors": 26,
-      "localCssLines": 108,
+      "libClassHits": 110,
+      "localSelectors": 11,
+      "localCssLines": 54,
       "rolled": []
     },
     {
@@ -6932,17 +6931,6 @@
     },
     {
       "app": "c-app",
-      "page": "biz-app-download",
-      "key": "c-app/biz-app-download",
-      "file": "c-app/src/components/biz/biz-app-download.vue",
-      "components": [],
-      "libClassHits": 7,
-      "localSelectors": 11,
-      "localCssLines": 49,
-      "rolled": []
-    },
-    {
-      "app": "c-app",
       "page": "biz-cart-fab",
       "key": "c-app/biz-cart-fab",
       "file": "c-app/src/components/biz/biz-cart-fab.vue",
@@ -7241,7 +7229,7 @@
     "tokens": 16,
     "blocks": 84,
     "components": 45,
-    "pages": 220,
+    "pages": 219,
     "gapKinds": 3
   }
 }

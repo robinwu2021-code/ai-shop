@@ -57,16 +57,16 @@ class OrderMapperOwnershipFlowTest {
         var store = factories("StoreOrderMapper").getFirst();
         BaseMapper<OrdSubOrder> mapper = (BaseMapper<OrdSubOrder>) context.getBean(store.getKey());
         String no = "MO-" + UUID.randomUUID();
-        jdbc.update("insert into ord_sub_order (sub_order_no, order_no, user_no, entity_no, status, fulfillment, "
+        jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, status, fulfillment, "
                 + "pay_amount, goods_amount, appointment_slot_no, tenant_no, version, deleted, created_at, updated_at) "
                 + "values (?, ?, 'U-MAPPER', 'M0001', 'WAIT_PAY', 'APPOINTMENT', 1000, 1000, 'SLOT-M', "
                 + "'MAIN', 0, 0, now(), now())", no, "P-" + no);
-        Long id = jdbc.queryForObject("select id from ord_sub_order where sub_order_no = ?", Long.class, no);
-        assertThat(mapper.selectById(id).getSubOrderNo()).isEqualTo(no);
+        Long id = jdbc.queryForObject("select id from ord_store_order where store_order_no = ?", Long.class, no);
+        assertThat(mapper.selectById(id).getStoreOrderNo()).isEqualTo(no);
         var release = store.getValue().getMapperInterface().getMethod("markAppointmentReleased", String.class, long.class);
         assertThat(release.invoke(mapper, no, 100L)).isEqualTo(1);
         assertThat(release.invoke(mapper, no, 200L)).isEqualTo(0);
-        assertThat(jdbc.queryForObject("select appointment_released_at from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select appointment_released_at from ord_store_order where store_order_no = ?",
                 Long.class, no)).isEqualTo(100L);
     }
 

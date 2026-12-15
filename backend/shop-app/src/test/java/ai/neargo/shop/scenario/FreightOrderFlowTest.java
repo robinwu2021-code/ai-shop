@@ -54,11 +54,11 @@ class FreightOrderFlowTest {
         String payOrderNo = created.path("data").path("payOrderNo").asString();
 
         Map<String, Object> sub = jdbc.queryForMap(
-                "select freight_amount, pay_amount, goods_amount from ord_sub_order where order_no=?", payOrderNo);
+                "select freight_amount, pay_amount, goods_amount from ord_store_order where pay_group_no=?", payOrderNo);
         assertThat(((Number) sub.get("freight_amount")).longValue()).as("此前恒 0").isEqualTo(800L);
         assertThat(((Number) sub.get("pay_amount")).longValue())
                 .isEqualTo(((Number) sub.get("goods_amount")).longValue() + 800L);
-        assertThat(jdbc.queryForObject("select freight_amount from ord_order where order_no=?", Long.class, payOrderNo))
+        assertThat(jdbc.queryForObject("select freight_amount from ord_pay_group where pay_group_no=?", Long.class, payOrderNo))
                 .isEqualTo(800L);
     }
 

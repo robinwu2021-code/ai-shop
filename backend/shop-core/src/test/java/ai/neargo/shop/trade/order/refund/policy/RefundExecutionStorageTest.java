@@ -127,7 +127,7 @@ class RefundExecutionStorageTest {
                     id BIGINT AUTO_INCREMENT PRIMARY KEY,
                     execution_no VARCHAR(32),
                     after_sale_no VARCHAR(32),
-                    sub_order_no VARCHAR(32),
+                    store_order_no VARCHAR(32),
                     kind VARCHAR(24),
                     source_no VARCHAR(32),
                     currency VARCHAR(8),

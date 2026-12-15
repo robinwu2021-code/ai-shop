@@ -290,7 +290,7 @@ class BeautySourceCheckoutIT extends CheckoutFlowFixture {
         assertThat(value(value(source, "observation"), "canStart")).isEqualTo(false);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE order_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no=?",
                                 Integer.class,
                                 placed.path("orderNo").asString()))
                 .isOne();
@@ -481,7 +481,7 @@ class BeautySourceCheckoutIT extends CheckoutFlowFixture {
             String sub = placed.path("subOrderNo").asString();
             Long item =
                     jdbc.queryForObject(
-                            "SELECT id FROM ord_item WHERE sub_order_no=?", Long.class, sub);
+                            "SELECT id FROM ord_item WHERE store_order_no=?", Long.class, sub);
             // Controlled authoritative refund facts; this is not a full refund API workflow.
             new TransactionTemplate(manager)
                     .executeWithoutResult(

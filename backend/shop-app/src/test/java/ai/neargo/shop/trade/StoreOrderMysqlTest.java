@@ -218,7 +218,7 @@ class StoreOrderMysqlTest {
         } finally {
             invoices.beforeRememberBuyer = () -> {};
         }
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-OWN-ROLLBACK'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-OWN-ROLLBACK'"));
         assertEquals(1, platform.update("UPDATE mch_entity SET ownership_change_no='CLAIM' WHERE entity_no='E1'"));
         try {
             assertCode(ErrorCode.CONFLICT, () -> create(CLERK, "POS-OWN-FROZEN", "K-OWN-FROZEN",
@@ -237,7 +237,10 @@ class StoreOrderMysqlTest {
         assertEquals("AWAITING_PAYMENT", view.status());
         assertEquals(3150, view.totalMinor());
         assertEquals(0, view.paidMinor());
-        assertTrue(view.orderNo().startsWith("OD") && view.subOrderNo().startsWith("OS"));
+        // 订单改造 K3：单店零售单不建合并支付单，对外单号就是门店订单号
+        assertTrue(view.subOrderNo().startsWith("OS"));
+        assertEquals(view.subOrderNo(), view.orderNo());
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_pay_group WHERE client_order_no='POS-AC1'"));
         var l1 = view.lines().get(0);
         assertEquals(List.of(1, "Test Tissue", "TAXABLE", 2500L, true),
                 List.of(l1.lineNo(), l1.name(), l1.taxType(), l1.amountMinor(), l1.frozen()));
@@ -250,16 +253,19 @@ class StoreOrderMysqlTest {
         assertTrue(view.invoiceReadiness().buyerSet());
         assertNull(view.invoiceReadiness().invoiceNo());
         // 落库口径：新的一支当事人组合 + 整单优惠落子单 discount_amount + 行实付分摊快照
-        var row = jdbc.queryForMap("SELECT customer_kind,admission_kind,caller,user_no,client_order_no,channel,"
-                + "goods_amount,discount_amount,pay_amount,status FROM ord_order WHERE order_no=?", view.orderNo());
-        assertEquals(List.of("WALK_IN", "STORE_SALE", "POS", "POS-AC1", "POS", 3500L, 350L, 3150L, "WAIT_PAY"),
+        var row = jdbc.queryForMap("SELECT customer_kind,admission_kind,caller,user_no,client_order_no,currency,"
+                + "goods_amount,discount_amount,pay_amount,status,pay_group_no,operation_no FROM ord_store_order"
+                + " WHERE store_order_no=?", view.subOrderNo());
+        assertEquals(List.of("WALK_IN", "STORE_SALE", "RETAIL", "POS-AC1", "TWD", 3500L, 350L, 3150L, "WAIT_PAY"),
                 List.of(row.get("customer_kind"), row.get("admission_kind"), row.get("caller"),
-                        row.get("client_order_no"), row.get("channel"), row.get("goods_amount"),
+                        row.get("client_order_no"), row.get("currency"), row.get("goods_amount"),
                         row.get("discount_amount"), row.get("pay_amount"), row.get("status")));
+        assertNull(row.get("pay_group_no"));
+        assertNotNull(row.get("operation_no"));
         assertNull(row.get("user_no"));
         assertEquals(List.of("SKU|STANDARD|Test Tissue|GOODS|2250", "CUSTOM|null|null|null|900"),
                 jdbc.queryForList("SELECT CONCAT_WS('|',line_kind,IFNULL(tax_class,'null'),IFNULL(invoice_name,'null'),"
-                        + "IFNULL(invoice_data_source,'null'),paid_share_minor) FROM ord_item WHERE sub_order_no=? "
+                        + "IFNULL(invoice_data_source,'null'),paid_share_minor) FROM ord_item WHERE store_order_no=? "
                         + "ORDER BY id", String.class, view.subOrderNo()));
         assertEquals("NEEDS_INFO", orders.get(CLERK, view.orderNo()).invoiceReadiness().state(), "详情同口径");
     }
@@ -272,7 +278,7 @@ class StoreOrderMysqlTest {
         assertFalse(view.invoiceReadiness().buyerSet());
         assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN,
                 () -> create(CLERK, "POS-AC2-R", "K-AC2-R", List.of(sku("SKU-A", 1, 2000)), List.of(), null));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-AC2-R'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-AC2-R'"));
         assertEquals(2000, create(MANAGER, "POS-AC2-R", "K-AC2-R2", List.of(sku("SKU-A", 1, 2000)), List.of(), null)
                 .totalMinor());
         assertCode(ErrorCode.NOT_FOUND,
@@ -289,7 +295,7 @@ class StoreOrderMysqlTest {
         assertEquals("NOT_PAID", view.invoiceReadiness().state());
         assertTrue(view.invoiceReadiness().missing().isEmpty());
         assertTrue(view.lines().getFirst().frozen());
-        assertEquals("ENTERED", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE sub_order_no=?",
+        assertEquals("ENTERED", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
     }
 
@@ -300,13 +306,13 @@ class StoreOrderMysqlTest {
         var first = create(CLERK, "POS-AC15", "K-AC15", List.of(custom(1, 700, null, null)), List.of(), null);
         var offline = create(CLERK, "POS-AC15", "K-AC15-UPLOAD", List.of(custom(1, 700, null, null)), List.of(), null);
         assertEquals(first.orderNo(), offline.orderNo());
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-AC15'"));
-        // 设计表 uk_order_client_no（tenant_no, store_no, client_order_no）：库层同样只认一张
-        assertThrows(DuplicateKeyException.class, () -> jdbc.update("INSERT INTO ord_order(order_no,customer_kind,"
-                + "admission_kind,caller,entity_no,store_no,operation_no,client_order_no,currency,status,tenant_no,"
-                + "created_at,updated_at) SELECT 'OD-AC15-DUP',customer_kind,admission_kind,caller,entity_no,store_no,"
-                + "'op',client_order_no,currency,status,tenant_no,NOW(),NOW() FROM ord_order WHERE order_no=?",
-                first.orderNo()));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-AC15'"));
+        // 设计表 uk_store_client_no（tenant_no, store_no, client_order_no，订单改造 K3 从合并支付单搬来）：库层同样只认一张
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update("INSERT INTO ord_store_order(store_order_no,"
+                + "customer_kind,admission_kind,caller,entity_no,store_no,operation_no,client_order_no,currency,status,"
+                + "tenant_no,created_at,updated_at) SELECT 'OS-AC15-DUP',customer_kind,admission_kind,caller,entity_no,"
+                + "store_no,'op',client_order_no,currency,status,tenant_no,NOW(),NOW() FROM ord_store_order"
+                + " WHERE store_order_no=?", first.subOrderNo()));
         assertCode(ErrorCode.CONFLICT,
                 () -> create(CLERK, "POS-AC15-OTHER", "K-AC15", List.of(custom(1, 1, null, null)), List.of(), null));
     }
@@ -315,7 +321,7 @@ class StoreOrderMysqlTest {
     void invalidBuyerRollsBackTheWholeOrder() {
         assertCode(ErrorCode.INVOICE_BUYER_INVALID, () -> create(CLERK, "POS-BUYER", "K-BUYER",
                 List.of(custom(1, 100, null, null)), List.of(), new BuyerCmd("CARRIER", null, null, "3J0002", "bad", null)));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-BUYER'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-BUYER'"));
     }
 
     // ------------------------------------------------------------------ AC5 / AC6 补资料
@@ -335,7 +341,7 @@ class StoreOrderMysqlTest {
                         "0|BUYER|COMPANY|U1|輸入金額補品名"),
                 jdbc.queryForList("SELECT CONCAT_WS('|',line_no,field_code,new_value,operator_no,reason) "
                         + "FROM ord_invoice_data_fill WHERE sub_order_no=? ORDER BY id", String.class, view.subOrderNo()));
-        assertEquals("FILLED", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE sub_order_no=? "
+        assertEquals("FILLED", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE store_order_no=? "
                 + "ORDER BY id DESC LIMIT 1", String.class, view.subOrderNo()));
         // 同一幂等键再送：原样返回，不再记稽核
         orders.fillInvoiceData(CLERK, view.orderNo(), new FillCmd("F-AC5",
@@ -368,8 +374,8 @@ class StoreOrderMysqlTest {
         var view = create(CLERK, "POS-CANCEL", "K-CANCEL", List.of(custom(1, 100, null, null)), List.of(), null);
         assertEquals("CANCELLED", orders.cancel(CLERK, view.orderNo(), "客人不要了").status());
         assertEquals("CANCELLED", orders.cancel(CLERK, view.orderNo(), null).status());
-        assertEquals("CANCELLED|客人不要了", jdbc.queryForObject("SELECT CONCAT_WS('|',status,cancel_reason) FROM ord_order "
-                + "WHERE order_no=?", String.class, view.orderNo()));
+        assertEquals("CANCELLED|客人不要了", jdbc.queryForObject("SELECT CONCAT_WS('|',status,cancel_reason) FROM ord_store_order "
+                + "WHERE store_order_no=?", String.class, view.subOrderNo()));
         var paid = create(CLERK, "POS-CANCEL-PAID", "K-CANCEL-PAID", List.of(custom(1, 100, null, null)), List.of(), null);
         markPaid(paid);
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> orders.cancel(CLERK, paid.orderNo(), null));
@@ -429,13 +435,14 @@ class StoreOrderMysqlTest {
         var paid = orders.get(CLERK, view.orderNo());
         assertEquals(List.of("PAID", 1000L, "READY"),
                 List.of(paid.status(), paid.paidMinor(), paid.invoiceReadiness().state()));
-        var row = jdbc.queryForMap("SELECT o.status,o.pay_channel,o.paid_at,s.status sub_status,s.completed_at "
-                + "FROM ord_order o JOIN ord_sub_order s ON s.order_no=o.order_no WHERE o.order_no=?", view.orderNo());
-        assertEquals(List.of("PAID", "OFFLINE", "COMPLETED"),
-                List.of(row.get("status"), row.get("pay_channel"), row.get("sub_status")));
+        // 订单改造 K3：付款落在门店订单上（状态、付款时间、完成时间），不再有合并支付单
+        var row = jdbc.queryForMap("SELECT status sub_status,paid_at,completed_at,pay_state FROM ord_store_order"
+                + " WHERE store_order_no=?", view.subOrderNo());
+        assertEquals(List.of("COMPLETED", "PAID"), List.of(row.get("sub_status"), row.get("pay_state")));
         assertTrue(row.get("paid_at") != null && row.get("completed_at") != null);
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no='" + view.orderNo() + "'"));
         assertEquals(List.of("ORDER:" + view.orderNo() + ":ORDER_PAID", "SUB_ORDER:" + view.subOrderNo()
-                + ":SUB_ORDER_PAID"), events(view));
+                + ":SUB_ORDER_PAID", "STORE_ORDER:" + view.subOrderNo() + ":STORE_ORDER_PAID"), events(view));
         String payload = orderPaid(view).getPayload();
         assertTrue(payload.contains("\"payAmount\":1000") && payload.contains("\"payChannel\":\"OFFLINE\""), payload);
     }
@@ -453,9 +460,9 @@ class StoreOrderMysqlTest {
         assertTrue(settlements.attachCollection(collection("PYO-SPLIT-1", "S1", view.subOrderNo(), "TWD", 600)));
         var paid = orders.get(CLERK, view.orderNo());
         assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
-        assertEquals("MIXED", jdbc.queryForObject("SELECT pay_channel FROM ord_order WHERE order_no=?", String.class,
-                view.orderNo()));
-        assertEquals(2, events(view).size());
+        assertNotNull(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?", Long.class,
+                view.subOrderNo()));
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -469,7 +476,7 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(view, 100));
         assertTrue(settlements.attachCollection(collection("PYO-LATE", "S1", view.subOrderNo(), "TWD", 50)));
         assertEquals(1250, orders.get(CLERK, view.orderNo()).paidMinor());
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -542,7 +549,7 @@ class StoreOrderMysqlTest {
         assertEquals("REFUNDED", after.status());
         assertEquals(0, after.paidMinor());
         assertEquals("REFUNDED|1000|FULL", jdbc.queryForObject(
-                "SELECT CONCAT_WS('|',status,refunded_minor,refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
+                "SELECT CONCAT_WS('|',status,refunded_minor,refund_progress) FROM ord_store_order WHERE store_order_no=?",
                 String.class, order.subOrderNo()));
         assertCode(ErrorCode.INVOICE_SOURCE_NOT_READY, () -> invoices.source.load(
                 new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", order.subOrderNo()));
@@ -557,7 +564,7 @@ class StoreOrderMysqlTest {
                 null);
         orders.cancel(CLERK, cancelled.orderNo(), null);
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(cancelled, 1000));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND sub_order_no IN ('"
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no IN ('"
                 + usd.subOrderNo() + "','" + cancelled.subOrderNo() + "')"));
     }
 
@@ -578,11 +585,11 @@ class StoreOrderMysqlTest {
         settlements.onPayOrderSucceeded("PYO-UNKNOWN");
         var paid = orders.get(CLERK, view.orderNo());
         assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='STORE_COLLECT' AND sub_order_no='"
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='STORE_COLLECT' AND store_order_no='"
                 + view.subOrderNo() + "'"));
-        assertEquals("WX_NATIVE", jdbc.queryForObject("SELECT pay_channel FROM ord_order WHERE order_no=?",
-                String.class, view.orderNo()));
-        assertEquals(2, events(view).size());
+        assertNotNull(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?",
+                Long.class, view.subOrderNo()));
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -596,7 +603,7 @@ class StoreOrderMysqlTest {
             assertTrue(outcomes.stream().noneMatch(o -> o instanceof Throwable), outcomes.toString());
             var paid = orders.get(CLERK, view.orderNo());
             assertEquals(List.of("PAID", 1200L), List.of(paid.status(), paid.paidMinor()));
-            assertEquals(2, events(view).size(), "一次付清、一组事件");
+            assertEquals(3, events(view).size(), "一次付清、一组事件");
         }
         // 两笔各自足额的现金同时到：一笔付清，另一笔回 20024 且不落库
         var view = create(CLERK, "POS-P2-RACE-CASH", "K-P2-RACE-CASH", List.of(custom(1, 1000, "x", "TAXABLE")),
@@ -604,9 +611,9 @@ class StoreOrderMysqlTest {
         var outcomes = race(() -> pay(view, 1000), () -> pay(view, 1000));
         assertEquals(1, outcomes.stream().filter(o -> o instanceof BizException e
                 && e.errorCode() == ErrorCode.STORE_ORDER_STATE_INVALID).count(), outcomes.toString());
-        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND sub_order_no='"
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no='"
                 + view.subOrderNo() + "'"));
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     // ------------------------------------------------------------------ P2 · AC6 / AC11 门店默认税别与常用品项
@@ -621,7 +628,7 @@ class StoreOrderMysqlTest {
                 "门店默认是店长定的边界：收银员沿用零税率不需另授权");
         assertEquals(List.of(new MissingView(1, List.of("name"))), view.invoiceReadiness().missing());
         assertEquals(List.of("STORE_DEFAULT", "ENTERED", "ENTERED"), jdbc.queryForList("SELECT invoice_data_source "
-                + "FROM ord_item WHERE sub_order_no=? ORDER BY id", String.class, view.subOrderNo()));
+                + "FROM ord_item WHERE store_order_no=? ORDER BY id", String.class, view.subOrderNo()));
     }
 
     @Test
@@ -636,7 +643,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("TAXABLE", "TAXABLE"), view.lines().stream().map(StoreOrderService.LineView::taxType).toList());
         assertTrue(view.invoiceReadiness().missing().isEmpty());
         assertEquals(List.of("STORE_DEFAULT|STANDARD", "GOODS|STANDARD"), jdbc.queryForList("SELECT CONCAT_WS('|',"
-                + "invoice_data_source,tax_class) FROM ord_item WHERE sub_order_no=? ORDER BY id", String.class,
+                + "invoice_data_source,tax_class) FROM ord_item WHERE store_order_no=? ORDER BY id", String.class,
                 view.subOrderNo()));
         // 门店默认零税率：收银员（无 tax-override）照样能建
         invoices.settings = new InvoicePort.StoreSettings("ZERO_RATED", "MANUAL");
@@ -654,7 +661,7 @@ class StoreOrderMysqlTest {
                 List.of(), null);
         var line = view.lines().getFirst();
         assertEquals(List.of("外銷清潔劑", "ZERO_RATED", true), List.of(line.name(), line.taxType(), line.frozen()));
-        assertEquals("STORE_ITEM", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE sub_order_no=? "
+        assertEquals("STORE_ITEM", jdbc.queryForObject("SELECT invoice_data_source FROM ord_item WHERE store_order_no=? "
                 + "ORDER BY id LIMIT 1", String.class, view.subOrderNo()));
         assertCode(ErrorCode.STORE_ORDER_STORE_ITEM_UNAVAILABLE, () -> create(CLERK, "POS-P2-ITEM-OFF", "K-P2-ITEM-OFF",
                 List.of(new LineCmd("CUSTOM", null, 1, 1, null, null, "IVS-OFF")), List.of(), null));
@@ -746,7 +753,7 @@ class StoreOrderMysqlTest {
                 List.of(sku("SKU-A", 1, 2500), sku("SKU-X", 5, 600)), List.of(), null));
         assertEquals(ErrorCode.STOCK_SHORT_ITEMS, e.errorCode());
         assertEquals(List.of("SKU-X"), List.of(e.args()));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_order WHERE client_order_no='POS-STK-SHORT'"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-STK-SHORT'"));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -927,10 +934,10 @@ class StoreOrderMysqlTest {
         assertEquals("PAID", orders.get(CLERK, second.orderNo()).status());
         assertNotEquals("PAID", orders.get(CLERK, first.orderNo()).status());
         assertEquals(List.of(b.payOrderNo()), jdbc.queryForList(
-                "SELECT pay_order_no FROM ord_payment WHERE sub_order_no IN (?,?) AND pay_order_no IS NOT NULL",
+                "SELECT pay_order_no FROM ord_payment WHERE store_order_no IN (?,?) AND pay_order_no IS NOT NULL",
                 String.class, first.subOrderNo(), second.subOrderNo()));
         assertEquals(List.of(second.subOrderNo()), jdbc.queryForList(
-                "SELECT sub_order_no FROM ord_payment WHERE pay_order_no=?", String.class, b.payOrderNo()));
+                "SELECT store_order_no FROM ord_payment WHERE pay_order_no=?", String.class, b.payOrderNo()));
     }
 
     @Test
@@ -945,8 +952,7 @@ class StoreOrderMysqlTest {
 
         var late = sale("POS-TP-LATE");
         var b = charge(late, "TP-LATE", null);
-        jdbc.update("UPDATE ord_sub_order SET status='CANCELLED' WHERE sub_order_no=?", late.subOrderNo());
-        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", late.orderNo());
+        jdbc.update("UPDATE ord_store_order SET status='CANCELLED' WHERE store_order_no=?", late.subOrderNo());
         terminalPay.pay(b.attemptNo(), 1000);
         assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), null));
         assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()));
@@ -1311,7 +1317,7 @@ class StoreOrderMysqlTest {
         var e = assertThrows(BizException.class, () -> refund(CASHIER, a, "TRG-1", 300, null));
         assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN, e.errorCode());
         assertEquals(0, refundPay.prepares.size());
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_refund WHERE order_no=?", Long.class,
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_refund WHERE pay_group_no=?", Long.class,
                 a.orderNo()));
 
         grants.byNo.put("MGA-1", "MA-MGR");
@@ -1434,11 +1440,11 @@ class StoreOrderMysqlTest {
         assertEquals("SUCCEEDED|", refundStatus(rest.refundAttemptNo()));
         assertEquals(1000, terminal.get(TILL, a.orderNo(), a.attemptNo(), false).refundedMinor());
         assertEquals(List.of(r.refundNo() + "|-400", rest.refundNo() + "|-600"), jdbc.queryForList(
-                "SELECT CONCAT_WS('|',request_key,amount_minor) FROM ord_payment WHERE purpose='REFUND' AND sub_order_no="
-                        + "(SELECT sub_order_no FROM ord_terminal_payment WHERE attempt_no=?) ORDER BY id", String.class,
+                "SELECT CONCAT_WS('|',request_key,amount_minor) FROM ord_payment WHERE purpose='REFUND' AND store_order_no="
+                        + "(SELECT store_order_no FROM ord_terminal_payment WHERE attempt_no=?) ORDER BY id", String.class,
                 a.attemptNo()));
-        assertEquals("REFUNDED", jdbc.queryForObject("SELECT s.status FROM ord_sub_order s JOIN ord_terminal_payment p "
-                + "ON p.sub_order_no=s.sub_order_no WHERE p.attempt_no=?", String.class, a.attemptNo()));
+        assertEquals("REFUNDED", jdbc.queryForObject("SELECT s.status FROM ord_store_order s JOIN ord_terminal_payment p "
+                + "ON p.store_order_no=s.store_order_no WHERE p.attempt_no=?", String.class, a.attemptNo()));
     }
 
     /** review B4：预建结果不明、事后查到 PREPARED 的没有执行时限：按 created_at + 30 分钟兜底，之后照常回查、过期 */
@@ -1494,7 +1500,7 @@ class StoreOrderMysqlTest {
                 .findFirst().orElseThrow();
         assertEquals(List.of("EXCEPTION", "AMOUNT_MISMATCH", a.payOrderNo(), view.subOrderNo()),
                 List.of(listed.status(), listed.failCode(), listed.payOrderNo(), listed.subOrderNo()));
-        assertTrue(view.orderNo().startsWith("OD") && view.subOrderNo().startsWith("OS"));
+        assertTrue(view.orderNo().startsWith("OS") && view.subOrderNo().equals(view.orderNo()));
 
         // 普通退款只认已入账的；退回只认 EXCEPTION
         assertCode(ErrorCode.PAY_ORDER_STATE, () -> terminalRefunds.create(REFUNDER, a.orderNo(),
@@ -1536,7 +1542,7 @@ class StoreOrderMysqlTest {
                 refundFacts(a, r.refundNo(), 900, 900)));
         assertEquals(Outcome.DUPLICATE, terminal.apply(a.attemptNo(), "EV-TRT-M2"), "已退回：收款推送重到不再挂单");
 
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE sub_order_no=?", Long.class,
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE store_order_no=?", Long.class,
                 view.subOrderNo()), "这笔从没进过订单：不写任何流水");
         assertTrue(outbox.selectList(null).stream().noneMatch(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
                 && view.subOrderNo().equals(e.getAggregateId())));
@@ -1566,7 +1572,7 @@ class StoreOrderMysqlTest {
         var original = sale("POS-D2-ORIG");
         var a = charge(original, "TP-D2-ORIG", null);
         // 22 号 D1：主单 / 子单 / 收款尝试号都是「前缀 + yyMMdd + 6 位」
-        assertTrue(original.orderNo().matches("OD[0-9]{12}"), original.orderNo());
+        assertEquals(original.subOrderNo(), original.orderNo(), "订单改造 K3：单店零售单的对外单号就是门店订单号");
         assertTrue(original.subOrderNo().matches("OS[0-9]{12}"), original.subOrderNo());
         assertTrue(a.attemptNo().matches("TPA[0-9]{12}"), a.attemptNo());
         var lines = List.of(custom(1, 1000, null, null));
@@ -1576,14 +1582,15 @@ class StoreOrderMysqlTest {
                         original.orderNo())));
         var replacement = orders.create(CLERK, new CreateCmd("K-D2-NEW", "POS-D2-NEW", "POS", "TWD", lines, List.of(),
                 null, null, null, null, original.orderNo()));
-        assertEquals(original.orderNo(), jdbc.queryForObject(
-                "SELECT replaces_order_no FROM ord_order WHERE order_no=?", String.class, replacement.orderNo()));
+        assertEquals(original.subOrderNo(), jdbc.queryForObject(
+                "SELECT replaces_store_order_no FROM ord_store_order WHERE store_order_no=?", String.class,
+                replacement.subOrderNo()));
 
         terminalPay.pay(a.attemptNo(), 1000);
         assertEquals(Outcome.EXCEPTION, terminal.apply(a.attemptNo(), "EV-D2"));
         assertEquals("EXCEPTION|DUPLICATE_AFTER_REORDER", attemptStatus(a.attemptNo()));
         assertEquals("AWAITING_PAYMENT", orders.get(CLERK, original.orderNo()).status(), "原单保留原状，不挂这笔");
-        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE sub_order_no=?", Long.class,
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE store_order_no=?", Long.class,
                 original.subOrderNo()));
         assertTrue(exceptionCase("EXCEPTION", a.attemptNo()).isPresent(), "进运营端异常收款列表");
         var r = returnOf(REFUNDER, terminal.get(TILL, original.orderNo(), a.attemptNo(), false), "D2-RET", null);
@@ -1595,7 +1602,7 @@ class StoreOrderMysqlTest {
         var b = charge(other, "TP-D2-ORIG2", null);
         var cancelled = orders.create(CLERK, new CreateCmd("K-D2-NEW2", "POS-D2-NEW2", "POS", "TWD", lines,
                 List.of(), null, null, null, null, other.orderNo()));
-        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", cancelled.orderNo());
+        jdbc.update("UPDATE ord_store_order SET status='CANCELLED' WHERE store_order_no=?", cancelled.subOrderNo());
         terminalPay.pay(b.attemptNo(), 1000);
         assertEquals(Outcome.APPLIED, terminal.apply(b.attemptNo(), "EV-D2-2"));
     }
@@ -1608,8 +1615,7 @@ class StoreOrderMysqlTest {
     void terminalLatePaymentReturnedByQueryOffsetsTheCollectionWithoutARefundEvent() {
         var late = sale("POS-TRT-LATE");
         var b = charge(late, "TP-TRT-LATE", null);
-        jdbc.update("UPDATE ord_sub_order SET status='CANCELLED' WHERE sub_order_no=?", late.subOrderNo());
-        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", late.orderNo());
+        jdbc.update("UPDATE ord_store_order SET status='CANCELLED' WHERE store_order_no=?", late.subOrderNo());
         terminalPay.pay(b.attemptNo(), 1000);
         assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), null));
         assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()));
@@ -1625,18 +1631,18 @@ class StoreOrderMysqlTest {
         assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, a.orderNo(), r.refundAttemptNo(), true).status());
         assertEquals("RETURNED|LATE_PAYMENT", attemptStatus(a.attemptNo()));
         assertEquals(List.of(r.refundNo() + "|-1000|RETURN"), jdbc.queryForList(
-                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE sub_order_no=? "
+                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE store_order_no=? "
                         + "AND purpose='REFUND' ORDER BY id", String.class, late.subOrderNo()));
         var shown = orders.get(CLERK, late.orderNo()).refunds();
         assertEquals(List.of("RETURN|NONE"), shown.stream().map(x -> x.kind() + "|" + x.invoiceAction()).toList());
-        assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+        assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, late.subOrderNo()));
         assertTrue(outbox.selectList(null).stream().noneMatch(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
                 && late.subOrderNo().equals(e.getAggregateId())));
         // 推送晚到：已处置
         assertEquals(Outcome.DUPLICATE, new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds).refunded(
                 a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1", refundFacts(a, r.refundNo(), 1000, 1000)));
-        assertEquals(1, jdbc.queryForList("SELECT id FROM ord_payment WHERE sub_order_no=? AND purpose='REFUND'",
+        assertEquals(1, jdbc.queryForList("SELECT id FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'",
                 late.subOrderNo()).size());
         // 完整详情：挂上的异常收款显示「異常收款」，负数行显示「退回異常收款」，都不是收款成功 / 退款成功
         assertEquals(List.of("CREATED", "EXCEPTION_RETURNED", "PAYMENT_EXCEPTION"), saleEvents(late.subOrderNo()).stream().sorted().toList());
@@ -1644,12 +1650,12 @@ class StoreOrderMysqlTest {
 
     private List<String> saleEvents(String subOrderNo) {
         var sub = new OrdSubOrder();
-        var row = jdbc.queryForMap("SELECT tenant_no, entity_no, store_no, created_at FROM ord_sub_order "
-                + "WHERE sub_order_no=?", subOrderNo);
+        var row = jdbc.queryForMap("SELECT tenant_no, entity_no, store_no, created_at FROM ord_store_order "
+                + "WHERE store_order_no=?", subOrderNo);
         sub.setTenantNo((String) row.get("tenant_no"));
         sub.setEntityNo((String) row.get("entity_no"));
         sub.setStoreNo((String) row.get("store_no"));
-        sub.setSubOrderNo(subOrderNo);
+        sub.setStoreOrderNo(subOrderNo);
         sub.setCreatedAt((java.time.LocalDateTime) row.get("created_at"));
         var detail = new StoreSaleDetail(collectionRows, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class));
         return detail.operations(sub).stream().map(x -> x.event()).toList();
@@ -1717,10 +1723,10 @@ class StoreOrderMysqlTest {
         // 回查已退累计 600，本地已记 600：推送累计写错的再一笔会超过回查值，不记
         assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|R5|1", refundFacts(a, "R5", 100, 600)));
         assertEquals(600, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
-        assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+        assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
         assertEquals("600/PARTIAL", jdbc.queryForObject(
-                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
+                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_store_order WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
         // 回查的已退累计落后于推送：等
         assertEquals(Outcome.PENDING, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
@@ -1731,10 +1737,10 @@ class StoreOrderMysqlTest {
         assertEquals(Outcome.APPLIED, terminal.refunded(no, "REFUND_SUCCEEDED|R3|1", refundFacts(a, "R3", 400, 1000)));
         assertEquals(1000, terminal.get(TILL, view.orderNo(), no, false).refundedMinor());
         assertEquals("SUCCEEDED", terminal.get(TILL, view.orderNo(), no, false).status(), "尝试仍是已收款，退款看 refundedMinor");
-        assertEquals("REFUNDED", jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+        assertEquals("REFUNDED", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
         assertEquals("1000/FULL", jdbc.queryForObject(
-                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
+                "SELECT CONCAT(refunded_minor,'/',refund_progress) FROM ord_store_order WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
         // 全额退完后再来一个事件：不记
         assertEquals(Outcome.EXCEPTION, terminal.refunded(no, "REFUND_SUCCEEDED|R4|1", refundFacts(a, "R4", 100, 1100)));
@@ -1742,8 +1748,8 @@ class StoreOrderMysqlTest {
 
         // 退款流水：三行负数，不带 order_no / pay_order_no，指回原收款行；收款口径不受影响
         assertEquals(List.of("R1|-300|REFUND", "R2|-300|REFUND", "R3|-400|REFUND"), jdbc.queryForList(
-                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE sub_order_no=? "
-                        + "AND purpose='REFUND' AND order_no IS NULL AND pay_order_no IS NULL AND corrects_record_no IS NOT NULL "
+                "SELECT CONCAT_WS('|',request_key,amount_minor,note) FROM ord_payment WHERE store_order_no=? "
+                        + "AND purpose='REFUND' AND pay_group_no IS NULL AND pay_order_no IS NULL AND corrects_record_no IS NOT NULL "
                         + "ORDER BY id", String.class, view.subOrderNo()));
         assertEquals(1, collectionRows.collections(view.subOrderNo()).size());
         assertEquals(1000, collectionRows.collections(view.subOrderNo()).getFirst().getPaidMinor());
@@ -1772,7 +1778,7 @@ class StoreOrderMysqlTest {
         assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|RS1|1",
                 refundFacts(a, "RS1", 600, 600)));
         assertEquals("COMPLETED|600/PARTIAL", jdbc.queryForObject(
-                "SELECT CONCAT(status,'|',refunded_minor,'/',refund_progress) FROM ord_sub_order WHERE sub_order_no=?",
+                "SELECT CONCAT(status,'|',refunded_minor,'/',refund_progress) FROM ord_store_order WHERE store_order_no=?",
                 String.class, view.subOrderNo()));
         var refunded = outbox.selectList(null).stream().filter(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
                 && view.subOrderNo().equals(e.getAggregateId())).toList();
@@ -1899,9 +1905,8 @@ class StoreOrderMysqlTest {
 
     /** 收款挂单是 P2；这里直接把子单置为已付，只为驱动发票来源与准备度 */
     private void markPaid(StoreSaleView view) {
-        jdbc.update("UPDATE ord_order SET status='PAID',paid_at=? WHERE order_no=?", System.currentTimeMillis(),
-                view.orderNo());
-        jdbc.update("UPDATE ord_sub_order SET status='WAIT_FULFILL' WHERE sub_order_no=?", view.subOrderNo());
+        jdbc.update("UPDATE ord_store_order SET status='WAIT_FULFILL',paid_at=? WHERE store_order_no=?",
+                System.currentTimeMillis(), view.subOrderNo());
     }
 
     private OfflineRecordService.Scope cashScope() {
@@ -1972,10 +1977,10 @@ class StoreOrderMysqlTest {
         static final String URL = System.getenv("COMMERCE_MYSQL_URL");
         static final String USER = System.getenv("COMMERCE_MYSQL_USER");
         static final String PASS = System.getenv("COMMERCE_MYSQL_PASSWORD");
-        static final List<String> TABLES = List.of("ord_order", "ord_sub_order", "ord_item",
+        static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
-                "ord_after_sale_item", "ord_legacy_coupon_checkout");
+                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log");
         static DataSource ds;
         static DataSource platform;
         static boolean created;
@@ -2378,6 +2383,49 @@ class StoreOrderMysqlTest {
             markerInterface = ai.neargo.shop.common.config.ProductTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
             nameGenerator = org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator.class)
     static class Config {
+        // 订单改造 K2：付清、退完、取消经状态机（TradeStatusWriter）
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.StatusCasMapper> statusCasMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.StatusCasMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper> orderStatusLogMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts() {
+            return mock(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService.class);
+        }
+
+        // 订单改造 K3：付清后在同一事务里刷新门店订单投影列（pay_state 等），单店新单没有合并支付单可抄
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper> storeOrderProjectionMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        ai.neargo.shop.trade.order.projection.StoreOrderProjection storeOrderProjection(
+                ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper m) {
+            return new ai.neargo.shop.trade.order.projection.StoreOrderProjection(m);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.order.transition.TradeStatusWriter tradeStatusWriter(
+                ai.neargo.shop.trade.order.mapper.StatusCasMapper cas, ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper logs) {
+            return new ai.neargo.shop.trade.order.transition.TradeStatusWriter(cas, logs);
+        }
+
         @Bean tools.jackson.databind.ObjectMapper objectMapper() {
             return tools.jackson.databind.json.JsonMapper.builder().build();
         }

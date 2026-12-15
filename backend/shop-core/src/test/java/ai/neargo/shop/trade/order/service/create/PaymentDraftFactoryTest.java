@@ -22,12 +22,12 @@ class PaymentDraftFactoryTest {
                 n -> "PAY1-" + n);
 
         OrdOrder pay = draft.payment();
-        assertThat(pay.getOrderNo()).isEqualTo("PAY1");
+        assertThat(pay.getPayGroupNo()).isEqualTo("PAY1");
         assertThat(pay.getStatus()).isEqualTo(OrdOrder.WAIT_PAY);
         assertThat(pay.getPayAmount()).isEqualTo(4980L * 2 + 5800L);
 
         assertThat(draft.orders()).hasSize(2);
-        assertThat(draft.orders().get(0).order().getSubOrderNo()).isEqualTo("PAY1-1");
+        assertThat(draft.orders().get(0).order().getStoreOrderNo()).isEqualTo("PAY1-1");
         assertThat(draft.orders().get(0).order().getStoreNo()).isEqualTo("ST-A");
         assertThat(draft.orders().get(1).order().getStoreNo()).isEqualTo("ST-B");
     }

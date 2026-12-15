@@ -309,7 +309,7 @@ class AppointmentSlotFlowTest {
 
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, vo.orderNo()).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getPayGroupNo, vo.orderNo()).last("LIMIT 1")));
         assertThat(sub.getAppointmentSlotNo()).isEqualTo(slotNo);
         assertThat(sub.getAppointmentAt())
                 .as("appointment_at 要由时段推出，不能信端上传的时间戳 —— "

@@ -1,9 +1,9 @@
--- 38：商家端独立登录 —— 表结构（TDD-商家端独立登录与员工帐号 W1；方案-B端账号员工门店权限表设计 第 4 版 §3、§4）。库为 n_base。
+-- 46：商家端独立登录 —— 表结构（TDD-商家端独立登录与员工帐号 W1；方案-B端账号员工门店权限表设计 第 4 版 §3、§4）。库为 n_base。
 --     只加表、加可空列、加索引、改四条列注释（mch_session、mch_login_log，只改元数据），并把 mch_trusted_device.account_no 改名为 login_no（现网 0 行、代码未引用）；不改已有数据。
---     旧包不读也不写这些列，所以先跑本脚本、后换包。数据迁移在 39（与换包同一窗口），冻结列删除在 40（新包稳定一版后）。
+--     旧包不读也不写这些列，所以先跑本脚本、后换包。数据迁移在 47（与换包同一窗口），冻结列删除在 48（新包稳定一版后）。
 --     可重复执行：每段先查 information_schema，已做过就跳过。须用户批准后在 .61 执行（用 utf8mb4 客户端，注释才不乱码）。
 --
--- 回退（只在新包回退、且 39 已回退后需要；列都可空，也可以不回退）：
+-- 回退（只在新包回退、且 47 已回退后需要；列都可空，也可以不回退）：
 --   DROP TABLE mch_login_credential; DROP TABLE mch_login;
 --   ALTER TABLE mch_account DROP KEY uk_mch_account_entity_login, DROP KEY idx_mch_account_login, DROP COLUMN login_no;
 --   ALTER TABLE mch_entity DROP KEY idx_owner_login, DROP COLUMN owner_login_no;

@@ -88,17 +88,17 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
                 || !"ORDER_USE".equals(c.sourceRef().sourceType())) unavailable();
         var sub = unscoped(() -> subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                 .eq(OrdSubOrder::getTenantNo, ctx.tenantNo())
-                .eq(OrdSubOrder::getSubOrderNo, c.sourceRef().sourceNo())));
+                .eq(OrdSubOrder::getStoreOrderNo, c.sourceRef().sourceNo())));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        var order = lockOrder(ctx.tenantNo(), sub.getOrderNo());
-        var previous = byOrder(ctx.tenantNo(), order.getOrderNo(), true);
+        var order = lockOrder(ctx.tenantNo(), sub.getPayGroupNo());
+        var previous = byOrder(ctx.tenantNo(), order.getPayGroupNo(), true);
         if (previous != null) {
             if (!c.operationNo().equals(previous.getOperationNo())
                     || !digest(json.writeValueAsString(c)).equals(previous.getPayloadHash())) conflict();
             return view(previous);
         }
         if (sub.getPointsDeductMinor() != null && sub.getPointsDeductMinor() > 0) unavailable();
-        if (sealed(ctx.tenantNo(), order.getOrderNo()) != null || !OrdOrder.WAIT_PAY.equals(order.getStatus())
+        if (sealed(ctx.tenantNo(), order.getPayGroupNo()) != null || !OrdOrder.WAIT_PAY.equals(order.getStatus())
                 || !OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !c.userNo().equals(order.getUserNo())
                 || !c.userNo().equals(sub.getUserNo()) || !c.entityNo().equals(sub.getEntityNo())
                 || !c.storeNo().equals(sub.getStoreNo()) || !c.currency().equals(order.getCurrency())
@@ -107,14 +107,14 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
                 .eq(OrdEntAuthorization::getTenantNo, ctx.tenantNo())
                 .eq(OrdEntAuthorization::getAuthorizationNo, c.authorizationRef())));
         String hash = snapshot(order);
-        if (auth == null || !"AUTHORIZED".equals(auth.getStatus()) || !order.getOrderNo().equals(auth.getOrderNo())
+        if (auth == null || !"AUTHORIZED".equals(auth.getStatus()) || !order.getPayGroupNo().equals(auth.getOrderNo())
                 || !c.userNo().equals(auth.getUserNo()) || !c.entityNo().equals(auth.getEntityNo())
                 || !c.storeNo().equals(auth.getStoreNo()) || !c.quoteRef().equals(auth.getQuoteRef())
                 || !c.currency().equals(auth.getCurrency()) || !Objects.equals(c.amountMinor(), auth.getAmountMinor())
                 || !json.readValue(auth.getSourceSnapshot(), SourceRef.class).equals(c.sourceRef())
                 || !hash.equals(auth.getOrderSnapshotHash()) || !now().isBefore(auth.getExpiresAt())) conflict();
         var row = new OrdEntOrderUse(); audit(row, ctx);
-        row.setOperationNo(c.operationNo()); row.setOrderNo(order.getOrderNo()); row.setEntityNo(c.entityNo());
+        row.setOperationNo(c.operationNo()); row.setOrderNo(order.getPayGroupNo()); row.setEntityNo(c.entityNo());
         row.setUserNo(c.userNo()); row.setSourceKey(c.sourceRef().useIntentKey());
         row.setPayloadHash(digest(json.writeValueAsString(c))); row.setCommandSnapshot(json.writeValueAsString(c));
         row.setContextSnapshot(json.writeValueAsString(ctx)); row.setOrderSnapshotHash(hash); row.setStatus("PENDING");
@@ -130,7 +130,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
         }
         var known = require(ctx.tenantNo(), c.entityNo(), c.operationNo());
         var order = lockOrder(ctx.tenantNo(), known.getOrderNo());
-        var row = byOrder(ctx.tenantNo(), order.getOrderNo(), true);
+        var row = byOrder(ctx.tenantNo(), order.getPayGroupNo(), true);
         if (!json.readValue(row.getCommandSnapshot(), UseCommand.class).equals(c)
                 || !row.getOrderSnapshotHash().equals(fact.orderSnapshotHash())
                 || !c.operationNo().equals(fact.operation().operationNo())
@@ -139,13 +139,13 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
         }
         if ("APPLIED".equals(row.getStatus())) return;
         if (!"PENDING".equals(row.getStatus()) || !OrdOrder.WAIT_PAY.equals(order.getStatus())
-                || sealed(ctx.tenantNo(), order.getOrderNo()) != null
+                || sealed(ctx.tenantNo(), order.getPayGroupNo()) != null
                 || !row.getOrderSnapshotHash().equals(snapshot(order))) conflict();
-        var target = subOrders(ctx.tenantNo(), order.getOrderNo()).stream()
-                .filter(s -> s.getSubOrderNo().equals(c.sourceRef().sourceNo())).findFirst().orElseThrow();
+        var target = subOrders(ctx.tenantNo(), order.getPayGroupNo()).stream()
+                .filter(s -> s.getStoreOrderNo().equals(c.sourceRef().sourceNo())).findFirst().orElseThrow();
         if (target.getPointsDeductMinor() != null && target.getPointsDeductMinor() > 0) unavailable();
-        var lines = orderItems(ctx.tenantNo(), order.getOrderNo()).stream()
-                .filter(i -> i.getSubOrderNo().equals(target.getSubOrderNo())).toList();
+        var lines = orderItems(ctx.tenantNo(), order.getPayGroupNo()).stream()
+                .filter(i -> i.getStoreOrderNo().equals(target.getStoreOrderNo())).toList();
         long freight = 0; long goods = 0;
         Map<String, Long> discountsByLine = new HashMap<>();
         for (var allocation : fact.couponAllocations()) {
@@ -240,7 +240,7 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
     }
     private OrdOrder lockOrder(String tenant, String no) {
         var row = unscoped(() -> orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo, tenant).eq(OrdOrder::getOrderNo, no).last("FOR UPDATE")));
+                .eq(OrdOrder::getTenantNo, tenant).eq(OrdOrder::getPayGroupNo, no).last("FOR UPDATE")));
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
@@ -254,16 +254,16 @@ public class EntitlementOrderUseServiceImpl implements EntitlementOrderUseServic
                 .eq(OrdEntPaymentSeal::getTenantNo, tenant).eq(OrdEntPaymentSeal::getOrderNo, no)));
     }
     private String snapshot(OrdOrder order) {
-        return EntitlementOrderSnapshotPolicy.hash(json, order, subOrders(order.getTenantNo(), order.getOrderNo()),
-                orderItems(order.getTenantNo(), order.getOrderNo()));
+        return EntitlementOrderSnapshotPolicy.hash(json, order, subOrders(order.getTenantNo(), order.getPayGroupNo()),
+                orderItems(order.getTenantNo(), order.getPayGroupNo()));
     }
     private List<OrdSubOrder> subOrders(String tenant, String no) {
         return unscoped(() -> subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, tenant).eq(OrdSubOrder::getOrderNo, no).orderByAsc(OrdSubOrder::getId)));
+                .eq(OrdSubOrder::getTenantNo, tenant).eq(OrdSubOrder::getPayGroupNo, no).orderByAsc(OrdSubOrder::getId)));
     }
     private List<OrdItem> orderItems(String tenant, String no) {
         return unscoped(() -> items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .eq(OrdItem::getTenantNo, tenant).eq(OrdItem::getOrderNo, no).orderByAsc(OrdItem::getId)));
+                .eq(OrdItem::getTenantNo, tenant).eq(OrdItem::getPayGroupNo, no).orderByAsc(OrdItem::getId)));
     }
     private OrderEntitlementUseView view(OrdEntOrderUse row) {
         return new OrderEntitlementUseView(row.getOrderNo(), row.getStatus(),

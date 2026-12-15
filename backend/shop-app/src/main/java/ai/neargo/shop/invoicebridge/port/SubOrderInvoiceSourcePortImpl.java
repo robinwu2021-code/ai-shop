@@ -85,19 +85,30 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
 
     private InvoiceSource read(Scope scope, String subOrderNo) {
         var query = new QueryWrapper<OrdSubOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("sub_order_no", subOrderNo);
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo()).eq("store_order_no", subOrderNo);
         var sub = subOrders.selectOne(query);
         if (sub != null && "STORE_SALE".equals(sub.getAdmissionKind())) {
             // Read the current state under the same row lock used by cash refund.
             sub = subOrders.selectOne(query.last("FOR UPDATE"));
         }
         if (sub == null || !PAID.contains(sub.getStatus()) || value(sub.getRefundedMinor()) > 0) throw notReady();
-        var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
-                .eq("order_no", sub.getOrderNo()));
-        if (order == null || order.getPaidAt() == null) throw notReady();
+        // 订单改造 K3：币别、付款时间读门店订单；第 2 波回填前的旧单退回合并支付单
+        String currency = sub.getCurrency();
+        Long paidAt = sub.getPaidAt();
+        if (paidAt == null && sub.getPayGroupNo() != null) {
+            var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", scope.tenantNo())
+                    .eq("pay_group_no", sub.getPayGroupNo()));
+            if (order != null) {
+                currency = order.getCurrency();
+                paidAt = order.getPaidAt();
+            }
+        }
+        if (paidAt == null || currency == null) throw notReady();
+        final String saleCurrency = currency;
+        final long salePaidAt = paidAt;
         var binding = industrySources.selectOne(new QueryWrapper<OrdIndustryOrderSource>()
                 .eq("tenant_no", scope.tenantNo()).eq("sub_order_no", subOrderNo).last("LIMIT 1"));
-        var rows = items.selectList(new QueryWrapper<OrdItem>().eq("sub_order_no", subOrderNo).orderByAsc("id"));
+        var rows = items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", subOrderNo).orderByAsc("id"));
         boolean frozenData = InvoiceReadinessPolicy.carriesInvoiceData(rows);
         if (frozenData) {
             var missing = InvoiceReadinessPolicy.missing(rows);
@@ -124,17 +135,17 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         if (weigh != 0) addSplit(lines, weightByType, "WEIGH", "秤重調整", weigh);
         String industry = binding == null || "CORE".equals(binding.getSourceSystem()) ? "RETAIL"
                 : binding.getSourceSystem();
-        return new InvoiceSource(industry, order.getCurrency(), Instant.ofEpochMilli(order.getPaidAt()),
+        return new InvoiceSource(industry, saleCurrency, Instant.ofEpochMilli(salePaidAt),
                 value(sub.getPayAmount()), lines, blankToNull(sub.getUserNo()));
     }
 
     @Override
     public List<BuyerSource> sourcesOfBuyerOrder(String tenantNo, String buyerUserNo, String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
-                        .eq("tenant_no", tenantNo).eq("order_no", orderNo).eq("user_no", buyerUserNo)
+                        .eq("tenant_no", tenantNo).eq("pay_group_no", orderNo).eq("user_no", buyerUserNo)
                         .notIn("status", OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED).orderByAsc("id"))
                 .stream().filter(s -> s.getEntityNo() != null && s.getStoreNo() != null)
-                .map(s -> new BuyerSource(SOURCE_TYPE, s.getSubOrderNo(), s.getEntityNo(), s.getStoreNo(),
+                .map(s -> new BuyerSource(SOURCE_TYPE, s.getStoreOrderNo(), s.getEntityNo(), s.getStoreNo(),
                         PAID.contains(s.getStatus())))
                 .toList());
     }

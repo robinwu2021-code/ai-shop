@@ -30,12 +30,12 @@ public class RefundCouponScopeServiceImpl implements RefundCouponScopeService {
     @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation=Propagation.MANDATORY)
     public void freeze(String orderNo,String couponNo,CouponPort.Allocation allocation) {
         DataScopeContext.executeWithoutScope(() -> {
-            var all=children.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getOrderNo,orderNo));
+            var all=children.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo,orderNo));
             boolean used=couponNo!=null && !couponNo.isBlank();
             List<String> scope=used ? all.stream().filter(child -> allocation.shares().stream().anyMatch(share ->
                 share.amount()>0 && share.merchantNo().equals(child.getEntityNo())
                 && Objects.equals(share.storeNo(),child.getStoreNo())))
-                .map(OrdSubOrder::getSubOrderNo).sorted().toList() : List.of();
+                .map(OrdSubOrder::getStoreOrderNo).sorted().toList() : List.of();
             // Legacy allocation without an exact store binding must not be guessed.
             if(used && (allocation.totalDiscount()<=0 || scope.isEmpty())) return null;
             var frozen=new Scope(orderNo,used?couponNo:null,scope);

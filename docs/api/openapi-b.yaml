@@ -90,7 +90,7 @@ components:
           description: "默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染"
         features:
           "$ref": "#/components/schemas/Record_string_boolean"
-          description: "平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible`"
+          description: "平台开关。取值见各自的使用点"
         minAppVer:
           type: "string"
           description: "低于它要提示升级"

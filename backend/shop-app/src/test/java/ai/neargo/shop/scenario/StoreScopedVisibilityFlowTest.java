@@ -325,7 +325,7 @@ class StoreScopedVisibilityFlowTest {
         var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)));
         assertThat(subs).as("下单了却没有子单？orderNo=%s", orderNo).isNotEmpty();
         return subs.get(0).getStoreNo();
     }

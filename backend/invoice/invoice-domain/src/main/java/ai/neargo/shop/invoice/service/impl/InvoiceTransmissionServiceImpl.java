@@ -205,6 +205,21 @@ public class InvoiceTransmissionServiceImpl implements InvoiceTransmissionServic
     }
 
     @Override
+    public int releaseHeld(String tenantNo, String entityNo, String regimeCode, String accountNo) {
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("tenant_no", tenantNo)
+                .eq("entity_no", entityNo).eq("regime_code", regimeCode)
+                .set("provider_hold_reason", null).set("provider_held_at", null).set("updated_at", now));
+        int released = transmissions.update(null, new UpdateWrapper<IvcTransmission>().eq("tenant_no", tenantNo)
+                .eq("entity_no", entityNo).eq("regime_code", regimeCode).eq("channel_account_no", accountNo)
+                .eq("status", HELD).set("status", "PENDING").set("next_attempt_at", now).set("updated_at", now));
+        if (released > 0)
+            log.info("INVOICE_PROVIDER_RELEASED tenant={} entity={} account={} tasks={}", tenantNo, entityNo, accountNo,
+                    released);
+        return released;
+    }
+
+    @Override
     public int retry(Scope scope, String invoiceNo) {
         // 门店范围校验：不是本店的票直接 404
         if (invoices.selectCount(new QueryWrapper<IvcInvoice>().eq("tenant_no", scope.tenantNo())

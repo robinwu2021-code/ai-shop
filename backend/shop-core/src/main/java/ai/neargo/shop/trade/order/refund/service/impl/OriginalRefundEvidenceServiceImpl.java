@@ -44,10 +44,10 @@ public class OriginalRefundEvidenceServiceImpl implements OriginalRefundEvidence
                     item.getSupplyStoreNo() == null ? child.getStoreNo() : item.getSupplyStoreNo()));
         }
         var source = DataScopeContext.executeWithoutScope(() -> sources.selectOne(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
-                .eq(OrdIndustryOrderSource::getOrderNo, child.getOrderNo()).eq(OrdIndustryOrderSource::getSubOrderNo, child.getSubOrderNo())));
+                .eq(OrdIndustryOrderSource::getOrderNo, child.getPayGroupNo()).eq(OrdIndustryOrderSource::getSubOrderNo, child.getStoreOrderNo())));
         if (source == null) return new RefundPlan(selected.subOrderNo(), selected.lines(), selected.freightMinor());
         if (!"BOUND".equals(source.getStatus()) || !Objects.equals(source.getTenantNo(), child.getTenantNo())
-                || !Objects.equals(source.getOrderNo(), child.getOrderNo()) || !Objects.equals(source.getSubOrderNo(), child.getSubOrderNo())
+                || !Objects.equals(source.getOrderNo(), child.getPayGroupNo()) || !Objects.equals(source.getSubOrderNo(), child.getStoreOrderNo())
                 || !Objects.equals(source.getBuyerNo(), child.getUserNo())
                 || !Objects.equals(source.getEntityNo(), child.getEntityNo()) || !Objects.equals(source.getStoreNo(), child.getStoreNo())) throw conflict();
         var envelope = json.readTree(source.getAllocationsJson());

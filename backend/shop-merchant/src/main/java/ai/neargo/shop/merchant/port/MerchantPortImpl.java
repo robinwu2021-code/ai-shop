@@ -1980,6 +1980,12 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                 .collect(java.util.stream.Collectors.toSet());
     }
 
+    /** 发票侧的租户：门店交易单租户（同 StoreOrderServiceImpl.TENANT） */
+    private static final String INVOICE_TENANT = "MAIN";
+    private static final org.slf4j.Logger INVOICE_LOG = org.slf4j.LoggerFactory.getLogger(MerchantPortImpl.class);
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.invoice.InvoiceStoreFactsPort> invoiceFacts;
+
     @Override
     public PayCapability payCapabilityOf(String merchantNo, String storeNo) {
         // 付款前还不知道渠道：按门店绑定解析（与 OFFLINE 结算取号同一行）
@@ -2020,9 +2026,23 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                         .eq(MchEntity::getEntityNo, merchantNo).last("LIMIT 1")));
         boolean platformIsSeller = entity != null
                 && MerchantQueryPort.FUNDS_AGGREGATED.equals(entity.getFundsMode());
+        boolean invoiceCapable = platformIsSeller || !Boolean.FALSE.equals(pm.getInvoiceCapable());
+        if (!platformIsSeller) {
+            // 发票设置优化 S12（决策 Q3）：开通了电子发票的主体，以发票侧此刻能不能开为准（帐户、暂停、本店余量），
+            // 不回写支付库。发票模块没装、主体没开通、或查询出错时按原口径
+            var facts = invoiceFacts == null ? null : invoiceFacts.getIfAvailable();
+            if (facts != null) {
+                try {
+                    Boolean issuable = facts.issuable(INVOICE_TENANT, merchantNo, storeNo);
+                    if (issuable != null) invoiceCapable = issuable;
+                } catch (RuntimeException e) {
+                    INVOICE_LOG.warn("invoice facts unavailable for {}/{}: {}", merchantNo, storeNo, e.toString());
+                }
+            }
+        }
         return new PayCapability(
                 readList(pm.getPayMethods()),
-                platformIsSeller || !Boolean.FALSE.equals(pm.getInvoiceCapable()),
+                invoiceCapable,
                 pm.getQuotaLimitMinor() == null ? 0L : pm.getQuotaLimitMinor(),
                 pm.getQuotaUsedMinor() == null ? 0L : pm.getQuotaUsedMinor());
     }

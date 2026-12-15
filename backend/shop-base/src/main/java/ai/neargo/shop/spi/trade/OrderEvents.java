@@ -12,6 +12,37 @@ public final class OrderEvents {
     public static final String AGG_ORDER = "ORDER";
     public static final String AGG_SUB_ORDER = "SUB_ORDER";
 
+    /** 门店订单聚合（订单改造 K2、K5）：{@code aggregateId} 是门店订单号 */
+    public static final String AGG_STORE_ORDER = "STORE_ORDER";
+
+    /**
+     * 门店订单付清（订单状态机 P1；订单改造 K2）。带 {@code caller}，行业（餐饮、美业）按它认领自己的单（K5）。
+     * 与 {@link SubOrderPaid} 并存，旧消费方不动。
+     */
+    public record StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                 String storeNo, long payAmount, String payChannel) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_PAID"; }
+    }
+
+    /** 门店订单取消（P2、P3、P4、O12）。{@code reason} 为取消原因原文，可空 */
+    public record StoreOrderCancelled(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                      String storeNo, String event, String reason) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_CANCELLED"; }
+    }
+
+    /** 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10） */
+    public record StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                     String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
+                                     boolean full) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_REFUNDED"; }
+    }
+
     /** 下单成功。消费方：marketing(核销券) · message(发提醒) · risk(行为画像)。 */
     public record OrderCreated(
             String orderNo, String userNo, List<String> subOrderNos, long payAmount)

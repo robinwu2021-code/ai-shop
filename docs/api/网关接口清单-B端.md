@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1251** 个入口：支付 241、零售 657、餐饮 229、服务业 37、库存 45、平台与通用 42。
+共 **1254** 个入口：支付 241、零售 660、餐饮 229、服务业 37、库存 45、平台与通用 42。
 
 ## 支付（241）
 
@@ -350,9 +350,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（657）
+## 零售（660）
 
-网关判权：能提前判 469、只要求登录 173、留给入口判 15。构建：默认构建 589、插件 shop-commerce-integration 68。生产：已入网关 419、未部署 238。
+网关判权：能提前判 472、只要求登录 173、留给入口判 15。构建：默认构建 592、插件 shop-commerce-integration 68。生产：已入网关 419、未部署 241。
 
 ### activities（6）
 
@@ -717,13 +717,14 @@
 | GET | `/biz/invoice-applications/{applicationNo}/revisions` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceApplicationController |
 | POST | `/biz/invoice-applications/{applicationNo}/revisions` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceApplicationController |
 
-### invoice-channel-accounts（3）
+### invoice-channel-accounts（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/invoice-channel-accounts` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
+| GET | `/biz/invoice-channel-accounts` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 | POST | `/biz/invoice-channel-accounts` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 | POST | `/biz/invoice-channel-accounts/{accountNo}/credentials` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
+| POST | `/biz/invoice-channel-accounts/{accountNo}/verification` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 
 ### invoice-channel-requests（3）
 
@@ -733,23 +734,25 @@
 | POST | `/biz/invoice-channel-requests` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelRequestController |
 | POST | `/biz/invoice-channel-requests/{requestNo}/cancellation` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelRequestController |
 
-### invoice-channel-routes（1）
+### invoice-channel-routes（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/invoice-channel-routes` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
+| GET | `/biz/invoice-channel-routes` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
+| POST | `/biz/invoice-channel-routes/activations` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
+| GET | `/biz/invoice-channel-routes/activations/check` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceChannelController |
 
 ### invoice-setup（15）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/invoice-setup/profile` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
+| GET | `/biz/invoice-setup/profile` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | PUT | `/biz/invoice-setup/profile` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/provider-ranges` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | GET | `/biz/invoice-setup/provider-tracks` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/provider-tracks` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/provider-verification` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
-| GET | `/biz/invoice-setup/providers` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
+| GET | `/biz/invoice-setup/providers` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | GET | `/biz/invoice-setup/ranges` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | POST | `/biz/invoice-setup/ranges` | `@perm.canBiz('biz:invoice:setup')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceSetupController |
 | GET | `/biz/invoice-setup/store-items` | `@perm.canBiz('biz:invoice:read')` | 能提前判 | 默认构建 | 未部署 | BizInvoiceStoreSetupController |

@@ -69,7 +69,7 @@ class PointsOrderClosureFlowTest {
         var f = fixture(System.currentTimeMillis() - 16L * 86_400_000L);
         String as = "A" + UUID.randomUUID().toString().replace("-", "");
         jdbc.update(
-                "INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,"
+                "INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,"
                         + "type,status,refund_minor,reason,created_at,updated_at)"
                         + " VALUES(?,?,?,'U','M','REFUND_ONLY','APPLIED',10,'OTHER',NOW(),NOW())",
                 as,
@@ -96,7 +96,7 @@ class PointsOrderClosureFlowTest {
         jdbc.update(
                 "DELETE FROM ord_status_log WHERE sub_order_no=? AND status='COMPLETED'", f.sub());
         jdbc.update(
-                "UPDATE ord_sub_order SET status='REFUNDED',completed_at=NULL WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET status='REFUNDED',completed_at=NULL WHERE store_order_no=?",
                 f.sub());
         jdbc.update(
                 "INSERT INTO ord_status_log(sub_order_no,status,at,created_at)"
@@ -105,7 +105,7 @@ class PointsOrderClosureFlowTest {
                 refundedAt);
         String as = "A" + UUID.randomUUID().toString().replace("-", "");
         jdbc.update(
-                "INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,"
+                "INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,"
                         + "type,status,refund_minor,reason,created_at,updated_at)"
                         + " VALUES(?,?,?,'U','M','REFUND_ONLY','REFUNDED',100,'OTHER',NOW(),NOW())",
                 as,
@@ -113,7 +113,7 @@ class PointsOrderClosureFlowTest {
                 f.sub());
         long id =
                 jdbc.queryForObject(
-                        "SELECT id FROM ord_item WHERE sub_order_no=?", Long.class, f.sub());
+                        "SELECT id FROM ord_item WHERE store_order_no=?", Long.class, f.sub());
         var command =
                 new PointsRefundPort.RefundCommand(
                         as,
@@ -160,7 +160,7 @@ class PointsOrderClosureFlowTest {
 
     private String abortedRefund(Fixture f) {
         String as = "A" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,type,status,refund_minor,reason,created_at,updated_at)"
+        jdbc.update("INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,type,status,refund_minor,reason,created_at,updated_at)"
                 + " VALUES(?,?,?,'U','M','REFUND_ONLY','CLOSED',100,'OTHER',NOW(),NOW())", as, f.sub(), f.sub());
         jdbc.update("INSERT INTO ord_points_refund_binding(after_sale_no,sub_order_no,phase,source_version,command_json) VALUES(?,?,'ABORTED',0,'{}')", as, f.sub());
         when(executions.inspect(as)).thenReturn(new RefundExecutionService.Execution(
@@ -172,10 +172,10 @@ class PointsOrderClosureFlowTest {
     void normal_completion_writes_the_final_fact_in_the_same_source_flow() {
         var f = fixture(System.currentTimeMillis() - 8L * 86_400_000L);
         jdbc.update("DELETE FROM ord_status_log WHERE sub_order_no=? AND status='COMPLETED'", f.sub());
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING',completed_at=NULL WHERE sub_order_no=?", f.sub());
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING',completed_at=NULL WHERE store_order_no=?", f.sub());
         new TransactionTemplate(tx).executeWithoutResult(s -> {
             OrdSubOrder sub = subs.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<OrdSubOrder>()
-                    .eq("sub_order_no", f.sub()));
+                    .eq("store_order_no", f.sub()));
             statusWriter.order(sub, OrderEvent.DELIVERED_BY_MERCHANT, Actor.MERCHANT,
                     "M", "delivered", OrderContext.authorizedOnly());
         });
@@ -186,11 +186,11 @@ class PointsOrderClosureFlowTest {
         String sub = "S" + UUID.randomUUID().toString().replace("-", "");
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_order(order_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
+                    + " ord_pay_group(pay_group_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
                     + " VALUES(?,'U','PAID','CNY',100,1,NOW(),NOW())",
                 sub);
         jdbc.update(
-                "INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,"
+                "INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,"
                     + "fulfillment,pay_amount,goods_amount,freight_amount,completed_at,created_at,updated_at)"
                     + " VALUES(?,?,'U','M','ST','COMPLETED','STORE_PICKUP',100,100,0,?,NOW(),NOW())",
                 sub,
@@ -202,14 +202,14 @@ class PointsOrderClosureFlowTest {
                 sub,
                 completedAt);
         jdbc.update(
-                "INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,title,price,qty,amount,"
+                "INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,price,qty,amount,"
                         + "paid_share_minor,supply_store_no,created_at,updated_at)"
                         + " VALUES(?,?,'G','SKU','ITEM',100,1,100,100,'ST',NOW(),NOW())",
                 sub,
                 sub);
         long id =
                 jdbc.queryForObject(
-                        "SELECT id FROM ord_item WHERE sub_order_no=?", Long.class, sub);
+                        "SELECT id FROM ord_item WHERE store_order_no=?", Long.class, sub);
         var payment =
                 new PointsRefundPort.PaymentSnapshot(
                         "DIRECT", "TEST", "M", "ST", "PM:1", "SM", "TRADE", "OUT", 100);

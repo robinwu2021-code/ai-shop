@@ -41,7 +41,7 @@ public class AfterSaleSlots {
     /** 状态落到释放集合时调；不是自己占的就什么也不做 */
     public void releaseIfDone(OrdAfterSale as) {
         if (RELEASING.contains(as.getStatus())) {
-            DataScopeContext.executeWithoutScope(() -> mapper.release(as.getSubOrderNo(), as.getAfterSaleNo()));
+            DataScopeContext.executeWithoutScope(() -> mapper.release(as.getStoreOrderNo(), as.getAfterSaleNo()));
         }
     }
 }

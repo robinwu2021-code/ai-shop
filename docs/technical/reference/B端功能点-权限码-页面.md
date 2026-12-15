@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 532 个受控功能点**
+统计：**56 个权限码 × 6 个角色 × 536 个受控功能点**
 （另有 0 个登录即可、67 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -21,7 +21,7 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 91 | ✅ | — | — | — | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 90 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
@@ -30,10 +30,10 @@
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
+| `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
-| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 14 | ✅ | ✅ | — | — | — | — |
-| `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
+| `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | ✅ | — | — | — | ✅ |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 9 | ✅ | ✅ | — | — | — | — |
@@ -134,7 +134,6 @@
 | —（b-app 未接） | — | `/biz/auth/pos-pin/policy` | — | — |
 | —（b-app 未接） | — | `/biz/staff/{}/status` | — | — |
 | —（b-app 未接） | — | `/biz/staff/{}/store` | — | — |
-| —（b-app 未接） | — | `/biz/staff/login` | — | — |
 | —（b-app 未接） | — | `/biz/staff/next-employee-code` | — | — |
 | —（b-app 未接） | — | `/biz/staff/contact` | — | — |
 | —（b-app 未接） | — | `/biz/role/{}` | — | — |
@@ -506,6 +505,32 @@
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/confirm-attendance` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/service-entitlements/list` | — | — |
 
+### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
+
+**可用角色**：老板、店长、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
+| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
+| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
+| 销售发票：按来源单开票 | POST | `/biz/invoices` | `mSiIssue` | sales-invoice-issue |
+| 销售发票：本店分页 | GET | `/biz/invoices` | `mSiList` | sales-invoices |
+| 销售发票：详情 | GET | `/biz/invoices/{invoiceNo}` | `mSiDetail` | sales-invoice |
+| 销售发票：可模拟打印的打印件 | GET | `/biz/invoices/{invoiceNo}/print-facts` | `mSiPrintFacts` | sales-invoice-print-sim |
+| 销售发票：本门店上传积压 | GET | `/biz/invoices/upload-backlog` | `mSiUploadBacklog` | sales-invoices |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/revisions` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-applications/{}/events` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/deliveries` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/documents` | — | — |
+| —（b-app 未接） | — | `/biz/invoices/{}/timeline` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-settings` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-setup/store-items` | — | — |
+
 ### `biz:print:read`　更正与作废 App 外收款记录（原因必填、留痕）
 
 **可用角色**：老板、店长、店员
@@ -556,44 +581,21 @@
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| 发票设置：税制配置 | GET | `/biz/invoice-setup/profile` | `mSiProfile` | invoice-setup |
-| 发票设置：开通 / 修改税制 | PUT | `/biz/invoice-setup/profile` | `mSiSaveProfile` | invoice-setup |
 | 发票设置：向加值中心取号段 | POST | `/biz/invoice-setup/provider-ranges` | `mSiFetchProviderRange` | invoice-setup |
 | 发票设置：服务商配号方式与已下载字轨 | GET | `/biz/invoice-setup/provider-tracks` | `mSiProviderTracks` | invoice-setup |
 | 发票设置：上传下期字轨 | POST | `/biz/invoice-setup/provider-tracks` | `mSiUploadProviderTracks` | invoice-setup |
 | 发票设置：核验加值中心账号 | POST | `/biz/invoice-setup/provider-verification` | `mSiVerifyProvider` | invoice-setup |
-| 发票设置：本市场可选的开票供应商 | GET | `/biz/invoice-setup/providers` | `mSiProviders` | invoice-setup |
 | 发票设置：字轨号段 | GET | `/biz/invoice-setup/ranges` | `mSiRanges` | invoice-setup |
 | 发票设置：登记字轨号段 | POST | `/biz/invoice-setup/ranges` | `mSiAddRange` | invoice-setup |
-| —（b-app 未接） | — | `/biz/invoice-channel-accounts` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/credentials` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-accounts/{}/verification` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-channel-requests` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-channel-requests/{}/cancellation` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-channel-routes` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes/activations` | — | — |
+| —（b-app 未接） | — | `/biz/invoice-channel-routes/activations/check` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-applications/{}/rejections` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-applications/{}/cancellations` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-setup/store-items/{}` | — | — |
-
-### `biz:invoice:read`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
-
-**可用角色**：老板、店长、店员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 销售发票：按来源单开票 | POST | `/biz/invoices` | `mSiIssue` | sales-invoice-issue |
-| 销售发票：本店分页 | GET | `/biz/invoices` | `mSiList` | sales-invoices |
-| 销售发票：详情 | GET | `/biz/invoices/{invoiceNo}` | `mSiDetail` | sales-invoice |
-| 销售发票：可模拟打印的打印件 | GET | `/biz/invoices/{invoiceNo}/print-facts` | `mSiPrintFacts` | sales-invoice-print-sim |
-| 销售发票：本门店上传积压 | GET | `/biz/invoices/upload-backlog` | `mSiUploadBacklog` | sales-invoices |
-| —（b-app 未接） | — | `/biz/invoice-applications` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/revisions` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-applications/{}/events` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/deliveries` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/documents` | — | — |
-| —（b-app 未接） | — | `/biz/invoices/{}/timeline` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-settings` | — | — |
-| —（b-app 未接） | — | `/biz/invoice-setup/store-items` | — | — |
 
 ### `biz:aftersale`　售后同意/驳回/收货
 
@@ -941,7 +943,7 @@
 | `groups` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `home` | **无** | `biz:customer`、`biz:finance`、`biz:store`、`biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:finance）　店员（缺 biz:customer、biz:finance、biz:store、biz:stock）　理货员（缺 biz:customer、biz:finance、biz:store）　配送员（缺 biz:customer、biz:finance、biz:store、biz:stock）　客服（缺 biz:customer、biz:finance、biz:store、biz:stock） |
 | `income` | `biz:finance` | `biz:finance` | 老板 | — |
-| `invoice-setup` | `biz:invoice:setup` | `biz:invoice:setup` | 老板、店长 | — |
+| `invoice-setup` | `biz:invoice:setup` | `biz:invoice:read`、`biz:invoice:setup` | 老板、店长 | — |
 | `locations` | `biz:store:admin` | `biz:stock`、`biz:store:admin` | 老板 | — |
 | `marketing` | `biz:campaign` | `biz:campaign` | 老板、店长 | — |
 | `me` | **无** | `biz:store:admin` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:store:admin）　店员（缺 biz:store:admin）　理货员（缺 biz:store:admin）　配送员（缺 biz:store:admin）　客服（缺 biz:store:admin） |
@@ -1055,11 +1057,14 @@
 | `/biz/invoice-applications/{}/issuances` | `biz:invoice:issue` | 老板、店长、店员 |
 | `/biz/invoice-applications/{}/rejections` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-applications/{}/revisions` | `biz:invoice:read` | 老板、店长、店员 |
-| `/biz/invoice-channel-accounts` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-accounts` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-channel-accounts/{}/credentials` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-accounts/{}/verification` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-channel-requests` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-channel-requests/{}/cancellation` | `biz:invoice:setup` | 老板、店长 |
-| `/biz/invoice-channel-routes` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-routes` | `biz:invoice:read` | 老板、店长、店员 |
+| `/biz/invoice-channel-routes/activations` | `biz:invoice:setup` | 老板、店长 |
+| `/biz/invoice-channel-routes/activations/check` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-setup/store-items` | `biz:invoice:read` | 老板、店长、店员 |
 | `/biz/invoice-setup/store-items/{}` | `biz:invoice:setup` | 老板、店长 |
 | `/biz/invoice-setup/store-settings` | `biz:invoice:read` | 老板、店长、店员 |
@@ -1189,8 +1194,9 @@
 | `/biz/service-orders/{}/manual-receipts` | `pay:cash:receive` | 老板、店长、店员 |
 | `/biz/service-orders/{}/manual-source` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/staff/contact` | `biz:store:admin` | 老板 |
-| `/biz/staff/login` | `biz:store:admin` | 老板 |
+| `/biz/staff/login` | `undefined` | 老板 |
 | `/biz/staff/next-employee-code` | `biz:store:admin` | 老板 |
+| `/biz/staff/password` | `undefined` | 老板 |
 | `/biz/staff/temp-password` | `undefined` | 老板 |
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |

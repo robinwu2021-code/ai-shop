@@ -8,15 +8,15 @@ import lombok.Setter;
 /**
  * 支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水
  *
- * <p>表 {@code ord_order}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
+ * <p>表 {@code ord_pay_group}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
  */
 @Getter
 @Setter
-@TableName("ord_order")
-public class OrdOrder extends BaseEntity {
+@TableName("ord_pay_group")
+public class OrdPayGroup extends BaseEntity {
 
     /** 支付单号：顾客一次结账付款的业务单号，全局唯一 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 下单顾客的用户编号；临客为空 */
     private String userNo;
@@ -39,7 +39,7 @@ public class OrdOrder extends BaseEntity {
     /** 币种，ISO 4217 代码 */
     private String currency;
 
-    /** 支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单） */
+    /** 合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY，TO_CH_PAY 预留未写 */
     private String status;
 
     /** 成功付款所用渠道，如 WECHAT 微信、ALIPAY 支付宝、CASH 现金、OFFLINE 线下 */
@@ -72,13 +72,13 @@ public class OrdOrder extends BaseEntity {
     /** 行业业务费合计（分），如服务费、餐位费，独立于平台佣金 */
     private Long feeMinor;
 
-    /** 受理方式：ORDINARY 顾客自助下单、MANUAL 商家代客录入、CHANNEL 外部渠道导入 */
+    /** 受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入 */
     private String admissionKind;
 
     /** 收款依据来源：PAY_DOMAIN 支付库回执、MERCHANT_DECLARED 商家自报线下收款 */
     private String receiptProvenance;
 
-    /** 顾客类型：MEMBER 平台用户、GUEST 临客 */
+    /** 顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客 */
     private String customerKind;
 
     /** 临客编号（customer_kind=GUEST 时有值） */
@@ -115,5 +115,5 @@ public class OrdOrder extends BaseEntity {
     private Long payableSealedAt;
 
     /** 这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER */
-    private String replacesOrderNo;
+    private String replacesPayGroupNo;
 }

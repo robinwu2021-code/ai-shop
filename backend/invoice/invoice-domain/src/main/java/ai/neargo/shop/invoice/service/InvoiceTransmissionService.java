@@ -19,6 +19,11 @@ public interface InvoiceTransmissionService {
     /** 账号核验通过后解除主体的上传暂停，把 HELD 任务放回待发。@return 放回的条数 */
     int releaseHeld(String tenantNo, String entityNo, String regimeCode);
 
+    /**
+     * 使用中账户重新提交凭据后（发票设置优化 S3）：清营业人暂停，并把挂在这个账户上、被暂停的上传放回 PENDING。
+     */
+    int releaseHeld(String tenantNo, String entityNo, String regimeCode, String accountNo);
+
     /** 把一张发票（含其折让）待人工处理的上传任务放回待发；不是本店的票 404，没有可重传的任务时拒绝。@return 放回的条数 */
     int retry(Scope scope, String invoiceNo);
 

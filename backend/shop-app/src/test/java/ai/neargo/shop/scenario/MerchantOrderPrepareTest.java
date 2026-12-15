@@ -43,8 +43,8 @@ class MerchantOrderPrepareTest {
     private String aWaitFulfillExpressSub(String entityNo) {
         String subNo = "SUBPR" + System.nanoTime() % 100_000_000L;
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo(subNo);
-        sub.setOrderNo("ORDPR" + System.nanoTime() % 100_000_000L);
+        sub.setStoreOrderNo(subNo);
+        sub.setPayGroupNo("ORDPR" + System.nanoTime() % 100_000_000L);
         sub.setUserNo("UPR" + System.nanoTime() % 100_000_000L);
         sub.setIdentityRevision(1L);
         sub.setEntityNo(entityNo);
@@ -57,7 +57,7 @@ class MerchantOrderPrepareTest {
 
     private OrdSubOrder reload(String subNo) {
         return DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, subNo).last("LIMIT 1")));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, subNo).last("LIMIT 1")));
     }
 
     @Test

@@ -8,6 +8,7 @@ import ai.neargo.commerce.api.common.StoreRef;
 import ai.neargo.commerce.api.subscription.StoreRelinkFacade;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.invoice.InvoiceStoreFactsPort;
 import ai.neargo.shop.spi.user.StoreRelinkHostFactsPort;
 import ai.neargo.shop.spi.user.StoreRelinkIndustryFactsPort;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +30,9 @@ public class StoreRelinkLocalPolicy {
     private final ObjectProvider<StoreRelinkFacade> subscriptions;
     private final List<StoreRelinkIndustryFactsPort> industries;
     private final MerchantPlanService plans;
+    /** 发票侧事实（发票设置优化 S11）；发票模块没装时为空，不加拦截 */
+    @Autowired(required = false)
+    private ObjectProvider<InvoiceStoreFactsPort> invoices;
     /** 配了独立库存服务（{@code InventoryConsoleSwitch} 按形态折出的属性） */
     @Value("${shop.inventory.console:false}")
     private boolean inventoryService;
@@ -60,6 +65,13 @@ public class StoreRelinkLocalPolicy {
         var facts=history.inspect(tenant,source,store);
         if(facts.hasTrades()) blockers.add("HAS_TRADES");
         if(facts.pendingApply()) blockers.add("APPLY_PENDING");
+        // 发票设置优化 S11：本店还有没上传成功的发票时不能换主体（换了之后旧主体的发票没人补传）
+        // 查不到时按未知拦住，不当成「没有积压」
+        var invoice=invoices==null?null:invoices.getIfAvailable();
+        if(invoice!=null) {
+            try { if(invoice.unsent(tenant,source,store)>0) blockers.add("INVOICE_UNSENT"); }
+            catch(RuntimeException unknown) { blockers.add("INVOICE_HISTORY_UNKNOWN"); }
+        }
         for(var industry:industries) {
             var owned=industry.inspect(tenant,source,store);
             if(!owned.complete()) blockers.add("INDUSTRY_HISTORY_UNKNOWN");

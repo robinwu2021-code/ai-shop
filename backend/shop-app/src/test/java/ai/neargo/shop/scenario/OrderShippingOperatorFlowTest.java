@@ -58,12 +58,12 @@ class OrderShippingOperatorFlowTest {
 
     private String seed(ShippingMerchantFixture.Scope scope) {
         String sub = "SOP" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
                 + "VALUES (?,'SHIP-OP-BUYER','PAID',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub);
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,created_at,updated_at) VALUES (?,?,'SHIP-OP-BUYER',?,?,'EXPRESS','WAIT_FULFILL',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, scope.merchant(), scope.store());
-        jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,qty,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_item (store_order_no,pay_group_no,goods_no,sku_no,qty,created_at,updated_at) "
                 + "VALUES (?,?,'SHIP-GOODS','SHIP-SKU',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub);
         return sub;
     }

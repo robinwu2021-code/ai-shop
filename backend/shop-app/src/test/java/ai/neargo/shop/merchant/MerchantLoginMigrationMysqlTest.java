@@ -21,9 +21,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
-/** AC2、AC12（TDD-商家端独立登录与员工帐号 W7）：在平台库结构的临时库上真跑生产脚本 38、39 与 39-rollback。 */
+/** AC2、AC12（TDD-商家端独立登录与员工帐号 W7）：在平台库结构的临时库上真跑生产脚本 46、47 与 47-merchant-login-rollback。 */
 @EnabledIfEnvironmentVariable(named = "COMMERCE_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:.*")
-@DisplayName("脚本 39 商家登录数据迁移")
+@DisplayName("脚本 47 商家登录数据迁移")
 class MerchantLoginMigrationMysqlTest {
 
     private final String schema = "mch_login_mig_" + UUID.randomUUID().toString().replace("-", "");
@@ -46,7 +46,7 @@ class MerchantLoginMigrationMysqlTest {
         db.execute("CREATE TABLE IF NOT EXISTS mch_entity_apply (id bigint AUTO_INCREMENT PRIMARY KEY, apply_no varchar(64), user_no varchar(64))");
         db.execute("CREATE TABLE IF NOT EXISTS mch_entity_creation_request (tenant_no varchar(32), user_no varchar(64),"
                 + " request_no varchar(64), PRIMARY KEY (tenant_no, user_no, request_no))");
-        script("38-merchant-login-schema.sql");
+        script("46-merchant-login-schema.sql");
         seed();
     }
 
@@ -90,7 +90,7 @@ class MerchantLoginMigrationMysqlTest {
     @Test
     @DisplayName("老板、员工各得登录人；凭证、身份键、编号、会话都对；重跑不变；回退还原后可再迁")
     void migratesRerunsAndRollsBack() throws Exception {
-        script("39-merchant-login-migrate.sql");
+        script("47-merchant-login-migrate.sql");
         assertMigrated();
         assertThat(count("mch_session WHERE revoked_at IS NULL")).isZero();
 
@@ -98,12 +98,12 @@ class MerchantLoginMigrationMysqlTest {
         var logins = db.queryForList("SELECT * FROM mch_login ORDER BY id");
         var credentials = db.queryForList("SELECT * FROM mch_login_credential ORDER BY id");
         session("after");
-        script("39-merchant-login-migrate.sql");
+        script("47-merchant-login-migrate.sql");
         assertThat(db.queryForList("SELECT * FROM mch_login ORDER BY id")).isEqualTo(logins);
         assertThat(db.queryForList("SELECT * FROM mch_login_credential ORDER BY id")).isEqualTo(credentials);
         assertThat(count("mch_session WHERE revoked_at IS NULL")).isEqualTo(1);
 
-        script("39-rollback.sql");
+        script("47-merchant-login-rollback.sql");
         assertThat(count("mch_login")).isZero();
         assertThat(count("mch_login_credential")).isZero();
         assertThat(count("mch_account WHERE login_no IS NOT NULL")).isZero();
@@ -111,7 +111,7 @@ class MerchantLoginMigrationMysqlTest {
         assertThat(db.queryForList("SELECT owner_actor_no FROM mch_group ORDER BY id", String.class)).containsExactly("USER:U1", "USER:U2");
         assertThat(count("mch_session WHERE revoked_at IS NULL")).isZero();
 
-        script("39-merchant-login-migrate.sql");
+        script("47-merchant-login-migrate.sql");
         assertMigrated();
     }
 
@@ -159,13 +159,13 @@ class MerchantLoginMigrationMysqlTest {
                 {"UPDATE mch_entity SET owner_user_no='U-GONE' WHERE entity_no='E3'", "UPDATE mch_entity SET owner_user_no='U2' WHERE entity_no='E3'"},
                 {"UPDATE mch_group SET owner_actor_no='USER:U3' WHERE management_no='G2'", "UPDATE mch_group SET owner_actor_no='USER:U2' WHERE management_no='G2'"}}) {
             db.update(dirty[0]);
-            assertThatThrownBy(() -> script("39-merchant-login-migrate.sql")).as(dirty[0]).hasStackTraceContaining("precheck_failed");
+            assertThatThrownBy(() -> script("47-merchant-login-migrate.sql")).as(dirty[0]).hasStackTraceContaining("precheck_failed");
             assertThat(count("mch_login")).isZero();
             assertThat(count("mch_account WHERE login_no IS NOT NULL")).isZero();
             assertThat(count("mch_session WHERE revoked_at IS NULL")).isEqualTo(1);
             db.update(dirty[1]);
         }
-        script("39-merchant-login-migrate.sql");
+        script("47-merchant-login-migrate.sql");
         assertThat(count("mch_login")).isEqualTo(6);
     }
 

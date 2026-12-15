@@ -133,7 +133,7 @@ class VisitServiceTest {
         Visit settling = port.beginSettlement(ref(v));
         assertThat(settling.status()).isEqualTo(VisitPort.SETTLING);
         assertConflict(() -> port.close(ref(settling)));
-        main.update("UPDATE `" + trade + "`.ord_sub_order SET status='CANCELLED' WHERE sub_order_no=?", "SOA-" + scope.storeNo());
+        main.update("UPDATE `" + trade + "`.ord_store_order SET status='CANCELLED' WHERE store_order_no=?", "SOA-" + scope.storeNo());
         Visit closed = port.close(ref(settling));
         assertThat(closed.status()).isEqualTo(VisitPort.CLOSED);
         assertThat(closed.closedAt()).isNotNull();
@@ -183,7 +183,7 @@ class VisitServiceTest {
     }
 
     void subOrder(String no, String status) {
-        main.update("INSERT INTO `" + trade + "`.ord_sub_order (tenant_no, sub_order_no, status) VALUES ('MAIN', ?, ?)",
+        main.update("INSERT INTO `" + trade + "`.ord_store_order (tenant_no, store_order_no, status) VALUES ('MAIN', ?, ?)",
                 no + "-" + scope.storeNo(), status);
     }
 

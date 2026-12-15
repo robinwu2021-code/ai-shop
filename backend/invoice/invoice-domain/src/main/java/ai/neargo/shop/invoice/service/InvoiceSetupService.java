@@ -54,10 +54,20 @@ public interface InvoiceSetupService {
     }
 
     /** @param storeNo 号段归属门店；空 = 作用域里的门店（B 端当前门店） */
-    NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo);
+    default NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo) {
+        return fetchProviderRange(scope, periodCode, storeNo, null);
+    }
+
+    /** @param accountNo 用这个通道账户的凭据领号、号段归它（S2）；空＝营业人设定的账号、归使用中账户 */
+    NumberRangeVO fetchProviderRange(Scope scope, String periodCode, String storeNo, String accountNo);
 
     /** 服务商侧某期的配号方式与已下载字轨（{@code periodCode} 为空取当期）；供应商须有字轨能力。 */
-    ProviderTracksVO providerTracks(Scope scope, String periodCode);
+    default ProviderTracksVO providerTracks(Scope scope, String periodCode) {
+        return providerTracks(scope, periodCode, null);
+    }
+
+    /** @param accountNo 查这个通道账户在厂商的字轨（S2）；空＝营业人设定的账号 */
+    ProviderTracksVO providerTracks(Scope scope, String periodCode, String accountNo);
 
     /** 向服务商上传下一期字轨；只接受下一期、合计不超过 9999 本、每段 50 号的整倍数。 */
     ProviderTrackUploadVO uploadProviderTracks(Scope scope, ProviderTrackUploadReq request);

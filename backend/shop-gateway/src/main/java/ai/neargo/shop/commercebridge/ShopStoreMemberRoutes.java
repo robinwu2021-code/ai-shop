@@ -102,8 +102,11 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/invoice-applications/" + ID + "/(?:revisions|rejections|cancellations|issuances)"),
             // 开票通道直接开通，不设申请（TDD-B端接口新分库10500修复 D3）：建账户、提交凭据
             HostRoute.of("GET,POST", "/biz/invoice-channel-accounts"),
-            HostRoute.of("POST", "/biz/invoice-channel-accounts/" + ID + "/credentials"),
+            HostRoute.of("POST", "/biz/invoice-channel-accounts/" + ID + "/(?:credentials|verification)"),
             HostRoute.of("GET", "/biz/invoice-channel-routes"),
+            // 发票设置优化 S1：换使用中账户与换前检查
+            HostRoute.of("POST", "/biz/invoice-channel-routes/activations"),
+            HostRoute.of("GET", "/biz/invoice-channel-routes/activations/check"),
             // 台湾发票 IV3 开通代办（I-S14）：店长提交、查看、撤回；权限码 biz:invoice:setup 由控制器判。12-07 .81 上漏登记 70006
             HostRoute.of("GET,POST", "/biz/invoice-channel-requests"),
             HostRoute.of("POST", "/biz/invoice-channel-requests/" + ID + "/cancellation"),

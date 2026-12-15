@@ -16,8 +16,8 @@ class StoreSaleFullDetailTest {
         var logs = mock(OrderStatusLogMapper.class);
         var requests = mock(InvoiceRequestMapper.class);
         var sub = new OrdSubOrder();
-        sub.setSubOrderNo("OS1");
-        sub.setOrderNo("OD1");
+        sub.setStoreOrderNo("OS1");
+        sub.setPayGroupNo("OD1");
         sub.setEntityNo("E1");
         sub.setStoreNo("S1");
         sub.setAdmissionKind("STORE_SALE");

@@ -435,8 +435,8 @@ class BeautyBm04EmbeddedHttpIT {
             return Map.of(
                     "confirmations", confirmations,
                     "quoted", quoted,
-                    "orders", count(false, "SELECT COUNT(*) FROM ord_order"),
-                    "subOrders", count(false, "SELECT COUNT(*) FROM ord_sub_order"),
+                    "orders", count(false, "SELECT COUNT(*) FROM ord_pay_group"),
+                    "subOrders", count(false, "SELECT COUNT(*) FROM ord_store_order"),
                     "paymentOperations", count(false, "SELECT COUNT(*) FROM stl_payment_operation"),
                     "paymentOrderGuards",
                             count(false, "SELECT COUNT(*) FROM stl_payment_order_guard"),

@@ -107,9 +107,9 @@ class PointsOrderRefundStageTest {
         long item = f.plan.lines().getFirst().itemId();
         var second = new RefundPlan(f.sub, List.of(new RefundLine(item, 0, 25)), 0);
         jdbc.update(
-                "INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,type,status,"
+                "INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,type,status,"
                         + "refund_mode,refund_minor,approved_minor,reason,created_at,updated_at)"
-                        + " VALUES(?,?,(SELECT order_no FROM ord_sub_order WHERE sub_order_no=?),"
+                        + " VALUES(?,?,(SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?),"
                         + "'U','M','REFUND_ONLY','REFUNDING','CASH',25,25,'OTHER',NOW(),NOW())",
                 next, f.sub, f.sub);
         when(executions.inspect(next)).thenReturn(new RefundExecutionService.Execution(
@@ -161,8 +161,8 @@ class PointsOrderRefundStageTest {
         assertThat(refunds.confirmedTotals(f.sub)).isEqualTo(
                 new OrderPointsRefundCoordinator.ConfirmedTotals(7,3));
         var refundedSub=new ai.neargo.shop.trade.entity.OrdSubOrder();
-        refundedSub.setSubOrderNo(f.sub);
-        refundedSub.setOrderNo(f.proof.orderNo());
+        refundedSub.setStoreOrderNo(f.sub);
+        refundedSub.setPayGroupNo(f.proof.orderNo());
         refundedSub.setStatus(ai.neargo.shop.trade.entity.OrdSubOrder.REFUNDED);
         assertThat(orders.returnedOf(refundedSub).pointsReturned()).isEqualTo(7);
         assertThat(orders.returnedOf(refundedSub).pointsClawedBack()).isEqualTo(3);
@@ -222,36 +222,36 @@ class PointsOrderRefundStageTest {
         String root = "R" + suffix, sub = "S" + suffix, as = "A" + suffix;
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_order(order_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
+                    + " ord_pay_group(pay_group_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
                     + " VALUES(?,'U','PAID','CNY',270,1,NOW(),NOW())",
                 root);
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,"
+                    + " ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
                     + "pay_amount,goods_amount,freight_amount,created_at,updated_at)"
                     + " VALUES(?,?,'U','M','ST','FULFILLING','STORE_PICKUP',270,300,0,NOW(),NOW())",
                 sub,
                 root);
         jdbc.update(
-                "INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,title,price,qty,amount,"
+                "INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,price,qty,amount,"
                         + "paid_share_minor,supply_store_no,created_at,updated_at)"
                         + " VALUES(?,?,'G1','SKU1','ONE',100,1,100,90,'ST',NOW(),NOW())",
                 sub,
                 root);
         jdbc.update(
-                "INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,title,price,qty,amount,"
+                "INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,price,qty,amount,"
                         + "paid_share_minor,supply_store_no,created_at,updated_at)"
                         + " VALUES(?,?,'G2','SKU2','TWO',200,1,200,180,'ST',NOW(),NOW())",
                 sub,
                 root);
         var ids =
                 jdbc.queryForList(
-                        "SELECT id FROM ord_item WHERE sub_order_no=? ORDER BY id",
+                        "SELECT id FROM ord_item WHERE store_order_no=? ORDER BY id",
                         Long.class,
                         sub);
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,type,status,"
+                    + " ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,type,status,"
                     + "refund_mode,refund_minor,approved_minor,reason,created_at,updated_at)"
                     + " VALUES(?,?,?,'U','M','REFUND_ONLY','REFUNDING','CASH',45,45,'OTHER',NOW(),NOW())",
                 as,

@@ -53,22 +53,22 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         for (var sub :
                 subs.selectList(
                         new QueryWrapper<OrdSubOrder>()
-                                .eq("order_no", no)
-                                .orderByAsc("sub_order_no"))) {
+                                .eq("pay_group_no", no)
+                                .orderByAsc("store_order_no"))) {
             var existing =
                     facts.selectList(
                             new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
-                                    .eq("order_no", no)
-                                    .eq("sub_order_no", sub.getSubOrderNo())
+                                    .eq("pay_group_no", no)
+                                    .eq("store_order_no", sub.getStoreOrderNo())
                                     .eq("scene", "ORDER_PAID"));
             if (!existing.isEmpty()) {
                 result.add(ref(existing.getFirst()));
                 continue;
             }
-            var fact = recorder.capturePaidSubOrder(no, sub.getSubOrderNo(), confirmed);
+            var fact = recorder.capturePaidSubOrder(no, sub.getStoreOrderNo(), confirmed);
             facts.insert(fact);
             var ref = ref(fact);
-            events.publish(new OrderPrintFactReady(no, sub.getSubOrderNo(), ref));
+            events.publish(new OrderPrintFactReady(no, sub.getStoreOrderNo(), ref));
             result.add(ref);
         }
         return List.copyOf(result);
@@ -95,11 +95,11 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
     /** 同一子单、同一场景只冻结一份事实（重入返回已有的那份）；与业务同事务写入并发事件。 */
     private PrintFactRef record(String orderNo, String subNo, String scene,
             java.util.function.Supplier<BizPrintFact> capture) {
+        // 门店订单号全局唯一；订单改造 K3 起单店零售单的事实没有合并支付单号，按它去重会漏
         var existing =
                 facts.selectList(
                         new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
-                                .eq("order_no", orderNo)
-                                .eq("sub_order_no", subNo)
+                                .eq("store_order_no", subNo)
                                 .eq("scene", scene));
         if (!existing.isEmpty()) return ref(existing.getFirst());
         var fact = capture.get();
@@ -113,7 +113,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         return facts
                 .selectList(
                         scoped(s)
-                                .and(q -> q.eq("order_no", no).or().eq("sub_order_no", no))
+                                .and(q -> q.eq("pay_group_no", no).or().eq("store_order_no", no))
                                 .orderByAsc("id")
                                 .last("LIMIT 101"))
                 .stream()
@@ -146,7 +146,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         var f =
                 facts.selectOne(
                         scoped(s)
-                                .and(w -> w.eq("sub_order_no", r.no()).or().eq("order_no", r.no()))
+                                .and(w -> w.eq("store_order_no", r.no()).or().eq("pay_group_no", r.no()))
                                 .eq("print_fact_no", r.factNo())
                                 .eq("biz_revision", r.revision())
                                 .eq("scene", r.scene()));
@@ -162,8 +162,8 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         if (f == null || !ref(f).equals(r)) throw new PrintFailure("print.factNotFound");
         return new PrintFact(
                 r,
-                f.getOrderNo(),
-                f.getSubOrderNo(),
+                f.getPayGroupNo(),
+                f.getStoreOrderNo(),
                 f.getTriggerType(),
                 f.getSourceFactKey(),
                 f.getSourceOccurredAt().toInstant(ZoneOffset.UTC),
@@ -224,7 +224,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                                 .eq("tenant_no", ref.tenantNo())
                                 .eq("entity_no", ref.entityNo())
                                 .eq("store_no", ref.storeNo())
-                                .eq("sub_order_no", fact.subOrderNo()));
+                                .eq("store_order_no", fact.subOrderNo()));
         if (sub == null)
             return new PrintExecutionGuard(
                     false, GuardDecision.HOLD_UNKNOWN, ref.bizRevision(), false, "SOURCE_MISSING");
@@ -248,8 +248,9 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         var rows =
                 facts.selectList(
                         new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
-                                .eq("order_no", orderNo)
-                                .eq(subNo != null, "sub_order_no", subNo));
+                                // 订单改造 K3：单店零售单没有合并支付单，有门店订单号就只按它找
+                                .eq(subNo == null, "pay_group_no", orderNo)
+                                .eq(subNo != null, "store_order_no", subNo));
         for (var row : rows) {
             var ref = ref(row);
             events.publish(
@@ -258,7 +259,7 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                             new PrintControlFact(
                                     new PrintScope(ref.tenantNo(), ref.entityNo(), ref.storeNo()),
                                     orderNo,
-                                    row.getSubOrderNo(),
+                                    row.getStoreOrderNo(),
                                     controlNo,
                                     type,
                                     row.getBizRevision(),

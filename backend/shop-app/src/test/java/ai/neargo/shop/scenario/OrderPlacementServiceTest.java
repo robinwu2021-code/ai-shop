@@ -60,7 +60,7 @@ class OrderPlacementServiceTest {
         assertThat(p.payAmountMinor()).isEqualTo(1200);
         assertThat(p.currency()).isEqualTo("TWD");
         assertThat(p.lines()).extracting(OrderPlacementPort.PlacedLine::amountMinor).containsExactly(900L, 300L);
-        assertThat(count("ord_order WHERE order_no=? AND pay_amount=1200", p.orderNo())).isEqualTo(1);
+        assertThat(count("ord_pay_group WHERE pay_group_no=? AND pay_amount=1200", p.orderNo())).isEqualTo(1);
         assertThat(count("ord_price_quote WHERE quote_no=? AND status='CONSUMED' AND retained_ref=?", quote, p.subOrderNo()))
                 .isEqualTo(1);
 
@@ -134,7 +134,7 @@ class OrderPlacementServiceTest {
         assertConflict(() -> port.place(place(new SourceKey("APPOINTMENT", no, 1), "POSTPAY", visit.checkNo(),
                 quote(new QL("Q1", "SKU1", "GOODS", "1", 100, 100)), List.of(line("y", "SKU1", "1", "GOODS", "Q1")))));
 
-        main.update("UPDATE `" + trade + "`.ord_sub_order SET status='PAID' WHERE sub_order_no=?", r2.subOrderNo());
+        main.update("UPDATE `" + trade + "`.ord_store_order SET status='PAID' WHERE store_order_no=?", r2.subOrderNo());
         assertConflict(() -> port.place(place(new SourceKey("APPOINTMENT", no, 2), "POSTPAY", visit.checkNo(),
                 quote(new QL("Q2", "SKU2", "GOODS", "1", 100, 100)), List.of(line("y", "SKU2", "1", "GOODS", "Q2")))));
         assertConflict(() -> port.voidPlacement(id, new SourceKey("APPOINTMENT", no, 2), "CANCEL"));
@@ -149,7 +149,7 @@ class OrderPlacementServiceTest {
                 List.of(line("a", "SKU1", "1", "GOODS", "Q1"))));
         assertThat(port.voidPlacement(id, key, "BUYER").status()).isEqualTo("CANCELLED");
         assertThat(port.voidPlacement(id, key, "BUYER").replayed()).isTrue();
-        assertThat(count("ord_order WHERE order_no=? AND status='CANCELLED'", p.orderNo())).isEqualTo(1);
+        assertThat(count("ord_pay_group WHERE pay_group_no=? AND status='CANCELLED'", p.orderNo())).isEqualTo(1);
         assertConflict(() -> port.place(place(key, "PREPAY", null, quote(new QL("Q2", "SKU2", "GOODS", "1", 100, 100)),
                 List.of(line("b", "SKU2", "1", "GOODS", "Q2")))));
     }

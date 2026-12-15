@@ -1,13 +1,18 @@
 package ai.neargo.shop.invoice.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.AccountView;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.ActivateCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.BlockingStore;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CreateAccountCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.CredentialsCommand;
 import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.RouteView;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.SwitchCheckView;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.SwitchCommand;
+import ai.neargo.shop.invoice.dto.InvoiceChannelDtos.VerificationView;
 import ai.neargo.shop.invoice.entity.IvcRegimeProfile;
 import ai.neargo.shop.invoice.gateway.AccountCapability;
 import ai.neargo.shop.invoice.gateway.CredentialField;
@@ -19,6 +24,7 @@ import ai.neargo.shop.invoice.regime.InvoiceRegimes;
 import ai.neargo.shop.invoice.regime.tw.TwQrCipher;
 import ai.neargo.shop.invoice.service.ChannelAccountStatus;
 import ai.neargo.shop.invoice.service.InvoiceChannelService;
+import ai.neargo.shop.invoice.service.InvoiceTransmissionService;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -27,10 +33,13 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import javax.sql.DataSource;
@@ -77,6 +86,10 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     /** 发票资格拦截（台湾发票 P1 S8）；没装配时不拦（单测手工装配） */
     @Autowired(required = false)
     private InvoiceEligibilityGuard eligibility;
+
+    /** 重新提交凭据后解除暂停（S3）；上传服务也注入本服务，这里按需取，避免构造期成环 */
+    @Autowired
+    private ObjectProvider<InvoiceTransmissionService> transmissions;
 
     public InvoiceChannelServiceImpl(@Qualifier(ModuleDataSources.INVOICE_DATA_SOURCE) DataSource dataSource,
             @Qualifier(ModuleDataSources.INVOICE_TX_MANAGER) PlatformTransactionManager invoiceTransactions,
@@ -132,9 +145,12 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
     @Override
     public RouteView submitCredentials(Scope scope, String accountNo, CredentialsCommand command) {
         requireEnvironment();
+        if (command.halfRoute()) throw BizException.of(ErrorCode.BAD_REQUEST, "rangeNo");
         var staged = account(scope, accountNo, ACCOUNT_ROWS, false);
-        var replay = replayedRoute(scope, staged.view(), accountNo, command.expectedRouteVersion());
-        if (replay.isPresent()) return replay.get();
+        if (!command.verifyOnly()) {
+            var replay = replayedRoute(scope, staged.view(), accountNo, command.expectedRouteVersion());
+            if (replay.isPresent()) return replay.get();
+        }
         requireEligible(scope);
         gatewayPolicy.requireSelectable(staged.view().regimeCode(), staged.view().channelCode());
         var capability = gateways.capability(staged.view().channelCode(), AccountCapability.class)
@@ -150,10 +166,12 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         if (!staged.view().sellerTaxId().equals(office.taxId()))
             throw BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, "tax_id_mismatch");
 
-        return invoiceTx.execute(tx -> {
+        var route = invoiceTx.execute(tx -> {
             var locked = account(scope, accountNo, ACCOUNT_ROWS, true);
-            var again = replayedRoute(scope, locked.view(), accountNo, command.expectedRouteVersion());
-            if (again.isPresent()) return again.get();
+            if (!command.verifyOnly()) {
+                var again = replayedRoute(scope, locked.view(), accountNo, command.expectedRouteVersion());
+                if (again.isPresent()) return again.get();
+            }
             if (locked.view().currentRevision() != staged.view().currentRevision()) throw conflict();
             var profile = profile(scope.tenantNo(), scope.entityNo(), locked.view().regimeCode(), true);
             if (!profile.getSellerTaxId().equals(locked.view().sellerTaxId())) throw state();
@@ -172,8 +190,19 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                      WHERE id=?
                     """, String.valueOf(accountRef), qrRef == null ? null : String.valueOf(qrRef),
                     ChannelAccountStatus.ACTIVE.name(), scope.actorNo(), now(), id);
+            if (command.verifyOnly()) return route(profile).orElseGet(() -> noRoute(scope, profile));
             return setCurrent(scope, profile, accountNo, command.rangeNo(), command.expectedRouteVersion());
         });
+        // 使用中的账户换了凭据：营业人暂停与这个账户被暂停的上传一并放回（S3）
+        if (accountNo.equals(route.activeAccountNo())) {
+            var service = transmissions.getIfAvailable();
+            if (service != null) service.releaseHeld(scope.tenantNo(), scope.entityNo(), route.regimeCode(), accountNo);
+        }
+        return route;
+    }
+
+    private RouteView noRoute(Scope scope, IvcRegimeProfile profile) {
+        return new RouteView(scope.entityNo(), profile.getRegimeCode(), environment, null, 0L, profile.getUpdatedAt());
     }
 
     /** 当前路由已是这个账户、版本恰好是期望值 + 1：同一请求的重放，原样返回。 */
@@ -216,6 +245,110 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
         return setCurrent(scope, profile, command.accountNo(), command.rangeNo(), command.expectedRouteVersion());
     }
 
+    /**
+     * 商家端设为当前（S1、S5）。从别的使用中账户切过来时，先在锁内做与 {@link #switchCheck} 相同的检查，
+     * 不过回 26002 并带上原因；通过后把本期起没用过的手动号段改绑到新账户（服务商配的号段仍归领号的账户）。
+     * 还没有路由时（首次开通）必须带本期号段。
+     */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.INVOICE_TX_MANAGER)
+    public RouteView activate(Scope scope, SwitchCommand command) {
+        requireEnvironment();
+        var snapshot = account(scope, command.accountNo());
+        var profile = profile(scope.tenantNo(), scope.entityNo(), snapshot.view().regimeCode(), true);
+        var current = route(profile);
+        var replay = current.filter(r -> r.activeAccountNo().equals(command.accountNo())
+                && r.routeVersion() == command.expectedRouteVersion() + 1);
+        if (replay.isPresent()) return replay.get();
+        requireEligible(scope);
+        if (!ChannelAccountStatus.ACTIVE.name().equals(snapshot.view().status())) throw state();
+        if (!profile.getSellerTaxId().equals(snapshot.view().sellerTaxId())) throw state();
+        boolean switching = current.isPresent() && !current.get().activeAccountNo().equals(command.accountNo());
+        if (switching) {
+            var check = check(scope, profile, command.accountNo());
+            if (!check.ok()) {
+                var details = new LinkedHashMap<String, Object>();
+                details.put("reason", "SWITCH_BLOCKED");
+                details.put("pendingUploads", check.pendingUploads());
+                details.put("blockingStores", check.blockingStores().stream()
+                        .map(b -> Map.of("storeNo", b.storeNo(), "reason", b.reason())).toList());
+                throw new BizDetailedException(ErrorCode.INVOICE_STATE_INVALID, details);
+            }
+            rebindUnused(scope, profile, command.accountNo());
+        }
+        if (command.rangeNo() != null)
+            return setCurrent(scope, profile, command.accountNo(), command.rangeNo(), command.expectedRouteVersion());
+        if (current.isEmpty()) throw BizException.of(ErrorCode.INVOICE_RANGE_INVALID);
+        return moveRoute(scope, profile, command.accountNo(), command.expectedRouteVersion());
+    }
+
+    @Override
+    public SwitchCheckView switchCheck(Scope scope, String accountNo) {
+        requireEnvironment();
+        var snapshot = account(scope, accountNo);
+        var profile = profile(scope.tenantNo(), scope.entityNo(), snapshot.view().regimeCode(), false);
+        return check(scope, profile, accountNo);
+    }
+
+    /**
+     * 切换检查（S5，决策 Q1）：本主体还有没上传完的发票（{@code ivc_transmission} 非 SENT）；
+     * 有开票设定的门店在目标账户本期没有可用号段——可用＝已绑目标账户，或没用过、不是服务商配的（切换时会改绑），
+     * 与 {@link #setCurrent} 的号段规则同一判断。
+     */
+    private SwitchCheckView check(Scope scope, IvcRegimeProfile profile, String accountNo) {
+        String period = regimes.require(profile.getRegimeCode()).periodOf(Instant.now());
+        Long pending = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ivc_transmission WHERE tenant_no=? AND entity_no=? AND status<>'SENT'
+                """, Long.class, scope.tenantNo(), scope.entityNo());
+        var stores = jdbc.queryForList("""
+                SELECT store_no FROM ivc_store_setting WHERE tenant_no=? AND entity_no=? ORDER BY store_no
+                """, String.class, scope.tenantNo(), scope.entityNo());
+        var blocking = stores.stream().filter(store -> {
+            Long usable = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM ivc_number_range
+                     WHERE tenant_no=? AND entity_no=? AND regime_code=? AND period_code=? AND status='ACTIVE'
+                       AND next_no <= end_no AND store_no IN (?, '*')
+                       AND (channel_account_no=? OR (next_no=start_no
+                            AND (allocation_owner IS NULL OR allocation_owner<>'PROVIDER')))
+                    """, Long.class, scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), period, store,
+                    accountNo);
+            return usable == null || usable == 0;
+        }).map(store -> new BlockingStore(store, "NO_USABLE_RANGE")).toList();
+        long uploads = pending == null ? 0 : pending;
+        return new SwitchCheckView(uploads == 0 && blocking.isEmpty(), uploads, blocking);
+    }
+
+    /** 切换时：本期起没用过、不是服务商配的号段改绑到新账户。调用方已锁税制行。 */
+    private void rebindUnused(Scope scope, IvcRegimeProfile profile, String accountNo) {
+        String period = regimes.require(profile.getRegimeCode()).periodOf(Instant.now());
+        jdbc.update("""
+                UPDATE ivc_number_range SET channel_account_no=?, updated_at=?
+                 WHERE tenant_no=? AND entity_no=? AND regime_code=? AND period_code >= ? AND status='ACTIVE'
+                   AND next_no=start_no AND (allocation_owner IS NULL OR allocation_owner<>'PROVIDER')
+                   AND (channel_account_no IS NULL OR channel_account_no<>?)
+                """, accountNo, now(), scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), period, accountNo);
+    }
+
+    /** 单个账户测试连线（S4）：只读，不动凭据、版本与路由。 */
+    @Override
+    public VerificationView verify(Scope scope, String accountNo) {
+        requireEnvironment();
+        var snapshot = account(scope, accountNo);
+        var merchant = credentials.of(snapshot.profile())
+                .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, "account_not_configured"));
+        var capability = gateways.capability(snapshot.view().channelCode(), AccountCapability.class)
+                .orElseThrow(() -> BizException.of(ErrorCode.INVOICE_PROVIDER_UNSUPPORTED, "verify_account"));
+        AccountCapability.ProviderOffice office;
+        try {
+            office = capability.verify(merchant);
+        } catch (ProviderException ex) {
+            throw BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, ex.kind().name());
+        }
+        if (!snapshot.view().sellerTaxId().equals(office.taxId()))
+            throw BizException.of(ErrorCode.INVOICE_PROVIDER_REJECTED, "tax_id_mismatch");
+        return new VerificationView(accountNo, office.taxId(), office.name(), now());
+    }
+
     /** 设为当前：校验并绑号段、路由版本 + 1。调用方已锁税制行、在发票库事务里。 */
     private RouteView setCurrent(Scope scope, IvcRegimeProfile profile, String accountNo, String rangeNo,
             long expectedRouteVersion) {
@@ -244,6 +377,14 @@ public class InvoiceChannelServiceImpl implements InvoiceChannelService {
                        AND (channel_account_no IS NULL OR channel_account_no=?)
                     """, accountNo, now, scope.tenantNo(), scope.entityNo(), profile.getRegimeCode(), rangeNo, other);
         }
+        return moveRoute(scope, profile, accountNo, expectedRouteVersion);
+    }
+
+    /** 路由指向新账户、版本 + 1。调用方已锁税制行、在发票库事务里。 */
+    private RouteView moveRoute(Scope scope, IvcRegimeProfile profile, String accountNo, long expectedRouteVersion) {
+        long current = route(profile).map(RouteView::routeVersion).orElse(0L);
+        if (current != expectedRouteVersion) throw conflict();
+        var now = now();
         long next = current + 1;
         profiles.update(null, new UpdateWrapper<IvcRegimeProfile>().eq("id", profile.getId())
                 .set("active_account_no", accountNo).set("route_version", next)

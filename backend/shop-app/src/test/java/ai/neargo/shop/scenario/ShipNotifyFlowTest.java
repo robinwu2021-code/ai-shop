@@ -113,7 +113,7 @@ class ShipNotifyFlowTest {
 
     private void publishShipped(String fixtureKey, String fulfillment, String company, String no) {
         String subNo = OrderLogisticsFixture.seed(jdbc, true, USER, fulfillment);
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", subNo);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", subNo);
         String eventNo = fixtureKey + ":" + subNo;
         eventBus.publish(eventNo, new OrderEvents.SubOrderShipped(
                 subNo, "O-" + subNo, "LG-MERCHANT", USER, fulfillment, company, no));
@@ -123,7 +123,7 @@ class ShipNotifyFlowTest {
 
     private void publishCompleted(String fixtureKey, String fulfillment) {
         String subNo = OrderLogisticsFixture.seed(jdbc, true, USER, fulfillment);
-        jdbc.update("UPDATE ord_sub_order SET status='COMPLETED' WHERE sub_order_no=?", subNo);
+        jdbc.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no=?", subNo);
         String eventNo = fixtureKey + ":" + subNo;
         eventBus.publish(eventNo, new OrderEvents.SubOrderCompleted(
                 subNo, "O-" + subNo, "LG-MERCHANT", USER, fulfillment));

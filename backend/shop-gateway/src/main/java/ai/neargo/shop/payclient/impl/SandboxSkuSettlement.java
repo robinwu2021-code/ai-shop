@@ -56,12 +56,12 @@ final class SandboxSkuSettlement {
         if (sub == null || amount == null || amount != AMOUNT) throw BizException.of(ErrorCode.BAD_REQUEST);
         writes.executeWithoutResult(tx -> {
             var rows = db.query("""
-                    SELECT s.order_no, i.sku_no, i.qty, o.currency, o.pay_amount
-                    FROM ord_sub_order s JOIN ord_order o ON o.order_no=s.order_no AND o.tenant_no=s.tenant_no
-                    JOIN ord_item i ON i.sub_order_no=s.sub_order_no AND i.order_no=s.order_no AND i.tenant_no=s.tenant_no
-                    WHERE s.tenant_no='MAIN' AND s.store_no=? AND s.sub_order_no=?
+                    SELECT COALESCE(s.pay_group_no, s.store_order_no), i.sku_no, i.qty, s.currency, s.pay_amount
+                    FROM ord_store_order s
+                    JOIN ord_item i ON i.store_order_no=s.store_order_no AND i.tenant_no=s.tenant_no
+                    WHERE s.tenant_no='MAIN' AND s.store_no=? AND s.store_order_no=?
                       AND s.admission_kind='STORE_SALE' AND s.status='WAIT_PAY'
-                      AND s.deleted=0 AND o.deleted=0 AND i.deleted=0
+                      AND s.deleted=0 AND i.deleted=0
                     FOR UPDATE
                     """, (rs, i) -> new Sale(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getLong(5)),
                     store, sub);
@@ -133,8 +133,8 @@ final class SandboxSkuSettlement {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         if (db.update("""
-                UPDATE ord_sub_order SET status='REFUNDED',refunded_minor=?,refund_progress='FULL',version=version+1
-                WHERE tenant_no='MAIN' AND store_no=? AND sub_order_no=? AND order_no=? AND status='COMPLETED'
+                UPDATE ord_store_order SET status='REFUNDED',refunded_minor=?,refund_progress='FULL',version=version+1
+                WHERE tenant_no='MAIN' AND store_no=? AND store_order_no=? AND COALESCE(pay_group_no, store_order_no)=? AND status='COMPLETED'
                 """, AMOUNT, store, link.sub(), link.order()) != 1) throw BizException.of(ErrorCode.CONFLICT);
         setPhase(link, "REFUNDED", refund);
     }
@@ -142,7 +142,7 @@ final class SandboxSkuSettlement {
     boolean refundRecorded(SandboxSkuRefunded event) {
         return appliesTo(event.storeNo()) && db.queryForObject("""
                 SELECT COUNT(*) FROM sandbox_sku_sale l
-                JOIN ord_sub_order s ON s.sub_order_no=l.sub_order_no AND s.order_no=l.order_no AND s.store_no=l.store_no
+                JOIN ord_store_order s ON s.store_order_no=l.sub_order_no AND COALESCE(s.pay_group_no, s.store_order_no)=l.order_no AND s.store_no=l.store_no
                 JOIN prd_stock_lock k ON k.lock_no=l.order_no AND k.fulfillment_ref=l.sub_order_no
                     AND k.store_no=l.store_no AND k.sku_no=l.sku_no
                 JOIN prd_stock_restore r ON r.original_lock_id=k.id AND r.purpose_no=l.pay_refund_no

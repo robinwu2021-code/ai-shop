@@ -65,7 +65,7 @@ class BusinessPrintFactServiceTest {
     }
     @Test void refundAliasLookupKeepsScopeTypeFactSceneAndRevisionPredicates() {
         var f=new BizPrintFact(); f.setTenantNo("MAIN"); f.setEntityNo("M1"); f.setStoreNo("S1");
-        f.setSourceType("AFTER_SALE"); f.setSourceNo("AS1"); f.setOrderNo("O1"); f.setSubOrderNo("SUB1");
+        f.setSourceType("AFTER_SALE"); f.setSourceNo("AS1"); f.setPayGroupNo("O1"); f.setStoreOrderNo("SUB1");
         f.setPrintFactNo("F1"); f.setBizRevision("1"); f.setScene("REFUND_RECEIPT"); f.setSnapshotHash("frozenHash");
         when(rows.selectOne(any())).thenReturn(f);
         var scope=new PrintScope("MAIN","M1","S1");
@@ -73,7 +73,7 @@ class BusinessPrintFactServiceTest {
         var captured=org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class);
         verify(rows).selectOne(captured.capture());
         String sql=captured.getValue().getSqlSegment();
-        for(var column:List.of("tenant_no","entity_no","store_no","source_type","print_fact_no","biz_revision","scene","source_no","order_no","sub_order_no")) assertTrue(sql.contains(column),sql);
+        for(var column:List.of("tenant_no","entity_no","store_no","source_type","print_fact_no","biz_revision","scene","source_no","pay_group_no","store_order_no")) assertTrue(sql.contains(column),sql);
         assertTrue(sql.contains(" OR "),sql);
         assertEquals("F1",service.resolveReference(new PrintSourceReference("REFUND","SUB1","F1","1","REFUND_RECEIPT"),scope).factNo());
     }
@@ -87,9 +87,9 @@ class BusinessPrintFactServiceTest {
     }
     @Test void refundsRequireTerminalOwnerProofAndUsePartialPlanInsteadOfWholeOrder() {
         var sale=new ai.neargo.shop.trade.entity.OrdAfterSale();
-        sale.setAfterSaleNo("AS1"); sale.setSubOrderNo("SUB1"); sale.setEntityNo("M1"); sale.setReason("DAMAGED");
+        sale.setAfterSaleNo("AS1"); sale.setStoreOrderNo("SUB1"); sale.setEntityNo("M1"); sale.setReason("DAMAGED");
         var sub=new ai.neargo.shop.trade.entity.OrdSubOrder();
-        sub.setTenantNo("MAIN"); sub.setEntityNo("M1"); sub.setStoreNo("S1"); sub.setSubOrderNo("SUB1"); sub.setOrderNo("O1");
+        sub.setTenantNo("MAIN"); sub.setEntityNo("M1"); sub.setStoreNo("S1"); sub.setStoreOrderNo("SUB1"); sub.setPayGroupNo("O1");
         var ex=new ai.neargo.shop.trade.order.entity.OrdRefundExecution();
         ex.setClosureVersion(2); ex.setAfterSaleNo("AS1"); ex.setSubOrderNo("SUB1"); ex.setExecutionNo("EX1"); ex.setCurrency("JPY");
         ex.setOriginPaymentNo("PAY1"); ex.setPaymentNo("REFPAY1"); ex.setPayChannel("WECHAT"); ex.setAmountMinor(300L); ex.setSucceededAt(1700000000000L);

@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
  *
  * <p>很多旅程先用 C 端登录拿会员号，再把它写进老板成员行（{@code mch_account.user_no}、
  * {@code mch_entity.owner_user_no}），最后用同一个手机登 B 端。商家端独立后，B 端只认
- * {@code mch_login}，这两个号不再是同一个。这里在 B 端登录前做一次<b>与生产迁移脚本 39 相同</b>的事：
+ * {@code mch_login}，这两个号不再是同一个。这里在 B 端登录前做一次<b>与生产迁移脚本 47 相同</b>的事：
  * 这个手机的会员号名下的成员行与主体，挂到这个手机的全局登录人上（没有就建一个）。
  * 于是测试库的形状与迁移后的生产库一致，而产品代码一行会员表都不读。
  */

@@ -1375,7 +1375,7 @@
 发票	B端	POST	/biz/invoice-setup/store-items	/biz/invoice-setup/store-items			不变		BizInvoiceStoreSetupController#addItem	ivc_store_item, ivc_store_setting
 发票	B端	GET	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings			不变	H04、H04p、H10、I01、I04、I05、SYS-SYNC、W00、Z02	BizInvoiceStoreSetupController#settings	ivc_store_setting
 发票	B端	PUT	/biz/invoice-setup/store-settings	/biz/invoice-setup/store-settings			不变	I01	BizInvoiceStoreSetupController#saveSettings	ivc_store_setting
-发票	B端	POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	/biz/invoice/allowance/void	invoiceNo、allowanceNo	body	按规则推导		BizInvoiceController#voidAllowance	ivc_allowance, ivc_invoice, ivc_invoice_line, ivc_regime_profile, ivc_transmission, ivc_transmission_attempt
+发票	B端	POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	/biz/invoice/allowance/cancel	invoiceNo、allowanceNo	body	已上线（网关别名）	SYS-OTHER	BizInvoiceController#voidAllowance	ivc_allowance, ivc_invoice, ivc_invoice_line, ivc_regime_profile, ivc_transmission, ivc_transmission_attempt
 发票	B端	POST	/biz/invoices/{invoiceNo}/allowances	/biz/invoice/allowances	invoiceNo	body	已上线（网关别名）	SYS-OTHER	BizInvoiceController#allowance	ivc_allowance, ivc_invoice, ivc_invoice_line, ivc_regime_profile, ivc_transmission, ivc_transmission_attempt, sys_outbox
 发票	B端	GET	/biz/invoices/{invoiceNo}/deliveries	/biz/invoice/deliveries	invoiceNo	查询串	已上线（网关别名）	I03	BizInvoiceDeliveryController#deliveries	ivc_invoice_delivery
 发票	B端	POST	/biz/invoices/{invoiceNo}/deliveries	/biz/invoice/deliveries	invoiceNo	body	已上线（网关别名）	I03	BizInvoiceDeliveryController#send	ivc_invoice_delivery, prn_export_task, prn_job, prn_request, sec_master_key

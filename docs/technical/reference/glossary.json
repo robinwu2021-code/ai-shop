@@ -1288,12 +1288,6 @@
           "ar": "لا يوجد شيء هنا بعد"
         },
         {
-          "key": "common.later",
-          "zh-CN": "以后再说",
-          "en": "Later",
-          "ar": "لاحقًا"
-        },
-        {
           "key": "common.loadFailed",
           "zh-CN": "没能加载出来",
           "en": "Could not load",
@@ -3526,112 +3520,10 @@
           "ar": "عرض الطلبات"
         },
         {
-          "key": "merchant.appLatestVersion",
-          "zh-CN": "最新版本 {v}",
-          "en": "Latest version {v}",
-          "ar": "أحدث إصدار {v}"
-        },
-        {
-          "key": "merchant.appLinkCopied",
-          "zh-CN": "地址已复制，用手机浏览器打开",
-          "en": "Link copied — open it in your phone browser",
-          "ar": "تم نسخ الرابط — افتحه في متصفح هاتفك"
-        },
-        {
-          "key": "merchant.appQrHide",
-          "zh-CN": "收起二维码",
-          "en": "Hide QR code",
-          "ar": "إخفاء رمز QR"
-        },
-        {
-          "key": "merchant.appQrHint",
-          "zh-CN": "用另一台手机扫，或让旁边的人扫",
-          "en": "Scan with another phone, or let someone next to you scan it",
-          "ar": "امسحه بهاتف آخر، أو دع من بجوارك يمسحه"
-        },
-        {
-          "key": "merchant.appQrShow",
-          "zh-CN": "显示二维码",
-          "en": "Show QR code",
-          "ar": "إظهار رمز QR"
-        },
-        {
-          "key": "merchant.appTip",
-          "zh-CN": "上架、接单、发货都在「虹选商家」App 里做",
-          "en": "Listing, orders and delivery all happen in the merchant app",
-          "ar": "الإدراج والطلبات والتسليم تتم كلها في تطبيق التاجر"
-        },
-        {
-          "key": "merchant.apply",
-          "zh-CN": "商家入驻",
-          "en": "Sell with us",
-          "ar": "انضم كتاجر"
-        },
-        {
-          "key": "merchant.applyDoneBody",
-          "zh-CN": "平台会尽快与你联系。上架、接单、发货这些经营动作都在「商家版」里完成，建议先装上。",
-          "en": "We will contact you shortly. Listing, orders and shipping all happen in the merchant app — worth installing now.",
-          "ar": "سنتواصل معك قريبًا. الإدراج والطلبات والشحن تتم كلها في تطبيق التاجر — يُفضّل تثبيته الآن."
-        },
-        {
-          "key": "merchant.applyDoneTitle",
-          "zh-CN": "报名已提交",
-          "en": "Application submitted",
-          "ar": "تم إرسال الطلب"
-        },
-        {
-          "key": "merchant.applyFormHint",
-          "zh-CN": "填好后运营电话联系你",
-          "en": "We'll call you to confirm the details",
-          "ar": "سنتصل بك لتأكيد البيانات"
-        },
-        {
-          "key": "merchant.applyStatus.APPROVED",
-          "zh-CN": "已通过",
-          "en": "Approved",
-          "ar": "تمت الموافقة"
-        },
-        {
-          "key": "merchant.applyStatus.PENDING",
-          "zh-CN": "待审核",
-          "en": "Submitted",
-          "ar": "قيد الانتظار"
-        },
-        {
-          "key": "merchant.applyStatus.REJECTED",
-          "zh-CN": "已驳回，可修改重提",
-          "en": "Rejected — you can resubmit",
-          "ar": "مرفوض؛ يمكنك إعادة التقديم"
-        },
-        {
-          "key": "merchant.applyStatus.REVIEWING",
-          "zh-CN": "审核中",
-          "en": "In review",
-          "ar": "قيد المراجعة"
-        },
-        {
-          "key": "merchant.applyUpdated",
-          "zh-CN": "已更新",
-          "en": "Updated",
-          "ar": "تم التحديث"
-        },
-        {
           "key": "merchant.bizOps",
           "zh-CN": "商家运营",
           "en": "Merchant console",
           "ar": "لوحة التاجر"
-        },
-        {
-          "key": "merchant.callSales",
-          "zh-CN": "有问题打 {p}",
-          "en": "Questions? Call {p}",
-          "ar": "لديك سؤال؟ اتصل بـ {p}"
-        },
-        {
-          "key": "merchant.category",
-          "zh-CN": "经营范围，如水果、粮油",
-          "en": "What you sell, e.g. fruit, groceries",
-          "ar": "ماذا تبيع، مثل: فواكه، بقالة"
         },
         {
           "key": "merchant.dim.goods",
@@ -3652,24 +3544,6 @@
           "ar": "السرعة"
         },
         {
-          "key": "merchant.getAppAndroid",
-          "zh-CN": "复制安卓下载地址",
-          "en": "Copy Android link",
-          "ar": "نسخ رابط أندرويد"
-        },
-        {
-          "key": "merchant.getAppIos",
-          "zh-CN": "复制 iOS 下载地址",
-          "en": "Copy iOS link",
-          "ar": "نسخ رابط iOS"
-        },
-        {
-          "key": "merchant.getAppTitle",
-          "zh-CN": "开店请下载「虹选商家」App",
-          "en": "To run your shop, get the Hongxuan Merchant app",
-          "ar": "لإدارة متجرك، حمّل تطبيق التاجر"
-        },
-        {
           "key": "merchant.goodsTab",
           "zh-CN": "在售商品 {n}",
           "en": "Products {n}",
@@ -3682,82 +3556,10 @@
           "ar": "ساعات العمل"
         },
         {
-          "key": "merchant.industryNotOpen",
-          "zh-CN": "这一类还没开放，我们会先记下来",
-          "en": "Not open yet — we will note it down",
-          "ar": "لم يُفتح بعد — سنسجّل رغبتك"
-        },
-        {
-          "key": "merchant.industryNote",
-          "zh-CN": "行业名称",
-          "en": "Industry name",
-          "ar": "اسم النشاط"
-        },
-        {
-          "key": "merchant.intentCategory",
-          "zh-CN": "经营范围",
-          "en": "What you sell",
-          "ar": "ماذا تبيع"
-        },
-        {
-          "key": "merchant.intentEdit",
-          "zh-CN": "修改",
-          "en": "Edit",
-          "ar": "تعديل"
-        },
-        {
-          "key": "merchant.intentIndustry",
-          "zh-CN": "店铺类型",
-          "en": "Shop type",
-          "ar": "نوع المتجر"
-        },
-        {
-          "key": "merchant.intentLocked",
-          "zh-CN": "审核中不能修改，有问题请联系客服",
-          "en": "Cannot be edited while under review — contact support if something is wrong",
-          "ar": "لا يمكن التعديل أثناء المراجعة — تواصل مع الدعم عند وجود مشكلة"
-        },
-        {
-          "key": "merchant.intentResubmit",
-          "zh-CN": "重新提交",
-          "en": "Submit again",
-          "ar": "إعادة الإرسال"
-        },
-        {
-          "key": "merchant.intentStatus",
-          "zh-CN": "状态",
-          "en": "Status",
-          "ar": "الحالة"
-        },
-        {
-          "key": "merchant.intentTitle",
-          "zh-CN": "我的入驻意向",
-          "en": "My application",
-          "ar": "طلبي"
-        },
-        {
           "key": "merchant.noRating",
           "zh-CN": "暂无评价",
           "en": "No reviews yet",
           "ar": "لا تقييمات بعد"
-        },
-        {
-          "key": "merchant.openShop",
-          "zh-CN": "我也想开店",
-          "en": "I want to open a shop",
-          "ar": "أريد فتح متجر"
-        },
-        {
-          "key": "merchant.phone",
-          "zh-CN": "手机号",
-          "en": "Phone number",
-          "ar": "رقم الجوال"
-        },
-        {
-          "key": "merchant.pickIndustry",
-          "zh-CN": "选择店铺类型",
-          "en": "Choose a shop type",
-          "ar": "اختر نوع المتجر"
         },
         {
           "key": "merchant.reply",
@@ -3776,12 +3578,6 @@
           "zh-CN": "自营",
           "en": "Platform",
           "ar": "منصة"
-        },
-        {
-          "key": "merchant.shopName",
-          "zh-CN": "店铺名称",
-          "en": "Shop name",
-          "ar": "اسم المتجر"
         },
         {
           "key": "merchant.statDays",
@@ -3812,12 +3608,6 @@
           "zh-CN": "已售单",
           "en": "Orders",
           "ar": "الطلبات"
-        },
-        {
-          "key": "merchant.submitApply",
-          "zh-CN": "提交入驻申请",
-          "en": "Submit application",
-          "ar": "إرسال الطلب"
         },
         {
           "key": "message.allRead",
@@ -36641,6 +36431,20 @@
       "package": "ai.neargo.shop.merchant.plan.entity"
     },
     {
+      "table": "mch_login",
+      "class": "MchLogin",
+      "zh": "商家登录人（TDD-商家端独立登录与员工帐号）：能登录商家端的人，与会员帐号 usr_account 无关。",
+      "module": "shop-merchant",
+      "package": "ai.neargo.shop.merchant.entity"
+    },
+    {
+      "table": "mch_login_credential",
+      "class": "MchLoginCredential",
+      "zh": "商家登录凭证：每个登录人手机、Email、密码各至多一行。",
+      "module": "shop-merchant",
+      "package": "ai.neargo.shop.merchant.entity"
+    },
+    {
       "table": "mch_notify_pref",
       "class": "MchNotifyPref",
       "zh": "门店自己的通知开关（TDD-来单四渠道与商家通知设置 §2.1）。",
@@ -37264,16 +37068,16 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_order",
+      "table": "ord_pay_group",
       "class": "OrdOrder",
       "zh": "主订单：**用户视角**——一次支付、一个支付单号（ADR-002 / E3）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_order",
-      "class": "OrdOrder",
-      "zh": "支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水 表 ord_order（门店交易库 n_trade_full）。",
+      "table": "ord_pay_group",
+      "class": "OrdPayGroup",
+      "zh": "支付单：一次结账付的一笔钱，记总金额、支付渠道、支付流水 表 ord_pay_group（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
     },
@@ -37439,6 +37243,20 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
+      "table": "ord_store_order",
+      "class": "OrdSubOrder",
+      "zh": "子订单：**商家视角**——一个 entityNo、一次分账、一条履约链、一条售后链。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.entity"
+    },
+    {
+      "table": "ord_store_order",
+      "class": "OrdStoreOrder",
+      "zh": "商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号） 表 ord_store_order（门店交易库 n_trade_full）。",
+      "module": "shop-store-mybatis",
+      "package": "ai.neargo.shop.store.entity"
+    },
+    {
       "table": "ord_store_pricing_config",
       "class": "OrdStorePricingConfig",
       "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
@@ -37451,20 +37269,6 @@
       "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_sub_order",
-      "class": "OrdSubOrder",
-      "zh": "子订单：**商家视角**——一个 entityNo、一次分账、一条履约链、一条售后链。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_sub_order",
-      "class": "OrdSubOrder",
-      "zh": "商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号） 表 ord_sub_order（门店交易库 n_trade_full）。",
-      "module": "shop-store-mybatis",
-      "package": "ai.neargo.shop.store.entity"
     },
     {
       "table": "ord_terminal_payment",
@@ -40323,6 +40127,13 @@
         "name": "AGG_SUB_ORDER",
         "value": "SUB_ORDER",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "OrderEvents",
+        "name": "AGG_STORE_ORDER",
+        "value": "STORE_ORDER",
+        "zh": "门店订单聚合（订单改造 K2、K5）：aggregateId 是门店订单号",
         "module": "shop-base"
       },
       {
@@ -44526,6 +44337,13 @@
         "module": "shop-core"
       },
       {
+        "host": "LegacyOrderStatusView",
+        "name": "POINTS_PROCESSING",
+        "value": "POINTS_PROCESSING",
+        "zh": "积分受理未完成（契约 POINTS_PROCESSING）：子单停在待付款，只能从主单认出来",
+        "module": "shop-core"
+      },
+      {
         "host": "PrintFactSourceTypes",
         "name": "ORDER",
         "value": "ORDER",
@@ -44543,6 +44361,27 @@
         "host": "PrintFactSourceTypes",
         "name": "STORED_VALUE",
         "value": "STORED_VALUE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreOrderChannel",
+        "name": "STORE",
+        "value": "STORE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreOrderChannel",
+        "name": "ONLINE",
+        "value": "ONLINE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreOrderChannel",
+        "name": "PLATFORM",
+        "value": "PLATFORM",
         "zh": "",
         "module": "shop-core"
       },
@@ -44897,6 +44736,27 @@
         "module": "shop-gateway"
       },
       {
+        "host": "MerchantCredentialVerifier",
+        "name": "GRANT_PASSWORD",
+        "value": "PASSWORD",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantCredentialVerifier",
+        "name": "GRANT_PHONE_OTP",
+        "value": "PHONE_OTP",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "MerchantCredentialVerifier",
+        "name": "GRANT_EMAIL_OTP",
+        "value": "EMAIL_OTP",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
         "host": "PaymentCollectionWork",
         "name": "TYPE",
         "value": "MERCHANT_COLLECTION_RECEIVED",
@@ -45103,6 +44963,69 @@
         "host": "MchFulfillmentChannel",
         "name": "SCOPE_SUBSET",
         "value": "SUBSET",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "ORIGIN_SIGNUP",
+        "value": "SIGNUP",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "ORIGIN_STAFF",
+        "value": "STAFF",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "ORIGIN_MIGRATED",
+        "value": "MIGRATED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLogin",
+        "name": "ORIGIN_TRANSFER",
+        "value": "TRANSFER",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLoginCredential",
+        "name": "PHONE",
+        "value": "PHONE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLoginCredential",
+        "name": "EMAIL",
+        "value": "EMAIL",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchLoginCredential",
+        "name": "PASSWORD",
+        "value": "PASSWORD",
         "zh": "",
         "module": "shop-merchant"
       },
@@ -45625,6 +45548,13 @@
         "module": "shop-merchant"
       },
       {
+        "host": "MerchantLoginServiceImpl",
+        "name": "PREFIX",
+        "value": "MLG",
+        "zh": "商家登录人号前缀",
+        "module": "shop-merchant"
+      },
+      {
         "host": "StaffAuditLogger",
         "name": "STAFF_ADD",
         "value": "STAFF_ADD",
@@ -45650,6 +45580,27 @@
         "name": "STAFF_PHONE_CHANGE",
         "value": "STAFF_PHONE_CHANGE",
         "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_PWD_RESET",
+        "value": "STAFF_PWD_RESET",
+        "zh": "重设员工密码（A2）、重发临时密码、员工自改密码（A4）",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_LOGIN_CHANGE",
+        "value": "STAFF_LOGIN_CHANGE",
+        "zh": "老板 / 店长改员工手机、Email、编号（A3）",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "StaffAuditLogger",
+        "name": "STAFF_CONTACT_CHANGE",
+        "value": "STAFF_CONTACT_CHANGE",
+        "zh": "员工补 / 改联络方式（A5、老板替门店型员工补号）",
         "module": "shop-merchant"
       },
       {
@@ -47979,9 +47930,20 @@
           "RECEIPT_CONFIRMED",
           "RECEIPT_AUTO_CONFIRMED",
           "FULLY_REFUNDED",
-          "INTERVENE"
+          "INTERVENE",
+          "PLACE",
+          "CHANNEL_IMPORTED",
+          "PAID",
+          "PAY_TIMEOUT",
+          "GROUP_CANCELLED",
+          "GROUP_CLOSED",
+          "POINTS_READY",
+          "READY",
+          "REJECT",
+          "PLATFORM_CANCEL",
+          "MERCHANT_CANCEL"
         ],
-        "zh": "订单事件（完整方案 §3 O1–O11）。",
+        "zh": "门店订单事件（订单状态机-2026-12-15 §1.1）。",
         "module": "shop-core"
       },
       {
@@ -49606,6 +49568,15 @@
         ],
         "zh": "How the current credential owner proves it is them: a code to the phone, or to the email.",
         "module": "shop-core"
+      },
+      {
+        "name": "VerifyBy",
+        "values": [
+          "PHONE",
+          "EMAIL"
+        ],
+        "zh": "",
+        "module": "shop-gateway"
       },
       {
         "name": "WithdrawalStatus",
@@ -56793,7 +56764,7 @@
       "host": "BizPerms",
       "name": "LABELS",
       "type": "Map<String, String>",
-      "value": "Map.ofEntries( Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重发员工临时密码\"))",
+      "value": "Map.ofEntries( Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重设本店员工密码与登录资料\"))",
       "zh": "权限码 → 给店主看的一句话（V71）。",
       "module": "shop-base-auth"
     },
@@ -59105,7 +59076,7 @@
       "host": "OrderMachine",
       "name": "MACHINE",
       "type": "StateMachine<OrderStatus, OrderEvent, OrderContext>",
-      "value": "StateMachine.<OrderStatus, OrderEvent, OrderContext>builder(\"order\") // O1 付款（级联自支付单）：服务类付款即出码 .from(WAIT_PAY).on(PAY_CONFIRMED).by(SYSTEM) .toOneOf(Set.of(WAIT_FULFILL, FULFILLING), (f, c) -> c.serviceClass() ? FULFILLING : WAIT_FULFILL) .emit(\"OrderPaid\").add() // O2 取消 / 关单（级联自支付单） .from(WAIT_PAY).on(CANCEL).by(SYSTEM).to(CANCELLED).add() // O3 开始备货：一次、不改状态；有进行中售后时不许点 .from(WAIT_FULFILL).on(PREPARE).by(MERCHANT).when(AUTHORIZED, NOT_PREPARED, NO_OPEN_AFTER_SALE) .stay().emit(\"OrderPrepared\").add() // O4 首张发货单揽收（级联自发货单） .from(WAIT_FULFILL).on(SHIPPED).by(SYSTEM).to(FULFILLING).emit(\"OrderShipped\").add() .from(WAIT_FULFILL).on(SHIP_BY_MERCHANT).by(MERCHANT) .when(AUTHORIZED, NO_OPEN_AFTER_SALE).to(FULFILLING).emit(\"OrderShipped\").add() // O5 自提到店 .from(WAIT_FULFILL).on(ARRIVED_AT_PICKUP).by(MERCHANT).when(AUTHORIZED).to(FULFILLING) .emit(\"OrderArrived\").add() // O6 核销：降级单只推进到履约中，由买家确认收口；有进行中售后不收口 // （与发货 / 备货 / 自动确认收货同一条：退款还挂着就把单推到完成，售后期与结算计时都从这一刻起算） .from(WAIT_FULFILL, FULFILLING).on(VERIFIED).by(MERCHANT).when(AUTHORIZED, NO_OPEN_AFTER_SALE) .toOneOf(Set.of(FULFILLING, COMPLETED), (f, c) -> c.requireBuyerConfirm() ? FULFILLING : COMPLETED) .emit(\"OrderVerified\").add() // O7 商家标记送达：自送单可能已在「配送中」（FULFILLING），也可能直接从待发货送达；有进行中售后不收口 .from(WAIT_FULFILL, FULFILLING).on(DELIVERED_BY_MERCHANT).by(MERCHANT) .when(AUTHORIZED, NO_OPEN_AFTER_SALE).to(COMPLETED) .emit(\"OrderCompleted\").add() // O8 买家确认收货：也可从待履约出发 —— 微信购物订单的「确认收货」组件不等我们标发货 .from(WAIT_FULFILL, FULFILLING).on(RECEIPT_CONFIRMED).by(BUYER).when(AUTHORIZED, ALL_SHIPPED).to(COMPLETED) .emit(\"OrderCompleted\").add() // O9 自动确认收货（不是退款，保留自动）；有进行中售后不收口 .from(FULFILLING).on(RECEIPT_AUTO_CONFIRMED).by(SYSTEM).when(AUTO_RECEIPT_DUE, NO_OPEN_AFTER_SALE) .to(COMPLETED).emit(\"OrderCompleted\").add() // O10 全部行退完（级联自退款账本） .from(WAIT_FULFILL, FULFILLING, COMPLETED).on(FULLY_REFUNDED).by(SYSTEM).when(REFUND_COMPLETE) .to(REFUNDED).emit(\"OrderRefunded\").add() // O11 人工干预：只能往前推，且不碰钱 .from(WAIT_FULFILL, FULFILLING).on(INTERVENE).by(PLATFORM).when(AUTHORIZED, REMARK) .toOneOf(Set.of(FULFILLING, COMPLETED), OrderMachine::interveneTarget) .emit(\"OrderIntervened\").add() .build()",
+      "value": "StateMachine.<OrderStatus, OrderEvent, OrderContext>builder(\"order\") // O1 付款（级联自支付单）：服务类付款即出码 .from(WAIT_PAY).on(PAY_CONFIRMED).by(SYSTEM) .toOneOf(Set.of(WAIT_FULFILL, FULFILLING), (f, c) -> c.serviceClass() ? FULFILLING : WAIT_FULFILL) .emit(\"OrderPaid\").add() // O2 取消 / 关单（级联自支付单）；P2 店员、顾客取消：没收过钱、没有收款在等结果 .from(WAIT_PAY).on(CANCEL).by(SYSTEM, MERCHANT, BUYER).when(NOTHING_COLLECTED).to(CANCELLED) .emit(\"StoreOrderCancelled\").add() // S1 启动结帐、线上下单 .create().on(PLACE).by(BUYER, MERCHANT, SYSTEM).to(WAIT_PAY).emit(\"StoreOrderPlaced\").add() // S2 平台单导入（平台已代收款） .create().on(CHANNEL_IMPORTED).by(CHANNEL, SYSTEM).to(WAIT_FULFILL).emit(\"StoreOrderPlaced\").add() // P1 付清：结帐即交付的到已完成，服务类到履约中，其余待履约（状态机 §1.1、§10 第 2 条） .from(WAIT_PAY).on(PAID).by(SYSTEM).when(PAID_IN_FULL) .toOneOf(Set.of(COMPLETED, FULFILLING, WAIT_FULFILL), OrderMachine::paidTarget) .emit(\"StoreOrderPaid\").add() // P3 逾期：只有设了截止时间的线上单 .from(WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CANCELLED) .emit(\"StoreOrderCancelled\").add() // P4 合并支付单取消、逾期，级联 .from(WAIT_PAY).on(GROUP_CANCELLED).by(SYSTEM).to(CANCELLED).emit(\"StoreOrderCancelled\").add() .from(WAIT_PAY).on(GROUP_CLOSED).by(SYSTEM).to(CANCELLED).emit(\"StoreOrderCancelled\").add() // P5 积分确认完成：状态不变，pay_stage 由调用方改 .from(WAIT_PAY).on(POINTS_READY).by(SYSTEM).stay().add() // O3b 已备好（线上单）：状态不变，记 ready_at .from(WAIT_FULFILL).on(READY).by(MERCHANT).when(AUTHORIZED, NO_OPEN_AFTER_SALE).stay() .emit(\"StoreOrderReady\").add() // O12 拒单、平台取消、商家取消：还没开始备货；已收的钱原路退（平台单由平台退） .from(WAIT_FULFILL).on(REJECT).by(MERCHANT).when(AUTHORIZED, NOT_PREPARED).to(CANCELLED) .emit(\"StoreOrderCancelled\").add() .from(WAIT_FULFILL).on(MERCHANT_CANCEL).by(MERCHANT).when(AUTHORIZED, NOT_PREPARED).to(CANCELLED) .emit(\"StoreOrderCancelled\").add() .from(WAIT_FULFILL).on(PLATFORM_CANCEL).by(CHANNEL, SYSTEM).to(CANCELLED) .emit(\"StoreOrderCancelled\").add() // O3 开始备货：一次、不改状态；有进行中售后时不许点 .from(WAIT_FULFILL).on(PREPARE).by(MERCHANT).when(AUTHORIZED, NOT_PREPARED, NO_OPEN_AFTER_SALE) .stay().emit(\"OrderPrepared\").add() // O4 首张发货单揽收（级联自发货单） .from(WAIT_FULFILL).on(SHIPPED).by(SYSTEM).to(FULFILLING).emit(\"OrderShipped\").add() .from(WAIT_FULFILL).on(SHIP_BY_MERCHANT).by(MERCHANT) .when(AUTHORIZED, NO_OPEN_AFTER_SALE).to(FULFILLING).emit(\"OrderShipped\").add() // O5 自提到店 .from(WAIT_FULFILL).on(ARRIVED_AT_PICKUP).by(MERCHANT).when(AUTHORIZED).to(FULFILLING) .emit(\"OrderArrived\").add() // O6 核销：降级单只推进到履约中，由买家确认收口；有进行中售后不收口 // （与发货 / 备货 / 自动确认收货同一条：退款还挂着就把单推到完成，售后期与结算计时都从这一刻起算） .from(WAIT_FULFILL, FULFILLING).on(VERIFIED).by(MERCHANT).when(AUTHORIZED, NO_OPEN_AFTER_SALE) .toOneOf(Set.of(FULFILLING, COMPLETED), (f, c) -> c.requireBuyerConfirm() ? FULFILLING : COMPLETED) .emit(\"OrderVerified\").add() // O7 商家标记送达：自送单可能已在「配送中」（FULFILLING），也可能直接从待发货送达；有进行中售后不收口 .from(WAIT_FULFILL, FULFILLING).on(DELIVERED_BY_MERCHANT).by(MERCHANT) .when(AUTHORIZED, NO_OPEN_AFTER_SALE).to(COMPLETED) .emit(\"OrderCompleted\").add() // O8 买家确认收货：也可从待履约出发 —— 微信购物订单的「确认收货」组件不等我们标发货 .from(WAIT_FULFILL, FULFILLING).on(RECEIPT_CONFIRMED).by(BUYER).when(AUTHORIZED, ALL_SHIPPED).to(COMPLETED) .emit(\"OrderCompleted\").add() // O9 自动确认收货（不是退款，保留自动）；有进行中售后不收口 .from(FULFILLING).on(RECEIPT_AUTO_CONFIRMED).by(SYSTEM).when(AUTO_RECEIPT_DUE, NO_OPEN_AFTER_SALE) .to(COMPLETED).emit(\"OrderCompleted\").add() // O10 全部行退完（级联自退款账本） .from(WAIT_FULFILL, FULFILLING, COMPLETED).on(FULLY_REFUNDED).by(SYSTEM).when(REFUND_COMPLETE) .to(REFUNDED).emit(\"OrderRefunded\").add() // O11 人工干预：只能往前推，且不碰钱 .from(WAIT_FULFILL, FULFILLING).on(INTERVENE).by(PLATFORM).when(AUTHORIZED, REMARK) .toOneOf(Set.of(FULFILLING, COMPLETED), OrderMachine::interveneTarget) .emit(\"OrderIntervened\").add() .build()",
       "zh": "",
       "module": "shop-core"
     },
@@ -59163,6 +59134,14 @@
       "type": "String",
       "value": "ai.neargo.shop.trade.entity.OrdOrder.WAIT_OFFLINE_PAY",
       "zh": "等商家当面收款（线下支付）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderProjectionSql",
+      "name": "SET",
+      "type": "String",
+      "value": "\"UPDATE ord_store_order s SET currency = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END, paid_at = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END, pay_deadline_at = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END, payable_sealed_at = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END, pay_scene = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END, receipt_provenance = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END, offline_confirmed_by = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END, offline_confirmed_at = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END, client_order_no = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END, invoice_timing = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END, points_integrated = CASE WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END, pay_stage = CASE WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE' WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING' ELSE 'NONE' END ELSE 'NONE' END, pay_state = CASE WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID' WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID' WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED' WHEN s.status = 'REFUNDED' THEN 'REFUNDED' WHEN s.refunded_minor = 0 THEN 'PAID' WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END, progress = CASE WHEN s.order_channel = 'STORE' THEN 'NONE' WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED' WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE' WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW' WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING' WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP' WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER' WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
+      "zh": "编译期常量（注解里要用），所以整段写死。",
       "module": "shop-core"
     },
     {
@@ -59254,11 +59233,43 @@
       "module": "shop-core"
     },
     {
+      "host": "StoreSaleNumbers",
+      "name": "MATCH",
+      "type": "String",
+      "value": "\"(store_order_no = {0} OR pay_group_no = {0})\"",
+      "zh": "SQL 片段：按对外单号找门店订单（门店订单号，或旧单的合并支付单号）",
+      "module": "shop-core"
+    },
+    {
       "host": "TradeStates",
       "name": "UNPAID",
       "type": "Set<String>",
       "value": "Set.of(\"WAIT_PAY\", \"TO_PAY\")",
       "zh": "设计注释里的「待付款」写法 TO_PAY 与 WAIT_PAY 同义（T1-Q1）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "TradeStates",
+      "name": "TO_FULFILL",
+      "type": "Set<String>",
+      "value": "Set.of(\"TO_FULFILL\", \"WAIT_FULFILL\")",
+      "zh": "子单已付款待履约：短值 TO_FULFILL，旧值 WAIT_FULFILL",
+      "module": "shop-core"
+    },
+    {
+      "host": "TradeStates",
+      "name": "TO_OFF_PAY",
+      "type": "Set<String>",
+      "value": "Set.of(\"TO_OFF_PAY\", \"WAIT_OFFLINE_PAY\")",
+      "zh": "支付单待当面收款：短值 TO_OFF_PAY，旧值 WAIT_OFFLINE_PAY",
+      "module": "shop-core"
+    },
+    {
+      "host": "TradeStates",
+      "name": "TO_POINTS",
+      "type": "Set<String>",
+      "value": "Set.of(\"TO_POINTS\", \"POINTS_PENDING\")",
+      "zh": "支付单积分待确认：短值 TO_POINTS，旧值 POINTS_PENDING",
       "module": "shop-core"
     },
     {
@@ -59491,6 +59502,22 @@
       "type": "Set<String>",
       "value": "Set.of(\"SKU_UPSERTED\", \"SKU_RETIRED\", \"GOODS_ON_SALE_CHANGED\", \"SKU_INV_MODE_CHANGED\")",
       "zh": "与 shop.events.outbox-event-types 默认值一致，由 InventoryProductBrokerTest 守着。",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "MerchantCredentialVerifier",
+      "name": "PERSON_KEY",
+      "type": "String",
+      "value": "\"pwd:login:user:\"",
+      "zh": "按人连错计数（与门店代码登录、店长授权共用）",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "MerchantCredentialVerifier",
+      "name": "PERSON_RULE",
+      "type": "RateRule",
+      "value": "new RateRule(\"pwd-login-user\", Duration.ofMinutes(15), 10)",
+      "zh": "",
       "module": "shop-gateway"
     },
     {
@@ -59795,6 +59822,14 @@
       "type": "String",
       "value": "\"ENTERPRISE|INDIVIDUAL|NATURAL_PERSON\"",
       "zh": "写入时接受的值，给 Bean Validation 的 @Pattern 用",
+      "module": "shop-merchant"
+    },
+    {
+      "host": "MchLoginCredential",
+      "name": "GLOBAL",
+      "type": "String",
+      "value": "\"*\"",
+      "zh": "全局登录人（老板）的查重范围",
       "module": "shop-merchant"
     },
     {

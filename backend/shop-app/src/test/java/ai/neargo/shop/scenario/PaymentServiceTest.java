@@ -68,11 +68,11 @@ class PaymentServiceTest {
         Payable p = port.open(new Open(scope, "U1", "OP" + uid(8), true, checkNo, subs, "POS"));
         String op = opOf(p);
         assertThat(p.orderNo()).startsWith("PO");
-        assertThat(p.status()).isEqualTo("TO_OFF_PAY");
+        assertThat(p.status()).isEqualTo("WAIT_OFFLINE_PAY");
         assertThat(p.payAmountMinor()).isEqualTo(10000);
         assertThat(p.paidMinor()).isZero();
-        assertThat(count("ord_sub_order WHERE order_no=?", p.orderNo())).isEqualTo(2);
-        assertThat(count("ord_item WHERE order_no=?", p.orderNo())).isEqualTo(2);
+        assertThat(count("ord_store_order WHERE pay_group_no=?", p.orderNo())).isEqualTo(2);
+        assertThat(count("ord_item WHERE pay_group_no=?", p.orderNo())).isEqualTo(2);
         assertThat(port.open(new Open(scope, "U1", op, true, checkNo, subs, "POS")).orderNo()).isEqualTo(p.orderNo());
         assertConflict(() -> port.open(new Open(scope, "U1", op, true, checkNo, List.of(svc.subOrderNo()), "POS")));
         assertConflict(() -> placements.place(place(svcKey, "POSTPAY", checkNo,
@@ -93,8 +93,8 @@ class PaymentServiceTest {
         assertThat(paid.subOrders()).filteredOn(s -> s.subOrderNo().equals(svc.subOrderNo())).singleElement()
                 .satisfies(s -> assertThat(s.status()).isEqualTo("FULFILLING"));
         assertThat(paid.subOrders()).filteredOn(s -> s.subOrderNo().equals(goods.subOrderNo())).singleElement()
-                .satisfies(s -> assertThat(s.status()).isEqualTo("TO_FULFILL"));
-        assertThat(count("ord_order WHERE order_no=? AND pay_channel='MIXED' AND offline_confirmed_by='U1'"
+                .satisfies(s -> assertThat(s.status()).isEqualTo("WAIT_FULFILL"));
+        assertThat(count("ord_pay_group WHERE pay_group_no=? AND pay_channel='MIXED' AND offline_confirmed_by='U1'"
                 + " AND paid_at IS NOT NULL", p.orderNo())).isEqualTo(1);
         assertThat(port.settle(new Settle(scope, "U1", p.orderNo(), full.version())).status()).isEqualTo("PAID");
         assertConflict(() -> port.record(rec(p.orderNo(), "rk3", "CASH", 1)));
@@ -132,7 +132,7 @@ class PaymentServiceTest {
                 "PAY" + uid(10), "T" + uid(10), null, null));
         Payable paid = port.settle(new Settle(scope, "U1", p.orderNo(), got.version()));
         assertThat(paid.status()).isEqualTo("PAID");
-        assertThat(paid.subOrders()).singleElement().satisfies(s -> assertThat(s.status()).isEqualTo("TO_FULFILL"));
+        assertThat(paid.subOrders()).singleElement().satisfies(s -> assertThat(s.status()).isEqualTo("WAIT_FULFILL"));
         assertThat(port.find(scope, p.orderNo())).hasValueSatisfying(f -> assertThat(f.paidMinor()).isEqualTo(500));
     }
 
@@ -153,7 +153,7 @@ class PaymentServiceTest {
     record QL(String no, String sku, String kind, String qty, long unitPrice, long receivable) {}
 
     String opOf(Payable p) {
-        return main.queryForObject("SELECT operation_no FROM `" + trade + "`.ord_order WHERE order_no=?", String.class,
+        return main.queryForObject("SELECT operation_no FROM `" + trade + "`.ord_pay_group WHERE pay_group_no=?", String.class,
                 p.orderNo());
     }
 

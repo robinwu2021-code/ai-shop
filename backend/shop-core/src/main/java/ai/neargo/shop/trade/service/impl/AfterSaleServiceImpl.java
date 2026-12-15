@@ -267,7 +267,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (recordedWaybill) {
             var tv = logisticsPort == null ? null : logisticsPort.track(
                     ai.neargo.shop.spi.logistics.LogisticsPort.TrackQuery.subOrder(
-                            sub.getSubOrderNo(), "BIZ", refresh)).orElse(null);
+                            sub.getStoreOrderNo(), "BIZ", refresh)).orElse(null);
             // An order-side waybill without a current logistics binding is not proof that goods stayed in store.
             if (tv == null || tv.status() == null || tv.status().isBlank()) return FulfillStage.SHIPPED;
             waybillStatus = tv.status();
@@ -281,7 +281,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private boolean isFreshSub(String subOrderNo) {
         List<OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 orderItemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, subOrderNo)));
+                        .eq(OrdItem::getStoreOrderNo, subOrderNo)));
         return items.stream().anyMatch(
                 it -> GoodsKinds.TYPE_FRESH.equals(it.getCategoryType()));
     }
@@ -326,7 +326,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                             .eq(OrdAfterSale::getSourceRequestKey, source.requestKey())));
             if (prior != null) {
                 if (!Objects.equals(prior.getSourceRequestHash(), source.requestHash())
-                        || !Objects.equals(prior.getSubOrderNo(), subOrderNo)
+                        || !Objects.equals(prior.getStoreOrderNo(), subOrderNo)
                         || !Objects.equals(prior.getUserNo(), buyerNo)) throw BizException.of(ErrorCode.CONFLICT);
                 return detailOf(prior);
             }
@@ -393,7 +393,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
             if (pointsIntegrated(sub) || !frozenCoupon && (source == null
-                    || couponPort != null && couponPort.usedTitleOf(sub.getOrderNo()) != null))
+                    || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null))
                 throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
             var latest = latestOf(subOrderNo);
             if (latest.isPresent()) {
@@ -411,8 +411,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             as.setSourceRequestKey(source.requestKey());
             as.setSourceRequestHash(source.requestHash());
         }
-        as.setSubOrderNo(subOrderNo);
-        as.setOrderNo(sub.getOrderNo());
+        as.setStoreOrderNo(subOrderNo);
+        as.setPayGroupNo(sub.getPayGroupNo());
         as.setUserNo(sub.getUserNo());
         as.setEntityNo(sub.getEntityNo());
         // 货尚未动时无需买家寄回；即便端上误选「退货退款」，也按仅退款原路处理。
@@ -494,8 +494,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
         OrdAfterSale as = new OrdAfterSale();
         as.setAfterSaleNo(BizKey.next(BizKey.AFTER_SALE));
-        as.setSubOrderNo(subOrderNo);
-        as.setOrderNo(sub.getOrderNo());
+        as.setStoreOrderNo(subOrderNo);
+        as.setPayGroupNo(sub.getPayGroupNo());
         as.setUserNo(sub.getUserNo());
         as.setEntityNo(sub.getEntityNo());
         as.setType(OrdAfterSale.REFUND_ONLY);
@@ -523,7 +523,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private java.util.Optional<OrdAfterSale> latestOf(String subOrderNo) {
         return java.util.Optional.ofNullable(DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
-                        .eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                        .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .orderByDesc(OrdAfterSale::getId).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo)));
     }
 
@@ -555,7 +555,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public AfterSaleVO cancelForBuyer(String afterSaleNo, String buyerNo) {
         OrdAfterSale hint = own(afterSaleNo, buyerNo);
-        lockRefundChild(hint.getSubOrderNo());
+        lockRefundChild(hint.getStoreOrderNo());
         OrdAfterSale as = own(afterSaleNo, buyerNo);
         // 状态机判：买家只能在待处理 / 待寄回 / 被驳回时撤销 —— 钱已在路上、平台已介入都不能撤
         transit(as, AfterSaleEvent.WITHDRAW, Actor.BUYER, as.getUserNo(), "用户撤销申请",
@@ -608,7 +608,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             List<String> stores = List.copyOf(storeNos);
             String placeholders = java.util.stream.IntStream.range(0, stores.size())
                     .mapToObj(i -> "{" + i + "}").collect(java.util.stream.Collectors.joining(","));
-            w.apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = ord_after_sale.sub_order_no "
+            w.apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = ord_after_sale.store_order_no "
                     + "AND so.store_no IN (" + placeholders + ") AND so.deleted = 0)", stores.toArray());
         }
         w.orderByDesc(OrdAfterSale::getId);
@@ -630,7 +630,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return ai.neargo.shop.common.PageData.empty(page, size);
         }
         var query = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
-                .apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = ord_after_sale.sub_order_no "
+                .apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = ord_after_sale.store_order_no "
                         + "AND so.store_no = {0} AND so.deleted = 0)", storeNo);
         if (pending) {
             query.in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED, OrdAfterSale.WAIT_RECEIPT,
@@ -653,7 +653,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (as == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         return sub == null ? null : sub.getStoreNo();
     }
 
@@ -662,7 +662,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)
                         .eq(OrdAfterSale::getEntityNo, merchantNo).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
-        OrdSubOrder sub = as == null ? null : subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = as == null ? null : subOrderOf(as.getStoreOrderNo());
         if (sub == null || storeNo == null || !storeNo.equals(sub.getStoreNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -679,7 +679,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
-                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .eq(OrdAfterSale::getEntityNo, merchantNo)
                         .notIn(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED,
                                 OrdAfterSale.REJECTED, OrdAfterSale.CLOSED)
@@ -696,20 +696,20 @@ public class AfterSaleServiceImpl implements AfterSaleService {
      * 审批前不从旧流水猜测可退或可收回数量。
      */
     private AfterSaleVO.RefundImpact impactOf(OrdAfterSale as) {
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
-        if (sub == null || sub.getOrderNo() == null) {
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
+        if (sub == null || sub.getPayGroupNo() == null) {
             return null;
         }
         var siblings = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getOrderNo, sub.getOrderNo())));
-        boolean last = siblings.stream().filter(x -> !x.getSubOrderNo().equals(sub.getSubOrderNo()))
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, sub.getPayGroupNo())));
+        boolean last = siblings.stream().filter(x -> !x.getStoreOrderNo().equals(sub.getStoreOrderNo()))
                 .allMatch(x -> OrdSubOrder.REFUNDED.equals(x.getStatus())
                         || OrdSubOrder.CANCELLED.equals(x.getStatus()));
         if (!last) {
             return null;
         }
         String coupon = couponPort != null && on(FLAG_RETURN_COUPON)
-                ? couponPort.usedTitleOf(sub.getOrderNo()) : null;
+                ? couponPort.usedTitleOf(sub.getPayGroupNo()) : null;
 
         return new AfterSaleVO.RefundImpact(coupon, 0, 0);
 
@@ -738,7 +738,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             as.setMerchantRemark(remark.trim());
         }
 
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         FulfillStage stage = stageOf(sub, true);
 
         // 当前仅支持整单全退；商家不能缩减核定金额，积分返还仍由原支付协议处理。
@@ -758,7 +758,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
              * 不通知的话，买家是在毫不知情的情况下错过那个时限的。
              */
             eventBus.publish(new OrderEvents.AfterSaleDecided(
-                    as.getAfterSaleNo(), as.getSubOrderNo(), as.getUserNo(),
+                    as.getAfterSaleNo(), as.getStoreOrderNo(), as.getUserNo(),
                     OrderEvents.AfterSaleDecided.RETURN_WAIT, as.getMerchantRemark()));
             return detailOf(as);
         }
@@ -790,7 +790,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         transit(as, AfterSaleEvent.REJECT, Actor.MERCHANT, merchantNo, "商家驳回：" + remark,
                 AfterSaleContext.builder().build());
         eventBus.publish(new OrderEvents.AfterSaleDecided(
-                as.getAfterSaleNo(), as.getSubOrderNo(), as.getUserNo(),
+                as.getAfterSaleNo(), as.getStoreOrderNo(), as.getUserNo(),
                 OrderEvents.AfterSaleDecided.REJECTED, remark));
         return detailOf(as);
     }
@@ -823,7 +823,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if (as.getReturnReceivedAt() != null) return detailOf(as);
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         boolean lifecycleV2 = sub != null && Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion());
         boolean restockApproved = legacyRestockApproved;
         if (lifecycleV2) {
@@ -833,7 +833,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             List<StockPort.ReturnLine> accepted = acceptedReturnLines(as, receivedLines);
             restockApproved = accepted.stream().anyMatch(line -> line.quality() == StockPort.ReturnQuality.SALEABLE);
             // V2 physical receipt is durable independently of the refund callback/resource worker.
-            stockPort.receiveReturn(receiptNo, as.getAfterSaleNo(), as.getOrderNo(), as.getSubOrderNo(), accepted);
+            stockPort.receiveReturn(receiptNo, as.getAfterSaleNo(), as.getPayGroupNo(), as.getStoreOrderNo(), accepted);
         }
         if (as.getReturnReceivedAt() == null) {
             as.setReturnReceivedAt(System.currentTimeMillis());
@@ -868,7 +868,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             OrdItem item = orderItemMapper.selectById(line.itemId());
-            if (item == null || !Objects.equals(item.getSubOrderNo(), as.getSubOrderNo())) {
+            if (item == null || !Objects.equals(item.getStoreOrderNo(), as.getStoreOrderNo())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             accepted.add(new StockPort.ReturnLine(item.getSkuNo(), line.receivedQty(), quality));
@@ -891,7 +891,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (reason != null && reason.length() > 200) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         FulfillStage stage = stageOf(sub, true);
         boolean needsException = stage == FulfillStage.SHIPPED || stage == FulfillStage.LABELED;
         if (needsException && (reason == null || reason.isBlank())) {
@@ -912,7 +912,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     public void settleOnReceipt(String subOrderNo) {
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery()
-                        .eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                        .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .eq(OrdAfterSale::getStatus, OrdAfterSale.WAIT_RECEIPT)
                         .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
         if (as == null) {
@@ -936,15 +936,15 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     private boolean pointsIntegrated(OrdSubOrder sub) {
         // Refund participation is frozen on each child, not on the mixed-store root.
-        return sub != null && sub.getSubOrderNo() != null
+        return sub != null && sub.getStoreOrderNo() != null
                 && DataScopeContext.executeWithoutScope(
-                        () -> pointsBindings.binding(sub.getSubOrderNo()) != null);
+                        () -> pointsBindings.binding(sub.getStoreOrderNo()) != null);
     }
 
     /** Decision transaction only: authorize REFUNDING and persist an immutable capacity reservation. */
     private void doRefund(OrdAfterSale as, String label, AfterSaleEvent event, Actor actor, String operatorNo) {
 
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         if (pointsIntegrated(sub)) {
             if (OrdAfterSale.REFUNDED.equals(as.getStatus())) return;
             if (!OrdAfterSale.REFUNDING.equals(as.getStatus())) {
@@ -1000,7 +1000,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          * **部分退款不改订单状态**（第 5 步）：只有账本说「全部退完」才经门迁到 REFUNDED（O10）。
          * 此前任何一笔退款落定子单就 REFUNDED —— 退一件，买家看到「已退款」。
          */
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         if (sub != null && fullyRefunded && canFullyRefund(sub)) {
             statusWriter.order(sub, ai.neargo.shop.trade.order.machine.order.OrderEvent.FULLY_REFUNDED,
                     Actor.SYSTEM, null, label, fullRefundContext());
@@ -1008,18 +1008,18 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if(!refundObligations.versioned("PRF-"+as.getAfterSaleNo())) returnBenefitsIfWholeOrderRefunded(sub);
         if (printReceiptFacts != null && sub != null && sub.getStoreNo()!=null && !sub.getStoreNo().isBlank())
             printReceiptFacts.recordPointsRefund(as,sub,receiptPlan,pointsRefundSource.inspect(as.getAfterSaleNo()));
-        eventBus.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getSubOrderNo(),
+        eventBus.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
                 as.getUserNo(), cashMinor));
     }
 
     /** Coupons return only after all children are refunded or cancelled; points use per-refund confirmation. */
     private void returnBenefitsIfWholeOrderRefunded(OrdSubOrder sub) {
-        if (sub == null || sub.getOrderNo() == null) {
+        if (sub == null || sub.getPayGroupNo() == null) {
             return;
         }
         final var siblings = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
                 com.baomidou.mybatisplus.core.toolkit.Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, sub.getOrderNo())));
+                        .eq(OrdSubOrder::getPayGroupNo, sub.getPayGroupNo())));
         boolean whole = siblings.stream().allMatch(x ->
                 OrdSubOrder.REFUNDED.equals(x.getStatus())
                         || OrdSubOrder.CANCELLED.equals(x.getStatus()));
@@ -1027,7 +1027,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return;
         }
         if (couponPort != null && on(FLAG_RETURN_COUPON)) {
-            couponPort.release(sub.getOrderNo());
+            couponPort.release(sub.getPayGroupNo());
         }
 
     }
@@ -1052,13 +1052,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 || Integer.valueOf(1).equals(as.getStockRestored())) {
             return StockPort.RestoreResult.COMPLETED;
         }
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
-        if (sub == null || !as.getOrderNo().equals(sub.getOrderNo()) || !as.getSubOrderNo().equals(plan.subOrderNo())) {
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
+        if (sub == null || !as.getPayGroupNo().equals(sub.getPayGroupNo()) || !as.getStoreOrderNo().equals(plan.subOrderNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         java.util.Map<Long, OrdItem> byId = new java.util.HashMap<>();
         DataScopeContext.executeWithoutScope(() -> orderItemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .eq(OrdItem::getSubOrderNo, as.getSubOrderNo()))).forEach(it -> byId.put(it.getId(), it));
+                .eq(OrdItem::getStoreOrderNo, as.getStoreOrderNo()))).forEach(it -> byId.put(it.getId(), it));
         // 只补本张售后退回的那几行、那几件 —— 整单补的话，退 1 件库里会多出 2 件
         List<StockPort.SkuQty> lines = new ArrayList<>();
         for (var l : plan.lines()) {
@@ -1067,7 +1067,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             lines.add(new StockPort.SkuQty(it.getSkuNo(), l.qty(), sub.getStoreNo()));
         }
         if (lines.isEmpty()) return StockPort.RestoreResult.PENDING;
-        var restored = stockPort.restore(as.getAfterSaleNo(), as.getOrderNo(), lines);
+        var restored = stockPort.restore(as.getAfterSaleNo(), as.getPayGroupNo(), lines);
         if (restored == StockPort.RestoreResult.COMPLETED) as.setStockRestored(1);
         return restored;
     }
@@ -1087,7 +1087,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if (!OrdAfterSale.RETURN_REFUND.equals(as.getType())
                     || !OrdAfterSale.REFUNDED.equals(as.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
             if (Integer.valueOf(1).equals(as.getStockRestored())) return StockPort.RestoreResult.COMPLETED;
-            if (!as.getSubOrderNo().equals(saved.plan().subOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+            if (!as.getStoreOrderNo().equals(saved.plan().subOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
             var result = restoreStockIfReturned(as, saved.plan());
             if (result == StockPort.RestoreResult.COMPLETED) update(as);
             return result;
@@ -1129,7 +1129,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     private OrdAfterSale ownForMutation(String no) {
         OrdAfterSale hint = own(no);
-        lockRefundChild(hint.getSubOrderNo());
+        lockRefundChild(hint.getStoreOrderNo());
         return own(no);
     }
 
@@ -1143,7 +1143,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (as == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        lockRefundChild(as.getSubOrderNo());
+        lockRefundChild(as.getStoreOrderNo());
         return DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)
                         .eq(OrdAfterSale::getEntityNo, merchantNo)), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
@@ -1152,7 +1152,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private OrdAfterSale activeOf(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
-                        .eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                        .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .notIn(OrdAfterSale::getStatus,
                                 List.of(OrdAfterSale.CLOSED, OrdAfterSale.REJECTED, OrdAfterSale.REFUNDED))
                         .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
@@ -1167,7 +1167,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private OrdSubOrder ownSubOrder(String subOrderNo, String currentUser) {
         requireBuyer(currentUser);
         OrdSubOrder sub = subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, subOrderNo)
+                .eq(OrdSubOrder::getStoreOrderNo, subOrderNo)
                 .eq(OrdSubOrder::getUserNo, currentUser)
                 .last("FOR UPDATE"));
         if (sub == null) {
@@ -1178,7 +1178,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
              */
             String owner = DataScopeContext.executeWithoutScope(() -> {
                 OrdSubOrder any = subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1"));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1"));
                 return any == null ? null : any.getUserNo();
             });
             LOG.warn("[after-sale] 子单找不到：subOrderNo={} currentUser={} 该单真实归属={}"
@@ -1190,13 +1190,13 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     private OrdSubOrder lockRefundChild(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("FOR UPDATE")));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("FOR UPDATE")));
     }
 
     private OrdSubOrder subOrderOf(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
     }
 
     /** 商家侧写入同样要豁免：售后单的属主是买家，商家改它天然跨属主（R11 的同类）。 */
@@ -1221,7 +1221,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          * 而用户正在等的是新提的那张。
          */
         OrdAfterSale as = documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
-                .eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                 .orderByDesc(OrdAfterSale::getId)
                 .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo);
         return java.util.Optional.ofNullable(as).map(this::detailOf);
@@ -1232,7 +1232,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         // 但两者的时间戳精度与写入顺序都不保证 —— 时间窗口是猜，状态集合是判定。
         List<AfterSaleVO.TimelineNode> timeline = statusLogMapper.selectList(
                         Wrappers.<OrdStatusLog>lambdaQuery()
-                                .eq(OrdStatusLog::getSubOrderNo, as.getSubOrderNo())
+                                .eq(OrdStatusLog::getSubOrderNo, as.getStoreOrderNo())
                                 .in(OrdStatusLog::getStatus, AFTER_SALE_STATUSES)
                                 .orderByAsc(OrdStatusLog::getId)).stream()
                 .map(l -> new AfterSaleVO.TimelineNode(l.getStatus(), l.getLabel(),
@@ -1240,7 +1240,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 .toList();
 
         List<AfterSaleVO.ReturnItem> returnItems = returnItems(as);
-        return new AfterSaleVO(as.getAfterSaleNo(), as.getSubOrderNo(), as.getOrderNo(),
+        return new AfterSaleVO(as.getAfterSaleNo(), as.getStoreOrderNo(), as.getPayGroupNo(),
                 as.getType(), as.getStatus(), as.getReason(), readList(as.getImages()),
                 as.getRefundMinor() == null ? 0L : as.getRefundMinor(),
                 Boolean.TRUE.equals(as.getInstant()), as.getMerchantRemark(),
@@ -1326,8 +1326,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 .in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED, OrdAfterSale.RETURNING,
                         OrdAfterSale.WAIT_RECEIPT);
         if (storeNo != null && !storeNo.isBlank()) {
-            q.apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = "
-                    + "ord_after_sale.sub_order_no AND so.store_no = {0} AND so.deleted = 0)", storeNo);
+            q.apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = "
+                    + "ord_after_sale.store_order_no AND so.store_no = {0} AND so.deleted = 0)", storeNo);
         }
         Long n = DataScopeContext.executeWithoutScope(() ->
                 afterSaleMapper.selectCount(q));
@@ -1345,8 +1345,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .in(OrdAfterSale::getAfterSaleNo, afterSaleNos)
                         .in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED,
                                 OrdAfterSale.RETURNING, OrdAfterSale.WAIT_RECEIPT)
-                        .apply("EXISTS (SELECT 1 FROM ord_sub_order so WHERE so.sub_order_no = "
-                                + "ord_after_sale.sub_order_no AND so.store_no = {0} AND so.deleted = 0)",
+                        .apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = "
+                                + "ord_after_sale.store_order_no AND so.store_no = {0} AND so.deleted = 0)",
                                 storeNo)), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo))
                 .stream().map(OrdAfterSale::getAfterSaleNo).collect(java.util.stream.Collectors.toSet());
     }
@@ -1528,9 +1528,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             pointsResources.recover(afterSaleNo);
             return;
         }
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         if (pointsIntegrated(sub)) {
-            resumePointsRefund(afterSaleNo, sub.getOrderNo());
+            resumePointsRefund(afterSaleNo, sub.getPayGroupNo());
             return;
         }
         OrdRefundExecution ordinary = basicRefunds.find(afterSaleNo);
@@ -1616,7 +1616,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         String next = documentNumbers.withReservation(java.util.Map.of(DocumentType.AFTER_SALE, 1), () -> refundTransactions.execute(status -> DataScopeContext.executeWithoutScope(() -> {
             var original = refundAfterSale(afterSaleNo, false);
             var sub = subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getSubOrderNo, original.getSubOrderNo())
+                    .eq(OrdSubOrder::getStoreOrderNo, original.getStoreOrderNo())
                     .last("LIMIT 1 FOR UPDATE"));
             if (sub == null)
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
@@ -1633,7 +1633,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     != ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Phase.CASH_FAILED_PENDING_OPERATOR
                     || !OrdAfterSale.REFUNDING.equals(original.getStatus()))
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-            var active = activeOf(sub.getSubOrderNo());
+            var active = activeOf(sub.getStoreOrderNo());
             if (active != null && !afterSaleNo.equals(active.getAfterSaleNo()))
                 throw BizException.of(ErrorCode.CONFLICT);
             var frozen = refundExecutions.inspect(afterSaleNo);
@@ -1645,8 +1645,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     "补收回退后人工重试：" + reason.trim(), AfterSaleContext.builder().build());
             var retried = new OrdAfterSale();
             retried.setAfterSaleNo(BizKey.next(BizKey.AFTER_SALE));
-            retried.setSubOrderNo(original.getSubOrderNo());
-            retried.setOrderNo(original.getOrderNo());
+            retried.setStoreOrderNo(original.getStoreOrderNo());
+            retried.setPayGroupNo(original.getPayGroupNo());
             retried.setUserNo(original.getUserNo());
             retried.setEntityNo(original.getEntityNo());
             retried.setType(original.getType());
@@ -1662,12 +1662,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             retried.setFulfillStage(original.getFulfillStage());
             retried.setExpressCompany(original.getExpressCompany());
             retried.setExpressNo(original.getExpressNo());
-            slots.occupy(sub.getSubOrderNo(), retried.getAfterSaleNo());
+            slots.occupy(sub.getStoreOrderNo(), retried.getAfterSaleNo());
             documentNumbers.bind(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", retried, retried.getAfterSaleNo(), afterSaleMapper::insert, OrdAfterSale::setDocumentNo);
             requestPlanner.save(retried.getAfterSaleNo(), plan);
             refundExecutor.prepare(retried, sub);
             retryRows.create(afterSaleNo, retried.getAfterSaleNo(), operatorNo, reason.trim());
-            appendLog(sub.getSubOrderNo(), OrdAfterSale.REFUNDING,
+            appendLog(sub.getStoreOrderNo(), OrdAfterSale.REFUNDING,
                     "运营重新发起退款（原售后 " + afterSaleNo + "）：" + reason.trim(),
                     OrdStatusLog.BY_PLATFORM, operatorNo);
             return retried.getAfterSaleNo();
@@ -1687,7 +1687,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             if(OrdAfterSale.REFUNDED.equals(as.getStatus())) return null;
             if(!OrdAfterSale.REFUNDING.equals(as.getStatus()))
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-            refundExecutor.prepare(as,subOrderOf(as.getSubOrderNo()));
+            refundExecutor.prepare(as,subOrderOf(as.getStoreOrderNo()));
             var saved=refundExecutions.inspect(afterSaleNo);
             pointsRefundSource.stage(afterSaleNo,saved.plan(),payment);
             return saved;
@@ -1833,7 +1833,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     || binding==null || binding.outcome()==null || !"CONFIRMED".equals(binding.outcome().state()))
                 throw BizException.of(ErrorCode.CONFLICT);
             var items=DataScopeContext.executeWithoutScope(() -> orderItemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                    .eq(OrdItem::getSubOrderNo,plan.subOrderNo()).last("FOR UPDATE")));
+                    .eq(OrdItem::getStoreOrderNo,plan.subOrderNo()).last("FOR UPDATE")));
             long ordered=items.stream().mapToLong(it -> it.getQty()).sum();
             long terminated=items.stream().mapToLong(it -> it.getRefundedQty()==null?0:it.getRefundedQty()).sum();
             var facts=new ai.neargo.shop.trade.order.refund.model.RefundClosureFacts(ordered,0,terminated,
@@ -1954,7 +1954,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                          AfterSaleContext ctx) {
         if (event == AfterSaleEvent.ESCALATE && OrdAfterSale.REJECTED.equals(as.getStatus())) {
             // 被驳回时已释放占位；申请介入要重新占 —— 这期间买家若已另提一张，介入即冲突
-            slots.occupy(as.getSubOrderNo(), as.getAfterSaleNo());
+            slots.occupy(as.getStoreOrderNo(), as.getAfterSaleNo());
         }
         statusWriter.afterSale(as, event, actor, operatorNo, label, ctx);
         slots.releaseIfDone(as);
@@ -1998,7 +1998,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return;
         }
         OrdStatusLog row = new OrdStatusLog();
-        row.setSubOrderNo(as.getSubOrderNo());
+        row.setSubOrderNo(as.getStoreOrderNo());
         row.setAggregateType("AFTER_SALE");
         row.setAggregateNo(as.getAfterSaleNo());
         row.setEvent(tag);
@@ -2010,8 +2010,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         row.setTenantNo("MAIN");
         row.setCreatedAt(LocalDateTime.now());
         DataScopeContext.executeWithoutScope(() -> statusLogMapper.insert(row));
-        OrdSubOrder sub = subOrderOf(as.getSubOrderNo());
-        eventBus.publish(new OrderEvents.AfterSaleApplied(as.getAfterSaleNo(), as.getSubOrderNo(),
+        OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
+        eventBus.publish(new OrderEvents.AfterSaleApplied(as.getAfterSaleNo(), as.getStoreOrderNo(),
                 as.getEntityNo(), sub == null ? null : sub.getStoreNo(), as.getUserNo(), as.getType(),
                 as.getRefundMinor() == null ? 0L : as.getRefundMinor()));
     }
@@ -2021,7 +2021,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (hint == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        lockRefundChild(hint.getSubOrderNo());
+        lockRefundChild(hint.getStoreOrderNo());
         return bySystem(no);
     }
 

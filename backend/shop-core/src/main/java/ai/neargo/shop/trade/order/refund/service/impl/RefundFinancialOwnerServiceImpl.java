@@ -59,14 +59,14 @@ public class RefundFinancialOwnerServiceImpl implements RefundFinancialOwnerServ
     public SettlePort.PaymentReceipt origin(OrdAfterSale afterSale, OrdSubOrder child, OrdOrder parent) {
         if (parent == null) return null;
         var source = source(afterSale, child);
-        if (source == null) return legacy.refundOrigin(parent.getOrderNo(), parent.getPayTradeNo(), parent.getPayChannel());
+        if (source == null) return legacy.refundOrigin(parent.getPayGroupNo(), parent.getPayTradeNo(), parent.getPayChannel());
         if(TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("SOURCE_REFUND_ORIGIN_QUERY_REQUIRES_NO_TRANSACTION");
-        var lookup = payments.getObject().query(new OrdinaryPaymentPort.Reference(parent.getOrderNo(),
+        var lookup = payments.getObject().query(new OrdinaryPaymentPort.Reference(parent.getPayGroupNo(),
                 child.getUserNo(), source.getPaymentOutTradeNo()));
         var payment = lookup == null ? null : lookup.payment();
         if (!Boolean.TRUE.equals(lookup == null ? null : lookup.found()) || payment == null
-                || !"SUCCESS".equals(payment.status()) || !Objects.equals(payment.orderNo(), parent.getOrderNo())
+                || !"SUCCESS".equals(payment.status()) || !Objects.equals(payment.orderNo(), parent.getPayGroupNo())
                 || !Objects.equals(payment.userNo(), child.getUserNo())
                 || !Objects.equals(payment.outTradeNo(), source.getPaymentOutTradeNo())
                 || !Objects.equals(payment.tradeNo(), parent.getPayTradeNo())
@@ -97,16 +97,16 @@ public class RefundFinancialOwnerServiceImpl implements RefundFinancialOwnerServ
         OrdAfterSale afterSale = DataScopeContext.executeWithoutScope(() -> cases.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getAfterSaleNo, row.getAfterSaleNo())));
         OrdSubOrder child = DataScopeContext.executeWithoutScope(() -> children.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, row.getSubOrderNo())));
-        if (afterSale == null || child == null || !Objects.equals(row.getOrderNo(), child.getOrderNo())
-                || !Objects.equals(afterSale.getSubOrderNo(), child.getSubOrderNo())) throw conflict();
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, row.getSubOrderNo())));
+        if (afterSale == null || child == null || !Objects.equals(row.getOrderNo(), child.getPayGroupNo())
+                || !Objects.equals(afterSale.getStoreOrderNo(), child.getStoreOrderNo())) throw conflict();
         return source(afterSale, child);
     }
 
     private OrdIndustryOrderSource source(OrdAfterSale afterSale, OrdSubOrder child) {
         var source = DataScopeContext.executeWithoutScope(() -> sources.selectOne(
-                Wrappers.<OrdIndustryOrderSource>lambdaQuery().eq(OrdIndustryOrderSource::getOrderNo, child.getOrderNo())
-                        .eq(OrdIndustryOrderSource::getSubOrderNo, child.getSubOrderNo())));
+                Wrappers.<OrdIndustryOrderSource>lambdaQuery().eq(OrdIndustryOrderSource::getOrderNo, child.getPayGroupNo())
+                        .eq(OrdIndustryOrderSource::getSubOrderNo, child.getStoreOrderNo())));
         if (source == null) {
             if (afterSale.getSourceSystem() != null) throw conflict();
             return null;

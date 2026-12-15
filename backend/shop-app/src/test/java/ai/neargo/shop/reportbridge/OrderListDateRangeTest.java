@@ -94,8 +94,8 @@ class OrderListDateRangeTest {
     private void seed(java.time.LocalDateTime at) {
         OrdSubOrder o = new OrdSubOrder();
         long n = System.nanoTime();
-        o.setSubOrderNo("SO-RANGE-PROBE-" + n);
-        o.setOrderNo("O-RANGE-PROBE-" + n);
+        o.setStoreOrderNo("SO-RANGE-PROBE-" + n);
+        o.setPayGroupNo("O-RANGE-PROBE-" + n);
         o.setUserNo("U-RANGE-PROBE");
         o.setIdentityRevision(1L);
         o.setEntityNo(ENTITY);

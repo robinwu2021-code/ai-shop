@@ -2,7 +2,7 @@ package ai.neargo.shop.trade.order.projection;
 
 import ai.neargo.shop.trade.order.contract.ContractOrderStatus;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.state.TradeStates;
 
 import java.util.Comparator;
 import java.util.List;
@@ -39,11 +39,11 @@ public final class OrderStatusProjector {
         if (OrdOrder.CLOSED.equals(mainStatus)) {
             return ContractOrderStatus.CANCELLED;
         }
-        if (OrdOrder.POINTS_PENDING.equals(mainStatus)) {
+        if (TradeStates.in(TradeStates.TO_POINTS, mainStatus)) {
             return ContractOrderStatus.POINTS_PROCESSING;
         }
         // 线下支付等当面收款：主单说了算，子单那一列不动
-        if (OrdOrder.WAIT_OFFLINE_PAY.equals(mainStatus)
+        if (TradeStates.in(TradeStates.TO_OFF_PAY, mainStatus)
                 && ContractOrderStatus.WAIT_PAY.equals(subContract(subStatus))) {
             return ContractOrderStatus.WAIT_OFFLINE_PAY;
         }
@@ -65,10 +65,10 @@ public final class OrderStatusProjector {
             if (OrdOrder.CLOSED.equals(mainStatus)) {
                 return ContractOrderStatus.CANCELLED;
             }
-            if (OrdOrder.POINTS_PENDING.equals(mainStatus)) {
+            if (TradeStates.in(TradeStates.TO_POINTS, mainStatus)) {
                 return ContractOrderStatus.POINTS_PROCESSING;
             }
-            if (OrdOrder.WAIT_OFFLINE_PAY.equals(mainStatus)) {
+            if (TradeStates.in(TradeStates.TO_OFF_PAY, mainStatus)) {
                 return ContractOrderStatus.WAIT_OFFLINE_PAY;
             }
             if (OrdOrder.CANCELLED.equals(mainStatus)) {
@@ -97,7 +97,10 @@ public final class OrderStatusProjector {
         if (subStatus == null) {
             return ContractOrderStatus.WAIT_PAY;
         }
-        return OrdSubOrder.WAIT_FULFILL.equals(subStatus) ? ContractOrderStatus.PAID : subStatus;
+        // 同一状态的短值与旧值（TradeStates）都换成同一个契约状态
+        if (TradeStates.in(TradeStates.TO_FULFILL, subStatus)) return ContractOrderStatus.PAID;
+        if (TradeStates.in(TradeStates.UNPAID, subStatus)) return ContractOrderStatus.WAIT_PAY;
+        return subStatus;
     }
 
     /** 活跃状态推进序：越小越落后。聚合取最落后，于是「一家没发货，整单显示待发货」。 */

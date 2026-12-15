@@ -25,7 +25,7 @@ public final class SubOrderCompletion {
             return false;
         }
         bus.publish(new OrderEvents.SubOrderCompleted(
-                sub.getSubOrderNo(), sub.getOrderNo(), sub.getEntityNo(), sub.getUserNo(), sub.getFulfillment()));
+                sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getEntityNo(), sub.getUserNo(), sub.getFulfillment()));
         return true;
     }
 }

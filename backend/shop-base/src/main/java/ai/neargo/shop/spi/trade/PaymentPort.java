@@ -7,7 +7,7 @@ import java.util.Optional;
  * 收款（TDD-主干挂接端口 §2.7，T2）。与行业无关：{@code source}、{@code method} 是调用方传入的数据，基座只校验长度。
  *
  * <p>一次结账 = 一张支付单（{@code ord_order}）。先付单由 T1 开单时建好；后付的子订单在结账时由 {@link #open} 合成一张，
- * 线下收款为待当面收（{@code TO_OFF_PAY}）。{@code open} 同时封存应付，之后 T1 不能再往这些子订单追加行。
+ * 线下收款为待当面收（{@code WAIT_OFFLINE_PAY}；D3 之前写的是短写 {@code TO_OFF_PAY}）。{@code open} 同时封存应付，之后 T1 不能再往这些子订单追加行。
  * 收款逐笔记在 {@code ord_payment}，{@link #settle} 在收齐时把支付单推到已付、子订单推到待履约或履约中。
  * 状态只经 {@code PaymentMachine}/{@code OrderMachine} 迁移（T7）。每次调用在交易库的一个事务里完成。
  */

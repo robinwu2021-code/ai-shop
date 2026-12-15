@@ -165,7 +165,7 @@ class PaymentInvoicePrintEndToEndTest {
         merchantOrders.ship(owner.entity(), owner.store(), online + "-SUB", "RIDER-001",
                 ai.neargo.shop.common.ExpressCompanies.forMarket(storeMarkets.of(owner.store())).getFirst().code(), "E2E-OP");
         assertPrinted(owner, online + "-SUB", "DELIVERY_HANDOVER", printer);
-        String handover = jdbc.queryForObject("select snapshot from biz_print_fact where sub_order_no=? and scene=?",
+        String handover = jdbc.queryForObject("select snapshot from biz_print_fact where store_order_no=? and scene=?",
                 String.class, online + "-SUB", "DELIVERY_HANDOVER");
         assertTrue(handover.contains("\"maskedPhone\":\"138****5678\""), handover);
         assertFalse(handover.contains("13812345678"), handover);
@@ -179,7 +179,7 @@ class PaymentInvoicePrintEndToEndTest {
                 new OfflineRecordService.RecordCmd("E2E-CASH-1", 1200, currency(owner), "CASH", sale.subOrderNo(),
                         null, null, null));
         assertPrinted(owner, sale.subOrderNo(), "CASHIER_RECEIPT", printer);
-        String receipt = jdbc.queryForObject("select snapshot from biz_print_fact where sub_order_no=? and scene=?",
+        String receipt = jdbc.queryForObject("select snapshot from biz_print_fact where store_order_no=? and scene=?",
                 String.class, sale.subOrderNo(), "CASHIER_RECEIPT");
         assertTrue(receipt.contains("\"method\":\"CASH\""), receipt);
 
@@ -325,14 +325,14 @@ class PaymentInvoicePrintEndToEndTest {
         assertEquals(1, rows.size(), () -> scene + " jobs " + rows + " requests "
                 + jdbc.queryForList("select request_no,status,block_code,scene,biz_no from prn_request where scene=?", scene)
                 + " fact " + jdbc.queryForList("select print_fact_no,printability,block_code,diagnostics,tenant_no,entity_no,store_no"
-                + " from biz_print_fact where sub_order_no=? and scene=?", subOrderNo, scene)
+                + " from biz_print_fact where store_order_no=? and scene=?", subOrderNo, scene)
                 + " events " + jdbc.queryForList("select id,event_type,aggregate_id from sys_outbox where event_type like '%PRINT%'"));
         return rows.getFirst();
     }
 
     private long jobs(String subOrderNo) {
         return jdbc.queryForObject("select count(*) from prn_job j join prn_request r on r.request_no=j.request_no"
-                + " join biz_print_fact f on f.print_fact_no=r.biz_no where f.sub_order_no=?", Long.class, subOrderNo);
+                + " join biz_print_fact f on f.print_fact_no=r.biz_no where f.store_order_no=?", Long.class, subOrderNo);
     }
 
     /** 业务来源（发票、折让）的任务状态：请求的 biz_no 是事实号，事实号带在事件载荷里，按来源号在请求上找 */
@@ -357,7 +357,7 @@ class PaymentInvoicePrintEndToEndTest {
     }
 
     private String factNo(String subOrderNo, String scene) {
-        return jdbc.queryForObject("select print_fact_no from biz_print_fact where sub_order_no=? and scene=?",
+        return jdbc.queryForObject("select print_fact_no from biz_print_fact where store_order_no=? and scene=?",
                 String.class, subOrderNo, scene);
     }
 
@@ -374,14 +374,14 @@ class PaymentInvoicePrintEndToEndTest {
     }
 
     private void seedUnpaidOrder(String order, Owner owner, String fulfillment) {
-        jdbc.update("insert into ord_order(order_no,user_no,pay_amount,goods_amount,status,currency,created_at,"
+        jdbc.update("insert into ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,status,currency,created_at,"
                 + "updated_at) values(?,'E2E-BUYER',8800,10000,'WAIT_PAY','CNY',now(),now())", order);
-        jdbc.update("insert into ord_sub_order(sub_order_no,order_no,user_no,entity_no,entity_name,store_no,"
+        jdbc.update("insert into ord_store_order(store_order_no,pay_group_no,user_no,entity_no,entity_name,store_no,"
                 + "goods_amount,discount_amount,freight_amount,pay_amount,fulfillment,status,receiver_name,"
                 + "receiver_phone,receiver_address,created_at,updated_at) values(?,?,'E2E-BUYER',?,'支付打印联调店',?,"
                 + "10000,1200,0,8800,?,'WAIT_PAY','王小明','13812345678','台北市信義區市府路1號',now(),now())",
                 order + "-SUB", order, owner.entity(), owner.store(), fulfillment);
-        jdbc.update("insert into ord_item(sub_order_no,order_no,goods_no,sku_no,title,qty,amount,price,"
+        jdbc.update("insert into ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,qty,amount,price,"
                 + "created_at,updated_at) values(?,?,'E2E-GOODS','E2E-SKU','联调商品',2,10000,5000,now(),now())",
                 order + "-SUB", order);
     }

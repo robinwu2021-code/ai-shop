@@ -57,10 +57,10 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
         String orderNo=payload.path("orderNo").asString("");
         if(subNo.isBlank() || orderNo.isBlank()) invalid();
         var sub=DataScopeContext.executeWithoutScope(() -> children.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo,subNo).eq(OrdSubOrder::getOrderNo,orderNo)));
+                .eq(OrdSubOrder::getStoreOrderNo,subNo).eq(OrdSubOrder::getPayGroupNo,orderNo)));
         if(sub==null || sub.getTenantNo()==null) invalid();
         var parent=DataScopeContext.executeWithoutScope(() -> parents.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo,sub.getTenantNo()).eq(OrdOrder::getOrderNo,orderNo)));
+                .eq(OrdOrder::getTenantNo,sub.getTenantNo()).eq(OrdOrder::getPayGroupNo,orderNo)));
         if(parent==null) invalid();
         var exactSource=sub.getEntityNo()==null||sub.getStoreNo()==null?null:DataScopeContext.executeWithoutScope(()->sources.selectOne(
                 Wrappers.<OrdIndustryOrderSource>lambdaQuery().eq(OrdIndustryOrderSource::getTenantNo,sub.getTenantNo())
@@ -100,7 +100,7 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
         var plan=InventoryDemandPlanFacts.validate(json.readValue(source.getDemandPlanSnapshot(),InventoryDemandPlanPort.Plan.class));
         if(!plan.planNo().equals(source.getDemandPlanNo())||!plan.planHash().equals(source.getDemandPlanHash())
                 ||!sub.getTenantNo().equals(plan.scope().tenantNo())||!sub.getEntityNo().equals(plan.scope().entityNo())
-                ||plan.branches().stream().anyMatch(b->!sub.getStoreNo().equals(b.storeNo())||!sub.getSubOrderNo().equals(b.fulfillmentRef())))invalid();
+                ||plan.branches().stream().anyMatch(b->!sub.getStoreNo().equals(b.storeNo())||!sub.getStoreOrderNo().equals(b.fulfillmentRef())))invalid();
         int protocol=Set.of("POSTPAY","CHANNEL").contains(source.getOrderMode())?3:2;
         var proof=ownerRouting.exact(source.getInventoryOwner(),plan,protocol).query(plan.scope());
         if(proof==null||!plan.scope().equals(proof.scope())||!plan.planNo().equals(proof.planNo())
@@ -118,15 +118,15 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
     private List<InventoryReservationPort.ReservedLine> original(InventoryReservationPort.Scope scope,OrdSubOrder sub) {
         var quantities=new LinkedHashMap<String,Integer>();
         var rows=DataScopeContext.executeWithoutScope(() -> items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .eq(OrdItem::getTenantNo,scope.tenantNo()).eq(OrdItem::getOrderNo,scope.externalRef())
-                .eq(OrdItem::getSubOrderNo,sub.getSubOrderNo())));
+                .eq(OrdItem::getTenantNo,scope.tenantNo()).eq(OrdItem::getPayGroupNo,scope.externalRef())
+                .eq(OrdItem::getStoreOrderNo,sub.getStoreOrderNo())));
         if(rows.isEmpty()) invalid();
         for(var row:rows) {
             if(row.getSkuNo()==null || row.getQty()==null || row.getQty()<=0) invalid();
             quantities.merge(row.getSkuNo(),row.getQty(),Math::addExact);
         }
         return quantities.entrySet().stream().map(e -> new InventoryReservationPort.ReservedLine(e.getKey(),
-                e.getValue(),sub.getSubOrderNo())).sorted(Comparator.comparing(
+                e.getValue(),sub.getStoreOrderNo())).sorted(Comparator.comparing(
                 InventoryReservationPort.ReservedLine::skuNo)).toList();
     }
     private void verify(InventoryReservationPort.Scope scope,List<InventoryReservationPort.ReservedLine> expected,

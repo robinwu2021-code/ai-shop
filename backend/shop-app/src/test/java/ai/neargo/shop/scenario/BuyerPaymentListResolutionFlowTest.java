@@ -56,7 +56,7 @@ class BuyerPaymentListResolutionFlowTest {
         String token = TestLogin.consumerByWechat(mvc, json, "phase1-review-list-history");
         String buyer = read(mvc, token, "/mp/user/profile").path("userNo").asString();
         String sub = seed(buyer, buyer);
-        jdbc.update("UPDATE ord_sub_order SET store_no=NULL WHERE sub_order_no=?", sub);
+        jdbc.update("UPDATE ord_store_order SET store_no=NULL WHERE store_order_no=?", sub);
         JsonNode records = read(mvc, token, "/mp/order?size=100").path("records");
         assertThat(records.size()).isEqualTo(1);
         assertThat(records.get(0).path("orderNo").asString()).isEqualTo(sub);
@@ -71,9 +71,9 @@ class BuyerPaymentListResolutionFlowTest {
 
     private String seed(String buyer, String resolutionOwner) {
         String sub = "LST" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,pay_amount,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,pay_amount,created_at,updated_at) "
                 + "VALUES (?,?,'WAIT_PAY',1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, buyer);
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,status,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,status,"
                 + "pay_amount,created_at,updated_at) VALUES (?,?,?,'LIST-MCH','LIST-STORE','EXPRESS','WAIT_PAY',1000,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, buyer);
         jdbc.update("INSERT INTO ord_payment_resolution (pay_no,payment_no,user_no,amount_minor,currency,"

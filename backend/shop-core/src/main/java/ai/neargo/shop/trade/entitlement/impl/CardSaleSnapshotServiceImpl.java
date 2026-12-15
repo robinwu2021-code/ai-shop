@@ -64,11 +64,11 @@ public class CardSaleSnapshotServiceImpl implements CardSaleSnapshotService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public int recordPaidFromOrder(String orderNo) {
         OrdOrder order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, orderNo).last("limit 1"));
+                .eq(OrdOrder::getPayGroupNo, orderNo).last("limit 1"));
         if (order == null || !OrdOrder.PAID.equals(order.getStatus()) || order.getPaidAt() == null
                 || order.getPaidAt() <= 0) return 0;
         String paidFactNo = order.getPayTradeNo() == null || order.getPayTradeNo().isBlank()
-                ? order.getOrderNo() : order.getPayTradeNo();
+                ? order.getPayGroupNo() : order.getPayTradeNo();
         LocalDateTime paidAt = LocalDateTime.ofInstant(Instant.ofEpochMilli(order.getPaidAt()), ZoneOffset.UTC);
         return snapshots.markPaidOnce(TENANT, orderNo, paidFactNo, paidAt,
                 LocalDateTime.now(ZoneOffset.UTC), "SYSTEM");
@@ -79,7 +79,7 @@ public class CardSaleSnapshotServiceImpl implements CardSaleSnapshotService {
     public int recordCancelledFromOrder(String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> {
             var order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, TENANT)
-                    .eq(OrdOrder::getOrderNo, orderNo).last("FOR UPDATE"));
+                    .eq(OrdOrder::getPayGroupNo, orderNo).last("FOR UPDATE"));
             if (order == null || !List.of(OrdOrder.CANCELLED, OrdOrder.CLOSED).contains(order.getStatus())) return 0;
             if (order.getPaidAt() != null && order.getPaidAt() > 0) throw BizException.of(ErrorCode.CONFLICT);
             var rows = snapshots.selectList(Wrappers.<OrdCardSaleSnapshot>lambdaQuery()

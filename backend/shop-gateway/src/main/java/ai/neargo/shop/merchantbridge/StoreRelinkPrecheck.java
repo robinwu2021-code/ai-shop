@@ -4,12 +4,15 @@ import ai.neargo.shop.merchant.paysync.NearPayStoreProfile;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
 import ai.neargo.shop.merchant.paysync.StoreSyncProperties;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
+import ai.neargo.shop.spi.invoice.InvoiceStoreFactsPort;
+import ai.neargo.shop.spi.invoice.InvoiceStoreFactsPort.EntityInvoice;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +21,15 @@ import org.springframework.stereotype.Component;
 public class StoreRelinkPrecheck {
     static final String STORE_HAS_CHANNELS="STORE_HAS_CHANNELS";
     static final String CHANNEL_STATE_UNKNOWN="CHANNEL_STATE_UNKNOWN";
-    public record Inspection(boolean allowed,List<String> blockers,int revokedStaff,boolean executionReady,long storeVersion) {}
+    /** @param targetInvoice 新主体的电子发票状态（发票设置优化 S11）；发票模块没装时为空 */
+    public record Inspection(boolean allowed,List<String> blockers,int revokedStaff,boolean executionReady,long storeVersion,
+            EntityInvoice targetInvoice) {
+        public Inspection(boolean allowed,List<String> blockers,int revokedStaff,boolean executionReady,long storeVersion) {
+            this(allowed,blockers,revokedStaff,executionReady,storeVersion,null);
+        }
+    }
+    @Autowired(required = false)
+    private ObjectProvider<InvoiceStoreFactsPort> invoices;
     private final StoreRelinkLocalPolicy local;
     private final ObjectProvider<PaySourceLinkApi> payments;
     private final StoreSyncProperties properties;
@@ -56,6 +67,13 @@ public class StoreRelinkPrecheck {
         if(!enabled) blockers.add("RELINK_CONCURRENCY_UNAVAILABLE");
         var unique=blockers.stream().distinct().toList();
         return new Inspection(enabled&&complete&&unique.isEmpty(),unique,checked.revokedStaff(),enabled&&complete,
-                ((Number)checked.store().get("version")).longValue());
+                ((Number)checked.store().get("version")).longValue(),targetInvoice(tenant,target));
+    }
+    /** 新主体的电子发票状态只是给人看的：查不到就不带，不影响预检结论 */
+    private EntityInvoice targetInvoice(String tenant,String target) {
+        var invoice=invoices==null?null:invoices.getIfAvailable();
+        if(invoice==null||target==null) return null;
+        try { return invoice.entityStatus(tenant,target); }
+        catch(RuntimeException unknown) { return null; }
     }
 }

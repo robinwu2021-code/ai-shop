@@ -104,13 +104,13 @@ public class OrderCreationNumberReservations extends DefaultPointcutAdvisor {
     private static int cancellationBudget(String no, PaymentMapper payments, StoreOrderMapper children) {
         String buyer = SecurityUtils.currentUserNo();
         OrdSubOrder child = children.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, no).eq(OrdSubOrder::getUserNo, buyer).last("limit 1"));
-        String main = child == null ? no : child.getOrderNo();
+                .eq(OrdSubOrder::getStoreOrderNo, no).eq(OrdSubOrder::getUserNo, buyer).last("limit 1"));
+        String main = child == null ? no : child.getPayGroupNo();
         OrdOrder payment = payments.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, main).eq(OrdOrder::getUserNo, buyer).last("limit 1"));
+                .eq(OrdOrder::getPayGroupNo, main).eq(OrdOrder::getUserNo, buyer).last("limit 1"));
         if (payment == null) return 0;
         return Math.toIntExact(children.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getOrderNo, main).eq(OrdSubOrder::getUserNo, buyer)));
+                .eq(OrdSubOrder::getPayGroupNo, main).eq(OrdSubOrder::getUserNo, buyer)));
     }
     private static class InvocationFailure extends RuntimeException {
         InvocationFailure(Throwable cause) { super(cause); }

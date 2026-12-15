@@ -33,8 +33,8 @@ class WxConfirmOnSignedConsumerTest {
 
     private static OrdSubOrder sub(String no, String status) {
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
-        s.setOrderNo("SO1");
+        s.setStoreOrderNo(no);
+        s.setPayGroupNo("SO1");
         s.setStatus(status);
         s.setFulfillment(OrdSubOrder.EXPRESS);
         return s;

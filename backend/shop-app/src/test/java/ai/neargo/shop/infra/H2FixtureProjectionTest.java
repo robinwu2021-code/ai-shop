@@ -178,7 +178,7 @@ class H2FixtureProjectionTest {
             Path source = copy.resolve("backend/shop-app/src/main/resources/db/migration");
             H2FixtureProjection.load(copy, source);
             Files.writeString(source.resolve("V604__manual_service_execution_authority.sql"),
-                    "\nALTER TABLE ord_order ADD COLUMN unreviewed INT;\n", StandardOpenOption.APPEND);
+                    "\nALTER TABLE ord_pay_group ADD COLUMN unreviewed INT;\n", StandardOpenOption.APPEND);
             assertThatThrownBy(() -> H2FixtureProjection.load(copy, source))
                     .isInstanceOf(IllegalStateException.class).hasMessageContaining("source hash");
         } finally {

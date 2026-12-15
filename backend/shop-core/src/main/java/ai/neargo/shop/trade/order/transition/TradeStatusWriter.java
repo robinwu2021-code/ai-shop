@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.BeanUtils;
 
 import java.util.List;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
  * 业务服务用的状态写入口（TDD-订单状态机 §2B）：按实体执行一次迁移，经转换门 CAS 落库 + 记流水。
@@ -49,6 +50,14 @@ import java.util.List;
  */
 @Component
 public class TradeStatusWriter {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
 
     private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService printFacts;
     @org.springframework.beans.factory.annotation.Autowired
@@ -76,10 +85,11 @@ public class TradeStatusWriter {
     public Fired<PaymentStatus, PaymentEvent> payment(OrdOrder order, PaymentEvent event, Actor actor,
                                                       String operatorNo, String reason, PaymentContext ctx) {
         Fired<PaymentStatus, PaymentEvent> f = gate.apply(PaymentMachine.MACHINE, PaymentStatus.class,
-                new Command<>(Aggregate.PAYMENT, order.getOrderNo(), order.getOrderNo(), event, actor,
+                new Command<>(Aggregate.PAYMENT, order.getPayGroupNo(), order.getPayGroupNo(), event, actor,
                         operatorNo, reason, ctx));
         sync(order, f.changed());
         order.setStatus(f.to().name());
+        if (f.changed() && projection != null) projection.payGroup(order.getPayGroupNo());
         return f;
     }
 
@@ -97,28 +107,31 @@ public class TradeStatusWriter {
              * 行业核销）传的一律是 authorizedOnly()，openAfterSale 恒为 false。只在机器上加守卫、
              * 不在这里补事实，守卫就永远不会触发。只补不清：调用方已经判出「有售后」的照样算。
              */
-            ctx = ctx.withOpenAfterSale(ctx.openAfterSale() || hasOpenAfterSale(sub.getSubOrderNo()));
+            ctx = ctx.withOpenAfterSale(ctx.openAfterSale() || hasOpenAfterSale(sub.getStoreOrderNo()));
         }
         Fired<OrderStatus, OrderEvent> f = gate.apply(OrderMachine.MACHINE, OrderStatus.class,
-                new Command<>(Aggregate.ORDER, sub.getSubOrderNo(), sub.getSubOrderNo(), event, actor,
+                new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(), event, actor,
                         operatorNo, reason, ctx));
         sync(sub, f.changed());
         sub.setStatus(f.to().name());
+        if (f.changed() && projection != null) projection.storeOrder(sub.getStoreOrderNo());
         if (f.changed() && f.to() == OrderStatus.CANCELLED && printFacts != null) {
-            printFacts.recordControl(sub.getOrderNo(),sub.getSubOrderNo(),"CANCELLED",
-                "CANCEL:"+sub.getSubOrderNo()+":"+sub.getVersion(),java.time.Instant.now());
+            // 订单改造 K3：单店零售单没有合并支付单，对外单号就是门店订单号
+            printFacts.recordControl(sub.getPayGroupNo() != null ? sub.getPayGroupNo() : sub.getStoreOrderNo(),
+                sub.getStoreOrderNo(),"CANCELLED",
+                "CANCEL:"+sub.getStoreOrderNo()+":"+sub.getVersion(),java.time.Instant.now());
         }
         if (f.changed() && f.to() == OrderStatus.COMPLETED) {
             // 售后期起算点（TDD-订单状态机 AC21）。所有到 COMPLETED 的路径都经这里（步 4）
             long now = System.currentTimeMillis();
             ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
-                    () -> casMapper.markOrderCompleted(sub.getSubOrderNo(), now));
+                    () -> casMapper.markOrderCompleted(sub.getStoreOrderNo(), now));
             sub.setCompletedAt(now);
-            if (orderMapper != null && pointsClosure != null && sub.getOrderNo() != null) {
+            if (orderMapper != null && pointsClosure != null && sub.getPayGroupNo() != null) {
                 var root = DataScopeContext.executeWithoutScope(() -> orderMapper.selectOne(
-                        Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, sub.getOrderNo())));
+                        Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo())));
                 if (root != null && Boolean.TRUE.equals(root.getPointsIntegrated()))
-                    pointsClosure.finalizeSubOrder(sub.getSubOrderNo());
+                    pointsClosure.finalizeSubOrder(sub.getStoreOrderNo());
             }
         }
         return f;
@@ -135,7 +148,7 @@ public class TradeStatusWriter {
         long completionTime = System.currentTimeMillis();
         var channelStore = new StatusStore() {
             @Override public String load(Aggregate aggregate, String no) {
-                if (aggregate != Aggregate.ORDER || !sub.getSubOrderNo().equals(no))
+                if (aggregate != Aggregate.ORDER || !sub.getStoreOrderNo().equals(no))
                     throw BizException.of(ErrorCode.CONFLICT);
                 return DataScopeContext.executeWithoutScope(() -> casMapper.orderStatus(no));
             }
@@ -143,16 +156,16 @@ public class TradeStatusWriter {
                 boolean valid = delivery ? OrdSubOrder.WAIT_FULFILL.equals(from) && "FULFILLING".equals(to)
                         : List.of(OrdSubOrder.WAIT_FULFILL, "FULFILLING").contains(from)
                           && List.of("FULFILLING", "COMPLETED").contains(to);
-                if (aggregate != Aggregate.ORDER || !sub.getSubOrderNo().equals(no) || !valid) return false;
+                if (aggregate != Aggregate.ORDER || !sub.getStoreOrderNo().equals(no) || !valid) return false;
                 return DataScopeContext.executeWithoutScope(() -> casMapper.casChannelFulfillment(
                         no, fulfillmentNo, kind, from, to, java.time.LocalDateTime.now(), completionTime)) == 1;
             }
         };
         var guardedGate = new StateTransitionGate(channelStore, new StatusLogStore(channelLogs), SignalPublisher.NONE);
         var ctx = OrderContext.authorizedOnly().withRequireBuyerConfirm(buyerConfirm)
-                .withOpenAfterSale(hasOpenAfterSale(sub.getSubOrderNo()));
+                .withOpenAfterSale(hasOpenAfterSale(sub.getStoreOrderNo()));
         var result = guardedGate.apply(OrderMachine.MACHINE, OrderStatus.class,
-                new Command<>(Aggregate.ORDER, sub.getSubOrderNo(), sub.getSubOrderNo(),
+                new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(),
                         delivery ? OrderEvent.SHIP_BY_MERCHANT : OrderEvent.VERIFIED,
                         Actor.MERCHANT, actorNo, reason, ctx));
         sync(sub, result.changed());
@@ -171,7 +184,7 @@ public class TradeStatusWriter {
     private Fired<OrderStatus, OrderEvent> prepareOrder(OrdSubOrder sub, Actor actor,
                                                        String operatorNo, String reason, OrderContext ctx) {
         OrdSubOrder current = DataScopeContext.executeWithoutScope(
-                () -> casMapper.lockOrder(sub.getSubOrderNo()));
+                () -> casMapper.lockOrder(sub.getStoreOrderNo()));
         if (current == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -186,12 +199,12 @@ public class TradeStatusWriter {
         OrderMachine.MACHINE.fire(status, OrderEvent.PREPARE, actor, ctx);
         long at = System.currentTimeMillis();
         int rows = DataScopeContext.executeWithoutScope(
-                () -> casMapper.prepareIfEligible(sub.getSubOrderNo(), at));
+                () -> casMapper.prepareIfEligible(sub.getStoreOrderNo(), at));
         if (rows != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         Fired<OrderStatus, OrderEvent> fired = gate.apply(OrderMachine.MACHINE, OrderStatus.class,
-                new Command<>(Aggregate.ORDER, sub.getSubOrderNo(), sub.getSubOrderNo(), OrderEvent.PREPARE,
+                new Command<>(Aggregate.ORDER, sub.getStoreOrderNo(), sub.getStoreOrderNo(), OrderEvent.PREPARE,
                         actor, operatorNo, reason, ctx));
         sub.setPreparedAt(at);
         sync(sub, true);
@@ -213,7 +226,7 @@ public class TradeStatusWriter {
     public Fired<AfterSaleStatus, AfterSaleEvent> afterSale(OrdAfterSale as, AfterSaleEvent event, Actor actor,
                                                             String operatorNo, String reason, AfterSaleContext ctx) {
         Fired<AfterSaleStatus, AfterSaleEvent> f = gate.apply(AfterSaleMachine.MACHINE, AfterSaleStatus.class,
-                new Command<>(Aggregate.AFTER_SALE, as.getAfterSaleNo(), as.getSubOrderNo(), event, actor,
+                new Command<>(Aggregate.AFTER_SALE, as.getAfterSaleNo(), as.getStoreOrderNo(), event, actor,
                         operatorNo, reason, ctx));
         sync(as, f.changed());
         as.setStatus(f.to().name());

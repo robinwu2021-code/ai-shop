@@ -92,7 +92,7 @@ public class ShipHandler {
     private String create(OrdSubOrder order, String carrier, String waybill, List<OrdItem> rows,
                           OrdShipment old, Operator operator, String reason) {
         String no = shipmentNoGen.get();
-        OrdShipment shipment = ShipmentDraftFactory.express(no, order.getSubOrderNo(), order.getStoreNo(),
+        OrdShipment shipment = ShipmentDraftFactory.express(no, order.getStoreOrderNo(), order.getStoreNo(),
                 carrier, waybill);
         shipment.setTenantNo("MAIN");
         shipment.setVersion(0L);

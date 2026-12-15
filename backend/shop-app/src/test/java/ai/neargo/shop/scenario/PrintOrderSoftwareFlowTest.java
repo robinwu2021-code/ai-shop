@@ -103,7 +103,7 @@ class PrintOrderSoftwareFlowTest {
         assertEquals("READY", facts.snapshot(ref).printability().name());
         var repeated = tx.execute(s -> facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-SOFT")));
         assertEquals(List.of(ref), repeated);
-        assertEquals(1L, count("biz_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
         var event = jdbc.queryForMap("select * from sys_outbox where event_type='ORDER_PRINT_FACT_READY' "
                 + "and aggregate_id=?", order);
         var row = new SysOutbox();
@@ -115,7 +115,7 @@ class PrintOrderSoftwareFlowTest {
         // Disabled automatic policy leaves a single skipped request; replays do not backfill old payments.
         assertEquals(1L, count("prn_request", "order_no", order));
         assertEquals(0L, count("prn_job", "store_no", owner.store()));
-        jdbc.update("update ord_item set title='已修改的商品名',amount=1 where order_no=?", order);
+        jdbc.update("update ord_item set title='已修改的商品名',amount=1 where pay_group_no=?", order);
         assertEquals(frozen, facts.snapshot(ref).immutablePayload().canonicalJson());
 
         var summary = data(get("/biz/print/orders/" + order + "/summary").param("storeNo", owner.store()), owner);
@@ -311,7 +311,7 @@ class PrintOrderSoftwareFlowTest {
         row.setEventType("ORDER_PRINT_FACT_READY"); row.setAggregateId(order);
         row.setPayload(event.get("payload").toString());
         factConsumer.consume(row); factConsumer.consume(row);
-        assertEquals(1L, count("biz_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
         assertEquals(1L, count("prn_request", "order_no", order));
         assertEquals(owner.entity(), jdbc.queryForObject("select entity_no from prn_request where order_no=?", String.class, order));
         assertEquals(owner.store(), jdbc.queryForObject("select store_no from prn_request where order_no=?", String.class, order));
@@ -325,10 +325,10 @@ class PrintOrderSoftwareFlowTest {
         seedPaidOrder(order, owner);
         new TransactionTemplate(transactions).executeWithoutResult(s -> {
             facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-ROLLBACK"));
-            assertEquals(1L, count("biz_print_fact", "order_no", order));
+            assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
             s.setRollbackOnly();
         });
-        assertEquals(0L, count("biz_print_fact", "order_no", order));
+        assertEquals(0L, count("biz_print_fact", "pay_group_no", order));
         assertEquals(0L, count("sys_outbox", "aggregate_id", order));
     }
 
@@ -358,14 +358,14 @@ class PrintOrderSoftwareFlowTest {
     }
 
     private void seedPaidOrder(String order, Owner owner) {
-        jdbc.update("insert into ord_order(order_no,user_no,pay_amount,goods_amount,status,currency,paid_at,"
+        jdbc.update("insert into ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,status,currency,paid_at,"
                 + "created_at,updated_at) values(?,'PRINT-BUYER',8800,10000,'WAIT_FULFILL','CNY',?,now(),now())",
                 order, System.currentTimeMillis());
-        jdbc.update("insert into ord_sub_order(sub_order_no,order_no,user_no,entity_no,entity_name,store_no,"
+        jdbc.update("insert into ord_store_order(store_order_no,pay_group_no,user_no,entity_no,entity_name,store_no,"
                 + "goods_amount,discount_amount,freight_amount,pay_amount,fulfillment,status,created_at,updated_at) "
                 + "values(?,?,'PRINT-BUYER',?,'打印软件验收店',?,10000,1200,0,8800,'STORE_PICKUP',"
                 + "'WAIT_FULFILL',now(),now())", order + "-SUB", order, owner.entity(), owner.store());
-        jdbc.update("insert into ord_item(sub_order_no,order_no,goods_no,sku_no,title,qty,amount,price,"
+        jdbc.update("insert into ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,qty,amount,price,"
                 + "created_at,updated_at) values(?,?,'PRINT-GOODS','PRINT-SKU','冻结商品',2,10000,5000,now(),now())",
                 order + "-SUB", order);
     }

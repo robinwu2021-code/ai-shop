@@ -20,7 +20,7 @@ public class OrdAfterSaleItem extends BaseEntity {
     private String afterSaleNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 订单行（ord_item.id） */
     private Long itemId;

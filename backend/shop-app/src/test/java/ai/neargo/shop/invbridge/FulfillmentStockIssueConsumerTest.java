@@ -44,11 +44,11 @@ class FulfillmentStockIssueConsumerTest {
     private final OrdOrder parent=new OrdOrder();
     private OrdSubOrder child;
     private void setup(int lifecycle,boolean paid) {
-        var sub=new OrdSubOrder(); sub.setSubOrderNo("SUB-1"); sub.setOrderNo("PAY-1");
+        var sub=new OrdSubOrder(); sub.setStoreOrderNo("SUB-1"); sub.setPayGroupNo("PAY-1");
         sub.setTenantNo("MAIN"); sub.setEntityNo("E"); sub.setStoreNo("S"); sub.setStatus("COMPLETED");
         child=sub;
         sub.setInventoryLifecycleVersion(lifecycle); when(children.selectOne(any())).thenReturn(sub);
-        parent.setTenantNo("MAIN"); parent.setOrderNo("PAY-1");
+        parent.setTenantNo("MAIN"); parent.setPayGroupNo("PAY-1");
         parent.setStatus(paid?"PAID":"WAIT_PAY"); parent.setPaidAt(paid?1L:null);
         when(parents.selectOne(any())).thenReturn(parent);
         if(lifecycle==3) {

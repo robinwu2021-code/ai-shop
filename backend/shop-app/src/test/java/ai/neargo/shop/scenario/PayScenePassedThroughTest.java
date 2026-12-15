@@ -85,7 +85,7 @@ class PayScenePassedThroughTest {
                 .content("{\"outTradeNo\":\"" + payOrderNo + "\",\"transactionId\":\"TX-scene\","
                         + "\"sign\":\"" + STUB_SECRET + "\"}"));
 
-        assertThat(jdbc.queryForObject("select pay_scene from ord_order where order_no=?", String.class, payOrderNo))
+        assertThat(jdbc.queryForObject("select pay_scene from ord_pay_group where pay_group_no=?", String.class, payOrderNo))
                 .isEqualTo("MP_WECHAT");
         Mockito.verifyNoInteractions(pointsPort);
 

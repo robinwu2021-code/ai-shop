@@ -150,22 +150,22 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private Reserved reserve(Scope scope, String orderNo, CreateCmd cmd, String sha) {
         var same = byIdem(scope.storeNo(), cmd.idemKey());
         if (same != null && !sha.equals(same.getRequestSha256())) throw BizException.of(ErrorCode.CONFLICT);
-        OrdOrder order = requireOrder(scope, orderNo);
-        OrdSubOrder sub = lockSub(order);
+        OrdSubOrder sub = lockSub(requireOrder(scope, orderNo));
+        OrdSubOrder order = sub;
         if (same != null) {
-            if (!same.getOrderNo().equals(order.getOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+            if (!same.getStoreOrderNo().equals(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
             return new Reserved(same, true);
         }
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!order.getCurrency().equals(cmd.currency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         long due = order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
-                sub.getSubOrderNo(), order.getCurrency());
+                sub.getStoreOrderNo(), order.getCurrency());
         if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         long amount = cmd.amountMinor() == null ? due : cmd.amountMinor();
         if (amount != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）：建单前就拦，不留一行注定失败的占位
         if ("TWD".equals(cmd.currency()) && amount % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
-        if (hasActive(sub.getSubOrderNo())) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+        if (hasActive(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
 
         var row = new OrdTerminalPayment();
         row.setTenantNo(TENANT);
@@ -175,8 +175,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                                 .eq("tenant_no", TENANT).eq("attempt_no", no))) > 0));
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
-        row.setOrderNo(order.getOrderNo());
-        row.setSubOrderNo(sub.getSubOrderNo());
+        row.setPayGroupNo(sub.getPayGroupNo());   // 订单改造 K3：单店新单没有合并支付单，为空
+        row.setStoreOrderNo(sub.getStoreOrderNo());
         row.setTerminalNo(cmd.terminalNo());
         row.setAmountMinor(amount);
         row.setCurrency(order.getCurrency());
@@ -194,9 +194,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private OrdTerminalPayment createRemote(StoreTerminalPaymentPort port, OrdTerminalPayment row) {
         StoreTerminalPaymentPort.Created created;
         try {
-            created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getSubOrderNo(),
+            created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getStoreOrderNo(),
                     row.getEntityNo(), row.getStoreNo(), row.getTerminalNo(), row.getAmountMinor(), row.getCurrency(),
-                    "门店销售 " + row.getOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant(),
+                    "门店销售 " + (row.getPayGroupNo() != null ? row.getPayGroupNo() : row.getStoreOrderNo()), row.getExpireAt().atZone(clock.getZone()).toInstant(),
                     row.getOperatorNo(), method(row)));
         } catch (BizException rejected) {
             transition(row, Set.of(CREATING, UNKNOWN), FAILED, rejected.errorCode().name(), null);
@@ -219,9 +219,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     @Override
     public List<AttemptView> list(Scope scope, String orderNo) {
-        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
         return unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
-                .eq("order_no", order.getOrderNo()).orderByDesc("id"))).stream().map(r -> view(r, false)).toList();
+                .eq("store_order_no", order.getStoreOrderNo()).orderByDesc("id"))).stream().map(r -> view(r, false)).toList();
     }
 
     @Override
@@ -350,7 +350,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private Outcome settle(OrdTerminalPayment row, Payment p, String eventId, PaidFacts pushed) {
         String mismatch = !row.getStoreNo().equals(p.storeNo()) ? "STORE_MISMATCH"
                 : !row.getCurrency().equals(p.currency()) ? "CURRENCY_MISMATCH"
-                : !row.getSubOrderNo().equals(p.bizNo()) ? "BIZ_NO_MISMATCH"
+                : !row.getStoreOrderNo().equals(p.bizNo()) ? "BIZ_NO_MISMATCH"
                 : !Objects.equals(row.getAmountMinor(), p.paidMinor()) ? "AMOUNT_MISMATCH"
                 : row.getPayOrderNo() != null && !row.getPayOrderNo().equals(p.payOrderNo()) ? "PAY_ORDER_MISMATCH"
                 // 契约 §3.2：以回查到的终端核对（推送里的终端只留痕）；回查没带终端号时不判
@@ -365,7 +365,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return unscoped(() -> writes.execute(tx -> {
             // 锁序与发起一致：先子单、后尝试
             OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                    .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
+                    .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
             if (SUCCEEDED.equals(locked.getStatus()) || RETURNED.equals(locked.getStatus())) return Outcome.DUPLICATE;
@@ -382,12 +382,12 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             if (waiting && replaced(sub)) {
                 // 22 号 D2：收银端已「保留原單，另開新單」，原单这笔才付成功 = 顾客可能被扣两次。不挂原单，留给 B5 退回或退新单
                 log.warn("[terminal-payment] 原单已另开新单，这笔判为重复收款 attempt={} order={} payOrder={}",
-                        locked.getAttemptNo(), sub.getOrderNo(), p.payOrderNo());
+                        locked.getAttemptNo(), sub.getStoreOrderNo(), p.payOrderNo());
                 update(locked, EXCEPTION, DUPLICATE_AFTER_REORDER, p, eventId);
                 return Outcome.EXCEPTION;
             }
             boolean attached = settlements.attachCollection(new PaidCollection(p.payOrderNo(), row.getStoreNo(),
-                    row.getSubOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
+                    row.getStoreOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
             String exception = attached && !waiting ? (sub != null && OrdSubOrder.CANCELLED.equals(sub.getStatus())
                     ? "LATE_PAYMENT" : "OVERPAID")
                     : !attached && offlinePayments.countCollection(p.payOrderNo()) == 0 ? "ATTACH_REJECTED" : null;
@@ -407,11 +407,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */
     static final String DUPLICATE_AFTER_REORDER = "DUPLICATE_AFTER_REORDER";
 
-    /** 本店有没有一张还有效（未取消 / 未关闭）的新单声明替代了这张原单 */
+    /**
+     * 本店有没有一张还有效（未取消）的新单声明替代了这张原单。订单改造 K3：替代关系记在门店订单的
+     * {@code replaces_store_order_no}（旧单由第 2 波从合并支付单的 {@code replaces_pay_group_no} 回填）
+     */
     private boolean replaced(OrdSubOrder sub) {
-        return orders.selectCount(new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                .eq("store_no", sub.getStoreNo()).eq("replaces_order_no", sub.getOrderNo())
-                .notIn("status", OrdOrder.CANCELLED, OrdOrder.CLOSED)) > 0;
+        return subOrders.selectCount(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("store_no", sub.getStoreNo()).eq("replaces_store_order_no", sub.getStoreOrderNo())
+                .ne("status", OrdSubOrder.CANCELLED)) > 0;
     }
 
     private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId, CardFacts card) {
@@ -525,7 +528,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return unscoped(() -> writes.execute(tx -> {
             // 锁序与发起、入账一致：先子单、后尝试
             subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                    .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
+                    .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", attemptNo).last("LIMIT 1 FOR UPDATE"));
             if (offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) > 0) return Outcome.DUPLICATE;
@@ -550,7 +553,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
             attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId())
                     .set("refunded_minor", next).set("last_event_id", eventId).set("updated_at", now())
                     .setSql("version=version+1"));
-            settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getSubOrderNo(),
+            settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                     locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), f.refundMinor(), next, next == paid,
                     f.kind(), f.refundedAt() == null ? now()
                             : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
@@ -586,14 +589,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         }
         return unscoped(() -> writes.execute(tx -> {
             subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                    .eq("sub_order_no", row.getSubOrderNo()).last("LIMIT 1 FOR UPDATE"));
+                    .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
             if (RETURNED.equals(locked.getStatus())) return Outcome.DUPLICATE;
             if (!EXCEPTION.equals(locked.getStatus())) return Outcome.EXCEPTION;
             if (offlinePayments.countCollection(locked.getPayOrderNo()) > 0
                     && offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) == 0) {
-                settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getSubOrderNo(),
+                settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                         locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), paid, paid, true, f.kind(),
                         f.refundedAt() == null ? now()
                                 : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
@@ -636,7 +639,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public boolean hasActive(String subOrderNo) {
         return unscoped(() -> attempts.selectCount(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
-                .eq("sub_order_no", subOrderNo).in("status", ACTIVE))) > 0;
+                .eq("store_order_no", subOrderNo).in("status", ACTIVE))) > 0;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -657,25 +660,26 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return unscoped(() -> attempts.update(null, w)) == 1;
     }
 
-    private OrdOrder requireOrder(Scope scope, String orderNo) {
-        OrdOrder order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("order_no", orderNo));
-        if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        return order;
-    }
-
-    private OrdSubOrder lockSub(OrdOrder order) {
+    /** {@code orderNo}：新单的门店订单号，或旧单的合并支付单号（{@link StoreSaleNumbers}） */
+    private OrdSubOrder requireOrder(Scope scope, String orderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("order_no", order.getOrderNo()).last("LIMIT 1 FOR UPDATE"));
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).apply(StoreSaleNumbers.MATCH, orderNo)
+                .last("LIMIT 1"));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }
 
+    private OrdSubOrder lockSub(OrdSubOrder sub) {
+        OrdSubOrder locked = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("id", sub.getId()).last("FOR UPDATE"));
+        if (locked == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return locked;
+    }
+
     private OrdTerminalPayment requireAttempt(Scope scope, String orderNo, String attemptNo) {
-        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
-        if (row == null || !row.getOrderNo().equals(order.getOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row == null || !row.getStoreOrderNo().equals(order.getStoreOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
 
@@ -725,7 +729,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 || r.getCardBrand() == null && r.getCardMasked() == null ? null
                 : new CardView(r.getCardBrand(), r.getCardMasked() == null ? null
                         : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
-        return new AttemptView(r.getAttemptNo(), r.getOrderNo(), r.getSubOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
+        return new AttemptView(r.getAttemptNo(), r.getPayGroupNo() != null ? r.getPayGroupNo() : r.getStoreOrderNo(), r.getStoreOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
                 card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
                 method(r), paymentMethod, r.getOperatorNo());

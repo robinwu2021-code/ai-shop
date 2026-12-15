@@ -31,7 +31,7 @@ public final class PaymentDraftFactory {
 
         OrdOrder payment = new OrdOrder();
         payment.setIdentityRevision(1L);
-        payment.setOrderNo(payNo);
+        payment.setPayGroupNo(payNo);
         payment.setUserNo(userNo);
         payment.setCommunityNo(communityNo);
         payment.setStatus(OrdOrder.WAIT_PAY);

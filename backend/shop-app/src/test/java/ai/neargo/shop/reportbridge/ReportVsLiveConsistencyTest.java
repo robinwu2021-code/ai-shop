@@ -74,8 +74,8 @@ class ReportVsLiveConsistencyTest {
     private Long seed(long payAmount) {
         OrdSubOrder o = new OrdSubOrder();
         long n = System.nanoTime();
-        o.setSubOrderNo(PROBE + n);
-        o.setOrderNo("O-RPT-CONSIST-" + n);
+        o.setStoreOrderNo(PROBE + n);
+        o.setPayGroupNo("O-RPT-CONSIST-" + n);
         o.setUserNo("U-RPT-CONSIST");
         o.setIdentityRevision(1L);
         o.setEntityNo(ENTITY);

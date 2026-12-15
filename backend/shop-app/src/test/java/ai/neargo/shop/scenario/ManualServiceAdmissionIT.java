@@ -166,7 +166,7 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
         assertThat(
                         jdbc.queryForMap(
                                 "SELECT status,pay_channel,pay_trade_no,admission_kind FROM"
-                                        + " ord_order WHERE order_no=?",
+                                        + " ord_pay_group WHERE pay_group_no=?",
                                 o.orderNo()))
                 .containsEntry("status", "PAID")
                 .containsEntry("pay_channel", null)
@@ -653,7 +653,7 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
                 .isEqualTo(before);
         assertThat(
                         jdbc.update(
-                                "UPDATE ord_item SET version=version+1 WHERE sub_order_no=?",
+                                "UPDATE ord_item SET version=version+1 WHERE store_order_no=?",
                                 o.subOrderNo()))
                 .isEqualTo(1);
         var item = asMerchant(() -> manual.source(scope, lookup));
@@ -668,7 +668,7 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
                 .isEqualTo(before);
         assertThat(
                         jdbc.update(
-                                "UPDATE ord_sub_order SET version=version+1 WHERE sub_order_no=?",
+                                "UPDATE ord_store_order SET version=version+1 WHERE store_order_no=?",
                                 o.subOrderNo()))
                 .isEqualTo(1);
         var child = asMerchant(() -> manual.source(scope, lookup));
@@ -697,7 +697,7 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
             rootLock.setAutoCommit(false);
             try (var lock =
                     rootLock.prepareStatement(
-                            "SELECT id FROM ord_order WHERE order_no=? FOR UPDATE")) {
+                            "SELECT id FROM ord_pay_group WHERE pay_group_no=? FOR UPDATE")) {
                 lock.setString(1, o.orderNo());
                 lock.executeQuery().close();
             }
@@ -732,13 +732,13 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
         }
         String status =
                 jdbc.queryForObject(
-                        "SELECT status FROM ord_order WHERE order_no=?", String.class, o.orderNo());
+                        "SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, o.orderNo());
         long declarations = declarations(q);
         assertThat(status).isIn("PAID", "CANCELLED");
         assertThat(declarations).isEqualTo("PAID".equals(status) ? 1 : 0);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT status FROM ord_store_order WHERE store_order_no=?",
                                 String.class,
                                 o.subOrderNo()))
                 .isEqualTo("PAID".equals(status) ? "FULFILLING" : "CANCELLED");
@@ -755,12 +755,12 @@ class ManualServiceAdmissionIT extends CheckoutFlowFixture {
 
     long revision(String order) {
         return jdbc.queryForObject(
-                "SELECT version FROM ord_order WHERE order_no=?", Long.class, order);
+                "SELECT version FROM ord_pay_group WHERE pay_group_no=?", Long.class, order);
     }
 
     long orders() {
         return jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ord_order WHERE user_no=?", Long.class, buyer);
+                "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?", Long.class, buyer);
     }
 
     long declarations(CheckoutPort.CheckoutQuote q) {

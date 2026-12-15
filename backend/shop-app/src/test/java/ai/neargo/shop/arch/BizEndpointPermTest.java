@@ -305,11 +305,15 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/{orderNo}/terminal-payments", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
                     put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
-                    put("/biz/invoice-channel-accounts", BizPerms.INVOICE_SETUP);
+                    // 发票设置优化 S8：店员可看账户与路由（GET 读码，POST 设置码；同一路径登记读的那一个）
+                    put("/biz/invoice-channel-accounts", BizPerms.INVOICE_READ);
                     put("/biz/invoice-channel-accounts/{accountNo}/credentials", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-accounts/{accountNo}/verification", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-requests", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-requests/{requestNo}/cancellation", BizPerms.INVOICE_SETUP);
-                    put("/biz/invoice-channel-routes", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-routes", BizPerms.INVOICE_READ);
+                    put("/biz/invoice-channel-routes/activations", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-routes/activations/check", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-applications", BizPerms.INVOICE_READ);
                     put("/biz/invoice-applications/{applicationNo}", BizPerms.INVOICE_READ);
                     put("/biz/invoice-applications/{applicationNo}/revisions", BizPerms.INVOICE_READ);
@@ -333,11 +337,11 @@ class BizEndpointPermTest {
                     put("/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void", BizPerms.INVOICE_VOID);
                     put("/biz/invoices/{invoiceNo}/revocation", BizPerms.INVOICE_VOID);
                     put("/biz/invoices/{invoiceNo}/reissue", BizPerms.INVOICE_ISSUE);
-                    put("/biz/invoice-setup/profile", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/profile", BizPerms.INVOICE_READ);
                     put("/biz/invoice-setup/ranges", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-setup/provider-verification", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-setup/provider-ranges", BizPerms.INVOICE_SETUP);
-                    put("/biz/invoice-setup/providers", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/providers", BizPerms.INVOICE_READ);
                     put("/biz/invoice-setup/provider-tracks", BizPerms.INVOICE_SETUP);
                     // 门店开票设定与常用品项（TDD-统一订单与开票资料 P2）：收银员要读（快选），改只给设置码；同一路径登记读的那一个
                     put("/biz/invoice-setup/store-settings", BizPerms.INVOICE_READ);

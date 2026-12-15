@@ -1,6 +1,9 @@
 package ai.neargo.shop.trade.order.policy;
 
+import ai.neargo.shop.common.BizDetailedException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.projection.OrderStatusProjector;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -83,16 +86,28 @@ public final class LegacyOrderStatusView {
     }
 
     public static String toContract(String status) {
-        if (status == null) {
+        if (status == null || TradeStates.in(TradeStates.UNPAID, status)) {
             return WAIT_PAY;
         }
-        return OrdSubOrder.WAIT_FULFILL.equals(status) ? PAID : status;
+        return TradeStates.in(TradeStates.TO_FULFILL, status) ? PAID : status;
     }
+
+    /** 积分受理未完成（契约 {@code POINTS_PROCESSING}）：子单停在待付款，只能从主单认出来 */
+    public static final String POINTS_PROCESSING = "POINTS_PROCESSING";
 
 
     /** 主单在等当面收款的那些订单号（线下单的子单停在 WAIT_PAY，只能从主单认出来） */
     private static final String OFFLINE_PENDING_ORDERS =
-            "select order_no from ord_order where status = '" + OrdOrder.WAIT_OFFLINE_PAY + "'";
+            "select pay_group_no from ord_pay_group where status in " + sqlIn(TradeStates.TO_OFF_PAY);
+    /** 主单积分待确认的那些订单号 */
+    private static final String POINTS_PENDING_ORDERS =
+            "select pay_group_no from ord_pay_group where status in " + sqlIn(TradeStates.TO_POINTS);
+
+    /** 常量集合 → SQL 的 {@code ('A','B')}；只用于本类的固定状态值，不接端上输入 */
+    private static String sqlIn(java.util.Set<String> codes) {
+        return codes.stream().sorted().map(c -> "'" + c + "'")
+                .collect(java.util.stream.Collectors.joining(",", "(", ")"));
+    }
 
     /**
      * 商家 / 运营列表的状态筛选：在 {@link #toStored(String)} 之上<b>把「待收款」与「待付款」分开</b>。
@@ -102,18 +117,33 @@ public final class LegacyOrderStatusView {
      * 两处都按主单状态切开。
      */
     public static void applyMerchantFilter(LambdaQueryWrapper<OrdSubOrder> w, String view) {
+        if (view == null || view.isBlank()) {
+            return;
+        }
         if (WAIT_OFFLINE_PAY.equals(view)) {
-            w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_PAY).inSql(OrdSubOrder::getOrderNo, OFFLINE_PENDING_ORDERS);
+            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getPayGroupNo, OFFLINE_PENDING_ORDERS);
+            return;
+        }
+        if (POINTS_PROCESSING.equals(view)) {
+            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID).inSql(OrdSubOrder::getPayGroupNo, POINTS_PENDING_ORDERS);
             return;
         }
         if (WAIT_PAY.equals(view)) {
-            w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_PAY).notInSql(OrdSubOrder::getOrderNo, OFFLINE_PENDING_ORDERS);
+            w.in(OrdSubOrder::getStatus, TradeStates.UNPAID)
+                    .notInSql(OrdSubOrder::getPayGroupNo, OFFLINE_PENDING_ORDERS)
+                    .notInSql(OrdSubOrder::getPayGroupNo, POINTS_PENDING_ORDERS);
             return;
         }
         List<String> stored = toStored(view);
-        if (!stored.isEmpty()) {
-            w.in(OrdSubOrder::getStatus, stored);
+        /*
+         * 不认识的值回 400（订单页完整方案 S10）。此前当作「不过滤」：端上传错一个词，
+         * 拿到的是全部订单，页签看起来有数据、只是数据不对，比空列表更难发现。
+         */
+        if (stored.isEmpty()) {
+            throw new BizDetailedException(ErrorCode.BAD_REQUEST,
+                    java.util.Map.of("reason", "ORDER_STATUS_UNKNOWN", "status", view));
         }
+        w.in(OrdSubOrder::getStatus, stored);
     }
 
     /**
@@ -128,12 +158,12 @@ public final class LegacyOrderStatusView {
             return List.of();
         }
         return switch (view) {
-            case PAID -> List.of(OrdSubOrder.WAIT_FULFILL);
+            // 待履约、待付款各有短值与旧值两种写法（TradeStates），都要查
+            case PAID, "TO_FULFILL", OrdSubOrder.WAIT_FULFILL -> List.copyOf(new java.util.TreeSet<>(TradeStates.TO_FULFILL));
+            case WAIT_PAY, "TO_PAY" -> List.copyOf(new java.util.TreeSet<>(TradeStates.UNPAID));
             // FULFILLING 既是契约状态也是库状态，同名同义
             case OrdSubOrder.FULFILLING -> List.of(OrdSubOrder.FULFILLING);
-            case WAIT_PAY, COMPLETED, CANCELLED, REFUNDED -> List.of(view);
-            // 兼容直接传库状态的调用方（后端自己的测试、运维排查）
-            case OrdSubOrder.WAIT_FULFILL -> List.of(OrdSubOrder.WAIT_FULFILL);
+            case COMPLETED, CANCELLED, REFUNDED -> List.of(view);
             default -> List.of();
         };
     }

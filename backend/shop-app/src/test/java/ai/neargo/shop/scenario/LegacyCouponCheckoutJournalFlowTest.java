@@ -45,7 +45,7 @@ class LegacyCouponCheckoutJournalFlowTest {
     }
     private String order() {
         String no="SO"+UUID.randomUUID();
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,status,pay_amount,goods_amount,freight_amount,discount_amount,currency,tenant_no,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,pay_amount,goods_amount,freight_amount,discount_amount,currency,tenant_no,created_at,updated_at) "
                 +"VALUES(?,'BUYER','WAIT_PAY',400,500,0,100,'CNY','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",no);
         return no;
     }
@@ -128,7 +128,7 @@ class LegacyCouponCheckoutJournalFlowTest {
         String root=new TransactionTemplate(transactions).execute(tx->{
             journal.bind(ctx,fact.checkoutNo(),"BUYER",cmd.commandHash(),fact.groups(),held);
             String no=order();
-            for(int n=1;n<=2;n++) jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,goods_amount,discount_amount,pay_amount,tenant_no,created_at,updated_at) "
+            for(int n=1;n<=2;n++) jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,goods_amount,discount_amount,pay_amount,tenant_no,created_at,updated_at) "
                     +"VALUES(?,?,'BUYER','M1',?,'WAIT_PAY','SERVICE',200,100,100,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",no+"-"+n,no,"S"+n);
             journal.commit(ctx,fact.checkoutNo(),no,held);return no;
         });

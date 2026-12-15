@@ -21,12 +21,12 @@ public class RefundableQuery {
     }
 
     public RefundableView view(OrdSubOrder sub) {
-        return factory.build(sub, items(sub), source.payChannel(sub.getOrderNo()));
+        return factory.build(sub, items(sub), source.payChannel(sub.getPayGroupNo()));
     }
 
-    public List<OrdItem> lockItems(OrdSubOrder sub) { return source.lockItems(sub.getSubOrderNo()); }
+    public List<OrdItem> lockItems(OrdSubOrder sub) { return source.lockItems(sub.getStoreOrderNo()); }
 
     public List<OrdItem> items(OrdSubOrder sub) {
-        return source.items(sub.getSubOrderNo());
+        return source.items(sub.getStoreOrderNo());
     }
 }

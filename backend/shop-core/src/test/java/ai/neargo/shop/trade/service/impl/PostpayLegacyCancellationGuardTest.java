@@ -32,7 +32,7 @@ class PostpayLegacyCancellationGuardTest {
         ReflectionTestUtils.setField(service,"subOrderMapper",children);
         ReflectionTestUtils.setField(service,"orderMapper",payments);
         ReflectionTestUtils.setField(service,"stockPort",stock);
-        parent.setOrderNo("ORDER"); parent.setStatus(OrdOrder.WAIT_PAY);
+        parent.setPayGroupNo("ORDER"); parent.setStatus(OrdOrder.WAIT_PAY);
         var child=new OrdSubOrder(); child.setInventoryLifecycleVersion(3); child.setStatus(OrdSubOrder.COMPLETED);
         when(children.selectList(any())).thenReturn(List.of(child));
     }

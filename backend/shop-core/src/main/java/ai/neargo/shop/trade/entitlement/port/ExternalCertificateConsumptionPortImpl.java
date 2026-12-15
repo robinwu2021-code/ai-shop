@@ -212,7 +212,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                                 .eq("tenant_no", scope.tenantNo())
                                 .eq("entity_no", scope.entityNo())
                                 .eq("store_no", scope.storeNo())
-                                .eq("sub_order_no", business.subOrderNo())
+                                .eq("store_order_no", business.subOrderNo())
                                 .last("FOR UPDATE"));
         check(
                 sub != null
@@ -225,8 +225,8 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                 items.selectOne(
                         Wrappers.<OrdItem>query()
                                 .eq("tenant_no", scope.tenantNo())
-                                .eq("sub_order_no", business.subOrderNo())
-                                .eq("order_no", sub.getOrderNo())
+                                .eq("store_order_no", business.subOrderNo())
+                                .eq("pay_group_no", sub.getPayGroupNo())
                                 .eq("id", business.orderItemId()));
         check(
                 item != null
@@ -246,7 +246,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                                     .eq("entity_no", scope.entityNo())
                                     .eq("store_no", scope.storeNo())
                                     .eq("sub_order_no", business.subOrderNo())
-                                    .eq("order_no", sub.getOrderNo()));
+                                    .eq("order_no", sub.getPayGroupNo()));
             check(
                     original != null
                             && "ACCEPTED".equals(original.getStatus())
@@ -254,7 +254,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
         }
         return new Source(
                 business,
-                sub.getOrderNo(),
+                sub.getPayGroupNo(),
                 item.getSkuNo(),
                 item.getSaleQuantity(),
                 item.getQuantityUnit(),
@@ -405,7 +405,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                                 .eq("tenant_no", scope.tenantNo())
                                 .eq("entity_no", scope.entityNo())
                                 .eq("store_no", scope.storeNo())
-                                .eq("sub_order_no", original.getSubOrderNo())
+                                .eq("store_order_no", original.getSubOrderNo())
                                 .last("FOR UPDATE"));
         check(sub != null);
         var receipt =
@@ -413,8 +413,8 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                         Wrappers.<OrdAfterSale>query()
                                 .eq("tenant_no", scope.tenantNo())
                                 .eq("entity_no", scope.entityNo())
-                                .eq("sub_order_no", sub.getSubOrderNo())
-                                .eq("order_no", sub.getOrderNo())
+                                .eq("store_order_no", sub.getStoreOrderNo())
+                                .eq("pay_group_no", sub.getPayGroupNo())
                                 .eq("after_sale_no", afterSaleNo)
                                 .last("FOR UPDATE"));
         if (receipt == null
@@ -430,14 +430,14 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                         Wrappers.<OrdAfterSaleItem>query()
                                 .eq("tenant_no", scope.tenantNo())
                                 .eq("after_sale_no", afterSaleNo)
-                                .eq("sub_order_no", sub.getSubOrderNo())
+                                .eq("store_order_no", sub.getStoreOrderNo())
                                 .eq("item_id", original.getOrderItemId()));
         var item =
                 items.selectOne(
                         Wrappers.<OrdItem>query()
                                 .eq("tenant_no", scope.tenantNo())
-                                .eq("sub_order_no", sub.getSubOrderNo())
-                                .eq("order_no", sub.getOrderNo())
+                                .eq("store_order_no", sub.getStoreOrderNo())
+                                .eq("pay_group_no", sub.getPayGroupNo())
                                 .eq("id", original.getOrderItemId()));
         if (selected == null
                 || item == null
@@ -452,7 +452,7 @@ public class ExternalCertificateConsumptionPortImpl implements ExternalCertifica
                 authorizationRef,
                 original.getSourceHash(),
                 afterSaleNo,
-                sub.getSubOrderNo(),
+                sub.getStoreOrderNo(),
                 original.getOrderItemId(),
                 selected.getQty(),
                 receipt.getReturnReceivedAt(),

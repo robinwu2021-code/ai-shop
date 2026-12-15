@@ -35,16 +35,16 @@ class CardSaleGrantSourceFlowTest {
                 new CardSaleSnapshotPlan.SaleLine("OL" + no, "SUB1", "M1", "S1", "G1", "SKU1", 1000, 1,
                         List.of(new CardSaleSnapshotPlan.EntitlementRule("V1", "COUNT", "{\"total\":30}")))));
         var source = plan.getFirst().source();
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,pay_amount,currency,status,tenant_no,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,pay_amount,currency,status,tenant_no,created_at,updated_at) "
                 + "VALUES (?,'U1',1000,'CNY','WAIT_PAY','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no);
         var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
-            jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", no);
+            jdbc.update("UPDATE ord_pay_group SET status='CANCELLED' WHERE pay_group_no=?", no);
             assertThat(snapshots.recordCancelledFromOrder(no)).isEqualTo(1);
             throw new IllegalStateException("rollback proof");
         })).isInstanceOf(IllegalStateException.class).hasMessage("rollback proof");
         assertThat(sources.decision(ctx, source).status()).isEqualTo(SourceDecisionPort.State.PENDING);
-        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", no);
+        jdbc.update("UPDATE ord_pay_group SET status='CANCELLED' WHERE pay_group_no=?", no);
         assertThat(sources.decision(ctx, source).status()).isEqualTo(SourceDecisionPort.State.PENDING);
         tx.executeWithoutResult(status -> assertThat(snapshots.recordCancelledFromOrder(no)).isEqualTo(1));
         var cancelled = sources.decision(ctx, source);
@@ -52,9 +52,9 @@ class CardSaleGrantSourceFlowTest {
         assertThat(cancelled.snapshotHash()).isEqualTo(plan.getFirst().snapshotHash());
         tx.executeWithoutResult(status -> snapshots.recordCancelledFromOrder(no));
         assertThat(sources.decision(ctx, source)).isEqualTo(cancelled);
-        jdbc.update("UPDATE ord_order SET status='PAID',paid_at=? WHERE order_no=?", 1L, no);
+        jdbc.update("UPDATE ord_pay_group SET status='PAID',paid_at=? WHERE pay_group_no=?", 1L, no);
         assertThatThrownBy(() -> sources.decision(ctx, source)).isInstanceOf(BizException.class);
-        jdbc.update("UPDATE ord_order SET pay_channel='WECHAT',pay_trade_no='PAY1' WHERE order_no=?", no);
+        jdbc.update("UPDATE ord_pay_group SET pay_channel='WECHAT',pay_trade_no='PAY1' WHERE pay_group_no=?", no);
         snapshots.recordPaidFromOrder(no);
         assertThatThrownBy(() -> sources.decision(ctx, source)).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> sources.resolve(ctx, new GrantCommand("G1", source, null, "V1", "U1", "M1",
@@ -72,7 +72,7 @@ class CardSaleGrantSourceFlowTest {
         assertThat(sources.decision(ctx, plan.getFirst().source()).status())
                 .isEqualTo(SourceDecisionPort.State.PENDING);
         var at = Instant.parse("2026-10-19T01:00:00Z");
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,pay_amount,goods_amount,freight_amount,discount_amount,"
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,freight_amount,discount_amount,"
                 + "currency,status,pay_channel,pay_trade_no,paid_at,tenant_no,created_at,updated_at) "
                 + "VALUES (?,'U1',24000,24000,0,0,'CNY','PAID','WECHAT','PAY1',?,'MAIN',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, at.toEpochMilli());
@@ -87,7 +87,7 @@ class CardSaleGrantSourceFlowTest {
             assertThat(decision.decision().occurredAt()).isEqualTo(at);
             assertThat(sources.decision(ctx, item.source())).isEqualTo(decision);
         }
-        jdbc.update("UPDATE ord_order SET pay_channel='STORED_VALUE' WHERE order_no=?", no);
+        jdbc.update("UPDATE ord_pay_group SET pay_channel='STORED_VALUE' WHERE pay_group_no=?", no);
         assertThatThrownBy(() -> sources.decision(ctx, plan.getFirst().source())).isInstanceOf(BizException.class);
     }
 }

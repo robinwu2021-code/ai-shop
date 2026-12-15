@@ -51,7 +51,7 @@ class BizOrderFulfillFlowTest {
     @Test
     void fulfillmentChangeGuardsFeeVersionAfterSaleBookingAndShipping() throws Exception {
         Ctx c = prepare("18600129931", "配送切换测试店", "18600129932");
-        var facts = jdbc.queryForMap("select store_no,entity_no,freight_amount from ord_sub_order where sub_order_no=?",
+        var facts = jdbc.queryForMap("select store_no,entity_no,freight_amount from ord_store_order where store_order_no=?",
                 c.subOrderNo);
         String store = (String) facts.get("store_no");
         String merchant = (String) facts.get("entity_no");
@@ -59,7 +59,7 @@ class BizOrderFulfillFlowTest {
         jdbc.update("update mch_store set delivery_fee_minor=?,delivery_min_order_minor=0,"
                 + "delivery_free_threshold_minor=0 where store_no=?", freight, store);
         jdbc.update("update prd_goods set fulfillments='[\"EXPRESS\",\"MERCHANT_DELIVERY\"]' "
-                + "where goods_no=(select goods_no from ord_item where sub_order_no=? limit 1)", c.subOrderNo);
+                + "where goods_no=(select goods_no from ord_item where store_order_no=? limit 1)", c.subOrderNo);
         int changed = jdbc.update("update mch_store_fulfillment set enabled=1,ops_locked=0 "
                 + "where store_no=? and channel='MERCHANT_DELIVERY'", store);
         if (changed == 0) jdbc.update("insert into mch_store_fulfillment "
@@ -99,7 +99,7 @@ class BizOrderFulfillFlowTest {
                         .content("{\"targetFulfillment\":\"EXPRESS\",\"reason\":\"旧页面\","
                                 + "\"expectedVersion\":" + version + "}"))
                 .andExpect(jsonPath("$.code").value(10409));
-        jdbc.update("update ord_sub_order set open_after_sale_no='AS-TEST' where sub_order_no=?", c.subOrderNo);
+        jdbc.update("update ord_store_order set open_after_sale_no='AS-TEST' where store_order_no=?", c.subOrderNo);
         mvc().perform(get("/biz/order/" + c.subOrderNo + "/fulfillment-options")
                         .header("Authorization", "Bearer " + c.merchantToken))
                 .andExpect(jsonPath("$.data.options[1].reason").value("订单有进行中的售后"));
@@ -109,7 +109,7 @@ class BizOrderFulfillFlowTest {
                         .content("{\"targetFulfillment\":\"EXPRESS\",\"reason\":\"售后处理中\","
                                 + "\"expectedVersion\":" + (version + 1) + "}"))
                 .andExpect(jsonPath("$.code").value(10409));
-        jdbc.update("update ord_sub_order set open_after_sale_no=NULL where sub_order_no=?", c.subOrderNo);
+        jdbc.update("update ord_store_order set open_after_sale_no=NULL where store_order_no=?", c.subOrderNo);
         jdbc.update("insert into ord_express_pickup "
                         + "(pickup_no,sub_order_no,order_no,entity_no,store_no,provider,carrier,status,weight_g,"
                         + "tenant_no,created_at,updated_at) values (?,?,?, ?,?,'KUAIDI100','SF','CREATED',100,"
@@ -124,7 +124,7 @@ class BizOrderFulfillFlowTest {
                         .content("{\"targetFulfillment\":\"EXPRESS\",\"reason\":\"取件未取消\","
                                 + "\"expectedVersion\":" + (version + 1) + "}"))
                 .andExpect(jsonPath("$.code").value(10409));
-        jdbc.update("update ord_sub_order set status='FULFILLING' where sub_order_no=?", c.subOrderNo);
+        jdbc.update("update ord_store_order set status='FULFILLING' where store_order_no=?", c.subOrderNo);
         mvc().perform(post("/biz/order/" + c.subOrderNo + "/fulfillment-change")
                         .header("Authorization", "Bearer " + c.merchantToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -397,10 +397,15 @@ class BizOrderFulfillFlowTest {
         Ctx c = prepare("13400134202", "页签测试·已发货", "13410134202");
         ship(c, "SF-TAB-1");
 
+        // 「已发货」是 FULFILLING × 快递（2026-08-17 起展示词不再是状态）
         mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
-                        .param("status", "SHIPPED"))
+                        .param("status", "FULFILLING"))
                 .andExpect(jsonPath("$.data.total")
                         .value(org.hamcrest.Matchers.greaterThan(0)));
+        // 旧词 SHIPPED 不认识：回 BAD_REQUEST，不再当作「不过滤」列出全部（订单页完整方案 S10）
+        mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
+                        .param("status", "SHIPPED"))
+                .andExpect(jsonPath("$.code").value(10400));
         mvc().perform(get("/biz/order").header("Authorization", "Bearer " + c.merchantToken())
                         .param("status", "PAID"))
                 .andExpect(jsonPath("$.data.total").value(0));

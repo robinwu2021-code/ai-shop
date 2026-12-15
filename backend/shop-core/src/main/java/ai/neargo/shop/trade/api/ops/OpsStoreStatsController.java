@@ -99,16 +99,16 @@ public class OpsStoreStatsController {
         List<String> subOrderNos = subOrderMapper.selectList(
                         com.baomidou.mybatisplus.core.toolkit.Wrappers
                                 .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                                .select(ai.neargo.shop.trade.entity.OrdSubOrder::getSubOrderNo)
+                                .select(ai.neargo.shop.trade.entity.OrdSubOrder::getStoreOrderNo)
                                 .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getEntityNo, entityNo)
                                 .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getStoreNo, storeNo))
-                .stream().map(ai.neargo.shop.trade.entity.OrdSubOrder::getSubOrderNo).toList();
+                .stream().map(ai.neargo.shop.trade.entity.OrdSubOrder::getStoreOrderNo).toList();
         if (subOrderNos.isEmpty()) {
             return 0;
         }
         Long n = afterSaleMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
                 .<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
-                .in(ai.neargo.shop.trade.entity.OrdAfterSale::getSubOrderNo, subOrderNos)
+                .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, subOrderNos)
                 .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                         List.of(ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.ARBITRATING)));

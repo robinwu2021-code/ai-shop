@@ -35,6 +35,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -51,6 +57,22 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementService {
+
+    /** 订单改造 K2：付清（P1）、退完（O10）经状态机，不再直接写状态 */
+    private TradeStatusWriter statusWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStatusWriter(TradeStatusWriter statusWriter) {
+        this.statusWriter = statusWriter;
+    }
+
+    /** 订单改造 D2：付清后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderSettlementServiceImpl.class);
     static final String CHANNEL_MIXED = "MIXED";
@@ -91,10 +113,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency) {
         var sub = lockStoreSale(entityNo, storeNo, orderNo);
         if (sub == null) return;
-        var order = orderOf(sub);
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        if (!order.getCurrency().equals(currency)) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
-        settle(sub, order);
+        if (!sub.getCurrency().equals(currency)) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+        settle(sub);
     }
 
     @Override
@@ -107,7 +128,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public void afterOfflineChanged(String entityNo, String storeNo, String orderNo) {
         var sub = lockStoreSale(entityNo, storeNo, orderNo);
-        if (sub != null) settle(sub, orderOf(sub));
+        if (sub != null) settle(sub);
     }
 
     @Override
@@ -116,24 +137,31 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (sub == null || !OrdSubOrder.COMPLETED.equals(sub.getStatus()) || sub.getRefundedMinor() != 0) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
-        var order = orderOf(sub);
         long amount = record.getAmountMinor();
-        if (order == null || !OrdOrder.PAID.equals(order.getStatus())
-                || !record.getCurrency().equals(order.getCurrency()) || amount != order.getPayAmount()
-                || paidMinor(record.getEntityNo(), record.getStoreNo(), sub.getSubOrderNo(), record.getCurrency()) != amount
-                || !unscoped(() -> collectionsOf(sub.getSubOrderNo())).isEmpty()) {
+        if (!record.getCurrency().equals(sub.getCurrency()) || amount != sub.getPayAmount()
+                || paidMinor(record.getEntityNo(), record.getStoreNo(), sub.getStoreOrderNo(), record.getCurrency()) != amount
+                || !unscoped(() -> collectionsOf(sub.getStoreOrderNo())).isEmpty()) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         var invoice = invoices.getIfAvailable();
         var scope = new InvoicePort.Scope("MAIN", record.getEntityNo(), record.getStoreNo(), actorNo);
-        if (invoice == null || invoice.activeOf(scope, "SUB_ORDER", sub.getSubOrderNo()).isPresent()
+        if (invoice == null || invoice.activeOf(scope, "SUB_ORDER", sub.getStoreOrderNo()).isPresent()
                 || invoice.activeOf(scope, "OFFLINE_RECORD", record.getRecordNo()).isPresent()) {
             throw BizException.of(ErrorCode.INVOICE_DATA_LOCKED);
         }
         int changed = unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                .set("status", OrdSubOrder.REFUNDED).set("refunded_minor", amount).set("refund_progress", "FULL")
+                .eq("status", OrdSubOrder.COMPLETED).eq("refunded_minor", 0L)
+                .set("refunded_minor", amount).set("refund_progress", "FULL")
                 .setSql("version=version+1")));
         if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
+        sub.setRefundedMinor(amount);
+        // O10 全部退完（订单状态机 D6：原来直接写 REFUNDED）
+        var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, actorNo,
+                "CASH_REFUND", OrderContext.authorizedOnly().withFullyRefunded(true)));
+        if (!fired.changed()) throw BizException.of(ErrorCode.CONFLICT);
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+        events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -142,15 +170,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public boolean attachCollection(PaidCollection c) {
         if (c.bizNo() == null || c.storeNo() == null) return false;
         var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", c.bizNo()).eq("store_no", c.storeNo())
+                .eq("store_order_no", c.bizNo()).eq("store_no", c.storeNo())
                 .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
         if (target == null) return false;
         Boolean attached = unscoped(() -> writes.execute(tx -> {
-            var sub = lockStoreSale(target.getEntityNo(), target.getStoreNo(), target.getSubOrderNo());
-            var order = orderOf(sub);
-            if (!order.getCurrency().equals(c.currency())) {
+            var sub = lockStoreSale(target.getEntityNo(), target.getStoreNo(), target.getStoreOrderNo());
+            if (!sub.getCurrency().equals(c.currency())) {
                 log.warn("[store-order] 收款 {} 币别 {} 与订单 {} 的 {} 不同，不挂单", c.payOrderNo(), c.currency(),
-                        sub.getSubOrderNo(), order.getCurrency());
+                        sub.getStoreOrderNo(), sub.getCurrency());
                 return false;
             }
             long existing = offlinePayments.countCollection(c.payOrderNo());
@@ -158,18 +185,34 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             var row = new OrdStoreCollection();
             row.setTenantNo("MAIN");
             row.setPayOrderNo(c.payOrderNo());
-            row.setOrderNo(sub.getOrderNo());
-            row.setSubOrderNo(sub.getSubOrderNo());
+            row.setOrderNo(sub.getPayGroupNo());
+            row.setSubOrderNo(sub.getStoreOrderNo());
             row.setEntityNo(sub.getEntityNo());
             row.setStoreNo(sub.getStoreNo());
             row.setCurrency(c.currency());
             row.setPaidMinor(c.paidMinor());
             row.setPayChannel(c.payChannel());
-            offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
-            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) settle(sub, order);
-            // 已付清 / 已取消后才到的钱照记（多收、或取消后顾客仍付了）：退还走退款，P3
-            else log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态", c.payOrderNo(),
-                    sub.getSubOrderNo(), sub.getStatus());
+            try {
+                offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
+            } catch (DuplicateKeyException concurrent) {
+                // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
+                return false;
+            }
+            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
+                settle(sub);
+                // 付清之后还超出应付：这一笔记为多收（订单改造 K2；退还走 K6 / 人工）
+                if (paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())
+                        > sub.getPayAmount()) {
+                    offlinePayments.markCollectionException(c.payOrderNo(), "AMOUNT_MISMATCH");
+                }
+            } else {
+                // 已付清 / 已取消后才到的钱照记，并标成异常：取消后到的 LATE（K6 自动原路退），付清后又到的 DUPLICATE
+                String reason = OrdSubOrder.CANCELLED.equals(sub.getStatus()) ? "LATE" : "DUPLICATE";
+                offlinePayments.markCollectionException(c.payOrderNo(), reason);
+                log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态，记为异常 {}", c.payOrderNo(),
+                        sub.getStoreOrderNo(), sub.getStatus(), reason);
+            }
+            if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
             return true;
         }));
         return Boolean.TRUE.equals(attached);
@@ -180,14 +223,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         var sub = insertRefundRow(r, r.kind());
         // 子单投影按这张子单下全部收款累计（门店销售允许现金 + 多笔刷卡拆单付款，推送里的累计只是单笔收款的）。
         // 同一事务、子单已由调用方锁住，乱序事件不影响：每次都按已去重入账的流水重算。
-        var order = orderOf(sub);
         long refunded = 0, returned = 0;
-        for (var x : unscoped(() -> offlinePayments.terminalRefunds(sub.getEntityNo(), sub.getSubOrderNo()))) {
+        for (var x : unscoped(() -> offlinePayments.terminalRefunds(sub.getEntityNo(), sub.getStoreOrderNo()))) {
             long amount = ((Number) col(x, "amount_minor")).longValue();
             if (RETURN_NOTE.equals(col(x, "kind"))) returned += amount;
             else refunded += amount;
         }
-        long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getSubOrderNo(), order.getCurrency()) - returned;
+        long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency()) - returned;
         boolean full = paid > 0 && refunded >= paid;
         var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
@@ -195,17 +237,28 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .set("refunded_minor", refunded)
                 .set("refund_progress", full ? "FULL" : "PARTIAL")
                 .setSql("version=version+1");
-        // 已付后的各状态都可退完；沿用子单既有终态 REFUNDED。主单状态不动（门店单没有主单级退款状态，同商城售后口径）
-        if (full) projection.set("status", OrdSubOrder.REFUNDED);
+        // 已付后的各状态都可退完；退完经 O10 转 REFUNDED（订单状态机 D6：原来直接写）。主单状态不动
         if (unscoped(() -> subOrders.update(null, projection)) != 1) {
             // 流水已记（退款事实不丢）；投影更新不到只告警，不抛：抛了这一事务回滚、回 503，near-pay 会无限重推
-            log.warn("[store-order] {} 退款 {} 子单投影未更新（状态 {} / 已退 {} → {}）", sub.getSubOrderNo(),
+            log.warn("[store-order] {} 退款 {} 子单投影未更新（状态 {} / 已退 {} → {}）", sub.getStoreOrderNo(),
                     r.refundNo(), sub.getStatus(), sub.getRefundedMinor(), refunded);
+        } else if (full) {
+            try {
+                unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
+                        "TERMINAL_" + r.kind(), OrderContext.authorizedOnly().withFullyRefunded(true)));
+            } catch (BizException illegal) {
+                // 同上：不抛，免得 near-pay 无限重推；状态留给人工 / 兜底核对
+                log.warn("[store-order] {} 退款 {} 已退完但状态 {} 转不到 REFUNDED：{}", sub.getStoreOrderNo(),
+                        r.refundNo(), sub.getStatus(), illegal.getMessage());
+            }
         }
-        events.publish(new OrderEvents.SubOrderRefunded(sub.getSubOrderNo(), sub.getOrderNo(), sub.getEntityNo(),
+        if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
+        events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), StoreSaleNumbers.saleNo(sub), sub.getEntityNo(),
                 sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), refunded, full,
                 r.kind()));
-        log.info("[store-order] {} 终端{} {}：退 {} / 累计 {}{}", sub.getSubOrderNo(),
+        events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), r.refundNo(), r.refundMinor(), refunded, full));
+        log.info("[store-order] {} 终端{} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 "VOID".equals(r.kind()) ? "撤销" : "退款", r.refundNo(), r.refundMinor(), refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
@@ -213,7 +266,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Override
     public void recordTerminalReturn(TerminalRefund r) {
         var sub = insertRefundRow(r, RETURN_NOTE);
-        log.info("[store-order] {} 异常收款 {} 整笔退回 {}：{}，抵掉原收款流水", sub.getSubOrderNo(), r.payOrderNo(),
+        log.info("[store-order] {} 异常收款 {} 整笔退回 {}：{}，抵掉原收款流水", sub.getStoreOrderNo(), r.payOrderNo(),
                 r.refundNo(), r.refundMinor());
     }
 
@@ -222,13 +275,12 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
+                .eq("store_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
         // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        var order = orderOf(sub);
         String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
         unscoped(() -> offlinePayments.insertTerminalRefund(sub.getEntityNo(), sub.getStoreNo(),
-                BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), order.getCurrency(), sub.getSubOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
+                BizKey.next(BizKey.OFFLINE_RECORD), -r.refundMinor(), sub.getCurrency(), sub.getStoreOrderNo(), r.payChannel(), r.refundNo(), offlinePayments.collectionRecordNo(r.payOrderNo()),
                 note, r.refundedAt(), operator));
         return sub;
     }
@@ -268,39 +320,53 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     // ------------------------------------------------------------------ 付清
 
     /** 子单已锁。还在等付款且同币别加总 ≥ 总额 → 转已付并发事件；否则什么都不做。 */
-    private void settle(OrdSubOrder sub, OrdOrder order) {
+    private void settle(OrdSubOrder sub) {
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) return;
-        String currency = order.getCurrency();
+        String currency = sub.getCurrency();
         long cash = unscoped(() -> sumOffline(sub.getEntityNo(), sub.getStoreNo(),
-                sub.getSubOrderNo(), currency));
-        var collected = unscoped(() -> collectionsOf(sub.getSubOrderNo())).stream()
+                sub.getStoreOrderNo(), currency));
+        var collected = unscoped(() -> collectionsOf(sub.getStoreOrderNo())).stream()
                 .filter(r -> currency.equals(r.getCurrency())).toList();
         long paid = Math.addExact(cash, collected.stream().mapToLong(OrdStoreCollection::getPaidMinor).sum());
-        if (paid < order.getPayAmount()) return;
+        if (paid < sub.getPayAmount()) return;
         String channel = channel(cash > 0, collected);
         long now = System.currentTimeMillis();
-        String tenant = order.getTenantNo();
-        String orderNo = order.getOrderNo();
-        String subNo = sub.getSubOrderNo();
+        String tenant = sub.getTenantNo();
+        String orderNo = StoreSaleNumbers.saleNo(sub);
+        String subNo = sub.getStoreOrderNo();
         var facts = unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
         boolean active = facts != null && facts.memberNo() != null
                 && unscoped(() -> posMembers.active(tenant, sub.getEntityNo(), sub.getStoreNo(), facts.memberNo()));
-        int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
-                .eq("order_no", order.getOrderNo()).eq("status", OrdOrder.WAIT_PAY)
-                .set("status", OrdOrder.PAID).set("paid_at", now).set("pay_channel", channel)
-                .setSql("version=version+1")));
-        if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (sub.getPayGroupNo() != null) {
+            // K3 之前建的单还有 1:1 的合并支付单，照旧一起转已付
+            int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
+                    .eq("pay_group_no", sub.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
+                    .set("status", OrdOrder.PAID).set("paid_at", now).set("pay_channel", channel)
+                    .setSql("version=version+1")));
+            if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        }
         if (facts != null) {
             unscoped(() -> {
                 PosSaleQuote.requireLinked(posFacts.recordCanonicalMembership(tenant, subNo, orderNo, active));
                 return posFacts.decideAllocations(tenant, subNo, orderNo, "COMMITTED");
             });
         }
+        // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成
+        var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
+                OrderContext.authorizedOnly().withPayment(true, deliveredAtCheckout(sub.getFulfillment()))));
+        if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 状态门只改状态；完成时间照旧在付清时写（只在转成 COMPLETED 时）
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                .eq("status", OrdSubOrder.WAIT_PAY).set("status", OrdSubOrder.COMPLETED).set("completed_at", now)
-                .setSql("version=version+1")));
+                .eq("status", OrdSubOrder.COMPLETED).isNull("completed_at").set("completed_at", now)));
+        // 付款时间记在门店订单上（订单改造 K3：单店没有合并支付单可抄）
+        unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
+                .isNull("paid_at").set("paid_at", now)));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
-        stock.confirm(sub.getSubOrderNo());
+        stock.confirm(sub.getStoreOrderNo());
+        if (projection != null) {
+            if (sub.getPayGroupNo() != null) projection.payGroup(sub.getPayGroupNo());
+            else projection.storeOrder(sub.getStoreOrderNo());
+        }
         if (orderPrintFacts != null) {
             var tenders = new java.util.ArrayList<ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender>();
             if (cash > 0)
@@ -310,14 +376,21 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 tenders.add(new ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender(
                         r.getPayChannel() == null ? CHANNEL_COLLECT : r.getPayChannel(),
                         tenderLabel(r), r.getPaidMinor(), r.getPayOrderNo()));
-            unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, order.getPayAmount(), tenders,
+            unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, sub.getPayAmount(), tenders,
                     java.time.Instant.ofEpochMilli(now)));
         }
-        events.publish(new OrderEvents.OrderPaid(order.getOrderNo(), null, order.getPayAmount(), channel));
-        events.publish(new OrderEvents.SubOrderPaid(sub.getSubOrderNo(), order.getOrderNo(), sub.getEntityNo(),
+        events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
+        events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
-        log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getSubOrderNo(), paid, order.getPayAmount(),
+        events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
+        log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),
                 currency, channel);
+    }
+
+    /** 结帐即交付：建单时没有履约方式，或后付堂食（订单状态机 §10 第 2 条） */
+    static boolean deliveredAtCheckout(String fulfillment) {
+        return fulfillment == null || ai.neargo.shop.common.Fulfillments.DINE_IN.equals(fulfillment);
     }
 
     /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */
@@ -345,13 +418,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private OrdSubOrder lockStoreSale(String entityNo, String storeNo, String subOrderNo) {
         if (subOrderNo == null) return null;
         return unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("sub_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
+                .eq("store_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
                 .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).last("LIMIT 1 FOR UPDATE")));
-    }
-
-    private OrdOrder orderOf(OrdSubOrder sub) {
-        return unscoped(() -> orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", "MAIN")
-                .eq("order_no", sub.getOrderNo())));
     }
 
     private List<OrdStoreCollection> collectionsOf(String subOrderNo) {

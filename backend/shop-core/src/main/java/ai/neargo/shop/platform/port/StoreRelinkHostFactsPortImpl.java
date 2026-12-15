@@ -21,11 +21,11 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
     // an attributable store must not be treated as evidence that this store is clean.
     private static final String HISTORY = """
             SELECT CASE WHEN EXISTS (
-              SELECT 1 FROM ord_order o
+              SELECT 1 FROM ord_pay_group o
               WHERE o.tenant_no=:tenant AND
                 (o.store_no=:store OR (o.entity_no=:entity AND (o.store_no IS NULL OR o.store_no='')))
               UNION ALL
-              SELECT 1 FROM ord_sub_order s
+              SELECT 1 FROM ord_store_order s
               WHERE s.tenant_no=:tenant AND
                 (s.store_no=:store OR (s.entity_no=:entity AND (s.store_no IS NULL OR s.store_no='')))
               UNION ALL
@@ -35,17 +35,17 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
               UNION ALL
               SELECT 1 FROM ord_after_sale a
               WHERE a.tenant_no=:tenant AND (
-                EXISTS (SELECT 1 FROM ord_sub_order s
-                  WHERE s.tenant_no=a.tenant_no AND s.sub_order_no=a.sub_order_no AND
+                EXISTS (SELECT 1 FROM ord_store_order s
+                  WHERE s.tenant_no=a.tenant_no AND s.store_order_no=a.store_order_no AND
                     (s.store_no=:store OR (s.entity_no=:entity AND (s.store_no IS NULL OR s.store_no=''))))
-                OR EXISTS (SELECT 1 FROM ord_order o
-                  WHERE o.tenant_no=a.tenant_no AND o.order_no=a.order_no AND
+                OR EXISTS (SELECT 1 FROM ord_pay_group o
+                  WHERE o.tenant_no=a.tenant_no AND o.pay_group_no=a.pay_group_no AND
                     (o.store_no=:store OR (o.entity_no=:entity AND (o.store_no IS NULL OR o.store_no=''))))
                 OR (a.entity_no=:entity
-                  AND NOT EXISTS (SELECT 1 FROM ord_sub_order s
-                    WHERE s.tenant_no=a.tenant_no AND s.sub_order_no=a.sub_order_no)
-                  AND NOT EXISTS (SELECT 1 FROM ord_order o
-                    WHERE o.tenant_no=a.tenant_no AND o.order_no=a.order_no))
+                  AND NOT EXISTS (SELECT 1 FROM ord_store_order s
+                    WHERE s.tenant_no=a.tenant_no AND s.store_order_no=a.store_order_no)
+                  AND NOT EXISTS (SELECT 1 FROM ord_pay_group o
+                    WHERE o.tenant_no=a.tenant_no AND o.pay_group_no=a.pay_group_no))
               )
             ) THEN TRUE ELSE FALSE END
             """;

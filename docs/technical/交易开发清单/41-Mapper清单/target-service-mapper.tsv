@@ -7,10 +7,10 @@ P1	ai.neargo.shop.product.service.impl.SellableServiceImpl	可售量、锁量、
 T1	ai.neargo.shop.trade.service.impl.CartServiceImpl	购物车	OrderMappers.CartMapper OrderMappers.CartItemMapper	ord_cart,ord_cart_item
 T0	ai.neargo.shop.trade.service.impl.PricingDefinitionServiceImpl	计价定义（模板、门店配置、费用、运费、改价权限）	QuoteMappers.PricingDefinitionMapper	ord_pricing_definition
 T0	ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl	报价唯一存取：存、取、取代、确认、消费	QuoteMappers.PriceQuoteMapper QuoteMappers.PriceQuoteLineMapper QuoteMappers.PriceQuoteAllocationMapper	ord_price_quote,ord_price_quote_line,ord_price_quote_allocation
-T1	ai.neargo.shop.trade.service.impl.OrderPlacementServiceImpl	统一开单（经 OrderLineAssembler 组装行）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper	ord_order,ord_sub_order,ord_item,ord_item_component,ord_business_day
+T1	ai.neargo.shop.trade.service.impl.OrderPlacementServiceImpl	统一开单（经 OrderLineAssembler 组装行）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper	ord_pay_group,ord_store_order,ord_item,ord_item_component,ord_business_day
 T1	ai.neargo.shop.trade.service.impl.OfflineDraftServiceImpl	离线草稿转正	OrderMappers.OfflineDraftMapper	ord_offline_draft
-T7	ai.neargo.shop.trade.service.impl.OrderStateServiceImpl	主单/子单状态迁移唯一入口（经 OrderMachine）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper	ord_order,ord_sub_order
-T1	ai.neargo.shop.trade.service.impl.OrderQueryServiceImpl	订单读（列表、详情）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper	ord_order,ord_sub_order,ord_item,ord_item_component
+T7	ai.neargo.shop.trade.service.impl.OrderStateServiceImpl	主单/子单状态迁移唯一入口（经 OrderMachine）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper	ord_pay_group,ord_store_order
+T1	ai.neargo.shop.trade.service.impl.OrderQueryServiceImpl	订单读（列表、详情）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper	ord_pay_group,ord_store_order,ord_item,ord_item_component
 T2	ai.neargo.shop.trade.service.impl.PaymentServiceImpl	收款：发起、回执、线下确认、结清、冲正	PaymentMappers.PaymentMapper PaymentMappers.PaymentRedemptionItemMapper	ord_payment,ord_payment_redemption_item
 T2	ai.neargo.shop.trade.service.impl.SplitPaymentServiceImpl	分摊（AA）	PaymentMappers.SplitPlanMapper PaymentMappers.SplitShareMapper	ord_split_plan,ord_split_share
 T4	ai.neargo.shop.trade.service.impl.AfterSaleApplyServiceImpl	售后申请与审核	AfterSaleMappers.AfterSaleMapper AfterSaleMappers.AfterSaleItemMapper	ord_after_sale,ord_after_sale_item

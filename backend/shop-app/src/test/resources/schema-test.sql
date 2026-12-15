@@ -483,8 +483,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -531,8 +531,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -574,10 +574,10 @@ CREATE TABLE IF NOT EXISTS ord_item
     PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS ord_order
+CREATE TABLE IF NOT EXISTS ord_pay_group
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     community_no VARCHAR(64) DEFAULT NULL,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
@@ -585,7 +585,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     currency VARCHAR(8) NOT NULL DEFAULT 'CNY',
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
     pay_channel VARCHAR(16) DEFAULT NULL,
     pay_trade_no VARCHAR(64) DEFAULT NULL,
     paid_at BIGINT(20) DEFAULT NULL,
@@ -620,7 +620,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     pos_member_at_payment BOOLEAN NULL,
     CONSTRAINT uk_order_client_no UNIQUE (tenant_no,store_no,client_order_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_order_no UNIQUE (order_no),
+    CONSTRAINT uk_order_no UNIQUE (pay_group_no),
     CONSTRAINT ck_order_manual_provenance CHECK (receipt_provenance IS NULL OR
          (admission_kind='MANUAL_OFFLINE' AND receipt_provenance='MANUAL_DECLARATION'
           AND pay_channel IS NULL AND pay_trade_no IS NULL)),
@@ -646,7 +646,7 @@ CREATE TABLE IF NOT EXISTS ord_order
         AND operation_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
         AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND operation_no IS NOT NULL
             AND client_order_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0
@@ -671,11 +671,11 @@ CREATE TABLE IF NOT EXISTS ord_status_log
     PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS ord_sub_order
+CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -687,7 +687,26 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
+    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
+    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
+    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
+    progress varchar(20) NOT NULL DEFAULT 'NONE',
+    pay_summary varchar(64) DEFAULT NULL,
+    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    currency varchar(8) NOT NULL DEFAULT 'TWD',
+    paid_at bigint DEFAULT NULL,
+    pay_deadline_at bigint DEFAULT NULL,
+    payable_sealed_at bigint DEFAULT NULL,
+    pay_scene varchar(16) DEFAULT NULL,
+    receipt_provenance varchar(24) DEFAULT NULL,
+    offline_confirmed_by varchar(32) DEFAULT NULL,
+    offline_confirmed_at bigint DEFAULT NULL,
+    client_order_no varchar(64) DEFAULT NULL,
+    invoice_timing varchar(16) DEFAULT NULL,
+    replaces_store_order_no varchar(32) DEFAULT NULL,
+    points_integrated tinyint NOT NULL DEFAULT 0,
+    operation_no varchar(64) DEFAULT NULL,
     verify_code VARCHAR(16) DEFAULT NULL,
     remark VARCHAR(255) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -729,6 +748,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     express_company VARCHAR(32) DEFAULT NULL,
     prepared_at BIGINT NULL,
     completed_at    BIGINT(20) DEFAULT NULL,
+    ready_at datetime(3) DEFAULT NULL,
     refunded_minor  BIGINT(20) NOT NULL DEFAULT 0,
     refund_progress VARCHAR(8) NOT NULL DEFAULT 'NONE',
     open_after_sale_no VARCHAR(40) DEFAULT NULL,
@@ -744,7 +764,8 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     caller VARCHAR(16)  NULL,
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_sub_order_no UNIQUE (sub_order_no),
+    CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
+    CONSTRAINT uk_store_client_no UNIQUE (tenant_no,store_no,client_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)
@@ -777,7 +798,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
         AND CHAR_LENGTH(TRIM(entity_no))>0 AND CHAR_LENGTH(TRIM(store_no))>0
         AND fulfillment_authority IS NULL AND source_operation_no IS NULL)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND fulfillment_authority IS NULL AND source_operation_no IS NULL))
 );
@@ -5027,7 +5048,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale_item
 (
     id            BIGINT(20)  NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(40) NOT NULL,
-    sub_order_no  VARCHAR(40) NOT NULL,
+    store_order_no  VARCHAR(40) NOT NULL,
     item_id       BIGINT(20)  NOT NULL,
     qty           INT(11)     NOT NULL,
     refund_minor  BIGINT(20)  NOT NULL DEFAULT 0,
@@ -10714,8 +10735,8 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     entity_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(32) NULL,
-    sub_order_no VARCHAR(32) NULL,
+    pay_group_no VARCHAR(32) NULL,
+    store_order_no VARCHAR(32) NULL,
     source_type VARCHAR(32) NOT NULL,
     source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
@@ -13748,6 +13769,8 @@ CREATE TABLE IF NOT EXISTS ivc_store_setting
     store_no VARCHAR(64) NOT NULL,
     default_tax_type VARCHAR(16) NULL,
     invoice_timing VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    no_buyer_action VARCHAR(16) NULL,
+    donate_code VARCHAR(16) NULL,
     updated_by VARCHAR(64) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,

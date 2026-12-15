@@ -61,12 +61,12 @@ public class OrderShippingServiceImpl implements OrderShippingService {
                 Operator.merchant(actor.operatorNo()));
         if (previous.stream().noneMatch(s -> shipmentNo.equals(s.getShipmentNo()))) {
             // Zero is an immutable source generation; BaseEntity.version remains the mutable CAS revision.
-            events.publish(new OrderEvents.SubOrderShipped(subOrderNo, order.getOrderNo(), order.getEntityNo(),
+            events.publish(new OrderEvents.SubOrderShipped(subOrderNo, order.getPayGroupNo(), order.getEntityNo(),
                     order.getUserNo(), order.getFulfillment(), command.carrier(),
                     WaybillNormalizer.normalize(command.waybillNo()), shipmentNo, 0L));
             ShippingUploadPort upload = uploads.getIfAvailable();
             if (upload != null) {
-                upload.enqueue(order.getOrderNo(), subOrderNo, order.getFulfillment());
+                upload.enqueue(order.getPayGroupNo(), subOrderNo, order.getFulfillment());
             }
         }
         return new ShipResult(subOrderNo, shipmentNo, OrdSubOrder.FULFILLING);
@@ -89,7 +89,7 @@ public class OrderShippingServiceImpl implements OrderShippingService {
         String no = handler.correct(subOrderNo, command.carrier(), command.waybillNo(),
                 Operator.platform(operatorNo), reason);
         if (!expectedShipmentNo.equals(no)) {
-            events.publish(new OrderEvents.SubOrderShipped(subOrderNo, order.getOrderNo(), order.getEntityNo(),
+            events.publish(new OrderEvents.SubOrderShipped(subOrderNo, order.getPayGroupNo(), order.getEntityNo(),
                     order.getUserNo(), order.getFulfillment(), command.carrier(),
                     WaybillNormalizer.normalize(command.waybillNo()), no, 0L));
         }
@@ -106,7 +106,7 @@ public class OrderShippingServiceImpl implements OrderShippingService {
         }
         String carrier = ExpressCompanies.resolve(markets.of(order.getStoreNo()), command.carrier())
                 .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
-        if (!OrdSubOrder.EXPRESS.equals(order.getFulfillment()) || !read.parentPaid(order.getOrderNo())
+        if (!OrdSubOrder.EXPRESS.equals(order.getFulfillment()) || !read.parentPaid(order.getPayGroupNo())
                 || (!OrdSubOrder.WAIT_FULFILL.equals(order.getStatus())
                 && !OrdSubOrder.FULFILLING.equals(order.getStatus()))) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);

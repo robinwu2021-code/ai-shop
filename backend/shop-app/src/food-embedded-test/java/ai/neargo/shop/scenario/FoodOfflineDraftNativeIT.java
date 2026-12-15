@@ -177,7 +177,7 @@ class FoodOfflineDraftNativeIT extends FoodEmbeddedStartupIT {
                         List.of());
         var envelope = envelope(device, signer, lease, 1, List.of(line));
         var upload = new Upload(envelope, sign(pair, "FOOD_OFFLINE_DRAFT_V1", envelope));
-        int orders = sql.queryForObject("SELECT COUNT(*) FROM ord_order", Integer.class);
+        int orders = sql.queryForObject("SELECT COUNT(*) FROM ord_pay_group", Integer.class);
         var captured = offline.capture(ENTITY, STORE, device, upload);
         assertThat(captured.status()).isEqualTo("CAPTURED");
         assertThat(captured.cartNo()).isNull();
@@ -279,7 +279,7 @@ class FoodOfflineDraftNativeIT extends FoodEmbeddedStartupIT {
                                         new Replay(partialReceipt.draftNo(), nextAccess))
                                 .cartNo())
                 .isEqualTo(review.cartNo());
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_order", Integer.class))
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ord_pay_group", Integer.class))
                 .isEqualTo(orders);
         assertThat(
                         sql.queryForObject(

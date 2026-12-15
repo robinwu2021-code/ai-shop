@@ -13,7 +13,7 @@ public final class RefundScenarioPayments {
         var paid = nearPay.paid(order);
         if (paid != null) return paid;
         if (nearPay.markPaid(order) == null) {
-            var source = jdbc.queryForMap("SELECT user_no,pay_amount,pay_channel FROM ord_order WHERE order_no=?", order);
+            var source = jdbc.queryForMap("SELECT user_no,pay_amount,pay_channel FROM ord_pay_group WHERE pay_group_no=?", order);
             String channel = source.get("pay_channel") == null ? "WECHAT" : (String) source.get("pay_channel");
             nearPay.open(new SettlePort.PaymentOpen(order, (String) source.get("user_no"), null, channel,
                     ((Number) source.get("pay_amount")).longValue(), "scenario"));

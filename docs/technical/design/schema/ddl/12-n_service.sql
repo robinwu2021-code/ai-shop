@@ -715,7 +715,7 @@ CREATE TABLE `ivc_channel_account` (
   `qr_sec_key_id` varchar(32) DEFAULT NULL COMMENT 'QR 金钥在密钥库中的引用（sec_secret_blob.id，归属 PLATFORM / INVOICE_CHANNEL_QR / 本行 id）',
   `current_revision` bigint NOT NULL COMMENT '当前凭据版本号，每次更换凭据加一，上传尝试记下用的哪一版',
   `review_no` varchar(32) DEFAULT NULL COMMENT '开通申请在审核服务中的审核单号',
-  `status` varchar(10) DEFAULT NULL COMMENT '账户状态：ACTIVE 可用 / DISABLED 停用',
+  `status` varchar(10) DEFAULT NULL COMMENT '账户状态：PENDING 待录凭据 / ACTIVE 可用 / DISABLED 停用',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
@@ -750,10 +750,31 @@ CREATE TABLE `ivc_channel_request` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ivc_channel_request_no` (`tenant_no`, `request_no`),
   UNIQUE KEY `uk_ivc_channel_request_key` (`tenant_no`, `request_key`),
-  UNIQUE KEY `uk_ivc_channel_request_open` (`tenant_no`, `entity_no`, `store_no`, `channel_code`, `open_slot`),
+  UNIQUE KEY `uk_ivc_channel_request_open` (`tenant_no`, `entity_no`, `channel_code`, `open_slot`),
   KEY `idx_ivc_channel_request_status` (`tenant_no`, `status`, `created_at`),
   KEY `idx_ivc_channel_request_store` (`tenant_no`, `entity_no`, `store_no`)
 ) COMMENT='发票开通代办：店长申请，运营代建账户与凭据';
+
+CREATE TABLE `ivc_store_setting` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `entity_no` varchar(32) NOT NULL COMMENT '主体号',
+  `store_no` varchar(32) NOT NULL COMMENT '门店号',
+  `default_tax_type` varchar(16) DEFAULT NULL COMMENT '默认课税别：TAXABLE 应税 / ZERO_RATED 零税率 / EXEMPT 免税',
+  `invoice_timing` varchar(16) NOT NULL COMMENT '开票时机：ON_PAID 付款后 / MANUAL 手动 / LATER 稍后',
+  `no_buyer_action` varchar(16) DEFAULT NULL COMMENT '顾客没给载具或统编时：PRINT 印证明联 / DONATE 捐赠 / ASK 每次询问（自动开票时按 PRINT）；空 = PRINT',
+  `donate_code` varchar(16) DEFAULT NULL COMMENT '捐赠爱心码（3–7 位数字），DONATE 时有值',
+  `range_alert_key` varchar(64) DEFAULT NULL COMMENT '本期号段告警键：期别:级别（LOW / EMPTY），同期同级只告警一次',
+  `next_range_alert_key` varchar(64) DEFAULT NULL COMMENT '下期缺号段已告警的期别',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ivc_store_setting` (`tenant_no`, `entity_no`, `store_no`),
+  CONSTRAINT `ck_ivc_store_setting` CHECK ((`default_tax_type` IS NULL OR `default_tax_type` IN ('TAXABLE','ZERO_RATED','EXEMPT')) AND `invoice_timing` IN ('ON_PAID','MANUAL','LATER')),
+  CONSTRAINT `ck_ivc_store_setting_no_buyer` CHECK (`no_buyer_action` IS NULL OR `no_buyer_action` IN ('PRINT','DONATE','ASK'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店开票设置：默认课税别、开票时机、无载具时印或捐、号段告警键';
 
 CREATE TABLE `ivc_number_range` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

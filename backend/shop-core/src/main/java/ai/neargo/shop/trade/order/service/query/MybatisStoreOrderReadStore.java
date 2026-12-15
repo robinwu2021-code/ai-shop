@@ -55,7 +55,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
     }
 
     private StoreOrderMaterial findReadableLocal(String no, CustomerReadScope scope) {
-        var row = orders.selectOne(readable(scope).eq(OrdSubOrder::getSubOrderNo, no));
+        var row = orders.selectOne(readable(scope).eq(OrdSubOrder::getStoreOrderNo, no));
         if (row == null) {
             return null;
         }
@@ -97,21 +97,21 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         args.add(scope.userNo());
         var sql =
                 new StringBuilder(
-                        "EXISTS (SELECT 1 FROM ord_order p WHERE p.tenant_no=ord_sub_order.tenant_no"
-                                + " AND p.order_no=ord_sub_order.order_no AND p.deleted=0"
-                                + " AND p.customer_kind=ord_sub_order.customer_kind"
-                                + " AND (p.identity_revision=ord_sub_order.identity_revision"
-                                + " OR (p.identity_revision IS NULL AND ord_sub_order.identity_revision IS NULL))"
-                                + " AND ((p.customer_kind='USER' AND p.user_no={0} AND ord_sub_order.user_no={0}"
-                                + " AND p.guest_no IS NULL AND ord_sub_order.guest_no IS NULL)"
-                                + " OR (p.customer_kind='GUEST' AND p.user_no IS NULL AND ord_sub_order.user_no IS NULL"
-                                + " AND p.guest_no=ord_sub_order.guest_no AND p.identity_revision>0"
+                        "EXISTS (SELECT 1 FROM ord_pay_group p WHERE p.tenant_no=ord_store_order.tenant_no"
+                                + " AND p.pay_group_no=ord_store_order.pay_group_no AND p.deleted=0"
+                                + " AND p.customer_kind=ord_store_order.customer_kind"
+                                + " AND (p.identity_revision=ord_store_order.identity_revision"
+                                + " OR (p.identity_revision IS NULL AND ord_store_order.identity_revision IS NULL))"
+                                + " AND ((p.customer_kind='USER' AND p.user_no={0} AND ord_store_order.user_no={0}"
+                                + " AND p.guest_no IS NULL AND ord_store_order.guest_no IS NULL)"
+                                + " OR (p.customer_kind='GUEST' AND p.user_no IS NULL AND ord_store_order.user_no IS NULL"
+                                + " AND p.guest_no=ord_store_order.guest_no AND p.identity_revision>0"
                                 + " AND p.admission_kind='MANUAL_OFFLINE'"
-                                + " AND ord_sub_order.admission_kind='MANUAL_OFFLINE'"
-                                + " AND p.caller='BEAUTY' AND ord_sub_order.caller='BEAUTY'"
-                                + " AND p.operation_no=ord_sub_order.source_operation_no"
-                                + " AND p.entity_no=ord_sub_order.entity_no"
-                                + " AND p.store_no=ord_sub_order.store_no AND (");
+                                + " AND ord_store_order.admission_kind='MANUAL_OFFLINE'"
+                                + " AND p.caller='BEAUTY' AND ord_store_order.caller='BEAUTY'"
+                                + " AND p.operation_no=ord_store_order.source_operation_no"
+                                + " AND p.entity_no=ord_store_order.entity_no"
+                                + " AND p.store_no=ord_store_order.store_no AND (");
         if (scope.claimedGuests().isEmpty()) {
             sql.append("1=0");
         }
@@ -185,7 +185,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         OrdSubOrder order =
                 orders.selectOne(
                         Wrappers.<OrdSubOrder>lambdaQuery()
-                                .eq(OrdSubOrder::getSubOrderNo, no)
+                                .eq(OrdSubOrder::getStoreOrderNo, no)
                                 .eq(OrdSubOrder::getUserNo, buyer)
                                 .eq(OrdSubOrder::getCustomerKind, "USER")
                                 .isNull(OrdSubOrder::getGuestNo)
@@ -208,7 +208,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                         .eq(OrdSubOrder::getCustomerKind, "USER")
                         .isNull(OrdSubOrder::getGuestNo)
                         .apply(
-                                "EXISTS (SELECT 1 FROM ord_order p WHERE p.order_no=ord_sub_order.order_no"
+                                "EXISTS (SELECT 1 FROM ord_pay_group p WHERE p.pay_group_no=ord_store_order.pay_group_no"
                                         + " AND p.user_no={0} AND p.deleted=0)",
                                 buyer);
         List<String> statuses = OrderStatusView.toStored(query == null ? null : query.status());
@@ -232,11 +232,11 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         if (rows.isEmpty()) {
             return List.of();
         }
-        List<String> payNos = rows.stream().map(OrdSubOrder::getOrderNo).distinct().toList();
+        List<String> payNos = rows.stream().map(OrdSubOrder::getPayGroupNo).distinct().toList();
         var parentQuery =
                 Wrappers.<OrdOrder>lambdaQuery()
                         .eq(OrdOrder::getTenantNo, "MAIN")
-                        .in(OrdOrder::getOrderNo, payNos);
+                        .in(OrdOrder::getPayGroupNo, payNos);
         if (scope == null) {
             parentQuery
                     .eq(OrdOrder::getCustomerKind, "USER")
@@ -246,18 +246,18 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         Map<String, OrdOrder> parents =
                 payments.selectList(parentQuery).stream()
                         .filter(parent -> scope == null || readableParent(parent, scope))
-                        .collect(Collectors.toMap(OrdOrder::getOrderNo, Function.identity()));
+                        .collect(Collectors.toMap(OrdOrder::getPayGroupNo, Function.identity()));
         List<OrdSubOrder> owned =
                 rows.stream()
-                        .filter(row -> matchingParent(parents.get(row.getOrderNo()), row))
+                        .filter(row -> matchingParent(parents.get(row.getPayGroupNo()), row))
                         .toList();
         if (owned.isEmpty()) {
             return List.of();
         }
-        List<String> subs = owned.stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> subs = owned.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, List<OrdItem>> lines = items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .in(OrdItem::getSubOrderNo, subs).orderByAsc(OrdItem::getId)).stream()
-                .collect(Collectors.groupingBy(OrdItem::getSubOrderNo));
+                .in(OrdItem::getStoreOrderNo, subs).orderByAsc(OrdItem::getId)).stream()
+                .collect(Collectors.groupingBy(OrdItem::getStoreOrderNo));
         Map<String, List<OrdStatusLog>> timeline = logs.selectList(Wrappers.<OrdStatusLog>lambdaQuery()
                 .in(OrdStatusLog::getSubOrderNo, subs).orderByAsc(OrdStatusLog::getAt)
                 .orderByAsc(OrdStatusLog::getId)).stream().collect(Collectors.groupingBy(OrdStatusLog::getSubOrderNo));
@@ -268,10 +268,10 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                 .filter(Objects::nonNull).filter(no -> !no.isBlank()).distinct().toList();
         Map<String, String> names = stores.isEmpty() ? Map.of()
                 : DataScopeContext.executeWithoutScope(() -> merchants.storeNames(stores));
-        return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getOrderNo()),
-                lines.getOrDefault(row.getSubOrderNo(), List.of()),
-                timeline.getOrDefault(row.getSubOrderNo(), List.of()),
+        return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getPayGroupNo()),
+                lines.getOrDefault(row.getStoreOrderNo(), List.of()),
+                timeline.getOrDefault(row.getStoreOrderNo(), List.of()),
                 row.getStoreNo() == null ? null : names.get(row.getStoreNo()),
-                packages.getOrDefault(row.getSubOrderNo(), List.of()))).toList();
+                packages.getOrDefault(row.getStoreOrderNo(), List.of()))).toList();
     }
 }

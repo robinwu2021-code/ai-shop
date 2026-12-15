@@ -82,8 +82,8 @@ class BizInvoiceSetupControllerStoreScopeTest {
         controller.ranges(null, null);
         controller.ranges(null, "*");
         verify(setup).addRange(eq(scope), any(), isNull());
-        verify(setup).fetchProviderRange(scope, "11512", "A");
-        verify(setup).fetchProviderRange(scope, null, null);
+        verify(setup).fetchProviderRange(scope, "11512", "A", null);
+        verify(setup).fetchProviderRange(scope, null, null, null);
         verify(setup).ranges(scope, null, "A");
         verify(setup).ranges(scope, null, "*");
     }
