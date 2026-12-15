@@ -1,6 +1,6 @@
 -- 订单改造 + 商家登录上线前的只读核对（上线清单-订单改造与商家登录-2026-12-15）。只有 SELECT，不建临时表，不改任何东西。
 -- 查 .61 前须用户批准。在 46、47 执行前跑：第 1 段等同 47 号脚本第 0 步的九项（contact_taken 查的是 46 才建的表，此时必为 0，不列）。
--- 执行：mysql --default-character-set=utf8mb4 < precheck-order-login.sql （不带库名；帐号要能读 n_base、n_trade_full、n_mall、n_industry）
+-- 执行：mysql --default-character-set=utf8mb4 < precheck-order-login.sql （不带库名；帐号要能读 n_base、n_trade_full、n_service；.81 的商城库就是 n_base，n_mall 里的同名表是 v2-1 UAT 遗留，不算）
 SET SESSION TRANSACTION READ ONLY;
 SELECT @@hostname AS host, @@port AS port, VERSION() AS version, @@read_only AS is_read_only;
 
@@ -71,9 +71,9 @@ SELECT w.s AS db, w.t AS tbl, w.c AS col, (SELECT COUNT(*) FROM information_sche
     UNION ALL SELECT 'n_trade_full', 'ord_item', 'coupon_share_minor'
     UNION ALL SELECT 'n_service', 'ivc_store_setting', 'no_buyer_action'
     UNION ALL SELECT 'n_base', 'mch_store_end_grant_revision', ''
-    UNION ALL SELECT 'n_mall', 'mall_store_writer', ''
-    UNION ALL SELECT 'n_mall', 'mall_store_writer_ticket', ''
-    UNION ALL SELECT 'n_mall', 'mall_store_writer_change', '') w;
+    UNION ALL SELECT 'n_base', 'mall_store_writer', ''
+    UNION ALL SELECT 'n_base', 'mall_store_writer_ticket', ''
+    UNION ALL SELECT 'n_base', 'mall_store_writer_change', '') w;
 
 -- 5. 44 号脚本要对哪几个库跑：这两张表在哪
 SELECT table_schema, table_name FROM information_schema.tables WHERE table_name IN ('payment_collection_receipt', 'fnb_settlement_item');
