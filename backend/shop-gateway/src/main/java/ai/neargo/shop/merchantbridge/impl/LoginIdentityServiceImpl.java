@@ -499,7 +499,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     private void changeTemporaryPassword(MchAccount row, String newPassword) {
         if (!Integer.valueOf(1).equals(row.getPwdChangeRequired())) return;
         if (newPassword == null) throw BizException.of(ErrorCode.PASSWORD_CHANGE_REQUIRED);
-        if (newPassword.length() < 8 || newPassword.length() > 72 || newPassword.isBlank())
+        if (newPassword.length() < 6 || newPassword.length() > 32 || newPassword.isBlank())
             throw BizException.of(ErrorCode.BAD_REQUEST);
         boolean same;
         try {

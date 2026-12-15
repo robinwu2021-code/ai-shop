@@ -36,7 +36,7 @@
 - 权限码：`pos:shift:own`、`pos:shift:others`、`pos:shift:dayend`、`pos:cash:drawer`、`pos:cash:out`、`pos:refund:noreceipt`、`pos:dine:void`、`pos:dine:gift`、`pos:dine:merge`、`pos:terminal:activate`、`pos:device`、`pos:device:update`；12-13 补 `pos:offline:large`（离线大额收款，店长预置、店员无；迁移 `V751`，并入生产脚本 14）。中文说明照 14 号方案 §4.2。都可在自定义角色里勾选。
 - 迁移：`V748`（预置角色加减码）。测试库生成器 `gen-test-schema.py` 学会把 `JSON_REMOVE(perms, JSON_UNQUOTE(JSON_SEARCH(perms,'one','code')))` 转成 H2 字符串删除；`BizRoleSeedTest` 同步认这种写法。
 - 端点（S-2）：`POST /biz/auth/password/reset/otp {principal, channel: SMS|EMAIL}` → `{expiresInSeconds, resendAfterSeconds}`；
-  `POST /biz/auth/password/reset {principal, otp, newPassword(8–72), agreed?}`。两条都在登录前，加进 `BizContextFilter`、`BizGatewayEnd`、
+  `POST /biz/auth/password/reset {principal, otp, newPassword(6–32), agreed?}`。两条都在登录前，加进 `BizContextFilter`、`BizGatewayEnd`、
   `CommerceRoutePolicy`、`StoreAdmissionRoutes` 的放行清单。防探测（联调会话 12-13 约定）：没有帐号的号码发码也回成功、照常计限流、不发码；
   设密码时码错与没有帐号都回 10455。被邀请、还没有用户帐号的员工第一次设密码要 `agreed=true`（建帐号要同意条款），否则 10400。
   设完撤销本人买家与商家会话，以及以 `mch_account_no` 为键的员工会话。
@@ -67,7 +67,7 @@
 | 端点 | 请求 | 应答 | 主要错误 |
 |---|---|---|---|
 | `POST /biz/auth/password/reset/otp`（登录前） | `{principal, channel: SMS\|EMAIL}` | `{expiresInSeconds, resendAfterSeconds}`；没有帐号也回成功、不发码 | 10450 / 10451 发码太频 |
-| `POST /biz/auth/password/reset`（登录前） | `{principal, otp, newPassword(8–72), agreed?}` | 无应答体；本人所有会话失效 | 10455 码错或无帐号；10400 首次建帐号未同意条款 |
+| `POST /biz/auth/password/reset`（登录前） | `{principal, otp, newPassword(6–32), agreed?}` | 无应答体；本人所有会话失效 | 10455 码错或无帐号；10400 首次建帐号未同意条款 |
 | `POST /biz/auth/verify-password`（锁屏） | `{credential}` | `{ok:true}`，不发令牌 | 10456 / 10457 / 10429；会话失效 HTTP 401 |
 | `GET /biz/context` | — | 新增 `userNo`、`staffNo`（= mch_account_no）、`employeeCode`、`displayName`、`pinEnabled`；`perms` 含 `pos:*` | — |
 | `POST /biz/auth/manager-grants` | `{storeNo, perm, requesterNo, method: PASSWORD\|PIN, principal, credential}` | `{grantNo, approverNo, approverName, perm, expiresAt}`（5 分钟、一次性） | 70006 NO_PERM / PIN_DISABLED；70088 同人；70104 锁定（`retryAfterSeconds`）；10456 凭证错 |
@@ -79,6 +79,10 @@
 
 `status`：PREPARING / UNKNOWN / PREPARED / PROCESSING / SUCCEEDED / FAILED / EXPIRED。同一 `Idempotency-Key` 重放已 FAILED 的申请回 200 + `status=FAILED`。
 权限码：`pos:*` 13 个（含 `pos:offline:large`）见 §2；运营端 `pay:terminal-staff:manage` 已删（6f6ed47b8，脚本 33）。
+
+> **2026-12-15 商户端密码长度改为 6–32 位**（用户定，与 Pocket 员工模组改版对齐）：`/biz/auth/password/reset`、`/biz/auth/identities` 的 `newPassword`、
+> 拿临时密码进门店时改密（`/biz/auth/enter`，`LoginIdentityServiceImpl.changeTemporaryPassword`）、老板设密码 `POST /biz/auth/password` 都按 6–32 位，原为 8–72 / 至少 6。
+> 只在设定时判，已有密码照常登录。C 端 `/mp` 设密码与运营端不变。测试 `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`。
 
 ## §5 对账三 · 实现 → 需求
 

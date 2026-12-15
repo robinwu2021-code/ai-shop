@@ -30,7 +30,7 @@ public class BizIdentityController {
                             @NotBlank @Size(max=1024) String credential,
                             Boolean agreed, @Size(max=16) String marketCode,
                             @Pattern(regexp="[A-Za-z0-9_-]{1,64}") String companyCode,
-                            @Size(min=8, max=72) String newPassword,
+                            @Size(min=6, max=32) String newPassword,
                             /* 门店代码（19 号方案 §4.1），只配 STORE_EMPLOYEE_PASSWORD */
                             @Pattern(regexp="[0-9]{8}") String storeCode) {
         public VerifyReq(String grantType, String principal, String credential, Boolean agreed, String marketCode,
@@ -38,10 +38,10 @@ public class BizIdentityController {
             this(grantType, principal, credential, agreed, marketCode, companyCode, newPassword, null);
         }
     }
-    /** @param newPassword 拿临时密码登录（票据 {@code mustChangePassword}）时必带，8–72 位（19 号方案 §15.4） */
+    /** @param newPassword 拿临时密码登录（票据 {@code mustChangePassword}）时必带，6–32 位（19 号方案 §15.4；2026-12-15 用户定商户端密码 6–32 位） */
     public record EnterReq(@NotBlank @Size(max=128) String ticket,
                            @NotBlank @Size(max=80) String identityNo,
-                           @Size(max=72) String newPassword) {
+                           @Size(min=6, max=32) String newPassword) {
         public EnterReq(String ticket, String identityNo) {
             this(ticket, identityNo, null);
         }

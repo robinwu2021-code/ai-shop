@@ -41,7 +41,7 @@ public class BizPasswordResetController {
      */
     public record ResetReq(@NotBlank @Size(max = 191) String principal,
                            @NotBlank @Size(max = 16) String otp,
-                           @NotBlank @Size(min = 8, max = 72) String newPassword,
+                           @NotBlank @Size(min = 6, max = 32) String newPassword,
                            Boolean agreed) {
     }
 
