@@ -3503,6 +3503,64 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ai.neargo.shop.trade.mapper.OfflinePaymentMapper payGroupLedger;
+
+    /**
+     * 订单改造 K4（状态机 G1、兼容 §1.1）：合并支付单付款成功，按各门店订单应付比例分摊实付，每张门店订单记一行线上收款
+     * （同一张支付单号）。合并支付单已在本事务锁住且只在第一次转已付时走到这里；每张门店订单另有唯一键兜底。
+     * 记不上只告警：这几行是给门店订单看收款与对帐的，订单付款状态以合并支付单为准，不能因此把付款回滚掉。
+     */
+    private void recordPayGroupShares(OrdOrder order, String payOrderNo, String channel) {
+        if (payGroupLedger == null || order.getPayAmount() == null || order.getPayAmount() <= 0) return;
+        var subs = subOrders(order.getPayGroupNo());
+        long[] shares = shares(order.getPayAmount(), subs.stream()
+                .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
+        var at = java.time.LocalDateTime.now();
+        for (int i = 0; i < subs.size(); i++) {
+            var sub = subs.get(i);
+            if (shares[i] <= 0) continue;
+            try {
+                payGroupLedger.insertPayGroupShare(sub.getEntityNo(), sub.getStoreNo(),
+                        ai.neargo.shop.common.BizKey.next(ai.neargo.shop.common.BizKey.OFFLINE_RECORD), shares[i],
+                        sub.getCurrency() != null ? sub.getCurrency() : order.getCurrency(), order.getPayGroupNo(),
+                        sub.getStoreOrderNo(), payOrderNo, channel, at);
+            } catch (RuntimeException e) {
+                log.error("[order] 合并支付单 {} 付款分摊到 {} 记不上：{}", order.getPayGroupNo(), sub.getStoreOrderNo(),
+                        e.toString());
+            }
+        }
+    }
+
+    /** 按权重分摊 {@code total}：向下取整，余数从权重最大的起逐分补；权重全为 0 时平均分 */
+    static long[] shares(long total, long[] weights) {
+        int n = weights.length;
+        long[] out = new long[n];
+        if (n == 0) return out;
+        long sum = 0;
+        for (long w : weights) sum += Math.max(0, w);
+        if (sum == 0) {
+            weights = new long[n];
+            java.util.Arrays.fill(weights, 1);
+            sum = n;
+        }
+        long given = 0;
+        for (int i = 0; i < n; i++) {
+            out[i] = java.math.BigInteger.valueOf(total).multiply(java.math.BigInteger.valueOf(Math.max(0, weights[i])))
+                    .divide(java.math.BigInteger.valueOf(sum)).longValue();
+            given += out[i];
+        }
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        final long[] w = weights;
+        java.util.Arrays.sort(order, (a, b) -> Long.compare(w[b], w[a]));
+        for (int k = 0; given < total; k = (k + 1) % n) {
+            out[order[k]]++;
+            given++;
+        }
+        return out;
+    }
+
     private void markPaidSource(
             String orderNo,
             String payChannel,
@@ -3557,6 +3615,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         order.setPayTradeNo(confirmed.tradeNo());
         order.setPaidAt(System.currentTimeMillis());
         orderMapper.updateById(order);
+        if (!offline) recordPayGroupShares(order, receipt == null ? null : receipt.outTradeNo(), confirmed.channel());
         if (entitlementOrderUses != null) {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), orderNo);
         }

@@ -190,6 +190,29 @@ class MultiStoreOrderScopeTest {
         assertThat(subs).allSatisfy(s -> assertThat(s.getStoreNo()).isNotBlank());
     }
 
+    @Test
+    @DisplayName("订单改造 K4：线上单付款成功，按门店订单记一行线上收款（同一个支付单号、金额 = 门店订单应付）")
+    void paidOnlineOrderRecordsOnePaymentRowPerStoreOrder() throws Exception {
+        String token = merchant("18600180003", "分摊校验店");
+        buyAndPayFrom(token, "13000180003", "scope-3");
+        String merchantNo = merchantNoOf(token);
+        var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
+                subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
+                        .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getEntityNo, merchantNo)));
+        assertThat(subs).hasSize(1);
+        var sub = subs.getFirst();
+        var rows = jdbc.queryForList("SELECT amount_minor, pay_group_no, pay_order_no, source, purpose FROM ord_payment"
+                + " WHERE store_order_no = ? AND source = 'ONLINE'", sub.getStoreOrderNo());
+        assertThat(rows).hasSize(1);
+        assertThat(((Number) rows.getFirst().get("AMOUNT_MINOR")).longValue()).isEqualTo(sub.getPayAmount());
+        assertThat(rows.getFirst().get("PAY_GROUP_NO")).isEqualTo(sub.getPayGroupNo());
+        assertThat(rows.getFirst().get("PURPOSE")).isEqualTo("PAY");
+    }
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     // ---------------------------------------------------------------- 装配
 
     @Autowired

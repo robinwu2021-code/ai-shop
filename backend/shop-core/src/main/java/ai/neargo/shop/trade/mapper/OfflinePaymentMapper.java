@@ -183,6 +183,20 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     java.util.Map<String, Object> collectionRow(String no);
 
+    /**
+     * 订单改造 K4：合并支付单付款成功，按门店订单分摊的一行线上收款（同一张支付单 N 行，各自的门店订单与金额）。
+     * {@code request_key} 是 {@code PG:} + 门店订单号，同一张门店订单只记一行。
+     */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,request_key,received_at)
+            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{payGroupNo},
+                #{storeOrderNo},'SUB_ORDER',#{storeOrderNo},'ONLINE','PAY','CONFIRMED',#{payOrderNo},#{payChannel},
+                CONCAT('PG:',#{storeOrderNo}),#{receivedAt})
+            """)
+    int insertPayGroupShare(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
+            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, LocalDateTime receivedAt);
+
     /** 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退 */
     @Select("""
             SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor FROM ord_payment p

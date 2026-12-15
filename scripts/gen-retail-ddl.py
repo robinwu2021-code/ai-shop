@@ -246,7 +246,7 @@ REPLACE_COLUMNS = {
 
 # ---------- 唯一约束（B2、附录一的降级与无处安放） ----------
 ADD_UNIQUE = {
-    'ord_payment': [('record_no',), ('entity_no', 'source', 'request_key'), ('pay_order_no',), ('redemption_no',), ('reversal_no',)],
+    'ord_payment': [('record_no',), ('entity_no', 'source', 'request_key'), ('pay_order_no', 'store_order_no'), ('redemption_no',), ('reversal_no',)],
     'ord_refund_obligation': [('execution_no', 'kind', 'source_no')],
     'ord_execution': [('execution_no',), ('unit_no', 'attempt_no')],
     'ord_fulfillment': [('fulfillment_no',)],
