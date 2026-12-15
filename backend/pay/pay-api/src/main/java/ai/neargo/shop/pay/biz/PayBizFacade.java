@@ -46,6 +46,12 @@ public final class PayBizFacade {
 
     /** 列表的查询条件（日期用 {@code yyyy-MM-dd} 字符串收，便于两种部署形态原样转发） */
     public record PaymentQuery(String from, String to, List<String> sources, List<String> channels, List<String> statuses,
-                               Long amountMin, Long amountMax, String q, String cursor, Integer size) {
+                               Long amountMin, Long amountMax, String q, String cursor, Integer size,
+                               List<String> payEntryGroups, List<String> payStates) {
+        /** 订单改造 Q2 之前的十个参数（不带入口分组和付款状态；near-pay 旧版收到这两个字段会忽略） */
+        public PaymentQuery(String from, String to, List<String> sources, List<String> channels, List<String> statuses,
+                            Long amountMin, Long amountMax, String q, String cursor, Integer size) {
+            this(from, to, sources, channels, statuses, amountMin, amountMax, q, cursor, size, null, null);
+        }
     }
 }

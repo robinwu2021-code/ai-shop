@@ -215,9 +215,12 @@ public class BizPaymentController {
                                      @RequestParam(required = false) String q,
                                      @RequestParam(required = false) String cursor,
                                      @RequestParam(required = false) Integer size,
+                                     @RequestParam(required = false) List<String> payEntryGroup,
+                                     @RequestParam(required = false) List<String> payState,
                                      @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
-        return reads.orders(environment,
-                new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q, cursor, size));
+        // 订单改造 Q2：按收款入口分组（CARD/LINK/ONLINE/SCAN）、付款状态维度代码筛，原样转给 near-pay
+        return reads.orders(environment, new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q,
+                cursor, size, payEntryGroup, payState));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")

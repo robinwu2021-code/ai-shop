@@ -1,6 +1,6 @@
 # TDD · 订单改造 Q1、Q3、Q4：订单页查询（2026-12-15）
 
-> 状态：**已实现，本地提交**（分支 `claude/order-q`，基于 K4）。依据：Pocket 仓 `docs/订单开发任务-2026-12-15.md` Q1、Q3、Q4；`订单调用链与查询方案-2026-12-15.md` §5.1、§5.3、§5.4。Q5 已在第 1 波完成；Q2 在 near-pay，另做。
+> 状态：**已实现，本地提交**（分支 `claude/order-q`，基于 K4）。依据：Pocket 仓 `docs/订单开发任务-2026-12-15.md` Q1、Q3、Q4；`订单调用链与查询方案-2026-12-15.md` §5.1、§5.3、§5.4。Q5 已在第 1 波完成。
 
 ## Q1、Q4：`GET /biz/order` 新查询与 `/biz/order/summary`
 
@@ -23,6 +23,16 @@
 - `GET /biz/payment/offline-records?method=CASH`，且不带状态、订单号、关键字时，条件直接放在 `ord_payment` 原列上（`method='CASH'`），I6 `idx_payment_store_method_time` 可用。
 - 原写法把条件套在改名后的派生表外面，method 落在 CASE 表达式上，用不上索引。其他筛选组合照旧。
 - 本机 MySQL `EXPLAIN`：I6 在候选索引里；空表上优化器选了同样带门店和时间的 `idx_offline_record_store_time`。
+
+## Q2：收款列表按入口分组、付款状态筛（near-pay `claude/order-q2` 470f06fad）
+
+- `GET /biz/payment/orders` 加两个参数，原样转给 near-pay：
+  - `payEntryGroup`：CARD / LINK / ONLINE / SCAN，对应 I8 `idx_acq_pay_order_7`；
+  - `payState`：UNPAID / TO_CONFIRM / PAID / PARTIAL_REFUNDED / REFUNDED / EXPIRED / CANCELLED / VOIDED，与行上的 `payState` 同一口径。
+- 「待付款」只算还没过期的（`expire_at > now`）；有一笔尝试结果不明的算 TO_CONFIRM。
+- `PayBizFacade.PaymentQuery` 两边各加两个字段，旧的十参构造保留。旧版 near-pay 收到这两个字段会忽略，所以两边发布顺序不限。
+- 收款汇总本来就按 `paid_at` 算，没改。
+- near-pay 测试 `AcqBizPayEntryTest.filtersByEntryGroupAndPayState`：H2，MySQL 模式。
 
 ## 测试
 
