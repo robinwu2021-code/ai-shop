@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1254** 个入口：支付 241、零售 660、餐饮 229、服务业 37、库存 45、平台与通用 42。
+共 **1255** 个入口：支付 242、零售 660、餐饮 229、服务业 37、库存 45、平台与通用 42。
 
-## 支付（241）
+## 支付（242）
 
-网关判权：能提前判 142、只要求登录 99。构建：默认构建 241。生产：已入网关 186、未部署 55。
+网关判权：能提前判 143、只要求登录 99。构建：默认构建 242。生产：已入网关 186、未部署 56。
 
 ### checkout（3）
 
@@ -270,10 +270,11 @@
 | POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 | POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
-### store-orders（4）
+### store-orders（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| POST | `/biz/store-orders/collections` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderCollectionController |
 | GET | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
 | POST | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
 | GET | `/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |

@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 536 个受控功能点**
+统计：**56 个权限码 × 6 个角色 × 537 个受控功能点**
 （另有 0 个登录即可、67 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -1201,6 +1201,7 @@
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
 | `/biz/store-orders` | `biz:order:create` | 老板、店员 |
+| `/biz/store-orders/collections` | `undefined` | 老板 |
 | `/biz/store-orders/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/store-orders/{}/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}/invoice-data` | `biz:invoice:issue` | 老板、店长、店员 |

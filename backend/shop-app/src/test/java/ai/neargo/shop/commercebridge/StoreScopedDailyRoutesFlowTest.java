@@ -498,6 +498,9 @@ class StoreScopedDailyRoutesFlowTest {
                 {"POST", "/biz/store-order/terminal-refund/create", "{\"storeOrderNo\":\"OS-NO-SUCH\"}"},
                 {"POST", "/biz/store-order/terminal-refund/get", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"refundAttemptNo\":\"TRA-NO-SUCH\"}"},
                 {"POST", "/biz/store-order/terminal-payment/return", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"attemptNo\":\"TPA-NO-SUCH\"}"},
+                // 门店订单出码 / 付款链接（订单改造 C4）
+                {"POST", "/biz/store-orders/collections",
+                        "{\"storeOrderNo\":\"OS-NO-SUCH\",\"presentAs\":\"QR\",\"requestKey\":\"REQ-ROUTE-1\"}"},
                 // 钱包扫码付（06 §7）：同一建单端点多带 method，旧路径与 D4 新路径都要过门店准入
                 {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments", "{\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"},
                 {"POST", "/biz/store-order/terminal-payment/create", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"}};
