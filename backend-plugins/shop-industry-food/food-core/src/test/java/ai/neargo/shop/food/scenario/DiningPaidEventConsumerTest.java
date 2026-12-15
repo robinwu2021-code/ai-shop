@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.event.SysOutbox;
@@ -31,7 +32,8 @@ class DiningPaidEventConsumerTest {
     @Test void subscribesOnlyToStoreOrderPaidAsAnAfterCommitNotification() {
         assertThat(consumer.supports("SUB_ORDER_PAID")).isTrue();
         assertThat(consumer.supports("ORDER_PAID")).isFalse();
-        assertThat(consumer.eventTypes()).containsExactly("SUB_ORDER_PAID");
+        assertThat(consumer.supports("STORE_ORDER_PAID")).isTrue();
+        assertThat(consumer.eventTypes()).containsExactlyInAnyOrder("SUB_ORDER_PAID", "STORE_ORDER_PAID");
         assertThat(consumer.afterCommitOnly()).isTrue();
         assertThat(consumer.handlerId()).isEqualTo("food-dining-paid");
     }
@@ -41,6 +43,23 @@ class DiningPaidEventConsumerTest {
         when(provider.getIfAvailable()).thenReturn(local);
         consumer.consume(paid());
         verify(local).recoverPaid("E", "SUB");
+    }
+
+    static SysOutbox storeOrderPaid(String caller) {
+        var event = new SysOutbox();
+        event.setEventType("STORE_ORDER_PAID");
+        event.setPayload("{\"storeOrderNo\":\"SO\",\"payGroupNo\":\"G\",\"caller\":\"" + caller
+                + "\",\"entityNo\":\"E\",\"storeNo\":\"A\",\"payAmount\":100}");
+        return event;
+    }
+
+    @Test void storeOrderPaidOnlyForFoodOrders() {
+        var local = mock(DiningTransactionRecoveryServiceImpl.class);
+        when(provider.getIfAvailable()).thenReturn(local);
+        consumer.consume(storeOrderPaid("FOOD"));
+        verify(local).recoverPaid("E", "SO");
+        consumer.consume(storeOrderPaid("RETAIL"));
+        verifyNoMoreInteractions(local);
     }
 
     @Test void remoteRecoveryIsLeftToPolling() {

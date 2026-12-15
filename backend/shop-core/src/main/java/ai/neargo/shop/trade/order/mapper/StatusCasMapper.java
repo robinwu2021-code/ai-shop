@@ -76,10 +76,11 @@ public interface StatusCasMapper extends TradeSqlMapper {
     @Select("SELECT status FROM ord_store_order WHERE store_order_no = #{no} LIMIT 1")
     String orderStatus(@Param("no") String no);
 
+    /** 门店销售单（STORE_SALE）自订单改造 K2 起也经状态机：付清 P1、退完 O10 */
     @Update(
             "UPDATE ord_store_order SET status = #{to}, updated_at = #{now}, version = version + 1"
                 + " WHERE store_order_no = #{no} AND status = #{from} AND deleted = 0 AND"
-                + " (admission_kind='LEGACY_FUNDED' OR (#{to}='CANCELLED' AND status='WAIT_PAY'))"
+                + " (admission_kind IN ('LEGACY_FUNDED','STORE_SALE') OR (#{to}='CANCELLED' AND status='WAIT_PAY'))"
                 + " AND (#{to} <> 'COMPLETED' OR fulfillment_authority IS NULL OR"
                 + " fulfillment_authority <> 'SERVICE_EXECUTION')")
     int casOrder(

@@ -3684,6 +3684,10 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             eventBus.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo,
                     sub.getEntityNo(), sub.getStoreNo(), order.getUserNo(),
                     sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
+            // 订单改造 K5：带 caller 的门店订单事件，行业（餐饮、美业）按 caller 认领
+            eventBus.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getCaller(),
+                    sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(),
+                    payChannel));
         }
     }
 

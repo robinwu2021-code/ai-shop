@@ -36,6 +36,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -52,6 +57,14 @@ import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
  */
 @Service
 public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementService {
+
+    /** 订单改造 K2：付清（P1）、退完（O10）经状态机，不再直接写状态 */
+    private TradeStatusWriter statusWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStatusWriter(TradeStatusWriter statusWriter) {
+        this.statusWriter = statusWriter;
+    }
 
     /** 订单改造 D2：付清后刷新门店订单的投影列（测试里手工构造时可以没有） */
     private StoreOrderProjection projection;
@@ -140,9 +153,18 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             throw BizException.of(ErrorCode.INVOICE_DATA_LOCKED);
         }
         int changed = unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                .set("status", OrdSubOrder.REFUNDED).set("refunded_minor", amount).set("refund_progress", "FULL")
+                .eq("status", OrdSubOrder.COMPLETED).eq("refunded_minor", 0L)
+                .set("refunded_minor", amount).set("refund_progress", "FULL")
                 .setSql("version=version+1")));
         if (changed != 1) throw BizException.of(ErrorCode.CONFLICT);
+        sub.setRefundedMinor(amount);
+        // O10 全部退完（订单状态机 D6：原来直接写 REFUNDED）
+        var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, actorNo,
+                "CASH_REFUND", OrderContext.authorizedOnly().withFullyRefunded(true)));
+        if (!fired.changed()) throw BizException.of(ErrorCode.CONFLICT);
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+        events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -174,11 +196,27 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setCurrency(c.currency());
             row.setPaidMinor(c.paidMinor());
             row.setPayChannel(c.payChannel());
-            offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
-            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) settle(sub, order);
-            // 已付清 / 已取消后才到的钱照记（多收、或取消后顾客仍付了）：退还走退款，P3
-            else log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态", c.payOrderNo(),
-                    sub.getStoreOrderNo(), sub.getStatus());
+            try {
+                offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
+            } catch (DuplicateKeyException concurrent) {
+                // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
+                return false;
+            }
+            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
+                settle(sub, order);
+                // 付清之后还超出应付：这一笔记为多收（订单改造 K2；退还走 K6 / 人工）
+                if (paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), order.getCurrency())
+                        > order.getPayAmount()) {
+                    offlinePayments.markCollectionException(c.payOrderNo(), "AMOUNT_MISMATCH");
+                }
+            } else {
+                // 已付清 / 已取消后才到的钱照记，并标成异常：取消后到的 LATE（K6 自动原路退），付清后又到的 DUPLICATE
+                String reason = OrdSubOrder.CANCELLED.equals(sub.getStatus()) ? "LATE" : "DUPLICATE";
+                offlinePayments.markCollectionException(c.payOrderNo(), reason);
+                log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态，记为异常 {}", c.payOrderNo(),
+                        sub.getStoreOrderNo(), sub.getStatus(), reason);
+            }
+            if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
             return true;
         }));
         return Boolean.TRUE.equals(attached);
@@ -204,16 +242,27 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .set("refunded_minor", refunded)
                 .set("refund_progress", full ? "FULL" : "PARTIAL")
                 .setSql("version=version+1");
-        // 已付后的各状态都可退完；沿用子单既有终态 REFUNDED。主单状态不动（门店单没有主单级退款状态，同商城售后口径）
-        if (full) projection.set("status", OrdSubOrder.REFUNDED);
+        // 已付后的各状态都可退完；退完经 O10 转 REFUNDED（订单状态机 D6：原来直接写）。主单状态不动
         if (unscoped(() -> subOrders.update(null, projection)) != 1) {
             // 流水已记（退款事实不丢）；投影更新不到只告警，不抛：抛了这一事务回滚、回 503，near-pay 会无限重推
             log.warn("[store-order] {} 退款 {} 子单投影未更新（状态 {} / 已退 {} → {}）", sub.getStoreOrderNo(),
                     r.refundNo(), sub.getStatus(), sub.getRefundedMinor(), refunded);
+        } else if (full) {
+            try {
+                unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
+                        "TERMINAL_" + r.kind(), OrderContext.authorizedOnly().withFullyRefunded(true)));
+            } catch (BizException illegal) {
+                // 同上：不抛，免得 near-pay 无限重推；状态留给人工 / 兜底核对
+                log.warn("[store-order] {} 退款 {} 已退完但状态 {} 转不到 REFUNDED：{}", sub.getStoreOrderNo(),
+                        r.refundNo(), sub.getStatus(), illegal.getMessage());
+            }
         }
+        if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getEntityNo(),
                 sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), refunded, full,
                 r.kind()));
+        events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), r.refundNo(), r.refundMinor(), refunded, full));
         log.info("[store-order] {} 终端{} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 "VOID".equals(r.kind()) ? "撤销" : "退款", r.refundNo(), r.refundMinor(), refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
@@ -305,9 +354,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 return posFacts.decideAllocations(tenant, subNo, orderNo, "COMMITTED");
             });
         }
+        // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成
+        var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
+                OrderContext.authorizedOnly().withPayment(true, deliveredAtCheckout(sub.getFulfillment()))));
+        if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 状态门只改状态；完成时间照旧在付清时写（只在转成 COMPLETED 时）
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                .eq("status", OrdSubOrder.WAIT_PAY).set("status", OrdSubOrder.COMPLETED).set("completed_at", now)
-                .setSql("version=version+1")));
+                .eq("status", OrdSubOrder.COMPLETED).isNull("completed_at").set("completed_at", now)));
         // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
         stock.confirm(sub.getStoreOrderNo());
         if (projection != null) projection.payGroup(order.getPayGroupNo());
@@ -326,8 +379,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         events.publish(new OrderEvents.OrderPaid(order.getPayGroupNo(), null, order.getPayAmount(), channel));
         events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), order.getPayGroupNo(), sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
+        events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), order.getPayGroupNo(), sub.getCaller(),
+                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, order.getPayAmount(),
                 currency, channel);
+    }
+
+    /** 结帐即交付：建单时没有履约方式，或后付堂食（订单状态机 §10 第 2 条） */
+    static boolean deliveredAtCheckout(String fulfillment) {
+        return fulfillment == null || ai.neargo.shop.common.Fulfillments.DINE_IN.equals(fulfillment);
     }
 
     /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */

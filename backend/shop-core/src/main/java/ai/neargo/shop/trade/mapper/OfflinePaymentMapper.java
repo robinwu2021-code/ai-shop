@@ -153,6 +153,12 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     int insertCollection(OrdStoreCollection row, String recordNo);
 
+    /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
+    @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"
+            + " AND pay_order_no = #{no} AND purpose='PAY' AND deleted=0 AND exception_reason IS NULL")
+    int markCollectionException(@org.apache.ibatis.annotations.Param("no") String payOrderNo,
+                                @org.apache.ibatis.annotations.Param("reason") String reason);
+
     /**
      * 门店销售单的交易流水一行。{@code note} 区分退款方式（RETURN = 退回异常收款）；{@code attemptStatus} 是收款行
      * 对应终端收款尝试的状态（EXCEPTION / RETURNED 的收款是挂上但核对不过的异常收款，不显示成收款成功）。

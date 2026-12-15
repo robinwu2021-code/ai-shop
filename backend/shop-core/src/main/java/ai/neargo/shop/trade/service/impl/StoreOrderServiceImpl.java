@@ -49,6 +49,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.spi.trade.OrderEvents;
 
 /**
  * 门店零售单的唯一实现（TDD-统一订单与开票资料 P1 / P2）。
@@ -68,6 +73,21 @@ import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
  */
 @Service
 public class StoreOrderServiceImpl implements StoreOrderService {
+
+    /** 订单改造 K2：取消（P2）经状态机 */
+    private TradeStatusWriter statusWriter;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setStatusWriter(TradeStatusWriter statusWriter) {
+        this.statusWriter = statusWriter;
+    }
+
+    private ai.neargo.shop.event.EventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setEvents(ai.neargo.shop.event.EventPublisher events) {
+        this.events = events;
+    }
 
     /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
     private StoreOrderProjection projection;
@@ -490,7 +510,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             boolean replay = fills.selectCount(new QueryWrapper<OrdInvoiceDataFill>().eq("tenant_no", TENANT)
-                    .eq("store_order_no", sub.getStoreOrderNo()).eq("request_key_hash", keyHash)) > 0;
+                    .eq("sub_order_no", sub.getStoreOrderNo()).eq("request_key_hash", keyHash)) > 0;
             if (replay) return null;
             var port = invoices.getIfAvailable();
             var invoiceScope = invoiceScope(scope);
@@ -592,9 +612,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .eq("pay_group_no", order.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
                     .set("status", OrdOrder.CANCELLED).set("cancel_reason", reason).setSql("version=version+1"));
             if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-            subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
-                    .eq("status", OrdSubOrder.WAIT_PAY).set("status", OrdSubOrder.CANCELLED)
-                    .setSql("version=version+1"));
+            // P2 店员取消（订单状态机 D3：原来直接写、不看行数）。上面已拦下收过钱、终端收款进行中的单
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, scope.operatorNo(), reason,
+                    OrderContext.authorizedOnly().withCollectionPending(false));
+            if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            events.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
+                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "CANCEL", reason));
             var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), orderNo);
             if (facts != null) {
                 posActivities.cancel(orderNo);

@@ -252,7 +252,7 @@ class StoreOrderMysqlTest {
         // 落库口径：新的一支当事人组合 + 整单优惠落子单 discount_amount + 行实付分摊快照
         var row = jdbc.queryForMap("SELECT customer_kind,admission_kind,caller,user_no,client_order_no,channel,"
                 + "goods_amount,discount_amount,pay_amount,status FROM ord_pay_group WHERE pay_group_no=?", view.orderNo());
-        assertEquals(List.of("WALK_IN", "STORE_SALE", "POS", "POS-AC1", "POS", 3500L, 350L, 3150L, "WAIT_PAY"),
+        assertEquals(List.of("WALK_IN", "STORE_SALE", "RETAIL", "POS-AC1", "POS", 3500L, 350L, 3150L, "WAIT_PAY"),
                 List.of(row.get("customer_kind"), row.get("admission_kind"), row.get("caller"),
                         row.get("client_order_no"), row.get("channel"), row.get("goods_amount"),
                         row.get("discount_amount"), row.get("pay_amount"), row.get("status")));
@@ -435,7 +435,7 @@ class StoreOrderMysqlTest {
                 List.of(row.get("status"), row.get("pay_channel"), row.get("sub_status")));
         assertTrue(row.get("paid_at") != null && row.get("completed_at") != null);
         assertEquals(List.of("ORDER:" + view.orderNo() + ":ORDER_PAID", "SUB_ORDER:" + view.subOrderNo()
-                + ":SUB_ORDER_PAID"), events(view));
+                + ":SUB_ORDER_PAID", "STORE_ORDER:" + view.subOrderNo() + ":STORE_ORDER_PAID"), events(view));
         String payload = orderPaid(view).getPayload();
         assertTrue(payload.contains("\"payAmount\":1000") && payload.contains("\"payChannel\":\"OFFLINE\""), payload);
     }
@@ -455,7 +455,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
         assertEquals("MIXED", jdbc.queryForObject("SELECT pay_channel FROM ord_pay_group WHERE pay_group_no=?", String.class,
                 view.orderNo()));
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -469,7 +469,7 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(view, 100));
         assertTrue(settlements.attachCollection(collection("PYO-LATE", "S1", view.subOrderNo(), "TWD", 50)));
         assertEquals(1250, orders.get(CLERK, view.orderNo()).paidMinor());
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -582,7 +582,7 @@ class StoreOrderMysqlTest {
                 + view.subOrderNo() + "'"));
         assertEquals("WX_NATIVE", jdbc.queryForObject("SELECT pay_channel FROM ord_pay_group WHERE pay_group_no=?",
                 String.class, view.orderNo()));
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     @Test
@@ -596,7 +596,7 @@ class StoreOrderMysqlTest {
             assertTrue(outcomes.stream().noneMatch(o -> o instanceof Throwable), outcomes.toString());
             var paid = orders.get(CLERK, view.orderNo());
             assertEquals(List.of("PAID", 1200L), List.of(paid.status(), paid.paidMinor()));
-            assertEquals(2, events(view).size(), "一次付清、一组事件");
+            assertEquals(3, events(view).size(), "一次付清、一组事件");
         }
         // 两笔各自足额的现金同时到：一笔付清，另一笔回 20024 且不落库
         var view = create(CLERK, "POS-P2-RACE-CASH", "K-P2-RACE-CASH", List.of(custom(1, 1000, "x", "TAXABLE")),
@@ -606,7 +606,7 @@ class StoreOrderMysqlTest {
                 && e.errorCode() == ErrorCode.STORE_ORDER_STATE_INVALID).count(), outcomes.toString());
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no='"
                 + view.subOrderNo() + "'"));
-        assertEquals(2, events(view).size());
+        assertEquals(3, events(view).size());
     }
 
     // ------------------------------------------------------------------ P2 · AC6 / AC11 门店默认税别与常用品项
@@ -1975,7 +1975,7 @@ class StoreOrderMysqlTest {
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
-                "ord_after_sale_item", "ord_legacy_coupon_checkout");
+                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log");
         static DataSource ds;
         static DataSource platform;
         static boolean created;
@@ -2378,6 +2378,34 @@ class StoreOrderMysqlTest {
             markerInterface = ai.neargo.shop.common.config.ProductTableMapper.class, sqlSessionFactoryRef = "sqlSessionFactory",
             nameGenerator = org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator.class)
     static class Config {
+        // 订单改造 K2：付清、退完、取消经状态机（TradeStatusWriter）
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.StatusCasMapper> statusCasMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.StatusCasMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper> orderStatusLogMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts() {
+            return mock(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService.class);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.order.transition.TradeStatusWriter tradeStatusWriter(
+                ai.neargo.shop.trade.order.mapper.StatusCasMapper cas, ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper logs) {
+            return new ai.neargo.shop.trade.order.transition.TradeStatusWriter(cas, logs);
+        }
+
         @Bean tools.jackson.databind.ObjectMapper objectMapper() {
             return tools.jackson.databind.json.JsonMapper.builder().build();
         }
