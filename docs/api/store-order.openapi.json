@@ -3,7 +3,7 @@
   "info": {
     "title": "Store retail orders (POS)",
     "version": "2026-11-24-p2",
-    "description": "TDD-统一订单与开票资料 P1 + P2. Walk-in store orders created by the handheld POS; order lines carry the frozen invoice name and tax type. Store, entity and operator come from the authenticated merchant context, never from the body. P2: payments attach by subOrderNo (cash: POST /biz/payment/offline-records orderNo; QR / payment link: POST /biz/payment/collection bizNo) and the order turns PAID once the same-currency sum reaches totalMinor (overpay accepted, POS gives change); invoice.timing is stored on the order and overrides the store setting; storeItemNo picks a store preset item (name + tax type, ZERO_RATED/EXEMPT without biz:invoice:tax-override); a custom line without taxType, and a SKU line whose goods have no tax class, take the store default tax type (STORE_DEFAULT, no tax-override needed). member.memberNo (P3) is accepted and ignored."
+    "description": "TDD-统一订单与开票资料 P1 + P2. Walk-in store orders created by the handheld POS; order lines carry the frozen invoice name and tax type. Store, entity and operator come from the authenticated merchant context, never from the body. P2: payments attach by storeOrderNo (cash: POST /biz/payment/offline-records orderNo; QR / payment link: POST /biz/payment/collection bizNo) and the order turns PAID once the same-currency sum reaches totalMinor (overpay accepted, POS gives change); invoice.timing is stored on the order and overrides the store setting; storeItemNo picks a store preset item (name + tax type, ZERO_RATED/EXEMPT without biz:invoice:tax-override); a custom line without taxType, and a SKU line whose goods have no tax class, take the store default tax type (STORE_DEFAULT, no tax-override needed). member.memberNo (P3) is accepted and ignored."
   },
   "paths": {
     "/biz/store-orders": {
@@ -46,13 +46,13 @@
         }
       }
     },
-    "/biz/store-orders/{orderNo}": {
+    "/biz/store-orders/{storeOrderNo}": {
       "get": {
         "operationId": "getStoreOrder",
         "summary": "Store order with invoiceReadiness (biz:order:view)",
         "parameters": [
           {
-            "name": "orderNo",
+            "name": "storeOrderNo",
             "in": "path",
             "required": true,
             "schema": {
@@ -75,7 +75,7 @@
         }
       }
     },
-    "/biz/store-orders/{orderNo}/invoice-data": {
+    "/biz/store-orders/{storeOrderNo}/invoice-data": {
       "put": {
         "operationId": "fillStoreOrderInvoiceData",
         "summary": "Fill empty invoice fields (biz:invoice:issue)",
@@ -91,7 +91,7 @@
             }
           },
           {
-            "name": "orderNo",
+            "name": "storeOrderNo",
             "in": "path",
             "required": true,
             "schema": {
@@ -124,14 +124,14 @@
         }
       }
     },
-    "/biz/store-orders/{orderNo}/cancel": {
+    "/biz/store-orders/{storeOrderNo}/cancel": {
       "post": {
         "operationId": "cancelStoreOrder",
         "summary": "Cancel an unpaid store order (biz:order:create)",
         "description": "Unpaid orders only; an order with attached payments (paidMinor > 0) is 20024 — void the cash record / refund first.",
         "parameters": [
           {
-            "name": "orderNo",
+            "name": "storeOrderNo",
             "in": "path",
             "required": true,
             "schema": {
@@ -332,6 +332,14 @@
           "lines"
         ],
         "properties": {
+          "replacesStoreOrderNo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z0-9]{2,32}$",
+            "description": "Store order number (OS…) of the order this one replaces."
+          },
           "clientOrderNo": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
@@ -564,11 +572,9 @@
       "StoreSaleView": {
         "type": "object",
         "properties": {
-          "orderNo": {
-            "type": "string"
-          },
-          "subOrderNo": {
-            "type": "string"
+          "storeOrderNo": {
+            "type": "string",
+            "description": "Store order number (OS…); the only order number of a store sale."
           },
           "clientOrderNo": {
             "type": "string"

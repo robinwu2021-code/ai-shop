@@ -53,33 +53,33 @@ public class BizStoreOrderTerminalRefundController {
     }
 
     @PreAuthorize("@perm.merchantAccount()")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-refunds")
-    public RefundView create(@PathVariable @Size(max = 64) String orderNo,
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-refunds")
+    public RefundView create(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid CreateBody body) {
-        return refunds.create(scope(), orderNo, new CreateCmd(key, body.payOrderNo(), body.amountMinor(), body.kind(),
+        return refunds.create(scope(), storeOrderNo, new CreateCmd(key, body.payOrderNo(), body.amountMinor(), body.kind(),
                 body.reason(), body.grantNo()));
     }
 
     @PreAuthorize("@perm.merchantAccount()")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return")
-    public RefundView returnException(@PathVariable @Size(max = 64) String orderNo,
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return")
+    public RefundView returnException(@PathVariable @Size(max = 64) String storeOrderNo,
             @PathVariable @Size(max = 32) String attemptNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid ReturnBody body) {
-        return refunds.returnException(scope(), orderNo, attemptNo, new ReturnCmd(key, body.reason(), body.grantNo()));
+        return refunds.returnException(scope(), storeOrderNo, attemptNo, new ReturnCmd(key, body.reason(), body.grantNo()));
     }
 
     @PreAuthorize("@perm.merchantAccount()")
-    @GetMapping("/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}")
-    public RefundView get(@PathVariable @Size(max = 64) String orderNo,
+    @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}")
+    public RefundView get(@PathVariable @Size(max = 64) String storeOrderNo,
             @PathVariable @Size(max = 32) String refundAttemptNo,
             @RequestParam(defaultValue = "false") boolean refresh) {
         Scope scope = scope();
         if (!scope.canRefund() && !BizContext.current().can(BizPerms.PAY_COLLECT)) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
-        return refunds.get(scope, orderNo, refundAttemptNo, refresh);
+        return refunds.get(scope, storeOrderNo, refundAttemptNo, refresh);
     }
 
     /**

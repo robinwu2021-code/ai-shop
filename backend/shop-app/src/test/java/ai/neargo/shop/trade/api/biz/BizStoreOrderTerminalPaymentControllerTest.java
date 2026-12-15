@@ -49,7 +49,7 @@ import org.springframework.web.bind.annotation.PostMapping;
  */
 class BizStoreOrderTerminalPaymentControllerTest {
 
-    private static final String URL = "/biz/store-orders/OD1/terminal-payments";
+    private static final String URL = "/biz/store-orders/OS1/terminal-payments";
     private static final String BODY = "{\"terminalNo\":\"P3-01\",\"amountMinor\":1000,\"currency\":\"TWD\"}";
 
     private final StoreTerminalPaymentService service = mock(StoreTerminalPaymentService.class);
@@ -78,7 +78,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
     }
 
     private static AttemptView view() {
-        return new AttemptView("TPA1", "OD1", "SO1", "PO1", "P3-01", 1000, "TWD", "PENDING",
+        return new AttemptView("TPA1", "OS1", "PO1", "P3-01", 1000, "TWD", "PENDING",
                 Instant.parse("2026-12-11T00:10:00Z"), null, false, null, null, null, 0, "CARD", null, "MA1");
     }
 
@@ -88,9 +88,11 @@ class BizStoreOrderTerminalPaymentControllerTest {
         mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON)
                         .content(BODY.replace("}", ",\"productCode\":\"NEWEBPAY_CARD\",\"storeNo\":\"S9\"}")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.payOrderNo").value("PO1"))
+                .andExpect(jsonPath("$.storeOrderNo").value("OS1"))
+                .andExpect(jsonPath("$.orderNo").doesNotExist()).andExpect(jsonPath("$.subOrderNo").doesNotExist())
                 .andExpect(jsonPath("$.refundedMinor").value(0))
                 .andExpect(jsonPath("$.operatorNo").value("MA1"));
-        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
+        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OS1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
     }
 
     /** 06 号契约 §7.2：method 缺省 CARD，WALLET_QR 原样交给服务，其余取值在进服务前拒绝 */
@@ -100,7 +102,7 @@ class BizStoreOrderTerminalPaymentControllerTest {
         mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON)
                         .content(BODY.replace("}", ",\"method\":\"WALLET_QR\"}")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.method").value("CARD"));
-        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OD1",
+        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OS1",
                 new CreateCmd("K1", "P3-01", 1000L, "TWD", "WALLET_QR"));
         mvc.perform(post(URL).header("Idempotency-Key", "K2").contentType(MediaType.APPLICATION_JSON)
                         .content(BODY.replace("}", ",\"method\":\"TWQR\"}")))
@@ -137,10 +139,10 @@ class BizStoreOrderTerminalPaymentControllerTest {
                 ErrorCode.STORE_ORDER_CURRENCY_MISMATCH, ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE,
                 ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, ErrorCode.STORE_ORDER_TERMINAL_UNAVAILABLE,
                 ErrorCode.CONFLICT, ErrorCode.PAY_CHANNEL_UNAVAILABLE, ErrorCode.PAY_OPERATOR_REQUIRED)) {
-            when(service.create(any(), eq("OD1"), any())).thenThrow(new BizException(code));
+            when(service.create(any(), eq("OS1"), any())).thenThrow(new BizException(code));
             mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON).content(BODY))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(code.code()));
-            when(service.cancel(any(), eq("OD1"), eq("TPA1"))).thenThrow(new BizException(code));
+            when(service.cancel(any(), eq("OS1"), eq("TPA1"))).thenThrow(new BizException(code));
             mvc.perform(post(URL + "/TPA1/cancel"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(code.code()));
         }

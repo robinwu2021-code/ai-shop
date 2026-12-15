@@ -68,10 +68,10 @@ class BizEndpointPermTest {
                     "/biz/auth/manager-grants/offline",
                     // 终端退款申请（S-7）：有 mch:pay:refund，或凭对应该权限的一次性店长授权单 —— 两条路由服务按申请人现判，
                     // 不能挂单一权限码；查询给有退款或收款权限的人（控制器内判，缺权限仍回 70006）
-                    "/biz/store-orders/{orderNo}/terminal-refunds",
-                    "/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}",
+                    "/biz/store-orders/{storeOrderNo}/terminal-refunds",
+                    "/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
-                    "/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return",
+                    "/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -298,13 +298,13 @@ class BizEndpointPermTest {
                     // 门店零售单（TDD-统一订单与开票资料 P1）：建 / 取消用建单码，看单沿订单查看码，
                     // 补开票资料是开票前一步，用开票码（店员有）。改价、零税率 / 免税在服务里按行另判
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
-                    put("/biz/store-orders/{orderNo}", BizPerms.ORDER_VIEW);
-                    put("/biz/store-orders/{orderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
-                    put("/biz/store-orders/{orderNo}/cancel", BizPerms.ORDER_CREATE);
+                    put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
+                    put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
+                    put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
                     // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）
-                    put("/biz/store-orders/{orderNo}/terminal-payments", BizPerms.PAY_COLLECT);
-                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
-                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
                     // 发票设置优化 S8：店员可看账户与路由（GET 读码，POST 设置码；同一路径登记读的那一个）
                     put("/biz/invoice-channel-accounts", BizPerms.INVOICE_READ);
                     put("/biz/invoice-channel-accounts/{accountNo}/credentials", BizPerms.INVOICE_SETUP);

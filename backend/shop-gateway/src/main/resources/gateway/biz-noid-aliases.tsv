@@ -22,7 +22,7 @@ GET	/biz/order/full	/biz/order/{subOrderNo}/full
 GET	/biz/payment/order	/biz/payment/orders/{payOrderNo}
 GET	/biz/print/export	/biz/print/exports/{exportNo}
 GET	/biz/print/invoice/proof-history	/biz/print/invoices/{invoiceNo}/proof-history
-GET	/biz/store-order	/biz/store-orders/{orderNo}
+GET	/biz/store-order	/biz/store-orders/{storeOrderNo}
 GET	/biz/store/entitlements	/biz/stores/{storeNo}/entitlements
 GET	/biz/store/features	/biz/stores/{storeNo}/features
 GET	/biz/store/mall/order	/biz/stores/{storeNo}/mall/orders/{orderNo}
@@ -68,7 +68,7 @@ POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
 POST	/biz/print/export/download-grants	/biz/print/exports/{exportNo}/download-grants
 POST	/biz/print/job/reprints	/biz/print/jobs/{jobNo}/reprints
 POST	/biz/print/request/generation-retries	/biz/print/requests/{requestNo}/generation-retries
-POST	/biz/store-order/cancel	/biz/store-orders/{orderNo}/cancel
+POST	/biz/store-order/cancel	/biz/store-orders/{storeOrderNo}/cancel
 POST	/biz/store/end-sessions	/biz/stores/{storeNo}/end-sessions
 POST	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions
 POST	/biz/store/mall/offline/quotes	/biz/stores/{storeNo}/mall/offline/quotes
@@ -79,17 +79,17 @@ PUT	/biz/coupon/status	/biz/coupons/{couponNo}/status
 PUT	/biz/goods/skus/pricing-policy	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy
 PUT	/biz/inventory/count/lines	/biz/inventory/counts/{countNo}/lines
 PUT	/biz/member-tag	/biz/member-tags/{tagNo}
-PUT	/biz/store-order/invoice-data	/biz/store-orders/{orderNo}/invoice-data
+PUT	/biz/store-order/invoice-data	/biz/store-orders/{storeOrderNo}/invoice-data
 # 22 号 D4 第一批（刷卡与权限链路，2026-12-14）：一律 POST，编号全在 body。第 4 列是现有端点的方法（与新路径不同才写）。
 # 旧路径（含上面 GET /biz/store-order、PUT /biz/store-order/invoice-data、GET /biz/order/full、GET /biz/payment/order 四行）保留为弃用别名，命中归零后删。
-POST	/biz/store-order/get	/biz/store-orders/{orderNo}	GET
-POST	/biz/store-order/invoice-data/update	/biz/store-orders/{orderNo}/invoice-data	PUT
-POST	/biz/store-order/terminal-payment/list	/biz/store-orders/{orderNo}/terminal-payments	GET
-POST	/biz/store-order/terminal-payment/create	/biz/store-orders/{orderNo}/terminal-payments
-POST	/biz/store-order/terminal-payment/get	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}	GET
-POST	/biz/store-order/terminal-payment/cancel	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel
-POST	/biz/store-order/terminal-payment/return	/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return
-POST	/biz/store-order/terminal-refund/create	/biz/store-orders/{orderNo}/terminal-refunds
-POST	/biz/store-order/terminal-refund/get	/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}	GET
+POST	/biz/store-order/get	/biz/store-orders/{storeOrderNo}	GET
+POST	/biz/store-order/invoice-data/update	/biz/store-orders/{storeOrderNo}/invoice-data	PUT
+POST	/biz/store-order/terminal-payment/list	/biz/store-orders/{storeOrderNo}/terminal-payments	GET
+POST	/biz/store-order/terminal-payment/create	/biz/store-orders/{storeOrderNo}/terminal-payments
+POST	/biz/store-order/terminal-payment/get	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	GET
+POST	/biz/store-order/terminal-payment/cancel	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel
+POST	/biz/store-order/terminal-payment/return	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return
+POST	/biz/store-order/terminal-refund/create	/biz/store-orders/{storeOrderNo}/terminal-refunds
+POST	/biz/store-order/terminal-refund/get	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	GET
 POST	/biz/order/full	/biz/order/{subOrderNo}/full	GET
 POST	/biz/payment/order/get	/biz/payment/orders/{payOrderNo}	GET

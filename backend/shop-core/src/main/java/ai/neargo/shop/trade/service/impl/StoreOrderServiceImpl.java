@@ -170,8 +170,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
 
         // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
-        String replaces = cmd.replacesOrderNo() == null ? null
-                : unscoped(() -> requireOrder(scope, cmd.replacesOrderNo())).getStoreOrderNo();
+        String replaces = cmd.replacesStoreOrderNo() == null ? null
+                : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
         String orderNo;
         // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
@@ -428,8 +428,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     // ------------------------------------------------------------------ read
 
     @Override
-    public StoreSaleView get(Scope scope, String orderNo) {
-        return view(scope, unscoped(() -> requireOrder(scope, orderNo)));
+    public StoreSaleView get(Scope scope, String storeOrderNo) {
+        return view(scope, unscoped(() -> requireOrder(scope, storeOrderNo)));
     }
 
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {
@@ -464,7 +464,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     done.map(InvoicePort.RefundAdjustment::invoiceNo).orElse(null),
                     done.map(InvoicePort.RefundAdjustment::allowanceNo).orElse(null));
         }).toList();
-        return new StoreSaleView(StoreSaleNumbers.saleNo(sub), sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
+        return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
                 sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
                 refunds);
     }
@@ -478,9 +478,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     // ------------------------------------------------------------------ fill
 
     @Override
-    public StoreSaleView fillInvoiceData(Scope scope, String orderNo, FillCmd cmd) {
+    public StoreSaleView fillInvoiceData(Scope scope, String storeOrderNo, FillCmd cmd) {
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
-        var order = unscoped(() -> requireOrder(scope, orderNo));
+        var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             boolean replay = fills.selectCount(new QueryWrapper<OrdInvoiceDataFill>().eq("tenant_no", TENANT)
@@ -530,7 +530,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             }
             return null;
         }));
-        return get(scope, orderNo);
+        return get(scope, storeOrderNo);
     }
 
     /**
@@ -552,7 +552,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var row = new OrdInvoiceDataFill();
         row.setTenantNo(TENANT);
         row.setFillNo(BizKey.next("IDF"));
-        row.setOrderNo(StoreSaleNumbers.saleNo(sub));
+        row.setOrderNo(sub.getStoreOrderNo());
         row.setSubOrderNo(sub.getStoreOrderNo());
         row.setEntityNo(scope.entityNo());
         row.setStoreNo(scope.storeNo());
@@ -570,8 +570,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     // ------------------------------------------------------------------ cancel
 
     @Override
-    public StoreSaleView cancel(Scope scope, String orderNo, String reason) {
-        var order = unscoped(() -> requireOrder(scope, orderNo));
+    public StoreSaleView cancel(Scope scope, String storeOrderNo, String reason) {
+        var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             if (OrdSubOrder.CANCELLED.equals(sub.getStatus())) return null;
@@ -594,7 +594,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     OrderContext.authorizedOnly().withCollectionPending(false));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId()).set("cancel_reason", reason));
-            String saleNo = StoreSaleNumbers.saleNo(sub);
+            String saleNo = sub.getStoreOrderNo();
             events.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "CANCEL", reason));
             var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), saleNo);
@@ -605,7 +605,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             stock.release(sub.getStoreOrderNo());   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
-        return get(scope, orderNo);
+        return get(scope, storeOrderNo);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -620,9 +620,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return subOrders.selectOne(storeOrders(scope).eq("client_order_no", clientOrderNo));
     }
 
-    /** {@code orderNo}：新单的门店订单号，或旧单的合并支付单号（{@link StoreSaleNumbers}） */
-    private OrdSubOrder requireOrder(Scope scope, String orderNo) {
-        var sub = subOrders.selectOne(storeOrders(scope).apply(StoreSaleNumbers.MATCH, orderNo).last("LIMIT 1"));
+    private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
+        var sub = subOrders.selectOne(storeOrders(scope).eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }

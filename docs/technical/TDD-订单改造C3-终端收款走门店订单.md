@@ -1,5 +1,7 @@
 # TDD · 订单改造 C3：终端收款走门店订单（2026-12-15）
 
+> **2026-12-15 起不再可配**：终端收款固定 `STORE_ORDER`，配置项与换类型重试都已删除，§1、§2 的切换与回退步骤作废。见 [TDD-刷卡链路统一门店订单号](TDD-刷卡链路统一门店订单号-2026-12-15.md)。
+
 > 状态：**已实现，待推送**（分支 `claude/order-c3`，基于 C2 `a6dcabcef`）。依据：Pocket 仓 `docs/订单开发任务-2026-12-15.md` C3；`订单调用链与查询方案-2026-12-15.md` §3.1、§3.3。
 > 前提：near-pay C1（`c6fb9d23a`）认得 `STORE_ORDER`，「只收商城单」的终端也放行它（`TerminalOrderCheck.SHOP_BIZ_TYPES`）；ai-shop C2 接收 `STORE_ORDER` 目的地的结果。
 

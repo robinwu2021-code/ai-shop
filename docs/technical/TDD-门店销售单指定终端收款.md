@@ -1,5 +1,7 @@
 # TDD-门店销售单指定终端收款
 
+> 2026-12-15：单号字段统一为 `storeOrderNo`，终端收款固定 `STORE_ORDER`，以 [TDD-刷卡链路统一门店订单号](TDD-刷卡链路统一门店订单号-2026-12-15.md) 为准。
+
 状态：草稿（方案已确认；交易库新表待审查批准后实现，见 [审查单](./审查单-交易库-ord_terminal_payment-2026-12-10.md)）
 档位：1 · 依据：Pocket `docs/台湾进件收款发票/02-设计/12-P3刷卡服务端待办与验收.md` P0-2 / P0-3 / P0-6 · 产出：本文
 关联：[方案-P3刷卡-ai-shop侧对接-2026-12-10](./方案-P3刷卡-ai-shop侧对接-2026-12-10.md)（选型与理由的全文；本文只写落地）· [TDD-订单支付改走near-pay收单v2](./TDD-订单支付改走near-pay收单v2.md)
@@ -23,7 +25,7 @@
 
 ## 验收标准
 
-- AC1：Given 本店 WAIT_PAY 的门店销售单、终端属本店，When `POST /biz/store-orders/{orderNo}/terminal-payments`，Then 以剩余应收、主单币别在 NearPay 建单（带 terminalNo、bizType=MALL_ORDER、bizNo=子单号、outOrderNo=尝试号），返回 attemptNo + payOrderNo，尝试为 PENDING。
+- AC1：Given 本店 WAIT_PAY 的门店销售单、终端属本店，When `POST /biz/store-orders/{storeOrderNo}/terminal-payments`，Then 以剩余应收、主单币别在 NearPay 建单（带 terminalNo、bizType=STORE_ORDER、bizNo=门店订单号、outOrderNo=尝试号），返回 attemptNo + payOrderNo，尝试为 PENDING。
 - AC2：Given 同一 Idempotency-Key 重放，Then 返回同一尝试、不再调 NearPay；同 key 不同请求体 → `CONFLICT`。
 - AC3：Given 子单已有未决尝试，When 用另一个 key 再发起（含另一台终端），Then `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`。
 - AC4：Given 别店单 / 已付 / 已取消 / 请求金额≠剩余应收 / 币别不符 / TWD 非整元，Then 分别 `NOT_FOUND` / `STORE_ORDER_STATE_INVALID` / `STORE_ORDER_STATE_INVALID` / `STORE_ORDER_AMOUNT_EXCEEDS_DUE` / `STORE_ORDER_CURRENCY_MISMATCH` / `BAD_REQUEST`，均不调 NearPay。
@@ -77,10 +79,10 @@
 ### 契约变更
 
 - 端点（权限 `@perm.canBiz('mch:pay:collect')`，门店取 `X-Store-No`）：
-  - `POST /biz/store-orders/{orderNo}/terminal-payments`（头 `Idempotency-Key`）
-  - `GET /biz/store-orders/{orderNo}/terminal-payments`
-  - `GET /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}?refresh=`
-  - `POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel`
+  - `POST /biz/store-orders/{storeOrderNo}/terminal-payments`（头 `Idempotency-Key`）
+  - `GET /biz/store-orders/{storeOrderNo}/terminal-payments`
+  - `GET /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}?refresh=`
+  - `POST /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel`
 - 库表：交易库新表 `ord_terminal_payment`（DDL 与落点见审查单 §1.1：`retail-ddl/terminal-payment-tables.sql` → `gen-retail-ddl.py` 生成 05；`gen-trade-entities.py` 分组；H2/MySQL 测试 schema；166 增量 `29-trade-terminal-payment.sql`）；交易库不走 Flyway。状态与占用规则见审查单 §5。
 - 错误码：`STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031)`、`STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032)`、`STORE_ORDER_TERMINAL_UNAVAILABLE(20033)`，三语文案。其余复用 `NOT_FOUND`、`STORE_ORDER_STATE_INVALID`、`STORE_ORDER_CURRENCY_MISMATCH`、`CONFLICT`、`PAY_CHANNEL_UNAVAILABLE`、`BAD_REQUEST`。
 - 对外 JSON：`AcquiringOrderApi.CreateOrder` 加 `terminalNo`（空不发）。
@@ -92,7 +94,7 @@
 // POST 请求（2026-12-11 S-5 起不收 productCode：near-pay 建单不按产品码路由，产品在终端刷卡时定；多送的字段被忽略）
 { "terminalNo": "T…", "amountMinor": 10000, "currency": "TWD", "method": "WALLET_QR" }  // method 2026-12-13 §2.2 起，可省 = CARD
 // 响应（四个端点的单个尝试同形）
-{ "attemptNo": "TPA…", "orderNo": "…", "subOrderNo": "…", "payOrderNo": "PYO…", "terminalNo": "T…",
+{ "attemptNo": "TPA…", "storeOrderNo": "OS…", "payOrderNo": "PYO…", "terminalNo": "T…",
   "amountMinor": 10000, "currency": "TWD", "status": "PENDING", "expireAt": "…", "failCode": null, "replayed": false,
   // 2026-12-11 S-6 起：
   "card": { "brand": "VISA", "last4": "3294", "entryMode": "CONTACTLESS" }, "authCode": "930412",
@@ -152,7 +154,7 @@
 | W-2 收单端口 | 06 号契约 §7.9：`CreateOrder` 加可空 `terminalMethod`（`CARD`/`WALLET_QR`，空 = CARD，只与 `terminalNo` 同用）。刷卡不带（请求与之前逐字相同），钱包带 `WALLET_QR`。门店没开通 near-pay 回 70045，服务原样转 70045；同一 outOrderNo 换方式 near-pay 回 70084——本端尝试号一单一号、方式随尝试固定，重发只在 UNKNOWN 时用同一方式，不会触发。`OrderView` 另加 `terminalMethod`（只收，不用：本端以 `product_code` 为准） | `AcquiringOrderApi` 2 字段 |
 | W-3 `paymentMethod` | near-pay 查单 `OrderView.paymentMethod` 与 `PAYMENT_SUCCEEDED` 事件的同名字段（回查优先、推送补缺）入账时写 `payment_method`，只收 `CARD`/`APPLE_PAY`/`GOOGLE_PAY`/`CARD_WEB`；`AttemptView.paymentMethod`；`card` 只在 `CARD` 时给。历史行（已付、`product_code` 空、`payment_method` 空）视图回 `CARD` | 响应 1 字段 |
 | W-4 退款 | 不改代码；补钱包单 `needCard=false` 预建到成功的测试 | 无 |
-| W-5 合入 main（2026-12-14） | 钱包没有新端点：建单仍是 `POST /biz/store-orders/{orderNo}/terminal-payments`（D4 `POST /biz/store-order/terminal-payment/create`），门店准入已登记；AS-A3 的 `operatorNo` 与 70136 对钱包单同样生效。.61 增量脚本由 34 改为 `36-trade-terminal-payment-method.sql`（34 号已被 `34-trade-order-replaces.sql` 占用） | `StoreOrderMysqlTest.walletChargeCarriesTheOperatorAndIsRefusedWithoutAnActiveStaffNo`、`StoreScopedDailyRoutesFlowTest` 钱包建单新旧路径 |
+| W-5 合入 main（2026-12-14） | 钱包没有新端点：建单仍是 `POST /biz/store-orders/{storeOrderNo}/terminal-payments`（D4 `POST /biz/store-order/terminal-payment/create`），门店准入已登记；AS-A3 的 `operatorNo` 与 70136 对钱包单同样生效。.61 增量脚本由 34 改为 `36-trade-terminal-payment-method.sql`（34 号已被 `34-trade-order-replaces.sql` 占用） | `StoreOrderMysqlTest.walletChargeCarriesTheOperatorAndIsRefusedWithoutAnActiveStaffNo`、`StoreScopedDailyRoutesFlowTest` 钱包建单新旧路径 |
 
 **退款后的发票**（作废 / 折让）本期未接：`SUB_ORDER_REFUNDED` 是待办记录，发票侧消费另开任务。
 
@@ -179,7 +181,7 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 
 | 面 | 实现 |
 |---|---|
-| 端点 | `POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return`，头 `Idempotency-Key` 必填，体 `{reason?, grantNo?}`（**不收金额**，固定实收全额）。应答与之后的查询同退款申请（`RefundView`，`GET .../terminal-refunds/{refundAttemptNo}`）。权限与授权单同 S-7：有 `mch:pay:refund` 直接放行，否则凭 `mch:pay:refund` 的店长授权单，原收款行锁下、可退额复核通过后才核销 |
+| 端点 | `POST /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return`，头 `Idempotency-Key` 必填，体 `{reason?, grantNo?}`（**不收金额**，固定实收全额）。应答与之后的查询同退款申请（`RefundView`，`GET .../terminal-refunds/{refundAttemptNo}`）。权限与授权单同 S-7：有 `mch:pay:refund` 直接放行，否则凭 `mch:pay:refund` 的店长授权单，原收款行锁下、可退额复核通过后才核销 |
 | 前置 | 只认本单 `status=EXCEPTION`、`paid_minor>0`、有支付单号的尝试；否则 70085 `PAY_ORDER_STATE`（带当前状态）；不是本单的尝试 10404 `NOT_FOUND`；已有一笔在退 70086 `PAY_REFUND_EXCEEDS`；申请人无员工号 70087 `PAY_REFUND_OPERATOR_REQUIRED`；同 key 不同请求 10409 `CONFLICT`。普通退款仍只认 SUCCEEDED |
 | 库表 | **无 DDL**：复用 `ord_terminal_refund`，`kind_requested='RETURN'`（列宽 8 够），向 near-pay 按 `AUTO` 预建；收款尝试新终态 `RETURNED`（`status` 列宽 12 够），不在 `active_key` 生成列的占用集合里，置上即释放子单。两列的 COMMENT 取值说明待下次交易库 DDL 审查时一并补 |
 | 入账分流 | `StoreTerminalPaymentService.refunded` 见到尝试是 EXCEPTION / RETURNED 转 `returned()`：只认整笔（本笔 = 累计 = 实收，否则 EXCEPTION 不处置、留人工），回查原单须 `REFUNDED` 且已退累计 ≥ 实收，否则 PENDING。子单、尝试两把锁下置 `RETURNED`、`refunded_minor = 实收`，`fail_code` 保留原异常原因。已挂进订单的那笔记一行负数流水抵掉（`recordTerminalReturn`：`purpose=REFUND`、`note=RETURN`、指回原收款行），**不改子单状态、不发 `SUB_ORDER_REFUNDED`**；没挂的不碰流水。推送与回查（A4）同一路径，谁后到都 DUPLICATE。RETURNED 后再到的收款推送回 DUPLICATE、不挂单 |
@@ -205,7 +207,7 @@ STORE / CURRENCY / BIZ_NO / AMOUNT / PAY_ORDER / TERMINAL_MISMATCH 与 ATTACH_RE
 - 完整详情（`StoreSaleDetail`，main 的 2c88ad0ad）：挂上的异常收款显示 `PAYMENT_EXCEPTION`「異常收款」，退回的负数行显示 `EXCEPTION_RETURNED`「退回異常收款」；没挂进流水的异常收款也从 `ord_terminal_payment` 列出（退回后再列一笔退回）。
 
 **D2 保留原单另开新单（22 号 §4.3 第 8–9 条）**
-- `POST /biz/store-orders` 请求体加可选 `replacesOrderNo`（原单 OD，`[A-Z0-9]{2,32}`）；原单须是本店门店销售单，否则 10404。记在新单 `ord_order.replaces_order_no`（新列，审查单 `审查单-交易库-ord_order-replaces_order_no-2026-12-14.md`，**待独立审查与用户批准**，.61 执行脚本 `deploy/ume/v2-166-release/34-trade-order-replaces.sql`）。
+- `POST /biz/store-orders` 请求体加可选 `replacesStoreOrderNo`（2026-12-15 起；之前叫 `replacesOrderNo`。原门店订单号 OS，`[A-Z0-9]{2,32}`）；原单须是本店门店销售单，否则 10404。记在新单 `ord_order.replaces_order_no`（新列，审查单 `审查单-交易库-ord_order-replaces_order_no-2026-12-14.md`，**待独立审查与用户批准**，.61 执行脚本 `deploy/ume/v2-166-release/34-trade-order-replaces.sql`）。
 - 原单的终端收款之后才付成功、且本店有一张**未取消 / 未关闭**的新单声明替代了它：尝试置 `EXCEPTION`，原因码新增 **`DUPLICATE_AFTER_REORDER`**（`EXCEPTION_REASONS` 变 10 个），不挂原单、原单保持待付款（第 9 条），进 `GET /ops/terminal-payments` 异常列表，可走 B5 退回；也可由店员退新单。新单已取消的，原单照常入账。
 
 **D8 权限小缺口（22 号 §6）**

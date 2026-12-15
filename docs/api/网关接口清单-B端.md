@@ -274,10 +274,10 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/store-orders/{orderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
-| POST | `/biz/store-orders/{orderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
-| GET | `/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
-| POST | `/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
+| GET | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
+| POST | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
+| GET | `/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
+| POST | `/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
 
 ### stored-value（34）
 
@@ -1329,12 +1329,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/store-orders` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
-| GET | `/biz/store-orders/{orderNo}` | `@perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
-| POST | `/biz/store-orders/{orderNo}/cancel` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
-| PUT | `/biz/store-orders/{orderNo}/invoice-data` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
-| POST | `/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
-| POST | `/biz/store-orders/{orderNo}/terminal-refunds` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
-| GET | `/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
+| GET | `/biz/store-orders/{storeOrderNo}` | `@perm.canBiz('biz:order:view')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
+| POST | `/biz/store-orders/{storeOrderNo}/cancel` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
+| PUT | `/biz/store-orders/{storeOrderNo}/invoice-data` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
+| POST | `/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
+| POST | `/biz/store-orders/{storeOrderNo}/terminal-refunds` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
+| GET | `/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderTerminalRefundController |
 
 ### store-sales-catalog（2）
 

@@ -153,7 +153,7 @@ class NoIdPathAliasFlowTest {
     void d4_post_paths_reach_the_same_handler_as_the_old_get() throws Exception {
         String[] o = newModelOwner("15965031041");
         JsonNode viaOld = call(o[0], o[1], get("/biz/store-orders/OD261214999999"));
-        var resp = mvc.perform(body(post("/biz/store-order/get"), "{\"orderNo\":\"OD261214999999\"}")
+        var resp = mvc.perform(body(post("/biz/store-order/get"), "{\"storeOrderNo\":\"OS261214999999\"}")
                 .header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])).andReturn().getResponse();
         assertEquals(viaOld, json.readTree(resp.getContentAsString()));
         assertNotEquals(0, viaOld.path("code").asInt(), "没有这张单");

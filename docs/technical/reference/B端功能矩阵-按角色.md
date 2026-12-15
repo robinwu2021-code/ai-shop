@@ -440,7 +440,7 @@
 - `/biz/order/{subOrderNo}/trace`
 - `/biz/service-orders/{orderNo}/manual-admission`
 - `/biz/service-orders/{orderNo}/manual-source`
-- `/biz/store-orders/{orderNo}`
+- `/biz/store-orders/{storeOrderNo}`
 
 ### `VERIFY`　（OWNER、MANAGER、CLERK）
 
@@ -610,7 +610,7 @@
 - `/biz/invoices/{invoiceNo}/provider-checks`
 - `/biz/invoices/{invoiceNo}/reissue`
 - `/biz/invoices/{invoiceNo}/retransmissions`
-- `/biz/store-orders/{orderNo}/invoice-data`
+- `/biz/store-orders/{storeOrderNo}/invoice-data`
 
 ### `PRINT_DEVICE`　（OWNER、MANAGER）
 
@@ -700,7 +700,7 @@
 ### `ORDER_CREATE`　（OWNER、CLERK）
 
 - `/biz/store-orders`
-- `/biz/store-orders/{orderNo}/cancel`
+- `/biz/store-orders/{storeOrderNo}/cancel`
 
 ### `CASH_RECEIVE`　（OWNER、MANAGER、CLERK）
 

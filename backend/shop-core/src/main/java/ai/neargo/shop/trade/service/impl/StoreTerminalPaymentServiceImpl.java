@@ -117,7 +117,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     // ------------------------------------------------------------------ 发起
 
     @Override
-    public AttemptView create(Scope scope, String orderNo, CreateCmd cmd) {
+    public AttemptView create(Scope scope, String storeOrderNo, CreateCmd cmd) {
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
@@ -127,7 +127,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         OrdTerminalPayment row;
         boolean replayed;
         try {
-            Reserved reserved = unscoped(() -> writes.execute(tx -> reserve(scope, orderNo, cmd, sha)));
+            Reserved reserved = unscoped(() -> writes.execute(tx -> reserve(scope, storeOrderNo, cmd, sha)));
             row = reserved.row();
             replayed = reserved.replayed();
         } catch (DuplicateKeyException race) {
@@ -147,10 +147,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private record Reserved(OrdTerminalPayment row, boolean replayed) { }
 
     /** 子单行锁下校验并占位（CREATING）；同 key 重放返回原行 */
-    private Reserved reserve(Scope scope, String orderNo, CreateCmd cmd, String sha) {
+    private Reserved reserve(Scope scope, String storeOrderNo, CreateCmd cmd, String sha) {
         var same = byIdem(scope.storeNo(), cmd.idemKey());
         if (same != null && !sha.equals(same.getRequestSha256())) throw BizException.of(ErrorCode.CONFLICT);
-        OrdSubOrder sub = lockSub(requireOrder(scope, orderNo));
+        OrdSubOrder sub = lockSub(requireOrder(scope, storeOrderNo));
         OrdSubOrder order = sub;
         if (same != null) {
             if (!same.getStoreOrderNo().equals(sub.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
@@ -175,7 +175,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                                 .eq("tenant_no", TENANT).eq("attempt_no", no))) > 0));
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
-        row.setPayGroupNo(sub.getPayGroupNo());   // 订单改造 K3：单店新单没有合并支付单，为空
         row.setStoreOrderNo(sub.getStoreOrderNo());
         row.setTerminalNo(cmd.terminalNo());
         row.setAmountMinor(amount);
@@ -196,7 +195,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         try {
             created = port.create(new StoreTerminalPaymentPort.Create(row.getAttemptNo(), row.getStoreOrderNo(),
                     row.getEntityNo(), row.getStoreNo(), row.getTerminalNo(), row.getAmountMinor(), row.getCurrency(),
-                    "门店销售 " + (row.getPayGroupNo() != null ? row.getPayGroupNo() : row.getStoreOrderNo()), row.getExpireAt().atZone(clock.getZone()).toInstant(),
+                    "门店销售 " + row.getStoreOrderNo(), row.getExpireAt().atZone(clock.getZone()).toInstant(),
                     row.getOperatorNo(), method(row)));
         } catch (BizException rejected) {
             transition(row, Set.of(CREATING, UNKNOWN), FAILED, rejected.errorCode().name(), null);
@@ -218,15 +217,15 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     // ------------------------------------------------------------------ 读
 
     @Override
-    public List<AttemptView> list(Scope scope, String orderNo) {
-        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
+    public List<AttemptView> list(Scope scope, String storeOrderNo) {
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, storeOrderNo));
         return unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
                 .eq("store_order_no", order.getStoreOrderNo()).orderByDesc("id"))).stream().map(r -> view(r, false)).toList();
     }
 
     @Override
-    public AttemptView get(Scope scope, String orderNo, String attemptNo, boolean refresh) {
-        OrdTerminalPayment row = requireAttempt(scope, orderNo, attemptNo);
+    public AttemptView get(Scope scope, String storeOrderNo, String attemptNo, boolean refresh) {
+        OrdTerminalPayment row = requireAttempt(scope, storeOrderNo, attemptNo);
         if (refresh && UNRESOLVED.contains(row.getStatus())) {
             try {
                 apply(attemptNo, null);
@@ -242,8 +241,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     // ------------------------------------------------------------------ 撤回
 
     @Override
-    public AttemptView cancel(Scope scope, String orderNo, String attemptNo) {
-        OrdTerminalPayment row = requireAttempt(scope, orderNo, attemptNo);
+    public AttemptView cancel(Scope scope, String storeOrderNo, String attemptNo) {
+        OrdTerminalPayment row = requireAttempt(scope, storeOrderNo, attemptNo);
         if (SUCCEEDED.equals(row.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!UNRESOLVED.contains(row.getStatus())) return view(row, false);
         String before = row.getStatus();
@@ -660,12 +659,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return unscoped(() -> attempts.update(null, w)) == 1;
     }
 
-    /** {@code orderNo}：新单的门店订单号，或旧单的合并支付单号（{@link StoreSaleNumbers}） */
-    private OrdSubOrder requireOrder(Scope scope, String orderNo) {
+    private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).apply(StoreSaleNumbers.MATCH, orderNo)
-                .last("LIMIT 1"));
+                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }
@@ -676,8 +673,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return locked;
     }
 
-    private OrdTerminalPayment requireAttempt(Scope scope, String orderNo, String attemptNo) {
-        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
+    private OrdTerminalPayment requireAttempt(Scope scope, String storeOrderNo, String attemptNo) {
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, storeOrderNo));
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null || !row.getStoreOrderNo().equals(order.getStoreOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
@@ -729,7 +726,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 || r.getCardBrand() == null && r.getCardMasked() == null ? null
                 : new CardView(r.getCardBrand(), r.getCardMasked() == null ? null
                         : r.getCardMasked().substring(Math.max(0, r.getCardMasked().length() - 4)), r.getEntryMode());
-        return new AttemptView(r.getAttemptNo(), r.getPayGroupNo() != null ? r.getPayGroupNo() : r.getStoreOrderNo(), r.getStoreOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
+        return new AttemptView(r.getAttemptNo(), r.getStoreOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
                 card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
                 method(r), paymentMethod, r.getOperatorNo());

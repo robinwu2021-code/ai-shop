@@ -46,7 +46,7 @@ import org.springframework.validation.beanvalidation.MethodValidationInterceptor
  */
 class BizStoreOrderTerminalRefundControllerTest {
 
-    private static final String URL = "/biz/store-orders/OD1/terminal-refunds";
+    private static final String URL = "/biz/store-orders/OS1/terminal-refunds";
     private static final String BODY =
             "{\"payOrderNo\":\"PO1\",\"amountMinor\":400,\"kind\":\"AUTO\",\"reason\":\"退货\",\"grantNo\":\"MGA1\"}";
 
@@ -79,7 +79,7 @@ class BizStoreOrderTerminalRefundControllerTest {
     }
 
     private static RefundView view() {
-        return new RefundView("TRA1", "OD1", "PO1", "RF1", "RF1", "REFUND", true, 400, "TWD", "PREPARED",
+        return new RefundView("TRA1", "OS1", "PO1", "RF1", "RF1", "REFUND", true, 400, "TWD", "PREPARED",
                 Instant.parse("2026-12-13T00:30:00Z"), null, "MA-CLK", "MA-MGR", false);
     }
 
@@ -91,12 +91,12 @@ class BizStoreOrderTerminalRefundControllerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.refundAttemptNo").value("TRA1"))
                 .andExpect(jsonPath("$.refundNo").value("RF1")).andExpect(jsonPath("$.requestNo").value("RF1"))
                 .andExpect(jsonPath("$.needCard").value(true)).andExpect(jsonPath("$.approverNo").value("MA-MGR"));
-        verify(service).create(new Scope("E1", "S1", "MA-CLK", false), "OD1",
+        verify(service).create(new Scope("E1", "S1", "MA-CLK", false), "OS1",
                 new CreateCmd("K1", "PO1", 400, "AUTO", "退货", "MGA1"));
 
         as(BizPerms.PAY_REFUND);
         mvc.perform(post(URL).header("Idempotency-Key", "K2").contentType(MediaType.APPLICATION_JSON).content(BODY));
-        verify(service).create(new Scope("E1", "S1", "MA-CLK", true), "OD1",
+        verify(service).create(new Scope("E1", "S1", "MA-CLK", true), "OS1",
                 new CreateCmd("K2", "PO1", 400, "AUTO", "退货", "MGA1"));
     }
 
@@ -120,7 +120,7 @@ class BizStoreOrderTerminalRefundControllerTest {
         for (ErrorCode code : List.of(ErrorCode.BIZ_ROLE_FORBIDDEN, ErrorCode.MANAGER_GRANT_INVALID,
                 ErrorCode.PAY_ORDER_STATE, ErrorCode.PAY_REFUND_EXCEEDS, ErrorCode.PAY_APP_REFUND_LIMIT,
                 ErrorCode.CONFLICT, ErrorCode.NOT_FOUND)) {
-            when(service.create(any(), eq("OD1"), any())).thenThrow(new BizException(code));
+            when(service.create(any(), eq("OS1"), any())).thenThrow(new BizException(code));
             mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON).content(BODY))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(code.code()));
         }
@@ -128,11 +128,11 @@ class BizStoreOrderTerminalRefundControllerTest {
 
     @Test
     void readingNeedsRefundOrCollectPermission() throws Exception {
-        when(service.get(any(), eq("OD1"), eq("TRA1"), anyBoolean())).thenReturn(view());
+        when(service.get(any(), eq("OS1"), eq("TRA1"), anyBoolean())).thenReturn(view());
         as(BizPerms.PAY_COLLECT);
         mvc.perform(get(URL + "/TRA1").param("refresh", "true"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PREPARED"));
-        verify(service).get(new Scope("E1", "S1", "MA-CLK", false), "OD1", "TRA1", true);
+        verify(service).get(new Scope("E1", "S1", "MA-CLK", false), "OS1", "TRA1", true);
 
         as(BizPerms.ORDER_VIEW);
         mvc.perform(get(URL + "/TRA1"))
@@ -142,13 +142,13 @@ class BizStoreOrderTerminalRefundControllerTest {
     /** P3 review B5：退回异常收款不收金额；Idempotency-Key 必填、授权单号同格式；服务错误码回信封 */
     @Test
     void returnTakesNoAmountAndCarriesTheSameScope() throws Exception {
-        String url = "/biz/store-orders/OD1/terminal-payments/TPA1/return";
+        String url = "/biz/store-orders/OS1/terminal-payments/TPA1/return";
         as(BizPerms.PAY_COLLECT);
         when(service.returnException(any(), any(), any(), any())).thenReturn(view());
         mvc.perform(post(url).header("Idempotency-Key", "K9").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"核对不过\",\"grantNo\":\"MGA1\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.refundAttemptNo").value("TRA1"));
-        verify(service).returnException(new Scope("E1", "S1", "MA-CLK", false), "OD1", "TPA1",
+        verify(service).returnException(new Scope("E1", "S1", "MA-CLK", false), "OS1", "TPA1",
                 new ReturnCmd("K9", "核对不过", "MGA1"));
 
         mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{}"))
@@ -156,9 +156,9 @@ class BizStoreOrderTerminalRefundControllerTest {
         mvc.perform(post(url).header("Idempotency-Key", "K9").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"grantNo\":\"MGA 1\"}"))
                 .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
-        when(service.returnException(any(), eq("OD1"), eq("TPA2"), any()))
+        when(service.returnException(any(), eq("OS1"), eq("TPA2"), any()))
                 .thenThrow(new BizException(ErrorCode.PAY_ORDER_STATE));
-        mvc.perform(post("/biz/store-orders/OD1/terminal-payments/TPA2/return").header("Idempotency-Key", "K8")
+        mvc.perform(post("/biz/store-orders/OS1/terminal-payments/TPA2/return").header("Idempotency-Key", "K8")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(jsonPath("$.code").value(ErrorCode.PAY_ORDER_STATE.code()));
     }

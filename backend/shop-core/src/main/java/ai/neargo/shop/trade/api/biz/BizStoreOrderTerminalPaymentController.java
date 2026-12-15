@@ -48,31 +48,31 @@ public class BizStoreOrderTerminalPaymentController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments")
-    public AttemptView create(@PathVariable @Size(max = 64) String orderNo,
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
+    public AttemptView create(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid CreateBody body) {
-        return payments.create(scope(), orderNo,
+        return payments.create(scope(), storeOrderNo,
                 new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency(), body.method()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments")
-    public List<AttemptView> list(@PathVariable @Size(max = 64) String orderNo) {
-        return payments.list(scope(), orderNo);
+    @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
+    public List<AttemptView> list(@PathVariable @Size(max = 64) String storeOrderNo) {
+        return payments.list(scope(), storeOrderNo);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}")
-    public AttemptView get(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo,
+    @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}")
+    public AttemptView get(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo,
             @RequestParam(defaultValue = "false") boolean refresh) {
-        return payments.get(scope(), orderNo, attemptNo, refresh);
+        return payments.get(scope(), storeOrderNo, attemptNo, refresh);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel")
-    public AttemptView cancel(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo) {
-        return payments.cancel(scope(), orderNo, attemptNo);
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel")
+    public AttemptView cancel(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo) {
+        return payments.cancel(scope(), storeOrderNo, attemptNo);
     }
 
     /**

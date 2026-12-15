@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 门店终端刷卡的异常收款（P3 review B5）：钱收了但核对不过、没记进订单的，给财务看还没退回 / 已退回的。只读；
- * 退回由门店在 Pocket 发起（{@code POST /biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return}）。
+ * 退回由门店在 Pocket 发起（{@code POST /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return}）。
  */
 @Profile("ops")
 @RestController

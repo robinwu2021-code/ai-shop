@@ -280,11 +280,11 @@ public class OrderPrintFactRecorder {
 
     private Source load(String orderNo, String subNo) {
         var c = new Source();
-        // 订单改造 K3：单店零售单没有合并支付单，orderNo 就是门店订单号；币别读门店订单（旧单退回合并支付单）
+        // 门店零售单传门店订单号，商城单传合并支付单号；币别读门店订单（旧单退回合并支付单）
         c.sub = subs.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", subNo)
-                .and(w -> w.eq("pay_group_no", orderNo).or(x -> x.isNull("pay_group_no").eq("store_order_no", orderNo))));
+                .and(w -> w.eq("pay_group_no", orderNo).or().eq("store_order_no", orderNo)));
         c.order = c.sub == null || c.sub.getPayGroupNo() == null ? null
-                : orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", orderNo));
+                : orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no", c.sub.getPayGroupNo()));
         if (c.sub == null || (c.sub.getPayGroupNo() != null && c.order == null)) {
             throw new IllegalStateException("Print source order missing");
         }

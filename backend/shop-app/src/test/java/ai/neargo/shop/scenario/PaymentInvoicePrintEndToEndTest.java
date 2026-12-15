@@ -176,11 +176,11 @@ class PaymentInvoicePrintEndToEndTest {
                         new StoreOrderService.LineCmd("CUSTOM", null, 2, 600, "清潔用品", "TAXABLE", null)),
                         List.of(), null, null));
         cash.record(new OfflineRecordService.Scope(owner.entity(), owner.store(), "E2E-CLERK"),
-                new OfflineRecordService.RecordCmd("E2E-CASH-1", 1200, currency(owner), "CASH", sale.subOrderNo(),
+                new OfflineRecordService.RecordCmd("E2E-CASH-1", 1200, currency(owner), "CASH", sale.storeOrderNo(),
                         null, null, null));
-        assertPrinted(owner, sale.subOrderNo(), "CASHIER_RECEIPT", printer);
+        assertPrinted(owner, sale.storeOrderNo(), "CASHIER_RECEIPT", printer);
         String receipt = jdbc.queryForObject("select snapshot from biz_print_fact where store_order_no=? and scene=?",
-                String.class, sale.subOrderNo(), "CASHIER_RECEIPT");
+                String.class, sale.storeOrderNo(), "CASHIER_RECEIPT");
         assertTrue(receipt.contains("\"method\":\"CASH\""), receipt);
 
         // 4. 丢一条事件：直接删掉发件箱里的「事实已就绪」，对账任务按来源补出任务
@@ -222,16 +222,16 @@ class PaymentInvoicePrintEndToEndTest {
                         new StoreOrderService.LineCmd("CUSTOM", null, 1, 1000, "清潔用品", "TAXABLE", null)),
                         List.of(), null, null));
         cash.record(new OfflineRecordService.Scope(owner.entity(), owner.store(), "E2E-CLERK"),
-                new OfflineRecordService.RecordCmd("E2E-IVC-CASH", 1000, "TWD", "CASH", sale.subOrderNo(),
+                new OfflineRecordService.RecordCmd("E2E-IVC-CASH", 1000, "TWD", "CASH", sale.storeOrderNo(),
                         null, null, null));
-        assertPrinted(owner, sale.subOrderNo(), "CASHIER_RECEIPT", printer);
+        assertPrinted(owner, sale.storeOrderNo(), "CASHIER_RECEIPT", printer);
 
         // 发票域的 SQL 用 MySQL 语法（FOR SHARE 等），H2 跑不了：开立与折让只在 SHOP_TEST_DB=mysql
         //（backend/scripts/test-mysql.sh up）时跑，H2 下到这里记为跳过
         org.junit.jupiter.api.Assumptions.assumeTrue("mysql".equalsIgnoreCase(System.getenv("SHOP_TEST_DB")),
                 "发票开立、折让只在 SHOP_TEST_DB=mysql 时跑");
         var invoice = data(post("/biz/invoices").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
-                Map.of("sourceType", "SUB_ORDER", "sourceNo", sale.subOrderNo()))), owner);
+                Map.of("sourceType", "SUB_ORDER", "sourceNo", sale.storeOrderNo()))), owner);
         String invoiceNo = invoice.path("invoiceNo").asText();
         assertFalse(invoiceNo.isBlank(), invoice.toString());
         drainFactEvents();

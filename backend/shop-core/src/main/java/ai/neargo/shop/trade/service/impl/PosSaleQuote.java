@@ -20,13 +20,13 @@ final class PosSaleQuote {
 
     private PosSaleQuote() {}
 
-    /** {@code orderNo} 记对外单号（订单改造 K3：单店零售单就是门店订单号，见 {@link StoreSaleNumbers}） */
+    /** {@code orderNo} 记对外单号（订单改造 K3：单店零售单就是门店订单号） */
     static void record(PosActivitySaleMapper facts, OrdSubOrder order, String memberNo, int schemaVersion,
                        List<OrdItem> lines, List<Share> shares, long[] activityTotals) {
         String quoteNo = BizKey.next("PQ");
         String tenant = order.getTenantNo();
         String subNo = order.getStoreOrderNo();
-        String orderNo = StoreSaleNumbers.saleNo(order);
+        String orderNo = order.getStoreOrderNo();
         long activity = shares.stream().mapToLong(Share::discount).reduce(0, Math::addExact);
         var quote = new Quote(tenant, quoteNo, orderNo, subNo, order.getEntityNo(), order.getStoreNo(),
                 order.getUserNo(), memberNo, schemaVersion, order.getCurrency(), order.getGoodsAmount(),

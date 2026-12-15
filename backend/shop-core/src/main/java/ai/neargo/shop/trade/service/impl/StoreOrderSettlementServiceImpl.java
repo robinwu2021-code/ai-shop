@@ -253,7 +253,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
         }
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
-        events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), StoreSaleNumbers.saleNo(sub), sub.getEntityNo(),
+        events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), r.payOrderNo(), r.refundNo(), r.refundMinor(), refunded, full,
                 r.kind()));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
@@ -332,7 +332,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String channel = channel(cash > 0, collected);
         long now = System.currentTimeMillis();
         String tenant = sub.getTenantNo();
-        String orderNo = StoreSaleNumbers.saleNo(sub);
+        String orderNo = sub.getStoreOrderNo();
         String subNo = sub.getStoreOrderNo();
         var facts = unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
         boolean active = facts != null && facts.memberNo() != null

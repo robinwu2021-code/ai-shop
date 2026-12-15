@@ -59233,14 +59233,6 @@
       "module": "shop-core"
     },
     {
-      "host": "StoreSaleNumbers",
-      "name": "MATCH",
-      "type": "String",
-      "value": "\"(store_order_no = {0} OR pay_group_no = {0})\"",
-      "zh": "SQL 片段：按对外单号找门店订单（门店订单号，或旧单的合并支付单号）",
-      "module": "shop-core"
-    },
-    {
       "host": "TradeStates",
       "name": "UNPAID",
       "type": "Set<String>",
@@ -59518,6 +59510,14 @@
       "type": "RateRule",
       "value": "new RateRule(\"pwd-login-user\", Duration.ofMinutes(15), 10)",
       "zh": "",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "StoreOrderCollectionLookup",
+      "name": "OPERATOR",
+      "type": "String",
+      "value": "\"SYSTEM-RECON\"",
+      "zh": "回查、对帐时记在 near-pay 的操作员（只校验非空，不做权限判断）",
       "module": "shop-gateway"
     },
     {

@@ -46,21 +46,21 @@ public interface StoreTerminalPaymentService {
      * <p>{@code operatorNo} 是发起这笔尝试的员工号（{@code mch_account_no}，06 §6.6），也就是 near-pay 支付单的 operator；
      * 端上续用本机进行中的尝试前拿它比对当前收银员（AS-A3）。旧行可能为空。
      */
-    record AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
+    record AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
                        boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
                        String method, String paymentMethod, String operatorNo) {
-        public AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
+        public AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
                            long amountMinor, String currency, String status, Instant expireAt, String failCode,
                            boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
                            String method) {
-            this(attemptNo, orderNo, subOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
+            this(attemptNo, storeOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
                     failCode, replayed, card, authCode, paidAt, refundedMinor, method, null, null);
         }
-        public AttemptView(String attemptNo, String orderNo, String subOrderNo, String payOrderNo, String terminalNo,
+        public AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
                            long amountMinor, String currency, String status, Instant expireAt, String failCode,
                            boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor) {
-            this(attemptNo, orderNo, subOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
+            this(attemptNo, storeOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
                     failCode, replayed, card, authCode, paidAt, refundedMinor, StoreTerminalPaymentPort.CARD, null, null);
         }
     }
@@ -74,16 +74,16 @@ public interface StoreTerminalPaymentService {
             "DUPLICATE_AFTER_REORDER", "OVERPAID", "LATE_PAYMENT");
 
     /** 发起；同 Idempotency-Key 重放返回原尝试 */
-    AttemptView create(Scope scope, String orderNo, CreateCmd cmd);
+    AttemptView create(Scope scope, String storeOrderNo, CreateCmd cmd);
 
     /** 本单全部尝试（含 EXCEPTION / RETURNED），新的在前 */
-    List<AttemptView> list(Scope scope, String orderNo);
+    List<AttemptView> list(Scope scope, String storeOrderNo);
 
     /** 读一笔；{@code refresh} 时先向支付服务回查并应用（与推送同一入账路径） */
-    AttemptView get(Scope scope, String orderNo, String attemptNo, boolean refresh);
+    AttemptView get(Scope scope, String storeOrderNo, String attemptNo, boolean refresh);
 
     /** 撤回：置撤回中并请支付服务关单，确认关单后才放开这张子单；其实已付则入账并回 {@code STORE_ORDER_STATE_INVALID} */
-    AttemptView cancel(Scope scope, String orderNo, String attemptNo);
+    AttemptView cancel(Scope scope, String storeOrderNo, String attemptNo);
 
     /** 按尝试号回查并应用（推送 / 补偿 / refresh 共用）；支付服务不可达时抛异常 */
     default Outcome apply(String attemptNo, String eventId) {

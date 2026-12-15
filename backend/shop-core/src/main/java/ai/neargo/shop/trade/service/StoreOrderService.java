@@ -6,7 +6,7 @@ import java.util.List;
  * 门店零售单（TDD-统一订单与开票资料，ADR-065）：店员在 POS 给散客建单，订单行自带开票品名与课税别。
  *
  * <p><b>为什么另开一条建单路径</b>：C 端结账、行业单都按 SKU 走统一试算，自订行（直接输入金额）进不去；
- * 美业柜台单只收到店核销服务。这里直接落 {@code ord_order / ord_sub_order / ord_item}，一单一子单，
+ * 美业柜台单只收到店核销服务。这里直接落 {@code ord_store_order / ord_item}，不建合并支付单（订单改造 K3），
  * 不经促销引擎 —— POS 的改价、整单优惠由店员录入、按成交价收款。
  *
  * <p>作用域（主体、门店、操作人）与操作人持有的两项附加权限由调用方从 {@code BizContext} 取，请求体不收。
@@ -19,19 +19,19 @@ public interface StoreOrderService {
      */
     StoreSaleView create(Scope scope, CreateCmd cmd);
 
-    StoreSaleView get(Scope scope, String orderNo);
+    StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**
      * 补开票资料：只补空着的行品名、课税别与买受人；已有值的给不同值回 {@code INVOICE_DATA_FROZEN}，
      * 已开票回 {@code INVOICE_DATA_LOCKED}。每补一项写一条稽核；同一幂等键再送返回当前视图。
      */
-    StoreSaleView fillInvoiceData(Scope scope, String orderNo, FillCmd cmd);
+    StoreSaleView fillInvoiceData(Scope scope, String storeOrderNo, FillCmd cmd);
 
     /**
      * 取消未付款的单；已取消的原样返回，已付款或已挂了收款（部分付款）的回 {@code STORE_ORDER_STATE_INVALID}
      * —— 先作废现金记录 / 退收款，再取消。
      */
-    StoreSaleView cancel(Scope scope, String orderNo, String reason);
+    StoreSaleView cancel(Scope scope, String storeOrderNo, String reason);
 
     /**
      * @param mayReprice     操作人有 {@code biz:order:reprice}：SKU 行可按不同于商品价的成交价卖
@@ -44,12 +44,12 @@ public interface StoreOrderService {
      * @param invoiceTiming 本单开票时机 ON_PAID / MANUAL / LATER（P2）：存在订单上，null = 跟门店开票设定
      */
     /**
-     * @param replacesOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原单号（OD）。原单须是本店的门店销售单；
+     * @param replacesStoreOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原门店订单号（OS）。原单须是本店的门店销售单；
      *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
      */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
-            Integer activityFactsVersion, String memberNo, String replacesOrderNo) {
+            Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo) {
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing) {
             this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null, null);
@@ -88,7 +88,7 @@ public interface StoreOrderService {
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
      * {@code totalMinor}（多收，POS 找零）；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
      */
-    record StoreSaleView(String orderNo, String subOrderNo, String clientOrderNo, String status, String currency,
+    record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
             InvoiceReadinessView invoiceReadiness, List<RefundView> refunds) {}
 
