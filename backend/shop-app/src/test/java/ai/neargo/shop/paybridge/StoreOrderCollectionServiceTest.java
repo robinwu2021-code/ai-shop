@@ -1,0 +1,104 @@
+package ai.neargo.shop.paybridge;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
+import ai.neargo.shop.payclient.BizPaymentAppService;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+
+/** 订单改造 C4：门店订单出码 / 付款链接 —— ai-shop 校验能收、收多少；收款单号由请求键算出，near-pay 据此幂等。 */
+class StoreOrderCollectionServiceTest {
+
+    private final TradeMappers.SubOrderMapper subOrders = mock(TradeMappers.SubOrderMapper.class);
+    private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
+    private final StoreTerminalPaymentService terminal = mock(StoreTerminalPaymentService.class);
+    private final BizPaymentAppService pay = mock(BizPaymentAppService.class);
+    private final StoreOrderCollectionService service = new StoreOrderCollectionService(subOrders, settlements,
+            new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentService.class), pay);
+    private OrdSubOrder sub;
+
+    @BeforeEach
+    void anUnpaidStoreOrder() {
+        sub = new OrdSubOrder();
+        sub.setStoreOrderNo("OS1");
+        sub.setEntityNo("M1");
+        sub.setStoreNo("ST1");
+        sub.setStatus(OrdSubOrder.WAIT_PAY);
+        sub.setCurrency("TWD");
+        sub.setPayAmount(10000L);
+        when(subOrders.selectOne(any())).thenReturn(sub);
+        when(settlements.paidMinor("M1", "ST1", "OS1", "TWD")).thenReturn(3000L);
+        when(pay.collectStoreOrder(anyString(), anyLong(), anyString(), anyString(), any(), anyString()))
+                .thenReturn(new CollectView("PO1", "tok", 1L, "https://x/c/tok", 7000L, "TWD", "S", "S"));
+    }
+
+    private static StoreOrderCollectionService.Create req(String key, Long amount) {
+        return new StoreOrderCollectionService.Create("OS1", "QR", key, amount, null);
+    }
+
+    private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void collectsTheRemainingDueWithAStableOutOrderNo() {
+        service.create("M1", "ST1", req("REQ-00000001", null));
+        service.create("M1", "ST1", req("REQ-00000001", 7000L));
+
+        String out = StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000001");
+        verify(pay, org.mockito.Mockito.times(2)).collectStoreOrder("ST1", 7000L, "OS1", "QR", null, out);
+        assertThat(out).startsWith("SOC").hasSize(32).matches("[A-Z0-9]+");
+        assertThat(StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000002")).as("换一组码换一个号")
+                .isNotEqualTo(out);
+        assertThat(StoreOrderCollectionService.outOrderNo("ST2", "OS1", "REQ-00000001")).isNotEqualTo(out);
+    }
+
+    @Test
+    void amountOtherThanDueIsRejected() {
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", 10000L)), ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+        verifyNoInteractions(pay);
+    }
+
+    @Test
+    void onlyUnpaidOrdersWithSomethingDueAndNoTerminalPaymentCanCollect() {
+        when(terminal.hasActive("OS1")).thenReturn(true);
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)),
+                ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+
+        when(terminal.hasActive("OS1")).thenReturn(false);
+        when(settlements.paidMinor("M1", "ST1", "OS1", "TWD")).thenReturn(10000L);
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.STORE_ORDER_STATE_INVALID);
+
+        sub.setStatus(OrdSubOrder.COMPLETED);
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.STORE_ORDER_STATE_INVALID);
+        verifyNoInteractions(pay);
+    }
+
+    @Test
+    void missingOrderOddTwdAndUnknownPresentationAreRejected() {
+        when(settlements.paidMinor("M1", "ST1", "OS1", "TWD")).thenReturn(3050L);
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.BAD_REQUEST);
+        assertCode(() -> service.create("M1", "ST1", new StoreOrderCollectionService.Create("OS1", "SMS", "REQ-00000001",
+                null, null)), ErrorCode.BAD_REQUEST);
+        when(subOrders.selectOne(any())).thenReturn(null);
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.NOT_FOUND);
+        verifyNoInteractions(pay);
+    }
+}

@@ -29,15 +29,15 @@ import org.springframework.stereotype.Component;
  * 本地还没入账的按支付单号回查一次再交 {@link StoreOrderSettlementService#attachCollection}（同一支付单只入一次，
  * 与 MQ / HTTP 推送谁先到都一样）。终端收款另有 {@link StoreTerminalPaymentReconcileJob}，这里不管。
  *
- * <p>near-pay 的「业务单收款」口目前只列「＋收款」（{@code BIZ_COLLECT}）；C4 改由 ai-shop 建 {@code STORE_ORDER} 收款单后，
- * 那边要一起列出，或改按 ai-shop 记下的收款单号回查。
+ * <p>near-pay 的「业务单收款」口 C4 起列出 app BIZ 的收款单：门店订单出码 / 付款链接（{@code STORE_ORDER}）与「＋收款」带订单号的
+ * （{@code BIZ_COLLECT}），两种都补。
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
 public class StoreOrderCollectionReconcileJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(StoreOrderCollectionReconcileJob.class);
     static final String NAME = "store-order-collection-recon";
-    static final String BIZ_COLLECT = "BIZ_COLLECT";
+    static final java.util.Set<String> KINDS = java.util.Set.of("STORE_ORDER", "BIZ_COLLECT");
     /** 门店零售单（交易域 StoreOrderServiceImpl.STORE_SALE，包内可见） */
     static final String STORE_SALE = "STORE_SALE";
 
@@ -97,7 +97,7 @@ public class StoreOrderCollectionReconcileJob implements JobHandler {
             try {
                 for (String payOrderNo : collections.paidCollectionsOf(sub.getStoreNo(), sub.getStoreOrderNo())) {
                     if (DataScopeContext.executeWithoutScope(() -> payments.countCollection(payOrderNo)) > 0) continue;
-                    var paid = collections.paid(sub.getStoreNo(), payOrderNo, BIZ_COLLECT);
+                    var paid = collections.paidAsAnyOf(sub.getStoreNo(), payOrderNo, KINDS);
                     if (paid.isPresent() && sub.getStoreOrderNo().equals(paid.get().bizNo())
                             && settlements.attachCollection(paid.get())) {
                         attached++;

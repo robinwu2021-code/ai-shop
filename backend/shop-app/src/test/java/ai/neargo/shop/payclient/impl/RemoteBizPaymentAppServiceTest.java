@@ -57,6 +57,25 @@ class RemoteBizPaymentAppServiceTest {
     }
 
     @Test
+    @DisplayName("订单改造 C4：门店订单收款带 STORE_ORDER、门店订单号与收款单号；「＋收款」请求体不变")
+    void storeOrderCollectionCarriesBizTypeAndOutOrderNo() throws Exception {
+        var view = new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PO1", "tok", 1L, "https://x/c/tok", 10000L, "TWD",
+                "S", "S");
+        when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(PortResult.ok(view));
+
+        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789");
+        remote.collect("S-1", 500L, "Tea", null, null, null);
+
+        var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);
+        verify(api, org.mockito.Mockito.times(2)).collect(org.mockito.ArgumentMatchers.eq("S-1"), req.capture());
+        assertThat(req.getAllValues().get(0)).isEqualTo(new PayBizInternalApi.CollectReq("MCH-A", 10000L, null, 15, "OS1",
+                "QR", "STORE_ORDER", "SOC0123456789"));
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(req.getAllValues().get(1));
+        assertThat(json).doesNotContain("bizType").doesNotContain("outOrderNo");
+    }
+
+    @Test
     @DisplayName("主体渠道账户按主体号与门店同步的来源范围转发，读取留痕（TDD-门店代码与商户渠道展示 C1）")
     void entityChannelAccountsCarryEntityAndSourceScope() {
         var accounts = new PayBizInternalApi.EntityChannelAccounts("MUME1", "PM1", List.of());
