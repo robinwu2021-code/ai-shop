@@ -77,19 +77,6 @@ public class AuthServiceImpl implements AuthService {
     private final UserMapper userMapper;
     private final IdentityMapper identityMapper;
     private final TokenStore tokenStore;
-    /**
-     * 经营身份解析（判「这个 C 端用户是不是店主」）。**可选注入**：实现在 shop-merchant，
-     * 纯 shop-core 场景无 bean 时兜底 {@link ai.neargo.shop.auth.BizIdentityResolver#NONE}
-     * （全判非商家，fail-closed）。
-     */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private ai.neargo.shop.auth.BizIdentityResolver bizResolver = ai.neargo.shop.auth.BizIdentityResolver.NONE;
-    /**
-     * 按店员登录手机号签 B 端会话。**可选注入**，理由同上：实现在 shop-merchant，
-     * 无 bean 时兜底 {@link ai.neargo.shop.spi.user.StaffSessionPort#NONE}（谁都不是店员，fail-closed）。
-     */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private ai.neargo.shop.spi.user.StaffSessionPort staffSessionPort = ai.neargo.shop.spi.user.StaffSessionPort.NONE;
     private final ai.neargo.shop.auth.PasswordHasher passwordHasher;
     private final ai.neargo.shop.common.ratelimit.RateLimiter rateLimiter;
 
@@ -231,85 +218,6 @@ public class AuthServiceImpl implements AuthService {
         tokenStore.revoke(currentToken);
     }
 
-    @Override
-    public String switchToMerchant(String userNo) {
-        /*
-         * 免登录「切到商家端」：凭 C 端 user_no 解析经营身份。店主的 mch_account.user_no
-         * 由「C 端申请→运营审核建号」链路保证等于其 C 端 user_no（见 TDD-C端免登录切商家端 §1），
-         * 所以这里不碰手机号、不重新认证。店员行常无 user_no，解析不到就走 NOT_A_MERCHANT 兜底。
-         */
-        ai.neargo.shop.auth.BizContext ctx = bizResolver.resolve(userNo);
-        if (ctx != null && ctx.merchantNo() != null && !ctx.merchantNo().isBlank()) {
-            UsrAccount user = userMapper.selectOne(Wrappers.<UsrAccount>lambdaQuery()
-                    .eq(UsrAccount::getUserNo, userNo).last("limit 1"));
-            String nickname = user == null ? null : user.getNickname();
-            /*
-             * 签 btk_（realm=MERCHANT），与 /biz/auth/login 同构。**不撤销 ctk_** ——
-             * 用户要继续留在 C 端（这正是与 login 的差别：login 撤 ctk_，切换不撤）。
-             */
-            return tokenStore.issue(TokenStore.SessionData.of(
-                    LoginUser.merchantByUser(userNo, nickname)));
-        }
-        /*
-         * **店员那一支：按本人手机号匹配 mch_account.login_phone。**
-         *
-         * 店员行往往没有 user_no（他是店主在后台录手机号加进来的，未必在 C 端注册过
-         * 同一身份），所以上面按 user_no 的解析对他恒为空 —— 只能按号认。
-         *
-         * 判定顺序与 /biz/auth/login 一致：**店主 → 店员 → 都不是**。
-         * 「自己的店优先」：一个人可能既开着自己的店、又被邻居的店加成店员。
-         *
-         * 号必须取**本人的完整号**（phoneOf 查的是 usr_identity，不是请求里带来的）：
-         *   · 取请求里的 = 报上任意手机号就能登进那个人的店；
-         *   · 取脱敏号 = `where login_phone = ?` 永远查不到，表现是「切过去变成不是商家」。
-         * 微信登录没授权手机号时 phoneOf 取不到 —— 那种情况下判不了店员，落到下面的 NOT_A_MERCHANT。
-         */
-        String phone = phoneOf(userNo);
-        /*
-         * **没号与不是商家要分开报。** 没号时我们根本没法判他是不是店员 ——
-         * 报 NOT_A_MERCHANT 会对一个已经是店员的人说「你还不是商家，去开店吧」，
-         * 而他要做的只是绑个号。两条码对应端上两条不同的出路。
-         */
-        if (phone == null || phone.isBlank()) {
-            throw new BizException(ErrorCode.PHONE_REQUIRED_FOR_MERCHANT);
-        }
-        java.util.Optional<String> staffToken = staffSessionPort.issueStaffSession(phone);
-        if (staffToken.isPresent()) {
-            return staffToken.get();
-        }
-        throw new BizException(ErrorCode.NOT_A_MERCHANT);
-    }
-
-    @Override
-    public String merchantRoleOf(String userNo) {
-        /*
-         * switchToMerchant 的只读版：**同样的判定顺序**（店主 → 店员 → 都不是），
-         * 不签会话、不抛码。两处分家的话症状是「页面说你是店员、点进去说你不是」，
-         * 所以这里一步一步照着上面那段写，连「店主优先」都一样。
-         */
-        if (userNo == null || userNo.isBlank()) {
-            return null;
-        }
-        ai.neargo.shop.auth.BizContext ctx = bizResolver.resolve(userNo);
-        if (ctx != null && ctx.merchantNo() != null && !ctx.merchantNo().isBlank()) {
-            return ROLE_OWNER;
-        }
-        /*
-         * 没绑手机号时**判不了店员**（与 switchToMerchant 同一个前提：按本人完整号匹配）。
-         * 这里返回 null 而不是另一个值 —— 端上的出路只有两条（去商家端 / 去开店），
-         * 而「没号的店员」点下去会拿到 PHONE_REQUIRED_FOR_MERCHANT，由那一条引导绑号。
-         */
-        String phone = phoneOf(userNo);
-        if (phone == null || phone.isBlank()) {
-            return null;
-        }
-        return staffSessionPort.hasActiveStaffAccount(phone) ? ROLE_STAFF : null;
-    }
-
-    /** 经营身份：自己的店 */
-    private static final String ROLE_OWNER = "OWNER";
-    /** 经营身份：别人的店里的员工 */
-    private static final String ROLE_STAFF = "STAFF";
 
     @Override
     public VerifiedPrincipal verify(LoginCommand cmd) {
@@ -383,39 +291,6 @@ public class AuthServiceImpl implements AuthService {
             pwd.setIdentityValue(passwordHasher.encode(rawPassword));
             identityMapper.updateById(pwd);
         }
-    }
-
-    @Override
-    public String createStaffAccount(String nickname, String rawPassword) {
-        UsrAccount user = new UsrAccount();
-        user.setUserNo(BizKey.next(BizKey.USER));
-        user.setAccountOrigin(UsrAccount.ORIGIN_STAFF);
-        user.setNickname(nickname == null || nickname.isBlank() ? UsrAccount.DEFAULT_NICKNAME : nickname.trim());
-        user.setAvatar("");
-        user.setStatus("NORMAL");
-        userMapper.insert(user);
-        setPassword(user.getUserNo(), rawPassword);
-        return user.getUserNo();
-    }
-
-    @Override
-    public void bindStaffContact(String userNo, String phone, String email) {
-        UsrAccount user = accountOf(userNo);
-        if (!user.staffOrigin()) throw BizException.of(ErrorCode.CONFLICT);
-        List<Credential> credentials = new java.util.ArrayList<>();
-        if (phone != null) credentials.add(new Credential(IdentityType.PHONE, phone, null));
-        if (email != null) credentials.add(new Credential(IdentityType.EMAIL, EmailOtpService.normalize(email), "APP"));
-        for (Credential c : credentials) {
-            UsrIdentity hit = findIdentity(c);
-            if (hit != null && !hit.getUserNo().equals(userNo)) throw BizException.of(ErrorCode.CONTACT_IN_USE);
-        }
-        registerNewCredentials(user, credentials);
-    }
-
-    @Override
-    public boolean contactTaken(String phone, String email) {
-        return phone != null && findIdentity(new Credential(IdentityType.PHONE, phone, null)) != null
-                || email != null && findIdentity(new Credential(IdentityType.EMAIL, EmailOtpService.normalize(email), null)) != null;
     }
 
     private UsrAccount accountOf(String userNo) {

@@ -71,29 +71,6 @@ public interface AuthService {
         throw new UnsupportedOperationException();
     }
 
-    /**
-     * 给门店型员工建一个只用于 B 端的帐号（19 号方案 §15.1）：{@code account_origin = STAFF}，
-     * {@code usr_identity} 只有一条 PASSWORD，不加任何标识类凭证；不进邀请台账。调用方负责事务。
-     *
-     * @return 新帐号的 user_no
-     */
-    default String createStaffAccount(String nickname, String rawPassword) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * 门店型员工补手机号或 Email（19 号方案 §15.1、A13）：在他的 STAFF 帐号上登记这条凭证，之后可以用它登录 B 端。
-     * 这条凭证已属于别的帐号时 70105 CONTACT_IN_USE，不合并。调用方负责先验过验证码、负责事务。
-     */
-    default void bindStaffContact(String userNo, String phone, String email) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** 这个手机号或 Email 是否已登记在任何帐号上（A13 发码前先挡）。 */
-    default boolean contactTaken(String phone, String email) {
-        throw new UnsupportedOperationException();
-    }
-
     /** Trusted verified credential entry; never verifies a consumed OTP twice. */
     ai.neargo.shop.user.entity.UsrAccount enterVerified(VerifiedPrincipal principal, Boolean agreed, String marketCode);
 
@@ -120,34 +97,6 @@ public interface AuthService {
     LoginResult refresh(String currentToken);
 
     void logout(String currentToken);
-
-    /**
-     * 免登录「切到商家端」：凭已登录的 C 端 {@code userNo} 换取商家令牌(btk_)。
-     *
-     * <p>按 {@code mch_account.user_no == userNo} 找店主身份：有则签发并返回 btk_（<b>不撤销</b>
-     * 当前 ctk_，用户要继续留在 C 端）；没有则抛 {@link ai.neargo.shop.common.ErrorCode#NOT_A_MERCHANT}，
-     * 前端据此引导去入驻。见 TDD-C端免登录切商家端。
-     *
-     * @return btk_ 前缀的商家令牌
-     */
-    String switchToMerchant(String userNo);
-
-    /**
-     * 这个 C 端用户现在的<b>经营身份</b>：{@code "OWNER"} / {@code "STAFF"} / {@code null}。
-     *
-     * <p>{@link #switchToMerchant} 的只读版：同样的判定顺序（店主 → 店员 → 都不是），
-     * 但<b>不签任何会话、不抛业务码</b>。给 {@code /mp/user/profile} 用，
-     * 让「我的」那一页按真实身份决定显示「商家运营」还是「我也想开店」。
-     *
-     * <p><b>为什么不能让端上自己判</b>：端上手里只有 {@code merchantNo}
-     * （= {@code usr_account.entity_no}，「常去的店」），而<b>店员行与 C 端账号之间
-     * 没有任何一列相连</b> —— 店员是店主在后台录手机号加进来的。靠它判的话，
-     * 一个已经在两家店当店长的人，在「我的」页看到的仍然是「我也想开店」。
-     *
-     * <p>判据必须与 {@link #switchToMerchant} 一致。松一档的后果不是多显示一个入口，
-     * 而是<b>点进去报「你还不是商家」</b> —— 页面刚告诉他他是。
-     */
-    String merchantRoleOf(String userNo);
 
     /**
      * 设置 / 修改登录密码。<b>调用方必须已登录</b>——当前会话就是授权。

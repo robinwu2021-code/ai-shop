@@ -72,7 +72,7 @@
 | W6 | 删除 | `MpUserController#switchToMerchant`、`AuthServiceImpl` 对应两段、`/mp/merchant/apply` 写端点 | AC13 |
 | W6 | 修改 | `AuthServiceImpl` | 删掉 `createStaffAccount` 等只给商家端用的方法 |
 | W7 | 新增 | `deploy/ume/v2-166-release/39-merchant-login-migrate.sql`、`39-rollback.sql` | 第 0 步核对（全为 0 才继续），分步可重跑，末步复核计数 |
-| W8 | 修改 | `TestIdentityService`、`DevSeeder`、测试 schema、受影响的集成测试 | 测试密码与种子改写商家登录表 |
+| W8 | 修改 | `TestIdentityService`、`DevSeeder`、测试 schema、受影响的集成测试 | 测试密码与种子改写商家登录表；测试建店脚手架换成共享的商家登录人建店，之后删 `/mp/merchant/apply` 写端点与 c-app「我的」页入驻入口（§6 偏差 15） |
 | W9 | 新增 | 架构测试 `MerchantLoginIsolationTest` | AC1：商家端包不得引用 `usr_*` 表、`UsrAccount`、`UsrIdentity`、`AuthService` |
 
 ### 关键接口
@@ -127,7 +127,7 @@ public interface MerchantLoginService {
 | AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`managerResetsPassword` A2、`managerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
 | AC11 | `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`（已有） | ✅ 4/4（dd5bd9bfc） | |
 | AC12 | `MerchantLoginMigrationMysqlTest`（脚本 39 在测试库上跑：计数、补号 1002…、身份键、反查、重跑无变化） | | |
-| AC13 | `MpUserSwitchRemovedTest` | | |
+| AC13 | `MpUserSwitchRemovedTest#memberTokenCannotBecomeMerchant`；`MpEndpointAuthTest` 删去该端点登记 | ✅ 1/1（MySQL） | 恢复切换端点 → 用例红 |
 | AC14 | `StoreOnlyStaffFlowTest#managerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
 | AC15 | `OwnershipTransferFlowTest#transferToStaffCreatesGlobalLogin` | | |
 | AC16 | `NewOwnerSignupFlowTest` | | |
@@ -150,3 +150,4 @@ public interface MerchantLoginService {
 | 12. 被邀请员工首次用 Email 找回密码仍要同意条款 | 加员工后员工都有预设密码，原来「没有密码 = 第一次」的判断会让条款永远不再出现。改为「没有密码，或只有老板给的预设 / 临时密码（`pwd_change_required=1`）」都算第一次 |
 | 13. `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 不进服务端语言包 | 本仓库没有任何 `reason` 码的翻译（`TARGET_NOT_MANAGEABLE`、`EMPLOYEE_CODE_RESERVED` 等都由 App 按码显示），两个新码同口径，由 Pocket / b-app 按码翻译 |
 | 14. 预设密码配置 | `shop.staff.default-password`（环境变量 `SHOP_STAFF_DEFAULT_PASSWORD`），`application.yml` 默认空；测试 profile 给一个仅测试用的值。各环境的真实值由运维私下配置，不进仓库 |
+| 15. W6 只删会员换商家身份那一路，`/mp/merchant/apply` 写端点挪到 W8 | 删了 `/mp/user/switch-to-merchant`、`AuthService#switchToMerchant` / `#merchantRoleOf`、`StaffSessionPort`（只为切换存在）、门店型员工进 `usr_*` 的旧方法（`createStaffAccount`、`bindStaffContact`、`contactTaken`）与 `MerchantStaffService#hasActiveStaffAccount`；`/mp/user/profile` 的 `merchantRole` 恒为空（字段保留）。入驻写端点生产上已被 `LegacyApplyGuard` 挡住（10409），但 80 个测试文件拿它建店当脚手架、c-app「我的」页还调它；用户同日确认挪到 W8 与测试脚手架一起改，届时删端点与 c-app 入口 |

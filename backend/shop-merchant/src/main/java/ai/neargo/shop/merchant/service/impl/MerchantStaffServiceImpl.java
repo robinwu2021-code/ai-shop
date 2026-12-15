@@ -182,11 +182,6 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     }
 
     @Override
-    public boolean hasActiveStaffAccount(String phone) {
-        return findActiveStaff(phone) != null;
-    }
-
-    @Override
     public java.util.Optional<String> issueStaffSession(String phone) {
         MchAccount staff = findActiveStaff(phone);
         if (staff == null) {
