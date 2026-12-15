@@ -183,12 +183,67 @@ class AcquiringStoreTerminalPaymentPortTest {
         linked();
         when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", null, "TPA1", OWNER))))
                 .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        // 订单改造 C3：查不到再按另一种业务类型查一次，两种都没有才算没有
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("STORE_ORDER", null, "TPA1", OWNER))))
+                .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
 
         var p = port.close("E1", "ST1", null, "TPA1").orElseThrow();
 
         assertThat(p.missing()).isTrue();
         assertThat(p.paid()).isFalse();
         assertThat(p.outOrderNo()).isEqualTo("TPA1");
+    }
+
+    // ------------------------------------------------------------ 订单改造 C3：建单业务类型可配
+
+    @Test
+    void store_order_biz_type_is_sent_when_configured() {
+        linked();
+        var storeOrder = new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"), "STORE_ORDER");
+        when(api.create(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())));
+
+        storeOrder.create(create(10000));
+
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
+        assertThat(cmd.getValue().bizType()).isEqualTo("STORE_ORDER");
+        assertThat(cmd.getValue().bizNo()).as("bizNo 是门店订单号").isEqualTo("SO1");
+    }
+
+    /** 切到 STORE_ORDER 之前用 MALL_ORDER 建的尝试：先按 STORE_ORDER 查不到，再按 MALL_ORDER 查到 */
+    @Test
+    void attempts_created_before_the_switch_are_still_found_and_closed() {
+        linked();
+        var storeOrder = new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"), "STORE_ORDER");
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", null, "TPA1", OWNER))))
+                .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", null, "TPA1", OWNER))))
+                .thenReturn(PortResult.ok(view("CREATED", List.of())));
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("STORE_ORDER", "PYO1", null, OWNER))))
+                .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", "PYO1", null, OWNER))))
+                .thenReturn(PortResult.ok(view("CLOSED", List.of())));
+
+        assertThat(storeOrder.query("E1", "ST1", null, "TPA1").orElseThrow().payOrderNo()).isEqualTo("PYO1");
+        assertThat(storeOrder.close("E1", "ST1", "PYO1", "TPA1").orElseThrow().status()).isEqualTo("CLOSED");
+    }
+
+    /** 查得到（或别的错误）就不再试另一种 */
+    @Test
+    void found_or_other_errors_do_not_try_the_other_type() {
+        linked();
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", "PYO1", null, OWNER))))
+                .thenReturn(PortResult.ok(view("CREATED", List.of())));
+        port.query("E1", "ST1", "PYO1", "TPA1");
+        verify(api, org.mockito.Mockito.never()).query(any(), any(), any(),
+                eq(new OrderQuery("STORE_ORDER", "PYO1", null, OWNER)));
+    }
+
+    @Test
+    void unknown_biz_type_fails_at_startup() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"), "BIZ_COLLECT"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     /** S-4：没登记的拒绝码不能经 ErrorCode.valueOf 变成 IllegalArgumentException（会被当成不可达） */
