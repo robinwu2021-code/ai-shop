@@ -78,10 +78,11 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         DataScopeContext.executeWithoutScope(() -> {
             List<MchLogin> targets = targets(p);
             if (targets.isEmpty()) throw BizException.of(ErrorCode.OTP_INVALID);   // 与码错同一个回答，不泄露帐号是否存在
-            // 第一次设密码（被邀请、还没有任何密码的员工）要同意条款；老板注册时已同意过。码已核过才说：
-            // 放在核码前等于告诉没码的人「这是个被邀请的帐号」。代价是这张码已用掉，要重发
+            // 第一次设密码（被邀请、还没有自己设过密码的员工 —— 没有密码，或只有老板给的预设 / 临时密码）要同意条款；
+            // 老板注册时已同意过。码已核过才说：放在核码前等于告诉没码的人「这是个被邀请的帐号」。代价是这张码已用掉，要重发
             boolean first = targets.stream().noneMatch(l -> l.global()
-                    || logins.credentialOf(l.getLoginNo(), MchLoginCredential.PASSWORD).isPresent());
+                    || !l.mustChangePassword()
+                    && logins.credentialOf(l.getLoginNo(), MchLoginCredential.PASSWORD).isPresent());
             if (first && !Boolean.TRUE.equals(agreed)) {
                 throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
                         java.util.Map.of("reason", "TERMS_REQUIRED"));

@@ -210,8 +210,11 @@ class StoreEmployeeLoginFlowTest {
         assertThat(lastReason(s.device())).isEqualTo("PASSWORD_WRONG");
         assertThat(storeLogin(s.secondCode(), "1002", CLERK_PWD, dev2, tok2, ip).path("code").asInt()).isEqualTo(10456);
         assertThat(lastReason(dev2)).isEqualTo("NOT_IN_STORE");
+        // 新加的员工都有预设密码（AC6）；没有密码的只剩迁移前的老员工，这里直接删掉凭证模拟
+        jdbc.update("DELETE FROM mch_login_credential WHERE cred_type='PASSWORD' AND login_no="
+                + "(SELECT login_no FROM mch_account WHERE mch_account_no=?)", s.managerNo());
         assertThat(storeLogin(s.loginCode(), "1003", "Any-pass-19", s.device(), s.deviceToken(), ip).path("code").asInt()).isEqualTo(10456);
-        assertThat(lastReason(s.device())).as("店长从没登录过：背后还没有人").isEqualTo("PASSWORD_NOT_SET");
+        assertThat(lastReason(s.device())).as("没有密码的老员工").isEqualTo("PASSWORD_NOT_SET");
         assertThat(storeLogin("99999999", "1002", CLERK_PWD, s.device(), s.deviceToken(), ip).path("code").asInt()).isEqualTo(10456);
         assertThat(lastReason(s.device())).isEqualTo("STORE_NOT_FOUND");
 

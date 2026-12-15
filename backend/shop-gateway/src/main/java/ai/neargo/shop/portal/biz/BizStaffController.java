@@ -96,8 +96,9 @@ public class BizStaffController {
     }
 
     /**
-     * 加员工。**不发密码、不建 C 端账号** —— 他用自己的手机号 + 验证码登录。
-     * 已存在（含已停用）时重新启用，而不是报「已存在」：离职再回来是常事。
+     * 加员工（A1）。不建会员帐号：建本主体登录人；{@code password} 有则用之，没有则用预设密码、首登改密。
+     * 只给手机且已存在（含已停用）时重新启用，而不是报「已存在」：离职再回来是常事。
+     * 旧 App 传 {@code accountKind=STORE_ONLY} 照旧回临时密码。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     @PostMapping("/biz/staff")
@@ -116,11 +117,76 @@ public class BizStaffController {
         if (req.accountKind() != null && !ai.neargo.shop.merchant.entity.MchAccount.KIND_CONTACT.equals(req.accountKind())) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
-        if (req.loginEmail() != null || req.employeeCode() != null) {
-            return staffService.addWithLogin(BizContext.requireMerchantNo(), phoneOf(req.loginPhone()),
-                    req.displayName(), emailOf(req.loginEmail()), req.employeeCode(), req.storeNo(), req.role());
+        // A1（表结构方案 §11.2）：一条路；不传密码用预设密码并要求首登改密，没配预设密码拒绝
+        String merchantNo = BizContext.requireMerchantNo();
+        return staffService.create(merchantNo, phoneOf(req.loginPhone()), emailOf(req.loginEmail()), req.displayName(),
+                req.employeeCode(), req.storeNo(), req.role(), req.password(), actorAccountNo(merchantNo));
+    }
+
+    /**
+     * A2 重设员工密码：老板，或带 {@code biz:staff:pwd-reset} 的店长（本店非店长员工）。
+     * 不传 {@code password} 用预设密码并要求首登改密。吊销该员工全部会话。响应不含密码。
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STAFF_PWD_RESET + "')")
+    @PostMapping("/biz/staff/password")
+    public StaffVO resetPassword(@RequestHeader("Idempotency-Key")
+                                 @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String key,
+                                 @RequestBody @jakarta.validation.Valid PasswordResetReq req) {
+        BizContext ctx = BizContext.current();
+        String merchantNo = BizContext.requireMerchantNo();
+        return staffService.resetPassword(merchantNo, req.mchAccountNo(), req.password(), ctx.owner(),
+                ctx.currentStoreNo(), actorAccountNo(merchantNo));
+    }
+
+    public record PasswordResetReq(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 64)
+                                   String mchAccountNo,
+                                   @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
+        @Override public String toString() { return "PasswordResetReq[" + mchAccountNo + "]"; }
+    }
+
+    /** A4 员工本人改密码（员工会话）。不收旧密码 —— App 先调 {@code /biz/auth/verify-password}。吊销本人其他会话 */
+    @PostMapping("/biz/staff/me/password")
+    public void changeOwnPassword(@RequestBody @jakarta.validation.Valid OwnPasswordReq req) {
+        var user = staffSelf();
+        staffService.changeOwnPassword(user.userNo(), req.password(),
+                ai.neargo.shop.auth.SecurityUtils.currentToken().orElse(null));
+    }
+
+    public record OwnPasswordReq(@jakarta.validation.constraints.NotBlank
+                                 @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
+        @Override public String toString() { return "OwnPasswordReq[***]"; }
+    }
+
+    /**
+     * A5 员工本人改手机或 Email（两步）：不带 {@code otp} 先挡冲突再发码到<b>新</b>号码，回 {@code sent=true}；
+     * 带 {@code otp} 核对后写入（已验证）、吊销本人其他会话，回员工资料。手机号或 Email 恰好一个。
+     */
+    @PostMapping("/biz/staff/me/contact")
+    public ContactResp changeOwnContact(@RequestBody @jakarta.validation.Valid OwnContactReq req, java.util.Locale locale) {
+        var user = staffSelf();
+        if (storeOnly == null) throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        String phone = phoneOf(req.loginPhone());
+        String email = req.loginEmail() == null ? null : emailOf(req.loginEmail());
+        if (req.otp() == null) {
+            storeOnly.startOwnContact(user.userNo(), phone, email, locale == null ? null : locale.toLanguageTag());
+            return new ContactResp(true, null);
         }
-        return staffService.add(BizContext.requireMerchantNo(), req.loginPhone(), req.displayName());
+        return new ContactResp(false, storeOnly.confirmOwnContact(user.userNo(), phone, email, req.otp(),
+                ai.neargo.shop.auth.SecurityUtils.currentToken().orElse(null)));
+    }
+
+    public record OwnContactReq(@jakarta.validation.constraints.Size(max = 32) String loginPhone,
+                                @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(min = 1, max = 191)
+                                String loginEmail,
+                                @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4,8}") String otp) {}
+
+    /** 只给员工会话（MCH）；老板改自己的帐号走 {@code /biz/auth/*} */
+    private static ai.neargo.shop.auth.LoginUser staffSelf() {
+        var user = ai.neargo.shop.auth.SecurityUtils.requireUser();
+        if (user.subjectKind() != ai.neargo.auth.store.SubjectKind.MCH) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.FORBIDDEN);
+        }
+        return user;
     }
 
     /**
@@ -215,15 +281,20 @@ public class BizStaffController {
      *
      * <p>{@code Idempotency-Key} 必带（员工模块按头幂等，09 §0.3）；改的是绝对值，同键重放得到同一结果。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STAFF_PWD_RESET + "')")
     @PostMapping("/biz/staff/login")
     public StaffLoginVO updateStaffLogin(@RequestHeader("Idempotency-Key")
                                     @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String key,
                                     @RequestBody @jakarta.validation.Valid LoginReq req) {
+        // A3：老板或店长（表结构方案 §13-①，范围同重设密码）
+        BizContext ctx = BizContext.current();
+        // 空字符串与不传同义：不改这一项
+        String code = blankToNull(req.employeeCode());
         StaffVO staff = staffService.updateLogin(BizContext.requireMerchantNo(), req.mchAccountNo(),
-                phoneOf(req.loginPhone()), emailOf(req.loginEmail()), req.employeeCode());
+                phoneOf(blankToNull(req.loginPhone())), emailOf(blankToNull(req.loginEmail())), code,
+                ctx.owner(), ctx.currentStoreNo());
         // 改了员工编号：门店代码登录要用新编号（19 号方案 A8）
-        return new StaffLoginVO(staff, req.employeeCode() == null ? null : EMPLOYEE_CODE_CHANGED);
+        return new StaffLoginVO(staff, code == null ? null : EMPLOYEE_CODE_CHANGED);
     }
 
     static final String EMPLOYEE_CODE_CHANGED = "員工需改用新編號登入";
@@ -235,6 +306,10 @@ public class BizStaffController {
     private static String phoneOf(String phone) {
         return phone != null && phone.matches("[+]86" + ai.neargo.shop.common.Phones.CN_MOBILE.substring(1))
                 ? phone.substring(3) : phone;
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v;
     }
 
     private static String emailOf(String email) {
@@ -409,14 +484,22 @@ public class BizStaffController {
                            @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4,8}") String employeeCode,
                            @jakarta.validation.constraints.Size(max = 64) String storeNo,
                            @jakarta.validation.constraints.Size(max = 32) String role,
-                           @jakarta.validation.constraints.Pattern(regexp = "CONTACT|STORE_ONLY") String accountKind) {
+                           @jakarta.validation.constraints.Pattern(regexp = "CONTACT|STORE_ONLY") String accountKind,
+                           @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
         public StaffReq(String loginPhone, String displayName) {
-            this(loginPhone, displayName, null, null, null, null, null);
+            this(loginPhone, displayName, null, null, null, null, null, null);
         }
 
         public StaffReq(String loginPhone, String displayName, String loginEmail, String employeeCode,
+                        String storeNo, String role, String accountKind) {
+            this(loginPhone, displayName, loginEmail, employeeCode, storeNo, role, accountKind, null);
+        }
+
+        @Override public String toString() { return "StaffReq[" + displayName + "]"; }
+
+        public StaffReq(String loginPhone, String displayName, String loginEmail, String employeeCode,
                         String storeNo, String role) {
-            this(loginPhone, displayName, loginEmail, employeeCode, storeNo, role, null);
+            this(loginPhone, displayName, loginEmail, employeeCode, storeNo, role, null, null);
         }
     }
 

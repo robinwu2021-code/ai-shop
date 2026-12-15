@@ -273,6 +273,10 @@ shop:
     url: ${SHOP_KF_URL:}
   # 商家版 App 的下载地址，按平台各一条。**空的那一档端上不显示**（不发点不开的地址）。
   # iOS 现在是空的：那一版还在苹果审核队列里，上架前先放 TestFlight 公开链接。
+  staff:
+    # 员工预设密码（TDD-商家端独立登录与员工帐号 AC6、AC7）：老板加员工 / 重设密码不传密码时用它，员工首次登录须改密。
+    # 各环境私有（环境变量 SHOP_STAFF_DEFAULT_PASSWORD），不写进仓库；没配时不传密码的请求回 DEFAULT_PASSWORD_NOT_CONFIGURED。
+    default-password: ${SHOP_STAFF_DEFAULT_PASSWORD:}
   merchant-app:
     android: ${SHOP_MERCHANT_APP_ANDROID:}
     ios: ${SHOP_MERCHANT_APP_IOS:}

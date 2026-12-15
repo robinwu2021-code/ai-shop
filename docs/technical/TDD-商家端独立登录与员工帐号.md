@@ -124,11 +124,11 @@ public interface MerchantLoginService {
 | AC2 | `MerchantLoginMigrationMysqlTest#ownerLogsInWithOldPasswordAfterMigration` | | |
 | AC3 | `StoreEmployeeLoginFlowTest`（改写） | | |
 | AC4–AC5 | `MerchantOtpLoginFlowTest#listsOnlyVerifiedStaffNumbers`、`#staffPhonePasswordRejected` | | |
-| AC6–AC10 | `StaffAccountFlowTest`（A1、A2、A3、A4、A5、A6 各一例） | | |
+| AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`managerResetsPassword` A2、`managerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
 | AC11 | `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`（已有） | ✅ 4/4（dd5bd9bfc） | |
 | AC12 | `MerchantLoginMigrationMysqlTest`（脚本 39 在测试库上跑：计数、补号 1002…、身份键、反查、重跑无变化） | | |
 | AC13 | `MpUserSwitchRemovedTest` | | |
-| AC14 | `StaffAuditLoggerTest` | | |
+| AC14 | `StoreOnlyStaffFlowTest#managerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
 | AC15 | `OwnershipTransferFlowTest#transferToStaffCreatesGlobalLogin` | | |
 | AC16 | `NewOwnerSignupFlowTest` | | |
 
@@ -146,3 +146,7 @@ public interface MerchantLoginService {
 | 8. 商家微信订阅消息暂不可达 | 商家与会员分开后，老板 / 员工的会话主体号不再是会员号，订阅消息按会员号查不到小程序 openid，来单、售后等微信订阅静默跳过（站内信、App 推送、短信、企微群照发）。补法是给商家登录人绑 openid（`mch_login_credential` 加 `WX_OPENID_MP`，B 端小程序登录后绑定、只用于发消息），用户 2026-12-15 决定本轮不做；依赖它的 8 条测试标 `@Disabled` 并指向本条 |
 | 9. 代商家建店、自营店（AC17）原不在 W 计划内 | 两个入口仍按手机号建会员帐号当老板，审核通过后 `owner_login_no` 会写进会员号，老板在商家端看不到这家店。端点契约不变，只换内部取号：手机找 `scope_key='*'` 的已验证手机凭证，没有就建（`origin=SIGNUP`、不设密码，老板首次用验证码登录）；Email 只认已有的商家登录人（与原来「只认已注册 Email」一致）。用户 2026-12-15 确认本次一起改 |
 | 10. 邻居自提点「自家供货」降级只认迁移来的老板 | 准入矩阵判「供货方就是自提点运营者」比的是自提点 `owner_ref`（会员号）与老板。老板改成商家登录人后，比对改用 `mch_login.migrated_from_user_no`；分开后新注册的老板没有会员号，判不出同一人，自家邻居自提点不会被降级。邻居自提点是大陆社区功能，台湾不涉及；要补需另定「商家登录人 ↔ 会员」的对应口径 |
+| 11. A1 只给手机时仍走「已停用的重新启用」 | 离职再回来是常事，沿用原 `add` 分支；加回已有员工时，只有老板明确传了 `password` 才覆盖他原来的密码，不用预设密码冲掉员工自己设的 |
+| 12. 被邀请员工首次用 Email 找回密码仍要同意条款 | 加员工后员工都有预设密码，原来「没有密码 = 第一次」的判断会让条款永远不再出现。改为「没有密码，或只有老板给的预设 / 临时密码（`pwd_change_required=1`）」都算第一次 |
+| 13. `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 不进服务端语言包 | 本仓库没有任何 `reason` 码的翻译（`TARGET_NOT_MANAGEABLE`、`EMPLOYEE_CODE_RESERVED` 等都由 App 按码显示），两个新码同口径，由 Pocket / b-app 按码翻译 |
+| 14. 预设密码配置 | `shop.staff.default-password`（环境变量 `SHOP_STAFF_DEFAULT_PASSWORD`），`application.yml` 默认空；测试 profile 给一个仅测试用的值。各环境的真实值由运维私下配置，不进仓库 |

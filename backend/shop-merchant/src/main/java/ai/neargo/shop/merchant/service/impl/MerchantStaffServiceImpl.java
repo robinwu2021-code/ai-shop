@@ -69,6 +69,14 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         this.logins = logins;
     }
 
+    /** 员工预设密码（AC6、AC7）；setter 注入，手工构造本类的测试可以没有（那时不传密码一律拒绝） */
+    private StaffDefaultPassword defaults;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDefaults(StaffDefaultPassword defaults) {
+        this.defaults = defaults;
+    }
+
     private static final String PHONE = MchLoginCredential.PHONE;
     private static final String EMAIL = MchLoginCredential.EMAIL;
 
@@ -464,21 +472,168 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
 
     @Override
     public String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
-        MchAccount a = require(merchantNo, mchAccountNo);
-        if (a.getLoginNo() == null || !viewOf(a).storeOnly()) {
-            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "NOT_STORE_ONLY"));
-        }
+        // 范围与 A2 相同（表结构方案 §13-②）：本店非店长员工，不再限门店型
+        MchAccount a = manageable(merchantNo, mchAccountNo, byOwner, actorStoreNo);
         if (!MchAccount.ACTIVE.equals(a.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
+        return a.getLoginNo();
+    }
+
+    /**
+     * 管理员工登录资料的范围（A2 重设密码、临时密码、A3 改手机 / Email / 编号共用，表结构方案 §12.2）：
+     * 目标是本主体的员工登录人（不是老板、不是全局登录人）；店长（{@code byOwner=false}）另要求对方在
+     * {@code actorStoreNo} 有角色、且没有任何店长角色 —— 否则 70006 {@code TARGET_NOT_MANAGEABLE}。
+     */
+    private MchAccount manageable(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        MchAccount a = require(merchantNo, mchAccountNo);
+        boolean globalLogin = a.getLoginNo() != null && DataScopeContext.executeWithoutScope(
+                () -> logins.byNo(a.getLoginNo()).map(MchLogin::global).orElse(false));
+        if (Boolean.TRUE.equals(a.getIsOwner()) || globalLogin) throw notManageable();
+        if (a.getLoginNo() == null) throw BizException.of(ErrorCode.CONFLICT);
         if (!byOwner) {
             var roles = rolesOf(List.of(a));
             boolean inStore = actorStoreNo != null && roles.stream().anyMatch(r -> actorStoreNo.equals(r.storeNo()));
             boolean manager = roles.stream().anyMatch(r -> MchStoreRole.MANAGER.equals(r.role()));
-            if (Boolean.TRUE.equals(a.getIsOwner()) || !inStore || manager) {
-                throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
-                        Map.of("reason", "TARGET_NOT_MANAGEABLE"));
-            }
+            if (!inStore || manager) throw notManageable();
         }
-        return a.getLoginNo();
+        return a;
+    }
+
+    private static BizException notManageable() {
+        return new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                Map.of("reason", "TARGET_NOT_MANAGEABLE"));
+    }
+
+    /** 不传密码时的预设密码；没配 → 400 {@code DEFAULT_PASSWORD_NOT_CONFIGURED} */
+    private String defaultPassword() {
+        return (defaults == null ? java.util.Optional.<String>empty() : defaults.get())
+                .orElseThrow(() -> new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                        Map.of("reason", "DEFAULT_PASSWORD_NOT_CONFIGURED")));
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO create(String merchantNo, String loginPhone, String loginEmail, String displayName,
+                          String employeeCode, String storeNo, String role, String password, String issuedBy) {
+        String pwd = password != null ? password : defaultPassword();
+        boolean mustChange = password == null;
+        if (loginPhone == null && loginEmail == null) {
+            // 门店型：只能用门店代码 + 员工编号 + 密码进这家店，门店与角色必填
+            if (storeNo == null || role == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            StaffVO vo = addStoreOnly(merchantNo, displayName, employeeCode, storeNo, role, pwd, null, issuedBy);
+            if (!mustChange) {
+                MchAccount a = require(merchantNo, vo.mchAccountNo());
+                DataScopeContext.executeWithoutScope(() -> {
+                    logins.setPassword(a.getLoginNo(), pwd, issuedBy, false, null);
+                    return null;
+                });
+            }
+            return single(merchantNo, require(merchantNo, vo.mchAccountNo()));
+        }
+        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(merchantNo))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        // 只有手机：沿用「已停用的重新启用」那条路
+        StaffVO vo = loginEmail == null && employeeCode == null && storeNo == null
+                ? add(merchantNo, loginPhone, displayName)
+                : addWithLogin(merchantNo, loginPhone, displayName, loginEmail, employeeCode, storeNo, role);
+        MchAccount a = require(merchantNo, vo.mchAccountNo());
+        // 新建的员工设密码；已有的员工（重新加回来）只有老板明确给了密码才覆盖
+        if (password != null || !viewOf(a).hasPassword()) {
+            DataScopeContext.executeWithoutScope(() -> {
+                logins.setPassword(a.getLoginNo(), pwd, issuedBy, mustChange, null);
+                return null;
+            });
+        }
+        return single(merchantNo, a);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO resetPassword(String merchantNo, String mchAccountNo, String password, boolean byOwner,
+                                 String actorStoreNo, String issuedBy) {
+        String pwd = password != null ? password : defaultPassword();
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        MchAccount a = manageable(merchantNo, mchAccountNo, byOwner, actorStoreNo);
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(a.getLoginNo(), pwd, issuedBy, password == null, null);
+            return null;
+        });
+        kicked(mchAccountNo);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null,
+                password == null ? "重設密碼為預設密碼（首次登入須改密）" : "重設密碼");
+        return single(merchantNo, a);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
+                               String employeeCode, boolean byOwner, String actorStoreNo) {
+        // 老板走原有检查（老板本人的成员行回 409 / 编号固定）；店长先过共用范围
+        if (!byOwner) manageable(merchantNo, mchAccountNo, false, actorStoreNo);
+        return updateLogin(merchantNo, mchAccountNo, loginPhone, loginEmail, employeeCode);
+    }
+
+    /** 员工本人（会话 MCH）的成员行；停用的不行 */
+    private MchAccount self(String mchAccountNo) {
+        MchAccount a = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getMchAccountNo, mchAccountNo).last("LIMIT 1")));
+        if (a == null || a.getLoginNo() == null || !MchAccount.ACTIVE.equals(a.getStatus())
+                || Boolean.TRUE.equals(a.getIsOwner())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        return a;
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public void changeOwnPassword(String mchAccountNo, String password, String keepToken) {
+        MchAccount a = self(mchAccountNo);
+        if (defaults != null && defaults.matches(password)) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                    Map.of("reason", "SAME_AS_DEFAULT_PASSWORD"));
+        }
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(a.getLoginNo(), password, a.getMchAccountNo(), false, null);
+            return null;
+        });
+        tokenStores.of(ai.neargo.shop.auth.Realm.MERCHANT).revokeUserExcept(mchAccountNo, keepToken);
+        log(a.getEntityNo(), mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null, "員工自行修改密碼");
+    }
+
+    @Override
+    public String ownContactTarget(String mchAccountNo, String loginPhone, String loginEmail) {
+        if ((loginPhone == null) == (loginEmail == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        MchAccount a = self(mchAccountNo);
+        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(a.getEntityNo()))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        List<MchAccount> members = accounts(a.getEntityNo());
+        MchAccount taken = loginPhone != null ? holder(a.getEntityNo(), members, PHONE, loginPhone)
+                : holder(a.getEntityNo(), members, EMAIL, loginEmail);
+        if (taken != null && !taken.getMchAccountNo().equals(mchAccountNo)) {
+            throw BizException.of(ErrorCode.CONTACT_IN_USE);
+        }
+        return a.getEntityNo();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO setOwnContact(String mchAccountNo, String loginPhone, String loginEmail, String keepToken) {
+        String merchantNo = ownContactTarget(mchAccountNo, loginPhone, loginEmail);
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        MchAccount a = self(mchAccountNo);
+        var before = viewOf(a);
+        // 员工本人收到了验证码：号码记为已验证
+        DataScopeContext.executeWithoutScope(() -> {
+            if (loginPhone != null) logins.setContact(a.getLoginNo(), PHONE, loginPhone, true);
+            else logins.setContact(a.getLoginNo(), EMAIL, loginEmail, true);
+            return null;
+        });
+        tokenStores.of(ai.neargo.shop.auth.Realm.MERCHANT).revokeUserExcept(mchAccountNo, keepToken);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
+                loginPhone != null ? "員工自行修改手机号 " + mask(before.phone()) + " → " + mask(normalized(PHONE, loginPhone))
+                        : "員工自行修改邮箱");
+        return single(merchantNo, a);
     }
 
     @Override
@@ -488,7 +643,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         // 临时密码本身与到期时间由调用方写进登录人（setPassword mustChange）；这里踢会话、记审计
         require(merchantNo, mchAccountNo);
         kicked(mchAccountNo);
-        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null, "重發臨時密碼");
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null, "重發臨時密碼");
     }
 
     @Override
@@ -522,7 +677,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
             return null;
         });
         MchAccount a = require(merchantNo, mchAccountNo);
-        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
                 "轉為聯絡型：" + (loginPhone != null ? "手机号 " + mask(loginPhone) : "邮箱"));
         return single(merchantNo, a);
     }
@@ -617,7 +772,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         if (identityChanged) {
             kicked(mchAccountNo);
         }
-        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_LOGIN_CHANGE, null, null,
                 "修改登录方式：" + String.join("、", changes));
         return single(merchantNo, a);
     }

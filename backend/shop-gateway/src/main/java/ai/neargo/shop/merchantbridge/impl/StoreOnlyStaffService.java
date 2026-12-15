@@ -133,4 +133,29 @@ public class StoreOnlyStaffService {
         }
         return staff.convertToContact(merchantNo, mchAccountNo, loginPhone, loginEmail);
     }
+
+    /** A5 第一步（员工本人）：先挡冲突，再把验证码发到要设的新手机或邮箱；首次设定不需要旧号码的码 */
+    public void startOwnContact(String mchAccountNo, String loginPhone, String loginEmail, String locale) {
+        staff.ownContactTarget(mchAccountNo, loginPhone, loginEmail);
+        boolean phone = loginPhone != null;
+        String recipient = phone ? loginPhone.trim() : MerchantLoginService.normalize(MchLoginCredential.EMAIL, loginEmail);
+        otp.send(new OtpSendService.SendCommand(OtpScenes.LOGIN, phone ? OtpSendService.Channel.SMS : OtpSendService.Channel.EMAIL,
+                        recipient, null, locale, java.util.Map.of(), null),
+                new OtpSendService.OtpContext(OtpEntries.LEGACY_AUTH, null, "staff-me-contact:" + mchAccountNo));
+    }
+
+    /** A5 第二步：核对新号码收到的验证码，写入（已验证），吊销本人其他会话 */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO confirmOwnContact(String mchAccountNo, String loginPhone, String loginEmail, String otpCode,
+                                     String keepToken) {
+        staff.ownContactTarget(mchAccountNo, loginPhone, loginEmail);
+        boolean phone = loginPhone != null;
+        var channel = phone ? OtpSendService.Channel.SMS : OtpSendService.Channel.EMAIL;
+        String recipient = phone ? loginPhone.trim() : MerchantLoginService.normalize(MchLoginCredential.EMAIL, loginEmail);
+        if (otpCode == null || !otp.verifyAndConsume(new OtpSendService.VerifyCommand(OtpScenes.LOGIN, channel, recipient, null, otpCode),
+                new OtpSendService.OtpContext(OtpEntries.LEGACY_AUTH, null, null))) {
+            throw BizException.of(ErrorCode.OTP_INVALID);
+        }
+        return staff.setOwnContact(mchAccountNo, loginPhone, loginEmail, keepToken);
+    }
 }

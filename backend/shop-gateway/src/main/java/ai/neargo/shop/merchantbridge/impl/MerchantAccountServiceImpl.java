@@ -99,8 +99,11 @@ public class MerchantAccountServiceImpl implements MerchantAccountService {
             MchAccount row = DataScopeContext.executeWithoutScope(() -> accounts.selectOne(
                     Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, user.userNo()).last("limit 1")));
             var view = row == null ? null : DataScopeContext.executeWithoutScope(() -> logins.view(row.getLoginNo()));
+            // A6：员工另回登录 Email 与员工编号；写操作员工走 /biz/staff/me/*
             return new Account(row == null ? null : row.getLoginNo(), user.userNo(),
-                    view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone()), null, false, false, null, false, false, mockPrefixes);
+                    view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone()), null,
+                    view != null && view.hasPassword(), false, null, false, false, mockPrefixes,
+                    view == null ? null : view.email(), row == null ? null : row.getEmployeeCode());
         }
         return view(owner(user));
     }

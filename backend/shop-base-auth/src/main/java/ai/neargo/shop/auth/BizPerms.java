@@ -379,7 +379,7 @@ public final class BizPerms {
             Map.entry(POS_DEVICE, "装置管理"),
             Map.entry(POS_DEVICE_UPDATE, "装置软件更新"),
             Map.entry(POS_OFFLINE_LARGE, "离线大额收款"),
-            Map.entry(STAFF_PWD_RESET, "重发员工临时密码"));
+            Map.entry(STAFF_PWD_RESET, "重设本店员工密码与登录资料"));
 
     /**
      * 权限码 → 给人看的一句话；认不出的码原样返回。

@@ -86,6 +86,9 @@ class BizEndpointPermTest {
                     "/biz/auth/verify-password",
                     // 本人登录凭证与注销：作用对象同样是调用者本人；员工会话只读，写操作在服务里回 10403
                     "/biz/auth/account",
+                    // 员工本人改自己的密码与联络方式（A4、A5）：只认员工会话，无需权限码
+                    "/biz/staff/me/password",
+                    "/biz/staff/me/contact",
                     "/biz/auth/phone/change",
                     "/biz/auth/email/bind",
                     "/biz/auth/deregister/precheck",
@@ -774,7 +777,8 @@ class BizEndpointPermTest {
                     put("/biz/staff/{mchAccountNo}/status", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
                     put("/biz/staff/store", BizPerms.STORE_ADMIN);
                     put("/biz/staff/{mchAccountNo}/store", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
-                    put("/biz/staff/login", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/login", BizPerms.STAFF_PWD_RESET);         // A3：老板或店长（本店非店长员工）
+                    put("/biz/staff/password", BizPerms.STAFF_PWD_RESET);      // A2 重设员工密码
                     // 「谁给谁加了什么权限」本身就是权限信息：能看它的人不该比能改它的人多
                     put("/biz/staff/logs", BizPerms.STORE_ADMIN);
                     // 加员工页的默认员工编号（19 号方案 A9）：与加员工同一权限

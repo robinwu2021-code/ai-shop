@@ -48,6 +48,7 @@ class StoreOnlyStaffFlowTest {
     @Autowired private MerchantLoginService logins;
     @Autowired private StoreLoginCodes loginCodes;
     @Autowired private DeviceBindingService devices;
+    @Autowired private ai.neargo.shop.merchant.service.impl.StaffDefaultPassword defaults;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -210,7 +211,7 @@ class StoreOnlyStaffFlowTest {
     // ---------------------------------------------------------------- I12
 
     @Test
-    @DisplayName("I12 店长重发：本店门店型收银员可以；另一位店长、老板、联络型员工、别家门店员工不可以；店员没有这个权限")
+    @DisplayName("I12 店长重发：本店收银员（门店型或联络型）可以；另一位店长、老板、别家门店员工不可以；店员没有这个权限")
     void managerReissues() throws Exception {
         Shop s = shop("1870045004");
         JsonNode manager = addStoreOnly(s, "店长甲", s.store(), "MANAGER");
@@ -231,9 +232,8 @@ class StoreOnlyStaffFlowTest {
         assertThat(peer.path("code").asInt()).isEqualTo(70006);
         assertThat(peer.path("data").path("reason").asString()).isEqualTo("TARGET_NOT_MANAGEABLE");
         assertThat(reissue(mgr, s.store(), s.ownerNo(), "M-3").path("code").asInt()).isNotZero();
-        JsonNode contact = reissue(mgr, s.store(), contactClerk, "M-4");
-        assertThat(contact.path("code").asInt()).isEqualTo(10409);
-        assertThat(contact.path("data").path("reason").asString()).isEqualTo("NOT_STORE_ONLY");
+        // 范围放宽到本店非店长员工（表结构方案 §13-②）：联络型店员也能重发
+        assertThat(reissue(mgr, s.store(), contactClerk, "M-4").path("code").asInt()).isZero();
         assertThat(reissue(mgr, s.store(), farClerk.get("mchAccountNo").asString(), "M-5").path("code").asInt())
                 .isEqualTo(70006);
 
@@ -272,9 +272,9 @@ class StoreOnlyStaffFlowTest {
         assertThat(done.get("data").get("staff").get("accountKind").asString()).isEqualTo("CONTACT");
         assertThat(done.get("data").get("staff").get("loginPhone").asString()).isEqualTo(free);
 
-        // 密码不变：门店代码照样进；联络型不能再走 A12
+        // 密码不变：门店代码照样进；转成联络型后老板仍可重发（表结构方案 §13-②）
         assertThat(storeLogin(s, code, "Hua-own-pass-1", "10.15.5.2").path("code").asInt()).isZero();
-        assertThat(reissue(s.owner(), s.store(), no, "H-1").path("code").asInt()).isEqualTo(10409);
+        assertThat(reissue(s.owner(), s.store(), no, "H-1").path("code").asInt()).isZero();
 
         // 员工登录人不是会员帐号：会员表里没有它
         String person = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?", String.class, no);
@@ -286,6 +286,164 @@ class StoreOnlyStaffFlowTest {
     /** 门店代码登录 → 改密 → 进入，返回会话令牌 */
     private String sessionOf(Shop s, JsonNode staff, String newPassword, String ip) throws Exception {
         return sessionOf(s, staff, newPassword, ip, staff.get("tempPassword").asString());
+    }
+
+    // ---------------------------------------------------------------- W5（TDD-商家端独立登录与员工帐号）
+
+    private static final String DEFAULT_PWD = "Test-Staff-Default-7";
+
+    private JsonNode addStaff(Shop s, Map<String, Object> body) throws Exception {
+        return send(post("/biz/staff").header("Authorization", "Bearer " + s.owner()).header("X-Store-No", s.store()),
+                json.writeValueAsString(body), "10.15.6.1");
+    }
+
+    private JsonNode resetPassword(String token, String store, String accountNo, String password) throws Exception {
+        var body = new HashMap<String, Object>(Map.of("mchAccountNo", accountNo));
+        if (password != null) body.put("password", password);
+        return send(post("/biz/staff/password").header("Authorization", "Bearer " + token).header("X-Store-No", store)
+                .header("Idempotency-Key", "PW-" + System.nanoTime()), json.writeValueAsString(body), "10.15.6.2");
+    }
+
+    @Test
+    @DisplayName("W5-A1 加员工：不传密码用预设密码、首登须改密、不回密码；传了密码直接可用；没配预设密码 DEFAULT_PASSWORD_NOT_CONFIGURED")
+    void addWithDefaultOrGivenPassword() throws Exception {
+        Shop s = shop("1870045011");
+        JsonNode byDefault = addStaff(s, Map.of("displayName", "預設", "storeNo", s.store(), "role", "CLERK"));
+        assertThat(byDefault.path("code").asInt()).as(byDefault.toString()).isZero();
+        JsonNode staff = byDefault.get("data");
+        assertThat(staff.has("tempPassword")).isFalse();
+        assertThat(staff.get("pwdChangeRequired").asBoolean()).isTrue();
+        JsonNode first = storeLogin(s, staff.get("employeeCode").asString(), DEFAULT_PWD, "10.15.6.3");
+        assertThat(first.path("code").asInt()).as(first.toString()).isZero();
+        assertThat(first.get("data").get("mustChangePassword").asBoolean()).isTrue();
+
+        JsonNode given = addStaff(s, Map.of("displayName", "自訂", "storeNo", s.store(), "role", "CLERK",
+                "password", "Given-pass-11"));
+        assertThat(given.path("code").asInt()).as(given.toString()).isZero();
+        assertThat(given.get("data").get("pwdChangeRequired").asBoolean()).isFalse();
+        JsonNode in = storeLogin(s, given.get("data").get("employeeCode").asString(), "Given-pass-11", "10.15.6.3");
+        assertThat(in.path("code").asInt()).as(in.toString()).isZero();
+        assertThat(in.get("data").get("mustChangePassword").asBoolean()).isFalse();
+
+        assertThat(addStaff(s, Map.of("displayName", "短", "storeNo", s.store(), "role", "CLERK", "password", "12345"))
+                .path("code").asInt()).isEqualTo(10400);
+
+        Object saved = org.springframework.test.util.ReflectionTestUtils.getField(defaults, "value");
+        org.springframework.test.util.ReflectionTestUtils.setField(defaults, "value", null);
+        try {
+            JsonNode refused = addStaff(s, Map.of("displayName", "沒配", "storeNo", s.store(), "role", "CLERK"));
+            assertThat(refused.path("code").asInt()).isEqualTo(10400);
+            assertThat(refused.path("data").path("reason").asString()).isEqualTo("DEFAULT_PASSWORD_NOT_CONFIGURED");
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(defaults, "value", saved);
+        }
+    }
+
+    @Test
+    @DisplayName("W5-A2 重设密码：店长可重设本店店员（踢会话、审计 STAFF_PWD_RESET、不含密码）；另一位店长、老板 70006")
+    void managerResetsPassword() throws Exception {
+        Shop s = shop("1870045012");
+        JsonNode manager = addStoreOnly(s, "店長", s.store(), "MANAGER");
+        JsonNode otherManager = addStoreOnly(s, "店長乙", s.store(), "MANAGER");
+        JsonNode clerk = addStoreOnly(s, "收銀", s.store(), "CLERK");
+        String clerkNo = clerk.get("mchAccountNo").asString();
+        String mgr = sessionOf(s, manager, "Mgr-own-pass-2", "10.15.7.1");
+        String clerkSession = sessionOf(s, clerk, "Clerk-own-pass-2", "10.15.7.2");
+
+        JsonNode ok = resetPassword(mgr, s.store(), clerkNo, "Reset-pass-22");
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        assertThat(ok.get("data").get("pwdChangeRequired").asBoolean()).isFalse();
+        assertThat(callStatus(get("/biz/context"), clerkSession, s.store())).as("旧会话被登出").isNotEqualTo(0);
+        assertThat(storeLogin(s, clerk.get("employeeCode").asString(), "Reset-pass-22", "10.15.7.3").path("code").asInt())
+                .isZero();
+        assertThat(jdbc.queryForList("SELECT detail FROM sys_audit_log WHERE target LIKE ?", String.class,
+                "%" + s.entity() + "%").toString()).doesNotContain("Reset-pass-22");
+
+        JsonNode toDefault = resetPassword(s.owner(), s.store(), clerkNo, null);
+        assertThat(toDefault.path("code").asInt()).as(toDefault.toString()).isZero();
+        assertThat(toDefault.get("data").get("pwdChangeRequired").asBoolean()).isTrue();
+
+        for (String target : new String[] {otherManager.get("mchAccountNo").asString(), s.ownerNo()}) {
+            JsonNode refused = resetPassword(mgr, s.store(), target, "Reset-pass-23");
+            assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(70006);
+        }
+        assertThat(resetPassword(s.owner(), s.store(), s.ownerNo(), "Reset-pass-23").path("code").asInt())
+                .as("老板也不能重设自己（全局登录人）").isEqualTo(70006);
+    }
+
+    @Test
+    @DisplayName("W5-A3 店长可改本店店员的员工编号（权限码 biz:staff:pwd-reset）；改另一位店长 70006")
+    void managerUpdatesLogin() throws Exception {
+        Shop s = shop("1870045013");
+        JsonNode manager = addStoreOnly(s, "店長", s.store(), "MANAGER");
+        JsonNode otherManager = addStoreOnly(s, "店長乙", s.store(), "MANAGER");
+        JsonNode clerk = addStoreOnly(s, "收銀", s.store(), "CLERK");
+        String mgr = sessionOf(s, manager, "Mgr-own-pass-3", "10.15.8.1");
+        JsonNode ok = send(post("/biz/staff/login").header("Authorization", "Bearer " + mgr).header("X-Store-No", s.store())
+                        .header("Idempotency-Key", "LG-" + System.nanoTime()),
+                "{\"mchAccountNo\":\"" + clerk.get("mchAccountNo").asString() + "\",\"employeeCode\":\"2088\"}", "10.15.8.2");
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        JsonNode refused = send(post("/biz/staff/login").header("Authorization", "Bearer " + mgr).header("X-Store-No", s.store())
+                        .header("Idempotency-Key", "LG-" + System.nanoTime()),
+                "{\"mchAccountNo\":\"" + otherManager.get("mchAccountNo").asString() + "\",\"employeeCode\":\"2089\"}", "10.15.8.2");
+        assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(70006);
+    }
+
+    @Test
+    @DisplayName("W5-A4/A6 员工自改密码：不能用预设密码；改后本会话保留、其他会话登出、不再要求改密；帐号回员工编号")
+    void staffChangesOwnPassword() throws Exception {
+        Shop s = shop("1870045014");
+        JsonNode clerk = addStaff(s, Map.of("displayName", "自改", "storeNo", s.store(), "role", "CLERK")).get("data");
+        String code = clerk.get("employeeCode").asString();
+        String one = sessionOf(s, clerk, "Self-pass-41", "10.15.9.1", DEFAULT_PWD);
+        String two = enter(storeLogin(s, code, "Self-pass-41", "10.15.9.2").get("data"), null).get("data").get("token").asString();
+
+        JsonNode account = call(get("/biz/auth/account"), one, s.store());
+        assertThat(account.path("data").path("employeeCode").asString()).isEqualTo(code);
+
+        JsonNode same = send(post("/biz/staff/me/password").header("Authorization", "Bearer " + one).header("X-Store-No", s.store()),
+                "{\"password\":\"" + DEFAULT_PWD + "\"}", "10.15.9.3");
+        assertThat(same.path("code").asInt()).isEqualTo(10400);
+        assertThat(same.path("data").path("reason").asString()).isEqualTo("SAME_AS_DEFAULT_PASSWORD");
+
+        JsonNode ok = send(post("/biz/staff/me/password").header("Authorization", "Bearer " + one).header("X-Store-No", s.store()),
+                "{\"password\":\"Self-pass-42\"}", "10.15.9.3");
+        assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
+        assertThat(callStatus(get("/biz/context"), one, s.store())).as("本会话保留").isZero();
+        assertThat(callStatus(get("/biz/context"), two, s.store())).as("其他会话登出").isNotEqualTo(0);
+        JsonNode again = storeLogin(s, code, "Self-pass-42", "10.15.9.4");
+        assertThat(again.path("code").asInt()).as(again.toString()).isZero();
+        assertThat(again.get("data").get("mustChangePassword").asBoolean()).isFalse();
+
+        assertThat(send(post("/biz/staff/me/password").header("Authorization", "Bearer " + s.owner()),
+                "{\"password\":\"Owner-pass-99\"}", "10.15.9.5").path("code").asInt()).as("老板不走这里").isNotZero();
+    }
+
+    @Test
+    @DisplayName("W5-A5 员工自己补手机：先发码到新号码，核对后写入（已验证）、其他会话登出；别人用着 70105")
+    void staffSetsOwnContact() throws Exception {
+        Shop s = shop("1870045015");
+        JsonNode clerk = addStoreOnly(s, "補號", s.store(), "CLERK");
+        String one = sessionOf(s, clerk, "Contact-pass-51", "10.15.10.1");
+        String phone = s.prefix() + "7";
+        var req = post("/biz/staff/me/contact").header("Authorization", "Bearer " + one).header("X-Store-No", s.store());
+        JsonNode sent = send(req, "{\"loginPhone\":\"" + phone + "\"}", "10.15.10.2");
+        assertThat(sent.path("code").asInt()).as(sent.toString()).isZero();
+        assertThat(sent.get("data").get("sent").asBoolean()).isTrue();
+        String otp = otpStore.peek(phone).orElseThrow();
+        JsonNode done = send(post("/biz/staff/me/contact").header("Authorization", "Bearer " + one).header("X-Store-No", s.store()),
+                "{\"loginPhone\":\"" + phone + "\",\"otp\":\"" + otp + "\"}", "10.15.10.2");
+        assertThat(done.path("code").asInt()).as(done.toString()).isZero();
+        assertThat(done.get("data").get("staff").get("accountKind").asString()).isEqualTo("CONTACT");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_credential c JOIN mch_account a ON a.login_no=c.login_no"
+                + " WHERE a.mch_account_no=? AND c.cred_type='PHONE' AND c.verified_at IS NOT NULL", Integer.class,
+                clerk.get("mchAccountNo").asString())).isEqualTo(1);
+
+        JsonNode other = addStoreOnly(s, "撞號", s.store(), "CLERK");
+        String two = sessionOf(s, other, "Contact-pass-52", "10.15.10.3");
+        JsonNode taken = send(post("/biz/staff/me/contact").header("Authorization", "Bearer " + two).header("X-Store-No", s.store()),
+                "{\"loginPhone\":\"" + phone + "\"}", "10.15.10.4");
+        assertThat(taken.path("code").asInt()).isEqualTo(70105);
     }
 
     private String sessionOf(Shop s, JsonNode staff, String newPassword, String ip, String temp) throws Exception {

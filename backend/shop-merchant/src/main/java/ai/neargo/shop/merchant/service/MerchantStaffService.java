@@ -139,12 +139,52 @@ public interface MerchantStaffService {
     }
 
     /**
-     * 重发临时密码的对象（A12）：只能是本主体启用中的门店型员工。{@code byOwner=false}（店长）时
+     * 重发临时密码的对象（A12）：本主体启用中的员工（不再限门店型，表结构方案 §13-②）。{@code byOwner=false}（店长）时
      * 还要求他在 {@code actorStoreNo} 有角色、且所有角色都不是店长 —— 否则 70006 TARGET_NOT_MANAGEABLE。
      *
      * @return 目标员工的商家登录人号（login_no）
      */
     default String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * A1 建员工（表结构方案 §11.2）：建本主体登录人 + 成员行（+ 本店角色）。{@code password} 有则用之；
+     * 没有则用预设密码并要求首登改密；没配预设密码 → 400 {@code DEFAULT_PASSWORD_NOT_CONFIGURED}。
+     * 手机 / Email 都没有时是门店型，门店与角色必填。重新加回已有员工时，只有明确传了密码才覆盖。
+     */
+    default StaffVO create(String merchantNo, String loginPhone, String loginEmail, String displayName,
+                           String employeeCode, String storeNo, String role, String password, String issuedBy) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * A2 重设员工密码：不传用预设密码并要求首登改密。范围同临时密码（老板：本主体员工；店长：本店非店长员工），
+     * 不能重设老板与全局登录人。吊销该员工全部会话，记 {@code STAFF_PWD_RESET}。
+     */
+    default StaffVO resetPassword(String merchantNo, String mchAccountNo, String password, boolean byOwner,
+                                  String actorStoreNo, String issuedBy) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** A3：带店长范围的 {@link #updateLogin(String, String, String, String, String)}（表结构方案 §13-①） */
+    default StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
+                                String employeeCode, boolean byOwner, String actorStoreNo) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** A4 员工本人改密码：与预设密码相同 → 400 {@code SAME_AS_DEFAULT_PASSWORD}；吊销本人其他会话 */
+    default void changeOwnPassword(String mchAccountNo, String password, String keepToken) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** A5 第一步的校验：手机 / Email 恰好一个、格式按主体市场、本主体里别人用着 → 70105；返回主体号 */
+    default String ownContactTarget(String mchAccountNo, String loginPhone, String loginEmail) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** A5 第二步：验证码已验过，写已验证的手机 / Email，吊销本人其他会话，记 {@code STAFF_CONTACT_CHANGE} */
+    default StaffVO setOwnContact(String mchAccountNo, String loginPhone, String loginEmail, String keepToken) {
         throw new UnsupportedOperationException();
     }
 
