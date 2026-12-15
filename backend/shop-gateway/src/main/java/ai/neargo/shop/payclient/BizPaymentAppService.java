@@ -32,8 +32,12 @@ public interface BizPaymentAppService {
     /** 按应用号撤销（near-pay v2 不再用数字授权 id） */
     void revokeGrant(String storeNo, String appNo);
 
-    /** @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8） */
-    CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo);
+    /**
+     * @param bizNo     业务单号（可空，TDD-业务单收款汇总 AC8）
+     * @param presentAs QR 显示收款码 / LINK 付款链接（可空 = LINK），near-pay 只记录，收款列表的 payEntry 据此分（订单页 B2）
+     */
+    CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                        String presentAs);
 
     /** 本店带某个业务单号的付款链接与储值扣款原始行（TDD-业务单收款汇总） */
     ai.neargo.shop.pay.biz.PayBizFacade.BizReceipts receipts(String storeNo, String bizNo);

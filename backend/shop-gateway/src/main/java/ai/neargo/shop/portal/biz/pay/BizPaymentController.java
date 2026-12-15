@@ -58,8 +58,11 @@ public class BizPaymentController {
     public record GrantReq(String appNo, Set<String> actions) {
     }
 
-    /** @param bizNo 业务单号（可空）：餐饮结算单、美业工单等，供业务单收款汇总（TDD-业务单收款汇总 AC8） */
-    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    /**
+     * @param bizNo     业务单号（可空）：餐饮结算单、美业工单等，供业务单收款汇总（TDD-业务单收款汇总 AC8）
+     * @param presentAs 怎么给顾客（可空）：QR 显示收款码 / LINK 付款链接；不传按 LINK。其余值 near-pay 回 400
+     */
+    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs) {
     }
 
     public record VoidLinkReq(String reason) {
@@ -110,7 +113,7 @@ public class BizPaymentController {
     @PostMapping("/biz/payment/collection")
     public CollectView collect(@RequestBody CollectReq req) {
         return app.collect(BizContext.requireStoreNo(), req.amountMinor(), req.subject(), req.expireMinutes(),
-                req.bizNo());
+                req.bizNo(), req.presentAs());
     }
 
     // ---- 本店静态收款码（F45） ----

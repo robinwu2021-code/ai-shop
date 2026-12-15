@@ -101,9 +101,10 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
-    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                               String presentAs) {
         CollectView result = unwrap(() -> pay.collect(storeNo,
-                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo)));
+                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo, presentAs)));
         auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "代客收款 " + amountMinor);
         return result;
     }
