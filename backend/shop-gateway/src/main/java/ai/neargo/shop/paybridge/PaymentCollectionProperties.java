@@ -86,6 +86,7 @@ public class PaymentCollectionProperties {
          */
         private java.util.List<@NotBlank String> routingKeys = new java.util.ArrayList<>(java.util.List.of(
                 "MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
                 "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
         @Min(1) private int deliveryLimit = 5;
     }
