@@ -1658,6 +1658,47 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.NOT_FOUND, () -> terminalRefunds.get(REFUNDER, "OD-AS1", "TRA0", false));
     }
 
+    /** 28 号 AS3：付款明细给真实渠道与实际付款方式；没收款为空，异常收款不算一笔付款 */
+    @Test
+    void saleDetailPaymentsCarryTheRealChannel() {
+        var card = sale("POS-AS3-CARD");
+        assertEquals(List.of(), salePayments(card.storeOrderNo()));
+        var a = wallet(card, "AS3-CARD");
+        terminalPay.payBy(a.attemptNo(), 1000, "APPLE_PAY");
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-AS3"));
+        var row = jdbc.queryForMap("SELECT pay_channel, pay_order_no FROM ord_payment WHERE store_order_no=?", card.storeOrderNo());
+        assertNotNull(row.get("pay_channel"));
+        var paid = salePayments(card.storeOrderNo());
+        assertEquals(1, paid.size());
+        assertEquals(List.of("ONLINE", row.get("pay_channel"), 1000L, "APPLE_PAY", card.storeOrderNo()),
+                List.of(paid.getFirst().kind(), paid.getFirst().channel(), paid.getFirst().amountMinor(),
+                        paid.getFirst().paymentMethod(), paid.getFirst().payDocumentNo()));
+
+        var cash = sale("POS-AS3-CASH");
+        pay(cash, 1000);
+        var offline = salePayments(cash.storeOrderNo());
+        assertEquals(List.of("OFFLINE|OFFLINE|1000"), offline.stream()
+                .map(p -> p.kind() + "|" + p.channel() + "|" + p.amountMinor()).toList());
+
+        var wrong = sale("POS-AS3-EXC");
+        var b = charge(wrong, "AS3-EXC", null);
+        terminalPay.payOn(b.attemptNo(), 1000, "P3-99");
+        assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), "EV-AS3-X"));
+        assertEquals(List.of(), salePayments(wrong.storeOrderNo()));
+    }
+
+    private List<ai.neargo.shop.trade.dto.MerchantOrderFullVO.Payment> salePayments(String storeOrderNo) {
+        var sub = new OrdSubOrder();
+        var row = jdbc.queryForMap("SELECT tenant_no, entity_no, store_no FROM ord_store_order WHERE store_order_no=?",
+                storeOrderNo);
+        sub.setTenantNo((String) row.get("tenant_no"));
+        sub.setEntityNo((String) row.get("entity_no"));
+        sub.setStoreNo((String) row.get("store_no"));
+        sub.setStoreOrderNo(storeOrderNo);
+        return new StoreSaleDetail(collectionRows, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class))
+                .payments(sub);
+    }
+
     private List<String> saleEvents(String subOrderNo) {
         var sub = new OrdSubOrder();
         var row = jdbc.queryForMap("SELECT tenant_no, entity_no, store_no, created_at FROM ord_store_order "

@@ -30,9 +30,14 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人
+     * @param paymentMethod 终端收款的实际付款方式（CARD / APPLE_PAY / GOOGLE_PAY / CARD_WEB），其余为空
      */
     public record Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
-                          String payDocumentNo, String confirmedBy) {
+                          String payDocumentNo, String confirmedBy, String paymentMethod) {
+        public Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
+                       String payDocumentNo, String confirmedBy) {
+            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null);
+        }
     }
 
     public record Operation(long at, String event, String fromStatus, String status, String label,

@@ -123,14 +123,14 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " o.admission_kind='MANUAL_OFFLINE' AND o.pay_channel IS NULL AND o.pay_trade_no"
                     + " IS NULL AND o.points_integrated=0 AND EXISTS (SELECT 1 FROM"
                     + " ord_manual_service_admission d WHERE d.tenant_no=o.tenant_no AND"
-                    + " d.order_no=o.order_no AND d.declaration_no=#{declaration} AND"
+                    + " d.order_no=o.pay_group_no AND d.declaration_no=#{declaration} AND"
                     + " d.payload_hash=#{payload} AND d.admission_kind='MANUAL_OFFLINE' AND"
                     + " d.phase='" + ManualServiceAdmissionPort.STOCK_PENDING + "' AND d.order_revision=#{revision} AND"
                     + " d.declared_minor=o.pay_amount AND d.currency=o.currency AND d.deleted=0) AND"
                     + " NOT EXISTS (SELECT 1 FROM ord_checkout_payment_request p WHERE"
-                    + " p.tenant_no=o.tenant_no AND p.order_no=o.order_no AND p.deleted=0) AND NOT"
+                    + " p.tenant_no=o.tenant_no AND p.order_no=o.pay_group_no AND p.deleted=0) AND NOT"
                     + " EXISTS (SELECT 1 FROM ord_payment_resolution p WHERE p.tenant_no=o.tenant_no"
-                    + " AND p.pay_no=o.order_no AND p.deleted=0)")
+                    + " AND p.pay_no=o.pay_group_no AND p.deleted=0)")
     int confirmParent(
             @Param("order") String order,
             @Param("revision") long revision,
@@ -173,7 +173,7 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " WHERE d.id=#{row.id} AND d.tenant_no='MAIN' AND d.version=#{expected} AND"
                     + " d.order_revision=#{row.orderRevision} AND d.declaration_no=#{row.declarationNo}"
                     + " AND d.payload_hash=#{row.payloadHash} AND d.deleted=0 AND EXISTS (SELECT 1 FROM"
-                    + " ord_pay_group o WHERE o.tenant_no=d.tenant_no AND o.order_no=d.order_no AND"
+                    + " ord_pay_group o WHERE o.tenant_no=d.tenant_no AND o.pay_group_no=d.order_no AND"
                     + " o.version=d.order_revision AND o.status='PAID' AND"
                     + " o.admission_kind='MANUAL_OFFLINE' AND o.receipt_provenance='MANUAL_DECLARATION'"
                     + " AND o.deleted=0)")

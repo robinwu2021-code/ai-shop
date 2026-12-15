@@ -247,6 +247,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         MerchantOrderFullVO.Source source = new MerchantOrderFullVO.Source(sub.getCaller(), sub.getTrafficSource(),
                 main == null ? null : main.getAdmissionKind(), main == null ? null : main.getPayScene());
 
+        // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
+        if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
+            return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source,
+                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
+        }
+
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
         if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
@@ -257,11 +263,6 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         } else if (main == null && sub.getPaidAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("ONLINE", null, nz(sub.getPayAmount()),
                     sub.getPaidAt(), null, sub.getStoreOrderNo(), null));
-        }
-
-        if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
-            return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments,
-                    storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
         }
 
         List<MerchantOrderFullVO.Operation> operations = DataScopeContext.executeWithoutScope(() ->

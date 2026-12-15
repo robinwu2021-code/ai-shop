@@ -803,6 +803,7 @@ CREATE TABLE `ord_store_order` (
   `client_order_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '客户端（POS/小程序）生成的本地单号，用于对账与离线补传',
   `invoice_timing` varchar(16) DEFAULT NULL COMMENT '开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票',
   `replaces_store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单）',
+  `operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来）',
   `points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否',
   `verify_code` varchar(16) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '取货/核销码，支付成功后生成',
   `remark` varchar(255) DEFAULT NULL COMMENT '顾客下单备注',
@@ -889,7 +890,12 @@ CREATE TABLE `ord_store_order` (
   UNIQUE KEY `uk_sub_checkout_operation` (`tenant_no`, `source_operation_no`),
   UNIQUE KEY `uk_store_order_no` (`store_order_no`),
   UNIQUE KEY `uk_verify_code` (`verify_code`),
-  UNIQUE KEY `uk_ord_sub_order_pickup_no_verify_code` (`pickup_no`, `verify_code`)
+  UNIQUE KEY `uk_ord_sub_order_pickup_no_verify_code` (`pickup_no`, `verify_code`),
+  KEY `idx_store_channel_time` (`tenant_no`, `store_no`, `order_channel`, `checkout_at`, `id`),
+  KEY `idx_store_channel_paystate` (`tenant_no`, `store_no`, `order_channel`, `pay_state`, `checkout_at`, `id`),
+  KEY `idx_store_progress` (`tenant_no`, `store_no`, `progress`, `created_at`, `id`),
+  UNIQUE KEY `uk_store_client_no` (`tenant_no`, `store_no`, `client_order_no`),
+  KEY `idx_store_operation` (`tenant_no`, `store_no`, `operation_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号）'
 $$
 CREATE TABLE `ord_item` (
@@ -1391,7 +1397,9 @@ CREATE TABLE `ord_payment` (
   UNIQUE KEY `uk_ord_payment_entity_no_source_request_key` (`entity_no`, `source`, `request_key`),
   UNIQUE KEY `uk_ord_payment_pay_order_no` (`pay_order_no`),
   UNIQUE KEY `uk_ord_payment_redemption_n` (`redemption_no`),
-  UNIQUE KEY `uk_ord_payment_reversal_no` (`reversal_no`)
+  UNIQUE KEY `uk_ord_payment_reversal_no` (`reversal_no`),
+  KEY `idx_payment_store_order` (`tenant_no`, `store_order_no`),
+  KEY `idx_payment_store_method_time` (`tenant_no`, `store_no`, `method`, `received_at`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单收款记录：线上支付回执、线下记账、门店代收、外部凭证核销，用来源区分'
 $$
 CREATE TABLE `ord_terminal_payment` (
@@ -1400,7 +1408,7 @@ CREATE TABLE `ord_terminal_payment` (
   `attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '终端收款尝试号（TPA 开头）；即发给 near-pay 的 outOrderNo',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号',
   `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
-  `pay_group_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售主单号',
+  `pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）',
   `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号；即发给 near-pay 的 bizNo',
   `terminal_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT 'near-pay 终端号（宽度同 acq_pay_order.terminal_no）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空',
@@ -1449,7 +1457,7 @@ CREATE TABLE `ord_terminal_refund` (
   `refund_attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '终端退款尝试号（TRA 开头）；即发给 near-pay 的 outRefundNo',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号',
   `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
-  `pay_group_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售主单号',
+  `pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）',
   `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号',
   `payment_attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '原终端收款尝试号（ord_terminal_payment.attempt_no）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin NOT NULL COMMENT 'near-pay 原支付单号',

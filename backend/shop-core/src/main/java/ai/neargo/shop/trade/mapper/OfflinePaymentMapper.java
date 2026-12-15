@@ -195,4 +195,21 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     List<SaleException> storeSaleExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
             @Param("store") String store, @Param("sub") String sub);
+
+    /** 门店销售单已入账的一笔收款（订单详情的付款明细）；终端收款连尝试表取实际付款方式与渠道交易号 */
+    record SalePayment(String payOrderNo, String payChannel, long amountMinor, LocalDateTime atTime, String actor,
+            String paymentMethod, String channelTradeNo) {}
+
+    @Select("""
+            SELECT p.pay_order_no, p.pay_channel, p.amount_minor, COALESCE(t.paid_at, p.received_at, p.created_at) AS at_time,
+                   p.recorded_by AS actor, t.payment_method, t.channel_trade_no
+              FROM ord_payment p
+              LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
+             WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}
+               AND p.store_order_no=#{sub} AND p.deleted=0 AND p.status='CONFIRMED' AND p.purpose='PAY'
+               AND (t.status IS NULL OR t.status NOT IN ('EXCEPTION','RETURNED'))
+             ORDER BY at_time, p.id
+            """)
+    List<SalePayment> storeSalePayments(@Param("tenant") String tenant, @Param("entity") String entity,
+            @Param("store") String store, @Param("sub") String sub);
 }
