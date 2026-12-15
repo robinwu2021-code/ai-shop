@@ -41,6 +41,13 @@ public class LateCollectionReturnJob implements JobHandler {
     private final StoreOrderSettlementService settlements;
     private final CollectionRefundPort refunds;
     private final Clock clock;
+    /** 订单改造 C7：线上晚到付款的退回；没装为空 */
+    private ai.neargo.shop.trade.payment.OnlinePaymentService online;
+
+    @Autowired(required = false)
+    public void setOnline(ai.neargo.shop.trade.payment.OnlinePaymentService online) {
+        this.online = online;
+    }
 
     @Autowired
     public LateCollectionReturnJob(OfflinePaymentMapper payments, StoreOrderSettlementService settlements,
@@ -76,8 +83,9 @@ public class LateCollectionReturnJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        if (refunds == null) return JobResult.ok("没有接独立支付服务，跳过");
-        var late = DataScopeContext.executeWithoutScope(() -> payments.lateCollections(Math.max(1, limit)));
+        if (refunds == null && online == null) return JobResult.ok("没有接独立支付服务，跳过");
+        var late = refunds == null ? java.util.List.<java.util.Map<String, Object>>of()
+                : DataScopeContext.executeWithoutScope(() -> payments.lateCollections(Math.max(1, limit)));
         int returned = 0, pending = 0, failed = 0;
         for (var row : late) {
             String payOrderNo = (String) col(row, "pay_order_no");
@@ -101,7 +109,31 @@ public class LateCollectionReturnJob implements JobHandler {
                 log.warn("[{}] {} 退回失败：{}", NAME, payOrderNo, e.toString());
             }
         }
-        String detail = "晚到收款 %d 笔：已退回 %d、处理中 %d、失败 %d".formatted(late.size(), returned, pending, failed);
+        // 订单改造 C7 / G4：线上单关了之后才付成功的，按 near-pay 业务类型原路退
+        var lateOnline = online == null ? java.util.List.<java.util.Map<String, Object>>of()
+                : DataScopeContext.executeWithoutScope(() -> payments.lateOnlinePayments(Math.max(1, limit)));
+        for (var row : lateOnline) {
+            String payOrderNo = (String) col(row, "pay_order_no");
+            long amount = ((Number) col(row, "amount_minor")).longValue();
+            try {
+                var r = online.refundLate((String) col(row, "biz_type"), payOrderNo, amount, outRefundNo(payOrderNo),
+                        StoreOrderCollectionLookup.OPERATOR, REASON);
+                if (r != null && "SUCCEEDED".equals(r.status())) {
+                    settlements.recordLateOnlineReturn(payOrderNo, r.payRefundNo(), amount, LocalDateTime.now(clock));
+                    returned++;
+                } else if (r == null || "FAILED".equals(r.status()) || "REJECTED".equals(r.status())) {
+                    failed++;
+                    log.warn("[{}] 线上 {} 原路退回失败（{}），待人工", NAME, payOrderNo, r == null ? "no port" : r.errorCode());
+                } else {
+                    pending++;
+                }
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("[{}] 线上 {} 退回失败：{}", NAME, payOrderNo, e.toString());
+            }
+        }
+        String detail = "晚到收款 %d 笔：已退回 %d、处理中 %d、失败 %d".formatted(late.size() + lateOnline.size(), returned,
+                pending, failed);
         return failed > 0 ? JobResult.failed(detail, "near-pay 不可达或退款失败，下一轮会再试；一直失败的转人工")
                 : JobResult.ok(detail);
     }

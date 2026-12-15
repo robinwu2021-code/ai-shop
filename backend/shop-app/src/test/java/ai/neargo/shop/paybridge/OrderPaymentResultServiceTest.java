@@ -75,6 +75,37 @@ class OrderPaymentResultServiceTest {
         assertThat(ack.status()).isEqualTo("APPLIED");
     }
 
+    /** 订单改造 C7：线上单统一后的 PAY_GROUP 与商城单同一条路 */
+    @Test
+    void payGroupResultTakesTheMallPath() {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY));
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000));
+
+        var ack = service.receive(RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"PAY_GROUP\""));
+
+        verify(repair).markPaid("O1", "NEWEBPAY_CARD_ONETIME", "RQ1");
+        assertThat(ack.status()).isEqualTo("APPLIED");
+    }
+
+    /** 订单改造 C7 / G4：线上单关了以后才付成功，回查确认后记晚到（自动退回），不转订单状态；回查不符让 near-pay 再推 */
+    @Test
+    void paymentAfterTheOrderClosedIsRecordedAsLate() {
+        var settlements = mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair);
+        routed.useStoreOrderCollections(null, settlements);
+        String raw = RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"PAY_GROUP\"");
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.CLOSED));
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000), receipt("PO1", 10000), receipt("PO9", 10000));
+        when(settlements.recordLateOnline("O1", "PO1", "PAY_GROUP", 10000, "TWD", "NEWEBPAY_CARD_ONETIME"))
+                .thenReturn(true, false);
+
+        assertThat(routed.receive(raw).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(raw).status()).isEqualTo("IGNORED");
+        assertThatThrownBy(() -> routed.receive(raw)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        verify(repair, never()).markPaid(any(), any(), any());
+    }
+
     @Test
     void terminalAttemptIsRoutedBeforeTheOrderLookup() {
         var terminal = mock(StoreTerminalPaymentResultPort.class);
@@ -241,11 +272,10 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(lookup, settlements, orders);
     }
 
-    /** 合并支付单（C7 才接）、「＋收款」的关单 / 退款：送达即可，不碰订单 */
+    /** 「＋收款」的关单 / 退款：送达即可，不碰订单（合并支付单 C7 起与商城单同一条路，见 payGroupResultTakesTheMallPath） */
     @Test
-    void payGroupAndBizCollectEventsAreDeliveredOnly() {
+    void bizCollectEventsAreDeliveredOnly() {
         var routed = storeOrderRouted(mock(StoreTerminalPaymentResultPort.class));
-        assertThat(routed.receive(STORE_COLLECTION.replace("STORE_ORDER", "PAY_GROUP")).status()).isEqualTo("IGNORED");
         assertThat(routed.receive(CLOSED.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
                 .status()).isEqualTo("IGNORED");
         assertThat(routed.receive(REFUND.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))

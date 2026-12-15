@@ -3065,6 +3065,12 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             log.warn("[pay-order] 订单 {} 解析不出门店，不建支付单（Q5 会报出来）", order.getPayGroupNo());
             return;
         }
+        if (onlinePayments != null) {
+            // 订单改造 C7：线上收款统一入口（开关打开后业务类型是 PAY_GROUP）
+            onlinePayments.open(order.getPayGroupNo(), first.getStoreNo(), false, open.amountMinor(), open.currency(),
+                    open.subject(), order.getPayDeadlineAt());
+            return;
+        }
         var s = store.get();
         long expireAt = order.getPayDeadlineAt() != null ? order.getPayDeadlineAt()
                 : System.currentTimeMillis() + 15 * 60_000L;
@@ -3072,6 +3078,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 order.getPayGroupNo(), s.storeId(), s.storeName(), s.entityName(), s.market(), open.amountMinor(),
                 open.currency(), open.subject(), expireAt, s.fundsPath()));
     }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ai.neargo.shop.trade.payment.OnlinePaymentService onlinePayments;
 
     @Override
     public SettlePort.PaymentOpen paymentInstructionForCheckout(
@@ -4218,9 +4227,14 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             // 关到支付这一层（R18 · TDD-支付服务-I3支付单退款流水 S7）：提交之后再关 —— 关单回滚而支付单已关的话，
             // 下一次付款会被当成关单后到账。支付侧关前必查单，查到已付就不关
             String orderNo = order.getPayGroupNo();
-            String bizType = industryOwned(order) ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
-            AfterCommit.run("关支付单 orderNo=" + orderNo,
-                    () -> paymentPort.closePayment(bizType, orderNo, reason));
+            boolean industry = industryOwned(order);
+            if (onlinePayments != null) {
+                onlinePayments.closeAfterCommit(orderNo, industry, reason);
+            } else {
+                String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
+                AfterCommit.run("关支付单 orderNo=" + orderNo,
+                        () -> paymentPort.closePayment(bizType, orderNo, reason));
+            }
         }
         return true;
     }

@@ -461,6 +461,49 @@ class StoreOrderMysqlTest {
         assertEquals("CANCELLED|0", orderState(view));
     }
 
+    /** 订单改造 C7 / G4：线上单关了才付成功的记 LATE（只记一次），任务按业务类型原路退全额、记一行退回；重跑不再退 */
+    @Test
+    void lateOnlinePaymentIsReturnedAutomaticallyOnce() {
+        var view = sale("POS-C7-LATE");
+        orders.cancel(CLERK, view.orderNo(), "逾期");
+        jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-C7-LATE' WHERE store_order_no=?", view.subOrderNo());
+        assertFalse(settlements.recordLateOnline("PG-C7-NONE", "PYO-C7-NONE", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
+        assertTrue(settlements.recordLateOnline("PG-C7-LATE", "PYO-C7-LATE", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
+        assertFalse(settlements.recordLateOnline("PG-C7-LATE", "PYO-C7-LATE", "PAY_GROUP", 1000, "TWD", "LINEPAY"),
+                "同一支付单只记一次");
+        var calls = new java.util.ArrayList<String>();
+        var status = new String[] {"PROCESSING"};
+        var port = new ai.neargo.shop.spi.pay.PaymentPort() {
+            public PaymentHandle createPayment(InternalCreatePaymentCmd cmd) { return null; }
+            public PaymentHandle queryPayment(String bizType, String payOrderNo, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+            public PaymentHandle closePayment(String bizType, String outOrderNo, String reason, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+            public RefundHandle requestRefund(InternalRefundCmd cmd) {
+                calls.add(cmd.bizType() + "/" + cmd.payOrderNo() + "/" + cmd.amountMinor() + "/" + cmd.outRefundNo());
+                return new RefundHandle("PRF-C7-1", status[0], null);
+            }
+        };
+        var online = new ai.neargo.shop.trade.payment.OnlinePaymentService(
+                new org.springframework.beans.factory.support.StaticListableBeanFactory(java.util.Map.of("p", port))
+                        .getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
+                new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                        .getBeanProvider(ai.neargo.shop.spi.user.MerchantQueryPort.class), true);
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, null,
+                java.time.Clock.systemUTC());
+        job.setOnline(online);
+        job.run(null);
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no='"
+                + view.subOrderNo() + "'"), "处理中先不记");
+        status[0] = "SUCCEEDED";
+        job.run(null);
+        job.run(null);
+        String out = ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-C7-LATE");
+        assertEquals(List.of("PAY_GROUP/PYO-C7-LATE/1000/" + out), calls.stream().distinct().toList());
+        assertEquals(2, calls.size(), "退回记上之后不再找 near-pay");
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND source='ONLINE'"
+                + " AND amount_minor=-1000 AND store_order_no='" + view.subOrderNo() + "'"));
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
     /** 订单改造 C8：现金先退一部分、再退剩余；退完转已退款并归还库存；同键重放不多退，同键不同金额冲突 */
     @Test
     void cashRefundsInPartsThenInFullRestoresStockAndReplaysByKey() {

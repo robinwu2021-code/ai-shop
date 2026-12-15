@@ -204,6 +204,42 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     int insertPayGroupShare(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
             String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, LocalDateTime receivedAt);
 
+    /**
+     * 订单改造 C7 / G4：线上单关了之后才付成功的一笔，记在第一张门店订单上（异常 LATE，等自动退回）。
+     * {@code note} 记 near-pay 业务类型（退款要按它调）；唯一键 {@code (pay_order_no, store_order_no)} 保证只记一次。
+     */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,request_key,
+                exception_reason,note,received_at)
+            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},#{payGroupNo},
+                #{storeOrderNo},'SUB_ORDER',#{storeOrderNo},'ONLINE','PAY','CONFIRMED',#{payOrderNo},#{payChannel},
+                CONCAT('LATE:',#{storeOrderNo}),'LATE',#{bizType},#{receivedAt})
+            """)
+    int insertLateOnline(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
+            String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, String bizType,
+            LocalDateTime receivedAt);
+
+    /** 订单改造 C7：线上晚到、还没退回的付款 */
+    @Select("""
+            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor,p.note AS biz_type FROM ord_payment p
+            WHERE p.tenant_no='MAIN' AND p.source='ONLINE' AND p.purpose='PAY' AND p.exception_reason='LATE'
+                AND p.pay_order_no IS NOT NULL AND p.deleted=0
+                AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
+                    AND r.purpose='REFUND' AND r.deleted=0)
+            ORDER BY p.id LIMIT #{limit}
+            """)
+    List<java.util.Map<String, Object>> lateOnlinePayments(int limit);
+
+    /** 订单改造 C7：线上晚到那一行 */
+    @Select("""
+            SELECT store_order_no,store_no,record_no,pay_channel,amount_minor FROM ord_payment
+            WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source='ONLINE' AND purpose='PAY'
+                AND exception_reason='LATE' AND deleted=0
+            LIMIT 1
+            """)
+    java.util.Map<String, Object> lateOnlineRow(String no);
+
     /** 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退 */
     @Select("""
             SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor FROM ord_payment p

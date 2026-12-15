@@ -307,6 +307,46 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         });
     }
 
+    @Override
+    public boolean recordLateOnline(String payGroupNo, String payOrderNo, String bizType, long paidMinor,
+                                    String currency, String payChannel) {
+        var byGroup = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                .eq("pay_group_no", payGroupNo).orderByAsc("store_order_no").last("LIMIT 1")));
+        // 单店线上单没有合并支付单：调用方单号就是门店订单号
+        var first = byGroup != null ? byGroup : unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
+                .eq("tenant_no", "MAIN").eq("store_order_no", payGroupNo).last("LIMIT 1")));
+        if (first == null || first.getEntityNo() == null) return false;
+        try {
+            int n = unscoped(() -> offlinePayments.insertLateOnline(first.getEntityNo(), first.getStoreNo(),
+                    BizKey.next(BizKey.OFFLINE_RECORD), paidMinor, currency, payGroupNo, first.getStoreOrderNo(),
+                    payOrderNo, payChannel, bizType, java.time.LocalDateTime.now()));
+            log.warn("[store-order] 线上单 {} 已关，付款 {}（{}）晚到，记异常 LATE 待自动退回", payGroupNo, payOrderNo,
+                    paidMinor);
+            return n > 0;
+        } catch (DuplicateKeyException again) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
+                                          java.time.LocalDateTime refundedAt) {
+        var row = unscoped(() -> offlinePayments.lateOnlineRow(payOrderNo));
+        if (row == null) return false;
+        return Boolean.TRUE.equals(writes.execute(tx -> {
+            var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                    .eq("store_order_no", col(row, "store_order_no")).last("LIMIT 1 FOR UPDATE")));
+            if (sub == null || sub.getEntityNo() == null) return false;
+            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), "ONLINE", refundNo)) > 0) return true;
+            unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
+                    "ONLINE", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
+                    RETURN_NOTE, refundedAt, null));
+            log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
+            return true;
+        }));
+    }
+
     /** {已退（不含退回异常收款）, 退回异常收款} */
     private long[] refundedOf(OrdSubOrder sub) {
         long refunded = 0, returned = 0;

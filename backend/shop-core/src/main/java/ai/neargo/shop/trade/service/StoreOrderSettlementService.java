@@ -95,4 +95,21 @@ public interface StoreOrderSettlementService {
     record TerminalRefund(String subOrderNo, String payOrderNo, String payChannel, String refundNo, long refundMinor,
                           long refundedMinorTotal, boolean full, String kind, java.time.LocalDateTime refundedAt,
                           String operator) { }
+
+    /**
+     * 订单改造 C7 / G4：线上单（合并支付单）关了之后才付成功。记在第一张门店订单上，异常 LATE，不转状态；
+     * 由 {@code LateCollectionReturnJob} 原路退全额。同一支付单只记一次。
+     *
+     * @return 这次记上了
+     */
+    default boolean recordLateOnline(String payGroupNo, String payOrderNo, String bizType, long paidMinor,
+                                     String currency, String payChannel) {
+        return false;
+    }
+
+    /** 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false */
+    default boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
+                                           java.time.LocalDateTime refundedAt) {
+        return false;
+    }
 }
