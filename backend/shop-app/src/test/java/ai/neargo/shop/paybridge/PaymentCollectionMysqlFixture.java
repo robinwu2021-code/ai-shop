@@ -89,9 +89,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
 
     PaymentCollectionMysqlFixture() throws Exception {
         String url = System.getenv("PAYMENT_SSE_JDBC_URL");
-        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:3308/\\?.*"))
+        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:(3308|3499)/\\?.*"))
             throw new IllegalArgumentException(
-                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308/?... is allowed");
+                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308 or :3499 is allowed");
         String dbUser = System.getenv("PAYMENT_SSE_DB_USER"),
                 password = System.getenv("PAYMENT_SSE_DB_PASSWORD");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, dbUser, password));

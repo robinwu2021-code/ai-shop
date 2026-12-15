@@ -1,5 +1,7 @@
 package ai.neargo.shop.paybridge;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -21,7 +23,8 @@ public record PaymentCollectionFact(
         @NotBlank @Size(max = 64) String outOrderNo,
         @NotBlank @Pattern(regexp = "CHECKOUT_QR|BIZ_COLLECT|SANDBOX_H5") String bizType,
         @NotBlank @Size(max = 128) String bizNo,
-        @NotNull @Positive Long storeId,
+        /** 门店的数字外部 id；near-pay 没有时为空（28 号 X1），门店以 {@code storeNo} 定位 */
+        @Positive Long storeId,
         @NotBlank @Size(max = 8) String market,
         @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency,
         @Positive long amountMinor,
@@ -34,4 +37,12 @@ public record PaymentCollectionFact(
         /** The store near-pay resolved from the paid order; absent in senders before 2026-11-16. */
         @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String storeNo,
         @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String tenantNo,
-        @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo) {}
+        @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo) {
+
+    /** 门店号与数字 id 至少给一个，否则无从定位门店 */
+    @JsonIgnore
+    @AssertTrue
+    public boolean isStoreGiven() {
+        return storeNo != null || storeId != null;
+    }
+}
