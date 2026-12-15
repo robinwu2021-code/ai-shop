@@ -34,12 +34,35 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     static final String EVENT_TYPE = "PAYMENT_SUCCEEDED";
     static final String CLOSED_EVENT = "PAYMENT_CLOSED";
     static final String REFUND_EVENT = "REFUND_SUCCEEDED";
+    /** 订单改造 C2：near-pay 发到 {@code STORE_ORDER} 目的地的业务类型（C1），与商城单同一份 v3 载荷 */
+    static final String STORE_ORDER = "STORE_ORDER";
+    static final String PAY_GROUP = "PAY_GROUP";
+    static final String BIZ_COLLECT = "BIZ_COLLECT";
+    static final java.util.Set<String> BIZ_TYPES = java.util.Set.of(PaymentPort.MALL_ORDER, STORE_ORDER, PAY_GROUP, BIZ_COLLECT);
 
     private final TradeMappers.OrderMapper orders;
     private final SettlePort settle;
     private final OrderRepairPort repair;
     /** 门店销售单指定终端收款（outOrderNo 以 TPA 开头）的入账；交易域没装时为空 */
     private final StoreTerminalPaymentResultPort terminalPayments;
+    /** 门店订单收款（出码 / 付款链接，{@code bizType=STORE_ORDER}）回查后入账；独立支付服务没装时为空 */
+    private ai.neargo.shop.paybridge.StoreOrderCollectionLookup collections;
+    private ai.neargo.shop.trade.service.StoreOrderSettlementService settlements;
+
+    @Autowired(required = false)
+    public void setStoreOrderCollections(ObjectProvider<ai.neargo.shop.pay.client.PayBizInternalApi> pay,
+                                         ObjectProvider<ai.neargo.shop.trade.service.StoreOrderSettlementService> settlements) {
+        var api = pay.getIfAvailable();
+        this.collections = api == null ? null : new ai.neargo.shop.paybridge.StoreOrderCollectionLookup(api);
+        this.settlements = settlements.getIfAvailable();
+    }
+
+    /** 直接给回查与落帐（单测、手工装配） */
+    public void useStoreOrderCollections(ai.neargo.shop.paybridge.StoreOrderCollectionLookup collections,
+                                  ai.neargo.shop.trade.service.StoreOrderSettlementService settlements) {
+        this.collections = collections;
+        this.settlements = settlements;
+    }
 
     public OrderPaymentResultServiceImpl(TradeMappers.OrderMapper orders, SettlePort settle, OrderRepairPort repair) {
         this(orders, settle, repair, (StoreTerminalPaymentResultPort) null);
@@ -77,7 +100,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     private Ack closed(JsonNode fact, String sha) {
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
                 orderNo = fact.path("outOrderNo").asString();
-        if (!PaymentPort.MALL_ORDER.equals(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
+        if (!BIZ_TYPES.contains(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
                 || !eventId.equals(CLOSED_EVENT + "|" + payOrderNo + "|1")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
@@ -95,7 +118,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
                 orderNo = fact.path("outOrderNo").asString(), refundNo = fact.path("refundNo").asString();
         long refund = fact.path("refundMinor").asLong(), total = fact.path("refundedMinorTotal").asLong();
-        if (!PaymentPort.MALL_ORDER.equals(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
+        if (!BIZ_TYPES.contains(fact.path("bizType").asString()) || payOrderNo.isBlank() || orderNo.isBlank()
                 || refundNo.isBlank() || refund <= 0 || total < refund
                 || !eventId.equals(REFUND_EVENT + "|" + refundNo + "|1")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
@@ -113,8 +136,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         String eventId = fact.path("eventId").asString(), payOrderNo = fact.path("payOrderNo").asString(),
                 orderNo = fact.path("outOrderNo").asString();
         long paid = fact.path("paidMinor").asLong();
+        String bizType = fact.path("bizType").asString();
         if (!EVENT_TYPE.equals(fact.path("eventType").asString())
-                || !PaymentPort.MALL_ORDER.equals(fact.path("bizType").asString())
+                || !BIZ_TYPES.contains(bizType)
                 || payOrderNo.isBlank() || orderNo.isBlank() || paid <= 0
                 || !eventId.equals(EVENT_TYPE + "|" + payOrderNo + "|2")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
@@ -122,9 +146,14 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         String sha = sha256(raw);
         // 门店销售单的指定终端收款：outOrderNo 是尝试号，不是订单号。必须在查 ord_order 之前分流 ——
         // 查不到订单会回 IGNORED（200），near-pay 就不再重推，这笔钱只能靠补偿任务捞回（TDD-门店销售单指定终端收款 §1）
-        if (orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) && terminalPayments != null) {
+        // 订单改造 C2：门店订单的终端收款（C3 起 bizType=STORE_ORDER）同样按尝试号分流
+        if (orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX) && terminalPayments != null
+                && (PaymentPort.MALL_ORDER.equals(bizType) || STORE_ORDER.equals(bizType))) {
             return terminal(eventId, sha, orderNo, paidFacts(fact));
         }
+        if (STORE_ORDER.equals(bizType)) return storeOrderCollection(fact, eventId, sha, payOrderNo, paid);
+        // 合并支付单的线上收款随 C7 接入；「＋收款」的成功事实走 MERCHANT_COLLECTION，这里送达即可
+        if (!PaymentPort.MALL_ORDER.equals(bizType)) return ignored(eventId, sha, orderNo, bizType + " result not routed here");
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
@@ -151,6 +180,36 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         // 交易号用回查结果的：markPaid 内部会再回查一次并核对渠道与交易号（查单补上渠道交易号前见 G2）
         repair.markPaid(orderNo, receipt.payChannel(), receipt.tradeNo());
         return new Ack(eventId, sha, "APPLIED", null);
+    }
+
+    /**
+     * 门店订单收款（订单改造 C2）：出码、付款链接建的支付单，{@code bizNo} 是门店订单号。按支付单号回查 near-pay，
+     * 回查的业务类型、实收与推送一致才交 {@code attachCollection}（同一支付单只入一次）。挂不上（订单不在本店、已取消、
+     * 币别不符…）由落帐服务记异常，这里回 IGNORED 不再重推。
+     */
+    private Ack storeOrderCollection(JsonNode fact, String eventId, String sha, String payOrderNo, long paid) {
+        String storeNo = fact.path("storeNo").asString(), bizNo = fact.path("bizNo").asString();
+        if (storeNo.isBlank() || bizNo.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
+        }
+        if (collections == null || settlements == null) {
+            return ignored(eventId, sha, bizNo, "store order collections not wired");
+        }
+        java.util.Optional<ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection> confirmed;
+        try {
+            confirmed = collections.paid(storeNo, payOrderNo, STORE_ORDER);
+        } catch (RuntimeException unavailable) {
+            log.warn("[order-payment-result] 门店订单收款回查失败 payOrder={} cause={}", payOrderNo, unavailable.toString());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment query unavailable");
+        }
+        if (confirmed.isEmpty() || confirmed.get().paidMinor() != paid || !bizNo.equals(confirmed.get().bizNo())) {
+            log.warn("[order-payment-result] 门店订单收款推送与回查不符 payOrder={} bizNo={} paid={} confirmed={}",
+                    payOrderNo, bizNo, paid, confirmed.orElse(null));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
+        }
+        boolean attached = settlements.attachCollection(confirmed.get());
+        return attached ? new Ack(eventId, sha, "APPLIED", null)
+                : ignored(eventId, sha, bizNo, "collection already attached or no matching store order");
     }
 
     /** 交易域回查并入账；支付服务不可达回 503 让 near-pay 重试，其余结果都回 200（重试无意义） */

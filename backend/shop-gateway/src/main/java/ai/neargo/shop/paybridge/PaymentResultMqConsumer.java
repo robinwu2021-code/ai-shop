@@ -32,6 +32,13 @@ public class PaymentResultMqConsumer {
     static final String MALL = "MALL.";
     /** 订了 {@code MALL.*} 就必须一起订的键：near-pay mandatory 发送，漏订会被退回并一直重推（26 号文档 §7 第 3 项） */
     static final java.util.List<String> MALL_REQUIRED = java.util.List.of("MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED");
+    /**
+     * 订单改造 C2：near-pay（C1）把门店订单、合并支付单的成功 / 关单 / 退款和「＋收款」的关单 / 退款发到 {@code STORE_ORDER}，
+     * 同样 mandatory。收单 v2 下与 {@code MALL.*} 一起补齐；载荷同 MALL，交同一个 {@link OrderPaymentResultService}
+     */
+    static final String STORE_ORDER = "STORE_ORDER.";
+    static final java.util.List<String> STORE_ORDER_REQUIRED = java.util.List.of(
+            "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED");
 
     private final PaymentCollectionSecurity security;
     private final PaymentResultIntake intake;
@@ -41,8 +48,8 @@ public class PaymentResultMqConsumer {
     public PaymentResultMqConsumer(
             InboundQueues queues, PaymentCollectionProperties.Mq mq,
             PaymentCollectionSecurity security, PaymentResultIntake intake, OrderPaymentResultService orders) {
-        if (orders == null && mq.getRoutingKeys().stream().anyMatch(k -> k.startsWith(MALL))) {
-            throw new IllegalStateException("MALL.* routing keys require shop.pay.acquiring.mode=v2");
+        if (orders == null && mq.getRoutingKeys().stream().anyMatch(k -> k.startsWith(MALL) || k.startsWith(STORE_ORDER))) {
+            throw new IllegalStateException("MALL.* / STORE_ORDER.* routing keys require shop.pay.acquiring.mode=v2");
         }
         this.security = security;
         this.intake = intake;
@@ -56,12 +63,13 @@ public class PaymentResultMqConsumer {
      * 没配 {@code MALL.*}（没开 v2，或有意不收商城单推送）原样不动。
      */
     static java.util.List<String> routingKeys(java.util.List<String> configured) {
-        if (configured.stream().noneMatch(k -> k.startsWith(MALL))) return configured;
+        if (configured.stream().noneMatch(k -> k.startsWith(MALL) || k.startsWith(STORE_ORDER))) return configured;
         var keys = new java.util.ArrayList<>(configured);
-        var added = MALL_REQUIRED.stream().filter(k -> !keys.contains(k)).toList();
+        var added = java.util.stream.Stream.concat(MALL_REQUIRED.stream(), STORE_ORDER_REQUIRED.stream())
+                .filter(k -> !keys.contains(k)).toList();
         if (added.isEmpty()) return configured;
         keys.addAll(added);
-        log.info("[inbound] 收单 v2 的 MALL.* 订阅补上 {}（near-pay mandatory 发送，漏订会被退回重推）", added);
+        log.info("[inbound] 收单 v2 的 MALL.* / STORE_ORDER.* 订阅补上 {}（near-pay mandatory 发送，漏订会被退回重推）", added);
         return java.util.List.copyOf(keys);
     }
 
@@ -76,7 +84,7 @@ public class PaymentResultMqConsumer {
                     message.header(SIGNATURE), message.body());
             String key = message.routingKey() == null ? "" : message.routingKey();
             if (key.startsWith(MERCHANT_COLLECTION)) intake.accept(environment, message.body());
-            else if (key.startsWith(MALL) && orders != null) orders.receive(message.body());
+            else if ((key.startsWith(MALL) || key.startsWith(STORE_ORDER)) && orders != null) orders.receive(message.body());
             else throw new BrokerDeadLetterException("支付结果消息路由键不认识 " + message.messageId() + "：" + key);
         } catch (ResponseStatusException e) {
             if (permanent(e.getStatusCode().value())) {
