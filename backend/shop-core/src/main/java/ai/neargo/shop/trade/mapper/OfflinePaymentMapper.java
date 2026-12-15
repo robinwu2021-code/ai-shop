@@ -36,6 +36,13 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @Select("SELECT * FROM (" + PROJECTION + SCOPE + ") receipts ${ew.customSqlSegment}")
     List<OrdOfflineRecord> list(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
 
+    /**
+     * 订单改造 Q3：条件直接加在 {@code ord_payment} 原列上（列名、取值都是表里的：{@code method='CASH'}），
+     * 走 I6 {@code idx_payment_store_method_time}。上面的 {@link #list} 套了一层改名，条件落在 CASE 表达式上用不上索引。
+     */
+    @Select(PROJECTION + SCOPE + " AND ${ew.sqlSegment}")
+    List<OrdOfflineRecord> listRaw(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
+
     @Select("SELECT COUNT(*) FROM (" + PROJECTION + SCOPE + ") receipts ${ew.customSqlSegment}")
     long count(@Param(Constants.WRAPPER) Wrapper<OrdOfflineRecord> filter);
 
