@@ -119,6 +119,15 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
+    public CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
+                                         Integer expireMinutes, String outOrderNo) {
+        CollectView result = unwrap(() -> pay.collect(storeNo, new CollectReq(operator(), amountMinor, null, expireMinutes,
+                storeOrderNo, presentAs, "STORE_ORDER", outOrderNo)));
+        auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "门店订单收款 " + storeOrderNo + " " + amountMinor);
+        return result;
+    }
+
+    @Override
     public BizReceipts receipts(String storeNo, String bizNo) {
         BizReceipts result = unwrap(() -> pay.receipts(storeNo, operator(), bizNo));
         auditLogPort.record("BIZ_PAY_VIEW", storeNo + "/" + bizNo, "业务单收款记录");

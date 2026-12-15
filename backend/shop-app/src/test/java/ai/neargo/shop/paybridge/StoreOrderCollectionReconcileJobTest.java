@@ -46,13 +46,13 @@ class StoreOrderCollectionReconcileJobTest {
         when(lookup.paidCollectionsOf("ST1", "OS2")).thenReturn(List.of());
         when(payments.countCollection("PYO-DONE")).thenReturn(1L);
         when(payments.countCollection("PYO-NEW")).thenReturn(0L);
-        when(lookup.paid("ST1", "PYO-NEW", "BIZ_COLLECT")).thenReturn(Optional.of(paid("PYO-NEW", "OS1")));
+        when(lookup.paidAsAnyOf("ST1", "PYO-NEW", StoreOrderCollectionReconcileJob.KINDS)).thenReturn(Optional.of(paid("PYO-NEW", "OS1")));
         when(settlements.attachCollection(paid("PYO-NEW", "OS1"))).thenReturn(true);
 
         var result = job.run(null);
 
         verify(settlements).attachCollection(paid("PYO-NEW", "OS1"));
-        verify(lookup, never()).paid("ST1", "PYO-DONE", "BIZ_COLLECT");
+        verify(lookup, never()).paidAsAnyOf("ST1", "PYO-DONE", StoreOrderCollectionReconcileJob.KINDS);
         assertThat(result.toString()).contains("补入收款 1 笔").contains("失败 0 张");
     }
 
@@ -61,7 +61,7 @@ class StoreOrderCollectionReconcileJobTest {
     void collectionOfAnotherOrderIsNotAttached() {
         when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1")));
         when(lookup.paidCollectionsOf("ST1", "OS1")).thenReturn(List.of("PYO-X"));
-        when(lookup.paid("ST1", "PYO-X", "BIZ_COLLECT")).thenReturn(Optional.of(paid("PYO-X", "OS9")));
+        when(lookup.paidAsAnyOf("ST1", "PYO-X", StoreOrderCollectionReconcileJob.KINDS)).thenReturn(Optional.of(paid("PYO-X", "OS9")));
 
         job.run(null);
 
@@ -74,7 +74,7 @@ class StoreOrderCollectionReconcileJobTest {
         when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1"), waiting("OS2")));
         when(lookup.paidCollectionsOf("ST1", "OS1")).thenThrow(new IllegalStateException("pay down"));
         when(lookup.paidCollectionsOf("ST1", "OS2")).thenReturn(List.of("PYO-2"));
-        when(lookup.paid("ST1", "PYO-2", "BIZ_COLLECT")).thenReturn(Optional.of(paid("PYO-2", "OS2")));
+        when(lookup.paidAsAnyOf("ST1", "PYO-2", StoreOrderCollectionReconcileJob.KINDS)).thenReturn(Optional.of(paid("PYO-2", "OS2")));
         when(settlements.attachCollection(any())).thenReturn(true);
 
         var result = job.run(null);
