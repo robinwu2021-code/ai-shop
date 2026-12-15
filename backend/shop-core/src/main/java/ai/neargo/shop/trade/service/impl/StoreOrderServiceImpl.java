@@ -161,7 +161,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
         var prior = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
         if (prior != null) return view(scope, prior);
-        var reused = unscoped(() -> orders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
+        var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
         if (reused != null) throw BizException.of(ErrorCode.CONFLICT);
         // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；重放（上面两条）照常回原单
         if (storeDirectory != null) {
@@ -169,20 +169,19 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
         }
 
-        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）
-        if (cmd.replacesOrderNo() != null
-                && unscoped(() -> orders.selectCount(storeOrders(scope).eq("pay_group_no", cmd.replacesOrderNo()))) == 0) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
+        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
+        String replaces = cmd.replacesOrderNo() == null ? null
+                : unscoped(() -> requireOrder(scope, cmd.replacesOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
         String orderNo;
         // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
         var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
+            // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
             orderNo = unscoped(() -> numbers.withReservation(
-                    Map.of(DocumentType.TRADE_ORDER, 1, DocumentType.TRADE_SUBORDER, 1),
+                    Map.of(DocumentType.TRADE_SUBORDER, 1),
                     () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, plan, locked)))));
+                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, replaces, plan, locked)))));
         } catch (DuplicateKeyException race) {
             releaseAbandoned(locked.get());
             // 同一 clientOrderNo 并发双写：唯一键兜住，输的一路读回赢家那单
@@ -283,44 +282,22 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
 
-    private String insert(Scope scope, CreateCmd cmd, String keyHash, Plan plan,
+    private String insert(Scope scope, CreateCmd cmd, String keyHash, String replaces, Plan plan,
             java.util.concurrent.atomic.AtomicReference<String> locked) {
-        var orderNo = numbers.takeReserved(DocumentType.TRADE_ORDER);
         var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-        var order = new OrdOrder();
-        order.setTenantNo(TENANT);
-        order.setPayGroupNo(orderNo.value());
-        order.setCustomerKind(WALK_IN);
-        order.setIdentityRevision(null);
-        order.setAdmissionKind(STORE_SALE);
-        order.setCaller(CALLER);
-        order.setEntityNo(scope.entityNo());
-        order.setStoreNo(scope.storeNo());
-        order.setOperationNo(keyHash);
-        order.setClientOrderNo(cmd.clientOrderNo());
         String memberNo = cmd.activityFactsVersion() == null ? null : cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
-        order.setUserNo(memberUser);
-        order.setChannel(cmd.channel());
-        order.setInvoiceTiming(cmd.invoiceTiming());
-        order.setCurrency(cmd.currency());
-        order.setGoodsAmount(plan.goodsMinor());
-        order.setFreightAmount(0L);
-        order.setDiscountAmount(plan.discountMinor());
-        order.setPayAmount(plan.totalMinor());
-        order.setStatus(OrdOrder.WAIT_PAY);
-        order.setPointsIntegrated(false);
-        orders.insert(order);
-        if (cmd.replacesOrderNo() != null) {
-            // 显式 SQL：旧实体不带这一列，没加列的库只要不传 replacesOrderNo 就不受影响
-            orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                    .eq("pay_group_no", order.getPayGroupNo()).set("replaces_pay_group_no", cmd.replacesOrderNo()));
-        }
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
         sub.setStoreOrderNo(subNo.value());
-        sub.setPayGroupNo(orderNo.value());
+        sub.setPayGroupNo(null);   // 订单改造 K3：单店没有合并支付单
+        sub.setOperationNo(keyHash);
+        sub.setClientOrderNo(cmd.clientOrderNo());
+        sub.setUserNo(memberUser);
+        sub.setInvoiceTiming(cmd.invoiceTiming());
+        sub.setCurrency(cmd.currency());
+        sub.setReplacesStoreOrderNo(replaces);
         sub.setCustomerKind(WALK_IN);
         sub.setIdentityRevision(null);
         sub.setAdmissionKind(STORE_SALE);
@@ -343,7 +320,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         for (var item : plan.lines()) {
             item.setTenantNo(TENANT);
-            item.setPayGroupNo(orderNo.value());
+            item.setPayGroupNo(null);
             item.setStoreOrderNo(subNo.value());
             item.setSupplyStoreNo(scope.storeNo());
             item.setRefundedQty(0);
@@ -374,7 +351,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 for (int i=0;i<eligible.size();i++) if (activityTotals[i]>0)
                     eligible.set(i,new PosActivityPort.Line("",null,0,0));
             }
-            var use = posActivities.apply(TENANT, scope.entityNo(), scope.storeNo(), orderNo.value(), subNo.value(),
+            var use = posActivities.apply(TENANT, scope.entityNo(), scope.storeNo(), subNo.value(), subNo.value(),
                     memberUser, cmd.currency(), adjustment.activityNo(), amount, eligible);
             if (use.orderOffer() && hasOrderOffer) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             hasOrderOffer |= use.orderOffer();
@@ -400,16 +377,15 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             }
         }
         if (cmd.activityFactsVersion() != null) {
-            PosSaleQuote.record(posFacts, order, subNo.value(), memberNo, cmd.activityFactsVersion(), plan.lines(),
+            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
                     canonicalShares, activityTotals);
         }
-        numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_ORDER", orderNo.value()), orderNo);
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
                 buyer(cmd.buyer()));
         // 最后一步才锁：前面任何一步失败都不用放锁
         if (lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
-        return orderNo.value();
+        return subNo.value();
     }
 
     /**
@@ -456,9 +432,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return view(scope, unscoped(() -> requireOrder(scope, orderNo)));
     }
 
-    private StoreSaleView view(Scope scope, OrdOrder order) {
-        var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("pay_group_no", order.getPayGroupNo()).last("LIMIT 1")));
+    private StoreSaleView view(Scope scope, OrdSubOrder sub) {
         var lines = unscoped(() -> linesOf(sub.getStoreOrderNo()));
         var missing = InvoiceReadinessPolicy.missing(lines);
         var port = invoices.getIfAvailable();
@@ -476,9 +450,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
         var readiness = new InvoiceReadinessView(InvoiceReadinessPolicy.state(sub, invoiceNo != null, missing),
                 missing.stream().map(m -> new MissingView(m.lineNo(), m.fields())).toList(), buyerSet, invoiceNo);
-        long paidMinor = settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getStoreOrderNo(),
-                order.getCurrency());
-        var refunds = settlements.terminalRefunds(order.getEntityNo(), sub.getStoreOrderNo()).stream().map(r -> {
+        long paidMinor = settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                sub.getCurrency());
+        var refunds = settlements.terminalRefunds(sub.getEntityNo(), sub.getStoreOrderNo()).stream().map(r -> {
             // 退回异常收款（P3 review B5）：那笔不是这单的销售收入，没有发票要处理
             if ("RETURN".equals(r.kind())) {
                 return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(), "NONE", null, null);
@@ -490,8 +464,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     done.map(InvoicePort.RefundAdjustment::invoiceNo).orElse(null),
                     done.map(InvoicePort.RefundAdjustment::allowanceNo).orElse(null));
         }).toList();
-        return new StoreSaleView(order.getPayGroupNo(), sub.getStoreOrderNo(), order.getClientOrderNo(), status(sub),
-                order.getCurrency(), order.getPayAmount(), paidMinor, order.getInvoiceTiming(), lineViews, readiness,
+        return new StoreSaleView(StoreSaleNumbers.saleNo(sub), sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
+                sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
                 refunds);
     }
 
@@ -578,7 +552,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var row = new OrdInvoiceDataFill();
         row.setTenantNo(TENANT);
         row.setFillNo(BizKey.next("IDF"));
-        row.setOrderNo(sub.getPayGroupNo());
+        row.setOrderNo(StoreSaleNumbers.saleNo(sub));
         row.setSubOrderNo(sub.getStoreOrderNo());
         row.setEntityNo(scope.entityNo());
         row.setStoreNo(scope.storeNo());
@@ -606,22 +580,27 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             if (terminal != null && terminal.hasActive(sub.getStoreOrderNo()))
                 throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
             // 部分付款的单不能直接取消：钱已经挂在单上，先作废现金记录 / 退收款
-            if (settlements.paidMinor(order.getEntityNo(), order.getStoreNo(), sub.getStoreOrderNo(),
-                    order.getCurrency()) > 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-            int changed = orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                    .eq("pay_group_no", order.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
-                    .set("status", OrdOrder.CANCELLED).set("cancel_reason", reason).setSql("version=version+1"));
-            if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                    sub.getCurrency()) > 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (sub.getPayGroupNo() != null) {
+                // K3 之前建的单还有 1:1 的合并支付单，一起取消
+                int changed = orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
+                        .eq("pay_group_no", sub.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
+                        .set("status", OrdOrder.CANCELLED).set("cancel_reason", reason).setSql("version=version+1"));
+                if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            }
             // P2 店员取消（订单状态机 D3：原来直接写、不看行数）。上面已拦下收过钱、终端收款进行中的单
             var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.MERCHANT, scope.operatorNo(), reason,
                     OrderContext.authorizedOnly().withCollectionPending(false));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId()).set("cancel_reason", reason));
+            String saleNo = StoreSaleNumbers.saleNo(sub);
             events.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "CANCEL", reason));
-            var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), orderNo);
+            var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), saleNo);
             if (facts != null) {
-                posActivities.cancel(orderNo);
-                posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), orderNo, "CANCELLED");
+                posActivities.cancel(saleNo);
+                posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
             }
             stock.release(sub.getStoreOrderNo());   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
@@ -631,24 +610,25 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     // ------------------------------------------------------------------ helpers
 
-    private QueryWrapper<OrdOrder> storeOrders(Scope scope) {
-        return new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT).eq("entity_no", scope.entityNo())
+    /** 本店的门店销售单（订单改造 K3：只读门店订单，旧单的合并支付单不再读） */
+    private QueryWrapper<OrdSubOrder> storeOrders(Scope scope) {
+        return new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT).eq("entity_no", scope.entityNo())
                 .eq("store_no", scope.storeNo()).eq("admission_kind", STORE_SALE);
     }
 
-    private OrdOrder byClientNo(Scope scope, String clientOrderNo) {
-        return orders.selectOne(storeOrders(scope).eq("client_order_no", clientOrderNo));
+    private OrdSubOrder byClientNo(Scope scope, String clientOrderNo) {
+        return subOrders.selectOne(storeOrders(scope).eq("client_order_no", clientOrderNo));
     }
 
-    private OrdOrder requireOrder(Scope scope, String orderNo) {
-        var order = orders.selectOne(storeOrders(scope).eq("pay_group_no", orderNo));
-        if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        return order;
+    /** {@code orderNo}：新单的门店订单号，或旧单的合并支付单号（{@link StoreSaleNumbers}） */
+    private OrdSubOrder requireOrder(Scope scope, String orderNo) {
+        var sub = subOrders.selectOne(storeOrders(scope).apply(StoreSaleNumbers.MATCH, orderNo).last("LIMIT 1"));
+        if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return sub;
     }
 
-    private OrdSubOrder lockSub(OrdOrder order) {
-        return subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("pay_group_no", order.getPayGroupNo()).last("LIMIT 1 FOR UPDATE"));
+    private OrdSubOrder lockSub(OrdSubOrder sub) {
+        return subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("id", sub.getId()).last("FOR UPDATE"));
     }
 
     private List<OrdItem> linesOf(String subOrderNo) {

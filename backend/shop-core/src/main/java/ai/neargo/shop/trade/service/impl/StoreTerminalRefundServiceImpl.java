@@ -18,6 +18,7 @@ import ai.neargo.shop.store.entity.OrdTerminalRefund;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -69,6 +70,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundService {
+
+    /** 订单改造 K3：按门店订单找单（单店新单没有合并支付单） */
+    private ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper subOrders;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSubOrders(ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper subOrders) {
+        this.subOrders = subOrders;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(StoreTerminalRefundServiceImpl.class);
     private static final String TENANT = "MAIN";
@@ -137,7 +146,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
             throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
         }
-        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalPayment paid = unscoped(() -> requirePaid(order, cmd.payOrderNo(), false));
         // near-pay 对 TWD 只收整数元（同终端收款 G4）
         if ("TWD".equals(paid.getCurrency()) && cmd.amountMinor() % 100 != 0) {
@@ -159,7 +168,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
             throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
         }
-        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalPayment held = unscoped(() -> requireException(order, paymentAttemptNo, false));
         // 整笔：实收全额（near-pay 对 TWD 只收整数元，实收本来就是整数元）
         checkRefundable(held, held.getPaidMinor());
@@ -179,7 +188,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
      * 申请与退回共用：权限 / 授权单前置检查，原收款行锁下排队、复核可退额、核销授权单、落库，再预建。
      * {@code source} 按是否加锁取原收款行（普通退款认 SUCCEEDED，退回认 EXCEPTION）。
      */
-    private RefundView open(StoreTerminalRefundPort port, Scope scope, OrdOrder order, OrdTerminalPayment paid,
+    private RefundView open(StoreTerminalRefundPort port, Scope scope, OrdSubOrder order, OrdTerminalPayment paid,
             Function<Boolean, OrdTerminalPayment> source, String kindRequested, long amount,
             String reason, String grantNo, String idemKey, String sha) {
         String attemptNo = sequences == null ? BizKey.next(BizKey.TERMINAL_REFUND_ATTEMPT)
@@ -199,7 +208,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         row.setRefundAttemptNo(attemptNo);
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
-        row.setPayGroupNo(order.getPayGroupNo());
+        row.setPayGroupNo(order.getPayGroupNo());   // 订单改造 K3：单店新单没有合并支付单，为空
         row.setStoreOrderNo(paid.getStoreOrderNo());
         row.setPaymentAttemptNo(paid.getAttemptNo());
         row.setPayOrderNo(paid.getPayOrderNo());
@@ -238,12 +247,12 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             first = byIdem(scope.storeNo(), idemKey);
             if (first == null) throw race;
         }
-        if (first != null) return replay(port, first, sha, order.getPayGroupNo());
+        if (first != null) return replay(port, first, sha, StoreSaleNumbers.saleNo(order));
         return view(prepareRemote(port, row), false);
     }
 
     private RefundView replay(StoreTerminalRefundPort port, OrdTerminalRefund same, String sha, String orderNo) {
-        if (!sha.equals(same.getRequestSha256()) || !same.getPayGroupNo().equals(orderNo)) {
+        if (!sha.equals(same.getRequestSha256()) || !saleNo(same).equals(orderNo)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         OrdTerminalRefund row = UNSENT.contains(same.getStatus()) ? prepareRemote(port, same) : same;
@@ -275,7 +284,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private void checkRefundable(OrdTerminalPayment paid, long amount) {
         long refunded = paid.getRefundedMinor() == null ? 0 : paid.getRefundedMinor();
         long open = unscoped(() -> refunds.selectList(new QueryWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
-                .eq("pay_group_no", paid.getPayGroupNo()).eq("payment_attempt_no", paid.getAttemptNo())
+                .eq("store_order_no", paid.getStoreOrderNo()).eq("payment_attempt_no", paid.getAttemptNo())
                 .in("status", OPEN))).stream()
                 .mapToLong(OrdTerminalRefund::getAmountMinor).sum();
         long refundable = paid.getPaidMinor() - refunded - open;
@@ -286,9 +295,9 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     @Override
     public RefundView get(Scope scope, String orderNo, String refundAttemptNo, boolean refresh) {
-        OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
+        OrdSubOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalRefund row = reload(refundAttemptNo);
-        if (row == null || !row.getPayGroupNo().equals(order.getPayGroupNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row == null || !row.getStoreOrderNo().equals(order.getStoreOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         if (refresh) {
             try {
                 row = sync(row);
@@ -470,7 +479,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         return rows.stream().map(p -> {
             OrdTerminalRefund r = latest.get(p.getAttemptNo());
             String masked = p.getCardMasked();
-            return new ExceptionCase(p.getAttemptNo(), p.getEntityNo(), p.getStoreNo(), p.getPayGroupNo(),
+            return new ExceptionCase(p.getAttemptNo(), p.getEntityNo(), p.getStoreNo(),
+                    p.getPayGroupNo() != null ? p.getPayGroupNo() : p.getStoreOrderNo(),
                     p.getStoreOrderNo(), p.getPayOrderNo(), p.getTerminalNo(),
                     p.getPaidMinor() == null ? 0 : p.getPaidMinor(), p.getCurrency(), p.getStatus(), p.getFailCode(),
                     p.getCardBrand(), masked == null ? null : masked.substring(Math.max(0, masked.length() - 4)),
@@ -514,17 +524,24 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         return unscoped(() -> refunds.update(null, w)) == 1;
     }
 
-    private OrdOrder requireOrder(Scope scope, String orderNo) {
-        OrdOrder order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", TENANT)
+    /** {@code orderNo}：新单的门店订单号，或旧单的合并支付单号（{@link StoreSaleNumbers}） */
+    private OrdSubOrder requireOrder(Scope scope, String orderNo) {
+        OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("pay_group_no", orderNo));
+                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).apply(StoreSaleNumbers.MATCH, orderNo)
+                .last("LIMIT 1"));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }
 
+    /** 退款尝试的对外单号（订单改造 K3：单店新单没有合并支付单，回门店订单号） */
+    private static String saleNo(OrdTerminalRefund r) {
+        return r.getPayGroupNo() != null ? r.getPayGroupNo() : r.getStoreOrderNo();
+    }
+
     /** 本单在终端上收成功的那笔；不是本单的支付单回 NOT_FOUND，没收成功回 PAY_ORDER_STATE */
-    private OrdTerminalPayment requirePaid(OrdOrder order, String payOrderNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getPayGroupNo())
+    private OrdTerminalPayment requirePaid(OrdSubOrder order, String payOrderNo, boolean lock) {
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("store_order_no", order.getStoreOrderNo())
                 .eq("pay_order_no", payOrderNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
@@ -536,8 +553,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     }
 
     /** 本单待退回的异常收款：不是本单的尝试回 NOT_FOUND，不是 EXCEPTION 或没有实收回 PAY_ORDER_STATE */
-    private OrdTerminalPayment requireException(OrdOrder order, String attemptNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getPayGroupNo())
+    private OrdTerminalPayment requireException(OrdSubOrder order, String attemptNo, boolean lock) {
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("store_order_no", order.getStoreOrderNo())
                 .eq("attempt_no", attemptNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
@@ -578,7 +595,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
      * AAD 由 near-pay 按 terminalNo|payOrderNo|refundNo 拼，requestNo 不参与（2026-12-14 NearPay 确认）。
      */
     private RefundView view(OrdTerminalRefund r, boolean replayed) {
-        return new RefundView(r.getRefundAttemptNo(), r.getPayGroupNo(), r.getPayOrderNo(), r.getRefundNo(),
+        return new RefundView(r.getRefundAttemptNo(), saleNo(r), r.getPayOrderNo(), r.getRefundNo(),
                 r.getRefundNo(), r.getKind(), r.getNeedCard() == null ? null : r.getNeedCard() == 1,
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(),
                 r.getExpireAt() == null ? null : r.getExpireAt().atZone(clock.getZone()).toInstant(), r.getFailCode(),

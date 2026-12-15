@@ -88,9 +88,11 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
             String getPayChannel,Long getAmountMinor,String getPaymentNo,Long getSucceededAt,String getPlanJson) {}
 
     private PrintFactRef freezeRefund(OrdAfterSale sale,OrdSubOrder sub,RefundReceiptProof execution,Map<String,Object> benefits) {
-        var order=orders.selectOne(new QueryWrapper<OrdOrder>().eq("pay_group_no",sub.getPayGroupNo())
-                .eq("tenant_no",sub.getTenantNo()));
-        if (order==null || !Objects.equals(order.getCurrency(),execution.getCurrency()))
+        // 订单改造 K3：币别读门店订单；单店零售单没有合并支付单，旧单退回合并支付单
+        var order=sub.getPayGroupNo()==null ? null : orders.selectOne(new QueryWrapper<OrdOrder>()
+                .eq("pay_group_no",sub.getPayGroupNo()).eq("tenant_no",sub.getTenantNo()));
+        String currency=sub.getCurrency()!=null ? sub.getCurrency() : order==null ? null : order.getCurrency();
+        if (currency==null || !Objects.equals(currency,execution.getCurrency()))
             throw new IllegalArgumentException("Refund currency or order binding mismatch");
         var diagnostics=new ArrayList<String>();
         var fields=new LinkedHashMap<String,Object>();
@@ -112,7 +114,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         long sum=0;
         for (var l:plan.lines()) {
             var item=items.selectOne(new QueryWrapper<OrdItem>().eq("id",l.itemId())
-                    .eq("pay_group_no",sub.getPayGroupNo()).eq("store_order_no",sub.getStoreOrderNo()));
+                    .eq("store_order_no",sub.getStoreOrderNo()));
             if(item==null || item.getTitle()==null) { diagnostics.add("print.sourceRefundLineMissing"); continue; }
             lines.add(Map.of("lineRef",String.valueOf(l.itemId()),"title",item.getTitle(),
                     "quantity",String.valueOf(l.qty()),"unit","件","refundAmount",money(l.amountMinor(),execution.getCurrency())));

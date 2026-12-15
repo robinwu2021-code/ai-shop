@@ -129,6 +129,8 @@ ADD_COLUMNS = {
         "`replaces_store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单）'",
         "`points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否'",
         "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
+        # 订单改造 K3（2026-12-15）：单店不再建合并支付单，零售建单去重的操作号搬到门店订单
+        "`operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来）'",
     ],
     # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
     'prd_goods': [
@@ -225,6 +227,9 @@ REPLACE_COLUMNS = {
     # 订单改造 D3（2026-12-15）：状态列放宽到 24，只写长名（WAIT_FULFILL、WAIT_OFFLINE_PAY、POINTS_PENDING）；注释见 COMMENT_OVERRIDES
     ('ord_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
     ('ord_sub_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
+    # 订单改造 K3：单店门店订单没有合并支付单，终端收款、退款尝试只在多店时记合并支付单号
+    ('ord_terminal_payment', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
+    ('ord_terminal_refund', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
     # 取消原因放宽到 500：取消与爽约请求的原因最长 500 字，原来只记在美业操作日志里（TDD-美业域迁移新库 §2.6 第 12 项）
     ('ord_appointment', 'cancel_reason'): "`cancel_reason` varchar(500) DEFAULT NULL COMMENT '取消或爽约原因'",
     ('ord_appointment_revision', 'status'): "`status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿、APPLYING 在途（资源命令已发）、"
@@ -271,9 +276,13 @@ DROP_KEYS = {
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
+# 指定名字的唯一键（订单改造 K3：本地单号去重从 ord_pay_group 搬到门店订单，ER §ord_store_order uk_store_client_no）
+NAMED_UNIQUE = {
+    'ord_sub_order': [('uk_store_client_no', ('tenant_no', 'store_no', 'client_order_no'))],
+}
 NAMED_INDEX = {
     # 订单改造 D4（2026-12-15，订单调用链与查询方案 §6 I1–I3、I5、I6）：订单页、现金标签的查询
-    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id'))],
+    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id')), ('idx_store_operation', ('tenant_no', 'store_no', 'operation_no'))],
     'ord_payment': [('idx_payment_store_order', ('tenant_no', 'sub_order_no')), ('idx_payment_store_method_time', ('tenant_no', 'store_no', 'method', 'received_at', 'id'))],
     'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
@@ -394,6 +403,11 @@ def fix_keys(table, keys, cols):
         if cols_ in have or (('tenant_no',) + cols_) in have:
             continue
         out.append('  UNIQUE KEY `uk_%s_%s` (%s)' % (table, '_'.join(c[:12] for c in cols_)[:40], ', '.join('`%s`' % c for c in cols_)))
+    for iname, cols_ in NAMED_UNIQUE.get(table, []):
+        missing = [c for c in cols_ if c not in names]
+        if missing:
+            raise SystemExit('%s: unique key columns missing %s' % (table, missing))
+        out.append('  UNIQUE KEY `%s` (%s)' % (iname, ', '.join('`%s`' % c for c in cols_)))
     for iname, cols_ in NAMED_INDEX.get(table, []):
         missing = [c for c in cols_ if c not in names]
         if missing:

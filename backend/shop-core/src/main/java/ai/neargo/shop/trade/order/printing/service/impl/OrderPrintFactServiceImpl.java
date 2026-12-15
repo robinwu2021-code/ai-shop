@@ -95,10 +95,10 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
     /** 同一子单、同一场景只冻结一份事实（重入返回已有的那份）；与业务同事务写入并发事件。 */
     private PrintFactRef record(String orderNo, String subNo, String scene,
             java.util.function.Supplier<BizPrintFact> capture) {
+        // 门店订单号全局唯一；订单改造 K3 起单店零售单的事实没有合并支付单号，按它去重会漏
         var existing =
                 facts.selectList(
                         new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
-                                .eq("pay_group_no", orderNo)
                                 .eq("store_order_no", subNo)
                                 .eq("scene", scene));
         if (!existing.isEmpty()) return ref(existing.getFirst());
@@ -248,7 +248,8 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
         var rows =
                 facts.selectList(
                         new QueryWrapper<BizPrintFact>().eq("source_type", PrintFactSourceTypes.ORDER)
-                                .eq("pay_group_no", orderNo)
+                                // 订单改造 K3：单店零售单没有合并支付单，有门店订单号就只按它找
+                                .eq(subNo == null, "pay_group_no", orderNo)
                                 .eq(subNo != null, "store_order_no", subNo));
         for (var row : rows) {
             var ref = ref(row);

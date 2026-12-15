@@ -815,6 +815,16 @@ sudo $B/run.sh restart
 - 没做：旧版 Pocket（测试包 `429fd27e`）连新包的回归（Pocket 任务 IT10，会开真实发票，待批准）；运营端 O1 在 ops-web，这次没部署（Pocket 任务 D1b）。
 - 回退：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-88477b92f-20261215T015242Z $B/release-ref && sudo $B/run.sh restart`。V9 不用回退：旧包不读新列；唯一键改成按主体后，旧包只在同主体两家店同时提同一厂商的代办时会撞键（现在表是空的）。
 
+## 待批准：订单改造第 3 波后半 K3 零售单店不建合并支付单（分支 `claude/order-wave3b`，2026-12-15 起草，**未执行**）
+
+Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 K3；设计 `docs/technical/TDD-订单改造第3波后半-零售单店不建合并支付单.md`。在本机 MySQL 9.7 上用 origin/v2 的测试库结构验过：回填只动「合并支付单下只有这一张门店订单」的行、不改 `updated_at`；本地单号重复时不建唯一键并打印组数；连跑两遍第二遍全部 skipped。须用户在本会话里批准才执行。**要 42 已执行**。
+
+| 序 | 脚本 | 库（.61） | 相对新包 | 内容 |
+|---|---|---|---|---|
+| 1 | `45-trade-store-order-operation.sql` | n_trade_full | **含 K3 的新包之前**（旧包不读这些列，先跑无妨） | 门店订单加 `operation_no` 并从唯一对应的合并支付单回填；加唯一键 `uk_store_client_no (tenant_no, store_no, client_order_no)`、索引 I4 `idx_store_operation`；终端收款 / 退款尝试与门店订单的 `pay_group_no` 改可空（已可空的跳过）；`ALGORITHM=INSTANT` / `INPLACE, LOCK=NONE` |
+
+新包上线后：零售新单 `pay_group_no` 为空，对外单号就是门店订单号（`OS…`）；旧单仍按合并支付单号（`OD…`）查得到。走旧链 Flyway 的环境（.81）由 `V758__store_order_operation_no.sql` 做同样的事。
+
 ## 待批准：订单改造第 2 波 D2、D3、D4（分支 `claude/order-wave2`，2026-12-15 起草，**未执行**）
 
 Pocket 仓 `docs/订单开发任务-2026-12-15.md` 的 D2–D4；设计 `docs/technical/TDD-订单改造D2-门店订单加列与双写.md`。三份都在本机 MySQL 9.7 上各跑两遍验过（结构与新设计 DDL 逐表相同；2 万行下 `EXPLAIN` 都走新索引、没有 filesort）。须用户在本会话里逐份批准才执行。**都要 39 已执行**。

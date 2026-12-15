@@ -245,6 +245,8 @@ public class OrdSubOrder extends BaseEntity {
     private String clientOrderNo;
     private String invoiceTiming;
     private String replacesStoreOrderNo;
+    /** 建单操作号：零售为建单幂等键的摘要（订单改造 K3，从合并支付单搬来） */
+    private String operationNo;
     private Integer pointsIntegrated;
 
     /** 已退总额（含运费，V404） */
