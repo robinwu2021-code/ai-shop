@@ -378,13 +378,13 @@ class StoreOrderMysqlTest {
 
     private String orderState(StoreSaleView view) {
         return jdbc.queryForObject("SELECT CONCAT(status,'|',refunded_minor) FROM ord_store_order WHERE store_order_no=?",
-                String.class, view.subOrderNo());
+                String.class, view.storeOrderNo());
     }
 
     private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refund(StoreSaleView view, Long amount,
             String key) {
         return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
-                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.orderNo(), amount, "客人退货", key));
+                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.storeOrderNo(), amount, "客人退货", key));
     }
 
     private static ai.neargo.shop.trade.service.OrderPageQueryService.Query storeTab(List<String> payStates, String cursor,
@@ -401,7 +401,7 @@ class StoreOrderMysqlTest {
         pay(paid, 1000);
         var unpaid = sale("POS-Q1-UNPAID");
         var cancelled = sale("POS-Q1-CNL");
-        orders.cancel(CLERK, cancelled.orderNo(), null);
+        orders.cancel(CLERK, cancelled.storeOrderNo(), null);
         var after = queries.summary("E1", List.of("S1"), storeTab(null, null, 1));
         for (String state : List.of("PAID", "UNPAID", "CANCELLED")) {
             assertEquals(before.getOrDefault(state, 0L) + 1, after.get(state), state);
@@ -416,13 +416,13 @@ class StoreOrderMysqlTest {
         } while (cursor != null);
         assertEquals(after.get("UNPAID"), (long) unpaidRows.size());
         assertTrue(unpaidRows.stream().allMatch(r -> "UNPAID".equals(r.payState())));
-        assertTrue(unpaidRows.stream().anyMatch(r -> r.storeOrderNo().equals(unpaid.subOrderNo())));
+        assertTrue(unpaidRows.stream().anyMatch(r -> r.storeOrderNo().equals(unpaid.storeOrderNo())));
         // 最新的在前；两行一页，第二页接着第一页
         var first = queries.page("E1", List.of("S1"), storeTab(null, null, 2));
-        assertEquals(List.of(cancelled.subOrderNo(), unpaid.subOrderNo()),
+        assertEquals(List.of(cancelled.storeOrderNo(), unpaid.storeOrderNo()),
                 first.items().stream().map(ai.neargo.shop.trade.service.OrderPageQueryService.Row::storeOrderNo).toList());
         var second = queries.page("E1", List.of("S1"), storeTab(null, first.nextCursor(), 1));
-        assertEquals(paid.subOrderNo(), second.items().getFirst().storeOrderNo());
+        assertEquals(paid.storeOrderNo(), second.items().getFirst().storeOrderNo());
         var row = second.items().getFirst();
         assertEquals(List.of("PAID", "茶葉", 2, 1000L), List.of(row.payState(), row.itemSummary(), row.itemCount(),
                 row.payAmount()));
@@ -437,8 +437,8 @@ class StoreOrderMysqlTest {
     @Test
     void lateCollectionOnACancelledOrderIsReturnedAutomaticallyOnce() {
         var view = sale("POS-K6-LATE");
-        orders.cancel(CLERK, view.orderNo(), "不要了");
-        settlements.attachCollection(collection("PYO-K6-LATE", "S1", view.subOrderNo(), "TWD", 1000));
+        orders.cancel(CLERK, view.storeOrderNo(), "不要了");
+        settlements.attachCollection(collection("PYO-K6-LATE", "S1", view.storeOrderNo(), "TWD", 1000));
         assertEquals("LATE", jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no='PYO-K6-LATE'",
                 String.class));
         var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
@@ -446,7 +446,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "PROCESSING";
         job.run(null);
         assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no='"
-                + view.subOrderNo() + "'"), "处理中先不记");
+                + view.storeOrderNo() + "'"), "处理中先不记");
         collectionRefunds.status = "SUCCEEDED";
         job.run(null);
         job.run(null);
@@ -454,7 +454,7 @@ class StoreOrderMysqlTest {
                 collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).distinct().toList(),
                 "同一个外部退款号");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
-                + " AND store_order_no='" + view.subOrderNo() + "'"));
+                + " AND store_order_no='" + view.storeOrderNo() + "'"));
         assertEquals(2, collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).count(),
                 "退回记上之后不再找 near-pay");
         assertEquals("CANCELLED|0", orderState(view));
@@ -464,8 +464,8 @@ class StoreOrderMysqlTest {
     @Test
     void lateOnlinePaymentIsReturnedAutomaticallyOnce() {
         var view = sale("POS-C7-LATE");
-        orders.cancel(CLERK, view.orderNo(), "逾期");
-        jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-C7-LATE' WHERE store_order_no=?", view.subOrderNo());
+        orders.cancel(CLERK, view.storeOrderNo(), "逾期");
+        jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-C7-LATE' WHERE store_order_no=?", view.storeOrderNo());
         assertFalse(settlements.recordLateOnline("PG-C7-NONE", "PYO-C7-NONE", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
         assertTrue(settlements.recordLateOnline("PG-C7-LATE", "PYO-C7-LATE", "PAY_GROUP", 1000, "TWD", "LINEPAY"));
         assertFalse(settlements.recordLateOnline("PG-C7-LATE", "PYO-C7-LATE", "PAY_GROUP", 1000, "TWD", "LINEPAY"),
@@ -491,7 +491,7 @@ class StoreOrderMysqlTest {
         job.setOnline(online);
         job.run(null);
         assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no='"
-                + view.subOrderNo() + "'"), "处理中先不记");
+                + view.storeOrderNo() + "'"), "处理中先不记");
         status[0] = "SUCCEEDED";
         job.run(null);
         job.run(null);
@@ -499,7 +499,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("PAY_GROUP/PYO-C7-LATE/1000/" + out), calls.stream().distinct().toList());
         assertEquals(2, calls.size(), "退回记上之后不再找 near-pay");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND source='ONLINE'"
-                + " AND amount_minor=-1000 AND store_order_no='" + view.subOrderNo() + "'"));
+                + " AND amount_minor=-1000 AND store_order_no='" + view.storeOrderNo() + "'"));
         assertEquals("CANCELLED|0", orderState(view));
     }
 
@@ -523,11 +523,11 @@ class StoreOrderMysqlTest {
         var rest = refund(view, null, "C8-CASH-0003");
         assertEquals(4600, rest.amountMinor());
         assertEquals("REFUNDED|5000", orderState(view));
-        assertTrue(stock.calls.contains("restore:SRF" + view.subOrderNo() + ":SKU-A*2@S1"), stock.calls.toString());
+        assertTrue(stock.calls.contains("restore:SRF" + view.storeOrderNo() + ":SKU-A*2@S1"), stock.calls.toString());
         assertEquals(2, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND source='OFFLINE' AND store_order_no='"
-                + view.subOrderNo() + "'"));
+                + view.storeOrderNo() + "'"));
         var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
-                view.orderNo(), null);
+                view.storeOrderNo(), null);
         assertEquals(rest.refundNo(), latest.refundNo());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
     }
@@ -538,7 +538,7 @@ class StoreOrderMysqlTest {
         var view = sale("POS-C8-MIX");
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-MIX-0000"));
         pay(view, 400);
-        assertTrue(settlements.attachCollection(collection("PYO-C8-MIX", "S1", view.subOrderNo(), "TWD", 600)));
+        assertTrue(settlements.attachCollection(collection("PYO-C8-MIX", "S1", view.storeOrderNo(), "TWD", 600)));
         var r = refund(view, 800L, "C8-MIX-0001");
         assertEquals(List.of("COLLECT|600|PROCESSING", "CASH|200|CASH_TO_RETURN"), r.legs().stream()
                 .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
@@ -552,7 +552,7 @@ class StoreOrderMysqlTest {
         // 回查：near-pay 回已退，同一个退款号不再记第二次
         collectionRefunds.status = "SUCCEEDED";
         var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
-                view.orderNo(), r.refundNo());
+                view.storeOrderNo(), r.refundNo());
         assertEquals("SUCCEEDED", got.legs().getFirst().outcome());
         assertEquals("COMPLETED|800", orderState(view));
         var last = refund(view, null, "C8-MIX-0003");
@@ -566,15 +566,15 @@ class StoreOrderMysqlTest {
     void cancelVoidsOpenCollectionsFirstAndIsBlockedWhileOneIsPending() {
         var view = sale("POS-C6-CNL");
         openCollections.clear = false;
-        assertCode(ErrorCode.STORE_ORDER_COLLECTION_PENDING, () -> orders.cancel(CLERK, view.orderNo(), "不要了"));
+        assertCode(ErrorCode.STORE_ORDER_COLLECTION_PENDING, () -> orders.cancel(CLERK, view.storeOrderNo(), "不要了"));
         assertEquals("WAIT_PAY", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
-                String.class, view.subOrderNo()));
+                String.class, view.storeOrderNo()));
         openCollections.clear = true;
-        assertEquals("CANCELLED", orders.cancel(CLERK, view.orderNo(), "不要了").status());
-        assertEquals(List.of("S1/" + view.subOrderNo() + "/U1", "S1/" + view.subOrderNo() + "/U1"),
+        assertEquals("CANCELLED", orders.cancel(CLERK, view.storeOrderNo(), "不要了").status());
+        assertEquals(List.of("S1/" + view.storeOrderNo() + "/U1", "S1/" + view.storeOrderNo() + "/U1"),
                 openCollections.voided);
         // 已取消的单再取消：不再找支付服务
-        orders.cancel(CLERK, view.orderNo(), null);
+        orders.cancel(CLERK, view.storeOrderNo(), null);
         assertEquals(2, openCollections.voided.size());
     }
 
@@ -962,22 +962,22 @@ class StoreOrderMysqlTest {
         var view = orders.create(CLERK, cmd);
         assertEquals(List.of("AWAITING_PAYMENT", 2200L), List.of(view.status(), view.totalMinor()));
         var row = jdbc.queryForMap("SELECT caller,fulfillment,admission_kind,order_channel FROM ord_store_order"
-                + " WHERE store_order_no=?", view.subOrderNo());
+                + " WHERE store_order_no=?", view.storeOrderNo());
         assertEquals(List.of("FOOD", "DINE_IN", "STORE_SALE", "STORE"), List.of(row.get("caller"),
                 row.get("fulfillment"), row.get("admission_kind"), row.get("order_channel")));
         assertEquals(List.of("B1|SKU-A|Test Tissue|1800", "B2|SKU-GONE|牛肉麵|500", "B2||其他费用|200"),
                 jdbc.queryForList("SELECT CONCAT_WS('|',source_batch_no,sku_no,title,amount) FROM ord_item"
-                        + " WHERE store_order_no=? ORDER BY id", String.class, view.subOrderNo()));
-        assertTrue(stock.callsOf(view.subOrderNo()).isEmpty(), "菜的库存归餐饮，核心不锁");
+                        + " WHERE store_order_no=? ORDER BY id", String.class, view.storeOrderNo()));
+        assertTrue(stock.callsOf(view.storeOrderNo()).isEmpty(), "菜的库存归餐饮，核心不锁");
         // 同一结帐单号重放回原单
-        assertEquals(view.subOrderNo(), orders.create(CLERK, cmd).subOrderNo());
+        assertEquals(view.storeOrderNo(), orders.create(CLERK, cmd).storeOrderNo());
 
         pay(view, 2200);
-        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
         assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
-                String.class, view.subOrderNo()), "堂食付清即完成");
+                String.class, view.storeOrderNo()), "堂食付清即完成");
         String paid = jdbc.queryForObject("SELECT payload FROM sys_outbox WHERE aggregate_id=? AND event_type="
-                + "'STORE_ORDER_PAID'", String.class, view.subOrderNo());
+                + "'STORE_ORDER_PAID'", String.class, view.storeOrderNo());
         assertTrue(paid.contains("\"caller\":\"FOOD\""), paid);
     }
 

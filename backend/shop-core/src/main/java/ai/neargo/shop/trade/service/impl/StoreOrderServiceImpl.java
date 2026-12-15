@@ -206,7 +206,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
         var allowed = INDUSTRY_CALLERS.get(cmd.caller());
         if (allowed == null || cmd.fulfillment() == null || !allowed.contains(cmd.fulfillment())
-                || cmd.activityFactsVersion() != null || cmd.replacesOrderNo() != null)
+                || cmd.activityFactsVersion() != null || cmd.replacesStoreOrderNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
         return true;
     }

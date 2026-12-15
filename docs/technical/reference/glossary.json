@@ -47711,7 +47711,8 @@
         "name": "ManualMethod",
         "values": [
           "CASH",
-          "OFFLINE_TRANSFER"
+          "OFFLINE_TRANSFER",
+          "STORE_ORDER"
         ],
         "zh": "",
         "module": "shop-base"
@@ -59237,6 +59238,14 @@
       "type": "String",
       "value": "\"trade.purchase-limit.enforce\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreSaleNumbers",
+      "name": "COLLECTABLE",
+      "type": "String",
+      "value": "\"(admission_kind = 'STORE_SALE' OR (caller = 'BEAUTY' AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
+      "zh": "SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。",
       "module": "shop-core"
     },
     {

@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 /**
  * 门店订单收款补漏（订单改造 C2，Pocket 仓 {@code docs/订单开发任务-2026-12-15.md} C2「停掉 MQ 时，对帐任务也能把付款补进来」）。
  *
- * <p>扫最近还在待付款的门店零售单，逐张向 near-pay 取记在它名下、已收成功的收款单（出码、付款链接，{@code biz_no} ＝ 门店订单号），
+ * <p>扫最近还在待付款的门店零售单（及 V4 起的美业柜台单），逐张向 near-pay 取记在它名下、已收成功的收款单（出码、付款链接，{@code biz_no} ＝ 门店订单号），
  * 本地还没入账的按支付单号回查一次再交 {@link StoreOrderSettlementService#attachCollection}（同一支付单只入一次，
  * 与 MQ / HTTP 推送谁先到都一样）。终端收款另有 {@link StoreTerminalPaymentReconcileJob}，这里不管。
  *
@@ -38,8 +38,6 @@ public class StoreOrderCollectionReconcileJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(StoreOrderCollectionReconcileJob.class);
     static final String NAME = "store-order-collection-recon";
     static final java.util.Set<String> KINDS = java.util.Set.of("STORE_ORDER", "BIZ_COLLECT");
-    /** 门店零售单（交易域 StoreOrderServiceImpl.STORE_SALE，包内可见） */
-    static final String STORE_SALE = "STORE_SALE";
 
     @Value("${shop.job.store-order-collection-recon.lookback-hours:24}")
     int lookbackHours = 24;
@@ -88,7 +86,7 @@ public class StoreOrderCollectionReconcileJob implements JobHandler {
         if (collections == null) return JobResult.ok("没有接独立支付服务，跳过");
         LocalDateTime since = LocalDateTime.now(clock).minusHours(lookbackHours);
         var waiting = DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
-                .eq("tenant_no", "MAIN").eq("admission_kind", STORE_SALE)
+                .eq("tenant_no", "MAIN").apply(ai.neargo.shop.trade.service.impl.StoreSaleNumbers.COLLECTABLE)
                 .eq("status", OrdSubOrder.WAIT_PAY).ge("created_at", since)
                 .orderByDesc("id").last("LIMIT " + Math.max(1, limit))));
         int attached = 0;

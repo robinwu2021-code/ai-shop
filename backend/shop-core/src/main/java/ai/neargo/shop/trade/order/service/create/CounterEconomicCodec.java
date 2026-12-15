@@ -252,7 +252,7 @@ public final class CounterEconomicCodec {
     private static void requireLane(CheckoutEconomicSnapshot economic) {
         requireEvidence(economic.evidence());
         check(economic.quoteHash() != null && economic.quoteHash().matches("[0-9a-f]{64}")
-                && reference(economic.entityNo()) && reference(economic.storeNo()) && "CNY".equals(economic.currency())
+                && reference(economic.entityNo()) && reference(economic.storeNo()) && CheckoutCurrencies.valid(economic.currency())
                 && "OFFLINE".equals(economic.payMode()) && "STORE_VERIFY".equals(economic.fulfillment())
                 && "SERVICE_EXECUTION".equals(economic.fulfillmentAuthority())
                 && economic.goodsMinor() > 0 && economic.dueMinor() > 0, "unsupported counter economic lane");

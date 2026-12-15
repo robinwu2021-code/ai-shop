@@ -102,6 +102,13 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " WHERE tenant_no='MAIN' AND pay_no=#{order} AND deleted=0)")
     int financialConflicts(@Param("order") String order);
 
+    /** 订单改造 V4：门店订单上已有的收款（现金流水、出码/链接收款、终端收款，含进行中的） */
+    @Select(
+            "SELECT (SELECT COUNT(*) FROM ord_payment WHERE store_order_no=#{sub} AND deleted=0)"
+                    + "+(SELECT COUNT(*) FROM ord_store_collection WHERE sub_order_no=#{sub} AND deleted=0)"
+                    + "+(SELECT COUNT(*) FROM ord_terminal_payment WHERE store_order_no=#{sub} AND deleted=0)")
+    int storeOrderMoney(@Param("sub") String sub);
+
     @Select(
             "SELECT (SELECT COUNT(*) FROM ord_after_sale WHERE tenant_no='MAIN' AND"
                     + " store_order_no=#{sub} AND deleted=0)+(SELECT COUNT(*) FROM ord_store_order WHERE"
@@ -119,7 +126,8 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " offline_confirmed_by=#{actor},offline_confirmed_at=#{recorded},"
                     + "updated_at=CURRENT_TIMESTAMP(3),version=version+1"
                     + " WHERE o.tenant_no='MAIN' AND o.pay_group_no=#{order} AND o.deleted=0 AND"
-                    + " o.version=#{revision} AND o.status='" + OrdOrder.WAIT_OFFLINE_PAY + "' AND"
+                    + " o.version=#{revision} AND (o.status='" + OrdOrder.WAIT_OFFLINE_PAY + "' OR (o.status='"
+                    + OrdOrder.WAIT_PAY + "' AND o.caller='BEAUTY')) AND"
                     + " o.admission_kind='MANUAL_OFFLINE' AND o.pay_channel IS NULL AND o.pay_trade_no"
                     + " IS NULL AND o.points_integrated=0 AND EXISTS (SELECT 1 FROM"
                     + " ord_manual_service_admission d WHERE d.tenant_no=o.tenant_no AND"
@@ -132,6 +140,37 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " EXISTS (SELECT 1 FROM ord_payment_resolution p WHERE p.tenant_no=o.tenant_no"
                     + " AND p.pay_no=o.pay_group_no AND p.deleted=0)")
     int confirmParent(
+            @Param("order") String order,
+            @Param("revision") long revision,
+            @Param("declaration") String declaration,
+            @Param("payload") String payload,
+            @Param("received") long received,
+            @Param("recorded") long recorded,
+            @Param("actor") String actor);
+
+    /**
+     * 订单改造 V4：美业柜台结帐建的门店订单（合并支付单 WAIT_PAY）经通用收款收齐后，按自动记的那笔收款转已付。
+     * 条件与 {@link #confirmParent} 相同，只是起点是 WAIT_PAY（不再有 WAIT_OFFLINE_PAY）、只认美业柜台单。
+     */
+    @Update(
+            "UPDATE ord_pay_group o SET"
+                    + " status='PAID',paid_at=#{received},receipt_provenance='MANUAL_DECLARATION',"
+                    + " offline_confirmed_by=#{actor},offline_confirmed_at=#{recorded},"
+                    + "updated_at=CURRENT_TIMESTAMP(3),version=version+1"
+                    + " WHERE o.tenant_no='MAIN' AND o.pay_group_no=#{order} AND o.deleted=0 AND"
+                    + " o.version=#{revision} AND o.status='" + OrdOrder.WAIT_PAY + "' AND"
+                    + " o.admission_kind='MANUAL_OFFLINE' AND o.caller='BEAUTY' AND o.pay_channel IS NULL AND"
+                    + " o.pay_trade_no IS NULL AND o.points_integrated=0 AND EXISTS (SELECT 1 FROM"
+                    + " ord_manual_service_admission d WHERE d.tenant_no=o.tenant_no AND"
+                    + " d.order_no=o.pay_group_no AND d.declaration_no=#{declaration} AND"
+                    + " d.payload_hash=#{payload} AND d.admission_kind='MANUAL_OFFLINE' AND"
+                    + " d.phase='" + ManualServiceAdmissionPort.STOCK_PENDING + "' AND d.order_revision=#{revision} AND"
+                    + " d.declared_minor=o.pay_amount AND d.currency=o.currency AND d.deleted=0) AND"
+                    + " NOT EXISTS (SELECT 1 FROM ord_checkout_payment_request p WHERE"
+                    + " p.tenant_no=o.tenant_no AND p.order_no=o.pay_group_no AND p.deleted=0) AND NOT"
+                    + " EXISTS (SELECT 1 FROM ord_payment_resolution p WHERE p.tenant_no=o.tenant_no"
+                    + " AND p.pay_no=o.pay_group_no AND p.deleted=0)")
+    int admitStoreOrderParent(
             @Param("order") String order,
             @Param("revision") long revision,
             @Param("declaration") String declaration,
