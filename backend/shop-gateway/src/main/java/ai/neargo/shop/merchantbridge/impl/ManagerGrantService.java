@@ -19,7 +19,6 @@ import ai.neargo.shop.merchant.service.PosStaffPinService;
 import ai.neargo.shop.user.service.EmailOtpService;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort.Approval;
-import ai.neargo.shop.user.service.AuthService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,7 +59,7 @@ public class ManagerGrantService {
     public record Recorded(String grantNo, boolean approverHadPerm) {}
 
     private final JdbcTemplate db;
-    private final AuthService auth;
+    private final MerchantCredentialVerifier verifier;
     private final MerchantStaffService staff;
     private final BizIdentityResolver identities;
     private final PosStaffPinService pins;
@@ -68,10 +67,10 @@ public class ManagerGrantService {
     private final Clock clock;
 
     public ManagerGrantService(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate db,
-                               AuthService auth, MerchantStaffService staff, BizIdentityResolver identities,
+                               MerchantCredentialVerifier verifier, MerchantStaffService staff, BizIdentityResolver identities,
                                PosStaffPinService pins, RateLimiter limiter, ObjectProvider<Clock> clock) {
         this.db = db;
-        this.auth = auth;
+        this.verifier = verifier;
         this.staff = staff;
         this.identities = identities;
         this.pins = pins;
@@ -197,21 +196,21 @@ public class ManagerGrantService {
             String person = row == null ? null : employeeCodes.personOf(row);
             if (person == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
             try {
-                auth.verifyPasswordOf(person, password);
+                verifier.verifyPasswordOf(person, password);
             } catch (BizException wrong) {
                 if (wrong.errorCode() == ErrorCode.PASSWORD_NOT_SET) throw BizException.of(ErrorCode.PASSWORD_INVALID);
                 throw wrong;
             }
             return row.getMchAccountNo();
         }
-        AuthService.VerifiedPrincipal verified;
+        MerchantCredentialVerifier.Verified verified;
         try {
-            verified = auth.verify(new AuthService.LoginCommand("PASSWORD", principal, password, null, null, null, null));
+            verified = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> verifier.passwordInEntity(merchantNo, principal, password));
         } catch (BizException wrong) {
             if (wrong.errorCode() == ErrorCode.PASSWORD_NOT_SET) throw BizException.of(ErrorCode.PASSWORD_INVALID);
             throw wrong;
         }
-        String account = staff.accountOfLogin(merchantNo, verified.userNo(), principal);
+        String account = staff.accountOfLogin(merchantNo, verified.loginNo(), principal);
         // 密码对、但不是本主体的人：对申请人来说与「没权限」一样
         if (account == null) throw denied("NO_PERM");
         return account;

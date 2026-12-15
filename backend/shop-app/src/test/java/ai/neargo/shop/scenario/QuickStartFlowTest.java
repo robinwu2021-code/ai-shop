@@ -37,6 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class QuickStartFlowTest {
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired
     private ai.neargo.shop.common.OtpStore otpStore;
 
     @Autowired
@@ -146,7 +148,7 @@ class QuickStartFlowTest {
         assertThat(second).as("第二次返回的是同一个主体").isEqualTo(first);
         assertThat(entityMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
                 .<ai.neargo.shop.merchant.entity.MchEntity>lambdaQuery()
-                .eq(ai.neargo.shop.merchant.entity.MchEntity::getOwnerUserNo,
+                .eq(ai.neargo.shop.merchant.entity.MchEntity::getOwnerLoginNo,
                         userNoOfPhone("16600160003"))))
                 .as("库里只有一个主体").isEqualTo(1L);
     }
@@ -422,13 +424,13 @@ class QuickStartFlowTest {
             e.setEntityNo("E-QUOTA-" + i + "-" + System.nanoTime());
             e.setName("已有证照 " + i);
             e.setStatus("ACTIVE");
-            e.setOwnerUserNo(userNo);
+            e.setOwnerLoginNo(userNo);
             entityMapper.insert(e);
 
             var a = new ai.neargo.shop.merchant.entity.MchAccount();
             a.setMchAccountNo("MA-QUOTA-" + i + "-" + System.nanoTime());
             a.setEntityNo(e.getEntityNo());
-            a.setUserNo(userNo);
+            a.setLoginNo(userNo);
             a.setIsOwner(true);
             a.setIsPrimary(false);
             a.setStatus(ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
@@ -460,15 +462,11 @@ class QuickStartFlowTest {
         return json.readTree(body).get("data").get("merchantNo").asString();
     }
 
-    /** 按手机号取 user_no —— A7 之后 btk_ 打不了 /mp/user/profile，要用 C 端会话问。 */
+    /** 老板的商家全局登录人号（老板会话的主体号；与同号会员分开） */
     private String userNoOfPhone(String phone) throws Exception {
-        return userNoOf(TestLogin.consumer(mvc(), json, otpStore, phone));
-    }
-
-    private String userNoOf(String token) throws Exception {
-        String body = mvc().perform(get("/mp/user/profile").header("Authorization", "Bearer " + token))
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("data").get("userNo").asString();
+        return jdbc.queryForObject("SELECT login_no FROM mch_login_credential WHERE scope_key='*'"
+                + " AND cred_type='PHONE' AND cred_value=?", String.class,
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
     }
 
     /** 走完整的「申请 → 审核通过」，拿到一个 ACTIVE 主体 */

@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * {@link MerchantStaffPort} 实现：店主 + 持角色员工 → userNo。
+ * {@link MerchantStaffPort} 实现：店主 + 持角色员工 → 会话主体号（站内信、推送、订阅消息都按它投递）。
+ * 店主是商家全局登录人号（老板会话 USR 的 userNo），员工是 mch_account_no（员工会话 MCH 的 userNo）。
  *
  * <p>调用方在 Outbox 消费线程里（没有登录上下文），查询一律绕开数据域拦截 ——
  * 这里回答的是「事实上谁在这家店任职」，不是「当前登录者能看到谁」。
@@ -22,6 +23,13 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
 
     private final MchAccountMapper accountMapper;
     private final ai.neargo.shop.merchant.service.impl.StoreRoleGrants storeRoleMapper;
+    /** 老板的手机在商家登录人上（mch_account.login_phone 已冻结）；setter 注入，不动构造器 */
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLogins(ai.neargo.shop.merchant.service.MerchantLoginService logins) {
+        this.logins = logins;
+    }
 
     public MerchantStaffPortImpl(MchAccountMapper accountMapper, ai.neargo.shop.merchant.service.impl.StoreRoleGrants storeRoleMapper) {
         this.accountMapper = accountMapper;
@@ -46,8 +54,9 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
             Set<String> userNos = new LinkedHashSet<>();
             accounts.stream()
                     .filter(a -> Boolean.TRUE.equals(a.getIsOwner()))
-                    .map(MchAccount::getUserNo)
+                    .map(MchAccount::getLoginNo)
                     .forEach(userNos::add);
+            // 老板若也挂了角色，上面已按登录人号收过，这里只收员工行
 
             if (roles != null && !roles.isEmpty()) {
                 List<String> accountNos = accounts.stream()
@@ -57,8 +66,8 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
                         .map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::accountNo)
                         .collect(java.util.stream.Collectors.toSet());
                 accounts.stream()
-                        .filter(a -> hit.contains(a.getMchAccountNo()))
-                        .map(MchAccount::getUserNo)
+                        .filter(a -> hit.contains(a.getMchAccountNo()) && !Boolean.TRUE.equals(a.getIsOwner()))
+                        .map(MchAccount::getMchAccountNo)
                         .forEach(userNos::add);
             }
             userNos.remove(null);
@@ -70,7 +79,7 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
      * ⚠️ 同样绕开数据域（理由见类注释）。
      *
      * <p>只取 {@code is_owner=1 AND status=ACTIVE} 的那一个 ——
-     * 停用的账号不该再收到来单短信，而它的 login_phone 还留在表里。
+     * 停用的账号不该再收到来单短信。手机取自老板的全局登录人。
      */
     @Override
     public java.util.Optional<String> ownerPhone(String entityNo) {
@@ -83,9 +92,11 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
                     .eq(MchAccount::getStatus, MchAccount.ACTIVE)
                     .eq(MchAccount::getIsOwner, true)
                     .last("limit 1"));
-            return owner == null ? java.util.Optional.<String>empty()
-                    : java.util.Optional.ofNullable(owner.getLoginPhone())
-                            .filter(p -> !p.isBlank());
+            if (owner == null || owner.getLoginNo() == null || logins == null) return java.util.Optional.<String>empty();
+            var view = logins.view(owner.getLoginNo());
+            // 本地写法：与商家自填的额外号码同一写法才能去重（见 NotificationConsumer#smsOrderPaid）
+            return java.util.Optional.ofNullable(view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone()))
+                    .filter(p -> !p.isBlank());
         });
     }
 }

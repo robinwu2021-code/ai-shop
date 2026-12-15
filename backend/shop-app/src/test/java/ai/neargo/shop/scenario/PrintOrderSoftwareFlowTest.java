@@ -64,6 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class PrintOrderSoftwareFlowTest {
     @TempDir static Path artifacts;
+    @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
     @Autowired WebApplicationContext context;
     @Autowired ObjectMapper json;
     @Autowired OtpStore otp;
@@ -188,7 +190,7 @@ class PrintOrderSoftwareFlowTest {
         notificationEvent.setPayload(json.writeValueAsString(completion));
         notifications.consume(notificationEvent);
         notifications.consume(notificationEvent);
-        String ownerUser = jdbc.queryForObject("select owner_user_no from mch_entity where entity_no=?",
+        String ownerUser = jdbc.queryForObject("select owner_login_no from mch_entity where entity_no=?",
                 String.class, owner.entity());
         assertEquals(1L, count("notify_message", "dedup_key",
                 "PRINT:" + PrintHashes.sha256(notificationEvent.getEventNo() + ":" + ownerUser)));
@@ -211,8 +213,11 @@ class PrintOrderSoftwareFlowTest {
 
         // This employee belongs to the same store: only the action permission should deny these requests.
         String phone = "19600825103";
-        jdbc.update("insert into mch_account(mch_account_no,entity_no,login_phone,status,created_at,updated_at) "
-                + "values('PRINT-COURIER',?,?,'ACTIVE',now(),now())", owner.entity(), phone);
+        // 员工的手机在本主体范围的商家登录人上
+        String courierLogin = logins.createForEntity(owner.entity(), "courier").getLoginNo();
+        logins.setContact(courierLogin, "PHONE", phone, true);
+        jdbc.update("insert into mch_account(mch_account_no,entity_no,login_no,status,created_at,updated_at) "
+                + "values('PRINT-COURIER',?,?,'ACTIVE',now(),now())", owner.entity(), courierLogin);
         jdbc.update("insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at) "
                 + "values('PRINT-COURIER',?,'COURIER',now(),now())", owner.store());
         String courier = TestLogin.merchantStaff(mvc, json, otp, phone);

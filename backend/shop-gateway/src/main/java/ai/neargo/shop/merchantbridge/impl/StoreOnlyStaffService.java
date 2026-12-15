@@ -7,9 +7,11 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.merchant.service.impl.TempPasswords;
-import ai.neargo.shop.user.service.AuthService;
-import ai.neargo.shop.user.service.EmailOtpService;
-import org.springframework.beans.factory.ObjectProvider;
+import ai.neargo.shop.common.otp.OtpEntries;
+import ai.neargo.shop.common.otp.OtpScenes;
+import ai.neargo.shop.common.otp.service.OtpSendService;
+import ai.neargo.shop.merchant.entity.MchLoginCredential;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -20,25 +22,25 @@ import java.time.LocalDateTime;
 /**
  * 门店型员工（19 号方案 §15）：员工没有手机号和 Email，只用「门店代码 + 员工编号 + 密码」在本店的 Pocket 上登录。
  *
- * <p>跨 C 端帐号（{@code usr_account} / {@code usr_identity}，shop-core）与 B 端帐号（{@code mch_account}，shop-merchant）
- * 两个模块，所以编排放在 gateway；两张表都在平台库，一个 {@code PLATFORM} 事务。
+ * <p>登录人与密码在商家登录表（{@code mch_login*}），成员行与门店角色在 {@code mch_account}，都在平台库、一个
+ * {@code PLATFORM} 事务；不碰会员表（TDD-商家端独立登录与员工帐号 W3）。
  *
  * <p>临时密码的原文只出现在返回值里，这里不打日志、不进审计。
  */
 @Service
 public class StoreOnlyStaffService {
 
-    private final AuthService auth;
+    private final MerchantLoginService logins;
     private final MerchantStaffService staff;
     private final TempPasswords temps;
-    private final ObjectProvider<EmailOtpService> emailOtp;
+    private final OtpSendService otp;
 
-    public StoreOnlyStaffService(AuthService auth, MerchantStaffService staff, TempPasswords temps,
-                                 ObjectProvider<EmailOtpService> emailOtp) {
-        this.auth = auth;
+    public StoreOnlyStaffService(MerchantLoginService logins, MerchantStaffService staff, TempPasswords temps,
+                                 OtpSendService otp) {
+        this.logins = logins;
         this.staff = staff;
         this.temps = temps;
-        this.emailOtp = emailOtp;
+        this.otp = otp;
     }
 
     /** 建好的员工 + 只此一次的临时密码 */
@@ -61,8 +63,7 @@ public class StoreOnlyStaffService {
     public Created create(String merchantNo, String displayName, String employeeCode, String storeNo, String role,
                           String issuedBy) {
         var issued = temps.issue(null);
-        String userNo = DataScopeContext.executeWithoutScope(() -> auth.createStaffAccount(displayName, issued.password()));
-        StaffVO vo = staff.addStoreOnly(merchantNo, displayName, employeeCode, storeNo, role, userNo,
+        StaffVO vo = staff.addStoreOnly(merchantNo, displayName, employeeCode, storeNo, role, issued.password(),
                 issued.expiresAt(), issuedBy);
         return new Created(vo, issued.password(), issued.expiresAt());
     }
@@ -81,7 +82,10 @@ public class StoreOnlyStaffService {
             return new TempPassword(replay.get().password(), replay.get().expiresAt());
         }
         var issued = temps.issue(mchAccountNo);
-        DataScopeContext.executeWithoutScope(() -> auth.setPassword(person, issued.password()));
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(person, issued.password(), issuedBy, true, issued.expiresAt());
+            return null;
+        });
         staff.markTempPassword(merchantNo, mchAccountNo, issued.expiresAt(), issuedBy);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -97,38 +101,36 @@ public class StoreOnlyStaffService {
 
     private boolean stillCurrent(String person, String password) {
         try {
-            DataScopeContext.executeWithoutScope(() -> auth.verifyPasswordOf(person, password));
-            return true;
+            return DataScopeContext.executeWithoutScope(() -> logins.isCurrentPassword(person, password));
         } catch (BizException changed) {
             return false;
         }
     }
 
-    /** A13 第一步：先挡冲突，再把验证码发到要补的手机或邮箱 */
+    /** A13 第一步：先挡冲突，再把验证码发到要补的手机或邮箱（登录场景的码，与验证码登录同一套） */
     public void startContact(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
                              String issuedBy, String locale) {
         staff.contactTarget(merchantNo, mchAccountNo, loginPhone, loginEmail);
-        if (DataScopeContext.executeWithoutScope(() -> auth.contactTaken(loginPhone, loginEmail))) {
-            throw BizException.of(ErrorCode.CONTACT_IN_USE);
-        }
-        if (loginPhone != null) {
-            auth.sendOtp(loginPhone, "staff-contact:" + issuedBy);
-        } else {
-            EmailOtpService mail = emailOtp.getIfAvailable();
-            if (mail == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-            mail.send(loginEmail, locale);
-        }
+        boolean phone = loginPhone != null;
+        String recipient = phone ? MerchantLoginService.normalize(MchLoginCredential.PHONE, loginPhone)
+                : MerchantLoginService.normalize(MchLoginCredential.EMAIL, loginEmail);
+        otp.send(new OtpSendService.SendCommand(OtpScenes.LOGIN, phone ? OtpSendService.Channel.SMS : OtpSendService.Channel.EMAIL,
+                        phone ? loginPhone.trim() : recipient, null, locale, java.util.Map.of(), null),
+                new OtpSendService.OtpContext(OtpEntries.LEGACY_AUTH, null, "staff-contact:" + issuedBy));
     }
 
-    /** A13 第二步：员工告知验证码，验过之后登记凭证、转为联络型；密码不变 */
+    /** A13 第二步：员工告知验证码，验过之后登记凭证（已验证）、转为联络型；密码不变 */
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public StaffVO confirmContact(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
-                                  String otp) {
-        String person = staff.contactTarget(merchantNo, mchAccountNo, loginPhone, loginEmail);
+                                  String otpCode) {
+        staff.contactTarget(merchantNo, mchAccountNo, loginPhone, loginEmail);
         boolean phone = loginPhone != null;
-        auth.verify(new AuthService.LoginCommand(phone ? AuthService.GRANT_PHONE_OTP : AuthService.GRANT_EMAIL_OTP,
-                phone ? loginPhone : loginEmail, otp, null, null, true));
-        DataScopeContext.executeWithoutScope(() -> auth.bindStaffContact(person, loginPhone, loginEmail));
+        var channel = phone ? OtpSendService.Channel.SMS : OtpSendService.Channel.EMAIL;
+        String recipient = phone ? loginPhone.trim() : MerchantLoginService.normalize(MchLoginCredential.EMAIL, loginEmail);
+        if (otpCode == null || !otp.verifyAndConsume(new OtpSendService.VerifyCommand(OtpScenes.LOGIN, channel, recipient, null, otpCode),
+                new OtpSendService.OtpContext(OtpEntries.LEGACY_AUTH, null, null))) {
+            throw BizException.of(ErrorCode.OTP_INVALID);
+        }
         return staff.convertToContact(merchantNo, mchAccountNo, loginPhone, loginEmail);
     }
 }

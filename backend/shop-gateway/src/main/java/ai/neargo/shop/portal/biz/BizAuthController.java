@@ -18,7 +18,11 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.community.dto.CommunityVO;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.merchant.entity.MchLogin;
+import ai.neargo.shop.merchant.entity.MchLoginCredential;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
+import ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier;
 import ai.neargo.shop.user.service.EmailOtpService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -34,12 +38,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/** B 端复用个人登录即注册。返回的商家会话记录主体种类，当前门店由每次请求选择。 */
+/** B 端登录即注册：登录人只在商家登录表（不建、不读会员帐号）。返回的商家会话记录主体种类，当前门店由每次请求选择。 */
 @Profile("api")
 @RestController
 public class BizAuthController {
 
-    private final AuthService authService;
+    /** 注册地区清单（setter 注入：手工装配的测试不必传，按缺省配置算） */
+    private ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSignupMarkets(ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets) {
+        this.signupMarkets = signupMarkets;
+    }
+
+    private final MerchantCredentialVerifier verifier;
+    private final MerchantLoginService logins;
     private final OtpSendService otp;
 
     private final LoginAuditor auditor;
@@ -48,7 +61,7 @@ public class BizAuthController {
     private final MerchantStaffService merchantStaffService;
     private final TokenStore tokenStore;
 
-    public BizAuthController(AuthService authService,
+    public BizAuthController(MerchantCredentialVerifier verifier, MerchantLoginService logins,
                              LoginAuditor auditor, CommunityService communityService,
                              BizMerchantController merchantController,
                              MerchantStaffService merchantStaffService,
@@ -56,7 +69,8 @@ public class BizAuthController {
         this.otp = otp;
         this.merchantStaffService = merchantStaffService;
         this.tokenStore = tokenStore;
-        this.authService = authService;
+        this.verifier = verifier;
+        this.logins = logins;
         this.auditor = auditor;
         this.communityService = communityService;
         this.merchantController = merchantController;
@@ -72,40 +86,51 @@ public class BizAuthController {
     @PostMapping("/biz/auth/login")
     public MerchantLoginResp login(@RequestBody @Valid LoginReq req, HttpServletRequest http) {
         // Password login never shows the slider: brute force is held by the per-account try limit
-        // (10 failures / 15 min in AuthServiceImpl). The slider guards code sends only.
-        AuthService.LoginResult result;
+        // (10 failures / 15 min in MerchantCredentialVerifier). The slider guards code sends only.
+        LoginUser personal;
         try {
-            result = authService.login(new AuthService.LoginCommand(
-                    req.grantType(), req.principal(), req.credential(),
-                    // B 端登录不做进店归因：店主登录自己的后台，不是"从谁的分享进的店"
-                    null, null, req.agreed(), req.marketCode()));
+            var verified = verifier.verify(req.grantType(), req.principal(), req.credential());
+            if (verified.loginNo() == null && MerchantCredentialVerifier.GRANT_PHONE_OTP.equals(req.grantType())) {
+                // 这个号码不是老板、但是某家店的员工：进员工身份，不替他开一个老板帐号
+                var staffToken = merchantStaffService.issueStaffSession(req.principal());
+                if (staffToken.isPresent()) return staffResponse(staffToken.get());
+            }
+            personal = DataScopeContext.executeWithoutScope(() -> owner(verified, req));
         } catch (BizException e) {
             /*
-             * **记进 MERCHANT 池，而不是会话所在的 CONSUMER 池。**
-             *
-             * 审计问的是「哪个端在被刷」，那与会话存在哪里是两件事。
-             * A7 之后成功与失败都落在 mch_login_log，两者合到了一处；
-             * 在此之前它们是分开的，因为把 B 端的失败混进 C 端那张表，
-             * 「有人在刷商家登录」就再也看不出来了。
-             *
-             * 只包住 authService.login 这一步：后面查商家档案失败不是登录失败。
+             * **记进 MERCHANT 池。** 审计问的是「哪个端在被刷」；A7 之后成功与失败都落在 mch_login_log。
+             * 只包住核对与建登录人这一步：后面查商家档案失败不是登录失败。
              */
             auditor.failed(Realm.MERCHANT,
                     LoginAuditor.maskPrincipal(req.principal()),
                     e.errorCode() == null ? "UNKNOWN" : e.errorCode().name());
             throw e;
         }
-        // The shared login service issued a consumer credential. Retire it before profile
-        // lookups or audit writes, either of which can fail.
-        tokenStore.revoke(result.token());
-        var personal = LoginUser.merchantByUser(result.user().userNo(), result.user().nickname());
-        var profile = merchantController.profileOf(personal, null, result.user().phone());
-        if (profile.merchantNo().isBlank() && AuthService.GRANT_PHONE_OTP.equals(req.grantType())) {
+        var profile = merchantController.profileOf(personal, null, null);
+        if (profile.merchantNo().isBlank() && MerchantCredentialVerifier.GRANT_PHONE_OTP.equals(req.grantType())) {
+            // 老板帐号还没有店、同号又是别家员工：与改动前一样先进员工身份
             var staffToken = merchantStaffService.issueStaffSession(req.principal());
             if (staffToken.isPresent()) return staffResponse(staffToken.get());
         }
         auditor.succeeded(Realm.MERCHANT, personal.userNo());
         return new MerchantLoginResp(tokenStore.issue(TokenStore.SessionData.of(personal)), profile);
+    }
+
+    /** 核对过的号码对应的全局登录人；验证码登录且还没有时按「登录即注册」新建（要同意条款） */
+    private LoginUser owner(MerchantCredentialVerifier.Verified verified, LoginReq req) {
+        MchLogin login;
+        if (verified.loginNo() != null) {
+            login = logins.byNo(verified.loginNo()).orElseThrow(() -> BizException.of(ErrorCode.PASSWORD_INVALID));
+            if (!MerchantCredentialVerifier.GRANT_PASSWORD.equals(req.grantType())) {
+                logins.setContact(login.getLoginNo(), verified.type(), verified.value(), true);
+            }
+        } else {
+            if (!Boolean.TRUE.equals(req.agreed())) throw BizException.of(ErrorCode.BAD_REQUEST);
+            login = logins.createGlobal(null, verified.type(), verified.value(), MchLogin.ORIGIN_SIGNUP,
+                    ai.neargo.shop.merchantbridge.MerchantSignupMarkets.resolve(signupMarkets, req.marketCode()));
+        }
+        logins.touchLogin(login.getLoginNo());
+        return LoginUser.merchantByUser(login.getLoginNo(), login.getDisplayName() == null ? "" : login.getDisplayName());
     }
 
     @PostMapping("/biz/auth/logout")
@@ -166,21 +191,26 @@ public class BizAuthController {
 
     /**
      * 设置 / 修改登录密码。**要求已登录** —— 当前会话即授权，不收旧密码
-     * （理由见 {@code AuthService#setPassword}：要旧密码会把「忘了密码」变成死路）。
+     * （要旧密码会把「忘了密码」变成死路）。
      *
      * <p>为什么 B 端要有密码：商家每天开好几次 App，每次都等一条短信是实打实的摩擦；
      * 而店里那台共用手机换人时，验证码还得找到号主本人。
      */
     @PostMapping("/biz/auth/password")
     public void setPassword(@RequestBody @jakarta.validation.Valid PasswordReq req) {
-        authService.setPassword(personalUser().userNo(), req.password());
+        String loginNo = personalUser().userNo();
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(loginNo, req.password(), loginNo, false, null);
+            return null;
+        });
     }
 
     /** 我设过密码没有 —— 端上据此决定「我的」页里显示「设置密码」还是「修改密码」 */
     @GetMapping("/biz/auth/password")
     public HasPasswordResp hasPassword() {
-        return new HasPasswordResp(
-                authService.hasPassword(personalUser().userNo()));
+        String loginNo = personalUser().userNo();
+        return new HasPasswordResp(DataScopeContext.executeWithoutScope(() ->
+                logins.credentialOf(loginNo, MchLoginCredential.PASSWORD).isPresent()));
     }
 
     /** @param password 新密码明文，6–32 位（2026-12-15 用户定商户端口径；HTTPS 传输，服务端 bcrypt 存储，**不回显、不入日志**） */

@@ -93,6 +93,6 @@ public class StoreRelinkLocalPolicy {
         return new Check(st,List.copyOf(blockers),staff);
     }
     public boolean owner(String tenant,String user,String entity) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM mch_account WHERE tenant_no=? AND user_no=? AND entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",Integer.class,tenant,user,entity)>0;
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mch_account WHERE tenant_no=? AND login_no=? AND entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",Integer.class,tenant,user,entity)>0;
     }
 }

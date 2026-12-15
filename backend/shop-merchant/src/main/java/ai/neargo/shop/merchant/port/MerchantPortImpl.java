@@ -526,7 +526,9 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         var rows = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(
                 Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchAccount::getEntityNo, entityNo)
-                        .and(w -> w.in(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, userNos)
+                        // 新记录是商家登录人号，迁移前的旧记录是会员号（冻结的 user_no）
+                        .and(w -> w.in(ai.neargo.shop.merchant.entity.MchAccount::getLoginNo, userNos)
+                                .or().in(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, userNos)
                                 .or().in(ai.neargo.shop.merchant.entity.MchAccount::getMchAccountNo, userNos))));
         java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
         for (var a : rows) {
@@ -534,7 +536,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                 continue;
             }
             // 店主按 C 端用户号登录，手机号登录的店员主体号是店员账号号：两种都认
-            for (String key : new String[]{a.getUserNo(), a.getMchAccountNo()}) {
+            for (String key : new String[]{a.getLoginNo(), a.getUserNo(), a.getMchAccountNo()}) {
                 if (key != null && userNos.contains(key)) {
                     out.putIfAbsent(key, a.getDisplayName().trim());
                 }
@@ -1482,7 +1484,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
          */
         String canonical = masterDataPort.canonicalSubject(type);
         m.setLegalForm(canonical != null ? canonical : type);
-        m.setOwnerUserNo(ownerUserNo);
+        m.setOwnerLoginNo(ownerUserNo);
         if (cmd.marketCode()!=null) m.setMarket(cmd.marketCode());
         // 新店从中位分起步，不是 0 分 —— 0 分会让新店在任何按评分排的列表里垫底，
         // 而它还没有任何订单可以证明自己（ADR-009 里「平台推荐位」要解决的也是这个问题）
@@ -1608,7 +1610,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         m.setVerified(false);
         m.setBreachCount(0);
         m.setTags("[]");
-        m.setOwnerUserNo(ownerUserNo);
+        m.setOwnerLoginNo(ownerUserNo);
         m.setJoinedAt(System.currentTimeMillis());
         m.setStatus(MchEntity.PENDING_LICENSE);
         m.setServiceScope(AREA_COMMUNITY);
@@ -1645,7 +1647,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         // Current locking reads, including inactive owner rows. Dropping those rows would
         // silently turn a disabled pending shop into permission to file a new application.
         var owners = staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
-                .eq(MchAccount::getUserNo, userNo).eq(MchAccount::getIsOwner, true)
+                .eq(MchAccount::getLoginNo, userNo).eq(MchAccount::getIsOwner, true)
                 .last("for update"));
         if (owners.isEmpty()) return java.util.Optional.empty();
         var pending = merchantMapper.selectList(Wrappers.<MchEntity>lambdaQuery()
@@ -1668,7 +1670,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         var owned = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(
                 Wrappers.<MchAccount>lambdaQuery()
                         .eq(MchAccount::getEntityNo, entityNo)
-                        .eq(MchAccount::getUserNo, userNo)
+                        .eq(MchAccount::getLoginNo, userNo)
                         .eq(MchAccount::getIsOwner, true)
                         .eq(MchAccount::getStatus, "ACTIVE")
                         .last("limit 1 for update")));
@@ -1689,7 +1691,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         }
         List<String> ownedEntityNos = DataScopeContext.executeWithoutScope(() ->
                 staffMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
-                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, userNo)
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getLoginNo, userNo)
                         .eq(ai.neargo.shop.merchant.entity.MchAccount::getIsOwner, true)
                         .eq(current, ai.neargo.shop.merchant.entity.MchAccount::getStatus, "ACTIVE")
                         .last(current, "for share"))
@@ -1725,7 +1727,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         }
         long owned = DataScopeContext.executeWithoutScope(() ->
                 staffMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
-                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, ownerUserNo)
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getLoginNo, ownerUserNo)
                         .eq(ai.neargo.shop.merchant.entity.MchAccount::getIsOwner, true)
                         .last(current, defaultStoreCurrentLock))
                 .stream().map(ai.neargo.shop.merchant.entity.MchAccount::getEntityNo)
@@ -1749,14 +1751,14 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         boolean exists = DataScopeContext.executeWithoutScope(() ->
                 staffMapper.exists(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchAccount::getEntityNo, merchantNo)
-                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, ownerUserNo)));
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getLoginNo, ownerUserNo)));
         if (exists) {
             return;
         }
         var staff = new ai.neargo.shop.merchant.entity.MchAccount();
         staff.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
         staff.setEntityNo(merchantNo);
-        staff.setUserNo(ownerUserNo);
+        staff.setLoginNo(ownerUserNo);   // 老板的商家登录人号
         staff.setIsOwner(true);
         /*
          * 老板的员工编号固定 1001（19 号方案 §3.3）：门店代码登录用它。新主体里没人占着它；
@@ -1771,7 +1773,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         // 第一个主体自动成为默认；已有主体时不抢默认 —— 那是用户自己的选择
         boolean hasPrimary = DataScopeContext.executeWithoutScope(() ->
                 staffMapper.exists(Wrappers.<ai.neargo.shop.merchant.entity.MchAccount>lambdaQuery()
-                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getUserNo, ownerUserNo)
+                        .eq(ai.neargo.shop.merchant.entity.MchAccount::getLoginNo, ownerUserNo)
                         .eq(ai.neargo.shop.merchant.entity.MchAccount::getIsPrimary, true)));
         staff.setIsPrimary(!hasPrimary);
         staff.setStatus(ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
@@ -2175,13 +2177,25 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         }
     }
 
+    private ai.neargo.shop.merchant.mapper.MerchantMappers.MchLoginMapper loginMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLoginMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchLoginMapper loginMapper) {
+        this.loginMapper = loginMapper;
+    }
+
     @Override
     public java.util.Optional<String> ownerUserNoOf(String merchantNo) {
         MchEntity m = DataScopeContext.executeWithoutScope(() ->
                 merchantMapper.selectOne(
                 Wrappers.<MchEntity>lambdaQuery().eq(MchEntity::getEntityNo, merchantNo).last("LIMIT 1")));
-        return m == null ? java.util.Optional.empty()
-                : java.util.Optional.ofNullable(m.getOwnerUserNo());
+        if (m == null || m.getOwnerLoginNo() == null || loginMapper == null) return java.util.Optional.empty();
+        // 老板是商家登录人；能与会员侧（邻居自提点 owner_ref）对上的只有迁移前的会员号
+        var login = DataScopeContext.executeWithoutScope(() -> loginMapper.selectOne(
+                Wrappers.<ai.neargo.shop.merchant.entity.MchLogin>lambdaQuery()
+                        .eq(ai.neargo.shop.merchant.entity.MchLogin::getLoginNo, m.getOwnerLoginNo())
+                        .last("LIMIT 1")));
+        return login == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(login.getMigratedFromUserNo());
     }
 
 @Override

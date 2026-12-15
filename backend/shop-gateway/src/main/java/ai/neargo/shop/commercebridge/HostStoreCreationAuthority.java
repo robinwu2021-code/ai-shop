@@ -7,7 +7,6 @@ import ai.neargo.commerce.persistence.JdbcWriteGuard;
 import ai.neargo.shop.auth.*;
 import ai.neargo.shop.common.*;
 import ai.neargo.shop.merchant.service.MerchantStoreCreation;
-import ai.neargo.shop.spi.user.AccountStatus;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -66,7 +65,8 @@ final class HostStoreCreationAuthority
             JdbcWriteGuard.require(ds,actor.tenantNo());
             var staff=jdbc.queryForList("SELECT staff_no FROM ops_staff WHERE tenant_no=? AND staff_no=? AND status='ACTIVE' AND deleted=0 FOR SHARE",
                     String.class,actor.tenantNo(),actor.principalNo());
-            var owner=jdbc.queryForList("SELECT user_no FROM usr_account WHERE tenant_no=? AND user_no=? AND "+AccountStatus.usableSql("status")+" AND deleted=0 FOR UPDATE",
+            // 老板是商家全局登录人（TDD-商家端独立登录与员工帐号），不查会员表
+            var owner=jdbc.queryForList("SELECT login_no FROM mch_login WHERE tenant_no=? AND login_no=? AND scope_entity_no IS NULL AND status='ACTIVE' AND deleted=0 FOR UPDATE",
                     String.class,actor.tenantNo(),expectedUserNo);
             if (staff.size()!=1 || owner.size()!=1) throw BizException.of(ErrorCode.FORBIDDEN);
             return actor;
@@ -79,8 +79,8 @@ final class HostStoreCreationAuthority
         var rows =
                 jdbc.queryForList(
                         userAccount
-                                ? "SELECT user_no FROM usr_account WHERE tenant_no=? AND user_no=?"
-                                        + " AND " + AccountStatus.usableSql("status") + " AND deleted=0 FOR UPDATE"
+                                ? "SELECT login_no FROM mch_login WHERE tenant_no=? AND login_no=?"
+                                        + " AND scope_entity_no IS NULL AND status='ACTIVE' AND deleted=0 FOR UPDATE"
                                 : "SELECT mch_account_no FROM mch_account WHERE tenant_no=? AND"
                                         + " mch_account_no=? AND status='ACTIVE' AND is_owner=1 AND"
                                         + " deleted=0 FOR UPDATE",
@@ -142,7 +142,7 @@ WHERE m.tenant_no=? AND m.entity_no=? AND m.deleted=0 AND %s=? AND a.is_owner=1 
 
     private String ownerKey() {
         return SecurityUtils.requireUser().subjectKind() == ai.neargo.auth.store.SubjectKind.USR
-                ? "a.user_no"
+                ? "a.login_no"
                 : "a.mch_account_no";
     }
 
@@ -173,12 +173,12 @@ WHERE m.tenant_no=? AND m.entity_no=? AND m.deleted=0 AND %s=? AND a.is_owner=1 
             var facts=jdbc.query("""
 SELECT s.entity_no,s.business_type_code,m.market FROM mch_store s
 JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
-JOIN mch_account a ON a.tenant_no=m.tenant_no AND a.entity_no=m.entity_no AND a.user_no=m.owner_user_no
-JOIN usr_account u ON u.tenant_no=a.tenant_no AND u.user_no=a.user_no AND %s AND u.deleted=0
+JOIN mch_account a ON a.tenant_no=m.tenant_no AND a.entity_no=m.entity_no AND a.login_no=m.owner_login_no
+JOIN mch_login u ON u.tenant_no=a.tenant_no AND u.login_no=a.login_no AND u.scope_entity_no IS NULL AND u.status='ACTIVE' AND u.deleted=0
 WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.accepting_orders=1 AND s.deleted=0
- AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND a.user_no=?
+ AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND a.login_no=?
  AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 FOR SHARE
-""".formatted(AccountStatus.usableSql("u.status")),(r,i)->new StoreProvisioningService.CreationFacts(new StoreSnapshot(cmd.store(),r.getString(1),r.getString(2),
+""",(r,i)->new StoreProvisioningService.CreationFacts(new StoreSnapshot(cmd.store(),r.getString(1),r.getString(2),
                     StoreStatus.ACTIVE,CommerceModel.STORE_V1),currencies.get(r.getString(3))),
                     actor.tenantNo(),cmd.store().storeNo(),scope.targetOwner());
             if (facts.size()!=1) throw BizException.of(ErrorCode.FORBIDDEN);

@@ -39,7 +39,7 @@ SELECT s.user_no, s.subject_kind,
        CASE WHEN s.subject_kind='USR' THEN u.tenant_no ELSE m.tenant_no END AS tenant_no,
        CASE WHEN s.subject_kind='USR' THEN u.deleted ELSE m.deleted END AS deleted
 FROM mch_session s
-LEFT JOIN usr_account u ON s.subject_kind='USR' AND u.user_no=s.user_no
+LEFT JOIN mch_login u ON s.subject_kind='USR' AND u.login_no=s.user_no AND u.scope_entity_no IS NULL
 LEFT JOIN mch_account m ON s.subject_kind='MCH' AND m.mch_account_no=s.user_no
 WHERE s.token_hash=:hash AND s.revoked_at IS NULL AND s.expires_at>:now
 """)
@@ -49,7 +49,8 @@ WHERE s.token_hash=:hash AND s.revoked_at IS NULL AND s.expires_at>:now
                   (rs, row) -> {
                     String kind = rs.getString("subject_kind");
                     String no = rs.getString("user_no");
-                    String expected = "USR".equals(kind) ? "NORMAL" : "ACTIVE";
+                    // USR = 商家全局登录人（mch_login，TDD-商家端独立登录与员工帐号），MCH = 员工成员行；两者都以 ACTIVE 为可用
+                    String expected = "ACTIVE";
                     if (!("USR".equals(kind) || "MCH".equals(kind))
                         || !expected.equals(rs.getString("status"))
                         || !"MAIN".equals(rs.getString("tenant_no"))

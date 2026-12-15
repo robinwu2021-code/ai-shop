@@ -44,10 +44,11 @@ public class MerchantDeregisterChecks {
         this.payDataSource = payDataSource;
     }
 
-    public List<Blocker> blockers(String userNo) {
+    /** 老板注销商家帐号前的拦截项；{@code loginNo} 是商家登录人号。买家订单属于会员帐号，不在这里拦 */
+    public List<Blocker> blockers(String loginNo) {
         List<Blocker> out = new ArrayList<>();
-        List<String> stores = staff.ownedStoreNos(userNo);
-        List<String> entities = staff.ownedEntityNos(userNo);
+        List<String> stores = staff.ownedStoreNos(loginNo);
+        List<String> entities = staff.ownedEntityNos(loginNo);
 
         List<String> busy = new ArrayList<>();
         long open = 0;
@@ -66,7 +67,6 @@ public class MerchantDeregisterChecks {
         List<String> paid = paidPlanStores(stores);
         if (!paid.isEmpty()) out.add(new Blocker(PAID_PLAN_ACTIVE, paid.size(), paid));
 
-        if (openOrders.hasOpenOrders(userNo)) out.add(new Blocker(BUYER_OPEN_ORDERS, 1, List.of()));
         return Collections.unmodifiableList(out);
     }
 

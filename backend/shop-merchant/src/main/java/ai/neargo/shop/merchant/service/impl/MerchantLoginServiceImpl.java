@@ -34,8 +34,9 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
     }
 
     @Override
-    public MchLogin createGlobal(String displayName, String credType, String credValue, String origin) {
-        MchLogin login = newLogin(null, displayName, origin);
+    public MchLogin createGlobal(String displayName, String credType, String credValue, String origin, String market) {
+        MchLogin login = newLogin(null, displayName, origin, market == null || market.isBlank() ? null
+                : market.trim().toUpperCase(java.util.Locale.ROOT));
         setContact(login.getLoginNo(), credType, credValue, true);
         return login;
     }
@@ -43,10 +44,10 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
     @Override
     public MchLogin createForEntity(String entityNo, String displayName) {
         if (entityNo == null || entityNo.isBlank()) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return newLogin(entityNo, displayName, MchLogin.ORIGIN_STAFF);
+        return newLogin(entityNo, displayName, MchLogin.ORIGIN_STAFF, null);
     }
 
-    private MchLogin newLogin(String entityNo, String displayName, String origin) {
+    private MchLogin newLogin(String entityNo, String displayName, String origin, String market) {
         MchLogin login = new MchLogin();
         login.setTenantNo(TENANT);
         login.setLoginNo(BizKey.next(PREFIX));
@@ -55,6 +56,7 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
         login.setStatus(MchLogin.ACTIVE);
         login.setPwdChangeRequired(0);
         login.setOrigin(origin);
+        login.setMarket(market);
         logins.insert(login);
         return login;
     }
@@ -83,12 +85,22 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
 
     @Override
     public List<MchLogin> findVerified(String credType, String value) {
+        return byValue(credType, value, true);
+    }
+
+    @Override
+    public List<MchLogin> findInAnyScope(String credType, String value) {
+        return byValue(credType, value, false);
+    }
+
+    private List<MchLogin> byValue(String credType, String value, boolean verifiedOnly) {
         if (value == null || value.isBlank()) return List.of();
         String normalized = MerchantLoginService.normalize(credType, value);
-        var loginNos = credentials.selectList(Wrappers.<MchLoginCredential>lambdaQuery()
-                        .eq(MchLoginCredential::getTenantNo, TENANT).eq(MchLoginCredential::getCredType, credType)
-                        .eq(MchLoginCredential::getCredValue, normalized).isNotNull(MchLoginCredential::getVerifiedAt))
-                .stream().map(MchLoginCredential::getLoginNo).toList();
+        var query = Wrappers.<MchLoginCredential>lambdaQuery()
+                .eq(MchLoginCredential::getTenantNo, TENANT).eq(MchLoginCredential::getCredType, credType)
+                .eq(MchLoginCredential::getCredValue, normalized);
+        if (verifiedOnly) query.isNotNull(MchLoginCredential::getVerifiedAt);
+        var loginNos = credentials.selectList(query).stream().map(MchLoginCredential::getLoginNo).toList();
         if (loginNos.isEmpty()) return List.of();
         return logins.selectList(Wrappers.<MchLogin>lambdaQuery().in(MchLogin::getLoginNo, loginNos)
                 .eq(MchLogin::getStatus, MchLogin.ACTIVE).orderByAsc(MchLogin::getId));
@@ -179,6 +191,27 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
         } catch (DuplicateKeyException taken) {
             throw BizException.of(ErrorCode.CONTACT_IN_USE);
         }
+    }
+
+    @Override
+    public java.util.Map<String, View> views(java.util.Collection<String> loginNos) {
+        var nos = loginNos.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (nos.isEmpty()) return java.util.Map.of();
+        var creds = credentials.selectList(Wrappers.<MchLoginCredential>lambdaQuery()
+                .in(MchLoginCredential::getLoginNo, nos)).stream()
+                .collect(java.util.stream.Collectors.groupingBy(MchLoginCredential::getLoginNo));
+        var out = new java.util.LinkedHashMap<String, View>();
+        for (MchLogin l : logins.selectList(Wrappers.<MchLogin>lambdaQuery().in(MchLogin::getLoginNo, nos))) {
+            var mine = creds.getOrDefault(l.getLoginNo(), List.of());
+            var phone = mine.stream().filter(c -> MchLoginCredential.PHONE.equals(c.getCredType())).findFirst();
+            var email = mine.stream().filter(c -> MchLoginCredential.EMAIL.equals(c.getCredType())).findFirst();
+            boolean pwd = mine.stream().anyMatch(c -> MchLoginCredential.PASSWORD.equals(c.getCredType()));
+            out.put(l.getLoginNo(), new View(l.getLoginNo(), l.getStatus(),
+                    phone.map(MchLoginCredential::getCredValue).orElse(null), phone.map(MchLoginCredential::verified).orElse(false),
+                    email.map(MchLoginCredential::getCredValue).orElse(null), email.map(MchLoginCredential::verified).orElse(false),
+                    pwd, l.mustChangePassword()));
+        }
+        return out;
     }
 
     @Override

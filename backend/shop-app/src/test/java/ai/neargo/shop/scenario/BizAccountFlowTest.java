@@ -32,6 +32,7 @@ class BizAccountFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ai.neargo.shop.merchant.service.MerchantLoginService logins;
     /** 员工日志在统一审计里（平台基础库换表 I，原 mch_staff_log） */
     @Autowired private ai.neargo.shop.merchant.service.impl.StaffAuditLogger staffLog;
 
@@ -109,8 +110,9 @@ class BizAccountFlowTest {
 
         String again = TestLogin.merchantOwner(mvc(), json, otpStore, newPhone);
         assertThat(userNo(again)).isEqualTo(me);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_account_change_log WHERE user_no=? AND action='PHONE_CHANGE'"
-                + " AND after_masked NOT LIKE ?", Integer.class, me, "%" + newPhone + "%")).isEqualTo(1);
+        // 改动记在商家登录日志（TDD §6 偏差 4），号码脱敏
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_log WHERE user_no=? AND event='PHONE_CHANGE'"
+                + " AND reason NOT LIKE ?", Integer.class, me, "%" + newPhone.substring(3) + "%")).isEqualTo(1);
     }
 
     @Test
@@ -188,19 +190,20 @@ class BizAccountFlowTest {
                 "{\"code\":\"" + smsCode(phone) + "\",\"confirm\":true}");
         assertThat(done.path("code").asInt()).as(done.toString()).isZero();
         assertThat(call("GET", "/biz/auth/account", token, null).path("code").asInt()).isNotZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM usr_account WHERE user_no=?", String.class, me))
-                .isEqualTo("DEREGISTERED");
+        assertThat(jdbc.queryForObject("SELECT status FROM mch_login WHERE login_no=?", String.class, me))
+                .isEqualTo("DISABLED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_log WHERE user_no=? AND event='DEREGISTER'",
+                Integer.class, me)).isEqualTo(1);
 
         String fresh = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         assertThat(userNo(fresh)).isNotEqualTo(me);
     }
 
     @Test
-    @DisplayName("AC19 a blocker found at submit time refuses the deletion with 70100")
-    void blockedDeregistration() throws Exception {
+    @DisplayName("TDD §6 偏差 4: the same person's open orders as a member buyer no longer block the merchant deregistration")
+    void buyerOrdersOfTheSamePhoneDoNotBlock() throws Exception {
         String phone = phone();
         String token = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
-        // An unpaid order of the same person as a buyer is the cheapest real blocker to set up.
         String buyer = TestLogin.consumer(mvc(), json, otpStore, phone);
         mvc().perform(post("/mp/cart/add").header("Authorization", "Bearer " + buyer)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -211,13 +214,8 @@ class BizAccountFlowTest {
                 .andReturn().getResponse().getContentAsString());
         assertThat(order.path("code").asInt()).as(order.toString()).isZero();
         JsonNode pre = call("GET", "/biz/auth/deregister/precheck", token, null).path("data");
-        assertThat(pre.path("allowed").asBoolean()).as(pre.toString()).isFalse();
-        assertThat(pre.path("blockers").toString()).contains("BUYER_OPEN_ORDERS");
-
-        JsonNode r = call("POST", "/biz/auth/deregister", token,
-                "{\"code\":\"" + smsCode(phone) + "\",\"confirm\":true}");
-        assertThat(r.path("code").asInt()).as(r.toString()).isEqualTo(70100);
-        assertThat(call("GET", "/biz/auth/account", token, null).path("code").asInt()).isZero();
+        assertThat(pre.path("allowed").asBoolean()).as(pre.toString()).isTrue();
+        assertThat(pre.path("blockers").toString()).doesNotContain("BUYER_OPEN_ORDERS");
     }
 
     // ------------------------------------------------------------ store owners (review fixes)
@@ -226,10 +224,19 @@ class BizAccountFlowTest {
         return Long.toHexString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE);
     }
 
-    private void account(String no, String entity, String userNo, String phone, boolean owner, String status) {
-        jdbc.update("INSERT INTO mch_account (mch_account_no, entity_no, user_no, login_phone, is_owner, status,"
-                + " created_at, updated_at) VALUES (?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                no, entity, userNo, phone, owner ? 1 : 0, status);
+    /**
+     * 成员行。{@code loginNo} 为空时按员工建：这个主体自己的登录人 + 已验证手机（员工号码只在本主体，
+     * TDD-商家端独立登录与员工帐号）；给了就挂到那个登录人（老板自己的主体）。
+     */
+    private void account(String no, String entity, String loginNo, String phone, boolean owner, String status) {
+        String person = loginNo;
+        if (person == null) {
+            person = logins.createForEntity(entity, "staff").getLoginNo();
+            if (phone != null) logins.setContact(person, "PHONE", phone, true);
+        }
+        jdbc.update("INSERT INTO mch_account (mch_account_no, entity_no, login_no, is_owner, status,"
+                + " created_at, updated_at) VALUES (?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                no, entity, person, owner ? 1 : 0, status);
     }
 
     private String status(String table, String keyCol, String key) {
@@ -237,8 +244,8 @@ class BizAccountFlowTest {
     }
 
     @Test
-    @DisplayName("Review #3: a disabled staff row on the new phone in the owner's entity is 10409, not a 500")
-    void phoneChangeIntoDisabledStaffPhoneIsConflict() throws Exception {
+    @DisplayName("Review #3 → TDD §6 偏差 4: a staff login's phone is scoped to its entity, so the owner may take it as his global phone")
+    void phoneChangeIntoDisabledStaffPhoneIsAllowed() throws Exception {
         String phone = phone();
         String token = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         String me = userNo(token);
@@ -249,36 +256,37 @@ class BizAccountFlowTest {
 
         JsonNode r = call("POST", "/biz/auth/phone/change", token,
                 "{\"currentCode\":\"" + smsCode(phone) + "\",\"newPhone\":\"" + target + "\",\"newCode\":\"" + smsCode(target) + "\"}");
-        assertThat(r.path("code").asInt()).as(r.toString()).isEqualTo(10409);
-        assertThat(call("GET", "/biz/auth/account", token, null).path("data").path("phone").asString()).isEqualTo(phone);
+        assertThat(r.path("code").asInt()).as(r.toString()).isZero();
+        assertThat(call("GET", "/biz/auth/account", token, null).path("data").path("phone").asString()).isEqualTo(target);
     }
 
     @Test
-    @DisplayName("D5: owner row and other owners' unlinked staff rows follow the new phone; a row linked to someone else does not")
-    void staffRowsFollowPhoneChange() throws Exception {
+    @DisplayName("D5 → TDD §6 偏差 4: the owner's phone change touches only his global login; staff logins with the old phone keep it")
+    void staffLoginsKeepTheirPhoneOnOwnerPhoneChange() throws Exception {
         String phone = phone();
         String token = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         String me = userNo(token);
         String own = "MA-O-" + uid(), staff = "MA-S-" + uid(), foreign = "MA-F-" + uid();
         account(own, "ENT-A-" + uid(), me, phone, true, "ACTIVE");
         account(staff, "ENT-B-" + uid(), null, phone, false, "ACTIVE");
-        account(foreign, "ENT-C-" + uid(), "someone-else-" + uid(), phone, false, "ACTIVE");
+        account(foreign, "ENT-C-" + uid(), null, phone, false, "ACTIVE");
 
         String newPhone = phone();
         JsonNode r = call("POST", "/biz/auth/phone/change", token,
                 "{\"currentCode\":\"" + smsCode(phone) + "\",\"newPhone\":\"" + newPhone + "\",\"newCode\":\"" + smsCode(newPhone) + "\"}");
         assertThat(r.path("code").asInt()).as(r.toString()).isZero();
-        String sql = "SELECT login_phone FROM mch_account WHERE mch_account_no=?";
-        assertThat(jdbc.queryForObject(sql, String.class, own)).isEqualTo(newPhone);
-        assertThat(jdbc.queryForObject(sql, String.class, staff)).isEqualTo(newPhone);
-        assertThat(jdbc.queryForObject(sql, String.class, foreign)).isEqualTo(phone);
-        String staffEntity = jdbc.queryForObject("SELECT entity_no FROM mch_account WHERE mch_account_no=?", String.class, staff);
-        assertThat(staffLog.read(staffEntity, staff).stream().filter(e -> "STAFF_PHONE_CHANGE".equals(e.action())).count())
-                .isEqualTo(1);
+        String sql = "SELECT c.cred_value FROM mch_account a JOIN mch_login_credential c ON c.login_no=a.login_no"
+                + " AND c.cred_type='PHONE' WHERE a.mch_account_no=?";
+        String e164 = ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow();
+        assertThat(jdbc.queryForObject(sql, String.class, own)).isEqualTo(ai.neargo.shop.common.PhoneRegions.e164(newPhone).orElseThrow());
+        assertThat(jdbc.queryForObject(sql, String.class, staff)).isEqualTo(e164);
+        assertThat(jdbc.queryForObject(sql, String.class, foreign)).isEqualTo(e164);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_log WHERE user_no=? AND event='PHONE_CHANGE'",
+                Integer.class, me)).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("D8 / D14-B / review #5: deregistration freezes owned stores and disables only this person's rows")
+    @DisplayName("D8 / D14-B / review #5: deregistration freezes owned stores and disables only this login's rows")
     void ownerDeregistrationFreezesStoresAndSparesOthers() throws Exception {
         String phone = phone();
         String token = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
@@ -287,20 +295,20 @@ class BizAccountFlowTest {
         String own = "MA-O-" + uid(), staff = "MA-S-" + uid(), foreign = "MA-F-" + uid();
         account(own, entity, me, phone, true, "ACTIVE");
         account(staff, "ENT-E-" + uid(), null, phone, false, "ACTIVE");
-        account(foreign, "ENT-F-" + uid(), "someone-else-" + uid(), phone, false, "ACTIVE");
+        account(foreign, "ENT-F-" + uid(), null, phone, false, "ACTIVE");
         jdbc.update("INSERT INTO mch_store (store_no, entity_no, name, status, created_at, updated_at)"
                 + " VALUES (?,?,?,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store, entity, "Dereg store");
 
         JsonNode pre = call("GET", "/biz/auth/deregister/precheck", token, null).path("data");
         assertThat(pre.path("allowed").asBoolean()).as(pre.toString()).isTrue();
-        assertThat(pre.path("staffMemberships").asInt()).isEqualTo(1);
+        assertThat(pre.path("staffMemberships").asInt()).as("员工行属于各自的员工登录人，不算他的").isZero();
 
         JsonNode done = call("POST", "/biz/auth/deregister", token,
                 "{\"code\":\"" + smsCode(phone) + "\",\"confirm\":true}");
         assertThat(done.path("code").asInt()).as(done.toString()).isZero();
         assertThat(status("mch_store", "store_no", store)).isEqualTo("DISABLED");
         assertThat(status("mch_account", "mch_account_no", own)).isEqualTo("DISABLED");
-        assertThat(status("mch_account", "mch_account_no", staff)).isEqualTo("DISABLED");
+        assertThat(status("mch_account", "mch_account_no", staff)).as("同号的员工是另一个登录人").isEqualTo("ACTIVE");
         assertThat(status("mch_account", "mch_account_no", foreign)).isEqualTo("ACTIVE");
     }
 

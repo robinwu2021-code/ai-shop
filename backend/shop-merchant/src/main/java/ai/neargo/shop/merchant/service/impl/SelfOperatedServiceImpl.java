@@ -17,7 +17,7 @@ import ai.neargo.shop.merchant.service.SelfOperatedService;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.spi.user.UserProvisionPort;
+import ai.neargo.shop.spi.user.MerchantOwnerProvisionPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +33,8 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
 
     private final ai.neargo.shop.spi.platform.MarketContactPolicyPort contacts;
 
-    private final UserProvisionPort userProvision;
+    /** 老板是商家全局登录人，不建会员帐号（AC17） */
+    private final MerchantOwnerProvisionPort userProvision;
     private final PayMerchantMirror payMirror;
     private final MerchantAdminPort merchantAdminPort;
     private final MerchantGovernService governService;
@@ -59,7 +60,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
      */
     private final ai.neargo.shop.merchant.service.MerchantPlanService planService;
 
-    public SelfOperatedServiceImpl(UserProvisionPort userProvision,
+    public SelfOperatedServiceImpl(MerchantOwnerProvisionPort userProvision,
                                    MerchantAdminPort merchantAdminPort,
                                    MerchantGovernService governService,
                                    MchEntityMapper entityMapper,
@@ -116,13 +117,13 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
         }
 
         /*
-         * 手机号 → 账号：走的是**登录建户那条路**（UserProvisionPort）。
-         * 所以不需要本人先去 App 收一次验证码 —— 他日后用这个号登录时命中的是同一个账号，
+         * 手机号 → 商家全局登录人（MerchantOwnerProvisionPort，与商家端验证码登录同一张凭证表）。
+         * 所以不需要本人先去 App 收一次验证码 —— 他日后用这个号登录商家端时命中的是同一个登录人，
          * B 端身份自然就在（成员行由 activate 建）。
          */
         String ownerUserNo = "CN".equals(policy.market()) && !policy.recordOnly()
-                ? userProvision.ensureUserByPhone(phone)
-                : userProvision.registeredUserByEmail(cmd.ownerEmail())
+                ? userProvision.ensureByPhone(phone, policy.market())
+                : userProvision.registeredByEmail(cmd.ownerEmail())
                         .orElseThrow(()->BizException.of(ErrorCode.OWNER_ACCOUNT_UNAVAILABLE));
 
         /*
@@ -135,7 +136,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
          */
         MchEntity owned = DataScopeContext.executeWithoutScope(() ->
                 entityMapper.selectOne(Wrappers.<MchEntity>lambdaQuery()
-                        .eq(MchEntity::getOwnerUserNo, ownerUserNo)
+                        .eq(MchEntity::getOwnerLoginNo, ownerUserNo)
                         .orderByAsc(MchEntity::getId)
                         .last("LIMIT 1")));
         boolean created = owned == null;

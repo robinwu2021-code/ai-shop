@@ -59,6 +59,8 @@ class OfflinePayFlowTest {
     private static final String STAFF_PHONE = "13100888001";
 
     @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
+    @Autowired
     private ai.neargo.shop.common.OtpStore otpStore;
     @Autowired
     private WebApplicationContext context;
@@ -143,6 +145,7 @@ class OfflinePayFlowTest {
                 staff.setMchAccountNo("SF-OFFLINE-1");
                 staff.setEntityNo(SEED_ENTITY);
                 staff.setLoginPhone(STAFF_PHONE);
+                staff.setLoginNo(ai.neargo.shop.support.StaffLogins.of(logins, SEED_ENTITY, STAFF_PHONE));
                 staff.setIsOwner(true);
                 staff.setIsPrimary(true);
                 staff.setStatus(MchAccount.ACTIVE);

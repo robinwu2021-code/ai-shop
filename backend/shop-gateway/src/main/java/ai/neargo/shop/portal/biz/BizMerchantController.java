@@ -46,7 +46,8 @@ import ai.neargo.shop.spi.user.CommunityQueryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.user.service.UserService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -178,8 +179,8 @@ public class BizMerchantController {
     public MerchantProfileVO profile() {
         // 常规请求走 BizContext：过滤器已经按本次 token 解析过，不必再查一次库
         var user = SecurityUtils.requireUser();
-        var consumer = user.subjectKind() == SubjectKind.USR ? userService.profileOrNull() : null;
-        return profile(user, BizContext.current(), consumer == null ? null : consumer.phone());
+        // 手机取自商家登录人（profileDetails），不读会员档案
+        return profile(user, BizContext.current(), null);
     }
 
     /**
@@ -232,18 +233,27 @@ public class BizMerchantController {
     private MerchantProfileVO profile(LoginUser user, BizContext ctx, String personalPhone) {
         var staff = staffService.profileDetails(user);
         var apply = user.subjectKind() == SubjectKind.USR ? opsService.myApply(user.userNo()) : null;
-        String phone = nz(personalPhone).isBlank() ? nz(staff.loginPhone()) : personalPhone;
+        // 还没有成员行的老板（刚注册、未开店）：手机取自他的全局登录人
+        String phone = !nz(personalPhone).isBlank() ? personalPhone
+                : !nz(staff.loginPhone()).isBlank() ? staff.loginPhone() : nz(ownerLoginPhone(user));
         return build(ctx, phone, nz(staff.displayName()), apply, loginAccountOf(user), user.subjectKind().name(), loginIdentities.current(user, LocaleContextHolder.getLocale()), user.userNo());
     }
 
     /**
-     * 个人账号的登录标识（AC12）：邮箱账号没有手机号，phone 是空的，App 重启后个人中心无从显示「账号」。
-     * 员工会话（MCH）背后不一定有个人账号，给 null。
+     * 老板的登录标识（AC12）：Email 帐号没有手机号，phone 是空的，App 重启后个人中心无从显示「账号」。
+     * 员工会话（MCH）给 null。取自商家登录人，不读会员帐号。
      */
+    private String ownerLoginPhone(LoginUser user) {
+        if (user.subjectKind() != SubjectKind.USR) return null;
+        var logins = auth == null ? null : auth.getIfAvailable();
+        var view = logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.view(user.userNo()));
+        return view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone());
+    }
+
     private String loginAccountOf(LoginUser user) {
         if (user.subjectKind() != SubjectKind.USR) return null;
-        var authService = auth == null ? null : auth.getIfAvailable();
-        return authService == null ? null : authService.loginIdentifier(user.userNo());
+        var logins = auth == null ? null : auth.getIfAvailable();
+        return logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.identifierOf(user.userNo()));
     }
 
     private MerchantProfileVO build(BizContext ctx, String phone, String displayName, MerchantApplyVO apply,
@@ -396,8 +406,7 @@ public class BizMerchantController {
          * （多证照，比如老板开第二门生意），不带门店号的话解析出来的是他的<b>默认主体</b>——
          * 端上会拿到一个「建成功了」的响应，里面却是上一家店的名字和状态。
          */
-        var consumer = userService.profileOrNull();
-        return profileOf(user, created.storeNo(), consumer == null ? null : consumer.phone());
+        return profileOf(user, created.storeNo(), null);
     }
 
     private StoreOpeningService openings;
@@ -493,10 +502,10 @@ public class BizMerchantController {
 
     /** 顶层「其他」用的经营类型（{@code shop.merchant.other-business-type}）；空 = 不提供 */
     private String otherBusinessType = "";
-    private ObjectProvider<AuthService> auth;
+    private ObjectProvider<MerchantLoginService> auth;
 
     @Autowired
-    void setAuth(ObjectProvider<AuthService> auth) {
+    void setAuth(ObjectProvider<MerchantLoginService> auth) {
         this.auth = auth;
     }
 
@@ -510,9 +519,9 @@ public class BizMerchantController {
      * 存量账号没有地区时按部署默认，与改动前一致。市场未启用时不建壳。
      */
     private String marketFor(String userNo, QuickStartReq req) {
-        var authService = auth == null ? null : auth.getIfAvailable();
-        String accountMarket = authService == null ? defaultMarket
-                : authService.accountMarket(userNo).trim().toUpperCase(Locale.ROOT);
+        var logins = auth == null ? null : auth.getIfAvailable();
+        String market = logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.marketOf(userNo));
+        String accountMarket = market == null ? defaultMarket : market.trim().toUpperCase(Locale.ROOT);
         return resolveMarket(accountMarket, markets.getIfAvailable(), req, otherBusinessType, industries());
     }
 

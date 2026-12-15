@@ -327,12 +327,12 @@ public class MerchantPlanServiceImpl implements MerchantPlanService {
          * 所以这批人是最该被销售找到的。
          */
         return all.stream()
-                .filter(m -> m.getOwnerUserNo() != null && !m.getOwnerUserNo().isBlank())
+                .filter(m -> m.getOwnerLoginNo() != null && !m.getOwnerLoginNo().isBlank())
                 .collect(java.util.stream.Collectors.groupingBy(
-                        ai.neargo.shop.merchant.entity.MchEntity::getOwnerUserNo))
+                        ai.neargo.shop.merchant.entity.MchEntity::getOwnerLoginNo))
                 .values().stream()
                 .filter(g -> g.size() > 1)
-                .map(g -> new UpgradeSignalVO(g.get(0).getOwnerUserNo(),
+                .map(g -> new UpgradeSignalVO(g.get(0).getOwnerLoginNo(),
                         g.stream().map(ai.neargo.shop.merchant.entity.MchEntity::getEntityNo).toList(),
                         g.stream().map(ai.neargo.shop.merchant.entity.MchEntity::getName).toList(),
                         g.size()))

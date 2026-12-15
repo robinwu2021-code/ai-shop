@@ -13,7 +13,7 @@ import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.merchant.service.PosStaffPinService;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.support.TestLogin;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +44,7 @@ class BizManagerGrantFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private AuthService auth;
+    @Autowired private MerchantLoginService logins;
     @Autowired private PosStaffPinService pins;
     @Autowired private ManagerGrantPort grants;
 
@@ -62,7 +62,7 @@ class BizManagerGrantFlowTest {
                 .andReturn().getResponse().getContentAsString()).get(0).get("storeNo").asString();
         JsonNode ctx = contextAt(owner, store);
         String entity = ctx.get("merchantNo").asString();
-        auth.setPassword(ctx.get("userNo").asString(), OWNER_PASSWORD);
+        logins.setPassword(ctx.get("userNo").asString(), OWNER_PASSWORD, null, false, null);
         String clerkNo = addStaff(owner, clerkPhone, store, "CLERK");
         String managerNo = addStaff(owner, managerPhone, store, "MANAGER");
         String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, clerkPhone);

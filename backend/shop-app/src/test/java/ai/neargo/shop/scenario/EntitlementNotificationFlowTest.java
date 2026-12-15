@@ -156,8 +156,9 @@ class EntitlementNotificationFlowTest {
                 + "VALUES(?,'NORMAL','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",owner);
         jdbc.update("INSERT INTO mch_entity(entity_no,owner_user_no,name,status,tenant_no,created_at,updated_at) "
                 + "VALUES(?,?,'beauty','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",entity,owner);
-        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,is_owner,status,tenant_no,created_at,updated_at) "
-                + "VALUES(?,?,?,1,'ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",id(),entity,owner);
+        // 测试里老板的登录人号沿用同一个编号：通知按 mch_account.login_no 投递
+        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,login_no,is_owner,status,tenant_no,created_at,updated_at) "
+                + "VALUES(?,?,?,?,1,'ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",id(),entity,owner,owner);
         String admin=jdbc.queryForObject("SELECT staff_no FROM ops_staff WHERE username='admin'",String.class);
         int before=jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_type='OPS' AND receiver_no=?",
                 Integer.class,admin);

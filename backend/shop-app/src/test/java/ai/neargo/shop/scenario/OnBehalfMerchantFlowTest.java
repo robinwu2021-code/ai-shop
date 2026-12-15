@@ -20,7 +20,7 @@ import org.springframework.security.access.AccessDeniedException;
 import ai.neargo.shop.platform.LegacyApplyGuard;
 import ai.neargo.shop.platform.api.ops.OpsMerchantApplyController;
 import org.springframework.test.util.ReflectionTestUtils;
-import ai.neargo.shop.spi.user.UserProvisionPort;
+import ai.neargo.shop.spi.user.MerchantOwnerProvisionPort;
 import ai.neargo.shop.support.TestPlan;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
@@ -68,7 +68,7 @@ class OnBehalfMerchantFlowTest {
     private SelfOperatedService selfOperated;
 
     @Autowired
-    private UserProvisionPort userProvision;
+    private MerchantOwnerProvisionPort userProvision;
 
     @Autowired
     private MchEntityMapper entityMapper;
@@ -84,7 +84,7 @@ class OnBehalfMerchantFlowTest {
      *
      * <p>不要改成 139/138 段：{@code PersonBindFlowTest} 用 {@code 1390000}、
      * {@code SelfOperatedMerchantFlowTest} 用 {@code 1595001}，
-     * 而本类经 {@code ensureUserByPhone} 会给这些号<b>建出真账号</b> ——
+     * 而本类经 {@code ensureByPhone} 会给这些号<b>建出真商家登录人</b> ——
      * 撞号时对面「这个号还没有账号」的前置断言当场变假。
      *
      * <p>症状是<b>单独跑两个类都绿、只有全量跑才红</b>，且报错指向别人的用例。
@@ -137,7 +137,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★★ 代填的单子进审核队列，不是直接建出主体 —— 制单与审核必须分离")
     void onBehalfLandsInQueueNotActive() {
-        String owner = userProvision.ensureUserByPhone(phone(1));
+        String owner = userProvision.ensureByPhone(phone(1), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "代填水果店"), "OPS-BD-1");
 
         var row = applyRow(applyNo);
@@ -152,13 +152,13 @@ class OnBehalfMerchantFlowTest {
          */
         assertThat(DataScopeContext.executeWithoutScope(() ->
                 entityMapper.selectList(Wrappers.<MchEntity>lambdaQuery()
-                        .eq(MchEntity::getOwnerUserNo, owner)))).isEmpty();
+                        .eq(MchEntity::getOwnerLoginNo, owner)))).isEmpty();
     }
 
     @Test
     @DisplayName("★★★ 代填人留痕，且协议那一栏留空 —— 运营不能替商户勾")
     void recordsSubmitterAndLeavesAgreementBlank() {
-        String owner = userProvision.ensureUserByPhone(phone(2));
+        String owner = userProvision.ensureByPhone(phone(2), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "留痕水果店"), "OPS-BD-2");
 
         var row = applyRow(applyNo);
@@ -173,7 +173,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★ 自填的单子 submitted_by 为空 —— 两条路在数据上要分得开")
     void selfFiledLeavesSubmitterNull() {
-        String owner = userProvision.ensureUserByPhone(phone(3));
+        String owner = userProvision.ensureByPhone(phone(3), "CN");
         String applyNo = opsService.createApply(full(owner, "自填水果店"));
 
         // 这是上一条的对照量：没有它，「代填记了名字」也可能只是「所有单子都记了名字」
@@ -183,7 +183,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★★ 代填仍然要执照 —— 这条是防豁免外溢的那一条")
     void onBehalfStillNeedsLicense() {
-        String owner = userProvision.ensureUserByPhone(phone(4));
+        String owner = userProvision.ensureByPhone(phone(4), "CN");
         var noLicense = new OpsService.SubmitApplyCommand(
                 owner, "没执照水果店", "ENTERPRISE",
                 "老板", "13900001111", null, "水果", null,
@@ -198,7 +198,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★ 代填人为空当场拒 —— 一张分辨不出来源的单子比没有更糟")
     void submitterIsRequired() {
-        String owner = userProvision.ensureUserByPhone(phone(5));
+        String owner = userProvision.ensureByPhone(phone(5), "CN");
         assertThatThrownBy(() -> opsService.createApplyOnBehalf(full(owner, "无主水果店"), " "))
                 .isInstanceOf(BizException.class);
     }
@@ -245,7 +245,7 @@ class OnBehalfMerchantFlowTest {
 
     @Test
     void submitterWithAuditPermissionCanAuditOwnApply() {
-        String owner = userProvision.ensureUserByPhone(phone(9));
+        String owner = userProvision.ensureByPhone(phone(9), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Self reviewed"), "OPS_TEST");
         var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
                 List.of(), List.of("merchant:apply:audit"), null, null);
@@ -256,12 +256,12 @@ class OnBehalfMerchantFlowTest {
         assertThat(jdbc.queryForObject("select detail from sys_audit_log where op_action = 'MERCHANT_AUDIT' and target = ?", String.class, applyNo))
                 .contains("submittedBy=OPS_TEST", "auditor=OPS_TEST", "sameActor=true");
         opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null);
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isEqualTo(1);
     }
 
     @Test
     void operatorWithoutAuditPermissionCannotReview() {
-        String owner = userProvision.ensureUserByPhone(phone(20));
+        String owner = userProvision.ensureByPhone(phone(20), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "No permission"), "OPS_TEST");
         var user = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "operator",
                 List.of(), List.of("merchant:apply:onbehalf"), null, null);
@@ -270,13 +270,13 @@ class OnBehalfMerchantFlowTest {
                 true, null, "COMMUNITY", List.of("CMT-OB-1"), null)))
                 .isInstanceOf(AccessDeniedException.class);
         assertThat(applyRow(applyNo).get("status")).isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isZero();
     }
 
     @Test
     @DisplayName("S5a：旧入驻审核的受理/审核接口只读 —— 有审核权也只拿到 LEGACY_APPLY_READ_ONLY，申请单不动")
     void legacyAcceptAndAuditEndpointsAreReadOnly() {
-        String owner = userProvision.ensureUserByPhone(phone(26));
+        String owner = userProvision.ensureByPhone(phone(26), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Read only"), "OPS_TEST");
         var reviewer = new LoginUser(Realm.OPERATOR, SubjectKind.OPS, "OPS_TEST", "reviewer",
                 List.of(), List.of("merchant:apply:audit", "merchant:apply:onbehalf"), null, null);
@@ -294,7 +294,7 @@ class OnBehalfMerchantFlowTest {
         assertThatThrownBy(() -> onBehalf.applyOnBehalf(null))
                 .isInstanceOfSatisfying(BizDetailedException.class, e -> assertThat(e.details()).isEqualTo(Map.of("reason", "LEGACY_APPLY_READ_ONLY")));
         assertThat(opsController.applyQueue()).anySatisfy(a -> assertThat(a.applyNo()).isEqualTo(applyNo));
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isZero();
         } finally {
             ReflectionTestUtils.setField(legacyApply, "readOnly", false);
         }
@@ -302,7 +302,7 @@ class OnBehalfMerchantFlowTest {
 
     @Test
     void onBehalfDoesNotReusePendingEntity() {
-        String owner = userProvision.ensureUserByPhone(phone(21));
+        String owner = userProvision.ensureByPhone(phone(21), "CN");
         String existing = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 owner, "Original shell", "Original address")).entityNo();
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Independent entity"), "OPS_TEST");
@@ -318,7 +318,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("迁移：指定店主名下待补证照主体代填，审核通过激活该主体并保留原门店，不另建主体")
     void onBehalfWithEntityNoActivatesThatPendingEntityAndKeepsItsStore() {
-        String owner = userProvision.ensureUserByPhone(phone(23));
+        String owner = userProvision.ensureByPhone(phone(23), "CN");
         var shell = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 owner, "Migrated store", "Original address"));
         String applyNo = opsService.createApplyOnBehalf(full(owner, "Migrated entity"), "OPS_TEST", shell.entityNo());
@@ -329,14 +329,14 @@ class OnBehalfMerchantFlowTest {
         assertThat(jdbc.queryForObject("select status from mch_entity where entity_no = ?", String.class, shell.entityNo())).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("select name from mch_entity where entity_no = ?", String.class, shell.entityNo())).isEqualTo("Migrated entity");
         assertThat(jdbc.queryForObject("select entity_no from mch_store where store_no = ?", String.class, shell.storeNo())).isEqualTo(shell.entityNo());
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ? and deleted = 0", Integer.class, owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ? and deleted = 0", Integer.class, owner)).isEqualTo(1);
     }
 
     @Test
     @DisplayName("迁移：不能指定别人名下的主体，也不能同时带门店草稿")
     void onBehalfWithEntityNoRejectsForeignEntityAndStoreDraft() {
-        String owner = userProvision.ensureUserByPhone(phone(24));
-        String other = userProvision.ensureUserByPhone(phone(25));
+        String owner = userProvision.ensureByPhone(phone(24), "CN");
+        String other = userProvision.ensureByPhone(phone(25), "CN");
         String foreign = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 other, "Foreign store", "Somewhere")).entityNo();
         assertThatThrownBy(() -> opsService.createApplyOnBehalf(full(owner, "Hijack"), "OPS_TEST", foreign))
@@ -353,7 +353,7 @@ class OnBehalfMerchantFlowTest {
 
     @Test
     void rejectedLegacyAssociationCanBeRefiledIndependently() {
-        String owner = userProvision.ensureUserByPhone(phone(22));
+        String owner = userProvision.ensureByPhone(phone(22), "CN");
         String existing = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 owner, "Legacy shell", "Original address")).entityNo();
         // Reproduce the historical auto-associated application through the legacy filing path.
@@ -372,7 +372,7 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★★ 商户本人补勾之后 agreed_at 才有值，且 submitted_by 不被抹掉")
     void merchantAcceptsAgreementLater() {
-        String owner = userProvision.ensureUserByPhone(phone(11));
+        String owner = userProvision.ensureByPhone(phone(11), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "补勾水果店"), "OPS-BD-6");
         assertThat(applyRow(applyNo).get("agreed_at")).as("代填时必须是空的").isNull();
 
@@ -394,14 +394,14 @@ class OnBehalfMerchantFlowTest {
     @Test
     @DisplayName("★★ 没申请过的人补勾返回 0，不报错 —— 没申请过是正常状态")
     void acceptWithoutApplyIsNotAnError() {
-        String stranger = userProvision.ensureUserByPhone(phone(12));
+        String stranger = userProvision.ensureByPhone(phone(12), "CN");
         assertThat(opsService.acceptAgreement(stranger)).isZero();
     }
 
     @Test
     @DisplayName("★★★ 代建出来的主体 self_operated 恒为 0 —— 没有任何路径能把它置 1")
     void onBehalfNeverMarksSelfOperated() {
-        String owner = userProvision.ensureUserByPhone(phone(8));
+        String owner = userProvision.ensureByPhone(phone(8), "CN");
         opsService.createApplyOnBehalf(full(owner, "第三方水果店"), "OPS-BD-5");
 
         /*
@@ -410,7 +410,7 @@ class OnBehalfMerchantFlowTest {
          */
         assertThat(DataScopeContext.executeWithoutScope(() ->
                 entityMapper.selectList(Wrappers.<MchEntity>lambdaQuery()
-                        .eq(MchEntity::getOwnerUserNo, owner)
+                        .eq(MchEntity::getOwnerLoginNo, owner)
                         .eq(MchEntity::getSelfOperated, 1)))).isEmpty();
     }
 }

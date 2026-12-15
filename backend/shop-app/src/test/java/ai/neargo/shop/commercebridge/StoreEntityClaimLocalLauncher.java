@@ -101,7 +101,7 @@ public final class StoreEntityClaimLocalLauncher {
                 throw new IllegalStateException("MySQL 9 required");
             if (existing == null) {
                 fixture.ownerPhone("15965040911");
-                fixture.auth.setPassword("U", password);
+                fixture.ownerPassword(password);
                 seed(fixture);
             }
             tomcat.setBaseDir(scratch.toString());
@@ -195,12 +195,11 @@ public final class StoreEntityClaimLocalLauncher {
             var messages = new org.springframework.context.support.ResourceBundleMessageSource();
             messages.setBasename("i18n/messages"); messages.setDefaultEncoding("UTF-8");
             var identities = new ai.neargo.shop.merchantbridge.impl.LoginIdentityServiceImpl(
-                    f.auth, new ai.neargo.shop.user.service.impl.LoginTicketServiceImpl(f.db.jdbc.getDataSource(), f.db.manager, Duration.ofMinutes(5)),
+                    f.auth, f.db.logins, new ai.neargo.shop.user.service.impl.LoginTicketServiceImpl(f.db.jdbc.getDataSource(), f.db.manager, Duration.ofMinutes(5)),
                     f.tokens, mock(ai.neargo.shop.auth.LoginAuditor.class),
                     f.db.mybatis.getMapper(MchAccountMapper.class), f.db.mybatis.getMapper(MchEntityMapper.class),
                     f.db.mybatis.getMapper(MchStoreMapper.class), org.mockito.Mockito.mock(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.class),
-                    f.db.mybatis.getMapper(ai.neargo.shop.user.mapper.UserMappers.IdentityMapper.class),
-                    f.db.mybatis.getMapper(ai.neargo.shop.user.mapper.UserMappers.UserMapper.class), messages);
+                    messages);
             f.realServices.put(ai.neargo.shop.merchant.service.LoginIdentityService.class, identities);
             Map<String,Object> props = new LinkedHashMap<>();
             props.put("shop.merchant.store-claim.enabled", Boolean.toString(storeClaims)); props.put("shop.pay.deployment", "standalone");

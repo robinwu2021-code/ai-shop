@@ -7,7 +7,6 @@ import ai.neargo.shop.common.ratelimit.RateLimiter;
 import ai.neargo.shop.common.ratelimit.RateRule;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.message.entity.MsgMessage;
-import ai.neargo.shop.user.service.AuthService;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -67,7 +66,7 @@ public class StoreLoginGuard {
         }
 
         void person(String userNo) {
-            personKey = AuthService.USER_PASSWORD_KEY + userNo;
+            personKey = MerchantCredentialVerifier.PERSON_KEY + userNo;
         }
 
         void unknownPerson() {
@@ -80,7 +79,7 @@ public class StoreLoginGuard {
         if (denied(a.ip == null ? null : "pwd:ip:" + a.ip, IP_RULE)
                 || denied(a.deviceId == null ? null : "pwd:dev:" + a.deviceId, DEVICE_RULE)
                 || denied(a.storeNo == null ? null : "pwd:store:" + a.storeNo, STORE_RULE)
-                || denied(a.personKey, AuthService.USER_PASSWORD_RULE)) {
+                || denied(a.personKey, MerchantCredentialVerifier.PERSON_RULE)) {
             throw BizException.of(ErrorCode.TOO_MANY_REQUESTS);
         }
     }
@@ -97,7 +96,7 @@ public class StoreLoginGuard {
     void failed(Attempt a, String reason, boolean countTarget) {
         if (a.ip != null) limiter.tryAcquire("pwd:ip:" + a.ip, IP_RULE);
         if (a.deviceId != null) limiter.tryAcquire("pwd:dev:" + a.deviceId, DEVICE_RULE);
-        if (countTarget && a.personKey != null) limiter.tryAcquire(a.personKey, AuthService.USER_PASSWORD_RULE);
+        if (countTarget && a.personKey != null) limiter.tryAcquire(a.personKey, MerchantCredentialVerifier.PERSON_RULE);
         if (countTarget && a.storeNo != null) {
             String key = "pwd:store:" + a.storeNo;
             limiter.tryAcquire(key, STORE_RULE);
@@ -157,7 +156,7 @@ public class StoreLoginGuard {
 
     private String ownerOf(String entityNo) {
         if (entityNo == null) return null;
-        var rows = jdbc.queryForList("SELECT user_no FROM mch_account WHERE entity_no=? AND is_owner=1"
+        var rows = jdbc.queryForList("SELECT login_no FROM mch_account WHERE entity_no=? AND is_owner=1"
                 + " AND status='ACTIVE' AND deleted=0 ORDER BY id LIMIT 1", String.class, entityNo);
         return rows.isEmpty() ? null : rows.getFirst();
     }

@@ -11,7 +11,7 @@ import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.merchant.service.DeviceBindingService;
 import ai.neargo.shop.merchant.service.StoreLoginCodes;
 import ai.neargo.shop.support.TestLogin;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +45,7 @@ class StoreOnlyStaffFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private AuthService auth;
+    @Autowired private MerchantLoginService logins;
     @Autowired private StoreLoginCodes loginCodes;
     @Autowired private DeviceBindingService devices;
 
@@ -65,7 +65,7 @@ class StoreOnlyStaffFlowTest {
         JsonNode ctx = contextAt(owner, store);
         String entity = ctx.get("merchantNo").asString();
         String ownerUser = ctx.get("userNo").asString();
-        auth.setPassword(ownerUser, OWNER_PWD);
+        logins.setPassword(ownerUser, OWNER_PWD, null, false, null);
         String second = "SO" + System.nanoTime() % 1_000_000_000L;
         jdbc.update("INSERT INTO mch_store(tenant_no, store_no, entity_no, name, status, is_default)"
                 + " VALUES('MAIN', ?, ?, '第二家店', 'ACTIVE', 0)", second, entity);
@@ -100,16 +100,16 @@ class StoreOnlyStaffFlowTest {
         assertThat(staff.get("roles").get(0).get("role").asString()).isEqualTo("CLERK");
 
         String no = staff.get("mchAccountNo").asString();
-        Map<String, Object> row = jdbc.queryForMap("SELECT login_user_no, login_phone, login_email, account_kind,"
-                + " temp_pwd_issued_by FROM mch_account WHERE mch_account_no=?", no);
-        assertThat(row.get("login_phone")).isNull();
-        assertThat(row.get("login_email")).isNull();
-        assertThat(row.get("temp_pwd_issued_by")).isEqualTo(s.ownerNo());
-        String user = (String) row.get("login_user_no");
-        assertThat(jdbc.queryForObject("SELECT account_origin FROM usr_account WHERE user_no=?", String.class, user))
-                .isEqualTo("STAFF");
-        assertThat(jdbc.queryForList("SELECT identity_type FROM usr_identity WHERE user_no=?", String.class, user))
+        // 员工登录人只属于本主体，不是会员帐号（TDD-商家端独立登录与员工帐号）
+        String person = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?", String.class, no);
+        Map<String, Object> login = jdbc.queryForMap("SELECT scope_entity_no, origin, pwd_set_by FROM mch_login"
+                + " WHERE login_no=?", person);
+        assertThat(login.get("scope_entity_no")).isEqualTo(s.entity());
+        assertThat(login.get("origin")).isEqualTo("STAFF");
+        assertThat(login.get("pwd_set_by")).isEqualTo(s.ownerNo());
+        assertThat(jdbc.queryForList("SELECT cred_type FROM mch_login_credential WHERE login_no=?", String.class, person))
                 .containsExactly("PASSWORD");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_account WHERE user_no=?", Integer.class, person)).isZero();
 
         // 列表里也看得到类型与「待改密碼」；不回显临时密码
         JsonNode list = call(get("/biz/staff"), s.owner(), s.store());
@@ -153,7 +153,8 @@ class StoreOnlyStaffFlowTest {
         assertThat(entered.path("code").asInt()).as(entered.toString()).isZero();
         String token = entered.get("data").get("token").asString();
         assertThat(contextAt(token, s.store()).get("employeeCode").asString()).isEqualTo(code);
-        assertThat(jdbc.queryForMap("SELECT pwd_change_required, temp_pwd_expires_at FROM mch_account WHERE mch_account_no=?",
+        assertThat(jdbc.queryForMap("SELECT l.pwd_change_required, l.temp_pwd_expires_at FROM mch_login l"
+                        + " JOIN mch_account a ON a.login_no=l.login_no WHERE a.mch_account_no=?",
                 staff.get("mchAccountNo").asString()))
                 .containsEntry("temp_pwd_expires_at", null)
                 .satisfies(m -> assertThat(((Number) m.get("pwd_change_required")).intValue()).isZero());
@@ -193,8 +194,8 @@ class StoreOnlyStaffFlowTest {
                 String.class, "%" + no + "%").toString()).doesNotContain(second);
 
         // 过期：把过期时间拨回去
-        jdbc.update("UPDATE mch_account SET temp_pwd_expires_at=? WHERE mch_account_no=?",
-                java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(1)), no);
+        jdbc.update("UPDATE mch_login SET temp_pwd_expires_at=? WHERE login_no=(SELECT login_no FROM mch_account"
+                + " WHERE mch_account_no=?)", java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(1)), no);
         assertThat(storeLogin(s, code, second, "10.15.3.2").path("code").asInt()).isEqualTo(10456);
         assertThat(jdbc.queryForObject("SELECT reason FROM mch_login_log WHERE mch_account_no=? AND success=0"
                 + " ORDER BY id DESC LIMIT 1", String.class, no)).isEqualTo("TEMP_PASSWORD_EXPIRED");
@@ -222,8 +223,9 @@ class StoreOnlyStaffFlowTest {
         JsonNode ok = reissue(mgr, s.store(), clerk.get("mchAccountNo").asString(), "M-1");
         assertThat(ok.path("code").asInt()).as(ok.toString()).isZero();
         assertThat(ok.get("data").get("tempPassword").asString()).matches(TEMP);
-        assertThat(jdbc.queryForObject("SELECT temp_pwd_issued_by FROM mch_account WHERE mch_account_no=?", String.class,
-                clerk.get("mchAccountNo").asString())).isEqualTo(manager.get("mchAccountNo").asString());
+        assertThat(jdbc.queryForObject("SELECT l.pwd_set_by FROM mch_login l JOIN mch_account a ON a.login_no=l.login_no"
+                + " WHERE a.mch_account_no=?", String.class, clerk.get("mchAccountNo").asString()))
+                .isEqualTo(manager.get("mchAccountNo").asString());
 
         JsonNode peer = reissue(mgr, s.store(), otherManager.get("mchAccountNo").asString(), "M-2");
         assertThat(peer.path("code").asInt()).isEqualTo(70006);
@@ -246,7 +248,7 @@ class StoreOnlyStaffFlowTest {
     // ---------------------------------------------------------------- I13
 
     @Test
-    @DisplayName("I13 补手机号：没人用时验证后转联络型、密码不变；已被占用 70105；STAFF 帐号不能在 C 端登录")
+    @DisplayName("I13 补手机号：本主体没人用时验证后转联络型、密码不变；本主体已占用 70105；会员手机不相干；员工不是会员")
     void addContact() throws Exception {
         Shop s = shop("1870045005");
         JsonNode staff = addStoreOnly(s, "阿华", s.store(), "CLERK");
@@ -254,13 +256,10 @@ class StoreOnlyStaffFlowTest {
         String code = staff.get("employeeCode").asString();
         sessionOf(s, staff, "Hua-own-pass-1", "10.15.5.1");
 
-        // 本主体另一位员工用着的号、在任何帐号上登记过的号都不行
+        // 本主体另一位员工用着的号不行；会员用着的号与商家端无关（商家与会员分开）
         String taken = s.prefix() + "6";
         addContactStaff(s, taken, s.store(), "CLERK");
         assertThat(contact(s, no, taken, null).path("code").asInt()).isEqualTo(70105);
-        String consumerPhone = s.prefix() + "7";
-        TestLogin.consumer(mvc(), json, otpStore, consumerPhone);
-        assertThat(contact(s, no, consumerPhone, null).path("code").asInt()).isEqualTo(70105);
 
         String free = s.prefix() + "8";
         JsonNode sent = contact(s, no, free, null);
@@ -277,15 +276,9 @@ class StoreOnlyStaffFlowTest {
         assertThat(storeLogin(s, code, "Hua-own-pass-1", "10.15.5.2").path("code").asInt()).isZero();
         assertThat(reissue(s.owner(), s.store(), no, "H-1").path("code").asInt()).isEqualTo(10409);
 
-        // STAFF 帐号不能在 C 端用：验证码登录拿到这个号也进不去
-        String bootstrap = TestLogin.consumerByWechat(mvc(), json, "otp-bootstrap-" + free);
-        mvc().perform(post("/mp/user/otp/send").header("Authorization", "Bearer " + bootstrap)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"" + free + "\"}"));
-        String c = otpStore.peek(free).orElseThrow();
-        JsonNode cLogin = json.readTree(mvc().perform(post("/mp/user/login").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"grantType\":\"PHONE_OTP\",\"principal\":\"" + free + "\",\"credential\":\"" + c
-                        + "\",\"agreed\":true}")).andReturn().getResponse().getContentAsString());
-        assertThat(cLogin.path("code").asInt()).as(cLogin.toString()).isNotZero();
+        // 员工登录人不是会员帐号：会员表里没有它
+        String person = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?", String.class, no);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_account WHERE user_no=?", Integer.class, person)).isZero();
     }
 
     // ---------------------------------------------------------------- 工具

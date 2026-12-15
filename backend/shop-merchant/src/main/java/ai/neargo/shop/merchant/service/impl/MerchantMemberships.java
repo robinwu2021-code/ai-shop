@@ -13,9 +13,9 @@ final class MerchantMemberships {
     static LambdaQueryWrapper<MchAccount> active(String principal, SubjectKind kind) {
         var query = Wrappers.<MchAccount>lambdaQuery();
         switch (kind) {
-            case USR -> query.eq(MchAccount::getUserNo, principal);
+            case USR -> query.eq(MchAccount::getLoginNo, principal);   // 老板会话的主体号是商家登录人号
             case MCH -> query.eq(MchAccount::getMchAccountNo, principal);
-            case null -> query.and(q -> q.eq(MchAccount::getUserNo, principal)
+            case null -> query.and(q -> q.eq(MchAccount::getLoginNo, principal)
                     .or().eq(MchAccount::getMchAccountNo, principal));
             default -> throw new IllegalArgumentException("Merchant subject required");
         }

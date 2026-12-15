@@ -886,6 +886,7 @@ class M9aOpsFlowTest {
         staff.setMchAccountNo("SF-TEST-1");
         staff.setEntityNo(merchantNo);
         staff.setLoginPhone(staffPhone);
+        staff.setLoginNo(ai.neargo.shop.support.StaffLogins.of(logins, merchantNo, staffPhone));
         staff.setUserNo(null);          // ← 关键：没有 C 端账号
         staff.setIsOwner(false);
         staff.setIsPrimary(true);
@@ -917,6 +918,8 @@ class M9aOpsFlowTest {
 
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper merchantStaffMapper;
+    @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
 
     /** 走完入驻并通过，返回 merchantNo。 */
     private String approvedMerchantNo(String phone, String name) throws Exception {

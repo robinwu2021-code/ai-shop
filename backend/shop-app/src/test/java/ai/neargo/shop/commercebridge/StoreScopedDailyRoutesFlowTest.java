@@ -687,7 +687,8 @@ class StoreScopedDailyRoutesFlowTest {
         jdbc.update("update mch_entity set market='TW' where entity_no=?", entity);
         assertEquals(0, postCode(o, "/biz/staff", staffBody), "台湾主体加员工");
         assertEquals("+886912345678", jdbc.queryForObject(
-                "select login_phone from mch_account where entity_no=? and login_phone like '+886%'", String.class, entity),
+                "select c.cred_value from mch_login_credential c where c.scope_key=? and c.cred_type='PHONE'"
+                        + " and c.cred_value like '+886%'", String.class, entity),
                 "按 App 送来的 E.164 原样存 —— 员工登录按同一个号匹配");
         assertEquals(0, postCode(o, "/biz/members", memberBody), "台湾主体建会员");
         // 明显不是号码的仍然拒

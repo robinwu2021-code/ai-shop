@@ -180,7 +180,10 @@ class BizRoleSingleSourceFlowTest {
                 oldOwner)).isFalse();
         Map<String, Object> g = jdbc.queryForMap("SELECT owner_actor_no, auth_revision FROM mch_group"
                 + " WHERE management_no=?", group);
-        assertThat(g.get("owner_actor_no")).isEqualTo("MCH:" + staffNo);
+        // 新老板是全局登录人（AC15）：集团主人键同老板一样是 USER:<login_no>
+        String newOwnerLogin = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?",
+                String.class, staffNo);
+        assertThat(g.get("owner_actor_no")).isEqualTo("USER:" + newOwnerLogin);
         assertThat(((Number) g.get("auth_revision")).intValue()).isEqualTo(4);
         // 重复确认是幂等的
         ownershipTransfer.transfer(entity, staffNo, "SYS:test");
@@ -297,10 +300,10 @@ class BizRoleSingleSourceFlowTest {
 
         JsonNode ownerCtx = contextAt(owner, store);
         String entity = ownerCtx.get("merchantNo").asString();
-        Map<String, Object> ownerRow = jdbc.queryForMap("SELECT mch_account_no, user_no FROM mch_account"
+        Map<String, Object> ownerRow = jdbc.queryForMap("SELECT mch_account_no, login_no FROM mch_account"
                 + " WHERE entity_no=? AND is_owner=1", entity);
         assertThat(ownerCtx.get("staffNo").asString()).isEqualTo(ownerRow.get("mch_account_no"));
-        assertThat(ownerCtx.get("userNo").asString()).isEqualTo(ownerRow.get("user_no"));
+        assertThat(ownerCtx.get("userNo").asString()).isEqualTo(ownerRow.get("login_no"));
 
         // 06 号契约 §6.9：PIN 开关在主体上，默认关
         assertThat(ownerCtx.get("pinEnabled").asBoolean()).isFalse();
@@ -338,9 +341,10 @@ class BizRoleSingleSourceFlowTest {
                     .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.mchAccountNo").value(staffNo));
         }
-        Map<String, Object> row = jdbc.queryForMap("SELECT login_phone, employee_code FROM mch_account"
-                + " WHERE mch_account_no=?", staffNo);
-        assertThat(row).containsEntry("login_phone", "18700280022").containsEntry("employee_code", "8801");
+        Map<String, Object> row = jdbc.queryForMap("SELECT c.cred_value AS login_phone, a.employee_code FROM mch_account a"
+                + " JOIN mch_login_credential c ON c.login_no=a.login_no AND c.cred_type='PHONE'"
+                + " WHERE a.mch_account_no=?", staffNo);
+        assertThat(row).containsEntry("login_phone", "+8618700280022").containsEntry("employee_code", "8801");
 
         mvc().perform(post("/biz/staff/login").header("Authorization", "Bearer " + owner)
                         .header("Idempotency-Key", "login-2").contentType(MediaType.APPLICATION_JSON)

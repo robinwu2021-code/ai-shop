@@ -60,7 +60,7 @@ class BizPasswordResetFlowTest {
     }
 
     @Test
-    @DisplayName("被邀请的员工第一次登录：邮箱收码、同意条款后建帐号设密码，之后用邮箱 + 密码能匹配到员工身份")
+    @DisplayName("被邀请的员工第一次设密码：邮箱收码、同意条款后设在他自己的员工登录人上（Email＋密码不认员工，AC5）")
     void invitedStaffSetsFirstPasswordByEmail() throws Exception {
         String owner = merchant("18700290002", "员工首登店");
         String email = "staff." + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
@@ -81,9 +81,9 @@ class BizPasswordResetFlowTest {
         call("/biz/auth/password/reset", "{\"principal\":\"" + email + "\",\"otp\":\"" + code
                 + "\",\"newPassword\":\"Staff-pass-01\",\"agreed\":true}").andExpect(jsonPath("$.code").value(0));
 
+        // 密码设在他自己的员工登录人上；员工用门店代码＋编号＋密码登录，Email＋密码只认老板（AC5）
         JsonNode identities = passwordLogin(email, "Staff-pass-01");
-        assertThat(identities.path("code").asInt()).as(identities.toString()).isZero();
-        assertThat(identities.path("data").path("identities").toString()).as("邮箱 + 密码要匹配到员工身份").contains("STAFF");
+        assertThat(identities.path("code").asInt()).as(identities.toString()).isEqualTo(10456);
     }
 
     @Test

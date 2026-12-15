@@ -54,8 +54,9 @@ public class EntityCreationServiceImpl implements EntityCreationService {
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public Result create(LoginUser user,String requestNo,String name,String legalForm,String initialProfileHash) {
         personal(user);
-        var accounts = jdbc.queryForList("SELECT market FROM usr_account WHERE tenant_no=? AND user_no=? "
-                + "AND status='NORMAL' AND deleted=0 FOR UPDATE", String.class, user.tenantNo(), user.userNo());
+        // 老板是商家全局登录人：锁住它、取帐号地区（TDD-商家端独立登录与员工帐号），不读会员表
+        var accounts = jdbc.queryForList("SELECT market FROM mch_login WHERE tenant_no=? AND login_no=? "
+                + "AND scope_entity_no IS NULL AND status='ACTIVE' AND deleted=0 FOR UPDATE", String.class, user.tenantNo(), user.userNo());
         if (accounts.size() != 1) throw BizException.of(ErrorCode.FORBIDDEN);
         // Preserve the original submitted intent, even after canonical master data changes.
         String hash = StoreContentVersion.hash(json.writeValueAsString(initialProfileHash == null ? Arrays.asList(name, legalForm) : Arrays.asList(name, legalForm, initialProfileHash)));
@@ -70,8 +71,8 @@ public class EntityCreationServiceImpl implements EntityCreationService {
         // 新主体归进建它的人所在的集团（09-API设计 §2，G02）；请求不带集团号，不由调用方声明
         groups.ensureGroupOfEntity(entityNo);
         jdbc.update("INSERT INTO mch_entity_creation_request "
-                + "(tenant_no,user_no,request_no,intent_hash,entity_no,created_at,initial_profile_hash,profile_request_no) VALUES(?,?,?,?,?,?,?,?)",
-                user.tenantNo(), user.userNo(), requestNo, hash, entityNo, System.currentTimeMillis(),initialProfileHash,initialProfileHash==null?null:"INIT-"+StoreContentVersion.hash(requestNo).substring(0,48));
+                + "(tenant_no,user_no,applicant_login_no,request_no,intent_hash,entity_no,created_at,initial_profile_hash,profile_request_no) VALUES(?,?,?,?,?,?,?,?,?)",
+                user.tenantNo(), user.userNo(), user.userNo(), requestNo, hash, entityNo, System.currentTimeMillis(),initialProfileHash,initialProfileHash==null?null:"INIT-"+StoreContentVersion.hash(requestNo).substring(0,48));
         return current(user, requestNo, entityNo, false);
     }
 

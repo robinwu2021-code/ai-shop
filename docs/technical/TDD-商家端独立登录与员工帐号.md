@@ -20,8 +20,8 @@
 | AC4 | 员工用手机 / Email 验证码登录，只列出已验证号码对应的身份 | `list()` 走 `idx_cred_value`，过滤 `verified_at` |
 | AC5 | 员工不能用手机＋密码登录 | 密码登录只查 `scope_key='*'` |
 | AC6 | A1 老板建员工：带密码则用之；不带用预设密码并要求首登改密；未配预设密码则拒绝 | `POST /biz/staff` 加 `password`；配置 `shop.staff.default-password` |
-| AC7 | A2 老板 / 有权店长重设本主体员工密码，吊销其会话；不能重设全局登录人 | `POST /biz/staff/password` |
-| AC8 | A3 老板改员工手机 / Email / 编号免验证码 | `POST /biz/staff/login`（已有）改写到凭证表 |
+| AC7 | A2 老板 / 有权店长重设本主体员工密码，吊销其会话；不能重设全局登录人；店长只能重设本店、非店长员工（不再限门店型） | `POST /biz/staff/password`；`/biz/staff/temp-password` 同范围，保留到 Pocket 换完 |
+| AC8 | A3 老板或有权店长改员工手机 / Email / 编号免验证码（店长范围同 AC7）；本轮不支持清除 | `POST /biz/staff/login`（已有）改写到凭证表，权限码改 `biz:staff:pwd-reset` |
 | AC9 | A4 / A5 员工本人改密码（先验旧密码）、改手机 / Email（两步验证码） | `POST /biz/staff/me/password`、`POST /biz/staff/me/contact` |
 | AC10 | A6 `GET /biz/auth/account` 对员工返回 `loginEmail`、`employeeCode` | `BizAccountController` |
 | AC11 | 商户端密码 6–32 位 | 已实现（dd5bd9bfc），新服务沿用 |
@@ -30,6 +30,7 @@
 | AC14 | 员工密码 / 联络方式 / 登录资料变更进统一审计 | `StaffAuditLogger` 补 3 个动作码 |
 | AC15 | 老板移转给员工后，新老板以全局登录人登录 | `OwnershipTransferServiceImpl` |
 | AC16 | 老板开新店（验证码 → `NEW_OWNER`）建的是商家登录人 | `LoginIdentityServiceImpl` `NEW_OWNER` 分支 |
+| AC17 | 运营代商家建店、建自营店：老板是按手机 / Email 找到或新建的商家全局登录人（不设密码），不建会员帐号 | 新 SPI `MerchantOwnerProvisionPort`（shop-base，实现在 shop-merchant）；`OpsMerchantApplyController#applyOnBehalf`、`SelfOperatedServiceImpl` 改用它 |
 
 **孤立项**：无。会员端（C 端）帐号与权限不在本 TDD。
 
@@ -50,7 +51,7 @@
   - 脚本 `40-merchant-login-freeze.sql`（新包稳定一版后）：`mch_account.login_no NOT NULL`；删除冻结列。
   - 设计 DDL：`retail-ddl/merchant-login-tables.sql` → `01-n_platform.sql`（生成器），测试 schema 重新生成。
 - **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 写端点；`/biz/auth/*` 路径不变。
-- **权限码**：无新增；A2 沿用 `biz:staff:pwd-reset`。
+- **权限码**：无新增。`biz:staff:pwd-reset` 含义扩为「管理本店员工登录资料」：A2、临时密码、A3（`/biz/staff/login` 由 `biz:store:admin` 改认它）共用；店长范围放宽到本店所有非店长员工。说明文案四语改写（表结构方案 §12、§13，用户 2026-12-15 定）。
 - **i18n**：新错误原因 `PERSONAL_ACCOUNT` 不再需要（员工都是本主体登录人）；新增 `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 文案（四语）。
 - **配置**：`shop.staff.default-password`（`SHOP_STAFF_DEFAULT_PASSWORD`，各环境私有配置，不进仓库）。
 
@@ -63,11 +64,11 @@
 | W2 | 新增 | `shop-merchant`：`MchLogin`、`MchLoginCredential` 实体与 Mapper（`lookup_value` NEVER 写） | MyBatis-Plus |
 | W2 | 新增 | `MerchantLoginService`（+Impl） | 建登录人、设 / 验密码（`PasswordHasher`，6–32）、按号找人（全局 / 主体 / 跨主体已验证）、改凭证、停用、吊销会话；手机统一经 `PhoneRegions.e164` |
 | W3 | 修改 | `LoginIdentityServiceImpl`、`BizAuthController`、`BizIdentityController`、`PasswordResetServiceImpl`、`StoreOnlyStaffService`（改名 `StaffLoginAccounts`）、`PosPinRecoveryService`、`ManagerGrantService` | 全部改调 `MerchantLoginService`；`NEW_OWNER` 建 `mch_login(origin=SIGNUP)`；旧 `/biz/auth/login` 不再发会员令牌 |
-| W3 | 修改 | `LoginUser` / `SubjectKind`（`USR` → `LOGIN`）、`mch_session` 签发与校验、`PayBizSessionVerifier`、`DbAccountSessionVerifier`、`IdentityLoader` | 会话主体改认 `login_no`；去掉 `JOIN usr_account` |
+| W3 | 修改 | `SubjectKind.USR` 指向商家登录人（名字不改，§6 偏差 2）、`mch_session` 签发与校验、`PayBizSessionVerifier`、`DbAccountSessionVerifier`、`IdentityLoader` | 会话主体改认 `login_no`；去掉 `JOIN usr_account` |
 | W4 | 修改 | `BizIdentityResolverImpl`、储值授权三处、`ManagementRepository`、`StoreRelinkLocalPolicy`、`HostStoreCreationAuthority`、`BizMerchantController#myApply` | 老板身份键随会话号变为 `USER:<login_no>`（13 处代码不改）；查询改 `owner_login_no` / `applicant_login_no` |
 | W4 | 修改 | `OwnershipTransferServiceImpl` | 移给员工时为其建全局登录人并改挂（AC15） |
 | W4 | 新增 | `LegacyActorResolver` | 历史 `created_by` / `operator_no` 中的会员号经 `migrated_from_user_no` 反查显示名 |
-| W5 | 修改 | `BizStaffController`、`MerchantStaffServiceImpl`、`BizAccountController`、`StaffAuditLogger` | A1、A2、A4、A5、A6；审计动作码 `STAFF_PWD_RESET`、`STAFF_CONTACT_CHANGE`、`STAFF_LOGIN_CHANGE` |
+| W5 | 修改 | `BizStaffController`、`MerchantStaffServiceImpl`、`BizAccountController`、`StaffAuditLogger`、`BizPerms` | A1、A2、A4、A5、A6；A3 改权限码；店长范围规则一处（A2 / A3 / 临时密码共用）；审计动作码 `STAFF_PWD_RESET`（临时密码现误记 `STAFF_PHONE_CHANGE`，一并改）、`STAFF_CONTACT_CHANGE`、`STAFF_LOGIN_CHANGE`；接口清单见表结构方案 §11 |
 | W6 | 删除 | `MpUserController#switchToMerchant`、`AuthServiceImpl` 对应两段、`/mp/merchant/apply` 写端点 | AC13 |
 | W6 | 修改 | `AuthServiceImpl` | 删掉 `createStaffAccount` 等只给商家端用的方法 |
 | W7 | 新增 | `deploy/ume/v2-166-release/39-merchant-login-migrate.sql`、`39-rollback.sql` | 第 0 步核对（全为 0 才继续），分步可重跑，末步复核计数 |
@@ -138,3 +139,10 @@ public interface MerchantLoginService {
 | 1. `mch_session`、`mch_login_log`、`auth_ticket` 不加 `login_no` | 三张表与会员、运营的同名表共用存取代码（`SessionDao`、`LoginLogDao`、票据服务），主体号一直存在 `user_no` 列（员工会话本来就存 `mch_account_no`）。老板会话改存 `login_no`、`subject_kind=LOGIN` 即可区分，另加一列只会多一个要同步的真源。W1 提交后、任何脚本执行前改掉（脚本 38 改为改两条列注释） |
 | 2. 老板会话主体类型名沿用 `USR`，不改 `LOGIN` | `USR` 已落在交易结账授权、方案购买的操作人类型里，也在与支付的委托身份契约中（`MERCHANT`+`USR` = 老板）。改名要改跨服务契约与存量数据。保留名字、只换指向：商家端池的 `USR` 由 `MerchantOwnerIdentityLoader` 从 `mch_login` 载入，号码是 `login_no`。用户 2026-12-15 确认「Keep, numbers only」 |
 | 3. 集团所有人键沿用 `USER:` 前缀 | 键由会话现算（`"USER:"+userNo`），会话号换成 `login_no` 后自动变成 `USER:<login_no>`；迁移只把 `mch_group.owner_actor_no` 里的号换成新号。改 `LOGIN:` 要动 13 处代码与存量键，功能无差别。用户同日确认 |
+| 4. 老板帐号设置（换手机、绑 / 换 Email、注销）一并切到 `mch_login*` | 原计划只换登录；这几项也读写会员表，不切就还缠在一起。改动记在 `mch_login_log`（事件 `PHONE_CHANGE` / `EMAIL_BIND` / `EMAIL_CHANGE` / `DEREGISTER`，`reason` 写脱敏的「旧→新」），不另建表。老板注销只停商家登录人、他的成员行与门店，不动会员帐号；会员端注销、换手机也不再碰商家数据、不再因「名下有店」挡注销（删 `MerchantDeregisterPort`）。用户 2026-12-15 确认「全部切开」 |
+| 5. 冻结的会员号列不改名、改存 `login_no` | `mch_operating_entity.owner_user_no`、`mch_store_entity_claim.owner_user_no`（.61 都是 0 行）、`mch_entity_apply.user_no`（同时写 `applicant_login_no`）、`mch_entity_creation_request.user_no`（主键，NOT NULL；同时写 `applicant_login_no`）列名不动，值换成商家登录人号。改名要动主键与存量，功能无差别 |
+| 6. `mch_login` 加 `market` 列 | 开首店时决定经营市场原本读会员帐号地区（`usr_account.market`）。新老板注册时取登录票据的市场写入；迁移从原会员帐号复制；员工为空。已并入脚本 38。用户同日确认 |
+| 7. 老板移转（AC15）的新老板 | 接手的员工若手机 / Email 已有全局登录人就挂那个，否则用它建一个（`origin=TRANSFER`），员工登录人停用；同时改 `mch_entity.owner_login_no`。没有任何联络方式的门店型员工不能接手（`CONFLICT` / `NEW_OWNER_CONTACT_REQUIRED`） |
+| 8. 商家微信订阅消息暂不可达 | 商家与会员分开后，老板 / 员工的会话主体号不再是会员号，订阅消息按会员号查不到小程序 openid，来单、售后等微信订阅静默跳过（站内信、App 推送、短信、企微群照发）。补法是给商家登录人绑 openid（`mch_login_credential` 加 `WX_OPENID_MP`，B 端小程序登录后绑定、只用于发消息），用户 2026-12-15 决定本轮不做；依赖它的 8 条测试标 `@Disabled` 并指向本条 |
+| 9. 代商家建店、自营店（AC17）原不在 W 计划内 | 两个入口仍按手机号建会员帐号当老板，审核通过后 `owner_login_no` 会写进会员号，老板在商家端看不到这家店。端点契约不变，只换内部取号：手机找 `scope_key='*'` 的已验证手机凭证，没有就建（`origin=SIGNUP`、不设密码，老板首次用验证码登录）；Email 只认已有的商家登录人（与原来「只认已注册 Email」一致）。用户 2026-12-15 确认本次一起改 |
+| 10. 邻居自提点「自家供货」降级只认迁移来的老板 | 准入矩阵判「供货方就是自提点运营者」比的是自提点 `owner_ref`（会员号）与老板。老板改成商家登录人后，比对改用 `mch_login.migrated_from_user_no`；分开后新注册的老板没有会员号，判不出同一人，自家邻居自提点不会被降级。邻居自提点是大陆社区功能，台湾不涉及；要补需另定「商家登录人 ↔ 会员」的对应口径 |

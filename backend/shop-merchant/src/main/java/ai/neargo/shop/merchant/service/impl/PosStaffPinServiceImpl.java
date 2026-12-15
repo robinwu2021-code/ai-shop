@@ -56,7 +56,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
                 SELECT DISTINCT a.mch_account_no FROM mch_account a JOIN mch_pos_staff_pin p
                   ON p.tenant_no=? AND p.entity_no=a.entity_no AND p.store_no=?
                  AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
-                   OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                   OR (p.subject_kind='USR' AND p.actor_no=a.login_no))
                 WHERE a.entity_no=? AND a.deleted=0
                 """, String.class, tenant, store, entity);
         return new StorePins(required, java.util.Set.copyOf(accounts));
@@ -71,7 +71,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
                 FROM mch_account a JOIN mch_pos_staff_pin p
                   ON p.tenant_no=? AND p.entity_no=a.entity_no AND p.store_no=?
                  AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
-                   OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                   OR (p.subject_kind='USR' AND p.actor_no=a.login_no))
                 WHERE a.entity_no=? AND a.deleted=0 AND p.offline_hash IS NOT NULL
                 """, rs -> {
             result.putIfAbsent(rs.getString(1), new OfflinePin(rs.getString(2), rs.getString(3), rs.getInt(4)));
@@ -186,7 +186,7 @@ public class PosStaffPinServiceImpl implements PosStaffPinService {
                   ON a.mch_account_no=? AND a.entity_no=p.entity_no AND a.deleted=0
                 WHERE p.tenant_no=? AND p.entity_no=? AND p.store_no=?
                   AND ((p.subject_kind='MCH' AND p.actor_no=a.mch_account_no)
-                    OR (p.subject_kind='USR' AND p.actor_no=a.user_no))
+                    OR (p.subject_kind='USR' AND p.actor_no=a.login_no))
                 """, mchAccountNo, tenant, entity, store);
         return rows.stream().anyMatch(r -> hasher.matches(
                 keyed(new Scope(tenant, entity, store, (String) r.get("subject_kind"), (String) r.get("actor_no")), pin),

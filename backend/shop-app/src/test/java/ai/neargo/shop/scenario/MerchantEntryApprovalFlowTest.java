@@ -11,7 +11,7 @@ import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.platform.approval.MerchantEntryApprovalSubject;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalPort;
-import ai.neargo.shop.spi.user.UserProvisionPort;
+import ai.neargo.shop.spi.user.MerchantOwnerProvisionPort;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,7 +61,7 @@ class MerchantEntryApprovalFlowTest {
 
     @Autowired OpsService opsService;
     @Autowired MerchantEntryApprovalSubject subject;
-    @Autowired UserProvisionPort userProvision;
+    @Autowired MerchantOwnerProvisionPort userProvision;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
@@ -79,11 +79,11 @@ class MerchantEntryApprovalFlowTest {
     @Test
     @DisplayName("★★★ 通过 → 只送审（申请单 REVIEWING、无主体）；审批通过 → 按拟定结果建主体；重投幂等")
     void approveSubmitsThenApplyCreatesEntity() {
-        String owner = userProvision.ensureUserByPhone(phone(1));
+        String owner = userProvision.ensureByPhone(phone(1), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "审批入驻店"), "OPS_APV");
         var vo = opsService.auditApply(applyNo, true, "资料齐全", "COMMUNITY", List.of("CMT-OB-1"), null);
         assertThat(vo.status()).isEqualTo("REVIEWING");
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isZero();
         assertThat(SUBMITS).hasSize(1);
         long revision = (Long) SUBMITS.get(0)[2];
         assertThat(revision).isEqualTo(jdbc.queryForObject("select version from mch_entity_apply where apply_no = ?", Long.class, applyNo));
@@ -95,17 +95,17 @@ class MerchantEntryApprovalFlowTest {
         SecurityContextHolder.clearContext(); // 回调线程没有登录人
         subject.apply(applyNo, revision, proposal);
         assertThat(jdbc.queryForObject("select status from mch_entity_apply where apply_no = ?", String.class, applyNo)).isEqualTo("APPROVED");
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select audited_by from mch_entity_apply where apply_no = ?", String.class, applyNo)).isEqualTo("OPSKIT");
 
         subject.apply(applyNo, revision, proposal); // OpsKit 重投
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isEqualTo(1);
     }
 
     @Test
     @DisplayName("★★ 申请单在审批期间变了 → STALE，不建主体；同一版本重复送审 → CONFLICT")
     void staleRevisionAndDuplicateSubmit() {
-        String owner = userProvision.ensureUserByPhone(phone(2));
+        String owner = userProvision.ensureByPhone(phone(2), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "过期送审店"), "OPS_APV");
         opsService.auditApply(applyNo, true, null, "COMMUNITY", List.of("CMT-OB-1"), null);
         long revision = (Long) SUBMITS.get(0)[2];
@@ -113,13 +113,13 @@ class MerchantEntryApprovalFlowTest {
                 .isInstanceOf(BizException.class);
         assertThatThrownBy(() -> subject.apply(applyNo, revision - 1, Map.of("serviceScope", "COMMUNITY")))
                 .isInstanceOfSatisfying(ApprovalApplyException.class, e -> assertThat(e.code()).isEqualTo(ApprovalApplyException.STALE));
-        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_user_no = ?", Integer.class, owner)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from mch_entity where owner_login_no = ?", Integer.class, owner)).isZero();
     }
 
     @Test
     @DisplayName("驳回不走审批：当场 REJECTED，不送审")
     void rejectStaysImmediate() {
-        String owner = userProvision.ensureUserByPhone(phone(3));
+        String owner = userProvision.ensureByPhone(phone(3), "CN");
         String applyNo = opsService.createApplyOnBehalf(full(owner, "驳回店"), "OPS_APV");
         var vo = opsService.auditApply(applyNo, false, "证照不清晰", null, null, null);
         assertThat(vo.status()).isEqualTo("REJECTED");

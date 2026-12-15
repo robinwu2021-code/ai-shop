@@ -179,7 +179,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
   private Map<String, Object> ownerMembership(Actor a, boolean lock) {
     String column =
         switch (a.subjectKind()) {
-          case "USR" -> "user_no";
+          case "USR" -> "login_no";   // 老板会话主体号是商家登录人号
           case "MCH" -> "mch_account_no";
           default -> throw denied();
         };
@@ -471,7 +471,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
     var owners =
         db
             .queryForList(
-                "SELECT mch_account_no,display_name,user_no FROM mch_account WHERE tenant_no=? AND"
+                "SELECT mch_account_no,display_name,login_no AS user_no FROM mch_account WHERE tenant_no=? AND"
                     + " entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0 ORDER BY"
                     + " mch_account_no",
                 TENANT,
@@ -509,7 +509,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
         == null) throw denied();
     var owner =
         one(
-            "SELECT mch_account_no,user_no FROM mch_account WHERE tenant_no=? AND entity_no=?"
+            "SELECT mch_account_no,login_no AS user_no FROM mch_account WHERE tenant_no=? AND entity_no=?"
                 + " AND mch_account_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",
             TENANT,
             creator.entityNo(),
@@ -598,7 +598,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
                   ownerAccount == null
                       ? ownerMembership(a, true)
                       : one(
-                          "SELECT mch_account_no,user_no FROM mch_account WHERE tenant_no=? AND"
+                          "SELECT mch_account_no,login_no AS user_no FROM mch_account WHERE tenant_no=? AND"
                               + " entity_no=? AND mch_account_no=? AND is_owner=1 AND"
                               + " status='ACTIVE' AND deleted=0 FOR UPDATE",
                           TENANT,

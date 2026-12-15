@@ -66,12 +66,12 @@ public class DbSessionConfig {
     @Bean
     @Conditional(TokenStoreSelection.MerchantUsesDb.class)
     AccountSessionVerifier merchantAccountSessionVerifier(JdbcClient authJdbcClient,
-            MerchantIdentityLoader merchants, ConsumerIdentityLoader consumers,
+            MerchantIdentityLoader merchants, ai.neargo.shop.merchant.auth.MerchantOwnerIdentityLoader owners,
             PlatformTransactionManager manager, ObjectProvider<GatewayEndRuntimes> runtimes) {
         return new DbAccountSessionVerifier(
                 new SessionDao(runtimes.getIfAvailable() == null ? authJdbcClient
                         : runtimes.getIfAvailable().jdbc(Realm.MERCHANT).orElse(authJdbcClient), SessionProfiles.MERCHANT),
-                new CompositeIdentityLoader<>(merchants, consumers), Clock.systemDefaultZone(), manager);
+                new CompositeIdentityLoader<>(merchants, owners), Clock.systemDefaultZone(), manager);
     }
 
     @Bean
@@ -80,6 +80,7 @@ public class DbSessionConfig {
             JdbcClient authJdbcClient,
             ConsumerIdentityLoader consumers,
             MerchantIdentityLoader merchants,
+            ai.neargo.shop.merchant.auth.MerchantOwnerIdentityLoader owners,
             OperatorIdentityLoader operators,
             java.util.Map<Realm, LoginLogWriter> loginLogWriters,
             Environment env,
@@ -100,13 +101,13 @@ public class DbSessionConfig {
                 ? store(dedicated.jdbc(Realm.MERCHANT, authJdbcClient), Realm.MERCHANT, SessionProfiles.MERCHANT,
                         /*
                          * **B 端池里装着两类主体**，按会话行上的 subject_kind 分发：
-                         *   MCH —— 店员从 /biz/auth/staff-login 进来，主体是 mch_account_no
-                         *   USR —— 老板与还没开店的人从 /biz/auth/login 进来，主体是 user_no
-                         * 生产实测 9 个商家账号里 8 个没有 usr_account，所以两类都得认。
+                         *   MCH —— 员工，主体是 mch_account_no
+                         *   USR —— 老板，主体是商家登录人 mch_login.login_no（TDD-商家端独立登录与员工帐号：
+                         *          不再是会员 user_no，B 端池不认会员帐号）
                          * 认不出 kind 时组合加载器返回空，不挨个试 —— 猜错就是把会话
                          * 解析成另一个人。
                          */
-                        new CompositeIdentityLoader<>(merchants, consumers),
+                        new CompositeIdentityLoader<>(merchants, owners),
                         loginLogWriters.get(Realm.MERCHANT))
                 : dedicated.redisStore(Realm.MERCHANT).orElseGet(() -> shared(sharedStore, Realm.MERCHANT, env)));
         byRealm.put(Realm.OPERATOR, TokenStoreSelection.usesDb(env, Realm.OPERATOR)

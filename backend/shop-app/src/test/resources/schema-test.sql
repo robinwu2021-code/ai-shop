@@ -1504,6 +1504,7 @@ CREATE TABLE IF NOT EXISTS mch_entity
     tier VARCHAR(16) DEFAULT NULL,
     description VARCHAR(512) DEFAULT NULL,
     owner_user_no VARCHAR(64) DEFAULT NULL,
+    owner_login_no VARCHAR(64) DEFAULT NULL,
     rating INT(11) NOT NULL DEFAULT 50,
     rating_count INT(11) NOT NULL DEFAULT 0,
     sales_count INT(11) NOT NULL DEFAULT 0,

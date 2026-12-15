@@ -56,8 +56,8 @@ class MerchantFlowReviewFixesTest {
     }
 
     @Test
-    @DisplayName("Review #6: an owner who registers through the unified login gets a person record, like the old login")
-    void unifiedLoginBindsPerson() throws Exception {
+    @DisplayName("Review #6 → TDD AC13: a new owner from the unified login is a merchant login only, no member account or person")
+    void unifiedLoginCreatesMerchantLoginOnly() throws Exception {
         String phone = phone();
         mvc().perform(post("/biz/auth/otp/send").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"phone\":\"" + phone + "\"}"));
@@ -70,10 +70,12 @@ class MerchantFlowReviewFixesTest {
                 "{\"ticket\":\"" + ticket + "\",\"identityNo\":\"NEW_OWNER\"}");
         assertThat(entered.path("code").asInt()).as(entered.toString()).isZero();
 
-        String userNo = jdbc.queryForObject("SELECT user_no FROM usr_identity WHERE identity_type='PHONE' AND identity_value=?",
-                String.class, phone);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_person WHERE user_no=?", Integer.class, userNo))
-                .isEqualTo(1);
+        // 开新店建的是商家全局登录人，不建会员帐号与会员人档（TDD-商家端独立登录与员工帐号 AC13）
+        String userNo = jdbc.queryForObject("SELECT login_no FROM mch_login_credential WHERE scope_key='*'"
+                + " AND cred_type='PHONE' AND cred_value=?", String.class,
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_account WHERE user_no=?", Integer.class, userNo)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM usr_person WHERE user_no=?", Integer.class, userNo)).isZero();
         assertThat(mvc().perform(get("/biz/auth/account").header("Authorization",
                 "Bearer " + entered.path("data").path("token").asString())).andReturn().getResponse().getStatus())
                 .isEqualTo(200);

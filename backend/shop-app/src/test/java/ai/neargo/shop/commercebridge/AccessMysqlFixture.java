@@ -13,7 +13,6 @@ import ai.neargo.shop.merchant.mapper.MerchantMappers.*;
 import ai.neargo.shop.merchant.paymerchant.mapper.PayMerchantMappers.MchPaymentMapper;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.EntityPlanMapper;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.PlanDefMapper;
-import ai.neargo.shop.user.auth.ConsumerIdentityLoader;
 import ai.neargo.shop.user.mapper.UserMappers.UserMapper;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -41,6 +40,8 @@ final class AccessMysqlFixture implements AutoCloseable {
     final SessionDao dao;
     final LoginLogWriter audit;
     final CompositeIdentityLoader<LoginUser> loader;
+    /** 商家登录人（TDD-商家端独立登录与员工帐号）：老板 U 是全局登录人 {@code login_no='U'}，不是会员帐号 */
+    final ai.neargo.shop.merchant.service.MerchantLoginService logins;
     final SqlSessionTemplate mybatis;
     final AuthCache<String, DbTokenStore.CachedSession> sc;
     final AuthCache<String, LoginUser> ic;
@@ -115,11 +116,13 @@ final class AccessMysqlFixture implements AutoCloseable {
                     + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
             MysqlStoreRoleFixture.install(jdbc);
             MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
+            MysqlStoreRoleFixture.installTables(jdbc, "mch_login", "mch_login_credential");
+            jdbc.update("INSERT INTO mch_login(login_no,origin,status) VALUES ('U','SIGNUP','ACTIVE')");
             jdbc.update(
                     "INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('U',NOW(),NOW())");
             jdbc.update(
                     "INSERT INTO"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                         + " VALUES ('MA','U','M',1,NOW(),NOW())");
             jdbc.update(
                     "INSERT INTO mch_entity(entity_no,name,created_at,updated_at) VALUES"
@@ -147,6 +150,8 @@ final class AccessMysqlFixture implements AutoCloseable {
                         PickupPointMapper.class,
                         UserMapper.class,
                         MchAccountMapper.class,
+                        MchLoginMapper.class,
+                        MchLoginCredentialMapper.class,
                         MchEntityMapper.class,
                         QualificationMapper.class,
                         MchPaymentMapper.class,
@@ -161,10 +166,12 @@ final class AccessMysqlFixture implements AutoCloseable {
                         ai.neargo.shop.platform.perm.mapper.PermMappers.RolePointMapper.class,
                         ai.neargo.shop.platform.perm.mapper.PermMappers.FunctionPointMapper.class,
                         ai.neargo.shop.platform.perm.mapper.PermMappers.RoleMemberMapper.class)) cfg.addMapper(type);
+        logins = new ai.neargo.shop.merchant.service.impl.MerchantLoginServiceImpl(mybatis.getMapper(MchLoginMapper.class),
+                mybatis.getMapper(MchLoginCredentialMapper.class), new ai.neargo.shop.auth.PasswordHasher());
         loader =
                 new CompositeIdentityLoader<>(
                         new MerchantIdentityLoader(mybatis.getMapper(MchAccountMapper.class)),
-                        new ConsumerIdentityLoader(mybatis.getMapper(UserMapper.class)));
+                        new ai.neargo.shop.merchant.auth.MerchantOwnerIdentityLoader(logins));
         var profile = SessionProfiles.MERCHANT;
         dao = new SessionDao(JdbcClient.create(ds), profile);
         sc =

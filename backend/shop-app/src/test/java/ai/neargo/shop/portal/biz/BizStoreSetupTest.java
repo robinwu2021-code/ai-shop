@@ -201,8 +201,8 @@ class BizStoreSetupTest {
 
     @Test
     void ac4ac5StoreSetupMarketIsTheAccountsAndStaffFallBackToTheDeploymentDefault() {
-        var auth = mock(AuthService.class);
-        when(auth.accountMarket("U1")).thenReturn("TW");
+        var auth = mock(ai.neargo.shop.merchant.service.MerchantLoginService.class);
+        when(auth.marketOf("U1")).thenReturn("TW");
         var owner = new LoginUser(Realm.MERCHANT, SubjectKind.USR, "U1", "o", List.of(), List.of(), null, null);
         var staff = new LoginUser(Realm.MERCHANT, SubjectKind.MCH, "MA1", "s", List.of(), List.of(), null, null);
         assertEquals("TW", BizFoundationController.accountMarketOf(owner, auth, "CN"));

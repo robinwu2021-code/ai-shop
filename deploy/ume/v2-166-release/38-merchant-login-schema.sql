@@ -1,5 +1,5 @@
 -- 38：商家端独立登录 —— 表结构（TDD-商家端独立登录与员工帐号 W1；方案-B端账号员工门店权限表设计 第 4 版 §3、§4）。库为 n_base。
---     只加表、加可空列、加索引、改两条列注释（mch_session，只改元数据），并把 mch_trusted_device.account_no 改名为 login_no（现网 0 行、代码未引用）；不改已有数据。
+--     只加表、加可空列、加索引、改四条列注释（mch_session、mch_login_log，只改元数据），并把 mch_trusted_device.account_no 改名为 login_no（现网 0 行、代码未引用）；不改已有数据。
 --     旧包不读也不写这些列，所以先跑本脚本、后换包。数据迁移在 39（与换包同一窗口），冻结列删除在 40（新包稳定一版后）。
 --     可重复执行：每段先查 information_schema，已做过就跳过。须用户批准后在 .61 执行（用 utf8mb4 客户端，注释才不乱码）。
 --
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `mch_login` (
   `pwd_changed_at` datetime(3) DEFAULT NULL COMMENT '最近一次设密码时间',
   `last_login_at` datetime(3) DEFAULT NULL COMMENT '最近一次成功登录时间',
   `origin` varchar(16) NOT NULL COMMENT '来源：SIGNUP 老板注册 / STAFF 老板建员工 / MIGRATED 由会员帐号迁来 / TRANSFER 老板移转时新建',
+  `market` varchar(8) DEFAULT NULL COMMENT '帐号地区（老板）：开首店时决定经营市场；注册时定下，迁移取原会员帐号地区；员工为空',
   `migrated_from_user_no` varchar(32) DEFAULT NULL COMMENT '迁移来源的会员 user_no：只读映射，把历史记录（created_by、收款操作员、登录日志）反查到登录人，不参与登录',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除。删除时同一事务物理删掉其凭证，号码立即释放',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
@@ -84,6 +85,11 @@ PREPARE s FROM @ddl; EXECUTE s; DEALLOCATE PREPARE s;
 -- 2b. 会话主体号注释：老板会话改存商家登录人号（subject_kind 仍为 USR）
 ALTER TABLE mch_session MODIFY COLUMN subject_kind varchar(8) DEFAULT NULL COMMENT '会话主体类型：USR 商家全局登录人（老板）/ MCH 商户成员（员工）',
   MODIFY COLUMN user_no varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=USR 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）';
+
+
+-- 2c. 登录日志：老板帐号设置事件也记这里（TDD §6 偏差 4），主体号含义随会话
+ALTER TABLE mch_login_log MODIFY COLUMN event varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录 / PHONE_CHANGE 换手机 / EMAIL_BIND 绑 Email / EMAIL_CHANGE 换 Email / DEREGISTER 注销（帐号设置类事件 reason 记脱敏的旧→新）',
+  MODIFY COLUMN user_no varchar(32) DEFAULT NULL COMMENT '主体号：老板为商家登录人 login_no，员工为 mch_account_no；登录失败未识别时可空';
 
 -- 3. mch_trusted_device.account_no 改名 login_no（现网 0 行、代码未引用）
 SET @ddl = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'mch_trusted_device' AND column_name = 'account_no') = 1,

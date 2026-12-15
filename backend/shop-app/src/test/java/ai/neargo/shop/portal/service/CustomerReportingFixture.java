@@ -19,7 +19,7 @@ public final class CustomerReportingFixture {
     create(db,"V224__mbr_member.sql","mbr_member","mbr_member_store","mbr_member_source");
     create(db,"V545__brand_member_scopes.sql","mbr_store_profile");
     // 集团、品牌、绑定、经营主体按新库结构建（平台换表第 2 步 G 与 I：mch_management_space → mch_group，建品牌与经营主体的幂等改走统一防重）
-    try{ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db,"mch_group","mch_brand","mch_chain","mch_chain_store","mch_operating_entity");}
+    try{ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db,"mch_group","mch_brand","mch_chain","mch_chain_store","mch_operating_entity","mch_login");}
     catch(java.io.IOException e){throw new IllegalStateException(e);}
     // Replay the exact market-column ALTER from its immutable source migration.
     var market=Pattern.compile("(?is)ALTER TABLE usr_account ADD COLUMN market[^;]*;").matcher(source("V629__account_market_and_store_industry_text.sql"));
@@ -31,6 +31,10 @@ public final class CustomerReportingFixture {
     account(db,"MAIN","U0","No store","AE","E1",now,false);
     account(db,"MAIN","DELETED","Deleted","TW",null,now,true);
     account(db,"OTHER","FU1","Foreign","CN",null,now,false);
+    // V1 的 mch_account 没有登录人列：按平台新表补上（TDD-商家端独立登录与员工帐号 W1）
+    db.execute("ALTER TABLE mch_account ADD COLUMN login_no VARCHAR(32) NULL");
+    // 经营主体的老板是商家全局登录人（mch_login，与会员分开），测试沿用同一个编号
+    ownerLogin(db,"MAIN","U1");ownerLogin(db,"MAIN","U2");ownerLogin(db,"OTHER","FU1");
     businessAccount(db,"MAIN","A1","U1","E1","ACTIVE");businessAccount(db,"MAIN","A2","U2","E2","ACTIVE");businessAccount(db,"MAIN","OLD","U0","E1","DISABLED");businessAccount(db,"OTHER","FA1","FU1","FE1","ACTIVE");
     insert(db,"mch_entity","entity_no,name","E1","Business one");insert(db,"mch_entity","entity_no,name","E2","Business two");insert(db,"mch_entity","tenant_no,entity_no,name","OTHER","FE1","Foreign entity");
     store(db,"MAIN","S1","E1","Original store");store(db,"MAIN","S2","E1","Later store");store(db,"MAIN","S3","E2","Hidden store");store(db,"OTHER","FS1","FE1","Foreign store");
@@ -74,7 +78,8 @@ public final class CustomerReportingFixture {
     db.update("INSERT INTO "+table+" ("+String.join(",",row.keySet())+") VALUES ("+String.join(",",Collections.nCopies(row.size(),"?"))+")",row.values().toArray());
   }
   private static void account(JdbcTemplate db,String tenant,String no,String name,String market,String favorite,LocalDateTime at,boolean deleted){insert(db,"usr_account","tenant_no,user_no,nickname,status,market,entity_no,created_at,deleted",tenant,no,name,"NORMAL",market,favorite,at,deleted);}
-  private static void businessAccount(JdbcTemplate db,String tenant,String no,String user,String entity,String status){insert(db,"mch_account","tenant_no,mch_account_no,user_no,entity_no,status,is_owner",tenant,no,user,entity,status,1);}
+  private static void ownerLogin(JdbcTemplate db,String tenant,String no){insert(db,"mch_login","tenant_no,login_no,status,origin",tenant,no,"ACTIVE","SIGNUP");}
+  private static void businessAccount(JdbcTemplate db,String tenant,String no,String user,String entity,String status){insert(db,"mch_account","tenant_no,mch_account_no,user_no,login_no,entity_no,status,is_owner",tenant,no,user,user,entity,status,1);}
   private static void store(JdbcTemplate db,String tenant,String no,String entity,String name){insert(db,"mch_store","tenant_no,store_no,entity_no,name",tenant,no,entity,name);}
   private static void management(JdbcTemplate db,String tenant,String no,String name){insert(db,"mch_group","tenant_no,management_no,name,owner_actor_no,status,bootstrap_source_account_no",tenant,no,name,"U1","ACTIVE","A1");}
   private static void brand(JdbcTemplate db,String tenant,String no,String name,String status){insert(db,"mch_brand","tenant_no,brand_no,management_no,name,status,scope_revision,name_key",tenant,no,"MG1",name,status,1,name);

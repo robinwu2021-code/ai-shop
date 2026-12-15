@@ -62,7 +62,7 @@ class BizLoginStoreNativeMysqlTest {
         final InMemoryRateLimiter limiter = new InMemoryRateLimiter();
         final OtpStore otp = new OtpStore(limiter);
         final RealmRoutingTokenStore tokens;
-        final AuthServiceImpl auth;
+        final ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier auth;
         final MockMvc mvc;
         final java.util.Map<Class<?>, Object> realServices = new java.util.HashMap<>();
 
@@ -76,11 +76,6 @@ class BizLoginStoreNativeMysqlTest {
                 java.util.function.Consumer<LoginFixture> beforeMvc) throws Exception {
             db = new AccessMysqlFixture(java.time.Clock.systemDefaultZone(),
                     java.util.function.UnaryOperator.identity(), existingSchema, preserveSchema);
-            String ddl = new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-            var table = Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS usr_identity\\s*\\(.*?\n\\);").matcher(ddl);
-            assertTrue(table.find());
-            if (existingSchema == null) db.jdbc.execute(table.group());
-            db.mybatis.getConfiguration().addMapper(IdentityMapper.class);
             tokens = new RealmRoutingTokenStore(Map.of(
                     Realm.MERCHANT, db.store,
                     Realm.CONSUMER, new MemoryTokenStore(Duration.ofHours(1)),
@@ -98,17 +93,7 @@ class BizLoginStoreNativeMysqlTest {
                 String recipient = OtpKeys.normalize(c.channel(), c.recipient());
                 return otp.verifyAndConsume(OtpKeys.storageKey(c.scene(), c.channel(), recipient, c.businessKey()), c.code());
             });
-            auth = new AuthServiceImpl(db.mybatis.getMapper(UserMapper.class),
-                db.mybatis.getMapper(IdentityMapper.class),
-                mock(WxPhonePort.class),
-                tokens,
-                mock(WxAuthPort.class),
-                new PasswordHasher(),
-                limiter,
-                mock(PersonService.class),
-                mock(FissionPort.class),
-                otpService);
-            auth.setRegistrationMarkets("CN,TW");
+            auth = new ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier(db.logins, otpService, limiter);
             var stores = new StoreAdminServiceImpl(mock(MerchantStoreCreation.class),
                     mock(StoreCategoryService.class), db.mybatis.getMapper(MchStoreMapper.class),
                     new StoreRoleGrants(db.jdbc),
@@ -120,7 +105,7 @@ class BizLoginStoreNativeMysqlTest {
                     mock(MerchantPlanService.class), db.mybatis.getMapper(MchEntityMapper.class),
                     mock(StoreLinkService.class), null, null);
             stores.setOwnership(new ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl(db.jdbc));
-            realServices.putAll(Map.of(AuthService.class, auth, OtpStore.class, otp,
+            realServices.putAll(Map.of(ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier.class, auth, OtpStore.class, otp,
                     OtpSendService.class, otpService,
                     StoreAdminService.class, stores, TokenStore.class, tokens));
             try {
@@ -163,15 +148,14 @@ class BizLoginStoreNativeMysqlTest {
             return token;
         }
 
-        void ownerPhone(String phone) {
-            db.jdbc.update("UPDATE usr_account SET phone=? WHERE user_no='U'", phone);
-            db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at)"
-                    + " VALUES('U','PHONE',?,NOW(),NOW())", phone);
-        }
+        /** 老板 U（商家全局登录人）的已验证手机 */
+        void ownerPhone(String phone) { db.logins.setContact("U", "PHONE", phone, true); }
+
+        void ownerPassword(String raw) { db.logins.setPassword("U", raw, null, false, null); }
 
         void secondEntity() {
             db.jdbc.update("INSERT INTO mch_entity(entity_no,name,created_at,updated_at) VALUES('M2','second',NOW(),NOW())");
-            db.jdbc.update("INSERT INTO mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+            db.jdbc.update("INSERT INTO mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                     + " VALUES('MA2','U','M2',1,NOW(),NOW())");
             db.jdbc.update("INSERT INTO mch_store(entity_no,store_no,name,commerce_model,business_type_code,created_at,updated_at)"
                     + " VALUES('M2','S2','second','STORE_V1','RETAIL',NOW(),NOW())");
@@ -239,16 +223,19 @@ class BizLoginStoreNativeMysqlTest {
             String code = f.otp.peek(EmailOtpService.key(EmailOtpService.normalize(email))).orElseThrow();
             var rejected = f.login("EMAIL_OTP", email, code, false);
             assertFalse(rejected.has("token"), rejected.toString());
-            assertEquals(0, f.db.jdbc.queryForObject("SELECT COUNT(*) FROM usr_identity WHERE identity_type='EMAIL'", Integer.class));
+            assertEquals(0, f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_credential WHERE cred_type='EMAIL'", Integer.class));
             // The first valid OTP was consumed even though registration did not get consent.
             assertTrue(f.otp.peek(EmailOtpService.key(EmailOtpService.normalize(email))).isEmpty());
             String next = "246813";
             f.otp.save(EmailOtpService.key(EmailOtpService.normalize(email)), next);
             String token = f.token(f.login("EMAIL_OTP", email.toUpperCase(), next, true));
             String user = f.tokens.get(token).orElseThrow().user().userNo();
-            assertNull(f.db.jdbc.queryForObject("SELECT phone FROM usr_account WHERE user_no=?", String.class, user));
+            assertEquals(0, f.db.jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM mch_login_credential WHERE login_no=? AND cred_type='PHONE'", Integer.class, user));
             assertEquals("native.login@example.test", f.db.jdbc.queryForObject(
-                    "SELECT identity_value FROM usr_identity WHERE user_no=? AND identity_type='EMAIL'", String.class, user));
+                    "SELECT cred_value FROM mch_login_credential WHERE login_no=? AND cred_type='EMAIL'", String.class, user));
+            assertEquals(0, f.db.jdbc.queryForObject("SELECT COUNT(*) FROM usr_account WHERE user_no=?", Integer.class, user),
+                    "商家注册不建会员帐号");
             var groups = f.mvc.perform(get("/biz/stores/mine").header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             assertEquals("[]", groups);
@@ -260,8 +247,10 @@ class BizLoginStoreNativeMysqlTest {
     @Test
     void phoneStaffFallbackUsesMchIdentityAndOnlyItsGrantedStore() throws Exception {
         try (var f = new LoginFixture()) {
-            f.db.jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,display_name,login_phone,created_at,updated_at)"
-                    + " VALUES('STAFF','M','staff','15965040103',NOW(),NOW())");
+            var person = f.db.logins.createForEntity("M", "staff");
+            f.db.logins.setContact(person.getLoginNo(), "PHONE", "15965040103", true);
+            f.db.jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,display_name,login_no,created_at,updated_at)"
+                    + " VALUES('STAFF','M','staff',?,NOW(),NOW())", person.getLoginNo());
             f.db.jdbc.update("INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                     + " VALUES('M','FIN','finance','[\"biz:finance\"]',NOW(),NOW())");
             new StoreRoleGrants(f.db.jdbc).grant("S", "STAFF", "FIN", "SYSTEM");

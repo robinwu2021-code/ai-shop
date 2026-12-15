@@ -14,7 +14,7 @@ import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import java.util.Optional;
@@ -99,13 +99,14 @@ public class BizFoundationController {
     }
 
     /**
-     * 当前会话的账号地区。店员会话（{@code MCH}）背后不一定有 C 端账号，按部署默认 ——
+     * 当前会话的帐号地区（老板的商家登录人 {@code mch_login.market}）。员工会话按部署默认 ——
      * 店员不建首店，这里只是不让他读到别的地区。
      */
-    static String accountMarketOf(LoginUser user, AuthService authService, String defaultMarket) {
-        if (authService == null || user.realm() != Realm.MERCHANT || user.subjectKind() != SubjectKind.USR)
+    static String accountMarketOf(LoginUser user, MerchantLoginService logins, String defaultMarket) {
+        if (logins == null || user.realm() != Realm.MERCHANT || user.subjectKind() != SubjectKind.USR)
             return defaultMarket;
-        return authService.accountMarket(user.userNo()).trim().toUpperCase(Locale.ROOT);
+        String market = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> logins.marketOf(user.userNo()));
+        return market == null ? defaultMarket : market.trim().toUpperCase(Locale.ROOT);
     }
 
     /** Default one-to-one industry mapping from the actually published business types. */
@@ -254,13 +255,13 @@ public class BizFoundationController {
     }
 
     private ObjectProvider<MerchantQueryPort> merchants;
-    private ObjectProvider<AuthService> auth;
+    private ObjectProvider<MerchantLoginService> auth;
     private ObjectProvider<GeoRouter> geo;
     private String otherBusinessType = "";
 
     /** 账号地区与地图能力用 setter 注入：构造参数是测试按位置传的，见 BizStoreSetupTest */
     @Autowired
-    void setAccountMarketSources(ObjectProvider<AuthService> auth, ObjectProvider<GeoRouter> geo) {
+    void setAccountMarketSources(ObjectProvider<MerchantLoginService> auth, ObjectProvider<GeoRouter> geo) {
         this.auth = auth;
         this.geo = geo;
     }

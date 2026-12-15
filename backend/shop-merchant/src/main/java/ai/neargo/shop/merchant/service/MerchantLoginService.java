@@ -17,8 +17,11 @@ public interface MerchantLoginService {
     int PASSWORD_MIN = 6;
     int PASSWORD_MAX = 32;
 
-    /** 新建全局登录人（老板开新店、老板移转），带一条已验证的手机或 Email；号码已被别的全局登录人占用时 70105。 */
-    MchLogin createGlobal(String displayName, String credType, String credValue, String origin);
+    /**
+     * 新建全局登录人（老板开新店、老板移转），带一条已验证的手机或 Email；号码已被别的全局登录人占用时 70105。
+     * {@code market} 是帐号地区（开首店时的经营市场），可空。
+     */
+    MchLogin createGlobal(String displayName, String credType, String credValue, String origin, String market);
 
     /** 新建只属于该主体的员工登录人；手机、Email、密码另行设置。 */
     MchLogin createForEntity(String entityNo, String displayName);
@@ -30,6 +33,9 @@ public interface MerchantLoginService {
 
     /** 验证码登录：这个号码对应的全部可用登录人（全局 + 各主体），只取已验证的号码。 */
     List<MchLogin> findVerified(String credType, String value);
+
+    /** 忘记密码：这个号码对应的全部可用登录人，含老板代填、尚未验证的（收到验证码即证明持有）。 */
+    List<MchLogin> findInAnyScope(String credType, String value);
 
     /** 该登录人的某类凭证（手机、Email 为规范化后的值；密码行只用于判断有无）。 */
     Optional<MchLoginCredential> credentialOf(String loginNo, String credType);
@@ -54,6 +60,31 @@ public interface MerchantLoginService {
      * {@code verified} 为真记验证时间，否则清空（老板代填未验证）。
      */
     void setContact(String loginNo, String credType, String value, boolean verified);
+
+    /** 员工列表、帐号页要显示的登录资料；没有登录人的号不在结果里。 */
+    record View(String loginNo, String status, String phone, boolean phoneVerified, String email,
+                boolean emailVerified, boolean hasPassword, boolean mustChangePassword) {
+        /** 没有手机也没有 Email：只能门店代码登录（门店型） */
+        public boolean storeOnly() { return phone == null && email == null; }
+    }
+
+    /** 批量取 {@link View}（键为登录人号），一次两条查询。 */
+    java.util.Map<String, View> views(java.util.Collection<String> loginNos);
+
+    default View view(String loginNo) {
+        return loginNo == null ? null : views(List.of(loginNo)).get(loginNo);
+    }
+
+    /** 帐号地区（老板开首店时的经营市场）；没有登录人或未设时为空 */
+    default String marketOf(String loginNo) {
+        return byNo(loginNo).map(MchLogin::getMarket).filter(m -> !m.isBlank()).orElse(null);
+    }
+
+    /** 登录标识（给人看）：手机优先（本地写法），没有就 Email；都没有为空 */
+    default String identifierOf(String loginNo) {
+        View v = view(loginNo);
+        return v == null ? null : v.phone() != null ? ai.neargo.shop.common.PhoneRegions.local(v.phone()) : v.email();
+    }
 
     /** 登录成功后记时间。 */
     void touchLogin(String loginNo);

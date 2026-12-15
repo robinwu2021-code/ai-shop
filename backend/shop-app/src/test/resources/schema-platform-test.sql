@@ -839,6 +839,7 @@ CREATE TABLE IF NOT EXISTS mch_login (
   pwd_changed_at datetime(3) DEFAULT NULL,
   last_login_at datetime(3) DEFAULT NULL,
   origin varchar(16) NOT NULL,
+  market varchar(8) DEFAULT NULL,
   migrated_from_user_no varchar(64) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,

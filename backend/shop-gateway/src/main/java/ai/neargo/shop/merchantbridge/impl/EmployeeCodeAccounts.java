@@ -3,9 +3,6 @@ package ai.neargo.shop.merchantbridge.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
-import ai.neargo.shop.user.IdentityType;
-import ai.neargo.shop.user.entity.UsrIdentity;
-import ai.neargo.shop.user.mapper.UserMappers.IdentityMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
@@ -16,11 +13,9 @@ import org.springframework.stereotype.Component;
 public class EmployeeCodeAccounts {
 
     private final MchAccountMapper accounts;
-    private final IdentityMapper credentials;
 
-    public EmployeeCodeAccounts(MchAccountMapper accounts, IdentityMapper credentials) {
+    public EmployeeCodeAccounts(MchAccountMapper accounts) {
         this.accounts = accounts;
-        this.credentials = credentials;
     }
 
     /** 主体内按编号找在职帐号，老板（1001）也在内 */
@@ -32,17 +27,10 @@ public class EmployeeCodeAccounts {
     }
 
     /**
-     * 这个帐号背后的人（usr_account）：老板是 user_no；员工是 login_user_no。手机号员工从没用 Email 登录过时
-     * login_user_no 为空，按登录手机号的凭证找人（与员工号登录的 matchesEmployeeCredential 同一口径）。
-     * Email 员工没绑过人、或手机号还没注册：为空 —— 还不能用密码登录。
+     * 这个帐号背后的登录人（mch_login.login_no，TDD-商家端独立登录与员工帐号）：老板是全局登录人，员工是本主体登录人。
+     * 迁移前的旧行没有登录人时为空 —— 还不能用密码登录。
      */
     public String personOf(MchAccount row) {
-        if (Boolean.TRUE.equals(row.getIsOwner())) return row.getUserNo();
-        if (row.getLoginUserNo() != null) return row.getLoginUserNo();
-        if (row.getLoginEmail() != null || row.getLoginPhone() == null) return null;
-        UsrIdentity phone = DataScopeContext.executeWithoutScope(() -> credentials.selectOne(
-                Wrappers.<UsrIdentity>lambdaQuery().eq(UsrIdentity::getIdentityType, IdentityType.PHONE)
-                        .eq(UsrIdentity::getIdentityValue, row.getLoginPhone()).last("LIMIT 1")));
-        return phone == null ? null : phone.getUserNo();
+        return row.getLoginNo();
     }
 }

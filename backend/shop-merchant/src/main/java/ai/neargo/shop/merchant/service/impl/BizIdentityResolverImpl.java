@@ -84,7 +84,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
                                           SubjectKind kind) {
         List<String> keys = new java.util.ArrayList<>();
         keys.add(StoreRoleGrants.actorOf(membership.getMchAccountNo()));
-        String user = kind == SubjectKind.USR ? userNo : membership.getUserNo();
+        String user = kind == SubjectKind.USR ? userNo : membership.getLoginNo();
         if (user != null && !user.isBlank()) {
             keys.add("USER:" + user);
         }
@@ -261,6 +261,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         var view = new ai.neargo.shop.merchant.entity.MchAccount();
         view.setMchAccountNo(self.getMchAccountNo());
         view.setUserNo(self.getUserNo());
+        view.setLoginNo(self.getLoginNo());
         view.setEntityNo(entityNo);
         view.setIsOwner(true);
         view.setIsPrimary(false);

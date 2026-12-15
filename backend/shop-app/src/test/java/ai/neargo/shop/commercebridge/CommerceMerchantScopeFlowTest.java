@@ -447,12 +447,16 @@ class CommerceMerchantScopeFlowTest {
                                     "ACTIVE",
                                     null,
                                     null));
+            // 手机在商家登录人的凭证上：老板 U 是全局登录人，员工 U 行挂本主体的登录人 LU
+            f.jdbc.update("UPDATE mch_account SET display_name='owner-name' WHERE mch_account_no='MA'");
             f.jdbc.update(
-                    "UPDATE mch_account SET display_name='owner-name',login_phone='owner-phone'"
-                        + " WHERE mch_account_no='MA'");
+                    "INSERT INTO mch_login(login_no,scope_entity_no,origin,status) VALUES ('LU','OTHER','STAFF','ACTIVE')");
             f.jdbc.update(
-                    "UPDATE mch_account SET display_name='staff-name',login_phone='staff-phone'"
-                        + " WHERE mch_account_no='U'");
+                    "UPDATE mch_account SET display_name='staff-name',login_no='LU' WHERE mch_account_no='U'");
+            f.jdbc.update(
+                    "INSERT INTO mch_login_credential(login_no,scope_key,cred_type,cred_value,verified_at)"
+                        + " VALUES ('U','*','PHONE','+8613800000001',NOW()),"
+                        + " ('LU','OTHER','PHONE','+8613800000002',NOW())");
             String staffBearer =
                     "Bearer "
                             + f.store.issue(
@@ -478,7 +482,7 @@ class CommerceMerchantScopeFlowTest {
                                     .andExpect(status().isOk())
                                     .andExpect(jsonPath("$.merchantNo").value("M"))
                                     .andExpect(jsonPath("$.displayName").value("owner-name"))
-                                    .andExpect(jsonPath("$.phone").value("owner-phone")),
+                                    .andExpect(jsonPath("$.phone").value("13800000001")),
                     () -> {
                         var userProfiles =
                                 web.getBean(ai.neargo.shop.user.service.UserService.class);
@@ -488,7 +492,7 @@ class CommerceMerchantScopeFlowTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.merchantNo").value("OTHER"))
                                 .andExpect(jsonPath("$.displayName").value("staff-name"))
-                                .andExpect(jsonPath("$.phone").value("staff-phone"));
+                                .andExpect(jsonPath("$.phone").value("13800000002"));
                         verifyNoInteractions(userProfiles, ops);
                     },
                     () -> {

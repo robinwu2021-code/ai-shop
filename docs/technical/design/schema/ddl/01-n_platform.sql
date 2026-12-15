@@ -603,8 +603,8 @@ CREATE TABLE `mch_session` (
 CREATE TABLE `mch_login_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `at` datetime NOT NULL COMMENT '事件发生时间',
-  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录',
-  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',
+  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录 / PHONE_CHANGE 换手机 / EMAIL_BIND 绑 Email / EMAIL_CHANGE 换 Email / DEREGISTER 注销（帐号设置类事件 reason 记脱敏的旧→新）',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '主体号：老板为商家登录人 login_no，员工为 mch_account_no；登录失败未识别时可空',
   `success` tinyint NOT NULL COMMENT '是否成功：1 成功 / 0 失败',
   `reason` varchar(64) DEFAULT NULL COMMENT '失败原因码或说明',
   `client_ip` varchar(64) DEFAULT NULL COMMENT '来源 IP 地址',
@@ -636,6 +636,7 @@ CREATE TABLE `mch_login` (
   `pwd_changed_at` datetime(3) DEFAULT NULL COMMENT '最近一次设密码时间',
   `last_login_at` datetime(3) DEFAULT NULL COMMENT '最近一次成功登录时间',
   `origin` varchar(16) NOT NULL COMMENT '来源：SIGNUP 老板注册 / STAFF 老板建员工 / MIGRATED 由会员帐号迁来 / TRANSFER 老板移转时新建',
+  `market` varchar(8) DEFAULT NULL COMMENT '帐号地区（老板）：开首店时决定经营市场；注册时定下，迁移取原会员帐号地区；员工为空',
   `migrated_from_user_no` varchar(32) DEFAULT NULL COMMENT '迁移来源的会员 user_no：只读映射，把历史记录（created_by、收款操作员、登录日志）反查到登录人，不参与登录',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除。删除时同一事务物理删掉其凭证，号码立即释放',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',

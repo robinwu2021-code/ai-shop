@@ -117,7 +117,7 @@ public interface MerchantStaffService {
      * 改员工的登录方式（{@code POST /biz/staff/login}，09 §6、§0.6）：手机号、邮箱、员工编号，传哪项改哪项。
      *
      * <p>与加员工同一套唯一性：本主体内任一登录方式不能撞到别人（409）。老板不走这里 ——
-     * 他用 C 端账号登录，改号走账号自助（{@link #followLoginPhone}）。
+     * 他用全局登录人登录，改号走自己的帐号设置。
      * 换了手机号或邮箱就踢掉他的在线会话：原来那个号背后可能是另一个人。
      * 设的是绝对值，同一请求重放得到同一结果。
      */
@@ -129,11 +129,11 @@ public interface MerchantStaffService {
      * 只是建议、不占号；真正分配在加员工时锁主体后完成。
      */
     /**
-     * 门店型员工（19 号方案 §15.5 A7）：建 {@code mch_account(STORE_ONLY)}、授门店角色、记临时密码的过期时间与发放人。
-     * {@code loginUserNo} 是调用方在同一事务里刚建好的 STAFF 帐号；门店与角色必填（门店型只能进这家店）。
+     * 门店型员工（19 号方案 §15.5 A7）：建本主体登录人（只有密码、没有手机 / Email）与成员行、授门店角色，
+     * 密码设为临时密码（必须改，带到期时间与发放人）。门店与角色必填（门店型只能进这家店）。
      */
     default StaffVO addStoreOnly(String merchantNo, String displayName, String employeeCode, String storeNo,
-                                 String role, String loginUserNo, java.time.LocalDateTime tempExpiresAt,
+                                 String role, String tempPassword, java.time.LocalDateTime tempExpiresAt,
                                  String issuedBy) {
         throw new UnsupportedOperationException();
     }
@@ -142,7 +142,7 @@ public interface MerchantStaffService {
      * 重发临时密码的对象（A12）：只能是本主体启用中的门店型员工。{@code byOwner=false}（店长）时
      * 还要求他在 {@code actorStoreNo} 有角色、且所有角色都不是店长 —— 否则 70006 TARGET_NOT_MANAGEABLE。
      *
-     * @return 目标员工的登录身份（STAFF 帐号 user_no）
+     * @return 目标员工的商家登录人号（login_no）
      */
     default String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
         throw new UnsupportedOperationException();
@@ -157,7 +157,7 @@ public interface MerchantStaffService {
     /**
      * 门店型转联络型的对象与校验（A13）：本主体门店型员工；手机号或 Email 恰好一个；本主体里别人用着 → 70105。
      *
-     * @return 目标员工的登录身份（STAFF 帐号 user_no）
+     * @return 目标员工的商家登录人号（login_no）
      */
     default String contactTarget(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
         throw new UnsupportedOperationException();
@@ -205,25 +205,15 @@ public interface MerchantStaffService {
 
     // ------------------------------------------------------------ account self-service (TDD-商户App统一登录与账号)
 
-    /** Entities where {@code userNo} holds an active owner row. */
-    java.util.List<String> ownedEntityNos(String userNo);
+    /** 这个商家登录人（老板）当老板的在用主体。 */
+    java.util.List<String> ownedEntityNos(String loginNo);
 
     /** Stores of the entities returned by {@link #ownedEntityNos}. */
-    java.util.List<String> ownedStoreNos(String userNo);
-
-    /** Active staff rows of this person in other owners' entities (by user number or login phone). */
-    int activeStaffMemberships(String userNo, String phone);
+    java.util.List<String> ownedStoreNos(String loginNo);
 
     /**
-     * The person changed their login phone: their owner rows and the staff rows other owners created
-     * for the old phone follow to the new one (D5), each staff change logged in that entity.
-     * Refused with 10409 when an entity already has another active row on the new phone.
+     * 老板注销商家帐号：他的成员行全部停用、会话吊销，他拥有的门店转为停用（只读）。
+     * 只动商家端；会员帐号不受影响（TDD-商家端独立登录与员工帐号 §6 偏差 4）。
      */
-    void followLoginPhone(String userNo, String oldPhone, String newPhone);
-
-    /**
-     * The person deleted their account: every membership row is disabled and its sessions revoked (D8),
-     * and the stores they own become read-only (D14 option B).
-     */
-    void retireAccount(String userNo, String phone);
+    void retireOwner(String loginNo);
 }

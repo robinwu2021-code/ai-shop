@@ -83,7 +83,7 @@ public final class MerchantMappers {
                   AND e.status='ACTIVE' AND e.archived_at IS NULL AND e.deleted=0
                   AND s.accepting_orders=1 AND s.deleted=0 AND a.status='ACTIVE' AND a.deleted=0
                   AND ((#{q.subjectKind}='MCH' AND CAST(a.mch_account_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256)))
-                    OR (#{q.subjectKind}='USR' AND CAST(a.user_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256))))
+                    OR (#{q.subjectKind}='USR' AND CAST(a.login_no AS BINARY(256))=CAST(#{q.operatorNo} AS BINARY(256))))
                 LIMIT 2
                 """)
         List<OperatorAccessRow> selectAccess(@Param("q") MerchantOperatorAccessPort.Query query,

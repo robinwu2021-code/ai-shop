@@ -33,11 +33,11 @@ class MerchantLoginServiceTest {
     @DisplayName("全局登录人：Email 规范化、全局唯一；密码 6–32、可验、与当前密码比对")
     void globalLoginOwnsUniqueEmailAndPassword() {
         String mail = email();
-        MchLogin owner = logins.createGlobal("老板", MchLoginCredential.EMAIL, mail, MchLogin.ORIGIN_SIGNUP);
+        MchLogin owner = logins.createGlobal("老板", MchLoginCredential.EMAIL, mail, MchLogin.ORIGIN_SIGNUP, "TW");
         assertThat(owner.getLoginNo()).startsWith("MLG");
         assertThat(logins.findByCredential(MchLoginCredential.GLOBAL, MchLoginCredential.EMAIL, mail.toUpperCase()))
                 .map(MchLogin::getLoginNo).hasValue(owner.getLoginNo());
-        assertThat(code(() -> logins.createGlobal("别人", MchLoginCredential.EMAIL, mail, MchLogin.ORIGIN_SIGNUP)))
+        assertThat(code(() -> logins.createGlobal("别人", MchLoginCredential.EMAIL, mail, MchLogin.ORIGIN_SIGNUP, "TW")))
                 .as("同一 Email 不能有第二个全局登录人").isEqualTo(ErrorCode.CONTACT_IN_USE);
 
         assertThat(code(() -> logins.verifyPassword(owner.getLoginNo(), "Whatever-1"))).isEqualTo(ErrorCode.PASSWORD_NOT_SET);

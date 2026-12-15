@@ -13,7 +13,7 @@ import ai.neargo.shop.merchant.job.StoreLoginCodeBackfillJob;
 import ai.neargo.shop.merchant.service.StoreLoginCodes;
 import ai.neargo.shop.merchant.service.impl.EmployeeCodes;
 import ai.neargo.shop.support.TestLogin;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +50,7 @@ class StoreEmployeeLoginFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private AuthService auth;
+    @Autowired private MerchantLoginService logins;
     @Autowired private StoreLoginCodes loginCodes;
     @Autowired private ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper;
     @Autowired private ai.neargo.shop.merchant.service.DeviceBindingService devices;
@@ -81,13 +81,13 @@ class StoreEmployeeLoginFlowTest {
                 .andReturn().getResponse().getContentAsString()).get(0).get("storeNo").asString();
         JsonNode ctx = contextAt(owner, store);
         String entity = ctx.get("merchantNo").asString();
-        auth.setPassword(ctx.get("userNo").asString(), OWNER_PWD);
+        logins.setPassword(ctx.get("userNo").asString(), OWNER_PWD, null, false, null);
         String clerkNo = addStaff(owner, clerkPhone, store, "CLERK");
         String managerNo = addStaff(owner, managerPhone, store, "MANAGER");
-        // 员工第一次设密码走现有的「验证码设密码」：建出他的 usr 帐号并绑上 login_user_no（方案 §3.2）
+        // 员工第一次设密码走「验证码设密码」：写他自己的商家登录人（TDD-商家端独立登录与员工帐号）
         JsonNode reset = setPasswordByOtp(clerkPhone, CLERK_PWD);
         assertThat(reset.path("code").asInt()).as(reset.toString()).isZero();
-        String clerkUser = jdbc.queryForObject("SELECT login_user_no FROM mch_account WHERE mch_account_no=?",
+        String clerkUser = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?",
                 String.class, clerkNo);
         String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, clerkPhone);
         String second = "SL" + System.nanoTime() % 1_000_000_000L;
@@ -173,17 +173,18 @@ class StoreEmployeeLoginFlowTest {
                 "STORE_LOGIN_OWNER:" + s.second() + ":%")).isEqualTo(1);
 
         Shop other = shop("1870033004");
-        auth.setPassword(other.ownerUser(), "Other-owner-19");
+        logins.setPassword(other.ownerUser(), "Other-owner-19", null, false, null);
         JsonNode foreign = storeLogin(other.loginCode(), "1001", OWNER_PWD, other.device(), other.deviceToken(), "10.19.3.2");
         assertThat(foreign.path("code").asInt()).as("另一主体的 1001 是另一个人，密码对不上").isEqualTo(10456);
         assertThat(lastReason(other.device())).isEqualTo("PASSWORD_WRONG");
     }
 
     @Test
-    @DisplayName("I4 手机号密码与门店代码登录是同一个密码；重设后两种都只认新密码")
+    @DisplayName("I4 员工只用门店代码登录（AC5：手机＋密码不认员工）；验证码重设后只认新密码")
     void samePasswordBothWays() throws Exception {
         Shop s = shop("1870033005");
-        assertThat(phonePassword(s.clerkPhone(), CLERK_PWD, "10.19.5.1").path("code").asInt()).isZero();
+        assertThat(phonePassword(s.clerkPhone(), CLERK_PWD, "10.19.5.1").path("code").asInt())
+                .as("员工的号码只在本主体，手机＋密码只查全局登录人").isEqualTo(10456);
         assertThat(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), s.deviceToken(), "10.19.5.1")
                 .path("code").asInt()).isZero();
         assertThat(setPasswordByOtp(s.clerkPhone(), "Clerk-new-19").path("code").asInt()).isZero();
@@ -191,7 +192,6 @@ class StoreEmployeeLoginFlowTest {
                 .path("code").asInt()).isEqualTo(10456);
         assertThat(storeLogin(s.loginCode(), "1002", "Clerk-new-19", s.device(), s.deviceToken(), "10.19.5.1")
                 .path("code").asInt()).isZero();
-        assertThat(phonePassword(s.clerkPhone(), "Clerk-new-19", "10.19.5.1").path("code").asInt()).isZero();
     }
 
     // ---------------------------------------------------------------- I3 I6 失败
@@ -244,7 +244,7 @@ class StoreEmployeeLoginFlowTest {
     // ---------------------------------------------------------------- I5 限流
 
     @Test
-    @DisplayName("I5 人：连错 10 次锁住，手机号密码登录也被锁；成功不计数")
+    @DisplayName("I5 人：连错 10 次锁住；成功不计数")
     void personLimitIsShared() throws Exception {
         Shop s = shop("1870033008");
         for (int i = 0; i < 12; i++) {
@@ -263,8 +263,6 @@ class StoreEmployeeLoginFlowTest {
         }
         assertThat(storeLogin(s.loginCode(), "1002", CLERK_PWD, s.device(), s.deviceToken(), "10.19.8.1")
                 .path("code").asInt()).isEqualTo(10429);
-        assertThat(phonePassword(s.clerkPhone(), CLERK_PWD, "10.19.8.4").path("code").asInt())
-                .as("两种登录方式共用一个人的额度").isEqualTo(10429);
         assertThat(lastReason(s.device())).isEqualTo("RATE_LIMITED");
     }
 

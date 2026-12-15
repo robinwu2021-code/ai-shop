@@ -82,10 +82,10 @@ class BizAuthEmailLoginTest {
         assertThat(token).as(first.toString()).startsWith("btk_");
 
         String userNo = jdbc.queryForObject(
-                "select user_no from usr_identity where identity_type='EMAIL' and identity_value=?",
+                "select login_no from mch_login_credential where scope_key='*' and cred_type='EMAIL' and cred_value=?",
                 String.class, normalized);
-        assertThat(jdbc.queryForObject("select phone from usr_account where user_no=?", String.class, userNo))
-                .as("邮箱注册不该凭空造一个手机号").isNull();
+        assertThat(jdbc.queryForObject("select count(*) from mch_login_credential where login_no=? and cred_type='PHONE'",
+                Integer.class, userNo)).as("邮箱注册不该凭空造一个手机号").isZero();
 
         var profile = mvc.perform(get("/biz/merchant/profile").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse();
@@ -98,7 +98,7 @@ class BizAuthEmailLoginTest {
         var again = json.readTree(login(mvc, email.toUpperCase(), "246813", false));
         assertThat(again.path("data").path("token").asString()).as(again.toString()).startsWith("btk_");
         assertThat(jdbc.queryForObject(
-                "select count(*) from usr_identity where identity_type='EMAIL' and identity_value=?",
+                "select count(*) from mch_login_credential where scope_key='*' and cred_type='EMAIL' and cred_value=?",
                 Integer.class, normalized)).isEqualTo(1);
     }
 

@@ -92,8 +92,8 @@ class FreshAccountSessionVerifierTest {
                                             RevokeReason.LOGOUT,
                                             LocalDateTime.now(f.clock));
                                     f.jdbc.update(
-                                            "UPDATE usr_account SET status='BANNED' WHERE"
-                                                    + " user_no='U'");
+                                            "UPDATE mch_login SET status='DISABLED' WHERE"
+                                                    + " login_no='U'");
                                 });
                         assertTrue(f.store.get(token).isPresent());
                         assertTrue(f.store.get(owner).isPresent());

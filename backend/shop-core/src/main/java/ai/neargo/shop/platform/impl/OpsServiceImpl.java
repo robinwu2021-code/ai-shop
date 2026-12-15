@@ -549,7 +549,7 @@ public class OpsServiceImpl implements OpsService {
              * 覆盖掉第一个主体（两家店变一家，且不报错）。
              */
             String merchantNo = merchantAdminPort.activate(new MerchantAdminPort.ActivateCommand(
-                    apply.getUserNo(), apply.getName(), apply.getLegalForm(),
+                    apply.getApplicantLoginNo(), apply.getName(), apply.getLegalForm(),
                     apply.getServiceScope(), readCommunityNos(apply.getCommunityNos()),
                     null, apply.getIndustry(), apply.getDescription(),
                     apply.getEntityNo(), apply.getMarketCode(), readStoreProfile(apply.getStoreProfile())));
@@ -727,7 +727,9 @@ public class OpsServiceImpl implements OpsService {
         apply.setMarketCode(cmd.marketCode());
         if (cmd.storeProfile()!=null) apply.setStoreProfile(json.writeValueAsString(cmd.storeProfile()));
         apply.setApplyNo(BizKey.next(BizKey.MERCHANT_APPLY));
+        // 申请人是商家登录人（老板会话的主体号）；user_no 列名沿用、值相同，查询认 applicant_login_no
         apply.setUserNo(cmd.userNo());
+        apply.setApplicantLoginNo(cmd.userNo());
         apply.setName(cmd.name());
         // 写入用权威码（ADR-010 §4 第 2 步）。认不出来的原样存 —— 兜底会掩盖脏数据
         String canonicalSubject = masterDataService.canonicalSubject(cmd.subject());
@@ -837,7 +839,7 @@ public class OpsServiceImpl implements OpsService {
     private long acceptLatestAgreement(String userNo, java.util.function.Predicate<String> permittedEntity) {
         MchEntityApply apply = DataScopeContext.executeWithoutScope(() ->
                 applyMapper.selectOne(Wrappers.<MchEntityApply>lambdaQuery()
-                        .eq(MchEntityApply::getUserNo, userNo)
+                        .eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .orderByDesc(MchEntityApply::getId).last("limit 1 for update")));
         if (apply == null) {
             // 没申请过不是异常 —— 他可能只是还没走到那一步
@@ -1000,7 +1002,7 @@ public class OpsServiceImpl implements OpsService {
          * 不是本人的单当「不存在」处理，而不是「无权限」——
          * 后者等于告诉调用方这个单号是有效的。
          */
-        if (apply == null || !java.util.Objects.equals(apply.getUserNo(), userNo)) {
+        if (apply == null || !java.util.Objects.equals(apply.getApplicantLoginNo(), userNo)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         if (!MchEntityApply.PENDING.equals(apply.getStatus())) {
@@ -1060,7 +1062,7 @@ public class OpsServiceImpl implements OpsService {
         // 取最近一份：被驳回后重提会有多份，商家关心的是最新那份的进度
         MchEntityApply apply = DataScopeContext.executeWithoutScope(() ->
                 applyMapper.selectOne(Wrappers.<MchEntityApply>lambdaQuery()
-                        .eq(MchEntityApply::getUserNo, userNo)
+                        .eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .orderByDesc(MchEntityApply::getId).last("limit 1")));
         return apply == null ? null : toVO(apply);
     }
@@ -1069,7 +1071,7 @@ public class OpsServiceImpl implements OpsService {
     public java.util.Map<String, MerchantApplyVO> latestAppliesOf(String userNo, List<String> entityNos) {
         if (entityNos.isEmpty()) return java.util.Map.of();
         var rows = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
-                Wrappers.<MchEntityApply>lambdaQuery().eq(MchEntityApply::getUserNo, userNo)
+                Wrappers.<MchEntityApply>lambdaQuery().eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .in(MchEntityApply::getEntityNo, entityNos).orderByDesc(MchEntityApply::getId)));
         var latest = new java.util.LinkedHashMap<String, MerchantApplyVO>();
         for (var row : rows) latest.putIfAbsent(row.getEntityNo(), toVO(row));
@@ -1570,7 +1572,7 @@ public class OpsServiceImpl implements OpsService {
                 readQualItems(a.getQualificationItems()),
                 notBlank(a.getSubmittedBy()),
                 a.getAgreedAt() == null ? 0L : a.getAgreedAt(),
-                a.getReferrerPhone(), a.getUserNo(), a.getMarketCode(), readStoreProfile(a.getStoreProfile()), a.getStoreNo());
+                a.getReferrerPhone(), a.getApplicantLoginNo(), a.getMarketCode(), readStoreProfile(a.getStoreProfile()), a.getStoreNo());
     }
 
     private MerchantAdminPort.InitialStore readStoreProfile(String value) {

@@ -140,7 +140,7 @@ WHERE s.tenant_no=? AND s.entity_no=? AND s.deleted=0 AND (? IS NULL OR s.store_
             LoginUser user, String selectedMerchant, Lane lane) {
         String key =
                 switch (user.subjectKind()) {
-                    case USR -> "a.user_no";
+                    case USR -> "a.login_no";
                     case MCH -> "a.mch_account_no";
                     default -> throw new IllegalArgumentException("Merchant account kind required");
                 };
@@ -148,7 +148,7 @@ WHERE s.tenant_no=? AND s.entity_no=? AND s.deleted=0 AND (? IS NULL OR s.store_
         // both namespaces when proving legacy fallthrough safe. This query can only deny.
         String keys =
                 lane == Lane.DENY || lane == Lane.LEGACY_PREVIEW
-                        ? "a.user_no,a.mch_account_no"
+                        ? "a.login_no,a.mch_account_no"
                         : key;
         return Boolean.TRUE.equals(
                 jdbc.queryForObject(

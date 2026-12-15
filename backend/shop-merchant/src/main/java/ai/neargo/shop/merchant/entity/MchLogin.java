@@ -33,6 +33,8 @@ public class MchLogin extends BaseEntity {
     private LocalDateTime pwdChangedAt;
     private LocalDateTime lastLoginAt;
     private String origin;
+    /** 帐号地区（老板）：开首店时决定经营市场；员工为空 */
+    private String market;
     private String migratedFromUserNo;
 
     public boolean global() { return scopeEntityNo == null; }
