@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -650,13 +651,10 @@ class BizOfflineRecordFlowTest {
     /** 入驻审核通过 → 主体改台湾市场 → 默认门店配店长、店员各一人 */
     private Shop shop() throws Exception {
         String phone = phone();
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String applyNo = data(mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"外部记账" + phone.substring(7) + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String applyNo = data(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"外部记账" + phone.substring(7) + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
-                                + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}"))
-                .andReturn().getResponse().getContentAsString()).get("applyNo").asString();
+                                + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}")).get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"approved\":true}"));

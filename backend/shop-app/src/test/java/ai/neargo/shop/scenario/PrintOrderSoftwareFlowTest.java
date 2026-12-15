@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
@@ -341,13 +342,11 @@ class PrintOrderSoftwareFlowTest {
     }
 
     private Owner merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc, json, otp, phone);
-        String application = mvc.perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+        String user = TestLogin.merchantOwner(mvc, json, otp, phone);
+        String application = MerchantApplications.submit(mvc, json, user, json.writeValueAsString(Map.of(
                                 "name", name, "subject", "INDIVIDUAL_BIZ", "contactName", "打印验收",
                                 "contactPhone", phone, "category", "食品", "serviceScope", "COMMUNITY",
-                                "communityNos", List.of("CM001")))))
-                .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
+                                "communityNos", List.of("CM001"))));
         String applyNo = json.readTree(application).path("data").path("applyNo").asText();
         mvc.perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                         .header("Authorization", "Bearer " + TestLogin.operator(mvc, json, "bd", "bd123"))

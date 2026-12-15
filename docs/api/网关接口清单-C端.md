@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **218** 个入口：支付 22、零售 153、餐饮 29、服务业 12、平台与通用 2。
+共 **214** 个入口：支付 22、零售 149、餐饮 29、服务业 12、平台与通用 2。
 
 ## 支付（22）
 
@@ -51,9 +51,9 @@
 | GET | `/mp/stored-value/store/{storeNo}/records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
 | GET | `/mp/stored-value/stores` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
 
-## 零售（153）
+## 零售（149）
 
-网关判权：网关放行，登录由业务层判 153。构建：默认构建 153。生产：已入网关 147、未部署 6。
+网关判权：网关放行，登录由业务层判 149。构建：默认构建 149。生产：已入网关 143、未部署 6。
 
 ### after-sale（6）
 
@@ -224,14 +224,11 @@
 |---|---|---|---|---|---|---|
 | POST | `/mp/member-reach/{reachNo}/opened` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpMemberReachController |
 
-### merchant（9）
+### merchant（6）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/merchant` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
-| GET | `/mp/merchant/apply` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
-| POST | `/mp/merchant/apply` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
-| POST | `/mp/merchant/apply/{applyNo}` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
 | GET | `/mp/merchant/promoted` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
 | GET | `/mp/merchant/visited` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
 | GET | `/mp/merchant/{merchantNo}` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpCatalogController |
@@ -384,7 +381,7 @@
 | GET | `/mp/track/mine` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTrackController |
 | GET | `/mp/track/mini-link` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpTrackController |
 
-### user（22）
+### user（21）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -408,7 +405,6 @@
 | POST | `/mp/user/phone/wx` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | GET | `/mp/user/profile` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/profile` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
-| POST | `/mp/user/switch-to-merchant` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/token/refresh` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 
 ### wx（2）

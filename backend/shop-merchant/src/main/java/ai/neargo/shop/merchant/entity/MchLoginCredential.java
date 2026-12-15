@@ -35,6 +35,8 @@ public class MchLoginCredential {
     /** 库里的生成列（手机 / Email 才有值），应用只读 */
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private String lookupValue;
+    /** 换号后要清回空（未验证），所以更新时空值也写 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime verifiedAt;
     @Version
     private Long version;

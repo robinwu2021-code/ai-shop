@@ -214,6 +214,12 @@ public abstract class E2eBase {
         return data.get("token").asString();
     }
 
+    /** 商家登录人提交入驻申请，返回申请单（提交端点回的是商家资料，单号从「我的申请」读）。 */
+    protected JsonNode submitApply(String ownerToken, Object payload) {
+        post("/biz/merchant/apply", ownerToken, payload);
+        return get("/biz/merchant/apply", ownerToken);
+    }
+
     /** 员工登录（商家账号那条路，不建 C 端账号） */
     protected String loginStaff(String phone) {
         post("/mp/user/otp/send", null, Map.of("phone", phone));

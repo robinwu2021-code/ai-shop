@@ -102,7 +102,7 @@ class J4PaymentApplymentE2eTest extends E2eBase {
 
     /** 走完入驻拿到商家令牌 —— 进件的前置是「已经有主体」。 */
     private String activateMerchant(String phone, String shopName, String opsToken) {
-        String userToken = loginConsumer(phone);
+        String userToken = loginMerchantOwner(phone);
         var body = new LinkedHashMap<String, Object>();
         body.put("name", shopName);
         body.put("subject", "INDIVIDUAL");
@@ -113,7 +113,7 @@ class J4PaymentApplymentE2eTest extends E2eBase {
         body.put("desc", "J4 旅程用");
         body.put("serviceScope", "COMMUNITY");
         body.put("communityNos", List.of("CM001"));
-        String applyNo = post("/mp/merchant/apply", userToken, body).get("applyNo").asString();
+        String applyNo = submitApply(userToken, body).get("applyNo").asString();
         post("/ops/merchant/apply/" + applyNo + "/audit", opsToken, Map.of("approved", true));
         // 作用域在登录时解析，旧令牌上还没有商家身份
         // A7：/biz/** 只认 btk_

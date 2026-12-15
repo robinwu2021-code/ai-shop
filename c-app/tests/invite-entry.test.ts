@@ -19,7 +19,6 @@ const myFission = vi.fn();
 vi.mock("@/api", () => ({
   api: {
     myFission: () => myFission(),
-    myMerchantApply: vi.fn(async () => null),
     unreadMessages: vi.fn(async () => 0),
     pointAccount: vi.fn(async () => ({ balance: 0 })),
     visitedStores: vi.fn(async () => []),

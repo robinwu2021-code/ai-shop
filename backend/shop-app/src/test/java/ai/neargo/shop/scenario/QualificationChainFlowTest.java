@@ -132,11 +132,11 @@ class QualificationChainFlowTest {
 
     private String submit(String subject, List<QualificationItem> items) {
         String phone = "138" + (System.nanoTime() % 100_000_000L);
-        return opsService.createApply(new SubmitApplyCommand(
+        return opsService.createMerchantApply(new SubmitApplyCommand(
                 "U" + System.nanoTime() % 100_000_000L, "资质链路测试店", subject,
                 "张三", phone, null, "FRESH_VEG", "测试",
                 "COMMUNITY", List.of("C001"),
-                List.of(), false, "RETAIL", null, items));
+                List.of(), false, "RETAIL", null, items), null);
     }
 
     private String approve(String applyNo) {

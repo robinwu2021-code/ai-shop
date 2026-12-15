@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.support.TestLogin;
 import tools.jackson.databind.JsonNode;
@@ -264,16 +265,11 @@ class BizOrderFulfillFlowTest {
 
     /** 开一家店、上一件货、让买家下一单，返回商家令牌与子单号。 */
     private Ctx prepare(String merchantPhone, String shopName, String buyerPhone) throws Exception {
-        String user = login(merchantPhone);
-        String applyNo = json.readTree(mvc().perform(post("/mp/merchant/apply")
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, merchantPhone);
+        String applyNo = json.readTree(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
                                 + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString())
                 .get("data").get("applyNo").asString();
 
         String bd = opsLogin("bd", "bd123");

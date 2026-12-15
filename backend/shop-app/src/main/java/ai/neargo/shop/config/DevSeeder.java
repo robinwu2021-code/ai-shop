@@ -351,7 +351,7 @@ public class DevSeeder {
         return p;
     }
 
-    /** 演示老板的全局登录人：不设密码、不挂联络方式（本机要登录走测试身份） */
+    /** 演示老板的全局登录人：只为门店有主，不设密码、不挂联络方式，所以登不进去；本机要进商家端就用验证码新建一个 */
     private ai.neargo.shop.merchant.entity.MchLogin ownerLogin(String loginNo, String name) {
         var l = new ai.neargo.shop.merchant.entity.MchLogin();
         l.setLoginNo(loginNo);

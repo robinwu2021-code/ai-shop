@@ -182,9 +182,7 @@ public class MerchantLoginServiceImpl implements MerchantLoginService {
                 row.setScopeKey(scope);
                 if (verified) row.setVerifiedAt(LocalDateTime.now());
                 else if (!same) row.setVerifiedAt(null);
-                credentials.update(row, Wrappers.<MchLoginCredential>lambdaUpdate()
-                        .eq(MchLoginCredential::getId, row.getId())
-                        .set(MchLoginCredential::getVerifiedAt, row.getVerifiedAt()));
+                credentials.updateById(row);
             } else {
                 credentials.insert(credential(login, credType, normalized, verified));
             }

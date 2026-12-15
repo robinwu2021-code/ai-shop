@@ -168,10 +168,7 @@ public interface OpsService {
      */
     void acceptApply(String applyNo);
 
-    /** C 端提交入驻申请（由 /mp/merchant/apply 调用）。 */
-    String createApply(SubmitApplyCommand cmd);
-
-    /** Pin the B-side applicant's selected store or eligible legacy shell in the write transaction. */
+    /** 商家登录人提交入驻申请（唯一的自填入口）。Pin the B-side applicant's selected store or eligible legacy shell in the write transaction. */
     String createMerchantApply(SubmitApplyCommand cmd, String selectedEntityNo);
 
     record MerchantProfileSubmission(MerchantApplyVO application, boolean replayed, boolean revised) {}
@@ -180,7 +177,7 @@ public interface OpsService {
     /**
      * <b>运营代商家提交入驻申请</b>（三期）。BD 在店里把执照拍下来、当场替老板填完。
      *
-     * <p>走的是 {@link #createApply} 同一条路 ——
+     * <p>走的是 {@link #createMerchantApply} 同一条路 ——
      * {@code requireSubjectAllowedByIndustry}、{@code requireLicenseIfNeeded}、
      * {@code assertServiceScopeAllowed}、「一人一份进行中的申请」这几道闸一条都不放宽。
      * <b>代填不是豁免</b>：自营能免证件是因为不存在第三方，而代填的时候第三方是存在的。
@@ -205,26 +202,6 @@ public interface OpsService {
      * 不另建主体与门店。{@code entityNo} 为空时同 {@link #createApplyOnBehalf(SubmitApplyCommand, String)}。
      */
     String createApplyOnBehalf(SubmitApplyCommand cmd, String submittedBy, String entityNo);
-
-    /**
-     * 改自己那份<b>还在等审核</b>的入驻意向。
-     *
-     * <p><b>只有 PENDING 放行</b>，其余三档各有各的理由：
-     * <ul>
-     *   <li>{@code REVIEWING} —— 运营正在看。改了之后他看的与库里存的不是同一份，
-     *       而他不会知道中途变过</li>
-     *   <li>{@code REJECTED} —— 终态。驳回后重提是<b>新开一份单</b>
-     *       （见 {@code MchEntityApply} 的状态机注释），不是把旧单改回去</li>
-     *   <li>{@code APPROVED} —— 商家主体已经建出来了，改意向单不会改到商家档案</li>
-     * </ul>
-     *
-     * <p>不是本人的单一律当<b>不存在</b>（NOT_FOUND）而不是无权限：
-     * 后者等于告诉调用方「这个单号是有效的」。
-     *
-     * @throws ai.neargo.shop.common.BizException
-     *     {@code NOT_FOUND} 单不存在或不是本人的 · {@code APPLY_NOT_EDITABLE} 当前状态不让改
-     */
-    void updateApply(String applyNo, String userNo, SubmitApplyCommand cmd);
 
     /**
      * <b>商户本人补勾《商家服务协议》</b>（三期）。写的是他自己最近那张申请单的

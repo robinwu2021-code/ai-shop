@@ -23,10 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 平台开关 —— 两边互不相干。于是「运营后台改一下」对 C 端的任何行为都不成立，
  * 要改只能改 yml 重启；而端上那几个判断干脆是编译期的，连重启都救不了，得重新发版。
  *
- * <p>这条链现在承载着一件要紧的事：`merchant.apply.mp-visible` 决定小程序上显不显示
- * 商家入驻入口 —— 那是一条<b>可能让整包被驳回</b>的入口（微信按类目审，自营类目的包里
- * 出现招商/入驻可能被判平台型经营）。做成开关就是为了真被驳回时能立刻关掉止血，
- * 不用重新发版、不用重新提审。**所以这条链断了比开关本身更要命。**
+ * <p>样本用 `merchant.apply.mp-visible`：会员开店的入口已删，默认关，旧版小程序据此不再显示那张表。
  */
 @SpringBootTest
 @ActiveProfiles("test")
@@ -58,13 +55,13 @@ class BootstrapFlagsFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 入驻开关默认开着 —— 拍板要小程序上能注册商家")
-    void flagOnByDefault() throws Exception {
+    @DisplayName("★★★ 入驻开关默认关着 —— 会员不再能开店，旧版小程序据此藏起入口")
+    void flagOffByDefault() throws Exception {
         JsonNode features = bootstrap().get("features");
         assertThat(features.has(FLAG))
                 .as("运营端的开关根本没进 bootstrap —— 那「后台关一下就止血」是句空话")
                 .isTrue();
-        assertThat(features.get(FLAG).asBoolean()).isTrue();
+        assertThat(features.get(FLAG).asBoolean()).isFalse();
     }
 
     @Test
@@ -72,14 +69,13 @@ class BootstrapFlagsFlowTest {
     void turningItOffReachesBuyers() throws Exception {
         original = bootstrap().get("features").get(FLAG).asBoolean();
 
+        platformConfig.saveFeatureFlag(FLAG, true, 0, "TEST");
+        assertThat(bootstrap().get("features").get(FLAG).asBoolean()).isTrue();
+
         platformConfig.saveFeatureFlag(FLAG, false, 0, "TEST");
         assertThat(bootstrap().get("features").get(FLAG).asBoolean())
                 .as("关了却还发 true —— 被驳回时只能靠重新发版，那要几天")
                 .isFalse();
-
-        // 再开回来：止血之后要能恢复，单向的开关等于一次性的
-        platformConfig.saveFeatureFlag(FLAG, true, 0, "TEST");
-        assertThat(bootstrap().get("features").get(FLAG).asBoolean()).isTrue();
     }
 
     @Test
@@ -94,6 +90,15 @@ class BootstrapFlagsFlowTest {
         originalPoints = bootstrap().get("features").get("points").asBoolean();
         platformConfig.saveFeatureFlag("points", true, 0, "TEST");
         assertThat(bootstrap().get("features").get("points").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("★★ 冷启动配置发商家版 App 的下载地址 —— 端上不自己拼域名")
+    void bootstrapCarriesMerchantAppLinks() throws Exception {
+        JsonNode app = bootstrap().get("merchantApp");
+        assertThat(app).as("这一段要在，哪怕两档都是空的 —— 端上按空判断显不显示").isNotNull();
+        assertThat(app.has("android")).isTrue();
+        assertThat(app.has("ios")).isTrue();
     }
 
     @Test

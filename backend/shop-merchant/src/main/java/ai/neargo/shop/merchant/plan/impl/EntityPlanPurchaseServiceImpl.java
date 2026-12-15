@@ -1207,7 +1207,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
           // Entity -> subscription -> order, the same ownership barrier as creation/quota writes.
           var identity =
               one(
-                  "SELECT owner_user_no,market,deleted,ownership_change_no FROM mch_entity WHERE"
+                  "SELECT market,deleted,ownership_change_no FROM mch_entity WHERE"
                       + " tenant_no=? AND entity_no=? FOR UPDATE",
                   TENANT,
                   s.entityNo());

@@ -174,7 +174,7 @@ class OnBehalfMerchantFlowTest {
     @DisplayName("★★ 自填的单子 submitted_by 为空 —— 两条路在数据上要分得开")
     void selfFiledLeavesSubmitterNull() {
         String owner = userProvision.ensureByPhone(phone(3), "CN");
-        String applyNo = opsService.createApply(full(owner, "自填水果店"));
+        String applyNo = opsService.createMerchantApply(full(owner, "自填水果店"), null);
 
         // 这是上一条的对照量：没有它，「代填记了名字」也可能只是「所有单子都记了名字」
         assertThat(applyRow(applyNo).get("submitted_by")).isNull();
@@ -357,7 +357,7 @@ class OnBehalfMerchantFlowTest {
         String existing = merchantAdmin.quickStart(new MerchantAdminPort.QuickStartCommand(
                 owner, "Legacy shell", "Original address")).entityNo();
         // Reproduce the historical auto-associated application through the legacy filing path.
-        String oldApply = opsService.createApply(full(owner, "Incorrect association"));
+        String oldApply = opsService.createMerchantApply(full(owner, "Incorrect association"), null);
         assertThat(jdbc.queryForObject("select entity_no from mch_entity_apply where apply_no = ?", String.class, oldApply)).isEqualTo(existing);
         opsService.acceptApply(oldApply);
         opsService.auditApply(oldApply, false,

@@ -618,7 +618,6 @@
 /mp/invoice-carrier/{carrierNo}/delete
 /mp/invoice/order/{orderNo}
 /mp/member-reach/{reachNo}/opened
-/mp/merchant/apply/{applyNo}
 /mp/merchant/{merchantNo}
 /mp/merchant/{merchantNo}/acode
 /mp/merchant/{merchantNo}/score

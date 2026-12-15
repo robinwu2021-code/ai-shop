@@ -64,7 +64,7 @@ import java.util.Map;
 /**
  * B 端入驻与商家资料（[API 清单 §3.1]）—— 入驻闭环的第三段。
  *
- * <p>前两段已经通了：C 端提交（{@code /mp/merchant/apply}）、平台审核
+ * <p>前两段已经通了：商家提交（本类 {@code POST /biz/merchant/apply}，或运营代填）、平台审核
  * （{@code /ops/merchant/apply/{applyNo}/audit}）。缺的正是这一段 ——
  * <b>审核通过之后，商家自己在 B 端看到了什么</b>。缺了它，
  * 商家登录 B 端只会看到一个 404，既不知道过没过，也拿不到驳回原因。
@@ -345,12 +345,8 @@ public class BizMerchantController {
     /**
      * 提交入驻申请。
      *
-     * <p>与 C 端的 {@code POST /mp/merchant/apply} <b>是同一件事的两个入口</b>，
-     * 都落到 {@link OpsService#createApply}，「一人一份进行中申请」的唯一键在库上，
-     * 两个入口谁先提交都拦得住。
-     *
-     * <p>保留 B 端这个入口而不是只留 C 端，是因为 <b>被驳回后重提发生在 B 端</b> ——
-     * 那时人已经装了 B 端 App，把他赶回 C 端去改一张执照是没道理的。
+     * <p>这是唯一的自填入口：会员不再能开店，C 端那个端点已删（TDD-商家端独立登录与员工帐号 §6 偏差 15）。
+     * 「一人一份进行中申请」由库上的唯一键兜底。
      *
      * @return 提交后的最新资料，前端直接替换本地状态；被驳回重提失败时状态仍是 REJECTED，
      *         前端据此留在原页显示驳回原因，而不是跳去一个空的工作台
@@ -367,7 +363,7 @@ public class BizMerchantController {
                 req.contactName(), req.contactPhone(), null, req.category(), req.desc(),
                 req.serviceScope(), req.communityNos(), req.licenses(),
                 Boolean.TRUE.equals(req.asPickupPoint()), req.industry(),
-                // 手填行业只在 C 端那一屏问（V360）：进到 b-app 的人已经选过行业了
+                // 手填行业（V360）只有已删的 C 端意向表问过，这里不收
                 null,
                 req.qualificationItems());
         opsService.createMerchantApply(cmd, entity);

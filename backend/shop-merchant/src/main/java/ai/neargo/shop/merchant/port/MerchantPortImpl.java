@@ -1630,11 +1630,6 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
     }
 
     @Override
-    public java.util.Optional<String> pendingLicenseEntityOf(String userNo) {
-        return pendingLicenseEntityOf(userNo, false);
-    }
-
-    @Override
     public java.util.Optional<String> merchantApplicationEntity(String userNo, String selectedEntityNo) {
         if (selectedEntityNo != null) {
             requirePendingLicenseOwner(userNo, selectedEntityNo);
@@ -1679,10 +1674,6 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
                 Wrappers.<MchEntity>lambdaQuery().eq(MchEntity::getEntityNo, entityNo)
                         .eq(MchEntity::getStatus, MchEntity.PENDING_LICENSE).last("limit 1 for update")));
         if (pending == null) throw BizException.of(ErrorCode.FORBIDDEN);
-    }
-
-    private java.util.Optional<String> pendingLicenseEntityOf(String userNo, boolean current) {
-        return pendingLicenseEntityOf(userNo, current, false);
     }
 
     private java.util.Optional<String> pendingLicenseEntityOf(String userNo, boolean current, boolean requireStore) {

@@ -411,7 +411,7 @@ export const merchantMock: Pick<ShopApi,
   async bootstrapConfig() {
     return delay({
       defaultSkin: "fresh",
-      features: { "merchant.apply.mp-visible": true, points: false },
+      features: { points: false },
       minAppVer: "1.0.0",
       serviceHours: "09:00-21:00",
       /*

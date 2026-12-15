@@ -50,7 +50,7 @@
   - 脚本 `39-merchant-login-migrate.sql`（数据，可重跑）：建登录人、复制凭证（手机换算 E.164）、回填 `login_no`、改写 `mch_group.owner_actor_no`（`USER:<user_no>` → `USER:<login_no>`，前缀不变）、补员工编号、搬临时密码状态。附 `39-rollback.sql`（按 `migrated_from_user_no` 把 `owner_actor_no` 里的号还原为旧会员号，供退回旧包）。
   - 脚本 `40-merchant-login-freeze.sql`（新包稳定一版后）：`mch_account.login_no NOT NULL`；删除冻结列。
   - 设计 DDL：`retail-ddl/merchant-login-tables.sql` → `01-n_platform.sql`（生成器），测试 schema 重新生成。
-- **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 写端点；`/biz/auth/*` 路径不变。
+- **端点**：新增 `POST /biz/staff/password`、`POST /biz/staff/me/password`、`POST /biz/staff/me/contact`；改 `POST /biz/staff`（加 `password`）、`GET /biz/auth/account`（加字段）；删除 `POST /mp/user/switch-to-merchant`、`/mp/merchant/apply` 三个端点（§6 偏差 18）；`/biz/auth/*` 路径不变。
 - **权限码**：无新增。`biz:staff:pwd-reset` 含义扩为「管理本店员工登录资料」：A2、临时密码、A3（`/biz/staff/login` 由 `biz:store:admin` 改认它）共用；店长范围放宽到本店所有非店长员工。说明文案四语改写（表结构方案 §12、§13，用户 2026-12-15 定）。
 - **i18n**：新错误原因 `PERSONAL_ACCOUNT` 不再需要（员工都是本主体登录人）；新增 `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 文案（四语）。
 - **配置**：`shop.staff.default-password`（`SHOP_STAFF_DEFAULT_PASSWORD`，各环境私有配置，不进仓库）。
@@ -95,8 +95,9 @@ public interface MerchantLoginService {
 
 1. 166（验收环境）：脚本 38 → 备份 → 停旧包 → 39 → 起新包 → 冒烟（老板原帐密登录、员工门店代码登录、验证码登录、A1–A6）。
 2. 通知 Pocket（老板 `userNo` 变化）、NearPay（老板 `operatorNo` 变化）。
-3. .81：同顺序；保留旧包与 `39-rollback.sql`。每一步（脚本、换包）都先请用户批准。
-4. 稳定一版后跑 40（冻结列删除）。
+3. 运营端把「小程序显示商家入驻入口」关掉（§6 偏差 20）。
+4. .81：同顺序；保留旧包与 `39-rollback.sql`。每一步（脚本、换包）都先请用户批准。
+5. 稳定一版后跑 40（冻结列删除）。
 
 ## §3 选型
 
@@ -153,3 +154,16 @@ public interface MerchantLoginService {
 | 15. W6 只删会员换商家身份那一路，`/mp/merchant/apply` 写端点挪到 W8 | 删了 `/mp/user/switch-to-merchant`、`AuthService#switchToMerchant` / `#merchantRoleOf`、`StaffSessionPort`（只为切换存在）、门店型员工进 `usr_*` 的旧方法（`createStaffAccount`、`bindStaffContact`、`contactTaken`）与 `MerchantStaffService#hasActiveStaffAccount`；`/mp/user/profile` 的 `merchantRole` 恒为空（字段保留）。入驻写端点生产上已被 `LegacyApplyGuard` 挡住（10409），但 80 个测试文件拿它建店当脚手架、c-app「我的」页还调它；用户同日确认挪到 W8 与测试脚手架一起改，届时删端点与 c-app 入口 |
 | 16. 迁移脚本的登录人号不带日期 | 老板 `MLGO`＋会员行 id、员工 `MLGS`＋成员行 id（各补零 12 位），可重复推算；程序发的号是 `MLG`＋日期数字，不会相撞 |
 | 17. 先停旧包再跑 39 | 39 改写集团所有人后旧包认不得，且迁移期间旧包新建的数据会漏。顺序：备份 → 停旧包 → 39 → 起新包 |
+| 18. W8 把 `/mp/merchant/apply` 的读端点也删了 | 计划只写「写端点」。读端点按会员号查 `applicant_login_no`，换成商家登录人号后永远返回空，唯一调用方是 c-app「我的」页被删的那张卡（Pocket 只用 `/biz/merchant/apply`）。一并删：`OpsService#createApply` / `#updateApply`、`MerchantAdminPort#pendingLicenseEntityOf`、c-app 的入驻表单、查看态、下载引导与词条。自填入口只剩 `/biz/merchant/apply`，代填照旧 |
+| 19. 推荐人手机号、手填行业、待审核时修改意向 三项功能随之消失 | 只有 C 端那张表收这三样，生产上旧入驻写口本来就只读（10409）。`mch_entity_apply` 的列与运营端显示保留，历史数据照看；对应测试删除（`MerchantApplyEditFlowTest`、推荐人 2 条、手填行业 2 条） |
+| 20. 开关 `merchant.apply.mp-visible` 默认改为关 | 新版 c-app 不读它；留给已装在用户手机上的旧版小程序，让它们藏起那张提交必失败的表。**已在运营端保存过开关的环境要手动关一次**（库里的值盖过默认值） |
+| 21. 并进商家端的小程序包（`with-biz`）入口改走商家端登录页 | 原来拿会员令牌换商家令牌，端点 W6 已删，入口就断了。现在有商家会话直接进，没有去 `/pkg-biz/pages/login/index`；微信通知的深链在已登录时仍生效，未登录时登录后落工作台。「商家运营」卡在这种包里对所有人显示：会员资料看不出他是不是商家 |
+| 22. `TestIdentityService`、`DevSeeder` 无需再改 | 测试身份的统一码 / 密码来自配置，不落帐号表，商家端校验（`MerchantCredentialVerifier`）W3 已接上；种子老板 W3/W4 已写 `mch_login`。测试侧新增共享的 `support/MerchantApplications`，70 余个类不再各抄一份会员开店 |
+| 23. W8 补掉 W3/W4 的三处遗留 | ① 改登录凭证时同一条 UPDATE 写了两次 `verified_at`（MySQL 放行、H2 报错，测试默认库是 H2）→ 字段改 `updateStrategy=ALWAYS`，只用 `updateById`；② `shop-merchant` 五个测试类手写的建表仍是会员列，改成 `login_no` / `mch_login`；③ 方案购买确认收款时多查了一列冻结的 `owner_user_no`（没人用，脚本 40 删列后会报错），去掉 |
+
+### W8 测试结果（2026-12-15）
+
+- 改用共享脚手架的 78 个类（MySQL）：708 条，8 条失败，全部在 W3 之前的基线里就失败（`/mp/topics` 4 条、H2 专用的打印用例 2 条、子单号格式、角色权限清单各 1 条）。
+- 各模块自带测试（除 `shop-app`）：全绿，跳过的按原有环境条件跳过。`EntityPlanPurchaseMysqlTest` 单独接本机库跑：29 条里 3 条失败，登录改造前的代码同样这 3 条失败。
+- c-app：`vue-tsc` 通过，634 条测试全绿，`with-biz` 并包构建成功（只验到构建产物，没在真机或开发者工具里点过）。
+- **没跑通**：e2e 旅程 J1–J4 已改写，但 e2e 环境本身缺会员营销库配置、起不来，只验到编译；`PaymentInvoicePrintEndToEndTest` 在 H2 上开店登录已通，开票那条因 H2 测试 schema 缺 `invoice_usage` 列仍失败。

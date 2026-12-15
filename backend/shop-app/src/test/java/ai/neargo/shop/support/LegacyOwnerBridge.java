@@ -59,7 +59,7 @@ public final class LegacyOwnerBridge {
         withNo[0] = no;
         System.arraycopy(twice, 0, withNo, 1, twice.length);
         // 会员号是旧种子的真源（grantOwner 常改写已有的老板行）：login_no 一律跟着它。
-        // 会员端 /mp/merchant/apply（W6 删除）审核后把会员号写进了 login_no / owner_login_no：一并换掉
+        // 旧数据里会员端入驻（端点已删）审核后把会员号写进了 login_no / owner_login_no：一并换掉
         jdbc.update("UPDATE mch_account SET login_no=? WHERE user_no IN (" + marks + ") OR login_no IN (" + marks + ")", withNo);
         jdbc.update("UPDATE mch_entity SET owner_login_no=? WHERE owner_user_no IN (" + marks + ")"
                 + " OR owner_login_no IN (" + marks + ")", withNo);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -112,16 +113,11 @@ class BizRetailOrderDetailFlowTest {
     // ------------------------------------------------------------------ 夹具（同 BizOrderFulfillFlowTest）
 
     private Ctx prepare(String merchantPhone, String shopName, String buyerPhone) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, merchantPhone);
-        String applyNo = json.readTree(mvc().perform(post("/mp/merchant/apply")
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, merchantPhone);
+        String applyNo = json.readTree(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
                                 + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString())
                 .get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                         .header("Authorization", "Bearer " + opsLogin("bd", "bd123"))

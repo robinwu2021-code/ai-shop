@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.ClientMeta;
 import ai.neargo.shop.common.otp.OtpEntries;
@@ -46,7 +47,7 @@ public class BizAuthController {
     /** 注册地区清单（setter 注入：手工装配的测试不必传，按缺省配置算） */
     private ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSignupMarkets(ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets) {
         this.signupMarkets = signupMarkets;
     }

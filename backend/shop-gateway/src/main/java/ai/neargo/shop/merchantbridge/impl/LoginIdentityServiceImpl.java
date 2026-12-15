@@ -52,7 +52,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     /** 注册地区清单（setter 注入：手工装配的测试不必传，按缺省配置算） */
     private ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @Autowired(required = false)
     public void setSignupMarkets(ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets) {
         this.signupMarkets = signupMarkets;
     }

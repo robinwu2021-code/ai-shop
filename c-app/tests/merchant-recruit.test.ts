@@ -19,63 +19,25 @@ function allFiles(dir: string, out: string[] = []): string[] {
 }
 
 describe("商家招募", () => {
-  it("★★★ 入驻入口受**后端开关**控制 —— 被驳回时要能不发版就关掉", () => {
+  it("★★★ C 端没有开店入口 —— 会员不再能开店，商家走商家端自己的登录", () => {
     /*
-     * 这条判据以前是「小程序里恒不显示」（编译期 #ifdef）。2026-09-28 拍板要在小程序上
-     * 开放商家注册 —— 那条审核风险（自营类目的包里出现入驻可能被判平台型经营）**并没有消失**，
-     * 变的是谁来承担它。所以判据换成「可回滚」：显不显示由后端开关决定，
-     * 真被驳回时运营在后台关一下就止血，不用重新发版、不用重新提审。
-     *
-     * **不许退回编译期判断** —— 那等于把这条风险变成一个只能靠发版解决的问题。
+     * 商家登录独立后（TDD-商家端独立登录与员工帐号）会员那条入驻端点已删，
+     * 留着入口就是一张提交必失败的表。并包构建里的「商家运营」不按会员资料判断
+     * 他是不是商家：两套账号，从会员这边看不出来。
      */
     const me = readFileSync(join(SRC, "pages/me/index.vue"), "utf8");
-    expect(me).toContain("merchantApplyVisible(config.features)");
+    expect(me).not.toContain("merchantApply");
+    expect(me).not.toContain("merchantRole");
+    expect(me).toContain('v-if="withBiz" class="sh-card');
 
-    const gate = readFileSync(
-      resolve(__dirname, "../../packages/shared/src/ports/storefront.ts"), "utf8");
-    expect(gate, "判断退回成编译期了，开关关不掉它").not.toContain("#ifdef MP-WEIXIN");
-    expect(gate).toContain('flags?.["merchant.apply.mp-visible"]');
-  });
-
-  it("★★★ 两张卡互斥，且判据是后端下发的经营身份 —— 不是端上的 merchantNo", () => {
-    /*
-     * 2026-10-08 真机上撞到的：18126333580 已经是两家店的**店长**，而「我的」页
-     * 给他的是一张入驻表；同时「商家运营」对一个刚注册、什么店都没有的人也亮着，
-     * 点下去才被告知不是商家。两张卡各判各的，于是两头都错。
-     *
-     * **判据只能来自后端**（`profile` 下发的 `merchantRole`）：端上手里只有
-     * `merchantNo`（= `usr_account.entity_no`，「常去的店」），而**店员那一行
-     * 与他的 C 端账号之间没有任何一列相连** —— 店员是店主在后台录手机号加进来的。
-     * 拿 merchantNo 判的话，店长永远被当成还没开店的人。
-     */
-    const me = readFileSync(join(SRC, "pages/me/index.vue"), "utf8");
-    expect(me, "经营身份必须取后端下发的 merchantRole").toContain("user.user?.merchantRole");
-    // 是商家就不该再劝他开店
-    expect(me).toContain("merchantApplyVisible(config.features) && !isMerchant");
-    // 不是商家就不该给他一个点下去会被拒的入口（此前是 `withBiz && user.isLogin`）
-    expect(me).toContain('v-if="withBiz && isMerchant"');
-    expect(me, "别拿「常去的店」当经营身份——店员那一行根本没有它")
-      .not.toContain("user.user?.merchantNo ?");
+    const script = readFileSync(resolve(__dirname, "../scripts/with-biz.mjs"), "utf8");
+    expect(script, "会员令牌换商家令牌的端点已删").not.toContain("switch-to-merchant");
+    expect(script).toContain("/pages/login/index");
   });
 
   it("★★★ 冷启动真的去拉那份开关 —— 不拉的话开关永远是默认值", () => {
     const app = readFileSync(join(SRC, "App.vue"), "utf8");
     expect(app).toContain("useConfigStore().load()");
-  });
-
-  it("★★ 提交入驻之后引导去装商家版 —— 经营动作都在 App 里", () => {
-    const me = readFileSync(join(SRC, "pages/me/index.vue"), "utf8");
-    expect(me).toContain("appDownloadVisible");
-    /*
-     * 文案与复制按钮在 2026-09-29 收进了 biz-app-download（报名表底部与提交完成页
-     * 曾各有一份，加二维码要改两处）。这条断言原本 grep 页面源码里的
-     * `merchant.getApp` —— 抽组件之后它在页面里不存在了，于是**这条用例红了**。
-     * 红得有理由：它盯的是「有没有引导」，而引导确实搬了家。
-     * 所以两头各钉一半：页面要真的挂上那颗组件，组件要真的带着那句文案。
-     */
-    expect(me).toContain("biz-app-download");
-    const dl = readFileSync(join(SRC, "components/biz/biz-app-download.vue"), "utf8");
-    expect(dl).toContain("merchant.getApp");
   });
 
   it("★★★ 界面文案里不出现招商话术 —— 自营类目的包里有它就会被驳回", () => {

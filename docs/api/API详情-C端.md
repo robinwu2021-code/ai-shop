@@ -400,7 +400,7 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `defaultSkin` | `string` | 是 | 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 |
-| `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` |
+| `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点 |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |
 | `serviceHours` | `string` | 是 | 客服在线时段，形如 `09:00-21:00`。只用于展示，不参与任何判断 |
 | `merchantApp` | `object`（见下） | 否 | 商家版 App 的下载地址，按平台各一条。 **由后端下发，端上不写死域名** —— 写在端上就有两处真源（官网一份、小程序一份）， 而这个项目已经错过一次：商家端链接曾写死成 `shop.example.com`，印了贴纸才发现。 **空的那一档不显示**，不是显示一个点不开的地址。iOS 版在苹果审核队列里， 上架前那一档是 TestFlight 公开链接，现在是空的。 |
@@ -1485,27 +1485,6 @@ My service confirmation　🔒
 | `place` | [`ResolvedPlace`](#resolvedplace) \| `null` | 是 | **端上唯一要读的那个「我在哪」**。 <p>四个页面此前各拼一份地名（首页拼归属+距离+粗定位、我的页读 label、 收货地址页读归属名、选择地点页读本次 resolve）—— 四处迟早给出四个答案， 而它们不同时界面上没有任何提示。 <p>取不到时为 null，端上退回  {@link  LocationContext.regionName } ，**不编地名**。 |
 
 
-### master-data
-
-#### GET `/common/master-data`
-
-平台主数据（行业/主体/通道）　🔒
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`MasterData`](#masterdata)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `industries` | [`MasterDataIndustry`](#masterdataindustry)\[\] | 是 | 可选行业。**决定能不能以小微主体进件**，也是 points_forced 默认值的来源 |
-| `intentIndustries` | [`MasterDataIntentIndustry`](#masterdataintentindustry)\[\] | 是 | 行业的**意向口径**：`industries` 之外还带上这一期尚未开放的那几档。 两个列表量的不是同一件事。`industries` 回答「平台能不能接这类商家」—— 它挂着小微白名单与执照经营范围，进件与审核照它走。这一份回答 「商家能不能表达想做这一类」。**入驻意向那一屏要用这一份**： 一期只开了零售与生活服务两档，按前一把尺渲染的话，想开餐饮的人 只能选「线下零售」，而意向表的价值恰恰在于收集平台还接不了的那些。 |
-| `subjects` | [`MasterDataSubject`](#masterdatasubject)\[\] | 是 | 可选主体类型（法律形态）。决定资质要求与结算账户形态 |
-| `channels` | [`MasterDataChannel`](#masterdatachannel)\[\] | 是 | 可用支付通道与其能力位 |
-| `serviceScopes` | [`ServiceScope`](#servicescope)\[\] | 是 | **这一期开放的经营范围档位**（`SERVICE_SCOPE` 的启用子集，运营在后台配）。 端上要照它渲染选项，**不要把三档写死**。写死的后果不是「多了个选项」： 一期自营模式关掉了 `PLATFORM`，而 B 端照样把「全平台发货」摆在那里， 商家点下去得到的是「当前不支持这个经营范围」—— 一个必被拒的选项， 而他无从知道自己该选什么。2026-08-11 的端到端实测撞到过。 拿到 EDI 切平台模式时运营在后台放开，端上不发版就跟着变 —— 这正是它下发而不是写死的理由。 |
-
-
 ### member-code
 
 #### POST `/mp/member-code`
@@ -1626,158 +1605,6 @@ My service confirmation　🔒
 |---|---|:---:|---|
 | `merchantNo` | `string` | 是 | 码所属的商家。一店一码、生成一次落库复用，所以它就是这张码的身份 |
 | `imageBase64` | `string,null` | 是 | PNG 的 base64（不含 `data:` 前缀）。**通道未开启时为 null** —— 端上画一张不带码的海报 |
-
-
-#### POST `/mp/merchant/apply`
-
-商家入驻申请　🔒
-
-**入参**
-
-请求体：[`MerchantApplyReq`](#merchantapplyreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | 拟用店铺名 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 否 | 主体类型。个人 → 个体户 → 企业，门槛前低后高。 **选填**（2026-09-28）：C 端报名这一屏不再问它。它受行业白名单管控， 端上选错要到进件那一步才炸，而报名的人多半分不清「个人经营者」与「个体工商户」。 后端收到空时 `requireSubjectAllowedByIndustry` 直接放行（canonical == null 即 return）， 主体由运营在审核核营业执照时定。B 端代填仍然传 —— 那一侧填表的是运营自己。 |
-| `contactName` | `string` | 否 | 联系人姓名。审核要打电话找人。 **选填**（2026-09-28）：C 端只问手机号 —— 拨过去自然知道是谁， 多一格输入换不来一条审核用得上的信息。后端不校验。 |
-| `contactPhone` | `string` | 是 | 联系手机号 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号。**选填，端上一句奖励文案都不写** —— 小程序里出现「邀请商家入驻得 X 元」是拉人头 + 奖励，会被判平台型经营而整包驳。 奖励规则只在官网与企微里出现，发奖由运营按这个号人工处理 （TDD-C 端裂变与商家招募 §8.3）。 |
-| `category` | `string` | 是 | 主营类目 |
-| `desc` | `string` | 否 | 店铺简介。**选填**（2026-09-28）：C 端报名不问，通过后在商家版 App 里补 |
-| `asPickupPoint` | `boolean` | 否 | 承接自提点：小店既是供给方也是取货点（ADR-005 type=STORE） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质。**可选**：老版本端上还在只传 `licenses`， 后端对未传该字段的请求跳过执照校验（见 `OpsServiceImpl.requireLicenseIfNeeded`）—— 校验必须晚于能满足它的 UI 上线，否则拦的不是坏商家，是所有人。 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009）。申请时可空，<b>审核通过时必须确定</b> —— 否则商家上着架却对谁都不可见，且没有任何报错。 |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区。scope=COMMUNITY 时审核通过必须非空 |
-| `licenses` | `string`\[\] | 否 | 资质图片（营业执照/身份证）。**选填** —— 一期 EDI 不强制。 与下面的结算账户一样，属于**分账主体开户**而不是入驻申请本身（ADR-002）： `usr_merchant_payment` 是独立一张表、有自己的 `apply_status`，就是这个道理。 申请时能传就传，通过后在 B 端补也行 —— 逼一个还没通过审核的人先传营业执照， 只会把人挡在门外。 |
-| `settleAccountType` | [`SettleAccountType`](#settleaccounttype) | 否 | 结算账户类型。真实账号由后端持有，C 端与 B 端都不回显（ADR-002 §5）。**选填**，同上 |
-| `industry` | `string` | 否 | 行业（`sys_industry.industry`）。 **它决定这家店能不能以小微主体进件** —— 微信的小微白名单是按行业给的， 也是 `points_forced` 默认值的来源。 后端一直在收、库里一直有这一列，但契约没登记、端也没传， 于是 `mch_entity.industry` 恒空：进件时才发现主体类型选错了， 而那时商家已经开完店、上完架。 |
-| `industryNote` | `string` | 否 | 商家**自己写的**行业（V360）。只在 `industry === "OTHER"` 时有意义 —— 选了具体行业时后端会置空，留着就是两个对不上的答案。 `sys_industry` 只有七个大类，而意向表要收的正是归不进大类的那些。 |
-
-**出参**（`data`）
-
-类型：[`MerchantApplyStatus`](#merchantapplystatus)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `applyNo` | `string` | 是 | 申请单号 |
-| `name` | `string` | 是 | 申请时填的店铺名。**存快照** —— 后来改名不该让历史申请跟着变 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 是 | 主体类型。决定分账主体形态与所需资质（ADR-002 §4） |
-| `status` | [`MerchantApplyReviewStatus`](#merchantapplyreviewstatus) | 是 | 审核状态。迁移见本类型的注释，APPROVED 为终态 |
-| `rejectReason` | `string` | 否 | 驳回理由。**驳回必须写** —— 不写就等于让人猜着改 |
-| `merchantNo` | `string` | 否 | 通过后生成的商家单号。未通过时为空 —— 商家在通过之前根本不存在 |
-| `createdAt` | `number` | 是 | 提交时间 |
-| `auditedAt` | `number` | 否 | 审核完成时间。PENDING/REVIEWING 期间为空 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 联系手机号。这是申请人自己填的联系号码，**不是登录号**，不脱敏 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号（V353）。后端 `MerchantApplyVO` 在发，契约此前没接。 **端上不展示**：C 端报名这一屏已经不问它了（规则只在官网与企微里出现）， 声明它是为了驳回后回填不把这一格丢掉 —— 发奖靠这个号，丢了就找不到推荐人。 |
-| `category` | `string` | 是 | 主营类目。C 端报名以「经营范围」的说法出现 |
-| `desc` | `string` | 是 | 店铺简介 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009） |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区 |
-| `licenses` | `string`\[\] | 否 | 已传的资质图（只有图片 URL，看不出是哪种证、什么时候过期） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质（V79）：**哪张证、证件号、有效期**。 ⚠️ 这一段的标题写着「用于驳回后回填」，而此前只回填了  {@link  licenses }  ——只有图片。**证件类型、编号、有效期三项全丢**，商家重提时得逐格再填一遍， 而这正是本段注释想避免的那件事：「把补交变成重来」。 后端 `MerchantApplyVO` 一直在发它（审核台就靠它看类型与有效期）， 端上这里没声明。 |
-| `industry` | `string` | 否 | 申请时选的行业。驳回回填要用它 —— 换个行业可能连主体类型都得跟着换 |
-| `industryNote` | `string` | 否 | 商家自己写的行业（V360）。只在 `industry === "OTHER"` 时非空。 驳回回填与「我的意向」那一屏都要用它 —— 不带回来这一格就丢了。 |
-| `asPickupPoint` | `boolean` | 否 | 是否愿意承接自提点（ADR-005）。 **只是意愿，不代表点已建立** —— 建点要谈服务费口径，一期由运营在通过后另行处理。 所以商家勾了这一项、通过后却还没看到履约台，是正常的中间状态而不是故障。 |
-| `onBehalf` | `boolean` | 否 | <b>这张单是运营代填的</b>（三期）。 <p>商户首次登录时必须看到这件事 —— 否则他会发现自己名下凭空有一家店， 而资料是谁在什么时候录的无从得知。 <p>给的是布尔而不是代填人账号：他要知道的是「这不是我自己填的」， 运营的员工标识不该发给外部商户。要查是谁填的走审计日志。 |
-| `agreedAt` | `number` | 否 | 本人同意《商家服务协议》的时刻（毫秒）；<b>0 / 空 = 尚未同意</b>。 <p>⚠️ 空<b>不等于</b>「他拒绝了」，也不等于「这是代填单」—— 存量单子同样是空的（协议勾选此前从没落过库，`agreed` 传到 `LoginCommand` 就断了）。要分开看  {@link  onBehalf } 。 |
-
-
-#### GET `/mp/merchant/apply`
-
-我的入驻申请状态　🔒
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`MerchantApplyStatus`](#merchantapplystatus)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `applyNo` | `string` | 是 | 申请单号 |
-| `name` | `string` | 是 | 申请时填的店铺名。**存快照** —— 后来改名不该让历史申请跟着变 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 是 | 主体类型。决定分账主体形态与所需资质（ADR-002 §4） |
-| `status` | [`MerchantApplyReviewStatus`](#merchantapplyreviewstatus) | 是 | 审核状态。迁移见本类型的注释，APPROVED 为终态 |
-| `rejectReason` | `string` | 否 | 驳回理由。**驳回必须写** —— 不写就等于让人猜着改 |
-| `merchantNo` | `string` | 否 | 通过后生成的商家单号。未通过时为空 —— 商家在通过之前根本不存在 |
-| `createdAt` | `number` | 是 | 提交时间 |
-| `auditedAt` | `number` | 否 | 审核完成时间。PENDING/REVIEWING 期间为空 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 联系手机号。这是申请人自己填的联系号码，**不是登录号**，不脱敏 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号（V353）。后端 `MerchantApplyVO` 在发，契约此前没接。 **端上不展示**：C 端报名这一屏已经不问它了（规则只在官网与企微里出现）， 声明它是为了驳回后回填不把这一格丢掉 —— 发奖靠这个号，丢了就找不到推荐人。 |
-| `category` | `string` | 是 | 主营类目。C 端报名以「经营范围」的说法出现 |
-| `desc` | `string` | 是 | 店铺简介 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009） |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区 |
-| `licenses` | `string`\[\] | 否 | 已传的资质图（只有图片 URL，看不出是哪种证、什么时候过期） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质（V79）：**哪张证、证件号、有效期**。 ⚠️ 这一段的标题写着「用于驳回后回填」，而此前只回填了  {@link  licenses }  ——只有图片。**证件类型、编号、有效期三项全丢**，商家重提时得逐格再填一遍， 而这正是本段注释想避免的那件事：「把补交变成重来」。 后端 `MerchantApplyVO` 一直在发它（审核台就靠它看类型与有效期）， 端上这里没声明。 |
-| `industry` | `string` | 否 | 申请时选的行业。驳回回填要用它 —— 换个行业可能连主体类型都得跟着换 |
-| `industryNote` | `string` | 否 | 商家自己写的行业（V360）。只在 `industry === "OTHER"` 时非空。 驳回回填与「我的意向」那一屏都要用它 —— 不带回来这一格就丢了。 |
-| `asPickupPoint` | `boolean` | 否 | 是否愿意承接自提点（ADR-005）。 **只是意愿，不代表点已建立** —— 建点要谈服务费口径，一期由运营在通过后另行处理。 所以商家勾了这一项、通过后却还没看到履约台，是正常的中间状态而不是故障。 |
-| `onBehalf` | `boolean` | 否 | <b>这张单是运营代填的</b>（三期）。 <p>商户首次登录时必须看到这件事 —— 否则他会发现自己名下凭空有一家店， 而资料是谁在什么时候录的无从得知。 <p>给的是布尔而不是代填人账号：他要知道的是「这不是我自己填的」， 运营的员工标识不该发给外部商户。要查是谁填的走审计日志。 |
-| `agreedAt` | `number` | 否 | 本人同意《商家服务协议》的时刻（毫秒）；<b>0 / 空 = 尚未同意</b>。 <p>⚠️ 空<b>不等于</b>「他拒绝了」，也不等于「这是代填单」—— 存量单子同样是空的（协议勾选此前从没落过库，`agreed` 传到 `LoginCommand` 就断了）。要分开看  {@link  onBehalf } 。 |
-
-
-#### POST `/mp/merchant/apply/{applyNo}`
-
-改入驻意向（仅待审核）　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `applyNo` | path | `string` | 是 | — |
-
-请求体：[`MerchantApplyReq`](#merchantapplyreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | 拟用店铺名 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 否 | 主体类型。个人 → 个体户 → 企业，门槛前低后高。 **选填**（2026-09-28）：C 端报名这一屏不再问它。它受行业白名单管控， 端上选错要到进件那一步才炸，而报名的人多半分不清「个人经营者」与「个体工商户」。 后端收到空时 `requireSubjectAllowedByIndustry` 直接放行（canonical == null 即 return）， 主体由运营在审核核营业执照时定。B 端代填仍然传 —— 那一侧填表的是运营自己。 |
-| `contactName` | `string` | 否 | 联系人姓名。审核要打电话找人。 **选填**（2026-09-28）：C 端只问手机号 —— 拨过去自然知道是谁， 多一格输入换不来一条审核用得上的信息。后端不校验。 |
-| `contactPhone` | `string` | 是 | 联系手机号 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号。**选填，端上一句奖励文案都不写** —— 小程序里出现「邀请商家入驻得 X 元」是拉人头 + 奖励，会被判平台型经营而整包驳。 奖励规则只在官网与企微里出现，发奖由运营按这个号人工处理 （TDD-C 端裂变与商家招募 §8.3）。 |
-| `category` | `string` | 是 | 主营类目 |
-| `desc` | `string` | 否 | 店铺简介。**选填**（2026-09-28）：C 端报名不问，通过后在商家版 App 里补 |
-| `asPickupPoint` | `boolean` | 否 | 承接自提点：小店既是供给方也是取货点（ADR-005 type=STORE） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质。**可选**：老版本端上还在只传 `licenses`， 后端对未传该字段的请求跳过执照校验（见 `OpsServiceImpl.requireLicenseIfNeeded`）—— 校验必须晚于能满足它的 UI 上线，否则拦的不是坏商家，是所有人。 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009）。申请时可空，<b>审核通过时必须确定</b> —— 否则商家上着架却对谁都不可见，且没有任何报错。 |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区。scope=COMMUNITY 时审核通过必须非空 |
-| `licenses` | `string`\[\] | 否 | 资质图片（营业执照/身份证）。**选填** —— 一期 EDI 不强制。 与下面的结算账户一样，属于**分账主体开户**而不是入驻申请本身（ADR-002）： `usr_merchant_payment` 是独立一张表、有自己的 `apply_status`，就是这个道理。 申请时能传就传，通过后在 B 端补也行 —— 逼一个还没通过审核的人先传营业执照， 只会把人挡在门外。 |
-| `settleAccountType` | [`SettleAccountType`](#settleaccounttype) | 否 | 结算账户类型。真实账号由后端持有，C 端与 B 端都不回显（ADR-002 §5）。**选填**，同上 |
-| `industry` | `string` | 否 | 行业（`sys_industry.industry`）。 **它决定这家店能不能以小微主体进件** —— 微信的小微白名单是按行业给的， 也是 `points_forced` 默认值的来源。 后端一直在收、库里一直有这一列，但契约没登记、端也没传， 于是 `mch_entity.industry` 恒空：进件时才发现主体类型选错了， 而那时商家已经开完店、上完架。 |
-| `industryNote` | `string` | 否 | 商家**自己写的**行业（V360）。只在 `industry === "OTHER"` 时有意义 —— 选了具体行业时后端会置空，留着就是两个对不上的答案。 `sys_industry` 只有七个大类，而意向表要收的正是归不进大类的那些。 |
-
-**出参**（`data`）
-
-类型：[`MerchantApplyStatus`](#merchantapplystatus)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `applyNo` | `string` | 是 | 申请单号 |
-| `name` | `string` | 是 | 申请时填的店铺名。**存快照** —— 后来改名不该让历史申请跟着变 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 是 | 主体类型。决定分账主体形态与所需资质（ADR-002 §4） |
-| `status` | [`MerchantApplyReviewStatus`](#merchantapplyreviewstatus) | 是 | 审核状态。迁移见本类型的注释，APPROVED 为终态 |
-| `rejectReason` | `string` | 否 | 驳回理由。**驳回必须写** —— 不写就等于让人猜着改 |
-| `merchantNo` | `string` | 否 | 通过后生成的商家单号。未通过时为空 —— 商家在通过之前根本不存在 |
-| `createdAt` | `number` | 是 | 提交时间 |
-| `auditedAt` | `number` | 否 | 审核完成时间。PENDING/REVIEWING 期间为空 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 联系手机号。这是申请人自己填的联系号码，**不是登录号**，不脱敏 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号（V353）。后端 `MerchantApplyVO` 在发，契约此前没接。 **端上不展示**：C 端报名这一屏已经不问它了（规则只在官网与企微里出现）， 声明它是为了驳回后回填不把这一格丢掉 —— 发奖靠这个号，丢了就找不到推荐人。 |
-| `category` | `string` | 是 | 主营类目。C 端报名以「经营范围」的说法出现 |
-| `desc` | `string` | 是 | 店铺简介 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009） |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区 |
-| `licenses` | `string`\[\] | 否 | 已传的资质图（只有图片 URL，看不出是哪种证、什么时候过期） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质（V79）：**哪张证、证件号、有效期**。 ⚠️ 这一段的标题写着「用于驳回后回填」，而此前只回填了  {@link  licenses }  ——只有图片。**证件类型、编号、有效期三项全丢**，商家重提时得逐格再填一遍， 而这正是本段注释想避免的那件事：「把补交变成重来」。 后端 `MerchantApplyVO` 一直在发它（审核台就靠它看类型与有效期）， 端上这里没声明。 |
-| `industry` | `string` | 否 | 申请时选的行业。驳回回填要用它 —— 换个行业可能连主体类型都得跟着换 |
-| `industryNote` | `string` | 否 | 商家自己写的行业（V360）。只在 `industry === "OTHER"` 时非空。 驳回回填与「我的意向」那一屏都要用它 —— 不带回来这一格就丢了。 |
-| `asPickupPoint` | `boolean` | 否 | 是否愿意承接自提点（ADR-005）。 **只是意愿，不代表点已建立** —— 建点要谈服务费口径，一期由运营在通过后另行处理。 所以商家勾了这一项、通过后却还没看到履约台，是正常的中间状态而不是故障。 |
-| `onBehalf` | `boolean` | 否 | <b>这张单是运营代填的</b>（三期）。 <p>商户首次登录时必须看到这件事 —— 否则他会发现自己名下凭空有一家店， 而资料是谁在什么时候录的无从得知。 <p>给的是布尔而不是代填人账号：他要知道的是「这不是我自己填的」， 运营的员工标识不该发给外部商户。要查是谁填的走审计日志。 |
-| `agreedAt` | `number` | 否 | 本人同意《商家服务协议》的时刻（毫秒）；<b>0 / 空 = 尚未同意</b>。 <p>⚠️ 空<b>不等于</b>「他拒绝了」，也不等于「这是代填单」—— 存量单子同样是空的（协议勾选此前从没落过库，`agreed` 传到 `LoginCommand` 就断了）。要分开看  {@link  onBehalf } 。 |
 
 
 #### GET `/mp/merchant/promoted`
@@ -3930,7 +3757,7 @@ Locate owned wallet by durable document　🔒
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `defaultSkin` | `string` | 是 | 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 |
-| `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` |
+| `features` | [`Record_string_boolean`](#record_string_boolean) | 是 | 平台开关。取值见各自的使用点 |
 | `minAppVer` | `string` | 是 | 低于它要提示升级 |
 | `serviceHours` | `string` | 是 | 客服在线时段，形如 `09:00-21:00`。只用于展示，不参与任何判断 |
 | `merchantApp` | `object`（见下） | 否 | 商家版 App 的下载地址，按平台各一条。 **由后端下发，端上不写死域名** —— 写在端上就有两处真源（官网一份、小程序一份）， 而这个项目已经错过一次：商家端链接曾写死成 `shop.example.com`，印了贴纸才发现。 **空的那一档不显示**，不是显示一个点不开的地址。iOS 版在苹果审核队列里， 上架前那一档是 TestFlight 公开链接，现在是空的。 |
@@ -4794,53 +4621,6 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 | `token` | `string` | 是 | 访问令牌。后续请求放 `Authorization: Bearer <token>` |
 | `user` | [`User`](#user) | 是 | 登录用户档案 |
 
-### MasterData
-
-平台主数据快照（`GET /common/master-data`）。 合成一个响应而不是三条接口，是因为它们在**同一屏上被同时用到**： 「选行业 → 据此过滤可选主体 → 主体决定要不要传营业执照」。 分三次请求会出现「行业回来了、主体还没回来」的中间态， 而那个中间态里表单不知道该不该禁用某个选项。
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `industries` | [`MasterDataIndustry`](#masterdataindustry)\[\] | 是 | 可选行业。**决定能不能以小微主体进件**，也是 points_forced 默认值的来源 |
-| `intentIndustries` | [`MasterDataIntentIndustry`](#masterdataintentindustry)\[\] | 是 | 行业的**意向口径**：`industries` 之外还带上这一期尚未开放的那几档。 两个列表量的不是同一件事。`industries` 回答「平台能不能接这类商家」—— 它挂着小微白名单与执照经营范围，进件与审核照它走。这一份回答 「商家能不能表达想做这一类」。**入驻意向那一屏要用这一份**： 一期只开了零售与生活服务两档，按前一把尺渲染的话，想开餐饮的人 只能选「线下零售」，而意向表的价值恰恰在于收集平台还接不了的那些。 |
-| `subjects` | [`MasterDataSubject`](#masterdatasubject)\[\] | 是 | 可选主体类型（法律形态）。决定资质要求与结算账户形态 |
-| `channels` | [`MasterDataChannel`](#masterdatachannel)\[\] | 是 | 可用支付通道与其能力位 |
-| `serviceScopes` | [`ServiceScope`](#servicescope)\[\] | 是 | **这一期开放的经营范围档位**（`SERVICE_SCOPE` 的启用子集，运营在后台配）。 端上要照它渲染选项，**不要把三档写死**。写死的后果不是「多了个选项」： 一期自营模式关掉了 `PLATFORM`，而 B 端照样把「全平台发货」摆在那里， 商家点下去得到的是「当前不支持这个经营范围」—— 一个必被拒的选项， 而他无从知道自己该选什么。2026-08-11 的端到端实测撞到过。 拿到 EDI 切平台模式时运营在后台放开，端上不发版就跟着变 —— 这正是它下发而不是写死的理由。 |
-
-### MasterDataChannel
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `payChannel` | `string` | 是 | 通道码（`sys_pay_channel.pay_channel`），如 WECHAT |
-| `name` | `string` | 是 | 展示名 |
-| `enabled` | `boolean` | 是 | 通道是否可用。关掉时下单页不给这个支付方式，而不是点了才失败 |
-| `payMethods` | `string`\[\] | 是 | 该通道支持的支付方式，如 JSAPI / APP / H5 |
-
-### MasterDataIndustry
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `industry` | `string` | 是 | 行业码（`sys_industry.industry`），提交申请时回传的就是它 |
-| `name` | `string` | 是 | 展示名。**取服务端的**，不要在端上再维护一份翻译 |
-| `microAllowed` | `boolean` | 是 | 该行业能否以小微主体进件。**false 时小微选项要禁用**，不是提交后才报错 |
-
-### MasterDataIntentIndustry
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `industry` | `string` | 是 | 行业码（`sys_industry.industry`） |
-| `name` | `string` | 是 | 展示名。取服务端的 |
-| `open` | `boolean` | 是 | 平台这一期是否已开放。 **false 时给一句「这一类还没开放，我们会先记下来」，但不要禁用、不要拦提交** —— 拦了就等于又拿准入的尺子量意向，那正是这个字段存在要解决的问题。 |
-
-### MasterDataSubject
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `subjectType` | [`MerchantSubject`](#merchantsubject) | 是 | 主体类型码 |
-| `name` | `string` | 是 | 展示名 |
-| `needLicense` | `boolean` | 是 | 要不要传营业执照 |
-| `industryGated` | `boolean` | 是 | 是否受行业白名单管控（小微受管，其余不受） |
-| `settleAccountType` | [`SettleAccountType`](#settleaccounttype) | 是 | 该主体默认的结算账户形态：小微打个人，其余打对公 |
-
 ### MemberCodeView
 
 统一会员身份凭证，ISO UTC截止时间；与登录令牌不同，不代表扣款同意。
@@ -4885,66 +4665,6 @@ BuyerPointsEntry 的 bucket 取值域，按服务端契约校验。
 | `goods` | `number` | 是 | — |
 | `service` | `number` | 是 | — |
 | `speed` | `number` | 是 | — |
-
-### MerchantApplyReq
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `name` | `string` | 是 | 拟用店铺名 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 否 | 主体类型。个人 → 个体户 → 企业，门槛前低后高。 **选填**（2026-09-28）：C 端报名这一屏不再问它。它受行业白名单管控， 端上选错要到进件那一步才炸，而报名的人多半分不清「个人经营者」与「个体工商户」。 后端收到空时 `requireSubjectAllowedByIndustry` 直接放行（canonical == null 即 return）， 主体由运营在审核核营业执照时定。B 端代填仍然传 —— 那一侧填表的是运营自己。 |
-| `contactName` | `string` | 否 | 联系人姓名。审核要打电话找人。 **选填**（2026-09-28）：C 端只问手机号 —— 拨过去自然知道是谁， 多一格输入换不来一条审核用得上的信息。后端不校验。 |
-| `contactPhone` | `string` | 是 | 联系手机号 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号。**选填，端上一句奖励文案都不写** —— 小程序里出现「邀请商家入驻得 X 元」是拉人头 + 奖励，会被判平台型经营而整包驳。 奖励规则只在官网与企微里出现，发奖由运营按这个号人工处理 （TDD-C 端裂变与商家招募 §8.3）。 |
-| `category` | `string` | 是 | 主营类目 |
-| `desc` | `string` | 否 | 店铺简介。**选填**（2026-09-28）：C 端报名不问，通过后在商家版 App 里补 |
-| `asPickupPoint` | `boolean` | 否 | 承接自提点：小店既是供给方也是取货点（ADR-005 type=STORE） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质。**可选**：老版本端上还在只传 `licenses`， 后端对未传该字段的请求跳过执照校验（见 `OpsServiceImpl.requireLicenseIfNeeded`）—— 校验必须晚于能满足它的 UI 上线，否则拦的不是坏商家，是所有人。 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009）。申请时可空，<b>审核通过时必须确定</b> —— 否则商家上着架却对谁都不可见，且没有任何报错。 |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区。scope=COMMUNITY 时审核通过必须非空 |
-| `licenses` | `string`\[\] | 否 | 资质图片（营业执照/身份证）。**选填** —— 一期 EDI 不强制。 与下面的结算账户一样，属于**分账主体开户**而不是入驻申请本身（ADR-002）： `usr_merchant_payment` 是独立一张表、有自己的 `apply_status`，就是这个道理。 申请时能传就传，通过后在 B 端补也行 —— 逼一个还没通过审核的人先传营业执照， 只会把人挡在门外。 |
-| `settleAccountType` | [`SettleAccountType`](#settleaccounttype) | 否 | 结算账户类型。真实账号由后端持有，C 端与 B 端都不回显（ADR-002 §5）。**选填**，同上 |
-| `industry` | `string` | 否 | 行业（`sys_industry.industry`）。 **它决定这家店能不能以小微主体进件** —— 微信的小微白名单是按行业给的， 也是 `points_forced` 默认值的来源。 后端一直在收、库里一直有这一列，但契约没登记、端也没传， 于是 `mch_entity.industry` 恒空：进件时才发现主体类型选错了， 而那时商家已经开完店、上完架。 |
-| `industryNote` | `string` | 否 | 商家**自己写的**行业（V360）。只在 `industry === "OTHER"` 时有意义 —— 选了具体行业时后端会置空，留着就是两个对不上的答案。 `sys_industry` 只有七个大类，而意向表要收的正是归不进大类的那些。 |
-
-### MerchantApplyReviewStatus
-
-入驻申请的审核状态。与库 `mch_entity_apply.status` 逐字一致。 ⚠️ 与  {@link  MerchantStatus } （B 端「我能不能干活」的合并视图）不是一回事。
-
-枚举取值：
-
-- `PENDING`
-- `REVIEWING`
-- `APPROVED`
-- `REJECTED`
-
-### MerchantApplyStatus
-
-入驻申请状态（C 端查自己的进度 / 平台端审核队列共用）。 状态机：`PENDING → REVIEWING → APPROVED \| REJECTED`，`REJECTED → PENDING`（补料重提）。 **APPROVED 是终态** —— 已经建了商家、发了账号，回退没有意义。 ⚠️ 这条是**审核**生命周期，与 `Merchant` 上的**经营**状态（ACTIVE/SUSPENDED）无关： 审核发生在商家还不存在的时候，封禁发生在商家已经存在之后。混成一个枚举会让 「驳回一份申请」和「封禁一家店」共用取值，两件事迟早互相踩。
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `applyNo` | `string` | 是 | 申请单号 |
-| `name` | `string` | 是 | 申请时填的店铺名。**存快照** —— 后来改名不该让历史申请跟着变 |
-| `subject` | [`MerchantSubject`](#merchantsubject) | 是 | 主体类型。决定分账主体形态与所需资质（ADR-002 §4） |
-| `status` | [`MerchantApplyReviewStatus`](#merchantapplyreviewstatus) | 是 | 审核状态。迁移见本类型的注释，APPROVED 为终态 |
-| `rejectReason` | `string` | 否 | 驳回理由。**驳回必须写** —— 不写就等于让人猜着改 |
-| `merchantNo` | `string` | 否 | 通过后生成的商家单号。未通过时为空 —— 商家在通过之前根本不存在 |
-| `createdAt` | `number` | 是 | 提交时间 |
-| `auditedAt` | `number` | 否 | 审核完成时间。PENDING/REVIEWING 期间为空 |
-| `contactName` | `string` | 是 | 联系人姓名 |
-| `contactPhone` | `string` | 是 | 联系手机号。这是申请人自己填的联系号码，**不是登录号**，不脱敏 |
-| `referrerPhone` | `string` | 否 | 推荐人手机号（V353）。后端 `MerchantApplyVO` 在发，契约此前没接。 **端上不展示**：C 端报名这一屏已经不问它了（规则只在官网与企微里出现）， 声明它是为了驳回后回填不把这一格丢掉 —— 发奖靠这个号，丢了就找不到推荐人。 |
-| `category` | `string` | 是 | 主营类目。C 端报名以「经营范围」的说法出现 |
-| `desc` | `string` | 是 | 店铺简介 |
-| `serviceScope` | [`ServiceScope`](#servicescope) | 否 | 期望经营范围（ADR-009） |
-| `communityNos` | `string`\[\] | 否 | 期望覆盖的社区 |
-| `licenses` | `string`\[\] | 否 | 已传的资质图（只有图片 URL，看不出是哪种证、什么时候过期） |
-| `qualificationItems` | [`QualificationItem`](#qualificationitem)\[\] | 否 | 结构化资质（V79）：**哪张证、证件号、有效期**。 ⚠️ 这一段的标题写着「用于驳回后回填」，而此前只回填了  {@link  licenses }  ——只有图片。**证件类型、编号、有效期三项全丢**，商家重提时得逐格再填一遍， 而这正是本段注释想避免的那件事：「把补交变成重来」。 后端 `MerchantApplyVO` 一直在发它（审核台就靠它看类型与有效期）， 端上这里没声明。 |
-| `industry` | `string` | 否 | 申请时选的行业。驳回回填要用它 —— 换个行业可能连主体类型都得跟着换 |
-| `industryNote` | `string` | 否 | 商家自己写的行业（V360）。只在 `industry === "OTHER"` 时非空。 驳回回填与「我的意向」那一屏都要用它 —— 不带回来这一格就丢了。 |
-| `asPickupPoint` | `boolean` | 否 | 是否愿意承接自提点（ADR-005）。 **只是意愿，不代表点已建立** —— 建点要谈服务费口径，一期由运营在通过后另行处理。 所以商家勾了这一项、通过后却还没看到履约台，是正常的中间状态而不是故障。 |
-| `onBehalf` | `boolean` | 否 | <b>这张单是运营代填的</b>（三期）。 <p>商户首次登录时必须看到这件事 —— 否则他会发现自己名下凭空有一家店， 而资料是谁在什么时候录的无从得知。 <p>给的是布尔而不是代填人账号：他要知道的是「这不是我自己填的」， 运营的员工标识不该发给外部商户。要查是谁填的走审计日志。 |
-| `agreedAt` | `number` | 否 | 本人同意《商家服务协议》的时刻（毫秒）；<b>0 / 空 = 尚未同意</b>。 <p>⚠️ 空<b>不等于</b>「他拒绝了」，也不等于「这是代填单」—— 存量单子同样是空的（协议勾选此前从没落过库，`agreed` 传到 `LoginCommand` 就断了）。要分开看  {@link  onBehalf } 。 |
 
 ### MerchantBrief
 
@@ -5539,27 +5259,6 @@ PointsOrderState 的 phase 取值域，按服务端契约校验。
 | `giftGoodsNo` | `string` | 否 | 赠品商品号；不填则赠同款 |
 | `giftTitle` | `string` | 否 | 赠品展示名（后端下发已本地化） |
 
-### QualificationItem
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `type` | [`QualificationType`](#qualificationtype) | 是 | 资质类型码 |
-| `code` | `string` | 是 | 证照编号 |
-| `imageUrl` | `string` | 是 | 证件照地址 |
-| `expireAt` | `number,null` | 是 | 有效期截止（毫秒）。**长期有效传 `null`** —— 不要用 0 或一个很大的数字冒充：过期扫描会把前者当成已过期、 后者当成永不过期，两种都错且都不报错。 |
-| `issuer` | `string` | 否 | 发证机关 |
-
-### QualificationType
-
-资质类型码。取值同后端 `mch_qualification.qual_type`。 ⚠️ **`BUSINESS_LICENSE` 是入驻校验的判据** —— 需要执照的档位必须含它， 改名会让那条校验静默失效（找不到就当没传，然后放行）。
-
-枚举取值：
-
-- `BUSINESS_LICENSE`
-- `FOOD_PERMIT`
-- `FOOD_WORKSHOP`
-- `OTHER`
-
 ### Question
 
 商品问答。买家在商品页问，运营在后台答。 **只有已回答的会下发给买家** —— 一排没人答的问题传达的是「这家店不管事」， 比没有问答区更糟。
@@ -5846,15 +5545,6 @@ C 端点推送进店的回写结果。`counted=false` 不区分原因（对不�
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `password` | `string` | 是 | 至少 6 位。下限由后端的 PWD_MIN_LEN 判，不在端上重复写一个数 |
-
-### SettleAccountType
-
-结算账户形态。个人 openid 收款 / 对公商户号收款（ADR-002 §5）
-
-枚举取值：
-
-- `PERSONAL_BANK_CARD`
-- `MERCHANT_ID`
 
 ### ShipmentStatus
 

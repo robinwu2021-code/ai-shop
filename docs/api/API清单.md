@@ -8,13 +8,13 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1277 个接口**：后端已实现 927（73%）· 前端在调 1099
+**合计 1277 个接口**：后端已实现 925（72%）· 前端在调 1099
 
 ---
 
 ## C 端 `/mp/**` · c-app（消费者）
 
-共 **139** 个接口 ｜ 后端已实现 **134**（96%）｜ 前端在调 **139**
+共 **136** 个接口 ｜ 后端已实现 **131**（96%）｜ 前端在调 **136**
 
 ### after-sale（5）
 
@@ -156,16 +156,13 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | POST | `/mp/member-reach/{reachNo}/opened` | 点推送进店 | — | `ReachOpened` | 🔒 | ✅ | ✅ |
 
-### merchant（8）
+### merchant（5）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/mp/merchant` | 商家列表/搜索 | — | `数组` | — | ✅ | ✅ |
 | GET | `/mp/merchant/{merchantNo}` | 商家详情 | — | `Merchant` | — | ✅ | ✅ |
 | GET | `/mp/merchant/{merchantNo}/acode` | 商家小程序码 | — | `StoreAcode` | — | ✅ | ✅ |
-| POST | `/mp/merchant/apply` | 商家入驻申请 | `MerchantApplyReq` | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
-| GET | `/mp/merchant/apply` | 我的入驻申请状态 | — | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
-| POST | `/mp/merchant/apply/{applyNo}` | 改入驻意向（仅待审核） | `MerchantApplyReq` | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
 | GET | `/mp/merchant/promoted` | 推荐门店（运营位） | — | `数组` | — | ✅ | ✅ |
 | GET | `/mp/merchant/visited` | 我买过的商家 | — | `数组` | 🔒 | ✅ | ✅ |
 
@@ -332,7 +329,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **509** 个接口 ｜ 后端已实现 **395**（78%）｜ 前端在调 **507**
+共 **512** 个接口 ｜ 后端已实现 **398**（78%）｜ 前端在调 **510**
 
 ### activities（4）
 
@@ -393,6 +390,12 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/brands` | 品牌列表 | — | `ManagementBrandPage` | 🔒 | ✅ | ✅ |
 | POST | `/biz/brands` | 创建品牌 | `ManagementBrandCreateReq` | `Brand` | 🔒 | ✅ | ✅ |
+
+### business-types（1）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/business-types/{typeCode}/plans` | 本店行业的门店套餐与价格 | — | `MallPlanCatalog` | 🔒 | ✅ | ✅ |
 
 ### campaign（3）
 
@@ -1180,7 +1183,7 @@
 | GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
 
-### stores（47）
+### stores（49）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1203,6 +1206,8 @@
 | GET | `/biz/stores/{store}/stored-value/effective-policy` | 门店有效策略 | — | `SvEffectivePolicy` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/appointment-slots` | 预约时段列表 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stores/{storeNo}/appointment-slots` | 开预约时段 | — | `AppointmentSlot` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/entitlements` | 门店权益及来源时间片 | — | `MallStoreRights` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/features` | 门店功能的当前可用状态 | — | `MallStoreFeatures` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/{storeNo}/fulfillment/{channel}/impact` | 关掉这一路会影响的在售商品 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：申报已转账 | `MallOfflineClaimRequest` | `MallOfflineClaim` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：本单的付款申报 | — | `数组` | 🔒 | ⬜ | ✅ |
@@ -1240,7 +1245,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **629** 个接口 ｜ 后端已实现 **398**（63%）｜ 前端在调 **453**
+共 **629** 个接口 ｜ 后端已实现 **396**（63%）｜ 前端在调 **453**
 
 ### aftersale（5）
 
@@ -1853,8 +1858,8 @@
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/print/health` | Scoped fleet health from PrintMonitorDtos. */ | — | `PrintFleetHealth` | — | ✅ | ⬜ |
-| GET | `/ops/print/incidents` | Scoped incident page; backend status codes pass through unchanged. */ | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/print/operations/{operationNo}` | Read an operation only within the explicit target. */ | — | `PrintOperation` | — | ✅ | ⬜ |
+| GET | `/ops/print/incidents` | Scoped incident page; backend status codes pass through unchanged. */ | — | `object` | — | ⬜ | ⬜ |
+| GET | `/ops/print/operations/{operationNo}` | Read an operation only within the explicit target. */ | — | `PrintOperation` | — | ⬜ | ⬜ |
 | POST | `/ops/print/reconciliations` | Audited maintenance; same key is retained for exact-intent error recovery. */ | — | `PrintOperation` | — | ✅ | ⬜ |
 
 ### product（48）

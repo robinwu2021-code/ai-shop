@@ -439,16 +439,6 @@ export interface MerchantListQuery {
   communityNo?: string;
 }
 
-/*
- * 入驻申请的 wire 契约在**共享层**（`@shared/types` 的 `MerchantApplyReq`，9 个字段）。
- *
- * 这里曾经另写了一份同名类型（6 个字段），于是 C 端与 B 端提交的是**两种不同的东西** ——
- * 而两边打的是同一个业务、最终落同一张表。C 端填的资质图与结算账户类型无处安放，
- * B 端填的又比后端认识的多。这正是「四方口径不一致」的根因。
- *
- * 现在统一到共享层那份：一处定义，三端与后端共用。
- */
-
 export interface ReviewListQuery {
   /** 只看某商品的评价 */
   goodsNo?: string;

@@ -43,7 +43,7 @@ class BrandFixture {
             if(!m.find())throw new IllegalStateException("平台测试建表脚本里没有 "+table);
             jdbc.execute(m.group());
         }
-        jdbc.execute("CREATE TABLE mch_account(tenant_no varchar(32),mch_account_no varchar(64),user_no varchar(64),entity_no varchar(64),display_name varchar(64),is_owner boolean,status varchar(24),deleted int default 0)");
+        jdbc.execute("CREATE TABLE mch_account(tenant_no varchar(32),mch_account_no varchar(64),login_no varchar(64),entity_no varchar(64),display_name varchar(64),is_owner boolean,status varchar(24),deleted int default 0)");
         jdbc.execute("CREATE TABLE mch_entity(id bigint auto_increment primary key,version bigint default 0,tenant_no varchar(32),entity_no varchar(64),name varchar(100),status varchar(24),management_no varchar(64),ownership_change_no varchar(64),deleted int default 0)");
         jdbc.execute("CREATE TABLE mch_store(id bigint auto_increment primary key,tenant_no varchar(32),store_no varchar(64),entity_no varchar(64),name varchar(100),status varchar(24),commerce_model varchar(16),version bigint default 0,deleted int default 0,business_state varchar(8) DEFAULT 'OPEN',pause_reason varchar(16),offline_violation_no varchar(32),plan_suspended tinyint DEFAULT 0,accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status='ACTIVE' AND business_state='OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended,0)=0 AND COALESCE(deleted,0)=0 THEN 1 ELSE 0 END))");
         jdbc.execute("CREATE TABLE mch_payment_merchant(tenant_no varchar(32),pay_merchant_no varchar(64),entity_no varchar(64),store_no varchar(64),pay_channel varchar(24),apply_status varchar(24),pay_methods varchar(255),deleted int default 0)");

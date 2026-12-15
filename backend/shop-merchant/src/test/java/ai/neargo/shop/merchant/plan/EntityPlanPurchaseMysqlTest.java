@@ -48,7 +48,7 @@ class EntityPlanPurchaseMysqlTest {
     mall.execute(fulfillment.substring(0, fulfillment.indexOf(';')));
     db.execute(
         "CREATE TABLE mch_account(tenant_no varchar(32),mch_account_no varchar(64),entity_no"
-            + " varchar(64),user_no varchar(64),is_owner boolean,status varchar(16),deleted"
+            + " varchar(64),login_no varchar(64),is_owner boolean,status varchar(16),deleted"
             + " int,PRIMARY KEY(tenant_no,mch_account_no))");
     db.update(
         "INSERT INTO mch_account"
@@ -442,15 +442,15 @@ class EntityPlanPurchaseMysqlTest {
     assertThrows(
         RuntimeException.class,
         () -> svc.assistedBuy(sameNumberOps, new AssistedBuy("SAME", "PRO30", 1, "S2", "MA1")));
-    db.update("UPDATE mch_account SET user_no=NULL WHERE mch_account_no='MA1'");
+    db.update("UPDATE mch_account SET login_no=NULL WHERE mch_account_no='MA1'");
     assertThrows(RuntimeException.class, () -> svc.assistedBuy(sameNumberOps, command));
-    db.update("UPDATE mch_account SET user_no='CHANGED' WHERE mch_account_no='MA1'");
+    db.update("UPDATE mch_account SET login_no='CHANGED' WHERE mch_account_no='MA1'");
     assertThrows(RuntimeException.class, () -> svc.assistedBuy(sameNumberOps, command));
   }
 
   @Test
   void unlinkedOwnerUsesMchSubjectWithoutBorrowingSameRawUsr() {
-    db.update("UPDATE mch_account SET user_no=NULL WHERE mch_account_no='MA1'");
+    db.update("UPDATE mch_account SET login_no=NULL WHERE mch_account_no='MA1'");
     var order = svc.assistedBuy(ops, new AssistedBuy("MCH1", "PRO30", 1, "S1", "MA1"));
     assertEquals(
         order.orderNo(),
