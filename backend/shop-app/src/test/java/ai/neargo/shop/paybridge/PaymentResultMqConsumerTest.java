@@ -68,7 +68,9 @@ class PaymentResultMqConsumerTest {
     @Test
     void subscribesTheConfiguredQueueToNearPayResults() {
         assertEquals(new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED",
-                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5), binding);
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5),
+                binding);
     }
 
     /** 26 号文档 §7 第 3 项：收单 v2 下部署只写了部分 MALL.* 也补齐关单 / 退款两个键；与 .81 现配置一致时绑定不变 */
@@ -79,13 +81,17 @@ class PaymentResultMqConsumerTest {
         var bound = new InboundBinding[1];
         new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
         assertEquals(List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED",
-                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED"), bound[0].routingKeys());
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED"), bound[0].routingKeys());
 
+        // 订单改造 C2：.81 现配置（只有 MALL.* 与 MERCHANT_COLLECTION）再补上 STORE_ORDER.* 三个键，其余不变
         var at81 = List.of("MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
                 "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED");
         mq.setRoutingKeys(at81);
         new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
-        assertEquals(at81, bound[0].routingKeys());
+        assertEquals(List.of("MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
+                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED",
+                "STORE_ORDER.REFUND_SUCCEEDED"), bound[0].routingKeys());
     }
 
     /** 没开收单 v2：只订 MERCHANT_COLLECTION.*，照常启动、不补 MALL.* */
@@ -96,6 +102,26 @@ class PaymentResultMqConsumerTest {
         var bound = new InboundBinding[1];
         new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, null);
         assertEquals(List.of("MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), bound[0].routingKeys());
+    }
+
+    /** 订单改造 C2：near-pay 的 STORE_ORDER 目的地（C1）与 MALL 同一份载荷，交同一个接收口 */
+    @Test
+    void storeOrderResultsGoToTheOrderReceiver() {
+        for (String key : List.of("STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED",
+                "STORE_ORDER.REFUND_SUCCEEDED")) {
+            handler.accept(signed(key, RAW, Instant.now().getEpochSecond()));
+        }
+        verify(orders, org.mockito.Mockito.times(3)).receive(RAW);
+        verifyNoInteractions(intake);
+    }
+
+    /** 只订了 STORE_ORDER.* 而没开收单 v2：启动即失败，不会默默丢消息 */
+    @Test
+    void storeOrderKeysWithoutAcquiringV2FailAtStartup() {
+        var mq = properties().getMq();
+        mq.setRoutingKeys(List.of("STORE_ORDER.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+        assertThrows(IllegalStateException.class,
+                () -> new PaymentResultMqConsumer((b, h) -> {}, mq, security, intake, null));
     }
 
     @Test

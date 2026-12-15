@@ -174,6 +174,85 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(terminal, orders, settle, repair);
     }
 
+    // ------------------------------------------------------------ 订单改造 C2：STORE_ORDER 目的地
+
+    private static final String STORE_COLLECTION = RAW.replace("\"outOrderNo\":\"O1\"", "\"outOrderNo\":\"PYX1\"")
+            .replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"STORE_ORDER\"")
+            .replace("\"bizNo\":\"O1\"", "\"bizNo\":\"OS261215000001\"");
+
+    private final StoreOrderCollectionLookup lookup = mock(StoreOrderCollectionLookup.class);
+    private final ai.neargo.shop.trade.service.StoreOrderSettlementService settlements =
+            mock(ai.neargo.shop.trade.service.StoreOrderSettlementService.class);
+
+    private OrderPaymentResultServiceImpl storeOrderRouted(StoreTerminalPaymentResultPort terminal) {
+        var routed = new OrderPaymentResultServiceImpl(orders, settle, repair,
+                new StaticListableBeanFactory(terminal == null ? Map.of() : Map.of("t", terminal))
+                        .getBeanProvider(StoreTerminalPaymentResultPort.class));
+        routed.useStoreOrderCollections(lookup, settlements);
+        return routed;
+    }
+
+    private static ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection paid(String bizNo, long minor) {
+        return new ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection("PO1", "ST1", bizNo, "TWD", minor, "TWQR");
+    }
+
+    /** 出码 / 付款链接收的门店订单款：按支付单号回查，一致才交落帐挂单；挂不上或已挂过回 IGNORED */
+    @Test
+    void storeOrderCollectionIsConfirmedByQueryThenAttached() {
+        var routed = storeOrderRouted(null);
+        when(lookup.paid("ST1", "PO1", "STORE_ORDER")).thenReturn(java.util.Optional.of(paid("OS261215000001", 10000)));
+        when(settlements.attachCollection(any())).thenReturn(true, false);
+
+        assertThat(routed.receive(STORE_COLLECTION).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(STORE_COLLECTION).status()).isEqualTo("IGNORED");
+        verify(settlements, times(2)).attachCollection(paid("OS261215000001", 10000));
+        verifyNoInteractions(orders, settle, repair);
+    }
+
+    /** 回查没有、金额或业务单号不符：409 等回查追上；near-pay 不可达：503 */
+    @Test
+    void storeOrderCollectionNotConfirmedIsRetried() {
+        var routed = storeOrderRouted(null);
+        when(lookup.paid("ST1", "PO1", "STORE_ORDER")).thenReturn(java.util.Optional.empty(),
+                java.util.Optional.of(paid("OS261215000001", 9900)), java.util.Optional.of(paid("OS-OTHER", 10000)));
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> routed.receive(STORE_COLLECTION)).isInstanceOf(ResponseStatusException.class)
+                    .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        }
+        when(lookup.paid(any(), any(), any())).thenThrow(new IllegalStateException("pay down"));
+        assertThatThrownBy(() -> routed.receive(STORE_COLLECTION)).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        verify(settlements, never()).attachCollection(any());
+    }
+
+    /** C3 起终端收款用 bizType=STORE_ORDER：同样按尝试号交交易域，关单、退款也一样 */
+    @Test
+    void storeOrderTerminalAttemptsAreRoutedLikeMallOnes() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = storeOrderRouted(terminal);
+        when(terminal.apply(any(), any(), any())).thenReturn(Outcome.APPLIED);
+        when(terminal.closed(any(), any())).thenReturn(Outcome.APPLIED);
+        when(terminal.refunded(any(), any(), any())).thenReturn(Outcome.APPLIED);
+
+        assertThat(routed.receive(STORE_COLLECTION.replace("PYX1", "TPA2612150000001")).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(CLOSED.replace("MALL_ORDER", "STORE_ORDER")).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(REFUND.replace("MALL_ORDER", "STORE_ORDER")).status()).isEqualTo("APPLIED");
+        verify(terminal).apply(eq("TPA2612150000001"), eq("PAYMENT_SUCCEEDED|PO1|2"), any());
+        verifyNoInteractions(lookup, settlements, orders);
+    }
+
+    /** 合并支付单（C7 才接）、「＋收款」的关单 / 退款：送达即可，不碰订单 */
+    @Test
+    void payGroupAndBizCollectEventsAreDeliveredOnly() {
+        var routed = storeOrderRouted(mock(StoreTerminalPaymentResultPort.class));
+        assertThat(routed.receive(STORE_COLLECTION.replace("STORE_ORDER", "PAY_GROUP")).status()).isEqualTo("IGNORED");
+        assertThat(routed.receive(CLOSED.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
+                .status()).isEqualTo("IGNORED");
+        assertThat(routed.receive(REFUND.replace("MALL_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
+                .status()).isEqualTo("IGNORED");
+        verifyNoInteractions(lookup, settlements, orders, settle, repair);
+    }
+
     @Test
     void alreadyPaidIsDuplicateWithoutSecondMark() {
         when(orders.selectOne(any())).thenReturn(order(OrdOrder.PAID));
