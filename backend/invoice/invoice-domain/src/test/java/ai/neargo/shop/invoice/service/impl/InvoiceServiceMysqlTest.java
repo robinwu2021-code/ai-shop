@@ -101,6 +101,7 @@ import ai.neargo.shop.spi.invoice.InvoiceSourcePort.BuyerSource;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.math.BigDecimal;
@@ -3074,10 +3075,17 @@ class InvoiceServiceMysqlTest {
             return Db.dataSource();
         }
 
-        /** 发票库的工厂由注册器建，它要这两样（平台里由主库装配提供）。 */
+        /**
+         * 发票库的工厂由注册器建，它要这两样（平台里由主库装配提供）。
+         *
+         * <p>拦截器链照平台主库装配（{@code PrimaryPersistenceConfiguration}）放上数据权限拦截器：它会解析每条
+         * UPDATE / DELETE，把 INSERT 写在 {@code @Update} 里的语句当场打成 {@code UnsupportedOperationException}
+         * （IA10：.81 号段巡检每轮失败）。只放分页时这类问题在测试里看不见。这里的处理器不加条件，原样返回。
+         */
         @Bean
         MybatisPlusInterceptor mybatisPlusInterceptor() {
             var interceptor = new MybatisPlusInterceptor();
+            interceptor.addInnerInterceptor(new DataPermissionInterceptor((where, mappedStatementId) -> where));
             interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.MYSQL));
             return interceptor;
         }

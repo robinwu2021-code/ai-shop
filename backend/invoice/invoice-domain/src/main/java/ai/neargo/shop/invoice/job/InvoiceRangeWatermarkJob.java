@@ -55,11 +55,23 @@ public class InvoiceRangeWatermarkJob implements JobHandler {
                 "invoice-domain", "20 5/30 * * * *", true, 540, 600, true, false);
     }
 
+    /**
+     * 巡检失败也照样做空白号上报（两件事互不依赖，期末上报有法定期限），之后再把巡检的失败抛出去，
+     * 交 {@code JobSupport} 记失败、计连续失败次数。
+     */
     @Override
     public JobResult run(JobInvocation invocation) {
         var now = Instant.now();
-        int[] r = setup.watchRanges(now, Duration.ofDays(prefetchDays));
+        int[] r;
+        RuntimeException watchFailure = null;
+        try {
+            r = setup.watchRanges(now, Duration.ofDays(prefetchDays));
+        } catch (RuntimeException e) {
+            watchFailure = e;
+            r = new int[] {0, 0};
+        }
         int blank = setup.reportBlankRanges(now);
+        if (watchFailure != null) throw watchFailure;
         return JobResult.ok("alerts=" + r[0] + " fetched=" + r[1] + " blank=" + blank);
     }
 }
