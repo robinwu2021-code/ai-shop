@@ -416,6 +416,8 @@ public enum ErrorCode {
     STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
+    /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
+    STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),

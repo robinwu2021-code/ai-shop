@@ -569,9 +569,21 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     // ------------------------------------------------------------------ cancel
 
+    /** 门店订单的收款码 / 付款链接（支付服务那边，C6）；没装支付客户端时为空 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.pay.OpenCollectionPort> openCollections;
+
     @Override
     public StoreSaleView cancel(Scope scope, String orderNo, String reason) {
         var order = unscoped(() -> requireOrder(scope, orderNo));
+        // 订单改造 C6：先作废本单还开着的收款码 / 付款链接（调支付服务，放在事务外）。作废不了或已收了钱就不取消；
+        // 作废后取消没成（比如这时被付清）也无妨：收款单作废了，再出一组码即可
+        if (OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
+            var open = openCollections == null ? null : openCollections.getIfAvailable();
+            if (open != null && !open.voidOpen(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
+                throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+            }
+        }
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
             if (OrdSubOrder.CANCELLED.equals(sub.getStatus())) return null;

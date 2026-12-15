@@ -176,6 +176,7 @@ class StoreOrderMysqlTest {
     @Autowired StoreTerminalRefundService terminalRefunds;
     @Autowired FakeRefunds refundPay;
     @Autowired FakeGrants grants;
+    @Autowired FakeOpenCollections openCollections;
 
     @BeforeEach
     void reset() {
@@ -192,6 +193,8 @@ class StoreOrderMysqlTest {
         refundPay.clear();
         grants.byNo.clear();
         grants.consumed.clear();
+        openCollections.voided.clear();
+        openCollections.clear = true;
     }
 
     @Test
@@ -368,6 +371,23 @@ class StoreOrderMysqlTest {
     }
 
     // ------------------------------------------------------------------ 取消
+
+    /** 订单改造 C6：取消先作废本单的收款码 / 付款链接；作废不了（付款待确认）就不取消 */
+    @Test
+    void cancelVoidsOpenCollectionsFirstAndIsBlockedWhileOneIsPending() {
+        var view = sale("POS-C6-CNL");
+        openCollections.clear = false;
+        assertCode(ErrorCode.STORE_ORDER_COLLECTION_PENDING, () -> orders.cancel(CLERK, view.orderNo(), "不要了"));
+        assertEquals("WAIT_PAY", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
+                String.class, view.subOrderNo()));
+        openCollections.clear = true;
+        assertEquals("CANCELLED", orders.cancel(CLERK, view.orderNo(), "不要了").status());
+        assertEquals(List.of("S1/" + view.subOrderNo() + "/U1", "S1/" + view.subOrderNo() + "/U1"),
+                openCollections.voided);
+        // 已取消的单再取消：不再找支付服务
+        orders.cancel(CLERK, view.orderNo(), null);
+        assertEquals(2, openCollections.voided.size());
+    }
 
     @Test
     void cancelOnlyUnpaidAndIsRepeatable() {
@@ -2263,6 +2283,18 @@ class StoreOrderMysqlTest {
     }
 
     /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
+    /** 订单改造 C6：支付服务那边的收款码 / 付款链接 */
+    static final class FakeOpenCollections implements ai.neargo.shop.spi.pay.OpenCollectionPort {
+        final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile boolean clear = true;
+
+        @Override
+        public boolean voidOpen(String storeNo, String storeOrderNo, String operatorNo) {
+            voided.add(storeNo + "/" + storeOrderNo + "/" + operatorNo);
+            return clear;
+        }
+    }
+
     static final class FakeTerminal implements StoreTerminalPaymentPort {
         final Map<String, Payment> byAttempt = new ConcurrentHashMap<>();
         final List<Create> creates = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -2512,6 +2544,11 @@ class StoreOrderMysqlTest {
         @Bean
         FakeTerminal terminalPay() {
             return new FakeTerminal();
+        }
+
+        @Bean
+        FakeOpenCollections fakeOpenCollections() {
+            return new FakeOpenCollections();
         }
 
         @Bean
