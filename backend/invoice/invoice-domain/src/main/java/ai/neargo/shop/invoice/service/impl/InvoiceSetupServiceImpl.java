@@ -730,9 +730,16 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
                         account);
     }
 
+    /**
+     * 逐个巡检单位（门店 / 主体共用）巡检。<b>一个单位失败不连累其他单位</b>：记 ERROR 后继续，
+     * 全部跑完再抛出（带失败个数与第一个异常），让 {@code JobSupport} 照常计连续失败、升级告警。
+     * 以前一个单位抛错就中断整轮，排在后面的门店和同一任务里的空白号上报都跑不到（.81 12-08 起）。
+     */
     @Override
     public int[] watchRanges(Instant now, Duration prefetchBefore) {
         int[] counts = {0, 0};   // 告警数、自动领号数
+        RuntimeException first = null;
+        int failed = 0;
         for (var p : profiles.selectList(new QueryWrapper<IvcRegimeProfile>().eq("status", "ACTIVE"))) {
             var regime = regimes.require(p.getRegimeCode());
             String current = regime.periodOf(now);
@@ -740,8 +747,20 @@ public class InvoiceSetupServiceImpl implements InvoiceSetupService {
             var end = regime.periodEnd(current);
             String next = end == null || now.isBefore(end.minus(prefetchBefore)) ? null : regime.periodOf(end);
             boolean auto = autoFetchable(p);
-            for (var bucket : rangeBuckets(p)) watch(p, bucket, current, next, end, auto, counts);
+            for (var bucket : rangeBuckets(p)) {
+                try {
+                    watch(p, bucket, current, next, end, auto, counts);
+                } catch (RuntimeException e) {
+                    failed++;
+                    if (first == null) first = e;
+                    log.error("INVOICE_RANGE_WATCH_FAILED tenant={} entity={} store={} period={} —— 跳过这一个，继续巡检其他门店",
+                            p.getTenantNo(), p.getEntityNo(), bucket.storeNo(), current, e);
+                }
+            }
         }
+        if (first != null)
+            throw new IllegalStateException("号段巡检有 " + failed + " 个单位失败（alerts=" + counts[0]
+                    + " fetched=" + counts[1] + "）", first);
         return counts;
     }
 

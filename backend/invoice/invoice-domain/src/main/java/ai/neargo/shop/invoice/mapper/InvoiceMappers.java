@@ -14,6 +14,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -155,16 +156,24 @@ public final class InvoiceMappers {
                 + " WHERE tenant_no=#{tenant} AND entity_no=#{entity}")
         List<Map<String, Object>> rangeAlertKeys(@Param("tenant") String tenant, @Param("entity") String entity);
 
-        /** 记本期告警键；门店还没有设定行时补一行（手动开、无默认课税别，与「没有行」等价）。 */
-        @Update("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, range_alert_key,"
+        /**
+         * 记本期告警键；门店还没有设定行时补一行（手动开、无默认课税别，与「没有行」等价）。
+         *
+         * <p><b>必须是 {@code @Insert}</b>：写成 {@code @Update} 时 MyBatis 把它记成 UPDATE，
+         * 运行环境里的 {@code DataPermissionInterceptor} 会解析 UPDATE / DELETE 语句，
+         * 解析出 INSERT 就走到 {@code JsqlParserSupport.processInsert} 的默认实现、抛
+         * {@code UnsupportedOperationException}（.81 号段巡检约 12-08 起每轮失败即此）。
+         * 单测自建 SqlSessionFactory 不带该拦截器，所以测不出；{@code UpsertAnnotationTest} 盯着。
+         */
+        @Insert("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, range_alert_key,"
                 + " created_at, created_by, updated_at, updated_by) VALUES (#{tenant}, #{entity}, #{store}, 'MANUAL',"
                 + " #{key,jdbcType=VARCHAR}, UTC_TIMESTAMP(3), 'SYSTEM', UTC_TIMESTAMP(3), 'SYSTEM')"
                 + " ON DUPLICATE KEY UPDATE range_alert_key=VALUES(range_alert_key)")
         int saveRangeAlertKey(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store, @Param("key") String key);
 
-        /** 记下期缺号段的告警键；同上。 */
-        @Update("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, next_range_alert_key,"
+        /** 记下期缺号段的告警键；同上（也必须是 {@code @Insert}）。 */
+        @Insert("INSERT INTO ivc_store_setting (tenant_no, entity_no, store_no, invoice_timing, next_range_alert_key,"
                 + " created_at, created_by, updated_at, updated_by) VALUES (#{tenant}, #{entity}, #{store}, 'MANUAL',"
                 + " #{key,jdbcType=VARCHAR}, UTC_TIMESTAMP(3), 'SYSTEM', UTC_TIMESTAMP(3), 'SYSTEM')"
                 + " ON DUPLICATE KEY UPDATE next_range_alert_key=VALUES(next_range_alert_key)")
