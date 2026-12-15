@@ -11,6 +11,8 @@ import ai.neargo.commerce.api.fulfillment.*;
 import ai.neargo.commerce.api.mall.*;
 import ai.neargo.commerce.api.offline.*;
 import ai.neargo.commerce.api.port.*;
+import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import ai.neargo.commerce.core.access.EndScheduleService;
 import ai.neargo.commerce.core.fulfillment.CommerceFulfillmentService;
 import ai.neargo.commerce.core.mall.DefaultMallFacade;
@@ -40,6 +42,7 @@ class MallOfflineOrderDeliveryMysqlTest {
             for (var file :
                     List.of(
                             "order/V1__mall_order",
+                            "order/V2__mall_store_writer",
                             "subscription/V1__mall_subscription",
                             "fulfillment/V1__mall_fulfillment",
                             "refund/V1__mall_refund",
@@ -127,13 +130,18 @@ class MallOfflineOrderDeliveryMysqlTest {
                                 "buyer");
                         return null;
                     });
+            var manager = new DataSourceTransactionManager(mall.ds);
+            var writers = new JdbcMallStoreWriter(mall.ds);
+            var embedded = new JdbcCommerceUnitOfWork(mall.ds,manager,writers,Provider.EMBEDDED);
+            var executor = kind == ProductKind.BUNDLE ? Provider.PLATSTORE : Provider.EMBEDDED;
+            var uow = new JdbcCommerceUnitOfWork(mall.ds,manager,writers,executor);
             var delivery =
-                    new SubscriptionService(subs, f.repo, f.uow, schedule, events, f.ids, clock);
+                    new SubscriptionService(subs, f.repo, uow, schedule, events, f.ids, clock);
             var orders = new JdbcMallRepository(mall.ds, events, f.ids);
             var accounts = new JdbcSubscriptionAccountRepository(mall.ds);
             var trade =
                     new DefaultMallFacade(
-                            orders, f.repo, accounts, f.uow, stores, auth, clock, f.ids);
+                            orders, f.repo, accounts, embedded, stores, auth, clock, f.ids);
             var terms =
                     new OfflineCollectionTerms(
                             "bank",
@@ -150,14 +158,16 @@ class MallOfflineOrderDeliveryMysqlTest {
                             new QuoteCommand(STORE, List.of(new QuoteLine("sku-1", 1)), "CNY"),
                             terms);
             var address = new ShippingAddress("Buyer", "123456", "CN", null, null, "Address", null);
-            var order =
-                    trade.placeOrder(
-                            BUYER,
-                            new PlaceOrderCommand(
-                                    quote.quoteNo(),
-                                    "buy",
-                                    hardware ? Optional.of(address) : Optional.empty(),
-                                    STORE));
+            var placement = new PlaceOrderCommand(quote.quoteNo(), "buy",
+                    hardware ? Optional.of(address) : Optional.empty(), STORE);
+            if (executor == Provider.PLATSTORE) {
+                writers.pause(STORE,1,"cutover");
+                writers.handover(STORE,1,Provider.PLATSTORE,"cutover");
+                assertEquals("MALL_WRITER_CHANGED",
+                        assertThrows(MallException.class, () -> trade.placeOrder(BUYER,placement)).code());
+            }
+            var ownerTrade = new DefaultMallFacade(orders, f.repo, accounts, uow, stores, auth, clock, f.ids);
+            var order = ownerTrade.placeOrder(BUYER,placement);
             var target = new OrderQuery(STORE, order.orderNo());
             var bridge =
                     new MallFulfillmentMysqlTest.Bridge() {
@@ -198,7 +208,7 @@ class MallOfflineOrderDeliveryMysqlTest {
                             orders,
                             ops,
                             accounts,
-                            f.uow,
+                            uow,
                             delivery,
                             bridge,
                             bridge,
@@ -281,7 +291,7 @@ class MallOfflineOrderDeliveryMysqlTest {
                             subs,
                             accounts,
                             schedule,
-                            f.uow,
+                            uow,
                             auth,
                             bridge,
                             clock);
@@ -291,7 +301,7 @@ class MallOfflineOrderDeliveryMysqlTest {
                             ops,
                             new JdbcMallOfflineRepository(mall.ds),
                             accounts,
-                            f.uow,
+                            uow,
                             stores,
                             auth,
                             trade,
@@ -325,6 +335,12 @@ class MallOfflineOrderDeliveryMysqlTest {
                             "SELECT pay_status FROM mall_order WHERE order_no=?",
                             String.class,
                             order.orderNo()));
+            var owner = writers.resolve(STORE,Provider.EMBEDDED);
+            writers.pause(STORE,owner.epoch(),"ops");
+            assertEquals("SUBMITTED", offline.claims(BUYER,target).getFirst().status());
+            assertEquals("MALL_WRITER_DRAINING", assertThrows(MallException.class,
+                    () -> offline.reserveEvidence(f.ops,target,"PLATFORM_RECEIPT")).code());
+            writers.resume(STORE,owner.epoch(),"ops");
             var receipt = offline.reserveEvidence(f.ops, target, "PLATFORM_RECEIPT").assetKey();
             offline.upload(f.ops, target, receipt, bytes);
             var review =
@@ -391,7 +407,7 @@ class MallOfflineOrderDeliveryMysqlTest {
                                 ops,
                                 new JdbcRefundRepository(mall.ds, f.ids, subs, true),
                                 accounts,
-                                f.uow,
+                                uow,
                                 stores,
                                 auth);
                 var item = queries.order(f.ops, target).hardwareItems().getFirst();

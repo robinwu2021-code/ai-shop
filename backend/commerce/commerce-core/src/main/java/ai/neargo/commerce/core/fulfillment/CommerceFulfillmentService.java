@@ -77,6 +77,7 @@ public final class CommerceFulfillmentService implements FulfillmentFacade, Paym
                 () -> {
                     var location = repo.locate(t, no).orElseThrow(() -> fail("NOT_FOUND"));
                     var store = location.store();
+                    uow.requireStoreWriter(store);
                     var account = accounts.lockSubscriptionAccount(store);
                     if (account == null) throw fail("NOT_FOUND");
                     return fn.apply(loadAfterLocks(t, no, store, location.currency()));

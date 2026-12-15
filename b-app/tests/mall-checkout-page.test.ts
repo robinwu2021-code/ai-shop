@@ -24,7 +24,7 @@ it("等待门店恢复再按链接报价，切店后迟到的报价不能用于�
   merchant.storeNo = "A";
   await flushPromises();
   expect(api.mMallOfflineQuote).toHaveBeenCalledExactlyOnceWith("A", {
-    lines: [{ skuVersionNo: "V1", quantity: 2 }], currency: "CNY",
+    lines: [{ skuVersionNo: "V1", quantity: 2 }], currency: "CNY", collectionMethod: "BANK_TRANSFER",
   });
   merchant.storeNo = "B";
   await flushPromises();
@@ -53,13 +53,28 @@ it("普通报价要求升档时，按本店权益版本和原 SKU 请求升级�
   api.mMallSubscriptionVersion.mockResolvedValueOnce({ storeNo: "A", entitlementVersion: 5 });
   api.mMallOfflineUpgradeQuote.mockResolvedValueOnce({ quoteNo: "upgrade" });
   const page = mount(Checkout, { global: { stubs: { "sh-scaffold": { template: "<div><slot/></div>" } } } });
-  load({ store: "A", sku: "V2", currency: "CNY", quantity: "1" });
+  load({ store: "A", sku: "V2", currency: "CNY", quantity: "1", methods:"SALES_COLLECTION" });
   await flushPromises();
   expect(api.mMallOfflineUpgradeQuote).toHaveBeenCalledExactlyOnceWith("A", {
     targetSkuVersionNo: "V2", targetPlanVersionNo: "chain", expectedEntitlementVersion: 5,
-    currency: "CNY", operationNo: expect.any(String),
+    currency: "CNY", collectionMethod: "SALES_COLLECTION", operationNo: expect.any(String),
   });
   expect(page.text()).toContain("bizMall.checkout.upgradeHint");
+  expect(api.mMallPlaceOrder).not.toHaveBeenCalled();
+  page.unmount();
+});
+
+it("按可用方式向服务端报价，并在切换收款方式后作废上一份报价", async () => {
+  vi.clearAllMocks();
+  merchant.storeNo = "S";
+  api.mMallOfflineQuote.mockResolvedValue({quoteNo:"q"});
+  const page = mount(Checkout, {global:{stubs:{"sh-scaffold":{template:"<div><slot/></div>"}}}});
+  load({store:"S", sku:"SV", currency:"CNY", methods:"SALES_COLLECTION,BANK_TRANSFER"});
+  await flushPromises();
+  expect(api.mMallOfflineQuote).toHaveBeenLastCalledWith("S", expect.objectContaining({collectionMethod:"SALES_COLLECTION"}));
+  await page.get('[data-method="BANK_TRANSFER"]').trigger("tap");
+  await flushPromises();
+  expect(api.mMallOfflineQuote).toHaveBeenLastCalledWith("S", expect.objectContaining({collectionMethod:"BANK_TRANSFER"}));
   expect(api.mMallPlaceOrder).not.toHaveBeenCalled();
   page.unmount();
 });

@@ -954,6 +954,24 @@ _无字段_
 | `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
 
 
+### business-types
+
+#### GET `/biz/business-types/{typeCode}/plans`
+
+本店行业的门店套餐与价格　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallPlanCatalog`](#mallplancatalog)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
+
+
 ### campaign
 
 #### GET `/biz/campaign`
@@ -12484,6 +12502,61 @@ mSvStoreSummary　🔒
 | `status` | [`SlotStatus`](#slotstatus) | 是 | OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** |
 
 
+#### GET `/biz/stores/{storeNo}/entitlements`
+
+门店权益及来源时间片　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreRights`](#mallstorerights)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
+
+
+#### GET `/biz/stores/{storeNo}/features`
+
+门店功能的当前可用状态　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreFeatures`](#mallstorefeatures)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
+
 #### GET `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
 
 关掉这一路会影响的在售商品　🔒
@@ -12522,6 +12595,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -12625,6 +12699,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -12650,6 +12725,15 @@ mSvStoreSummary　🔒
 **入参**
 
 请求体：[`MallUpgradeQuoteRequest`](#mallupgradequoterequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 **出参**（`data`）
 
@@ -13159,6 +13243,13 @@ _无字段_
 **出参**（`data`）
 
 类型：[`MallSubscriptionVersion`](#mallsubscriptionversion)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
 
 
 #### GET `/biz/stores/mine`
@@ -14826,6 +14917,15 @@ Save a new configuration version of an existing issuer; the issuer number travel
 | `detail` | `string,null` | 是 | 查询结果或最近节点摘要；不含收件人手机号。 |
 | `occurredAt` | `number` | 是 | 更新时间，UTC 毫秒时间戳。 |
 
+### MallCollectionMethod
+
+线下收款方式。
+
+枚举取值：
+
+- `BANK_TRANSFER`
+- `SALES_COLLECTION`
+
 ### MallComponentKind
 
 组件种类：套餐 / 业务端包 / 硬件
@@ -14868,6 +14968,7 @@ Save a new configuration version of an existing issuer; the issuer number travel
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -15010,6 +15111,49 @@ Save a new configuration version of an existing issuer; the issuer number travel
 | `idempotencyKey` | `string` | 是 | 幂等键；同一次确认重复提交只下一单 |
 | `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 是 | 收货地址；纯数字订单为 null |
 
+### MallPlanCard
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planVersionNo` | `string` | 是 | 已发布的方案版本号。 |
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `summary` | `string` | 否 | 方案说明。 |
+| `entitlementCodes` | `string`\[\] | 是 | 方案交付的门店权益码。 |
+| `priceOptions` | [`MallPlanOffer`](#mallplanoffer)\[\] | 是 | 按 SKU 版本及期限区分的可选价格。 |
+| `purchaseAvailable` | `boolean` | 是 | 当前门店及账号是否可购买。 |
+
+### MallPlanCatalog
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
+
+### MallPlanOffer
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `purchaseAvailable` | `boolean` | 否 | 当前门店及账号是否可购买。 |
+| `skuNo` | `string` | 是 | 商品规格号。 |
+| `skuVersionNo` | `string` | 是 | 报价引用的已发布 SKU 版本号。 |
+| `title` | `string` | 是 | 此购买选项的展示名称。 |
+| `price` | `object`（见下） | 是 | 售价，minor 为该币种最小单位的金额。 |
+| `periodDays` | `number` | 是 | 购买后生效的天数。 |
+
+`price` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `currency` | `string` | 是 | — |
+| `minor` | `number,string` | 是 | — |
+
+### MallPlanSource
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `planEndsAt` | `number,null` | 是 | 方案结束时间（毫秒时间戳），空值表示未指定截止时间。 |
+
 ### MallProductInfo
 
 商品基本信息
@@ -15073,10 +15217,11 @@ Save a new configuration version of an existing issuer; the issuer number travel
 
 ### MallQuoteRequest
 
-报价请求
+报价请求。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -15213,6 +15358,21 @@ SKU 组件：一件 SKU 交付哪些东西
 | `unitCount` | `number` | 否 | 数量 |
 | `gift` | `boolean` | 否 | 赠送组件（不参与金额分摊） |
 
+### MallStoreFeatures
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
 ### MallStoreRef
 
 门店引用；租户与门店都由后端按登录态与路径决定，页面只读
@@ -15221,6 +15381,28 @@ SKU 组件：一件 SKU 交付哪些东西
 |---|---|:---:|---|
 | `tenantNo` | `string` | 否 | 租户号（固定 MAIN） |
 | `storeNo` | `string` | 否 | 门店号 |
+
+### MallStoreRights
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
 
 ### MallStorefront
 
@@ -15253,6 +15435,28 @@ SKU 组件：一件 SKU 交付哪些东西
 | `sku` | [`MallSku`](#mallsku) | 否 | SKU 版本内容 |
 | `readiness` | [`MallReadiness`](#mallreadiness) | 否 | 在线支付口径的可购买判断 |
 | `offlineReadiness` | [`MallReadiness`](#mallreadiness) \| `null` | 否 | 门店可用的线下收款方式。 |
+
+### MallSubscriptionVersion
+
+门店当前订阅的并发校验信息。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
+
+### MallUpgradeQuoteRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 ### ManagementAudit
 

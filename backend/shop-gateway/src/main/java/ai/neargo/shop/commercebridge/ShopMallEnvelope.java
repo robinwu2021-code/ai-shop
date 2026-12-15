@@ -16,7 +16,7 @@ final class ShopMallEnvelope implements MallHttpEnvelopePort {
                 switch (reason) {
                     case "FORBIDDEN" -> 403;
                     case "NOT_FOUND" -> 404;
-                    case "FULFILLMENT_UNAVAILABLE",
+                    case "MALL_WRITER_DRAINING", "FULFILLMENT_UNAVAILABLE",
                                     "PAYER_BINDING_UNPROVEN",
                                     "SOURCE_MANAGEMENT_UNAVAILABLE",
                                     "CHECKOUT_UNAVAILABLE",
@@ -25,7 +25,7 @@ final class ShopMallEnvelope implements MallHttpEnvelopePort {
                                     "DEPLOYMENT_UNAVAILABLE",
                                     "CHECK_UNAVAILABLE" ->
                             503;
-                    case "VERSION_CONFLICT",
+                    case "MALL_WRITER_CHANGED", "VERSION_CONFLICT",
                                     "QUOTE_EXPIRED",
                                     "QUOTE_USED",
                                     "IDEMPOTENCY_CONFLICT",

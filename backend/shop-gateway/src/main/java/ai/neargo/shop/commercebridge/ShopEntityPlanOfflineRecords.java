@@ -1,7 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
 import ai.neargo.commerce.api.common.*;
-import ai.neargo.commerce.api.fulfillment.FulfillmentQuery;
 import ai.neargo.commerce.api.mall.OrderQuery;
 import ai.neargo.commerce.api.offline.OfflinePurchaseFacade;
 import ai.neargo.commerce.api.port.*;
@@ -14,45 +13,36 @@ import ai.neargo.shop.merchant.plan.EntityPlanPurchaseService.*;
 import java.util.*;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 final class ShopEntityPlanOfflineRecords implements EntityPlanOfflineRecords {
   private static final String TENANT = "MAIN";
   private final JdbcTemplate db;
   private final ObjectMapper json;
-  private final JdbcMallOfflineRepository records;
-  private final JdbcCommerceUnitOfWork tx;
-  private final OfflinePurchaseFacade workflow;
+  private final JdbcEntityPlanOfflineStage stage;
+  private final EntityPlanMallRoute route;
+  private final java.util.function.Consumer<String> resumeWorkflow;
 
-  ShopEntityPlanOfflineRecords(JdbcTemplate db, ObjectMapper json, OfflinePurchaseFacade workflow) {
-    this.db = db;
-    this.json = json;
-    this.workflow = workflow;
-    var ds = Objects.requireNonNull(db.getDataSource());
-    records = new JdbcMallOfflineRepository(ds);
-    tx = new JdbcCommerceUnitOfWork(ds, new DataSourceTransactionManager(ds));
+  ShopEntityPlanOfflineRecords(JdbcTemplate db, ObjectMapper json, EntityPlanMallRoute route,
+      java.util.function.Consumer<String> resumeWorkflow) {
+    this.db=db;
+    this.json=json;
+    this.route=route;
+    this.resumeWorkflow=resumeWorkflow;
+    stage=new JdbcEntityPlanOfflineStage(Objects.requireNonNull(db.getDataSource()));
   }
 
-  private <T> T locked(String order, Supplier<T> work) {
-    return locked(order, false, work);
-  }
-
-  private <T> T locked(String order, boolean allowQuote, Supplier<T> work) {
-    return tx.required(
-        () -> {
-          db.queryForObject(
-              "SELECT order_no FROM mall_order WHERE tenant_no=? AND order_no=? AND"
-                  + " pricing_policy_version='entity-plan-cash-v1' AND "
-                  + (allowQuote
-                      ? "stage IN ('QUOTE','QUOTE_EXPIRED','ORDERED')"
-                      : "stage='ORDERED'")
-                  + " FOR UPDATE",
-              String.class,
-              TENANT,
-              order);
-          return work.get();
-        });
+  private <T> T run(String no,String operation,Map<String,Object> command,Class<T> type,Supplier<T> local) {
+    var body=new HashMap<String,Object>(command);
+    body.put("orderNo",no);
+    try {
+      if(route==null) return local.get();
+      return route.run(route.order(no),null,operation,body,type,local);
+    } catch(ai.neargo.commerce.api.mall.MallException e) {
+      if("INVALID_STATE".equals(e.code())) throw BizException.of(ErrorCode.BAD_REQUEST);
+      if("NOT_FOUND".equals(e.code())) throw BizException.of(ErrorCode.NOT_FOUND);
+      throw e;
+    }
   }
 
   private static String principal(Actor a) {
@@ -70,13 +60,8 @@ final class ShopEntityPlanOfflineRecords implements EntityPlanOfflineRecords {
   }
 
   public void reserve(PrivateEvidencePort.Scope scope, String key, long at) {
-    locked(
-        scope.orderNo(),
-        "RECONCILIATION".equals(scope.purpose()),
-        () -> {
-          records.reserve(new OfflineRepository.Evidence(key, scope, at));
-          return null;
-        });
+    var evidence=new OfflineRepository.Evidence(key,scope,at);
+    run(scope.orderNo(),"evidence",Map.of("evidence",evidence),Boolean.class,()->stage.reserve(evidence));
   }
 
   public PrivateEvidencePort.Scope evidence(String order, String key) {
@@ -176,47 +161,17 @@ final class ShopEntityPlanOfflineRecords implements EntityPlanOfflineRecords {
             c.paidAt(),
             c.bankReference(),
             List.of(c.evidenceKey()));
-    return locked(
-        no,
-        () -> {
-          var prior = records.claim(TENANT, no, c.claimNo());
-          if (prior.isPresent()) {
-            var row = prior.get();
-            if (!row.command().equals(cmd) || !principal(a).equals(row.submitterNo()))
-              throw BizException.of(ErrorCode.BAD_REQUEST);
-            return view(row);
-          }
-          if (!open
-              || records.claims(TENANT, no).stream()
-                  .anyMatch(r -> Set.of("SUBMITTED", "REVIEWING").contains(r.status()))
-              || activeConfirmation(no)) throw BizException.of(ErrorCode.BAD_REQUEST);
-          var row = new OfflineRepository.Claim(cmd, principal(a), at, "SUBMITTED", null, null);
-          records.saveClaim(row);
-          return view(row);
-        });
+    String principal=principal(a);
+    return view(run(no,"submit",Map.of("claim",cmd,"operator",principal,"at",at,"open",open),
+        OfflineRepository.Claim.class,()->stage.submit(cmd,principal,at,open)));
   }
 
   public ClaimView decline(Actor a, String no, String claim, String reason) {
-    return locked(
-        no,
-        () -> {
-          var row =
-              records
-                  .claim(TENANT, no, claim)
-                  .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
-          if ("DECLINED".equals(row.status())
-              && reason.equals(row.reason())
-              && principal(a).equals(row.reviewer())) return view(row);
-          if (!"SUBMITTED".equals(row.status())) throw BizException.of(ErrorCode.BAD_REQUEST);
-          var declined = row.reviewed("DECLINED", principal(a), reason);
-          records.saveClaim(declined);
-          return view(declined);
-        });
-  }
-
-  private boolean activeConfirmation(String order) {
-    return records.actions(TENANT, order).stream()
-        .anyMatch(row -> "CONFIRM".equals(row.kind()) && !"REJECTED".equals(row.status()));
+    String principal=principal(a);
+    var scope=route==null ? db.queryForObject("SELECT store_no FROM mall_order WHERE tenant_no=? AND order_no=?",String.class,TENANT,no) : route.order(no).store();
+    var q=new OrderQuery(new StoreRef(TENANT,scope),no);
+    return view(run(no,"decline",Map.of("claimNo",claim,"reason",reason,"operator",principal),
+        OfflineRepository.Claim.class,()->stage.decline(q,claim,reason,principal)));
   }
 
   public void accept(
@@ -235,43 +190,9 @@ final class ShopEntityPlanOfflineRecords implements EntityPlanOfflineRecords {
             c.evidenceKey(),
             false,
             c.reason());
-    locked(
-        no,
-        () -> {
-          var existing = records.action(TENANT, no, c.actionNo());
-          if (existing.isPresent()) {
-            if (!review.equals(existing.get().review())
-                || !principal(a).equals(existing.get().operatorNo()))
-              throw BizException.of(ErrorCode.BAD_REQUEST);
-            return null;
-          }
-          if (!open || activeConfirmation(no)) throw BizException.of(ErrorCode.BAD_REQUEST);
-          if (c.claimNo() == null
-              && records.claims(TENANT, no).stream()
-                  .anyMatch(row -> "SUBMITTED".equals(row.status())))
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-          if (c.claimNo() != null) {
-            var claim =
-                records
-                    .claim(TENANT, no, c.claimNo())
-                    .filter(r -> "SUBMITTED".equals(r.status()))
-                    .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
-            records.saveClaim(claim.reviewed("REVIEWING", principal(a), c.reason()));
-          }
-          records.saveAction(
-              new OfflineRepository.Action(
-                  c.actionNo(),
-                  "CONFIRM",
-                  target,
-                  principal(a),
-                  at,
-                  review,
-                  null,
-                  payment,
-                  "ACCEPTED",
-                  null));
-          return null;
-        });
+    String principal=principal(a);
+    run(no,"confirm",Map.of("review",review,"payment",payment,"operator",principal,"at",at,"open",open),
+        Boolean.class,()->stage.confirm(review,payment,principal,at,open));
   }
 
   public SavedVoid latestVoid(String no) {
@@ -339,39 +260,15 @@ final class ShopEntityPlanOfflineRecords implements EntityPlanOfflineRecords {
       Map<String, String> dispositions,
       boolean alreadyClosed) {
     String no = payment.orderNo();
-    return locked(
-        no,
-        alreadyClosed,
-        () -> {
-          var prior = records.action(TENANT, no, command.actionNo());
-          if (prior.isPresent()) return checkedVoid(prior.get(), operator, command);
-          var target = new OrderQuery(new StoreRef(TENANT, store), no);
-          var reconciliation =
-              new OfflinePurchaseFacade.VoidCommand(
-                  target,
-                  command.actionNo(),
-                  command.reference(),
-                  command.reason(),
-                  command.evidenceKey(),
-                  dispositions);
-          var action =
-              new OfflineRepository.Action(
-                  command.actionNo(),
-                  "VOID",
-                  target,
-                  operator,
-                  at,
-                  null,
-                  reconciliation,
-                  payment,
-                  alreadyClosed ? "APPLIED" : "ACCEPTED",
-                  null);
-          records.saveAction(action);
-          return checkedVoid(action, operator, command);
-        });
+    var target=new OrderQuery(new StoreRef(TENANT,store),no);
+    var c=new OfflinePurchaseFacade.VoidCommand(target,command.actionNo(),command.reference(),command.reason(),
+        command.evidenceKey(),dispositions);
+    var saved=run(no,"void",Map.of("reconciliation",c,"payment",payment,"operator",operator,"at",at,"closed",alreadyClosed),
+        OfflineRepository.Action.class,()->stage.stageVoid(c,payment,operator,at,alreadyClosed));
+    return checkedVoid(saved,operator,command);
   }
 
   public void resume(String no) {
-    workflow.recover(new FulfillmentQuery(TENANT, no));
+    resumeWorkflow.accept(no);
   }
 }

@@ -52,16 +52,17 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/quotes")
     public Object quote(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        var d = json.read(body, QuoteRequest.class);
-        var quote = mall.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency()));
-        // K5: whether money is due at all, and how long the plan in this quote lasts
-        var view = (ObjectNode) json.view(quote);
-        view.put("paymentRequired", quote.payable().minor() > 0);
-        var days = periodDays(quote);
-        if (days == null) view.putNull("periodDays");
-        else view.put("periodDays", days);
-        return envelope.success(view);
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            var d = json.read(body, QuoteRequest.class);
+            var quote = mall.quote(c.actor(), new QuoteCommand(c.store(), d.lines(), d.currency()));
+            // K5: whether money is due at all, and how long the plan in this quote lasts
+            var view = (ObjectNode) json.view(quote);
+            view.put("paymentRequired", quote.payable().minor() > 0);
+            var days = periodDays(quote);
+            if (days == null) view.putNull("periodDays");
+            else view.put("periodDays", days);
+            return envelope.success(view);
+        });
     }
 
     /** Longest plan term in the quote (per-cycle days × cycles); null without a plan component. */
@@ -81,9 +82,9 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/upgrade-quotes")
     public Object upgrade(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        var d = json.read(body, UpgradeRequest.class);
-        return ok(
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            var d = json.read(body, UpgradeRequest.class);
+            return ok(
                 mall.quoteUpgrade(
                         c.actor(),
                         new UpgradeCommand(
@@ -92,6 +93,7 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
                                 d.operationNo(),
                                 d.expectedEntitlementVersion(),
                                 d.targetSkuVersionNo())));
+        });
     }
 
     /**
@@ -107,22 +109,23 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
 
     @PostMapping("/orders")
     public Object place(@PathVariable("storeNo") String store, @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        var d = json.read(body, PlaceRequest.class);
-        if (d.requestNo() != null
-                && d.idempotencyKey() != null
-                && !d.requestNo().equals(d.idempotencyKey()))
-            throw new MallException("INVALID_REQUEST");
-        var order =
-                mall.placeOrder(
-                        c.actor(),
-                        new PlaceOrderCommand(
-                                d.quoteNo(),
-                                d.idempotencyKey() != null ? d.idempotencyKey() : d.requestNo(),
-                                Optional.ofNullable(d.shippingAddress()),
-                                c.store()));
-        settleZero(c.actor(), order);
-        return d.requestNo() == null ? ok(order) : ok(planOrder(c, order.orderNo()));
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            var d = json.read(body, PlaceRequest.class);
+            if (d.requestNo() != null
+                    && d.idempotencyKey() != null
+                    && !d.requestNo().equals(d.idempotencyKey()))
+                throw new MallException("INVALID_REQUEST");
+            var order =
+                    mall.placeOrder(
+                            c.actor(),
+                            new PlaceOrderCommand(
+                                    d.quoteNo(),
+                                    d.idempotencyKey() != null ? d.idempotencyKey() : d.requestNo(),
+                                    Optional.ofNullable(d.shippingAddress()),
+                                    c.store()));
+            settleZero(c.actor(), order);
+            return d.requestNo() == null ? ok(order) : ok(planOrder(c, order.orderNo()));
+        });
     }
 
     /**
@@ -204,24 +207,22 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @RequestParam(value = "afterOrderNo", required = false) String after,
             @RequestParam(value = "limit", defaultValue = "20") int limit,
             @RequestParam(value = "orderNo", required = false) String orderNo) {
-        var c = context.buyer(store, "commerce:mall:read");
-        if (orderNo != null) return ok(planOrder(c, code(orderNo)));
-        return ok(queries.orders(c.actor(), c.store(), after, limit));
+        return buyer(store, "commerce:mall:read", null, c -> orderNo != null
+                ? ok(planOrder(c, code(orderNo)))
+                : ok(queries.orders(c.actor(), c.store(), after, limit)));
     }
 
     @GetMapping("/orders/{orderNo}")
     public Object order(
             @PathVariable("storeNo") String store, @PathVariable("orderNo") String order) {
-        var c = context.buyer(store, "commerce:mall:read");
-        return ok(queries.order(c.actor(), new OrderQuery(c.store(), code(order))));
+        return buyer(store, "commerce:mall:read", null, c -> ok(queries.order(c.actor(), new OrderQuery(c.store(), code(order)))));
     }
 
     @GetMapping("/orders/{orderNo}/payments")
     public Object paymentStatus(
             @PathVariable("storeNo") String store, @PathVariable("orderNo") String order) {
-        var c = context.buyer(store, "commerce:mall:read");
-        return ok(
-                queries.order(c.actor(), new OrderQuery(c.store(), code(order))).paymentAttempts());
+        return buyer(store, "commerce:mall:read", null, c -> ok(
+                queries.order(c.actor(), new OrderQuery(c.store(), code(order))).paymentAttempts()));
     }
 
     public record RefreshRequest() {}
@@ -231,13 +232,14 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:read");
-        json.read(body, RefreshRequest.class);
-        var query = new OrderQuery(c.store(), code(order));
-        queries.order(c.actor(), query);
-        if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
-        payments.refresh(new FulfillmentQuery(c.store().tenantNo(), query.orderNo()));
-        return ok(queries.order(c.actor(), query));
+        return buyer(store, "commerce:mall:read", body, c -> {
+            json.read(body, RefreshRequest.class);
+            var query = new OrderQuery(c.store(), code(order));
+            queries.order(c.actor(), query);
+            if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
+            payments.refresh(new FulfillmentQuery(c.store().tenantNo(), query.orderNo()));
+            return ok(queries.order(c.actor(), query));
+        });
     }
 
     public record CancelRequest(String operationNo, String reason) {}
@@ -247,13 +249,14 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        var d = json.read(body, CancelRequest.class);
-        return ok(
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            var d = json.read(body, CancelRequest.class);
+            return ok(
                 mall.cancelOrder(
                         c.actor(),
                         new CancelOrderCommand(
                                 c.store(), code(order), d.operationNo(), d.reason())));
+        });
     }
 
     public record PaymentRequest(String channel, String payMethod) {}
@@ -263,18 +266,19 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:purchase");
-        var d = json.read(body, PaymentRequest.class);
-        if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
-        return ok(
-                payments.startPayment(
-                        c.actor(),
-                        new StartPaymentCommand(
-                                c.store(),
-                                code(order),
-                                d.channel(),
-                                d.payMethod(),
-                                context.payerReference(d.channel(), d.payMethod()))));
+        return buyer(store, "commerce:mall:purchase", body, c -> {
+            var d = json.read(body, PaymentRequest.class);
+            if (payments == null) throw new MallException("PAYMENT_UNAVAILABLE");
+            return ok(
+                    payments.startPayment(
+                            c.actor(),
+                            new StartPaymentCommand(
+                                    c.store(),
+                                    code(order),
+                                    d.channel(),
+                                    d.payMethod(),
+                                    context.payerReference(d.channel(), d.payMethod()))));
+        });
     }
 
     public record RefundPreviewRequest(
@@ -285,18 +289,19 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:refund:request");
-        var d = json.read(body, RefundPreviewRequest.class);
-        if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
-        return ok(
-                refunds.preview(
-                        c.actor(),
-                        new RefundPreviewCommand(
-                                c.store(),
-                                code(order),
-                                d.refundNo(),
-                                d.sourcePeriodNos() == null ? List.of() : d.sourcePeriodNos(),
-                                d.hardware())));
+        return buyer(store, "commerce:mall:refund:request", body, c -> {
+            var d = json.read(body, RefundPreviewRequest.class);
+            if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
+            return ok(
+                    refunds.preview(
+                            c.actor(),
+                            new RefundPreviewCommand(
+                                    c.store(),
+                                    code(order),
+                                    d.refundNo(),
+                                    d.sourcePeriodNos() == null ? List.of() : d.sourcePeriodNos(),
+                                    d.hardware())));
+        });
     }
 
     public record RefundRequest(
@@ -311,19 +316,20 @@ public final class CommerceBuyerMallHttpController extends MallHttpSupport {
             @PathVariable("storeNo") String store,
             @PathVariable("orderNo") String order,
             @RequestBody String body) {
-        var c = context.buyer(store, "commerce:mall:refund:request");
-        var d = json.read(body, RefundRequest.class);
-        if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
-        return ok(
-                refunds.request(
-                        c.actor(),
-                        new RefundCommand(
-                                c.store(),
-                                code(order),
-                                d.refundNo(),
-                                d.cashAmount(),
-                                d.reason(),
-                                d.sourcePeriodNos(),
-                                d.hardware())));
+        return buyer(store, "commerce:mall:refund:request", body, c -> {
+            var d = json.read(body, RefundRequest.class);
+            if (refunds == null) throw new MallException("REFUND_UNAVAILABLE");
+            return ok(
+                    refunds.request(
+                            c.actor(),
+                            new RefundCommand(
+                                    c.store(),
+                                    code(order),
+                                    d.refundNo(),
+                                    d.cashAmount(),
+                                    d.reason(),
+                                    d.sourcePeriodNos(),
+                                    d.hardware())));
+        });
     }
 }

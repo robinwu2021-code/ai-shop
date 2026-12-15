@@ -163,9 +163,14 @@ export function scanEndpoints(root = ROOT) {
        */
       if (perm === null) {
         for (let k = at + 1; k < lines.length; k++) {
-          if (/@(Get|Post|Put|Delete|Patch)Mapping\(/.test(lines[k])) break;
+          if (/@(Get|Post|Put|Delete|Patch)Mapping\b/.test(lines[k])) break;
           const op = /context\.operator\("([a-z][a-z:_-]*)"\)/.exec(lines[k]);
           if (op) { perm = "=" + op[1]; break; }
+          // MallHttpSupport.operator authenticates the supplied capability before routing.
+          if (f.includes("/commerce/starter/http/") && /extends MallHttpSupport\b/.test(src)) {
+            const routed = /\breturn operator\(store,\s*"([a-z][a-z:_-]*)",/.exec(lines[k]);
+            if (routed) { perm = "=" + routed[1]; break; }
+          }
         }
       }
       const mapping = src.slice(mk.i, src.indexOf("\n",mk.i));

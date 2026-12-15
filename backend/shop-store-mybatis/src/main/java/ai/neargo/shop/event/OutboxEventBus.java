@@ -31,16 +31,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDateTime;
 
 /**
- * 事件发布：<b>只写库，不发 MQ</b>。
- *
- * <p>调用方必须处在业务事务里 —— 这正是 Outbox 的全部意义：
- * 事件与业务数据同生共死。投递交给 {@code OutboxRelay}（S2 随 MQ 一起接）。
- *
- * <p>刻意不提供「同步发送」的重载。留一个后门，就一定会有人在赶工期时用它，
- * 然后我们又回到「订单成了但事件丢了」的世界。
+ * 按订阅路由业务事件。通知在事务提交后投递，需要可靠交付的事件按配置经发件箱投递。
  */
 @Component
-public class OutboxEventBus {
+public class OutboxEventBus implements EventPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxEventBus.class);
 
@@ -141,6 +135,7 @@ public class OutboxEventBus {
     }
 
     /** Publish an externally-owned immutable event with its stable source key. */
+    @Override
     public void publish(String eventNo, DomainEvent event) {
         if (eventNo == null || eventNo.isBlank() || event == null) throw new IllegalArgumentException("event identity required");
         if (unified != null && unified.isMaintenance()) throw new IllegalStateException("Outbox maintenance");
@@ -194,9 +189,11 @@ public class OutboxEventBus {
      * 有必达消费者 → 落发件箱；只有通知类 → 不落发件箱；一个消费者都没有 → 不落库（R10.1），
      * 除非它在中间件名单里或统一模式登记了别处的投递目标。
      */
+    @Override
     public void publish(DomainEvent event) {
         if (unified != null && unified.isMaintenance()) { throw new IllegalStateException("Outbox maintenance"); }
-        if (!persistAfterNotifying(null, event)) {
+        String eventNo = BizKey.next(BizKey.EVENT);
+        if (!persistAfterNotifying(eventNo, event)) {
             return;
         }
         if (unified != null && unified.enabled("PLATFORM")) {
@@ -204,7 +201,7 @@ public class OutboxEventBus {
             return;
         }
         SysOutbox row = new SysOutbox();
-        row.setEventNo(BizKey.next(BizKey.EVENT));
+        row.setEventNo(eventNo);
         row.setAggregateType(event.aggregateType());
         row.setAggregateId(event.aggregateId());
         row.setEventType(event.eventType());

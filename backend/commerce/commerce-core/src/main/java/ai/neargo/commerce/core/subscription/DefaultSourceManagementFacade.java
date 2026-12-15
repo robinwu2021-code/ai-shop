@@ -70,6 +70,7 @@ public final class DefaultSourceManagementFacade implements SourceManagementFaca
         if (facts.model() != CommerceModel.STORE_V1
                 || !capability.equals("read") && facts.status() != StoreStatus.ACTIVE)
             throw new MallException("STORE_UNAVAILABLE");
+        if (!capability.equals("read")) uow.requireStoreWriter(store);
         var account = repo.lock(store);
         if (!store.equals(account.store())
                 || !facts.merchantNo().equals(account.entityNo())

@@ -12,7 +12,7 @@
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
 统计：**56 个权限码 × 6 个角色 × 535 个受控功能点**
-（另有 0 个登录即可、66 个「任一权限即可」）。
+（另有 0 个登录即可、67 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -1341,7 +1341,7 @@
 - `/biz/broken`　
 - `/biz/business-types`　
 - `/biz/business-types/{}/feature-matrix`　
-- `/biz/business-types/{}/plans`　
+- `/biz/business-types/{}/plans`　本店行业的门店套餐与价格
 - `/biz/chain/overview`　
 - `/biz/chain/peer`　
 - `/biz/dashboard/todo`　工作台待办
@@ -1397,11 +1397,12 @@
 - `/biz/store/snapshots/dine-menu`　
 - `/biz/store/snapshots/members`　
 - `/biz/store/staff-roster`　
+- `/biz/stores/${}/mall/products`　
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　
 - `/biz/stores/{}/end-sessions`　
-- `/biz/stores/{}/entitlements`　
-- `/biz/stores/{}/features`　
+- `/biz/stores/{}/entitlements`　门店权益及来源时间片
+- `/biz/stores/{}/features`　门店功能的当前可用状态
 - `/biz/stores/{}/mall/`　
 - `/biz/stores/{}/subscription`　平台商城：查询本店订阅版本
 

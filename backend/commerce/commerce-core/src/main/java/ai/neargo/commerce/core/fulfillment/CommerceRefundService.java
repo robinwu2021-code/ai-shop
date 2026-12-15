@@ -70,6 +70,7 @@ public final class CommerceRefundService implements RefundFacade {
                             fulfillment
                                     .locate(tenant, orderNo)
                                     .orElseThrow(() -> fail("NOT_FOUND"));
+                    uow.requireStoreWriter(location.store());
                     accounts.lockSubscriptionAccount(location.store());
                     mall.lockBalance(location.store(), location.currency());
                     mall.lockSources(location.store(), clock.millis());

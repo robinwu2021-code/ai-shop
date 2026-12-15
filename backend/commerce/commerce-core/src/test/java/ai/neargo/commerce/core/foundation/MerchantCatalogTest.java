@@ -65,6 +65,13 @@ class MerchantCatalogTest {
                 List.of(new ai.neargo.commerce.api.foundation.FoundationQueryFacade.PlanCard(pro.planNo(),pro.planVersionNo(),pro.tier(),
                         pro.displayName(),pro.summary(),pro.entitlementCodes(),pro.saleStatus(),List.of(pro.priceOptions().getFirst(),pro.priceOptions().getFirst()),"DISPLAY_ONLY",false)));
         assertFalse(MerchantCatalog.withAvailability(ambiguous,Set.of("annualv")).plans().getFirst().purchaseAvailable());
+        sku(state, "monthly", ProductKind.PLAN, "PRO2", "ON_SALE", "R");
+        var multiple = MerchantCatalog.plans(state, "R");
+        assertTrue(MerchantCatalog.withAvailability(multiple,Set.of("annualv","monthlyv")).plans().get(1).purchaseAvailable());
+        var partlyAvailable = MerchantCatalog.withAvailability(multiple, Set.of("annualv")).plans().get(1);
+        assertFalse(partlyAvailable.purchaseAvailable());
+        assertTrue(partlyAvailable.priceOptions().getFirst().purchaseAvailable());
+        assertFalse(partlyAvailable.priceOptions().getLast().purchaseAvailable());
         assertEquals(List.of("annual"), pro.priceOptions().stream().map(p -> p.skuNo()).toList());
         assertEquals(new Money("CNY", 1234), pro.priceOptions().getFirst().price());
         assertEquals("UNAVAILABLE", MerchantCatalog.plans(state, "F").status());

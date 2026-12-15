@@ -1,8 +1,9 @@
 -- UME 批量迁移：把三张原始导入表整理成「同步计划表」（TDD-商户迁移同步与渠道关联 §8 M1/M2 的数据底座）。
+-- 运行：mysql --database="$UME_DB_NAME" < deploy/ume/batch-sync/build-plan-tables.sql
 -- 2026-11-17。只新增 mig_ume_*_20261117 四张表，不改任何业务表；重跑前先 DROP（整理表可随时重建）。
 -- 不复制个人资料：只存编号、状态、证号末 4 位、手机末 3 位和各类标记；渠道商户号是非秘密标识，M2 对外再掩码。
 --
--- 来源：ai_shop_ume.stg_ume_active_stores_20261113（门店）、stg_ume_first_batch_store_accounts_20261113（店员账号）、
+-- 来源：stg_ume_active_stores_20261113（门店）、stg_ume_first_batch_store_accounts_20261113（店员账号）、
 --       nearpay_prod.stg_ume_active_payment_merchants_20261112（主体要素、渠道）；nearshop 现状 mch_entity / mch_store / usr_identity。
 -- 对应关系（2026-11-17 已核）：entity_no = 'MUME' + 原系统商户号（一商户一主体）；store_no = 'STUME' + 原系统门店号；
 --       主体属主账号按邮箱对应 usr_identity(EMAIL)。
@@ -10,9 +11,14 @@
 --       其余当前 near-pay 没有对应通道，记 UNSUPPORTED / UNDECIDED，不丢。
 SET NAMES utf8mb4;
 
+-- 先检查当前库包含 API 主体与批次输入表，再重建计划表。
+SELECT 1 FROM mch_entity LIMIT 0;
+SELECT 1 FROM stg_ume_active_stores_20261113 LIMIT 0;
+SELECT 1 FROM stg_ume_first_batch_store_accounts_20261113 LIMIT 0;
+
 -- ===================== ai-shop 库 =====================
-DROP TABLE IF EXISTS ai_shop_ume.mig_ume_store_20261117;
-CREATE TABLE ai_shop_ume.mig_ume_store_20261117 (
+DROP TABLE IF EXISTS mig_ume_store_20261117;
+CREATE TABLE mig_ume_store_20261117 (
   source_store_id    VARCHAR(32)  NOT NULL,
   source_merchant_id VARCHAR(32)  NOT NULL,
   store_no           VARCHAR(40)  NOT NULL,
@@ -32,12 +38,12 @@ CREATE TABLE ai_shop_ume.mig_ume_store_20261117 (
   KEY idx_mig_store_entity (entity_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='UME 批量迁移·门店计划（M1 底座）';
 
-INSERT INTO ai_shop_ume.mig_ume_store_20261117
+INSERT INTO mig_ume_store_20261117
   (source_store_id, source_merchant_id, store_no, entity_no, owner_user_no, store_exists, entity_exists, store_under_entity,
    owner_email_ok, store_status, entity_status, eligible, issues)
 SELECT s.store_id, s.merchant_id, CONCAT('STUME', s.store_id), e.entity_no, e.owner_user_no,
        ms.store_no IS NOT NULL, e.entity_no IS NOT NULL, ms.entity_no = e.entity_no,
-       EXISTS (SELECT 1 FROM ai_shop_ume.usr_identity i WHERE i.user_no = e.owner_user_no AND i.identity_type = 'EMAIL'
+       EXISTS (SELECT 1 FROM usr_identity i WHERE i.user_no = e.owner_user_no AND i.identity_type = 'EMAIL'
                  AND LOWER(i.identity_value) = LOWER(s.merchant_email) AND i.deleted = 0),
        ms.status, e.status,
        IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.audit_status')), '') = '2',
@@ -46,13 +52,13 @@ SELECT s.store_id, s.merchant_id, CONCAT('STUME', s.store_id), e.entity_no, e.ow
          IF(e.entity_no IS NULL, 'ENTITY_MISSING', NULL),
          IF(ms.store_no IS NOT NULL AND e.entity_no IS NOT NULL AND ms.entity_no <> e.entity_no, 'STORE_UNDER_OTHER_ENTITY', NULL),
          IF(m.merchant_id IS NULL, 'NO_PAYMENT_STAGING', NULL))
-FROM ai_shop_ume.stg_ume_active_stores_20261113 s
-LEFT JOIN ai_shop_ume.mch_store ms ON ms.store_no = CONCAT('STUME', s.store_id) AND ms.deleted = 0
-LEFT JOIN ai_shop_ume.mch_entity e ON e.entity_no = CONCAT('MUME', s.merchant_id) AND e.deleted = 0
+FROM stg_ume_active_stores_20261113 s
+LEFT JOIN mch_store ms ON ms.store_no = CONCAT('STUME', s.store_id) AND ms.deleted = 0
+LEFT JOIN mch_entity e ON e.entity_no = CONCAT('MUME', s.merchant_id) AND e.deleted = 0
 LEFT JOIN nearpay_prod.stg_ume_active_payment_merchants_20261112 m ON m.merchant_id = s.merchant_id;
 
-DROP TABLE IF EXISTS ai_shop_ume.mig_ume_account_20261117;
-CREATE TABLE ai_shop_ume.mig_ume_account_20261117 (
+DROP TABLE IF EXISTS mig_ume_account_20261117;
+CREATE TABLE mig_ume_account_20261117 (
   ume_account_id     VARCHAR(40)  NOT NULL,
   source_merchant_id VARCHAR(32)  NOT NULL,
   source_store_id    VARCHAR(32)  NULL,
@@ -70,7 +76,7 @@ CREATE TABLE ai_shop_ume.mig_ume_account_20261117 (
   KEY idx_mig_account_merchant (source_merchant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='UME 批量迁移·店员账号计划（M1 底座；店员账号是否开通待定，当前只整理）';
 
-INSERT INTO ai_shop_ume.mig_ume_account_20261117
+INSERT INTO mig_ume_account_20261117
   (ume_account_id, source_merchant_id, source_store_id, ume_login_usr_no, bra_user, account_status, user_type, has_mobile,
    mobile_tail3, entity_no, active, eligible)
 SELECT a.ume_account_id, a.merchant_id, a.store_id, a.ume_login_usr_no, a.bra_user, a.ume_account_status, a.ume_user_type,
@@ -78,8 +84,8 @@ SELECT a.ume_account_id, a.merchant_id, a.store_id, a.ume_login_usr_no, a.bra_us
        IF(a.user_mobile IS NULL OR a.user_mobile = '', NULL, RIGHT(a.user_mobile, 3)),
        e.entity_no, a.ume_account_status = '1',
        IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.audit_status')), '') = '2'
-FROM ai_shop_ume.stg_ume_first_batch_store_accounts_20261113 a
-LEFT JOIN ai_shop_ume.mch_entity e ON e.entity_no = CONCAT('MUME', a.merchant_id) AND e.deleted = 0
+FROM stg_ume_first_batch_store_accounts_20261113 a
+LEFT JOIN mch_entity e ON e.entity_no = CONCAT('MUME', a.merchant_id) AND e.deleted = 0
 LEFT JOIN nearpay_prod.stg_ume_active_payment_merchants_20261112 m ON m.merchant_id = a.merchant_id;
 
 -- ===================== near-pay 库 =====================
@@ -209,12 +215,12 @@ SELECT m.merchant_id, e.entity_no, e.entity_no IS NOT NULL,
        IF(IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.biz_lic')), '') = '', NULL, RIGHT(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.biz_lic')), 4)),
        IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.mer_regid')), '') <> '',
        IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.mer_regaddress')), '') <> '' OR IFNULL(JSON_UNQUOTE(JSON_EXTRACT(m.entity_data, '$.mer_bizaddress')), '') <> '',
-       (SELECT COUNT(*) FROM ai_shop_ume.mig_ume_store_20261117 s WHERE s.source_merchant_id = m.merchant_id),
+       (SELECT COUNT(*) FROM mig_ume_store_20261117 s WHERE s.source_merchant_id = m.merchant_id),
        (SELECT COUNT(*) FROM nearpay_prod.mig_ume_channel_20261117 c WHERE c.source_merchant_id = m.merchant_id),
        (SELECT COUNT(*) FROM nearpay_prod.mig_ume_channel_20261117 c WHERE c.source_merchant_id = m.merchant_id AND c.ready = 1),
        0, 0, ''
 FROM nearpay_prod.stg_ume_active_payment_merchants_20261112 m
-LEFT JOIN ai_shop_ume.mch_entity e ON e.entity_no = CONCAT('MUME', m.merchant_id) AND e.deleted = 0;
+LEFT JOIN mch_entity e ON e.entity_no = CONCAT('MUME', m.merchant_id) AND e.deleted = 0;
 
 UPDATE nearpay_prod.mig_ume_merchant_20261117
 SET ready_for_entity = (eligible = 1 AND has_name = 1 AND entity_exists = 1 AND store_count > 0),

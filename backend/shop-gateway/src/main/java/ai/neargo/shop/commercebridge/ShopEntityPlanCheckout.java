@@ -8,6 +8,8 @@ import ai.neargo.commerce.api.port.PaymentIntentCommand;
 import ai.neargo.shop.merchant.plan.EntityPlanCheckout;
 import ai.neargo.shop.merchant.plan.EntityPlanPurchaseService.*;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -20,12 +22,27 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
   private final OfflinePurchaseFacade offline;
   private final PaymentFacade payments;
   private final ShopEntityPlanOfflineRecords records;
+  private final EntityPlanMallRoute route;
+  private <T> T run(EntityPlanMallRoute.Scope scope, ActorContext actor,String operation,Map<String,Object> command,
+      Class<T> type,Supplier<T> local) {
+    return route==null ? local.get() : route.run(scope,actor,operation,command,type,local);
+  }
+  private <T> T order(String no,String operation,Map<String,Object> command,Class<T> type,Supplier<T> local) {
+    return run(route==null ? null : route.order(no),null,operation,command,type,local);
+  }
+
   public ai.neargo.shop.merchant.plan.EntityPlanOfflineRecords offlineRecords() { return records; }
 
   public ShopEntityPlanCheckout(JdbcTemplate db, ObjectMapper json, ai.neargo.commerce.starter.http.MallHttpContextPort authority,
       MallFacade orders, OfflinePurchaseFacade offline, PaymentFacade payments) {
+    this(db,json,authority,orders,offline,payments,null);
+  }
+
+  ShopEntityPlanCheckout(JdbcTemplate db, ObjectMapper json, ai.neargo.commerce.starter.http.MallHttpContextPort authority,
+      MallFacade orders, OfflinePurchaseFacade offline, PaymentFacade payments, EntityPlanMallRoute route) {
+    this.route=route;
     this.db=db;
-    this.records=new ShopEntityPlanOfflineRecords(db,json,offline);
+    this.records=new ShopEntityPlanOfflineRecords(db,json,route, no -> order(no,"resume",Map.of("orderNo",no),Boolean.class,()->{offline.recover(new FulfillmentQuery("MAIN",no)); return true;}));
     this.json=json;
     this.authority=authority;
     this.orders=orders;
@@ -42,8 +59,10 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
     var store = new StoreRef("MAIN",buyer.storeNo());
     var current = actor(creator.operator(),buyer.storeNo());
     if (!creator.userNo().equals(current.rawIdentity().rawNo())) throw new MallException("FORBIDDEN");
-    var quoted = offline.quoteEntityPlan(current,new QuoteCommand(store,
-        List.of(new QuoteLine(offer.catalog().skuVersionNo(),1)),offer.price().currency()));
+    var cmd = new QuoteCommand(store,
+        List.of(new QuoteLine(offer.catalog().skuVersionNo(),1)),offer.price().currency());
+    var quoted=run(new EntityPlanMallRoute.Scope(buyer.entityNo(),buyer.storeNo()),current,"quote",
+        Map.of("quote",cmd),QuoteView.class,()->offline.quoteEntityPlan(current,cmd));
     if (!offer.price().equals(quoted.payable()) || quoted.credit().minor()!=0)
       throw new MallException("ENTITY_PLAN_PRICE_MISMATCH");
     String no=db.queryForObject("""
@@ -57,14 +76,18 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
         String.class,storeNo,quote.quoteNo(),quote.orderNo());
     if (!"ORDERED".equals(stage)) {
       if (!interactive) throw new IllegalStateException("ENTITY_PLAN_PLACEMENT_PENDING");
-      var placed=orders.placeOrder(actor(assisted,storeNo),new PlaceOrderCommand(quote.quoteNo(),
-          "entity-plan-"+quote.orderNo(),Optional.empty(),new StoreRef("MAIN",storeNo)));
+      var creator=actor(assisted,storeNo);
+      var cmd=new PlaceOrderCommand(quote.quoteNo(),
+          "entity-plan-"+quote.orderNo(),Optional.empty(),new StoreRef("MAIN",storeNo));
+      var placed=run(route==null?null:route.order(quote.orderNo()),creator,"place",
+          Map.of("orderNo",quote.orderNo(),"place",cmd),ai.neargo.commerce.api.mall.OrderView.class,()->orders.placeOrder(creator,cmd));
       if (!quote.orderNo().equals(placed.orderNo())) throw new IllegalStateException("ENTITY_PLAN_ORDER_CONFLICT");
     }
     var existing=db.query("SELECT request_snapshot->'$.payment' FROM mall_payment_ref WHERE tenant_no='MAIN' AND order_no=? AND payment_business_type='PLATFORM_MALL' AND status IN ('PENDING','SUCCEEDED') AND pay_order_no IS NOT NULL",
         (r,n)->json.readValue(r.getString(1),PaymentIntentCommand.class),quote.orderNo());
     if (!existing.isEmpty()) return existing.getFirst();
-    var result=payments.prepareOffline(new FulfillmentQuery("MAIN",quote.orderNo()));
+    var result=order(quote.orderNo(),"prepare",Map.of("orderNo",quote.orderNo()),ai.neargo.commerce.api.port.PaymentOutcome.class,
+        ()->payments.prepareOffline(new FulfillmentQuery("MAIN",quote.orderNo())));
     if (result.status()!=AsyncStatus.PENDING) throw new IllegalStateException("PAYMENT_ISSUANCE_UNKNOWN");
     return db.queryForObject("""
         SELECT request_snapshot->'$.payment' FROM mall_payment_ref
@@ -73,6 +96,11 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
   }
 
   public boolean discardUnplaced(Quote quote, boolean expiredOnly) {
+    return order(quote.orderNo(),"discard",Map.of("orderNo",quote.orderNo(),"quoteNo",quote.quoteNo(),"expiredOnly",expiredOnly),
+        Boolean.class,()->discardLocal(quote,expiredOnly));
+  }
+
+  private boolean discardLocal(Quote quote, boolean expiredOnly) {
     db.update("UPDATE mall_order SET stage='QUOTE_EXPIRED',version=version+1,updated_at=UTC_TIMESTAMP(3)"
         +" WHERE tenant_no='MAIN' AND order_no=? AND quote_no=? AND stage='QUOTE' AND idempotency_key IS NULL"
         +(expiredOnly ? " AND quote_expires_at<=UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000" : ""),quote.orderNo(),quote.quoteNo());
@@ -99,7 +127,9 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
         },no,paymentNo).stream().findFirst();
   }
 
-  public void refreshPayment(String no) { payments.refresh(new FulfillmentQuery("MAIN",no)); }
+  public void refreshPayment(String no) {
+    order(no,"refresh",Map.of("orderNo",no),FulfillmentResult.class,()->payments.refresh(new FulfillmentQuery("MAIN",no)));
+  }
 
   public List<RefundedPlan> refundedPlans(String after,String orderNo,int limit) {
     String sql="""
@@ -128,15 +158,22 @@ public final class ShopEntityPlanCheckout implements EntityPlanCheckout {
   }
 
   public void acknowledgeReversal(RefundedPlan refund,String result) {
-    db.update("""
+    order(refund.orderNo(),"ack-reversal",Map.of("orderNo",refund.orderNo(),"refundNo",refund.refundNo(),"outcome",result),Boolean.class,()->{
+      db.update("""
         UPDATE mall_refund SET command_snapshot=JSON_SET(command_snapshot,'$.entityQuotaResult',?),
           version=version+1,updated_at=UTC_TIMESTAMP(3)
         WHERE tenant_no='MAIN' AND refund_no=? AND order_no=? AND status='SUCCEEDED'
           AND command_snapshot->>'$.entityQuotaResult' IS NULL
         """,result,refund.refundNo(),refund.orderNo());
+      return true;
+    });
   }
 
   public boolean fulfill(String no) {
+    return order(no,"fulfill",Map.of("orderNo",no),Boolean.class,()->fulfillLocal(no));
+  }
+
+  private boolean fulfillLocal(String no) {
     db.update("""
         UPDATE mall_order SET schedule_preview_snapshot=JSON_SET(schedule_preview_snapshot,'$.entityPlanGranted',CAST('true' AS JSON)),
           version=version+1,updated_at=UTC_TIMESTAMP(3) WHERE tenant_no='MAIN' AND order_no=? AND stage='ORDERED'
