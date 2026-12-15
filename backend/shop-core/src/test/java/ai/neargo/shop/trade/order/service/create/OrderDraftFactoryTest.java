@@ -21,8 +21,8 @@ class OrderDraftFactoryTest {
         OrderDraft draft = OrderDraftFactory.build("PAY1", "U1", "ORD1", group);
 
         OrdSubOrder o = draft.order();
-        assertThat(o.getSubOrderNo()).isEqualTo("ORD1");
-        assertThat(o.getOrderNo()).isEqualTo("PAY1");
+        assertThat(o.getStoreOrderNo()).isEqualTo("ORD1");
+        assertThat(o.getPayGroupNo()).isEqualTo("PAY1");
         assertThat(o.getUserNo()).isEqualTo("U1");
         assertThat(o.getEntityNo()).isEqualTo("M0001");
         assertThat(o.getStoreNo()).isEqualTo("ST-A");
@@ -32,8 +32,8 @@ class OrderDraftFactoryTest {
 
         assertThat(draft.items()).hasSize(2);
         OrdItem first = draft.items().get(0);
-        assertThat(first.getSubOrderNo()).isEqualTo("ORD1");
-        assertThat(first.getOrderNo()).isEqualTo("PAY1");
+        assertThat(first.getStoreOrderNo()).isEqualTo("ORD1");
+        assertThat(first.getPayGroupNo()).isEqualTo("PAY1");
         assertThat(first.getSkuNo()).isEqualTo("SK1");
         assertThat(first.getAmount()).isEqualTo(9960L);
         assertThat(first.getSupplyStoreNo()).isEqualTo("ST-A");

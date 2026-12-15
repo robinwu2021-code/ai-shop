@@ -123,7 +123,7 @@ final class ManualExecutionSourceReader {
                 || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
                 || !"MANUAL_OFFLINE".equals(parent.getAdmissionKind())
                 || !"MANUAL_OFFLINE".equals(child.getAdmissionKind())
-                || !Objects.equals(parent.getOrderNo(), child.getOrderNo())
+                || !Objects.equals(parent.getPayGroupNo(), child.getPayGroupNo())
                 || !party(op)
                         .equals(
                                 new CustomerParty(
@@ -156,9 +156,9 @@ final class ManualExecutionSourceReader {
                 || child.getPeriodNo() != null
                 || nz(child.getPointsDeductMinor()) != 0
                 || nz(child.getDiscountPlatform()) != 0
-                || declarations.afterSaleConflicts(child.getSubOrderNo()) != 0
-                || declarations.financialConflicts(parent.getOrderNo()) != 0
-                || !refundLedger.refundWork(child.getSubOrderNo()).isEmpty()) {
+                || declarations.afterSaleConflicts(child.getStoreOrderNo()) != 0
+                || declarations.financialConflicts(parent.getPayGroupNo()) != 0
+                || !refundLedger.refundWork(child.getStoreOrderNo()).isEmpty()) {
             throw conflict();
         }
         var quote = priceQuotes.checkoutQuote(op.getCurrentQuoteNo());
@@ -191,7 +191,7 @@ final class ManualExecutionSourceReader {
                 items.selectList(
                         Wrappers.<OrdItem>lambdaQuery()
                                 .eq(OrdItem::getTenantNo, "MAIN")
-                                .eq(OrdItem::getSubOrderNo, child.getSubOrderNo())
+                                .eq(OrdItem::getStoreOrderNo, child.getStoreOrderNo())
                                 .orderByAsc(OrdItem::getId));
         requireAdmissionEconomics(op, parent, child, quote, economics, sourceLines, originalItems);
         if (sourceLines.isEmpty()
@@ -213,7 +213,7 @@ final class ManualExecutionSourceReader {
                             .filter(value -> value.clientLineRef().equals(line.getClientLineRef()))
                             .findFirst()
                             .orElseThrow(this::conflict);
-            if (!child.getSubOrderNo().equals(line.getSubOrderNo())
+            if (!child.getStoreOrderNo().equals(line.getSubOrderNo())
                     || !"COUNT".equals(line.getUom())
                     || !line.getSkuNo().equals(item.getSkuNo())
                     || !line.getGoodsNo().equals(item.getGoodsNo())
@@ -287,7 +287,7 @@ final class ManualExecutionSourceReader {
             CounterCampaignContract.requireSelection(json, seal, party(op), seal.groups(),
                     prepared.command().activityChoices(), economics.activity());
             var evidence = economics.evidence();
-            if (!op.getOrderNo().equals(parent.getOrderNo()) || !op.getSubOrderNo().equals(child.getSubOrderNo())
+            if (!op.getOrderNo().equals(parent.getPayGroupNo()) || !op.getSubOrderNo().equals(child.getStoreOrderNo())
                     || !op.getCurrentQuoteNo().equals(quote.getQuoteNo())
                     || !op.getCaller().equals(quote.getCaller())
                     || !op.getOperationNo().equals(quote.getOperationNo())
@@ -319,7 +319,7 @@ final class ManualExecutionSourceReader {
                     || !quote.getQuoteNo().equals(consent.getQuoteNo())
                     || !quote.getRevision().equals(consent.getQuoteRevision())
                     || !quote.getQuoteHash().equals(consent.getQuoteHash())
-                    || !parent.getOrderNo().equals(consent.getOrderNo())
+                    || !parent.getPayGroupNo().equals(consent.getOrderNo())
                     || !Long.valueOf(economics.dueMinor()).equals(consent.getAmountMinor())
                     || !"CNY".equals(consent.getCurrency()) || consent.getAcceptedAt() == null
                     || consent.getConfirmedAt() == null || consent.getConsumedAt() == null
@@ -444,7 +444,7 @@ final class ManualExecutionSourceReader {
         var op = declarations.executionOperation(coordinates);
         var parent = declarations.lockParent(coordinates.orderNo());
         var children = declarations.lockChildren(coordinates.orderNo());
-        if (children.size() != 1 || !coordinates.subOrderNo().equals(children.getFirst().getSubOrderNo())) {
+        if (children.size() != 1 || !coordinates.subOrderNo().equals(children.getFirst().getStoreOrderNo())) {
             throw conflict();
         }
         var child = children.getFirst();

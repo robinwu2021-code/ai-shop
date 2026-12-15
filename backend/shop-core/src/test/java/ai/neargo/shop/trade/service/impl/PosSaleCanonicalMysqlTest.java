@@ -57,7 +57,7 @@ class PosSaleCanonicalMysqlTest {
         db.update("INSERT INTO ord_item(id,store_order_no,qty,paid_share_minor) VALUES (1,'S01',2,230),(2,'S01',1,50)");
         var order = new OrdOrder();
         order.setTenantNo("MAIN");
-        order.setOrderNo("O1");
+        order.setPayGroupNo("O1");
         order.setEntityNo("E1");
         order.setStoreNo("S1");
         order.setUserNo("U1");

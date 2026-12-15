@@ -42,7 +42,7 @@ public class MybatisShipmentSnapshotStore implements ShipmentSnapshotStore {
                 return null;
             }
             List<OrdShipment> live = shipments.selectList(Wrappers.<OrdShipment>lambdaQuery()
-                    .eq(OrdShipment::getSubOrderNo, order.getSubOrderNo())
+                    .eq(OrdShipment::getSubOrderNo, order.getStoreOrderNo())
                     .ne(OrdShipment::getStatus, OrdShipment.VOIDED).last("LIMIT 2"));
             if (live.size() != 1 || !shipmentNo.equals(live.getFirst().getShipmentNo())) {
                 return null;

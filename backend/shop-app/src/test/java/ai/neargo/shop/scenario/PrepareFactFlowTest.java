@@ -47,7 +47,7 @@ class PrepareFactFlowTest {
         CyclicBarrier bothRead = new CyclicBarrier(2);
         doAnswer(call -> {
             OrdSubOrder sub = call.getArgument(0);
-            if (no.equals(sub.getSubOrderNo())) {
+            if (no.equals(sub.getStoreOrderNo())) {
                 bothRead.await(10, TimeUnit.SECONDS);
             }
             return call.callRealMethod();

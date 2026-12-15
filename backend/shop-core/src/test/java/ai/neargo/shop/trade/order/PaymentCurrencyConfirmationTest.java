@@ -80,7 +80,7 @@ class PaymentCurrencyConfirmationTest {
         verifyNoInteractions(payments);
     }
     private static OrdOrder order(String currency) {
-        var order = new OrdOrder(); order.setTenantNo("MAIN"); order.setOrderNo("O"); order.setUserNo("U");
+        var order = new OrdOrder(); order.setTenantNo("MAIN"); order.setPayGroupNo("O"); order.setUserNo("U");
         order.setStatus(OrdOrder.WAIT_PAY); order.setPayAmount(10500L); order.setCurrency(currency); return order;
     }
     private static SettlePort.PaymentReceipt receipt(String currency) {

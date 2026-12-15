@@ -81,7 +81,7 @@ public class EntitlementAuthorizationServiceImpl implements EntitlementAuthoriza
             throw BizException.of(ErrorCode.CONFLICT);
         }
         var orderSubOrders = loadSubOrders(tenantNo, orderNo);
-        OrdSubOrder target = orderSubOrders.stream().filter(row -> source.sourceNo().equals(row.getSubOrderNo()))
+        OrdSubOrder target = orderSubOrders.stream().filter(row -> source.sourceNo().equals(row.getStoreOrderNo()))
                 .findFirst().orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
         if (!order.getUserNo().equals(target.getUserNo()) || target.getStoreNo() == null
                 || target.getEntityNo() == null || order.getVersion() == null
@@ -177,7 +177,7 @@ public class EntitlementAuthorizationServiceImpl implements EntitlementAuthoriza
     private OrdOrder lockOrder(String tenantNo, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, tenantNo)
-                        .eq(OrdOrder::getOrderNo, orderNo).last("FOR UPDATE")));
+                        .eq(OrdOrder::getPayGroupNo, orderNo).last("FOR UPDATE")));
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return row;
     }
@@ -185,13 +185,13 @@ public class EntitlementAuthorizationServiceImpl implements EntitlementAuthoriza
     private List<OrdSubOrder> loadSubOrders(String tenantNo, String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, tenantNo)
-                        .eq(OrdSubOrder::getOrderNo, orderNo).orderByAsc(OrdSubOrder::getId).last("FOR UPDATE")));
+                        .eq(OrdSubOrder::getPayGroupNo, orderNo).orderByAsc(OrdSubOrder::getId).last("FOR UPDATE")));
     }
 
     private List<OrdItem> loadItems(String tenantNo, String orderNo) {
         return DataScopeContext.executeWithoutScope(() -> items.selectList(
                 Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getTenantNo, tenantNo)
-                        .eq(OrdItem::getOrderNo, orderNo).orderByAsc(OrdItem::getId).last("FOR UPDATE")));
+                        .eq(OrdItem::getPayGroupNo, orderNo).orderByAsc(OrdItem::getId).last("FOR UPDATE")));
     }
 
     private String snapshotHash(OrdOrder order, List<OrdSubOrder> subOrderRows, List<OrdItem> itemRows) {

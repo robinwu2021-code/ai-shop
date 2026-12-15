@@ -132,7 +132,7 @@ class SelfOperatedAfterSaleFlowTest {
     private OrdAfterSale latest(String subOrderNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
-                        .eq(OrdAfterSale::getSubOrderNo, subOrderNo)
+                        .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .orderByDesc(OrdAfterSale::getId).last("LIMIT 1")));
     }
 
@@ -153,8 +153,8 @@ class SelfOperatedAfterSaleFlowTest {
                 ? fundsModeOrEntityNo : anEntity(fundsModeOrEntityNo);
         String no = "SUBAS" + System.nanoTime() % 100_000_000L;
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
-        s.setOrderNo("ORDAS" + System.nanoTime() % 100_000_000L);
+        s.setStoreOrderNo(no);
+        s.setPayGroupNo("ORDAS" + System.nanoTime() % 100_000_000L);
         String buyer = "UAS" + System.nanoTime() % 100_000_000L;
         s.setUserNo(buyer);
         s.setIdentityRevision(1L);
@@ -168,8 +168,8 @@ class SelfOperatedAfterSaleFlowTest {
         subOrderMapper.insert(s);
         // 售后按行算可退额（第 5 步）：真实子单一定有行，夹具也要有
         OrdItem it = new OrdItem();
-        it.setSubOrderNo(no);
-        it.setOrderNo(s.getOrderNo());
+        it.setStoreOrderNo(no);
+        it.setPayGroupNo(s.getPayGroupNo());
         it.setGoodsNo("G-AS");
         it.setSkuNo("S-AS");
         it.setTitle("售后分流测试商品");

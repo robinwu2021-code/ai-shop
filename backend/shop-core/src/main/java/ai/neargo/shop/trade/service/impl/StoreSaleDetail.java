@@ -40,7 +40,7 @@ public class StoreSaleDetail {
             result.add(new MerchantOrderFullVO.Operation(millis(sub.getCreatedAt()),
                     "CREATED", null, "WAIT_PAY", "建立訂單", null, null));
         }
-        for (var line : journal.storeSaleEvents(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getSubOrderNo())) {
+        for (var line : journal.storeSaleEvents(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo())) {
             boolean refund = "REFUND".equals(line.purpose()) || line.amountMinor() < 0;
             String event;
             String label;
@@ -62,7 +62,7 @@ public class StoreSaleDetail {
         }
         // 核对不过、没挂进流水的异常收款：钱不在订单上，也要列出来（B5 退回后再列一笔退回）
         for (var x : journal.storeSaleExceptions(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(),
-                sub.getSubOrderNo())) {
+                sub.getStoreOrderNo())) {
             result.add(new MerchantOrderFullVO.Operation(millis(x.paidAt()), PAYMENT_EXCEPTION, null, null, "異常收款",
                     null, null));
             if ("RETURNED".equals(x.status()) && x.settledAt() != null) {
@@ -78,7 +78,7 @@ public class StoreSaleDetail {
         var port = invoices.getIfAvailable();
         if (port == null) return null;
         var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), null);
-        return port.activeOf(scope, "SUB_ORDER", sub.getSubOrderNo())
+        return port.activeOf(scope, "SUB_ORDER", sub.getStoreOrderNo())
                 .map(i -> new MerchantOrderFullVO.Invoice(null, i.status(), null, null,
                         i.fiscalNumber() == null ? i.invoiceNo() : i.fiscalNumber(), null, i.totalMinor()))
                 .orElse(null);

@@ -43,7 +43,7 @@ class IndustryReportFactsServiceTest {
         var binding=new OrdIndustryOrderSource(); binding.setOrderNo("O1"); binding.setSubOrderNo("SO1");
         binding.setStatus("ACCEPTED"); binding.setSourceVersion(1L);
         when(bindings.selectOne(any())).thenReturn(binding);
-        order=new OrdOrder(); order.setOrderNo("O1"); order.setStatus(OrdOrder.WAIT_PAY);
+        order=new OrdOrder(); order.setPayGroupNo("O1"); order.setStatus(OrdOrder.WAIT_PAY);
         order.setPayAmount(1000L); order.setCurrency("AED");
         when(orders.selectOne(any())).thenReturn(order);
         var sub=new OrdSubOrder(); sub.setStatus(OrdSubOrder.WAIT_FULFILL);

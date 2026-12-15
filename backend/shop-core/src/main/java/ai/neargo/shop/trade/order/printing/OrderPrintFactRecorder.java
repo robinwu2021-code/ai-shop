@@ -327,7 +327,7 @@ public class OrderPrintFactRecorder {
 
     private BizPrintFact finish(Source c, String scene, String trigger, String identity, Instant occurred,
             Map<String, Object> fields, List<Map<String, Object>> lines, List<Map<String, Object>> payments) {
-        String subNo = c.sub.getSubOrderNo();
+        String subNo = c.sub.getStoreOrderNo();
         String factNo = "OF" + UUID.randomUUID().toString().replace("-", "").substring(0, 28);
         String revision = String.valueOf(c.sub.getVersion() == null ? 0 : c.sub.getVersion());
         var payload = new LinkedHashMap<String, Object>();
@@ -346,7 +346,7 @@ public class OrderPrintFactRecorder {
         f.setEntityNo(c.sub.getEntityNo());
         f.setStoreNo(c.store);
         f.setPrintFactNo(factNo);
-        f.setPayGroupNo(c.order.getOrderNo());
+        f.setPayGroupNo(c.order.getPayGroupNo());
         f.setStoreOrderNo(subNo);
         f.setSourceType(PrintFactSourceTypes.ORDER);
         f.setSourceNo(subNo);

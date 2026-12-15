@@ -214,12 +214,12 @@ public class OutboxConfiguration {
                                                                                                 lambdaQuery()
                                                                                         .eq(
                                                                                                 OrdSubOrder
-                                                                                                        ::getSubOrderNo,
+                                                                                                        ::getStoreOrderNo,
                                                                                                 subOrderNo)
                                                                                         .last(
                                                                                                 "limit"
                                                                                                     + " 1")));
-                                        return sub == null ? null : sub.getOrderNo();
+                                        return sub == null ? null : sub.getPayGroupNo();
                                     })
                             ::expand);
         };

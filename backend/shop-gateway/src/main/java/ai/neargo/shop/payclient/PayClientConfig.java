@@ -43,7 +43,7 @@ public class PayClientConfig {
         return new StandaloneSettlePort(initiation, payments,
                 orderNo -> DataScopeContext.executeWithoutScope(() -> {
                     var order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                            .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1"));
+                            .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1"));
                     return order == null ? null : order.getUserNo();
                 }));
     }

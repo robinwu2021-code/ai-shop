@@ -21,7 +21,7 @@ class OriginalRefundEvidenceTest {
     @Test void threeQuantityPrefixesPreserveExactOriginalVatGrossAndReleaseCaps() {
         var mapper = mock(IndustryOrderSourceMapper.class); var json = new ObjectMapper();
         var service = new OriginalRefundEvidenceServiceImpl(mapper,json);
-        var child = new OrdSubOrder(); child.setTenantNo("MAIN"); child.setOrderNo("O1"); child.setSubOrderNo("S1");
+        var child = new OrdSubOrder(); child.setTenantNo("MAIN"); child.setPayGroupNo("O1"); child.setStoreOrderNo("S1");
         child.setEntityNo("E1"); child.setStoreNo("ST1"); child.setUserNo("U1");
         child.setStatus(OrdSubOrder.WAIT_FULFILL); child.setPayAmount(101L); child.setFreightAmount(0L); child.setRefundedMinor(0L);
         var item = new OrdItem(); item.setId(1L); item.setQty(3); item.setSkuNo("SKU1");

@@ -44,12 +44,12 @@ public class OrderSceneQueryPortImpl implements OrderSceneQueryPort {
     private OrdOrder orderOfSubOrder(String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         if (sub == null) {
             return null;
         }
         return DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                        .eq(OrdOrder::getOrderNo, sub.getOrderNo()).last("LIMIT 1")));
+                        .eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).last("LIMIT 1")));
     }
 }

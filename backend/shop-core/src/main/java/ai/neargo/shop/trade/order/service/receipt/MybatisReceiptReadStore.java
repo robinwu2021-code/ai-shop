@@ -73,7 +73,7 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
     @Override
     public List<OrdItem> itemsOf(String no) {
         return DataScopeContext.executeWithoutScope(() -> items.selectList(
-                Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getSubOrderNo, no).orderByAsc(OrdItem::getId)));
+                Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, no).orderByAsc(OrdItem::getId)));
     }
 
     /** The parent and child must agree on the actual buyer, including calls with no ambient scope. */
@@ -82,14 +82,14 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
             return false;
         }
         OrdOrder parent = DataScopeContext.executeWithoutScope(() -> payments.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, order.getOrderNo()).last("LIMIT 1")));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, order.getPayGroupNo()).last("LIMIT 1")));
         return parent != null && buyer.equals(parent.getUserNo());
     }
 
     /** Inconsistent historical child states cannot turn an unpaid or closed parent into delivered goods. */
     public boolean parentPaid(OrdSubOrder order) {
         OrdOrder parent = DataScopeContext.executeWithoutScope(() -> payments.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, order.getOrderNo()).last("LIMIT 1")));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, order.getPayGroupNo()).last("LIMIT 1")));
         if (parent == null || !OrdOrder.PAID.equals(parent.getStatus())) {
             return false;
         }
@@ -97,19 +97,19 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
             throw new IllegalStateException("INDUSTRY_SOURCE_OWNERSHIP_NOT_CONFIGURED");
         }
         return DataScopeContext.executeWithoutScope(() -> sourceOwnership.countIndustrySources(
-                order.getTenantNo(), order.getEntityNo(), order.getStoreNo(), order.getOrderNo(),
-                order.getSubOrderNo()) == 0 || sourceOwnership.countIndustryFulfillmentReceipts(
-                order.getTenantNo(), order.getEntityNo(), order.getStoreNo(), order.getOrderNo(),
-                order.getSubOrderNo()) > 0);
+                order.getTenantNo(), order.getEntityNo(), order.getStoreNo(), order.getPayGroupNo(),
+                order.getStoreOrderNo()) == 0 || sourceOwnership.countIndustryFulfillmentReceipts(
+                order.getTenantNo(), order.getEntityNo(), order.getStoreNo(), order.getPayGroupNo(),
+                order.getStoreOrderNo()) > 0);
     }
 
     @Override
     public boolean dispatched(OrdSubOrder order, OrdShipment shipment) {
-        List<OrdItem> bound = itemsOf(order.getSubOrderNo()).stream()
+        List<OrdItem> bound = itemsOf(order.getStoreOrderNo()).stream()
                 .filter(i -> shipment.getShipmentNo().equals(i.getShipmentNo())).toList();
         return OrdSubOrder.FULFILLING.equals(order.getStatus()) && !bound.isEmpty()
                 && bound.stream().allMatch(OrderCompletion::fullyShipped)
-                && fulfillmentLogs(order.getSubOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
+                && fulfillmentLogs(order.getStoreOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
     }
 
     /** Old rows without ord_shipment still need persisted physical fulfillment, rather than payment alone. */
@@ -120,7 +120,7 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
         boolean express = OrdSubOrder.EXPRESS.equals(order.getFulfillment())
                 && order.getExpressNo() != null && !order.getExpressNo().isBlank()
                 && order.getExpressCompany() != null && !order.getExpressCompany().isBlank();
-        return express || fulfillmentLogs(order.getSubOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
+        return express || fulfillmentLogs(order.getStoreOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
     }
 
     /** Latest dispatch fact preserves the existing 15-day fallback while excluding service payment events. */
@@ -132,10 +132,10 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
     /** WAIT_RECEIPT retains its receipt notification path; all other active disputes prevent auto receipt. */
     public boolean openAfterSale(OrdSubOrder order) {
         List<OrdAfterSale> tickets = DataScopeContext.executeWithoutScope(() -> afterSales.selectList(
-                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getSubOrderNo, order.getSubOrderNo())));
+                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())));
         boolean disputed = tickets.stream().anyMatch(as -> !AfterSaleSlots.RELEASING.contains(as.getStatus())
                 && !OrdAfterSale.WAIT_RECEIPT.equals(as.getStatus()));
-        String slot = DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getSubOrderNo()));
+        String slot = DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getStoreOrderNo()));
         boolean receiptSlot = tickets.stream().anyMatch(as -> OrdAfterSale.WAIT_RECEIPT.equals(as.getStatus())
                 && as.getAfterSaleNo().equals(slot));
         return disputed || slot != null && !receiptSlot;

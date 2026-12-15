@@ -62,7 +62,7 @@ class OrderMapperOwnershipFlowTest {
                 + "values (?, ?, 'U-MAPPER', 'M0001', 'WAIT_PAY', 'APPOINTMENT', 1000, 1000, 'SLOT-M', "
                 + "'MAIN', 0, 0, now(), now())", no, "P-" + no);
         Long id = jdbc.queryForObject("select id from ord_store_order where store_order_no = ?", Long.class, no);
-        assertThat(mapper.selectById(id).getSubOrderNo()).isEqualTo(no);
+        assertThat(mapper.selectById(id).getStoreOrderNo()).isEqualTo(no);
         var release = store.getValue().getMapperInterface().getMethod("markAppointmentReleased", String.class, long.class);
         assertThat(release.invoke(mapper, no, 100L)).isEqualTo(1);
         assertThat(release.invoke(mapper, no, 200L)).isEqualTo(0);

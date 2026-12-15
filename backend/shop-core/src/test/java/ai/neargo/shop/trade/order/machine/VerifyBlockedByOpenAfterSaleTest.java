@@ -59,7 +59,7 @@ class VerifyBlockedByOpenAfterSaleTest {
         TradeStatusWriter writer = new TradeStatusWriter(cas, logs);
 
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("S1");
+        sub.setStoreOrderNo("S1");
         sub.setStatus("FULFILLING");
 
         /*

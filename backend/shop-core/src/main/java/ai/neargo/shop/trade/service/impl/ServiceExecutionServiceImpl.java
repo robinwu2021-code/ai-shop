@@ -156,7 +156,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
         var b = request.binding();
         var parent = admissions.lockParent(b.orderNo());
         var children = admissions.lockChildren(b.orderNo());
-        var child = children.stream().filter(c -> b.subOrderNo().equals(c.getSubOrderNo()))
+        var child = children.stream().filter(c -> b.subOrderNo().equals(c.getStoreOrderNo()))
                 .findFirst().orElseThrow(ServiceExecutionServiceImpl::conflict);
         var line = executions.lockLine(b);
         require(line != null);
@@ -625,7 +625,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
         requireTransaction();
         var parent = admissions.lockParent(b.orderNo());
         var children = admissions.lockChildren(b.orderNo());
-        require(parent != null && children.stream().anyMatch(c -> b.subOrderNo().equals(c.getSubOrderNo())));
+        require(parent != null && children.stream().anyMatch(c -> b.subOrderNo().equals(c.getStoreOrderNo())));
         require(executions.lockLine(b) != null);
         units.lockLineUnits(b.scope(), b.sourceLineNo());
         executions.lockSourceExecutions(b.scope(), b.sourceLineNo());

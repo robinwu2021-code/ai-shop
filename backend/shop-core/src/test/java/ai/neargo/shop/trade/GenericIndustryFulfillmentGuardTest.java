@@ -39,7 +39,7 @@ class GenericIndustryFulfillmentGuardTest {
     private final OutboxEventBus bus=mock(OutboxEventBus.class);
     private OrdSubOrder child() {
         var sub=new OrdSubOrder(); sub.setTenantNo("MAIN"); sub.setEntityNo("E"); sub.setStoreNo("S");
-        sub.setOrderNo("O"); sub.setSubOrderNo("SUB"); sub.setStatus(OrdSubOrder.FULFILLING);
+        sub.setPayGroupNo("O"); sub.setStoreOrderNo("SUB"); sub.setStatus(OrdSubOrder.FULFILLING);
         sub.setFulfillment(OrdSubOrder.STORE_PICKUP); sub.setInventoryLifecycleVersion(3);
         sub.setRequireBuyerConfirm(1); return sub;
     }

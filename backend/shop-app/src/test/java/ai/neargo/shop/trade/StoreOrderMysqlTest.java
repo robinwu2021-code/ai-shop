@@ -1649,7 +1649,7 @@ class StoreOrderMysqlTest {
         sub.setTenantNo((String) row.get("tenant_no"));
         sub.setEntityNo((String) row.get("entity_no"));
         sub.setStoreNo((String) row.get("store_no"));
-        sub.setSubOrderNo(subOrderNo);
+        sub.setStoreOrderNo(subOrderNo);
         sub.setCreatedAt((java.time.LocalDateTime) row.get("created_at"));
         var detail = new StoreSaleDetail(collectionRows, new StaticListableBeanFactory().getBeanProvider(InvoicePort.class));
         return detail.operations(sub).stream().map(x -> x.event()).toList();

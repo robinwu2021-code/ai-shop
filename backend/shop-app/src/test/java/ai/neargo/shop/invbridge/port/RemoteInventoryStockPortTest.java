@@ -65,7 +65,7 @@ class RemoteInventoryStockPortTest {
         afterSales = mock(AfterSaleMapper.class);
         OrdAfterSale as = new OrdAfterSale();
         as.setAfterSaleNo("AS-1");
-        as.setOrderNo("ORD-1");
+        as.setPayGroupNo("ORD-1");
         as.setEntityNo("M1");
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);

@@ -57,8 +57,8 @@ public class PaymentResolutionOpsServiceImpl implements PaymentResolutionOpsServ
         if (allowed.isEmpty()) return List.of();
         var parents = DataScopeContext.executeWithoutScope(() -> orders.selectList(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, "MAIN")
-                        .in(OrdOrder::getOrderNo, allowed))).stream()
-                .collect(Collectors.toMap(OrdOrder::getOrderNo, p -> p));
+                        .in(OrdOrder::getPayGroupNo, allowed))).stream()
+                .collect(Collectors.toMap(OrdOrder::getPayGroupNo, p -> p));
         return rows.stream().filter(r -> allowed.contains(r.getPayNo()))
                 .map(r -> view(r, eligible(r, parents.get(r.getPayNo())))).toList();
     }
@@ -76,9 +76,9 @@ public class PaymentResolutionOpsServiceImpl implements PaymentResolutionOpsServ
             if (OrdPaymentResolution.RESOLVED.equals(row.getStatus())) return row;
             var parent = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                     Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, row.getTenantNo())
-                            .eq(OrdOrder::getOrderNo, payNo).last("FOR UPDATE")));
+                            .eq(OrdOrder::getPayGroupNo, payNo).last("FOR UPDATE")));
             if (!eligible(row, parent) || children.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getTenantNo, row.getTenantNo()).eq(OrdSubOrder::getOrderNo, payNo)
+                    .eq(OrdSubOrder::getTenantNo, row.getTenantNo()).eq(OrdSubOrder::getPayGroupNo, payNo)
                     .notIn(OrdSubOrder::getStatus, OrdOrder.CANCELLED, OrdOrder.CLOSED)) > 0) {
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
             }
@@ -126,11 +126,11 @@ public class PaymentResolutionOpsServiceImpl implements PaymentResolutionOpsServ
     /** Parent money cannot be exposed to an operator who can see only one of its stores. */
     private Set<String> visibleParents(Set<String> payNos) {
         var query = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, "MAIN")
-                .in(OrdSubOrder::getOrderNo, payNos);
-        var visible = children.selectList(query).stream().map(OrdSubOrder::getSubOrderNo).collect(Collectors.toSet());
+                .in(OrdSubOrder::getPayGroupNo, payNos);
+        var visible = children.selectList(query).stream().map(OrdSubOrder::getStoreOrderNo).collect(Collectors.toSet());
         var all = DataScopeContext.executeWithoutScope(() -> children.selectList(query));
-        return all.stream().collect(Collectors.groupingBy(OrdSubOrder::getOrderNo)).entrySet().stream()
-                .filter(e -> e.getValue().stream().allMatch(c -> visible.contains(c.getSubOrderNo())))
+        return all.stream().collect(Collectors.groupingBy(OrdSubOrder::getPayGroupNo)).entrySet().stream()
+                .filter(e -> e.getValue().stream().allMatch(c -> visible.contains(c.getStoreOrderNo())))
                 .map(Map.Entry::getKey).collect(Collectors.toSet());
     }
 

@@ -87,9 +87,9 @@ class BusinessPrintFactServiceTest {
     }
     @Test void refundsRequireTerminalOwnerProofAndUsePartialPlanInsteadOfWholeOrder() {
         var sale=new ai.neargo.shop.trade.entity.OrdAfterSale();
-        sale.setAfterSaleNo("AS1"); sale.setSubOrderNo("SUB1"); sale.setEntityNo("M1"); sale.setReason("DAMAGED");
+        sale.setAfterSaleNo("AS1"); sale.setStoreOrderNo("SUB1"); sale.setEntityNo("M1"); sale.setReason("DAMAGED");
         var sub=new ai.neargo.shop.trade.entity.OrdSubOrder();
-        sub.setTenantNo("MAIN"); sub.setEntityNo("M1"); sub.setStoreNo("S1"); sub.setSubOrderNo("SUB1"); sub.setOrderNo("O1");
+        sub.setTenantNo("MAIN"); sub.setEntityNo("M1"); sub.setStoreNo("S1"); sub.setStoreOrderNo("SUB1"); sub.setPayGroupNo("O1");
         var ex=new ai.neargo.shop.trade.order.entity.OrdRefundExecution();
         ex.setClosureVersion(2); ex.setAfterSaleNo("AS1"); ex.setSubOrderNo("SUB1"); ex.setExecutionNo("EX1"); ex.setCurrency("JPY");
         ex.setOriginPaymentNo("PAY1"); ex.setPaymentNo("REFPAY1"); ex.setPayChannel("WECHAT"); ex.setAmountMinor(300L); ex.setSucceededAt(1700000000000L);

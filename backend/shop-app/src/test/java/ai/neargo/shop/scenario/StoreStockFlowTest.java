@@ -620,7 +620,7 @@ class StoreStockFlowTest {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
                         com.baomidou.mybatisplus.core.toolkit.Wrappers
                                 .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                                .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)))
+                                .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)))
                 .stream().map(ai.neargo.shop.trade.entity.OrdSubOrder::getStoreNo)
                 .filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }

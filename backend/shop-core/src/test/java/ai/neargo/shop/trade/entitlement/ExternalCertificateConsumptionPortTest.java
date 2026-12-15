@@ -72,8 +72,8 @@ class ExternalCertificateConsumptionPortTest {
         when(card.active()).thenReturn(true);
         when(card.entityNo()).thenReturn("E");
         when(stores.cards(List.of("S"))).thenReturn(Map.of("S", card));
-        sub.setSubOrderNo("SUB");
-        sub.setOrderNo("ORDER");
+        sub.setStoreOrderNo("SUB");
+        sub.setPayGroupNo("ORDER");
         sub.setStatus(OrdSubOrder.COMPLETED);
         sub.setVersion(1L);
         sub.setCompletedAt(Instant.now().minusSeconds(2).toEpochMilli());

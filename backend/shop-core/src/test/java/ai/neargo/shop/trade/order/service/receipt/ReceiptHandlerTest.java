@@ -75,7 +75,7 @@ class ReceiptHandlerTest {
     void setUp() {
         read = new FakeRead();
         OrdSubOrder o = new OrdSubOrder();
-        o.setSubOrderNo("ORD1");
+        o.setStoreOrderNo("ORD1");
         o.setStatus(OrdSubOrder.FULFILLING);
         read.order = o;
         MemoryStatusWriter status = new MemoryStatusWriter();

@@ -167,7 +167,7 @@ class InvoiceRequestFlowTest {
         String no = "ORDINV" + System.nanoTime() % 100_000_000L;
         String buyer = "UINV" + System.nanoTime() % 100_000_000L;
         OrdOrder o = new OrdOrder();
-        o.setOrderNo(no);
+        o.setPayGroupNo(no);
         o.setUserNo(buyer);
         o.setIdentityRevision(1L);
         o.setStatus(status);

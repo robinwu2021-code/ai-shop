@@ -218,7 +218,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
                 orderRows.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
                                 .eq(OrdOrder::getTenantNo, "MAIN")
-                                .eq(OrdOrder::getOrderNo, op.getOrderNo())
+                                .eq(OrdOrder::getPayGroupNo, op.getOrderNo())
                                 .last("FOR UPDATE"));
         var confirmation =
                 priceQuotes.checkoutConfirmation(op.getConfirmationNo());

@@ -640,11 +640,11 @@ class ManualCounterPurchaseIT extends CheckoutFlowFixture {
                     var parent =
                             typedParents.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
-                                            .eq(OrdOrder::getOrderNo, orderNo));
+                                            .eq(OrdOrder::getPayGroupNo, orderNo));
                     var child =
                             typedChildren.selectOne(
                                     Wrappers.<OrdSubOrder>lambdaQuery()
-                                            .eq(OrdSubOrder::getOrderNo, orderNo));
+                                            .eq(OrdSubOrder::getPayGroupNo, orderNo));
                     var intent =
                             typedIntents.selectOne(
                                     Wrappers.<OrdCreateIntent>lambdaQuery()

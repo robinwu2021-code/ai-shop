@@ -86,19 +86,19 @@ public class ShipmentSourcePortImpl implements ShipmentSourcePort {
     @Override
     public Optional<ShipmentSource> sourceOf(String subOrderNo) {
         OrdSubOrder s = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
         if (s == null) {
             return Optional.empty();
         }
-        WxKey wx = wxKeyOf(s.getOrderNo());
+        WxKey wx = wxKeyOf(s.getPayGroupNo());
         List<GoodsBrief> goods = DataScopeContext.executeWithoutScope(() -> items.selectList(
-                        Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getSubOrderNo, subOrderNo).last("limit 3")))
+                        Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, subOrderNo).last("limit 3")))
                 .stream().map(i -> new GoodsBrief(i.getTitle(), i.getCover())).toList();
         List<OrdShipment> live = DataScopeContext.executeWithoutScope(() -> shipments.selectList(
                 Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getSubOrderNo, subOrderNo)
                         .ne(OrdShipment::getStatus, OrdShipment.VOIDED).last("LIMIT 2")));
         OrdShipment dispatch = live.size() == 1 ? live.getFirst() : null;
-        return Optional.of(new ShipmentSource(subOrderNo, s.getOrderNo(), s.getEntityNo(), s.getStoreNo(),
+        return Optional.of(new ShipmentSource(subOrderNo, s.getPayGroupNo(), s.getEntityNo(), s.getStoreNo(),
                 s.getExpressCompany(), s.getExpressNo(),
                 s.getReceiverName(), s.getReceiverPhone(), FulfillmentStatsPortImpl.regionOf(s.getReceiverAddress()),
                 wx, goods,
@@ -153,20 +153,20 @@ public class ShipmentSourcePortImpl implements ShipmentSourcePort {
                 || !Objects.equals(generation, current.sourceShipmentVersion())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        uploadService.retry(child.getOrderNo());
+        uploadService.retry(child.getPayGroupNo());
     }
 
     private Long uploadedAtOf(OrdSubOrder child, OrdShipment source) {
         TrdShippingUpload row = DataScopeContext.executeWithoutScope(() -> uploads.selectOne(
-                Wrappers.<TrdShippingUpload>lambdaQuery().eq(TrdShippingUpload::getOrderNo, child.getOrderNo())
+                Wrappers.<TrdShippingUpload>lambdaQuery().eq(TrdShippingUpload::getOrderNo, child.getPayGroupNo())
                         .last("LIMIT 1")));
         if (row == null || row.getUploadedAt() == null || !TrdShippingUpload.SUCCESS.equals(row.getStatus())) {
             return null;
         }
         ShippingUploadSnapshot sent = ShippingUploadSnapshot.parse(row.getSourceSnapshot(), json);
-        if (source != null && (sent == null || !sent.contains(child.getSubOrderNo(), source.getShipmentNo(), 0L,
+        if (source != null && (sent == null || !sent.contains(child.getStoreOrderNo(), source.getShipmentNo(), 0L,
                 source.getCarrier(), source.getWaybillNo()))) { return null; }
-        if (source == null && sent != null && !sent.contains(child.getSubOrderNo(), null, null,
+        if (source == null && sent != null && !sent.contains(child.getStoreOrderNo(), null, null,
                 child.getExpressCompany(), child.getExpressNo())) { return null; }
         return row.getUploadedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
     }

@@ -126,7 +126,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             return terminal(eventId, sha, orderNo, paidFacts(fact));
         }
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, orderNo)));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo)));
         if (order == null) return ignored(eventId, sha, orderNo, "order not found");
         if (OrdOrder.PAID.equals(order.getStatus())) return new Ack(eventId, sha, "DUPLICATE", null);
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus())) {

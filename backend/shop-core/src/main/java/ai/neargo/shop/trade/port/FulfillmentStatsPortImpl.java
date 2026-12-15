@@ -60,13 +60,13 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
         for (OrdSubOrder s : open) {
             byKey.computeIfAbsent(s.getPickupNo() + "|" + dayOf(s), k -> new ArrayList<>()).add(s);
         }
-        Map<String, Integer> qty = qtyBySubOrder(open.stream().map(OrdSubOrder::getSubOrderNo).toList());
+        Map<String, Integer> qty = qtyBySubOrder(open.stream().map(OrdSubOrder::getStoreOrderNo).toList());
 
         List<PickupDay> out = new ArrayList<>();
         for (var e : byKey.entrySet()) {
             String[] parts = e.getKey().split("\\|", 2);
             int items = e.getValue().stream()
-                    .mapToInt(s -> qty.getOrDefault(s.getSubOrderNo(), 0)).sum();
+                    .mapToInt(s -> qty.getOrDefault(s.getStoreOrderNo(), 0)).sum();
             int merchants = (int) e.getValue().stream()
                     .map(OrdSubOrder::getEntityNo).distinct().count();
             out.add(new PickupDay(parts[0], parts[1], items, merchants));
@@ -86,11 +86,11 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
             return List.of();
         }
         Map<String, OrdSubOrder> byNo = new HashMap<>();
-        open.forEach(s -> byNo.put(s.getSubOrderNo(), s));
+        open.forEach(s -> byNo.put(s.getStoreOrderNo(), s));
 
         List<SortingItem> out = new ArrayList<>();
         for (OrdItem i : itemsOf(byNo.keySet())) {
-            OrdSubOrder s = byNo.get(i.getSubOrderNo());
+            OrdSubOrder s = byNo.get(i.getStoreOrderNo());
             if (s == null) {
                 continue;
             }
@@ -117,7 +117,7 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
         // 于是「这单在点上放了多久」会随便一次无关操作被清零，逾期数悄悄变小
         Map<String, Long> arrivedAt = arrivedAt(rows.stream()
                 .filter(s -> OrdSubOrder.FULFILLING.equals(s.getStatus()))
-                .map(OrdSubOrder::getSubOrderNo).toList());
+                .map(OrdSubOrder::getStoreOrderNo).toList());
 
         Map<String, int[]> agg = new LinkedHashMap<>();
         for (String p : scope) {
@@ -131,7 +131,7 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
             switch (s.getStatus()) {
                 case OrdSubOrder.COMPLETED -> a[1]++;
                 case OrdSubOrder.FULFILLING -> {
-                    Long at = arrivedAt.get(s.getSubOrderNo());
+                    Long at = arrivedAt.get(s.getStoreOrderNo());
                     // 查不到到货日志的按「还在宽限期内」算：宁可少报一个逾期，
                     // 也不要凭一条缺失的日志去催买家 —— 催错的代价是客诉
                     if (at != null && at < overdueBefore) {
@@ -157,12 +157,12 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
         // 轮询是系统作业（worker，无会话主体）：显式绕域，查全平台的子单门店
         List<OrdSubOrder> rows = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getSubOrderNo, OrdSubOrder::getStoreNo)
-                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)));
+                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getStoreNo)
+                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
         Map<String, String> out = new HashMap<>();
         for (OrdSubOrder s : rows) {
             if (s.getStoreNo() != null && !s.getStoreNo().isBlank()) {
-                out.put(s.getSubOrderNo(), s.getStoreNo());
+                out.put(s.getStoreOrderNo(), s.getStoreNo());
             }
         }
         return out;
@@ -176,12 +176,12 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
         // 与 storesOf 同一个理由：轮询是系统作业，无会话主体，显式绕域
         List<OrdSubOrder> rows = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getSubOrderNo, OrdSubOrder::getReceiverPhone)
-                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)));
+                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getReceiverPhone)
+                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
         Map<String, String> out = new HashMap<>();
         for (OrdSubOrder s : rows) {
             if (s.getReceiverPhone() != null && !s.getReceiverPhone().isBlank()) {
-                out.put(s.getSubOrderNo(), s.getReceiverPhone());
+                out.put(s.getStoreOrderNo(), s.getReceiverPhone());
             }
         }
         return out;
@@ -197,7 +197,7 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
                         .ne(OrdSubOrder::getExpressNo, "")
                         .orderByDesc(OrdSubOrder::getId));
         return rows.stream().map(s -> new ExpressOrder(
-                s.getSubOrderNo(), s.getExpressNo(), s.getExpressCompany(), s.getStatus(),
+                s.getStoreOrderNo(), s.getExpressNo(), s.getExpressCompany(), s.getStatus(),
                 s.getReceiverName() == null ? "" : s.getReceiverName(),
                 regionOf(s.getReceiverAddress()),
                 s.getCreatedAt() == null ? 0L
@@ -234,13 +234,13 @@ public class FulfillmentStatsPortImpl implements FulfillmentStatsPort {
             return List.of();
         }
         return DataScopeContext.executeWithoutScope(() -> itemMapper.selectList(
-                Wrappers.<OrdItem>lambdaQuery().in(OrdItem::getSubOrderNo, subOrderNos)));
+                Wrappers.<OrdItem>lambdaQuery().in(OrdItem::getStoreOrderNo, subOrderNos)));
     }
 
     private Map<String, Integer> qtyBySubOrder(Collection<String> subOrderNos) {
         Map<String, Integer> out = new HashMap<>();
         for (OrdItem i : itemsOf(subOrderNos)) {
-            out.merge(i.getSubOrderNo(), i.getQty() == null ? 0 : i.getQty(), Integer::sum);
+            out.merge(i.getStoreOrderNo(), i.getQty() == null ? 0 : i.getQty(), Integer::sum);
         }
         return out;
     }

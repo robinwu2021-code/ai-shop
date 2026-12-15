@@ -242,12 +242,12 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         Set<String> allowed = null;
         if (storeNos != null) {
             Map<String, String> storeOf = storeOf(merchantNo,
-                    rows.stream().map(OrdAfterSale::getSubOrderNo).distinct().toList());
-            allowed = rows.stream().map(OrdAfterSale::getSubOrderNo)
+                    rows.stream().map(OrdAfterSale::getStoreOrderNo).distinct().toList());
+            allowed = rows.stream().map(OrdAfterSale::getStoreOrderNo)
                     .filter(s -> storeNos.contains(storeOf.get(s))).collect(Collectors.toSet());
         }
         for (OrdAfterSale a : rows) {
-            if (allowed != null && !allowed.contains(a.getSubOrderNo())) {
+            if (allowed != null && !allowed.contains(a.getStoreOrderNo())) {
                 continue;
             }
             LocalDate day = java.time.Instant.ofEpochMilli(a.getRefundedAt()).atZone(zone).toLocalDate();
@@ -262,8 +262,8 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         for (List<String> chunk : chunks(subOrderNos)) {
             DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
                     Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
-                            .in(OrdSubOrder::getSubOrderNo, chunk)))
-                    .forEach(o -> out.put(o.getSubOrderNo(), o.getStoreNo()));
+                            .in(OrdSubOrder::getStoreOrderNo, chunk)))
+                    .forEach(o -> out.put(o.getStoreOrderNo(), o.getStoreNo()));
         }
         return out;
     }
@@ -283,12 +283,12 @@ public class AiMetricsServiceImpl implements AiMetricsService {
             w.in(OrdSubOrder::getStoreNo, storeNos);
         }
         List<String> subNos = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(w))
-                .stream().map(OrdSubOrder::getSubOrderNo).toList();
+                .stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, long[]> agg = new TreeMap<>();
         Map<String, String> titles = new HashMap<>();
         for (List<String> chunk : chunks(subNos)) {
             for (OrdItem it : DataScopeContext.executeWithoutScope(() -> itemMapper.selectList(
-                    Wrappers.<OrdItem>lambdaQuery().in(OrdItem::getSubOrderNo, chunk)))) {
+                    Wrappers.<OrdItem>lambdaQuery().in(OrdItem::getStoreOrderNo, chunk)))) {
                 if (it.getGoodsNo() == null) {
                     continue;
                 }

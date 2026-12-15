@@ -64,7 +64,7 @@ class InvoiceAutoIssueConsumerTest {
         when(orders.selectOne(any())).thenReturn(paid);
         var storeSale = sub("SUB1", OrdSubOrder.COMPLETED);
         storeSale.setAdmissionKind("STORE_SALE");
-        storeSale.setOrderNo("SO1");
+        storeSale.setPayGroupNo("SO1");
         when(subs.selectList(any())).thenReturn(List.of(storeSale, sub("SUB2", OrdSubOrder.COMPLETED)));
         when(invoices.rememberedBuyer(any(), any(), any())).thenReturn(Optional.empty());
         when(invoices.issue(any(), eq("SUB_ORDER"), eq("SUB1"), any())).thenThrow(new BizDetailedException(
@@ -106,7 +106,7 @@ class InvoiceAutoIssueConsumerTest {
 
     private static OrdSubOrder sub(String no, String status) {
         var s = new OrdSubOrder();
-        s.setSubOrderNo(no);
+        s.setStoreOrderNo(no);
         s.setStatus(status);
         s.setTenantNo("MAIN");
         s.setEntityNo("E1");

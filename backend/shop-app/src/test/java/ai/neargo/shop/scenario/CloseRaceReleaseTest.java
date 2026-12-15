@@ -78,7 +78,7 @@ class CloseRaceReleaseTest {
         String payNo = json.readTree(body).get("data").get("payOrderNo").asString();
 
         // 关单任务先读到了 WAIT_PAY 的那一行（旧数据）……
-        OrdOrder stale = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, payNo));
+        OrdOrder stale = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, payNo));
         // ……付款回调在这一刻落库
         mvc().perform(post("/mp/order/" + payNo + "/pay").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());

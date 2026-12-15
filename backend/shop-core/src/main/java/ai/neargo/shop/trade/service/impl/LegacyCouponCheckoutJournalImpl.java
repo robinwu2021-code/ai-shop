@@ -155,7 +155,7 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
             }
             if(!"OPEN".equals(row.getStatus()) || fact.intentKind()!=IntentKind.CHECKOUT) conflict();
             var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdOrder::getOrderNo,orderNo).last("FOR UPDATE"));
+                    .eq(OrdOrder::getPayGroupNo,orderNo).last("FOR UPDATE"));
             if(order==null || !"WAIT_PAY".equals(order.getStatus()) || !fact.userNo().equals(order.getUserNo())
                     || !fact.currency().equals(order.getCurrency()) || order.getDiscountAmount()==null
                     || order.getDiscountAmount()<held.discountMinor()) conflict();
@@ -174,11 +174,11 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
             var fact=fact(row);var original=decision(row).orElseThrow(()->BizException.of(ErrorCode.CONFLICT));
             if(original.outcome()!=Outcome.COMMIT) conflict();
             var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdOrder::getOrderNo,orderNo));
+                    .eq(OrdOrder::getPayGroupNo,orderNo));
             if(order==null || !fact.userNo().equals(order.getUserNo()) || !fact.currency().equals(order.getCurrency())) conflict();
             if(!Set.of(OrdOrder.CANCELLED,OrdOrder.CLOSED).contains(order.getStatus())) return true;
             var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdSubOrder::getOrderNo,orderNo));
+                    .eq(OrdSubOrder::getPayGroupNo,orderNo));
             if(children.isEmpty() || children.stream().anyMatch(s->!OrdSubOrder.CANCELLED.equals(s.getStatus()))) conflict();
             var reversal=new Reversal(fact.checkoutNo(),fact.operationNo(),BizKey.next(BizKey.ENTITLEMENT_DECISION),
                     orderNo,orderNo,fact.economicHash(),fact.currency(),original.discountMinor(),ReverseReason.CANCELLED,
@@ -197,10 +197,10 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
             if(afterSale==null) throw BizException.of(ErrorCode.NOT_FOUND);
             if(!OrdAfterSale.REFUNDED.equals(afterSale.getStatus()) || afterSale.getRefundedAt()==null) conflict();
             var child=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdSubOrder::getSubOrderNo,afterSale.getSubOrderNo()));
-            if(child==null || !Objects.equals(child.getOrderNo(),afterSale.getOrderNo())
+                    .eq(OrdSubOrder::getStoreOrderNo,afterSale.getStoreOrderNo()));
+            if(child==null || !Objects.equals(child.getPayGroupNo(),afterSale.getPayGroupNo())
                     || !Objects.equals(child.getUserNo(),afterSale.getUserNo()) || !Objects.equals(child.getEntityNo(),afterSale.getEntityNo())) conflict();
-            var row=rows.lockByOrder(ctx.tenantNo(),child.getOrderNo());
+            var row=rows.lockByOrder(ctx.tenantNo(),child.getPayGroupNo());
             if(row==null) return Optional.empty();
             var prior = latestReversal(row);
             if (prior != null && prior.reason() != ReverseReason.PARTIAL_REFUND) return Optional.of(prior);
@@ -208,13 +208,13 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
             var fact=fact(row);var original=decision(row).orElseThrow(()->BizException.of(ErrorCode.CONFLICT));
             if(original.outcome()!=Outcome.COMMIT || !fact.userNo().equals(child.getUserNo())) conflict();
             var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdOrder::getOrderNo,child.getOrderNo()));
+                    .eq(OrdOrder::getPayGroupNo,child.getPayGroupNo()));
             if(order==null || !fact.userNo().equals(order.getUserNo()) || !fact.currency().equals(order.getCurrency())) conflict();
             if(!OrdOrder.PAID.equals(order.getStatus())) return Optional.empty();
             var children=subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,ctx.tenantNo())
-                    .eq(OrdSubOrder::getOrderNo,child.getOrderNo()));
+                    .eq(OrdSubOrder::getPayGroupNo,child.getPayGroupNo()));
             boolean closed = !children.isEmpty() && children.stream().allMatch(c -> fullyReturned(ctx,c));
-            var settled = rows.settledReturns(ctx.tenantNo(), order.getOrderNo(), fact.userNo());
+            var settled = rows.settledReturns(ctx.tenantNo(), order.getPayGroupNo(), fact.userNo());
             var parts = new java.util.ArrayList<>(settled.stream()
                     .filter(s -> s.amountMinor() != null && s.amountMinor() > 0)
                     .map(s -> new RefundPart(s.afterSaleNo(), s.amountMinor())).toList());
@@ -232,7 +232,7 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
                 parts.removeIf(part -> part.afterSaleNo().equals(terminalSource));
             }
             var reversal = new Reversal(fact.checkoutNo(), fact.operationNo(), BizKey.next(BizKey.ENTITLEMENT_DECISION),
-                    order.getOrderNo(), source, fact.economicHash(), fact.currency(), closed ? original.discountMinor() : amount,
+                    order.getPayGroupNo(), source, fact.economicHash(), fact.currency(), closed ? original.discountMinor() : amount,
                     closed ? ReverseReason.FULL_REFUND : ReverseReason.PARTIAL_REFUND,
                     clock.instant().truncatedTo(ChronoUnit.MILLIS), parts);
             if (closed) row.setReversalSnapshot(write(reversal));
@@ -251,7 +251,7 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
         if(OrdSubOrder.CANCELLED.equals(child.getStatus())) return true;
         if(!OrdSubOrder.REFUNDED.equals(child.getStatus())) return false;
         var settled=afterSales.selectList(Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getTenantNo,ctx.tenantNo())
-                .eq(OrdAfterSale::getOrderNo,child.getOrderNo()).eq(OrdAfterSale::getSubOrderNo,child.getSubOrderNo())
+                .eq(OrdAfterSale::getPayGroupNo,child.getPayGroupNo()).eq(OrdAfterSale::getStoreOrderNo,child.getStoreOrderNo())
                 .eq(OrdAfterSale::getUserNo,child.getUserNo()).eq(OrdAfterSale::getEntityNo,child.getEntityNo())
                 .eq(OrdAfterSale::getStatus,OrdAfterSale.REFUNDED).isNotNull(OrdAfterSale::getRefundedAt));
         if(settled.isEmpty()) return false;
@@ -277,9 +277,9 @@ public class LegacyCouponCheckoutJournalImpl implements LegacyCouponCheckoutJour
     }
     @Override public List<OrderVO.DiscountLine> discountLines(String tenant,String subNo) {
         ContractChecks.id(tenant);ContractChecks.id(subNo);return scoped(()->{
-            var sub=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,tenant).eq(OrdSubOrder::getSubOrderNo,subNo));
+            var sub=subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo,tenant).eq(OrdSubOrder::getStoreOrderNo,subNo));
             if(sub==null) return List.of();
-            var row=rows.findByOrder(tenant,sub.getOrderNo());
+            var row=rows.findByOrder(tenant,sub.getPayGroupNo());
             if(row==null || !"COMMITTED".equals(row.getStatus()) || row.getHeldSnapshot()==null) return List.of();
             var f=fact(row);var held=read(row.getHeldSnapshot(),LegacyCouponUsePort.Operation.class);
             String title=rows.originalTitle(tenant,f.origin().sourceSystem().name(),f.userNo(),f.origin().sourceNo());

@@ -77,12 +77,12 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
     List<OrdManualServiceAdmission> pending(@Param("limit") int limit);
 
     @Select(
-            "SELECT *, pay_group_no AS order_no FROM ord_pay_group WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0 FOR"
+            "SELECT * FROM ord_pay_group WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0 FOR"
                     + " UPDATE")
     OrdOrder lockParent(@Param("order") String order);
 
     @Select(
-            "SELECT *, store_order_no AS sub_order_no, pay_group_no AS order_no FROM ord_store_order WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0"
+            "SELECT * FROM ord_store_order WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0"
                     + " ORDER BY store_order_no FOR UPDATE")
     List<OrdSubOrder> lockChildren(@Param("order") String order);
 

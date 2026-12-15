@@ -313,7 +313,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             throw conflict();
         if (!p.planHash().equals(f.source().getDemandPlanHash())
                 || !p.planNo().equals(f.source().getDemandPlanNo())
-                || !channel && !p.scope().externalRef().equals(f.order().getOrderNo())
+                || !channel && !p.scope().externalRef().equals(f.order().getPayGroupNo())
                 || !p.scope().entityNo().equals(f.source().getEntityNo())) throw conflict();
         return p;
     }
@@ -324,7 +324,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 || partials.pendingAmendments(
                                 f.source().getTenantNo(),
                                 f.source().getEntityNo(),
-                                f.sub().getSubOrderNo())
+                                f.sub().getStoreOrderNo())
                         > 0) throw conflict();
         boolean channel = "CHANNEL".equals(f.source().getOrderMode());
         if (!channel
@@ -395,7 +395,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 partials.physicalReduction(
                         f.source().getTenantNo(),
                         f.source().getEntityNo(),
-                        f.sub().getSubOrderNo(),
+                        f.sub().getStoreOrderNo(),
                         item.getId());
         var result = item.getSaleQuantity().subtract(reduced == null ? BigDecimal.ZERO : reduced);
         if (result.signum() < 0) throw conflict();
@@ -408,7 +408,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 partials.quantity(
                         f.source().getTenantNo(),
                         f.source().getEntityNo(),
-                        f.sub().getSubOrderNo(),
+                        f.sub().getStoreOrderNo(),
                         item.getId(),
                         item.getSourceComponentRef());
         return qty == null ? BigDecimal.ZERO : qty;
@@ -424,7 +424,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                     b ->
                                             b.sourceComponentRef().equals(item.sourceComponentRef())
                                                     && b.fulfillmentRef()
-                                                            .equals(f.sub().getSubOrderNo())
+                                                            .equals(f.sub().getStoreOrderNo())
                                                     && b.storeNo().equals(f.sub().getStoreNo()))
                             .toList();
             if (bs.isEmpty()) {
@@ -949,7 +949,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 orders.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
                                 .eq(OrdOrder::getTenantNo, scope.tenantNo())
-                                .eq(OrdOrder::getOrderNo, ref.orderNo())
+                                .eq(OrdOrder::getPayGroupNo, ref.orderNo())
                                 .last(lock ? "FOR UPDATE" : ""));
         var sub =
                 subs.selectOne(
@@ -957,14 +957,14 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                 .eq(OrdSubOrder::getTenantNo, scope.tenantNo())
                                 .eq(OrdSubOrder::getEntityNo, scope.entityNo())
                                 .eq(OrdSubOrder::getStoreNo, scope.storeNo())
-                                .eq(OrdSubOrder::getOrderNo, ref.orderNo())
-                                .eq(OrdSubOrder::getSubOrderNo, ref.subOrderNo())
+                                .eq(OrdSubOrder::getPayGroupNo, ref.orderNo())
+                                .eq(OrdSubOrder::getStoreOrderNo, ref.subOrderNo())
                                 .last(lock ? "FOR UPDATE" : ""));
         if (order == null
                 || sub == null
-                || !ref.orderNo().equals(order.getOrderNo())
-                || !ref.orderNo().equals(sub.getOrderNo())
-                || !ref.subOrderNo().equals(sub.getSubOrderNo())
+                || !ref.orderNo().equals(order.getPayGroupNo())
+                || !ref.orderNo().equals(sub.getPayGroupNo())
+                || !ref.subOrderNo().equals(sub.getStoreOrderNo())
                 || !scope.entityNo().equals(sub.getEntityNo())
                 || !scope.storeNo().equals(sub.getStoreNo())) throw missing();
         if ("CHANNEL".equals(source.getOrderMode())) {
@@ -1001,8 +1001,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 items.selectList(
                         Wrappers.<OrdItem>lambdaQuery()
                                 .eq(OrdItem::getTenantNo, scope.tenantNo())
-                                .eq(OrdItem::getOrderNo, ref.orderNo())
-                                .eq(OrdItem::getSubOrderNo, ref.subOrderNo()));
+                                .eq(OrdItem::getPayGroupNo, ref.orderNo())
+                                .eq(OrdItem::getStoreOrderNo, ref.subOrderNo()));
         var intent =
                 intents.selectOne(
                         Wrappers.<OrdCreateIntent>lambdaQuery()
@@ -1019,7 +1019,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 || sub.getInventoryLifecycleVersion() == null
                 || !Set.of(2, 3).contains(sub.getInventoryLifecycleVersion())
                 || facts.intent() == null
-                || !facts.order().getOrderNo().equals(facts.intent().getPayNo())
+                || !facts.order().getPayGroupNo().equals(facts.intent().getPayNo())
                 || !facts.source().getBuyerNo().equals(facts.intent().getUserNo())
                 || !OrdCreateIntent.COMMITTED.equals(facts.intent().getStatus())
                 || !"INDUSTRY_INVENTORY_V2".equals(facts.intent().getStockAuthority()))
@@ -1083,7 +1083,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         }
         var actual = new HashMap<String, Integer>();
         for (var line : proof.originalLines()) {
-            if (!facts.sub().getSubOrderNo().equals(line.fulfillmentRef())) throw conflict();
+            if (!facts.sub().getStoreOrderNo().equals(line.fulfillmentRef())) throw conflict();
             actual.merge(line.skuNo(), line.qty(), Math::addExact);
         }
         if (!expected.equals(actual)) throw conflict();
@@ -1092,7 +1092,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         var retained = new HashMap<String, Integer>();
         for (var line : original) {
             if (!facts.sub().getStoreNo().equals(line.storeNo())
-                    || !facts.sub().getSubOrderNo().equals(line.fulfillmentRef())
+                    || !facts.sub().getStoreOrderNo().equals(line.fulfillmentRef())
                     || line.lifecycleVersion() != proof.lifecycleVersion()) throw conflict();
             retained.merge(line.skuNo(), line.qty(), Math::addExact);
         }

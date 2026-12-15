@@ -34,11 +34,11 @@ class RefundPreparationOutsideTransactionTest {
         };
         var service=new RefundPreparationServiceImpl(cases,locks,payments,intents,query,executions,lines,owner,evidence,
                 legacy,new ObjectMapper(),children,manager,mock(RefundObligationService.class),mock(PlatformSwitchPort.class),false);
-        var as=new OrdAfterSale(); as.setAfterSaleNo("AS1"); as.setSubOrderNo("S1"); as.setOrderNo("O1");
+        var as=new OrdAfterSale(); as.setAfterSaleNo("AS1"); as.setStoreOrderNo("S1"); as.setPayGroupNo("O1");
         as.setStatus("REFUNDING"); as.setType("REFUND_ONLY"); as.setRefundMinor(100L);
-        var child=new OrdSubOrder(); child.setSubOrderNo("S1"); child.setOrderNo("O1"); child.setUserNo("U1");
+        var child=new OrdSubOrder(); child.setStoreOrderNo("S1"); child.setPayGroupNo("O1"); child.setUserNo("U1");
         child.setEntityNo("E1"); child.setStoreNo("ST1"); child.setPayAmount(100L); child.setFreightAmount(0L); child.setStatus("WAIT_FULFILL");
-        var parent=new OrdOrder(); parent.setOrderNo("O1"); parent.setUserNo("U1"); parent.setStatus("PAID");
+        var parent=new OrdOrder(); parent.setPayGroupNo("O1"); parent.setUserNo("U1"); parent.setStatus("PAID");
         parent.setPayAmount(100L); parent.setCurrency("USD"); parent.setPayChannel("WECHAT"); parent.setPayTradeNo("TX1");
         var item=new OrdItem(); item.setId(1L); item.setQty(1); item.setSkuNo("SKU1"); item.setPaidShareMinor(100L);
         when(cases.selectOne(any())).thenReturn(as); when(children.selectOne(any())).thenReturn(child);

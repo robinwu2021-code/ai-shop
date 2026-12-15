@@ -28,7 +28,7 @@ class OrderQueryServiceImplTest {
 
         static OrdOrder order() {
             OrdOrder o = new OrdOrder();
-            o.setOrderNo("O1");
+            o.setPayGroupNo("O1");
             o.setUserNo("U1");
             o.setStatus(OrdOrder.PAID);
             o.setPayAmount(15760L);
@@ -37,8 +37,8 @@ class OrderQueryServiceImplTest {
 
         static OrdSubOrder sub(String no, String entity, String status) {
             OrdSubOrder s = new OrdSubOrder();
-            s.setSubOrderNo(no);
-            s.setOrderNo("O1");
+            s.setStoreOrderNo(no);
+            s.setPayGroupNo("O1");
             s.setUserNo("U1");
             s.setEntityNo(entity);
             s.setStatus(status);
@@ -48,7 +48,7 @@ class OrderQueryServiceImplTest {
 
         static OrdItem item(String subNo, String title, int qty) {
             OrdItem i = new OrdItem();
-            i.setSubOrderNo(subNo);
+            i.setStoreOrderNo(subNo);
             i.setTitle(title);
             i.setQty(qty);
             i.setPrice(100L);
@@ -63,7 +63,7 @@ class OrderQueryServiceImplTest {
             if (!"U1".equals(userNo)) {
                 return null;
             }
-            return subs.stream().filter(s -> s.getSubOrderNo().equals(subOrderNo)).findFirst().orElse(null);
+            return subs.stream().filter(s -> s.getStoreOrderNo().equals(subOrderNo)).findFirst().orElse(null);
         }
 
         public List<OrdSubOrder> subsOf(String orderNo) {

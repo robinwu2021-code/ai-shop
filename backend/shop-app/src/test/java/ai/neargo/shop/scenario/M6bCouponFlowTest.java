@@ -365,7 +365,7 @@ class M6bCouponFlowTest {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                                 .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                                .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, payOrderNo))
+                                .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, payOrderNo))
                         .stream()
                         .mapToLong(s -> {
                             Long v = merchantFunded ? s.getDiscountMerchant() : s.getDiscountPlatform();

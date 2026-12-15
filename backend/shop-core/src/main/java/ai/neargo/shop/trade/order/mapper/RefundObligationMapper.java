@@ -27,7 +27,7 @@ public interface RefundObligationMapper extends TradeSqlMapper {
     Map<String,Object> pointsSource(String as);
     @Select("SELECT * FROM ord_refund_coupon_scope WHERE order_no=#{order}")
     Map<String,Object> scope(String order);
-    @Select("SELECT *, pay_group_no AS order_no FROM ord_pay_group WHERE pay_group_no=#{order} AND deleted=0 FOR UPDATE")
+    @Select("SELECT * FROM ord_pay_group WHERE pay_group_no=#{order} AND deleted=0 FOR UPDATE")
     OrdOrder lockPayment(String order);
     @Select("SELECT status FROM ord_store_order WHERE store_order_no=#{sub} AND deleted=0")
     String childStatus(String sub);

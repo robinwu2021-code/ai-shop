@@ -62,7 +62,7 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
         var command = new AfterSaleService.ApplyCommand(request.type(), request.reason(), request.images(),
                 null, request.reasonCode(), selected);
         var source = new AfterSaleService.SourceRequest(request.binding().source().sourceSystem(), key, hash);
-        return result(bound, afterSales.applyForBuyer(bound.order().getSubOrderNo(),
+        return result(bound, afterSales.applyForBuyer(bound.order().getStoreOrderNo(),
                 request.identity().buyerNo(), command, source));
     }
 
@@ -97,8 +97,8 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
                 || !Objects.equals(prior.getTenantNo(), identity.tenantNo())
                 || !Objects.equals(prior.getEntityNo(), identity.entityNo())
                 || !Objects.equals(prior.getUserNo(), identity.buyerNo())
-                || !Objects.equals(prior.getOrderNo(), binding.orderNo())
-                || !Objects.equals(prior.getSubOrderNo(), binding.subOrderNo()))
+                || !Objects.equals(prior.getPayGroupNo(), binding.orderNo())
+                || !Objects.equals(prior.getStoreOrderNo(), binding.subOrderNo()))
             throw BizException.of(ErrorCode.CONFLICT);
         return result(loadBound(null, identity, binding), afterSales.detailForBuyer(prior.getAfterSaleNo(), identity.buyerNo()));
     }
@@ -157,8 +157,8 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
     private Bound loadBound(OrdIndustryOrderSource row, IndustryAfterSalePort.Identity identity,
             IndustryAfterSalePort.Binding binding) {
         OrdSubOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, binding.subOrderNo())
-                        .eq(OrdSubOrder::getOrderNo, binding.orderNo())
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, binding.subOrderNo())
+                        .eq(OrdSubOrder::getPayGroupNo, binding.orderNo())
                         .eq(OrdSubOrder::getTenantNo, identity.tenantNo())
                         .eq(OrdSubOrder::getEntityNo, identity.entityNo())
                         .eq(OrdSubOrder::getStoreNo, identity.storeNo())
@@ -167,13 +167,13 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
                 || !Objects.equals(order.getEntityNo(), identity.entityNo())
                 || !Objects.equals(order.getStoreNo(), identity.storeNo())
                 || !Objects.equals(order.getUserNo(), identity.buyerNo())
-                || !Objects.equals(order.getOrderNo(), binding.orderNo())
-                || !Objects.equals(order.getSubOrderNo(), binding.subOrderNo())) throw missing();
+                || !Objects.equals(order.getPayGroupNo(), binding.orderNo())
+                || !Objects.equals(order.getStoreOrderNo(), binding.subOrderNo())) throw missing();
         OrdOrder payment = DataScopeContext.executeWithoutScope(() -> payments.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, binding.orderNo())
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, binding.orderNo())
                         .eq(OrdOrder::getTenantNo, identity.tenantNo())
                         .eq(OrdOrder::getUserNo, identity.buyerNo())));
-        if (payment == null || !Objects.equals(payment.getOrderNo(), binding.orderNo())
+        if (payment == null || !Objects.equals(payment.getPayGroupNo(), binding.orderNo())
                 || !Objects.equals(payment.getTenantNo(), identity.tenantNo())
                 || !Objects.equals(payment.getUserNo(), identity.buyerNo()) || blank(payment.getCurrency())) throw missing();
         return new Bound(row, order, payment.getCurrency());
@@ -210,7 +210,7 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
         }
         var originals = DataScopeContext.executeWithoutScope(() -> items.selectList(
                 Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, source.getSubOrderNo())));
+                        .eq(OrdItem::getStoreOrderNo, source.getSubOrderNo())));
         if (originals.size() != original.size() || originals.stream().anyMatch(item -> {
             var allocation = allocations.stream().filter(a -> a.orderItemId() == item.getId()).findFirst().orElse(null);
             int wanted = selected.getOrDefault(item.getId(), 0);
@@ -224,8 +224,8 @@ public class IndustryAfterSaleServiceImpl implements IndustryAfterSaleService {
     }
 
     private static IndustryAfterSalePort.Result result(Bound bound, AfterSaleVO original) {
-        if (original == null || !Objects.equals(original.orderNo(), bound.order().getOrderNo())
-                || !Objects.equals(original.subOrderNo(), bound.order().getSubOrderNo())) throw missing();
+        if (original == null || !Objects.equals(original.orderNo(), bound.order().getPayGroupNo())
+                || !Objects.equals(original.subOrderNo(), bound.order().getStoreOrderNo())) throw missing();
         var p = original.refundExecution();
         var progress = p == null ? null : new IndustryAfterSalePort.Progress(p.executionNo(), p.status(), p.phase(),
                 p.errorCode(), p.resourceStatus(), p.resourceErrorCode(), p.closureStatus(), p.cashStatus(),

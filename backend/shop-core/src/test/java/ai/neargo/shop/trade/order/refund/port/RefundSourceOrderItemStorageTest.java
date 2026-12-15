@@ -36,7 +36,6 @@ class RefundSourceOrderItemStorageTest {
                     )
                     """);
             sql.execute("INSERT INTO ord_item VALUES (1, 'SUB1', 0, 31), (2, 'SUB1', 1, 41)");
-            sql.execute("ALTER TABLE ord_item ADD COLUMN pay_group_no VARCHAR(32)");
             var configuration = new MybatisConfiguration(
                     new Environment("order-items", new JdbcTransactionFactory(), dataSource));
             configuration.setMapUnderscoreToCamelCase(true);

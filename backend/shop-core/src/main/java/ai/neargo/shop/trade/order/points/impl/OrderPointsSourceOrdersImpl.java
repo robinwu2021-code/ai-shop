@@ -65,7 +65,7 @@ public class OrderPointsSourceOrdersImpl implements PointsOrderPlacementCoordina
                     var order =
                             orders.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
-                                            .eq(OrdOrder::getOrderNo, orderNo)
+                                            .eq(OrdOrder::getPayGroupNo, orderNo)
                                             .last("FOR UPDATE"));
                     return order == null
                             ? null
@@ -95,7 +95,7 @@ public class OrderPointsSourceOrdersImpl implements PointsOrderPlacementCoordina
                     var root =
                             orders.selectOne(
                                     Wrappers.<OrdOrder>lambdaQuery()
-                                            .eq(OrdOrder::getOrderNo, draft.orderNo())
+                                            .eq(OrdOrder::getPayGroupNo, draft.orderNo())
                                             .last("FOR UPDATE"));
                     require(
                             root != null
@@ -109,14 +109,14 @@ public class OrderPointsSourceOrdersImpl implements PointsOrderPlacementCoordina
                     List<OrdSubOrder> children =
                             subs.selectList(
                                     Wrappers.<OrdSubOrder>lambdaQuery()
-                                            .eq(OrdSubOrder::getOrderNo, draft.orderNo()));
+                                            .eq(OrdSubOrder::getPayGroupNo, draft.orderNo()));
                     require(
                             children.size() == draft.allSubOrderNos().size(),
                             "POINTS_SOURCE_CHILDREN_CHANGED");
                     Map<String, OrdSubOrder> bySub = new HashMap<>();
                     for (var child : children) {
                         require(
-                                bySub.put(child.getSubOrderNo(), child) == null,
+                                bySub.put(child.getStoreOrderNo(), child) == null,
                                 "POINTS_SOURCE_CHILDREN_CHANGED");
                     }
                     require(
@@ -165,7 +165,7 @@ public class OrderPointsSourceOrdersImpl implements PointsOrderPlacementCoordina
                         List<OrdItem> lines =
                                 items.selectList(
                                         Wrappers.<OrdItem>lambdaQuery()
-                                                .eq(OrdItem::getSubOrderNo, target.subOrderNo()));
+                                                .eq(OrdItem::getStoreOrderNo, target.subOrderNo()));
                         Map<String, OrdItem> paid = new HashMap<>();
                         for (var line : lines) {
                             if (!Boolean.TRUE.equals(line.getIsGift())) {

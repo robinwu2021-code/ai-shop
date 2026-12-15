@@ -121,7 +121,7 @@ class RetailPaymentResolutionFlowTest {
     void callbackReplayKeepsOriginalCoordinatesAndCompletedResolution() {
         String no = "FACT" + UUID.randomUUID().toString().replace("-", "");
         var order = new ai.neargo.shop.trade.entity.OrdOrder();
-        order.setOrderNo(no);
+        order.setPayGroupNo(no);
         order.setUserNo("BUYER");
         var receipt = new ai.neargo.shop.spi.settle.SettlePort.PaymentReceipt("P-" + no, no, "BUYER", "WX",
                 "T-" + no, 1000, "CNY", "SUCCESS", null, "ORIGINAL-" + no);

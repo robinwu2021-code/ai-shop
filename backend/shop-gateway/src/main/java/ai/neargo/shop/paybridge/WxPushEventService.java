@@ -94,17 +94,17 @@ public class WxPushEventService {
     private int completeSubOrders(String orderNo) {
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, orderNo)
+                        .eq(OrdSubOrder::getPayGroupNo, orderNo)
                         .eq(OrdSubOrder::getStatus, OrdSubOrder.FULFILLING)));
         int n = 0;
         for (OrdSubOrder sub : subs) {
             try {
-                orderService.confirmReceipt(sub.getSubOrderNo());
+                orderService.confirmReceipt(sub.getStoreOrderNo());
                 n++;
             } catch (RuntimeException e) {
                 // 单张失败不影响同单其余（售后进行中之类会被业务规则拒，那是对的）
                 log.warn("wx.push.settlement subOrderNo={} reasonCode=CONFIRM_RECEIPT_FAILED errorType={}",
-                        sub.getSubOrderNo(), e.getClass().getSimpleName());
+                        sub.getStoreOrderNo(), e.getClass().getSimpleName());
             }
         }
         return n;
@@ -122,7 +122,7 @@ public class WxPushEventService {
                         Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
                                 .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayTradeNo, v).last("limit 1")));
                 if (o != null) {
-                    return o.getOrderNo();
+                    return o.getPayGroupNo();
                 }
                 continue;
             }

@@ -199,7 +199,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         row.setRefundAttemptNo(attemptNo);
         row.setEntityNo(order.getEntityNo());
         row.setStoreNo(order.getStoreNo());
-        row.setPayGroupNo(order.getOrderNo());
+        row.setPayGroupNo(order.getPayGroupNo());
         row.setStoreOrderNo(paid.getStoreOrderNo());
         row.setPaymentAttemptNo(paid.getAttemptNo());
         row.setPayOrderNo(paid.getPayOrderNo());
@@ -238,7 +238,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             first = byIdem(scope.storeNo(), idemKey);
             if (first == null) throw race;
         }
-        if (first != null) return replay(port, first, sha, order.getOrderNo());
+        if (first != null) return replay(port, first, sha, order.getPayGroupNo());
         return view(prepareRemote(port, row), false);
     }
 
@@ -288,7 +288,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     public RefundView get(Scope scope, String orderNo, String refundAttemptNo, boolean refresh) {
         OrdOrder order = unscoped(() -> requireOrder(scope, orderNo));
         OrdTerminalRefund row = reload(refundAttemptNo);
-        if (row == null || !row.getPayGroupNo().equals(order.getOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (row == null || !row.getPayGroupNo().equals(order.getPayGroupNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         if (refresh) {
             try {
                 row = sync(row);
@@ -524,7 +524,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     /** 本单在终端上收成功的那笔；不是本单的支付单回 NOT_FOUND，没收成功回 PAY_ORDER_STATE */
     private OrdTerminalPayment requirePaid(OrdOrder order, String payOrderNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getOrderNo())
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getPayGroupNo())
                 .eq("pay_order_no", payOrderNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
@@ -537,7 +537,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     /** 本单待退回的异常收款：不是本单的尝试回 NOT_FOUND，不是 EXCEPTION 或没有实收回 PAY_ORDER_STATE */
     private OrdTerminalPayment requireException(OrdOrder order, String attemptNo, boolean lock) {
-        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getOrderNo())
+        var q = new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("pay_group_no", order.getPayGroupNo())
                 .eq("attempt_no", attemptNo);
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
