@@ -121,17 +121,17 @@ public interface MerchantLoginService {
 
 | AC | 测试 | 跑过 | 消融 |
 |---|---|---|---|
-| AC1 | `MerchantLoginIsolationTest` | | 加一处 `usr_identity` 引用 → 变红 |
+| AC1 | `MerchantLoginIsolationTest`（不依赖会员登录服务 / 实体 / 建号接口；SQL 不出现会员表；不再用冻结的 `mch_account.user_no` 认人） | ✅ 3/3 | 加一处 `usr_identity`、一处 `AuthService` 引用、财务收件人改回 `user_no` → 三条全红 |
 | AC2 | `MerchantLoginMigrationMysqlTest#migratesRerunsAndRollsBack`（老板 Email / 手机 / 密码哈希原样进 `scope_key='*'`，名下各主体都挂到同一登录人） | ✅ 数据层；「迁移后用原密码真实登录」留到 166 冒烟 | |
-| AC3 | `StoreEmployeeLoginFlowTest`（改写） | | |
-| AC4–AC5 | `MerchantOtpLoginFlowTest#listsOnlyVerifiedStaffNumbers`、`#staffPhonePasswordRejected` | | |
+| AC3 | `StoreEmployeeLoginFlowTest` | ✅ 11/11 | |
+| AC4–AC5 | `MerchantStaffLoginRulesFlowTest#otpListsOnlyVerifiedStaffNumbers`、`#staffPhonePasswordIsRejected` | ✅ | |
 | AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`managerResetsPassword` A2、`managerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
 | AC11 | `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`（已有） | ✅ 4/4（dd5bd9bfc） | |
 | AC12 | `MerchantLoginMigrationMysqlTest`（真跑 38、39、39-rollback：登录人、E.164 换算、已验证规则、补号 1002 起跳过占用、身份键、重跑无变化且不踢新会话、回退后可再迁；五种脏数据各自中止且一行不写） | ✅ 2/2（MySQL，造数；现网 751 / 18 / 13 由脚本第 0 步打印核对） | 本次实跑先红后绿：同句两次读临时表 |
 | AC13 | `MpUserSwitchRemovedTest#memberTokenCannotBecomeMerchant`；`MpEndpointAuthTest` 删去该端点登记 | ✅ 1/1（MySQL） | 恢复切换端点 → 用例红 |
 | AC14 | `StoreOnlyStaffFlowTest#managerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
-| AC15 | `OwnershipTransferFlowTest#transferToStaffCreatesGlobalLogin` | | |
-| AC16 | `NewOwnerSignupFlowTest` | | |
+| AC15 | `MerchantStaffLoginRulesFlowTest#newOwnerSignsInWithHisGlobalLogin`（新老板验证码登录进原主体；原老板旧会话立刻降权） | ✅ | |
+| AC16 | `MerchantFlowReviewFixesTest#unifiedLoginCreatesMerchantLoginOnly`、`BizIdentityNativeMysqlTest` | ✅ | |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
 
@@ -160,6 +160,8 @@ public interface MerchantLoginService {
 | 21. 并进商家端的小程序包（`with-biz`）入口改走商家端登录页 | 原来拿会员令牌换商家令牌，端点 W6 已删，入口就断了。现在有商家会话直接进，没有去 `/pkg-biz/pages/login/index`；微信通知的深链在已登录时仍生效，未登录时登录后落工作台。「商家运营」卡在这种包里对所有人显示：会员资料看不出他是不是商家 |
 | 22. `TestIdentityService`、`DevSeeder` 无需再改 | 测试身份的统一码 / 密码来自配置，不落帐号表，商家端校验（`MerchantCredentialVerifier`）W3 已接上；种子老板 W3/W4 已写 `mch_login`。测试侧新增共享的 `support/MerchantApplications`，70 余个类不再各抄一份会员开店 |
 | 23. W8 补掉 W3/W4 的三处遗留 | ① 改登录凭证时同一条 UPDATE 写了两次 `verified_at`（MySQL 放行、H2 报错，测试默认库是 H2）→ 字段改 `updateStrategy=ALWAYS`，只用 `updateById`；② `shop-merchant` 五个测试类手写的建表仍是会员列，改成 `login_no` / `mch_login`；③ 方案购买确认收款时多查了一列冻结的 `owner_user_no`（没人用，脚本 40 删列后会报错），去掉 |
+| 24. W9 查出并修掉的遗留 | ① 积分对账单的财务通知按冻结的会员号寄：迁移后的老板收不到、新老板寄到没人看的号上 → 老板用 `login_no`、员工用 `mch_account_no`；② 票据里的 `VerifiedPrincipal` 从会员 `AuthService` 里拿出来单独成类；③ `BizMerchantController` 去掉没用到的 `UserService` |
+| 25. 运营端「注册账号」列表改列老板 | 用户 2026-12-15 定：只列老板，员工不列。取 `mch_login` 全局登录人（含还没开店的），移转后只剩员工身份的原老板不列；主体数、门店数只算 `is_owner=1`。响应字段名不变，`userNo` 现为商家登录人号。脚本 39 同时把老板的 `created_at` 取自原会员帐号，否则全部显示成迁移当天注册。菜单名「用户数据」在库里，未改。从没开过店的旧会员不迁，下次开新店时才有商家登录人 |
 
 ### W8 测试结果（2026-12-15）
 
@@ -167,3 +169,8 @@ public interface MerchantLoginService {
 - 各模块自带测试（除 `shop-app`）：全绿，跳过的按原有环境条件跳过。`EntityPlanPurchaseMysqlTest` 单独接本机库跑：29 条里 3 条失败，登录改造前的代码同样这 3 条失败。
 - c-app：`vue-tsc` 通过，634 条测试全绿，`with-biz` 并包构建成功（只验到构建产物，没在真机或开发者工具里点过）。
 - **没跑通**：e2e 旅程 J1–J4 已改写，但 e2e 环境本身缺会员营销库配置、起不来，只验到编译；`PaymentInvoicePrintEndToEndTest` 在 H2 上开店登录已通，开票那条因 H2 测试 schema 缺 `invoice_usage` 列仍失败。
+
+### W9 测试结果（2026-12-15，MySQL 全量，44 分钟）
+
+- 7469 条，116 条失败，390 条跳过。与 2026-12-13 的全量比多出 19 条：17 条在登录改造前的代码上同样失败；2 条是发票测试（一条是本机残留的旧迁移文件，清掉即绿；一条重跑即绿）。**没有登录改造引入的失败**，其余 97 条都在 12-13 的名单里。
+- 第 25 项与脚本 39 的改动在全量之后，另跑 `CustomerReportingMysqlTest` 7/7、`MerchantLoginMigrationMysqlTest` 2/2、隔离测试 3/3。

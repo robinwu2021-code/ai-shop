@@ -53,7 +53,7 @@ class BizStoreSetupTest {
     @Test
     void quickStartRejectsInvalidStoreNamesBeforeEnteringTheBusinessFlow() throws Exception {
         var merchants = mock(MerchantAdminPort.class);
-        var controller = new BizMerchantController(false, "TW", null, null, null, null, null, null,
+        var controller = new BizMerchantController(false, "TW", null, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, merchants, null, null);
         try (var validator = new LocalValidatorFactoryBean()) {
             validator.afterPropertiesSet();

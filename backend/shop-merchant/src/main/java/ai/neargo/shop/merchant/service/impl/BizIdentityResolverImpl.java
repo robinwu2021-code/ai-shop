@@ -260,7 +260,6 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         var self = memberships.get(0);
         var view = new ai.neargo.shop.merchant.entity.MchAccount();
         view.setMchAccountNo(self.getMchAccountNo());
-        view.setUserNo(self.getUserNo());
         view.setLoginNo(self.getLoginNo());
         view.setEntityNo(entityNo);
         view.setIsOwner(true);

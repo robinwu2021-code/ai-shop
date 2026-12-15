@@ -18,8 +18,8 @@ import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.service.LoginIdentityService;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
-import ai.neargo.shop.user.service.AuthService;
 import ai.neargo.shop.user.service.LoginTicketService;
+import ai.neargo.shop.user.service.VerifiedPrincipal;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 商家端登录选身份（TDD-商家端独立登录与员工帐号 W3）：登录人与凭证只在 {@code mch_login*}，不读写会员表。
  *
- * <p>票据里的 principal（沿用 {@link AuthService.VerifiedPrincipal} 这个值类型，其 {@code userNo} 存商家登录人号）：
+ * <p>票据里的 principal（沿用 {@link VerifiedPrincipal} 这个值类型，其 {@code userNo} 存商家登录人号）：
  * <ul>
  *   <li>{@code ACCOUNT} —— 已证明持有该全局登录人（手机 / Email + 密码，或已登录的老板会话）；列老板身份，
  *       再加该老板已验证号码对应的各主体员工身份</li>
@@ -202,11 +202,11 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         return out;
     }
 
-    private List<Identity> list(AuthService.VerifiedPrincipal principal, Locale locale) {
+    private List<Identity> list(VerifiedPrincipal principal, Locale locale) {
         return list(principal, locale, false);
     }
 
-    private List<Identity> list(AuthService.VerifiedPrincipal principal, Locale locale, boolean lock) {
+    private List<Identity> list(VerifiedPrincipal principal, Locale locale, boolean lock) {
         if (STORE_EMPLOYEE.equals(principal.type())) {
             // 只有登录时认出的那一个身份，且此刻仍在职、仍属于这家店、仍是这个登录人
             String[] key = principal.value().split(":", 2);
@@ -271,11 +271,11 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         }
     }
 
-    private static AuthService.VerifiedPrincipal principal(MerchantCredentialVerifier.Verified v, String grant) {
+    private static VerifiedPrincipal principal(MerchantCredentialVerifier.Verified v, String grant) {
         // 密码登录证明的是「这个全局登录人」；验证码证明的是「这个号码」
         return MerchantCredentialVerifier.GRANT_PASSWORD.equals(grant)
-                ? new AuthService.VerifiedPrincipal(ACCOUNT, null, v.loginNo())
-                : new AuthService.VerifiedPrincipal(v.type(), v.value(), v.loginNo());
+                ? new VerifiedPrincipal(ACCOUNT, null, v.loginNo())
+                : new VerifiedPrincipal(v.type(), v.value(), v.loginNo());
     }
 
     @Override
@@ -298,7 +298,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 var employee = employeeByCode(companyCode, employeeCode, false);
                 if (employee == null || employee.getLoginNo() == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
                 logins.verifyPassword(employee.getLoginNo(), password);
-                var proof = new AuthService.VerifiedPrincipal(EMPLOYEE_CODE, companyCode + ":" + employeeCode,
+                var proof = new VerifiedPrincipal(EMPLOYEE_CODE, companyCode + ":" + employeeCode,
                         employee.getLoginNo());
                 return issue(proof, agreed, market, null, null, locale);
             });
@@ -366,7 +366,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 guard.failed(a, "STORE_CLOSED", false);
                 throw new BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN, Map.of("reason", "STORE_CLOSED"));
             }
-            var proof = new AuthService.VerifiedPrincipal(STORE_EMPLOYEE, store.getStoreNo() + ":" + employeeCode, person);
+            var proof = new VerifiedPrincipal(STORE_EMPLOYEE, store.getStoreNo() + ":" + employeeCode, person);
             var identities = list(proof, locale);
             if (identities.isEmpty()) throw fail(a, "NOT_IN_STORE", true);
             var issued = tickets.issue(proof, agreed, market, identities.stream().map(Identity::identityNo).toList(),
@@ -421,7 +421,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 .last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1"));
     }
 
-    private IdentityChoice issue(AuthService.VerifiedPrincipal p, Boolean agreed, String market,
+    private IdentityChoice issue(VerifiedPrincipal p, Boolean agreed, String market,
                                  LoginUser origin, String token, Locale locale) {
         var identities = list(p, locale);
         if (EMPLOYEE_CODE.equals(p.type()) && identities.isEmpty()) throw BizException.of(ErrorCode.PASSWORD_INVALID);
@@ -448,7 +448,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 return new IdentityChoice(null, 0, List.of(own), false, own.identityNo());
             }
             requireGlobal(user.userNo());
-            return issue(new AuthService.VerifiedPrincipal(ACCOUNT, null, user.userNo()), true, null, user, token, locale);
+            return issue(new VerifiedPrincipal(ACCOUNT, null, user.userNo()), true, null, user, token, locale);
         });
     }
 
@@ -493,7 +493,7 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     }
 
     /** 选「老板」进入：密码 / 老板会话给的是登录人；验证码给的是号码，按号码找全局登录人并记为已验证 */
-    private MchLogin ownerLogin(AuthService.VerifiedPrincipal p) {
+    private MchLogin ownerLogin(VerifiedPrincipal p) {
         String loginNo = p.userNo();
         if (loginNo == null && p.value() != null)
             loginNo = logins.findByCredential(MchLoginCredential.GLOBAL, p.type(), p.value()).map(MchLogin::getLoginNo).orElse(null);

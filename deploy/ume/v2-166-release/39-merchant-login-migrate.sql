@@ -16,7 +16,7 @@ SET SESSION innodb_lock_wait_timeout = 10;
 DROP TEMPORARY TABLE IF EXISTS tmp39_owner, tmp39_staff, tmp39_cred, tmp39_member, tmp39_code;
 CREATE TEMPORARY TABLE tmp39_owner (
   user_no varchar(32) NOT NULL PRIMARY KEY, login_no varchar(32), already tinyint NOT NULL, tenant_no varchar(32),
-  display_name varchar(64), market varchar(8), status varchar(10), KEY (login_no)
+  display_name varchar(64), market varchar(8), status varchar(10), registered_at datetime, KEY (login_no)
 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 CREATE TEMPORARY TABLE tmp39_staff (
   account_id bigint unsigned NOT NULL PRIMARY KEY, login_no varchar(32) NOT NULL, tenant_no varchar(32), entity_no varchar(32) NOT NULL,
@@ -39,9 +39,9 @@ START TRANSACTION;
 
 -- ---------------------------------------------------------------- 待迁数据（只写临时表）
 
-INSERT INTO tmp39_owner (user_no, login_no, already, tenant_no, display_name, market, status)
+INSERT INTO tmp39_owner (user_no, login_no, already, tenant_no, display_name, market, status, registered_at)
 SELECT p.owner_user_no, COALESCE(l.login_no, CONCAT('MLGO', LPAD(u.id, 12, '0'))), l.login_no IS NOT NULL, u.tenant_no,
-       u.nickname, u.market, IF(u.status IN ('NORMAL', 'ACTIVE') AND u.deleted = 0, 'ACTIVE', 'DISABLED')
+       u.nickname, u.market, IF(u.status IN ('NORMAL', 'ACTIVE') AND u.deleted = 0, 'ACTIVE', 'DISABLED'), u.created_at
   FROM (SELECT DISTINCT owner_user_no FROM mch_entity WHERE owner_login_no IS NULL AND owner_user_no <> '') p
   LEFT JOIN usr_account u ON u.user_no = p.owner_user_no
   LEFT JOIN mch_login l ON l.migrated_from_user_no = p.owner_user_no AND l.scope_entity_no IS NULL AND l.deleted = 0;
@@ -128,8 +128,8 @@ SET @pending = (SELECT COUNT(*) FROM tmp39_owner) + (SELECT COUNT(*) FROM tmp39_
 
 -- ---------------------------------------------------------------- 1. 登录人与凭证
 
-INSERT INTO mch_login (tenant_no, login_no, scope_entity_no, display_name, status, origin, market, migrated_from_user_no, created_by)
-SELECT tenant_no, login_no, NULL, display_name, status, 'MIGRATED', market, user_no, 'SCRIPT-39' FROM tmp39_owner WHERE already = 0;
+INSERT INTO mch_login (tenant_no, login_no, scope_entity_no, display_name, status, origin, market, migrated_from_user_no, created_at, created_by)
+SELECT tenant_no, login_no, NULL, display_name, status, 'MIGRATED', market, user_no, COALESCE(registered_at, CURRENT_TIMESTAMP), 'SCRIPT-39' FROM tmp39_owner WHERE already = 0;
 INSERT INTO mch_login (tenant_no, login_no, scope_entity_no, display_name, status, pwd_change_required, temp_pwd_expires_at, pwd_set_by,
   origin, migrated_from_user_no, created_by)
 SELECT tenant_no, login_no, entity_no, display_name, 'ACTIVE', COALESCE(pwd_change_required, 0), temp_pwd_expires_at, pwd_set_by,

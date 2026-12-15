@@ -121,6 +121,9 @@ class MerchantLoginMigrationMysqlTest {
         assertThat(no).startsWith("MLGO");
         assertThat(boss).containsEntry("status", "ACTIVE").containsEntry("origin", "MIGRATED").containsEntry("market", "TW");
         assertThat(one("SELECT status FROM mch_login WHERE migrated_from_user_no='U2'")).isEqualTo("DISABLED");
+        // 注册时间照搬会员帐号的，不是迁移当天
+        assertThat(count("mch_login WHERE scope_entity_no IS NULL AND created_at='2026-03-04 05:06:07'")).isEqualTo(
+                count("mch_login WHERE scope_entity_no IS NULL AND origin='MIGRATED'")).isPositive();
         assertThat(db.queryForList("SELECT CONCAT(cred_type,'=',cred_value) FROM mch_login_credential WHERE login_no=? AND scope_key='*'",
                 String.class, no)).containsExactlyInAnyOrder("EMAIL=boss.one@example.test", "PHONE=+886911000001", "PASSWORD=hash-boss");
         assertThat(count("mch_login_credential WHERE scope_key='*' AND verified_at IS NULL")).isZero();
@@ -172,7 +175,7 @@ class MerchantLoginMigrationMysqlTest {
     }
 
     private void member(String no, String name, String status) {
-        db.update("INSERT INTO usr_account(tenant_no,user_no,nickname,market,status) VALUES('MAIN',?,?,'TW',?)", no, name, status);
+        db.update("INSERT INTO usr_account(tenant_no,user_no,nickname,market,status,created_at) VALUES('MAIN',?,?,'TW',?,'2026-03-04 05:06:07')", no, name, status);
     }
 
     private void identity(String user, String type, String value, boolean verified, int deleted) {

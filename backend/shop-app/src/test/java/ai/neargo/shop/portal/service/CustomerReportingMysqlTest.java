@@ -44,6 +44,8 @@ class CustomerReportingMysqlTest {
   }
   @Test void registrationsIncludeUnbuiltAccountsAndScopeBeforeCountsPagingAndTrend(){
     var r=reporting.registrations(all,filter(null,null,1,1));assertEquals(3,r.total());assertEquals(1,r.withoutStores());assertEquals(3,r.newLast30Days());assertEquals(30,r.trend().size());assertEquals("U0",r.page().records().getFirst().userNo());
+    assertEquals(List.of("U0","U2","U1"),reporting.registrations(all,filter(null,null,1,20)).page().records().stream().map(Registration::userNo).toList());
+    assertTrue(reporting.registrationStores(all,"STAFF1").isEmpty());assertTrue(reporting.registrationStores(all,"EXOWNER").isEmpty());
     var scoped=reporting.registrations(one,filter(null,null,1,1));assertEquals(1,scoped.total());assertEquals(0,scoped.withoutStores());assertEquals("U1",scoped.page().records().getFirst().userNo());assertEquals(2,scoped.page().records().getFirst().storeCount());assertEquals(1,scoped.newLast30Days());
     assertEquals(0,reporting.registrations(empty,filter(null,null,1,20)).total());assertTrue(reporting.registrationStores(one,"U2").isEmpty());assertEquals(List.of("S1","S2"),reporting.registrationStores(one,"U1").stream().map(StoreLink::storeNo).toList());
   }

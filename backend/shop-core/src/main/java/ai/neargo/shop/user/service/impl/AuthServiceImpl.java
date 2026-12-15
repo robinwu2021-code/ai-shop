@@ -11,6 +11,7 @@ import ai.neargo.shop.common.otp.service.OtpSendService.VerifyCommand;
 import ai.neargo.shop.auth.RequestMetaContext;
 import java.util.Map;
 import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.user.service.VerifiedPrincipal;
 import ai.neargo.shop.user.service.EmailOtpService;
 import ai.neargo.shop.spi.user.WxPhonePort;
 import ai.neargo.shop.auth.Realm;

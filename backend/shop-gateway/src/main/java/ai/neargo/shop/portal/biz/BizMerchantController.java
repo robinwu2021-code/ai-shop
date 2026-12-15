@@ -48,7 +48,6 @@ import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.merchant.service.MerchantLoginService;
 import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.user.service.UserService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,7 +80,6 @@ public class BizMerchantController {
     private final boolean typedCreation;
     private final MerchantService merchantService;
     private final OpsService opsService;
-    private final UserService userService;
     private final BizIdentityResolver identityResolver;
     private final MerchantStoreService storeService;
     private final MerchantPaymentService paymentService;
@@ -123,7 +121,7 @@ public class BizMerchantController {
                                  ObjectProvider<MarketPort> markets,
                                  ai.neargo.shop.merchant.service.DebtService debtService,
                                  MerchantService merchantService, OpsService opsService,
-                                 UserService userService, BizIdentityResolver identityResolver,
+                                 BizIdentityResolver identityResolver,
                                  MerchantStoreService storeService,
                                  MerchantPaymentService paymentService, FoundationPaymentAccess paymentAccess,
                                  StoreAdminService storeAdminService,
@@ -155,7 +153,6 @@ public class BizMerchantController {
         this.debtService = debtService;
         this.merchantService = merchantService;
         this.opsService = opsService;
-        this.userService = userService;
         this.identityResolver = identityResolver;
     }
 

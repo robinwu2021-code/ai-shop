@@ -56,14 +56,16 @@ public class OpsCustomerDirectoryPortImpl implements OpsCustomerDirectoryPort {
     }
 
     private static String accountWhere(Scope s) {
-        // usr_account.entity_no is a favourite store, never an ownership or visibility anchor.
-        return "u.tenant_no=:tenant AND u.deleted=0 AND " + (s.all() ? "1=1"
-                : "EXISTS (SELECT 1 FROM mch_account a WHERE a.tenant_no=u.tenant_no AND a.user_no=u.user_no AND a.deleted=0 AND a.status='ACTIVE' AND "
-                        + scope(s, "a.entity_no") + ")");
+        // 只列老板：全局登录人，含注册了还没开店的。员工登录人属于某个主体，不列；
+        // 移转后名下没有主体、只剩员工身份的原老板也不列。
+        String owns = "EXISTS (SELECT 1 FROM mch_account a WHERE a.tenant_no=u.tenant_no AND a.login_no=u.login_no AND a.is_owner=1 AND a.deleted=0 AND a.status='ACTIVE'";
+        return "u.tenant_no=:tenant AND u.deleted=0 AND u.scope_entity_no IS NULL AND " + (s.all()
+                ? "(" + owns + ") OR NOT EXISTS (SELECT 1 FROM mch_account a WHERE a.tenant_no=u.tenant_no AND a.login_no=u.login_no AND a.deleted=0 AND a.status='ACTIVE'))"
+                : owns + " AND " + scope(s, "a.entity_no") + ")");
     }
 
     private static String registrationStoreWhere(Scope s) {
-        return "a.tenant_no=:tenant AND a.user_no=u.user_no AND a.deleted=0 AND a.status='ACTIVE' AND "
+        return "a.tenant_no=:tenant AND a.login_no=u.login_no AND a.is_owner=1 AND a.deleted=0 AND a.status='ACTIVE' AND "
                 + scope(s, "a.entity_no");
     }
 
@@ -96,22 +98,22 @@ public class OpsCustomerDirectoryPortImpl implements OpsCustomerDirectoryPort {
     public Registrations registrations(Scope s, String keyword, long page, long size, LocalDate dailyFrom) {
         var p = params(s).addValue("keyword", like(keyword)).addValue("limit", size)
                 .addValue("offset", (page - 1) * size);
-        String where = accountWhere(s) + " AND (u.user_no LIKE :keyword OR u.nickname LIKE :keyword)";
+        String where = accountWhere(s) + " AND (u.login_no LIKE :keyword OR u.display_name LIKE :keyword)";
         String associations = registrationStoreWhere(s);
         String storeCount = "(SELECT COUNT(DISTINCT st.store_no) FROM mch_account a JOIN mch_store st ON st.tenant_no=a.tenant_no AND st.entity_no=a.entity_no AND st.deleted=0 WHERE "
                 + associations + ")";
-        var records = jdbc.query("SELECT u.user_no,u.nickname,u.status,u.market,u.created_at,"
+        var records = jdbc.query("SELECT u.login_no,u.display_name,u.status,u.market,u.created_at,"
                 + "(SELECT COUNT(DISTINCT a.entity_no) FROM mch_account a WHERE " + associations + ") entity_count,"
-                + storeCount + " store_count FROM usr_account u WHERE " + where
-                + " ORDER BY u.created_at DESC,u.user_no DESC LIMIT :limit OFFSET :offset", p,
-                (r, n) -> new Registration(r.getString("user_no"), r.getString("nickname"), r.getString("status"),
+                + storeCount + " store_count FROM mch_login u WHERE " + where
+                + " ORDER BY u.created_at DESC,u.login_no DESC LIMIT :limit OFFSET :offset", p,
+                (r, n) -> new Registration(r.getString("login_no"), r.getString("display_name"), r.getString("status"),
                         r.getString("market"), r.getTimestamp("created_at").toInstant().toEpochMilli(),
                         r.getLong("entity_count"), r.getLong("store_count")));
-        long total = count("SELECT COUNT(*) FROM usr_account u WHERE " + where, p);
-        long without = count("SELECT COUNT(*) FROM usr_account u WHERE " + where + " AND " + storeCount + "=0", p);
+        long total = count("SELECT COUNT(*) FROM mch_login u WHERE " + where, p);
+        long without = count("SELECT COUNT(*) FROM mch_login u WHERE " + where + " AND " + storeCount + "=0", p);
         p.addValue("from", dailyFrom.atStartOfDay());
         var daily = new HashMap<String, Long>();
-        jdbc.query("SELECT DATE(u.created_at) day,COUNT(*) total FROM usr_account u WHERE " + where
+        jdbc.query("SELECT DATE(u.created_at) day,COUNT(*) total FROM mch_login u WHERE " + where
                 + " AND u.created_at>=:from GROUP BY DATE(u.created_at)", p,
                 r -> {
                     daily.put(r.getString("day"), r.getLong("total"));
@@ -122,8 +124,8 @@ public class OpsCustomerDirectoryPortImpl implements OpsCustomerDirectoryPort {
     @Override
     public List<StoreLink> registrationStores(Scope s, String userNo) {
         var p = params(s).addValue("user", userNo);
-        return jdbc.query("SELECT DISTINCT st.store_no,st.name,st.entity_no,b.brand_no,b.name brand_name FROM mch_account a JOIN usr_account u ON u.tenant_no=a.tenant_no AND u.user_no=a.user_no AND u.deleted=0 JOIN mch_store st ON st.tenant_no=a.tenant_no AND st.entity_no=a.entity_no AND st.deleted=0 "
-                + brandJoins() + " WHERE a.tenant_no=:tenant AND a.user_no=:user AND a.deleted=0 AND a.status='ACTIVE' AND "
+        return jdbc.query("SELECT DISTINCT st.store_no,st.name,st.entity_no,b.brand_no,b.name brand_name FROM mch_account a JOIN mch_login u ON u.tenant_no=a.tenant_no AND u.login_no=a.login_no AND u.scope_entity_no IS NULL AND u.deleted=0 JOIN mch_store st ON st.tenant_no=a.tenant_no AND st.entity_no=a.entity_no AND st.deleted=0 "
+                + brandJoins() + " WHERE a.tenant_no=:tenant AND a.login_no=:user AND a.is_owner=1 AND a.deleted=0 AND a.status='ACTIVE' AND "
                 + scope(s, "a.entity_no") + " ORDER BY st.store_no", p, OpsCustomerDirectoryPortImpl::store);
     }
 

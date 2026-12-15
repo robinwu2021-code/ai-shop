@@ -16,7 +16,10 @@ public class StoreFinanceRecipientsPortImpl implements StoreFinanceRecipientsPor
   var active=accounts.selectList(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getEntityNo,merchant).eq(MchAccount::getStatus,MchAccount.ACTIVE).last("LIMIT 501"));
   if(active.size()>500)throw new IllegalStateException("POINTS_FINANCE_RECIPIENT_LIMIT");
   Set<String> result=new LinkedHashSet<>();
-  for(var account:active){String receiver=account.getUserNo();if(receiver==null || receiver.isBlank())receiver=account.getMchAccountNo();
+  for(var account:active){
+   // 收件人要与登录后的会话主体一致：老板是商家登录人号，员工是成员号
+   String receiver=Boolean.TRUE.equals(account.getIsOwner())?account.getLoginNo():account.getMchAccountNo();
+   if(receiver==null || receiver.isBlank())continue;
    var context=identities.resolve(receiver,store);
    // The resolver selects the subject, while BizContextFilter selects an authorized store.
    // Check membership first, then evaluate the permission in the requested store.

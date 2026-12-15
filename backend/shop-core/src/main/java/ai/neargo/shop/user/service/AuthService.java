@@ -48,8 +48,6 @@ public interface AuthService {
      */
     LoginResult login(LoginCommand req);
 
-    record VerifiedPrincipal(String type, String value, String userNo) {}
-
     /** Verify only: no account, credential or session writes. */
     VerifiedPrincipal verify(LoginCommand req);
 
