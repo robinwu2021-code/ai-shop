@@ -82,6 +82,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Autowired private PosActivitySaleMapper posFacts;
     /** 付清即实扣建单时锁的库存（lockNo = 子单号）；现金、收款码、付款链接都经 {@link #settle} */
     @Autowired private StockPort stock;
+    /**
+     * 终端收款（订单改造 C5：记现金前看有没有终端收款在进行中）。终端收款也依赖本服务，取用时才解析；单测里没有时为空
+     */
+    @Autowired(required = false)
+    private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> terminalPayments;
     /** 付清时冻结柜台收银小票（打印 G1）；没装打印时为空 */
     @Autowired(required = false)
     private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts;
@@ -115,7 +120,19 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (sub == null) return;
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!sub.getCurrency().equals(currency)) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+        requireNoTerminalCharge(sub);
         settle(sub);
+    }
+
+    /**
+     * 订单改造 C5：终端收款进行中不收现金 —— 终端按记现金之前的应付收款，再收现金就多收。在订单已锁的事务里判断（与终端建单互斥），
+     * 拒绝时整笔现金记录随事务回滚。多付的现金照旧接受（记入已收，找零不另记）。
+     */
+    private void requireNoTerminalCharge(OrdSubOrder sub) {
+        var terminal = terminalPayments == null ? null : terminalPayments.getIfAvailable();
+        if (terminal != null && terminal.hasActive(sub.getStoreOrderNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+        }
     }
 
     @Override
