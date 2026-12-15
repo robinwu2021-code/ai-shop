@@ -177,11 +177,22 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /** 收款单（出码、付款链接）挂到的那一行：门店订单号与收款记录号（C8：近端退款结果落帐用） */
     @Select("""
-            SELECT store_order_no,record_no,pay_channel FROM ord_payment
+            SELECT store_order_no,store_no,record_no,pay_channel,amount_minor,exception_reason FROM ord_payment
             WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source='STORE_COLLECT' AND purpose='PAY' AND deleted=0
             LIMIT 1
             """)
     java.util.Map<String, Object> collectionRow(String no);
+
+    /** 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退 */
+    @Select("""
+            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor FROM ord_payment p
+            WHERE p.tenant_no='MAIN' AND p.source='STORE_COLLECT' AND p.purpose='PAY' AND p.exception_reason='LATE'
+                AND p.pay_order_no IS NOT NULL AND p.deleted=0
+                AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
+                    AND r.purpose='REFUND' AND r.deleted=0)
+            ORDER BY p.id LIMIT #{limit}
+            """)
+    List<java.util.Map<String, Object>> lateCollections(int limit);
 
     /** 订单改造 C8：一行退款（负数）。{@code source} OFFLINE 是现金退款，STORE_COLLECT 是收款单原路退 */
     @Insert("""

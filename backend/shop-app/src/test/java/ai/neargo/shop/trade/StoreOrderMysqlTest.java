@@ -387,6 +387,33 @@ class StoreOrderMysqlTest {
                 new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.orderNo(), amount, "客人退货", key));
     }
 
+    /** 订单改造 K6：取消后才付成功的收款记 LATE，任务原路退全额并记一行退回；订单仍是已取消、已退不变；重跑不再退 */
+    @Test
+    void lateCollectionOnACancelledOrderIsReturnedAutomaticallyOnce() {
+        var view = sale("POS-K6-LATE");
+        orders.cancel(CLERK, view.orderNo(), "不要了");
+        settlements.attachCollection(collection("PYO-K6-LATE", "S1", view.subOrderNo(), "TWD", 1000));
+        assertEquals("LATE", jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no='PYO-K6-LATE'",
+                String.class));
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        collectionRefunds.status = "PROCESSING";
+        job.run(null);
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND store_order_no='"
+                + view.subOrderNo() + "'"), "处理中先不记");
+        collectionRefunds.status = "SUCCEEDED";
+        job.run(null);
+        job.run(null);
+        assertEquals(List.of("PYO-K6-LATE/1000/" + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-K6-LATE")),
+                collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).distinct().toList(),
+                "同一个外部退款号");
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
+                + " AND store_order_no='" + view.subOrderNo() + "'"));
+        assertEquals(2, collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).count(),
+                "退回记上之后不再找 near-pay");
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
     /** 订单改造 C8：现金先退一部分、再退剩余；退完转已退款并归还库存；同键重放不多退，同键不同金额冲突 */
     @Test
     void cashRefundsInPartsThenInFullRestoresStockAndReplaysByKey() {

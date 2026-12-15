@@ -275,10 +275,36 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                                           java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
         if (row == null) return false;
+        if ("LATE".equals(col(row, "exception_reason"))) {
+            recordLateReturn(row, payOrderNo, refundNo, refundMinor, refundedAt);
+            return true;
+        }
         recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), "STORE_COLLECT", null, payOrderNo,
                 (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor, "REFUND",
                 refundedAt, operator));
         return true;
+    }
+
+    /**
+     * 订单改造 K6：取消后才到账的那笔原路退回了。记一行退回（note RETURN）抵掉，不算订单的退款：不改已退、不转状态、不发退款事件。
+     */
+    private void recordLateReturn(java.util.Map<String, Object> row, String payOrderNo, String refundNo, long refundMinor,
+                                  java.time.LocalDateTime refundedAt) {
+        writes.execute(tx -> {
+            var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                    .eq("store_order_no", col(row, "store_order_no")).last("LIMIT 1 FOR UPDATE")));
+            if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), "STORE_COLLECT", refundNo)) > 0) {
+                return null;
+            }
+            unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
+                    BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
+                    "STORE_COLLECT", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
+                    RETURN_NOTE, refundedAt, null));
+            log.info("[store-order] {} 取消后到账的收款 {} 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo, refundNo,
+                    refundMinor);
+            return null;
+        });
     }
 
     /** {已退（不含退回异常收款）, 退回异常收款} */
