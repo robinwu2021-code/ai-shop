@@ -50,6 +50,9 @@ public class MchAccount extends BaseEntity {
     /** Verified login user. Separate from the legacy membership link used by the mini app. */
     private String loginUserNo;
 
+    /** 商家登录人（mch_login.login_no）：老板指全局登录人，员工指本主体登录人。登录资料只看它，不再看上面几列。 */
+    private String loginNo;
+
     /** 帐号类型（19 号方案 §15.1）：{@link #KIND_CONTACT} 有手机或 Email / {@link #KIND_STORE_ONLY} 只能门店代码登录。 */
     private String accountKind;
     /** 1 = 下次登录必须先改密码（拿到的是临时密码）。 */

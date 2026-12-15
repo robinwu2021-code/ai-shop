@@ -237,6 +237,14 @@ public final class MerchantMappers {
     }
 
 
+    /** 商家登录人（TDD-商家端独立登录与员工帐号）：只由 MerchantLoginService 读写。 */
+    public interface MchLoginMapper extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchLogin> {
+    }
+
+    /** 商家登录凭证：只由 MerchantLoginService 读写。 */
+    public interface MchLoginCredentialMapper extends PlatformTableMapper<ai.neargo.shop.merchant.entity.MchLoginCredential> {
+    }
+
     /** 商家子账号：账号 ↔ 主体的成员关系。**身份来源**（取代 mch_entity.owner_user_no）。 */
     public interface MchAccountMapper extends PlatformTableMapper<MchAccount> {
         /** Personnel account linking and suspension serialize on the existing canonical membership row. */
