@@ -459,7 +459,6 @@
 /biz/x/food/checks/{checkNo}/cart-sessions
 /biz/x/food/checks/{checkNo}/courses
 /biz/x/food/checks/{checkNo}/lines
-/biz/x/food/checks/{checkNo}/orders/{orderNo}:collect
 /biz/x/food/checks/{checkNo}/seats
 /biz/x/food/checks/{checkNo}/tender
 /biz/x/food/checks/{checkNo}:clear

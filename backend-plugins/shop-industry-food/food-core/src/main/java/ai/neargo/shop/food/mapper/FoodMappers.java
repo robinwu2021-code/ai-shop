@@ -102,6 +102,14 @@ public final class FoodMappers {
                 + "AND batch_no=#{batch} AND deleted=0 AND status NOT IN ('REJECTED','CANCELLED') "
                 + "AND (status<>'CLOSED' OR financial_status IS NULL OR financial_status<>'NONE')")
         long localReturnCount(@Param("entity") String entity, @Param("batch") String batch);
+
+        /**
+         * 订单改造 V2：这桌有没有正在结帐（已冻结、收款中）的后付结帐单；有就不再加菜、不再结第二次。
+         * 后付结帐单的 {@code quote_ref} 是 {@code CHECK:<账单号>}（见 DiningPostpayCheckout）。
+         */
+        @Select("SELECT COUNT(*) FROM fnb_settlement WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND quote_ref=CONCAT('CHECK:', #{check}) AND deleted=0 AND status IN ('FROZEN','COLLECTING')")
+        long activeCheckoutCount(@Param("entity") String entity, @Param("check") String check);
     }
     public interface SettlementItemMapper extends TradeTableMapper<FnbSettlementItem> {
         @Select("SELECT COUNT(*) FROM fnb_settlement_item i JOIN fnb_settlement s ON s.tenant_no=i.tenant_no "

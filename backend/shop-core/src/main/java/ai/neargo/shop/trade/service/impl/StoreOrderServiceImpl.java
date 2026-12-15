@@ -195,6 +195,22 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return get(scope, orderNo);
     }
 
+    /** 订单改造 V2：行业结帐可建的门店订单（caller → 允许的履约方式）；零售不带 caller */
+    static final Map<String, java.util.Set<String>> INDUSTRY_CALLERS =
+            Map.of("FOOD", java.util.Set.of(ai.neargo.shop.common.Fulfillments.DINE_IN));
+
+    private static boolean industry(CreateCmd cmd) {
+        if (cmd.caller() == null) {
+            if (cmd.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            return false;
+        }
+        var allowed = INDUSTRY_CALLERS.get(cmd.caller());
+        if (allowed == null || cmd.fulfillment() == null || !allowed.contains(cmd.fulfillment())
+                || cmd.activityFactsVersion() != null || cmd.replacesOrderNo() != null)
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        return true;
+    }
+
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
     private record Plan(List<OrdItem> lines, long goodsMinor, long discountMinor, long totalMinor) {}
 
@@ -205,21 +221,39 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 : goods.snapshot(skuNos, Map.of(scope.entityNo(), scope.storeNo()));
         Map<String, TaxClass> taxClasses = skuNos.isEmpty() ? Map.of()
                 : pricingPolicies.taxClasses(policyScope(scope), skuNos);
+        boolean industry = industry(cmd);
         var lines = new ArrayList<OrdItem>();
         long goodsMinor = 0;
         InvoicePort.StoreSettings settings = null;
         for (var line : cmd.lines()) {
+            if (!industry && (line.amountMinor() != null || line.sourceBatchNo() != null))
+                throw BizException.of(ErrorCode.BAD_REQUEST);
             var item = new OrdItem();
             item.setLineKind(line.kind());
             item.setQty(line.quantity());
             item.setPrice(line.unitPriceMinor());
-            item.setAmount(Math.multiplyExact(line.unitPriceMinor(), (long) line.quantity()));
-            if (OrdItem.LINE_SKU.equals(line.kind())) {
+            item.setAmount(line.amountMinor() != null ? line.amountMinor()
+                    : Math.multiplyExact(line.unitPriceMinor(), (long) line.quantity()));
+            item.setSourceBatchNo(line.sourceBatchNo());
+            if (OrdItem.LINE_SKU.equals(line.kind()) && industry && snapshots.get(line.skuNo()) == null) {
+                // 订单改造 V2：行业单的菜已由行业按当时的菜单卖出，事后下架、改店也照收；品名取行业给的
+                item.setGoodsNo("");
+                item.setSkuNo(line.skuNo());
+                item.setTitle(blankToNull(line.name()));
+                item.setInvoiceName(blankToNull(line.name()));
+                if (settings == null) settings = storeSettings(scope);
+                if (settings.defaultTaxType() != null) {
+                    item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
+                    item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
+                }
+            } else if (OrdItem.LINE_SKU.equals(line.kind())) {
                 var sku = snapshots.get(line.skuNo());
                 if (sku == null || !scope.entityNo().equals(sku.merchantNo())
                         || sku.storeNo() != null && !scope.storeNo().equals(sku.storeNo()))
                     throw BizException.of(ErrorCode.NOT_FOUND);
-                if (sku.price() != line.unitPriceMinor() && !scope.mayReprice()) throw forbidden(BizPerms.ORDER_REPRICE);
+                // 行业单的成交价由行业报价定（核心报价、退菜后），不按商品现价比
+                if (!industry && sku.price() != line.unitPriceMinor() && !scope.mayReprice())
+                    throw forbidden(BizPerms.ORDER_REPRICE);
                 item.setGoodsNo(sku.goodsNo());
                 item.setSkuNo(sku.skuNo());
                 item.setTitle(sku.title());
@@ -301,7 +335,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setCustomerKind(WALK_IN);
         sub.setIdentityRevision(null);
         sub.setAdmissionKind(STORE_SALE);
-        sub.setCaller(CALLER);
+        // 订单改造 V2：餐饮后付结帐也建门店销售单（收款、现金、退款都按 STORE_SALE 走通用链），caller 记行业
+        sub.setCaller(industry(cmd) ? cmd.caller() : CALLER);
+        sub.setFulfillment(cmd.fulfillment());
         sub.setEntityNo(scope.entityNo());
         sub.setStoreNo(scope.storeNo());
         sub.setTrafficSource(OrdSubOrder.TRAFFIC_MERCHANT_OWNED);
@@ -385,8 +421,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
                 buyer(cmd.buyer()));
-        // 最后一步才锁：前面任何一步失败都不用放锁
-        if (lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
+        // 最后一步才锁：前面任何一步失败都不用放锁。行业单不锁：菜的库存在加菜时已由行业的库存生命周期处理
+        if (!industry(cmd) && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
         return subNo.value();
     }
 

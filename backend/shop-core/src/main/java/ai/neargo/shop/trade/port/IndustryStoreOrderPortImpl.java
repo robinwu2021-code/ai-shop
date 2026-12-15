@@ -1,0 +1,52 @@
+package ai.neargo.shop.trade.port;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.service.StoreOrderService;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/**
+ * 行业结帐建门店订单（订单改造 V2）：走零售同一个 {@link StoreOrderService#create}，单子是门店销售单（STORE_SALE），
+ * 只是 {@code caller}、{@code fulfillment} 记行业，所以收款、现金、退款、取消都用通用的门店订单接口。
+ */
+@Component
+public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
+    private final StoreOrderService orders;
+
+    public IndustryStoreOrderPortImpl(StoreOrderService orders) { this.orders = orders; }
+
+    @Override
+    public View create(CreateCommand c) {
+        if (c == null || c.lines().isEmpty() || c.discountMinor() < 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var lines = c.lines().stream().map(l -> {
+            if (l.quantity() <= 0 || l.amountMinor() < 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+            boolean sku = l.skuNo() != null && !l.skuNo().isBlank();
+            return new StoreOrderService.LineCmd(sku ? OrdItem.LINE_SKU : OrdItem.LINE_CUSTOM, sku ? l.skuNo() : null,
+                    l.quantity(), l.amountMinor() / l.quantity(), l.name(), null, null, l.sourceBatchNo(),
+                    l.amountMinor());
+        }).toList();
+        var adjustments = c.discountMinor() == 0 ? List.<StoreOrderService.AdjustmentCmd>of()
+                : List.of(new StoreOrderService.AdjustmentCmd("DISCOUNT", "整单优惠", -c.discountMinor()));
+        var view = orders.create(scope(c.entityNo(), c.storeNo(), c.operatorNo()),
+                new StoreOrderService.CreateCmd(c.idempotencyKey(), c.clientOrderNo(), null, c.currency(), lines,
+                        adjustments, null, null, null, null, null, c.caller(), c.fulfillment()));
+        return view(view);
+    }
+
+    @Override
+    public View get(String entityNo, String storeNo, String storeOrderNo) {
+        return view(orders.get(scope(entityNo, storeNo, "SYSTEM"), storeOrderNo));
+    }
+
+    private static StoreOrderService.Scope scope(String entity, String store, String operator) {
+        // 行业单的价格、税别不由店员改：两项附加权限都不给（行业单本来就不按商品现价比）
+        return new StoreOrderService.Scope(entity, store, operator, false, false);
+    }
+
+    private static View view(StoreOrderService.StoreSaleView v) {
+        return new View(v.subOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(), v.paidMinor());
+    }
+}

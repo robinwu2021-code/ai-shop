@@ -86,6 +86,20 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     private CheckBusinessGuardService businessGuard;
 
+    /** 订单改造 V2：后付一桌结帐（没装配时结帐回 503） */
+    private DiningPostpayCheckout postpay;
+
+    public void setPostpay(DiningPostpayCheckout postpay) {
+        this.postpay = postpay;
+    }
+
+    @Override
+    public DiningSettlementVO staffCheckout(
+            String entity, String store, String actor, String checkNo, String key) {
+        if (postpay == null) throw unsupported();
+        return postpay.checkout(entity, store, actor, checkNo, key);
+    }
+
     @Autowired(required = false)
     public void setBusinessGuard(CheckBusinessGuardService guard) {
         businessGuard = guard;
@@ -491,6 +505,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         CartInputPolicy.key(actor);
         CartInputPolicy.key(number);
         var source = sql(() -> settlement(entity, store, number, null, false));
+        if (DiningPostpayCheckout.owns(source)) {
+            if (postpay == null) throw unsupported();
+            return postpay.get(source);
+        }
         var batch = sql(() -> batch(entity, store, frozen(source).batchNo(), false));
         return view(
                 source, batch, null,
@@ -504,6 +522,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         CartInputPolicy.key(store);
         CartInputPolicy.key(number);
         FnbSettlement original = sql(() -> settlement(entity, store, number, null, false));
+        if (DiningPostpayCheckout.owns(original)) {
+            if (postpay == null) throw unsupported();
+            return postpay.recover(original);
+        }
         CartInputPolicy.key(original.getBuyerNo());
         frozen(original); // Original consent/full scope must still verify before any owner query
         // or projection.

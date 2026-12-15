@@ -87,6 +87,18 @@ class OrderPaymentResultServiceTest {
         assertThat(ack.status()).isEqualTo("APPLIED");
     }
 
+    /** 订单改造 V3：餐饮先付（开关关着时的 FOOD_CHECK）同样回查后入帐，付清后核心发 StoreOrderPaid 给餐饮受理 */
+    @Test
+    void foodCheckResultTakesTheMallPath() {
+        when(orders.selectOne(any())).thenReturn(order(OrdOrder.WAIT_PAY));
+        when(settle.successPayment("O1")).thenReturn(receipt("PO1", 10000));
+
+        var ack = service.receive(RAW.replace("\"bizType\":\"MALL_ORDER\"", "\"bizType\":\"FOOD_CHECK\""));
+
+        verify(repair).markPaid("O1", "NEWEBPAY_CARD_ONETIME", "RQ1");
+        assertThat(ack.status()).isEqualTo("APPLIED");
+    }
+
     /** 订单改造 C7 / G4：线上单关了以后才付成功，回查确认后记晚到（自动退回），不转订单状态；回查不符让 near-pay 再推 */
     @Test
     void paymentAfterTheOrderClosedIsRecordedAsLate() {
@@ -335,7 +347,7 @@ class OrderPaymentResultServiceTest {
 
     @Test
     void malformedOrForeignEventIsBadRequest() {
-        assertThatThrownBy(() -> service.receive(RAW.replace("\"MALL_ORDER\"", "\"FOOD_CHECK\"")))
+        assertThatThrownBy(() -> service.receive(RAW.replace("\"MALL_ORDER\"", "\"BEAUTY_VISIT\"")))
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThatThrownBy(() -> service.receive(RAW.replace("PAYMENT_SUCCEEDED|PO1|2", "PAYMENT_SUCCEEDED|PO9|2")))

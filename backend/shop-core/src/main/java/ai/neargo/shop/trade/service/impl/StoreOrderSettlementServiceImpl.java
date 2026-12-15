@@ -403,7 +403,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     /** 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行；库存那边失败只告警，不回滚退款 */
     private void restoreStock(OrdSubOrder sub) {
-        if (itemLines == null) return;
+        // 订单改造 V2：餐饮结帐单建单时没锁核心库存（菜的库存归餐饮），退款也不归还
+        if (itemLines == null || "FOOD".equals(sub.getCaller())) return;
         try {
             var qty = new java.util.LinkedHashMap<String, Integer>();
             for (var line : unscoped(() -> itemLines.selectList(new QueryWrapper<ai.neargo.shop.trade.entity.OrdItem>()

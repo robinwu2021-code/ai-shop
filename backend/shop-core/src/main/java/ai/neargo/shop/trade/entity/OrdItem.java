@@ -104,6 +104,13 @@ public class OrdItem extends BaseEntity {
     private String invoiceName;
     private String invoiceDataSource;
 
+    /**
+     * 订单改造 V2：行业结帐汇总行的来源批次（餐饮 {@code fnb_order_batch.batch_no}），其余为空。
+     * 不随实体查询读出（{@code select = false}）：没跑发布脚本 49 的库照常查订单行；只在有值时才写入。
+     */
+    @TableField(select = false)
+    private String sourceBatchNo;
+
     public static final String LINE_SKU = "SKU";
     public static final String LINE_CUSTOM = "CUSTOM";
 }

@@ -1065,6 +1065,10 @@ class BizEndpointPermTest {
                     put("/biz/x/food/service-entitlements/banquet-plan", BizPerms.VERIFY);
                     put("/biz/x/food/service-entitlements/confirm-attendance", BizPerms.VERIFY);
                     put("/biz/x/food/service-entitlements/list", BizPerms.VERIFY);
+                    // 订单改造 V2：结帐单读、一桌帐单读；后付一桌结帐建门店订单（收款走通用门店订单收款，原整桌当面收款已删）
+                    put("/biz/x/food/settlements/{settlementNo}", BizPerms.ORDER_VIEW);
+                    put("/biz/x/food/checks/{checkNo}/tender", BizPerms.ORDER_VIEW);
+                    put("/biz/x/food/checks/checkout", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",
@@ -1451,7 +1455,13 @@ class BizEndpointPermTest {
                                         "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBottleCustodyController.java"),
                         root.getParent()
                                 .resolve(
-                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"))) {
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"),
+                        root.getParent()
+                                .resolve(
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSettlementController.java"),
+                        root.getParent()
+                                .resolve(
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTenderController.java"))) {
             if (Files.isDirectory(source)) {
                 try (Stream<Path> files = Files.walk(source)) {
                     for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList())
