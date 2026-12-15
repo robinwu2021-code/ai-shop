@@ -86,7 +86,7 @@
 
 ### 1.9 发布脚本
 
-`deploy/ume/v2-166-release/49-trade-beauty-store-order-receipt.sql`（交易库，需 41 已执行，可重复执行）：
+`deploy/ume/v2-166-release/50-trade-beauty-store-order-receipt.sql`（交易库，需 41 已执行，可重复执行）：
 
 - `ck_manual_money` 多认 `method='STORE_ORDER'`，币别任意三位码；
 - `ck_checkout_confirm_money` 多认「柜台代录（`MANUAL_OFFLINE` + `MERCHANT_RECORDED_IN_PERSON`），币别任意三位码，金额 > 0」。

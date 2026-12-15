@@ -5,7 +5,7 @@
 --   ord_checkout_confirmation：检查约束 ck_checkout_confirm_money 多认「柜台代录（MANUAL_OFFLINE + MERCHANT_RECORDED_IN_PERSON）、
 --     任意三位币别、金额 > 0」—— 柜台结帐币别改按门店，刷卡扫码收款不再限整元。顾客自助（LEGACY_FUNDED）仍只认 CNY。
 --     **未经用户批准不得在 .61 执行**。
--- 目标库：mysql --default-character-set=utf8mb4 n_trade_full < 49-trade-beauty-store-order-receipt.sql   （**需 41 已执行**）。不加 --force。
+-- 目标库：mysql --default-character-set=utf8mb4 n_trade_full < 50-trade-beauty-store-order-receipt.sql   （**需 41 已执行**）。不加 --force。
 -- 顺序：**先于含 V4 的新包**（新包收齐门店订单后写 STORE_ORDER 行，旧约束会让整笔入账回滚）；旧包不写这个值，先跑无妨。
 -- 可重复执行：ck_manual_money 已含 STORE_ORDER、ck_checkout_confirm_money 已含 CHAR_LENGTH 的打印 skipped。lock_wait_timeout 5 秒。
 --     MySQL 改 CHECK 要 DROP + ADD，会按新约束校验全表现有行（现有行都满足原约束，也就满足新约束）。
