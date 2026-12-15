@@ -17,6 +17,7 @@
 | `46-merchant-login-schema.sql` | `n_base` | 商家端独立登录：建 `mch_login`、`mch_login_credential`，加可空列与索引，`mch_trusted_device.account_no` 改名 `login_no`（TDD-商家端独立登录与员工帐号 W1） | 是 | **未执行**；先于新包 |
 | `47-merchant-login-migrate.sql` | `n_base` | 老板、员工从会员表迁到商家登录表，改写老板身份键，补员工编号，吊销全部商家会话（同 TDD W7）；第 0 步有非 0 项即报错中止、整体回滚 | 是（只处理没有登录人的行） | **未执行**；46 已执行、已备份、旧包已停；跑完再起新包 |
 | `47-merchant-login-rollback.sql` | `n_base` | 撤销 47，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
+| `49-trade-item-source-batch.sql` | `n_trade_full` | `ord_item` 加 `source_batch_no`：餐饮后付一桌结帐合成一张门店订单，行记来源批次（订单改造 V2，TDD-订单改造V2V3-餐饮结帐与先付）；I11 已在 44 | 是 | **未执行**；先于第一次餐饮后付结帐 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

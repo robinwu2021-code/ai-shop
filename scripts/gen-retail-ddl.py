@@ -162,6 +162,10 @@ ADD_COLUMNS = {
     'ord_order': [
         "`replaces_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER'",
     ],
+    # 订单改造 V2（2026-12-15，TDD-订单改造V2V3-餐饮结帐与先付）：餐饮后付结帐一桌合成一张门店订单，行记来源批次
+    'ord_item': [
+        "`source_batch_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空'",
+    ],
     'ord_payment': [
         "`request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）'",
         "`offline_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '线下记账原请求摘要'",

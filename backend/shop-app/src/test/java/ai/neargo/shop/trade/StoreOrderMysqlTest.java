@@ -949,6 +949,53 @@ class StoreOrderMysqlTest {
         assertEquals("NEEDS_INFO", orders.get(CLERK, pending.orderNo()).invoiceReadiness().state());
     }
 
+    // ------------------------------------------------------------------ 订单改造 V2：餐饮后付结帐建门店订单
+
+    @Test
+    void v2FoodCheckoutOrderKeepsIndustryAmountsSkipsStockAndCompletesWhenPaid() {
+        var cmd = new CreateCmd("K-V2-FOOD", "FSET-V2-1", null, "TWD",
+                List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L),
+                        new LineCmd("SKU", "SKU-GONE", 1, 500, "牛肉麵", null, null, "B2", 500L),
+                        new LineCmd("CUSTOM", null, 1, 200, "其他费用", null, null, "B2", 200L)),
+                List.of(new AdjustmentCmd("DISCOUNT", "整单优惠", -300)), null, null, null, null, null, "FOOD",
+                "DINE_IN");
+        // 店员没有改价权限也照收：行业单的成交价是行业报价（退菜、优惠后），不按商品现价比
+        var view = orders.create(CLERK, cmd);
+        assertEquals(List.of("AWAITING_PAYMENT", 2200L), List.of(view.status(), view.totalMinor()));
+        var row = jdbc.queryForMap("SELECT caller,fulfillment,admission_kind,order_channel FROM ord_store_order"
+                + " WHERE store_order_no=?", view.subOrderNo());
+        assertEquals(List.of("FOOD", "DINE_IN", "STORE_SALE", "STORE"), List.of(row.get("caller"),
+                row.get("fulfillment"), row.get("admission_kind"), row.get("order_channel")));
+        assertEquals(List.of("B1|SKU-A|Test Tissue|1800", "B2|SKU-GONE|牛肉麵|500", "B2||其他费用|200"),
+                jdbc.queryForList("SELECT CONCAT_WS('|',source_batch_no,sku_no,title,amount) FROM ord_item"
+                        + " WHERE store_order_no=? ORDER BY id", String.class, view.subOrderNo()));
+        assertTrue(stock.callsOf(view.subOrderNo()).isEmpty(), "菜的库存归餐饮，核心不锁");
+        // 同一结帐单号重放回原单
+        assertEquals(view.subOrderNo(), orders.create(CLERK, cmd).subOrderNo());
+
+        pay(view, 2200);
+        assertEquals("PAID", orders.get(CLERK, view.orderNo()).status());
+        assertEquals("COMPLETED", jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
+                String.class, view.subOrderNo()), "堂食付清即完成");
+        String paid = jdbc.queryForObject("SELECT payload FROM sys_outbox WHERE aggregate_id=? AND event_type="
+                + "'STORE_ORDER_PAID'", String.class, view.subOrderNo());
+        assertTrue(paid.contains("\"caller\":\"FOOD\""), paid);
+    }
+
+    @Test
+    void v2IndustryFieldsAreRejectedOutsideAnIndustryCaller() {
+        assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R1", "POS-V2-R1", "POS",
+                "TWD", List.of(new LineCmd("CUSTOM", null, 1, 100, "x", "TAXABLE", null, "B1", 100L)), List.of(),
+                null, null)));
+        assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R2", "FSET-V2-R2", null,
+                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null, "FOOD",
+                "STORE_PICKUP")));
+        assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R3", "FSET-V2-R3", null,
+                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null, "BEAUTY",
+                "DINE_IN")));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE '%V2-R%'"));
+    }
+
     // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）
 
     @Test

@@ -47,9 +47,22 @@ public interface StoreOrderService {
      * @param replacesOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原单号（OD）。原单须是本店的门店销售单；
      *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
      */
+    /**
+     * @param caller      订单改造 V2：行业结帐建的门店订单（{@code FOOD}）；空 = 零售收银（{@code RETAIL}）。行业单的行由行业算好
+     *                    金额（{@link LineCmd#amountMinor}），不锁核心库存（库存归行业自己的生命周期）
+     * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食为 {@code DINE_IN}（P1 同样进 COMPLETED）
+     */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
-            Integer activityFactsVersion, String memberNo, String replacesOrderNo) {
+            Integer activityFactsVersion, String memberNo, String replacesOrderNo, String caller,
+            String fulfillment) {
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo, String replacesOrderNo) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    replacesOrderNo, null, null);
+        }
+
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing) {
             this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null, null);
@@ -68,8 +81,17 @@ public interface StoreOrderService {
      *                    {@code biz:invoice:tax-override}；不存在或已停用回 {@code STORE_ORDER_STORE_ITEM_UNAVAILABLE}
      * @param taxType     自订行没填（也没选品项）时取门店默认课税别（{@code STORE_DEFAULT}），门店没设则待补
      */
+    /**
+     * @param sourceBatchNo 订单改造 V2：行业结帐汇总行的来源批次（餐饮 {@code fnb_order_batch.batch_no}），写 {@code ord_item.source_batch_no}
+     * @param amountMinor   行业结帐行的行金额（退菜、优惠后）；空 = 单价 × 件数。只收行业单（{@link CreateCmd#caller} 非空）
+     */
     record LineCmd(String kind, String skuNo, int quantity, long unitPriceMinor, String name, String taxType,
-            String storeItemNo) {}
+            String storeItemNo, String sourceBatchNo, Long amountMinor) {
+        public LineCmd(String kind, String skuNo, int quantity, long unitPriceMinor, String name, String taxType,
+                String storeItemNo) {
+            this(kind, skuNo, quantity, unitPriceMinor, name, taxType, storeItemNo, null, null);
+        }
+    }
 
     record AdjustmentCmd(String kind, String name, long amountMinor, String activityNo) {
         public AdjustmentCmd(String kind, String name, long amountMinor) { this(kind, name, amountMinor, null); }

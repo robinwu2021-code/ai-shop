@@ -26041,6 +26041,8 @@ ALTER TABLE ord_item ADD COLUMN parent_external_line_ref varchar(128) DEFAULT NU
 $$
 ALTER TABLE ord_item ADD COLUMN industry_ext TEXT NULL
 $$
+ALTER TABLE ord_item ADD COLUMN source_batch_no varchar(32) DEFAULT NULL
+$$
 ALTER TABLE ord_price_quote ADD COLUMN merchant_receivable_minor bigint NOT NULL DEFAULT 0
 $$
 ALTER TABLE ord_price_quote ADD COLUMN customer_payable_minor bigint NOT NULL DEFAULT 0

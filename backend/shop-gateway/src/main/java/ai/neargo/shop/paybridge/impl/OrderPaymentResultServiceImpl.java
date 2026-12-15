@@ -38,7 +38,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     static final String STORE_ORDER = "STORE_ORDER";
     static final String PAY_GROUP = "PAY_GROUP";
     static final String BIZ_COLLECT = "BIZ_COLLECT";
-    static final java.util.Set<String> BIZ_TYPES = java.util.Set.of(PaymentPort.MALL_ORDER, STORE_ORDER, PAY_GROUP, BIZ_COLLECT);
+    /** 订单改造 V3：餐饮先付（开关关着时 near-pay 支付单的业务类型），与商城单同一条路入帐 */
+    static final java.util.Set<String> BIZ_TYPES = java.util.Set.of(PaymentPort.MALL_ORDER, STORE_ORDER, PAY_GROUP,
+            BIZ_COLLECT, PaymentPort.FOOD_CHECK);
 
     private final TradeMappers.OrderMapper orders;
     private final SettlePort settle;
@@ -165,8 +167,11 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         }
         if (STORE_ORDER.equals(bizType)) return storeOrderCollection(fact, eventId, sha, payOrderNo, paid);
         // 订单改造 C7：线上单统一后业务类型是 PAY_GROUP（调用方单号 = 合并支付单号），与商城单同一条路；
+        // V3：餐饮先付旧口径 FOOD_CHECK 也一样（调用方单号同样是合并支付单号，回查同是按「订单号 + 下单人」）。
+        // 付清后核心发 StoreOrderPaid（caller=FOOD），餐饮据此受理批次、下厨房。
         // 「＋收款」的成功事实走 MERCHANT_COLLECTION，这里送达即可
-        if (!PaymentPort.MALL_ORDER.equals(bizType) && !PAY_GROUP.equals(bizType)) {
+        if (!PaymentPort.MALL_ORDER.equals(bizType) && !PAY_GROUP.equals(bizType)
+                && !PaymentPort.FOOD_CHECK.equals(bizType)) {
             return ignored(eventId, sha, orderNo, bizType + " result not routed here");
         }
         OrdOrder order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
