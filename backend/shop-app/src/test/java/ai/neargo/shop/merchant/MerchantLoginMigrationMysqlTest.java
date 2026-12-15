@@ -158,7 +158,9 @@ class MerchantLoginMigrationMysqlTest {
                 {"UPDATE mch_account SET login_email=NULL WHERE mch_account_no='S3'", "UPDATE mch_account SET login_email='staff@example.test' WHERE mch_account_no='S3'"},
                 {"UPDATE mch_entity SET owner_user_no='U-GONE' WHERE entity_no='E3'", "UPDATE mch_entity SET owner_user_no='U2' WHERE entity_no='E3'"},
                 {"UPDATE mch_group SET owner_actor_no='USER:U3' WHERE management_no='G2'", "UPDATE mch_group SET owner_actor_no='USER:U2' WHERE management_no='G2'"}}) {
+            assertThat(precheckBad()).as("只读预检，干净时").isZero();
             db.update(dirty[0]);
+            assertThat(precheckBad()).as("只读预检：" + dirty[0]).isPositive();
             assertThatThrownBy(() -> script("47-merchant-login-migrate.sql")).as(dirty[0]).hasStackTraceContaining("precheck_failed");
             assertThat(count("mch_login")).isZero();
             assertThat(count("mch_account WHERE login_no IS NOT NULL")).isZero();
@@ -167,6 +169,15 @@ class MerchantLoginMigrationMysqlTest {
         }
         script("47-merchant-login-migrate.sql");
         assertThat(count("mch_login")).isEqualTo(6);
+    }
+
+    /** 上线前的只读预检 precheck-order-login.sql 第 1 段：除 owner_without_contact 外的各项之和，要与 47 的第 0 步同进退 */
+    private long precheckBad() throws Exception {
+        String all = Files.readString(scriptFile("precheck-order-login.sql"));
+        String sql = all.substring(all.indexOf("WITH owner AS"), all.indexOf(";", all.indexOf("AS owner_without_contact")));
+        var row = db.queryForMap(sql);
+        row.remove("owner_without_contact");
+        return row.values().stream().mapToLong(v -> ((Number) v).longValue()).sum();
     }
 
     private List<String> staff(String accountNo) {
@@ -205,9 +216,13 @@ class MerchantLoginMigrationMysqlTest {
     }
 
     private void script(String name) throws Exception {
+        run(new FileSystemResource(scriptFile(name)));
+    }
+
+    private static Path scriptFile(String name) {
         Path dir = Path.of("").toAbsolutePath();
         while (!Files.isDirectory(dir.resolve("deploy/ume/v2-166-release"))) dir = dir.getParent();
-        run(new FileSystemResource(dir.resolve("deploy/ume/v2-166-release").resolve(name)));
+        return dir.resolve("deploy/ume/v2-166-release").resolve(name);
     }
 
     /** 整份脚本走同一个连接；出错时关连接，未提交的随之回滚（与 mysql 客户端一致） */
