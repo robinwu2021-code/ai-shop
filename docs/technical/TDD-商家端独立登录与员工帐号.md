@@ -93,7 +93,7 @@ public interface MerchantLoginService {
 
 ### 上线顺序
 
-1. 166（验收环境）：脚本 38 → 部署新包前跑 39 → 部署新包 → 冒烟（老板原帐密登录、员工门店代码登录、验证码登录、A1–A6）。
+1. 166（验收环境）：脚本 38 → 备份 → 停旧包 → 39 → 起新包 → 冒烟（老板原帐密登录、员工门店代码登录、验证码登录、A1–A6）。
 2. 通知 Pocket（老板 `userNo` 变化）、NearPay（老板 `operatorNo` 变化）。
 3. .81：同顺序；保留旧包与 `39-rollback.sql`。每一步（脚本、换包）都先请用户批准。
 4. 稳定一版后跑 40（冻结列删除）。
@@ -121,12 +121,12 @@ public interface MerchantLoginService {
 | AC | 测试 | 跑过 | 消融 |
 |---|---|---|---|
 | AC1 | `MerchantLoginIsolationTest` | | 加一处 `usr_identity` 引用 → 变红 |
-| AC2 | `MerchantLoginMigrationMysqlTest#ownerLogsInWithOldPasswordAfterMigration` | | |
+| AC2 | `MerchantLoginMigrationMysqlTest#migratesRerunsAndRollsBack`（老板 Email / 手机 / 密码哈希原样进 `scope_key='*'`，名下各主体都挂到同一登录人） | ✅ 数据层；「迁移后用原密码真实登录」留到 166 冒烟 | |
 | AC3 | `StoreEmployeeLoginFlowTest`（改写） | | |
 | AC4–AC5 | `MerchantOtpLoginFlowTest#listsOnlyVerifiedStaffNumbers`、`#staffPhonePasswordRejected` | | |
 | AC6–AC10 | `StoreOnlyStaffFlowTest`（W5 五例：`addWithDefaultOrGivenPassword` A1、`managerResetsPassword` A2、`managerUpdatesLogin` A3、`staffChangesOwnPassword` A4/A6、`staffSetsOwnContact` A5；I12 / I13 改为放宽后的范围） | ✅ 10/10；连同 `StoreEmployeeLoginFlowTest` 11/11、`BizPasswordResetFlowTest` 4/4、`StoreAndStaffFlowTest` 15/15、`BizRoleSingleSourceFlowTest` 12/12、`BizAccountFlowTest` 11/11（MySQL） | 拿掉 `create` 的预设密码回退 → A1 用例红 |
 | AC11 | `BizPasswordResetFlowTest#merchantPasswordIsSixToThirtyTwo`（已有） | ✅ 4/4（dd5bd9bfc） | |
-| AC12 | `MerchantLoginMigrationMysqlTest`（脚本 39 在测试库上跑：计数、补号 1002…、身份键、反查、重跑无变化） | | |
+| AC12 | `MerchantLoginMigrationMysqlTest`（真跑 38、39、39-rollback：登录人、E.164 换算、已验证规则、补号 1002 起跳过占用、身份键、重跑无变化且不踢新会话、回退后可再迁；五种脏数据各自中止且一行不写） | ✅ 2/2（MySQL，造数；现网 751 / 18 / 13 由脚本第 0 步打印核对） | 本次实跑先红后绿：同句两次读临时表 |
 | AC13 | `MpUserSwitchRemovedTest#memberTokenCannotBecomeMerchant`；`MpEndpointAuthTest` 删去该端点登记 | ✅ 1/1（MySQL） | 恢复切换端点 → 用例红 |
 | AC14 | `StoreOnlyStaffFlowTest#managerResetsPassword`（审计不含密码）；动作码 `STAFF_PWD_RESET` / `STAFF_LOGIN_CHANGE` / `STAFF_CONTACT_CHANGE` 由 `StaffAuditLogger` 常量写入 | ✅ | |
 | AC15 | `OwnershipTransferFlowTest#transferToStaffCreatesGlobalLogin` | | |
@@ -151,3 +151,5 @@ public interface MerchantLoginService {
 | 13. `DEFAULT_PASSWORD_NOT_CONFIGURED`、`SAME_AS_DEFAULT_PASSWORD` 不进服务端语言包 | 本仓库没有任何 `reason` 码的翻译（`TARGET_NOT_MANAGEABLE`、`EMPLOYEE_CODE_RESERVED` 等都由 App 按码显示），两个新码同口径，由 Pocket / b-app 按码翻译 |
 | 14. 预设密码配置 | `shop.staff.default-password`（环境变量 `SHOP_STAFF_DEFAULT_PASSWORD`），`application.yml` 默认空；测试 profile 给一个仅测试用的值。各环境的真实值由运维私下配置，不进仓库 |
 | 15. W6 只删会员换商家身份那一路，`/mp/merchant/apply` 写端点挪到 W8 | 删了 `/mp/user/switch-to-merchant`、`AuthService#switchToMerchant` / `#merchantRoleOf`、`StaffSessionPort`（只为切换存在）、门店型员工进 `usr_*` 的旧方法（`createStaffAccount`、`bindStaffContact`、`contactTaken`）与 `MerchantStaffService#hasActiveStaffAccount`；`/mp/user/profile` 的 `merchantRole` 恒为空（字段保留）。入驻写端点生产上已被 `LegacyApplyGuard` 挡住（10409），但 80 个测试文件拿它建店当脚手架、c-app「我的」页还调它；用户同日确认挪到 W8 与测试脚手架一起改，届时删端点与 c-app 入口 |
+| 16. 迁移脚本的登录人号不带日期 | 老板 `MLGO`＋会员行 id、员工 `MLGS`＋成员行 id（各补零 12 位），可重复推算；程序发的号是 `MLG`＋日期数字，不会相撞 |
+| 17. 先停旧包再跑 39 | 39 改写集团所有人后旧包认不得，且迁移期间旧包新建的数据会漏。顺序：备份 → 停旧包 → 39 → 起新包 |

@@ -14,6 +14,9 @@
 | `09-beauty-retire-private-tables.sql` | `n_trade_v2` | 美业私有迁移退役后删 05 建的 30 张（保留预约操作） | 否 | 包含美业第 15 项的包；29 张业务表为空 |
 | `06-trade-request-receipt.sql` | `n_trade_v2` | 主库自己的请求回执表 `sys_idempotent`（结构取 `n_platform`），空表 | 是（`IF NOT EXISTS`） | `n_platform.sys_idempotent` 已存在 |
 | `19-trade-full-beauty-operation.sql` | `n_trade_full` | 美业预约操作表（过渡表，空表），结构照 `n_trade_v2`；取代作废的 13 号（主库 `n_platform` 版） | 是（`IF NOT EXISTS`） | 包含 `75499fe45` 的包；81 交易库为 `n_trade_full` |
+| `38-merchant-login-schema.sql` | `n_base` | 商家端独立登录：建 `mch_login`、`mch_login_credential`，加可空列与索引，`mch_trusted_device.account_no` 改名 `login_no`（TDD-商家端独立登录与员工帐号 W1） | 是 | **未执行**；先于新包 |
+| `39-merchant-login-migrate.sql` | `n_base` | 老板、员工从会员表迁到商家登录表，改写老板身份键，补员工编号，吊销全部商家会话（同 TDD W7）；第 0 步有非 0 项即报错中止、整体回滚 | 是（只处理没有登录人的行） | **未执行**；38 已执行、已备份、旧包已停；跑完再起新包 |
+| `39-rollback.sql` | `n_base` | 撤销 39，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
