@@ -579,9 +579,8 @@ CREATE TABLE `mch_manager_grant` (
 CREATE TABLE `mch_session` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `token_hash` char(64) DEFAULT NULL COMMENT '登录令牌的 SHA-256 摘要，不存原文',
-  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：旧会话所属号，新会话改看 login_no',
-  `login_no` varchar(32) DEFAULT NULL COMMENT '会话所属的商家登录人（mch_login.login_no）',
-  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型，本表恒为 MCH（商户账号）',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=LOGIN 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',
+  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型：LOGIN 商家全局登录人（老板）/ MCH 商户成员（员工）',
   `client_kind` varchar(16) DEFAULT NULL COMMENT '登录端：APP 商家 App / WEB 商家网页 / POS_TERMINAL 支付终端',
   `terminal_no` varchar(32) DEFAULT NULL COMMENT '在支付终端上登录时的终端号（引用支付库），其他端为空',
   `membership_no` varchar(32) DEFAULT NULL COMMENT '终端登录时所用的门店成员关系号，用于核对是否仍在岗',
@@ -598,7 +597,6 @@ CREATE TABLE `mch_session` (
   KEY `idx_mch_session_expires` (`expires_at`),
   KEY `idx_mch_session_revoked` (`revoked_at`),
   KEY `idx_mch_session_user` (`user_no`, `revoked_at`),
-  KEY `idx_mch_session_login` (`login_no`, `revoked_at`),
   KEY `uk_mch_session_token` (`token_hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端会话：登录令牌的摘要、属于哪个商户账号、签发与过期、最后活跃、吊销原因。收银员在支付终端上登录也是一个会话，记用的是哪台终端。“谁在这台终端上当班”不记在会话上，由支付库的收银班次 `pay_cash_shift` 承担';
 
@@ -606,8 +604,7 @@ CREATE TABLE `mch_login_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `at` datetime NOT NULL COMMENT '事件发生时间',
   `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录',
-  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：迁移前的账号号',
-  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人，登录失败未识别时可空',
+  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',
   `success` tinyint NOT NULL COMMENT '是否成功：1 成功 / 0 失败',
   `reason` varchar(64) DEFAULT NULL COMMENT '失败原因码或说明',
   `client_ip` varchar(64) DEFAULT NULL COMMENT '来源 IP 地址',
@@ -623,7 +620,6 @@ CREATE TABLE `mch_login_log` (
   PRIMARY KEY (`id`),
   KEY `idx_mch_login_at` (`at`),
   KEY `idx_mch_login_user` (`user_no`, `at`),
-  KEY `idx_mch_login_login` (`login_no`, `at`),
   KEY `idx_mch_login_store` (`store_no`, `at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端登录日志：成功与失败、原因、来源地址与设备';
 
@@ -700,8 +696,7 @@ CREATE TABLE `auth_ticket` (
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
   `ticket_hash` char(64) DEFAULT NULL COMMENT '票据原文的 SHA-256 摘要，不存原文',
   `purpose` varchar(16) DEFAULT NULL COMMENT '用途：LOGIN 登录中间票据 / SWITCH_MCH 免登录切到商家端 / MEMBER_CODE 会员码 / CUST_REF 顾客识别引用 / PIN_RESET 收银员 PIN 重置 / ARRIVAL 美业到店核验',
-  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的会员用户号（会员码等 C 端用途）；商家登录用途已冻结',
-  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录用途的登录人；验证码登录一张票可对应多个登录人，故可空',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的用户号（顾客或登录人）',
   `customer_no` varchar(32) DEFAULT NULL COMMENT '会员码识别出的商家侧顾客号',
   `verified_type` varchar(16) DEFAULT NULL COMMENT '登录时已验证的凭证类型：PHONE 手机号 / WX 微信 / APPLE 苹果',
   `verified_value` varchar(191) DEFAULT NULL COMMENT '已验证的凭证值',

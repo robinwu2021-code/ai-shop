@@ -45,7 +45,7 @@
 ### 契约变更
 
 - **库表**（n_base，平台基础库；交易库不动）：
-  - 脚本 `38-merchant-login-schema.sql`（只加不删，旧包可照跑）：新建 `mch_login`、`mch_login_credential`；`mch_account.login_no`、`mch_session.login_no`、`auth_ticket.login_no`、`mch_login_log.login_no`、`mch_entity.owner_login_no`、`mch_entity_apply.applicant_login_no`、`mch_entity_creation_request.applicant_login_no`；`mch_trusted_device.account_no → login_no`；`mch_pos_staff_pin` 唯一键。
+  - 脚本 `38-merchant-login-schema.sql`（只加不删，旧包可照跑）：新建 `mch_login`、`mch_login_credential`；`mch_account.login_no`、`mch_entity.owner_login_no`、`mch_entity_apply.applicant_login_no`、`mch_entity_creation_request.applicant_login_no`；`mch_trusted_device.account_no → login_no`；`mch_pos_staff_pin` 唯一键。
   - 脚本 `39-merchant-login-migrate.sql`（数据，可重跑）：建登录人、复制凭证（手机换算 E.164）、回填 `login_no`、改写 `mch_group.owner_actor_no`（`USER:` → `LOGIN:`）、补员工编号、搬临时密码状态。附 `39-rollback.sql`（按 `migrated_from_user_no` 把 `owner_actor_no` 还原为 `USER:`，供退回旧包）。
   - 脚本 `40-merchant-login-freeze.sql`（新包稳定一版后）：`mch_account.login_no NOT NULL`；删除冻结列。
   - 设计 DDL：`retail-ddl/merchant-login-tables.sql` → `01-n_platform.sql`（生成器），测试 schema 重新生成。
@@ -132,3 +132,7 @@ public interface MerchantLoginService {
 | AC16 | `NewOwnerSignupFlowTest` | | |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
+
+| 偏差 | 说明 |
+|---|---|
+| 1. `mch_session`、`mch_login_log`、`auth_ticket` 不加 `login_no` | 三张表与会员、运营的同名表共用存取代码（`SessionDao`、`LoginLogDao`、票据服务），主体号一直存在 `user_no` 列（员工会话本来就存 `mch_account_no`）。老板会话改存 `login_no`、`subject_kind=LOGIN` 即可区分，另加一列只会多一个要同步的真源。W1 提交后、任何脚本执行前改掉（脚本 38 改为改两条列注释） |

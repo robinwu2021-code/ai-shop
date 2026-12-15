@@ -454,7 +454,7 @@ CREATE TABLE `mch_manager_grant` (
 ) COMMENT='店长授权单：5 分钟有效、一次性；离线授权补报';
 
 -- 商家端独立登录（TDD-商家端独立登录与员工帐号 W1，设计取自 retail-ddl/merchant-login-tables.sql）：
--- 商家登录人与凭证两张新表；会话、登录日志、票据、主体加 login_no。测试库查重列不写 STORED（与 mch_store 生成列同一写法）。
+-- 商家登录人与凭证两张新表；主体加 owner_login_no（会话、日志、票据沿用 user_no 列存主体号，见 TDD §6 偏差 1）。测试库查重列不写 STORED（与 mch_store 生成列同一写法）。
 CREATE TABLE `mch_login` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
@@ -501,7 +501,4 @@ CREATE TABLE `mch_login_credential` (
   KEY `idx_cred_value` (`tenant_no`, `cred_type`, `lookup_value`)
 ) COMMENT='商家登录凭证：每个登录人手机、Email、密码各至多一行；手机 / Email 在 scope_key 内唯一。不做逻辑删除（删即物理删，变更记统一审计）';
 
-ALTER TABLE `mch_session` ADD COLUMN `login_no` varchar(32) DEFAULT NULL COMMENT '会话所属的商家登录人' AFTER `user_no`;
-ALTER TABLE `mch_login_log` ADD COLUMN `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人' AFTER `user_no`;
-ALTER TABLE `auth_ticket` ADD COLUMN `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录用途的登录人' AFTER `user_no`;
 ALTER TABLE `mch_entity` ADD COLUMN `owner_login_no` varchar(32) DEFAULT NULL COMMENT '主体所有人的商家登录人号' AFTER `owner_user_no`;

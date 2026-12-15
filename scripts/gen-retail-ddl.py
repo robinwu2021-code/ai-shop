@@ -20,7 +20,7 @@ ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_rele
 取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
 店长授权单（S-4）：平台库补 mch_manager_grant，取自 retail-ddl/manager-grant-tables.sql，接在 mch_pos_staff_pin 之后。
 商家端独立登录（TDD-商家端独立登录与员工帐号 W1）：平台库补 mch_login、mch_login_credential，取自
-retail-ddl/merchant-login-tables.sql，接在 mch_login_log 之后；会话、票据、成员、主体等表加 login_no 列（merchant_login()）。
+retail-ddl/merchant-login-tables.sql，接在 mch_login_log 之后；成员、主体等表加 login_no 列（merchant_login()）。
 打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
 产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
 """
@@ -670,22 +670,13 @@ MERCHANT_LOGIN_PATCHES = [
     ('mch_pos_staff_pin', "  PRIMARY KEY (`id`)\n",
      "  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_pos_staff_pin_actor` (`tenant_no`, `entity_no`, `store_no`, `subject_kind`, `actor_no`)\n"),
     ('mch_session', "  `user_no` varchar(32) DEFAULT NULL COMMENT '会话所属的 B 端账号号',\n",
-     "  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：旧会话所属号，新会话改看 login_no',\n"
-     "  `login_no` varchar(32) DEFAULT NULL COMMENT '会话所属的商家登录人（mch_login.login_no）',\n"),
-    ('mch_session', "  KEY `idx_mch_session_user` (`user_no`, `revoked_at`),\n",
-     "  KEY `idx_mch_session_user` (`user_no`, `revoked_at`),\n  KEY `idx_mch_session_login` (`login_no`, `revoked_at`),\n"),
-    ('mch_login_log', "  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',\n",
-     "  `user_no` varchar(32) DEFAULT NULL COMMENT '已冻结：迁移前的账号号',\n"
-     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人，登录失败未识别时可空',\n"),
-    ('mch_login_log', "  KEY `idx_mch_login_user` (`user_no`, `at`),\n",
-     "  KEY `idx_mch_login_user` (`user_no`, `at`),\n  KEY `idx_mch_login_login` (`login_no`, `at`),\n"),
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=LOGIN 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',\n"),
+    ('mch_session', "COMMENT '会话主体类型，本表恒为 MCH（商户账号）',\n",
+     "COMMENT '会话主体类型：LOGIN 商家全局登录人（老板）/ MCH 商户成员（员工）',\n"),
     ('mch_trusted_device', "  `account_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号',\n",
      "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）',\n"),
     ('mch_trusted_device', "  PRIMARY KEY (`id`)\n",
      "  PRIMARY KEY (`id`),\n  KEY `idx_trusted_device_login` (`login_no`)\n"),
-    ('auth_ticket', "  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的用户号（顾客或登录人）',\n",
-     "  `user_no` varchar(32) DEFAULT NULL COMMENT '票据对应的会员用户号（会员码等 C 端用途）；商家登录用途已冻结',\n"
-     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录用途的登录人；验证码登录一张票可对应多个登录人，故可空',\n"),
 ]
 
 
