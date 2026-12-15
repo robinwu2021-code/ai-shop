@@ -168,6 +168,13 @@ final class ShopStoreMemberRoutes {
             // 美业插件（开发计划 B3）：26 个商家接口在服务层判权（AppointmentAccess / ReceptionAccess /
             // ServiceSubmissionAccess / ServiceExecutionAccess），另 5 个 @PreAuthorize；逐条审计见开发计划第八节
             HostRoute.of("GET,POST", "/biz/x/beauty/.+"),
+            // 美业柜台结帐与人工收款（订单改造 V4，BizManualServiceAdmissionController）：各接口 @PreAuthorize
+            // checkout-prepare / order-view（收款另要 cash-receive），范围取所选门店；结帐建的门店订单之后走上面的 /biz/store-orders 收款
+            HostRoute.of("POST", "/biz/service-orders/(?:counter-quotes|manual-quotes)"),
+            HostRoute.of("GET", "/biz/service-orders/counter-quotes/" + ID + "(?:/state)?"),
+            HostRoute.of("POST", "/biz/service-orders/counter-quotes/" + ID + "/(?:acceptances|orders)"),
+            HostRoute.of("POST", "/biz/service-orders/" + ID + "/manual-receipts"),
+            HostRoute.of("GET", "/biz/service-orders/" + ID + "/(?:manual-admission|manual-source)"),
             // 服务业共用的人员（shop-merchant）：各接口 @PreAuthorize biz:store:admin。资源与周排班的旧端点已随平台预约引擎
             // 删除（TDD-美业预约收口行业库 B5/Q5），美业的维护入口在 /biz/x/beauty 下（美业清单 P2），不再登记旧路径
             HostRoute.of("GET,POST", "/biz/personnel(?:/.*)?"),

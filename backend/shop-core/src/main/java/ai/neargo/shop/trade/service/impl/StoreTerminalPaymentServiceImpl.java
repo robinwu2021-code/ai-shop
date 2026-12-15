@@ -664,7 +664,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private OrdSubOrder requireOrder(Scope scope, String orderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).apply(StoreSaleNumbers.MATCH, orderNo)
+                .apply(StoreSaleNumbers.COLLECTABLE).apply(StoreSaleNumbers.MATCH, orderNo)
                 .last("LIMIT 1"));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;

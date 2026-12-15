@@ -192,7 +192,7 @@ public class CheckoutQuoteGuard {
                 || !Objects.equals(authorization.party().userNo(), actual.buyerNo())
                 || !op.getEntityNo().equals(actual.entityNo())
                 || !op.getStoreNo().equals(actual.storeNo())
-                || !"CNY".equals(actual.currency())
+                || !CheckoutCurrencies.valid(actual.currency())
                 || !"OFFLINE".equals(actual.payMode())
                 || !Long.valueOf(actual.dueMinor()).equals(locked.confirmation().getAmountMinor())
                 || !"STORE_VERIFY".equals(actual.fulfillment())
@@ -286,7 +286,7 @@ public class CheckoutQuoteGuard {
                 || !op.getBuyerNo().equals(actual.buyerNo())
                 || !op.getEntityNo().equals(actual.entityNo())
                 || !op.getStoreNo().equals(actual.storeNo())
-                || !"CNY".equals(actual.currency())
+                || !CheckoutCurrencies.valid(actual.currency())
                 || !Long.valueOf(actual.dueMinor()).equals(locked.confirmation().getAmountMinor())
                 || !"STORE_VERIFY".equals(actual.fulfillment())
                 || !OrdSubOrder.SERVICE_EXECUTION.equals(actual.fulfillmentAuthority())) {

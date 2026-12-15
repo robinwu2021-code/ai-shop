@@ -189,7 +189,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (c.bizNo() == null || c.storeNo() == null) return false;
         var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", c.bizNo()).eq("store_no", c.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
+                .apply(StoreSaleNumbers.COLLECTABLE)));
         if (target == null) return false;
         Boolean attached = unscoped(() -> writes.execute(tx -> {
             var sub = lockStoreSale(target.getEntityNo(), target.getStoreNo(), target.getStoreOrderNo());
@@ -423,6 +423,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Autowired(required = false)
     private ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper itemLines;
 
+    /** 美业收款（订单改造 V4）；它反过来经结帐服务依赖本类，所以延迟取 */
+    @Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.trade.service.ManualServiceAdmissionService>
+            manualAdmissions;
+
     @Override
     public void recordTerminalReturn(TerminalRefund r) {
         var sub = insertRefundRow(r, RETURN_NOTE);
@@ -494,10 +499,18 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String tenant = sub.getTenantNo();
         String orderNo = StoreSaleNumbers.saleNo(sub);
         String subNo = sub.getStoreOrderNo();
-        var facts = unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
+        // 订单改造 V4：美业柜台结帐建的门店订单收齐 —— 记美业收款、合并支付单转已付、门店订单转履约中（服务做完由美业结单），
+        // 库存确认在提交后由 STORE_ORDER_PAID 事件推进（BeautyStoreOrderPaidConsumer），不走零售的 P1/结帐即完成
+        boolean beauty = StoreSaleNumbers.beautyCounter(sub);
+        if (beauty) {
+            var admission = manualAdmissions == null ? null : manualAdmissions.getIfAvailable();
+            if (admission == null) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            admission.admitStoreOrderPaid(sub);
+        }
+        var facts = beauty ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
         boolean active = facts != null && facts.memberNo() != null
                 && unscoped(() -> posMembers.active(tenant, sub.getEntityNo(), sub.getStoreNo(), facts.memberNo()));
-        if (sub.getPayGroupNo() != null) {
+        if (!beauty && sub.getPayGroupNo() != null) {
             // K3 之前建的单还有 1:1 的合并支付单，照旧一起转已付
             int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
                     .eq("pay_group_no", sub.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
@@ -512,17 +525,19 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             });
         }
         // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成
-        var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
-                OrderContext.authorizedOnly().withPayment(true, deliveredAtCheckout(sub.getFulfillment()))));
-        if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (!beauty) {
+            var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
+                    OrderContext.authorizedOnly().withPayment(true, deliveredAtCheckout(sub.getFulfillment()))));
+            if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        }
         // 状态门只改状态；完成时间照旧在付清时写（只在转成 COMPLETED 时）
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .eq("status", OrdSubOrder.COMPLETED).isNull("completed_at").set("completed_at", now)));
         // 付款时间记在门店订单上（订单改造 K3：单店没有合并支付单可抄）
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .isNull("paid_at").set("paid_at", now)));
-        // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
-        stock.confirm(sub.getStoreOrderNo());
+        // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）。美业单的库存走美业收款的原单处置
+        if (!beauty) stock.confirm(sub.getStoreOrderNo());
         if (projection != null) {
             if (sub.getPayGroupNo() != null) projection.payGroup(sub.getPayGroupNo());
             else projection.storeOrder(sub.getStoreOrderNo());
@@ -539,8 +554,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, sub.getPayAmount(), tenders,
                     java.time.Instant.ofEpochMilli(now)));
         }
-        events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
-        events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
+        // 美业单只发 STORE_ORDER_PAID：旧的 ORDER_PAID / SUB_ORDER_PAID 订阅方（开票、积分、零售）不认美业柜台单
+        if (!beauty) events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
+        if (!beauty) events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
@@ -574,12 +590,12 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     // ------------------------------------------------------------------ helpers
 
-    /** 本店的门店零售单子单（锁行）；不是门店零售单返回 null。须在事务内调用。 */
+    /** 本店能走通用收款的门店订单（锁行，门店零售单与 V4 起的美业柜台单）；不是返回 null。须在事务内调用。 */
     private OrdSubOrder lockStoreSale(String entityNo, String storeNo, String subOrderNo) {
         if (subOrderNo == null) return null;
         return unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).last("LIMIT 1 FOR UPDATE")));
+                .apply(StoreSaleNumbers.COLLECTABLE).last("LIMIT 1 FOR UPDATE")));
     }
 
     private List<OrdStoreCollection> collectionsOf(String subOrderNo) {

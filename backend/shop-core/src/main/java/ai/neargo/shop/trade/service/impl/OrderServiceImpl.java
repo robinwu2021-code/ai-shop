@@ -121,9 +121,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -1406,7 +1404,16 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     /** 按商家算活动用的金额。预览、下单、枚举最省组合三处共用这一份 */
     private List<CampaignPort.MerchantAmount> merchantAmounts(CreateOrderCommand cmd, Split split,
                                                              Map<String, String> stores) {
-        boolean offline = PayModes.OFFLINE.equals(cmd.payMode());
+        return merchantAmounts(cmd, split, stores, false);
+    }
+
+    /**
+     * @param counter 柜台结帐：付款方式是 OFFLINE，但柜台活动合约（{@code CounterCampaignContract}）要逐件小计，
+     *                不能像线下付款单那样不带行（订单改造 V4 发现：不带行时柜台报价一律 "counter goods required"）
+     */
+    private List<CampaignPort.MerchantAmount> merchantAmounts(CreateOrderCommand cmd, Split split,
+                                                             Map<String, String> stores, boolean counter) {
+        boolean offline = PayModes.OFFLINE.equals(cmd.payMode()) && !counter;
         return split.groups.stream()
                 .map(g -> new CampaignPort.MerchantAmount(
                         g.merchantNo, g.goodsAmount(), g.goodsQty(), stores.get(g.key()),
@@ -1846,7 +1853,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 : scope == null ? giftQtyOf(split) : giftQtyOf(split, userNo);
         Map<String, Integer> gifts = selectedGifts.quantities();
         var counterCandidates = counter && scope.counterPolicy() != CounterPolicy.FROZEN_M2A_ZERO
-                ? counterDiscounts(scope.party(), merchantAmounts(cmd, split, storeOfMerchant), cmd.activityChoices())
+                ? counterDiscounts(scope.party(), merchantAmounts(cmd, split, storeOfMerchant, true), cmd.activityChoices())
                 : null;
         Discounts discounts = counter
                 ? counterCandidates == null ? Discounts.none()
@@ -1954,6 +1961,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             CampaignPort.CounterActivitySeal counterSeal) {
         var catalog = scope.catalog();
         var at = checkoutClock.now();
+        // 订单改造 V4：柜台（店员代录）结帐的币别按门店；顾客自助（LEGACY_FUNDED）在接上线上收款前仍是 CNY
+        String currency = scope.manual() ? checkoutCurrency(scope.entityNo()) : CURRENCY_CNY;
         if (scope.manual()
                 && ((!scope.counter() && discounts.total() != 0) || !gifts.isEmpty()
                         || split.payAmount() - discounts.total() <= 0)) {
@@ -2079,7 +2088,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                         buyer,
                         scope.entityNo(),
                         scope.storeNo(),
-                        CURRENCY_CNY,
+                        currency,
                         payMode,
                         Fulfillments.STORE_VERIFY,
                         OrdSubOrder.SERVICE_EXECUTION,
@@ -2135,7 +2144,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 buyer,
                 scope.entityNo(),
                 scope.storeNo(),
-                CURRENCY_CNY,
+                currency,
                 payMode,
                 Fulfillments.STORE_VERIFY,
                 OrdSubOrder.SERVICE_EXECUTION,
@@ -2149,6 +2158,26 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 scope.counter() && counterSeal != null ? activity : discounts.auto(),
                 discounts.coupon(),
                 counterSeal);
+    }
+
+    /** 市场主数据（订单改造 V4：美业结帐币别按门店）；测试里手工构造时可以没有 */
+    private ai.neargo.shop.spi.pay.MarketPort marketPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMarketPort(ai.neargo.shop.spi.pay.MarketPort marketPort) {
+        this.marketPort = marketPort;
+    }
+
+    /**
+     * 美业柜台结帐的币别：门店所属主体的市场币别（订单改造 V4，原来写死 CNY）。
+     * 市场解析不出来时仍按 CNY（原口径），不让结帐失败。
+     */
+    String checkoutCurrency(String entityNo) {
+        if (marketPort == null || entityNo == null) return CURRENCY_CNY;
+        String market = merchantPort.marketOf(entityNo);
+        if (market == null || market.isBlank()) return CURRENCY_CNY;
+        return marketPort.find(market).map(ai.neargo.shop.spi.pay.MarketPort.MarketBrief::currency)
+                .filter(c -> c != null && c.matches("[A-Z]{3}")).orElse(CURRENCY_CNY);
     }
 
     @Override
@@ -2374,13 +2403,19 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         order.setGoodsAmount(split.goodsAmount());
         order.setFreightAmount(split.freightAmount());
         order.setDiscountAmount(discounts.total());
-        order.setCurrency(CURRENCY_CNY);
+        // 订单改造 V4：美业结帐的币别取报价时定的（柜台按门店）；商城单仍是 CNY
+        order.setCurrency(
+                checkoutScope != null && pricing.economic() != null
+                        ? pricing.economic().currency()
+                        : CURRENCY_CNY);
         /*
          * 线下支付落 WAIT_OFFLINE_PAY：钱还没收到，**不能算已支付** ——
          * 直接落 PAID 的话，商家一旦收不到钱，退款链路要去退一笔平台从没收过的钱。
          * 库存照常锁（下面 confirm 之后才转实扣），与线上单一致。
          */
         order.setStatus(pointsStaged ? OrdOrder.POINTS_PENDING
+                // 订单改造 V4：美业柜台结帐建的门店订单是待付款（pay_stage=NONE），钱走门店订单的通用收款，不再用 WAIT_OFFLINE_PAY
+                : counter ? OrdOrder.WAIT_PAY
                 : PayModes.OFFLINE.equals(payMode) ? OrdOrder.WAIT_OFFLINE_PAY : OrdOrder.WAIT_PAY);
         /*
          * 下单端快照。**列从 V1 baseline 就有，缺的一直是这一行写入。**
@@ -2401,7 +2436,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         }
         // 时限：默认按平台关单策略；代客单由调用方给（电话下单的人要挂了电话才去付）
         int minutes = payMinutes == null ? closeRuleService.unpaidMinutes() : payMinutes;
-        order.setPayDeadlineAt(now + minutes * 60_000L);
+        // 美业柜台结帐与零售一样不设付款期限（订单改造 V4）：否则超时关单会把服务做完、等收钱的单关掉
+        order.setPayDeadlineAt(counter ? null : now + minutes * 60_000L);
 
         /*
          * 弱主体限额（F-6）。**按拆单后的每个商家分别判**，不是按整单总额：
@@ -2651,6 +2687,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 }
             }
             sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
+            if (checkoutScope != null) sub.setCurrency(order.getCurrency());
             subOrderMapper.insert(sub);
             if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
             bindOrderDocument(DocumentType.TRADE_SUBORDER,
@@ -2846,10 +2883,10 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
 
     /** Reconstruct only an already frozen OD/OS token; historical O plans keep their source identifiers. */
     private static ReservedDocumentNumber originalDocument(DocumentType type, String value) {
-        if (!DocumentNumberFormatter.isValid(type, value)) return null;
-        int prefix = type.prefix().length();
-        var date = LocalDate.parse(value.substring(prefix, prefix + 8), DateTimeFormatter.BASIC_ISO_DATE);
-        return new ReservedDocumentNumber(type, date, value);
+        // 新号是 前缀+yyMMdd+6 位（D1），按 yyyyMMdd 截会解析失败（订单改造 V4 跑柜台结帐时发现）；日期交给格式器按两种格式解析
+        return DocumentNumberFormatter.dateOf(type, value)
+                .map(date -> new ReservedDocumentNumber(type, date, value))
+                .orElse(null);
     }
 
     private void bindOrderDocument(DocumentType type, DocumentSource source, ReservedDocumentNumber original) {
@@ -3246,7 +3283,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                             || !op.getEntityNo().equals(economic.entityNo())
                             || !op.getStoreNo().equals(economic.storeNo())
                             || !buyerNo.equals(economic.buyerNo())
-                            || !"CNY".equals(economic.currency())
+                            || economic.currency() == null
+                            || !economic.currency().matches("[A-Z]{3}")
                             || !economic.currency().equals(order.getCurrency())
                             || !economic.currency().equals(confirmation.getCurrency())
                             || order.getPayAmount() == null

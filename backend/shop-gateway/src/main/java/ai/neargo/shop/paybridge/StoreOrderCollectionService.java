@@ -21,15 +21,13 @@ import org.springframework.stereotype.Service;
 /**
  * 门店订单出码 / 付款链接（订单改造 C4，调用链 §3.2、§3.4）。
  *
- * <p>ai-shop 管「能不能收、收多少」：本店本商户的门店零售单、还在 {@code WAIT_PAY}、金额等于应付减已收、没有终端收款在进行中。
+ * <p>ai-shop 管「能不能收、收多少」：本店本商户的门店零售单或美业柜台单（订单改造 V4）、还在 {@code WAIT_PAY}、金额等于应付减已收、没有终端收款在进行中。
  * near-pay 管「同一请求只建一张」：收款单号由门店、门店订单号、请求键算出（同一个请求键重放算出同一个号），near-pay 按它
  * 幂等，并在建新收款单前作废同单别的待付收款单（「换一组码」）。
  */
 @Service
 public class StoreOrderCollectionService {
 
-    /** 与 {@code StoreOrderServiceImpl.STORE_SALE} 相同（那个常量包内可见） */
-    static final String STORE_SALE = "STORE_SALE";
     static final Set<String> PRESENT = Set.of("QR", "LINK");
     private static final String TENANT = "MAIN";
 
@@ -51,7 +49,7 @@ public class StoreOrderCollectionService {
     public CollectView create(String merchantNo, String storeNo, Create c) {
         if (c.presentAs() == null || !PRESENT.contains(c.presentAs())) throw BizException.of(ErrorCode.BAD_REQUEST);
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).eq("admission_kind", STORE_SALE)
+                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
                 .apply(StoreSaleNumbers.MATCH, c.storeOrderNo()).last("LIMIT 1"));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);

@@ -13015,6 +13015,8 @@ CREATE TABLE IF NOT EXISTS ord_checkout_confirmation
     CONSTRAINT ck_checkout_confirm_money CHECK (
         amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
         (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
+            AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')
+            OR (CHAR_LENGTH(currency) = 3 AND amount_minor > 0
             AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON'))
     )
 )
@@ -13232,7 +13234,8 @@ CREATE TABLE IF NOT EXISTS ord_manual_service_admission
     CONSTRAINT ck_manual_money CHECK (
         declared_minor > 0 AND receipt_provenance = 'MANUAL_DECLARATION' AND
         ((currency = 'CNY' AND (method IN ('CASH', 'OFFLINE_TRANSFER'))) OR
-            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0))
+            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0) OR
+            (method = 'STORE_ORDER' AND CHAR_LENGTH(currency) = 3))
     )
 )
 $$

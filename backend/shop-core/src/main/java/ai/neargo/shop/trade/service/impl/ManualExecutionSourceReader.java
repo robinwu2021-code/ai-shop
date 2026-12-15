@@ -29,6 +29,7 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdManualServiceAdmission;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.service.create.CheckoutCurrencies;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 
 import tools.jackson.databind.ObjectMapper;
@@ -293,7 +294,8 @@ final class ManualExecutionSourceReader {
                     || !op.getOperationNo().equals(quote.getOperationNo())
                     || !"MAIN".equals(evidence.tenantNo()) || evidence.scopeRevision() != op.getScopeRevision()
                     || !op.getScopeHash().equals(evidence.scopeHash())
-                    || !"CNY".equals(economics.currency()) || !"CNY".equals(parent.getCurrency())
+                    || !CheckoutCurrencies.valid(economics.currency())
+                    || !economics.currency().equals(parent.getCurrency())
                     || !"OFFLINE".equals(economics.payMode())
                     || !"STORE_VERIFY".equals(economics.fulfillment())
                     || !OrdSubOrder.SERVICE_EXECUTION.equals(economics.fulfillmentAuthority())) {
@@ -321,7 +323,7 @@ final class ManualExecutionSourceReader {
                     || !quote.getQuoteHash().equals(consent.getQuoteHash())
                     || !parent.getPayGroupNo().equals(consent.getOrderNo())
                     || !Long.valueOf(economics.dueMinor()).equals(consent.getAmountMinor())
-                    || !"CNY".equals(consent.getCurrency()) || consent.getAcceptedAt() == null
+                    || !economics.currency().equals(consent.getCurrency()) || consent.getAcceptedAt() == null
                     || consent.getConfirmedAt() == null || consent.getConsumedAt() == null
                     || !"MERCHANT".equals(consent.getActorRealm())
                     || !List.of("MCH", "USR").contains(consent.getActorKind())
