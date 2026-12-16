@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 class OrderCoreTradeBindingTest {
 
     private static final List<Class<?>> ENTITY_MAPPERS = List.of(AfterSaleMapper.class, OrderItemMapper.class,
+            ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class,
+            ai.neargo.shop.trade.mapper.TradeMappers.StatusLogMapper.class,
             RefundExecutionMapper.class, ManualAdmissionMapper.class, PaymentResolutionMapper.class);
     private static final List<Class<?>> SQL_MAPPERS = List.of(StatusCasMapper.class, RefundLedgerMapper.class,
             RefundObligationMapper.class, AfterSaleSlotMapper.class, OrderPointsRefundBindingMapper.class);

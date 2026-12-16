@@ -89,3 +89,7 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 81 隔离部署时，如七岗对账只缺本人配送功能点，可单独执行 [配送元数据补齐](../../deploy/ume/n-base-four-domains/19-delivery-pending.sql)。保持 PENDING 且无界面入口，禁止借此执行共享预置重写。部署后对比全局岗位映射并重新导出 QA 主体的 11 条映射。
 
 收银端请求活动管理列表也受 API 权限限制。仅当前店有 biz:campaign 时加载管理数据，未授权时不发请求。收银提示不假设某个岗位必定有收款权限。门店准入只登记 GET，拒绝同路径其他方法。
+
+### §2 补充 · 现金收款结算
+
+81 实际确认现金后，鉴权通过但订单状态日志写入主库，返回 10500。交易订单保持 WAIT_PAY / UNPAID。将订单状态日志的两个 Mapper 纳入已有 TradeTableMapper，复用交易事务，禁止在主库补同名表。验证交易句柄、现金幂等和库表结构。模拟器只允许复用原订单和原幂等键重试，核对订单状态与笔数。
