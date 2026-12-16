@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.MoneySummaryService.Sold;
 import ai.neargo.shop.common.config.TradeSqlMapper;
@@ -14,7 +15,7 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
 
     @Select("<script>SELECT o.order_channel, o.order_kind, o.currency, COUNT(*) AS count, SUM(o.pay_amount) AS amount_minor"
             + " FROM ord_store_order o WHERE o.tenant_no='MAIN' AND o.entity_no=#{entity} AND o.deleted=0"
-            + " AND o.status IN ('WAIT_FULFILL','FULFILLING','COMPLETED','REFUNDED') AND o.order_kind &lt;&gt; 'DINE_BATCH'"
+            + " AND o.status IN ('" + OrdSubOrder.WAIT_FULFILL + "','FULFILLING','COMPLETED','REFUNDED') AND o.order_kind &lt;&gt; 'DINE_BATCH'"
             + " AND o.checkout_at &gt;= #{from} AND o.checkout_at &lt; #{to} <if test='stores != null'> AND o.store_no IN"
             + " <foreach collection='stores' item='s' open='(' separator=',' close=')'>#{s}</foreach></if>"
             + " GROUP BY o.order_channel, o.order_kind, o.currency ORDER BY o.order_channel, o.order_kind, o.currency</script>")

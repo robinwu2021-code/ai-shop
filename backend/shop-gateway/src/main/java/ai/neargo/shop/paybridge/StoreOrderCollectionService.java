@@ -1,5 +1,7 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
@@ -60,13 +62,13 @@ public class StoreOrderCollectionService {
 
     /** 「＋收款」先建订单要的：建单、门店币种。没装时为空，「＋收款」照旧只建支付单 */
     private ai.neargo.shop.trade.service.StoreOrderService orders;
-    private ai.neargo.shop.spi.user.PaymentCollectionFactsPort stores;
-    private ai.neargo.shop.spi.pay.MarketPort markets;
+    private PaymentCollectionFactsPort stores;
+    private MarketPort markets;
 
     @Autowired
     public void setQuickPay(ObjectProvider<ai.neargo.shop.trade.service.StoreOrderService> orders,
-            ObjectProvider<ai.neargo.shop.spi.user.PaymentCollectionFactsPort> stores,
-            ObjectProvider<ai.neargo.shop.spi.pay.MarketPort> markets) {
+            ObjectProvider<PaymentCollectionFactsPort> stores,
+            ObjectProvider<MarketPort> markets) {
         this.orders = orders.getIfAvailable();
         this.stores = stores.getIfAvailable();
         this.markets = markets.getIfAvailable();
@@ -125,7 +127,7 @@ public class StoreOrderCollectionService {
                 new ai.neargo.shop.trade.service.StoreOrderService.Scope(merchantNo, storeNo, operatorNo, false, false),
                 new ai.neargo.shop.trade.service.StoreOrderService.CreateCmd(clientOrderNo, clientOrderNo, "POS", currency,
                         java.util.List.of(new ai.neargo.shop.trade.service.StoreOrderService.LineCmd("CUSTOM", null, 1,
-                                c.amountMinor(), subject == null ? "收款" : subject, "TAXABLE", null)),
+                                c.amountMinor(), subject == null ? "收款" : subject, null, null)),
                         java.util.List.of(), null, "MANUAL", null, null, null,
                         new ai.neargo.shop.trade.service.StoreOrderService.Source(null, null,
                                 ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY), subject)).storeOrderNo();

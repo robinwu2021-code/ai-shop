@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1257** 个入口：支付 242、零售 662、餐饮 229、服务业 37、库存 45、平台与通用 42。
+共 **1260** 个入口：支付 245、零售 662、餐饮 229、服务业 37、库存 45、平台与通用 42。
 
-## 支付（242）
+## 支付（245）
 
-网关判权：能提前判 143、只要求登录 99。构建：默认构建 242。生产：已入网关 186、未部署 56。
+网关判权：能提前判 146、只要求登录 99。构建：默认构建 245。生产：已入网关 186、未部署 59。
 
 ### checkout（3）
 
@@ -170,6 +170,12 @@
 | POST | `/biz/merchant/payment/store/{storeNo}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/merchant/payment/{payChannel}/refresh` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 
+### order（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/money-summary` | `@perm.canBiz('mch:pay:statement')` | 能提前判 | 默认构建 | 未部署 | BizOrderController |
+
 ### pay（32）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -270,10 +276,12 @@
 | POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 | POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
-### store-orders（5）
+### store-orders（7）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/store-orders/abnormal-payments` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+| POST | `/biz/store-orders/abnormal-payments/return` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
 | POST | `/biz/store-orders/collections` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderCollectionController |
 | GET | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |
 | POST | `/biz/store-orders/{storeOrderNo}/terminal-payments` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderTerminalPaymentController |

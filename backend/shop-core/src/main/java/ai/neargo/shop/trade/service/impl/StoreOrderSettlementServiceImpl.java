@@ -278,8 +278,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                                           java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
         if (row == null) return false;
-        if ("LATE".equals(col(row, "exception_reason"))) {
-            recordLateReturn(row, payOrderNo, refundNo, refundMinor, refundedAt);
+        if (isReturn(row, payOrderNo, refundMinor)) {
+            recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
             return true;
         }
         recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), "STORE_COLLECT", null, payOrderNo,
@@ -288,11 +288,36 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         return true;
     }
 
+    @Override
+    public boolean recordCollectionReturn(String payOrderNo, String refundNo, long refundMinor,
+                                          java.time.LocalDateTime refundedAt, String operator) {
+        var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
+        if (row == null) return false;
+        recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
+        return true;
+    }
+
     /**
-     * 订单改造 K6：取消后才到账的那笔原路退回了。记一行退回（note RETURN）抵掉，不算订单的退款：不改已退、不转状态、不发退款事件。
+     * near-pay 只告诉我们退了多少，是退订单还是退回异常款要自己分：晚到、重复的整笔都不属于订单，一定是退回；
+     * 多收的那笔有一部分属于订单，正好等于超出额、且没有订单退款正在退它，才是退回。
      */
-    private void recordLateReturn(java.util.Map<String, Object> row, String payOrderNo, String refundNo, long refundMinor,
-                                  java.time.LocalDateTime refundedAt) {
+    private boolean isReturn(java.util.Map<String, Object> row, String payOrderNo, long refundMinor) {
+        String reason = (String) col(row, "exception_reason");
+        if ("LATE".equals(reason) || "DUPLICATE".equals(reason)) return true;
+        if (!"AMOUNT_MISMATCH".equals(reason)) return false;
+        return unscoped(() -> offlinePayments.abnormalPayments(null, null, payOrderNo, false, 1)).stream()
+                .anyMatch(p -> p.returnMinor() == refundMinor)
+                && unscoped(() -> refundPlans.inFlight((String) col(row, "record_no"))) == 0;
+    }
+
+    @Autowired
+    private ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans;
+
+    /**
+     * 订单改造 K6：取消后才到账的、重复的、多收的那笔原路退回了。记一行退回（note RETURN）抵掉，不算订单的退款：不改已退、不转状态、不发退款事件。
+     */
+    private void recordReturn(java.util.Map<String, Object> row, String payOrderNo, String refundNo, long refundMinor,
+                              java.time.LocalDateTime refundedAt, String operator) {
         writes.execute(tx -> {
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                     .eq("store_order_no", col(row, "store_order_no")).last("LIMIT 1 FOR UPDATE")));
@@ -303,9 +328,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
                     "STORE_COLLECT", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RETURN_NOTE, refundedAt, null));
-            log.info("[store-order] {} 取消后到账的收款 {} 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo, refundNo,
-                    refundMinor);
+                    RETURN_NOTE, refundedAt, operator == null || operator.length() > 32 ? null : operator));
+            log.info("[store-order] {} 异常收款 {}（{}） 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo,
+                    col(row, "exception_reason"), refundNo, refundMinor);
             return null;
         });
     }
@@ -368,7 +393,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     private void applyRefund(OrdSubOrder sub, String payOrderNo, String refundNo, long refundMinor, String kind,
                              String reason, String label) {
         long[] sums = refundedOf(sub);
-        long refunded = sums[0], returned = sums[1];
+        // 还没退回的异常款也不算这张订单的钱，否则正常那笔退完了订单仍显示部分退款
+        long refunded = sums[0], returned = Math.max(sums[1], unscoped(() -> offlinePayments.abnormalDue(sub.getStoreOrderNo())));
         long paid = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency()) - returned;
         boolean full = paid > 0 && refunded >= paid;
         var projection = new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())

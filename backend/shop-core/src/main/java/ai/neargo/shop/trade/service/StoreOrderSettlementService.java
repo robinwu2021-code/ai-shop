@@ -83,6 +83,10 @@ public interface StoreOrderSettlementService {
     boolean recordCollectionRefund(String payOrderNo, String refundNo, long refundMinor, java.time.LocalDateTime refundedAt,
                                    String operator);
 
+    /** 异常收款（晚到、重复、多收）原路退回了：记一行退回（note RETURN）抵掉，不算订单退款。同一退款单号只记一次 */
+    boolean recordCollectionReturn(String payOrderNo, String refundNo, long refundMinor, java.time.LocalDateTime refundedAt,
+                                   String operator);
+
     /**
      * @param source           OFFLINE（现金退款）或 STORE_COLLECT（收款单原路退）
      * @param requestKey       去重键：现金退款是退款计划给的键，收款单是 near-pay 退款单号

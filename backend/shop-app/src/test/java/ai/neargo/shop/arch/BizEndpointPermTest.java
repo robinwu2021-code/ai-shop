@@ -301,6 +301,10 @@ class BizEndpointPermTest {
                     // 门店零售单（TDD-统一订单与开票资料 P1）：建 / 取消用建单码，看单沿订单查看码，
                     // 补开票资料是开票前一步，用开票码（店员有）。改价、零税率 / 免税在服务里按行另判
                     put("/biz/order/summary", BizPerms.ORDER_VIEW);
+                    // 金额统计看得到全店收退合计，用对账码；异常收款待办与确认退回都是退款动作
+                    put("/biz/order/money-summary", BizPerms.PAY_STATEMENT);
+                    put("/biz/store-orders/abnormal-payments", BizPerms.PAY_REFUND);
+                    put("/biz/store-orders/abnormal-payments/return", BizPerms.PAY_REFUND);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);

@@ -182,6 +182,7 @@ class StoreOrderMysqlTest {
     @Autowired FakeCollectionStatuses collectionStatuses;
     @Autowired ai.neargo.shop.trade.service.StoreOrderRefundService refunds;
     @Autowired FakeCollectionRefunds collectionRefunds;
+    @Autowired ai.neargo.shop.trade.service.AbnormalPaymentService abnormalPayments;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
     @Autowired SubOrderMapper subOrders;
@@ -586,6 +587,79 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("CASH|200|CASH_TO_RETURN"), last.legs().stream()
                 .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
         assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    /** 清单 A4：付清后又到的重复款等人工退回，普通退款不能动它，退完正常那笔就算退完 */
+    @Test
+    void od6OrderRefundLeavesADuplicatePaymentAlone() {
+        var view = sale("POS-OD6-DUP");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-A", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-B", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "SUCCEEDED";
+        var r = refund(view, null, "OD6-DUP-0001");
+        assertEquals(List.of("PYO-OD6-A|1000"), r.legs().stream().map(l -> l.payOrderNo() + "|" + l.amountMinor()).toList());
+        assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    /** 清单 A4：重复款进待办，确认后整笔原路退；处理中再点、退完再点都是同一笔退款，不动订单的已退金额 */
+    @Test
+    void od6DuplicatePaymentIsReturnedOnceFromTheTodoList() {
+        var view = sale("POS-OD6-TODO");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-C", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-D", "S1", view.storeOrderNo(), "TWD", 1000)));
+        var todo = abnormal("S1", false, view);
+        assertEquals(List.of("PYO-OD6-D|DUPLICATE|1000"), todo);
+        assertEquals(List.of(), abnormal("S2", false, view), "别的门店看不到");
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm("E1", "S2", "PYO-OD6-D", "U1"));
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm(null, null, "PYO-OD6-C", "U1"));
+
+        collectionRefunds.calls.clear();
+        assertEquals("PROCESSING", abnormalPayments.confirm("E1", "S1", "PYO-OD6-D", "U1").status());
+        assertEquals(List.of("PYO-OD6-D|DUPLICATE|1000"), abnormal("S1", false, view), "没结果前还在待办");
+        collectionRefunds.status = "SUCCEEDED";
+        var done = abnormalPayments.confirm(null, null, "PYO-OD6-D", "OPS1");
+        assertEquals("SUCCEEDED", done.status());
+        assertEquals(2, collectionRefunds.calls.size());
+        assertEquals(1, java.util.Set.copyOf(collectionRefunds.calls).size(), "同一个退款号、同样的金额：near-pay 只退一次");
+        // 事件晚到、再点一次：都不再记、不再退
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-D", done.refundNo(), 1000, java.time.LocalDateTime.now(), null));
+        assertEquals(done.refundNo(), abnormalPayments.confirm("E1", "S1", "PYO-OD6-D", "U1").refundNo());
+        assertEquals(2, collectionRefunds.calls.size());
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND store_order_no='"
+                + view.storeOrderNo() + "'"));
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals(List.of("PYO-OD6-D|DUPLICATE|1000"), abnormal("S1", true, view));
+        assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /** 清单 A4：多收只退超出部分；剩下属于订单的照常能退，两种退款的结果不会记混 */
+    @Test
+    void od6OverpaymentReturnsOnlyTheExcess() {
+        var view = sale("POS-OD6-OVER");
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-E", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertEquals(List.of("PYO-OD6-E|AMOUNT_MISMATCH|400"), abnormal("S1", false, view));
+        var r = refund(view, 600L, "OD6-OVER-0001");
+        assertEquals(List.of("COLLECT|600"), r.legs().stream().map(l -> l.kind() + "|" + l.amountMinor()).toList());
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> abnormalPayments.confirm("E1", "S1", "PYO-OD6-E", "U1"));
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", r.legs().getFirst().refundNo(), 600,
+                java.time.LocalDateTime.now(), "U1"));
+        assertEquals("COMPLETED|600", orderState(view));
+        collectionRefunds.status = "SUCCEEDED";
+        refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+                view.storeOrderNo(), r.refundNo());
+        // near-pay 的退款事件先到：金额正好是超出额，认成退回
+        assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(), null));
+        assertEquals("COMPLETED|600", orderState(view));
+        assertEquals(List.of(), abnormal("S1", false, view));
+        refund(view, null, "OD6-OVER-0002");
+        assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    private List<String> abnormal(String storeNo, boolean done, StoreSaleView view) {
+        return abnormalPayments.list("E1", storeNo, done, 200).stream()
+                .filter(i -> view.storeOrderNo().equals(i.storeOrderNo()))
+                .map(i -> i.payOrderNo() + "|" + i.reason() + "|" + i.returnMinor()).toList();
     }
 
     /** 清单 A1：收款码、付款链接有收款尝试行（M6a）也是原路退，不能当成刷卡去建终端退款 */
@@ -3322,6 +3396,13 @@ class StoreOrderMysqlTest {
         @Bean
         FakeCollectionRefunds fakeCollectionRefunds() {
             return new FakeCollectionRefunds();
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.AbnormalPaymentService abnormalPaymentService(OfflinePaymentMapper payments,
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans, StoreOrderSettlementService settlements,
+                ObjectProvider<ai.neargo.shop.spi.pay.CollectionRefundPort> refunds) {
+            return new ai.neargo.shop.trade.service.impl.AbnormalPaymentServiceImpl(payments, plans, settlements, refunds);
         }
 
         @Bean
