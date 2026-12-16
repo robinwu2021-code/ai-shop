@@ -361,6 +361,25 @@ terminalNo      : 终端号，非终端单为空
 
 测试：ai-shop `StoreOrderMysqlTest` 等 164 个通过；near-pay pay-channel 全过、pay-svc 496 个全过、pay-domain 只有主干原有的 `CodeShapeGuardTest` 与 `DdlInvariantsMysqlTest`（`invariants.tsv` 257 行、断言写 253）红；Pocket `core:n5pos` 146 个、`feature:orders`、`feature:sale`、`app` 单测通过。
 
+### M5（2026-12-16，未推送）
+
+分支同 M2–M4（ai-shop `claude/scan-pay-m1`，near-pay `claude/scan-pay-m2`）。
+
+| 任务 | 仓库 / 提交 | 落点 | 与 §2.3 |
+|---|---|---|---|
+| NP-12 | near-pay `09581a50c` | 新增 `CheckoutSessionExpiry`（SQL）与 `CheckoutSessionExpiryJob`：到期仍 OPEN 的会话分批写 EXPIRED，PAYING 的不动；与过期关单共用 `near-pay.acq.expiry.*` 开关与节奏。`InternalOrderPort.OrderQuery` 加可选 `refresh`：未付的单先经 `QueryPaymentUseCase` 补查未决尝试（同一节流） | 偏差 10 |
+| AS-5 | ai-shop `df5d83064` | `AcquiringOrderApi.OrderQuery` 加可选 `refresh`（空不发）；`StoreTerminalPaymentPort.query(…, refresh)` 默认方法；`StoreTerminalPaymentServiceImpl.reconcile` 带 refresh，推送与用户操作仍只读 | 一致 |
+| NP-10 | near-pay `a5d32fc8d` | `RefundStatusQuery.of(type, method, …)`：Apple Pay 退款补查要 `PaymentMethod=APPLEPAY`（与付款补查同一口径，Google Pay 不核对） | 偏差 11 |
+| NP-10 | near-pay `d8872c710` | `RefundHooks.refusal`（与派发同一查询、同一选择规则）→ `ChannelAdapter.refundRefusal` → `ChannelAdapters` / `RouteSelector`；`TerminalRefundPrepare` 对部分退款预判，渠道会拒就回 `PAY_ORDER_STATE`，参数是拒绝码（`PARTIAL_BEFORE_CAPTURE` / `CAPTURE_IN_PROGRESS`），不预占；查不通照常预建。预建 / 查退款端点的拒绝也带上参数（与订单端点共用一处） | 偏差 11 |
+| NP-11 | — | 未做：等 U1（LINE v3 Details 有无「已授权未确认」） | — |
+
+偏差：
+
+10. **NP-12 落点**：`AcqCheckoutRepository` 已在代码形状白名单（只许减），过期 SQL 单独成类；ai-shop 查询的 `refresh` 只在补偿对账带（AS-5），没给用户操作的查询加。
+11. **NP-10 范围**：预判只对部分退款做（全额退款当天可撤销，派发时按路由选）；用的是现有错误码 `PAY_ORDER_STATE` + 参数，没有新增 shop-base 错误码与三语词条——ai-shop 与 Pocket 要按参数显示「请款前不能部分退款」时再加。「实际动作写入操作明细」无需改：出站报文的 `api` 已记 `NEWEBPAY_CANCEL` / `NEWEBPAY_CLOSE`，取消授权的渠道状态带 `CANCEL:` 前缀。
+
+测试：near-pay pay-channel 208、pay-svc 497 全过，pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15 通过。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
@@ -372,3 +391,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | D1 定稿（ADR-071）；用户同意只读访问 166、.81 做 M0 与 Flyway 基线比对 |
 | 2026-12-16 | M0 完成（§6）：LINE POS 产品停用、LINE 账户缺设备号、NP-6 只需回填一条、两库结构与设计 DDL 一致；FW-1/FW-2 基线改为直接用设计 DDL |
 | 2026-12-16 | M2、M3、M4 完成并提交（三个仓库，未推送），见 §6；NP-11 待 U1；M5 其余与 M6 未开始 |
+| 2026-12-16 | M5 完成 NP-10、NP-12、AS-5（未推送），见 §6；NP-11 仍待 U1；M6 待拍板 |
