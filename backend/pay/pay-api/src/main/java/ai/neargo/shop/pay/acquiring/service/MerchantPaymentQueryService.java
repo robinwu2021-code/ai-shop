@@ -110,8 +110,13 @@ public interface MerchantPaymentQueryService {
     record Failure(String code, String message) {
     }
 
+    /** @param pendingReason 处理中的子原因：{@code MANUAL_CONFIRM} 待人工确认；@param failCode 失败时渠道给的原因码 */
     record RefundItem(String payRefundNo, long amountMinor, String reason, String requestedBy, String status,
-                      Long createdAt, Long succeededAt) {
+                      Long createdAt, Long succeededAt, String pendingReason, String failCode) {
+        public RefundItem(String payRefundNo, long amountMinor, String reason, String requestedBy, String status,
+                          Long createdAt, Long succeededAt) {
+            this(payRefundNo, amountMinor, reason, requestedBy, status, createdAt, succeededAt, null, null);
+        }
     }
 
     /** @param kind CREATED / PAID / FAILED / CLOSED / REFUND_REQUESTED / REFUND_SUCCEEDED；文案由端上按码出 */
