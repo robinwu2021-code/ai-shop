@@ -64,7 +64,8 @@
 
 **孤立项**
 - 没有落点的 AC：无。
-- 挂不上 AC 的设计：AS-3（退款状态映射合一）、M6 结构收敛。这两项是「一处改动一处改」的重构，不改变行为，挂不上新 AC，以回归测试代替。
+- 挂不上 AC 的设计：AS-3（退款状态映射合一）、M6d 删列。这两项是「一处改动一处改」的重构，不改变行为，以回归测试代替。
+- M6a–M6c 会改行为（收款码与终端双向互斥、退款准入提前拦截、人工确认），AC 在拍板 Q1–Q7 后补进 §0.1。
 
 ---
 
@@ -114,7 +115,10 @@
 | 库表 · ai-shop | `ord_terminal_payment.payment_method` 允许统一枚举的值（varchar(16) 够用，只改注释和代码白名单） | M2 | 不改列 |
 | 库表 · near-pay | `n_pay_acquiring` 建 Flyway 基线（FW-2），然后 Flyway 迁移按存量终端账户回填门店 `mer_store_binding`（scene=POS） | M3 | 只加数据，不改表；同店多台终端账户不一致的列出冲突，不猜 |
 | 库表 · near-pay | 旧目录 `pay_channel_product`：`LINEPAY_POS_SCAN` 的 refund_mode 改为 PARTIAL（`db/pay` V145）；运行时目录 `mer_product_catalog` 的同一改动走 FW-2 之后的 Flyway 迁移 | M4 | 数据 |
-| 库表 | D1 收款尝试表通用化（`entry`、`present_as`，`terminal_no` 可空，删 `product_code`） | M6 | 已定（ADR-071），n_trade Flyway 迁移 |
+| 库表 | D1 收款尝试表通用化：n_trade V3 加 `entry`、`present_as`，`terminal_no` 可空并回填；V4 删 `product_code` | M6a / M6d | 已定（ADR-071）；DDL，166 由 root 执行 |
+| 端点 | ai-shop `GET/POST /biz/store-orders/{no}/terminal-payments*` 覆盖收款码、链接；`POST /biz/store-orders/collections` 应答加 `attemptNo` | M6a | 加字段、放宽 |
+| 状态 | near-pay 退款状态加 `MANUAL_CONFIRM`；ai-shop 归「处理中」并带原因 | M6c | 待拍板 Q4 |
+| 错误码 / i18n | 拒退原因（账户停用、超出窗口、只能全额、次数或间隔）三语 | M6b | 新词条 |
 | 错误码 / i18n | ai-shop：`SCAN_CODE_CONFLICT`、`CHECKOUT_REVOKED`、LINE 退款拒绝原因 5 条（三语） | M1 / M4 | 新词条，过 `BackendI18nParityTest` |
 | 权限码 | 无 | — | — |
 | 配置项 | 无新增；LINE `deviceProfileId` 从账户配置迁到终端产品（账户值保留作兜底） | M3 | 兼容 |
@@ -129,7 +133,7 @@
 | **M3 店员扫码** | Pocket 扫码接入；终端单按门店 POS 绑定选渠道（ADR-070），终端只做安全校验 | M1（NP-1）、M2 | 加数据 | 6 |
 | **M4 扫码退款** | LINE POS 退款上线；撤销看渠道能力；扫码单退款不读卡 | M3 | 数据 | 4 |
 | **M5 蓝新与 LINE 线上口径** | LINE 线上补确认（依赖 U1）；蓝新请款前部分退款在 prepare 阶段提示；钱包退款查询核对付款方式；会话 EXPIRED 写入库；ai-shop 查询可刷新 | M2 | 加参数 | 5 |
-| **M6 结构收敛** | D1 收款尝试表通用化；退款篇的 RefundPolicy、RefundSpec、MANUAL_CONFIRM | M1–M5，拍板 | 是 | 另行估算（约 15） |
+| **M6 结构收敛** | M6a 收款尝试通用化；M6b 退款准入合一；M6c 渠道退款规格与人工确认；M6d 删 `product_code`（§2.3） | M1–M5，拍板 Q1–Q7 | 是 | 约 17 |
 
 **上线顺序**：M0 → M1 → M2 → M3 + M4 同时上线（LINE POS 不能退款就不开放收款）→ M5 → M6。
 
@@ -209,15 +213,105 @@ ai-shop 在 M4 不改代码：扫码单在 `ord_terminal_payment` 里有记录�
 | **NP-12** | near-pay | 新增 `CheckoutSessionExpiryJob`；`InternalOrderEntry.queryOrder:147` | 会话 EXPIRED 写入库；ai-shop 查询支持 `refresh=true`（复用 `PendingAttemptPolicy` 限流） |
 | **AS-5** | ai-shop | `AS-gw/payclient/port/AcquiringStoreTerminalPaymentPort.java` 查询 | 对账任务查询时带 `refresh=true` |
 
-#### M6 结构收敛（拍板后另起 TDD 段落）
+#### M6 结构收敛（方案草稿 2026-12-16，待拍板）
 
-- **D1 收款尝试表通用化**（扫码篇 3.4.3、5.1）：
-  - 加 `entry` 列（`TERMINAL_READER` / `TERMINAL_WALLET_QR` / `COLLECT_QR` / `COLLECT_LINK`）、`present_as`；`terminal_no` 改为可空。
-  - 回填后删除 `product_code`。
-  - 收款码、付款链接落本地记录。
-  - 两个对账任务合并。
-  - SOC 单号保持原有的哈希规则。
-- **退款篇第 2、3 期**：near-pay 的 `RefundPolicy`、`RefundSpec`、`ReplyPolicy`、`MANUAL_CONFIRM`。
+对照代码：ai-shop `main` = `534061e43`，near-pay `main` = `efb424af5`，Pocket `main` = `75222196`。
+M6 拆成四段，每段可以单独上线；M6a 与 M6b、M6c 互不依赖，可以并行。
+
+| 段 | 内容 | 仓库 | 动契约 | 库表 | 估时（人日） |
+|---|---|---|---|---|---|
+| **M6a 收款尝试通用化** | ADR-071 第 1–4 条：收款码、付款链接落进收款尝试表，四种入口同一套互斥与对账 | ai-shop、Pocket | 是（加字段、放宽端点） | n_trade V3 | 6 |
+| **M6b 退款准入合一** | 退款篇第 2 期 + 第 1 期剩下的两项（错误翻译合一、B 端退款单号必传） | near-pay（ai-shop 加词条） | 新增拒退错误码 | 无 | 5 |
+| **M6c 渠道退款规格与人工确认** | 退款篇第 3 期：`RefundSpec`、`ReplyPolicy` 通用化、`MANUAL_CONFIRM` | near-pay、ai-shop、Pocket | 新退款状态 | 见 Q6 | 5 |
+| **M6d 删 `product_code`** | ADR-071 第 5 条「稳定后再删」：M6a 上线、对账跑满一个周期后 | ai-shop | 否 | n_trade V4 | 0.5 |
+
+退款篇第 6 期（ai-shop `RefundRouter`、订单详情带 `refundRoute`、Pocket 按它分支）不在 M6：它要 M6a 先把 `terminal_no` 落进所有收款尝试，留作 M7。
+
+##### M6a 收款尝试通用化（ADR-071）
+
+现状（已核对）：
+- `ord_terminal_payment`：`terminal_no` NOT NULL；`product_code` 只有两种值（空 = 刷卡/扫码，`WALLET_QR`）；`active_key` 只在终端入口之间互斥。
+- 收款码、付款链接：`StoreOrderCollectionService.create` 只校验后直接调 near-pay，本地不落行；单号 `SOC` + 哈希（`outOrderNo`），「＋收款」是 `BZK` + 哈希（`RemoteBizPaymentAppService:133`），两份复制。
+- 互斥是单向的：建收款码时查 `terminal.hasActive` 会拦，终端收款不看收款码（扫码篇 G7）。
+- 两个对账任务：`StoreTerminalPaymentReconcileJob`（自带定时器和开关 `shop.store-terminal-payment.reconcile.enabled`，因为 .81 没开 `shop.job.enabled`），`StoreOrderCollectionReconcileJob`（跟 `shop.job.enabled`，向 near-pay 列出 `STORE_ORDER` / `BIZ_COLLECT` 收款单补入账）。
+- Pocket 把收款码放在内存（`RemotePayments` 的 `qrs`、`qrOrders`、`storeOrders`），进程被杀就丢。
+
+迁移 n_trade `V3__collection_attempt_entry.sql`（**DDL，166 要 root 先执行**）：
+
+```sql
+ALTER TABLE ord_terminal_payment
+  ADD COLUMN entry varchar(24) NULL COMMENT '收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR / COLLECT_QR / COLLECT_LINK' AFTER terminal_no,
+  ADD COLUMN present_as varchar(8) NULL COMMENT '出示形式：QR / LINK；终端读取型为空' AFTER entry,
+  MODIFY COLUMN terminal_no varchar(64) COLLATE utf8mb4_bin NULL COMMENT 'near-pay 终端号；收款码、付款链接为空';
+UPDATE ord_terminal_payment SET entry = CASE WHEN product_code = 'WALLET_QR' THEN 'TERMINAL_WALLET_QR' ELSE 'TERMINAL_READER' END WHERE entry IS NULL;
+ALTER TABLE ord_terminal_payment MODIFY COLUMN entry varchar(24) NOT NULL COMMENT '…同上…';
+```
+
+- 表名、`attempt_no`、唯一键都不改；`active_key` 的生成式不变，于是互斥自动覆盖四种入口。
+- `product_code` 这一段只停写（代码改读 `entry`），列留到 M6d 删。166 存量 29 行（M0），回填在同一个迁移里。
+- 设计 DDL（`gen-retail-ddl.py`）与实体同步改，过 `gen-trade-entities.py --check` 与 `TradeSchemaMysqlTest`。
+
+任务：
+
+| 编号 | 仓库 | 落点 | 内容 |
+|---|---|---|---|
+| **AS-6** | ai-shop | `AS-core/.../StoreTerminalPaymentServiceImpl`、实体 `OrdTerminalPayment` | 读写 `entry`，不再读写 `product_code`；收款方式常量放进一个 `CollectionEntry` 常量类（状态值走常量） |
+| **AS-7** | ai-shop | 新增 `paybridge/CollectionAttemptNumbers`；`StoreOrderCollectionService`、`RemoteBizPaymentAppService` | SOC / BZK 哈希收成一个单号生成器，规则不变（ADR-071 第 3 条） |
+| **AS-8** | ai-shop | `StoreOrderCollectionService.create` | 先写尝试（CREATING，`entry`=COLLECT_QR/LINK，`attempt_no`=SOC 号，`terminal_no` 空），再调 near-pay，成功改 PENDING 并记 `pay_order_no`、`expire_at`；明确拒绝 FAILED，结果不明 UNKNOWN 交对账。同一请求键重放回同一行（`idem_key` = 请求键） |
+| **AS-9** | ai-shop | 同上 + `StoreTerminalPaymentServiceImpl.start` | 换码与切换入口，见 Q1、Q2 |
+| **AS-10** | ai-shop | `RemoteBizPaymentAppService.collect*` | 「＋收款」带门店订单号时同 AS-8 落行；不带订单号的不是门店订单收款，不落（`store_order_no` NOT NULL），仍由 near-pay 列表补账，见 Q3 |
+| **AS-11** | ai-shop | 合并成 `StoreOrderPaymentReconcileJob` | 按尝试表的未决状态回查 near-pay（同一个 `apply`），沿用终端任务的自带定时器与开关；原收款码任务的「向 near-pay 列收款单」保留一个版本作兜底（接住 V3 之前建的 SOC、以及不带订单号的 BZK），M6d 再定去留 |
+| **AS-12** | ai-shop | `BizStoreOrderTerminalPaymentController` | `GET …/terminal-payments` 列表返回全部入口（多 `entry`、`presentAs`、`checkoutUrl`）；`POST …/{attemptNo}/cancel` 对收款码、链接也有效（调 near-pay 撤销会话；已发往渠道的照 NP-2 拒绝）。路径不改名（ADR-071 第 5 条） |
+| **AS-13** | ai-shop | `POST /biz/store-orders/collections` 应答 | 多回 `attemptNo`（只加字段） |
+| **PK-5** | Pocket | `feature/sale/RemotePayments.kt` | 收款码、付款链接改读 ai-shop 的收款尝试（AS-12）：进页先查进行中的尝试并接着等，不再放内存；`Wallet.kt:41`、`StoreQrController`（写的是 SSE，实为轮询）注释顺手改 |
+| **T-6a** | ai-shop | `StoreOrderMysqlTest`、`TradeSchemaMysqlTest`、新 `TradeFlywayV3MysqlTest` | 回填（空 → READER、WALLET_QR → WALLET_QR）；收款码与终端双向互斥；换码；对账收尾收款码；重放 |
+
+##### M6b 退款准入合一（退款篇第 2 期）
+
+现状（已核对 near-pay `main`）：
+- 可退判断分散：`TerminalRefundPrepare:70`、`AcqBizRefundService.refundable`、`InternalOrderEntry:200`、`OpenRefundEntry` 各写一份；终端单拦截 `rejectTerminalOrder` 两处调用，`OpenRefundEntry` 没拦。
+- `RefundReviewRules` 只被运营端规则页和 Bean 配置引用，**退款路径从没调用过**（复核阈值配了不生效）。
+- 冲突翻译在四个入口里各写一份（`PAY_ORDER_CONFLICT` / `REQUEST_MISMATCH`，grep 到 6 处）；B 端退款缺单号时随机生成 `BZR…`（`AcqBizRefundService:78`），同一次点击重发会建两笔。
+- 账户状态 `REFUND_ONLY` / `SUSPENDED` / `CLOSED` 在退款时不检查；目录 `refund_mode`、窗口天数只在派发时由渠道拒。
+
+| 编号 | 仓库 | 落点 | 内容 |
+|---|---|---|---|
+| **NP-13** | near-pay | 新增 `acq/core/refund/RefundPolicy`、`RefundAsk`、`RefundDecision` | 退款篇 §2.3 八步；结论 APPROVE / REVIEW / HOLD(kind, needCard) / REJECT(code, args) |
+| **NP-14** | near-pay | 四个入口（`AcqBizRefundService`、`InternalOrderEntry`、`OpenRefundEntry`、`TerminalRefundPrepare`） | 删各自的可退、终端单、限额判断，改调 NP-13；`OpenRefundEntry` 随之补上终端单拦截；NP-10 的渠道预判挪进第 5 步 |
+| **NP-15** | near-pay | 新增 `acq/core/refund/RefundLimit` | 合并 `TerminalRefundLimit` 与 `OpenRefundEntry.checkDailyLimit` |
+| **NP-16** | near-pay | 新增 `acq/core/refund/RefundErrors` | 冲突翻译收成一处；B 端仍映射 `PAY_ORDER_CONFLICT` |
+| **NP-17** | near-pay | `AcqBizRefundService`、`RefundCommands` | 退款单号必传（ai-shop 一直会送，见 Q5）；幂等摘要改为 `(payOrderNo, amount, kind)`，不含 reason |
+| **AS-14** | ai-shop | `ErrorCode`、三语词条 | 新拒退原因：账户停用、超出退款窗口、只能全额、退款次数或间隔（码号与 70200 段相邻） |
+| **T-6b** | near-pay | 新 `RefundPolicyTest`（入口 × 规则矩阵）；约束测试 | 除 `RefundPolicy` 外不得再出现 `refundableMinor()` 比较与 `rejectTerminalOrder` |
+
+上线前要核对目录：第 4 步让 `refund_mode`、窗口天数在退款时就生效，配错的产品会拦住现在能退的单。先导出 166、.81 的 `mer_product_catalog` 逐项核（退款篇 §7-②，只读）。
+
+##### M6c 渠道退款规格与人工确认（退款篇第 3 期）
+
+现状：渠道层只有 LINE 有 `LinePayReplyPolicy`（M3–M4 已做）；蓝新的拒绝码散在 `CreditCardCalls`；退款结果不明时 `ProbeDispatcher` 每 30 分钟退避（`UNSUPPORTED_BACKOFF`）无限重查；`acq_refund.status` 没有 CHECK 约束（加状态不用改表）。
+
+| 编号 | 仓库 | 落点 | 内容 |
+|---|---|---|---|
+| **NP-18** | near-pay | `pay-channel/spi/RefundSpec`、`ReplyPolicy`；`Product`、`ProductBuilder` | 退款篇 §2.4：产品只声明一处；`LinePayReplyPolicy` 变成 `ReplyPolicy` 的 LINE 实现，新增蓝新的 |
+| **NP-19** | near-pay | `ChannelCapabilities`、`*Forms`、`AdapterRegistry`；`ConfiguredChannelProducts` | 由规格推出或用约束测试对账（`RefundSpecConstraintTest`）；目录校验 `refund_mode` 与规格一致 |
+| **NP-20** | near-pay | `RefundRecord`、`RefundRepository`、`ProbeDispatcher`、`StalledOperationSweep` | 新状态 `MANUAL_CONFIRM`：无查询接口，或查满 N 次（默认 6 次 ≈ 3 小时）仍不明 → 停止探测 |
+| **NP-21** | near-pay | 人工判定入口，见 Q6 | 判成功 / 失败要带凭证、记审计，走 `RefundOutcomeApplier` 同一条出结果路径；事件 `kind` 取实际动作 |
+| **AS-15** | ai-shop | `RemoteRefundOutcome`、三语词条 | 远端 `MANUAL_CONFIRM` 仍归「处理中」，但带原因，显示「处理中 · 待人工确认」（Q4） |
+| **PK-6** | Pocket | `CardRefund`、退款结果页 | 同上的提示 |
+
+##### 待拍板
+
+| # | 问题 | 推荐 | 备选 |
+|---|---|---|---|
+| Q1 | **换码**：同一张子单已有待付收款码，店员按「换一组码」 | 同一事务把旧行改成新终态 `REPLACED`（新状态值，走常量；不占 `active_key`）并插入新行；near-pay 拒绝（旧码已发往渠道，NP-2）时新行 FAILED、旧行按版本号改回 PENDING | 旧行保持进行中，先等 near-pay 撤销确认再建新行（多一次往返，店员要等） |
+| Q2 | **切换入口**：有待付收款码时店员改刷卡 | 终端发起时自动撤回同单待付的收款码（与 Q1 同一套撤回）；已发往渠道的照旧拒绝，提示「顾客正在付款」 | 直接拒绝，要店员先手动「撤回收款码」 |
+| Q3 | **不带订单号的「＋收款」（BZK）** | 不进尝试表（它不是门店订单收款），保留 near-pay 列表补账 | 另给 `store_order_no` 放空，进同一张表（要改唯一键与互斥） |
+| Q4 | **`MANUAL_CONFIRM` 要不要暴露给 ai-shop** | 暴露为「处理中」的子原因（退款篇 §7-④ 的推荐），三值结论不变 | 完全内部，ai-shop 只看到处理中 |
+| Q5 | **B 端退款单号必传** | 缺单号回 400（ai-shop 的调用都带；有没有别的调用方不带，开工前要查 166 的 near-pay 请求日志） | ai-shop 用请求键派生，near-pay 仍兼容缺省 |
+| Q6 | **人工确认放哪** | 按「审核用独立服务」：near-pay 置 `MANUAL_CONFIRM` 后建一张工单，工单结论回调 near-pay 定案；near-pay 只在 `acq_refund` 记结论来源（工单号），不建审批表 | near-pay 运营端自建「待人工确认」列表与判定页（退款篇原方案，要加列记判定人与凭证） |
+| Q7 | **复核规则**（退款篇 §7-①） | 在 NP-13 第 7 步生效；规则页与阈值表已在 | 删掉从没生效的复核链路 |
+
+估时合计约 17 人日（M6a 6、M6b 5、M6c 5、M6d 0.5，另加 Q6 若走工单服务的对接约 1）。
 
 ### 2.4 关键接口
 
@@ -388,7 +482,7 @@ terminalNo      : 终端号，非终端单为空
 
 ### M6（未开始）
 
-按 §2.3 要先另起 TDD 段落、拍板后再开工。范围不变：D1 收款尝试表通用化（加 `entry` / `present_as`、`terminal_no` 可空、回填后删 `product_code`、收款码与付款链接落本地记录、两个对账任务合并），退款篇第 2、3 期（`RefundPolicy`、`RefundSpec`、`ReplyPolicy`、`MANUAL_CONFIRM`）。删列与改可空是 n_trade 的 DDL，166 要 root 执行。
+方案草稿见 §2.3「M6 结构收敛」，等 Q1–Q7 拍板后开工。
 
 ## §7 确认与完成
 
@@ -403,3 +497,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | M2、M3、M4 完成并提交（三个仓库，未推送），见 §6；NP-11 待 U1；M5 其余与 M6 未开始 |
 | 2026-12-16 | M5 完成 NP-10、NP-12、AS-5（未推送），见 §6；NP-11 仍待 U1；M6 待拍板 |
 | 2026-12-16 | U1 定案；NP-11、拒绝原因（三仓库）、PK-3 扫码画面完成，见 §6 M5；M6 未开始，待另起 TDD 段落拍板 |
+| 2026-12-16 | M0–M5 三个仓库合并进 main 并推送；M6 方案草稿写入 §2.3（拆 M6a–M6d，待拍板 Q1–Q7） |
