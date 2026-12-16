@@ -37,6 +37,7 @@ import java.util.*;
     "commerce.store-creation.enabled=true",
     "commerce.access.active-key-id=test",
     "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    "commerce.catalog.enabled=true",
     "commerce.mall.enabled=true",
     "commerce.mall.http.enabled=true",
     "commerce.mall.http.buyer.enabled=true",

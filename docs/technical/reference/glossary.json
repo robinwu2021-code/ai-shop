@@ -48601,6 +48601,16 @@
         "module": "commerce"
       },
       {
+        "name": "RemoteRefundOutcome",
+        "values": [
+          "SUCCEEDED",
+          "FAILED",
+          "PROCESSING"
+        ],
+        "zh": "near-pay 退款单状态在 ai-shop 这一侧的三种结论（TDD-扫码付款与退款统一 AS-3）。",
+        "module": "pay/pay-api"
+      },
+      {
         "name": "ReportMode",
         "values": [
           "ASYNC_UPLOAD",

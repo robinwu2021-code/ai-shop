@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @Profile("ops")
 @Validated
-@ConditionalOnProperty(prefix="commerce", name={"enabled", "mall.http.enabled"}, havingValue="true")
+@ConditionalOnProperty(prefix="commerce", name={"enabled", "catalog.enabled", "mall.http.enabled"}, havingValue="true")
 public class OpsStoreIndustryController {
     private final StoreIndustryAdminService industries;
     private final MallHttpContextPort context;
