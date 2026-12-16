@@ -127,4 +127,7 @@ public class OrdPayment extends BaseEntity {
 
     /** 线下记账创建、更正、作废和退款留痕 */
     private String offlineHistory;
+
+    /** near-pay 收款入口：CARD_TERMINAL 终端刷卡 / SCAN_CUSTOMER 扫顾客付款码 / SHOW_QR 显示收款码 / STATIC_QR 门店固定码 / PAY_LINK 付款链接 / ONLINE_CHECKOUT 线上结帐（门店代收行；扫码篇 AS-4，退款行沿用原收款行） */
+    private String payEntry;
 }
