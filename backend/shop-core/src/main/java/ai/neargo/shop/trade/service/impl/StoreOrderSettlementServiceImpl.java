@@ -289,6 +289,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
+    public boolean belongsToOrder(String payOrderNo) {
+        return unscoped(() -> offlinePayments.collectionRow(payOrderNo)) != null;
+    }
+
+    @Override
     public boolean recordCollectionReturn(String payOrderNo, String refundNo, long refundMinor,
                                           java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
@@ -419,6 +424,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                         refundNo, sub.getStatus(), illegal.getMessage());
             }
         }
+        unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,

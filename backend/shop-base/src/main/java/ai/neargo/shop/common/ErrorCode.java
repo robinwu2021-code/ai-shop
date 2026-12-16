@@ -420,6 +420,8 @@ public enum ErrorCode {
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
     /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
+    /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
+    STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),

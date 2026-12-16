@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
+import ai.neargo.shop.trade.service.StoreOrderRefundService.Preview;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
@@ -47,6 +48,13 @@ public class BizStoreOrderRefundController {
                 body.requestKey()));
     }
 
+    /** 退之前先看还能退多少、会怎么退；只读，不占额度 */
+    @PreAuthorize("@perm.merchantAccount()")
+    @PostMapping("/biz/store-orders/refunds/preview")
+    public Preview preview(@RequestBody @Valid PreviewBody body) {
+        return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
+    }
+
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
@@ -70,6 +78,9 @@ public class BizStoreOrderRefundController {
             @Positive Long amountMinor,
             @Size(max = 128) String reason,
             @NotBlank @Size(min = 8, max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]+") String requestKey) {
+    }
+
+    public record PreviewBody(@NotBlank @Size(max = 64) String storeOrderNo, @Positive Long amountMinor) {
     }
 
     public record GetBody(

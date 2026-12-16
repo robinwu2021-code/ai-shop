@@ -206,6 +206,9 @@ class StoreOrderMysqlTest {
         openCollections.clear = true;
         collectionStatuses.clear();
         collectionRefunds.status = "PROCESSING";
+        collectionRefunds.fails = null;
+        collectionRefunds.failCode = null;
+        collectionRefunds.pending = null;
         collectionRefunds.calls.clear();
     }
 
@@ -660,6 +663,122 @@ class StoreOrderMysqlTest {
         return abnormalPayments.list("E1", storeNo, done, 200).stream()
                 .filter(i -> view.storeOrderNo().equals(i.storeOrderNo()))
                 .map(i -> i.payOrderNo() + "|" + i.reason() + "|" + i.returnMinor()).toList();
+    }
+
+    private static final ai.neargo.shop.trade.service.StoreOrderRefundService.Scope REFUND_SCOPE =
+            new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+
+    private String legState(String refundNo) {
+        return jdbc.queryForObject("SELECT GROUP_CONCAT(CONCAT_WS('|',kind,state) ORDER BY id) FROM ord_refund_obligation "
+                + "WHERE execution_no=?", String.class, refundNo);
+    }
+
+    /** 清单 D1：原路退超时按处理中，后面的现金照常退；回查用同一个退款号重发，拿到结果 */
+    @Test
+    void d1TimedOutCollectionRefundIsProcessingAndDoesNotBlockTheCashLeg() {
+        var view = sale("POS-D1-TIMEOUT");
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-D1-T", "S1", view.storeOrderNo(), "TWD", 600)));
+        collectionRefunds.calls.clear();
+        collectionRefunds.fails = new IllegalStateException("timeout");
+        var r = refund(view, null, "D1-TIMEOUT-01");
+        assertEquals(List.of("COLLECT|PROCESSING", "CASH|CASH_TO_RETURN"), r.legs().stream()
+                .map(l -> l.kind() + "|" + l.outcome()).toList());
+        assertEquals("COMPLETED|400", orderState(view));
+        collectionRefunds.fails = null;
+        collectionRefunds.status = "SUCCEEDED";
+        assertEquals("SUCCEEDED", refunds.get(REFUND_SCOPE, view.storeOrderNo(), r.refundNo()).legs().getFirst().outcome());
+        assertEquals("REFUNDED|1000", orderState(view));
+        assertEquals(1, java.util.Set.copyOf(collectionRefunds.calls).size(), "同一个退款号");
+    }
+
+    /** 清单 D1：退款成功事件到了就收掉这一笔，不用等人来查；额度不重复占，列表不再显示处理中 */
+    @Test
+    void d1SuccessEventClosesTheLegWithoutAQuery() {
+        var view = sale("POS-D1-EVENT");
+        assertTrue(settlements.attachCollection(collection("PYO-D1-E", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "PROCESSING";
+        var r = refund(view, 400L, "D1-EVENT-0001");
+        assertTrue(settlements.recordCollectionRefund("PYO-D1-E", r.legs().getFirst().refundNo(), 400,
+                java.time.LocalDateTime.now(), "U1"));
+        assertEquals("COLLECT|SUCCEEDED", legState(r.refundNo()));
+        assertEquals(600, refund(view, null, "D1-EVENT-0002").amountMinor(), "剩下 600 都能退");
+    }
+
+    /** 清单 D2：先看再退：可退多少、每笔走哪条路线、下一步做什么 */
+    @Test
+    void d2PreviewAndResultTellTheRouteAndTheNextStep() {
+        var view = sale("POS-D2-ROUTE");
+        pay(view, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-D2", "S1", view.storeOrderNo(), "TWD", 600)));
+        var preview = refunds.preview(REFUND_SCOPE, view.storeOrderNo(), 800L);
+        assertEquals(1000, preview.refundableMinor());
+        assertTrue(settlements.belongsToOrder("PYO-D2"));
+        assertFalse(settlements.belongsToOrder("PYO-D2-ALONE"));
+        assertEquals(List.of("ORIGINAL|600", "CASH|200"), preview.legs().stream().map(l -> l.route() + "|" + l.amountMinor()).toList());
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_refund_obligation WHERE store_order_no='" + view.storeOrderNo() + "'"));
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refunds.preview(REFUND_SCOPE, view.storeOrderNo(), 1100L));
+
+        var r = refund(view, 800L, "D2-ROUTE-0001");
+        assertEquals(List.of("ORIGINAL|WAIT", "CASH|RETURN_CASH"), r.legs().stream().map(l -> l.route() + "|" + l.nextStep()).toList());
+        assertEquals("CASH", r.legs().get(1).paymentMethod());
+        assertEquals(200, refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null).refundableMinor(), "在途的不算可退");
+        assertEquals(0, refunds.preview(REFUND_SCOPE, sale("POS-D2-UNPAID").storeOrderNo(), null).refundableMinor());
+    }
+
+    /** 清单 D1 / D3：没人来查时补偿任务自己回查；待人工确认照样带出来，人工确认后收尾，失败给原因 */
+    @Test
+    void d1ReconcileFollowsTheOriginalRefundToItsEnd() {
+        var view = sale("POS-D1-RECON");
+        assertTrue(settlements.attachCollection(collection("PYO-D1-R", "S1", view.storeOrderNo(), "TWD", 1000)));
+        var r = refund(view, 400L, "D1-RECON-0001");
+        collectionRefunds.pending = "MANUAL_CONFIRM";
+        refundDue(r.refundNo());
+        assertTrue(refunds.reconcile(50) > 0);
+        assertEquals("PROCESSING|MANUAL_CONFIRM", jdbc.queryForObject("SELECT CONCAT_WS('|',state,error_code) "
+                + "FROM ord_refund_obligation WHERE execution_no=?", String.class, r.refundNo()));
+        assertEquals("MANUAL_CONFIRM", refunds.get(REFUND_SCOPE, view.storeOrderNo(), r.refundNo()).legs().getFirst()
+                .nextStep().name());
+        collectionRefunds.pending = null;
+        collectionRefunds.status = "FAILED";
+        collectionRefunds.failCode = "REFUND:1163";
+        refundDue(r.refundNo());
+        refunds.reconcile(50);
+        var failed = refunds.get(REFUND_SCOPE, view.storeOrderNo(), r.refundNo()).legs().getFirst();
+        assertEquals(List.of("FAILED", "REFUND:1163"), List.of(failed.outcome(), failed.failCode()));
+        assertTrue(failed.failMessage() != null && !failed.failMessage().isBlank());
+        assertEquals(1000, refunds.preview(REFUND_SCOPE, view.storeOrderNo(), null).refundableMinor(), "失败的不占额度");
+    }
+
+    private void refundDue(String refundNo) {
+        jdbc.update("UPDATE ord_refund_obligation SET next_attempt_at=0 WHERE execution_no=?", refundNo);
+    }
+
+    /** 清单 D1：终端退款成功事件同样收掉刷卡那一笔 */
+    @Test
+    void d1TerminalSuccessEventClosesTheCardLeg() {
+        var a = paidCharge("POS-D1-CARD");
+        var r = refunds.refund(REFUND_SCOPE, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(
+                a.storeOrderNo(), 400L, "退货", "D1-CARD-00001"));
+        assertEquals("TERMINAL_REQUIRED", r.legs().getFirst().outcome());
+        String no = jdbc.queryForObject("SELECT refund_no FROM ord_terminal_refund WHERE refund_attempt_no=?",
+                String.class, r.legs().getFirst().refundNo());
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        assertEquals(Outcome.APPLIED, terminal.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + no + "|1",
+                refundFacts(a, no, 400, 400)));
+        assertEquals("CARD|SUCCEEDED", legState(r.refundNo()));
+    }
+
+    /** 清单 D3：near-pay 还在处理（含待人工确认）的终端退款，过了执行时限也不能当过期放掉额度 */
+    @Test
+    void d3TerminalRefundStillProcessingAtNearPayIsNotExpired() {
+        var a = paidCharge("POS-D3-PARK");
+        var r = refund(REFUNDER, a, "D3-PARK-1", 1000, null);
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "PROCESSING"));
+        backdate(r.refundAttemptNo(), 60);
+        terminalRefunds.reconcile(10);
+        assertTrue(refundStatus(r.refundAttemptNo()).startsWith("PROCESSING|"), refundStatus(r.refundAttemptNo()));
+        assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(REFUNDER, a, "D3-PARK-2", 1000, null));
     }
 
     /** 清单 A1：收款码、付款链接有收款尝试行（M6a）也是原路退，不能当成刷卡去建终端退款 */
@@ -2054,7 +2173,7 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.PAY_ORDER_STATE, () -> refund(REFUNDER, unpaid, "TR-6", 100, null));
 
         // REFUND_SUCCEEDED 经结果端口入账后，按退款单号跟上；运营端发起的退款（不在本表）不受影响
-        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds);
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds);
         terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 400L);
         assertEquals(Outcome.APPLIED, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
                 refundFacts(a, r.refundNo(), 400, 400)));
@@ -2179,7 +2298,7 @@ class StoreOrderMysqlTest {
         assertEquals(400, terminal.get(TILL, a.storeOrderNo(), a.attemptNo(), false).refundedMinor());
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refund(REFUNDER, a, "TRQ-2", 700, null));
         // 之后才到的推送：已入过
-        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds);
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds);
         assertEquals(Outcome.DUPLICATE, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1",
                 refundFacts(a, r.refundNo(), 400, 400)));
         assertEquals(400, terminal.get(TILL, a.storeOrderNo(), a.attemptNo(), false).refundedMinor());
@@ -2281,7 +2400,7 @@ class StoreOrderMysqlTest {
         assertEquals(r.refundAttemptNo(), exceptionCase("EXCEPTION", a.attemptNo()).orElseThrow().returnAttemptNo());
 
         // 部分退款对不上：不处置
-        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds);
+        var results = new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds);
         terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 500L);
         assertEquals(Outcome.EXCEPTION, results.refunded(a.attemptNo(), "REFUND_SUCCEEDED|RP|1",
                 refundFacts(a, "RP", 500, 500)));
@@ -2394,7 +2513,7 @@ class StoreOrderMysqlTest {
         assertTrue(outbox.selectList(null).stream().noneMatch(e -> "SUB_ORDER_REFUNDED".equals(e.getEventType())
                 && late.storeOrderNo().equals(e.getAggregateId())));
         // 推送晚到：已处置
-        assertEquals(Outcome.DUPLICATE, new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds).refunded(
+        assertEquals(Outcome.DUPLICATE, new StoreTerminalPaymentResultPortImpl(terminal, terminalRefunds, refunds).refunded(
                 a.attemptNo(), "REFUND_SUCCEEDED|" + r.refundNo() + "|1", refundFacts(a, r.refundNo(), 1000, 1000)));
         assertEquals(1, jdbc.queryForList("SELECT id FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'",
                 late.storeOrderNo()).size());
@@ -3071,12 +3190,15 @@ class StoreOrderMysqlTest {
     static final class FakeCollectionRefunds implements ai.neargo.shop.spi.pay.CollectionRefundPort {
         final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile String status = "PROCESSING";
+        volatile RuntimeException fails;
+        volatile String failCode, pending;
 
         @Override
         public Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
                              String outRefundNo) {
             calls.add(payOrderNo + "/" + amountMinor + "/" + outRefundNo);
-            return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L);
+            if (fails != null) throw fails;
+            return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L, failCode, pending);
         }
     }
 

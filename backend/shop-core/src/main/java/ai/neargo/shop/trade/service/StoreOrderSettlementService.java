@@ -116,4 +116,7 @@ public interface StoreOrderSettlementService {
                                            java.time.LocalDateTime refundedAt) {
         return false;
     }
+
+    /** 这张支付单是不是收在某张门店订单上的（是的话退款要走订单，不能直接退支付单） */
+    boolean belongsToOrder(String payOrderNo);
 }

@@ -75,6 +75,7 @@ class BizEndpointPermTest {
                     // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
+                    "/biz/store-orders/refunds/preview",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判

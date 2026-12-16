@@ -115,8 +115,8 @@ class AcquiringStoreTerminalRefundPortTest {
     @Test
     void query_maps_status_and_not_found_is_empty() {
         when(api.queryRefund(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(new RefundView("RF1",
-                "PYO1", "REFUND", "PROCESSING", 30000L, "TWD", true, 1L, "MA-CLK", "MA-MGR", null, null)));
-        assertThat(port.query("E1", "RF1", "TRA1")).contains(new Status("RF1", "PROCESSING"));
+                "PYO1", "REFUND", "PROCESSING", 30000L, "TWD", true, 1L, "MA-CLK", "MA-MGR", null, null, null, "MANUAL_CONFIRM")));
+        assertThat(port.query("E1", "RF1", "TRA1")).contains(new Status("RF1", "PROCESSING", null, "MANUAL_CONFIRM"));
         var q = ArgumentCaptor.forClass(RefundQuery.class);
         verify(api).queryRefund(eq("MALL"), eq("cred"), anyString(), q.capture());
         assertThat(q.getValue()).isEqualTo(new RefundQuery("RF1", "TRA1"));
@@ -130,7 +130,7 @@ class AcquiringStoreTerminalRefundPortTest {
                 .thenReturn(PortResult.rejected("BAD_REQUEST", List.of()));
         assertThatThrownBy(() -> port.query("E1", "RF1", "TRA1")).isInstanceOf(IllegalStateException.class);
         when(api.queryRefund(anyString(), anyString(), anyString(), any())).thenReturn(PortResult.ok(new RefundView("RF9",
-                "PYO1", "REFUND", "SUCCEEDED", 30000L, "TWD", true, 1L, null, null, null, null)));
+                "PYO1", "REFUND", "SUCCEEDED", 30000L, "TWD", true, 1L, null, null, null, null, null, null)));
         assertThatThrownBy(() -> port.query("E1", "RF1", "TRA1")).isInstanceOf(IllegalStateException.class);
     }
 }

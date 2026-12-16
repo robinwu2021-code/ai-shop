@@ -10100,6 +10100,12 @@
           "ar": "السبب"
         },
         {
+          "key": "bizPay.refundPending.MANUAL_CONFIRM",
+          "zh-CN": "待人工确认",
+          "en": "awaiting manual confirmation",
+          "ar": "بانتظار التأكيد اليدوي"
+        },
+        {
           "key": "bizPay.refundStatus.APPROVED",
           "zh-CN": "复核通过",
           "en": "Approved",
@@ -35835,6 +35841,12 @@
           "ar": "طلب المتجر المرتبط بهذه الدفعة مدفوع بالكامل، لذا لا يمكن إلغاء الدفعة أو تصحيحها؛ استخدم الاسترداد بدلًا من ذلك"
         },
         {
+          "key": "err.trade.store_order_refund_required",
+          "zh-CN": "这笔付款属于门店订单，请在订单里退款",
+          "en": "This payment belongs to a store order; please refund it from the order",
+          "ar": "هذه الدفعة تابعة لطلب في المتجر؛ يُرجى استردادها من الطلب"
+        },
+        {
           "key": "err.trade.store_order_state_invalid",
           "zh-CN": "这张门店订单已付款或已取消，不能进行这个操作",
           "en": "This store order is already paid or cancelled; the action is not allowed",
@@ -35959,6 +35971,42 @@
           "zh-CN": "汎宇",
           "en": "Universal EC",
           "ar": "Universal EC"
+        },
+        {
+          "key": "msg.refund_fail.deposit_short",
+          "zh-CN": "商家在支付渠道的退款准备金不足，请联系平台",
+          "en": "The merchant refund reserve at the payment provider is insufficient; please contact the platform",
+          "ar": "رصيد الاسترداد للتاجر لدى مزود الدفع غير كافٍ؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.exceeds",
+          "zh-CN": "退款金额超过可退金额",
+          "en": "Refund exceeds the refundable amount",
+          "ar": "مبلغ الاسترداد يتجاوز المبلغ القابل للاسترداد"
+        },
+        {
+          "key": "msg.refund_fail.original_not_found",
+          "zh-CN": "支付渠道找不到原交易，请联系平台",
+          "en": "The payment provider cannot find the original transaction; please contact the platform",
+          "ar": "لم يعثر مزود الدفع على المعاملة الأصلية؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.other",
+          "zh-CN": "退款失败，请联系平台",
+          "en": "Refund failed; please contact the platform",
+          "ar": "فشل الاسترداد؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.promotion_full_only",
+          "zh-CN": "这笔付款用了优惠，只能整笔退款",
+          "en": "This payment used a promotion and can only be refunded in full",
+          "ar": "استُخدم عرض ترويجي في هذه الدفعة ولا يمكن استردادها إلا بالكامل"
+        },
+        {
+          "key": "msg.refund_fail.window_passed",
+          "zh-CN": "已超过可退款期限，无法原路退",
+          "en": "The refund period has passed; this payment can no longer be refunded",
+          "ar": "انتهت مدة الاسترداد؛ لا يمكن استرداد هذه الدفعة"
         },
         {
           "key": "points.attention.body",
@@ -44076,6 +44124,13 @@
       },
       {
         "host": "OrdSubOrder",
+        "name": "DINE_BATCH",
+        "value": "DINE_BATCH",
+        "zh": "餐饮后付点菜单：钱由结账单收，所有成交统计都不算它，否则同一桌算两次",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdSubOrder",
         "name": "WAIT_PAY",
         "value": "WAIT_PAY",
         "zh": "",
@@ -46968,6 +47023,7 @@
           "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
+          "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -47967,6 +48023,18 @@
         "module": "shop-gateway"
       },
       {
+        "name": "NextStep",
+        "values": [
+          "RETURN_CASH",
+          "GO_TERMINAL",
+          "WAIT",
+          "MANUAL_CONFIRM",
+          "NONE"
+        ],
+        "zh": "下一步：退现金给客人、到刷卡机操作、等结果、等人工确认、没有了（已退或失败）",
+        "module": "shop-core"
+      },
+      {
         "name": "NumberingMode",
         "values": [
           "LOCAL_RANGE",
@@ -48879,6 +48947,16 @@
         ],
         "zh": "汎宇 Z11 STATUSCODE：1 完成 / 2 尚未完成 / 3 失败。",
         "module": "invoice"
+      },
+      {
+        "name": "Route",
+        "values": [
+          "CASH",
+          "TERMINAL",
+          "ORIGINAL"
+        ],
+        "zh": "退回路线：CASH 店员退现金、TERMINAL 到刷卡机退、ORIGINAL 系统原路退",
+        "module": "shop-core"
       },
       {
         "name": "RouteStyle",
@@ -59284,6 +59362,14 @@
       "name": "REFUNDED",
       "type": "String",
       "value": "LegacyOrderStatusView.REFUNDED",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Source",
+      "name": "RETAIL",
+      "type": "Source",
+      "value": "new Source(null, null, null)",
       "zh": "",
       "module": "shop-core"
     },

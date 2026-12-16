@@ -112,6 +112,6 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
         if (v == null || v.refundNo() == null || refundNo != null && !refundNo.equals(v.refundNo())) {
             throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
         }
-        return Optional.of(new Status(v.refundNo(), v.status()));
+        return Optional.of(new Status(v.refundNo(), v.status(), v.failCode(), v.pendingReason()));
     }
 }

@@ -12,6 +12,9 @@ ALTER TABLE ord_store_order
 
 ALTER TABLE ord_terminal_refund ADD KEY `idx_otr_store_order` (`tenant_no`, `store_order_no`);
 
+-- 统一退款按订单查最近一次、按订单收尾（D1）
+ALTER TABLE ord_refund_obligation ADD KEY `idx_refund_obligation_store_order` (`store_order_no`, `id`);
+
 ALTER TABLE ord_terminal_payment
   MODIFY COLUMN `entry` varchar(24) NOT NULL COMMENT '收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071）',
   MODIFY COLUMN `status` varchar(12) NOT NULL COMMENT '状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单、REPLACED 已换码（被新的一笔取代）';

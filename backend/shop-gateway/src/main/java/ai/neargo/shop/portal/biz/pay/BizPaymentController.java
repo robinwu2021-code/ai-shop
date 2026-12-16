@@ -181,6 +181,13 @@ public class BizPaymentController {
         app.disableQrCode(BizContext.requireStoreNo(), req.qrCode());
     }
 
+    /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */
+    @org.springframework.beans.factory.annotation.Value("${shop.pay.order-refund-only:false}")
+    private boolean orderRefundOnly;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ai.neargo.shop.trade.service.StoreOrderSettlementService settlements;
+
     /** 停用收款码：码号在请求体里（09-API设计 §0.6） */
     public record QrRefReq(@NotBlank String qrCode) {
     }
@@ -190,6 +197,9 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
     @PostMapping("/biz/payment/refund")
     public RefundView requestRefund(@RequestBody @Valid RefundReq req) {
+        if (orderRefundOnly && settlements != null && settlements.belongsToOrder(req.payOrderNo())) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.STORE_ORDER_REFUND_REQUIRED);
+        }
         return app.requestRefund(BizContext.requireStoreNo(), req.payOrderNo(), req.amountMinor(), req.reason(),
                 req.outRefundNo());
     }
