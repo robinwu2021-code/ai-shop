@@ -69,6 +69,8 @@ POST	/biz/payment/order/query	/biz/payment/orders/{payOrderNo}/query
 POST	/biz/print/export/download-grants	/biz/print/exports/{exportNo}/download-grants
 POST	/biz/print/job/reprints	/biz/print/jobs/{jobNo}/reprints
 POST	/biz/print/request/generation-retries	/biz/print/requests/{requestNo}/generation-retries
+POST	/biz/service-orders/counter-quote/acceptances	/biz/service-orders/counter-quotes/{operationNo}/acceptances
+POST	/biz/service-orders/counter-quote/orders	/biz/service-orders/counter-quotes/{operationNo}/orders
 POST	/biz/store-order/cancel	/biz/store-orders/{storeOrderNo}/cancel
 POST	/biz/store/end-sessions	/biz/stores/{storeNo}/end-sessions
 POST	/biz/store/mall/offline/order/instructions	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions
