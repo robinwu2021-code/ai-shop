@@ -129,6 +129,8 @@ CREATE TABLE `mch_store` (
   `plan_suspended` tinyint DEFAULT NULL COMMENT '是否因套餐降级被压为只读：1 是（补缴后恢复清零）/ 0 否',
   `slug` varchar(32) DEFAULT NULL COMMENT '门店代码，店主自定义（小写字母、数字、连字符，3-32 位），对外链接优先用它',
   `store_code` varchar(32) DEFAULT NULL COMMENT '门店店铺码；默认店回填自主体，分店为空表示还没发码',
+  `login_code` char(8) DEFAULT NULL COMMENT '门店代码：yymm+4位序列号(1000-9999)，员工登录用；不变、不回收',
+  `login_code_at` datetime(3) DEFAULT NULL COMMENT '门店代码发放时间',
   `acode_base64` mediumtext NULL COMMENT '门店小程序码 PNG 的 base64（不含 data: 前缀），生成一次复用',
   `banner_url` varchar(512) DEFAULT NULL COMMENT '门店顶部横幅背景图地址，空表示用主色浅底',
   `announcement` varchar(255) DEFAULT NULL COMMENT '店铺公告正文',
@@ -190,6 +192,7 @@ CREATE TABLE `mch_store` (
   KEY `idx_store_entity` (`entity_no`, `is_default`),
   KEY `idx_store_payment` (`pay_merchant_no`),
   KEY `uk_mch_store_code` (`store_code`),
+  UNIQUE KEY `uk_mch_store_login_code` (`login_code`),
   KEY `uk_mch_store_slug` (`slug`),
   KEY `uk_store_no` (`store_no`)
 ) COMMENT='门店：名称、地址与坐标、营业时间、公告、店招、行业与子行业、经营模式、用哪个收款商户号，以及门店级设置项（含开票的默认课税别与开票时机）';
@@ -513,6 +516,10 @@ CREATE TABLE `mch_account` (
   `user_no` varchar(32) DEFAULT NULL COMMENT '可选关联的 C 端用户号（小程序免登用），可空，解绑不影响上班',
   `display_name` varchar(32) DEFAULT NULL COMMENT '老板给的备注名，如「小张」；为空时展示脱敏号',
   `employee_code` varchar(8) DEFAULT NULL COMMENT '员工工号，收银机切换人员时使用',
+  `account_kind` varchar(12) NOT NULL DEFAULT 'CONTACT' COMMENT '帐号类型：CONTACT 有手机或Email / STORE_ONLY 只能门店代码登录',
+  `pwd_change_required` tinyint NOT NULL DEFAULT 0 COMMENT '1=下次登录必须先改密码（临时密码）',
+  `temp_pwd_expires_at` datetime(3) DEFAULT NULL COMMENT '临时密码过期时间',
+  `temp_pwd_issued_by` varchar(32) DEFAULT NULL COMMENT '临时密码由谁发的（mch_account_no）',
   `is_owner` tinyint NOT NULL COMMENT '是否老板：1 是（全主体全门店，无需逐店授权）/ 0 否',
   `is_primary` tinyint NOT NULL COMMENT '是否该登录人的默认主体：1 是 / 0 否',
   `status` varchar(10) NOT NULL COMMENT '账号状态：ACTIVE 启用 / DISABLED 停用（停用即不能登录）',
@@ -582,13 +589,18 @@ CREATE TABLE `mch_login_log` (
   `reason` varchar(64) DEFAULT NULL COMMENT '失败原因码或说明',
   `client_ip` varchar(64) DEFAULT NULL COMMENT '来源 IP 地址',
   `user_agent` varchar(255) DEFAULT NULL COMMENT '来源设备与客户端标识',
+  `login_method` varchar(24) DEFAULT NULL COMMENT '登录方式：PHONE_PASSWORD/EMAIL_PASSWORD/STORE_EMPLOYEE/PHONE_OTP/EMAIL_OTP',
+  `store_no` varchar(32) DEFAULT NULL COMMENT '门店代码登录时的门店',
+  `mch_account_no` varchar(32) DEFAULT NULL COMMENT '识别到的员工',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '设备号',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mch_login_at` (`at`),
-  KEY `idx_mch_login_user` (`user_no`, `at`)
+  KEY `idx_mch_login_user` (`user_no`, `at`),
+  KEY `idx_mch_login_store` (`store_no`, `at`)
 ) COMMENT='B 端登录日志：成功与失败、原因、来源地址与设备';
 
 CREATE TABLE `mch_trusted_device` (
@@ -821,6 +833,7 @@ CREATE TABLE `usr_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `user_no` varchar(32) NOT NULL COMMENT '消费者用户号',
+  `account_origin` varchar(12) NOT NULL DEFAULT 'USER' COMMENT '帐号来源：USER 本人注册 / STAFF 门店型员工由系统建立',
   `nickname` varchar(64) DEFAULT NULL COMMENT '昵称',
   `avatar` varchar(512) DEFAULT NULL COMMENT '头像地址',
   `phone` varchar(32) DEFAULT NULL COMMENT '绑定手机号',

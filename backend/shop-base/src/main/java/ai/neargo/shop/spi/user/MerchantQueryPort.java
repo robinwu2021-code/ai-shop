@@ -714,6 +714,10 @@ public interface MerchantQueryPort {
      * <p>准入矩阵的降级判定要用它：邻居自提点的 {@code owner_ref} 存的是用户号，
      * 要判「供货方就是自提点运营者」，只能在用户号这一层比 ——
      * 商户号与用户号不是一个命名空间，比不了。
+     *
+     * <p>商家与会员分开后（TDD-商家端独立登录与员工帐号 §6 偏差 10），老板是商家登录人，
+     * 这里回的是他迁移前的会员号（{@code mch_login.migrated_from_user_no}）；
+     * 分开后新注册的老板没有会员号，回空 —— 调用方按「不是同一人」处理。
      */
     java.util.Optional<String> ownerUserNoOf(String merchantNo);
 

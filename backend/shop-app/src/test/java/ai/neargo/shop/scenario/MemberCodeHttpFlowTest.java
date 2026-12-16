@@ -41,6 +41,8 @@ class MemberCodeHttpFlowTest {
     private String consumer;
     private String merchant;
     private String user;
+    /** 商家端是另一个人：同号老板的商家全局登录人号（与会员 user 分开） */
+    private String ownerLogin;
     private String entity;
     private String store;
     private String account;
@@ -53,18 +55,21 @@ class MemberCodeHttpFlowTest {
                 Math.floorMod(UUID.randomUUID().getLeastSignificantBits(), 100000000));
         consumer = TestLogin.consumer(mvc, json, otp, phone);
         user = tokens.of(Realm.CONSUMER).get(consumer).orElseThrow().user().userNo();
+        merchant = TestLogin.merchantOwner(mvc, json, otp, phone);
+        ownerLogin = jdbc.queryForObject("SELECT login_no FROM mch_login_credential WHERE scope_key='*' "
+                + "AND cred_type='PHONE' AND cred_value=?", String.class,
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
         entity = "MC-HTTP-M-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         store = "MC-HTTP-S-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        jdbc.update("INSERT INTO mch_entity(entity_no,owner_user_no,name,status,tenant_no,created_at,updated_at) "
-                + "VALUES (?,?,'code http merchant','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
-                entity, user);
+        jdbc.update("INSERT INTO mch_entity(entity_no,owner_user_no,owner_login_no,name,status,tenant_no,created_at,updated_at) "
+                + "VALUES (?,?,?,'code http merchant','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                entity, user, ownerLogin);
         jdbc.update("INSERT INTO mch_store(store_no,entity_no,name,status,tenant_no,created_at,updated_at) "
                 + "VALUES (?,?,'code http store','ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store, entity);
         account = "MC-HTTP-A-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,is_owner,is_primary,status,"
-                + "tenant_no,created_at,updated_at) VALUES (?,?,?,1,1,'ACTIVE','MAIN',"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", account, entity, user);
-        merchant = TestLogin.merchantOwner(mvc, json, otp, phone);
+        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,login_no,is_owner,is_primary,status,"
+                + "tenant_no,created_at,updated_at) VALUES (?,?,?,?,1,1,'ACTIVE','MAIN',"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", account, entity, user, ownerLogin);
     }
 
     @AfterEach
@@ -95,7 +100,7 @@ class MemberCodeHttpFlowTest {
         assertThat(result.path("data").has("phone")).isFalse();
         assertThat(result.path("data").has("memberCode")).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM auth_ticket WHERE user_no=? "
-                + "AND entity_no=? AND store_no=? AND actor_no=?", Integer.class, user, entity, store, user)).isOne();
+                + "AND entity_no=? AND store_no=? AND actor_no=?", Integer.class, user, entity, store, ownerLogin)).isOne();
     }
 
     @Test

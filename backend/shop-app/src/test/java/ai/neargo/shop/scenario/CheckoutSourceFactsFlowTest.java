@@ -104,12 +104,12 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         assertThat(first).isNotNull();
         Long version =
                 jdbc.queryForObject(
-                        "SELECT version FROM ord_sub_order WHERE sub_order_no=?",
+                        "SELECT version FROM ord_store_order WHERE store_order_no=?",
                         Long.class,
                         result.subOrderNo());
         Long item =
                 jdbc.queryForObject(
-                        "SELECT id FROM ord_item WHERE sub_order_no=?",
+                        "SELECT id FROM ord_item WHERE store_order_no=?",
                         Long.class,
                         result.subOrderNo());
         new TransactionTemplate(manager)
@@ -121,7 +121,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         var second = source(result);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT version FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT version FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 result.subOrderNo()))
                 .isEqualTo(version);
@@ -173,7 +173,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
     void cancelledOrderHasZeroAvailableQuantity() {
         var result = created();
         receipt(result, 303);
-        jdbc.update("UPDATE ord_order SET status='CANCELLED' WHERE order_no=?", result.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET status='CANCELLED' WHERE pay_group_no=?", result.orderNo());
         var facts = source(result);
         assertThat(facts).isNotNull();
         assertThat(facts.lines())
@@ -234,12 +234,12 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
 
     private void receipt(CheckoutPort.CheckoutResult result, long amount) {
         jdbc.update(
-                "UPDATE ord_order SET status='PAID',pay_channel='WECHAT',pay_trade_no=? WHERE"
-                        + " order_no=?",
+                "UPDATE ord_pay_group SET status='PAID',pay_channel='WECHAT',pay_trade_no=? WHERE"
+                        + " pay_group_no=?",
                 "T-" + sku,
                 result.orderNo());
         jdbc.update(
-                "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?",
                 result.subOrderNo());
         nearPayPaid(result.orderNo(), amount, "T-" + sku);
     }
@@ -254,7 +254,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         receipt(result, 303);
         Long item =
                 jdbc.queryForObject(
-                        "SELECT id FROM ord_item WHERE sub_order_no=?",
+                        "SELECT id FROM ord_item WHERE store_order_no=?",
                         Long.class,
                         result.subOrderNo());
         var gate = new SnapshotGate();
@@ -305,7 +305,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         var original = source(result);
         jdbc.update(
                 "INSERT INTO"
-                        + " ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,type,"
+                        + " ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,type,"
                           + "status,reason,created_at,updated_at)"
                         + " VALUES (?,?,?,?,?,'REFUND_ONLY','APPLIED','OTHER',NOW(),NOW())",
                 "AS-" + sku,
@@ -317,7 +317,7 @@ class CheckoutSourceFactsFlowTest extends CheckoutFlowFixture {
         assertThat(disputed.executionState()).isEqualTo("BLOCKED");
         assertThat(disputed.sourceRevision()).isGreaterThan(original.sourceRevision());
         jdbc.update(
-                "UPDATE ord_item SET sku_no='changed-historical-sku' WHERE sub_order_no=?",
+                "UPDATE ord_item SET sku_no='changed-historical-sku' WHERE store_order_no=?",
                 result.subOrderNo());
         var corrupt = source(result);
         assertThat(corrupt.financialState()).isEqualTo("UNKNOWN");

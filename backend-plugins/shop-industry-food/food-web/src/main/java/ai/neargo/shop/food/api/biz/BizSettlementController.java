@@ -18,9 +18,15 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Actual store-authorized read only; staff funding/consent and cash require their own future contracts. */
+/**
+ * 结帐单（门店授权读）与后付一桌结帐（订单改造 V2）：结帐建一张门店订单，收款走通用的门店订单收款
+ * （{@code /biz/store-orders/...}），这里不收钱。
+ */
 @RestController
 @Profile("api")
 @ConditionalOnFoodWebEnabled
@@ -37,5 +43,18 @@ public class BizSettlementController {
     public DiningSettlementVO get(@PathVariable @NotBlank @Size(max = 32) String settlementNo, HttpServletRequest request) {
         var context = scope.current(request);
         return service.staffGet(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), settlementNo);
+    }
+
+    /** 账单号放请求体（新接口不在路径里带编号） */
+    public record CheckoutBody(@NotBlank @Size(max = 32) String checkNo) { }
+
+    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单 */
+    @PostMapping("/biz/x/food/checks/checkout")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    public DiningSettlementVO checkout(@RequestBody @jakarta.validation.Valid CheckoutBody body,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.staffCheckout(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                body.checkNo(), key);
     }
 }

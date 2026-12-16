@@ -12,9 +12,21 @@ import org.springframework.lang.Nullable;
  */
 public interface MerchantAccountService {
 
+    /**
+     * @param loginEmail   A6：员工会话的登录 Email（老板与 {@code email} 相同）
+     * @param employeeCode A6：员工会话的员工编号（老板为空）
+     */
     record Account(String userNo, String principalNo, @Nullable String phone, @Nullable String email,
                    boolean hasPassword, boolean phoneChangeAvailable, @Nullable String phoneChangeVerifyBy,
-                   boolean emailBindAvailable, boolean deregisterAvailable, List<String> smsUnavailablePrefixes) {}
+                   boolean emailBindAvailable, boolean deregisterAvailable, List<String> smsUnavailablePrefixes,
+                   @Nullable String loginEmail, @Nullable String employeeCode) {
+        public Account(String userNo, String principalNo, @Nullable String phone, @Nullable String email,
+                       boolean hasPassword, boolean phoneChangeAvailable, @Nullable String phoneChangeVerifyBy,
+                       boolean emailBindAvailable, boolean deregisterAvailable, List<String> smsUnavailablePrefixes) {
+            this(userNo, principalNo, phone, email, hasPassword, phoneChangeAvailable, phoneChangeVerifyBy,
+                    emailBindAvailable, deregisterAvailable, smsUnavailablePrefixes, email, null);
+        }
+    }
 
     record Blocker(String code, int count, List<String> storeNos) {}
 

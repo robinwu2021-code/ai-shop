@@ -109,6 +109,10 @@ class BizRoleSeedTest {
 
     // ---------------------------------------------------------------- 两侧解析
 
+    /** `UPDATE mch_role SET perms=JSON_REMOVE(perms,JSON_UNQUOTE(JSON_SEARCH(perms,'one','biz:stock')))... role_code='CLERK'...;` */
+    private static final Pattern REMOVE = Pattern.compile(
+            "UPDATE mch_role SET perms=JSON_REMOVE\\(perms,JSON_UNQUOTE\\(JSON_SEARCH\\(perms,'one','([^']+)'\\)\\)\\)[^;]*role_code='([^']+)'[^;]*;");
+
     private static Map<String, List<String>> parseSeed() throws IOException {
         return parseSeedBefore(Integer.MAX_VALUE);
     }
@@ -130,11 +134,19 @@ class BizRoleSeedTest {
             for (var file : files.filter(f -> f.getFileName().toString().matches("V[0-9]+__.*[.]sql"))
                     .filter(f -> Integer.parseInt(f.getFileName().toString().split("__")[0].substring(1)) < before)
                     .sorted(java.util.Comparator.comparingInt(f -> Integer.parseInt(f.getFileName().toString().split("__")[0].substring(1)))).toList()) {
-                var updates = append.matcher(Files.readString(file));
+                String body = Files.readString(file);
+                var updates = append.matcher(body);
                 while (updates.find()) {
                     var permissions = new java.util.ArrayList<>(out.getOrDefault(updates.group(2), List.of()));
                     if (!permissions.contains(updates.group(1))) permissions.add(updates.group(1));
                     out.put(updates.group(2), permissions);
+                }
+                // 去掉预置角色的码（V748 起：店员去掉 biz:stock）
+                var removals = REMOVE.matcher(body);
+                while (removals.find()) {
+                    var permissions = new java.util.ArrayList<>(out.getOrDefault(removals.group(2), List.of()));
+                    permissions.remove(removals.group(1));
+                    out.put(removals.group(2), permissions);
                 }
             }
         }

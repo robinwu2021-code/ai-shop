@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
@@ -64,6 +65,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class PrintOrderSoftwareFlowTest {
     @TempDir static Path artifacts;
+    @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
     @Autowired WebApplicationContext context;
     @Autowired ObjectMapper json;
     @Autowired OtpStore otp;
@@ -100,7 +103,7 @@ class PrintOrderSoftwareFlowTest {
         assertEquals("READY", facts.snapshot(ref).printability().name());
         var repeated = tx.execute(s -> facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-SOFT")));
         assertEquals(List.of(ref), repeated);
-        assertEquals(1L, count("biz_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
         var event = jdbc.queryForMap("select * from sys_outbox where event_type='ORDER_PRINT_FACT_READY' "
                 + "and aggregate_id=?", order);
         var row = new SysOutbox();
@@ -112,7 +115,7 @@ class PrintOrderSoftwareFlowTest {
         // Disabled automatic policy leaves a single skipped request; replays do not backfill old payments.
         assertEquals(1L, count("prn_request", "order_no", order));
         assertEquals(0L, count("prn_job", "store_no", owner.store()));
-        jdbc.update("update ord_item set title='已修改的商品名',amount=1 where order_no=?", order);
+        jdbc.update("update ord_item set title='已修改的商品名',amount=1 where pay_group_no=?", order);
         assertEquals(frozen, facts.snapshot(ref).immutablePayload().canonicalJson());
 
         var summary = data(get("/biz/print/orders/" + order + "/summary").param("storeNo", owner.store()), owner);
@@ -188,7 +191,7 @@ class PrintOrderSoftwareFlowTest {
         notificationEvent.setPayload(json.writeValueAsString(completion));
         notifications.consume(notificationEvent);
         notifications.consume(notificationEvent);
-        String ownerUser = jdbc.queryForObject("select owner_user_no from mch_entity where entity_no=?",
+        String ownerUser = jdbc.queryForObject("select owner_login_no from mch_entity where entity_no=?",
                 String.class, owner.entity());
         assertEquals(1L, count("notify_message", "dedup_key",
                 "PRINT:" + PrintHashes.sha256(notificationEvent.getEventNo() + ":" + ownerUser)));
@@ -211,8 +214,11 @@ class PrintOrderSoftwareFlowTest {
 
         // This employee belongs to the same store: only the action permission should deny these requests.
         String phone = "19600825103";
-        jdbc.update("insert into mch_account(mch_account_no,entity_no,login_phone,status,created_at,updated_at) "
-                + "values('PRINT-COURIER',?,?,'ACTIVE',now(),now())", owner.entity(), phone);
+        // 员工的手机在本主体范围的商家登录人上
+        String courierLogin = logins.createForEntity(owner.entity(), "courier").getLoginNo();
+        logins.setContact(courierLogin, "PHONE", phone, true);
+        jdbc.update("insert into mch_account(mch_account_no,entity_no,login_no,status,created_at,updated_at) "
+                + "values('PRINT-COURIER',?,?,'ACTIVE',now(),now())", owner.entity(), courierLogin);
         jdbc.update("insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at) "
                 + "values('PRINT-COURIER',?,'COURIER',now(),now())", owner.store());
         String courier = TestLogin.merchantStaff(mvc, json, otp, phone);
@@ -305,7 +311,7 @@ class PrintOrderSoftwareFlowTest {
         row.setEventType("ORDER_PRINT_FACT_READY"); row.setAggregateId(order);
         row.setPayload(event.get("payload").toString());
         factConsumer.consume(row); factConsumer.consume(row);
-        assertEquals(1L, count("biz_print_fact", "order_no", order));
+        assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
         assertEquals(1L, count("prn_request", "order_no", order));
         assertEquals(owner.entity(), jdbc.queryForObject("select entity_no from prn_request where order_no=?", String.class, order));
         assertEquals(owner.store(), jdbc.queryForObject("select store_no from prn_request where order_no=?", String.class, order));
@@ -319,10 +325,10 @@ class PrintOrderSoftwareFlowTest {
         seedPaidOrder(order, owner);
         new TransactionTemplate(transactions).executeWithoutResult(s -> {
             facts.recordPaid(order, new ConfirmedPayment("WECHAT", "PAY-ROLLBACK"));
-            assertEquals(1L, count("biz_print_fact", "order_no", order));
+            assertEquals(1L, count("biz_print_fact", "pay_group_no", order));
             s.setRollbackOnly();
         });
-        assertEquals(0L, count("biz_print_fact", "order_no", order));
+        assertEquals(0L, count("biz_print_fact", "pay_group_no", order));
         assertEquals(0L, count("sys_outbox", "aggregate_id", order));
     }
 
@@ -336,13 +342,11 @@ class PrintOrderSoftwareFlowTest {
     }
 
     private Owner merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc, json, otp, phone);
-        String application = mvc.perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+        String user = TestLogin.merchantOwner(mvc, json, otp, phone);
+        String application = MerchantApplications.submit(mvc, json, user, json.writeValueAsString(Map.of(
                                 "name", name, "subject", "INDIVIDUAL_BIZ", "contactName", "打印验收",
                                 "contactPhone", phone, "category", "食品", "serviceScope", "COMMUNITY",
-                                "communityNos", List.of("CM001")))))
-                .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
+                                "communityNos", List.of("CM001"))));
         String applyNo = json.readTree(application).path("data").path("applyNo").asText();
         mvc.perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                         .header("Authorization", "Bearer " + TestLogin.operator(mvc, json, "bd", "bd123"))
@@ -354,14 +358,14 @@ class PrintOrderSoftwareFlowTest {
     }
 
     private void seedPaidOrder(String order, Owner owner) {
-        jdbc.update("insert into ord_order(order_no,user_no,pay_amount,goods_amount,status,currency,paid_at,"
+        jdbc.update("insert into ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,status,currency,paid_at,"
                 + "created_at,updated_at) values(?,'PRINT-BUYER',8800,10000,'WAIT_FULFILL','CNY',?,now(),now())",
                 order, System.currentTimeMillis());
-        jdbc.update("insert into ord_sub_order(sub_order_no,order_no,user_no,entity_no,entity_name,store_no,"
+        jdbc.update("insert into ord_store_order(store_order_no,pay_group_no,user_no,entity_no,entity_name,store_no,"
                 + "goods_amount,discount_amount,freight_amount,pay_amount,fulfillment,status,created_at,updated_at) "
                 + "values(?,?,'PRINT-BUYER',?,'打印软件验收店',?,10000,1200,0,8800,'STORE_PICKUP',"
                 + "'WAIT_FULFILL',now(),now())", order + "-SUB", order, owner.entity(), owner.store());
-        jdbc.update("insert into ord_item(sub_order_no,order_no,goods_no,sku_no,title,qty,amount,price,"
+        jdbc.update("insert into ord_item(store_order_no,pay_group_no,goods_no,sku_no,title,qty,amount,price,"
                 + "created_at,updated_at) values(?,?,'PRINT-GOODS','PRINT-SKU','冻结商品',2,10000,5000,now(),now())",
                 order + "-SUB", order);
     }

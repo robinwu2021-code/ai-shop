@@ -34,15 +34,15 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     int insertQuote(Quote quote);
 
     @Update("""
-        UPDATE ord_sub_order SET quote_no=#{quoteNo}
-        WHERE tenant_no=#{tenant} AND sub_order_no=#{subNo} AND order_no=#{orderNo}
+        UPDATE ord_store_order SET quote_no=#{quoteNo}
+        WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND COALESCE(pay_group_no,store_order_no)=#{orderNo}
         AND admission_kind='STORE_SALE' AND quote_no IS NULL AND deleted=0
         """)
     int linkQuote(String tenant, String subNo, String orderNo, String quoteNo);
 
     @Update("""
         UPDATE ord_item SET line_no=#{lineNo}
-        WHERE tenant_no=#{tenant} AND sub_order_no=#{subNo} AND id=#{itemId} AND line_no IS NULL AND deleted=0
+        WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND id=#{itemId} AND line_no IS NULL AND deleted=0
         """)
     int linkLine(String tenant, String subNo, long itemId, String lineNo);
 
@@ -62,24 +62,24 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Insert("""
         INSERT INTO ord_price_quote_allocation(tenant_no,allocation_no,quote_no,quote_line_no,allocation_kind,stage,
           step_order,benefit_ref,owner,application_ref,rule_version,basis_minor,amount_minor,evidence_snapshot,
-          order_no,sub_order_no,currency,status,user_no)
+          pay_group_no,store_order_no,currency,status,user_no)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},'ACTIVITY','DISCOUNT',#{step},#{activityNo},'MERCHANT',
           #{applyNo},#{version},#{basis},#{discount},JSON_OBJECT('activityVersion',#{originalVersion}),
-          #{orderNo},#{subNo},#{currency},'APPLIED',#{userNo})
+          NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},'APPLIED',#{userNo})
         """)
     int insertAllocation(Allocation allocation);
 
     String POS_QUOTE_JOIN = """
         q.tenant_no=s.tenant_no AND q.quote_no=s.quote_no AND q.entity_no=s.entity_no AND q.store_no=s.store_no
-        AND q.source_type='SUB_ORDER' AND q.source_no=s.sub_order_no AND q.retained_ref=s.order_no
+        AND q.source_type='SUB_ORDER' AND q.source_no=s.store_order_no AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no)
         AND q.engine_spec_version='POS_SALE_FACTS' AND q.deleted=0
         """;
 
     @Select("""
         SELECT q.schema_version,JSON_VALUE(q.facts_snapshot,'$.memberNo') member_no
-        FROM ord_sub_order s JOIN ord_price_quote q ON
+        FROM ord_store_order s JOIN ord_price_quote q ON
         """ + POS_QUOTE_JOIN + """
-        WHERE s.tenant_no=#{tenant} AND s.sub_order_no=#{subNo} AND s.order_no=#{orderNo}
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND COALESCE(s.pay_group_no,s.store_order_no)=#{orderNo}
         AND s.admission_kind='STORE_SALE' AND s.deleted=0
         """)
     Facts canonicalFacts(String tenant, String subNo, String orderNo);
@@ -94,7 +94,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
 
     @Update("""
         UPDATE ord_price_quote_allocation SET status=#{status},decided_at=CURRENT_TIMESTAMP(3),version=version+1
-        WHERE tenant_no=#{tenant} AND sub_order_no=#{subNo} AND order_no=#{orderNo}
+        WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND COALESCE(pay_group_no,store_order_no)=#{orderNo}
         AND allocation_kind='ACTIVITY' AND status='APPLIED' AND deleted=0
         """)
     int decideAllocations(String tenant, String subNo, String orderNo, String status);
@@ -103,42 +103,41 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     record Line(String subNo,String currency,long paidAt,Boolean memberAtPayment,int qty,long paid,long discount,
                 long refundQty,long refundMinor,boolean cashReturned,boolean missingReturn) {}
 
+    /** 订单改造 K3：零售单只读门店订单（付款时间、币别、应付第 2 波起在门店订单上；单店不再有合并支付单） */
     String SCOPED_SALE = """
-        FROM ord_order o
-        JOIN ord_sub_order s ON s.tenant_no=o.tenant_no AND s.order_no=o.order_no
-          AND s.entity_no=o.entity_no AND s.store_no=o.store_no AND s.deleted=0
+        FROM ord_store_order s
         LEFT JOIN ord_price_quote q ON
         """ + POS_QUOTE_JOIN;
 
     String SCOPED_FILTER = """
-        WHERE o.tenant_no=#{tenant} AND o.entity_no=#{entity} AND o.store_no=#{store}
-        AND o.admission_kind='STORE_SALE' AND s.admission_kind='STORE_SALE'
-        AND o.deleted=0 AND o.paid_at < #{end}
+        WHERE s.tenant_no=#{tenant} AND s.entity_no=#{entity} AND s.store_no=#{store}
+        AND s.admission_kind='STORE_SALE'
+        AND s.deleted=0 AND s.paid_at < #{end}
         """;
 
     String MEMBERSHIP = "JSON_VALUE(q.facts_snapshot,'$.memberAtPayment')";
 
-    @Select("SELECT o.currency,MIN(CASE WHEN " + MEMBERSHIP + " IS NOT NULL THEN o.paid_at END) first_paid "
-        + SCOPED_SALE + SCOPED_FILTER + " GROUP BY o.currency")
+    @Select("SELECT s.currency,MIN(CASE WHEN " + MEMBERSHIP + " IS NOT NULL THEN s.paid_at END) first_paid "
+        + SCOPED_SALE + SCOPED_FILTER + " GROUP BY s.currency")
     List<Coverage> canonicalCoverage(String tenant, String entity, String store, long end);
 
     String SELECTED_ACTIVITY = """
-        a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.order_no=o.order_no AND a.sub_order_no=s.sub_order_no
+        a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.store_order_no=s.store_order_no
         AND a.allocation_kind='ACTIVITY' AND a.status='COMMITTED' AND a.benefit_ref=#{activity}
         AND a.deleted=0
         """;
 
     String CASH_RETURN = """
         FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no AND p.record_no=r.corrects_record_no
-          AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.sub_order_no=r.sub_order_no AND p.deleted=0
-        WHERE r.tenant_no=o.tenant_no AND r.entity_no=o.entity_no AND r.store_no=o.store_no
-          AND r.sub_order_no=s.sub_order_no AND r.currency=o.currency AND r.source='OFFLINE' AND r.method='CASH'
+          AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.store_order_no=r.store_order_no AND p.deleted=0
+        WHERE r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.store_no=s.store_no
+          AND r.store_order_no=s.store_order_no AND r.currency=s.currency AND r.source='OFFLINE' AND r.method='CASH'
           AND p.currency=r.currency AND p.source='OFFLINE' AND p.method='CASH' AND p.status='REVERSED'
-          AND p.amount_minor=o.pay_amount AND r.amount_minor=-p.amount_minor AND r.status='CONFIRMED' AND r.deleted=0
+          AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status='CONFIRMED' AND r.deleted=0
         """;
 
     @Select("""
-        SELECT s.sub_order_no sub_no,o.currency,o.paid_at,
+        SELECT s.store_order_no sub_no,s.currency,s.paid_at,
           CASE
         """ + MEMBERSHIP + """
           WHEN '1' THEN TRUE WHEN '0' THEN FALSE END member_at_payment,
@@ -150,37 +149,37 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """ + SELECTED_ACTIVITY + """
           ),0) discount,
           COALESCE((SELECT SUM(r.qty) FROM ord_after_sale_item r JOIN ord_after_sale a
-            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.sub_order_no=r.sub_order_no
-            WHERE r.tenant_no=o.tenant_no AND r.sub_order_no=s.sub_order_no AND r.item_id=i.id AND r.deleted=0
+            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.store_order_no=r.store_order_no
+            WHERE r.tenant_no=s.tenant_no AND r.store_order_no=s.store_order_no AND r.item_id=i.id AND r.deleted=0
             AND a.deleted=0 AND a.refunded_at < #{end} AND a.status='REFUNDED'
             AND COALESCE(a.refund_mode,'CASH')='CASH'),0) refund_qty,
           COALESCE((SELECT SUM(r.refund_minor) FROM ord_after_sale_item r JOIN ord_after_sale a
-            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.sub_order_no=r.sub_order_no
-            WHERE r.tenant_no=o.tenant_no AND r.sub_order_no=s.sub_order_no AND r.item_id=i.id AND r.deleted=0
+            ON a.tenant_no=r.tenant_no AND a.after_sale_no=r.after_sale_no AND a.store_order_no=r.store_order_no
+            WHERE r.tenant_no=s.tenant_no AND r.store_order_no=s.store_order_no AND r.item_id=i.id AND r.deleted=0
             AND a.deleted=0 AND a.refunded_at < #{end} AND a.status='REFUNDED'
             AND COALESCE(a.refund_mode,'CASH')='CASH'),0) refund_minor,
           EXISTS(SELECT 1
         """ + CASH_RETURN + """
             AND r.received_at < #{endUtc}) cash_returned,
-          (EXISTS(SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=o.tenant_no AND a.sub_order_no=s.sub_order_no
+          (EXISTS(SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
             AND a.deleted=0 AND a.status='REFUNDED' AND COALESCE(a.refund_mode,'CASH')='CASH'
             AND (a.refunded_at IS NULL OR (a.refunded_at < #{end} AND NOT EXISTS (
               SELECT 1 FROM ord_after_sale_item r WHERE r.tenant_no=a.tenant_no AND r.after_sale_no=a.after_sale_no
-              AND r.sub_order_no=a.sub_order_no AND r.deleted=0))))
+              AND r.store_order_no=a.store_order_no AND r.deleted=0))))
           OR (s.refund_progress='FULL' AND NOT EXISTS(SELECT 1
         """ + CASH_RETURN + """
             AND r.received_at IS NOT NULL) AND NOT EXISTS(
-              SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=o.tenant_no AND a.sub_order_no=s.sub_order_no
+              SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
               AND a.deleted=0 AND a.status='REFUNDED'))) missing_return
         """ + SCOPED_SALE + """
-        JOIN ord_item i ON i.tenant_no=s.tenant_no AND i.sub_order_no=s.sub_order_no AND i.deleted=0
+        JOIN ord_item i ON i.tenant_no=s.tenant_no AND i.store_order_no=s.store_order_no AND i.deleted=0
         """ + SCOPED_FILTER + """
-        AND o.paid_at >= #{start} AND (
+        AND s.paid_at >= #{start} AND (
         """ + MEMBERSHIP + """
           IS NULL OR EXISTS(SELECT 1 FROM ord_price_quote_allocation a WHERE
         """ + SELECTED_ACTIVITY + """
           ))
-        ORDER BY o.paid_at,s.sub_order_no,i.id
+        ORDER BY s.paid_at,s.store_order_no,i.id
         """)
     List<Line> canonicalLines(String tenant, String entity, String store, String activity, long start, long end,
                               LocalDateTime endUtc);

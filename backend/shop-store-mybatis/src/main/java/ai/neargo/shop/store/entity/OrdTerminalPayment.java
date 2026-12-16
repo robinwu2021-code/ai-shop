@@ -28,10 +28,10 @@ public class OrdTerminalPayment extends BaseEntity {
     private String storeNo;
 
     /** 销售主单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 销售子单号；即发给 near-pay 的 bizNo */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** near-pay 终端号（宽度同 acq_pay_order.terminal_no） */
     private String terminalNo;
@@ -45,10 +45,10 @@ public class OrdTerminalPayment extends BaseEntity {
     /** 币别 */
     private String currency;
 
-    /** 指定产品码，空 = 由 near-pay 按终端路由 */
+    /** 建尝试时的收款方式：空 = CARD（P3 刷卡，由 near-pay 按终端路由），WALLET_QR = 钱包扫码（near-pay H5 收银台） */
     private String productCode;
 
-    /** 状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单 */
+    /** 状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单 */
     private String status;
 
     /** 未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用（生成列，只读） */
@@ -69,6 +69,9 @@ public class OrdTerminalPayment extends BaseEntity {
 
     /** 支付通道 */
     private String payChannel;
+
+    /** 实际付款方式，付款成功后才有：CARD P3 刷卡、APPLE_PAY、GOOGLE_PAY、CARD_WEB 顾客在 H5 页输卡号（near-pay 按成功的产品码映射） */
+    private String paymentMethod;
 
     /** 渠道交易号快照 */
     private String channelTradeNo;

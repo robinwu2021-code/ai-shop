@@ -97,7 +97,7 @@ class PhaseOnePointsCampaignTest {
                         .content("{\"outTradeNo\":\"" + payNo
                                 + "\",\"transactionId\":\"PC-" + payNo + "\",\"sign\":\"stub-secret\"}"))
                 .andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("select status from ord_order where order_no=?", String.class, payNo))
+        assertThat(jdbc.queryForObject("select status from ord_pay_group where pay_group_no=?", String.class, payNo))
                 .isEqualTo("PAID");
         verifyNoInteractions(points);
     }

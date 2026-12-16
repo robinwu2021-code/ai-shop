@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.event.SysOutbox;
@@ -28,10 +29,13 @@ class DiningPaidEventConsumerTest {
         return event;
     }
 
-    @Test void subscribesOnlyToStoreOrderPaidAsAnAfterCommitNotification() {
+    @Test void subscribesToStoreOrderPaidAndCancelledAsAnAfterCommitNotification() {
         assertThat(consumer.supports("SUB_ORDER_PAID")).isTrue();
         assertThat(consumer.supports("ORDER_PAID")).isFalse();
-        assertThat(consumer.eventTypes()).containsExactly("SUB_ORDER_PAID");
+        assertThat(consumer.supports("STORE_ORDER_PAID")).isTrue();
+        assertThat(consumer.supports("STORE_ORDER_CANCELLED")).isTrue();
+        assertThat(consumer.eventTypes()).containsExactlyInAnyOrder("SUB_ORDER_PAID", "STORE_ORDER_PAID",
+                "STORE_ORDER_CANCELLED");
         assertThat(consumer.afterCommitOnly()).isTrue();
         assertThat(consumer.handlerId()).isEqualTo("food-dining-paid");
     }
@@ -41,6 +45,37 @@ class DiningPaidEventConsumerTest {
         when(provider.getIfAvailable()).thenReturn(local);
         consumer.consume(paid());
         verify(local).recoverPaid("E", "SUB");
+    }
+
+    static SysOutbox storeOrderPaid(String caller) {
+        var event = new SysOutbox();
+        event.setEventType("STORE_ORDER_PAID");
+        event.setPayload("{\"storeOrderNo\":\"SO\",\"payGroupNo\":\"G\",\"caller\":\"" + caller
+                + "\",\"entityNo\":\"E\",\"storeNo\":\"A\",\"payAmount\":100}");
+        return event;
+    }
+
+    @Test void storeOrderPaidOnlyForFoodOrders() {
+        var local = mock(DiningTransactionRecoveryServiceImpl.class);
+        when(provider.getIfAvailable()).thenReturn(local);
+        consumer.consume(storeOrderPaid("FOOD"));
+        verify(local).recoverPaid("E", "SO");
+        consumer.consume(storeOrderPaid("RETAIL"));
+        verifyNoMoreInteractions(local);
+    }
+
+    /** 订单改造 V2：后付结帐建的门店订单取消，同样按门店订单号恢复结帐单（→ CANCELLED），只认餐饮的单 */
+    @Test void storeOrderCancelledOnlyForFoodOrders() {
+        var local = mock(DiningTransactionRecoveryServiceImpl.class);
+        when(provider.getIfAvailable()).thenReturn(local);
+        var food = storeOrderPaid("FOOD");
+        food.setEventType("STORE_ORDER_CANCELLED");
+        consumer.consume(food);
+        verify(local).recoverPaid("E", "SO");
+        var retail = storeOrderPaid("RETAIL");
+        retail.setEventType("STORE_ORDER_CANCELLED");
+        consumer.consume(retail);
+        verifyNoMoreInteractions(local);
     }
 
     @Test void remoteRecoveryIsLeftToPolling() {

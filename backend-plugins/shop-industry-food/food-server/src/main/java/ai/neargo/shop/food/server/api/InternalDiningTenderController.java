@@ -4,7 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.CheckTenderVO;
-import ai.neargo.shop.food.dto.TenderReceiptVO;
 import ai.neargo.shop.food.service.DiningTenderService;
 import ai.neargo.shop.food.spi.DiningTenderInternalApi;
 import org.springframework.context.annotation.Conditional;
@@ -22,9 +21,6 @@ public class InternalDiningTenderController {
     public InternalDiningTenderController(DiningTenderService service) { this.service = service; }
     @PostMapping(DiningTenderInternalApi.VIEW_PATH) public CheckTenderVO view(@RequestBody DiningTenderInternalApi.View r) {
         return service.staffTender(r.entity(), r.store(), r.actor(), r.checkNo());
-    }
-    @PostMapping(DiningTenderInternalApi.COLLECT_PATH) public TenderReceiptVO collect(@RequestBody DiningTenderInternalApi.Collect r) {
-        return service.staffCollect(r.entity(), r.store(), r.actor(), r.checkNo(), r.orderNo(), r.request(), r.key());
     }
     @ExceptionHandler(BizException.class) public ResponseEntity<Void> failure(BizException error) {
         int status = switch (error.errorCode()) {

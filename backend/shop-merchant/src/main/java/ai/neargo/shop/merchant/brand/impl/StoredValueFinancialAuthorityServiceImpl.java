@@ -28,7 +28,7 @@ import static ai.neargo.shop.merchant.brand.ManagementRepository.str;
 public class StoredValueFinancialAuthorityServiceImpl implements StoredValueFinancialAuthorityService {
  private final ManagementRepository db;private final ManagementScopeService scopes;
  public StoredValueFinancialAuthorityServiceImpl(ManagementRepository db,ManagementScopeService scopes){this.db=db;this.scopes=scopes;}
- public String principal(Actor actor){if(actor.actorKey().startsWith("USER:"))return actor.actorKey();var row=db.one("SELECT user_no FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),actor.actorKey().substring(4));if(row==null)throw BizException.of(ErrorCode.FORBIDDEN);return str(row,"user_no")==null?actor.actorKey():"USER:"+str(row,"user_no");}
+ public String principal(Actor actor){if(actor.actorKey().startsWith("USER:"))return actor.actorKey();var row=db.one("SELECT CASE WHEN is_owner=1 THEN login_no END AS user_no FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND status='ACTIVE' AND deleted=0",actor.tenantNo(),actor.actorKey().substring(4));if(row==null)throw BizException.of(ErrorCode.FORBIDDEN);return str(row,"user_no")==null?actor.actorKey():"USER:"+str(row,"user_no");}
  public AuthorizedScope reportLookup(Actor actor,String management,ScopeRef ref,String permission){
   scopes.resolve(actor,management);String entity=resource(actor,management,ref);
   if(!Set.of("sv.brand.report","sv.store.report","sv.store.report.all","sv.activity.report").contains(permission))throw BizException.of(ErrorCode.BAD_REQUEST);

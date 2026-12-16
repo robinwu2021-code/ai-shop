@@ -9,6 +9,9 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.StaffVO;
 import ai.neargo.shop.merchant.entity.MchAccount;
+import ai.neargo.shop.merchant.entity.MchLogin;
+import ai.neargo.shop.merchant.entity.MchLoginCredential;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.entity.MchStore;
@@ -50,6 +53,41 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     private final TokenStore tokenStore;
     private final OtpStore otpStore;
     private ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership;
+    /** 员工编号（19 号方案 §3.3）：不传就分配下一个号；setter 注入，手工构造本类的测试可以没有（那时不自动分配） */
+    private EmployeeCodes employeeCodes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeCodes(EmployeeCodes employeeCodes) {
+        this.employeeCodes = employeeCodes;
+    }
+
+    /** 员工的登录资料（手机、Email、密码）只在商家登录表（TDD-商家端独立登录与员工帐号 W3） */
+    private MerchantLoginService logins;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setLogins(MerchantLoginService logins) {
+        this.logins = logins;
+    }
+
+    /** 员工预设密码（AC6、AC7）；setter 注入，手工构造本类的测试可以没有（那时不传密码一律拒绝） */
+    private StaffDefaultPassword defaults;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDefaults(StaffDefaultPassword defaults) {
+        this.defaults = defaults;
+    }
+
+    private static final String PHONE = MchLoginCredential.PHONE;
+    private static final String EMAIL = MchLoginCredential.EMAIL;
+
+    @Override
+    public String suggestEmployeeCode(String merchantNo) {
+        return DataScopeContext.executeWithoutScope(() -> employeeCodes.suggest(merchantNo));
+    }
+
+    private String nextEmployeeCode(String merchantNo) {
+        return employeeCodes == null ? null : employeeCodes.next(merchantNo);
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setOwnership(ai.neargo.shop.spi.user.StoreOwnershipWritePort ownership) {
@@ -124,19 +162,23 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         if (phone == null || phone.isBlank()) {
             return null;
         }
-        return DataScopeContext.executeWithoutScope(() ->
-                staffMapper.selectOne(Wrappers.<MchAccount>lambdaQuery()
-                        .eq(MchAccount::getLoginPhone, phone)
-                        .eq(MchAccount::getStatus, MchAccount.ACTIVE)
-                        // 多主体时取默认那个；排序确定，否则"今天进 A 店明天进 B 店"没人能复现
-                        .orderByDesc(MchAccount::getIsPrimary)
-                        .orderByAsc(MchAccount::getId)
-                        .last("limit 1")));
-    }
-
-    @Override
-    public boolean hasActiveStaffAccount(String phone) {
-        return findActiveStaff(phone) != null;
+        return DataScopeContext.executeWithoutScope(() -> {
+            List<String> loginNos;
+            try {
+                loginNos = logins.findInAnyScope(PHONE, phone).stream().filter(l -> !l.global())
+                        .map(MchLogin::getLoginNo).toList();
+            } catch (BizException unknownFormat) {
+                return null;
+            }
+            if (loginNos.isEmpty()) return null;
+            return staffMapper.selectOne(Wrappers.<MchAccount>lambdaQuery()
+                    .in(MchAccount::getLoginNo, loginNos)
+                    .eq(MchAccount::getStatus, MchAccount.ACTIVE)
+                    // 多主体时取默认那个；排序确定，否则"今天进 A 店明天进 B 店"没人能复现
+                    .orderByDesc(MchAccount::getIsPrimary)
+                    .orderByAsc(MchAccount::getId)
+                    .last("limit 1"));
+        });
     }
 
     @Override
@@ -161,7 +203,14 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     @Override
     public String loginPhoneOf(String principal) {
         var staff = currentAccount(principal);
-        return staff == null || staff.getLoginPhone() == null ? "" : staff.getLoginPhone();
+        String phone = staff == null ? null : phoneOf(staff);
+        return phone == null ? "" : phone;
+    }
+
+    /** 成员行对应登录人的手机（老板是全局登录人的手机） */
+    private String phoneOf(MchAccount row) {
+        var view = DataScopeContext.executeWithoutScope(() -> logins.view(row.getLoginNo()));
+        return view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone());
     }
 
     @Override
@@ -169,7 +218,31 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         var staff = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(
                 MerchantMemberships.active(user.userNo(), user.subjectKind()).last("limit 1")));
         return staff == null ? new ProfileDetails("", "")
-                : new ProfileDetails(staff.getDisplayName(), staff.getLoginPhone());
+                : new ProfileDetails(staff.getDisplayName(), phoneOf(staff));
+    }
+
+    @Override
+    public Operator operatorOf(String merchantNo, LoginUser user) {
+        var row = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(
+                MerchantMemberships.active(user.userNo(), user.subjectKind())
+                        .eq(MchAccount::getEntityNo, merchantNo).last("limit 1")));
+        boolean staffSession = user.subjectKind() == ai.neargo.auth.store.SubjectKind.MCH;
+        if (row == null) {
+            return new Operator(staffSession ? null : user.userNo(), null, user.nickname(), null);
+        }
+        // 操作人号一律是商家登录人号：老板会话本身就是，员工取成员行的 login_no
+        String loginNo = staffSession ? row.getLoginNo() : user.userNo();
+        String name = row.getDisplayName() == null || row.getDisplayName().isBlank() ? user.nickname() : row.getDisplayName();
+        return new Operator(loginNo, row.getMchAccountNo(), name, row.getEmployeeCode());
+    }
+
+    @Override
+    public String accountOfLogin(String merchantNo, String loginNo, String principal) {
+        var rows = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getEntityNo, merchantNo).eq(MchAccount::getStatus, MchAccount.ACTIVE)
+                .eq(MchAccount::getLoginNo, loginNo)
+                .orderByDesc(MchAccount::getIsOwner).orderByAsc(MchAccount::getId)));
+        return rows.isEmpty() ? null : rows.getFirst().getMchAccountNo();
     }
 
     private MchAccount currentAccount(String principal) {
@@ -210,7 +283,9 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         Map<String, String> storeNames = storeNames(merchantNo);
         Map<String, List<StoreRoleGrants.StoreRole>> byAccount = rolesOf(accounts).stream()
                 .collect(Collectors.groupingBy(StoreRoleGrants.StoreRole::accountNo));
-        return accounts.stream().map(a -> toVO(a, byAccount, storeNames)).toList();
+        var views = DataScopeContext.executeWithoutScope(() ->
+                logins.views(accounts.stream().map(MchAccount::getLoginNo).toList()));
+        return accounts.stream().map(a -> toVO(a, byAccount, storeNames, views.get(a.getLoginNo()))).toList();
     }
 
     @Override
@@ -219,14 +294,12 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         ownership.lockEntityAndCheck("MAIN", merchantNo);
         /*
          * 按主体市场校验（商户App服务端能力清单 P0）。此前写死 \d{11}：台湾店主送 +886… 一律 10400，
-         * 加不了员工。号码按端上送来的原样存（App 送 E.164）——员工登录按同一个号匹配，这里不改写格式。
+         * 加不了员工。号码存进商家登录凭证时统一换算 E.164。
          */
         if (loginPhone == null || !validStaffPhone(loginPhone, marketOf(merchantNo))) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        MchAccount existing = accounts(merchantNo).stream()
-                .filter(a -> loginPhone.equals(a.getLoginPhone()))
-                .findFirst().orElse(null);
+        MchAccount existing = holder(merchantNo, accounts(merchantNo), PHONE, loginPhone);
         if (existing != null) {
             /*
              * 已存在就**把停用的重新启用**，而不是报「已存在」。
@@ -234,6 +307,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
              * 而那个假号码收不到验证码。
              */
             existing.setStatus(MchAccount.ACTIVE);
+            if (existing.getEmployeeCode() == null) existing.setEmployeeCode(nextEmployeeCode(merchantNo));
             // 回来时顺手更新备注名：离职再回来常伴随「这次是小李不是小张」
             if (displayName != null && !displayName.isBlank()) {
                 existing.setDisplayName(displayName.trim());
@@ -245,56 +319,117 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                     null, null, "重新启用已存在的员工 " + mask(loginPhone));
             return single(merchantNo, existing);
         }
-
-        MchAccount a = new MchAccount();
-        a.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
-        a.setEntityNo(merchantNo);
-        a.setLoginPhone(loginPhone);
-        a.setIsOwner(false);
-        // 不是主账号：主账号决定登录后默认进哪个主体，那是老板的位置
-        a.setIsPrimary(false);
-        a.setStatus(MchAccount.ACTIVE);
-        a.setDisplayName(displayName == null || displayName.isBlank() ? null : displayName.trim());
-        DataScopeContext.executeWithoutScope(() -> staffMapper.insert(a));
+        MchAccount a = newStaff(merchantNo, displayName, nextEmployeeCode(merchantNo), loginPhone, null);
         log(merchantNo, a.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
                 null, null, "新增员工 " + mask(loginPhone));
         return single(merchantNo, a);
+    }
+
+    /**
+     * 新员工：本主体登录人（老板代填的手机 / Email 记为未验证）＋ 成员行。登录资料不再写成员行
+     * （{@code login_phone} 等列已冻结，TDD-商家端独立登录与员工帐号）。
+     */
+    private MchAccount newStaff(String merchantNo, String displayName, String employeeCode, String phone, String email) {
+        String name = displayName == null || displayName.isBlank() ? null : displayName.trim();
+        return DataScopeContext.executeWithoutScope(() -> {
+            MchLogin login = logins.createForEntity(merchantNo, name);
+            if (phone != null) logins.setContact(login.getLoginNo(), PHONE, phone, false);
+            if (email != null) logins.setContact(login.getLoginNo(), EMAIL, email, false);
+            MchAccount account = new MchAccount();
+            account.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
+            account.setEntityNo(merchantNo);
+            account.setLoginNo(login.getLoginNo());
+            account.setEmployeeCode(employeeCode);
+            account.setIsOwner(false);
+            // 不是主账号：主账号决定登录后默认进哪个主体，那是老板的位置
+            account.setIsPrimary(false);
+            account.setStatus(MchAccount.ACTIVE);
+            account.setDisplayName(name);
+            staffMapper.insert(account);
+            return account;
+        });
+    }
+
+    /** 本主体里登录手机 / Email 是这个号的成员行；号码认不出时为空（调用方另行校验格式） */
+    private MchAccount holder(String merchantNo, List<MchAccount> members, String type, String value) {
+        if (value == null) return null;
+        java.util.Optional<MchLogin> login;
+        try {
+            login = DataScopeContext.executeWithoutScope(() -> logins.findByCredential(merchantNo, type, value));
+        } catch (BizException unknownFormat) {
+            return null;
+        }
+        return login.flatMap(l -> members.stream().filter(m -> l.getLoginNo().equals(m.getLoginNo())).findFirst())
+                .orElse(null);
+    }
+
+    /** 成员行的登录人；早期没有登录人的行（迁移前建的测试数据）补建一个 */
+    private MchLogin ensureLogin(MchAccount a) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            if (a.getLoginNo() != null) {
+                var found = logins.byNo(a.getLoginNo());
+                if (found.isPresent()) return found.get();
+            }
+            MchLogin login = logins.createForEntity(a.getEntityNo(), a.getDisplayName());
+            a.setLoginNo(login.getLoginNo());
+            staffMapper.update(null, Wrappers.<MchAccount>lambdaUpdate().eq(MchAccount::getId, a.getId())
+                    .set(MchAccount::getLoginNo, login.getLoginNo()));
+            return login;
+        });
+    }
+
+    private MerchantLoginService.View viewOf(MchAccount a) {
+        var view = a.getLoginNo() == null ? null : DataScopeContext.executeWithoutScope(() -> logins.view(a.getLoginNo()));
+        return view != null ? view
+                : new MerchantLoginService.View(a.getLoginNo(), null, null, false, null, false, false, false);
+    }
+
+    private static String normalized(String type, String value) {
+        return value == null ? null : MerchantLoginService.normalize(type, value);
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public StaffVO addWithLogin(String merchantNo, String loginPhone, String displayName,
                                 String loginEmail, String employeeCode, String storeNo, String role) {
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
+        if ((loginPhone == null && loginEmail == null)
+                || (loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
         ownership.lockEntityAndCheck("MAIN", merchantNo);
         List<MchAccount> members = accounts(merchantNo);
-        MchAccount existing = members.stream().filter(a ->
-                loginPhone != null && loginPhone.equals(a.getLoginPhone())
-                        || loginEmail != null && loginEmail.equals(a.getLoginEmail()))
-                .findFirst().orElse(null);
-        if (members.stream().anyMatch(a -> a != existing &&
-                (loginPhone != null && loginPhone.equals(a.getLoginPhone())
-                        || loginEmail != null && loginEmail.equals(a.getLoginEmail())
-                        || employeeCode != null && employeeCode.equals(a.getEmployeeCode())))) {
+        MchAccount byPhone = holder(merchantNo, members, PHONE, loginPhone);
+        MchAccount byEmail = holder(merchantNo, members, EMAIL, loginEmail);
+        if (byPhone != null && byEmail != null && byPhone != byEmail) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        MchAccount existing = byPhone != null ? byPhone : byEmail;
+        if (employeeCode != null && members.stream().anyMatch(a -> a != existing && employeeCode.equals(a.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
         }
 
         if (existing != null) {
+            var view = viewOf(existing);
             if (Boolean.TRUE.equals(existing.getIsOwner())
-                    || loginPhone != null && !loginPhone.equals(existing.getLoginPhone())
-                    || loginEmail != null && existing.getLoginEmail() != null && !loginEmail.equals(existing.getLoginEmail())
+                    || loginPhone != null && !normalized(PHONE, loginPhone).equals(view.phone())
+                    || loginEmail != null && view.email() != null && !normalized(EMAIL, loginEmail).equals(view.email())
                     || employeeCode != null && existing.getEmployeeCode() != null && !employeeCode.equals(existing.getEmployeeCode())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            if (loginEmail != null && existing.getLoginEmail() == null) {
+            if (loginEmail != null && view.email() == null) {
                 // Adding a second sign-in method also grants the recipient access to all existing store roles.
                 // Keep legacy phone accounts intact until a verified linking workflow is available.
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            if (employeeCode != null && existing.getEmployeeCode() == null) {
-                existing.setEmployeeCode(employeeCode);
-                DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(existing));
-                log(merchantNo, existing.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
-                        null, null, "分配員工編號 " + employeeCode);
+            if (existing.getEmployeeCode() == null) {
+                String code = employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo);
+                if (code != null) {
+                    existing.setEmployeeCode(code);
+                    DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(existing));
+                    log(merchantNo, existing.getMchAccountNo(), StaffAuditLogger.STAFF_ADD,
+                            null, null, "分配員工編號 " + code);
+                }
             }
             if (storeNo != null && !MchAccount.ACTIVE.equals(existing.getStatus()))
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -302,24 +437,244 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                     : grantStore(merchantNo, existing.getMchAccountNo(), storeNo, role, true);
         }
 
-        if ((loginPhone == null && loginEmail == null)
-                || (loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE))) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        MchAccount account = new MchAccount();
-        account.setMchAccountNo(BizKey.next(BizKey.MERCHANT_STAFF));
-        account.setEntityNo(merchantNo);
-        account.setLoginPhone(loginPhone);
-        account.setLoginEmail(loginEmail);
-        account.setEmployeeCode(employeeCode);
-        account.setIsOwner(false);
-        account.setIsPrimary(false);
-        account.setStatus(MchAccount.ACTIVE);
-        account.setDisplayName(displayName == null || displayName.isBlank() ? null : displayName.trim());
-        DataScopeContext.executeWithoutScope(() -> staffMapper.insert(account));
+        MchAccount account = newStaff(merchantNo, displayName,
+                employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo), loginPhone, loginEmail);
         log(merchantNo, account.getMchAccountNo(), StaffAuditLogger.STAFF_ADD, null, null, "新增員工");
         return storeNo == null ? single(merchantNo, account)
                 : grantStore(merchantNo, account.getMchAccountNo(), storeNo, role, true);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO addStoreOnly(String merchantNo, String displayName, String employeeCode, String storeNo,
+                                String role, String tempPassword, java.time.LocalDateTime tempExpiresAt,
+                                String issuedBy) {
+        if (storeNo == null || role == null || tempPassword == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        if (employeeCode != null && accounts(merchantNo).stream().anyMatch(a -> employeeCode.equals(a.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
+        }
+        MchAccount account = newStaff(merchantNo, displayName,
+                employeeCode != null ? employeeCode : nextEmployeeCode(merchantNo), null, null);
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(account.getLoginNo(), tempPassword, issuedBy, true, tempExpiresAt);
+            return null;
+        });
+        log(merchantNo, account.getMchAccountNo(), StaffAuditLogger.STAFF_ADD, null, null, "新增門店型員工");
+        return grantStore(merchantNo, account.getMchAccountNo(), storeNo, role, true);
+    }
+
+    @Override
+    public String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        // 范围与 A2 相同（表结构方案 §13-②）：本店非店长员工，不再限门店型
+        MchAccount a = manageable(merchantNo, mchAccountNo, byOwner, actorStoreNo);
+        if (!MchAccount.ACTIVE.equals(a.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
+        return a.getLoginNo();
+    }
+
+    /**
+     * 管理员工登录资料的范围（A2 重设密码、临时密码、A3 改手机 / Email / 编号共用，表结构方案 §12.2）：
+     * 目标是本主体的员工登录人（不是老板、不是全局登录人）；店长（{@code byOwner=false}）另要求对方在
+     * {@code actorStoreNo} 有角色、且没有任何店长角色 —— 否则 70006 {@code TARGET_NOT_MANAGEABLE}。
+     */
+    private MchAccount manageable(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
+        MchAccount a = require(merchantNo, mchAccountNo);
+        boolean globalLogin = a.getLoginNo() != null && DataScopeContext.executeWithoutScope(
+                () -> logins.byNo(a.getLoginNo()).map(MchLogin::global).orElse(false));
+        if (Boolean.TRUE.equals(a.getIsOwner()) || globalLogin) throw notManageable();
+        if (a.getLoginNo() == null) throw BizException.of(ErrorCode.CONFLICT);
+        if (!byOwner) {
+            var roles = rolesOf(List.of(a));
+            boolean inStore = actorStoreNo != null && roles.stream().anyMatch(r -> actorStoreNo.equals(r.storeNo()));
+            boolean manager = roles.stream().anyMatch(r -> MchStoreRole.MANAGER.equals(r.role()));
+            if (!inStore || manager) throw notManageable();
+        }
+        return a;
+    }
+
+    private static BizException notManageable() {
+        return new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                Map.of("reason", "TARGET_NOT_MANAGEABLE"));
+    }
+
+    /** 不传密码时的预设密码；没配 → 400 {@code DEFAULT_PASSWORD_NOT_CONFIGURED} */
+    private String defaultPassword() {
+        return (defaults == null ? java.util.Optional.<String>empty() : defaults.get())
+                .orElseThrow(() -> new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                        Map.of("reason", "DEFAULT_PASSWORD_NOT_CONFIGURED")));
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO create(String merchantNo, String loginPhone, String loginEmail, String displayName,
+                          String employeeCode, String storeNo, String role, String password, String issuedBy) {
+        String pwd = password != null ? password : defaultPassword();
+        boolean mustChange = password == null;
+        if (loginPhone == null && loginEmail == null) {
+            // 门店型：只能用门店代码 + 员工编号 + 密码进这家店，门店与角色必填
+            if (storeNo == null || role == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            StaffVO vo = addStoreOnly(merchantNo, displayName, employeeCode, storeNo, role, pwd, null, issuedBy);
+            if (!mustChange) {
+                MchAccount a = require(merchantNo, vo.mchAccountNo());
+                DataScopeContext.executeWithoutScope(() -> {
+                    logins.setPassword(a.getLoginNo(), pwd, issuedBy, false, null);
+                    return null;
+                });
+            }
+            return single(merchantNo, require(merchantNo, vo.mchAccountNo()));
+        }
+        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(merchantNo))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        // 只有手机：沿用「已停用的重新启用」那条路
+        StaffVO vo = loginEmail == null && employeeCode == null && storeNo == null
+                ? add(merchantNo, loginPhone, displayName)
+                : addWithLogin(merchantNo, loginPhone, displayName, loginEmail, employeeCode, storeNo, role);
+        MchAccount a = require(merchantNo, vo.mchAccountNo());
+        // 新建的员工设密码；已有的员工（重新加回来）只有老板明确给了密码才覆盖
+        if (password != null || !viewOf(a).hasPassword()) {
+            DataScopeContext.executeWithoutScope(() -> {
+                logins.setPassword(a.getLoginNo(), pwd, issuedBy, mustChange, null);
+                return null;
+            });
+        }
+        return single(merchantNo, a);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO resetPassword(String merchantNo, String mchAccountNo, String password, boolean byOwner,
+                                 String actorStoreNo, String issuedBy) {
+        String pwd = password != null ? password : defaultPassword();
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        MchAccount a = manageable(merchantNo, mchAccountNo, byOwner, actorStoreNo);
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(a.getLoginNo(), pwd, issuedBy, password == null, null);
+            return null;
+        });
+        kicked(mchAccountNo);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null,
+                password == null ? "重設密碼為預設密碼（首次登入須改密）" : "重設密碼");
+        return single(merchantNo, a);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO updateLogin(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail,
+                               String employeeCode, boolean byOwner, String actorStoreNo) {
+        // 老板走原有检查（老板本人的成员行回 409 / 编号固定）；店长先过共用范围
+        if (!byOwner) manageable(merchantNo, mchAccountNo, false, actorStoreNo);
+        return updateLogin(merchantNo, mchAccountNo, loginPhone, loginEmail, employeeCode);
+    }
+
+    /** 员工本人（会话 MCH）的成员行；停用的不行 */
+    private MchAccount self(String mchAccountNo) {
+        MchAccount a = DataScopeContext.executeWithoutScope(() -> staffMapper.selectOne(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getMchAccountNo, mchAccountNo).last("LIMIT 1")));
+        if (a == null || a.getLoginNo() == null || !MchAccount.ACTIVE.equals(a.getStatus())
+                || Boolean.TRUE.equals(a.getIsOwner())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
+        return a;
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public void changeOwnPassword(String mchAccountNo, String password, String keepToken) {
+        MchAccount a = self(mchAccountNo);
+        if (defaults != null && defaults.matches(password)) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BAD_REQUEST,
+                    Map.of("reason", "SAME_AS_DEFAULT_PASSWORD"));
+        }
+        DataScopeContext.executeWithoutScope(() -> {
+            logins.setPassword(a.getLoginNo(), password, a.getMchAccountNo(), false, null);
+            return null;
+        });
+        tokenStores.of(ai.neargo.shop.auth.Realm.MERCHANT).revokeUserExcept(mchAccountNo, keepToken);
+        log(a.getEntityNo(), mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null, "員工自行修改密碼");
+    }
+
+    @Override
+    public String ownContactTarget(String mchAccountNo, String loginPhone, String loginEmail) {
+        if ((loginPhone == null) == (loginEmail == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        MchAccount a = self(mchAccountNo);
+        if (loginPhone != null && !validStaffPhone(loginPhone, marketOf(a.getEntityNo()))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        List<MchAccount> members = accounts(a.getEntityNo());
+        MchAccount taken = loginPhone != null ? holder(a.getEntityNo(), members, PHONE, loginPhone)
+                : holder(a.getEntityNo(), members, EMAIL, loginEmail);
+        if (taken != null && !taken.getMchAccountNo().equals(mchAccountNo)) {
+            throw BizException.of(ErrorCode.CONTACT_IN_USE);
+        }
+        return a.getEntityNo();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO setOwnContact(String mchAccountNo, String loginPhone, String loginEmail, String keepToken) {
+        String merchantNo = ownContactTarget(mchAccountNo, loginPhone, loginEmail);
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        MchAccount a = self(mchAccountNo);
+        var before = viewOf(a);
+        // 员工本人收到了验证码：号码记为已验证
+        DataScopeContext.executeWithoutScope(() -> {
+            if (loginPhone != null) logins.setContact(a.getLoginNo(), PHONE, loginPhone, true);
+            else logins.setContact(a.getLoginNo(), EMAIL, loginEmail, true);
+            return null;
+        });
+        tokenStores.of(ai.neargo.shop.auth.Realm.MERCHANT).revokeUserExcept(mchAccountNo, keepToken);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
+                loginPhone != null ? "員工自行修改手机号 " + mask(before.phone()) + " → " + mask(normalized(PHONE, loginPhone))
+                        : "員工自行修改邮箱");
+        return single(merchantNo, a);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public void markTempPassword(String merchantNo, String mchAccountNo, java.time.LocalDateTime expiresAt,
+                                 String issuedBy) {
+        // 临时密码本身与到期时间由调用方写进登录人（setPassword mustChange）；这里踢会话、记审计
+        require(merchantNo, mchAccountNo);
+        kicked(mchAccountNo);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PWD_RESET, null, null, "重發臨時密碼");
+    }
+
+    @Override
+    public String contactTarget(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        if ((loginPhone == null) == (loginEmail == null)
+                || loginPhone != null && !loginPhone.matches(ai.neargo.shop.common.Phones.INTL_MOBILE)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        MchAccount a = require(merchantNo, mchAccountNo);
+        if (a.getLoginNo() == null || !viewOf(a).storeOnly()) {
+            throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.CONFLICT, Map.of("reason", "NOT_STORE_ONLY"));
+        }
+        List<MchAccount> members = accounts(merchantNo);
+        MchAccount taken = loginPhone != null ? holder(merchantNo, members, PHONE, loginPhone)
+                : holder(merchantNo, members, EMAIL, loginEmail);
+        if (taken != null && !taken.getMchAccountNo().equals(mchAccountNo)) {
+            throw BizException.of(ErrorCode.CONTACT_IN_USE);
+        }
+        return a.getLoginNo();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public StaffVO convertToContact(String merchantNo, String mchAccountNo, String loginPhone, String loginEmail) {
+        ownership.lockEntityAndCheck("MAIN", merchantNo);
+        String loginNo = contactTarget(merchantNo, mchAccountNo, loginPhone, loginEmail);
+        // 员工当面告知了验证码：号码记为已验证，从此可用验证码登录
+        DataScopeContext.executeWithoutScope(() -> {
+            if (loginPhone != null) logins.setContact(loginNo, PHONE, loginPhone, true);
+            else logins.setContact(loginNo, EMAIL, loginEmail, true);
+            return null;
+        });
+        MchAccount a = require(merchantNo, mchAccountNo);
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_CONTACT_CHANGE, null, null,
+                "轉為聯絡型：" + (loginPhone != null ? "手机号 " + mask(loginPhone) : "邮箱"));
+        return single(merchantNo, a);
     }
 
     @Override
@@ -368,38 +723,51 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         ownership.lockEntityAndCheck("MAIN", merchantNo);
         MchAccount a = require(merchantNo, mchAccountNo);
         if (Boolean.TRUE.equals(a.getIsOwner())) {
+            // 老板固定 1001，编号不能改（19 号方案 A8：70006）；其余登录方式老板走自己的帐号设置
+            if (employeeCode != null) {
+                throw new ai.neargo.shop.common.BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                        java.util.Map.of("reason", "OWNER_EMPLOYEE_CODE_FIXED"));
+            }
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        if (employeeCode != null) EmployeeCodes.requireAssignable(employeeCode);
         // 与加员工同一套唯一性：本主体内任一登录方式不能撞到别人
-        if (accounts(merchantNo).stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
-                && (loginPhone != null && loginPhone.equals(o.getLoginPhone())
-                || loginEmail != null && loginEmail.equals(o.getLoginEmail())
-                || employeeCode != null && employeeCode.equals(o.getEmployeeCode())))) {
-            throw BizException.of(ErrorCode.CONFLICT);
+        List<MchAccount> members = accounts(merchantNo);
+        for (MchAccount other : java.util.Arrays.asList(holder(merchantNo, members, PHONE, loginPhone),
+                holder(merchantNo, members, EMAIL, loginEmail))) {
+            if (other != null && !other.getMchAccountNo().equals(mchAccountNo)) throw BizException.of(ErrorCode.CONFLICT);
         }
-        boolean identityChanged = loginPhone != null && !loginPhone.equals(a.getLoginPhone())
-                || loginEmail != null && !loginEmail.equals(a.getLoginEmail());
+        if (employeeCode != null && members.stream().anyMatch(o -> !o.getMchAccountNo().equals(mchAccountNo)
+                && employeeCode.equals(o.getEmployeeCode()))) {
+            throw EmployeeCodes.taken();
+        }
+        MchLogin login = ensureLogin(a);
+        var before = viewOf(a);
+        String phone = normalized(PHONE, loginPhone);
+        String email = normalized(EMAIL, loginEmail);
         java.util.List<String> changes = new java.util.ArrayList<>();
-        if (loginPhone != null && !loginPhone.equals(a.getLoginPhone())) {
-            changes.add("手机号 " + mask(a.getLoginPhone()) + " → " + mask(loginPhone));
-            a.setLoginPhone(loginPhone);
+        // 老板代填、免验证码（A3）：号码记为未验证，员工收到验证码登录或找回密码时才转为已验证
+        if (phone != null && !phone.equals(before.phone())) {
+            changes.add("手机号 " + mask(before.phone()) + " → " + mask(phone));
+            DataScopeContext.executeWithoutScope(() -> { logins.setContact(login.getLoginNo(), PHONE, phone, false); return null; });
         }
-        if (loginEmail != null && !loginEmail.equals(a.getLoginEmail())) {
+        if (email != null && !email.equals(before.email())) {
             changes.add("邮箱");
-            a.setLoginEmail(loginEmail);
+            DataScopeContext.executeWithoutScope(() -> { logins.setContact(login.getLoginNo(), EMAIL, email, false); return null; });
         }
+        boolean identityChanged = !changes.isEmpty();
         if (employeeCode != null && !employeeCode.equals(a.getEmployeeCode())) {
             changes.add("員工編號 " + employeeCode);
             a.setEmployeeCode(employeeCode);
+            DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
         }
         if (changes.isEmpty()) {
             return single(merchantNo, a);
         }
-        DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
         if (identityChanged) {
             kicked(mchAccountNo);
         }
-        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
+        log(merchantNo, mchAccountNo, StaffAuditLogger.STAFF_LOGIN_CHANGE, null, null,
                 "修改登录方式：" + String.join("、", changes));
         return single(merchantNo, a);
     }
@@ -545,8 +913,10 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
              * 老板尤其明显：他的 `mch_account.user_no` 有值而 `login_phone` 是 NULL，
              * 而绝大多数授权操作都是他做的。
              */
+            // 新日志的操作人是商家登录人号；迁移前的旧日志是会员号（成员行冻结的 user_no 仍可对上）
+            if (a.getLoginNo() != null) phones.put(a.getLoginNo(), label);
             if (a.getUserNo() != null && !a.getUserNo().isBlank()) {
-                phones.put(a.getUserNo(), label);
+                phones.putIfAbsent(a.getUserNo(), label);
             }
         }
         Map<String, String> storeNames = storeNames(merchantNo);
@@ -572,17 +942,17 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     // ------------------------------------------------------------ account self-service
 
     @Override
-    public List<String> ownedEntityNos(String userNo) {
-        if (userNo == null || userNo.isBlank()) return List.of();
+    public List<String> ownedEntityNos(String loginNo) {
+        if (loginNo == null || loginNo.isBlank()) return List.of();
         return DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
-                        .eq(MchAccount::getUserNo, userNo).eq(MchAccount::getIsOwner, true)
+                        .eq(MchAccount::getLoginNo, loginNo).eq(MchAccount::getIsOwner, true)
                         .eq(MchAccount::getStatus, MchAccount.ACTIVE)))
                 .stream().map(MchAccount::getEntityNo).distinct().toList();
     }
 
     @Override
-    public List<String> ownedStoreNos(String userNo) {
-        List<String> entities = ownedEntityNos(userNo);
+    public List<String> ownedStoreNos(String loginNo) {
+        List<String> entities = ownedEntityNos(loginNo);
         if (entities.isEmpty()) return List.of();
         return DataScopeContext.executeWithoutScope(() -> storeMapper.selectList(Wrappers.<MchStore>lambdaQuery()
                         .in(MchStore::getEntityNo, entities)))
@@ -590,91 +960,22 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     }
 
     @Override
-    public int activeStaffMemberships(String userNo, String phone) {
-        return (int) staffRowsOf(userNo, phone).stream()
-                .filter(a -> MchAccount.ACTIVE.equals(a.getStatus())).count();
-    }
-
-    @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
-    public void followLoginPhone(String userNo, String oldPhone, String newPhone) {
-        List<MchAccount> owners = DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(
-                Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getUserNo, userNo).eq(MchAccount::getIsOwner, true)));
-        List<MchAccount> staff = oldPhone == null ? List.of() : DataScopeContext.executeWithoutScope(() ->
-                staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
-                        .eq(MchAccount::getLoginPhone, oldPhone).eq(MchAccount::getIsOwner, false)
-                        .and(w -> w.isNull(MchAccount::getUserNo).or().eq(MchAccount::getUserNo, userNo))));
-        List<MchAccount> moving = new java.util.ArrayList<>(owners);
-        for (MchAccount a : staff) {
-            if (moving.stream().noneMatch(m -> m.getMchAccountNo().equals(a.getMchAccountNo()))) moving.add(a);
-        }
-        /*
-         * uk_mch_account_entity_phone (entity_no, login_phone) covers disabled rows as well, so any row of
-         * the entity already on the new phone is a conflict — and two moving rows of one entity would
-         * collide with each other. Both are refused as 10409 before anything is written.
-         */
-        java.util.Set<String> entities = new java.util.HashSet<>();
-        for (MchAccount a : moving) {
-            if (!entities.add(a.getEntityNo())) throw BizException.of(ErrorCode.CONFLICT);
-            boolean taken = DataScopeContext.executeWithoutScope(() -> staffMapper.selectCount(
-                    Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getEntityNo, a.getEntityNo())
-                            .eq(MchAccount::getLoginPhone, newPhone)
-                            .ne(MchAccount::getMchAccountNo, a.getMchAccountNo()))) > 0;
-            if (taken) throw BizException.of(ErrorCode.CONFLICT);
-        }
-        for (MchAccount a : moving) {
-            a.setLoginPhone(newPhone);
-            DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
-        }
-        for (MchAccount a : staff) {
-            log(a.getEntityNo(), a.getMchAccountNo(), StaffAuditLogger.STAFF_PHONE_CHANGE, null, null,
-                    "员工更换了登录手机");
-        }
-    }
-
-    @Override
-    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
-    public void retireAccount(String userNo, String phone) {
-        List<String> stores = ownedStoreNos(userNo);
-        List<MchAccount> rows = new java.util.ArrayList<>(DataScopeContext.executeWithoutScope(() ->
-                staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getUserNo, userNo))));
-        for (MchAccount a : staffRowsOf(userNo, phone)) {
-            if (rows.stream().noneMatch(r -> r.getMchAccountNo().equals(a.getMchAccountNo()))) rows.add(a);
-        }
+    public void retireOwner(String loginNo) {
+        List<String> stores = ownedStoreNos(loginNo);
+        List<MchAccount> rows = DataScopeContext.executeWithoutScope(() ->
+                staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getLoginNo, loginNo)));
         for (MchAccount a : rows) {
             if (!MchAccount.ACTIVE.equals(a.getStatus())) continue;
             a.setStatus(MchAccount.DISABLED);
             DataScopeContext.executeWithoutScope(() -> staffMapper.updateById(a));
             kicked(a.getMchAccountNo());
-            if (!Boolean.TRUE.equals(a.getIsOwner())) {
-                log(a.getEntityNo(), a.getMchAccountNo(), StaffAuditLogger.STAFF_DISABLE, null, null, "员工注销了账号");
-            }
         }
         if (!stores.isEmpty()) {
             DataScopeContext.executeWithoutScope(() -> storeMapper.update(null, Wrappers.<MchStore>lambdaUpdate()
                     .in(MchStore::getStoreNo, stores).eq(MchStore::getStatus, MchStore.ACTIVE)
                     .set(MchStore::getStatus, MchStore.DISABLED).setSql("version = version + 1")));
         }
-    }
-
-    /** Non-owner rows that belong to this person, by account link or by login phone. */
-    private List<MchAccount> staffRowsOf(String userNo, String phone) {
-        boolean hasUser = userNo != null && !userNo.isBlank();
-        boolean hasPhone = phone != null && !phone.isBlank();
-        if (!hasUser && !hasPhone) return List.of();
-        return DataScopeContext.executeWithoutScope(() -> staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
-                .eq(MchAccount::getIsOwner, false)
-                .and(w -> {
-                    if (hasUser) w.eq(MchAccount::getUserNo, userNo);
-                    if (hasUser && hasPhone) w.or();
-                    // A phone match counts only when the row is not linked to someone else's account:
-                    // a recycled number must not take another person's staff role with it.
-                    if (hasPhone) w.nested(n -> {
-                        n.eq(MchAccount::getLoginPhone, phone);
-                        if (hasUser) n.and(u -> u.isNull(MchAccount::getUserNo).or().eq(MchAccount::getUserNo, userNo));
-                        else n.isNull(MchAccount::getUserNo);
-                    });
-                })));
     }
 
     // ------------------------------------------------------------------ 内部
@@ -736,7 +1037,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     private StaffVO single(String merchantNo, MchAccount a) {
         return toVO(a, rolesOf(List.of(a)).stream()
                         .collect(Collectors.groupingBy(StoreRoleGrants.StoreRole::accountNo)),
-                storeNames(merchantNo));
+                storeNames(merchantNo), viewOf(a));
     }
 
     /**
@@ -753,7 +1054,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         if (a.getDisplayName() != null && !a.getDisplayName().isBlank()) {
             return a.getDisplayName();
         }
-        String masked = mask(a.getLoginPhone());
+        String masked = mask(viewOf(a).phone());
         if (masked != null && !masked.isBlank()) {
             return masked;
         }
@@ -762,7 +1063,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     }
 
     private StaffVO toVO(MchAccount a, Map<String, List<StoreRoleGrants.StoreRole>> byAccount,
-                         Map<String, String> storeNames) {
+                         Map<String, String> storeNames, MerchantLoginService.View login) {
         List<StaffVO.StoreRoleVO> roles = byAccount.getOrDefault(a.getMchAccountNo(), List.of())
                 .stream()
                 .map(r -> new StaffVO.StoreRoleVO(r.storeNo(),
@@ -777,9 +1078,15 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
          *
          * 姓名（displayName）是另一件事：它是认人的，不是身份。两者都要。
          */
-        return new StaffVO(a.getMchAccountNo(), a.getDisplayName(), a.getLoginPhone(),
+        // 登录资料取自商家登录人（老板是他的全局登录人）；accountKind 由有没有手机 / Email 推出
+        String phone = login == null ? null : ai.neargo.shop.common.PhoneRegions.local(login.phone());
+        String email = login == null ? null : login.email();
+        boolean storeOnly = login != null && login.storeOnly() && !Boolean.TRUE.equals(a.getIsOwner());
+        return new StaffVO(a.getMchAccountNo(), a.getDisplayName(), phone,
                 Boolean.TRUE.equals(a.getIsOwner()), a.getStatus(), roles,
-                a.getLoginEmail(), a.getEmployeeCode(), a.getLoginUserNo() != null);
+                email, a.getEmployeeCode(), login != null && login.emailVerified(),
+                storeOnly ? MchAccount.KIND_STORE_ONLY : MchAccount.KIND_CONTACT,
+                login != null && login.mustChangePassword());
     }
 
     /**

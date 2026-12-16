@@ -23,11 +23,11 @@ public class SelfOperatedAdmissionPortImpl implements SelfOperatedAdmissionPort 
                 .orderByDesc(MchEntity::getCreatedAt).orderByDesc(MchEntity::getEntityNo);
         if (keyword != null && !keyword.isBlank()) {
             query.and(q -> q.like(MchEntity::getName, keyword.trim())
-                    .or().like(MchEntity::getOwnerUserNo, keyword.trim()));
+                    .or().like(MchEntity::getOwnerLoginNo, keyword.trim()));
         }
         var page = entities.selectPage(new Page<>(1, limit), query);
         return PageData.of(page.getRecords().stream().map(e -> new Entry(e.getEntityNo(), e.getName(),
-                e.getOwnerUserNo(), e.getStatus(), e.getServiceScope(),
+                e.getOwnerLoginNo(), e.getStatus(), e.getServiceScope(),
                 e.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())).toList(),
                 page.getTotal(), 1, limit);
     }

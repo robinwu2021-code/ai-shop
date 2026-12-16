@@ -115,7 +115,7 @@ class J2MultiStoreE2eTest extends E2eBase {
     // ------------------------------------------------------------------ 辅助
 
     private String activateMerchant(String phone, String shopName, String opsToken) {
-        String userToken = loginConsumer(phone);
+        String userToken = loginMerchantOwner(phone);
         var body = new LinkedHashMap<String, Object>();
         body.put("name", shopName);
         body.put("subject", "NATURAL_PERSON");
@@ -126,7 +126,7 @@ class J2MultiStoreE2eTest extends E2eBase {
         body.put("desc", "J2 旅程用");
         body.put("serviceScope", "COMMUNITY");
         body.put("communityNos", List.of("CM001"));
-        String applyNo = post("/mp/merchant/apply", userToken, body).get("applyNo").asString();
+        String applyNo = submitApply(userToken, body).get("applyNo").asString();
         post("/ops/merchant/apply/" + applyNo + "/audit", opsToken, Map.of("approved", true));
         // A7：/biz/** 只认 btk_
         return loginMerchantOwner(phone);

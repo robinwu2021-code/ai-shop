@@ -47,7 +47,8 @@ public class BizInvoiceSetupController {
         this.setup = setup;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
+    /** 店员可看（发票设置优化 S8）。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")
     @GetMapping("/biz/invoice-setup/profile")
     public RegimeProfileVO profile() {
         return setup.profile(BizInvoiceScope.current()).orElse(null);
@@ -60,7 +61,7 @@ public class BizInvoiceSetupController {
     }
 
     /** 某市场商家可选的开票供应商（默认的排第一）；不传市场取系统默认市场。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")
     @GetMapping("/biz/invoice-setup/providers")
     public ProviderOptionsVO providers(@RequestParam(required = false) @Size(max = 16) String regimeCode) {
         return setup.providerOptions(regimeCode);
@@ -93,8 +94,9 @@ public class BizInvoiceSetupController {
     /** 服务商侧某期配号方式与已下载字轨（汎宇 Z33 / Z31）；不传期别取当期。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @GetMapping("/biz/invoice-setup/provider-tracks")
-    public ProviderTracksVO providerTracks(@RequestParam(required = false) @Pattern(regexp = "\\d{5}") String periodCode) {
-        return setup.providerTracks(BizInvoiceScope.current(), periodCode);
+    public ProviderTracksVO providerTracks(@RequestParam(required = false) @Pattern(regexp = "\\d{5}") String periodCode,
+            @RequestParam(required = false) @Size(max = 64) String accountNo) {
+        return setup.providerTracks(BizInvoiceScope.current(), periodCode, accountNo);
     }
 
     /** 向服务商上传下一期字轨（汎宇 Z32）。 */
@@ -110,7 +112,8 @@ public class BizInvoiceSetupController {
         var scope = BizInvoiceScope.current();
         String storeNo = req == null ? null : req.storeNo();
         requireStoreAccess(storeNo);
-        return setup.fetchProviderRange(scope, req == null ? null : req.periodCode(), storeNo);
+        return setup.fetchProviderRange(scope, req == null ? null : req.periodCode(), storeNo,
+                req == null ? null : req.accountNo());
     }
 
     /**

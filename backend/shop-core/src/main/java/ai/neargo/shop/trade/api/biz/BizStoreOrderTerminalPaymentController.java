@@ -3,6 +3,8 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.auth.store.SubjectKind;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.AttemptView;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CreateCmd;
@@ -38,50 +40,62 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizStoreOrderTerminalPaymentController {
 
     private final StoreTerminalPaymentService payments;
+    private final StaffOperatorPort operators;
 
-    public BizStoreOrderTerminalPaymentController(StoreTerminalPaymentService payments) {
+    public BizStoreOrderTerminalPaymentController(StoreTerminalPaymentService payments, StaffOperatorPort operators) {
         this.payments = payments;
+        this.operators = operators;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments")
-    public AttemptView create(@PathVariable @Size(max = 64) String orderNo,
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
+    public AttemptView create(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid CreateBody body) {
-        return payments.create(scope(), orderNo,
-                new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency()));
+        return payments.create(scope(), storeOrderNo,
+                new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency(), body.method()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments")
-    public List<AttemptView> list(@PathVariable @Size(max = 64) String orderNo) {
-        return payments.list(scope(), orderNo);
+    @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
+    public List<AttemptView> list(@PathVariable @Size(max = 64) String storeOrderNo) {
+        return payments.list(scope(), storeOrderNo);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @GetMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}")
-    public AttemptView get(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo,
+    @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}")
+    public AttemptView get(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo,
             @RequestParam(defaultValue = "false") boolean refresh) {
-        return payments.get(scope(), orderNo, attemptNo, refresh);
+        return payments.get(scope(), storeOrderNo, attemptNo, refresh);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
-    @PostMapping("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel")
-    public AttemptView cancel(@PathVariable @Size(max = 64) String orderNo, @PathVariable @Size(max = 32) String attemptNo) {
-        return payments.cancel(scope(), orderNo, attemptNo);
+    @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel")
+    public AttemptView cancel(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo) {
+        return payments.cancel(scope(), storeOrderNo, attemptNo);
     }
 
-    private static Scope scope() {
-        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
+    /**
+     * 操作人记员工号（mch_account_no，06 号契约 §6.6），建单时带给支付服务。找不到在职帐号时留空，建单回
+     * {@code PAY_OPERATOR_REQUIRED}（AS-A3），读不受影响；
+     * 不拿会话主体号顶替（P3 review：主体号不是员工号，带给支付服务会被当成员工记账）。
+     */
+    private Scope scope() {
+        String merchantNo = BizContext.requireMerchantNo();
+        var user = SecurityUtils.requireUser();
+        String staffNo = operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
+        return new Scope(merchantNo, BizContext.requireStoreNo(), staffNo);
     }
 
     /**
      * 不收 {@code productCode}（P3 刷卡任务书 S-5）：near-pay 建单不按产品码路由，产品在终端刷卡时才定
      * （终端 API {@code /card}）。旧客户端多送的字段按本仓库默认被忽略。
+     * {@code method}（06 号契约 §7.2）：{@code CARD}（缺省）/ {@code WALLET_QR} 钱包扫码，落 {@code product_code}。
      */
     public record CreateBody(
             @NotBlank @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String terminalNo,
             @Positive Long amountMinor,
-            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency) {
+            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
+            @Pattern(regexp = "CARD|WALLET_QR") String method) {
     }
 }

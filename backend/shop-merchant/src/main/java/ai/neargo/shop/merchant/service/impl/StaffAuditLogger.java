@@ -36,6 +36,12 @@ public class StaffAuditLogger {
     public static final String STAFF_ENABLE = "STAFF_ENABLE";
     public static final String STAFF_DISABLE = "STAFF_DISABLE";
     public static final String STAFF_PHONE_CHANGE = "STAFF_PHONE_CHANGE";
+    /** 重设员工密码（A2）、重发临时密码、员工自改密码（A4） */
+    public static final String STAFF_PWD_RESET = "STAFF_PWD_RESET";
+    /** 老板 / 店长改员工手机、Email、编号（A3） */
+    public static final String STAFF_LOGIN_CHANGE = "STAFF_LOGIN_CHANGE";
+    /** 员工补 / 改联络方式（A5、老板替门店型员工补号） */
+    public static final String STAFF_CONTACT_CHANGE = "STAFF_CONTACT_CHANGE";
     public static final String ROLE_GRANT = "ROLE_GRANT";
     public static final String ROLE_REVOKE = "ROLE_REVOKE";
     public static final String ROLE_CREATE = "ROLE_CREATE";

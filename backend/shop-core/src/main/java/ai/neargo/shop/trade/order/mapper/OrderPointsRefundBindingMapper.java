@@ -18,7 +18,7 @@ public interface OrderPointsRefundBindingMapper extends TradeSqlMapper {
     List<Map<String, Object>> forSubOrder(String sub);
 
     @Select("SELECT r.after_sale_no,r.sub_order_no,r.created_at FROM ord_points_refund_binding r"
-            + " JOIN ord_sub_order s ON s.sub_order_no=r.sub_order_no"
+            + " JOIN ord_store_order s ON s.store_order_no=r.sub_order_no"
             + " WHERE s.store_no=#{store} AND r.phase IN"
             + " ('COMPENSATED_PENDING_OPERATOR','CASH_FAILED_PENDING_OPERATOR')"
             + " AND r.after_sale_no>#{after} ORDER BY r.after_sale_no LIMIT #{limit}")

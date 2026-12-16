@@ -142,7 +142,7 @@ final class ManualCounterDiscountFixture {
     }
 
     ConfirmManualReceipt receipt(CounterCheckoutQuote quote, CheckoutResult created) {
-        long version = flow.jdbc.queryForObject("SELECT version FROM ord_order WHERE order_no=?",
+        long version = flow.jdbc.queryForObject("SELECT version FROM ord_pay_group WHERE pay_group_no=?",
                 Long.class, created.orderNo());
         return new ConfirmManualReceipt(quote.quote().operation(), "cash-" + created.orderNo(), version,
                 ManualMethod.CASH, quote.quote().dueMinor(), "CNY",
@@ -185,14 +185,14 @@ final class ManualCounterDiscountFixture {
     void assertCreated(CounterCheckoutQuote quote, CheckoutResult created) {
         assertThat(created.phase()).isEqualTo("CREATED");
         assertThat(flow.jdbc.queryForMap("SELECT goods_amount,discount_amount,pay_amount,pay_channel,pay_trade_no"
-                + " FROM ord_order WHERE order_no=?", created.orderNo()))
+                + " FROM ord_pay_group WHERE pay_group_no=?", created.orderNo()))
                 .containsEntry("goods_amount", quote.quote().goodsMinor())
                 .containsEntry("discount_amount", quote.quote().discountMinor())
                 .containsEntry("pay_amount", quote.quote().dueMinor())
                 .containsEntry("pay_channel", null).containsEntry("pay_trade_no", null);
-        assertThat(flow.jdbc.queryForObject("SELECT discount_merchant FROM ord_sub_order WHERE sub_order_no=?",
+        assertThat(flow.jdbc.queryForObject("SELECT discount_merchant FROM ord_store_order WHERE store_order_no=?",
                 Long.class, created.subOrderNo())).isEqualTo(quote.quote().discountMinor());
-        assertThat(flow.jdbc.queryForObject("SELECT paid_share_minor FROM ord_item WHERE sub_order_no=?",
+        assertThat(flow.jdbc.queryForObject("SELECT paid_share_minor FROM ord_item WHERE store_order_no=?",
                 Long.class, created.subOrderNo())).isEqualTo(quote.quote().dueMinor());
         assertThat(flow.jdbc.queryForObject("SELECT COUNT(*) FROM ord_checkout_payment_request WHERE operation_no=?",
                 Long.class, quote.quote().operation().operationNo())).isZero();
@@ -306,7 +306,7 @@ final class ManualCounterDiscountFixture {
                     }
                     var intent = jdbc.queryForMap("SELECT * FROM ord_create_intent WHERE operation_no=?",
                             accepted.operation().operationNo());
-                    if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_order WHERE order_no=?", Long.class,
+                    if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_pay_group WHERE pay_group_no=?", Long.class,
                             intent.get("pay_no")) != 0) {
                         throw new AssertionError("old final order already exists");
                     }

@@ -3,9 +3,6 @@
 // **此前端上一次都没调过这条端点** —— 后端在发、运营端能改，而 C 端拿到的
 // 只有编译期常量（`FEATURES`）。于是「运营后台改一下开关」对买家侧的任何行为都不成立，
 // 要改只能重新发版；小程序还要重新提审。
-//
-// 现在有一条开关真的需要它：`merchant.apply.mp-visible`（小程序显不显示入驻入口）——
-// 那是一条会影响审核的入口，被驳回时要能**立刻关掉止血**，而不是等一个新版本。
 import { defineStore } from "pinia";
 import { api } from "@/api";
 import { wxKfConfigured } from "@shared/ports";
@@ -14,16 +11,6 @@ export const useConfigStore = defineStore("config", {
   state: () => ({
     /** 平台开关。yml 与运营端那一屏在后端已经合流，端上只认这一份 */
     features: {} as Record<string, boolean>,
-    /**
-     * 商家版 App 的下载地址，按平台各一条（后端下发）。
-     * **空的那一档端上不显示** —— iOS 还在苹果审核队列里，现在就是空的。
-     *
-     * `androidVersion` 是后端从版本清单（`/dl/latest.json`）读的最新版本号。
-     * **不要在端上再写一份** —— 版本号此前写死在三处，每处都要手工跟，
-     * 于是每处都会掉队：服务器那处停在 0.4.98，而官网已经 0.5.21，
-     * 而掉队时下载照样 200、照样装得上，只是功能旧。
-     */
-    merchantApp: { android: "", ios: "", androidVersion: "" },
     /**
      * 微信客服的接入参数（后端下发，TDD-微信客服接入）。
      *
@@ -67,12 +54,6 @@ export const useConfigStore = defineStore("config", {
       try {
         const c = await api.bootstrapConfig();
         this.features = c?.features ?? {};
-        this.merchantApp = {
-          android: c?.merchantApp?.android ?? "",
-          ios: c?.merchantApp?.ios ?? "",
-          // 后端从版本清单读的。取不到就是空串 —— 那时不显示版本号，而不是显示一个猜的值
-          androidVersion: c?.merchantApp?.androidVersion ?? "",
-        };
         this.customerService = {
           corpId: c?.customerService?.corpId ?? "",
           url: c?.customerService?.url ?? "",

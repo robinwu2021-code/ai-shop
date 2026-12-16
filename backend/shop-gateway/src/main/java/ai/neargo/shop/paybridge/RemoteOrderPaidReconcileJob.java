@@ -75,13 +75,13 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
         int failed = 0;
         for (OrdOrder order : waiting) {
             try {
-                SettlePort.PaymentReceipt receipt = settle.successPayment(order.getOrderNo());
+                SettlePort.PaymentReceipt receipt = settle.successPayment(order.getPayGroupNo());
                 if (receipt == null || !"SUCCESS".equals(receipt.status())) continue;
-                orderRepair.markPaid(order.getOrderNo(), receipt.payChannel(), receipt.tradeNo());
+                orderRepair.markPaid(order.getPayGroupNo(), receipt.payChannel(), receipt.tradeNo());
                 repaired++;
             } catch (RuntimeException e) {
                 failed++;
-                log.warn("[{}] {} 补单失败：{}", NAME, order.getOrderNo(), e.getMessage());
+                log.warn("[{}] {} 补单失败：{}", NAME, order.getPayGroupNo(), e.getMessage());
             }
         }
         String detail = "扫描待支付 %d 笔（回看 %d 小时），补成已支付 %d 笔，失败 %d 笔"

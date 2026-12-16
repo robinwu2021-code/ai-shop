@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -111,6 +112,29 @@ class BizOfflineRecordFlowTest {
     }
 
     @Test
+    @DisplayName("订单改造 Q3：现金标签（method=CASH）只回现金，转帐不混进来；游标翻页接得上")
+    void cash_tab_lists_only_cash_and_pages_by_cursor() throws Exception {
+        Shop s = shop();
+        for (long amount : new long[] {1000, 2000, 3000}) {
+            data(record(s.clerk(), s, key(), body(amount, "TWD", "CASH", null, null, null)));
+        }
+        data(record(s.owner(), s, key(), body(12000, "TWD", "BANK_TRANSFER", null, null, null)));
+        JsonNode first = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2")));
+        assertThat(first.get("items")).hasSize(2);
+        assertThat(first.get("nextCursor").asString()).isNotBlank();
+        JsonNode second = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2&cursor="
+                + first.get("nextCursor").asString())));
+        assertThat(second.get("items")).hasSize(1);
+        var all = new java.util.ArrayList<JsonNode>();
+        first.get("items").forEach(all::add);
+        second.get("items").forEach(all::add);
+        assertThat(all).extracting(n -> n.get("method").asString()).containsOnly("CASH");
+        assertThat(all).extracting(n -> n.get("amountMinor").asLong()).containsExactlyInAnyOrder(1000L, 2000L, 3000L);
+        JsonNode everything = data(call(s.clerk(), s, get("/biz/payment/offline-records")));
+        assertThat(everything.get("items")).hasSize(4);
+    }
+
+    @Test
     @DisplayName("★★ /biz/context 的 actorNo 与记录的 recordedBy 同值：店主、店员都能认出「我记的」（2026-11-09 166 联调）")
     void context_actor_no_matches_recorded_by_for_owner_and_clerk() throws Exception {
         Shop s = shop();
@@ -181,7 +205,7 @@ class BizOfflineRecordFlowTest {
         Shop other = shop();
         String mine = subOrder(s, "WAIT_OFFLINE_PAY");
         String theirs = subOrder(other, "WAIT_OFFLINE_PAY");
-        String mainOrderNo = jdbc.queryForObject("SELECT order_no FROM ord_sub_order WHERE sub_order_no=?",
+        String mainOrderNo = jdbc.queryForObject("SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?",
                 String.class, mine);
         assertThat(code(record(s.owner(), s, key(), body(100, "TWD", "CASH", theirs, null, null)))).isEqualTo(10404);
         assertThat(code(record(s.owner(), s, key(), body(100, "TWD", "CASH", mainOrderNo, null, null))))
@@ -191,7 +215,7 @@ class BizOfflineRecordFlowTest {
         JsonNode ok = data(record(s.owner(), s, key(), body(100, "TWD", "CASH", mine, null, null)));
         assertThat(ok.get("orderNo").asString()).isEqualTo(mine);
         // 已拍板 D3：引用但不推 —— 门店零售单付清判断（TDD-统一订单与开票资料 P2）只认 STORE_SALE，这张单原样不动
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, mine))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, mine))
                 .isEqualTo("WAIT_OFFLINE_PAY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id IN (?,?)", Long.class,
                 mine, mainOrderNo)).isZero();
@@ -263,7 +287,7 @@ class BizOfflineRecordFlowTest {
         Shop s = shop();
         String sub = subOrder(s, "WAIT_OFFLINE_PAY");
         data(record(s.owner(), s, key(), body(48000, "TWD", "CASH", sub, null, null)));
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub))
                 .isEqualTo("WAIT_OFFLINE_PAY");
     }
 
@@ -637,7 +661,7 @@ class BizOfflineRecordFlowTest {
     /** 本店一张子单（订单视角 orderNo = 子单号）；只为验证「引用但不推」，不走下单链路 */
     private String subOrder(Shop s, String status) {
         String sub = "SUB" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no, order_no, user_no, entity_no, store_no, status,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no, pay_group_no, user_no, entity_no, store_no, status,"
                         + " tenant_no, created_at, updated_at) VALUES (?, ?, 'U-OFFLINE-BUYER', ?, ?, ?, 'MAIN', NOW(), NOW())",
                 sub, "SO" + sub.substring(3), s.entityNo(), s.storeNo(), status);
         return sub;
@@ -650,13 +674,10 @@ class BizOfflineRecordFlowTest {
     /** 入驻审核通过 → 主体改台湾市场 → 默认门店配店长、店员各一人 */
     private Shop shop() throws Exception {
         String phone = phone();
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String applyNo = data(mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"外部记账" + phone.substring(7) + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String applyNo = data(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"外部记账" + phone.substring(7) + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
-                                + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}"))
-                .andReturn().getResponse().getContentAsString()).get("applyNo").asString();
+                                + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}")).get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"approved\":true}"));

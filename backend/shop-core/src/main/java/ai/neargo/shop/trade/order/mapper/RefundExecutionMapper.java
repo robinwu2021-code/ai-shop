@@ -28,12 +28,12 @@ public interface RefundExecutionMapper extends TradeTableMapper<OrdRefundExecuti
     @Update("UPDATE ord_points_refund_execution SET last_attempt_at=#{at} WHERE after_sale_no=#{as}")
     int attempted(@Param("as") String as, @Param("at") long at);
 
-    String LOCK_SUB = "SELECT * FROM ord_sub_order WHERE sub_order_no=#{sub} AND deleted=0 FOR UPDATE";
-    String FUNDED_SOURCE = "SELECT COUNT(*) FROM ord_order p JOIN ord_after_sale a ON a.order_no=p.order_no"
+    String LOCK_SUB = "SELECT * FROM ord_store_order WHERE store_order_no=#{sub} AND deleted=0 FOR UPDATE";
+    String FUNDED_SOURCE = "SELECT COUNT(*) FROM ord_pay_group p JOIN ord_after_sale a ON a.pay_group_no=p.pay_group_no"
             + " AND a.tenant_no=p.tenant_no AND a.deleted=0"
-            + " WHERE p.order_no=#{order} AND p.tenant_no=#{tenant} AND p.deleted=0"
+            + " WHERE p.pay_group_no=#{order} AND p.tenant_no=#{tenant} AND p.deleted=0"
             + " AND p.admission_kind='LEGACY_FUNDED' AND a.after_sale_no=#{as}"
-            + " AND a.sub_order_no=#{sub} AND a.entity_no=#{entity}";
+            + " AND a.store_order_no=#{sub} AND a.entity_no=#{entity}";
 
     /** Source identities are immutable; the caller serializes against the current child first. */
     @Select(FUNDED_SOURCE)
@@ -50,7 +50,7 @@ public interface RefundExecutionMapper extends TradeTableMapper<OrdRefundExecuti
     @Select("SELECT * FROM ord_after_sale WHERE after_sale_no=#{as} AND deleted=0 FOR UPDATE")
     OrdAfterSale lockAfterSale(String as);
 
-    @Select("SELECT * FROM ord_item WHERE sub_order_no=#{sub} AND deleted=0 ORDER BY id FOR UPDATE")
+    @Select("SELECT * FROM ord_item WHERE store_order_no=#{sub} AND deleted=0 ORDER BY id FOR UPDATE")
     List<OrdItem> items(String sub);
 
     @Select("SELECT * FROM ord_points_refund_execution WHERE after_sale_no=#{as} AND deleted=0")
@@ -65,7 +65,7 @@ public interface RefundExecutionMapper extends TradeTableMapper<OrdRefundExecuti
 
     @Insert("INSERT INTO ord_points_refund_execution(after_sale_no,sub_order_no,state,input_hash,payload_json,tenant_no)"
             + " VALUES(#{as},#{sub},'PREPARED',#{hash},#{payload},"
-            + "(SELECT tenant_no FROM ord_sub_order WHERE sub_order_no=#{sub} AND deleted=0))")
+            + "(SELECT tenant_no FROM ord_store_order WHERE store_order_no=#{sub} AND deleted=0))")
     int create(@Param("as") String as, @Param("sub") String sub, @Param("hash") String hash,
                @Param("payload") String payload);
 

@@ -2,8 +2,8 @@ package ai.neargo.shop.trade.entity;
 
 import java.util.List;
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -71,8 +71,10 @@ public class OrdAfterSale extends BaseEntity {
             REASON_QUALITY, REASON_EXPIRED, REASON_OTHER);
 
     private String afterSaleNo;
-    private String subOrderNo;
-    private String orderNo;
+    @JsonProperty("subOrderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String storeOrderNo;
+    @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String payGroupNo;
     private String userNo;
     private String entityNo;
 

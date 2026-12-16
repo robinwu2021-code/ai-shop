@@ -753,8 +753,12 @@ def _h2_constant_json_append(stmt: str) -> str:
         return (f"CONCAT(LEFT(TRIM({column}),CHAR_LENGTH(TRIM({column}))-1),"
                 f"CASE WHEN TRIM({column})='[]' THEN '' ELSE ',' END,'\"{permission}\"]')")
     stmt = append.sub(replace, stmt)
-    membership = re.compile(r"JSON_CONTAINS\(\s*(\w+)\s*,\s*JSON_QUOTE\(\s*'([a-z:-]+)'\s*\)\s*\)\s*=\s*0", re.I)
-    return membership.sub(lambda m: f"LOCATE('\"{m.group(2)}\"',{m.group(1)})=0", stmt)
+    # 去掉一个码：JSON_REMOVE(col, JSON_UNQUOTE(JSON_SEARCH(col,'one','code'))) → 按带引号的整码做字符串删除
+    remove = re.compile(r"JSON_REMOVE\(\s*(\w+)\s*,\s*JSON_UNQUOTE\(\s*JSON_SEARCH\(\s*\1\s*,\s*'one'\s*,\s*'([a-z:-]+)'\s*\)\s*\)\s*\)", re.I)
+    stmt = remove.sub(lambda m: (f"REPLACE(REPLACE(REPLACE({m.group(1)},'\"{m.group(2)}\",',''),"
+                                 f"',\"{m.group(2)}\"',''),'\"{m.group(2)}\"','')"), stmt)
+    membership = re.compile(r"JSON_CONTAINS\(\s*(\w+)\s*,\s*JSON_QUOTE\(\s*'([a-z:-]+)'\s*\)\s*\)\s*=\s*([01])", re.I)
+    return membership.sub(lambda m: f"LOCATE('\"{m.group(2)}\"',{m.group(1)}){'=0' if m.group(3) == '0' else '>0'}", stmt)
 
 
 def split_statements(sql):

@@ -64,8 +64,8 @@ class OfflinePaymentCanonicalMysqlTest {
         assertThat(payments.findKey("MAIN", "E1", "S1", "k".repeat(64)).getRequestHash())
                 .isEqualTo(record.getRequestHash());
         assertThat(payments.findKey("MAIN", "E1", "S2", "k".repeat(64))).isNull();
-        assertThat(jdbc.queryForMap("SELECT order_no,sub_order_no,biz_no FROM ord_payment WHERE record_no='R1'"))
-                .containsEntry("order_no", "ORDER1").containsEntry("sub_order_no", "SUB1")
+        assertThat(jdbc.queryForMap("SELECT pay_group_no,store_order_no,biz_no FROM ord_payment WHERE record_no='R1'"))
+                .containsEntry("pay_group_no", "ORDER1").containsEntry("store_order_no", "SUB1")
                 .containsEntry("biz_no", record.getBizNo());
         assertThat(payments.list(Wrappers.<OrdOfflineRecord>lambdaQuery()
                 .eq(OrdOfflineRecord::getTenantNo, "MAIN").eq(OrdOfflineRecord::getBizNo, record.getBizNo())))

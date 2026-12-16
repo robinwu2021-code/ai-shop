@@ -19,10 +19,10 @@ public class OrdAfterSale extends BaseEntity {
     private String afterSaleNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 所属支付单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 申请顾客编号 */
     private String userNo;
@@ -142,7 +142,7 @@ public class OrdAfterSale extends BaseEntity {
     private Long taxDeltaMinor;
 
     /** 换货/重做生成的新商家订单号 */
-    private String replacementSubOrderNo;
+    private String replacementStoreOrderNo;
 
     /** 外部渠道订单号 */
     private String channelOrderNo;

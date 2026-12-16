@@ -50,18 +50,11 @@ class BizIdentityNativeMysqlTest {
                 Realm.MERCHANT, db.store, Realm.CONSUMER, new MemoryTokenStore(Duration.ofHours(1)),
                 Realm.OPERATOR, new MemoryTokenStore(Duration.ofHours(1))));
         final LoginIdentityService identities;
-        final AuthServiceImpl auth;
+        final ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier auth;
         final MockMvc mvc;
         Fixture() throws Exception {
-            String schema = new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-            for (String name : List.of("usr_identity")) {
-                var m = Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS " + name + "\\s*\\(.*?\n\\);").matcher(schema);
-                assertTrue(m.find(), name);
-                db.jdbc.execute(m.group());
-            }
             // 一次性票据按新库结构建（原 auth_ticket，平台换表 I）
             ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(db.jdbc, "auth_ticket");
-            db.mybatis.getConfiguration().addMapper(IdentityMapper.class);
             var guard = new OtpSendGuard(limiter, true, 60, 10, 20, 15);
             var otpService = mock(ai.neargo.shop.common.otp.service.OtpSendService.class);
             when(otpService.verifyAndConsume(any(), any())).thenAnswer(inv -> {
@@ -69,23 +62,14 @@ class BizIdentityNativeMysqlTest {
                 String recipient = ai.neargo.shop.common.otp.OtpKeys.normalize(c.channel(), c.recipient());
                 return otp.verifyAndConsume(ai.neargo.shop.common.otp.OtpKeys.storageKey(c.scene(), c.channel(), recipient, c.businessKey()), c.code());
             });
-            auth = new AuthServiceImpl(db.mybatis.getMapper(UserMapper.class),
-                db.mybatis.getMapper(IdentityMapper.class),
-                mock(WxPhonePort.class),
-                tokens,
-                mock(WxAuthPort.class),
-                new PasswordHasher(),
-                limiter,
-                mock(PersonService.class),
-                mock(FissionPort.class),
-                otpService);
+            auth = new ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier(db.logins, otpService, limiter);
             var ticketService = new LoginTicketServiceImpl(db.jdbc.getDataSource(), db.manager, Duration.ofMinutes(5));
-            identities = new LoginIdentityServiceImpl(auth, ticketService, tokens, mock(LoginAuditor.class),
+            identities = new LoginIdentityServiceImpl(auth, db.logins, ticketService, tokens, mock(LoginAuditor.class),
                     db.mybatis.getMapper(MchAccountMapper.class), db.mybatis.getMapper(MchEntityMapper.class),
                     db.mybatis.getMapper(MchStoreMapper.class), new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(db.jdbc),
-                    db.mybatis.getMapper(IdentityMapper.class), db.mybatis.getMapper(UserMapper.class), new StaticMessageSource());
+                    new StaticMessageSource());
             mvc = CommerceAccessSecurityFlowTest.merchantMvc(db, web, true,
-                    Map.of(AuthService.class, auth, OtpStore.class, otp, TokenStore.class, tokens,
+                    Map.of(ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier.class, auth, OtpStore.class, otp, TokenStore.class, tokens,
                             LoginIdentityService.class, identities));
         }
         JsonNode post(String path, Map<String, ?> body) throws Exception {
@@ -102,23 +86,29 @@ class BizIdentityNativeMysqlTest {
         JsonNode enter(JsonNode choice, String identity) throws Exception {
             return post("/biz/auth/identities/enter", Map.of("ticket",choice.path("ticket").asString(),"identityNo",identity));
         }
-        void ownerPhone(String phone) {
-            db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at) VALUES('U','PHONE',?,NOW(),NOW())",phone);
-        }
-        void staff(String no, String phone) {
-            db.jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,login_phone,created_at,updated_at) VALUES(?,'M',?,NOW(),NOW())",no,phone);
+        /** 老板 U（全局登录人）的已验证联络方式 */
+        void ownerPhone(String phone) { db.logins.setContact("U", "PHONE", phone, true); }
+        void ownerEmail(String email) { db.logins.setContact("U", "EMAIL", email, true); }
+        void ownerPassword(String raw) { db.logins.setPassword("U", raw, null, false, null); }
+        /** 主体 M 的员工：自己的登录人 + 已验证手机（员工号码只在本主体范围） */
+        String staff(String no, String phone) {
+            var login = db.logins.createForEntity("M", no);
+            if (phone != null) db.logins.setContact(login.getLoginNo(), "PHONE", phone, true);
+            db.jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,login_no,created_at,updated_at) VALUES(?,'M',?,NOW(),NOW())",
+                    no, login.getLoginNo());
             new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(db.jdbc).grant("S", no, "CLERK", "SYSTEM");
+            return login.getLoginNo();
         }
         @Override public void close() { web.close(); db.close(); }
     }
 
     @Test void discoveryDoesNotCreateAccountOrSessionAndNewOwnerRequiresEnter() throws Exception {
         try (var f = new Fixture()) {
-            int users = f.db.jdbc.queryForObject("SELECT COUNT(*) FROM usr_account", Integer.class);
+            int users = f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_login", Integer.class);
             var choice = f.discover("15965040201");
             assertEquals(0,choice.path("identities").size());
             assertTrue(choice.path("canCreateOwner").asBoolean());
-            assertEquals(users,f.db.jdbc.queryForObject("SELECT COUNT(*) FROM usr_account",Integer.class));
+            assertEquals(users,f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_login",Integer.class));
             assertEquals(0,f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_session",Integer.class));
             assertTrue(f.otp.peek("15965040201").isEmpty());
             var entered = f.enter(choice,"NEW_OWNER");
@@ -176,12 +166,10 @@ class BizIdentityNativeMysqlTest {
     }
     @Test void employeeEmailAndCodeResolveTheSameStaffIdentity() throws Exception {
         try (var f = new Fixture()) {
-            f.staff("STAFF", "15965040204");
-            f.db.jdbc.update("UPDATE mch_account SET login_email='staff@example.test',employee_code='01001'"
-                    + " WHERE mch_account_no='STAFF'");
-            f.db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at)"
-                    + " VALUES('U','EMAIL','staff@example.test',NOW(),NOW()),('U','PASSWORD',?,NOW(),NOW())",
-                    new PasswordHasher().encode("test-password-2026"));
+            String person = f.staff("STAFF", "15965040204");
+            f.db.jdbc.update("UPDATE mch_account SET employee_code='01001' WHERE mch_account_no='STAFF'");
+            f.db.logins.setContact(person, "EMAIL", "staff@example.test", true);
+            f.db.logins.setPassword(person, "test-password-2026", null, false, null);
             f.otp.save(EmailOtpService.key("staff@example.test"), "246813");
             var email = f.post("/biz/auth/identities", Map.of("grantType", "EMAIL_OTP", "principal",
                     "STAFF@example.test", "credential", "246813", "agreed", true));
@@ -210,7 +198,8 @@ class BizIdentityNativeMysqlTest {
             assertEquals(0, setup.path("code").asInt());
             assertFalse(setup.path("ticket").isTextual());
             assertEquals(1, f.db.jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM mch_account WHERE mch_account_no='SMS-STAFF' AND login_user_no IS NOT NULL",
+                    "SELECT COUNT(*) FROM mch_login_credential c JOIN mch_account a ON a.login_no=c.login_no"
+                            + " WHERE a.mch_account_no='SMS-STAFF' AND c.cred_type='PASSWORD'",
                     Integer.class));
             var code = f.post("/biz/auth/identities", Map.of("grantType", "EMPLOYEE_PASSWORD", "principal",
                     "1002", "companyCode", "M", "credential", password));
@@ -221,12 +210,68 @@ class BizIdentityNativeMysqlTest {
         }
     }
 
+    private JsonNode verifyPassword(Fixture f, String token, String password) throws Exception {
+        String raw = f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .post("/biz/auth/verify-password").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("credential", password))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return json.readTree(raw);
+    }
+
+    @Test void ownerVerifiesOnlyHisOwnPasswordWithoutANewSessionAndSharesTheLoginFailureCount() throws Exception {
+        try (var f = new Fixture()) {
+            String phone = "15965040211", password = "test-password-2026";
+            f.ownerPhone(phone);
+            String token = f.enter(f.discover(phone), "OWNER").path("token").asString();
+            int sessions = f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_session", Integer.class);
+            assertEquals(10457, verifyPassword(f, token, password).path("code").asInt());
+            f.ownerPassword(password);
+
+            var ok = verifyPassword(f, token, password);
+            assertEquals(0, ok.path("code").asInt(), ok.toString());
+            assertTrue(ok.path("ok").asBoolean(), ok.toString());
+            assertFalse(ok.has("token"));
+            assertEquals(sessions, f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_session", Integer.class));
+            assertTrue(f.tokens.get(token).isPresent());
+
+            for (int i = 0; i < 10; i++) assertEquals(10456, verifyPassword(f, token, "wrong-password-" + i).path("code").asInt());
+            assertEquals(10429, verifyPassword(f, token, password).path("code").asInt());
+            // The lock is the password login's own: the same principal cannot log in with the right password either.
+            assertEquals(10429, f.post("/biz/auth/identities", Map.of("grantType", "PASSWORD", "principal", phone,
+                    "credential", password, "agreed", true)).path("code").asInt());
+            assertTrue(f.tokens.get(token).isPresent());
+
+            f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/biz/auth/verify-password")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"credential\":\"x\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test void staffSessionVerifiesTheEmployeesLoginPasswordAndIsRefusedOnceTheAccountIsDisabled() throws Exception {
+        try (var f = new Fixture()) {
+            String phone = "15965040212", password = "test-password-2026";
+            f.ownerPhone(phone);
+            String person = f.staff("STAFF", phone);
+            f.db.logins.setPassword(person, password, null, false, null);
+            String token = f.enter(f.discover(phone), "STAFF-STAFF").path("token").asString();
+            assertEquals(SubjectKind.MCH, f.tokens.get(token).orElseThrow().user().subjectKind());
+            assertTrue(verifyPassword(f, token, password).path("ok").asBoolean());
+            assertEquals(10456, verifyPassword(f, token, "wrong-password").path("code").asInt());
+            f.db.jdbc.update("UPDATE mch_account SET status='DISABLED' WHERE mch_account_no='STAFF'");
+            // A disabled employee's session is no longer a session: 401, as for any expired token.
+            f.mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/biz/auth/verify-password")
+                    .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                    .content(json.writeValueAsString(Map.of("credential", password))))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
     @Test void emailUsesOnlyItsAccountsVerifiedPhoneForStaffDiscovery() throws Exception {
         try (var f = new Fixture()) {
             f.ownerPhone("15965040204");
             f.staff("BOUND", "15965040204");
             f.staff("OTHER", "15965040205");
-            f.db.jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at) VALUES('U','EMAIL','owner@example.test',NOW(),NOW())");
+            f.ownerEmail("owner@example.test");
             f.otp.save(EmailOtpService.key("owner@example.test"), "246813");
             var linked=f.post("/biz/auth/identities",Map.of("grantType","EMAIL_OTP","principal","OWNER@EXAMPLE.TEST","credential","246813"));
             assertEquals(2,linked.path("identities").size());
@@ -237,7 +282,7 @@ class BizIdentityNativeMysqlTest {
             assertEquals(0,unlinked.path("identities").size());
             var noConsent=f.enter(unlinked,"NEW_OWNER");
             assertEquals(10400,noConsent.path("code").asInt());
-            assertEquals(0,f.db.jdbc.queryForObject("SELECT COUNT(*) FROM usr_identity WHERE identity_value='new@example.test'",Integer.class));
+            assertEquals(0,f.db.jdbc.queryForObject("SELECT COUNT(*) FROM mch_login_credential WHERE cred_value='new@example.test'",Integer.class));
         }
     }
 
@@ -301,10 +346,10 @@ class BizIdentityNativeMysqlTest {
                 }
             };
             var tickets = new LoginTicketServiceImpl(f.db.jdbc.getDataSource(), controlled, Duration.ofMinutes(5));
-            LoginIdentityService service = new LoginIdentityServiceImpl(f.auth, tickets, cache, mock(LoginAuditor.class),
+            LoginIdentityService service = new LoginIdentityServiceImpl(f.auth, f.db.logins, tickets, cache, mock(LoginAuditor.class),
                     f.db.mybatis.getMapper(MchAccountMapper.class), f.db.mybatis.getMapper(MchEntityMapper.class),
                     f.db.mybatis.getMapper(MchStoreMapper.class), new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.db.jdbc),
-                    f.db.mybatis.getMapper(IdentityMapper.class), f.db.mybatis.getMapper(UserMapper.class), new StaticMessageSource());
+                    new StaticMessageSource());
             f.otp.save(phone, "246813");
             var first = service.verifyAndList("PHONE_OTP", phone, "246813", true, null, Locale.ENGLISH);
             String source = service.enter(first.ticket(), "OWNER", Locale.ENGLISH, (user, token) -> token);

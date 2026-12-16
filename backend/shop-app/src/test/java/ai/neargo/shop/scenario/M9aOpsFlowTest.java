@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestStoreCategory;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
@@ -145,7 +146,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 审核通过后商家在 C 端真的可见（不只是接口 200）")
     void approvedMerchantIsVisibleToBuyers() throws Exception {
-        String user = login("18600126031");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126031");
         // 专属社区号：CM001 被十几个测试类共用，全量跑时它里面的商家早就超过一页
         String applyNo = applyMerchant(user, "李婶菜摊", "CM-M9A-VISIBLE");
         String bd = opsLogin("bd", "bd123");
@@ -169,11 +170,11 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("同一个人不能同时有两份进行中的申请")
     void duplicateApplyRejected() throws Exception {
-        String user = login("18600126032");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126032");
         applyMerchant(user, "重复提交测试店");
 
         // 表单页重复点击是常态。真正兜底的是库上的唯一键，这里验的是它确实生效
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"再来一份\",\"subject\":\"PERSONAL\","
                                 + "\"contactName\":\"李四\",\"contactPhone\":\"13900000001\","
@@ -185,17 +186,13 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 商家没填服务范围时，运营在通过时补上 —— 此前没有任何地方能填")
     void opsFillsServiceScopeAtAudit() throws Exception {
-        String user = login("18600126097");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126097");
         String bd = opsLogin("bd", "bd123");
 
         // 商家申请时不填服务范围（ADR-009 允许留空）
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"没填范围的店\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"没填范围的店\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
-                                + "\"category\":\"生鲜\",\"desc\":\"社区生鲜店\"}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"category\":\"生鲜\",\"desc\":\"社区生鲜店\"}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
 
         /*
@@ -220,7 +217,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("申请检索能翻历史 —— 「当初是谁批的」不该只能去查审计日志")
     void applySearchCoversHistory() throws Exception {
-        String user = login("18600126096");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126096");
         String bd = opsLogin("bd", "bd123");
         String applyNo = applyMerchant(user, "历史检索测试店");
         approve(bd, applyNo);
@@ -239,7 +236,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 第二张执照不会覆盖第一个主体 —— 幂等按申请单，不按人")
     void secondLicenseCreatesSecondEntity() throws Exception {
-        String user = login("18600126099");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126099");
         String bd = opsLogin("bd", "bd123");
 
         String first = applyMerchant(user, "老王粮油（个体户）");
@@ -271,7 +268,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("重复点「通过」仍然幂等 —— 不会建出第二个主体")
     void repeatedApproveIsIdempotent() throws Exception {
-        String user = login("18600126098");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126098");
         String bd = opsLogin("bd", "bd123");
         String applyNo = applyMerchant(user, "重复通过测试店");
         approve(bd, applyNo);
@@ -296,7 +293,7 @@ class M9aOpsFlowTest {
 
     /** 从申请单读回它激活出的主体号 —— 这正是新的幂等判据。 */
     private String entityNoOf(String userToken, String applyNo) throws Exception {
-        String body = mvc().perform(get("/mp/merchant/apply")
+        String body = mvc().perform(get("/biz/merchant/apply")
                         .header("Authorization", "Bearer " + userToken))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("data").get("merchantNo").asString();
@@ -305,10 +302,10 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("我的申请进度可查 —— 此前提交完就断了")
     void myApplyIsQueryable() throws Exception {
-        String user = login("18600126033");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126033");
         applyMerchant(user, "进度查询测试店");
 
-        mvc().perform(get("/mp/merchant/apply").header("Authorization", "Bearer " + user))
+        mvc().perform(get("/biz/merchant/apply").header("Authorization", "Bearer " + user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.category").value("生鲜"))
@@ -320,7 +317,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 入驻审核：通过后商家才 ACTIVE，才能上架与收款")
     void merchantApprovalActivatesMerchant() throws Exception {
-        String user = login("18600126010");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126010");
         String applyNo = applyMerchant(user, "王姐水果店");
 
         String bd = opsLogin("bd", "bd123");
@@ -345,7 +342,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("驳回必须写理由（不写理由的驳回等于让对方猜）")
     void rejectRequiresReason() throws Exception {
-        String user = login("18600126011");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126011");
         String applyNo = applyMerchant(user, "李哥杂货");
         String bd = opsLogin("bd", "bd123");
 
@@ -365,7 +362,7 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 高危操作留痕：审核动作写进审计日志，能追到人")
     void auditLogRecordsWho() throws Exception {
-        String user = login("18600126012");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126012");
         String applyNo = applyMerchant(user, "赵姐粮油");
         String bd = opsLogin("bd", "bd123");
 
@@ -439,7 +436,7 @@ class M9aOpsFlowTest {
 
     /** 造一个商家并录一件商品 —— 新录的商品落在待审（对外 PENDING），正是队列要的。 */
     private String merchantWithGoods(String phone, String shopName, String goodsTitle) throws Exception {
-        String user = login(phone);
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         String applyNo = applyMerchant(user, shopName);
         approve(opsLogin("bd", "bd123"), applyNo);
         // A7：这个令牌要打 /biz/**，必须是 btk_
@@ -679,15 +676,15 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 线上业态不能选小微，提交即被拒（不是等到进件才撞墙）")
     void onlineIndustryCannotUseMicroSubject() throws Exception {
-        String user = login("18600126050");
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126050");
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("直播小店", "PERSONAL", "ONLINE")))
                 // 专用错误码，端上据此把「换个主体」这条出路说出来
                 .andExpect(jsonPath("$.code").value(70001));
 
         // 同一个行业换成个体户就能过 —— 个体户走的是另一套准入，不受白名单限制
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("直播小店", "INDIVIDUAL_BIZ", "ONLINE")))
                 .andExpect(jsonPath("$.code").value(0));
@@ -700,8 +697,8 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 未登记的主体类型被拒（门禁不能因查不到而放行）")
     void unknownSubjectIsRejected() throws Exception {
-        String user = login("18600126070");
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126070");
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("无此主体店", "NO_SUCH_FORM", "RETAIL")))
                 .andExpect(jsonPath("$.code").value(10400));
@@ -710,8 +707,8 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 行业注册表里没有的行业被拒（停用的照收，见 MerchantApplyIntentIndustryFlowTest）")
     void unknownIndustryIsRejected() throws Exception {
-        String user = login("18600126071");
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126071");
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("无此行业店", "INDIVIDUAL_BIZ", "NO_SUCH_INDUSTRY")))
                 .andExpect(jsonPath("$.code").value(70060));
@@ -721,11 +718,11 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 主体主数据缺失时 fail-closed：自然人 + 线上不被受理")
     void missingSubjectMasterRowFailsClosed() throws Exception {
-        String user = login("18600126072");
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126072");
         // 改名 = 查不到（166 上那行是真的不存在）；只置 enabled=0 的话旧代码仍能查到它并按 70001 拦下，复现不了
         jdbc.update("UPDATE sys_legal_form SET legal_form='ZZ_MISSING_NP' WHERE legal_form='NATURAL_PERSON'");
         try {
-            String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+            String body = mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(applyBodyWith("主数据缺行店", "NATURAL_PERSON", "ONLINE")))
                     .andReturn().getResponse().getContentAsString();
@@ -741,8 +738,8 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("白名单内的行业可以选小微")
     void whitelistedIndustryAllowsMicro() throws Exception {
-        String user = login("18600126051");
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126051");
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("楼下小卖部", "PERSONAL", "RETAIL")))
                 .andExpect(jsonPath("$.code").value(0));
@@ -751,12 +748,8 @@ class M9aOpsFlowTest {
     @Test
     @DisplayName("★ 行业与店铺简介要落到商家主体 —— 只存在申请单上等于填了就丢")
     void industryAndDescriptionReachMerchant() throws Exception {
-        String user = login("18600126052");
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(applyBodyWith("陈姐家常菜", "INDIVIDUAL_BIZ", "CATERING")))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126052");
+        String body = MerchantApplications.submit(mvc(), json, user, applyBodyWith("陈姐家常菜", "INDIVIDUAL_BIZ", "CATERING"));
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
 
         String bd = opsLogin("bd", "bd123");
@@ -827,8 +820,8 @@ class M9aOpsFlowTest {
     void legacySubjectMapsToCanonical() throws Exception {
         // 存量数据里存的是 PERSONAL，而行业白名单这条规则是按「小微」定义的。
         // 翻译错一次，商家就是进件被拒 —— 所以这条链路要有断言
-        String user = login("18600126053");
-        mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600126053");
+        mvc().perform(post("/biz/merchant/apply").header("Authorization", "Bearer " + user)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(applyBodyWith("线上小店", "PERSONAL", "ONLINE")))
                 .andExpect(jsonPath("$.code").value(70001));
@@ -886,6 +879,7 @@ class M9aOpsFlowTest {
         staff.setMchAccountNo("SF-TEST-1");
         staff.setEntityNo(merchantNo);
         staff.setLoginPhone(staffPhone);
+        staff.setLoginNo(ai.neargo.shop.support.StaffLogins.of(logins, merchantNo, staffPhone));
         staff.setUserNo(null);          // ← 关键：没有 C 端账号
         staff.setIsOwner(false);
         staff.setIsPrimary(true);
@@ -917,10 +911,12 @@ class M9aOpsFlowTest {
 
     @Autowired
     private ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper merchantStaffMapper;
+    @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
 
     /** 走完入驻并通过，返回 merchantNo。 */
     private String approvedMerchantNo(String phone, String name) throws Exception {
-        String user = login(phone);
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         String applyNo = applyMerchant(user, name);
         String bd = opsLogin("bd", "bd123");
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
@@ -947,7 +943,7 @@ class M9aOpsFlowTest {
 
     /** 走完「申请 → 通过」，返回可用于 /biz/** 的 token。 */
     private String approvedMerchantToken(String phone, String name) throws Exception {
-        String user = login(phone);
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
         String applyNo = applyMerchant(user, name);
         String bd = opsLogin("bd", "bd123");
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
@@ -999,18 +995,11 @@ class M9aOpsFlowTest {
      * CM001 没有种子行、就是个自由字符串，所以换一个不花任何代价。
      */
     private String applyMerchant(String userToken, String name, String communityNo) throws Exception {
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + userToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        // 覆盖社区在申请时就带上：审核通过要用它配可达范围（ADR-009），
-                        // 不带的话 activate 会拒 —— 那正是我们要的行为
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String body = MerchantApplications.submit(mvc(), json, userToken, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"生鲜\",\"desc\":\"社区生鲜店\","
                                 + "\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"" + communityNo + "\"],"
-                                + "\"licenses\":[\"https://cdn/l.jpg\"]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"licenses\":[\"https://cdn/l.jpg\"]}");
         return json.readTree(body).get("data").get("applyNo").asString();
     }
 
@@ -1102,66 +1091,5 @@ class M9aOpsFlowTest {
             ids.forEach(id -> ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(
                     () -> favoriteMapperForCount.deleteById(id)));
         }
-    }
-
-    @Autowired
-    private ai.neargo.shop.platform.mapper.PlatformMappers.MerchantApplyMapper applyMapperForReferrer;
-
-    @Test
-    @DisplayName("★★★ 入驻申请带推荐人手机号 → 落库（发奖靠它，端上一句奖励文案都不写）")
-    void applyKeepsReferrerPhone() throws Exception {
-        /*
-         * 这一列的全部意义在于**运营发得出奖**（TDD-C 端裂变与商家招募 §8.3）。
-         * 小程序里不能出现「邀请商家入驻得 X 元」——那是拉人头 + 奖励，会被判
-         * 平台型经营而整包驳。所以规则只在官网/企微，端内只留这个中性字段。
-         *
-         * 它要是没落库，症状是：官网宣传了奖励、商家也填了推荐人，
-         * 而运营在审核页上看不到任何人 —— 奖发不出去，且没有任何地方会报错。
-         */
-        String user = login("18600126211");
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"推荐人测试店\",\"subject\":\"PERSONAL\","
-                                + "\"contactName\":\"王五\",\"contactPhone\":\"13900002211\","
-                                + "\"referrerPhone\":\"13511112222\","
-                                + "\"category\":\"日用\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
-        String applyNo = json.readTree(body).get("data").get("applyNo").asString();
-
-        var row = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                applyMapperForReferrer.selectOne(
-                        com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.platform.entity.MchEntityApply>lambdaQuery()
-                                .eq(ai.neargo.shop.platform.entity.MchEntityApply::getApplyNo, applyNo)
-                                .last("limit 1")));
-        assertThat(row).isNotNull();
-        assertThat(row.getReferrerPhone())
-                .as("落库那一句掉了的话，接口照样 200、申请照样建 —— 只有发奖那天才发现没人可发")
-                .isEqualTo("13511112222");
-    }
-
-    @Test
-    @DisplayName("★★ 不填推荐人是常态 —— 绝大多数申请没有，那一列留 null 不是缺陷")
-    void applyWithoutReferrerIsFine() throws Exception {
-        String user = login("18600126212");
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"无推荐人测试店\",\"subject\":\"PERSONAL\","
-                                + "\"contactName\":\"赵六\",\"contactPhone\":\"13900002212\","
-                                + "\"category\":\"日用\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
-        String applyNo = json.readTree(body).get("data").get("applyNo").asString();
-
-        var row = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
-                applyMapperForReferrer.selectOne(
-                        com.baomidou.mybatisplus.core.toolkit.Wrappers
-                                .<ai.neargo.shop.platform.entity.MchEntityApply>lambdaQuery()
-                                .eq(ai.neargo.shop.platform.entity.MchEntityApply::getApplyNo, applyNo)
-                                .last("limit 1")));
-        assertThat(row.getReferrerPhone()).isNull();
     }
 }

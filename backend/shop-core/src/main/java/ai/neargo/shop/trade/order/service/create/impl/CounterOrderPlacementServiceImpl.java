@@ -678,7 +678,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
         return orders.selectCount(
                         Wrappers.<OrdOrder>lambdaQuery()
                                 .eq(OrdOrder::getTenantNo, "MAIN")
-                                .eq(OrdOrder::getOrderNo, orderNo))
+                                .eq(OrdOrder::getPayGroupNo, orderNo))
                 > 0;
     }
 

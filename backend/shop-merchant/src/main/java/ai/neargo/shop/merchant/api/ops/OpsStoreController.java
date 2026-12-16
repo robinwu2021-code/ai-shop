@@ -152,10 +152,13 @@ public class OpsStoreController {
             @RequestParam(required = false) String businessMode,
             @RequestParam(required = false) String communityNo,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @jakarta.validation.constraints.Pattern(regexp = "[0-9]{8}") String loginCode,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
         // 旧参数 status 过渡期按生命周期收（09-API设计 §7）；两个都带以 lifecycle 为准
         String life = lifecycle != null && !lifecycle.isBlank() ? lifecycle : status;
+        // 按门店代码查（19 号方案 O1）：走关键字那条匹配，门店代码与门店号、店名不会撞（8 位纯数字）
+        if (loginCode != null && !loginCode.isBlank()) keyword = loginCode;
         return governService.searchStores(merchantNo, chainNo,
                 new MerchantGovernService.StoreStateFilter(life, businessState, offline, acceptingOrders),
                 businessMode, communityNo, keyword, page, Math.min(size, 100));

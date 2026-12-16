@@ -32,8 +32,27 @@ public interface BizPaymentAppService {
     /** 按应用号撤销（near-pay v2 不再用数字授权 id） */
     void revokeGrant(String storeNo, String appNo);
 
-    /** @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8） */
-    CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo);
+    /**
+     * @param bizNo     业务单号（可空，TDD-业务单收款汇总 AC8）
+     * @param presentAs QR 显示收款码 / LINK 付款链接（可空 = LINK），near-pay 只记录，收款列表的 payEntry 据此分（订单页 B2）
+     */
+    CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                        String presentAs);
+
+    /**
+     * 同上，带幂等键（订单改造 C9）：收款单号由门店与请求键算出，near-pay 按它幂等。{@code requestKey} 为空即上一个方法
+     */
+    default CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                                String presentAs, String requestKey) {
+        return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs);
+    }
+
+    /**
+     * 门店订单出码 / 付款链接（订单改造 C4）：near-pay 建 {@code STORE_ORDER} 收款单，{@code bizNo} 是门店订单号，按
+     * {@code outOrderNo} 幂等。金额、单号由 {@code StoreOrderCollectionService} 校验后给出，这里不再校验。
+     */
+    CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
+                                  Integer expireMinutes, String outOrderNo);
 
     /** 本店带某个业务单号的付款链接与储值扣款原始行（TDD-业务单收款汇总） */
     ai.neargo.shop.pay.biz.PayBizFacade.BizReceipts receipts(String storeNo, String bizNo);

@@ -20,8 +20,8 @@ class SubOrderCompletionTest {
         sub.setTenantNo("MAIN");
         sub.setEntityNo("E1");
         sub.setStoreNo("S1");
-        sub.setOrderNo("O1");
-        sub.setSubOrderNo("O1-1");
+        sub.setPayGroupNo("O1");
+        sub.setStoreOrderNo("O1-1");
         sub.setUserNo("U1");
         sub.setFulfillment(OrdSubOrder.STORE_PICKUP);
         sub.setStatus(status);

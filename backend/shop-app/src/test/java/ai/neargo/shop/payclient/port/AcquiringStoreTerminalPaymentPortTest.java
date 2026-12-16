@@ -43,11 +43,11 @@ class AcquiringStoreTerminalPaymentPortTest {
             new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"));
 
     private static Create create(long amount) {
-        return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE);
+        return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE, "MA1");
     }
 
     private static OrderView view(String status, List<AttemptView> attempts) {
-        return new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, status, 10000, "TWD",
+        return new OrderView("PYO1", "STORE_ORDER", "SO1", "TPA1", OWNER, status, 10000, "TWD",
                 "SUCCEEDED".equals(status) ? 10000 : 0, attempts, "NEWEBPAY_POS_CARD_ONETIME");
     }
 
@@ -64,10 +64,12 @@ class AcquiringStoreTerminalPaymentPortTest {
 
         var cmd = ArgumentCaptor.forClass(CreateOrder.class);
         verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
-        assertThat(cmd.getValue()).isEqualTo(new CreateOrder("MALL_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
-                "门店销售", 1_600_000L, "T1"));
+        assertThat(cmd.getValue()).isEqualTo(new CreateOrder("STORE_ORDER", "SO1", "TPA1", OWNER, 10000, "TWD",
+                "门店销售", 1_600_000L, "T1", "MA1"));
+        assertThat(cmd.getValue().terminalMethod()).as("刷卡不带 terminalMethod（空 = CARD）").isNull();
         JsonNode body = JSON.valueToTree(cmd.getValue());
         assertThat(body.path("terminalNo").asString()).isEqualTo("T1");
+        assertThat(body.path("operatorNo").asString()).as("S-6：操作人员工号带给 near-pay").isEqualTo("MA1");
         assertThat(body.path("bizNo").asString()).isEqualTo("SO1");
         assertThat(body.path("outOrderNo").asString()).isEqualTo("TPA1");
         assertThat(created.rejectCode()).isNull();
@@ -79,6 +81,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     void legacy_create_omits_terminal_no() {
         JsonNode body = JSON.valueToTree(new CreateOrder("MALL_ORDER", "O1", "O1", OWNER, 10000, "TWD", "items", 1L));
         assertThat(body.has("terminalNo")).isFalse();
+        assertThat(body.has("operatorNo")).isFalse();
         assertThat(body.path("outOrderNo").asString()).isEqualTo("O1");
     }
 
@@ -101,15 +104,32 @@ class AcquiringStoreTerminalPaymentPortTest {
         verifyNoInteractions(api, links);
     }
 
+    /** 06 号契约 §7.9：钱包单带 terminalMethod=WALLET_QR；刷卡不带（create_sends_terminal_and_attempt_no）；门店没开通原样回码 */
+    @Test
+    void wallet_qr_sends_terminal_method_and_passes_the_channel_rejection_back() {
+        linked();
+        when(api.create(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())))
+                .thenReturn(PortResult.rejected("PAY_CHANNEL_UNAVAILABLE", List.of()));
+        var wallet = new Create("TPA1", "SO1", "E1", "ST1", "T1", 10000, "TWD", "门店销售", EXPIRE, "MA1", "WALLET_QR");
+
+        assertThat(port.create(wallet).payment().payOrderNo()).isEqualTo("PYO1");
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(eq("MALL"), eq("cred"), anyString(), cmd.capture());
+        assertThat(cmd.getValue().terminalMethod()).isEqualTo("WALLET_QR");
+        assertThat(JSON.valueToTree(cmd.getValue()).path("terminalMethod").asString()).isEqualTo("WALLET_QR");
+
+        assertThat(port.create(wallet).rejectCode()).isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+    }
+
     /** 契约 §3.2：渠道交易号取顶层 channelTradeNo（蓝新 TradeNo），不取 attempts[].outTradeNo（发给蓝新的请求号） */
     @Test
     void query_maps_paid_order_with_channel_trade_no() {
         linked();
         var won = new AttemptView("PAY1", "REQ-TO-NEWEBPAY-1", "NEWEBPAY", "SUCCEEDED", 10000, "TWD", "ACCEPTED",
                 "NEWEBPAY_POS_CARD_ONETIME");
-        var paid = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
+        var paid = new OrderView("PYO1", "STORE_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
                 List.of(won), "NEWEBPAY_POS_CARD_ONETIME", null, null, null, null, "CH-TRADE-1", "P3-01");
-        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", "PYO1", null, OWNER))))
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", "PYO1", null, OWNER))))
                 .thenReturn(PortResult.ok(paid)).thenReturn(PortResult.ok(view("SUCCEEDED", List.of(won))));
 
         var p = port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow();
@@ -129,7 +149,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     @Test
     void query_without_pay_order_uses_attempt_no() {
         linked();
-        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("MALL_ORDER", null, "TPA1", OWNER))))
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", null, "TPA1", OWNER))))
                 .thenReturn(PortResult.ok(view("CREATED", List.of())));
 
         var p = port.query("E1", "ST1", null, "TPA1").orElseThrow();
@@ -141,7 +161,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     @Test
     void close_returns_closed_order_and_unknown_as_empty() {
         linked();
-        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", "PYO1", null, OWNER))))
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("STORE_ORDER", "PYO1", null, OWNER))))
                 .thenReturn(PortResult.ok(view("CLOSED", List.of())))
                 .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of()));
 
@@ -161,7 +181,7 @@ class AcquiringStoreTerminalPaymentPortTest {
     @Test
     void close_not_found_is_reported_as_missing() {
         linked();
-        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("MALL_ORDER", null, "TPA1", OWNER))))
+        when(api.close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("STORE_ORDER", null, "TPA1", OWNER))))
                 .thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
 
         var p = port.close("E1", "ST1", null, "TPA1").orElseThrow();
@@ -169,6 +189,21 @@ class AcquiringStoreTerminalPaymentPortTest {
         assertThat(p.missing()).isTrue();
         assertThat(p.paid()).isFalse();
         assertThat(p.outOrderNo()).isEqualTo("TPA1");
+    }
+
+    /** 28 号 AS2：只按 STORE_ORDER 查、关，查不到不再换 MALL_ORDER 重试 */
+    @Test
+    void not_found_is_not_retried_with_another_biz_type() {
+        linked();
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+        when(api.close(any(), any(), any(), any())).thenReturn(PortResult.rejected("PAY_ORDER_NOT_FOUND", List.of()));
+
+        port.query("E1", "ST1", "PYO1", "TPA1");
+        port.close("E1", "ST1", "PYO1", "TPA1");
+
+        verify(api).query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", "PYO1", null, OWNER)));
+        verify(api).close(eq("MALL"), eq("cred"), anyString(), eq(new CloseOrder("STORE_ORDER", "PYO1", null, OWNER)));
+        org.mockito.Mockito.verifyNoMoreInteractions(api);
     }
 
     /** S-4：没登记的拒绝码不能经 ErrorCode.valueOf 变成 IllegalArgumentException（会被当成不可达） */
@@ -188,10 +223,24 @@ class AcquiringStoreTerminalPaymentPortTest {
     }
 
     /** S-6：查单返回 P3 字段（契约 §4.1）时原样带出；没返回时为空（OrderView 11 参构造即旧报文） */
+    /** 06 号契约 §7.3：查单的 paymentMethod 原样带给交易域；旧查单没有该字段时为空 */
+    @Test
+    void query_carries_payment_method() throws Exception {
+        linked();
+        var wallet = new OrderView("PYO1", "STORE_ORDER", "SO1", "TPA1", OWNER, "SUCCEEDED", 10000, "TWD", 10000,
+                List.of(), "NEWEBPAY_WALLET", null, null, 1_765_400_000_000L, 0L, "NW1", null, "APPLE_PAY", "WALLET_QR");
+        when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(wallet))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isEqualTo("APPLE_PAY");
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1").orElseThrow().paymentMethod()).isNull();
+        assertThat(JSON.readValue("{\"payOrderNo\":\"PYO1\",\"amountMinor\":1,\"paidMinor\":1,\"paymentMethod\":\"CARD_WEB\"}", OrderView.class)
+                .paymentMethod()).isEqualTo("CARD_WEB");
+    }
+
     @Test
     void query_carries_card_facts_when_near_pay_returns_them() {
         linked();
-        var paid = new OrderView("PYO1", "MALL_ORDER", "SO1", "TPA1", OWNER, "PARTIALLY_REFUNDED", 10000, "TWD", 10000,
+        var paid = new OrderView("PYO1", "STORE_ORDER", "SO1", "TPA1", OWNER, "PARTIALLY_REFUNDED", 10000, "TWD", 10000,
                 List.of(), "NEWEBPAY_POS_CARD_ONETIME", "930412",
                 new AcquiringOrderApi.CardView("VISA", "3294", "CHIP"), 1_765_400_000_000L, 300L);
         when(api.query(any(), any(), any(), any())).thenReturn(PortResult.ok(paid))

@@ -31,9 +31,9 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
     public Optional<Buyer> buyerOf(String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getUserNo, OrdSubOrder::getOrderNo)
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
-        return sub == null ? Optional.empty() : Optional.of(new Buyer(sub.getUserNo(), sub.getOrderNo()));
+                        .select(OrdSubOrder::getUserNo, OrdSubOrder::getPayGroupNo)
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
+        return sub == null ? Optional.empty() : Optional.of(new Buyer(sub.getUserNo(), sub.getPayGroupNo()));
     }
 
     /**
@@ -48,7 +48,7 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
         List<OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
                         .select(OrdItem::getTitle, OrdItem::getQty)
-                        .eq(OrdItem::getSubOrderNo, subOrderNo)
+                        .eq(OrdItem::getStoreOrderNo, subOrderNo)
                         .orderByAsc(OrdItem::getId)));
         if (items == null || items.isEmpty()) {
             return Optional.empty();
@@ -63,7 +63,7 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                         .select(OrdSubOrder::getReceiverPhone)
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null || sub.getReceiverPhone() == null || sub.getReceiverPhone().isBlank()
                 ? Optional.empty() : Optional.of(sub.getReceiverPhone());
     }
@@ -72,7 +72,7 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                         .select(OrdSubOrder::getReceiverName)
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null ? Optional.empty() : Optional.ofNullable(sub.getReceiverName());
     }
 
@@ -81,7 +81,7 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
                         .select(OrdSubOrder::getReceiverSalutation)
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null ? Optional.empty() : Optional.ofNullable(sub.getReceiverSalutation());
     }
 

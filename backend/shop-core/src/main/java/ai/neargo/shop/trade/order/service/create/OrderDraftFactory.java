@@ -22,8 +22,8 @@ public final class OrderDraftFactory {
 
         OrdSubOrder order = new OrdSubOrder();
         order.setIdentityRevision(1L);
-        order.setSubOrderNo(orderNo);
-        order.setOrderNo(payNo);
+        order.setStoreOrderNo(orderNo);
+        order.setPayGroupNo(payNo);
         order.setUserNo(userNo);
         order.setEntityNo(group.merchantNo());
         order.setStoreNo(group.storeNo());
@@ -37,8 +37,8 @@ public final class OrderDraftFactory {
 
     private static OrdItem toItem(String payNo, String orderNo, CartLine l) {
         OrdItem i = new OrdItem();
-        i.setOrderNo(payNo);
-        i.setSubOrderNo(orderNo);
+        i.setPayGroupNo(payNo);
+        i.setStoreOrderNo(orderNo);
         i.setSkuNo(l.skuNo());
         i.setQty(l.qty());
         i.setPrice(l.price());

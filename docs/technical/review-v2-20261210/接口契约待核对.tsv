@@ -1,0 +1,584 @@
+类别	HTTP方法	归一化模板	来源	归属线索
+OpenAPI	GET	/biz/app/events	docs/api/app-events-v2.openapi.json#appEventsV2	草案明确未实施
+OpenAPI	GET	/biz/app/messages/snapshot	docs/api/app-events-v2.openapi.json#appMessageSnapshotV2	草案明确未实施
+OpenAPI	GET	/biz/invoice-setup/accounts	docs/api/invoice-service.openapi.json#get /biz/invoice-setup/accounts	待确认部署、路径条件或契约版本
+OpenAPI	GET	/biz/invoice-setup/accounts/{}	docs/api/invoice-service.openapi.json#get /biz/invoice-setup/accounts/{accountNo}	待确认部署、路径条件或契约版本
+OpenAPI	GET	/biz/invoice-setup/accounts/{}/events	docs/api/invoice-service.openapi.json#get /biz/invoice-setup/accounts/{accountNo}/events	待确认部署、路径条件或契约版本
+OpenAPI	GET	/biz/invoice-setup/bindings	docs/api/invoice-service.openapi.json#get /biz/invoice-setup/bindings	待确认部署、路径条件或契约版本
+OpenAPI	GET	/biz/invoice-setup/sellers	docs/api/invoice-service.openapi.json#get /biz/invoice-setup/sellers	待确认部署、路径条件或契约版本
+OpenAPI	GET	/biz/order/{}/points-earning	docs/api/openapi-b.yaml#mOrderPointsEarning	app-known-missing-endpoints.txt:24
+OpenAPI	GET	/biz/points/store-account	docs/api/openapi-b.yaml#mStorePointAccount	app-known-missing-endpoints.txt:25
+OpenAPI	GET	/biz/points/store-agreement	docs/api/openapi-b.yaml#mStorePointAgreement	app-known-missing-endpoints.txt:26
+OpenAPI	GET	/biz/points/store-entries	docs/api/openapi-b.yaml#mStorePointEntries	app-known-missing-endpoints.txt:27
+OpenAPI	GET	/biz/points/store-statement	docs/api/openapi-b.yaml#mStorePointStatement	app-known-missing-endpoints.txt:28
+OpenAPI	GET	/biz/points/store-statement-lines	docs/api/openapi-b.yaml#mStorePointStatementLines	app-known-missing-endpoints.txt:29
+OpenAPI	GET	/biz/points/store-statements	docs/api/openapi-b.yaml#mStorePointStatements	app-known-missing-endpoints.txt:30
+OpenAPI	GET	/biz/points/store-terms	docs/api/openapi-b.yaml#mStorePointTerms	app-known-missing-endpoints.txt:31
+OpenAPI	GET	/biz/points/store-types	docs/api/openapi-b.yaml#mStorePointTypes	app-known-missing-endpoints.txt:32
+OpenAPI	GET	/biz/settle/batch	docs/api/openapi-b.yaml#mSettleBatches	app-known-missing-endpoints.txt:33
+OpenAPI	GET	/biz/settle/bills	docs/api/openapi-b.yaml#mSettleList	app-known-missing-endpoints.txt:34
+OpenAPI	GET	/biz/settle/daily-flow	docs/api/openapi-b.yaml#mDailyFlow	app-known-missing-endpoints.txt:35
+OpenAPI	GET	/biz/settle/income	docs/api/openapi-b.yaml#mIncomeSummary	app-known-missing-endpoints.txt:36
+OpenAPI	GET	/biz/settle/invoice-pending	docs/api/openapi-b.yaml#mPendingInvoice	app-known-missing-endpoints.txt:37
+OpenAPI	GET	/biz/settle/invoice-title	docs/api/openapi-b.yaml#mInvoiceTitle	app-known-missing-endpoints.txt:38
+OpenAPI	GET	/biz/settle/invoices	docs/api/openapi-b.yaml#mMyInvoices	app-known-missing-endpoints.txt:39
+OpenAPI	GET	/biz/settle/rate-card	docs/api/openapi-b.yaml#mRateCard	app-known-missing-endpoints.txt:40
+OpenAPI	GET	/biz/settle/statement	docs/api/openapi-b.yaml#mStatement	app-known-missing-endpoints.txt:41
+OpenAPI	GET	/invoice-ops/v1/accounts	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/accounts	待确认部署、路径条件或契约版本
+OpenAPI	GET	/invoice-ops/v1/accounts/{}	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/accounts/{accountNo}	待确认部署、路径条件或契约版本
+OpenAPI	GET	/invoice-ops/v1/accounts/{}/events	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/accounts/{accountNo}/events	待确认部署、路径条件或契约版本
+OpenAPI	GET	/invoice-ops/v1/bindings	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/bindings	待确认部署、路径条件或契约版本
+OpenAPI	GET	/invoice-ops/v1/providers	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/providers	待确认部署、路径条件或契约版本
+OpenAPI	GET	/invoice-ops/v1/sellers	docs/api/invoice-service.openapi.json#get /invoice-ops/v1/sellers	待确认部署、路径条件或契约版本
+OpenAPI	GET	/mp/card/mine	docs/api/openapi.yaml#myCards	app-known-missing-endpoints.txt:12
+OpenAPI	GET	/mp/order/{}/points-earning	docs/api/openapi.yaml#orderPointsEarning	app-known-missing-endpoints.txt:42
+OpenAPI	GET	/mp/points/accounts	docs/api/openapi.yaml#pointsAccounts	app-known-missing-endpoints.txt:43
+OpenAPI	GET	/mp/points/entries	docs/api/openapi.yaml#pointsEntries	app-known-missing-endpoints.txt:44
+OpenAPI	GET	/open/pay/v1/orders	docs/api/openapi-pay-open.yaml#get /open/pay/v1/orders	独立支付开放接口
+OpenAPI	GET	/open/pay/v1/orders/{}	docs/api/openapi-pay-open.yaml#get /open/pay/v1/orders/{payOrderNo}	独立支付开放接口
+OpenAPI	GET	/open/pay/v1/refunds/{}	docs/api/openapi-pay-open.yaml#get /open/pay/v1/refunds/{payRefundNo}	独立支付开放接口
+OpenAPI	GET	/open/pay/v1/stores/{}/pay-methods	docs/api/openapi-pay-open.yaml#get /open/pay/v1/stores/{storeRef}/pay-methods	独立支付开放接口
+OpenAPI	GET	/ops/channel-messages	docs/api/openapi-ops.yaml#channelMessages	ops-web/known-mock-endpoints.txt:44
+OpenAPI	GET	/ops/finance/invoice-title	docs/api/openapi-ops.yaml#getInvoiceTitle	ops-web/known-mock-endpoints.txt:45
+OpenAPI	GET	/ops/finance/tax-rule	docs/api/openapi-ops.yaml#getTaxRule	ops-web/known-mock-endpoints.txt:46
+OpenAPI	GET	/ops/marketing/member-cards	docs/api/openapi-ops.yaml#listMemberCards	ops-web/known-mock-endpoints.txt:19
+OpenAPI	GET	/ops/payables	docs/api/openapi-ops.yaml#listPayables	ops-web/known-mock-endpoints.txt:120
+OpenAPI	GET	/ops/payables/payout-list	docs/api/openapi-ops.yaml#payoutList	ops-web/known-mock-endpoints.txt:121
+OpenAPI	GET	/ops/payments/recon-axes	docs/api/openapi-ops.yaml#reconAxes	ops-web/known-mock-endpoints.txt:122
+OpenAPI	GET	/ops/payments/recon-coverage	docs/api/openapi-ops.yaml#reconCoverage	ops-web/known-mock-endpoints.txt:123
+OpenAPI	GET	/ops/payments/recon-diffs	docs/api/openapi-ops.yaml#listReconDiffs	ops-web/known-mock-endpoints.txt:124
+OpenAPI	GET	/ops/payouts	docs/api/openapi-ops.yaml#listPayouts	ops-web/known-mock-endpoints.txt:47
+OpenAPI	GET	/ops/points/account	docs/api/openapi-ops.yaml#pointsAccount	ops-web/known-mock-endpoints.txt:48
+OpenAPI	GET	/ops/points/accounts	docs/api/openapi-ops.yaml#pointsAccounts	ops-web/known-mock-endpoints.txt:49
+OpenAPI	GET	/ops/points/adjustments	docs/api/openapi-ops.yaml#pointsAdjustments	ops-web/known-mock-endpoints.txt:50
+OpenAPI	GET	/ops/points/agreements	docs/api/openapi-ops.yaml#pointsAgreements	ops-web/known-mock-endpoints.txt:51
+OpenAPI	GET	/ops/points/earning-context	docs/api/openapi-ops.yaml#pointsEarningContext	ops-web/known-mock-endpoints.txt:52
+OpenAPI	GET	/ops/points/earning-rule-history	docs/api/openapi-ops.yaml#pointsEarningHistory	ops-web/known-mock-endpoints.txt:53
+OpenAPI	GET	/ops/points/earning-rules	docs/api/openapi-ops.yaml#pointsEarningRules	ops-web/known-mock-endpoints.txt:54
+OpenAPI	GET	/ops/points/entries	docs/api/openapi-ops.yaml#pointsEntries	ops-web/known-mock-endpoints.txt:55
+OpenAPI	GET	/ops/points/events	docs/api/openapi-ops.yaml#pointsEvents	ops-web/known-mock-endpoints.txt:56
+OpenAPI	GET	/ops/points/fallback-rule	docs/api/openapi-ops.yaml#pointsFallback	ops-web/known-mock-endpoints.txt:57
+OpenAPI	GET	/ops/points/flows	docs/api/openapi-ops.yaml#pointsFlows	ops-web/known-mock-endpoints.txt:58
+OpenAPI	GET	/ops/points/funds	docs/api/openapi-ops.yaml#pointsFunds	ops-web/known-mock-endpoints.txt:59
+OpenAPI	GET	/ops/points/order-earning	docs/api/openapi-ops.yaml#pointsOrderEarning	ops-web/known-mock-endpoints.txt:60
+OpenAPI	GET	/ops/points/overview	docs/api/openapi-ops.yaml#pointsOverview	ops-web/known-mock-endpoints.txt:61
+OpenAPI	GET	/ops/points/plans	docs/api/openapi-ops.yaml#pointsPlans	ops-web/known-mock-endpoints.txt:62
+OpenAPI	GET	/ops/points/position	docs/api/openapi-ops.yaml#pointsPosition	ops-web/known-mock-endpoints.txt:63
+OpenAPI	GET	/ops/points/receivables	docs/api/openapi-ops.yaml#pointsReceivables	ops-web/known-mock-endpoints.txt:64
+OpenAPI	GET	/ops/points/reconciliation	docs/api/openapi-ops.yaml#pointsReconciliation	ops-web/known-mock-endpoints.txt:65
+OpenAPI	GET	/ops/points/refund	docs/api/openapi-ops.yaml#pointsRefund	ops-web/known-mock-endpoints.txt:66
+OpenAPI	GET	/ops/points/requests	docs/api/openapi-ops.yaml#pointsRequests	ops-web/known-mock-endpoints.txt:67
+OpenAPI	GET	/ops/points/statements	docs/api/openapi-ops.yaml#pointsStatements	ops-web/known-mock-endpoints.txt:68
+OpenAPI	GET	/ops/points/stats	docs/api/openapi-ops.yaml#pointsStats	ops-web/known-mock-endpoints.txt:69
+OpenAPI	GET	/ops/points/stats-period	docs/api/openapi-ops.yaml#pointsPeriodStats	ops-web/known-mock-endpoints.txt:70
+OpenAPI	GET	/ops/points/switches	docs/api/openapi-ops.yaml#pointsSwitches	ops-web/known-mock-endpoints.txt:71
+OpenAPI	GET	/ops/points/terms	docs/api/openapi-ops.yaml#pointsTerms	ops-web/known-mock-endpoints.txt:72
+OpenAPI	GET	/ops/points/transactions	docs/api/openapi-ops.yaml#pointsTransactions	ops-web/known-mock-endpoints.txt:73
+OpenAPI	GET	/ops/points/transactions/{}	docs/api/openapi-ops.yaml#pointsTransaction	ops-web/known-mock-endpoints.txt:74
+OpenAPI	GET	/ops/points/types	docs/api/openapi-ops.yaml#pointsTypes	ops-web/known-mock-endpoints.txt:125
+OpenAPI	GET	/ops/points/vouchers	docs/api/openapi-ops.yaml#pointsVouchers	ops-web/known-mock-endpoints.txt:75
+OpenAPI	GET	/ops/print/incidents	docs/api/openapi-ops.yaml#printIncidents | docs/api/print-operations.openapi.json#get /ops/print/incidents	待确认部署、路径条件或契约版本
+OpenAPI	GET	/ops/print/operations/{}	docs/api/openapi-ops.yaml#printOperation | docs/api/print-operations.openapi.json#get /ops/print/operations/{operationNo}	待确认部署、路径条件或契约版本
+OpenAPI	GET	/ops/purchase-invoices	docs/api/openapi-ops.yaml#listPurchaseInvoices	ops-web/known-mock-endpoints.txt:126
+OpenAPI	GET	/ops/refund-split-backs	docs/api/openapi-ops.yaml#listRefundSplitBacks	ops-web/known-mock-endpoints.txt:76
+OpenAPI	GET	/ops/settle-batches	docs/api/openapi-ops.yaml#listSettleBatches	ops-web/known-mock-endpoints.txt:77
+OpenAPI	GET	/ops/settle-stats	docs/api/openapi-ops.yaml#listSettleStats	ops-web/known-mock-endpoints.txt:127
+OpenAPI	GET	/ops/settle/pay-channels	docs/api/openapi-ops.yaml#listPayChannels	ops-web/known-mock-endpoints.txt:78
+OpenAPI	GET	/ops/settlements	docs/api/openapi-ops.yaml#listSettlements	ops-web/known-mock-endpoints.txt:79
+OpenAPI	GET	/ops/split-records	docs/api/openapi-ops.yaml#listSplitRecords	ops-web/known-mock-endpoints.txt:80
+OpenAPI	GET	/ops/stores/templates	docs/api/openapi-ops.yaml#listStoreTemplates	ops-web/known-mock-endpoints.txt:29
+OpenAPI	POST	/biz/invoice-setup/accounts	docs/api/invoice-service.openapi.json#post /biz/invoice-setup/accounts	待确认部署、路径条件或契约版本
+OpenAPI	POST	/biz/invoice-setup/accounts/{}/ranges	docs/api/invoice-service.openapi.json#post /biz/invoice-setup/accounts/{accountNo}/ranges	待确认部署、路径条件或契约版本
+OpenAPI	POST	/biz/invoice-setup/accounts/{}/verifications	docs/api/invoice-service.openapi.json#post /biz/invoice-setup/accounts/{accountNo}/verifications	待确认部署、路径条件或契约版本
+OpenAPI	POST	/biz/points/store-agreement/sign	docs/api/openapi-b.yaml#mSignStorePointAgreement	app-known-missing-endpoints.txt:45
+OpenAPI	POST	/biz/points/store-agreement/terminate	docs/api/openapi-b.yaml#mTerminateStorePointAgreement	app-known-missing-endpoints.txt:46
+OpenAPI	POST	/biz/points/store-statement-confirm	docs/api/openapi-b.yaml#mConfirmStorePointStatement	app-known-missing-endpoints.txt:47
+OpenAPI	POST	/biz/points/store-statement-dispute	docs/api/openapi-b.yaml#mDisputeStorePointStatement	app-known-missing-endpoints.txt:48
+OpenAPI	POST	/biz/settle/invoices	docs/api/openapi-b.yaml#mSubmitInvoice	app-known-missing-endpoints.txt:49
+OpenAPI	POST	/invoice-ops/v1/accounts	docs/api/invoice-service.openapi.json#post /invoice-ops/v1/accounts	待确认部署、路径条件或契约版本
+OpenAPI	POST	/invoice-ops/v1/accounts/imports	docs/api/invoice-service.openapi.json#post /invoice-ops/v1/accounts/imports	待确认部署、路径条件或契约版本
+OpenAPI	POST	/invoice-ops/v1/accounts/{}/ranges	docs/api/invoice-service.openapi.json#post /invoice-ops/v1/accounts/{accountNo}/ranges	待确认部署、路径条件或契约版本
+OpenAPI	POST	/invoice-ops/v1/accounts/{}/verifications	docs/api/invoice-service.openapi.json#post /invoice-ops/v1/accounts/{accountNo}/verifications	待确认部署、路径条件或契约版本
+OpenAPI	POST	/open/pay/v1/orders	docs/api/openapi-pay-open.yaml#post /open/pay/v1/orders	独立支付开放接口
+OpenAPI	POST	/open/pay/v1/orders/{}/close	docs/api/openapi-pay-open.yaml#post /open/pay/v1/orders/{payOrderNo}/close	独立支付开放接口
+OpenAPI	POST	/open/pay/v1/orders/{}/pay	docs/api/openapi-pay-open.yaml#post /open/pay/v1/orders/{payOrderNo}/pay	独立支付开放接口
+OpenAPI	POST	/open/pay/v1/orders/{}/refunds	docs/api/openapi-pay-open.yaml#post /open/pay/v1/orders/{payOrderNo}/refunds	独立支付开放接口
+OpenAPI	POST	/ops/finance/invoice-title	docs/api/openapi-ops.yaml#saveInvoiceTitle	ops-web/known-mock-endpoints.txt:81
+OpenAPI	POST	/ops/marketing/member-cards	docs/api/openapi-ops.yaml#saveMemberCard	ops-web/known-mock-endpoints.txt:20
+OpenAPI	POST	/ops/marketing/member-cards/{}/archive	docs/api/openapi-ops.yaml#archiveMemberCard	ops-web/known-mock-endpoints.txt:21
+OpenAPI	POST	/ops/marketing/member-cards/{}/status	docs/api/openapi-ops.yaml#setMemberCardStatus	ops-web/known-mock-endpoints.txt:22
+OpenAPI	POST	/ops/marketing/member-cards/{}/unarchive	docs/api/openapi-ops.yaml#unarchiveMemberCard	ops-web/known-mock-endpoints.txt:23
+OpenAPI	POST	/ops/payables/bank-flows/import	docs/api/openapi-ops.yaml#importBankFlows	ops-web/known-mock-endpoints.txt:131
+OpenAPI	POST	/ops/payables/{}/confirm	docs/api/openapi-ops.yaml#confirmPayable	ops-web/known-mock-endpoints.txt:128
+OpenAPI	POST	/ops/payables/{}/no-invoice	docs/api/openapi-ops.yaml#markNoInvoice	ops-web/known-mock-endpoints.txt:129
+OpenAPI	POST	/ops/payables/{}/paid	docs/api/openapi-ops.yaml#payPayable	ops-web/known-mock-endpoints.txt:130
+OpenAPI	POST	/ops/payments/recon-diffs/{}/ignore	docs/api/openapi-ops.yaml#ignoreReconDiff	ops-web/known-mock-endpoints.txt:132
+OpenAPI	POST	/ops/payments/recon-diffs/{}/resolve	docs/api/openapi-ops.yaml#resolveReconDiff	ops-web/known-mock-endpoints.txt:133
+OpenAPI	POST	/ops/payouts/{}/fail	docs/api/openapi-ops.yaml#failPayout	ops-web/known-mock-endpoints.txt:82
+OpenAPI	POST	/ops/payouts/{}/paid	docs/api/openapi-ops.yaml#payPayout	ops-web/known-mock-endpoints.txt:83
+OpenAPI	POST	/ops/points/account-freeze	docs/api/openapi-ops.yaml#freezePointsAccount	ops-web/known-mock-endpoints.txt:84
+OpenAPI	POST	/ops/points/adjustment-review	docs/api/openapi-ops.yaml#reviewPointsAdjustment	ops-web/known-mock-endpoints.txt:85
+OpenAPI	POST	/ops/points/adjustments	docs/api/openapi-ops.yaml#submitPointsAdjustment	ops-web/known-mock-endpoints.txt:86
+OpenAPI	POST	/ops/points/earning-preview	docs/api/openapi-ops.yaml#previewPointsEarning	ops-web/known-mock-endpoints.txt:87
+OpenAPI	POST	/ops/points/earning-rules	docs/api/openapi-ops.yaml#changePointsEarningRule	ops-web/known-mock-endpoints.txt:88
+OpenAPI	POST	/ops/points/event-retry	docs/api/openapi-ops.yaml#retryPointsEvent	ops-web/known-mock-endpoints.txt:89
+OpenAPI	POST	/ops/points/fallback-rule	docs/api/openapi-ops.yaml#savePointsFallback	ops-web/known-mock-endpoints.txt:90
+OpenAPI	POST	/ops/points/funds-recovery	docs/api/openapi-ops.yaml#recoverPointsFunds	ops-web/known-mock-endpoints.txt:91
+OpenAPI	POST	/ops/points/plan-cancel	docs/api/openapi-ops.yaml#cancelPointsPeriod	ops-web/known-mock-endpoints.txt:92
+OpenAPI	POST	/ops/points/plan-generate	docs/api/openapi-ops.yaml#generatePointsPeriods	ops-web/known-mock-endpoints.txt:93
+OpenAPI	POST	/ops/points/plan-receipt	docs/api/openapi-ops.yaml#declarePointsReceipt	ops-web/known-mock-endpoints.txt:94
+OpenAPI	POST	/ops/points/plans	docs/api/openapi-ops.yaml#savePointsPlan	ops-web/known-mock-endpoints.txt:95
+OpenAPI	POST	/ops/points/receivable-recovery	docs/api/openapi-ops.yaml#preparePointsReceivable	ops-web/known-mock-endpoints.txt:96
+OpenAPI	POST	/ops/points/reconcile	docs/api/openapi-ops.yaml#reconcilePoints	ops-web/known-mock-endpoints.txt:97
+OpenAPI	POST	/ops/points/refund-revise	docs/api/openapi-ops.yaml#revisePointsRefund	ops-web/known-mock-endpoints.txt:98
+OpenAPI	POST	/ops/points/request-review	docs/api/openapi-ops.yaml#reviewPointsRequest	ops-web/known-mock-endpoints.txt:99
+OpenAPI	POST	/ops/points/requests	docs/api/openapi-ops.yaml#submitPointsRequest	ops-web/known-mock-endpoints.txt:100
+OpenAPI	POST	/ops/points/statement-change	docs/api/openapi-ops.yaml#changePointsStatement	ops-web/known-mock-endpoints.txt:101
+OpenAPI	POST	/ops/points/statement-draft	docs/api/openapi-ops.yaml#draftPointsStatements	ops-web/known-mock-endpoints.txt:102
+OpenAPI	POST	/ops/points/stats-rebuild	docs/api/openapi-ops.yaml#rebuildPointsStats	ops-web/known-mock-endpoints.txt:103
+OpenAPI	POST	/ops/points/switches	docs/api/openapi-ops.yaml#changePointsSwitch	ops-web/known-mock-endpoints.txt:104
+OpenAPI	POST	/ops/points/terms	docs/api/openapi-ops.yaml#publishPointsTerms	ops-web/known-mock-endpoints.txt:105
+OpenAPI	POST	/ops/points/type-name	docs/api/openapi-ops.yaml#renamePointsType	ops-web/known-mock-endpoints.txt:106
+OpenAPI	POST	/ops/points/type-state	docs/api/openapi-ops.yaml#transitionPointsType	ops-web/known-mock-endpoints.txt:107
+OpenAPI	POST	/ops/points/types	docs/api/openapi-ops.yaml#createPointsType	ops-web/known-mock-endpoints.txt:108
+OpenAPI	POST	/ops/points/withdrawal-execute	docs/api/openapi-ops.yaml#executePointsWithdrawal	ops-web/known-mock-endpoints.txt:109
+OpenAPI	POST	/ops/purchase-invoices/{}/reject	docs/api/openapi-ops.yaml#rejectPurchaseInvoice	ops-web/known-mock-endpoints.txt:134
+OpenAPI	POST	/ops/purchase-invoices/{}/verify	docs/api/openapi-ops.yaml#verifyPurchaseInvoice	ops-web/known-mock-endpoints.txt:135
+OpenAPI	POST	/ops/refund-split-backs/{}/execute	docs/api/openapi-ops.yaml#executeRefundSplitBack	ops-web/known-mock-endpoints.txt:110
+OpenAPI	POST	/ops/settle-batches/{}/approve	docs/api/openapi-ops.yaml#approveSettleBatch	ops-web/known-mock-endpoints.txt:111
+OpenAPI	POST	/ops/settle-batches/{}/hold	docs/api/openapi-ops.yaml#holdSettleBatch	ops-web/known-mock-endpoints.txt:112
+OpenAPI	POST	/ops/settle-batches/{}/release	docs/api/openapi-ops.yaml#releaseSettleBatch	ops-web/known-mock-endpoints.txt:113
+OpenAPI	POST	/ops/settle/pay-channels/{}/rates	docs/api/openapi-ops.yaml#addPayChannelRate	ops-web/known-mock-endpoints.txt:114
+OpenAPI	POST	/ops/stores/templates	docs/api/openapi-ops.yaml#saveStoreTemplate	ops-web/known-mock-endpoints.txt:30
+OpenAPI	POST	/ops/stores/templates/{}/enabled	docs/api/openapi-ops.yaml#setStoreTemplateEnabled	ops-web/known-mock-endpoints.txt:31
+OpenAPI	PUT	/biz/invoice-setup/accounts/{}/credentials	docs/api/invoice-service.openapi.json#put /biz/invoice-setup/accounts/{accountNo}/credentials	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/biz/invoice-setup/accounts/{}/status	docs/api/invoice-service.openapi.json#put /biz/invoice-setup/accounts/{accountNo}/status	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/biz/invoice-setup/bindings/{}	docs/api/invoice-service.openapi.json#put /biz/invoice-setup/bindings/{storeNo}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/biz/invoice-setup/sellers/{}	docs/api/invoice-service.openapi.json#put /biz/invoice-setup/sellers/{regionCode}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/accounts/{}/credentials	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/accounts/{accountNo}/credentials	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/accounts/{}/management	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/accounts/{accountNo}/management	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/accounts/{}/status	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/accounts/{accountNo}/status	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/bindings/{}/{}	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/bindings/{entityNo}/{storeNo}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/providers/{}	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/providers/{providerCode}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/providers/{}/regions/{}	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/providers/{providerCode}/regions/{regionCode}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/invoice-ops/v1/sellers/{}/{}	docs/api/invoice-service.openapi.json#put /invoice-ops/v1/sellers/{entityNo}/{regionCode}	待确认部署、路径条件或契约版本
+OpenAPI	PUT	/ops/finance/tax-rule	docs/api/openapi-ops.yaml#saveTaxRule	ops-web/known-mock-endpoints.txt:115
+OpenAPI	PUT	/ops/settle/pay-channels/{}	docs/api/openapi-ops.yaml#updatePayChannel	ops-web/known-mock-endpoints.txt:116
+仓内客户端	GET	/biz/order/{}/points-earning	b-app/src/api/endpoints.ts:345 mOrderPointsEarning	app-known-missing-endpoints.txt:24
+仓内客户端	GET	/biz/points/store-account	b-app/src/api/endpoints.ts:527 mStorePointAccount	app-known-missing-endpoints.txt:25
+仓内客户端	GET	/biz/points/store-agreement	b-app/src/api/endpoints.ts:530 mStorePointAgreement	app-known-missing-endpoints.txt:26
+仓内客户端	GET	/biz/points/store-entries	b-app/src/api/endpoints.ts:528 mStorePointEntries	app-known-missing-endpoints.txt:27
+仓内客户端	GET	/biz/points/store-statement	b-app/src/api/endpoints.ts:521 mStorePointStatement	app-known-missing-endpoints.txt:28
+仓内客户端	GET	/biz/points/store-statement-lines	b-app/src/api/endpoints.ts:522 mStorePointStatementLines	app-known-missing-endpoints.txt:29
+仓内客户端	GET	/biz/points/store-statements	b-app/src/api/endpoints.ts:523 mStorePointStatements	app-known-missing-endpoints.txt:30
+仓内客户端	GET	/biz/points/store-terms	b-app/src/api/endpoints.ts:529 mStorePointTerms	app-known-missing-endpoints.txt:31
+仓内客户端	GET	/biz/points/store-types	b-app/src/api/endpoints.ts:526 mStorePointTypes	app-known-missing-endpoints.txt:32
+仓内客户端	GET	/biz/settle/batch	b-app/src/api/endpoints.ts:511 mSettleBatches	app-known-missing-endpoints.txt:33
+仓内客户端	GET	/biz/settle/bills	b-app/src/api/endpoints.ts:510 mSettleList	app-known-missing-endpoints.txt:34
+仓内客户端	GET	/biz/settle/daily-flow	b-app/src/api/endpoints.ts:519 mDailyFlow	app-known-missing-endpoints.txt:35
+仓内客户端	GET	/biz/settle/income	b-app/src/api/endpoints.ts:517 mIncomeSummary	app-known-missing-endpoints.txt:36
+仓内客户端	GET	/biz/settle/invoice-pending	b-app/src/api/endpoints.ts:391 mPendingInvoice	app-known-missing-endpoints.txt:37
+仓内客户端	GET	/biz/settle/invoice-title	b-app/src/api/endpoints.ts:392 mInvoiceTitle	app-known-missing-endpoints.txt:38
+仓内客户端	GET	/biz/settle/invoices	b-app/src/api/endpoints.ts:393 mMyInvoices	app-known-missing-endpoints.txt:39
+仓内客户端	GET	/biz/settle/rate-card	b-app/src/api/endpoints.ts:509 mRateCard	app-known-missing-endpoints.txt:40
+仓内客户端	GET	/biz/settle/statement	b-app/src/api/endpoints.ts:394 mStatement	app-known-missing-endpoints.txt:41
+仓内客户端	GET	/checkout/v1/codes/{}	checkout-h5/src/api.ts:94	checkout-h5 独立支付客户端
+仓内客户端	GET	/checkout/v1/sessions/{}	checkout-h5/src/api.ts:90	checkout-h5 独立支付客户端
+仓内客户端	GET	/checkout/v1/sessions/{}/result	checkout-h5/src/api.ts:93	checkout-h5 独立支付客户端
+仓内客户端	GET	/internal/pay/fee-rules	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:145 PayInternalApi#feeRules	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/fee-rules/effective	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:149 PayInternalApi#effectiveRates	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/settle-invoices	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:158 PayInternalApi#settleInvoices	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/entities/{}/channel-accounts	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:103 PayBizInternalApi#entityChannelAccounts	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/collect-status	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:149 PayBizInternalApi#collectStatus | backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/SandboxPaymentReadApi.java:14 SandboxPaymentReadApi#status	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/collection-methods	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:90 PayBizInternalApi#storeMethods	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/method-preferences	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:96 PayBizInternalApi#methodPreferences	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/order-receipts	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:163 PayBizInternalApi#receipts	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/payment-links	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:157 PayBizInternalApi#paymentLinks	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/payment-orders/lookup	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:135 PayBizInternalApi#paymentLookup | backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/SandboxPaymentReadApi.java:30 SandboxPaymentReadApi#lookup	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/payment-orders/summary	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:130 PayBizInternalApi#paymentSummary | backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/SandboxPaymentReadApi.java:24 SandboxPaymentReadApi#summary	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/payment-orders/{}	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:141 PayBizInternalApi#paymentDetail | backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/SandboxPaymentReadApi.java:38 SandboxPaymentReadApi#detail	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/qr-codes	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:107 PayBizInternalApi#qrCodes	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/refunds	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:120 PayBizInternalApi#refunds	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/biz/stores/{}/statement	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:123 PayBizInternalApi#statement	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/apps	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:76 PayOpsInternalApi#apps	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/apps/{}/credentials	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:82 PayOpsInternalApi#credentials	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/apps/{}/grants	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:79 PayOpsInternalApi#appGrants	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/exceptions	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:54 PayOpsInternalApi#exceptions	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/notifies	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:64 PayOpsInternalApi#notifies	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/orders	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:36 PayOpsInternalApi#orders	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/orders/{}	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:44 PayOpsInternalApi#order	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/platform-keys	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:107 PayOpsInternalApi#platformKeys	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/platform-keys/{}/versions	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:110 PayOpsInternalApi#platformKeyVersions	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/qr-codes	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:102 PayOpsInternalApi#qrCodes	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/refunds	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:47 PayOpsInternalApi#refunds	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/request-logs	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:89 PayOpsInternalApi#requestLogs	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v1/ops/request-logs/{}	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:99 PayOpsInternalApi#requestLog	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/biz/stores/{}/app-grants	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizV2InternalApi.java:30 PayBizV2InternalApi#appGrants	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/catalog/channels	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayCatalogInternalApi.java:19 PayCatalogInternalApi#channels	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/catalog/channels/{}	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayCatalogInternalApi.java:22 PayCatalogInternalApi#channel	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/channel-catalog	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:20 PayStoreOnboardingApi#channelCatalog	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/approved-registration	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:85 PayEntityProfileApi#approvedRegistration	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/commands/{}	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:30 PayEntityProfileApi#result	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/files/{}/content	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:73 PayEntityProfileApi#content	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/files/{}/preview	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:65 PayEntityProfileApi#preview	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/profile-draft	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:18 PayEntityProfileApi#read	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/entity-profiles/{}/profile-template	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:14 PayEntityProfileApi#template	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/source-links/onboardings	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:59 PaySourceLinkApi#onboardings	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/source-links/relink-check	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:95 PaySourceLinkApi#relinkCheck	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/source-links/status	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:48 PaySourceLinkApi#status	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/source-links/store-claims/{}	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:86 PaySourceLinkApi#storeClaim	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/store-channel-status	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:52 PayStoreOnboardingApi#storeChannelStatus	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/store-photos	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:36 PayStoreOnboardingApi#storePhotos	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/internal/pay/v2/store-photos/content	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:41 PayStoreOnboardingApi#storePhoto	内部跨服务协议；核对提供方仓库
+仓内客户端	GET	/mp/card/mine	c-app/src/api/endpoints.ts:418 myCards	app-known-missing-endpoints.txt:12
+仓内客户端	GET	/mp/order/{}/points-earning	c-app/src/api/endpoints.ts:232 orderPointsEarning	app-known-missing-endpoints.txt:42
+仓内客户端	GET	/mp/points/accounts	c-app/src/api/endpoints.ts:414 pointsAccounts	app-known-missing-endpoints.txt:43
+仓内客户端	GET	/mp/points/entries	c-app/src/api/endpoints.ts:415 pointsEntries	app-known-missing-endpoints.txt:44
+仓内客户端	GET	/ops/channel-messages	ops-web/lib/api/https/payment.ts:34	ops-web/known-mock-endpoints.txt:44
+仓内客户端	GET	/ops/finance/invoice-title	ops-web/lib/api/https/finance.ts:124	ops-web/known-mock-endpoints.txt:45
+仓内客户端	GET	/ops/finance/tax-rule	ops-web/lib/api/https/finance.ts:126	ops-web/known-mock-endpoints.txt:46
+仓内客户端	GET	/ops/marketing/member-cards	ops-web/lib/api/https/marketing.ts:39	ops-web/known-mock-endpoints.txt:19
+仓内客户端	GET	/ops/payables	ops-web/lib/api/https/finance.ts:77	ops-web/known-mock-endpoints.txt:120
+仓内客户端	GET	/ops/payables/payout-list	ops-web/lib/api/https/finance.ts:94	ops-web/known-mock-endpoints.txt:121
+仓内客户端	GET	/ops/payments/recon-axes	ops-web/lib/api/https/payment.ts:33	ops-web/known-mock-endpoints.txt:122
+仓内客户端	GET	/ops/payments/recon-coverage	ops-web/lib/api/https/payment.ts:32	ops-web/known-mock-endpoints.txt:123
+仓内客户端	GET	/ops/payments/recon-diffs	ops-web/lib/api/https/payment.ts:29	ops-web/known-mock-endpoints.txt:124
+仓内客户端	GET	/ops/payouts	ops-web/lib/api/https/finance.ts:139	ops-web/known-mock-endpoints.txt:47
+仓内客户端	GET	/ops/points/account	ops-web/lib/api/https/finance.ts:62	ops-web/known-mock-endpoints.txt:48
+仓内客户端	GET	/ops/points/accounts	ops-web/lib/api/https/finance.ts:63	ops-web/known-mock-endpoints.txt:49
+仓内客户端	GET	/ops/points/adjustments	ops-web/lib/api/https/finance.ts:14	ops-web/known-mock-endpoints.txt:50
+仓内客户端	GET	/ops/points/agreements	ops-web/lib/api/https/finance.ts:42	ops-web/known-mock-endpoints.txt:51
+仓内客户端	GET	/ops/points/earning-context	ops-web/lib/api/https/finance.ts:27	ops-web/known-mock-endpoints.txt:52
+仓内客户端	GET	/ops/points/earning-rule-history	ops-web/lib/api/https/finance.ts:29	ops-web/known-mock-endpoints.txt:53
+仓内客户端	GET	/ops/points/earning-rules	ops-web/lib/api/https/finance.ts:28	ops-web/known-mock-endpoints.txt:54
+仓内客户端	GET	/ops/points/entries	ops-web/lib/api/https/finance.ts:69	ops-web/known-mock-endpoints.txt:55
+仓内客户端	GET	/ops/points/events	ops-web/lib/api/https/finance.ts:60	ops-web/known-mock-endpoints.txt:56
+仓内客户端	GET	/ops/points/fallback-rule	ops-web/lib/api/https/finance.ts:36	ops-web/known-mock-endpoints.txt:57
+仓内客户端	GET	/ops/points/flows	ops-web/lib/api/https/finance.ts:70	ops-web/known-mock-endpoints.txt:58
+仓内客户端	GET	/ops/points/funds	ops-web/lib/api/https/finance.ts:58	ops-web/known-mock-endpoints.txt:59
+仓内客户端	GET	/ops/points/order-earning	ops-web/lib/api/https/finance.ts:26	ops-web/known-mock-endpoints.txt:60
+仓内客户端	GET	/ops/points/overview	ops-web/lib/api/https/finance.ts:24	ops-web/known-mock-endpoints.txt:61
+仓内客户端	GET	/ops/points/plans	ops-web/lib/api/https/finance.ts:46	ops-web/known-mock-endpoints.txt:62
+仓内客户端	GET	/ops/points/position	ops-web/lib/api/https/finance.ts:71	ops-web/known-mock-endpoints.txt:63
+仓内客户端	GET	/ops/points/receivables	ops-web/lib/api/https/finance.ts:25	ops-web/known-mock-endpoints.txt:64
+仓内客户端	GET	/ops/points/reconciliation	ops-web/lib/api/https/finance.ts:74	ops-web/known-mock-endpoints.txt:65
+仓内客户端	GET	/ops/points/refund	ops-web/lib/api/https/finance.ts:55	ops-web/known-mock-endpoints.txt:66
+仓内客户端	GET	/ops/points/requests	ops-web/lib/api/https/finance.ts:43	ops-web/known-mock-endpoints.txt:67
+仓内客户端	GET	/ops/points/statements	ops-web/lib/api/https/finance.ts:52	ops-web/known-mock-endpoints.txt:68
+仓内客户端	GET	/ops/points/stats	ops-web/lib/api/https/finance.ts:72	ops-web/known-mock-endpoints.txt:69
+仓内客户端	GET	/ops/points/stats-period	ops-web/lib/api/https/finance.ts:66	ops-web/known-mock-endpoints.txt:70
+仓内客户端	GET	/ops/points/switches	ops-web/lib/api/https/finance.ts:38	ops-web/known-mock-endpoints.txt:71
+仓内客户端	GET	/ops/points/terms	ops-web/lib/api/https/finance.ts:40	ops-web/known-mock-endpoints.txt:72
+仓内客户端	GET	/ops/points/transactions	ops-web/lib/api/https/finance.ts:64	ops-web/known-mock-endpoints.txt:73
+仓内客户端	GET	/ops/points/transactions/{}	ops-web/lib/api/https/finance.ts:65	ops-web/known-mock-endpoints.txt:74
+仓内客户端	GET	/ops/points/types	ops-web/lib/api/https/finance.ts:32	ops-web/known-mock-endpoints.txt:125
+仓内客户端	GET	/ops/points/vouchers	ops-web/lib/api/https/finance.ts:68	ops-web/known-mock-endpoints.txt:75
+仓内客户端	GET	/ops/purchase-invoices	ops-web/lib/api/https/finance.ts:101	ops-web/known-mock-endpoints.txt:126
+仓内客户端	GET	/ops/refund-split-backs	ops-web/lib/api/https/finance.ts:116	ops-web/known-mock-endpoints.txt:76
+仓内客户端	GET	/ops/settle-batches	ops-web/lib/api/https/finance.ts:131	ops-web/known-mock-endpoints.txt:77
+仓内客户端	GET	/ops/settle-stats	ops-web/lib/api/https/finance.ts:90	ops-web/known-mock-endpoints.txt:127
+仓内客户端	GET	/ops/settle/pay-channels	ops-web/lib/api/https/finance.ts:128	ops-web/known-mock-endpoints.txt:78
+仓内客户端	GET	/ops/settlements	ops-web/lib/api/https/finance.ts:114	ops-web/known-mock-endpoints.txt:79
+仓内客户端	GET	/ops/split-records	ops-web/lib/api/https/finance.ts:115	ops-web/known-mock-endpoints.txt:80
+仓内客户端	GET	/ops/stores/templates	ops-web/lib/api/https/store.ts:27	ops-web/known-mock-endpoints.txt:29
+仓内客户端	POST	/biz/points/store-agreement/sign	b-app/src/api/endpoints.ts:531 mSignStorePointAgreement	app-known-missing-endpoints.txt:45
+仓内客户端	POST	/biz/points/store-agreement/terminate	b-app/src/api/endpoints.ts:532 mTerminateStorePointAgreement	app-known-missing-endpoints.txt:46
+仓内客户端	POST	/biz/points/store-statement-confirm	b-app/src/api/endpoints.ts:524 mConfirmStorePointStatement	app-known-missing-endpoints.txt:47
+仓内客户端	POST	/biz/points/store-statement-dispute	b-app/src/api/endpoints.ts:525 mDisputeStorePointStatement	app-known-missing-endpoints.txt:48
+仓内客户端	POST	/biz/settle/invoices	b-app/src/api/endpoints.ts:419 mSubmitInvoice	app-known-missing-endpoints.txt:49
+仓内客户端	POST	/checkout/v1/codes/{}/orders	checkout-h5/src/api.ts:96	checkout-h5 独立支付客户端
+仓内客户端	POST	/checkout/v1/sessions/{}/pay	checkout-h5/src/api.ts:92	checkout-h5 独立支付客户端
+仓内客户端	POST	/internal/pay/entitlement/batch/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:290 PayInternalApi#entBatchCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/batch/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:293 PayInternalApi#entBatchGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/batch/resume	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:296 PayInternalApi#entBatchResume	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/capabilities	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:396 PayInternalApi#entitlementCapabilities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/capabilities/pricing	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:392 PayInternalApi#couponPricingCapabilities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/catalog/validate-reference	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:225 PayInternalApi#entReference	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/catalog/version	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:222 PayInternalApi#entVersion	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/code/invalidate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:305 PayInternalApi#entCodeInvalidate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/code/issue	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:299 PayInternalApi#entCodeIssue	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/code/resolve	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:302 PayInternalApi#entCodeResolve	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/actions	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:378 PayInternalApi#exceptionActions	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/dead-letters	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:360 PayInternalApi#exceptionDeadLetters	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:364 PayInternalApi#exceptionGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:362 PayInternalApi#exceptionsList	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/list-scoped	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:400 PayInternalApi#exceptionsListAcross	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/query-source	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:368 PayInternalApi#exceptionSource	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/retry-event	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:358 PayInternalApi#exceptionRetryEvent	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/exceptions/retry-grant	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:366 PayInternalApi#exceptionRetry	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/grant/abort	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:235 PayInternalApi#entGrantAbort	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/grant/commit	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:232 PayInternalApi#entGrantCommit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/grant/prepare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:229 PayInternalApi#entGrantPrepare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/grant/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:238 PayInternalApi#entGrantQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/commit	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:443 PayInternalApi#legacyCouponCommit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/estimate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:434 PayInternalApi#legacyCouponEstimate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/prepare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:440 PayInternalApi#legacyCouponPrepare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:452 PayInternalApi#legacyCouponQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/quote	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:437 PayInternalApi#legacyCouponQuote	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/release	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:446 PayInternalApi#legacyCouponRelease	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/reverse	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:449 PayInternalApi#legacyCouponReverse	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-coupons/snapshot	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:431 PayInternalApi#legacyCouponSnapshot	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-issue/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:125 PayInternalApi#legacyIssue	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-issue/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:127 PayInternalApi#legacyIssueGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-issue/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:131 PayInternalApi#legacyIssueList	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-issue/resume	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:129 PayInternalApi#legacyIssueResume	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-template/archive	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:123 PayInternalApi#legacyTemplateArchive	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-template/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:133 PayInternalApi#legacyTemplateGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-template/save	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:137 PayInternalApi#legacyTemplateSave	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/legacy-template/status	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:135 PayInternalApi#legacyTemplateStatus	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/lifecycle/expire	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:386 PayInternalApi#entitlementExpire	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/lifecycle/expiring-soon	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:398 PayInternalApi#entitlementExpiringSoon	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/lifecycle/freeze	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:380 PayInternalApi#entitlementFreeze	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/lifecycle/state	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:382 PayInternalApi#entitlementLifecycleState	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:207 PayInternalApi#entCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/draft	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:210 PayInternalApi#entDraft	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:204 PayInternalApi#entTemplate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/issue-policy	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:219 PayInternalApi#entIssuePolicy	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:201 PayInternalApi#entTemplates	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/publish	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:213 PayInternalApi#entPublish	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/management/status	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:216 PayInternalApi#entStatus	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/marketing/usage-effects	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:388 PayInternalApi#marketingUsage	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/alias/compare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:425 PayInternalApi#migrationAliasCompare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/alias/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:429 PayInternalApi#migrationAliasGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/alias/recognize	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:427 PayInternalApi#migrationAliasRecognize	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/history-return/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:141 PayInternalApi#historicalReturnQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/history-return/reverse	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:139 PayInternalApi#historicalReturnReverse	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/import	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:402 PayInternalApi#migrationImport	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/import/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:404 PayInternalApi#migrationImportGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/plan	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:406 PayInternalApi#migrationPlan	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/plan/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:410 PayInternalApi#migrationPlanGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/plan/prepared	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:408 PayInternalApi#migrationPlanPrepared	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/plan/verify	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:412 PayInternalApi#migrationPlanVerify	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/stage	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:414 PayInternalApi#migrationStage	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/stage-manifest	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:420 PayInternalApi#migrationStageManifest	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/stage/assess	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:422 PayInternalApi#migrationStageAssess	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/stage/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:416 PayInternalApi#migrationStageGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/migration/stage/verify	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:418 PayInternalApi#migrationStageVerify	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/owners/resolve	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:390 PayInternalApi#entitlementOwnerResolve	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/payment/attempt-exists	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:286 PayInternalApi#entPaymentAttempts	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/activation	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:280 PayInternalApi#entActivation	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/allowances	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:277 PayInternalApi#entAllowances	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/detail	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:268 PayInternalApi#entDetail	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/history	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:271 PayInternalApi#entHistory	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/merchant-usage	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:309 PayInternalApi#entMerchantUsage	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/mine	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:265 PayInternalApi#entMine	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/query/usage	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:274 PayInternalApi#entUsage	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/reconciliations/check	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:370 PayInternalApi#reconciliationCheck	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/reconciliations/differences	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:376 PayInternalApi#reconciliationDiffs	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/reconciliations/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:374 PayInternalApi#reconciliationGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/reconciliations/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:372 PayInternalApi#reconciliationsList	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/sale/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:356 PayInternalApi#saleQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/sale/release	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:354 PayInternalApi#saleRelease	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/sale/reserve	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:352 PayInternalApi#saleReserve	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/commit	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:250 PayInternalApi#entUseCommit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/facts	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:283 PayInternalApi#entUseFacts	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/prepare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:247 PayInternalApi#entUsePrepare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/preview	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:244 PayInternalApi#entPreview	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:262 PayInternalApi#entUseQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/quote	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:241 PayInternalApi#entQuote	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/release	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:253 PayInternalApi#entUseRelease	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/reverse	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:256 PayInternalApi#entReverse	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/entitlement/use/reverse/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:259 PayInternalApi#entReverseQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/channel-query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:101 PayInternalApi#ordinaryPaymentChannelQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/initiate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:86 PayInternalApi#ordinaryPaymentInitiate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/open	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:89 PayInternalApi#ordinaryPaymentOpen	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:92 PayInternalApi#ordinaryPaymentQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/refresh	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:95 PayInternalApi#ordinaryPaymentRefresh	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/payments/success	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:98 PayInternalApi#ordinaryPaymentSuccess	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/refunds/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:83 PayInternalApi#ordinaryRefundQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/refunds/request	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:80 PayInternalApi#ordinaryRefundRequest	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/report-facts/snapshot	backend/shop-base/src/main/java/ai/neargo/shop/spi/report/ReportPaymentFactsInternalApi.java:8 ReportPaymentFactsInternalApi#snapshot	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/settle-invoices/{}/issue	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:190 PayInternalApi#issue	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/settle-invoices/{}/reject	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:193 PayInternalApi#reject	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/cancel-create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:546 PayInternalApi#svBrandRechargeCancelCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/confirm-offline	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:540 PayInternalApi#svBrandRechargeConfirm	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/issuers	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:536 PayInternalApi#svExecutionIssuers	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/recharge-options	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:538 PayInternalApi#svBrandRechargeOptions	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/replay	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:544 PayInternalApi#svBrandRechargeReplay	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brand-operations/resume	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:542 PayInternalApi#svBrandRechargeResume	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brands/activate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:534 PayInternalApi#svBrandActivate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/brands/capability	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:532 PayInternalApi#svBrandCapability	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/cancel	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:324 PayInternalApi#svCancel	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/capabilities	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:384 PayInternalApi#storedValueCapabilities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/capabilities/pricing	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:394 PayInternalApi#storedPricingCapabilities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/issuer	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:550 PayInternalApi#svConsumerIssuer	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/issuer-records	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:554 PayInternalApi#svConsumerIssuerRecords	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/issuers	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:548 PayInternalApi#svConsumerIssuers	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/locate-issuer	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:552 PayInternalApi#svConsumerLocateIssuer	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/notification-fact	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:340 PayInternalApi#svNotificationFact	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/records	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:338 PayInternalApi#svConsumerRecords	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/consumer/store	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:336 PayInternalApi#svConsumerStore	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:315 PayInternalApi#svCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/credit	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:327 PayInternalApi#svCredit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/customers/bind	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:484 PayInternalApi#svCustomerBind	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/facts	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:312 PayInternalApi#svFacts	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/activities	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:569 PayInternalApi#svFinanceActivities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/adjust	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:593 PayInternalApi#svFinanceAdjust	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/bills	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:575 PayInternalApi#svFinanceBills	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/capabilities	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:561 PayInternalApi#svFinanceCapabilities	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/collection-options	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:611 PayInternalApi#svFinanceCollectionOptions	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/collection-requirement	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:609 PayInternalApi#svFinanceCollectionRequirement	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/commit-membership	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:607 PayInternalApi#svFinanceCommitMembership	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/confirm	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:597 PayInternalApi#svFinanceConfirm	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/detail	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:577 PayInternalApi#svFinanceDetail	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/directory	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:563 PayInternalApi#svFinanceDirectory	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/dispute	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:589 PayInternalApi#svFinanceDispute	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/events	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:581 PayInternalApi#svFinanceEvents	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/generate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:585 PayInternalApi#svFinanceGenerate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/items	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:579 PayInternalApi#svFinanceItems	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/local-issuers	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:571 PayInternalApi#svFinanceLocalIssuers	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/locate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:573 PayInternalApi#svFinanceLocate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/membership-targets	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:603 PayInternalApi#svFinanceMembershipTargets	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/payments	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:583 PayInternalApi#svFinancePayments	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/prepare-membership	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:605 PayInternalApi#svFinancePrepareMembership	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/rebuild-summary	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:613 PayInternalApi#svFinanceRebuild	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/reconcile	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:587 PayInternalApi#svFinanceReconcile	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/register	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:595 PayInternalApi#svFinanceRegister	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/resolve-dispute	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:591 PayInternalApi#svFinanceResolveDispute	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/resolve-payment	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:601 PayInternalApi#svFinanceResolvePayment	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/stores	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:567 PayInternalApi#svFinanceStores	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/summary	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:565 PayInternalApi#svFinanceSummary	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/finance/void-payment	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:599 PayInternalApi#svFinanceVoidPayment	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/check	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:109 PayInternalApi#svIssuerCheck	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/configure	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:473 PayInternalApi#svIssuerConfigure	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/find	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:471 PayInternalApi#svIssuerFind	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/locate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:106 PayInternalApi#svIssuerLocate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/options	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:112 PayInternalApi#svIssuerOptions	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/issuers/prepare-store	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:469 PayInternalApi#svIssuerPrepareStore	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/merchant/account	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:496 PayInternalApi#svMerchantAccount	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/merchant/directory	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:494 PayInternalApi#svMerchantDirectory	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/merchant/record	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:500 PayInternalApi#svMerchantRecord	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/merchant/records	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:498 PayInternalApi#svMerchantRecords	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/apply	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:461 PayInternalApi#svMigrationApply	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/capability	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:456 PayInternalApi#svMigrationCapability	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/command	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:120 PayInternalApi#svMigrationCommand	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/operator	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:118 PayInternalApi#svMigrationOperator	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/pause	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:459 PayInternalApi#svMigrationPause	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/prepare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:466 PayInternalApi#svMigrationPrepare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/probe	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:464 PayInternalApi#svMigrationProbe	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/migrations/sources	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:103 PayInternalApi#svMigrationSources	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/organization-impact	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:506 PayInternalApi#svOrganizationImpact	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/cancel-creation	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:504 PayInternalApi#svPlanRechargeCancelCreation	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/confirm-offline	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:486 PayInternalApi#svPlanRechargeConfirmOffline	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:488 PayInternalApi#svPlanRechargeCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:490 PayInternalApi#svPlanRechargeQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/recover	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:492 PayInternalApi#svPlanRechargeRecover	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plan-recharges/replay	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:502 PayInternalApi#svPlanRechargeReplay	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plans/create	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:476 PayInternalApi#svPlanCreate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plans/get	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:478 PayInternalApi#svPlanGet	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plans/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:480 PayInternalApi#svPlanList	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/plans/status	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:482 PayInternalApi#svPlanStatus	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/capability	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:524 PayInternalApi#svPolicyCapability	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/configure	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:514 PayInternalApi#svPolicyConfigure	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/evaluate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:512 PayInternalApi#svPolicyEvaluate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/list	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:510 PayInternalApi#svPolicyList	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/locate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:508 PayInternalApi#svPolicyLocate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/policies/plan-binding	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:526 PayInternalApi#svPolicyPlanBinding	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/query/balance	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:333 PayInternalApi#svBalance	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/query/consumptions	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:346 PayInternalApi#svConsumptions	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/query/recharge	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:330 PayInternalApi#svQuery	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/query/stores	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:343 PayInternalApi#svStores	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/receive	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:321 PayInternalApi#svReceive	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/releases/activate	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:520 PayInternalApi#svReleaseActivate	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/releases/check	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:516 PayInternalApi#svReleaseCheck	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/releases/prepare	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:518 PayInternalApi#svReleasePrepare	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/releases/stop	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:522 PayInternalApi#svReleaseStop	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/submit	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:318 PayInternalApi#svSubmit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/use/quote	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:349 PayInternalApi#svUseQuote	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/wallets/accounts	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:528 PayInternalApi#svWalletAccounts	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/wallets/funded-customers	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:556 PayInternalApi#svFundedCustomers	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/wallets/records	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:558 PayInternalApi#svWalletRecords	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/stored-value/wallets/select	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:530 PayInternalApi#svWalletSelect	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/collections	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:87 PayBizInternalApi#collect	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/payment-links/{}/reissue	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:168 PayBizInternalApi#reissueLink	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/payment-links/{}/void	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:172 PayBizInternalApi#voidLink	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/payment-orders/search	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:127 PayBizInternalApi#paymentOrders | backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/SandboxPaymentReadApi.java:19 SandboxPaymentReadApi#orders	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/payment-orders/{}/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:145 PayBizInternalApi#paymentRefresh	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/qr-codes	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:110 PayBizInternalApi#createQrCode	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/biz/stores/{}/refunds	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:117 PayBizInternalApi#requestRefund	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/apps/{}/credentials/{}/{}/revoke	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:85 PayOpsInternalApi#revokeCredential	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/exceptions/{}/ignore	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:61 PayOpsInternalApi#ignoreException	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/exceptions/{}/refund	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:58 PayOpsInternalApi#refundException	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/notifies/{}/resend	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:68 PayOpsInternalApi#resendNotify	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/platform-keys/{}/versions/{}/enable	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:113 PayOpsInternalApi#enablePlatformKey	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/platform-keys/{}/versions/{}/revoke	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:117 PayOpsInternalApi#revokePlatformKey	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/ops/refunds/{}/review	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:51 PayOpsInternalApi#reviewRefund	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/payments	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PaymentInternalApi.java:17 PaymentInternalApi#createPayment	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/payments/close	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PaymentInternalApi.java:29 PaymentInternalApi#closePayment	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/payments/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PaymentInternalApi.java:23 PaymentInternalApi#queryPayment	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v1/refunds	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PaymentInternalApi.java:35 PaymentInternalApi#requestRefund	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/biz/stores/{}/app-grants/{}	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizV2InternalApi.java:25 PayBizV2InternalApi#grantApp	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/biz/stores/{}/app-grants/{}/revoke	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizV2InternalApi.java:35 PayBizV2InternalApi#revokeApp	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/summaries	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:82 PayEntityProfileApi#summaries	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/channel-requests	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:50 PayEntityProfileApi#addChannels	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/contact	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:55 PayEntityProfileApi#contact	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/files	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:37 PayEntityProfileApi#upload	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/profile-draft	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:22 PayEntityProfileApi#save	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/review-submissions	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:26 PayEntityProfileApi#submit	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/revision-discards	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:60 PayEntityProfileApi#discardRevision	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/entity-profiles/{}/revisions	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayEntityProfileApi.java:46 PayEntityProfileApi#revise	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/payments	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/AcquiringOrderApi.java:25 AcquiringOrderApi#create	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/payments/query	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/AcquiringOrderApi.java:37 AcquiringOrderApi#query	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/payments/start	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/AcquiringOrderApi.java:31 AcquiringOrderApi#start	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/source-links/apply	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:39 PaySourceLinkApi#apply	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/source-links/store-claims/prepare	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:84 PaySourceLinkApi#prepareStoreClaim	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/source-links/store-claims/{}/abort	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:92 PaySourceLinkApi#abortStoreClaim	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/source-links/store-claims/{}/commit	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PaySourceLinkApi.java:89 PaySourceLinkApi#commitStoreClaim	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/store-channel-status/refresh	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:62 PayStoreOnboardingApi#refreshStoreChannelStatus	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/pay/v2/store-photos	backend/shop-gateway/src/main/java/ai/neargo/shop/payclient/PayStoreOnboardingApi.java:26 PayStoreOnboardingApi#uploadStorePhoto	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/stored-value/issuers/access-revisions	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayInternalApi.java:115 PayInternalApi#svIssuerRefresh	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/internal/{}/commerce/store-availability/capture	backend-plugins/shop-commerce-integration/commerce-api/src/main/java/ai/neargo/shop/spi/commerce/StoreBusinessAvailabilityInternalApi.java:12 StoreBusinessAvailabilityInternalApi#capture	内部跨服务协议；核对提供方仓库
+仓内客户端	POST	/ops/finance/invoice-title	ops-web/lib/api/https/finance.ts:125	ops-web/known-mock-endpoints.txt:81
+仓内客户端	POST	/ops/marketing/member-cards	ops-web/lib/api/https/marketing.ts:40	ops-web/known-mock-endpoints.txt:20
+仓内客户端	POST	/ops/marketing/member-cards/{}/archive	ops-web/lib/api/https/marketing.ts:42	ops-web/known-mock-endpoints.txt:21
+仓内客户端	POST	/ops/marketing/member-cards/{}/status	ops-web/lib/api/https/marketing.ts:41	ops-web/known-mock-endpoints.txt:22
+仓内客户端	POST	/ops/marketing/member-cards/{}/unarchive	ops-web/lib/api/https/marketing.ts:43	ops-web/known-mock-endpoints.txt:23
+仓内客户端	POST	/ops/payables/bank-flows/import	ops-web/lib/api/https/finance.ts:98	ops-web/known-mock-endpoints.txt:131
+仓内客户端	POST	/ops/payables/{}/confirm	ops-web/lib/api/https/finance.ts:78	ops-web/known-mock-endpoints.txt:128
+仓内客户端	POST	/ops/payables/{}/no-invoice	ops-web/lib/api/https/finance.ts:82	ops-web/known-mock-endpoints.txt:129
+仓内客户端	POST	/ops/payables/{}/paid	ops-web/lib/api/https/finance.ts:80	ops-web/known-mock-endpoints.txt:130
+仓内客户端	POST	/ops/payments/recon-diffs/{}/ignore	ops-web/lib/api/https/payment.ts:36	ops-web/known-mock-endpoints.txt:132
+仓内客户端	POST	/ops/payments/recon-diffs/{}/resolve	ops-web/lib/api/https/payment.ts:35	ops-web/known-mock-endpoints.txt:133
+仓内客户端	POST	/ops/payouts/{}/fail	ops-web/lib/api/https/finance.ts:143	ops-web/known-mock-endpoints.txt:82
+仓内客户端	POST	/ops/payouts/{}/paid	ops-web/lib/api/https/finance.ts:141	ops-web/known-mock-endpoints.txt:83
+仓内客户端	POST	/ops/points/account-freeze	ops-web/lib/api/https/finance.ts:67	ops-web/known-mock-endpoints.txt:84
+仓内客户端	POST	/ops/points/adjustment-review	ops-web/lib/api/https/finance.ts:16	ops-web/known-mock-endpoints.txt:85
+仓内客户端	POST	/ops/points/adjustments	ops-web/lib/api/https/finance.ts:15	ops-web/known-mock-endpoints.txt:86
+仓内客户端	POST	/ops/points/earning-preview	ops-web/lib/api/https/finance.ts:31	ops-web/known-mock-endpoints.txt:87
+仓内客户端	POST	/ops/points/earning-rules	ops-web/lib/api/https/finance.ts:30	ops-web/known-mock-endpoints.txt:88
+仓内客户端	POST	/ops/points/event-retry	ops-web/lib/api/https/finance.ts:61	ops-web/known-mock-endpoints.txt:89
+仓内客户端	POST	/ops/points/fallback-rule	ops-web/lib/api/https/finance.ts:37	ops-web/known-mock-endpoints.txt:90
+仓内客户端	POST	/ops/points/funds-recovery	ops-web/lib/api/https/finance.ts:59	ops-web/known-mock-endpoints.txt:91
+仓内客户端	POST	/ops/points/plan-cancel	ops-web/lib/api/https/finance.ts:50	ops-web/known-mock-endpoints.txt:92
+仓内客户端	POST	/ops/points/plan-generate	ops-web/lib/api/https/finance.ts:48	ops-web/known-mock-endpoints.txt:93
+仓内客户端	POST	/ops/points/plan-receipt	ops-web/lib/api/https/finance.ts:49	ops-web/known-mock-endpoints.txt:94
+仓内客户端	POST	/ops/points/plans	ops-web/lib/api/https/finance.ts:47	ops-web/known-mock-endpoints.txt:95
+仓内客户端	POST	/ops/points/receivable-recovery	ops-web/lib/api/https/finance.ts:57	ops-web/known-mock-endpoints.txt:96
+仓内客户端	POST	/ops/points/reconcile	ops-web/lib/api/https/finance.ts:75	ops-web/known-mock-endpoints.txt:97
+仓内客户端	POST	/ops/points/refund-revise	ops-web/lib/api/https/finance.ts:56	ops-web/known-mock-endpoints.txt:98
+仓内客户端	POST	/ops/points/request-review	ops-web/lib/api/https/finance.ts:45	ops-web/known-mock-endpoints.txt:99
+仓内客户端	POST	/ops/points/requests	ops-web/lib/api/https/finance.ts:44	ops-web/known-mock-endpoints.txt:100
+仓内客户端	POST	/ops/points/statement-change	ops-web/lib/api/https/finance.ts:54	ops-web/known-mock-endpoints.txt:101
+仓内客户端	POST	/ops/points/statement-draft	ops-web/lib/api/https/finance.ts:53	ops-web/known-mock-endpoints.txt:102
+仓内客户端	POST	/ops/points/stats-rebuild	ops-web/lib/api/https/finance.ts:73	ops-web/known-mock-endpoints.txt:103
+仓内客户端	POST	/ops/points/switches	ops-web/lib/api/https/finance.ts:39	ops-web/known-mock-endpoints.txt:104
+仓内客户端	POST	/ops/points/terms	ops-web/lib/api/https/finance.ts:41	ops-web/known-mock-endpoints.txt:105
+仓内客户端	POST	/ops/points/type-name	ops-web/lib/api/https/finance.ts:35	ops-web/known-mock-endpoints.txt:106
+仓内客户端	POST	/ops/points/type-state	ops-web/lib/api/https/finance.ts:34	ops-web/known-mock-endpoints.txt:107
+仓内客户端	POST	/ops/points/types	ops-web/lib/api/https/finance.ts:33	ops-web/known-mock-endpoints.txt:108
+仓内客户端	POST	/ops/points/withdrawal-execute	ops-web/lib/api/https/finance.ts:51	ops-web/known-mock-endpoints.txt:109
+仓内客户端	POST	/ops/purchase-invoices/{}/reject	ops-web/lib/api/https/finance.ts:105	ops-web/known-mock-endpoints.txt:134
+仓内客户端	POST	/ops/purchase-invoices/{}/verify	ops-web/lib/api/https/finance.ts:103	ops-web/known-mock-endpoints.txt:135
+仓内客户端	POST	/ops/refund-split-backs/{}/execute	ops-web/lib/api/https/finance.ts:117	ops-web/known-mock-endpoints.txt:110
+仓内客户端	POST	/ops/settle-batches/{}/approve	ops-web/lib/api/https/finance.ts:133	ops-web/known-mock-endpoints.txt:111
+仓内客户端	POST	/ops/settle-batches/{}/hold	ops-web/lib/api/https/finance.ts:135	ops-web/known-mock-endpoints.txt:112
+仓内客户端	POST	/ops/settle-batches/{}/release	ops-web/lib/api/https/finance.ts:137	ops-web/known-mock-endpoints.txt:113
+仓内客户端	POST	/ops/settle/pay-channels/{}/rates	ops-web/lib/api/https/finance.ts:130	ops-web/known-mock-endpoints.txt:114
+仓内客户端	POST	/ops/stores/templates	ops-web/lib/api/https/store.ts:28	ops-web/known-mock-endpoints.txt:30
+仓内客户端	POST	/ops/stores/templates/{}/enabled	ops-web/lib/api/https/store.ts:29	ops-web/known-mock-endpoints.txt:31
+仓内客户端	PUT	/internal/pay/v1/biz/stores/{}/collection-methods	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:93 PayBizInternalApi#saveStoreMethods	内部跨服务协议；核对提供方仓库
+仓内客户端	PUT	/internal/pay/v1/biz/stores/{}/method-preferences	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:99 PayBizInternalApi#saveMethodPreferences	内部跨服务协议；核对提供方仓库
+仓内客户端	PUT	/internal/pay/v1/biz/stores/{}/qr-codes/{}/disabled	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayBizInternalApi.java:113 PayBizInternalApi#disableQrCode	内部跨服务协议；核对提供方仓库
+仓内客户端	PUT	/internal/pay/v1/ops/qr-codes/{}/disabled	backend/pay/pay-api/src/main/java/ai/neargo/shop/pay/client/PayOpsInternalApi.java:71 PayOpsInternalApi#disableQrCode	内部跨服务协议；核对提供方仓库
+仓内客户端	PUT	/ops/finance/tax-rule	ops-web/lib/api/https/finance.ts:127	ops-web/known-mock-endpoints.txt:115
+仓内客户端	PUT	/ops/settle/pay-channels/{}	ops-web/lib/api/https/finance.ts:129	ops-web/known-mock-endpoints.txt:116

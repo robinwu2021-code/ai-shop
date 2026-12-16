@@ -83,7 +83,7 @@ public class OrderPointsClosureFlowServiceImpl implements OrderPointsClosureFlow
                     var current =
                             items.selectList(
                                     Wrappers.<OrdItem>lambdaQuery()
-                                            .eq(OrdItem::getSubOrderNo, subOrderNo));
+                                            .eq(OrdItem::getStoreOrderNo, subOrderNo));
                     Map<String, OrdItem> byId = new HashMap<>();
                     for (var item : current)
                         if (!Boolean.TRUE.equals(item.getIsGift()))
@@ -196,18 +196,18 @@ public class OrderPointsClosureFlowServiceImpl implements OrderPointsClosureFlow
         var sub =
                 subs.selectOne(
                         Wrappers.<OrdSubOrder>lambdaQuery()
-                                .eq(OrdSubOrder::getSubOrderNo, no)
+                                .eq(OrdSubOrder::getStoreOrderNo, no)
                                 .last("FOR UPDATE"));
         require(sub != null, "POINTS_CLOSURE_SUB_UNKNOWN");
         return sub;
     }
 
     private OrderPointsBindingService.Binding bound(OrdSubOrder sub) {
-        var binding = bindings.find(sub.getSubOrderNo());
+        var binding = bindings.find(sub.getStoreOrderNo());
         if (binding == null) return null;
         require(
                 binding.phase() == OrderPointsBindingService.Phase.BOUND
-                        && binding.admission().orderNo().equals(sub.getOrderNo())
+                        && binding.admission().orderNo().equals(sub.getPayGroupNo())
                         && binding.admission().storeNo().equals(sub.getStoreNo())
                         && binding.admission().merchantNo().equals(sub.getEntityNo())
                         && binding.admission().userNo().equals(sub.getUserNo()),
@@ -239,7 +239,7 @@ public class OrderPointsClosureFlowServiceImpl implements OrderPointsClosureFlow
     private boolean refundsFinal(String no) {
         var all =
                 afterSales.selectList(
-                        Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getSubOrderNo, no));
+                        Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, no));
         var completed = new HashSet<String>();
         for (var as : all) {
             if (OrdAfterSale.REFUNDED.equals(as.getStatus())) {
@@ -268,7 +268,7 @@ public class OrderPointsClosureFlowServiceImpl implements OrderPointsClosureFlow
                 .eq(OrdAfterSale::getAfterSaleNo, no));
         var execution = executions.inspect(no);
         return as != null && OrdAfterSale.CLOSED.equals(as.getStatus())
-                && Objects.equals(as.getSubOrderNo(), row.get("sub_order_no"))
+                && Objects.equals(as.getStoreOrderNo(), row.get("sub_order_no"))
                 && execution != null && execution.preparation() != null
                 && "ABORTED".equals(execution.preparation().state())
                 && Objects.equals(execution.preparation().subOrderNo(), row.get("sub_order_no"));
@@ -297,7 +297,7 @@ public class OrderPointsClosureFlowServiceImpl implements OrderPointsClosureFlow
         var a = binding.admission();
         return new PointsOrderEvent(
                 a.orderNo(),
-                sub.getSubOrderNo(),
+                sub.getStoreOrderNo(),
                 a.merchantNo(),
                 a.storeNo(),
                 a.userNo(),

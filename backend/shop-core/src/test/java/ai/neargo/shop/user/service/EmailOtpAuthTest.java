@@ -117,7 +117,7 @@ class EmailOtpAuthTest {
 
     @Test
     void verifiedNewAccountIsCreatedOnlyAtEntryAndRequiresAgreement() {
-        var principal = new AuthService.VerifiedPrincipal("EMAIL", "new@example.com", null);
+        var principal = new VerifiedPrincipal("EMAIL", "new@example.com", null);
         assertThatThrownBy(() -> auth.enterVerified(principal, false, "TW"))
                 .isInstanceOf(BizException.class);
         assertThat(accounts).isEmpty();

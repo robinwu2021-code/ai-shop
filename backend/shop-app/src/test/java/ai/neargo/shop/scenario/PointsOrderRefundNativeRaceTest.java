@@ -58,7 +58,7 @@ class PointsOrderRefundNativeRaceTest {
                 new String(
                         new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(),
                         StandardCharsets.UTF_8);
-        for (String table : List.of("ord_order", "ord_sub_order", "ord_item", "ord_after_sale")) {
+        for (String table : List.of("ord_pay_group", "ord_store_order", "ord_item", "ord_after_sale")) {
             int start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
             assertThat(start).isGreaterThanOrEqualTo(0);
             jdbc.execute(schema.substring(start, schema.indexOf(';', start)));
@@ -78,33 +78,33 @@ class PointsOrderRefundNativeRaceTest {
         String root = "R" + suffix, sub = "S" + suffix, first = "A" + suffix, second = "B" + suffix;
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_order(order_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
+                    + " ord_pay_group(pay_group_no,user_no,status,currency,pay_amount,points_integrated,created_at,updated_at)"
                     + " VALUES(?,'U','PAID','CNY',90,1,NOW(),NOW())",
                 root);
         jdbc.update(
-                "INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,"
+                "INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,"
                         + "status,pay_amount,goods_amount,freight_amount,created_at,updated_at)"
                         + " VALUES(?,?,'U','M','ST','FULFILLING',90,100,0,NOW(),NOW())",
                 sub,
                 root);
         jdbc.update(
                 "INSERT INTO"
-                    + " ord_item(sub_order_no,order_no,goods_no,sku_no,qty,paid_share_minor,supply_store_no,created_at,updated_at)"
+                    + " ord_item(store_order_no,pay_group_no,goods_no,sku_no,qty,paid_share_minor,supply_store_no,created_at,updated_at)"
                     + " VALUES(?,?,'G','SKU',1,90,'ST',NOW(),NOW())",
                 sub,
                 root);
         long item =
                 jdbc.queryForObject(
-                        "SELECT id FROM ord_item WHERE sub_order_no=?", Long.class, sub);
+                        "SELECT id FROM ord_item WHERE store_order_no=?", Long.class, sub);
         jdbc.update(
-                "INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,"
+                "INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,"
                         + "type,status,reason,created_at,updated_at)"
                         + " VALUES(?,?,?,'U','M','REFUND_ONLY','REFUNDING','OTHER',NOW(),NOW())",
                 first,
                 sub,
                 root);
         jdbc.update(
-                "INSERT INTO ord_after_sale(after_sale_no,sub_order_no,order_no,user_no,entity_no,"
+                "INSERT INTO ord_after_sale(after_sale_no,store_order_no,pay_group_no,user_no,entity_no,"
                         + "type,status,reason,created_at,updated_at)"
                         + " VALUES(?,?,?,'U','M','REFUND_ONLY','REFUNDING','OTHER',NOW(),NOW())",
                 second,

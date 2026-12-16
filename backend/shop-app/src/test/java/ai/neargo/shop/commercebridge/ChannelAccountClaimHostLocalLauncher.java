@@ -146,7 +146,7 @@ public final class ChannelAccountClaimHostLocalLauncher {
         Runtime.getRuntime().addShutdownHook(new Thread(close,"n2-host-cleanup"));
         try {
             if(!fixture.db.jdbc.queryForObject("SELECT VERSION()",String.class).startsWith("9."))throw new IllegalStateException("MySQL 9 required");
-            if(existing==null){fixture.ownerPhone("15965040911");fixture.auth.setPassword("U",password);StoreEntityClaimLocalLauncher.seed(fixture);}
+            if(existing==null){fixture.ownerPhone("15965040911");fixture.ownerPassword(password);StoreEntityClaimLocalLauncher.seed(fixture);}
             String opsToken=operator.get().token(System.getenv("N2_OPS_TOKEN"));
             tomcat.setBaseDir(scratch.toString());tomcat.setPort(Integer.parseInt(System.getenv().getOrDefault("N2_HOST_PORT","0")));
             tomcat.getConnector().setProperty("address","127.0.0.1");

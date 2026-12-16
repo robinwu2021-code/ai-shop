@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollCommand;
@@ -227,14 +228,11 @@ class PlatformActivityFlowTest {
 
     /** 走完入驻（申请 → 运营通过）的商家，拿 B 端令牌 —— 没入驻的号在 /biz 上一律 403 */
     private String onboardedMerchant(String phone) throws Exception {
-        String user = login(phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"平台活动外人店" + seq + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"平台活动外人店" + seq + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         String bd = TestLogin.operator(mvc(), json, "bd", "bd123");
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
@@ -246,7 +244,7 @@ class PlatformActivityFlowTest {
 
     private Map<String, Object> subOf(String orderNo) {
         return jdbc.queryForMap("select discount_amount, discount_platform, discount_merchant "
-                + "from ord_sub_order where order_no=? limit 1", orderNo);
+                + "from ord_store_order where pay_group_no=? limit 1", orderNo);
     }
 
     private String phone() {

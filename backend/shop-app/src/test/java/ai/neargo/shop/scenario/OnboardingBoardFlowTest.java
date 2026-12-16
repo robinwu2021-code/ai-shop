@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -205,16 +206,12 @@ class OnboardingBoardFlowTest {
 
     /** 走完「C 端提交 → 平台通过」，激活派生出 ACTIVE 主体 + APPLYING 进件占位。 */
     private void approveMerchant(String phone, String name, String communityNo) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"生鲜\",\"desc\":\"社区生鲜店\","
                                 + "\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"" + communityNo + "\"],"
-                                + "\"licenses\":[\"https://cdn/l.jpg\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"licenses\":[\"https://cdn/l.jpg\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
 
         String bd = opsLogin("bd", "bd123");

@@ -20085,7 +20085,7 @@
 [
 "purpose",
 "varchar(16)",
-"用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账",
+"用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）",
 "并入自 fnb_charge_intent"
 ],
 [
@@ -20217,7 +20217,7 @@
 [
 "refund_no",
 "varchar(64)",
-"异常收款原路退回的退款单号（支付库）",
+"near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）",
 "并入自 ord_payment_resolution"
 ]
 ],

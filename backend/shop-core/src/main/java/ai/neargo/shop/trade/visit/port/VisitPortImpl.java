@@ -4,7 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.VisitPort;
-import ai.neargo.shop.store.entity.OrdSubOrder;
+import ai.neargo.shop.store.entity.OrdStoreOrder;
 import ai.neargo.shop.store.entity.OrdVisit;
 import ai.neargo.shop.store.entity.OrdVisitAttendee;
 import ai.neargo.shop.store.entity.OrdVisitLine;
@@ -46,10 +46,10 @@ public class VisitPortImpl implements VisitPort {
     private final VisitMappers.VisitMapper visits;
     private final VisitMappers.VisitLineMapper lines;
     private final VisitMappers.VisitAttendeeMapper attendees;
-    private final OrderMappers.SubOrderMapper subOrders;
+    private final OrderMappers.StoreOrderMapper subOrders;
 
     public VisitPortImpl(VisitMappers.VisitMapper visits, VisitMappers.VisitLineMapper lines,
-            VisitMappers.VisitAttendeeMapper attendees, OrderMappers.SubOrderMapper subOrders) {
+            VisitMappers.VisitAttendeeMapper attendees, OrderMappers.StoreOrderMapper subOrders) {
         this.visits = visits;
         this.lines = lines;
         this.attendees = attendees;
@@ -320,9 +320,9 @@ public class VisitPortImpl implements VisitPort {
         List<String> batches = activeLines(r.checkNo()).stream().map(OrdVisitLine::getBatchNo).distinct().toList();
         if (!batches.isEmpty()) {
             Map<String, String> status = new java.util.HashMap<>();
-            for (OrdSubOrder s : subOrders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .in(OrdSubOrder::getSubOrderNo, batches))) {
-                status.put(s.getSubOrderNo(), s.getStatus());
+            for (OrdStoreOrder s : subOrders.selectList(Wrappers.<OrdStoreOrder>lambdaQuery()
+                    .in(OrdStoreOrder::getStoreOrderNo, batches))) {
+                status.put(s.getStoreOrderNo(), s.getStatus());
             }
             for (String b : batches) {
                 String s = status.get(b);

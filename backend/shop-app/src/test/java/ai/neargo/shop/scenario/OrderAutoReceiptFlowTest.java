@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.job.JobSupport;
 import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.support.TestLogin;
@@ -81,7 +82,7 @@ class OrderAutoReceiptFlowTest {
 
     private String statusOf(String subOrderNo) {
         return jdbc.queryForObject(
-                "select status from ord_sub_order where sub_order_no = ?", String.class, subOrderNo);
+                "select status from ord_store_order where store_order_no = ?", String.class, subOrderNo);
     }
 
     /**
@@ -195,7 +196,7 @@ class OrderAutoReceiptFlowTest {
     void pickupOrderIsNotAutoConfirmed() throws Exception {
         Ctx c = prepare("18600181005", "自提超时测试店", "18600181006", "STORE_PICKUP");
         // 自提单走核销，这里直接把状态推到 FULFILLING（到点待取）并拨老
-        jdbc.update("update ord_sub_order set status = 'FULFILLING' where sub_order_no = ?", c.subOrderNo);
+        jdbc.update("update ord_store_order set status = 'FULFILLING' where store_order_no = ?", c.subOrderNo);
         jdbc.update("insert into ord_status_log (sub_order_no, status, label, operator_type, at,"
                 + " tenant_no, created_at) values (?, 'FULFILLING', '已到点', 'MERCHANT', ?, 'MAIN', now())",
                 c.subOrderNo, System.currentTimeMillis() - 30L * 86_400_000L);
@@ -216,7 +217,7 @@ class OrderAutoReceiptFlowTest {
         ship(c, "SF-AUTO-3");
         backdateShipped(c.subOrderNo, 30);
         // 列名照 schema：金额列是 refund_minor（不是 amount_minor），entity_no 非空
-        jdbc.update("insert into ord_after_sale (after_sale_no, sub_order_no, order_no, user_no,"
+        jdbc.update("insert into ord_after_sale (after_sale_no, store_order_no, pay_group_no, user_no,"
                         + " entity_no, type, status, reason, refund_minor, tenant_no, deleted, version,"
                         + " created_at, updated_at) values (?, ?, 'ORD-X', 'U-X', 'M-X', 'REFUND',"
                         + " 'APPLIED', '测试', 100, 'MAIN', 0, 0, now(), now())",
@@ -251,16 +252,11 @@ class OrderAutoReceiptFlowTest {
 
     private Ctx prepare(String merchantPhone, String shopName, String buyerPhone, String fulfillment)
             throws Exception {
-        String user = login(merchantPhone);
-        String applyNo = json.readTree(mvc().perform(post("/mp/merchant/apply")
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, merchantPhone);
+        String applyNo = json.readTree(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + shopName + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
                                 + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString())
                 .get("data").get("applyNo").asString();
 
         String bd = opsLogin("bd", "bd123");

@@ -393,6 +393,8 @@ CREATE TABLE IF NOT EXISTS `ivc_store_setting` (
   `store_no` varchar(32) NOT NULL,
   `default_tax_type` varchar(16) DEFAULT NULL,
   `invoice_timing` varchar(16) NOT NULL,
+  `no_buyer_action` varchar(16) DEFAULT NULL,
+  `donate_code` varchar(16) DEFAULT NULL,
   `range_alert_key` varchar(64) DEFAULT NULL,
   `next_range_alert_key` varchar(64) DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

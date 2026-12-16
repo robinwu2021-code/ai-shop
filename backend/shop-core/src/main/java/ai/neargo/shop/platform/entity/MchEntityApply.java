@@ -67,7 +67,10 @@ public class MchEntityApply extends BaseEntity {
     }
 
     private String applyNo;
+    /** 申请人号：商家端独立登录后写的就是商家登录人号（列名沿用），与 applicantLoginNo 相同 */
     private String userNo;
+    /** 申请人的商家登录人号（「我的申请」按它查） */
+    private String applicantLoginNo;
 
     /** 审核通过后回填。 */
     private String entityNo;

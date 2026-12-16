@@ -151,7 +151,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
                 orderRows.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
                                 .eq(OrdOrder::getTenantNo, "MAIN")
-                                .eq(OrdOrder::getOrderNo, op.getOrderNo())
+                                .eq(OrdOrder::getPayGroupNo, op.getOrderNo())
                                 .last("FOR UPDATE"));
         if (order == null
                 || !buyer.equals(order.getUserNo())

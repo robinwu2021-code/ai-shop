@@ -281,15 +281,15 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             if (parent == null
                                                     || subs.size() != 1
                                                     || !Objects.equals(
-                                                            op.getOrderNo(), parent.getOrderNo())) {
+                                                            op.getOrderNo(), parent.getPayGroupNo())) {
                                                 throw conflict();
                                             }
-                                            requireCleanSource(parent.getOrderNo());
+                                            requireCleanSource(parent.getPayGroupNo());
                                             var previous =
                                                     declarations.lockByOrder(
                                                             scope.entityNo(),
                                                             scope.storeNo(),
-                                                            parent.getOrderNo());
+                                                            parent.getPayGroupNo());
                                             if (previous != null) {
                                                 if (!key.equals(previous.getRequestKeyHash())
                                                         || !payload.equals(
@@ -312,7 +312,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                 return previous;
                                             }
                                             var facts = facts(op, parent, subs.getFirst());
-                                            if (!OrdOrder.WAIT_OFFLINE_PAY.equals(parent.getStatus())
+                                            if (!manualPayable(parent, facts.child())
                                                     || !"WAIT_PAY".equals(facts.child().getStatus())
                                                     || parent.getVersion()
                                                             != request.expectedOrderRevision()
@@ -329,8 +329,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             row.setDeclarationNo(number("MD"));
                                             row.setOperationNo(op.getOperationNo());
                                             row.setCaller(op.getCaller());
-                                            row.setOrderNo(parent.getOrderNo());
-                                            row.setSubOrderNo(facts.child().getSubOrderNo());
+                                            row.setOrderNo(parent.getPayGroupNo());
+                                            row.setSubOrderNo(facts.child().getStoreOrderNo());
                                             row.setEntityNo(scope.entityNo());
                                             row.setStoreNo(scope.storeNo());
                                             row.setBuyerNo(op.getBuyerNo());
@@ -368,7 +368,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             changed(declarations.insert(row));
                                             changed(
                                                     declarations.confirmParent(
-                                                            parent.getOrderNo(),
+                                                            parent.getPayGroupNo(),
                                                             parent.getVersion(),
                                                             row.getDeclarationNo(),
                                                             payload,
@@ -377,8 +377,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                             actor.actorNo()));
                                             changed(
                                                     declarations.confirmChild(
-                                                            parent.getOrderNo(),
-                                                            facts.child().getSubOrderNo(),
+                                                            parent.getPayGroupNo(),
+                                                            facts.child().getStoreOrderNo(),
                                                             facts.child().getVersion(),
                                                             op.getOperationNo(),
                                                             row.getDeclarationNo(),
@@ -388,13 +388,13 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             changed(declarations.updateById(row));
                                             action(row, "RECEIPT_RECORDED");
                                             status(
-                                                    parent.getOrderNo(),
+                                                    parent.getPayGroupNo(),
                                                     "PAYMENT",
-                                                    OrdOrder.WAIT_OFFLINE_PAY,
+                                                    parent.getStatus(),
                                                     "PAID",
                                                     actor.actorNo());
                                             status(
-                                                    facts.child().getSubOrderNo(),
+                                                    facts.child().getStoreOrderNo(),
                                                     "ORDER",
                                                     "WAIT_PAY",
                                                     "FULFILLING",
@@ -594,6 +594,118 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                 }));
     }
 
+    /**
+     * 人工确认收款还收不收：V4 之前建的柜台单（WAIT_OFFLINE_PAY）照旧；V4 起建的（WAIT_PAY）在门店订单上还没有任何收款
+     * （现金流水、出码/链接收款、终端收款）时也收 —— 转帐这类通用收款收不了的钱仍由店员确认（订单改造 V4）。
+     */
+    private boolean manualPayable(OrdOrder parent, OrdSubOrder child) {
+        if (OrdOrder.WAIT_OFFLINE_PAY.equals(parent.getStatus())) return true;
+        return OrdOrder.WAIT_PAY.equals(parent.getStatus())
+                && "BEAUTY".equals(parent.getCaller())
+                && declarations.storeOrderMoney(child.getStoreOrderNo()) == 0;
+    }
+
+    /** 订单改造 V4：钱经门店订单通用收款收齐时自动记的那笔美业收款（不是店员声明） */
+    static final String STORE_ORDER_METHOD = ManualServiceAdmissionPort.ManualMethod.STORE_ORDER.name();
+
+    @Override
+    public void admitStoreOrderPaid(OrdSubOrder storeOrder) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("admitStoreOrderPaid must join the settlement transaction");
+        }
+        unscoped(() -> {
+            String orderNo = storeOrder.getPayGroupNo();
+            var parent = declarations.lockParent(orderNo);
+            var subs = declarations.lockChildren(orderNo);
+            var op = storeOrder.getSourceOperationNo() == null ? null
+                    : priceQuotes.lockCheckoutOperation("BEAUTY", storeOrder.getSourceOperationNo());
+            if (parent == null || subs.size() != 1 || op == null
+                    || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                    || !Objects.equals(op.getOrderNo(), parent.getPayGroupNo())
+                    || !Objects.equals(op.getEntityNo(), storeOrder.getEntityNo())
+                    || !Objects.equals(op.getStoreNo(), storeOrder.getStoreNo())
+                    || !OrdOrder.WAIT_PAY.equals(parent.getStatus())
+                    || !storeOrder.getStoreOrderNo().equals(subs.getFirst().getStoreOrderNo())) {
+                throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            }
+            requireCleanSource(orderNo);
+            if (declarations.lockByOrder(op.getEntityNo(), op.getStoreNo(), orderNo) != null) {
+                throw conflict();
+            }
+            var facts = facts(op, parent, subs.getFirst());
+            if (!"WAIT_PAY".equals(facts.child().getStatus())) {
+                throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            }
+            var original = original(facts);
+            Instant now = clock.now().truncatedTo(ChronoUnit.MILLIS);
+            String actor = op.getActorNo();
+            String key = CheckoutDigests.hash(json, List.of("STORE_ORDER_RECEIPT_KEY_V1", "MAIN",
+                    op.getEntityNo(), op.getStoreNo(), orderNo, storeOrder.getStoreOrderNo()));
+            String payload = CheckoutDigests.hash(json, Arrays.asList("STORE_ORDER_RECEIPT_V1", actor,
+                    op.getCaller(), op.getOperationNo(), orderNo, parent.getVersion(), STORE_ORDER_METHOD,
+                    parent.getPayAmount(), parent.getCurrency(), now));
+            var row = new OrdManualServiceAdmission();
+            row.setDeclarationNo(number("MD"));
+            row.setOperationNo(op.getOperationNo());
+            row.setCaller(op.getCaller());
+            row.setOrderNo(orderNo);
+            row.setSubOrderNo(storeOrder.getStoreOrderNo());
+            row.setEntityNo(op.getEntityNo());
+            row.setStoreNo(op.getStoreNo());
+            row.setBuyerNo(op.getBuyerNo());
+            row.setCustomerKind(op.getCustomerKind());
+            row.setGuestNo(op.getGuestNo());
+            row.setIdentityRevision(op.getIdentityRevision());
+            row.setAdmissionKind("MANUAL_OFFLINE");
+            // 收款人记柜台结帐的那位店员（声明表要求商户侧操作人）；实际收款流水在 ord_payment / ord_store_collection
+            row.setActorNo(actor);
+            row.setActorRealm(op.getActorRealm());
+            row.setActorKind(op.getActorKind());
+            row.setAccountNo(op.getAccountNo());
+            row.setRequestKeyHash(key);
+            row.setPayloadHash(payload);
+            row.setMethod(STORE_ORDER_METHOD);
+            row.setDeclaredMinor(parent.getPayAmount());
+            row.setCurrency(parent.getCurrency());
+            row.setReceivedAt(utc(now));
+            row.setRecordedAt(utc(now));
+            row.setReceiptProvenance("MANUAL_DECLARATION");
+            row.setPhase(ManualServiceAdmissionPort.STOCK_PENDING);
+            row.setAdmissionRevision(1L);
+            row.setOrderRevision(parent.getVersion());
+            row.setQuoteHash(facts.quote().getQuoteHash());
+            row.setStockAuthority(original.authority());
+            row.setStockLifecycleVersion(original.lifecycleVersion());
+            row.setStockManifestJson(json.writeValueAsString(original));
+            row.setStockManifestHash(original.manifestHash());
+            row.setStockOperationNo(StockDispositionContract.operationNo(original));
+            row.setNextRetryAt(utc(now));
+            stamp(row, actor);
+            changed(declarations.insert(row));
+            changed(declarations.admitStoreOrderParent(orderNo, parent.getVersion(), row.getDeclarationNo(),
+                    payload, now.toEpochMilli(), now.toEpochMilli(), actor));
+            changed(declarations.confirmChild(orderNo, storeOrder.getStoreOrderNo(), facts.child().getVersion(),
+                    op.getOperationNo(), row.getDeclarationNo(), payload));
+            row.setOrderRevision(Math.addExact(parent.getVersion(), 1));
+            changed(declarations.updateById(row));
+            action(row, "RECEIPT_RECORDED");
+            status(orderNo, "PAYMENT", OrdOrder.WAIT_PAY, "PAID", actor,
+                    "STORE_ORDER_PAID", "门店订单收齐", OrdStatusLog.BY_SYSTEM);
+            status(storeOrder.getStoreOrderNo(), "ORDER", "WAIT_PAY", "FULFILLING", actor,
+                    "STORE_ORDER_PAID", "门店订单收齐", OrdStatusLog.BY_SYSTEM);
+            return row;
+        });
+    }
+
+    @Override
+    public boolean progressStoreOrder(String storeOrderNo) {
+        outside();
+        var row = unscoped(() -> declarations.selectOne(Wrappers.<OrdManualServiceAdmission>lambdaQuery()
+                .eq(OrdManualServiceAdmission::getSubOrderNo, storeOrderNo)
+                .eq(OrdManualServiceAdmission::getMethod, STORE_ORDER_METHOD)));
+        return row != null && ManualServiceAdmissionPort.STOCK_PENDING.equals(row.getPhase()) && progress(row, true);
+    }
+
     @Override
     public int recoverPending(int limit) {
         outside();
@@ -715,8 +827,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 || !"MANUAL_OFFLINE".equals(parent.getAdmissionKind())
                 || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
                 || !"MANUAL_OFFLINE".equals(subs.getFirst().getAdmissionKind())
-                || !Objects.equals(op.getOrderNo(), parent.getOrderNo())
-                || !Objects.equals(subs.getFirst().getSubOrderNo(), current.getSubOrderNo())
+                || !Objects.equals(op.getOrderNo(), parent.getPayGroupNo())
+                || !Objects.equals(subs.getFirst().getStoreOrderNo(), current.getSubOrderNo())
                 || !current.getDeclarationNo().equals(observed.getDeclarationNo())
                 || !current.getPayloadHash().equals(observed.getPayloadHash())
                 || !Objects.equals(current.getOrderRevision(), parent.getVersion())
@@ -824,7 +936,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     }
 
     private Original original(Facts facts) {
-        var intent = intents.lock(facts.parent().getOrderNo());
+        var intent = intents.lock(facts.parent().getPayGroupNo());
         if (intent == null || !"COMMITTED".equals(intent.getStatus())) {
             throw conflict();
         }
@@ -839,7 +951,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                         facts.child()
                                                                 .getInventoryLifecycleVersion())
                                                 || !facts.child()
-                                                        .getSubOrderNo()
+                                                        .getStoreOrderNo()
                                                         .equals(need.fulfillmentRef())
                                                 || !facts.op()
                                                         .getStoreNo()
@@ -855,7 +967,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                         line.getSkuNo(),
                                                         line.getQuantity(),
                                                         facts.child().getStoreNo(),
-                                                        facts.child().getSubOrderNo(),
+                                                        facts.child().getStoreOrderNo(),
                                                         facts.child()
                                                                 .getInventoryLifecycleVersion()))
                                 .toList());
@@ -874,13 +986,13 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                 || !facts.op()
                                         .getConfirmationNo()
                                         .equals(intent.getConfirmationNo())
-                                || !facts.child().getSubOrderNo().equals(intent.getSubOrderNo()))) {
+                                || !facts.child().getStoreOrderNo().equals(intent.getSubOrderNo()))) {
             throw conflict();
         }
         return new Original(
                 "MAIN",
                 facts.op().getEntityNo(),
-                facts.parent().getOrderNo(),
+                facts.parent().getPayGroupNo(),
                 intent.getStockAuthority(),
                 facts.child().getInventoryLifecycleVersion(),
                 StockDispositionContract.manifestHash(actual),
@@ -909,7 +1021,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                             ? items.selectList(
                                     Wrappers.<OrdItem>lambdaQuery()
                                             .eq(OrdItem::getTenantNo, "MAIN")
-                                            .eq(OrdItem::getSubOrderNo, op.getSubOrderNo()))
+                                            .eq(OrdItem::getStoreOrderNo, op.getSubOrderNo()))
                             : snapshot.items();
             String observed = sourceReader.sourceHash(op, parent, child, declaration, sourceRows,
                     originalItems, state, lines);
@@ -937,7 +1049,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 lines,
                 clock.now(),
                 parent == null ? null : parent.getPayAmount(),
-                "CNY",
+                currencyOf(parent),
                 view(op, parent, declaration),
                 op.getPurchaseAuthority());
     }
@@ -964,7 +1076,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                     null,
                     null,
                     null,
-                    "CNY",
+                    currencyOf(parent),
                     null,
                     null,
                     ManualServiceAdmissionPort.AWAITING_RECEIPT,
@@ -986,6 +1098,11 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 declaration.getRecordedAt().toInstant(ZoneOffset.UTC),
                 declaration.getPhase(),
                 declaration.getReasonCode());
+    }
+
+    /** 订单改造 V4：币别按订单（柜台结帐按门店定），还没有订单时沿用 CNY */
+    private static String currencyOf(OrdOrder parent) {
+        return parent == null || parent.getCurrency() == null ? "CNY" : parent.getCurrency();
     }
 
     private String admissionState(OrdManualServiceAdmission row) {
@@ -1020,16 +1137,21 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     }
 
     private void status(String no, String aggregate, String from, String to, String actor) {
+        status(no, aggregate, from, to, actor, "MANUAL_RECEIPT", "人工确认服务收款", OrdStatusLog.BY_MERCHANT);
+    }
+
+    private void status(String no, String aggregate, String from, String to, String actor,
+                        String event, String label, String operatorType) {
         var row = new OrdStatusLog();
         row.setTenantNo("MAIN");
         row.setSubOrderNo(no);
         row.setAggregateType(aggregate);
         row.setAggregateNo(no);
-        row.setEvent("MANUAL_RECEIPT");
+        row.setEvent(event);
         row.setFromStatus(from);
         row.setStatus(to);
-        row.setLabel("人工确认服务收款");
-        row.setOperatorType(OrdStatusLog.BY_MERCHANT);
+        row.setLabel(label);
+        row.setOperatorType(operatorType);
         row.setOperatorNo(actor);
         row.setAt(clock.now().toEpochMilli());
         row.setCreatedAt(utc(clock.now()));
@@ -1132,12 +1254,12 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     private OrdOrder parent(String no) {
         return no == null
                 ? null
-                : orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, no));
+                : orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, no));
     }
 
     private OrdSubOrder child(String no) {
         return children.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, no));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, no));
     }
 
     private void stamp(BaseEntity row, String actor) {

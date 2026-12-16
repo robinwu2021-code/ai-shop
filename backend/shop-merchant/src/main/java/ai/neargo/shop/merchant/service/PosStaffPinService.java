@@ -18,10 +18,27 @@ public interface PosStaffPinService {
     record StorePins(boolean required, java.util.Set<String> configuredAccounts) {}
 
     StorePins storePins(String tenant, String entity, String store);
+
+    /**
+     * 离线核验资料（06 号契约 §6.6 第 3 点）：PBKDF2-SHA256，按商家帐号号。上线前设的 PIN 没有这份，不在结果里。
+     * 只给名册在「PIN 开着、本店已绑定的设备」时下发；调用方负责这两个条件。
+     */
+    record OfflinePin(String hash, String salt, int iterations) {
+        public static final String ALGO = "PBKDF2-SHA256";
+    }
+
+    java.util.Map<String, OfflinePin> offlinePins(String tenant, String entity, String store);
     boolean enabled(Scope scope);
     void setEnabled(Scope scope, boolean enabled);
     Result save(Scope scope, String newPin, String currentPin);
     Result verify(Scope scope, String pin);
+
+    /**
+     * 店长授权用（06 号契约 §6.1 manager-grants）：这个商家帐号在本店设的 PIN 对不对。
+     * <b>不动本表的失败计数与锁定</b>（§6.6 第 4 点：授权接口另有计数）；没 pepper、没设都算不对。
+     * 老板的 PIN 行记在 USR+userNo 下，员工记在 MCH+mchAccountNo 下，两种都认。
+     */
+    boolean matchesAccount(String tenant, String entity, String store, String mchAccountNo, String pin);
 
     /** Called only after the caller consumes a scoped recovery grant in the same transaction. */
     Result reset(Scope scope, String newPin);

@@ -55,8 +55,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                 || !OrdRefundExecution.SUCCEEDED.equals(execution.getStatus())
                 || !Integer.valueOf(2).equals(execution.getClosureVersion())
                 || !Objects.equals(sale.getAfterSaleNo(),execution.getAfterSaleNo())
-                || !Objects.equals(sale.getSubOrderNo(),sub.getSubOrderNo())
-                || !Objects.equals(sub.getSubOrderNo(),execution.getSubOrderNo())
+                || !Objects.equals(sale.getStoreOrderNo(),sub.getStoreOrderNo())
+                || !Objects.equals(sub.getStoreOrderNo(),execution.getSubOrderNo())
                 || !Objects.equals(sale.getEntityNo(),sub.getEntityNo()))
             throw new IllegalArgumentException("Refund receipt requires the owner's terminal proof");
         return freezeRefund(sale,sub,new RefundReceiptProof(execution.getExecutionNo(),execution.getCurrency(),
@@ -73,8 +73,8 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                 || !Set.of(ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Phase.POINTS_CONFIRMED,
                         ai.neargo.shop.trade.order.points.OrderPointsRefundCoordinator.Phase.COMMITTED).contains(binding.phase())
                 || !Objects.equals(sale.getAfterSaleNo(),binding.afterSaleNo())
-                || !Objects.equals(sale.getSubOrderNo(),binding.subOrderNo())
-                || !Objects.equals(sub.getSubOrderNo(),binding.subOrderNo())
+                || !Objects.equals(sale.getStoreOrderNo(),binding.subOrderNo())
+                || !Objects.equals(sub.getStoreOrderNo(),binding.subOrderNo())
                 || !Objects.equals(sub.getEntityNo(),sale.getEntityNo()))
             throw new IllegalArgumentException("Points receipt requires the owner's terminal proof");
         var payment=binding.command().payment();
@@ -88,9 +88,11 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
             String getPayChannel,Long getAmountMinor,String getPaymentNo,Long getSucceededAt,String getPlanJson) {}
 
     private PrintFactRef freezeRefund(OrdAfterSale sale,OrdSubOrder sub,RefundReceiptProof execution,Map<String,Object> benefits) {
-        var order=orders.selectOne(new QueryWrapper<OrdOrder>().eq("order_no",sub.getOrderNo())
-                .eq("tenant_no",sub.getTenantNo()));
-        if (order==null || !Objects.equals(order.getCurrency(),execution.getCurrency()))
+        // 订单改造 K3：币别读门店订单；单店零售单没有合并支付单，旧单退回合并支付单
+        var order=sub.getPayGroupNo()==null ? null : orders.selectOne(new QueryWrapper<OrdOrder>()
+                .eq("pay_group_no",sub.getPayGroupNo()).eq("tenant_no",sub.getTenantNo()));
+        String currency=sub.getCurrency()!=null ? sub.getCurrency() : order==null ? null : order.getCurrency();
+        if (currency==null || !Objects.equals(currency,execution.getCurrency()))
             throw new IllegalArgumentException("Refund currency or order binding mismatch");
         var diagnostics=new ArrayList<String>();
         var fields=new LinkedHashMap<String,Object>();
@@ -112,7 +114,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         long sum=0;
         for (var l:plan.lines()) {
             var item=items.selectOne(new QueryWrapper<OrdItem>().eq("id",l.itemId())
-                    .eq("order_no",sub.getOrderNo()).eq("sub_order_no",sub.getSubOrderNo()));
+                    .eq("store_order_no",sub.getStoreOrderNo()));
             if(item==null || item.getTitle()==null) { diagnostics.add("print.sourceRefundLineMissing"); continue; }
             lines.add(Map.of("lineRef",String.valueOf(l.itemId()),"title",item.getTitle(),
                     "quantity",String.valueOf(l.qty()),"unit","件","refundAmount",money(l.amountMinor(),execution.getCurrency())));
@@ -130,7 +132,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         owner.put("executionNo",execution.getExecutionNo()); owner.put("plan",plan); owner.put("fields",fields);
         owner.put("currency",execution.getCurrency()); owner.put("succeededAt",execution.getSucceededAt());
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",sale.getAfterSaleNo(),
-                sub.getOrderNo(),sub.getSubOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",
+                sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",
                 execution.getSucceededAt()==null ? Instant.EPOCH:Instant.ofEpochMilli(execution.getSucceededAt()),
                 execution.getCurrency(),fields,lines,json.writeValueAsString(owner),diagnostics);
     }
@@ -148,7 +150,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         }
         var f=new BizPrintFact();
         f.setTenantNo(tenant); f.setEntityNo(entity); f.setStoreNo(store); f.setSourceType(PrintFactSourceTypes.stored(type)); f.setSourceNo(no);
-        f.setOrderNo(order); f.setSubOrderNo(sub);
+        f.setPayGroupNo(order); f.setStoreOrderNo(sub);
         f.setPrintFactNo(BizKey.next(BizKey.BUSINESS_PRINT_FACT));
         f.setBizRevision("1"); f.setScene(scene); f.setTriggerType(trigger); f.setSourceFactKey(key);
         f.setReceiptIntentKey(key); f.setPayloadSchemaVersion(1); f.setSourceOccurredAt(LocalDateTime.ofInstant(at,ZoneOffset.UTC));
@@ -190,7 +192,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         return new PrintFactRef(f.getTenantNo(),f.getEntityNo(),f.getStoreNo(),PrintFactSourceTypes.api(f.getSourceType()),f.getPrintFactNo(),f.getBizRevision(),f.getScene(),f.getSnapshotHash());
     }
     public List<PrintFactRef> referencesByOrder(PrintScope s,String no) {
-        return rows.selectList(scoped(s).ne("source_type",PrintFactSourceTypes.ORDER).and(w->w.eq("source_no",no).or().eq("order_no",no).or().eq("sub_order_no",no))
+        return rows.selectList(scoped(s).ne("source_type",PrintFactSourceTypes.ORDER).and(w->w.eq("source_no",no).or().eq("pay_group_no",no).or().eq("store_order_no",no))
                 .orderByAsc("id").last("LIMIT 101")).stream().map(this::ref).toList();
     }
     public PrintFactRef resolveReference(PrintSourceReference r,PrintScope scope) {
@@ -198,7 +200,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         var query=scoped(scope).eq("source_type",PrintFactSourceTypes.stored(r.type()))
                 .eq("print_fact_no",r.factNo()).eq("biz_revision",r.revision()).eq("scene",r.scene());
         if ("REFUND".equals(r.type()))
-            query.and(alias->alias.eq("source_no",r.no()).or().eq("order_no",r.no()).or().eq("sub_order_no",r.no()));
+            query.and(alias->alias.eq("source_no",r.no()).or().eq("pay_group_no",r.no()).or().eq("store_order_no",r.no()));
         else query.eq("source_no",r.no());
         var f=rows.selectOne(query);
         if(f==null)throw new PrintFailure("print.factNotFound"); return ref(f);
@@ -207,9 +209,9 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
     public PrintFact snapshot(PrintFactRef r) {
         var f=rows.selectOne(scoped(new PrintScope(r.tenantNo(),r.entityNo(),r.storeNo())).eq("print_fact_no",r.factNo()));
         if(f==null||!ref(f).equals(r))throw new PrintFailure("print.factNotFound");
-        return new PrintFact(r,f.getOrderNo(),f.getSubOrderNo(),f.getTriggerType(),f.getSourceFactKey(),
+        return new PrintFact(r,f.getPayGroupNo(),f.getStoreOrderNo(),f.getTriggerType(),f.getSourceFactKey(),
                 f.getSourceOccurredAt().toInstant(ZoneOffset.UTC),f.getPayloadSchemaVersion(),
-                new FrozenJson(f.getSnapshot(),f.getSnapshotHash()),Printability.valueOf(f.getPrintability()),
+                new FrozenJson(PrintSnapshotJson.canonical(json,f.getSnapshot()),f.getSnapshotHash()),Printability.valueOf(f.getPrintability()),
                 f.getBlockCode(),Arrays.asList(json.readValue(f.getDiagnostics(),String[].class)));
     }
     public PrintExecutionGuard executionGuard(PrintFactRef r) {

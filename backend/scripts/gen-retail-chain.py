@@ -607,8 +607,8 @@ def resolve_keys(eps, keys):
     if ALIASES.exists():
         for line in ALIASES.read_text(encoding="utf-8").splitlines():
             cols = line.split("\t")
-            if len(cols) == 3 and not line.startswith("#"):
-                aliases[inv.api_key(cols[0], cols[1])] = inv.api_key(cols[0], cols[2])
+            if len(cols) in (3, 4) and not line.startswith("#"):
+                aliases[inv.api_key(cols[0], cols[1])] = inv.api_key(cols[3] if len(cols) == 4 else cols[0], cols[2])
     out = {}
     for k in keys:
         if k in eps:

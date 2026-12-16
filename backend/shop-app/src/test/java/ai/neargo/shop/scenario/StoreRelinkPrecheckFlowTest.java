@@ -26,8 +26,8 @@ class StoreRelinkPrecheckFlowTest {
     }
     String target(MerchantPlatformOnboardingFlowTest.Shop s) {
         String no="E"+UUID.randomUUID().toString().replace("-","");
-        jdbc.update("INSERT INTO mch_entity(entity_no,name,status,market,created_at,updated_at) SELECT ?,name,'ACTIVE',market,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_entity WHERE entity_no=?",no,s.entity());
-        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,is_owner,is_primary,status,created_at,updated_at) SELECT ?,?,user_no,1,0,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_account WHERE entity_no=? AND is_owner=1",
+        jdbc.update("INSERT INTO mch_entity(entity_no,name,status,market,owner_login_no,created_at,updated_at) SELECT ?,name,'ACTIVE',market,owner_login_no,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_entity WHERE entity_no=?",no,s.entity());
+        jdbc.update("INSERT INTO mch_account(mch_account_no,entity_no,user_no,login_no,is_owner,is_primary,status,created_at,updated_at) SELECT ?,?,user_no,login_no,1,0,'ACTIVE',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_account WHERE entity_no=? AND is_owner=1",
                 "A"+UUID.randomUUID().toString().replace("-",""),no,s.entity());
         return no;
     }
@@ -70,7 +70,7 @@ class StoreRelinkPrecheckFlowTest {
     @Test void currentPlatformApplicationAndVoidedOfflineHistoryAreBlockers() throws Exception {
         var f=fixture();var s=f.shop();String to=target(s);
         // 旧入驻送审已只读（S5a），历史上仍在审的申请由库里直接造
-        jdbc.update("INSERT INTO mch_entity_apply(apply_no,user_no,entity_no,name,status,created_at,updated_at) SELECT ?,user_no,?,'Pending platform','PENDING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_account WHERE entity_no=? AND is_owner=1",
+        jdbc.update("INSERT INTO mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,status,created_at,updated_at) SELECT ?,login_no,login_no,?,'Pending platform','PENDING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM mch_account WHERE entity_no=? AND is_owner=1",
                 "MA"+UUID.randomUUID().toString().replace("-","").substring(0,30),s.entity(),s.entity());
         jdbc.update("INSERT INTO ord_payment(record_no,source,entity_no,store_no,amount_minor,currency,status,deleted) VALUES(?,'OFFLINE',?,?,1,'CNY','CANCELLED',1)",
                 "R"+UUID.randomUUID().toString().replace("-","").substring(0,31),s.entity(),s.store());

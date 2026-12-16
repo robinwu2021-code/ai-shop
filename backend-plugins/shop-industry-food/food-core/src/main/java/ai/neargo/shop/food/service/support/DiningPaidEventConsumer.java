@@ -17,6 +17,11 @@ import java.util.Set;
  */
 public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
     static final String SUB_ORDER_PAID = "SUB_ORDER_PAID";
+    /** 订单改造 K5：门店订单付清，带 caller；只认餐饮的单。SUB_ORDER_PAID 留到所有发布方都改完（K7） */
+    static final String STORE_ORDER_PAID = "STORE_ORDER_PAID";
+    /** 订单改造 V2：后付结帐建的门店订单取消 → 结帐单 CANCELLED、这桌照常用餐（同样只认餐饮的单） */
+    static final String STORE_ORDER_CANCELLED = "STORE_ORDER_CANCELLED";
+    static final String FOOD = "FOOD";
 
     private final ObjectProvider<DiningTransactionRecoveryService> recovery;
     private final ObjectMapper json;
@@ -28,15 +33,22 @@ public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
 
     @Override public String handlerId() { return "food-dining-paid"; }
     @Override public boolean afterCommitOnly() { return true; }
-    @Override public Set<String> eventTypes() { return Set.of(SUB_ORDER_PAID); }
-    @Override public boolean supports(String eventType) { return SUB_ORDER_PAID.equals(eventType); }
+    @Override public Set<String> eventTypes() { return Set.of(SUB_ORDER_PAID, STORE_ORDER_PAID, STORE_ORDER_CANCELLED); }
+    @Override public boolean supports(String eventType) { return eventTypes().contains(eventType); }
 
     @Override
     protected void consume(String eventType, String body) {
         if (!(recovery.getIfAvailable() instanceof DiningTransactionRecoveryServiceImpl local)) return;
         var payload = json.readTree(body);
         var entity = payload.path("entityNo").asString(null);
-        var storeOrder = payload.path("subOrderNo").asString(null);
+        String storeOrder;
+        if (STORE_ORDER_PAID.equals(eventType) || STORE_ORDER_CANCELLED.equals(eventType)) {
+            // 别的行业的单不碰；同一张单两个事件都到时 recoverPaid 按租约去重，不会重复出菜
+            if (!FOOD.equals(payload.path("caller").asString(null))) return;
+            storeOrder = payload.path("storeOrderNo").asString(null);
+        } else {
+            storeOrder = payload.path("subOrderNo").asString(null);
+        }
         local.recoverPaid(entity, storeOrder);
     }
 }

@@ -83,17 +83,17 @@ public final class OrderLogisticsFixture {
     public static String seed(JdbcTemplate jdbc, boolean paidLedger,
                               String buyer, String fulfillment) {
         String sub = "LG" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,pay_amount,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,pay_amount,created_at,updated_at) "
                 + "VALUES (?,?,'PAID',1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, buyer);
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,pay_amount,receiver_phone,created_at,updated_at) "
                 + "VALUES (?,?,?,?,?,?,'WAIT_FULFILL',1000,'13900000099',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, buyer, "LG-MERCHANT", "LG-STORE", fulfillment);
-        jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,title,qty,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_item (store_order_no,pay_group_no,goods_no,sku_no,title,qty,created_at,updated_at) "
                 + "VALUES (?,?,'LG-GOODS','LG-SKU','物流商品',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub);
         if (paidLedger) {
             // 收款在 near-pay：本库只留订单上的渠道交易号；付款人 openid 不在主应用（微信物流键按 SELF）
-            jdbc.update("UPDATE ord_order SET pay_trade_no=? WHERE order_no=?", "TX-" + sub, "O-" + sub);
+            jdbc.update("UPDATE ord_pay_group SET pay_trade_no=? WHERE pay_group_no=?", "TX-" + sub, "O-" + sub);
         }
         return sub;
     }

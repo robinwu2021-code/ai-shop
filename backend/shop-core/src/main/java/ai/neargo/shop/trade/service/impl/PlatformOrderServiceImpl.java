@@ -219,8 +219,8 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
     private List<String> subOrdersOf(OrderVO vo) {
         List<String> nos = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                                .eq(OrdSubOrder::getOrderNo, vo.orderNo()))
-                        .stream().map(OrdSubOrder::getSubOrderNo).toList());
+                                .eq(OrdSubOrder::getPayGroupNo, vo.orderNo()))
+                        .stream().map(OrdSubOrder::getStoreOrderNo).toList());
         return nos.isEmpty() ? List.of(vo.orderNo()) : nos;
     }
 
@@ -246,7 +246,7 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
         Page<OrdSubOrder> p = subOrderMapper.selectPage(Page.of(page, size), w);
 
         List<OrderVO> records = p.getRecords().stream()
-                .map(s -> new OrderVO(s.getSubOrderNo(), s.getOrderNo(), s.getStatus(),
+                .map(s -> new OrderVO(s.getStoreOrderNo(), s.getPayGroupNo(), s.getStatus(),
                         s.getFulfillment(), s.getEntityNo(), s.getEntityName(),
                         List.of(),
                         OrderVO.Amount.of(nz(s.getGoodsAmount()), nz(s.getFreightAmount()),

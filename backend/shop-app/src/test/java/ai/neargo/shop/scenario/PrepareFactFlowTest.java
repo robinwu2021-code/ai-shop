@@ -47,7 +47,7 @@ class PrepareFactFlowTest {
         CyclicBarrier bothRead = new CyclicBarrier(2);
         doAnswer(call -> {
             OrdSubOrder sub = call.getArgument(0);
-            if (no.equals(sub.getSubOrderNo())) {
+            if (no.equals(sub.getStoreOrderNo())) {
                 bothRead.await(10, TimeUnit.SECONDS);
             }
             return call.callRealMethod();
@@ -62,33 +62,33 @@ class PrepareFactFlowTest {
         }
 
         assertThat(logCount(no)).isOne();
-        assertThat(jdbc.queryForObject("select version from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select version from ord_store_order where store_order_no = ?",
                 Long.class, no)).isEqualTo(1L);
-        Long firstTime = jdbc.queryForObject("select prepared_at from ord_sub_order where sub_order_no = ?",
+        Long firstTime = jdbc.queryForObject("select prepared_at from ord_store_order where store_order_no = ?",
                 Long.class, no);
         assertThat(firstTime).isPositive();
         orders.prepare("M0001", "ST0001", no);
         assertThat(logCount(no)).isOne();
-        assertThat(jdbc.queryForObject("select prepared_at from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select prepared_at from ord_store_order where store_order_no = ?",
                 Long.class, no)).isEqualTo(firstTime);
     }
 
     @Test
     void existingAfterSaleSlotBlocksFactEvenBeforeTicketIsVisible() {
         String no = insertOrder();
-        jdbc.update("update ord_sub_order set open_after_sale_no = 'AS-IN-FLIGHT' where sub_order_no = ?", no);
+        jdbc.update("update ord_store_order set open_after_sale_no = 'AS-IN-FLIGHT' where store_order_no = ?", no);
 
         assertThatThrownBy(() -> orders.prepare("M0001", "ST0001", no))
                 .isInstanceOf(BizException.class)
                 .extracting(failure -> ((BizException) failure).errorCode()).isEqualTo(ErrorCode.CONFLICT);
         assertThat(logCount(no)).isZero();
-        assertThat(jdbc.queryForObject("select prepared_at from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select prepared_at from ord_store_order where store_order_no = ?",
                 Long.class, no)).isNull();
     }
 
     private String insertOrder() {
         String no = "PF-" + UUID.randomUUID();
-        jdbc.update("insert into ord_sub_order (sub_order_no, order_no, user_no, entity_no, store_no, "
+        jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, store_no, "
                         + "status, fulfillment, pay_amount, goods_amount, tenant_no, version, deleted, "
                         + "created_at, updated_at) values (?, ?, 'U-PREPARE', 'M0001', 'ST0001', "
                         + "'WAIT_FULFILL', 'EXPRESS', 1000, 1000, 'MAIN', 0, 0, now(), now())", no, "P-" + no);

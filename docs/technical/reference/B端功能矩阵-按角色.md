@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 56 个权限点 × 575 个受控端点**。
+统计：**6 个角色 × 56 个权限点 × 588 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,8 +16,8 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 110 | ✅ | — | — | — | — | — |
-| `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | ✅ | ✅ | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 113 | ✅ | — | — | — | — | — |
+| `STOCK` | 改库存（含门店库存） | 52 | ✅ | ✅ | — | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | ✅ | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
@@ -25,12 +25,12 @@
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 20 | ✅ | — | — | — | — | — |
 | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
+| `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `PRINT_READ` | 更正与作废 App 外收款记录（原因必填、留痕） | 16 | ✅ | ✅ | ✅ | — | — | — |
-| `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 15 | ✅ | ✅ | — | — | — | — |
+| `PRINT_CONFIG` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
 | `PRINT_RESOLVE` | 更正与作废 App 外收款记录（原因必填、留痕） | 14 | ✅ | ✅ | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | ✅ | — | — | — | ✅ |
-| `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | ✅ | — | — | — |
-| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 12 | ✅ | ✅ | — | — | — | — |
+| `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 13 | ✅ | ✅ | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 10 | ✅ | ✅ | ✅ | — | ✅ | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 7 | ✅ | — | — | — | — | — |
@@ -48,7 +48,7 @@
 | `PRINT_EXPORT` | 更正与作废 App 外收款记录（原因必填、留痕） | 3 | ✅ | ✅ | ✅ | — | — | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 2 | ✅ | — | ✅ | — | — | — |
-| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | — | — | — | — | — |
+| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | ✅ | ✅ | — | — | — |
 | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -73,7 +73,7 @@
 | `SERVICE_TASK_APPROVE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 28 项**：`STORE_ADMIN`、`FINANCE`、`SV_RECHARGE_CREATE`、`SV_ACCOUNT_READ`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`PRICING_TAX_UPDATE`、`ENT_USE`、`PRICING_CONFIG_UPDATE`、`CASH_RECEIVE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRICING_TAX_READ`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
+**只有 OWNER 能碰的 27 项**：`STORE_ADMIN`、`FINANCE`、`SV_RECHARGE_CREATE`、`SV_ACCOUNT_READ`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`PRICING_TAX_UPDATE`、`ENT_USE`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRICING_TAX_READ`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -108,8 +108,9 @@
 - `/biz/role/{roleCode}/delete`
 - `/biz/roles`
 - `/biz/staff`
-- `/biz/staff/login`
+- `/biz/staff/contact`
 - `/biz/staff/logs`
+- `/biz/staff/next-employee-code`
 - `/biz/staff/status`
 - `/biz/staff/store`
 - `/biz/staff/{mchAccountNo}/status`
@@ -119,6 +120,8 @@
 - `/biz/store/entity`
 - `/biz/store/entity/relink-check`
 - `/biz/store/payment`
+- `/biz/store/photo/preview`
+- `/biz/store/photos`
 - `/biz/store/rename`
 - `/biz/store/settings/basic`
 - `/biz/store/settings/contact`
@@ -191,7 +194,7 @@
 - `/biz/x/commerce/sync-runs/{runNo}/items`
 - `/biz/x/commerce/sync-runs/{runNo}:cancel-queued`
 
-### `STOCK`　（OWNER、MANAGER、CLERK、PICKER）
+### `STOCK`　（OWNER、MANAGER、PICKER）
 
 - `/biz/fulfillment/carriers`
 - `/biz/goods`
@@ -437,7 +440,7 @@
 - `/biz/order/{subOrderNo}/trace`
 - `/biz/service-orders/{orderNo}/manual-admission`
 - `/biz/service-orders/{orderNo}/manual-source`
-- `/biz/store-orders/{orderNo}`
+- `/biz/store-orders/{storeOrderNo}`
 
 ### `VERIFY`　（OWNER、MANAGER、CLERK）
 
@@ -458,6 +461,26 @@
 - `/biz/x/food/service-entitlements/extend`
 - `/biz/x/food/service-entitlements/grant`
 - `/biz/x/food/service-entitlements/list`
+
+### `INVOICE_READ`　（OWNER、MANAGER、CLERK）
+
+- `/biz/invoice-applications`
+- `/biz/invoice-applications/{applicationNo}`
+- `/biz/invoice-applications/{applicationNo}/events`
+- `/biz/invoice-applications/{applicationNo}/revisions`
+- `/biz/invoice-channel-accounts`
+- `/biz/invoice-channel-routes`
+- `/biz/invoice-setup/profile`
+- `/biz/invoice-setup/providers`
+- `/biz/invoice-setup/store-items`
+- `/biz/invoice-setup/store-settings`
+- `/biz/invoices`
+- `/biz/invoices/upload-backlog`
+- `/biz/invoices/{invoiceNo}`
+- `/biz/invoices/{invoiceNo}/deliveries`
+- `/biz/invoices/{invoiceNo}/documents`
+- `/biz/invoices/{invoiceNo}/print-facts`
+- `/biz/invoices/{invoiceNo}/timeline`
 
 ### `PRINT_READ`　（OWNER、MANAGER、CLERK）
 
@@ -480,20 +503,20 @@
 
 ### `PRINT_CONFIG`　（OWNER、MANAGER）
 
-- `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run`
-- `/biz/print/routes/{routeNo}/versions/{versionNo}/publish`
 - `/biz/print/routes`
 - `/biz/print/routes/{routeNo}/versions`
+- `/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run`
+- `/biz/print/routes/{routeNo}/versions/{versionNo}/publish`
 - `/biz/print/scene-policies`
 - `/biz/print/scene-policies/{scene}`
 - `/biz/print/scenes/{scene}/examples`
 - `/biz/print/scenes/{scene}/fields`
 - `/biz/print/template-resolutions/preview`
+- `/biz/print/templates`
+- `/biz/print/templates/{templateNo}/versions`
 - `/biz/print/templates/{templateNo}/versions/{versionNo}`
 - `/biz/print/templates/{templateNo}/versions/{versionNo}/preview`
 - `/biz/print/templates/{templateNo}/versions/{versionNo}/publish`
-- `/biz/print/templates`
-- `/biz/print/templates/{templateNo}/versions`
 
 ### `PRINT_RESOLVE`　（OWNER、MANAGER）
 
@@ -528,34 +551,19 @@
 - `/biz/x/commerce/after-sales/{caseNo}:apply-decision`
 - `/biz/x/commerce/stores/{storeNo}/after-sales`
 
-### `INVOICE_READ`　（OWNER、MANAGER、CLERK）
-
-- `/biz/invoice-applications`
-- `/biz/invoice-applications/{applicationNo}`
-- `/biz/invoice-applications/{applicationNo}/events`
-- `/biz/invoice-applications/{applicationNo}/revisions`
-- `/biz/invoice-setup/store-items`
-- `/biz/invoice-setup/store-settings`
-- `/biz/invoices`
-- `/biz/invoices/upload-backlog`
-- `/biz/invoices/{invoiceNo}`
-- `/biz/invoices/{invoiceNo}/deliveries`
-- `/biz/invoices/{invoiceNo}/documents`
-- `/biz/invoices/{invoiceNo}/print-facts`
-- `/biz/invoices/{invoiceNo}/timeline`
-
 ### `INVOICE_SETUP`　（OWNER、MANAGER）
 
 - `/biz/invoice-applications/{applicationNo}/cancellations`
 - `/biz/invoice-applications/{applicationNo}/rejections`
-- `/biz/invoice-channel-accounts`
 - `/biz/invoice-channel-accounts/{accountNo}/credentials`
-- `/biz/invoice-channel-routes`
-- `/biz/invoice-setup/profile`
+- `/biz/invoice-channel-accounts/{accountNo}/verification`
+- `/biz/invoice-channel-requests`
+- `/biz/invoice-channel-requests/{requestNo}/cancellation`
+- `/biz/invoice-channel-routes/activations`
+- `/biz/invoice-channel-routes/activations/check`
 - `/biz/invoice-setup/provider-ranges`
 - `/biz/invoice-setup/provider-tracks`
 - `/biz/invoice-setup/provider-verification`
-- `/biz/invoice-setup/providers`
 - `/biz/invoice-setup/ranges`
 - `/biz/invoice-setup/store-items/{storeItemNo}`
 
@@ -602,7 +610,7 @@
 - `/biz/invoices/{invoiceNo}/provider-checks`
 - `/biz/invoices/{invoiceNo}/reissue`
 - `/biz/invoices/{invoiceNo}/retransmissions`
-- `/biz/store-orders/{orderNo}/invoice-data`
+- `/biz/store-orders/{storeOrderNo}/invoice-data`
 
 ### `PRINT_DEVICE`　（OWNER、MANAGER）
 
@@ -692,9 +700,9 @@
 ### `ORDER_CREATE`　（OWNER、CLERK）
 
 - `/biz/store-orders`
-- `/biz/store-orders/{orderNo}/cancel`
+- `/biz/store-orders/{storeOrderNo}/cancel`
 
-### `CASH_RECEIVE`　（OWNER）
+### `CASH_RECEIVE`　（OWNER、MANAGER、CLERK）
 
 - `/biz/checkout/{operationNo}/offline-receipts`
 - `/biz/service-orders/{orderNo}/manual-receipts`

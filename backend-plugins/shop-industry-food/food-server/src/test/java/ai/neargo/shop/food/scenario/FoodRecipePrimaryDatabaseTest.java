@@ -313,7 +313,7 @@ class FoodRecipePrimaryDatabaseTest {
                         channelDraftOverHttp(http);
                         assertThat(bridgeFailure.get()).isNull();
                         assertThat(expectedUpstreamFailures).hasValue(1);
-                        for (String table : List.of("prd_goods", "ord_order")) {
+                        for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
                         }
                     });

@@ -60,14 +60,38 @@ class BizEndpointPermTest {
                     // 邮箱验证码（ADR-051）：与短信验证码同性质 —— 登录前发码，作用对象是填的那个邮箱
                     "/biz/auth/email-otp/send",
                     "/biz/auth/staff-login",
+                    // 首次登录与忘记密码（TDD-POS统一登录与角色权限 S-2）：登录前发码与设密码，作用对象是填的那个号码
+                    "/biz/auth/password/reset/otp",
+                    "/biz/auth/password/reset",
+                    // 店长授权（S-4）：调用者是本店成员（memberOfSelectedStore），店长权限由服务按店长本人现算
+                    "/biz/auth/manager-grants",
+                    "/biz/auth/manager-grants/offline",
+                    // 终端退款申请（S-7）：有 mch:pay:refund，或凭对应该权限的一次性店长授权单 —— 两条路由服务按申请人现判，
+                    // 不能挂单一权限码；查询给有退款或收款权限的人（控制器内判，缺权限仍回 70006）
+                    "/biz/store-orders/{storeOrderNo}/terminal-refunds",
+                    "/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}",
+                    // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
+                    "/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return",
+                    // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
+                    "/biz/store-orders/refunds",
+                    "/biz/store-orders/refunds/get",
+                    // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
+                    "/biz/number/segment/allocate",
+                    // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
+                    "/biz/stored-value/consumptions/order/{orderNo}/refund",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），
                     // 拿不到别人的。挂 biz 权限码反而错了 —— 店员也该能给自己设密码，
                     // 而他一个 biz:* 都可能没有
                     "/biz/auth/password",
+                    // 锁屏核对本人密码：同样只作用于调用者本人，不收 principal
+                    "/biz/auth/verify-password",
                     // 本人登录凭证与注销：作用对象同样是调用者本人；员工会话只读，写操作在服务里回 10403
                     "/biz/auth/account",
+                    // 员工本人改自己的密码与联络方式（A4、A5）：只认员工会话，无需权限码
+                    "/biz/staff/me/password",
+                    "/biz/staff/me/contact",
                     "/biz/auth/phone/change",
                     "/biz/auth/email/bind",
                     "/biz/auth/deregister/precheck",
@@ -276,19 +300,25 @@ class BizEndpointPermTest {
                     // 发票（ADR-063）：同一路径上查与开分属两个码，这里登记读的那一个，开 / 作废在注解里各自判
                     // 门店零售单（TDD-统一订单与开票资料 P1）：建 / 取消用建单码，看单沿订单查看码，
                     // 补开票资料是开票前一步，用开票码（店员有）。改价、零税率 / 免税在服务里按行另判
+                    put("/biz/order/summary", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
-                    put("/biz/store-orders/{orderNo}", BizPerms.ORDER_VIEW);
-                    put("/biz/store-orders/{orderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
-                    put("/biz/store-orders/{orderNo}/cancel", BizPerms.ORDER_CREATE);
+                    put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
+                    put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
+                    put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
                     // 指定终端收款：复用收银台收款码（TDD-门店销售单指定终端收款，J-3）
-                    put("/biz/store-orders/{orderNo}/terminal-payments", BizPerms.PAY_COLLECT);
-                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
-                    put("/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
-                    put("/biz/invoice-channel-accounts", BizPerms.INVOICE_SETUP);
+                    put("/biz/store-orders/collections", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}", BizPerms.PAY_COLLECT);
+                    put("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel", BizPerms.PAY_COLLECT);
+                    // 发票设置优化 S8：店员可看账户与路由（GET 读码，POST 设置码；同一路径登记读的那一个）
+                    put("/biz/invoice-channel-accounts", BizPerms.INVOICE_READ);
                     put("/biz/invoice-channel-accounts/{accountNo}/credentials", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-accounts/{accountNo}/verification", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-requests", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-channel-requests/{requestNo}/cancellation", BizPerms.INVOICE_SETUP);
-                    put("/biz/invoice-channel-routes", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-routes", BizPerms.INVOICE_READ);
+                    put("/biz/invoice-channel-routes/activations", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-channel-routes/activations/check", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-applications", BizPerms.INVOICE_READ);
                     put("/biz/invoice-applications/{applicationNo}", BizPerms.INVOICE_READ);
                     put("/biz/invoice-applications/{applicationNo}/revisions", BizPerms.INVOICE_READ);
@@ -312,11 +342,11 @@ class BizEndpointPermTest {
                     put("/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void", BizPerms.INVOICE_VOID);
                     put("/biz/invoices/{invoiceNo}/revocation", BizPerms.INVOICE_VOID);
                     put("/biz/invoices/{invoiceNo}/reissue", BizPerms.INVOICE_ISSUE);
-                    put("/biz/invoice-setup/profile", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/profile", BizPerms.INVOICE_READ);
                     put("/biz/invoice-setup/ranges", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-setup/provider-verification", BizPerms.INVOICE_SETUP);
                     put("/biz/invoice-setup/provider-ranges", BizPerms.INVOICE_SETUP);
-                    put("/biz/invoice-setup/providers", BizPerms.INVOICE_SETUP);
+                    put("/biz/invoice-setup/providers", BizPerms.INVOICE_READ);
                     put("/biz/invoice-setup/provider-tracks", BizPerms.INVOICE_SETUP);
                     // 门店开票设定与常用品项（TDD-统一订单与开票资料 P2）：收银员要读（快选），改只给设置码；同一路径登记读的那一个
                     put("/biz/invoice-setup/store-settings", BizPerms.INVOICE_READ);
@@ -756,9 +786,14 @@ class BizEndpointPermTest {
                     put("/biz/staff/{mchAccountNo}/status", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
                     put("/biz/staff/store", BizPerms.STORE_ADMIN);
                     put("/biz/staff/{mchAccountNo}/store", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
-                    put("/biz/staff/login", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/login", BizPerms.STAFF_PWD_RESET);         // A3：老板或店长（本店非店长员工）
+                    put("/biz/staff/password", BizPerms.STAFF_PWD_RESET);      // A2 重设员工密码
                     // 「谁给谁加了什么权限」本身就是权限信息：能看它的人不该比能改它的人多
                     put("/biz/staff/logs", BizPerms.STORE_ADMIN);
+                    // 加员工页的默认员工编号（19 号方案 A9）：与加员工同一权限
+                    put("/biz/staff/next-employee-code", BizPerms.STORE_ADMIN);
+                    put("/biz/staff/temp-password", BizPerms.STAFF_PWD_RESET);   // 19 号方案 A12：老板（*）或店长
+                    put("/biz/staff/contact", BizPerms.STORE_ADMIN);             // 19 号方案 A13
                     // 角色定义（V71 自定义角色）。与员工管理同一档 ——
                     // **能改角色 = 能一次性改掉所有持有者的能力**，比给某个人授权影响更大
                     put("/biz/roles", BizPerms.STORE_ADMIN);
@@ -865,7 +900,6 @@ class BizEndpointPermTest {
                     put(
                             "/biz/stored-value/consumptions/orders/{orderNo}/cancel",
                             BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/order/{orderNo}/refund", BizPerms.PAY_REFUND);
                     put("/biz/stored-value/consumptions/resolve", BizPerms.SV_CONSUME_CREATE);
 
                     // The syntax parser also recognizes fully qualified mapping/permission
@@ -1031,6 +1065,10 @@ class BizEndpointPermTest {
                     put("/biz/x/food/service-entitlements/banquet-plan", BizPerms.VERIFY);
                     put("/biz/x/food/service-entitlements/confirm-attendance", BizPerms.VERIFY);
                     put("/biz/x/food/service-entitlements/list", BizPerms.VERIFY);
+                    // 订单改造 V2：结帐单读、一桌帐单读；后付一桌结帐建门店订单（收款走通用门店订单收款，原整桌当面收款已删）
+                    put("/biz/x/food/settlements/{settlementNo}", BizPerms.ORDER_VIEW);
+                    put("/biz/x/food/checks/{checkNo}/tender", BizPerms.ORDER_VIEW);
+                    put("/biz/x/food/checks/checkout", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",
@@ -1160,9 +1198,11 @@ class BizEndpointPermTest {
 
     private static final String MALL_BUYER_PREFIX = "/biz/stores/{storeNo}/mall/";
 
+    private static final String PREVIEW_PRODUCTS = "/biz/stores/${shop.commerce.preview.store}/mall/products";
+
     private static boolean commerceDecided(String path) {
         return FOUNDATION_READS.containsKey(path) || END_ENTRY_DUTY.contains(path)
-                || path.startsWith(MALL_BUYER_PREFIX);
+                || path.startsWith(MALL_BUYER_PREFIX) || path.equals(PREVIEW_PRODUCTS);
     }
 
     @Test
@@ -1170,6 +1210,16 @@ class BizEndpointPermTest {
     void commerceDecisionsAreEnforced() throws IOException {
         Set<String> missing = new TreeSet<>();
         Set<String> seen = new TreeSet<>();
+        Path support = Path.of("../commerce/commerce-spring-boot-starter/src/main/java",
+                "ai/neargo/commerce/starter/http/MallHttpSupport.java");
+        var buyerGuard = BizEndpointSource.parse(Files.readString(support)).methods().stream()
+                .filter(m -> m.owner().equals("MallHttpSupport") && m.name().equals("buyer"))
+                .anyMatch(m -> m.calls("context.buyer(store, capability)"));
+        assertThat(buyerGuard).as("Routed purchases must check the buyer's store and capability").isTrue();
+        Path preview = Path.of("../shop-gateway/src/main/java/ai/neargo/shop/commercebridge/StorePreviewReader.java");
+        assertThat(BizEndpointSource.parse(Files.readString(preview)).methods())
+                .filteredOn(method -> method.name().equals("products"))
+                .singleElement().satisfies(method -> assertThat(method.calls("authority.buyer(store, BROWSE)")).isTrue());
         for (var e : sourceEndpoints()) {
             String path = e.path();
             if (!commerceDecided(path)) continue;
@@ -1178,11 +1228,14 @@ class BizEndpointPermTest {
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
             else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
-            else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(") && c.contains("\"commerce:"));
+            else if (path.equals(PREVIEW_PRODUCTS)) ok = e.method().calls("preview.products()");
+            else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
+                    || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());
         }
         Set<String> stale = new TreeSet<>(FOUNDATION_READS.keySet());
         stale.addAll(END_ENTRY_DUTY);
+        stale.add(PREVIEW_PRODUCTS);
         stale.removeAll(seen);
         assertThat(missing).as("这些商城/建店端点登记了判权方式，代码里却没有对应的判权：").isEmpty();
         assertThat(stale).as("这些登记的端点已经不存在了：").isEmpty();
@@ -1402,7 +1455,13 @@ class BizEndpointPermTest {
                                         "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizBottleCustodyController.java"),
                         root.getParent()
                                 .resolve(
-                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"))) {
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizServiceEntitlementController.java"),
+                        root.getParent()
+                                .resolve(
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizSettlementController.java"),
+                        root.getParent()
+                                .resolve(
+                                        "backend-plugins/shop-industry-food/food-web/src/main/java/ai/neargo/shop/food/api/biz/BizTenderController.java"))) {
             if (Files.isDirectory(source)) {
                 try (Stream<Path> files = Files.walk(source)) {
                     for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList())

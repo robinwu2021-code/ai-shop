@@ -204,7 +204,7 @@ public class StoreRoleGrants {
     }
 
     private Map<String, Object> ownerOf(String entityNo) {
-        var rows = jdbc.queryForList("SELECT mch_account_no, user_no FROM mch_account WHERE tenant_no='MAIN' AND entity_no=:e"
+        var rows = jdbc.queryForList("SELECT mch_account_no, login_no AS user_no FROM mch_account WHERE tenant_no='MAIN' AND entity_no=:e"
                 + " AND is_owner=1 AND status='ACTIVE' AND deleted=0 ORDER BY id LIMIT 1", new MapSqlParameterSource("e", entityNo));
         return rows.isEmpty() ? null : rows.getFirst();
     }

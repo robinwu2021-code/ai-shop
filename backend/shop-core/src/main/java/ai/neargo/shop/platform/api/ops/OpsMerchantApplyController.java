@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
-import ai.neargo.shop.spi.user.UserProvisionPort;
+import ai.neargo.shop.spi.user.MerchantOwnerProvisionPort;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -49,12 +49,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsMerchantApplyController {
 
     private final OpsService opsService;
-    private final UserProvisionPort userProvision;
+    /** 老板是商家全局登录人，不建会员帐号（TDD-商家端独立登录与员工帐号 AC17） */
+    private final MerchantOwnerProvisionPort userProvision;
     private final AuditLogPort auditLog;
     private final MarketPhonePolicyService phones;
 
     public OpsMerchantApplyController(OpsService opsService,
-                                      UserProvisionPort userProvision,
+                                      MerchantOwnerProvisionPort userProvision,
                                       AuditLogPort auditLog, MarketPhonePolicyService phones) {
         this.phones=phones;
         this.opsService = opsService;
@@ -86,7 +87,7 @@ public class OpsMerchantApplyController {
      * 代商户提交进件申请。仅记录地区使用已注册邮箱定位店主，手机号只保存到联系方式。
      * 下述按手机号自动建号只适用于保持历史手机号策略的大陆请求。
      *
-     * <p><b>会给这个手机号建一个账号</b>（{@code ensureUserByPhone}，与自营入口同一条路），
+     * <p><b>会给这个手机号建一个商家全局登录人</b>（{@code MerchantOwnerProvisionPort#ensureByPhone}，与自营入口同一条路；不建会员帐号），
      * 而<b>本人当时并不知道</b>。不建的话审核通过时没有 owner 可挂，所以只能建 ——
      * 代价是商户首次登录必须看到「你的资料由谁在什么时候代为提交」，
      * 而不是发现自己名下凭空有一家店。那一屏由 {@code submitted_by} 驱动。
@@ -103,7 +104,7 @@ public class OpsMerchantApplyController {
         if (req.market()!=null && !market.equals(req.market())) throw BizException.of(ErrorCode.BAD_REQUEST);
         var policy=phones.validateContact(market,req.phone());
         boolean phoneOwner="CN".equals(market) && !policy.recordOnly();
-        String ownerUserNo=phoneOwner?userProvision.ensureUserByPhone(req.phone()):userProvision.registeredUserByEmail(req.ownerEmail())
+        String ownerUserNo=phoneOwner?userProvision.ensureByPhone(req.phone(),market):userProvision.registeredByEmail(req.ownerEmail())
                 .orElseThrow(()->BizException.of(ErrorCode.OWNER_ACCOUNT_UNAVAILABLE));
         var command = new OpsService.SubmitApplyCommand(
                 ownerUserNo, req.name(), req.subject(),

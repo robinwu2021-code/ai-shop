@@ -130,6 +130,14 @@ public class MchStore extends BaseEntity {
     private String storeCode;
 
     /**
+     * 门店代码（V753，pocket 19 号方案）：{@code yymm} + 1000–9999，员工在本店绑定的设备上用「门店代码 + 员工编号 + 密码」登录。
+     * 建店后由 {@code StoreLoginCodes.ensure} 发放，发放后不变、不回收；空 = 还没发（补偿任务会补）。与 {@link #storeCode}（立牌码）无关。
+     */
+    private String loginCode;
+    /** 门店代码发放时间 */
+    private java.time.LocalDateTime loginCodeAt;
+
+    /**
      * 门店代码（V357）：<b>店主自己定的那一串</b>，用在对外链接 {@code /s/<代码>} 上。
      *
      * <p>与 {@link #storeCode} 并存而不是取代它 —— 后者是印在物料上的（6 位随机大写），

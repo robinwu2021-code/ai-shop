@@ -149,6 +149,12 @@ class PlatformSchemaGapTest {
             }
             tables.put(table.group(1), columns);
         }
+        // V2 对设计表的 ADD COLUMN 也算进新表的列
+        var added = java.util.regex.Pattern.compile("(?i)ALTER TABLE `(\\w+)` ADD COLUMN `(\\w+)`").matcher(sql);
+        while (added.find()) {
+            var columns = tables.get(added.group(1));
+            if (columns != null) columns.add(added.group(2));
+        }
         return tables;
     }
 }

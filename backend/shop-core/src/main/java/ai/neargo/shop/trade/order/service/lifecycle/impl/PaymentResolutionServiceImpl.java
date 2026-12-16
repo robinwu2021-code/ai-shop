@@ -40,7 +40,7 @@ public class PaymentResolutionServiceImpl implements PaymentResolutionService {
         }
         independent.executeWithoutResult(tx -> DataScopeContext.executeWithoutScope(() -> {
             var row = new OrdPaymentResolution();
-            row.setPayNo(order.getOrderNo());
+            row.setPayNo(order.getPayGroupNo());
             row.setPaymentNo(receipt.paymentNo());
             row.setUserNo(order.getUserNo());
             row.setSourceUserNo(receipt.userNo());
@@ -57,7 +57,7 @@ public class PaymentResolutionServiceImpl implements PaymentResolutionService {
             } catch (DuplicateKeyException duplicate) {
                 // Keep the original evidence and any later resolution intact on callback replay.
                 if (resolutions.selectCount(Wrappers.<OrdPaymentResolution>lambdaQuery()
-                        .eq(OrdPaymentResolution::getPayNo, order.getOrderNo())
+                        .eq(OrdPaymentResolution::getPayNo, order.getPayGroupNo())
                         .eq(OrdPaymentResolution::getPaymentNo, receipt.paymentNo())) != 1) {
                     throw duplicate;
                 }

@@ -1,9 +1,5 @@
 package ai.neargo.shop.portal.mp;
 
-import ai.neargo.shop.platform.LegacyApplyGuard;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.dto.GoodsVO;
@@ -23,11 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.RestController;
 
-import ai.neargo.shop.platform.OpsService;
 import ai.neargo.shop.platform.RegionService;
-import ai.neargo.shop.platform.dto.OpsVOs.MerchantApplyVO;
-import ai.neargo.shop.auth.SecurityUtils;
-import java.util.Map;
 import java.util.List;
 
 /**
@@ -47,7 +39,6 @@ public class MpCatalogController {
     private final GoodsService goodsService;
     private final MerchantService merchantService;
     private final CategoryTreeService categoryTrees;
-    private final ai.neargo.shop.platform.OpsService opsService;
     private final ai.neargo.shop.platform.RegionService regionService;
     private final ai.neargo.shop.product.service.GoodsFavoriteService goodsFavoriteService;
     /** 海报要的店铺码（§7.3）。一店一码、生成一次落库复用 */
@@ -58,7 +49,6 @@ public class MpCatalogController {
 
     public MpCatalogController(CommunityService communityService, GoodsService goodsService,
                                MerchantService merchantService, CategoryTreeService categoryTrees,
-                               ai.neargo.shop.platform.OpsService opsService,
                                ai.neargo.shop.platform.RegionService regionService,
                                ai.neargo.shop.product.service.GoodsFavoriteService goodsFavoriteService,
                                ai.neargo.shop.merchant.service.StoreCodeService storeCodeService,
@@ -68,20 +58,11 @@ public class MpCatalogController {
         this.goodsService = goodsService;
         this.merchantService = merchantService;
         this.categoryTrees = categoryTrees;
-        this.opsService = opsService;
         this.goodsFavoriteService = goodsFavoriteService;
         this.regionService = regionService;
         this.storeCodeService = storeCodeService;
         this.storeFavoriteService = storeFavoriteService;
         this.userLocationService = userLocationService;
-    }
-
-    /** 旧入驻写口只读（S5a/R5）。按构造直接 new 的单元测试不带它，即不拦。 */
-    private LegacyApplyGuard legacyApply;
-
-    @Autowired(required = false)
-    void useLegacyApplyGuard(LegacyApplyGuard guard) {
-        this.legacyApply = guard;
     }
 
     @GetMapping("/mp/community/nearby")
@@ -313,83 +294,6 @@ public class MpCatalogController {
     public List<MerchantVO> promotedMerchants(@RequestParam(required = false) String communityNo,
                                               @RequestParam(required = false) Integer size) {
         return merchantService.promoted(communityNo, size);
-    }
-
-    /**
-     * 入驻申请（C-11.x）。提交后进平台审核队列。
-     *
-     * <p><b>返回的是提交后的完整状态，不是一个 applyNo。</b>
-     * 端上拿这个返回值直接替换页面上的申请状态（{@code c-app/src/pages/me/index.vue}），
-     * 只给单号的话，状态、主体名、提交时间全是 undefined —— 提交成功却渲染出一张空白卡片，
-     * 而且不报错，用户只会以为没提交上。
-     *
-     * <p>与 B 端 {@code POST /biz/merchant/apply} 同一口径（那边返回提交后的 profile）。
-     */
-    @PostMapping("/mp/merchant/apply")
-    public MerchantApplyVO merchantApply(@RequestBody ApplyReq req) {
-        if (legacyApply != null) legacyApply.check();
-        opsService.createApply(new OpsService.SubmitApplyCommand(
-                SecurityUtils.currentUserNo(), req.name(), req.subject(),
-                req.contactName(), req.contactPhone(), req.referrerPhone(),
-                req.category(), req.desc(),
-                req.serviceScope(), req.communityNos(), req.licenses(),
-                false, req.industry(), req.industryNote(), req.qualificationItems()));
-        return opsService.myApply(SecurityUtils.currentUserNo());
-    }
-
-    /**
-     * 改自己那份还在等审核的入驻意向。
-     *
-     * <p><b>只有待审核能改</b>：运营开始看了（REVIEWING）就锁，否则他看的与库里存的
-     * 不是同一份；驳回后是重新提交一份新的（后端状态机里 REJECTED 是终态）；
-     * 已通过的改意向单也改不到商家档案。
-     */
-    @PostMapping("/mp/merchant/apply/{applyNo}")
-    public MerchantApplyVO updateMerchantApply(@PathVariable String applyNo,
-                                               @RequestBody ApplyReq req) {
-        if (legacyApply != null) legacyApply.check();
-        String userNo = SecurityUtils.currentUserNo();
-        opsService.updateApply(applyNo, userNo, new OpsService.SubmitApplyCommand(
-                userNo, req.name(), req.subject(),
-                req.contactName(), req.contactPhone(), req.referrerPhone(),
-                req.category(), req.desc(),
-                req.serviceScope(), req.communityNos(), req.licenses(),
-                false, req.industry(), req.industryNote(), req.qualificationItems()));
-        return opsService.myApply(userNo);
-    }
-
-    /**
-     * 我的入驻申请状态。<b>此前提交完就查不到了</b> ——
-     * 商家不知道审到哪一步，只能打电话问运营。没申请过返回 null，不是错误。
-     */
-    @GetMapping("/mp/merchant/apply")
-    public MerchantApplyVO myMerchantApply() {
-        return opsService.myApply(SecurityUtils.currentUserNo());
-    }
-
-    /**
-     * @param licenses     资质图。**选填** —— 分账主体开户是独立流程（ADR-002），
-     *                     逼一个还没通过审核的人先传营业执照只会把人挡在门外
-     * @param communityNos 期望覆盖的社区。申请时可空，审核通过时由运营确认
-     */
-    public record ApplyReq(String name, String subject, String contactName, String contactPhone,
-                           /**
-                            * 推荐人手机号（选填，V353）。**端上只是一个输入框，不带任何奖励文案** ——
-                            * 规则只在官网与企微里出现（TDD-C 端裂变与商家招募 §8.3）。
-                            */
-                           String referrerPhone,
-                           String category, String desc, String serviceScope,
-                           List<String> communityNos, List<String> licenses,
-                           /** 行业。**决定可选的主体类型** —— 线上业态不能选小微 */
-                           String industry,
-                           /**
-                            * 商家自己写的行业（仅 {@code industry = OTHER} 时有值，V360）。
-                            * 意向口径，不参与准入判定 —— 归不进七个大类的那句话丢了，
-                            * 意向表就只剩已知的东西。
-                            */
-                           String industryNote,
-                           /** 结构化资质（V79）。见 B 端 {@code ApplyReq} 的说明 —— 两端同一口径 */
-                           List<OpsService.QualificationItem> qualificationItems) {
     }
 
     @GetMapping("/mp/merchant/{merchantNo}/score")

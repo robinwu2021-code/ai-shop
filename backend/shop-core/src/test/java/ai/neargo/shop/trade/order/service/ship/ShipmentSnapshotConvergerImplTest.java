@@ -18,7 +18,7 @@ class ShipmentSnapshotConvergerImplTest {
 
     private long shipment() {
         OrdSubOrder order = new OrdSubOrder();
-        order.setSubOrderNo("SUB1");
+        order.setStoreOrderNo("SUB1");
         order.setStatus(OrdSubOrder.FULFILLING);
         OrdShipment shipment = new OrdShipment();
         shipment.setShipmentNo("SRC1");

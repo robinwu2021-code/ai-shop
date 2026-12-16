@@ -17,7 +17,7 @@ import ai.neargo.shop.merchant.service.SelfOperatedService;
 import ai.neargo.shop.spi.platform.MasterDataPort;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.spi.user.UserProvisionPort;
+import ai.neargo.shop.spi.user.MerchantOwnerProvisionPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,12 +33,21 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
 
     private final ai.neargo.shop.spi.platform.MarketContactPolicyPort contacts;
 
-    private final UserProvisionPort userProvision;
+    /** 老板是商家全局登录人，不建会员帐号（AC17） */
+    private final MerchantOwnerProvisionPort userProvision;
     private final PayMerchantMirror payMirror;
     private final MerchantAdminPort merchantAdminPort;
     private final MerchantGovernService governService;
     private final MchEntityMapper entityMapper;
     private final MchStoreMapper storeMapper;
+
+    /** 建店后发门店代码（19 号方案 §2.4）；测试里直接 new 的实例可以没有，补偿任务兜底 */
+    private ai.neargo.shop.merchant.service.StoreLoginCodes storeLoginCodes;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStoreLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes codes) { this.storeLoginCodes = codes; }
+    private void issueLoginCode(String storeNo) {
+        if (storeLoginCodes != null) storeLoginCodes.ensure(storeNo);
+    }
     private final MasterDataPort masterDataPort;
     /** 回读「现在对多少个小区可见」——可见性的唯一出口，别在这里另算一份 */
     private final MerchantQueryPort merchantQueryPort;
@@ -51,7 +60,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
      */
     private final ai.neargo.shop.merchant.service.MerchantPlanService planService;
 
-    public SelfOperatedServiceImpl(UserProvisionPort userProvision,
+    public SelfOperatedServiceImpl(MerchantOwnerProvisionPort userProvision,
                                    MerchantAdminPort merchantAdminPort,
                                    MerchantGovernService governService,
                                    MchEntityMapper entityMapper,
@@ -108,13 +117,13 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
         }
 
         /*
-         * 手机号 → 账号：走的是**登录建户那条路**（UserProvisionPort）。
-         * 所以不需要本人先去 App 收一次验证码 —— 他日后用这个号登录时命中的是同一个账号，
+         * 手机号 → 商家全局登录人（MerchantOwnerProvisionPort，与商家端验证码登录同一张凭证表）。
+         * 所以不需要本人先去 App 收一次验证码 —— 他日后用这个号登录商家端时命中的是同一个登录人，
          * B 端身份自然就在（成员行由 activate 建）。
          */
         String ownerUserNo = "CN".equals(policy.market()) && !policy.recordOnly()
-                ? userProvision.ensureUserByPhone(phone)
-                : userProvision.registeredUserByEmail(cmd.ownerEmail())
+                ? userProvision.ensureByPhone(phone, policy.market())
+                : userProvision.registeredByEmail(cmd.ownerEmail())
                         .orElseThrow(()->BizException.of(ErrorCode.OWNER_ACCOUNT_UNAVAILABLE));
 
         /*
@@ -127,7 +136,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
          */
         MchEntity owned = DataScopeContext.executeWithoutScope(() ->
                 entityMapper.selectOne(Wrappers.<MchEntity>lambdaQuery()
-                        .eq(MchEntity::getOwnerUserNo, ownerUserNo)
+                        .eq(MchEntity::getOwnerLoginNo, ownerUserNo)
                         .orderByAsc(MchEntity::getId)
                         .last("LIMIT 1")));
         boolean created = owned == null;
@@ -254,6 +263,7 @@ public class SelfOperatedServiceImpl implements SelfOperatedService {
         st.setStatus(MchStore.ACTIVE);
         st.setCreatedBy(operatorNo);
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(st));
+        issueLoginCode(st.getStoreNo());
         payMirror.changed(cmd.merchantNo()); // 收款商户双写（I4 S4）：提交后同步新表
 
         /*

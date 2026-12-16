@@ -438,21 +438,12 @@ function generated() {
   writeFileSync(
     join(OUT, "_entry", "index.vue"),
     `<script setup lang="ts">\n` +
-    `// 构建期生成（with-biz.mjs）。c-app「我的」→ 这里。\n` +
-    `// **不要手机号+验证码**：凭 C 端会话(ctk_)向 /mp/user/switch-to-merchant 换商家令牌(btk_)。\n` +
-    `// 关联键是 mch_account.user_no == 当前 C 端 user_no（见 TDD-C端免登录切商家端）。\n` +
+    `// 构建期生成（with-biz.mjs）。c-app「我的」与微信订阅消息 → 这里。\n` +
+    `// 商家与会员是两套账号：有商家会话就进，没有就去商家端自己的登录页。\n` +
     `import { onLoad, onShow } from "@dcloudio/uni-app";\n` +
-    `import { ref } from "vue";\n` +
     `import { useMerchantStore } from "@/${PKG}/stores/merchant";\n` +
     `import { ROUTES } from "@/${PKG}/shared/nav";\n` +
-    `// 商家令牌位：shb 命名空间影子（与 C 端令牌分开存，一个手机号两套身份）\n` +
-    `import { STORAGE as BIZ_STORAGE } from "@/${PKG}/_shared/constants";\n` +
-    `// C 端令牌位：**真实** @shared 常量（本包构建出来就是 shc）—— 换取时要带的就是它。\n` +
-    `// 这个文件是生成的，不过并包改写，所以这里的 @shared 不会被替换成影子。\n` +
-    `import { STORAGE as C_STORAGE } from "@shared/utils/constants";\n` +
     `const m = useMerchantStore();\n` +
-    `/** loading | ready | not-merchant | need-c-login */\n` +
-    `const state = ref("loading");\n` +
     `// 深链目标页（微信订阅消息点开时后端 mpBizPage 塞的 redirect）。\n` +
     `// 只认本分包 pages/ 下的路径——其余一律回工作台，挡住任何注入。\n` +
     `let redirect = "";\n` +
@@ -460,78 +451,15 @@ function generated() {
     `  const r = o && o.redirect ? o.redirect : "";\n` +
     `  redirect = r.indexOf("pages/") === 0 ? r : "";\n` +
     `});\n` +
-    `/** 会话建好后去哪：有合法 redirect 就去它，否则工作台 */\n` +
-    `function dest(): string { return redirect ? ("/${PKG}/" + redirect) : ROUTES.home; }\n` +
-    `/**\n` +
-    ` * 后端两个码对应端上两条不同的出路，别合并：\n` +
-    ` *   10470 NOT_A_MERCHANT            → 真不是商家，引导「去开店」\n` +
-    ` *   10471 PHONE_REQUIRED_FOR_MERCHANT → 没绑号判不了店员身份，引导「去绑手机号」\n` +
-    ` */\n` +
-    `const PHONE_REQUIRED = 10471;\n` +
-    `/** 凭 C 端令牌换商家令牌。回 { token } 或 { code }（码用来决定引导去哪） */\n` +
-    `function exchange(ctk: string): Promise<{ token?: string; code?: number }> {\n` +
-    `  return new Promise((resolve) => {\n` +
-    `    uni.request({\n` +
-    `      url: (import.meta.env.VITE_API_BASE || "") + "/mp/user/switch-to-merchant",\n` +
-    `      method: "POST",\n` +
-    `      header: { Authorization: "Bearer " + ctk },\n` +
-    `      success: (res) => {\n` +
-    `        const body = res.data as { code?: number; data?: { token?: string } };\n` +
-    `        if (body && body.code === 0 && body.data && body.data.token) resolve({ token: body.data.token });\n` +
-    `        else resolve({ code: body ? body.code : undefined });\n` +
-    `      },\n` +
-    `      fail: () => resolve({}),\n` +
-    `    });\n` +
-    `  });\n` +
-    `}\n` +
     `onShow(async () => {\n` +
     `  await m.restore();\n` +
-    `  if (m.isLogin) { uni.reLaunch({ url: dest() }); return; }   // 已有商家会话，直接进目标页\n` +
-    `  const ctk = uni.getStorageSync(C_STORAGE.token) as string;\n` +
-    `  if (!ctk) { state.value = "need-c-login"; return; }\n` +
-    `  const r = await exchange(ctk);\n` +
-    `  if (!r.token) {\n` +
-    `    // 没绑号 ≠ 不是商家：店员绑完号就能进，劝他「去开店」是答非所问\n` +
-    `    state.value = r.code === PHONE_REQUIRED ? "need-phone" : "not-merchant";\n` +
-    `    return;\n` +
-    `  }\n` +
-    `  uni.setStorageSync(BIZ_STORAGE.token, r.token);\n` +
-    `  await m.restore();\n` +
-    `  if (!m.isLogin) { state.value = "not-merchant"; return; }\n` +
-    `  // 换到令牌就进目标页（深链）或工作台（正常进入），之后是 b-app 自己的导航\n` +
-    `  uni.reLaunch({ url: dest() });\n` +
+    `  if (!m.isLogin) { uni.reLaunch({ url: "/${PKG}/pages/login/index" }); return; }\n` +
+    `  uni.reLaunch({ url: redirect ? ("/${PKG}/" + redirect) : ROUTES.home });\n` +
     `});\n` +
-    `/** 去入驻：c-app「我的」里有「我也想开店」。它是 tab 页，只能 switchTab */\n` +
-    `function goApply() { uni.switchTab({ url: "/pages/me/index" }); }\n` +
     `</script>\n\n` +
     `<template>\n` +
-    `  <sh-scaffold title="商家运营">\n` +
-    `    <view v-if="state === 'need-phone'" class="be__hint">\n` +
-    `      <text class="be__t">先绑手机号</text>\n` +
-    `      <text class="be__d">店里给你开的账号认的是手机号。在「我的」绑好之后，回来就能直接进。</text>\n` +
-    `      <view class="sh-btn sh-btn--primary be__btn" @tap="goApply">去绑手机号</view>\n` +
-    `    </view>\n` +
-    `    <view v-else-if="state === 'not-merchant'" class="be__hint">\n` +
-    `      <text class="be__t">你还不是商家</text>\n` +
-    `      <text class="be__d">开店之后，看单、核销、上下架、售后都能在这里随手做。</text>\n` +
-    `      <view class="sh-btn sh-btn--primary be__btn" @tap="goApply">去开店</view>\n` +
-    `    </view>\n` +
-    `    <view v-else-if="state === 'need-c-login'" class="be__hint">\n` +
-    `      <text class="be__t">先登录</text>\n` +
-    `      <text class="be__d">登录之后才能切到商家运营。</text>\n` +
-    `      <view class="sh-btn sh-btn--primary be__btn" @tap="goApply">去登录</view>\n` +
-    `    </view>\n` +
-    `  </sh-scaffold>\n` +
-    `</template>\n\n` +
-    `<style scoped>\n` +
-    `.be { padding: 24rpx 32rpx; display: flex; flex-direction: column; gap: 20rpx; }\n` +
-    `.be__hint { padding: 64rpx 48rpx; display: flex; flex-direction: column; gap: 16rpx; align-items: center; text-align: center; }\n` +
-    `.be__btn { margin-top: 24rpx; }\n` +
-    `.be__cell { background: var(--sh-surface); border-radius: var(--sh-radius); padding: 28rpx 32rpx; }\n` +
-    `.be__txt { display: flex; flex-direction: column; gap: 6rpx; }\n` +
-    `.be__t { font-size: 30rpx; font-weight: 600; color: var(--sh-text); }\n` +
-    `.be__d { font-size: 24rpx; color: var(--sh-sub); }\n` +
-    `</style>\n`,
+    `  <sh-scaffold title="商家运营"></sh-scaffold>\n` +
+    `</template>\n`,
   );
 }
 

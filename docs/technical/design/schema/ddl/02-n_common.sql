@@ -457,6 +457,8 @@ CREATE TABLE `sys_sequence` (
   UNIQUE KEY `uk_sys_sequence_name` (`seq_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发号：各类业务编号的序号；一个序列名一行（发号代码按 seq_name 领段，依赖此唯一键）';
 
+-- 代码里的登记表名可配：shop.numbering.register-table，不配时用旧库名 core_document_number（旧全量库、测试库）；
+-- n_base 部署须配成 sys_document_number（RUNBOOK-166 §配置项，TDD-单据号登记表名可配）。27 号文档 §11.1 第 6 项，2026-12-14 补注。
 CREATE TABLE `sys_document_number` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户编号',

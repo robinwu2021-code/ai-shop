@@ -6,11 +6,11 @@ import java.util.function.Function;
 
 /** Durable, hash-only and single-use credential exchange. */
 public interface LoginTicketService {
-    record Ticket(String hash, String purpose, AuthService.VerifiedPrincipal principal, boolean agreed,
+    record Ticket(String hash, String purpose, VerifiedPrincipal principal, boolean agreed,
                   String marketCode, String originHash, String originPrincipal, String originKind,
                   List<String> identities, boolean canCreateOwner, LocalDateTime expiresAt) {}
     record Issued(String ticket, long expiresInSeconds) {}
-    Issued issue(AuthService.VerifiedPrincipal principal, Boolean agreed, String marketCode,
+    Issued issue(VerifiedPrincipal principal, Boolean agreed, String marketCode,
                  List<String> identities, boolean canCreateOwner, String originToken,
                  String originPrincipal, String originKind);
     <T> T locked(String ticket, Function<Ticket, T> action);

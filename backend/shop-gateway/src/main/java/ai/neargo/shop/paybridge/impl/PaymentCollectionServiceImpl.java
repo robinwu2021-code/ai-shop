@@ -128,8 +128,13 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                     .filter(s -> s.entityNo().equals(b.get("entity_no")))
                     .ifPresent(s -> bindings.add(storeRow(s)));
         }
-        if (bindings.isEmpty() && fact.storeNo() != null)
-            facts.storeByNo(fact.storeNo()).ifPresent(s -> bindings.add(storeRow(s)));
+        if (bindings.isEmpty() && fact.storeNo() != null) {
+            var found = facts.storeByNo(fact.storeNo());
+            if (found.isPresent()) {
+                requireNoConflictingBinding(environment, fact, found.get());
+                bindings.add(storeRow(found.get()));
+            }
+        }
         if (bindings.size() != 1
                 || !Objects.equals(bindings.getFirst().get("market"), fact.market())
                 || fact.storeNo() != null
@@ -144,24 +149,36 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                 || !canonicalSourceAllowed(environment, fact)) {
             throw untrustedStore();
         }
-        var found = facts.storeById(fact.tenantNo(), fact.storeId());
-        if (found.isEmpty()) throw untrustedStore();
+        // 28 号 X1：按门店号定位，数字 id 可空；两个都给时必须指同一家店
+        var found = fact.storeNo() != null ? facts.storeByNo(fact.storeNo())
+                : facts.storeById(fact.tenantNo(), fact.storeId());
+        if (found.isEmpty() || fact.storeId() != null && fact.storeId() != found.get().storeId()) throw untrustedStore();
         var store = storeRow(found.get());
         if (!fact.tenantNo().equals(store.get("tenant_no")) || !fact.entityNo().equals(store.get("entity_no"))
-                || !fact.market().equals(store.get("market"))
-                || fact.storeNo() != null && !fact.storeNo().equals(store.get("store_no"))) {
+                || !fact.market().equals(store.get("market"))) {
             throw untrustedStore();
         }
 
-        var bindings = jdbc.query("""
-                SELECT store_no, entity_no, enabled FROM payment_collection_source
-                WHERE environment=? AND pay_app_id=? AND source_type=? AND source_id=? AND payment_store_id=?
-                """, (rs, index) -> rs.getBoolean("enabled")
-                        && Objects.equals(store.get("store_no"), rs.getString("store_no"))
-                        && Objects.equals(store.get("entity_no"), rs.getString("entity_no")),
-                environment, fact.payAppId(), fact.sourceType(), fact.sourceId(), fact.storeId());
-        if (bindings.contains(Boolean.FALSE)) throw untrustedStore();
+        requireNoConflictingBinding(environment, fact, found.get());
         return store;
+    }
+
+    /**
+     * 同一来源下这家店的绑定都须在用、且指向这家店。按门店号与数字 id 都查（28 号 X1）：near-pay 不再带数字 id，
+     * 只按数字 id 查会漏掉停用的绑定。
+     */
+    private void requireNoConflictingBinding(String environment, PaymentCollectionFact fact,
+                                             PaymentCollectionFactsPort.StoreFact store) {
+        Long paymentStoreId = fact.storeId() == null ? store.storeId() : fact.storeId();
+        var usable = jdbc.query("""
+                SELECT store_no, entity_no, enabled FROM payment_collection_source
+                WHERE environment=? AND pay_app_id=? AND source_type=? AND source_id=?
+                  AND (payment_store_id=? OR store_no=?)
+                """, (rs, index) -> rs.getBoolean("enabled")
+                        && Objects.equals(store.storeNo(), rs.getString("store_no"))
+                        && Objects.equals(store.entityNo(), rs.getString("entity_no")),
+                environment, fact.payAppId(), fact.sourceType(), fact.sourceId(), paymentStoreId, store.storeNo());
+        if (usable.contains(Boolean.FALSE)) throw untrustedStore();
     }
 
     private boolean canonicalSourceAllowed(String environment, PaymentCollectionFact fact) {

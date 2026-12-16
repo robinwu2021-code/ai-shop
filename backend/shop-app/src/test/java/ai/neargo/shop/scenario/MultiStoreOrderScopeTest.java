@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.support.TestStoreCategory;
@@ -189,6 +190,51 @@ class MultiStoreOrderScopeTest {
         assertThat(subs).allSatisfy(s -> assertThat(s.getStoreNo()).isNotBlank());
     }
 
+    @Test
+    @DisplayName("订单改造 K4：线上单付款成功，按门店订单记一行线上收款（同一个支付单号、金额 = 门店订单应付）")
+    void paidOnlineOrderRecordsOnePaymentRowPerStoreOrder() throws Exception {
+        String token = merchant("18600180003", "分摊校验店");
+        buyAndPayFrom(token, "13000180003", "scope-3");
+        String merchantNo = merchantNoOf(token);
+        var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
+                subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
+                        .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getEntityNo, merchantNo)));
+        assertThat(subs).hasSize(1);
+        var sub = subs.getFirst();
+        var rows = jdbc.queryForList("SELECT amount_minor, pay_group_no, pay_order_no, source, purpose FROM ord_payment"
+                + " WHERE store_order_no = ? AND source = 'ONLINE'", sub.getStoreOrderNo());
+        assertThat(rows).hasSize(1);
+        assertThat(((Number) rows.getFirst().get("AMOUNT_MINOR")).longValue()).isEqualTo(sub.getPayAmount());
+        assertThat(rows.getFirst().get("PAY_GROUP_NO")).isEqualTo(sub.getPayGroupNo());
+        assertThat(rows.getFirst().get("PURPOSE")).isEqualTo("PAY");
+    }
+
+    @Test
+    @DisplayName("订单改造 Q4：线上订单按 progress 筛选与计数（GET /biz/order?orderChannel=ONLINE、/biz/order/summary）")
+    void onlineOrdersFilterAndCountByProgress() throws Exception {
+        String token = merchant("18600180004", "线上进度店");
+        buyAndPayFrom(token, "13000180004", "scope-4");
+        JsonNode page = bizGet(token, null, "/biz/order?orderChannel=ONLINE&orderChannel=PLATFORM&size=10");
+        assertThat(page.get("items")).hasSize(1);
+        String progress = page.get("items").get(0).get("progress").asString();
+        assertThat(progress).isIn("PREPARING", "READY_PICKUP");
+        assertThat(page.get("items").get(0).get("payState").asString()).isEqualTo("PAID");
+        assertThat(page.get("items").get(0).get("itemCount").asInt()).isEqualTo(1);
+        assertThat(page.get("nextCursor").isNull()).isTrue();
+        JsonNode same = bizGet(token, null, "/biz/order?orderChannel=ONLINE&progress=" + progress);
+        assertThat(same.get("items")).hasSize(1);
+        JsonNode other = bizGet(token, null, "/biz/order?orderChannel=ONLINE&progress=DONE");
+        assertThat(other.get("items")).isEmpty();
+        JsonNode counts = bizGet(token, null, "/biz/order/summary?orderChannel=ONLINE");
+        assertThat(counts.get(progress).asLong()).isEqualTo(1);
+        // 旧端不带 orderChannel：照旧分页
+        assertThat(bizGet(token, null, "/biz/order").get("records")).hasSize(1);
+    }
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     // ---------------------------------------------------------------- 装配
 
     @Autowired
@@ -280,15 +326,11 @@ class MultiStoreOrderScopeTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = login(phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                         .header("Authorization", "Bearer " + opsLogin())

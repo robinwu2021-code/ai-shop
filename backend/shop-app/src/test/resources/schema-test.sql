@@ -483,8 +483,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -531,8 +531,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -574,10 +574,10 @@ CREATE TABLE IF NOT EXISTS ord_item
     PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS ord_order
+CREATE TABLE IF NOT EXISTS ord_pay_group
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     community_no VARCHAR(64) DEFAULT NULL,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
@@ -585,7 +585,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     currency VARCHAR(8) NOT NULL DEFAULT 'CNY',
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
     pay_channel VARCHAR(16) DEFAULT NULL,
     pay_trade_no VARCHAR(64) DEFAULT NULL,
     paid_at BIGINT(20) DEFAULT NULL,
@@ -620,7 +620,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     pos_member_at_payment BOOLEAN NULL,
     CONSTRAINT uk_order_client_no UNIQUE (tenant_no,store_no,client_order_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_order_no UNIQUE (order_no),
+    CONSTRAINT uk_order_no UNIQUE (pay_group_no),
     CONSTRAINT ck_order_manual_provenance CHECK (receipt_provenance IS NULL OR
          (admission_kind='MANUAL_OFFLINE' AND receipt_provenance='MANUAL_DECLARATION'
           AND pay_channel IS NULL AND pay_trade_no IS NULL)),
@@ -646,7 +646,7 @@ CREATE TABLE IF NOT EXISTS ord_order
         AND operation_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
         AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND operation_no IS NOT NULL
             AND client_order_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0
@@ -671,11 +671,11 @@ CREATE TABLE IF NOT EXISTS ord_status_log
     PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS ord_sub_order
+CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -687,7 +687,26 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
+    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
+    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
+    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
+    progress varchar(20) NOT NULL DEFAULT 'NONE',
+    pay_summary varchar(64) DEFAULT NULL,
+    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    currency varchar(8) NOT NULL DEFAULT 'TWD',
+    paid_at bigint DEFAULT NULL,
+    pay_deadline_at bigint DEFAULT NULL,
+    payable_sealed_at bigint DEFAULT NULL,
+    pay_scene varchar(16) DEFAULT NULL,
+    receipt_provenance varchar(24) DEFAULT NULL,
+    offline_confirmed_by varchar(32) DEFAULT NULL,
+    offline_confirmed_at bigint DEFAULT NULL,
+    client_order_no varchar(64) DEFAULT NULL,
+    invoice_timing varchar(16) DEFAULT NULL,
+    replaces_store_order_no varchar(32) DEFAULT NULL,
+    points_integrated tinyint NOT NULL DEFAULT 0,
+    operation_no varchar(64) DEFAULT NULL,
     verify_code VARCHAR(16) DEFAULT NULL,
     remark VARCHAR(255) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -729,6 +748,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     express_company VARCHAR(32) DEFAULT NULL,
     prepared_at BIGINT NULL,
     completed_at    BIGINT(20) DEFAULT NULL,
+    ready_at datetime(3) DEFAULT NULL,
     refunded_minor  BIGINT(20) NOT NULL DEFAULT 0,
     refund_progress VARCHAR(8) NOT NULL DEFAULT 'NONE',
     open_after_sale_no VARCHAR(40) DEFAULT NULL,
@@ -744,7 +764,8 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     caller VARCHAR(16)  NULL,
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_sub_order_no UNIQUE (sub_order_no),
+    CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
+    CONSTRAINT uk_store_client_no UNIQUE (tenant_no,store_no,client_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)
@@ -777,7 +798,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
         AND CHAR_LENGTH(TRIM(entity_no))>0 AND CHAR_LENGTH(TRIM(store_no))>0
         AND fulfillment_authority IS NULL AND source_operation_no IS NULL)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND fulfillment_authority IS NULL AND source_operation_no IS NULL))
 );
@@ -1504,6 +1525,7 @@ CREATE TABLE IF NOT EXISTS mch_entity
     tier VARCHAR(16) DEFAULT NULL,
     description VARCHAR(512) DEFAULT NULL,
     owner_user_no VARCHAR(64) DEFAULT NULL,
+    owner_login_no VARCHAR(64) DEFAULT NULL,
     rating INT(11) NOT NULL DEFAULT 50,
     rating_count INT(11) NOT NULL DEFAULT 0,
     sales_count INT(11) NOT NULL DEFAULT 0,
@@ -1583,6 +1605,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_apply
     market_code VARCHAR(8) NULL,
     store_profile TEXT NULL,
     store_no VARCHAR(32) NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_apply_no UNIQUE (apply_no),
     CONSTRAINT uk_apply_active_owner UNIQUE (active_owner)
@@ -1662,6 +1685,12 @@ CREATE TABLE IF NOT EXISTS mch_account
     login_email VARCHAR(191) DEFAULT NULL,
     employee_code VARCHAR(8) DEFAULT NULL,
     login_user_no VARCHAR(64) DEFAULT NULL,
+    account_kind VARCHAR(12) NOT NULL DEFAULT 'CONTACT',
+    pwd_change_required TINYINT NOT NULL DEFAULT 0,
+    temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
+    temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
+    login_no VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_mch_account_entity_login UNIQUE (entity_no, login_no),
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -1754,6 +1783,9 @@ CREATE TABLE IF NOT EXISTS mch_store
     operational_decided_at BIGINT NULL,
     contact_name VARCHAR(64) NULL,
     contact_phone VARCHAR(32) NULL,
+    login_code    CHAR(8)     DEFAULT NULL,
+    login_code_at DATETIME(3) DEFAULT NULL,
+    CONSTRAINT uk_mch_store_login_code UNIQUE (login_code),
     CONSTRAINT uk_mch_store_slug UNIQUE (slug),
     CONSTRAINT uk_mch_store_code UNIQUE (store_code),
     PRIMARY KEY (id),
@@ -1781,6 +1813,7 @@ CREATE TABLE IF NOT EXISTS usr_account
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     user_no VARCHAR(64) NOT NULL,
+    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     nickname VARCHAR(64) DEFAULT NULL,
     avatar VARCHAR(512) DEFAULT NULL,
     phone VARCHAR(32) DEFAULT NULL,
@@ -4083,6 +4116,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log
     reason     VARCHAR(64),
     client_ip  VARCHAR(64),
     user_agent VARCHAR(255),
+    login_method   VARCHAR(24) DEFAULT NULL,
+    store_no       VARCHAR(32) DEFAULT NULL,
+    mch_account_no VARCHAR(32) DEFAULT NULL,
+    device_id      VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id)
 );
 
@@ -5011,7 +5048,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale_item
 (
     id            BIGINT(20)  NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(40) NOT NULL,
-    sub_order_no  VARCHAR(40) NOT NULL,
+    store_order_no  VARCHAR(40) NOT NULL,
     item_id       BIGINT(20)  NOT NULL,
     qty           INT(11)     NOT NULL,
     refund_minor  BIGINT(20)  NOT NULL DEFAULT 0,
@@ -10698,8 +10735,8 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     entity_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(32) NULL,
-    sub_order_no VARCHAR(32) NULL,
+    pay_group_no VARCHAR(32) NULL,
+    store_order_no VARCHAR(32) NULL,
     source_type VARCHAR(32) NOT NULL,
     source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
@@ -11486,6 +11523,8 @@ CREATE TABLE IF NOT EXISTS ord_checkout_confirmation
     CONSTRAINT ck_checkout_confirm_money CHECK (
         amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
         (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
+            AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')
+            OR (CHAR_LENGTH(currency) = 3 AND amount_minor > 0
             AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON'))
     )
 );
@@ -11703,7 +11742,8 @@ CREATE TABLE IF NOT EXISTS ord_manual_service_admission
     CONSTRAINT ck_manual_money CHECK (
         declared_minor > 0 AND receipt_provenance = 'MANUAL_DECLARATION' AND
         ((currency = 'CNY' AND (CASE method WHEN 'CASH' THEN TRUE WHEN 'OFFLINE_TRANSFER' THEN TRUE ELSE CASE WHEN method IS NULL THEN NULL ELSE FALSE END END)) OR
-            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0))
+            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0) OR
+            (method = 'STORE_ORDER' AND CHAR_LENGTH(currency) = 3))
     )
 );
 
@@ -12789,6 +12829,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_creation_request
     created_at BIGINT NOT NULL,
     initial_profile_hash CHAR(64) NULL,
     profile_request_no VARCHAR(64)  NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (tenant_no, user_no, request_no)
 );
 
@@ -12940,6 +12981,9 @@ CREATE TABLE IF NOT EXISTS mch_pos_staff_pin
     pin_hash VARCHAR(60) NOT NULL,
     failed_count INT NOT NULL DEFAULT 0,
     locked_until_ms BIGINT NULL,
+    offline_hash VARCHAR(64) NULL,
+    offline_salt VARCHAR(32) NULL,
+    offline_iterations INT NULL,
     PRIMARY KEY (tenant_no, entity_no, store_no, subject_kind, actor_no)
 );
 
@@ -13728,6 +13772,8 @@ CREATE TABLE IF NOT EXISTS ivc_store_setting
     store_no VARCHAR(64) NOT NULL,
     default_tax_type VARCHAR(16) NULL,
     invoice_timing VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    no_buyer_action VARCHAR(16) NULL,
+    donate_code VARCHAR(16) NULL,
     updated_by VARCHAR(64) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,
@@ -20602,8 +20648,6 @@ INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,h
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_VIEW' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_RULE_MANAGE','OPS_FINANCE','退款复核规则：管理','支付中心',NULL,'pay:refund-rule:manage','pay:refund-rule:manage','IMPLEMENTED',1,NULL,'ACTION',676,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-rule:manage' OR point_code='ACT__PAY_REFUND_RULE_MANAGE');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_MANAGE' AND end_code='OPS');
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_STAFF_MANAGE','OPS_FINANCE','终端员工密码：管理','支付中心',NULL,'pay:terminal-staff:manage','pay:terminal-staff:manage','IMPLEMENTED',1,NULL,'ACTION',677,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal-staff:manage' OR point_code='ACT__PAY_TERMINAL_STAFF_MANAGE');
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_STAFF_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_STAFF_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_STAFF_MANAGE' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_VIEW','OPS_FINANCE','结果推送：查看','支付中心',NULL,'pay:outbox:view','pay:outbox:view','IMPLEMENTED',1,NULL,'ACTION',678,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:view' OR point_code='ACT__PAY_OUTBOX_VIEW');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_OUTBOX_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_OUTBOX_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_OUTBOX_VIEW' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_RETRY','OPS_FINANCE','结果推送：重投','支付中心',NULL,'pay:outbox:retry','pay:outbox:retry','IMPLEMENTED',1,NULL,'ACTION',679,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:retry' OR point_code='ACT__PAY_OUTBOX_RETRY');
@@ -20731,3 +20775,26 @@ CREATE TABLE IF NOT EXISTS job_cursor
 );
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_REGISTER','OPS_FINANCE','终端：登记','支付中心',NULL,'pay:terminal:register','pay:terminal:register','IMPLEMENTED',1,NULL,'ACTION',690,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal:register' OR point_code='ACT__PAY_TERMINAL_REGISTER');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_REGISTER','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_REGISTER') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_REGISTER' AND end_code='OPS');
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:refund"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:refund"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:statement"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:statement"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:others"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:others"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:dayend"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:dayend"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:drawer"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:drawer"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:out"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:out"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:refund:noreceipt"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:refund:noreceipt"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:void"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:gift"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:gift"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:merge"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:merge"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:terminal:activate"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:terminal:activate"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device:update"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device:update"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0;
+INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0);
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0;
+UPDATE mch_role SET perms=REPLACE(REPLACE(REPLACE(perms,'"biz:stock",',''),',"biz:stock"',''),'"biz:stock"',''),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:stock"',perms)>0;

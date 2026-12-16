@@ -130,10 +130,10 @@ public class RefundResultServiceImpl implements RefundResultService {
         OrdAfterSale as = afterSales.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                 .eq(OrdAfterSale::getAfterSaleNo, current.getAfterSaleNo()).last("FOR UPDATE"));
         if (as == null || !OrdAfterSale.REFUNDING.equals(as.getStatus())
-                || !Objects.equals(locks.openAfterSaleNo(child.getSubOrderNo()), as.getAfterSaleNo())) {
+                || !Objects.equals(locks.openAfterSaleNo(child.getStoreOrderNo()), as.getAfterSaleNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        var originalItems = sources.items(child.getSubOrderNo());
+        var originalItems = sources.items(child.getStoreOrderNo());
         // This lane still accepts only the original full refund. Never infer that from a cash receipt.
         BasicRefundPolicy.verify(child, originalItems, plan);
         if (!plan.originalPortions().isEmpty() || !plan.allocationReleaseTargets().isEmpty())
@@ -174,7 +174,7 @@ public class RefundResultServiceImpl implements RefundResultService {
             var current=store.lock(no);
             if(!OrdRefundExecution.SUCCEEDED.equals(current.getStatus()) || "DONE".equals(current.getClosureStatus())
                     || !obligations.settled(no)) return null;
-            var items=sources.items(child.getSubOrderNo());
+            var items=sources.items(child.getStoreOrderNo());
             long ordered=items.stream().mapToLong(it -> it.getQty()).sum();
             long terminated=items.stream().mapToLong(it -> it.getRefundedQty()==null?0:it.getRefundedQty()).sum();
             var decision=new RefundClosurePolicy().decide(new RefundClosureFacts(ordered,0,terminated,
@@ -182,7 +182,7 @@ public class RefundResultServiceImpl implements RefundResultService {
             var as=afterSales.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                     .eq(OrdAfterSale::getAfterSaleNo,current.getAfterSaleNo()).last("FOR UPDATE"));
             if(as==null || !OrdAfterSale.REFUNDING.equals(as.getStatus())
-                    || !Objects.equals(locks.openAfterSaleNo(child.getSubOrderNo()),as.getAfterSaleNo()))
+                    || !Objects.equals(locks.openAfterSaleNo(child.getStoreOrderNo()),as.getAfterSaleNo()))
                 throw BizException.of(ErrorCode.CONFLICT);
             finish(current,child,as,decision.targetOrderStatus()==OrderStatus.REFUNDED);
             current.setClosureStatus("DONE");
@@ -207,12 +207,12 @@ public class RefundResultServiceImpl implements RefundResultService {
             statuses.order(child, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, null,
                     "子单现金已全额退回", OrderContext.authorizedOnly().withFullyRefunded(true));
         }
-        if (printFacts != null) printFacts.recordControl(child.getOrderNo(),child.getSubOrderNo(),
+        if (printFacts != null) printFacts.recordControl(child.getPayGroupNo(),child.getStoreOrderNo(),
                 "REFUND_CONFIRMED","REFUND:"+current.getExecutionNo(),java.time.Instant.ofEpochMilli(current.getSucceededAt()));
         if (receiptFacts != null && Integer.valueOf(2).equals(current.getClosureVersion())
                 && child.getStoreNo()!=null && !child.getStoreNo().isBlank())
             receiptFacts.recordRefund(as,child,current);
-        events.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getSubOrderNo(),
+        events.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
                 as.getUserNo(), current.getAmountMinor()));
     }
 }

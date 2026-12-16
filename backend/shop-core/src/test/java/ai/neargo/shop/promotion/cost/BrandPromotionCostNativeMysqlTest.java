@@ -55,7 +55,7 @@ class BrandPromotionCostNativeMysqlTest {
         var rule=f.run(()->f.cost.publishRule(f.actor,draft.ruleVersionNo(),0,"rule-publish"));
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
         f.run(()->{f.cost.freeze(f.actor,rule.ruleVersionNo(),"ACTIVITY","A1","AV1",List.of("S2"));return null;});
-        f.db.update("INSERT INTO ord_order VALUES('MAIN','O1','CNY',NULL)");
+        f.db.update("INSERT INTO ord_pay_group VALUES('MAIN','O1','CNY',NULL)");
         f.db.update("INSERT INTO ord_item VALUES(1,'MAIN','SUB1',3,900,0)");
         f.db.update("INSERT INTO pmt_apply VALUES('MAIN','AP1','ACTIVITY','A1','O1','SUB1','E2','S2',101)");
         f.run(()->{f.cost.captureActivity("MAIN","AP1","AV1");return null;});
@@ -63,7 +63,7 @@ class BrandPromotionCostNativeMysqlTest {
         assertThatThrownBy(()->f.run(()->f.cost.generate(f.actor,"HQ",period,"unpaid")))
                 .isInstanceOf(BizException.class);
         assertThat(f.db.queryForObject("SELECT COUNT(*) FROM pmt_brand_cost_fact",Long.class)).isZero();
-        f.db.update("UPDATE ord_order SET paid_at=?",Instant.now().toEpochMilli());
+        f.db.update("UPDATE ord_pay_group SET paid_at=?",Instant.now().toEpochMilli());
         var hq=f.run(()->f.cost.generate(f.actor,"HQ",period,"hq-generate"));
         var store=f.run(()->f.cost.generate(f.actor,"E2",period,"store-generate"));
         assertThat(hq.totalMinor()).isEqualTo(33);
@@ -141,13 +141,13 @@ class BrandPromotionCostNativeMysqlTest {
             db=new JdbcTemplate(ds);
             for(String table:List.of("pmt_brand_cost_fact","pmt_brand_cost_statement","pmt_brand_cost_source",
                     "pmt_brand_cost_snapshot","pmt_brand_cost_rule","pmt_command_dedup",
-                    "ord_order","ord_item","pmt_apply"))db.execute("DROP TABLE IF EXISTS "+table);
+                    "ord_pay_group","ord_item","pmt_apply"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
             for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))db.execute(sql);
             String commands=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V484__promotion_version_participation.sql"));
             db.execute(commands.substring(commands.indexOf("CREATE TABLE pmt_command_dedup")).split(";")[0]);
-            db.execute("CREATE TABLE ord_order(tenant_no varchar(32),order_no varchar(64),currency varchar(8),paid_at bigint)");
-            db.execute("CREATE TABLE ord_item(id bigint,tenant_no varchar(32),sub_order_no varchar(64),qty int,amount bigint,deleted int)");
+            db.execute("CREATE TABLE ord_pay_group(tenant_no varchar(32),pay_group_no varchar(64),currency varchar(8),paid_at bigint)");
+            db.execute("CREATE TABLE ord_item(id bigint,tenant_no varchar(32),store_order_no varchar(64),qty int,amount bigint,deleted int)");
             db.execute("CREATE TABLE pmt_apply(tenant_no varchar(32),apply_no varchar(64),promo_type varchar(16),promo_no varchar(64),"
                     + "order_no varchar(64),sub_order_no varchar(64),entity_no varchar(64),store_no varchar(64),amount_minor bigint)");
             var config=new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);

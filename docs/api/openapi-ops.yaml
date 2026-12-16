@@ -16917,81 +16917,50 @@ components:
         - "asOf"
       additionalProperties: false
       description: "PrintMonitorDtos.FleetHealthVO; store order is backend-owned."
-    PrintIncident:
+    PrintAlert:
       type: "object"
       properties:
-        incidentNo:
+        alertKey:
           type: "string"
-          description: "Incident business reference."
-        storeNo:
+          description: "Alert key, type plus target reference."
+        alertType:
           type: "string"
-          description: "Owning store reference."
-        incidentType:
+          description: "Backend alert classification."
+        severity:
           type: "string"
-          description: "Backend incident classification."
+          description: "CRITICAL / WARN / INFO."
         targetType:
           type: "string"
           description: "Backend target classification."
         targetNo:
           type: "string"
           description: "Target business reference."
-        severity:
+        storeNo:
           type: "string"
-          description: "Backend severity code."
-        status:
+          description: "Owning store reference."
+        since:
           type: "string"
-          description: "Backend status code."
-        occurrenceCount:
-          type: "number"
-          description: "Number of occurrences."
-        firstSeenAt:
-          type: "string"
-          description: "First observed Instant."
-        lastSeenAt:
-          type: "string"
-          description: "Last observed Instant."
+          description: "Instant the target entered this state."
         revision:
-          type: "number"
-          description: "Optimistic revision, no UI write endpoint."
+          type:
+            - "number"
+            - "null"
+          description: "Target row revision, absent for non-acknowledgeable alerts."
+        acknowledgeable:
+          type: "boolean"
+          description: "Whether the merchant side can acknowledge it directly."
       required:
-        - "incidentNo"
-        - "storeNo"
-        - "incidentType"
+        - "alertKey"
+        - "alertType"
+        - "severity"
         - "targetType"
         - "targetNo"
-        - "severity"
-        - "status"
-        - "occurrenceCount"
-        - "firstSeenAt"
-        - "lastSeenAt"
+        - "storeNo"
+        - "since"
         - "revision"
+        - "acknowledgeable"
       additionalProperties: false
-      description: "PrintMonitorDtos.IncidentVO."
-    PrintIncidentPage:
-      "$ref": "#/components/schemas/Page%3CPrintIncident%3E"
-    "Page<PrintIncident>":
-      type: "object"
-      properties:
-        records:
-          type: "array"
-          items:
-            "$ref": "#/components/schemas/PrintIncident"
-          description: "当前页数据"
-        total:
-          type: "number"
-          description: "满足条件的总条数（不是总页数）"
-        page:
-          type: "number"
-          description: "当前页码，从 1 起"
-        size:
-          type: "number"
-          description: "每页条数"
-      required:
-        - "records"
-        - "total"
-        - "page"
-        - "size"
-      additionalProperties: false
+      description: "PrintMonitorDtos.AlertVO: derived from current print state (no alert table); key = type + target."
     PrintReconcileRequest:
       type: "object"
       properties:
@@ -19010,10 +18979,48 @@ paths:
           schema:
             type: "string"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/biz-mall/orders/{orderNo}/recover":
+    post:
+      operationId: "recoverMallOrder"
+      summary: "重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等）"
+      tags:
+        - "commerce"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallOrderDetailView"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "orderNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
   "/ops/biz-mall/orders/{orderNo}/shipments":
     post:
       operationId: "shipMallOrder"
-      summary: "硬件发货（operationNo 幂等，组件/数量/承运/单号不可变） */"
+      summary: "shipMallOrder"
       tags:
         - "commerce"
       responses:
@@ -27792,6 +27799,83 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
+  "/ops/sales-invoice-sellers/{entityNo}/ranges":
+    get:
+      operationId: "eInvoiceRanges"
+      summary: "营业人的号段"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "array"
+                    items:
+                      type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "entityNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store":
+    put:
+      operationId: "eInvoiceAssignRangeStore"
+      summary: "把没用过的主体共用号段（\"*\"）改派到某家店 */"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "entityNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "rangeNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
   "/ops/sales-invoice-transmissions":
     get:
       operationId: "eInvoiceTransmissions"
@@ -27945,6 +28029,251 @@ paths:
           required: true
           schema:
             type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/invoice-channel-requests":
+    get:
+      operationId: "eInvoiceChannelRequests"
+      summary: "开通代办队列（未完成的排前面），按运营数据范围过滤 */"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                    properties:
+                      records:
+                        type: "array"
+                        items:
+                          type: "object"
+                      total:
+                        type: "integer"
+                      page:
+                        type: "integer"
+                      size:
+                        type: "integer"
+                    required:
+                      - "records"
+                      - "total"
+                      - "page"
+                      - "size"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/invoice-channel-requests/{requestNo}/claims":
+    post:
+      operationId: "eInvoiceClaimChannelRequest"
+      summary: "认领代办：SUBMITTED → PROCESSING */"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "requestNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/invoice-channel-requests/{requestNo}/rejection":
+    post:
+      operationId: "eInvoiceRejectChannelRequest"
+      summary: "驳回代办"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "requestNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/invoice-channel-accounts":
+    get:
+      operationId: "eInvoiceChannelAccounts"
+      summary: "营业人在本环境的开票通道账户与使用中的路由 */"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+    post:
+      operationId: "eInvoiceCreateChannelAccount"
+      summary: "代建通道账户"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/invoice-channel-accounts/{accountNo}/credentials":
+    post:
+      operationId: "eInvoiceSubmitChannelCredentials"
+      summary: "代录凭据（finance:invoice:credential）"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      parameters:
+        - name: "accountNo"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+        description: "请求体字段见对应契约方法的入参。"
+  "/ops/invoice-channel-routes/activations":
+    post:
+      operationId: "eInvoiceActivateChannelAccount"
+      summary: "把已核验账户设为使用中 */"
+      tags:
+        - "invoice"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
       requestBody:
         required: true
         content:
@@ -34699,10 +35028,10 @@ paths:
                   - "msg"
                   - "data"
       description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
-  "/ops/print/incidents":
+  "/ops/print/alerts":
     get:
-      operationId: "printIncidents"
-      summary: "Scoped incident page; backend status codes pass through unchanged. */"
+      operationId: "printAlerts"
+      summary: "Scoped alerts derived from print state; optional severity filter (CRITICAL / WARN / INFO). */"
       tags:
         - "print"
       responses:
@@ -34719,23 +35048,9 @@ paths:
                   msg:
                     type: "string"
                   data:
-                    type: "object"
-                    properties:
-                      records:
-                        type: "array"
-                        items:
-                          "$ref": "#/components/schemas/PrintIncident"
-                      total:
-                        type: "integer"
-                      page:
-                        type: "integer"
-                      size:
-                        type: "integer"
-                    required:
-                      - "records"
-                      - "total"
-                      - "page"
-                      - "size"
+                    type: "array"
+                    items:
+                      "$ref": "#/components/schemas/PrintAlert"
                 required:
                   - "code"
                   - "msg"
@@ -34744,7 +35059,7 @@ paths:
   "/ops/print/reconciliations":
     post:
       operationId: "reconcilePrint"
-      summary: "Audited maintenance; same key is retained for exact-intent error recovery. */"
+      summary: "Audited maintenance; same key is retained for exact-intent error recovery. The result is returned once, there is no operation lookup. */"
       tags:
         - "print"
       responses:
@@ -34773,38 +35088,6 @@ paths:
             schema:
               type: "object"
         description: "请求体字段见对应契约方法的入参。"
-  "/ops/print/operations/{operationNo}":
-    get:
-      operationId: "printOperation"
-      summary: "Read an operation only within the explicit target. */"
-      tags:
-        - "print"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    "$ref": "#/components/schemas/PrintOperation"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      parameters:
-        - name: "operationNo"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
   "/ops/product/stats":
     get:
       operationId: "productStats"

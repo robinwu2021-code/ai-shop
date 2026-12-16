@@ -35,7 +35,7 @@ public final class BasicRefundPolicy {
         if (freight < 0) {
             throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
         }
-        return new RefundPlan(sub.getSubOrderNo(), lines, freight);
+        return new RefundPlan(sub.getStoreOrderNo(), lines, freight);
     }
 
     /** Original first full path stays intact; partial/remainder requires complete immutable cash snapshots. */
@@ -91,7 +91,7 @@ public final class BasicRefundPolicy {
         if (lines.isEmpty()) throw invalid();
         boolean all = items.stream().filter(i -> nz(i.getRefundedQty()) < i.getQty()).allMatch(i -> lines.stream()
                 .anyMatch(l -> l.itemId() == i.getId() && l.qty() == i.getQty() - nz(i.getRefundedQty())));
-        RefundPlan plan = new RefundPlan(sub.getSubOrderNo(), lines, all ? freight - refundedFreight : 0);
+        RefundPlan plan = new RefundPlan(sub.getStoreOrderNo(), lines, all ? freight - refundedFreight : 0);
         if (amount != null && amount != plan.totalMinor()) throw invalid();
         return plan;
     }

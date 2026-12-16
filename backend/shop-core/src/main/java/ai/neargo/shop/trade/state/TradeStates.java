@@ -16,27 +16,44 @@ import java.util.Set;
 
 /**
  * T7 状态机唯一入口（TDD-主干挂接端口 §2.7）：交易库（{@code ord_order}、{@code ord_sub_order}）的状态迁移
- * 先由 {@link PaymentMachine}/{@link OrderMachine} 算出，再换成库里的短值（零售域-状态短值换值表 §3.1）。
+ * 先由 {@link PaymentMachine}/{@link OrderMachine} 算出，再换成库里的值。订单改造 D3（2026-12-15）起只写长名
+ * （与枚举同名；状态列已放宽到 24），读的一方仍认旧行的短写 TO_FULFILL / TO_OFF_PAY / TO_POINTS / TO_PAY。
  * 写库方用返回的短值做 {@code WHERE status IN (…) AND version=?} 围栏。
  */
 public final class TradeStates {
 
     private static final Map<PaymentStatus, String> PAYMENT_CODE = Map.of(
-            PaymentStatus.POINTS_PENDING, "TO_POINTS",
+            PaymentStatus.POINTS_PENDING, "POINTS_PENDING",
             PaymentStatus.WAIT_PAY, "WAIT_PAY",
-            PaymentStatus.WAIT_OFFLINE_PAY, "TO_OFF_PAY",
+            PaymentStatus.WAIT_OFFLINE_PAY, "WAIT_OFFLINE_PAY",
             PaymentStatus.PAID, "PAID",
             PaymentStatus.CANCELLED, "CANCELLED",
             PaymentStatus.CLOSED, "CLOSED");
     private static final Map<OrderStatus, String> ORDER_CODE = Map.of(
             OrderStatus.WAIT_PAY, "WAIT_PAY",
-            OrderStatus.WAIT_FULFILL, "TO_FULFILL",
+            OrderStatus.WAIT_FULFILL, "WAIT_FULFILL",
             OrderStatus.FULFILLING, "FULFILLING",
             OrderStatus.COMPLETED, "COMPLETED",
             OrderStatus.CANCELLED, "CANCELLED",
             OrderStatus.REFUNDED, "REFUNDED");
     /** 设计注释里的「待付款」写法 {@code TO_PAY} 与 {@code WAIT_PAY} 同义（T1-Q1）。 */
     public static final Set<String> UNPAID = Set.of("WAIT_PAY", "TO_PAY");
+    /*
+     * 短值收口（TDD-零售域对齐门店交易库 §2.9、R7）之前，库里同一个状态有两种写法：本类写短值，
+     * 其余写库方还写旧值。读的一方两种都认，否则同一状态的单一半筛不到、一半进状态机就报非法
+     * （订单页完整方案 S04）。收口后旧值从集合里删掉即可。
+     */
+    /** 子单已付款待履约：短值 {@code TO_FULFILL}，旧值 {@code WAIT_FULFILL} */
+    public static final Set<String> TO_FULFILL = Set.of("TO_FULFILL", "WAIT_FULFILL");
+    /** 支付单待当面收款：短值 {@code TO_OFF_PAY}，旧值 {@code WAIT_OFFLINE_PAY} */
+    public static final Set<String> TO_OFF_PAY = Set.of("TO_OFF_PAY", "WAIT_OFFLINE_PAY");
+    /** 支付单积分待确认：短值 {@code TO_POINTS}，旧值 {@code POINTS_PENDING} */
+    public static final Set<String> TO_POINTS = Set.of("TO_POINTS", "POINTS_PENDING");
+
+    /** {@code codes} 里有没有 {@code code}；空值算没有（{@code Set.of} 的 contains 遇到 null 会抛异常） */
+    public static boolean in(Set<String> codes, String code) {
+        return code != null && codes.contains(code);
+    }
 
     private TradeStates() {
     }
@@ -58,6 +75,8 @@ public final class TradeStates {
 
     public static PaymentStatus paymentStatus(String code) {
         if ("TO_PAY".equals(code)) return PaymentStatus.WAIT_PAY;
+        if (in(TO_OFF_PAY, code)) return PaymentStatus.WAIT_OFFLINE_PAY;
+        if (in(TO_POINTS, code)) return PaymentStatus.POINTS_PENDING;
         for (var e : PAYMENT_CODE.entrySet()) {
             if (e.getValue().equals(code)) return e.getKey();
         }
@@ -66,6 +85,7 @@ public final class TradeStates {
 
     public static OrderStatus orderStatus(String code) {
         if ("TO_PAY".equals(code)) return OrderStatus.WAIT_PAY;
+        if (in(TO_FULFILL, code)) return OrderStatus.WAIT_FULFILL;
         for (var e : ORDER_CODE.entrySet()) {
             if (e.getValue().equals(code)) return e.getKey();
         }

@@ -48,10 +48,26 @@ public interface AuthService {
      */
     LoginResult login(LoginCommand req);
 
-    record VerifiedPrincipal(String type, String value, String userNo) {}
-
     /** Verify only: no account, credential or session writes. */
     VerifiedPrincipal verify(LoginCommand req);
+
+    /**
+     * 按人连错计数的键前缀（19 号方案 §5.1）：手机号 / Email 密码登录与门店代码登录共用一个人的额度，
+     * 键是 {@code pwd:login:user:{userNo}}，规则 {@link #USER_PASSWORD_RULE}。只计失败，成功清零。
+     */
+    String USER_PASSWORD_KEY = "pwd:login:user:";
+    ai.neargo.shop.common.ratelimit.RateRule USER_PASSWORD_RULE =
+            new ai.neargo.shop.common.ratelimit.RateRule("pwd-login-user", java.time.Duration.ofMinutes(15), 10);
+
+    /**
+     * 直接按人核对密码（门店代码登录、店长用员工编号授权）：取这个人的 PASSWORD 凭证比对，不经手机号或邮箱找人。
+     * 只比对、不签发会话、不计数（限流由调用方按 {@link #USER_PASSWORD_KEY} 做）；哈希需要升级时就地重写。
+     *
+     * @throws ai.neargo.shop.common.BizException 10457 没设过密码；10456 密码不对；账号停用 RISK_BLOCKED
+     */
+    default void verifyPasswordOf(String userNo, String rawPassword) {
+        throw new UnsupportedOperationException();
+    }
 
     /** Trusted verified credential entry; never verifies a consumed OTP twice. */
     ai.neargo.shop.user.entity.UsrAccount enterVerified(VerifiedPrincipal principal, Boolean agreed, String marketCode);
@@ -79,34 +95,6 @@ public interface AuthService {
     LoginResult refresh(String currentToken);
 
     void logout(String currentToken);
-
-    /**
-     * 免登录「切到商家端」：凭已登录的 C 端 {@code userNo} 换取商家令牌(btk_)。
-     *
-     * <p>按 {@code mch_account.user_no == userNo} 找店主身份：有则签发并返回 btk_（<b>不撤销</b>
-     * 当前 ctk_，用户要继续留在 C 端）；没有则抛 {@link ai.neargo.shop.common.ErrorCode#NOT_A_MERCHANT}，
-     * 前端据此引导去入驻。见 TDD-C端免登录切商家端。
-     *
-     * @return btk_ 前缀的商家令牌
-     */
-    String switchToMerchant(String userNo);
-
-    /**
-     * 这个 C 端用户现在的<b>经营身份</b>：{@code "OWNER"} / {@code "STAFF"} / {@code null}。
-     *
-     * <p>{@link #switchToMerchant} 的只读版：同样的判定顺序（店主 → 店员 → 都不是），
-     * 但<b>不签任何会话、不抛业务码</b>。给 {@code /mp/user/profile} 用，
-     * 让「我的」那一页按真实身份决定显示「商家运营」还是「我也想开店」。
-     *
-     * <p><b>为什么不能让端上自己判</b>：端上手里只有 {@code merchantNo}
-     * （= {@code usr_account.entity_no}，「常去的店」），而<b>店员行与 C 端账号之间
-     * 没有任何一列相连</b> —— 店员是店主在后台录手机号加进来的。靠它判的话，
-     * 一个已经在两家店当店长的人，在「我的」页看到的仍然是「我也想开店」。
-     *
-     * <p>判据必须与 {@link #switchToMerchant} 一致。松一档的后果不是多显示一个入口，
-     * 而是<b>点进去报「你还不是商家」</b> —— 页面刚告诉他他是。
-     */
-    String merchantRoleOf(String userNo);
 
     /**
      * 设置 / 修改登录密码。<b>调用方必须已登录</b>——当前会话就是授权。

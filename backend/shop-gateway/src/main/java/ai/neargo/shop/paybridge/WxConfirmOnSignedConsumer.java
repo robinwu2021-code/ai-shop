@@ -69,22 +69,22 @@ public class WxConfirmOnSignedConsumer implements OutboxConsumer {
         }
         String subOrderNo = p.path("bizRef").asString("");
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1")));
-        if (sub == null || sub.getOrderNo() == null) {
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1")));
+        if (sub == null || sub.getPayGroupNo() == null) {
             return DeliveryResult.sent();
         }
         List<OrdSubOrder> express = DataScopeContext.executeWithoutScope(() -> subOrders.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getOrderNo, sub.getOrderNo())
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, sub.getPayGroupNo())
                         .eq(OrdSubOrder::getFulfillment, OrdSubOrder.EXPRESS)));
-        Map<String, Long> signed = logistics.signedAtOf(express.stream().map(OrdSubOrder::getSubOrderNo).toList());
+        Map<String, Long> signed = logistics.signedAtOf(express.stream().map(OrdSubOrder::getStoreOrderNo).toList());
         boolean waiting = express.stream()
-                .anyMatch(s -> OPEN.contains(s.getStatus()) && !signed.containsKey(s.getSubOrderNo()));
+                .anyMatch(s -> OPEN.contains(s.getStatus()) && !signed.containsKey(s.getStoreOrderNo()));
         if (waiting || signed.isEmpty()) {
             return DeliveryResult.sent();   // 还有包裹在路上：等最后一张签收的那条事件
         }
         long latest = signed.values().stream().mapToLong(Long::longValue).max().orElseThrow();
-        if (unified) { return confirm.deliverOne(sub.getOrderNo(), latest); }
-        confirm.notifyOne(sub.getOrderNo(), latest);
+        if (unified) { return confirm.deliverOne(sub.getPayGroupNo(), latest); }
+        confirm.notifyOne(sub.getPayGroupNo(), latest);
         return DeliveryResult.sent();
     }
 }

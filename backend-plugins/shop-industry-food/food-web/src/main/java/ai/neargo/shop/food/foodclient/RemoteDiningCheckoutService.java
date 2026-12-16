@@ -44,11 +44,19 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         var result = invoke(() -> api.staffGet(new DiningCheckoutInternalApi.StaffGet(entity, store, actor, no)), no, store, null);
         if (result.payment() != null) throw malformed(); return result;
     }
+    @Override public DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key) {
+        var result = invoke(() -> api.staffCheckout(new DiningCheckoutInternalApi.StaffCheckout(entity, store, actor, checkNo, key)),
+                null, store, null);
+        if (!checkNo.equals(result.checkNo()) || result.payment() != null) throw malformed();
+        return result;
+    }
     private static DiningSettlementVO invoke(Supplier<DiningSettlementVO> operation, String no, String store, String batch) {
         try {
             var result = ServiceCalls.call(ServiceName.FOOD, operation::get);
-            if (result == null || result.settlementNo() == null || result.status() == null || result.orderNo() == null
-                    || result.subOrderNo() == null || result.currency() == null || result.dueMinor() < 0 || result.version() < 0
+            // 后付一桌结帐（batchNo 为空）在门店订单建成前没有单号
+            if (result == null || result.settlementNo() == null || result.status() == null
+                    || result.batchNo() != null && (result.orderNo() == null || result.subOrderNo() == null)
+                    || result.currency() == null || result.dueMinor() < 0 || result.version() < 0
                     || no != null && !no.equals(result.settlementNo()) || store != null && !store.equals(result.storeNo())
                     || batch != null && !batch.equals(result.batchNo())) throw malformed();
             return result;

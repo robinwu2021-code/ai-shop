@@ -8,6 +8,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.event.broker.BrokerMessage;
 import ai.neargo.shop.event.broker.BrokerProperties;
+import ai.neargo.shop.event.broker.BrokerSubscription;
 import ai.neargo.shop.event.broker.MessageBroker;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -101,7 +102,7 @@ public class AfterCommitNotifications implements DisposableBean {
 
     private void submit(SysOutbox envelope) {
         if (broker != null) {
-            run(() -> sendToBroker(BrokerMessage.of(envelope)), envelope);
+            run(() -> sendToBroker(BrokerMessage.of(envelope).forLane(BrokerSubscription.Lane.NOTIFICATION)), envelope);
             return;
         }
         run(() -> deliver(envelope), envelope);

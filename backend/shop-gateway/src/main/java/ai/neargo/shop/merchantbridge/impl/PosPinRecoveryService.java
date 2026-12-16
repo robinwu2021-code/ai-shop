@@ -17,7 +17,6 @@ import ai.neargo.shop.merchant.service.PosStaffPinService;
 import ai.neargo.shop.merchant.service.PosStaffPinService.Outcome;
 import ai.neargo.shop.merchant.service.PosStaffPinService.Result;
 import ai.neargo.shop.merchant.service.PosStaffPinService.Scope;
-import ai.neargo.shop.user.service.AuthService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -49,15 +48,15 @@ public class PosPinRecoveryService {
     private final JdbcTemplate db;
     private final PosStaffPinService pins;
     private final MerchantAccountService accounts;
-    private final AuthService auth;
+    private final MerchantCredentialVerifier verifier;
     private final OtpSendService otp;
 
     public PosPinRecoveryService(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate db, PosStaffPinService pins, MerchantAccountService accounts,
-                                 AuthService auth, OtpSendService otp) {
+                                 MerchantCredentialVerifier verifier, OtpSendService otp) {
         this.db = db;
         this.pins = pins;
         this.accounts = accounts;
-        this.auth = auth;
+        this.verifier = verifier;
         this.otp = otp;
     }
 
@@ -130,9 +129,9 @@ public class PosPinRecoveryService {
         boolean passed;
         if (row.method() == Method.PASSWORD) {
             try {
-                passed = account.hasPassword() && principal(account) != null && account.userNo() != null
-                        && Objects.equals(account.userNo(), auth.verify(new AuthService.LoginCommand("PASSWORD",
-                        principal(account), credential, null, null, true)).userNo());
+                // 商家登录人自己的密码（老板）；按人计数与密码登录同一套
+                passed = account.hasPassword() && account.userNo() != null;
+                if (passed) verifier.verifyPasswordOf(account.userNo(), credential);
             } catch (BizException badCredential) {
                 passed = false;
             }

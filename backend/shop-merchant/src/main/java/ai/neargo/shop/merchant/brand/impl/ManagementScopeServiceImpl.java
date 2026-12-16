@@ -71,7 +71,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  public boolean valid(Actor a,Map<String,Object> g,Set<String> seen){
   if(g==null||!"ACTIVE".equals(str(g,"status"))||seen.size()>=8||!seen.add(str(g,"grant_no")))return false;
   String recipient=str(g,"actor_no");
-  if(recipient==null||db.one("SELECT mch_account_no FROM mch_account WHERE tenant_no=? AND "+(recipient.startsWith("MCH:")?"mch_account_no":"user_no")+"=? AND status='ACTIVE' AND deleted=0",a.tenantNo(),recipient.substring(recipient.indexOf(':')+1))==null)return false;
+  if(recipient==null||db.one("SELECT mch_account_no FROM mch_account WHERE tenant_no=? AND "+(recipient.startsWith("MCH:")?"mch_account_no":"login_no")+"=? AND status='ACTIVE' AND deleted=0",a.tenantNo(),recipient.substring(recipient.indexOf(':')+1))==null)return false;
   var now=Instant.now();var from=instant(g.get("valid_from"));var to=instant(g.get("valid_to"));
   if(now.isBefore(from)||(to!=null&&!now.isBefore(to)))return false;
   var m=space(a,str(g,"management_no"));if(m==null||!"ACTIVE".equals(str(m,"status")))return false;
@@ -107,7 +107,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
  public void require(Actor a,String m,String type,String no,String permission){if(!can(a,m,type,no,permission))throw BizException.of(ErrorCode.FORBIDDEN);}
  public List<Map<String,Object>> ownerAccounts(Actor a){
   boolean mch=a.actorKey().startsWith("MCH:");String no=a.actorKey().substring(a.actorKey().indexOf(':')+1);
-  return db.rows("SELECT * FROM mch_account WHERE tenant_no=? AND "+(mch?"mch_account_no":"user_no")+"=? AND status='ACTIVE' AND is_owner=true AND deleted=0",a.tenantNo(),no);
+  return db.rows("SELECT * FROM mch_account WHERE tenant_no=? AND "+(mch?"mch_account_no":"login_no")+"=? AND status='ACTIVE' AND is_owner=true AND deleted=0",a.tenantNo(),no);
  }
  public Map<String,Object> context(Actor a){
   var spaces=db.rows("SELECT DISTINCT s.* FROM mch_group s WHERE s.tenant_no=? AND s.status='ACTIVE' AND s.deleted=0 AND (s.owner_actor_no=? OR EXISTS (SELECT 1 FROM mch_grant g WHERE g.grant_kind='PERMISSION' AND g.tenant_no=s.tenant_no AND g.management_no=s.management_no AND g.actor_no=? AND g.status='ACTIVE' AND g.deleted=0)) ORDER BY s.id DESC",a.tenantNo(),a.actorKey(),a.actorKey()).stream()
@@ -156,7 +156,7 @@ public class ManagementScopeServiceImpl implements ManagementScopeService {
   if(!PERMISSIONS.getOrDefault(c.resourceType(),Set.of()).contains(c.permissionCode()))throw BizException.of(ErrorCode.BAD_REQUEST);
   String target=c.actorNo().substring(c.actorNo().indexOf(':')+1);
   // Existing entity membership is required for a grant recipient; arbitrary user identifiers are not an invitation mechanism.
-  if(db.one("SELECT mch_account_no FROM mch_account WHERE tenant_no=? AND "+(c.actorNo().startsWith("MCH:")?"mch_account_no":"user_no")+"=? AND status='ACTIVE' AND deleted=0",a.tenantNo(),target)==null)throw BizException.of(ErrorCode.NOT_FOUND);
+  if(db.one("SELECT mch_account_no FROM mch_account WHERE tenant_no=? AND "+(c.actorNo().startsWith("MCH:")?"mch_account_no":"login_no")+"=? AND status='ACTIVE' AND deleted=0",a.tenantNo(),target)==null)throw BizException.of(ErrorCode.NOT_FOUND);
   var space=space(a,m);String sourceType=null,sourceNo=null;
   if(a.actorKey().equals(str(space,"owner_actor_no"))&&ownedBySpace(a,space,c.resourceType(),c.resourceNo())){sourceType="SPACE_OWNER";sourceNo=m;}
   if(sourceType==null){String entity=resourceEntity(a,c.resourceType(),c.resourceNo());var owner=ownerAccounts(a).stream().filter(x->!entity.isEmpty()&&entity.equals(str(x,"entity_no"))).findFirst();if(owner.isPresent()){sourceType="OWNER_ACCOUNT";sourceNo=str(owner.get(),"mch_account_no");}}

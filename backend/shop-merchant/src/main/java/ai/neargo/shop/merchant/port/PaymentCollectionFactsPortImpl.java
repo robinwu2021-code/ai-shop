@@ -47,7 +47,7 @@ public class PaymentCollectionFactsPortImpl implements PaymentCollectionFactsPor
 
     @Override
     public List<Account> activeAccounts(String entityNo) {
-        return jdbc.query("SELECT mch_account_no,user_no FROM mch_account WHERE entity_no=? AND status=? AND deleted=0",
+        return jdbc.query("SELECT mch_account_no,CASE WHEN is_owner=1 THEN login_no END FROM mch_account WHERE entity_no=? AND status=? AND deleted=0",
                 (rs, i) -> new Account(rs.getString(1), rs.getString(2)), entityNo, ACCOUNT_ACTIVE);
     }
 }

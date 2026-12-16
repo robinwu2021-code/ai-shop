@@ -257,6 +257,9 @@ CREATE TABLE `mch_device_binding` (
   `status` varchar(16) NOT NULL COMMENT '状态：BOUND 已绑定 / UNBOUND 已解绑',
   `request_key` varchar(128) DEFAULT NULL COMMENT '最近一次改绑的幂等键（请求头 Idempotency-Key）；同键换门店拒绝',
   `bound_at` datetime(3) DEFAULT NULL COMMENT '最近一次绑定时间',
+  `device_secret_hash` char(64) DEFAULT NULL COMMENT '设备密钥 SHA-256；门店代码登录时核对；解绑清空',
+  `secret_issued_at` datetime(3) DEFAULT NULL COMMENT '设备密钥签发时间',
+  `secret_issued_by` varchar(64) DEFAULT NULL COMMENT '设备密钥签发人（MCH:员工号）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -417,3 +420,89 @@ CREATE TABLE `mch_store_group_member` (
   UNIQUE KEY `uk_store_group_member` (`tenant_no`, `group_no`, `store_no`),
   KEY `ix_store_group_member_store` (`tenant_no`, `store_no`)
 ) COMMENT='门店分组成员（整组覆盖保存，不留历史）';
+
+-- 收银 PIN 的离线核验资料（TDD-POS统一登录与角色权限 S-5，06 号契约 §6.6 第 3 点）：设定或修改 PIN 时另存 PBKDF2-SHA256，
+-- 只在 PIN 开着、本店已绑定的设备拉名册时下发。上线前设的 PIN 这三列为空，只能在线用。
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_hash` varchar(64) DEFAULT NULL COMMENT '离线核验用 PBKDF2-SHA256（base64），空=只能在线' AFTER `locked_until_ms`;
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_salt` varchar(32) DEFAULT NULL COMMENT '离线哈希的盐（base64，每人每次设定新生成）' AFTER `offline_hash`;
+ALTER TABLE `mch_pos_staff_pin` ADD COLUMN `offline_iterations` int DEFAULT NULL COMMENT '离线哈希迭代次数' AFTER `offline_salt`;
+
+-- 店长授权单（TDD-POS统一登录与角色权限 S-4，06 号契约 §6.1）：店员要做无权的操作时，店长当场用密码或 PIN 授权一次。
+-- 5 分钟有效、只能用一次；离线授权恢复在线后补报也记在这里（method=OFFLINE，已核销）。
+CREATE TABLE `mch_manager_grant` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '服务端可信租户号',
+  `grant_no` varchar(32) NOT NULL COMMENT '授权单号（MGA）',
+  `entity_no` varchar(64) NOT NULL COMMENT '主体',
+  `store_no` varchar(32) NOT NULL COMMENT '门店',
+  `perm` varchar(64) NOT NULL COMMENT '授权的权限码',
+  `requester_no` varchar(32) NOT NULL COMMENT '申请人员工号（mch_account_no）',
+  `approver_no` varchar(32) NOT NULL COMMENT '店长员工号（mch_account_no）',
+  `method` varchar(16) NOT NULL COMMENT 'PASSWORD / PIN / OFFLINE（离线补报）',
+  `grant_local_id` varchar(64) DEFAULT NULL COMMENT '离线补报：设备上的授权号，按申请人防重',
+  `order_no` varchar(64) DEFAULT NULL COMMENT '离线补报：关联单号',
+  `approver_had_perm` tinyint NOT NULL DEFAULT 1 COMMENT '离线补报时店长此刻是否仍有该权限（0 供稽核）',
+  `approved_at_ms` bigint NOT NULL COMMENT '授权时刻（离线补报为设备时刻）',
+  `expires_at_ms` bigint NOT NULL COMMENT '过期时刻',
+  `consumed_at_ms` bigint DEFAULT NULL COMMENT '核销时刻；空=未用',
+  `consumed_by` varchar(64) DEFAULT NULL COMMENT '用掉它的业务号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_manager_grant_no` (`grant_no`),
+  UNIQUE KEY `uk_manager_grant_local` (`tenant_no`, `entity_no`, `requester_no`, `grant_local_id`),
+  KEY `ix_manager_grant_store` (`tenant_no`, `entity_no`, `store_no`, `approved_at_ms`)
+) COMMENT='店长授权单：5 分钟有效、一次性；离线授权补报';
+
+-- 商家端独立登录（TDD-商家端独立登录与员工帐号 W1，设计取自 retail-ddl/merchant-login-tables.sql）：
+-- 商家登录人与凭证两张新表；主体加 owner_login_no（会话、日志、票据沿用 user_no 列存主体号，见 TDD §6 偏差 1）。测试库查重列不写 STORED（与 mch_store 生成列同一写法）。
+CREATE TABLE `mch_login` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `login_no` varchar(32) NOT NULL COMMENT '商家登录人号（MLG 前缀，含迁移来的老板）；会话、集团所有人、PIN 都引用它',
+  `scope_entity_no` varchar(32) DEFAULT NULL COMMENT '空 = 全局登录人（老板，可拥有多个主体）；非空 = 只属于该主体的员工登录人',
+  `display_name` varchar(64) DEFAULT NULL COMMENT '登录人名称，展示用',
+  `status` varchar(10) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE 可登录 / DISABLED 停用（吊销全部会话）。全局登录人只有运营能停用；成员能否进入另看 mch_account.status，两者都 ACTIVE 才放行',
+  `pwd_change_required` tinyint NOT NULL DEFAULT 0 COMMENT '1 = 在用预设密码或临时密码，下次登录必须先改',
+  `temp_pwd_expires_at` datetime(3) DEFAULT NULL COMMENT '临时密码到期时间；预设密码为空',
+  `pwd_set_by` varchar(32) DEFAULT NULL COMMENT '最近一次设密码的人（mch_account_no）；本人改为本人',
+  `pwd_changed_at` datetime(3) DEFAULT NULL COMMENT '最近一次设密码时间',
+  `last_login_at` datetime(3) DEFAULT NULL COMMENT '最近一次成功登录时间',
+  `origin` varchar(16) NOT NULL COMMENT '来源：SIGNUP 老板注册 / STAFF 老板建员工 / MIGRATED 由会员帐号迁来 / TRANSFER 老板移转时新建',
+  `market` varchar(8) DEFAULT NULL COMMENT '帐号地区（老板）：开首店时决定经营市场；注册时定下，迁移取原会员帐号地区；员工为空',
+  `migrated_from_user_no` varchar(32) DEFAULT NULL COMMENT '迁移来源的会员 user_no：只读映射，把历史记录（created_by、收款操作员、登录日志）反查到登录人，不参与登录',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除。删除时同一事务物理删掉其凭证，号码立即释放',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_login_no` (`login_no`),
+  KEY `idx_mch_login_scope` (`tenant_no`, `scope_entity_no`, `status`),
+  KEY `idx_mch_login_migrated` (`migrated_from_user_no`)
+) COMMENT='商家登录人：能登录商家端的人。老板为全局登录人，员工按主体各一个；与会员帐号 usr_account 无关';
+
+CREATE TABLE `mch_login_credential` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `login_no` varchar(32) NOT NULL COMMENT '所属登录人（mch_login.login_no）',
+  `scope_key` varchar(32) NOT NULL COMMENT '查重范围：全局登录人为 *，员工登录人为其主体号。用 * 不用 NULL，NULL 会让唯一键失效',
+  `cred_type` varchar(16) NOT NULL COMMENT 'PHONE 手机（E.164）/ EMAIL 邮箱（小写）/ PASSWORD 密码哈希（bcrypt；旧 8 位 hex 仍可验，登录后就地升级）',
+  `cred_value` varchar(191) NOT NULL COMMENT '凭证值；PASSWORD 存哈希，不存原文',
+  `lookup_value` varchar(191) GENERATED ALWAYS AS (CASE WHEN `cred_type` IN ('PHONE','EMAIL') THEN `cred_value` END) COMMENT '查重与按号找人用；密码行为 NULL，不参与唯一。应用不写此列',
+  `verified_at` datetime(3) DEFAULT NULL COMMENT '手机 / Email 验证通过的时间；老板代填未验证为空，未验证的号码不用于验证码登录列身份',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cred_login_type` (`login_no`, `cred_type`),
+  UNIQUE KEY `uk_cred_lookup` (`tenant_no`, `scope_key`, `cred_type`, `lookup_value`),
+  KEY `idx_cred_value` (`tenant_no`, `cred_type`, `lookup_value`)
+) COMMENT='商家登录凭证：每个登录人手机、Email、密码各至多一行；手机 / Email 在 scope_key 内唯一。不做逻辑删除（删即物理删，变更记统一审计）';
+
+ALTER TABLE `mch_entity` ADD COLUMN `owner_login_no` varchar(32) DEFAULT NULL COMMENT '主体所有人的商家登录人号' AFTER `owner_user_no`;
+ALTER TABLE `mch_account` ADD COLUMN `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）：老板是全局登录人，员工是本主体范围的登录人' AFTER `login_user_no`;
+ALTER TABLE `mch_account` ADD UNIQUE KEY `uk_mch_account_entity_login` (`entity_no`, `login_no`);
+ALTER TABLE `mch_account` ADD KEY `idx_mch_account_login` (`login_no`);

@@ -52,6 +52,8 @@ public class DevSeeder {
                                  ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper merchantStaffMapper,
                                  ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper,
                                  ai.neargo.shop.merchant.mapper.MerchantMappers.ServiceAreaMapper serviceAreaMapper,
+                                 // 演示老板是商家登录人（TDD-商家端独立登录与员工帐号），不是会员
+                                 ai.neargo.shop.merchant.mapper.MerchantMappers.MchLoginMapper loginMapper,
                                  ai.neargo.shop.auth.PasswordHasher passwordHasher) {
         return args -> {
             /*
@@ -160,7 +162,9 @@ public class DevSeeder {
             for (var seed : java.util.List.of(
                     new String[]{"M0001", "U-DEMO-1", "老张粮油店"},
                     new String[]{"M0002", "U-DEMO-2", "鲜果直供"})) {
+                loginMapper.insert(ownerLogin(seed[1], seed[2]));
                 merchantStaffMapper.insert(ownerStaff(seed[0], seed[1]));
+                // 不在这里发门店代码（StoreInsertAssignsLoginCodeTest 白名单）：本机演示数据，补偿任务 5 分钟内补上
                 storeMapper.insert(defaultStore(seed[0], seed[2]));
             }
 
@@ -347,11 +351,22 @@ public class DevSeeder {
         return p;
     }
 
-    private ai.neargo.shop.merchant.entity.MchAccount ownerStaff(String merchantNo, String userNo) {
+    /** 演示老板的全局登录人：只为门店有主，不设密码、不挂联络方式，所以登不进去；本机要进商家端就用验证码新建一个 */
+    private ai.neargo.shop.merchant.entity.MchLogin ownerLogin(String loginNo, String name) {
+        var l = new ai.neargo.shop.merchant.entity.MchLogin();
+        l.setLoginNo(loginNo);
+        l.setDisplayName(name);
+        l.setStatus(ai.neargo.shop.merchant.entity.MchLogin.ACTIVE);
+        l.setOrigin(ai.neargo.shop.merchant.entity.MchLogin.ORIGIN_SIGNUP);
+        l.setMarket("CN");
+        return l;
+    }
+
+    private ai.neargo.shop.merchant.entity.MchAccount ownerStaff(String merchantNo, String loginNo) {
         var st = new ai.neargo.shop.merchant.entity.MchAccount();
         st.setMchAccountNo("SF-" + merchantNo);
         st.setEntityNo(merchantNo);
-        st.setUserNo(userNo);
+        st.setLoginNo(loginNo);
         st.setIsOwner(true);
         st.setIsPrimary(true);
         st.setStatus(ai.neargo.shop.merchant.entity.MchAccount.ACTIVE);
@@ -378,7 +393,7 @@ public class DevSeeder {
         m.setLogo("");
         m.setLegalForm("INDIVIDUAL");
         m.setDescription(desc);
-        m.setOwnerUserNo(ownerUserNo);
+        m.setOwnerLoginNo(ownerUserNo);
         /*
          * **评分与真实新店一样：中位分 + 0 条**，不再灌 4.8 / 126 条。
          *

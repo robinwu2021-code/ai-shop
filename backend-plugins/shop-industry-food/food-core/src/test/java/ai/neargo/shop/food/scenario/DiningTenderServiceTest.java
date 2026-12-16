@@ -1,21 +1,14 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.CollectTenderReq;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
-import ai.neargo.shop.food.service.DiningTenderGateway;
 import ai.neargo.shop.food.service.DiningTenderService;
 import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -24,13 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
 
-/** Real batch/binding rows; the core reader and the not-yet-landed core settlement owner are fakes. */
+/** Real batch/binding rows; the core reader is a fake. 收款已改为结帐建门店订单（订单改造 V2，见 DiningPostpayCheckoutTest）。 */
 class DiningTenderServiceTest extends FoodWriteGuardFixture {
-    private record Context(DiningTenderService service, IndustryOrderPort orders, DiningTenderGateway gateway,
-            DiningTenderService withoutGateway) { }
+    private record Context(DiningTenderService service, IndustryOrderPort orders) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -64,15 +55,9 @@ class DiningTenderServiceTest extends FoodWriteGuardFixture {
                 return result(order, "S" + order.substring(1), status.getOrDefault(order, "WAIT_PAY"),
                         "O1".equals(order) ? 2100L : 5800L);
             });
-            var gateway = mock(DiningTenderGateway.class);
-            when(gateway.collect(any())).thenAnswer(invocation -> {
-                DiningTenderGateway.Collect c = invocation.getArgument(0);
-                return new DiningTenderGateway.Receipt(c.orderNo(), c.method(), "SUCCESS", c.amountMinor(), c.currency(), "T-" + c.orderNo(), 9L);
-            });
             var batches = sql.getMapper(OrderBatchMapper.class);
             var bindings = sql.getMapper(CoreOrderBindingMapper.class);
-            test.accept(new Context(new DiningTenderServiceImpl(batches, bindings, () -> orders, () -> gateway), orders, gateway,
-                    new DiningTenderServiceImpl(batches, bindings, () -> orders, () -> null)));
+            test.accept(new Context(new DiningTenderServiceImpl(batches, bindings, () -> orders), orders));
         });
     }
 
@@ -88,13 +73,6 @@ class DiningTenderServiceTest extends FoodWriteGuardFixture {
                 "FULFILLING", true, null, null, null);
     }
 
-    private static CollectTenderReq cash(long amount) { return new CollectTenderReq("CASH", amount, "CNY", null, null); }
-
-    private static ErrorCode code(Runnable action) {
-        try { action.run(); } catch (BizException e) { return e.errorCode(); }
-        throw new AssertionError("expected BizException");
-    }
-
     @Test void tenderListsAcceptedPostpayOrdersAndSumsUnpaid() {
         run(c -> {
             var tender = c.service.staffTender("E", "A", "STAFF", "C1");
@@ -105,81 +83,6 @@ class DiningTenderServiceTest extends FoodWriteGuardFixture {
             assertThat(tender.dueMinor()).isEqualTo(5800);
             assertThat(tender.paidMinor()).isEqualTo(2100);
             assertThat(tender.allPaid()).isFalse();
-        });
-    }
-
-    @Test void collectPassesStaffMethodFullAmountAndDerivedKey() {
-        run(c -> {
-            var receipt = c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("CARD", 5800, "CNY", null, "POS-778"), "k-o2");
-            assertThat(receipt.status()).isEqualTo("SUCCESS");
-            assertThat(receipt.method()).isEqualTo("CARD");
-            assertThat(receipt.tradeNo()).isEqualTo("T-O2");
-            var command = ArgumentCaptor.forClass(DiningTenderGateway.Collect.class);
-            verify(c.gateway).collect(command.capture());
-            var sent = command.getValue();
-            assertThat(List.of(sent.entityNo(), sent.storeNo(), sent.actorNo(), sent.orderNo(), sent.currency(), sent.terminalRef()))
-                    .containsExactly("E", "A", "STAFF", "O2", "CNY", "POS-778");
-            assertThat(sent.method()).isEqualTo(DiningTenderGateway.Method.CARD);
-            assertThat(sent.amountMinor()).isEqualTo(5800);
-            assertThat(sent.requestKey()).matches("[0-9a-f]{64}").isNotEqualTo("k-o2");
-            c.service.staffCollect("E", "A", "STAFF", "C1", "O2", new CollectTenderReq("CARD", 5800, "CNY", null, "POS-778"), "k-o2");
-            var again = ArgumentCaptor.forClass(DiningTenderGateway.Collect.class);
-            verify(c.gateway, org.mockito.Mockito.times(2)).collect(again.capture());
-            assertThat(again.getAllValues().get(1).requestKey()).isEqualTo(sent.requestKey());
-        });
-    }
-
-    @Test void partialOrOverOrOtherCurrencyIsConflictWithoutCollect() {
-        run(c -> {
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2", cash(5000), "k"))).isEqualTo(ErrorCode.CONFLICT);
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2", cash(6000), "k"))).isEqualTo(ErrorCode.CONFLICT);
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("CASH", 5800, "USD", null, null), "k"))).isEqualTo(ErrorCode.CONFLICT);
-            verify(c.gateway, never()).collect(any());
-        });
-    }
-
-    @Test void orderOutsideThisCheckIsNotFound() {
-        run(c -> {
-            for (String order : List.of("O3", "O4", "O5", "O6", "NOPE"))
-                assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", order, cash(5800), "k")))
-                        .as(order).isEqualTo(ErrorCode.NOT_FOUND);
-            verify(c.gateway, never()).collect(any());
-        });
-    }
-
-    @Test void paidOrderReplaysByKeyWithoutCollectingAgain() {
-        run(c -> {
-            when(c.gateway.query(eq("E"), eq("A"), eq("STAFF"), eq("O1"), anyString())).thenReturn(
-                    new DiningTenderGateway.Receipt("O1", DiningTenderGateway.Method.SCAN, "SUCCESS", 2100, "CNY", "WX1", 7L));
-            var receipt = c.service.staffCollect("E", "A", "STAFF", "C1", "O1",
-                    new CollectTenderReq("SCAN", 2100, "CNY", "134567", null), "k-o1");
-            assertThat(receipt.status()).isEqualTo("SUCCESS");
-            assertThat(receipt.tradeNo()).isEqualTo("WX1");
-            verify(c.gateway, never()).collect(any());
-        });
-    }
-
-    @Test void scanNeedsAuthCodeAndCashRejectsIt() {
-        run(c -> {
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("SCAN", 5800, "CNY", null, null), "k"))).isEqualTo(ErrorCode.BAD_REQUEST);
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("CASH", 5800, "CNY", "134567", null), "k"))).isEqualTo(ErrorCode.BAD_REQUEST);
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("CASH", 5800, "CNY", null, "POS-1"), "k"))).isEqualTo(ErrorCode.BAD_REQUEST);
-            assertThat(code(() -> c.service.staffCollect("E", "A", "STAFF", "C1", "O2",
-                    new CollectTenderReq("CHEQUE", 5800, "CNY", null, null), "k"))).isEqualTo(ErrorCode.BAD_REQUEST);
-            verify(c.gateway, never()).collect(any());
-        });
-    }
-
-    @Test void missingCoreGatewayIsUnsupportedButTenderStillReads() {
-        run(c -> {
-            assertThat(c.withoutGateway.staffTender("E", "A", "STAFF", "C1").orders()).hasSize(2);
-            assertThat(code(() -> c.withoutGateway.staffCollect("E", "A", "STAFF", "C1", "O2", cash(5800), "k")))
-                    .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
         });
     }
 }

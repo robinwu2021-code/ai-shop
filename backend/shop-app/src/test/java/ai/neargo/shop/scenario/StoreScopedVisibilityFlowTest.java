@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
@@ -324,7 +325,7 @@ class StoreScopedVisibilityFlowTest {
         var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)));
         assertThat(subs).as("下单了却没有子单？orderNo=%s", orderNo).isNotEmpty();
         return subs.get(0).getStoreNo();
     }
@@ -1299,16 +1300,11 @@ class StoreScopedVisibilityFlowTest {
     }
 
     private String merchant(String phone, String name, String communityNo) throws Exception {
-        String user = login(phone);
-        String applyNo = json.readTree(mvc().perform(post("/mp/merchant/apply")
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String applyNo = json.readTree(MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
                                 + "\"communityNos\":[\"" + communityNo + "\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString())
                 .get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                         .header("Authorization", "Bearer " + opsLogin("bd", "bd123"))

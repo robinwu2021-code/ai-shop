@@ -96,8 +96,11 @@ class ShopMallConfiguration {
     ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort mallFoundationAvailability(
             ai.neargo.commerce.api.foundation.FoundationAuthorityPort foundation,
             ShopMallAuthority authority,
-            ai.neargo.commerce.api.mall.StorefrontFacade storefront) {
-        return new ShopMallFoundationAvailability(foundation, authority, storefront);
+            ai.neargo.commerce.api.mall.StorefrontFacade storefront, ObjectProvider<MallProviderRouter> routing) {
+        return new ShopMallFoundationAvailability(foundation, authority, (actor, store) -> {
+            var router = routing.getIfAvailable();
+            return router == null ? storefront.catalog(actor,store) : router.catalog(actor,store,storefront);
+        });
     }
 
     @Bean

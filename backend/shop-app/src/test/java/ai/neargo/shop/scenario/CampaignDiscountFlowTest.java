@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -254,14 +255,14 @@ class CampaignDiscountFlowTest {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdItem>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdItem::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdItem::getPayGroupNo, orderNo)));
     }
 
     private long payAmountOf(String orderNo) {
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getOrderNo, orderNo))).getPayAmount();
+                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo, orderNo))).getPayAmount();
     }
 
     private void flash(String entityNo, long price, String goodsNo) {
@@ -381,7 +382,7 @@ class CampaignDiscountFlowTest {
         var subs = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers
                         .<ai.neargo.shop.trade.entity.OrdSubOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getOrderNo, orderNo)));
+                        .eq(ai.neargo.shop.trade.entity.OrdSubOrder::getPayGroupNo, orderNo)));
         return subs.stream()
                 .mapToLong(s -> "discountMerchant".equals(field)
                         ? nz(s.getDiscountMerchant()) : nz(s.getDiscountPlatform()))
@@ -394,15 +395,11 @@ class CampaignDiscountFlowTest {
 
     /** 商家会话：走完整入驻 + 运营审核，与 BizDashboardAndReviewFlowTest 同一套 */
     private String merchant(String phone, String name) throws Exception {
-        String user = login(phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
 
         String bd = opsLogin();

@@ -8,7 +8,7 @@
 > 而消费者没有角色 —— 照搬会得到一张全是空格的表。
 > C 端要回答的是另外两个问题：**要不要登录**、**画在哪一页**。
 
-统计：**134 个功能点**，其中 **36 个游客可用**；**12 个没有任何页面调用**。
+统计：**130 个功能点**，其中 **35 个游客可用**；**12 个没有任何页面调用**。
 
 ## ⚠️ 没有页面调用的功能点
 
@@ -35,7 +35,6 @@
 
 | 功能点 | 路径 | 登录 | 页面 | 说明 |
 |---|---|---|---|---|
-| `masterData` | `GET /common/master-data` | 游客 | me | — |
 | `afterSaleList` | `GET /mp/after-sale` | 是 | orders | — |
 | `cancelAfterSale` | `POST /mp/after-sale/:afterSaleNo/cancel` | 是 | order | — |
 | `raiseDispute` | `POST /mp/after-sale/:afterSaleNo/escalate` | 是 | order | — |
@@ -92,9 +91,6 @@
 | `merchantList` | `GET /mp/merchant` | 游客 | **无** | — |
 | `merchantDetail` | `GET /mp/merchant/:merchantNo` | 游客 | merchant | — |
 | `merchantAcode` | `GET /mp/merchant/{merchantNo}/acode` | 游客 | (components)/biz | — |
-| `merchantApply` | `POST /mp/merchant/apply` | 是 | me | — |
-| `myMerchantApply` | `GET /mp/merchant/apply` | 是 | me | — |
-| `updateMerchantApply` | `POST /mp/merchant/apply/:applyNo` | 是 | me | — |
 | `promotedMerchants` | `GET /mp/merchant/promoted` | 游客 | **无** | — |
 | `visitedMerchants` | `GET /mp/merchant/visited` | 是 | **无** | — |
 | `messageList` | `GET /mp/message` | 是 | messages | — |

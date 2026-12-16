@@ -38,11 +38,23 @@ class MachineTablesTest {
     }
 
     @Test
-    @DisplayName("订单 O1–O11（干预只到履约中 / 已完成，不碰钱）")
+    @DisplayName("门店订单 O1–O12、S1、S2、P1–P5（干预只到履约中 / 已完成，不碰钱）")
     void order() {
         EdgeTable t = new EdgeTable()
                 .row(List.of("WAIT_PAY"), "PAY_CONFIRMED", List.of("SYSTEM"), "WAIT_FULFILL", "FULFILLING")
-                .row(List.of("WAIT_PAY"), "CANCEL", List.of("SYSTEM"), "CANCELLED")
+                .row(List.of("WAIT_PAY"), "CANCEL", List.of("SYSTEM", "MERCHANT", "BUYER"), "CANCELLED")
+                // K1（订单状态机-2026-12-15 §1.1）
+                .row(List.of(E), "PLACE", List.of("BUYER", "MERCHANT", "SYSTEM"), "WAIT_PAY")
+                .row(List.of(E), "CHANNEL_IMPORTED", List.of("CHANNEL", "SYSTEM"), "WAIT_FULFILL")
+                .row(List.of("WAIT_PAY"), "PAID", List.of("SYSTEM"), "COMPLETED", "FULFILLING", "WAIT_FULFILL")
+                .row(List.of("WAIT_PAY"), "PAY_TIMEOUT", List.of("SYSTEM"), "CANCELLED")
+                .row(List.of("WAIT_PAY"), "GROUP_CANCELLED", List.of("SYSTEM"), "CANCELLED")
+                .row(List.of("WAIT_PAY"), "GROUP_CLOSED", List.of("SYSTEM"), "CANCELLED")
+                .stay(List.of("WAIT_PAY"), "POINTS_READY", List.of("SYSTEM"))
+                .stay(List.of("WAIT_FULFILL"), "READY", List.of("MERCHANT"))
+                .row(List.of("WAIT_FULFILL"), "REJECT", List.of("MERCHANT"), "CANCELLED")
+                .row(List.of("WAIT_FULFILL"), "MERCHANT_CANCEL", List.of("MERCHANT"), "CANCELLED")
+                .row(List.of("WAIT_FULFILL"), "PLATFORM_CANCEL", List.of("CHANNEL", "SYSTEM"), "CANCELLED")
                 .stay(List.of("WAIT_FULFILL"), "PREPARE", List.of("MERCHANT"))
                 .row(List.of("WAIT_FULFILL"), "SHIPPED", List.of("SYSTEM"), "FULFILLING")
                 .row(List.of("WAIT_FULFILL"), "SHIP_BY_MERCHANT", List.of("MERCHANT"), "FULFILLING")

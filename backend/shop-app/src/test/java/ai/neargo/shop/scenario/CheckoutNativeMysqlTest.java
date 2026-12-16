@@ -37,7 +37,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
         assertThat(a.orderNo()).isEqualTo(b.orderNo());
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                 Long.class,
                                 buyer))
                 .isEqualTo(1);
@@ -66,7 +66,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
                 .isEqualTo(1);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                 Long.class,
                                 buyer))
                 .isEqualTo(1);
@@ -148,7 +148,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
             assertThatThrownBy(
                             () ->
                                     jdbc.update(
-                                            "UPDATE ord_sub_order SET "
+                                            "UPDATE ord_store_order SET "
                                                     + values
                                                     + " WHERE sub_order_no=?",
                                             created.subOrderNo()))
@@ -232,7 +232,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
                 .isEqualTo("RELEASED");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                 Long.class,
                                 buyer))
                 .isZero();
@@ -257,7 +257,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
         assertThat(asBuyer(() -> checkout.place(place(q, c))).phase()).isEqualTo("REJECTED");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                 Long.class,
                                 buyer))
                 .isZero();
@@ -331,7 +331,7 @@ class CheckoutNativeMysqlTest extends CheckoutFlowFixture {
                     .isEqualTo(pay);
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                    "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                     Long.class,
                                     buyer))
                     .isZero();

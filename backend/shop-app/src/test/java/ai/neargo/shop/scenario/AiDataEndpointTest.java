@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.product.policy.GoodsKinds;
@@ -364,8 +365,8 @@ class AiDataEndpointTest {
     private String subOrder(Ctx c, String status, long payMinor, LocalDateTime createdAt) {
         String no = "SUBAI" + System.nanoTime() % 1_000_000_000L;
         OrdSubOrder s = new OrdSubOrder();
-        s.setSubOrderNo(no);
-        s.setOrderNo("ORDAI" + System.nanoTime() % 1_000_000_000L);
+        s.setStoreOrderNo(no);
+        s.setPayGroupNo("ORDAI" + System.nanoTime() % 1_000_000_000L);
         s.setUserNo("UAI" + System.nanoTime() % 100_000_000L);
         s.setIdentityRevision(1L);
         s.setEntityNo(c.merchantNo);
@@ -380,8 +381,8 @@ class AiDataEndpointTest {
     private void refund(Ctx c, String subOrderNo, long minor, long refundedAt) {
         OrdAfterSale a = new OrdAfterSale();
         a.setAfterSaleNo("ASAI" + System.nanoTime() % 1_000_000_000L);
-        a.setSubOrderNo(subOrderNo);
-        a.setOrderNo("ORDAI-R");
+        a.setStoreOrderNo(subOrderNo);
+        a.setPayGroupNo("ORDAI-R");
         a.setUserNo("UAI-R");
         a.setEntityNo(c.merchantNo);
         a.setType(OrdAfterSale.REFUND_ONLY);
@@ -394,8 +395,8 @@ class AiDataEndpointTest {
 
     private void item(String subOrderNo, String goodsNo, String title, int qty, long amount) {
         OrdItem it = new OrdItem();
-        it.setSubOrderNo(subOrderNo);
-        it.setOrderNo("ORDAI-I");
+        it.setStoreOrderNo(subOrderNo);
+        it.setPayGroupNo("ORDAI-I");
         it.setGoodsNo(goodsNo);
         it.setSkuNo(goodsNo + "-S");
         it.setTitle(title);
@@ -427,15 +428,11 @@ class AiDataEndpointTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         String bd = json.readTree(mvc().perform(post("/ops/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"bd\",\"password\":\"bd123\"}"))

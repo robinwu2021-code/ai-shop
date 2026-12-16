@@ -7,10 +7,10 @@ P1	ai.neargo.shop.product.service.impl.SellableServiceImpl	可售量、锁量、
 T1	ai.neargo.shop.trade.service.impl.CartServiceImpl	购物车	OrderMappers.CartMapper OrderMappers.CartItemMapper	ord_cart,ord_cart_item
 T0	ai.neargo.shop.trade.service.impl.PricingDefinitionServiceImpl	计价定义（模板、门店配置、费用、运费、改价权限）	QuoteMappers.PricingDefinitionMapper	ord_pricing_definition
 T0	ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl	报价唯一存取：存、取、取代、确认、消费	QuoteMappers.PriceQuoteMapper QuoteMappers.PriceQuoteLineMapper QuoteMappers.PriceQuoteAllocationMapper	ord_price_quote,ord_price_quote_line,ord_price_quote_allocation
-T1	ai.neargo.shop.trade.service.impl.OrderPlacementServiceImpl	统一开单（经 OrderLineAssembler 组装行）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper	ord_order,ord_sub_order,ord_item,ord_item_component,ord_business_day
+T1	ai.neargo.shop.trade.service.impl.OrderPlacementServiceImpl	统一开单（经 OrderLineAssembler 组装行）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper OrderMappers.BusinessDayMapper	ord_pay_group,ord_store_order,ord_item,ord_item_component,ord_business_day
 T1	ai.neargo.shop.trade.service.impl.OfflineDraftServiceImpl	离线草稿转正	OrderMappers.OfflineDraftMapper	ord_offline_draft
-T7	ai.neargo.shop.trade.service.impl.OrderStateServiceImpl	主单/子单状态迁移唯一入口（经 OrderMachine）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper	ord_order,ord_sub_order
-T1	ai.neargo.shop.trade.service.impl.OrderQueryServiceImpl	订单读（列表、详情）	OrderMappers.OrderMapper OrderMappers.SubOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper	ord_order,ord_sub_order,ord_item,ord_item_component
+T7	ai.neargo.shop.trade.service.impl.OrderStateServiceImpl	主单/子单状态迁移唯一入口（经 OrderMachine）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper	ord_pay_group,ord_store_order
+T1	ai.neargo.shop.trade.service.impl.OrderQueryServiceImpl	订单读（列表、详情）	OrderMappers.PayGroupMapper OrderMappers.StoreOrderMapper OrderMappers.ItemMapper OrderMappers.ItemComponentMapper	ord_pay_group,ord_store_order,ord_item,ord_item_component
 T2	ai.neargo.shop.trade.service.impl.PaymentServiceImpl	收款：发起、回执、线下确认、结清、冲正	PaymentMappers.PaymentMapper PaymentMappers.PaymentRedemptionItemMapper	ord_payment,ord_payment_redemption_item
 T2	ai.neargo.shop.trade.service.impl.SplitPaymentServiceImpl	分摊（AA）	PaymentMappers.SplitPlanMapper PaymentMappers.SplitShareMapper	ord_split_plan,ord_split_share
 T4	ai.neargo.shop.trade.service.impl.AfterSaleApplyServiceImpl	售后申请与审核	AfterSaleMappers.AfterSaleMapper AfterSaleMappers.AfterSaleItemMapper	ord_after_sale,ord_after_sale_item
@@ -18,6 +18,10 @@ T4	ai.neargo.shop.trade.service.impl.RefundExecutionServiceImpl	退款义务执�
 T3	ai.neargo.shop.trade.service.impl.FulfillmentServiceImpl	履约单与单元：发货、自提、堂食、服务	FulfillmentMappers.FulfillmentMapper FulfillmentMappers.FulfillmentUnitMapper	ord_fulfillment,ord_fulfillment_unit
 T3	ai.neargo.shop.trade.service.impl.ExecutionServiceImpl	执行记录（谁何时做了哪一份）	FulfillmentMappers.ExecutionMapper FulfillmentMappers.FulfillmentUnitMapper	ord_execution,ord_fulfillment_unit
 T6	ai.neargo.shop.trade.service.impl.VisitServiceImpl	到店单：开台/接待、并台拆台、冻结、结清	VisitMappers.VisitMapper VisitMappers.VisitLineMapper VisitMappers.VisitAttendeeMapper	ord_visit,ord_visit_line,ord_visit_attendee
+P3	ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl	门店单指定终端收款：发起、结果入账、补偿	PaymentMappers.TerminalPaymentMapper	ord_terminal_payment
+P3	ai.neargo.shop.trade.service.impl.StoreTerminalRefundServiceImpl	终端退款申请：预建、回查入账、补偿	PaymentMappers.TerminalRefundMapper PaymentMappers.TerminalPaymentMapper	ord_terminal_refund,ord_terminal_payment
+T8	ai.neargo.shop.trade.order.printing.service.impl.OrderPrintFactServiceImpl	订单列印事实：冻结、读回、执行守卫	PrintFactMappers.PrintFactMapper	biz_print_fact
+T8	ai.neargo.shop.trade.order.printing.service.impl.BusinessPrintFactServiceImpl	退款 / 储值列印事实	PrintFactMappers.PrintFactMapper	biz_print_fact
 R6	ai.neargo.shop.commerce.service.impl.ChannelConnectionServiceImpl	渠道账号、连接、映射、同步范围	ChannelMappers.AccountMapper ChannelMappers.ConnectionMapper ChannelMappers.ResourceMappingMapper ChannelMappers.CatalogScopeMapper	chn_account,chn_connection,chn_resource_mapping,chn_catalog_scope
 R6	ai.neargo.shop.commerce.service.impl.ChannelOrderServiceImpl	渠道订单导入与履约同步	ChannelMappers.OrderMapper	chn_order
 R6	ai.neargo.shop.community.service.impl.CommunityGroupServiceImpl	社区团购：自提点、团期、到货批次	CommunityMappers.PickupPointMapper CommunityMappers.PeriodMapper CommunityMappers.ArrivalBatchMapper	cmt_pickup_point,cmt_period,cmt_arrival_batch

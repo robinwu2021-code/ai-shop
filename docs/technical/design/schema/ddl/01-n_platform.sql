@@ -34,7 +34,8 @@ CREATE TABLE `mch_entity` (
   `legal_form` varchar(16) DEFAULT NULL COMMENT '主体类型（通道口径）：MICRO 小微 / INDIVIDUAL 个体户 / ENTERPRISE 企业；取值来自基础能力库通用字典',
   `tier` varchar(16) DEFAULT NULL COMMENT '商家分层，预留给分层运营使用',
   `description` varchar(512) DEFAULT NULL COMMENT '主体简介',
-  `owner_user_no` varchar(32) DEFAULT NULL COMMENT '创建者（真实所有人）的用户号，仅作创建记录；登录身份以 mch_account 为准',
+  `owner_user_no` varchar(32) DEFAULT NULL COMMENT '创建者（真实所有人）的会员用户号，已冻结：商家端改用 owner_login_no',
+  `owner_login_no` varchar(32) DEFAULT NULL COMMENT '主体所有人的商家登录人号（mch_login.login_no）',
   `legal_subject_no` varchar(32) DEFAULT NULL COMMENT '关联的本人已审核证照（法人主体）编号，可空',
   `verified` tinyint DEFAULT NULL COMMENT '是否已完成实名/资质认证：1 已认证 / 0 未认证',
   `breach_count` int DEFAULT NULL COMMENT '毁约次数，大于 0 时在报价卡上公示',
@@ -73,6 +74,7 @@ CREATE TABLE `mch_entity` (
   PRIMARY KEY (`id`),
   KEY `idx_mch_entity_industry` (`industry`),
   KEY `idx_owner` (`owner_user_no`),
+  KEY `idx_owner_login` (`owner_login_no`),
   KEY `uk_entity_no` (`entity_no`),
   KEY `uk_store_code` (`store_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='经营主体：名称、主体类型、行业（取值来自基础能力库的通用字典）、经营状态、评分、服务范围、积分开关、收银员 PIN 是否启用；也带一份支付侧审核结果的只读副本——支付进件状态、已核准的资料版本与登记号，由支付库的事件刷新';
@@ -133,6 +135,8 @@ CREATE TABLE `mch_store` (
   `plan_suspended` tinyint DEFAULT NULL COMMENT '是否因套餐降级被压为只读：1 是（补缴后恢复清零）/ 0 否',
   `slug` varchar(32) DEFAULT NULL COMMENT '门店代码，店主自定义（小写字母、数字、连字符，3-32 位），对外链接优先用它',
   `store_code` varchar(32) DEFAULT NULL COMMENT '门店店铺码；默认店回填自主体，分店为空表示还没发码',
+  `login_code` char(8) DEFAULT NULL COMMENT '门店代码：yymm+4位序列号(1000-9999)，员工登录用；不变、不回收',
+  `login_code_at` datetime(3) DEFAULT NULL COMMENT '门店代码发放时间',
   `acode_base64` mediumtext NULL COMMENT '门店小程序码 PNG 的 base64（不含 data: 前缀），生成一次复用',
   `banner_url` varchar(512) DEFAULT NULL COMMENT '门店顶部横幅背景图地址，空表示用主色浅底',
   `announcement` varchar(255) DEFAULT NULL COMMENT '店铺公告正文',
@@ -194,6 +198,7 @@ CREATE TABLE `mch_store` (
   KEY `idx_store_entity` (`entity_no`, `is_default`),
   KEY `idx_store_payment` (`pay_merchant_no`),
   KEY `uk_mch_store_code` (`store_code`),
+  UNIQUE KEY `uk_mch_store_login_code` (`login_code`),
   KEY `uk_mch_store_slug` (`slug`),
   KEY `uk_store_no` (`store_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店：名称、地址与坐标、营业时间、公告、店招、行业与子行业、经营模式、用哪个收款商户号，以及门店级设置项（含开票的默认课税别与开票时机）';
@@ -497,12 +502,17 @@ CREATE TABLE `mch_account` (
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `mch_account_no` varchar(32) NOT NULL COMMENT 'B 端账号号',
   `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',
+  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）：老板指全局登录人，员工指本主体登录人；回填后改 NOT NULL',
   `login_phone` varchar(32) DEFAULT NULL COMMENT '登录手机号，独立于 C 端账号池',
   `login_email` varchar(191) DEFAULT NULL COMMENT '登录邮箱',
   `login_user_no` varchar(32) DEFAULT NULL COMMENT '登录身份号，同一人跨多个主体时共用的登录主体',
   `user_no` varchar(32) DEFAULT NULL COMMENT '可选关联的 C 端用户号（小程序免登用），可空，解绑不影响上班',
   `display_name` varchar(32) DEFAULT NULL COMMENT '老板给的备注名，如「小张」；为空时展示脱敏号',
   `employee_code` varchar(8) DEFAULT NULL COMMENT '员工工号，收银机切换人员时使用',
+  `account_kind` varchar(12) NOT NULL DEFAULT 'CONTACT' COMMENT '帐号类型：CONTACT 有手机或Email / STORE_ONLY 只能门店代码登录',
+  `pwd_change_required` tinyint NOT NULL DEFAULT 0 COMMENT '1=下次登录必须先改密码（临时密码）',
+  `temp_pwd_expires_at` datetime(3) DEFAULT NULL COMMENT '临时密码过期时间',
+  `temp_pwd_issued_by` varchar(32) DEFAULT NULL COMMENT '临时密码由谁发的（mch_account_no）',
   `is_owner` tinyint NOT NULL COMMENT '是否老板：1 是（全主体全门店，无需逐店授权）/ 0 否',
   `is_primary` tinyint NOT NULL COMMENT '是否该登录人的默认主体：1 是 / 0 否',
   `status` varchar(10) NOT NULL COMMENT '账号状态：ACTIVE 启用 / DISABLED 停用（停用即不能登录）',
@@ -517,6 +527,8 @@ CREATE TABLE `mch_account` (
   KEY `idx_ms_user` (`user_no`, `status`),
   UNIQUE KEY `uk_mch_account_entity_email` (`entity_no`, `login_email`),
   UNIQUE KEY `uk_mch_account_entity_employee_code` (`entity_no`, `employee_code`),
+  UNIQUE KEY `uk_mch_account_entity_login` (`entity_no`, `login_no`),
+  KEY `idx_mch_account_login` (`login_no`),
   UNIQUE KEY `uk_mch_account_entity_phone` (`entity_no`, `login_phone`),
   UNIQUE KEY `uk_mch_account_entity_user` (`entity_no`, `user_no`),
   UNIQUE KEY `uk_mch_account_no` (`mch_account_no`)
@@ -536,14 +548,39 @@ CREATE TABLE `mch_pos_staff_pin` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pos_staff_pin_actor` (`tenant_no`, `entity_no`, `store_no`, `subject_kind`, `actor_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收银员 PIN：门店里某个员工在收银机上快速切换用的短密码，记哈希、失败次数、锁定时间';
+
+CREATE TABLE `mch_manager_grant` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '服务端可信租户号',
+  `grant_no` varchar(32) NOT NULL COMMENT '授权单号（MGA）',
+  `entity_no` varchar(64) NOT NULL COMMENT '主体',
+  `store_no` varchar(32) NOT NULL COMMENT '门店',
+  `perm` varchar(64) NOT NULL COMMENT '授权的权限码',
+  `requester_no` varchar(32) NOT NULL COMMENT '申请人员工号（mch_account_no）',
+  `approver_no` varchar(32) NOT NULL COMMENT '店长员工号（mch_account_no）',
+  `method` varchar(16) NOT NULL COMMENT 'PASSWORD / PIN / OFFLINE（离线补报）',
+  `grant_local_id` varchar(64) DEFAULT NULL COMMENT '离线补报：设备上的授权号，按申请人防重',
+  `order_no` varchar(64) DEFAULT NULL COMMENT '离线补报：关联单号',
+  `approver_had_perm` tinyint NOT NULL DEFAULT 1 COMMENT '离线补报时店长此刻是否仍有该权限（0 供稽核）',
+  `approved_at_ms` bigint NOT NULL COMMENT '授权时刻（离线补报为设备时刻）',
+  `expires_at_ms` bigint NOT NULL COMMENT '过期时刻',
+  `consumed_at_ms` bigint DEFAULT NULL COMMENT '核销时刻；空=未用',
+  `consumed_by` varchar(64) DEFAULT NULL COMMENT '用掉它的业务号',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_manager_grant_no` (`grant_no`),
+  UNIQUE KEY `uk_manager_grant_local` (`tenant_no`, `entity_no`, `requester_no`, `grant_local_id`),
+  KEY `ix_manager_grant_store` (`tenant_no`, `entity_no`, `store_no`, `approved_at_ms`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='店长授权单：5 分钟有效、一次性；离线授权补报';
 
 CREATE TABLE `mch_session` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `token_hash` char(64) DEFAULT NULL COMMENT '登录令牌的 SHA-256 摘要，不存原文',
-  `user_no` varchar(32) DEFAULT NULL COMMENT '会话所属的 B 端账号号',
-  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型，本表恒为 MCH（商户账号）',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=USR 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',
+  `subject_kind` varchar(8) DEFAULT NULL COMMENT '会话主体类型：USR 商家全局登录人（老板）/ MCH 商户成员（员工）',
   `client_kind` varchar(16) DEFAULT NULL COMMENT '登录端：APP 商家 App / WEB 商家网页 / POS_TERMINAL 支付终端',
   `terminal_no` varchar(32) DEFAULT NULL COMMENT '在支付终端上登录时的终端号（引用支付库），其他端为空',
   `membership_no` varchar(32) DEFAULT NULL COMMENT '终端登录时所用的门店成员关系号，用于核对是否仍在岗',
@@ -566,24 +603,76 @@ CREATE TABLE `mch_session` (
 CREATE TABLE `mch_login_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `at` datetime NOT NULL COMMENT '事件发生时间',
-  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录',
-  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',
+  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录 / PHONE_CHANGE 换手机 / EMAIL_BIND 绑 Email / EMAIL_CHANGE 换 Email / DEREGISTER 注销（帐号设置类事件 reason 记脱敏的旧→新）',
+  `user_no` varchar(32) DEFAULT NULL COMMENT '主体号：老板为商家登录人 login_no，员工为 mch_account_no；登录失败未识别时可空',
   `success` tinyint NOT NULL COMMENT '是否成功：1 成功 / 0 失败',
   `reason` varchar(64) DEFAULT NULL COMMENT '失败原因码或说明',
   `client_ip` varchar(64) DEFAULT NULL COMMENT '来源 IP 地址',
   `user_agent` varchar(255) DEFAULT NULL COMMENT '来源设备与客户端标识',
+  `login_method` varchar(24) DEFAULT NULL COMMENT '登录方式：PHONE_PASSWORD/EMAIL_PASSWORD/STORE_EMPLOYEE/PHONE_OTP/EMAIL_OTP',
+  `store_no` varchar(32) DEFAULT NULL COMMENT '门店代码登录时的门店',
+  `mch_account_no` varchar(32) DEFAULT NULL COMMENT '识别到的员工',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '设备号',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mch_login_at` (`at`),
-  KEY `idx_mch_login_user` (`user_no`, `at`)
+  KEY `idx_mch_login_user` (`user_no`, `at`),
+  KEY `idx_mch_login_store` (`store_no`, `at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='B 端登录日志：成功与失败、原因、来源地址与设备';
+
+CREATE TABLE `mch_login` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `login_no` varchar(32) NOT NULL COMMENT '商家登录人号（MLG 前缀，含迁移来的老板）；会话、集团所有人、PIN 都引用它',
+  `scope_entity_no` varchar(32) DEFAULT NULL COMMENT '空 = 全局登录人（老板，可拥有多个主体）；非空 = 只属于该主体的员工登录人',
+  `display_name` varchar(64) DEFAULT NULL COMMENT '登录人名称，展示用',
+  `status` varchar(10) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE 可登录 / DISABLED 停用（吊销全部会话）。全局登录人只有运营能停用；成员能否进入另看 mch_account.status，两者都 ACTIVE 才放行',
+  `pwd_change_required` tinyint NOT NULL DEFAULT 0 COMMENT '1 = 在用预设密码或临时密码，下次登录必须先改',
+  `temp_pwd_expires_at` datetime(3) DEFAULT NULL COMMENT '临时密码到期时间；预设密码为空',
+  `pwd_set_by` varchar(32) DEFAULT NULL COMMENT '最近一次设密码的人（mch_account_no）；本人改为本人',
+  `pwd_changed_at` datetime(3) DEFAULT NULL COMMENT '最近一次设密码时间',
+  `last_login_at` datetime(3) DEFAULT NULL COMMENT '最近一次成功登录时间',
+  `origin` varchar(16) NOT NULL COMMENT '来源：SIGNUP 老板注册 / STAFF 老板建员工 / MIGRATED 由会员帐号迁来 / TRANSFER 老板移转时新建',
+  `market` varchar(8) DEFAULT NULL COMMENT '帐号地区（老板）：开首店时决定经营市场；注册时定下，迁移取原会员帐号地区；员工为空',
+  `migrated_from_user_no` varchar(32) DEFAULT NULL COMMENT '迁移来源的会员 user_no：只读映射，把历史记录（created_by、收款操作员、登录日志）反查到登录人，不参与登录',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常 / 1 已删除。删除时同一事务物理删掉其凭证，号码立即释放',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mch_login_no` (`login_no`),
+  KEY `idx_mch_login_scope` (`tenant_no`, `scope_entity_no`, `status`),
+  KEY `idx_mch_login_migrated` (`migrated_from_user_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商家登录人：能登录商家端的人。老板为全局登录人，员工按主体各一个；与会员帐号 usr_account 无关';
+
+CREATE TABLE `mch_login_credential` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `login_no` varchar(32) NOT NULL COMMENT '所属登录人（mch_login.login_no）',
+  `scope_key` varchar(32) NOT NULL COMMENT '查重范围：全局登录人为 *，员工登录人为其主体号。用 * 不用 NULL，NULL 会让唯一键失效',
+  `cred_type` varchar(16) NOT NULL COMMENT 'PHONE 手机（E.164）/ EMAIL 邮箱（小写）/ PASSWORD 密码哈希（bcrypt；旧 8 位 hex 仍可验，登录后就地升级）',
+  `cred_value` varchar(191) NOT NULL COMMENT '凭证值；PASSWORD 存哈希，不存原文',
+  `lookup_value` varchar(191) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `cred_type` IN ('PHONE','EMAIL') THEN `cred_value` END) STORED COMMENT '查重与按号找人用；密码行为 NULL，不参与唯一。应用不写此列',
+  `verified_at` datetime(3) DEFAULT NULL COMMENT '手机 / Email 验证通过的时间；老板代填未验证为空，未验证的号码不用于验证码登录列身份',
+  `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cred_login_type` (`login_no`, `cred_type`),
+  UNIQUE KEY `uk_cred_lookup` (`tenant_no`, `scope_key`, `cred_type`, `lookup_value`),
+  KEY `idx_cred_value` (`tenant_no`, `cred_type`, `lookup_value`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商家登录凭证：每个登录人手机、Email、密码各至多一行；手机 / Email 在 scope_key 内唯一。不做逻辑删除（删即物理删，变更记统一审计）';
 
 CREATE TABLE `mch_trusted_device` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `account_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号',
+  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）',
   `device_fingerprint` varchar(128) DEFAULT NULL COMMENT '设备指纹，用来认出是不是同一台设备',
   `device_name` varchar(128) DEFAULT NULL COMMENT '设备名称，给用户看的，如“店长的手机”',
   `platform` varchar(16) DEFAULT NULL COMMENT '设备平台：ANDROID / IOS / WEB / POS',
@@ -599,7 +688,8 @@ CREATE TABLE `mch_trusted_device` (
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_trusted_device_login` (`login_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='受信任装置：这个账号信任哪些设备；新设备登录要先验证（如短信），通过后记在这里，记信任的时间与最后使用，可随时移除';
 
 CREATE TABLE `auth_ticket` (
@@ -811,6 +901,7 @@ CREATE TABLE `usr_account` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
   `user_no` varchar(32) NOT NULL COMMENT '消费者用户号',
+  `account_origin` varchar(12) NOT NULL DEFAULT 'USER' COMMENT '帐号来源：USER 本人注册 / STAFF 门店型员工由系统建立',
   `nickname` varchar(64) DEFAULT NULL COMMENT '昵称',
   `avatar` varchar(512) DEFAULT NULL COMMENT '头像地址',
   `phone` varchar(32) DEFAULT NULL COMMENT '绑定手机号',

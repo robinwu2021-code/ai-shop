@@ -251,7 +251,7 @@ class CommerceAccessSecurityFlowTest {
                             + " ('M2','second',NOW(),NOW())");
             f.jdbc.update(
                     "INSERT INTO"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                         + " VALUES ('MA2','U','M2',1,NOW(),NOW())");
             f.jdbc.update("UPDATE mch_store SET entity_no='M2' WHERE store_no='legacy'");
             var bearer = "Bearer " + token;
@@ -525,6 +525,7 @@ class CommerceAccessSecurityFlowTest {
                                     ai.neargo.shop.product.service.MerchantGoodsEditService.class,
                                     OpsService.class,
                                     ai.neargo.shop.user.service.AuthService.class,
+                                    ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier.class,
                                     ai.neargo.shop.auth.captcha.BizCaptchaService.class,
                                     ai.neargo.shop.common.otp.service.OtpSendService.class,
                                     LoginIdentityService.class,
@@ -557,6 +558,9 @@ class CommerceAccessSecurityFlowTest {
                         else if (realServices.values().stream().noneMatch(type::isInstance))
                             b.registerSingleton(type.getSimpleName(),mock(type));
                     }
+                    // 商家登录人走真的表（TDD-商家端独立登录与员工帐号）：会话加载老板也靠它
+                    b.registerSingleton("merchantLogins", realServices.getOrDefault(
+                            ai.neargo.shop.merchant.service.MerchantLoginService.class, f.logins));
                     b.registerSingleton("entityCreations", mock(ai.neargo.shop.merchant.service.EntityCreationService.class));
                     b.registerSingleton("accounts", f.mybatis.getMapper(MchAccountMapper.class));
                     b.registerSingleton("entityRows", f.mybatis.getMapper(MchEntityMapper.class));

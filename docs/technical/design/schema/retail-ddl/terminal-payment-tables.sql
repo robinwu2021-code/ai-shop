@@ -1,27 +1,28 @@
 -- 门店交易库 · 指定终端收款尝试（用户 2026-12-10 批准，审查单-交易库-ord_terminal_payment-2026-12-10.md；TDD-门店销售单指定终端收款）。
 -- 由 scripts/gen-retail-ddl.py 原样并进 05-n_trade.sql（接在 ord_payment 之后），列与约束不经通用列规则改写。
--- 一次尝试对应一张 near-pay 支付单：attempt_no = outOrderNo，sub_order_no = bizNo。钱到账仍记 ord_payment，本表只记发起到有结果的过程。
--- active_key：未决或待人工（CREATING/PENDING/UNKNOWN/CLOSING/EXCEPTION）时等于子单号，保证一张子单同时只有一笔占用。
+-- 一次尝试对应一张 near-pay 支付单：attempt_no = outOrderNo，store_order_no = bizNo。钱到账仍记 ord_payment，本表只记发起到有结果的过程。
+-- active_key：未决或待人工（CREATING/PENDING/UNKNOWN/CLOSING/EXCEPTION）时等于门店订单号，保证一张门店订单同时只有一笔占用。
 CREATE TABLE `ord_terminal_payment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号',
   `attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '终端收款尝试号（TPA 开头）；即发给 near-pay 的 outOrderNo',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号',
   `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
-  `order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售主单号',
-  `sub_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号；即发给 near-pay 的 bizNo',
+  `pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）',
+  `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号；即发给 near-pay 的 bizNo',
   `terminal_no` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT 'near-pay 终端号（宽度同 acq_pay_order.terminal_no）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空',
   `amount_minor` bigint NOT NULL COMMENT '本次应收（最小货币单位）',
   `currency` char(3) NOT NULL COMMENT '币别',
-  `product_code` varchar(32) DEFAULT NULL COMMENT '指定产品码，空 = 由 near-pay 按终端路由',
-  `status` varchar(12) NOT NULL COMMENT '状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单',
-  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN `sub_order_no` END) STORED COMMENT '未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用',
+  `product_code` varchar(32) DEFAULT NULL COMMENT '建尝试时的收款方式：空 = CARD（P3 刷卡，由 near-pay 按终端路由），WALLET_QR = 钱包扫码（near-pay H5 收银台）',
+  `status` varchar(12) NOT NULL COMMENT '状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单',
+  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN `store_order_no` END) STORED COMMENT '未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用',
   `idem_key` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求的 Idempotency-Key',
   `request_sha256` char(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求体摘要，判定同 key 不同请求',
   `expire_at` datetime(3) NOT NULL COMMENT 'near-pay 支付单过期时间',
   `paid_minor` bigint DEFAULT NULL COMMENT '回查确认的实收',
   `pay_channel` varchar(32) DEFAULT NULL COMMENT '支付通道',
+  `payment_method` varchar(16) DEFAULT NULL COMMENT '实际付款方式，付款成功后才有：CARD P3 刷卡、APPLE_PAY、GOOGLE_PAY、CARD_WEB 顾客在 H5 页输卡号（near-pay 按成功的产品码映射）',
   `channel_trade_no` varchar(128) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '渠道交易号快照',
   `card_brand` varchar(16) DEFAULT NULL COMMENT '卡组织（near-pay 提供后才有）',
   `card_masked` varchar(24) DEFAULT NULL COMMENT '卡号遮罩 **** last4（near-pay 提供后才有）；不存 BIN 与完整卡号',
@@ -45,7 +46,50 @@ CREATE TABLE `ord_terminal_payment` (
   UNIQUE KEY `uk_otp_idem` (`tenant_no`, `store_no`, `idem_key`),
   UNIQUE KEY `uk_otp_active` (`tenant_no`, `active_key`),
   UNIQUE KEY `uk_otp_pay_order` (`tenant_no`, `pay_order_no`),
-  KEY `idx_otp_sub_order` (`tenant_no`, `sub_order_no`),
+  KEY `idx_otp_store_order` (`tenant_no`, `store_order_no`),
   KEY `idx_otp_reconcile` (`status`, `created_at`),
   KEY `idx_otp_store_status` (`tenant_no`, `store_no`, `status`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店销售单的指定终端收款尝试（一次尝试对应一张 near-pay 支付单）';
+
+-- 门店交易库 · 终端退款尝试（TDD-POS统一登录与角色权限 S-7；06 号契约 §6.1、§6.11；交易库改动，审查单待用户批准）。
+-- 一次尝试对应 near-pay 一张预建退款单：refund_attempt_no = outRefundNo。ai-shop 先核权限（mch:pay:refund 或一次性店长授权单），
+-- 再向 near-pay 预建（直接 APPROVED、只预占额度），由 P3 终端执行。钱退出去仍按 REFUND_SUCCEEDED 记 ord_payment，本表只记过程。
+CREATE TABLE `ord_terminal_refund` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号',
+  `refund_attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '终端退款尝试号（TRA 开头）；即发给 near-pay 的 outRefundNo',
+  `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号',
+  `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
+  `pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）',
+  `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号',
+  `payment_attempt_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '原终端收款尝试号（ord_terminal_payment.attempt_no）',
+  `pay_order_no` varchar(100) COLLATE utf8mb4_bin NOT NULL COMMENT 'near-pay 原支付单号',
+  `refund_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 退款单号（也是终端刷卡信封 AAD 的 requestNo）；预建成功前为空',
+  `kind_requested` varchar(8) NOT NULL COMMENT '申请的方式：AUTO / VOID / REFUND，RETURN 退回异常收款（向 near-pay 以 AUTO 预建）',
+  `kind` varchar(8) DEFAULT NULL COMMENT 'near-pay 判定的方式：VOID 撤销（不刷卡）/ REFUND 退款',
+  `need_card` tinyint DEFAULT NULL COMMENT '执行时是否要刷原卡',
+  `amount_minor` bigint NOT NULL COMMENT '退款金额（最小货币单位）',
+  `currency` char(3) NOT NULL COMMENT '币别',
+  `reason` varchar(128) DEFAULT NULL COMMENT '退款原因（店员填写）',
+  `status` varchar(12) NOT NULL COMMENT '状态：PREPARING 预建中、UNKNOWN 预建结果待查、PREPARED 待终端执行、PROCESSING 执行中、SUCCEEDED 已退、FAILED 预建被拒或执行失败、EXPIRED 过期未执行',
+  `operator_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '申请人员工号（mch_account_no）',
+  `approver_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '店长员工号（凭授权单时）；申请人自己有退款权限时为空',
+  `grant_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '核销的店长授权单号（mch_manager_grant.grant_no）',
+  `idem_key` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求的 Idempotency-Key',
+  `request_sha256` char(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求体摘要，判定同 key 不同请求',
+  `expire_at` datetime(3) DEFAULT NULL COMMENT 'near-pay 预建单的执行时限',
+  `fail_code` varchar(48) DEFAULT NULL COMMENT '失败原因码',
+  `settled_at` datetime(3) DEFAULT NULL COMMENT '进入终态的时间',
+  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
+  `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_otr_attempt` (`tenant_no`, `refund_attempt_no`),
+  UNIQUE KEY `uk_otr_idem` (`tenant_no`, `store_no`, `idem_key`),
+  UNIQUE KEY `uk_otr_refund` (`tenant_no`, `refund_no`),
+  KEY `idx_otr_pay_group` (`tenant_no`, `pay_group_no`),
+  KEY `idx_otr_reconcile` (`status`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门店销售单的终端退款尝试（一次尝试对应一张 near-pay 预建退款单）';

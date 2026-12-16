@@ -74,12 +74,18 @@ function fromSeed(): Record<string, Set<string>> {
   for (const dir of dirs) for (const file of readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f))
     .sort((a, b) => Number(a.match(/^V(\d+)/)![1]) - Number(b.match(/^V(\d+)/)![1]))) {
     for (const statement of readFileSync(join(dir, file), "utf8").split(";")) {
-      if (!/UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_ARRAY_APPEND/i.test(statement)) continue;
+      // 追加：JSON_ARRAY_APPEND(perms,'$','码')；移除：JSON_REMOVE(perms,JSON_UNQUOTE(JSON_SEARCH(perms,'one','码')))（V748 店员去 biz:stock）
+      const append = /UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_ARRAY_APPEND/i.test(statement);
+      const remove = /UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_REMOVE/i.test(statement);
+      if (!append && !remove) continue;
       if (!/entity_no\s*=\s*'\*'/.test(statement) || !/builtin\s*=\s*1/.test(statement)) continue;
       const role = statement.match(/role_code\s*=\s*'(\w+)'/i)?.[1];
-      const code = statement.match(/JSON_ARRAY_APPEND\(perms\s*,\s*'\$'\s*,\s*'([^']+)'\)/i)?.[1];
+      const code = append
+        ? statement.match(/JSON_ARRAY_APPEND\(perms\s*,\s*'\$'\s*,\s*'([^']+)'\)/i)?.[1]
+        : statement.match(/JSON_SEARCH\(perms\s*,\s*'one'\s*,\s*'([^']+)'\)/i)?.[1];
       if (!role || !code || !out[role]) throw new Error(`Unparsed role permission update: ${file}`);
-      out[role]!.add(code);
+      if (append) out[role]!.add(code);
+      else out[role]!.delete(code);
     }
   }
   return out;

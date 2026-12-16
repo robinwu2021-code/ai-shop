@@ -45,6 +45,6 @@ public final class CashReceiptFixture {
     }
 
     private String status(String order) {
-        return jdbc.queryForObject("select status from ord_order where order_no=?", String.class, order);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no=?", String.class, order);
     }
 }

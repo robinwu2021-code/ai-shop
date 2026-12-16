@@ -90,8 +90,11 @@ public class MchEntity extends BaseEntity {
      * 顾客说「楼下那家，八点关门」指的是门店，不是营业执照上的注册地址。
      */
 
-    /** 店主的 C 端用户号 —— B 端权限的源头（BizIdentityResolver 靠它解析 entityNo）。 */
+    /** 已冻结：迁移前店主的会员用户号，只读（历史对照）。 */
     private String ownerUserNo;
+
+    /** 主体所有人的商家登录人号（{@code mch_login.login_no}），老板会话的主体号就是它。 */
+    private String ownerLoginNo;
 
     /* 评分不在主体上：由名下门店的评分按评价数加权现算，见 EntityRatings（新库主体表去掉了这五列） */
 

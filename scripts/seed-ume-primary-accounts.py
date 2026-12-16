@@ -3,7 +3,12 @@ import json,re,csv,argparse
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('private_dir',type=Path,help='Private directory containing stores.jsonl and password-hashes.txt; SQL and mapping stay here')
-W=parser.parse_args().private_dir;BATCH='UME_SEED_20261113'
+parser.add_argument('--database', required=True, help='Explicit MySQL schema for the seed SQL')
+args = parser.parse_args()
+if not re.fullmatch(r'[A-Za-z0-9_]{1,64}', args.database):
+ parser.error('--database must be a MySQL schema name containing only letters, digits or underscores')
+W=args.private_dir;BATCH='UME_SEED_20261113'
+database = args.database
 def sql(v):
  if v is None:return 'NULL'
  if isinstance(v,int):return str(v)
@@ -35,8 +40,8 @@ for s in source:
  stores.append((sid,eid,s['name'],is_default,'UME'+s['storeId'],mid,s['storeId'],s['storeNo']))
  owner=next(u for u in users if u[0]==next(e[2] for e in entities if e[0]==eid))
  mapping.append((mid,s['storeId'],s['storeNo'],s['payload']['merchant_name'],s['name'],eid,sid,owner[0],owner[1]))
-s='''SET NAMES utf8mb4 COLLATE utf8mb4_unicode_520_ci;
-USE ai_shop_ume;
+s=f'''SET NAMES utf8mb4 COLLATE utf8mb4_unicode_520_ci;
+USE `{database}`;
 CREATE TEMPORARY TABLE seed_assert(ok TINYINT NOT NULL CHECK(ok=1));
 CREATE TEMPORARY TABLE seed_user(user_no VARCHAR(32) PRIMARY KEY,email VARCHAR(191) UNIQUE,nickname VARCHAR(64),password_hash VARCHAR(191)) COLLATE utf8mb4_unicode_520_ci;
 CREATE TEMPORARY TABLE seed_entity(entity_no VARCHAR(64) PRIMARY KEY,name VARCHAR(128),user_no VARCHAR(32),account_no VARCHAR(64),phone VARCHAR(32),display_name VARCHAR(32),source_merchant VARCHAR(60)) COLLATE utf8mb4_unicode_520_ci;
@@ -67,5 +72,5 @@ for mode,ending in [('dry-run','ROLLBACK'),('apply','COMMIT')]:
 p=W/'store-login-map.csv';p.touch(mode=0o600)
 with p.open('w') as f:
  writer=csv.writer(f);writer.writerow(['source_merchant_id','source_store_id','source_store_no','merchant_name','store_name','entity_no','store_no','user_no','login_email']);writer.writerows(mapping)
-(W/'plan.json').write_text(json.dumps({'batch':BATCH,'users':741,'entities':741,'stores':815,'memberships':741,'subaccountsImported':0,'source':'ai_shop_ume.stg_ume_first_batch_store_accounts_20261113','storeSource':'ai_shop_ume.stg_ume_active_stores_20261113','mode':'email-primary-only','market':'TW','commerceModel':'LEGACY','phoneIdentityCreated':False,'paymentEnabled':False},indent=2))
+(W/'plan.json').write_text(json.dumps({'batch':BATCH,'users':741,'entities':741,'stores':815,'memberships':741,'subaccountsImported':0,'source':f'{database}.stg_ume_first_batch_store_accounts_20261113','storeSource':f'{database}.stg_ume_active_stores_20261113','mode':'email-primary-only','market':'TW','commerceModel':'LEGACY','phoneIdentityCreated':False,'paymentEnabled':False},indent=2))
 print('Prepared atomic dry-run and apply SQL, 741 primary emails / 815 stores; no child accounts.')

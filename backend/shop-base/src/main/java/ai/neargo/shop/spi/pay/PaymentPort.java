@@ -103,4 +103,6 @@ public interface PaymentPort {
 
     String MALL_ORDER = "MALL_ORDER";
     String FOOD_CHECK = "FOOD_CHECK";
+    /** 订单改造 C1 / C7：合并支付单（线上单统一用它），事件发到 near-pay 的 STORE_ORDER 目的地 */
+    String PAY_GROUP = "PAY_GROUP";
 }

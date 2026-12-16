@@ -84,7 +84,7 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         RequestView created;
         try {
             created = tx.execute(status -> {
-                var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
+                var open = openRequest(scope.tenantNo(), scope.entityNo(), c.channelCode());
                 // 不直接回 CHANNEL_REQUEST_OPEN：这张未完成单可能就是同键并发的另一次提交，回滚后到下面按键回查
                 if (open.isPresent()) throw new OpenRequestFound(open.get());
                 String no = number();
@@ -103,7 +103,7 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
             // 并发：同键 → 回原单（内容不同 = 冲突）；同店同厂商另一张未完成单先插入 → CHANNEL_REQUEST_OPEN
             var same = byKey(scope.tenantNo(), c.requestNo());
             if (same.isPresent()) return sameRequest(scope, c, same.get());
-            var open = openRequest(scope.tenantNo(), scope.entityNo(), store, c.channelCode());
+            var open = openRequest(scope.tenantNo(), scope.entityNo(), c.channelCode());
             if (open.isPresent()) throw openConflict(open.get());
             if (race instanceof OpenRequestFound found) throw openConflict(found.open);
             throw race;
@@ -112,10 +112,11 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         return created;
     }
 
-    private Optional<RequestView> openRequest(String tenantNo, String entityNo, String storeNo, String channelCode) {
-        return first(jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=? AND store_no=?"
+    /** 本主体这家厂商未完成的代办（S9：按主体，不分门店；唯一键同口径） */
+    private Optional<RequestView> openRequest(String tenantNo, String entityNo, String channelCode) {
+        return first(jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=?"
                 + " AND channel_code=? AND status IN " + OPEN + " ORDER BY id LIMIT 1", ROW,
-                tenantNo, entityNo, storeNo, channelCode));
+                tenantNo, entityNo, channelCode));
     }
 
     /** 事务内查到同店同厂商的未完成单：回滚后由 submit 先按幂等键回查，不是同键才报 CHANNEL_REQUEST_OPEN */
@@ -139,17 +140,18 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         return r;
     }
 
+    /** 本主体的代办（S9：同主体各店都看得到进度；{@code storeNo} 是送出门店） */
     @Override
     public List<RequestView> mine(Scope scope) {
-        return jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=? AND store_no=?"
-                + " ORDER BY id DESC LIMIT 50", ROW, scope.tenantNo(), scope.entityNo(), scope.storeNo());
+        return jdbc.query("SELECT * FROM ivc_channel_request WHERE tenant_no=? AND entity_no=?"
+                + " ORDER BY id DESC LIMIT 50", ROW, scope.tenantNo(), scope.entityNo());
     }
 
+    /** 同主体任一门店都能撤回（S9，决策 Q2：一个主体只剩一张进行中的单，限送出门店会卡住别的店） */
     @Override
     public RequestView cancel(Scope scope, String requestNo) {
         var r = require(scope.tenantNo(), requestNo);
-        if (!r.entityNo().equals(scope.entityNo()) || !r.storeNo().equals(scope.storeNo()))
-            throw BizException.of(ErrorCode.INVOICE_NOT_FOUND);
+        if (!r.entityNo().equals(scope.entityNo())) throw BizException.of(ErrorCode.INVOICE_NOT_FOUND);
         if (CANCELLED.equals(r.status())) return r;
         return move(scope, r, Set.of(SUBMITTED), CANCELLED, null, "CANCEL");
     }
@@ -174,7 +176,16 @@ public class InvoiceChannelRequestServiceImpl implements InvoiceChannelRequestSe
         var rows = jdbc.query("SELECT * FROM ivc_channel_request" + where
                 + " ORDER BY (status IN " + OPEN + ") DESC, CASE WHEN status IN " + OPEN + " THEN id END ASC, id DESC"
                 + " LIMIT ? OFFSET ?", ROW, pageArgs.toArray());
-        return PageData.of(rows, total, page, size);
+        return PageData.of(rows.stream().map(r -> r.withRelated(relatedStores(tenantNo, r))).toList(), total, page, size);
+    }
+
+    /** 同主体同厂商其他代办单的送出门店（O1：运营端合并显示，分页在服务端所以这里补） */
+    private List<String> relatedStores(String tenantNo, RequestView r) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT store_no FROM ivc_channel_request
+                 WHERE tenant_no=? AND entity_no=? AND channel_code=? AND request_no<>? AND store_no<>?
+                 ORDER BY store_no
+                """, String.class, tenantNo, r.entityNo(), r.channelCode(), r.requestNo(), r.storeNo());
     }
 
     @Override

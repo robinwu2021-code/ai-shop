@@ -86,24 +86,26 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
         String orderNo = json.readValue(event.getPayload(), OrderEvents.OrderPaid.class).orderNo();
         if (!orderNo.equals(event.getAggregateId())) throw new IllegalArgumentException("Order identity mismatch");
         RuntimeException retry = null;
-        for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("order_no", orderNo))) {
+        // 订单改造 K3：单店零售单没有合并支付单，ORDER_PAID 的 orderNo 就是门店订单号
+        for (var sub : subOrders.selectList(new QueryWrapper<OrdSubOrder>().and(w -> w.eq("pay_group_no", orderNo)
+                .or(x -> x.isNull("pay_group_no").eq("store_order_no", orderNo))))) {
             if (!PAID.contains(sub.getStatus()) || sub.getEntityNo() == null || sub.getStoreNo() == null) continue;
             var scope = new InvoicePort.Scope(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreNo(), "SYSTEM");
             try {
                 if (STORE_SALE.equals(sub.getAdmissionKind())) issueStoreSale(scope, sub);
-                else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getSubOrderNo())
+                else invoices.issueIfAutomatic(scope, "SUB_ORDER", sub.getStoreOrderNo())
                         .ifPresent(r -> invoices.uploadNow(scope, r.invoiceNo()));
             } catch (BizException e) {
                 if (skipped(e)) {
-                    log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getSubOrderNo(), reason(e));
+                    log.warn("[invoice-auto-issue] {} 不自动开票，留给收银员手动开：{}", sub.getStoreOrderNo(), reason(e));
                 } else if (retry == null) {
                     retry = e;
                 } else {
-                    log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试：{}", sub.getSubOrderNo(), reason(e));
+                    log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试：{}", sub.getStoreOrderNo(), reason(e));
                 }
             } catch (RuntimeException e) {
                 if (retry == null) retry = e;
-                else log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试", sub.getSubOrderNo(), e);
+                else log.warn("[invoice-auto-issue] {} 自动开票失败，随本单重试", sub.getStoreOrderNo(), e);
             }
         }
         if (retry != null) throw retry;
@@ -122,14 +124,18 @@ public class InvoiceAutoIssueConsumer implements OutboxConsumer {
 
     /** 门店零售单：本单开票时机优先，其次门店设定；ON_PAID 才用预存买受人（没有按一般消费者）开。 */
     private void issueStoreSale(InvoicePort.Scope scope, OrdSubOrder sub) {
-        var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", sub.getTenantNo())
-                .eq("order_no", sub.getOrderNo()));
-        String timing = order == null || order.getInvoiceTiming() == null
-                ? invoices.storeSettings(scope).invoiceTiming() : order.getInvoiceTiming();
+        String own = sub.getInvoiceTiming();
+        if (own == null && sub.getPayGroupNo() != null) {
+            // 第 2 波回填前的旧单：开票时机还只在合并支付单上
+            var order = orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", sub.getTenantNo())
+                    .eq("pay_group_no", sub.getPayGroupNo()));
+            own = order == null ? null : order.getInvoiceTiming();
+        }
+        String timing = own == null ? invoices.storeSettings(scope).invoiceTiming() : own;
         if (!InvoicePort.StoreSettings.ON_PAID.equals(timing)) return;
-        var buyer = invoices.rememberedBuyer(scope, "SUB_ORDER", sub.getSubOrderNo())
+        var buyer = invoices.rememberedBuyer(scope, "SUB_ORDER", sub.getStoreOrderNo())
                 .orElse(InvoicePort.Buyer.consumer());
-        var receipt = invoices.issue(scope, "SUB_ORDER", sub.getSubOrderNo(), buyer);
+        var receipt = invoices.issue(scope, "SUB_ORDER", sub.getStoreOrderNo(), buyer);
         invoices.uploadNow(scope, receipt.invoiceNo());
     }
 }

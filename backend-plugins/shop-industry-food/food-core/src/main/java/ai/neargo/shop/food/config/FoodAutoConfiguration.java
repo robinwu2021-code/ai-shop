@@ -56,13 +56,14 @@ import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.impl.DiningPricingServiceImpl;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryAfterSalePort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
-import ai.neargo.shop.food.service.DiningTenderGateway;
+import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.DiningTenderService;
 import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -452,18 +453,24 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper items,
             ChargeIntentMapper intents, SalesQuotaClaimService quotas, ObjectProvider<IndustryCheckoutPort> core,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
+            @Qualifier("transactionManager") PlatformTransactionManager manager, OrderLineMapper lines,
+            CheckMapper checks, ObjectProvider<IndustryOrderPort> roots,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders) {
+        var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager);
+        // 订单改造 V2：后付一桌结帐建一张门店订单
+        service.setPostpay(new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
+                roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager));
+        return service;
     }
 
-    /** The core postpay settlement owner is optional until it lands; collecting is unsupported without it. */
+    /** 一桌后付的帐单（只读）；收款走结帐建的门店订单（订单改造 V2） */
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningTenderService.class)
     DiningTenderService diningTenderService(OrderBatchMapper batches, CoreOrderBindingMapper bindings,
-            ObjectProvider<IndustryOrderPort> orders, ObjectProvider<DiningTenderGateway> gateway) {
-        return new DiningTenderServiceImpl(batches, bindings, orders::getIfUnique, gateway::getIfUnique);
+            ObjectProvider<IndustryOrderPort> orders) {
+        return new DiningTenderServiceImpl(batches, bindings, orders::getIfUnique);
     }
 
     @Bean

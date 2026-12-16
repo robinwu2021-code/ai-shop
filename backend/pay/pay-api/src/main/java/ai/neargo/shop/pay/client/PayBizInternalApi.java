@@ -35,9 +35,22 @@ public interface PayBizInternalApi {
     /**
      * @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8）。为空时不序列化：请求体与加字段前一字不差，
      *              独立部署、尚未升级的收款服务照常收（166 的 near-pay 是另一个仓库，见 D16）
+     * @param presentAs QR 显示收款码 / LINK 付款链接（可空，同样为空不序列化；订单页 B2，near-pay N02）
+     * @param bizType 可空 = BIZ_COLLECT「＋收款」；门店订单出码 / 付款链接传 STORE_ORDER（near-pay C1，订单改造 C4）
+     * @param outOrderNo 收款单号（可空 = near-pay 随机生成）：给了 near-pay 按它幂等，门店订单还会先作废同单别的待付收款单
+     *                   （near-pay C4）；没升级的 near-pay 忽略这个字段，照旧每次新建
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    record CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    record CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                      String presentAs, String bizType, String outOrderNo) {
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, null, null, null);
+        }
+
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                          String presentAs) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, presentAs, null, null);
+        }
     }
 
     /** 门店付款方式（TDD-门店付款方式-App设置；与 near-pay 同形）。excludedBy：null 开启 / STORE 门店关（可开）/ MERCHANT、CATALOG、STORE_STATE、ENTRY 不可开 */

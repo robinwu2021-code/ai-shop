@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.spi.user.MerchantAdminPort;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +44,7 @@ class RegistrationMarketFlowTest {
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
-    private AuthService authService;
+    private MerchantLoginService logins;
     @Autowired
     private MerchantAdminPort merchantAdminPort;
 
@@ -72,13 +72,14 @@ class RegistrationMarketFlowTest {
         return token;
     }
 
+    /** 老板是商家全局登录人（TDD-商家端独立登录与员工帐号）：按 E.164 手机找 login_no */
     private String userNoOf(String phone) {
-        return jdbc.queryForObject("select user_no from usr_identity where identity_type='PHONE' and identity_value=?",
-                String.class, phone);
+        return jdbc.queryForObject("select login_no from mch_login_credential where scope_key='*' and cred_type='PHONE'"
+                + " and cred_value=?", String.class, ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
     }
 
     private String marketOf(String phone) {
-        return jdbc.queryForObject("select market from usr_account where user_no=?", String.class, userNoOf(phone));
+        return jdbc.queryForObject("select market from mch_login where login_no=?", String.class, userNoOf(phone));
     }
 
     @Test
@@ -91,7 +92,7 @@ class RegistrationMarketFlowTest {
 
         login(mvc, phone, "CN");
         assertThat(marketOf(phone)).as("已有账号的地区不随登录参数改").isEqualTo("TW");
-        assertThat(authService.accountMarket(userNoOf(phone))).isEqualTo("TW");
+        assertThat(logins.marketOf(userNoOf(phone))).isEqualTo("TW");
     }
 
     @Test
@@ -112,8 +113,9 @@ class RegistrationMarketFlowTest {
     void legacyAccountWithoutMarketReadsTheDeploymentDefault() throws Exception {
         String phone = probePhone();
         login(mvc(), phone, "TW");
-        jdbc.update("update usr_account set market = null where user_no=?", userNoOf(phone));
-        assertThat(authService.accountMarket(userNoOf(phone))).isEqualTo("CN");
+        jdbc.update("update mch_login set market = null where login_no=?", userNoOf(phone));
+        // 帐号没有地区：读出为空，开店时按部署默认（BizStoreSetupTest#ac4ac5… 覆盖兜底）
+        assertThat(logins.marketOf(userNoOf(phone))).isNull();
     }
 
     @Test
@@ -142,11 +144,11 @@ class RegistrationMarketFlowTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(ok).path("code").asInt()).as(ok).isZero();
         assertThat(jdbc.queryForObject("select e.market from mch_entity e join mch_account a"
-                + " on a.entity_no = e.entity_no where a.user_no=?", String.class, userNoOf(cnPhone)))
+                + " on a.entity_no = e.entity_no where a.login_no=?", String.class, userNoOf(cnPhone)))
                 .isEqualTo("CN");
         assertThat(jdbc.queryForObject(
                 "select s.address_detail from mch_store s join mch_account a on a.entity_no = s.entity_no"
-                        + " where a.user_no=?", String.class, userNoOf(cnPhone)))
+                        + " where a.login_no=?", String.class, userNoOf(cnPhone)))
                 .as("AC9 楼层门牌随建店落库").isEqualTo("3F-2");
     }
 
@@ -159,7 +161,7 @@ class RegistrationMarketFlowTest {
         merchantAdminPort.quickStart(new MerchantAdminPort.QuickStartCommand(userNoOf(phone), "阿花的店", "中山路 1 号",
                 null, null, "花艺", "永生花", "2 楼"));
         assertThat(jdbc.queryForMap("select s.industry_text, s.sub_industry_text, s.address_detail from mch_store s"
-                + " join mch_account a on a.entity_no = s.entity_no where a.user_no=?", userNoOf(phone)))
+                + " join mch_account a on a.entity_no = s.entity_no where a.login_no=?", userNoOf(phone)))
                 .containsEntry("industry_text", "花艺").containsEntry("sub_industry_text", "永生花")
                 .containsEntry("address_detail", "2 楼");
 
@@ -181,7 +183,7 @@ class RegistrationMarketFlowTest {
         merchantAdminPort.quickStart(new MerchantAdminPort.QuickStartCommand(userNoOf(phone), "早安小馆", "中山路 2 号",
                 null, null, null, null, null, null, null, null, "RETAIL", "RETAIL_CVS"));
         assertThat(jdbc.queryForMap("select s.industry_code, s.sub_industry_code from mch_store s"
-                + " join mch_account a on a.entity_no = s.entity_no where a.user_no=?", userNoOf(phone)))
+                + " join mch_account a on a.entity_no = s.entity_no where a.login_no=?", userNoOf(phone)))
                 .containsEntry("industry_code", "RETAIL").containsEntry("sub_industry_code", "RETAIL_CVS");
 
         String token = login(mvc, phone, null);
@@ -192,7 +194,7 @@ class RegistrationMarketFlowTest {
         assertThat(store.path("subIndustryCode").asString()).as(body).isEqualTo("RETAIL_CVS");
 
         jdbc.update("update mch_store set industry_code=null, sub_industry_code=null where entity_no ="
-                + " (select entity_no from mch_account where user_no=?)", userNoOf(phone));
+                + " (select entity_no from mch_account where login_no=?)", userNoOf(phone));
         body = mvc.perform(get("/biz/stores/mine").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getContentAsString();
         store = json.readTree(body).path("data").path(0).path("stores").path(0);
@@ -225,7 +227,7 @@ class RegistrationMarketFlowTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(ok).path("code").asInt()).as(ok).isZero();
         assertThat(jdbc.queryForMap("select s.lat_e6, s.lng_e6, s.coord_sys from mch_store s join mch_account a"
-                + " on a.entity_no = s.entity_no where a.user_no=?", userNoOf(phone)))
+                + " on a.entity_no = s.entity_no where a.login_no=?", userNoOf(phone)))
                 .containsEntry("lat_e6", 30259000).containsEntry("lng_e6", 120130000)
                 .containsEntry("coord_sys", "gcj02");
     }

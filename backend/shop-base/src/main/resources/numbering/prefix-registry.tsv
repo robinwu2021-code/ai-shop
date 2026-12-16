@@ -1,0 +1,91 @@
+# 号码前缀注册表（22 号 §2.5 初稿，三端共用）。号码 = 前缀 + yyMMdd + 6 位序号（按前缀全局计数，999999 后回到 000001）。
+# 一行一个前缀；前缀全局唯一（scripts/check-number-prefixes.py 与 NumberPrefixRegistryTest 校验，重复即构建失败）。
+# 只支持单租户；增加第二个租户之前，必须先在号码里加入租户段。
+# 列：prefix	system	format	step	offline	document
+#   format（状态，三端同一口径）：
+#     SEQ6     = 已经由统一号码工具按「前缀 + yyMMdd + 6 位」发号。启动时检查：本系统用工具发号的前缀必须是 SEQ6，否则启动失败
+#     LEGACY   = 仍按旧格式发号（单据号服务按天计数，或 BizKey / 各系统的随机号），前缀已被占用，以后再迁移
+#     PLANNED  = 只占前缀，本系统目前不发这种号
+#     RESERVED = 外部系统发号或历史号，前缀保留，不能再分配
+#   step：号段步长（每次向 sys_sequence 领多少个）；低频 1–10，高频 100–500
+#   offline：Y = Pocket 离线时可经 POST /biz/number/segment/allocate 领号段
+# ---- ai-shop：本轮切到新格式（22 号 §2.8 第 3 步）
+OD	ai-shop	SEQ6	20	N	主单（销售主单号）
+OS	ai-shop	SEQ6	20	N	子单
+TPA	ai-shop	SEQ6	20	N	终端收款尝试
+TRA	ai-shop	SEQ6	10	N	终端退款尝试（作为 outRefundNo 发给 NearPay）
+MGA	ai-shop	SEQ6	10	N	店长授权单
+# ---- ai-shop：单据号服务现有前缀（旧格式，待迁）
+PR	ai-shop	LEGACY	100	N	储值充值单
+SV	ai-shop	LEGACY	100	N	储值凭证
+EU	ai-shop	LEGACY	100	N	权益使用
+EGD	ai-shop	LEGACY	100	N	权益发放
+EGB	ai-shop	LEGACY	100	N	权益发放批次
+PTV	ai-shop	LEGACY	100	N	积分凭证
+LCI	ai-shop	LEGACY	100	N	旧券发放
+MGP	ai-shop	LEGACY	100	N	权益迁移计划
+MGI	ai-shop	LEGACY	100	N	权益迁移导入
+MGS	ai-shop	LEGACY	100	N	权益迁移暂存（与 BizKey 撞名，另出对照表）
+ERC	ai-shop	LEGACY	100	N	权益对账批次
+ERD	ai-shop	LEGACY	100	N	权益对账差异
+EEX	ai-shop	LEGACY	100	N	权益异常
+EAC	ai-shop	LEGACY	100	N	权益异常处理
+ISY	ai-shop	LEGACY	100	N	库存同步
+IAL	ai-shop	LEGACY	100	N	库存对齐
+PT	ai-shop	LEGACY	100	N	营销活动（与 BizKey 撞名，另出对照表）
+PC	ai-shop	LEGACY	100	N	优惠券模板（与 BizKey 撞名，另出对照表）
+PI	ai-shop	LEGACY	100	N	优惠券发放（与 BizKey 撞名，另出对照表）
+PUC	ai-shop	LEGACY	100	N	用户优惠券
+PY	ai-shop	LEGACY	100	N	支付尝试（与 BizKey 撞名，另出对照表）
+AS	ai-shop	LEGACY	100	N	售后单（DocumentType 那套待改 ASD）
+IRQ	ai-shop	LEGACY	100	N	开票申请
+WD	ai-shop	LEGACY	100	N	提现（与 BizKey 撞名，另出对照表）
+STB	ai-shop	LEGACY	100	N	结算批次（与 BizKey 撞名，另出对照表）
+STS	ai-shop	LEGACY	100	N	结算单
+SIR	ai-shop	LEGACY	100	N	结算开票申请
+VSB	ai-shop	LEGACY	100	N	储值结算单
+VSP	ai-shop	LEGACY	100	N	储值结算付款
+VSE	ai-shop	LEGACY	100	N	储值结算事件
+PAO	ai-shop	LEGACY	100	N	支付服务 v4 支付单
+PRF	ai-shop	LEGACY	100	N	支付服务 v4 退款单
+LGV	ai-shop	LEGACY	100	N	记账凭证
+BRC	ai-shop	LEGACY	100	N	品牌变更
+# ---- ai-shop：已登记、后续批次再切（22 号 §2.5）；LEGACY = 现由 BizKey 随机发号，PLANNED = 尚未发号
+ASD	ai-shop	PLANNED	10	N	售后单（DocumentType 那套改名后）
+IVC	ai-shop	LEGACY	10	N	发票
+IVD	ai-shop	LEGACY	10	N	发票作废
+IVT	ai-shop	LEGACY	10	N	发票折让
+IVR	ai-shop	LEGACY	10	N	发票重开
+M	ai-shop	LEGACY	1	N	商户号（只对新建的生效）
+ST	ai-shop	LEGACY	1	N	门店号（只对新建的生效）
+SF	ai-shop	LEGACY	1	N	员工号（只对新建的生效）
+MB	ai-shop	LEGACY	10	N	会员
+OFR	ai-shop	LEGACY	100	N	现金收款记录
+MO	ai-shop	PLANNED	20	N	商城订单
+MQ	ai-shop	PLANNED	20	N	报价
+MR	ai-shop	PLANNED	10	N	商城退款
+# ---- NearPay（由 NearPay 会话切换；这里登记以保证三端不撞）
+PO	nearpay	SEQ6	200	N	支付单
+RQ	nearpay	SEQ6	200	N	渠道请求号
+RF	nearpay	SEQ6	100	N	退款
+RFV	nearpay	SEQ6	100	N	撤销
+T	nearpay	PLANNED	1	N	终端号（只对新登记的终端生效）
+PM	nearpay	PLANNED	1	N	平台商户
+CA	nearpay	LEGACY	1	N	渠道账户
+APM	nearpay	LEGACY	1	N	权限映射
+SB	nearpay	PLANNED	10	N	门店绑定
+SBL	nearpay	LEGACY	10	N	结算单
+RCB	nearpay	LEGACY	10	N	对账批次
+RR	nearpay	PLANNED	10	N	复核规则
+PA	nearpay	PLANNED	10	N	待办
+PCA	nearpay	LEGACY	10	N	价格分配
+AUB	nearpay	LEGACY	10	N	自动解绑
+AU	nearpay	PLANNED	10	N	审计
+AR	nearpay	LEGACY	10	N	结算应收
+PMB	nearpay	LEGACY	10	N	会员（NearPay 会员号用 PMB；ai-shop 的 MB 不变）
+# ---- Pocket 离线单据（ai-shop 发号；离线时用号段）
+L	pocket	SEQ6	50	Y	离线单
+SH	pocket	SEQ6	10	Y	交班
+DE	pocket	SEQ6	10	Y	日结
+CM	pocket	SEQ6	10	Y	现金存取
+EX	pocket	SEQ6	10	Y	换货

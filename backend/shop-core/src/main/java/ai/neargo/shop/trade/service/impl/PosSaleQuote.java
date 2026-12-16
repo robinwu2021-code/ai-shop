@@ -4,7 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.entity.OrdItem;
-import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Allocation;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Quote;
@@ -20,11 +20,13 @@ final class PosSaleQuote {
 
     private PosSaleQuote() {}
 
-    static void record(PosActivitySaleMapper facts, OrdOrder order, String subNo, String memberNo, int schemaVersion,
+    /** {@code orderNo} 记对外单号（订单改造 K3：单店零售单就是门店订单号） */
+    static void record(PosActivitySaleMapper facts, OrdSubOrder order, String memberNo, int schemaVersion,
                        List<OrdItem> lines, List<Share> shares, long[] activityTotals) {
         String quoteNo = BizKey.next("PQ");
         String tenant = order.getTenantNo();
-        String orderNo = order.getOrderNo();
+        String subNo = order.getStoreOrderNo();
+        String orderNo = order.getStoreOrderNo();
         long activity = shares.stream().mapToLong(Share::discount).reduce(0, Math::addExact);
         var quote = new Quote(tenant, quoteNo, orderNo, subNo, order.getEntityNo(), order.getStoreNo(),
                 order.getUserNo(), memberNo, schemaVersion, order.getCurrency(), order.getGoodsAmount(),

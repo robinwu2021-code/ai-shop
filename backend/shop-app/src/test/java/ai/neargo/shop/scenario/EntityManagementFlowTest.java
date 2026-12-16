@@ -67,7 +67,7 @@ class EntityManagementFlowTest {
         String e1 = first.path("data").path("entity").path("entityNo").asString();
         String e2 = create(token, "GRP-2", "Second", "INDIVIDUAL").path("data").path("entity").path("entityNo").asString();
 
-        String owner = jdbc.queryForObject("SELECT user_no FROM mch_account WHERE entity_no=? AND is_owner=1",
+        String owner = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE entity_no=? AND is_owner=1",
                 String.class, e1);
         String group = jdbc.queryForObject("SELECT management_no FROM mch_group WHERE owner_actor_no=?",
                 String.class, "USER:" + owner);

@@ -31,12 +31,15 @@ LAYOUT = [
     (r'^prd_(store_category|store_catalog|catalog_item|catalog_item_sku|catalog_schedule|store_sku|stock_lock|sales_quota|sellable_rule)$',
      '门店目录与可售', 'product.entity', 'product.mapper.CatalogMappers', 'ProductTableMapper', True),
     (r'^prd_spec_', '规格库', 'product.entity', 'product.mapper.SpecMappers', 'ProductTableMapper', True),
-    (r'^ord_(cart|cart_item|order|sub_order|item|item_component|business_day|offline_draft)$',
+    (r'^ord_(cart|cart_item|pay_group|store_order|item|item_component|business_day|offline_draft)$',
      '购物车与订单', 'trade.entity', 'trade.mapper.OrderMappers', 'TradeTableMapper', True),
     (r'^ord_(pricing_definition|price_quote|price_quote_line|price_quote_allocation)$',
      '计价与报价', 'trade.entity', 'trade.mapper.QuoteMappers', 'TradeTableMapper', True),
     (r'^ord_(payment|split_plan|split_share|payment_redemption_item)$',
      '收款与分摊', 'trade.entity', 'trade.mapper.PaymentMappers', 'TradeTableMapper', True),
+    # 门店收银指定终端刷卡（P3）：收款尝试与退款申请；实体在门店交易包，PaymentMappers 是 store 侧的同名集合类
+    (r'^ord_terminal_(payment|refund)$',
+     '终端刷卡收退款', 'store.entity', 'store.mapper.PaymentMappers', 'TradeTableMapper', True),
     (r'^ord_(after_sale|after_sale_item|refund_obligation)$',
      '售后与退款', 'trade.entity', 'trade.mapper.AfterSaleMappers', 'TradeTableMapper', True),
     (r'^ord_(fulfillment|fulfillment_unit|execution)$',
@@ -45,6 +48,7 @@ LAYOUT = [
      '到店单', 'trade.entity', 'trade.mapper.VisitMappers', 'TradeTableMapper', True),
     (r'^ord_appointment', '预约单', 'trade.entity', 'trade.mapper.AppointmentMappers', 'TradeTableMapper', True),
     (r'^rsv_', '预约资源', 'merchant.booking.entity', 'merchant.booking.mapper.BookingMappers', 'TradeTableMapper', True),
+    (r'^biz_print_fact$', '列印事实', 'store.entity', 'store.mapper.PrintFactMappers', 'TradeTableMapper', True),
     (r'^chn_', '渠道', 'commerce.entity', 'commerce.mapper.ChannelMappers', 'TradeTableMapper', False),
     (r'^cmt_', '社区团购', 'community.entity', 'community.mapper.CommunityMappers', 'TradeTableMapper', False),
     (r'^rfq_', '求购报价', 'marketing.group.entity', 'marketing.group.mapper.RfqMappers', 'TradeTableMapper', False),
@@ -60,10 +64,10 @@ TARGET_SERVICES = [
     ('T1', 'trade.service.impl.CartServiceImpl', '购物车', ['ord_cart', 'ord_cart_item']),
     ('T0', 'trade.service.impl.PricingDefinitionServiceImpl', '计价定义（模板、门店配置、费用、运费、改价权限）', ['ord_pricing_definition']),
     ('T0', 'trade.service.impl.PriceQuoteServiceImpl', '报价唯一存取：存、取、取代、确认、消费', ['ord_price_quote', 'ord_price_quote_line', 'ord_price_quote_allocation']),
-    ('T1', 'trade.service.impl.OrderPlacementServiceImpl', '统一开单（经 OrderLineAssembler 组装行）', ['ord_order', 'ord_sub_order', 'ord_item', 'ord_item_component', 'ord_business_day']),
+    ('T1', 'trade.service.impl.OrderPlacementServiceImpl', '统一开单（经 OrderLineAssembler 组装行）', ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_item_component', 'ord_business_day']),
     ('T1', 'trade.service.impl.OfflineDraftServiceImpl', '离线草稿转正', ['ord_offline_draft']),
-    ('T7', 'trade.service.impl.OrderStateServiceImpl', '主单/子单状态迁移唯一入口（经 OrderMachine）', ['ord_order', 'ord_sub_order']),
-    ('T1', 'trade.service.impl.OrderQueryServiceImpl', '订单读（列表、详情）', ['ord_order', 'ord_sub_order', 'ord_item', 'ord_item_component']),
+    ('T7', 'trade.service.impl.OrderStateServiceImpl', '主单/子单状态迁移唯一入口（经 OrderMachine）', ['ord_pay_group', 'ord_store_order']),
+    ('T1', 'trade.service.impl.OrderQueryServiceImpl', '订单读（列表、详情）', ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_item_component']),
     ('T2', 'trade.service.impl.PaymentServiceImpl', '收款：发起、回执、线下确认、结清、冲正', ['ord_payment', 'ord_payment_redemption_item']),
     ('T2', 'trade.service.impl.SplitPaymentServiceImpl', '分摊（AA）', ['ord_split_plan', 'ord_split_share']),
     ('T4', 'trade.service.impl.AfterSaleApplyServiceImpl', '售后申请与审核', ['ord_after_sale', 'ord_after_sale_item']),
@@ -71,6 +75,10 @@ TARGET_SERVICES = [
     ('T3', 'trade.service.impl.FulfillmentServiceImpl', '履约单与单元：发货、自提、堂食、服务', ['ord_fulfillment', 'ord_fulfillment_unit']),
     ('T3', 'trade.service.impl.ExecutionServiceImpl', '执行记录（谁何时做了哪一份）', ['ord_execution', 'ord_fulfillment_unit']),
     ('T6', 'trade.service.impl.VisitServiceImpl', '到店单：开台/接待、并台拆台、冻结、结清', ['ord_visit', 'ord_visit_line', 'ord_visit_attendee']),
+    ('P3', 'trade.service.impl.StoreTerminalPaymentServiceImpl', '门店单指定终端收款：发起、结果入账、补偿', ['ord_terminal_payment']),
+    ('P3', 'trade.service.impl.StoreTerminalRefundServiceImpl', '终端退款申请：预建、回查入账、补偿', ['ord_terminal_refund', 'ord_terminal_payment']),
+    ('T8', 'trade.order.printing.service.impl.OrderPrintFactServiceImpl', '订单列印事实：冻结、读回、执行守卫', ['biz_print_fact']),
+    ('T8', 'trade.order.printing.service.impl.BusinessPrintFactServiceImpl', '退款 / 储值列印事实', ['biz_print_fact']),
     # 预约单与资源预约（原 T6 AppointmentServiceImpl、R5 两行）已按 ADR-068 修订三移到行业库、归美业，不在交易库清单里
     ('R6', 'commerce.service.impl.ChannelConnectionServiceImpl', '渠道账号、连接、映射、同步范围', ['chn_account', 'chn_connection', 'chn_resource_mapping', 'chn_catalog_scope']),
     ('R6', 'commerce.service.impl.ChannelOrderServiceImpl', '渠道订单导入与履约同步', ['chn_order']),
@@ -128,7 +136,7 @@ def main():
         base = 'BaseEntity' if not lack else f'BaseEntity（缺 {",".join(lack)}，需定制）'
         if lack:
             missing_audit.append((t, lack))
-        prefix = {'ord_': 'ord_', 'prd_': 'prd_', 'rsv_': 'rsv_', 'chn_': 'chn_', 'cmt_': 'cmt_', 'rfq_': 'rfq_'}[t[:4]]
+        prefix = {'ord_': 'ord_', 'prd_': 'prd_', 'rsv_': 'rsv_', 'chn_': 'chn_', 'cmt_': 'cmt_', 'rfq_': 'rfq_', 'biz_': 'biz_'}[t[:4]]
         obj = camel(t[len(prefix):])
         entity = f'{epkg}.{camel(t)}'
         mapper = f'{coll}.{obj}Mapper'

@@ -36,9 +36,9 @@ class VerifyCodeRecycleTest {
         String old = sub("COMPLETED", code, 40);
 
         assertThat(OrderServiceImpl.originalOwnerUnusedVerifyCode(mapper, codes(code))).isEqualTo(code);
-        assertThat(jdbc.queryForObject("select verify_code from ord_sub_order where sub_order_no=?",
+        assertThat(jdbc.queryForObject("select verify_code from ord_store_order where store_order_no=?",
                 String.class, old)).as("旧单让出码").isNull();
-        assertThat(jdbc.queryForObject("select status from ord_sub_order where sub_order_no=?",
+        assertThat(jdbc.queryForObject("select status from ord_store_order where store_order_no=?",
                 String.class, old)).isEqualTo("COMPLETED");
     }
 
@@ -53,9 +53,9 @@ class VerifyCodeRecycleTest {
 
         assertThat(OrderServiceImpl.originalOwnerUnusedVerifyCode(mapper, codes(live, recent, fresh)))
                 .isEqualTo(fresh);
-        assertThat(jdbc.queryForObject("select verify_code from ord_sub_order where sub_order_no=?",
+        assertThat(jdbc.queryForObject("select verify_code from ord_store_order where store_order_no=?",
                 String.class, liveSub)).isEqualTo(live);
-        assertThat(jdbc.queryForObject("select verify_code from ord_sub_order where sub_order_no=?",
+        assertThat(jdbc.queryForObject("select verify_code from ord_store_order where store_order_no=?",
                 String.class, recentSub)).isEqualTo(recent);
     }
 
@@ -79,7 +79,7 @@ class VerifyCodeRecycleTest {
 
     private String sub(String status, String code, int daysAgo) {
         String sub = "SVR" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,"
                 + "pay_amount,goods_amount,freight_amount,verify_code,created_at,updated_at)"
                 + " VALUES(?,?,'USER','MERCHANT','STORE',?,'STORE_PICKUP',0,0,0,?,"
                 + "DATEADD('DAY', ?, NOW()),DATEADD('DAY', ?, NOW()))",

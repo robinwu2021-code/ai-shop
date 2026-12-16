@@ -88,14 +88,14 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         return DataScopeContext.executeWithoutScope(() -> {
             OrdAfterSale as=afterSale(no);
             OrdSubOrder child=children.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getSubOrderNo,as.getSubOrderNo()));
+                    .eq(OrdSubOrder::getStoreOrderNo,as.getStoreOrderNo()));
             if(child==null || actor==null || !actor.owns(child)) throw BizException.of(ErrorCode.NOT_FOUND);
             OrdRefundExecution existing=store.byAfterSale(no);
             if(existing!=null) return existing.getExecutionNo();
             if(!OrdAfterSale.REFUNDING.equals(as.getStatus())
-                    || !Objects.equals(locks.openAfterSaleNo(child.getSubOrderNo()),no))
+                    || !Objects.equals(locks.openAfterSaleNo(child.getStoreOrderNo()),no))
                 throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-            OrdOrder parent=payments.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo,child.getOrderNo()));
+            OrdOrder parent=payments.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo,child.getPayGroupNo()));
             String fingerprint=financialOwner.originFingerprint(as,child,parent);
             Prefetched proof=null;
             if(fingerprint!=null) {
@@ -111,7 +111,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
 
     private String prepareCurrent(String no, OrderActor actor, Prefetched proof) {
         OrdAfterSale hint = afterSale(no);
-        OrdSubOrder child = locks.lockOrder(hint.getSubOrderNo());
+        OrdSubOrder child = locks.lockOrder(hint.getStoreOrderNo());
         if (child == null || actor == null || !actor.owns(child)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -124,7 +124,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
             return previous.getExecutionNo();
         }
         if (!OrdAfterSale.REFUNDING.equals(as.getStatus())
-                || !Objects.equals(locks.openAfterSaleNo(child.getSubOrderNo()), no)) {
+                || !Objects.equals(locks.openAfterSaleNo(child.getStoreOrderNo()), no)) {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         List<OrdItem> items = query.lockItems(child);
@@ -137,7 +137,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
             throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
         }
         OrdOrder parent = payments.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, child.getOrderNo()));
+                .eq(OrdOrder::getPayGroupNo, child.getPayGroupNo()));
         plan = originalEvidence.freeze(child, items, plan);
         OrdRefundExecution row = frozen(as, child, items, plan);
         String currentFingerprint=financialOwner.originFingerprint(as,child,parent);
@@ -165,14 +165,14 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
     private OrdRefundExecution frozen(OrdAfterSale as, OrdSubOrder child, List<OrdItem> items, RefundPlan plan) {
         OrdRefundExecution row = new OrdRefundExecution();
         row.setExecutionNo("RF-" + as.getAfterSaleNo());
-        boolean versioned=closureEnabled && obligations.hasScope(child.getOrderNo());
+        boolean versioned=closureEnabled && obligations.hasScope(child.getPayGroupNo());
         row.setClosureVersion(versioned?2:1);
         row.setClosureStatus(versioned?"PENDING":"LEGACY");
         row.setReturnCoupon(versioned && flags.bool("refund.return-coupon",true));
         row.setAfterSaleNo(as.getAfterSaleNo());
-        row.setSubOrderNo(child.getSubOrderNo());
+        row.setSubOrderNo(child.getStoreOrderNo());
         row.setTenantNo(child.getTenantNo());
-        row.setOrderNo(child.getOrderNo());
+        row.setOrderNo(child.getPayGroupNo());
         row.setAmountMinor(plan.totalMinor());
         row.setZeroLiability(BasicRefundPolicy.zeroLiability(child));
         row.setCurrency("CNY");
@@ -183,7 +183,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
                     item.getSupplyStoreNo() == null ? child.getStoreNo() : item.getSupplyStoreNo());
         }).toList()));
         OrdCreateIntent intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
-                .eq(OrdCreateIntent::getPayNo, child.getOrderNo()));
+                .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
         row.setStockAuthority(intent == null ? null : intent.getStockAuthority());
         boolean shipped = items.stream().anyMatch(i -> i.getShippedQty() != null && i.getShippedQty() > 0)
                 || !OrdSubOrder.WAIT_FULFILL.equals(child.getStatus());

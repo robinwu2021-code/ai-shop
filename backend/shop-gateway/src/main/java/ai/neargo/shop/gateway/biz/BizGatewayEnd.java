@@ -115,7 +115,8 @@ public class BizGatewayEnd extends AbstractGatewayEnd {
         return List.of("/biz/auth/login", "/biz/auth/staff-login",
                 "/biz/auth/otp/send", "/biz/auth/email-otp/send",
                 "/biz/auth/identities", "/biz/auth/identities/enter",
-                "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify");
+                "/biz/auth/captcha/challenge", "/biz/auth/captcha/verify",
+                "/biz/auth/password/reset/otp", "/biz/auth/password/reset");
     }
 
     /** 按当前门店的角色提前判权；档位由 {@code shop.gateway.biz.precheck} 定，默认关。 */

@@ -42,7 +42,7 @@ class CardSaleGrantSourceTest {
         row.setUserNo("U1"); row.setEntityNo("M1"); row.setStoreNo("S1"); row.setCurrency("CNY");
         row.setTemplateVersionNo("V1"); row.setSnapshotHash("a".repeat(64)); row.setUnitPriceMinor(1000L);
         row.setPaidFactNo("PAY1"); row.setPaidAt(LocalDateTime.ofInstant(at, ZoneOffset.UTC));
-        order = new OrdOrder(); order.setTenantNo("MAIN"); order.setOrderNo("O1"); order.setUserNo("U1");
+        order = new OrdOrder(); order.setTenantNo("MAIN"); order.setPayGroupNo("O1"); order.setUserNo("U1");
         order.setStatus(OrdOrder.PAID); order.setCurrency("CNY"); order.setPayAmount(1000L);
         order.setPaidAt(at.toEpochMilli()); order.setPayTradeNo("PAY1"); order.setPayChannel("WECHAT");
         when(snapshots.findBySource("MAIN", ref.grantKey())).thenReturn(row);

@@ -45,13 +45,13 @@ public class EntitlementOrderQuoteServiceImpl implements EntitlementOrderQuoteSe
     @Override public Draft resolveDraft(String tenant, String user, String draft, long revision) {
         return DataScopeContext.executeWithoutScope(() -> {
             var sub = subs.selectOne(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, tenant)
-                    .eq(OrdSubOrder::getSubOrderNo, draft).eq(OrdSubOrder::getUserNo, user));
+                    .eq(OrdSubOrder::getStoreOrderNo, draft).eq(OrdSubOrder::getUserNo, user));
             if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
             var order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, tenant)
-                    .eq(OrdOrder::getOrderNo, sub.getOrderNo()).eq(OrdOrder::getUserNo, user));
+                    .eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo()).eq(OrdOrder::getUserNo, user));
             if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (!OrdOrder.WAIT_PAY.equals(order.getStatus()) || order.getVersion() != revision) conflict();
-            return new Draft(order.getOrderNo(), new SourceRef("CORE", "ORDER_USE", sub.getSubOrderNo(),
+            return new Draft(order.getPayGroupNo(), new SourceRef("CORE", "ORDER_USE", sub.getStoreOrderNo(),
                     null, null, null, revision));
         });
     }

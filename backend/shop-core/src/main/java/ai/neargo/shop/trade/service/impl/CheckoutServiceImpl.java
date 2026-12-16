@@ -1488,12 +1488,12 @@ public class CheckoutServiceImpl implements CheckoutService {
                 sourceSubs.selectOne(
                         Wrappers.<OrdSubOrder>lambdaQuery()
                                 .eq(OrdSubOrder::getTenantNo, "MAIN")
-                                .eq(OrdSubOrder::getSubOrderNo, op.getSubOrderNo()));
+                                .eq(OrdSubOrder::getStoreOrderNo, op.getSubOrderNo()));
         var items =
                 sourceItems.selectList(
                         Wrappers.<OrdItem>lambdaQuery()
                                 .eq(OrdItem::getTenantNo, "MAIN")
-                                .eq(OrdItem::getSubOrderNo, op.getSubOrderNo())
+                                .eq(OrdItem::getStoreOrderNo, op.getSubOrderNo())
                                 .orderByAsc(OrdItem::getId));
         var mappings =
                 priceQuotes.checkoutLines(op.getCaller(), op.getOperationNo());
@@ -1501,7 +1501,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 sourceAfterSales.selectList(
                         Wrappers.<OrdAfterSale>lambdaQuery()
                                 .eq(OrdAfterSale::getTenantNo, "MAIN")
-                                .eq(OrdAfterSale::getSubOrderNo, op.getSubOrderNo())
+                                .eq(OrdAfterSale::getStoreOrderNo, op.getSubOrderNo())
                                 .orderByAsc(OrdAfterSale::getAfterSaleNo));
         var refundWork = refundLedger.refundWork(op.getSubOrderNo());
         var currentRequests = paymentRequests.forOperation(op.getCaller(), op.getOperationNo());
@@ -1517,7 +1517,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (changedMapping
                 || order == null
                 || sub == null
-                || !op.getOrderNo().equals(sub.getOrderNo())
+                || !op.getOrderNo().equals(sub.getPayGroupNo())
                 || !op.getBuyerNo().equals(order.getUserNo())
                 || !op.getBuyerNo().equals(sub.getUserNo())
                 || !op.getEntityNo().equals(sub.getEntityNo())
@@ -1583,7 +1583,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 int refundedQty = item.getRefundedQty() == null ? 0 : item.getRefundedQty();
                 long itemRefund = item.getRefundedMinor() == null ? 0 : item.getRefundedMinor();
                 if (!item.getId().equals(mapping.getOrderItemId())
-                        || !op.getOrderNo().equals(item.getOrderNo())
+                        || !op.getOrderNo().equals(item.getPayGroupNo())
                         || !op.getSubOrderNo().equals(mapping.getSubOrderNo())
                         || !Objects.equals(item.getGoodsNo(), mapping.getGoodsNo())
                         || !Objects.equals(item.getSkuNo(), mapping.getSkuNo())
@@ -1723,7 +1723,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 try {
                     legacy =
                             settlement.successPayment(
-                                    order.getOrderNo(),
+                                    order.getPayGroupNo(),
                                     order.getPayChannel(),
                                     order.getPayTradeNo());
                 } catch (RuntimeException unavailable) {
@@ -1818,7 +1818,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         return sourceOrders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery()
                         .eq(OrdOrder::getTenantNo, "MAIN")
-                        .eq(OrdOrder::getOrderNo, no));
+                        .eq(OrdOrder::getPayGroupNo, no));
     }
 
     private void requireSourceReference(

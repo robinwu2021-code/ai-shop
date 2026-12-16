@@ -35,12 +35,12 @@ public class OrderQueryServiceImpl implements OrderQueryService {
             if (sub == null) {
                 return null;
             }
-            order = store.findOrder(sub.getOrderNo(), userNo);
+            order = store.findOrder(sub.getPayGroupNo(), userNo);
             if (order == null) {
                 return null;
             }
         }
-        String no = order.getOrderNo();
+        String no = order.getPayGroupNo();
         return OrderAssembler.toUnified(order, store.subsOf(no), store.itemsOf(no));
     }
 
@@ -48,7 +48,7 @@ public class OrderQueryServiceImpl implements OrderQueryService {
     public PageData<OrderListItemVO> list(String userNo, OrderQuery query, long page, long size) {
         PageData<OrdOrder> p = store.pageOrders(userNo, query, page, size);
         List<OrderListItemVO> rows = p.records().stream()
-                .map(o -> OrderAssembler.toListItem(o, store.subsOf(o.getOrderNo()), store.itemsOf(o.getOrderNo())))
+                .map(o -> OrderAssembler.toListItem(o, store.subsOf(o.getPayGroupNo()), store.itemsOf(o.getPayGroupNo())))
                 .toList();
         return PageData.of(rows, p.total(), p.page(), p.size());
     }

@@ -384,14 +384,14 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
                             orders.selectOne(
                                     Wrappers.<OrdOrder>query()
                                             .eq("tenant_no", scope.tenantNo())
-                                            .eq("order_no", orderNo));
+                                            .eq("pay_group_no", orderNo));
                     var sub =
                             subOrders.selectOne(
                                     Wrappers.<OrdSubOrder>query()
                                             .eq("tenant_no", scope.tenantNo())
                                             .eq("entity_no", scope.entityNo())
                                             .eq("store_no", scope.storeNo())
-                                            .eq("sub_order_no", row.getSubOrderNo()));
+                                            .eq("store_order_no", row.getSubOrderNo()));
                     require(
                             order != null
                                     && OrdOrder.WAIT_CHANNEL_PAY.equals(order.getStatus())

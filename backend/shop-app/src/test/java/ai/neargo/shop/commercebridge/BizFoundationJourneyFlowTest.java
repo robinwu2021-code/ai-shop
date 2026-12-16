@@ -53,6 +53,7 @@ class BizFoundationJourneyFlowTest {
     @Autowired TokenStore tokens;
     @Autowired OtpStore otp;
     @Autowired UserProvisionPort users;
+    @Autowired ai.neargo.shop.merchant.service.MerchantLoginService logins;
     MockMvc mvc;
 
     @BeforeEach
@@ -109,19 +110,18 @@ class BizFoundationJourneyFlowTest {
     void firstOtpRegistersPersonalAccountAndLogoutRevokesOnlyPresentedMerchantSession()
             throws Exception {
         String phone = "15965010101";
-        assertEquals(
-                0,
-                jdbc.queryForObject(
-                        "select count(*) from usr_account where phone=?", Integer.class, phone));
+        String e164 = ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow();
+        String globalLogin = "select login_no from mch_login_credential where scope_key='*' and cred_type='PHONE' and cred_value=?";
+        assertEquals(0, jdbc.queryForList(globalLogin, String.class, e164).size());
         var login = login(phone);
         String token = login.path("token").asText();
         assertTrue(token.startsWith("btk_"));
         var user = tokens.get(token).orElseThrow().user();
         assertEquals(ai.neargo.auth.store.SubjectKind.USR, user.subjectKind());
-        assertEquals(
-                user.userNo(),
-                jdbc.queryForObject(
-                        "select user_no from usr_account where phone=?", String.class, phone));
+        // 首次验证码登录建的是商家全局登录人，不建会员帐号（TDD-商家端独立登录与员工帐号）
+        assertEquals(user.userNo(), jdbc.queryForObject(globalLogin, String.class, e164));
+        assertEquals(0, jdbc.queryForObject(
+                "select count(*) from usr_account where phone=?", Integer.class, phone));
         assertEquals(0, live("usr", user.userNo()));
         assertEquals(login.path("merchant"), cold(token));
         String another = tokens.issue(TokenStore.SessionData.of(user));
@@ -146,14 +146,17 @@ class BizFoundationJourneyFlowTest {
         // The signed USR number is also the MCH number of a different account.
         jdbc.update(
                 "insert into"
-                    + " mch_account(mch_account_no,entity_no,user_no,display_name,is_owner,created_at,updated_at)"
+                    + " mch_account(mch_account_no,entity_no,login_no,display_name,is_owner,created_at,updated_at)"
                     + " values (?,'BF_M','BF_other','Other owner',1,now(),now())",
                 personal);
+        // 员工：这个主体自己的登录人，手机只在本主体
+        String staffLogin = logins.createForEntity("BF_M", "Staff name").getLoginNo();
+        logins.setContact(staffLogin, "PHONE", phone, true);
         jdbc.update(
                 "insert into"
-                    + " mch_account(mch_account_no,entity_no,login_phone,display_name,created_at,updated_at)"
+                    + " mch_account(mch_account_no,entity_no,login_no,display_name,created_at,updated_at)"
                     + " values ('BF_staff','BF_M',?,'Staff name',now(),now())",
-                phone);
+                staffLogin);
         jdbc.update(
                 "insert into mch_store_role(mch_account_no,store_no,role,created_at,updated_at)"
                         + " values ('BF_staff','BF_S','STAFF',now(),now())");
@@ -233,7 +236,7 @@ class BizFoundationJourneyFlowTest {
                         + " ('BF_other','Active sibling','ACTIVE',now(),now())");
         jdbc.update(
                 "insert into"
-                    + " mch_account(mch_account_no,entity_no,user_no,is_owner,created_at,updated_at)"
+                    + " mch_account(mch_account_no,entity_no,login_no,is_owner,created_at,updated_at)"
                     + " values ('BF_own2','BF_other',?,1,now(),now())",
                 user.userNo());
         jdbc.update(
@@ -428,7 +431,7 @@ class BizFoundationJourneyFlowTest {
                     + " ('R1_A','A','ACTIVE',now(),now()),('R1_B','B','PENDING_LICENSE',now(),now())");
         jdbc.update(
                 "insert into"
-                    + " mch_account(mch_account_no,user_no,entity_no,is_owner,status,created_at,updated_at)"
+                    + " mch_account(mch_account_no,login_no,entity_no,is_owner,status,created_at,updated_at)"
                     + " values"
                     + " ('R1_MA',?,'R1_A',1,'ACTIVE',now(),now()),('R1_MB',?,'R1_B',1,'DISABLED',now(),now())",
                 user,
@@ -476,7 +479,7 @@ class BizFoundationJourneyFlowTest {
     void loginAndSelectedProfilePromptOnlyForTheCurrentEntityWhileApplyRemainsAccountWide()
             throws Exception {
         String phone = "15965010110";
-        String user = users.ensureUserByPhone(phone);
+        String user = logins.createGlobal(null, "PHONE", phone, "SIGNUP", "CN").getLoginNo();
         for (String entity : java.util.List.of("R3_A", "R3_B")) {
             jdbc.update(
                     "insert into mch_entity(entity_no,name,status,created_at,updated_at) values"
@@ -485,7 +488,7 @@ class BizFoundationJourneyFlowTest {
                     entity);
             jdbc.update(
                     "insert into"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                         + " values (?,?,?,1,now(),now())",
                     entity,
                     user,
@@ -498,14 +501,14 @@ class BizFoundationJourneyFlowTest {
         }
         jdbc.update(
                 "insert into"
-                    + " mch_entity_apply(apply_no,user_no,entity_no,name,submitted_by,created_at,updated_at)"
-                    + " values ('R3_old',?,'R3_A','A','OPS',now(),now())",
-                user);
+                    + " mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,submitted_by,created_at,updated_at)"
+                    + " values ('R3_old',?,?,'R3_A','A','OPS',now(),now())",
+                user, user);
         jdbc.update(
                 "insert into"
-                    + " mch_entity_apply(apply_no,user_no,entity_no,name,submitted_by,created_at,updated_at)"
-                    + " values ('R3_apply',?,'R3_B','B','OPS',now(),now())",
-                user);
+                    + " mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,submitted_by,created_at,updated_at)"
+                    + " values ('R3_apply',?,?,'R3_B','B','OPS',now(),now())",
+                user, user);
         var login = login(phone);
         assertEquals("R3_A", login.path("merchant").path("merchantNo").asText());
         assertFalse(login.path("merchant").path("agreementPending").asBoolean());

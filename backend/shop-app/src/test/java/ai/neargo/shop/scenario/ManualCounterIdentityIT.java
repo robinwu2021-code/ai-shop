@@ -845,7 +845,7 @@ class ManualCounterIdentityIT extends ManualCounterPurchaseIT {
             assertThat(
                             jdbc.queryForMap(
                                     "SELECT customer_kind,user_no,guest_no,identity_revision"
-                                            + " FROM ord_order WHERE order_no=?",
+                                            + " FROM ord_pay_group WHERE pay_group_no=?",
                                     created.orderNo()))
                     .containsEntry("customer_kind", "GUEST")
                     .containsEntry("user_no", null)
@@ -905,8 +905,8 @@ class ManualCounterIdentityIT extends ManualCounterPurchaseIT {
                     .isEqualTo(1);
             assertThat(
                             jdbc.queryForMap(
-                                    "SELECT customer_kind,user_no,guest_no,identity_revision FROM ord_order"
-                                            + " WHERE order_no=?",
+                                    "SELECT customer_kind,user_no,guest_no,identity_revision FROM ord_pay_group"
+                                            + " WHERE pay_group_no=?",
                                     created.orderNo()))
                     .containsEntry("customer_kind", "GUEST")
                     .containsEntry("user_no", null)

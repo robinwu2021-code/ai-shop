@@ -34,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AdmissionMatrixFlowTest {
 
     @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired
     private AdmissionPort admissionPort;
 
     @Autowired
@@ -166,6 +168,11 @@ class AdmissionMatrixFlowTest {
         m.setName("矩阵测试-" + legalForm);
         m.setLegalForm(legalForm);
         m.setOwnerUserNo(ownerUserNo);
+        // 老板是商家登录人，迁移自这个会员号（与邻居自提点 owner_ref 对得上的只有它）
+        String login = "L" + no;
+        jdbc.update("INSERT INTO mch_login(login_no,origin,status,migrated_from_user_no) VALUES (?,'MIGRATED','ACTIVE',?)",
+                login, ownerUserNo);
+        m.setOwnerLoginNo(login);
         m.setStatus("ACTIVE");
         merchantMapper.insert(m);
         assertThat(merchantMapper.selectOne(Wrappers.<MchEntity>lambdaQuery()

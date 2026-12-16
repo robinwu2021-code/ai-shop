@@ -67,9 +67,9 @@ class FoundationQueryMysqlTest {
                 var services = new AnnotationConfigApplicationContext()) {
             new CommerceMigrationRunner(f.ds).migrate();
             CommerceStoreCreationFlowTest.seedPublishedCatalog(f.jdbc);
+            // 新老板 N 是商家全局登录人（会话主体与开店市场都读 mch_login）
             f.jdbc.update(
-                    "insert into usr_account(user_no,market,created_at,updated_at) values"
-                            + " ('N','CN',now(),now())");
+                    "insert into mch_login(login_no,origin,status,market) values ('N','SIGNUP','ACTIVE','CN')");
             var authority = new HostStoreCreationAuthority(f.ds, Map.of("CN", "CNY"),org.mockito.Mockito.mock(ai.neargo.shop.auth.PermChecker.class));
             var facade =
                     new CommerceStoreCreationConfiguration()

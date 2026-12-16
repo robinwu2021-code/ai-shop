@@ -41,9 +41,12 @@ public class AutomationLoginController {
     private final UserQueryPort userQuery;
     private final OpsService opsService;
     private final LoginAuditor auditor;
+    private final ai.neargo.shop.merchant.service.MerchantLoginService merchantLogins;
 
     public AutomationLoginController(AutomationTicketVerifier verifier, TokenStore tokenStore,
-                                     UserQueryPort userQuery, OpsService opsService, LoginAuditor auditor) {
+                                     UserQueryPort userQuery, OpsService opsService, LoginAuditor auditor,
+                                     ai.neargo.shop.merchant.service.MerchantLoginService merchantLogins) {
+        this.merchantLogins = merchantLogins;
         this.verifier = verifier;
         this.tokenStore = tokenStore;
         this.userQuery = userQuery;
@@ -71,16 +74,18 @@ public class AutomationLoginController {
 
         String token;
         if (v.realm() == AutomationTicketVerifier.TicketRealm.B) {
-            UserQueryPort.UserBrief user = userQuery.find(v.subject()).orElse(null);
-            if (user == null) {
+            // 店主：白名单里写的是商家登录人号（全局登录人），与正常登录签同一种会话
+            var login = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
+                    merchantLogins.byNo(v.subject())).filter(l -> l.global() && l.usable()).orElse(null);
+            if (login == null) {
                 // 白名单里写了一个不存在的账号：配置错，要在日志里说清楚，别让人对着「登录失败」猜
                 auditor.failed(Realm.MERCHANT, "automation", "AUTOMATION_NO_SUCH_USER");
-                log.warn("[automation-login] 拒绝 · 白名单里的账号不存在：{}", v.subject());
+                log.warn("[automation-login] 拒绝 · 白名单里的商家登录人不存在：{}", v.subject());
                 throw BizException.of(ErrorCode.UNAUTHORIZED);
             }
-            token = tokenStore.issue(TokenStore.SessionData.of(
-                    LoginUser.merchantByUser(user.userNo(), user.nickname())));
-            auditor.succeeded(Realm.MERCHANT, user.userNo());
+            token = tokenStore.issue(TokenStore.SessionData.of(LoginUser.merchantByUser(login.getLoginNo(),
+                    login.getDisplayName() == null ? "" : login.getDisplayName())));
+            auditor.succeeded(Realm.MERCHANT, login.getLoginNo());
         } else if (v.realm() == AutomationTicketVerifier.TicketRealm.C) {
             // 消费者：与 C 端正常登录同构的 ctk_ 会话。账号必须已经存在，这里不替白名单建号
             UserQueryPort.UserBrief user = userQuery.find(v.subject()).orElse(null);

@@ -75,22 +75,22 @@ public class BizStoreOrderController {
                         .map(a -> new AdjustmentCmd(a.kind(), a.name(), a.amountMinor(), a.activityNo())).toList(),
                 body.invoice() == null || body.invoice().buyer() == null ? null : buyer(body.invoice().buyer()),
                 body.invoice() == null ? null : body.invoice().timing(), body.activityFactsVersion(),
-                body.member() == null ? null : body.member().memberNo()));
+                body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
-    @GetMapping("/biz/store-orders/{orderNo}")
-    public StoreSaleView get(@PathVariable @Size(max = 64) String orderNo) {
-        return orders.get(scope(), orderNo);
+    @GetMapping("/biz/store-orders/{storeOrderNo}")
+    public StoreSaleView get(@PathVariable @Size(max = 64) String storeOrderNo) {
+        return orders.get(scope(), storeOrderNo);
     }
 
     /** 补开票资料：只能补空着的项目，补过即冻结，开票后锁死。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_ISSUE + "')")
-    @PutMapping("/biz/store-orders/{orderNo}/invoice-data")
+    @PutMapping("/biz/store-orders/{storeOrderNo}/invoice-data")
     public StoreSaleView fillInvoiceData(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
-            @PathVariable @Size(max = 64) String orderNo, @RequestBody @Valid FillBody body) {
-        return orders.fillInvoiceData(scope(), orderNo, new FillCmd(key,
+            @PathVariable @Size(max = 64) String storeOrderNo, @RequestBody @Valid FillBody body) {
+        return orders.fillInvoiceData(scope(), storeOrderNo, new FillCmd(key,
                 body.lines() == null ? List.of() : body.lines().stream()
                         .map(l -> new FillLineCmd(l.lineNo(), l.name(), l.taxType(), l.storeItemNo())).toList(),
                 body.buyer() == null ? null : buyer(body.buyer()), body.reason()));
@@ -98,10 +98,10 @@ public class BizStoreOrderController {
 
     /** 取消未付款的单。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
-    @PostMapping("/biz/store-orders/{orderNo}/cancel")
-    public StoreSaleView cancel(@PathVariable @Size(max = 64) String orderNo,
+    @PostMapping("/biz/store-orders/{storeOrderNo}/cancel")
+    public StoreSaleView cancel(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestBody(required = false) @Valid CancelBody body) {
-        return orders.cancel(scope(), orderNo, body == null ? null : body.reason());
+        return orders.cancel(scope(), storeOrderNo, body == null ? null : body.reason());
     }
 
     private static Scope scope() {
@@ -125,7 +125,9 @@ public class BizStoreOrderController {
             @NotEmpty @Size(max = 200) List<@NotNull @Valid LineBody> lines,
             @Size(max = 20) List<@NotNull @Valid AdjustmentBody> adjustments,
             @Valid MemberBody member,
-            @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion) {}
+            @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion,
+            // 22 号 D2：保留原单另开新单时带原门店订单号（OS）
+            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesStoreOrderNo) {}
 
     /**
      * SKU 行要 skuNo，品名 / 课税别以商品资料为准（送了也不用）；自订行不收 skuNo，品名 / 课税别可空（= 待补，

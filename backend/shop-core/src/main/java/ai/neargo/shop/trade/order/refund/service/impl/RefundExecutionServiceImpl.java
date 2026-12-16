@@ -91,7 +91,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
                 return preparation(prior);
             }
             var afterSale=store.lockAfterSale(as);
-            require(afterSale!=null && plan.subOrderNo().equals(afterSale.getSubOrderNo())
+            require(afterSale!=null && plan.subOrderNo().equals(afterSale.getStoreOrderNo())
                     && sub.getUserNo().equals(afterSale.getUserNo()),"REFUND_EXECUTION_SUBJECT_MISMATCH");
             require("REFUNDING".equals(afterSale.getStatus()) && "CASH".equals(afterSale.getRefundMode()),
                     "REFUND_EXECUTION_SOURCE_NOT_READY");
@@ -99,15 +99,15 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
             require(plan.totalMinor()==approved,"REFUND_EXECUTION_APPROVAL_MISMATCH");
             capacity(sub,store.items(plan.subOrderNo()),plan);
             var root=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                    .eq(OrdOrder::getOrderNo,sub.getOrderNo()).last("LIMIT 1"));
+                    .eq(OrdOrder::getPayGroupNo,sub.getPayGroupNo()).last("LIMIT 1"));
             String currency=pointsIntegrated(sub)
-                    ? root.getCurrency() : settle.paymentCurrency(sub.getOrderNo());
+                    ? root.getCurrency() : settle.paymentCurrency(sub.getPayGroupNo());
             require(currency!=null && !currency.isBlank(),"REFUND_EXECUTION_CURRENCY_UNKNOWN");
             require(sub.getStoreNo()!=null && !sub.getStoreNo().isBlank(),"REFUND_EXECUTION_STORE_REQUIRED");
-            var frozen=new Snapshot(as,sub.getOrderNo(),sub.getUserNo(),sub.getStoreNo(),currency,plan);
+            var frozen=new Snapshot(as,sub.getPayGroupNo(),sub.getUserNo(),sub.getStoreNo(),currency,plan);
             String payload=json.writeValueAsString(frozen);
             store.create(as,plan.subOrderNo(),hash(payload),payload);
-            boolean versioned=closureEnabled && obligations.hasScope(sub.getOrderNo());
+            boolean versioned=closureEnabled && obligations.hasScope(sub.getPayGroupNo());
             require(store.pinClosure(as,versioned?2:1,versioned && flags.bool("refund.return-coupon",true))==1,
                     "REFUND_CLOSURE_PROTOCOL_CONFLICT");
             return preparation(store.execution(as));
@@ -212,7 +212,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
             require(OrdRefundExecution.CASH_CONFIRMED.equals(head.get("state")),"REFUND_EXECUTION_NOT_CONFIRMED");
             var sub=store.lockSub((String)head.get("sub_order_no"));
             if(pointsIntegrated(sub)) {
-                require("POINTS_CONFIRMED".equals(pointsDecision(as,sub.getSubOrderNo()).get("phase")),
+                require("POINTS_CONFIRMED".equals(pointsDecision(as,sub.getStoreOrderNo()).get("phase")),
                         "REFUND_EXECUTION_POINTS_CONFIRMATION_REQUIRED");
             } else {
                 verified(head,null);
@@ -275,7 +275,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
         Map<Long,Long> reservedQty=new HashMap<>();
         long reservedFreight=0;
         long reservedTotal=0;
-        for (var open:store.open(sub.getSubOrderNo())) {
+        for (var open:store.open(sub.getStoreOrderNo())) {
             var prior=snapshot(open).plan();
             reservedFreight=Math.addExact(reservedFreight,prior.freightMinor());
             reservedTotal=Math.addExact(reservedTotal,prior.totalMinor());
@@ -341,8 +341,8 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
     }
     private boolean pointsIntegrated(OrdSubOrder sub) {
         // A mixed-store root can contain both participating and detached children.
-        return sub!=null && sub.getSubOrderNo()!=null
-                && pointsBindings.binding(sub.getSubOrderNo())!=null;
+        return sub!=null && sub.getStoreOrderNo()!=null
+                && pointsBindings.binding(sub.getStoreOrderNo())!=null;
     }
     private Map<String,Object> pointsDecision(String afterSaleNo,String subOrderNo) {
         var row=pointsRefunds.find(afterSaleNo);

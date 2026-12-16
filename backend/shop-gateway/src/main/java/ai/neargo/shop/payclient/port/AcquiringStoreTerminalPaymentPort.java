@@ -14,7 +14,6 @@ import ai.neargo.shop.payclient.PaySourceLinkApi;
 import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import ai.neargo.shop.spi.pay.CallSourceCodec;
 import ai.neargo.shop.spi.pay.CallSources;
-import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCalls;
@@ -32,7 +31,8 @@ import org.springframework.stereotype.Component;
 /**
  * 指定终端收款走 near-pay 收单库新链路（TDD-门店销售单指定终端收款 §2）。
  *
- * <p>一期借用 {@code MALL_ORDER}（用户 2026-12-10 J-2）：outOrderNo 是尝试号（TPA…），结果推送据此分流到门店销售单。
+ * <p>业务类型固定 {@code STORE_ORDER}（28 号 AS2）：{@code bizNo} 是门店订单号，{@code outOrderNo} 是尝试号（TPA…），
+ * 结果推送据尝试号分流到门店销售单。
  * 只建单不发起：终端刷卡时 near-pay 自己开卡片尝试，这里调 {@code /start} 反而可能开出别的支付形态。
  */
 @Component
@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
 public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPort {
 
     private static final Logger log = LoggerFactory.getLogger(AcquiringStoreTerminalPaymentPort.class);
-    private static final String BIZ_TYPE = PaymentPort.MALL_ORDER;
+    static final String STORE_ORDER = "STORE_ORDER";
     private static final Set<String> PAID = Set.of("SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED");
     private static final String NOT_FOUND = "PAY_ORDER_NOT_FOUND";
 
@@ -70,9 +70,11 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(r.currency()) && r.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         Owner owner = owner(r.entityNo(), r.storeNo());
-        var cmd = new CreateOrder(BIZ_TYPE, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
-                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo());
-        String app = AcquiringCallers.appOf(BIZ_TYPE);
+        var cmd = new CreateOrder(STORE_ORDER, r.subOrderNo(), r.attemptNo(), owner, r.amountMinor(), r.currency(),
+                r.subject(), r.expireAt().toEpochMilli(), r.terminalNo(), r.operatorNo(),
+                // 06 号契约 §7.9：刷卡不带（空 = CARD，请求与之前逐字相同），钱包带 WALLET_QR；门店没开通 near-pay 回 70045
+                CARD.equals(r.method()) ? null : r.method());
+        String app = AcquiringCallers.appOf(STORE_ORDER);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
         PortResult<OrderView> created = ServiceCalls.call(ServiceName.PAY, () -> api.create(app, credential, source, cmd));
@@ -89,8 +91,8 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     @Override
     public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
         Owner owner = owner(entityNo, storeNo);
-        var q = new OrderQuery(BIZ_TYPE, payOrderNo, payOrderNo == null ? attemptNo : null, owner);
-        PortResult<OrderView> r = call((app, credential, source) -> api.query(app, credential, source, q));
+        PortResult<OrderView> r = call((app, credential, source) -> api.query(app, credential, source,
+                new OrderQuery(STORE_ORDER, payOrderNo, payOrderNo == null ? attemptNo : null, owner)));
         if (NOT_FOUND.equals(r.errorCode())) return Optional.empty();
         if (r.errorCode() != null) throw rejected("query", attemptNo, r.errorCode());
         return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));
@@ -99,8 +101,8 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     @Override
     public Optional<Payment> close(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
         Owner owner = owner(entityNo, storeNo);
-        var cmd = new CloseOrder(BIZ_TYPE, payOrderNo, payOrderNo == null ? attemptNo : null, owner);
-        PortResult<OrderView> r = call((app, credential, source) -> api.close(app, credential, source, cmd));
+        PortResult<OrderView> r = call((app, credential, source) -> api.close(app, credential, source,
+                new CloseOrder(STORE_ORDER, payOrderNo, payOrderNo == null ? attemptNo : null, owner)));
         // PAY_ORDER_STATE：near-pay 补查结果不明，暂不能关；稍后由补偿任务再试
         if ("PAY_ORDER_STATE".equals(r.errorCode())) return Optional.empty();
         // 建单没到达支付服务（CREATING / UNKNOWN 撤回）：明确告诉调用方「没有这张单」，由它按宽限期决定是否释放
@@ -127,7 +129,7 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
     }
 
     private PortResult<OrderView> call(Call call) {
-        String app = AcquiringCallers.appOf(BIZ_TYPE);
+        String app = AcquiringCallers.appOf(STORE_ORDER);
         String credential = AcquiringCallers.credential(credentials, app);
         String source = CallSourceCodec.encode(CallSources.current());
         return ServiceCalls.call(ServiceName.PAY, () -> call.run(app, credential, source));
@@ -158,6 +160,6 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
                 // 契约 §3.2：渠道交易号取顶层 channelTradeNo；attempts[].outTradeNo 是 near-pay 发给渠道的请求号，不用
                 paid ? v.channelTradeNo() : null, v.status(), v.authCode(),
                 v.card() == null ? null : new Card(v.card().brand(), v.card().last4(), v.card().entryMode()),
-                v.paidAt(), v.refundedMinor(), v.terminalNo());
+                v.paidAt(), v.refundedMinor(), v.terminalNo(), v.paymentMethod());
     }
 }

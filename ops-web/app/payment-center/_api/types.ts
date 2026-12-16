@@ -676,7 +676,6 @@ export interface RefundReviewRuleRow {
 export interface RefundRuleCreate { scopeType: string; scopeNo: string; singleLimitMinor: number | null; dailyLimitMinor: number | null; ratioPpm: number | null; maxDays: number | null; forceReview: boolean; reason: string }
 export interface RefundRuleRevise { expectedRevision: number; singleLimitMinor: number | null; dailyLimitMinor: number | null; ratioPpm: number | null; maxDays: number | null; forceReview: boolean; reason: string }
 /** 成员的终端登录密码状态（TerminalPasswordDto）：不含密码 */
-export interface StaffPasswordStatus { membershipNo: string; set: boolean; loginName: string | null; failedCount: number; lockedUntil: number | null; setBy: string | null; passwordSetAt: number | null }
 /** 出箱里已放弃 / 被拦下的事件（OpsOutboxController.StuckDto） */
 export interface OutboxStuckRow { eventNo: string; destination: string; eventType: string; aggregateType: string; aggregateNo: string; state: string; attempt: number; responseCode: string | null; lastAt: number | null }
 export const OUTBOX_STATES = ["GIVEN_UP", "BLOCKED"] as const;

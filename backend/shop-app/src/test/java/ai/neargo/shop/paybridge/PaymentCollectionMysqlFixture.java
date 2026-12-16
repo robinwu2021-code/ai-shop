@@ -89,9 +89,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
 
     PaymentCollectionMysqlFixture() throws Exception {
         String url = System.getenv("PAYMENT_SSE_JDBC_URL");
-        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:3308/\\?.*"))
+        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:(3308|3499)/\\?.*"))
             throw new IllegalArgumentException(
-                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308/?... is allowed");
+                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308 or :3499 is allowed");
         String dbUser = System.getenv("PAYMENT_SSE_DB_USER"),
                 password = System.getenv("PAYMENT_SSE_DB_PASSWORD");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, dbUser, password));
@@ -153,9 +153,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                     + " (101,'ENT_SSE_SANDBOX','ST_SSE_SANDBOX','sandbox',now(),now()),(102,'ENT_SSE_SANDBOX','ST_SSE_OTHER','other',now(),now())");
         jdbc.update(
                 "INSERT INTO"
-                    + " mch_account(mch_account_no,user_no,entity_no,is_owner,is_primary,status,created_at,updated_at)"
+                    + " mch_account(mch_account_no,user_no,login_no,entity_no,is_owner,is_primary,status,created_at,updated_at)"
                     + " VALUES"
-                    + " ('MCH_SSE_SANDBOX','USR_SSE_SANDBOX','ENT_SSE_SANDBOX',1,1,'ACTIVE',now(),now()),('MCH_CLERK','USR_CLERK','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now()),('MCH_PICKER','USR_PICKER','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now())");
+                    + " ('MCH_SSE_SANDBOX','USR_SSE_SANDBOX','USR_SSE_SANDBOX','ENT_SSE_SANDBOX',1,1,'ACTIVE',now(),now()),('MCH_CLERK','USR_CLERK','USR_CLERK','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now()),('MCH_PICKER','USR_PICKER','USR_PICKER','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now())");
         jdbc.update(
                 "INSERT INTO mch_role(role_code,entity_no,name,perms,created_at,updated_at) VALUES"
                     + " ('CLERK','*','clerk','[\"mch:pay:order:view\"]',now(),now()),('PICKER','*','picker','[\"biz:stock\"]',now(),now())");

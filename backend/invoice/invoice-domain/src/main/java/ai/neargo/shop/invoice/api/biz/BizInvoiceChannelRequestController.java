@@ -27,7 +27,7 @@ public class BizInvoiceChannelRequestController {
         this.requests = requests;
     }
 
-    /** 提交代办；同一门店同一厂商已有未完成的单时 {@code CONFLICT / CHANNEL_REQUEST_OPEN}。 */
+    /** 提交代办；本主体同一厂商已有未完成的单（不论哪家店送的）时 {@code CONFLICT / CHANNEL_REQUEST_OPEN}（S9）。 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PostMapping("/biz/invoice-channel-requests")
     public RequestView submit(@Valid @RequestBody SubmitRequestCommand command) {

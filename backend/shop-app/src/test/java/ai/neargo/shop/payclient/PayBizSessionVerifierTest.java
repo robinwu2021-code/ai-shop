@@ -27,12 +27,12 @@ class PayBizSessionVerifierTest {
         "CREATE TABLE mch_session(token_hash VARCHAR PRIMARY KEY,user_no VARCHAR,subject_kind"
             + " VARCHAR,expires_at TIMESTAMP,revoked_at TIMESTAMP)");
     jdbc.execute(
-        "CREATE TABLE usr_account(user_no VARCHAR PRIMARY KEY,status VARCHAR,tenant_no"
+        "CREATE TABLE mch_login(login_no VARCHAR PRIMARY KEY,scope_entity_no VARCHAR,status VARCHAR,tenant_no"
             + " VARCHAR,deleted INT)");
     jdbc.execute(
         "CREATE TABLE mch_account(mch_account_no VARCHAR PRIMARY KEY,status VARCHAR,tenant_no"
             + " VARCHAR,deleted INT)");
-    jdbc.update("INSERT INTO usr_account VALUES ('SAME','NORMAL','MAIN',0)");
+    jdbc.update("INSERT INTO mch_login VALUES ('SAME',NULL,'ACTIVE','MAIN',0)");
     jdbc.update("INSERT INTO mch_account VALUES ('SAME','ACTIVE','MAIN',0)");
     session("btk_user", "USR");
     session("btk_staff", "MCH");
@@ -61,7 +61,7 @@ class PayBizSessionVerifierTest {
 
   @Test
   void disabledDeletedTenantAndWrongKindAreForbiddenWithoutBorrowingOtherType() {
-    jdbc.update("UPDATE usr_account SET status='BANNED'");
+    jdbc.update("UPDATE mch_login SET status='DISABLED'");
     denied(HttpStatus.FORBIDDEN, "btk_user");
     assertEquals(SubjectKind.MCH, verifier.verify("btk_staff").subjectKind());
     jdbc.update("UPDATE mch_account SET tenant_no='OTHER'");

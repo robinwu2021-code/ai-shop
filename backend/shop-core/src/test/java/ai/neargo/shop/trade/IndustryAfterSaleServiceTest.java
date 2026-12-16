@@ -49,10 +49,10 @@ class IndustryAfterSaleServiceTest {
         when(sources.selectOne(any())).thenReturn(source);
         var child = new OrdSubOrder();
         child.setTenantNo("MAIN"); child.setEntityNo("E1"); child.setStoreNo("ST1");
-        child.setUserNo("U1"); child.setOrderNo("O1"); child.setSubOrderNo("S1");
+        child.setUserNo("U1"); child.setPayGroupNo("O1"); child.setStoreOrderNo("S1");
         when(orders.selectOne(any())).thenReturn(child);
         var payment = new OrdOrder();
-        payment.setTenantNo("MAIN"); payment.setOrderNo("O1"); payment.setUserNo("U1"); payment.setCurrency("USD");
+        payment.setTenantNo("MAIN"); payment.setPayGroupNo("O1"); payment.setUserNo("U1"); payment.setCurrency("USD");
         when(payments.selectOne(any())).thenReturn(payment);
         var item = new OrdItem(); item.setId(11L); item.setQty(2); item.setRefundedQty(0);
         when(items.selectList(any())).thenReturn(List.of(item));
@@ -127,7 +127,7 @@ class IndustryAfterSaleServiceTest {
         verify(afterSales).applyForBuyer(eq("S1"), eq("U1"), any(), source.capture());
         var row = new OrdAfterSale();
         row.setTenantNo("MAIN"); row.setEntityNo("E1"); row.setUserNo("U1");
-        row.setOrderNo("O1"); row.setSubOrderNo("S1"); row.setAfterSaleNo("AS1");
+        row.setPayGroupNo("O1"); row.setStoreOrderNo("S1"); row.setAfterSaleNo("AS1");
         row.setSourceSystem(source.getValue().sourceSystem());
         row.setSourceRequestKey(source.getValue().requestKey()); row.setSourceRequestHash(source.getValue().requestHash());
         when(cases.selectOne(any())).thenReturn(row);

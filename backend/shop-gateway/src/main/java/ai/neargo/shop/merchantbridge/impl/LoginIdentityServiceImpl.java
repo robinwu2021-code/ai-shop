@@ -1,4 +1,5 @@
 package ai.neargo.shop.merchantbridge.impl;
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.auth.store.SubjectKind;
@@ -9,18 +10,16 @@ import ai.neargo.shop.common.*;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchEntity;
+import ai.neargo.shop.merchant.entity.MchLogin;
+import ai.neargo.shop.merchant.entity.MchLoginCredential;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.merchant.entity.MchStore;
 import ai.neargo.shop.merchant.service.LoginIdentityService;
-import ai.neargo.shop.user.IdentityType;
-import ai.neargo.shop.user.entity.UsrIdentity;
-import ai.neargo.shop.user.entity.UsrAccount;
-import ai.neargo.shop.user.mapper.UserMappers.IdentityMapper;
-import ai.neargo.shop.user.mapper.UserMappers.UserMapper;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
 import ai.neargo.shop.user.service.LoginTicketService;
+import ai.neargo.shop.user.service.VerifiedPrincipal;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.*;
 import java.util.function.BiFunction;
@@ -30,12 +29,36 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-/** Application composition; merchant and user modules retain their domain boundaries. */
+/**
+ * 商家端登录选身份（TDD-商家端独立登录与员工帐号 W3）：登录人与凭证只在 {@code mch_login*}，不读写会员表。
+ *
+ * <p>票据里的 principal（沿用 {@link VerifiedPrincipal} 这个值类型，其 {@code userNo} 存商家登录人号）：
+ * <ul>
+ *   <li>{@code ACCOUNT} —— 已证明持有该全局登录人（手机 / Email + 密码，或已登录的老板会话）；列老板身份，
+ *       再加该老板已验证号码对应的各主体员工身份</li>
+ *   <li>{@code PHONE} / {@code EMAIL} —— 验证码证明持有这个号码；列该号码的全局登录人（老板）与已验证的员工登录人，
+ *       没有老板身份时可开新店（{@code NEW_OWNER}）</li>
+ *   <li>{@link #STORE_EMPLOYEE} / {@code EMP_CODE} —— 门店代码（或旧的主体号）＋员工编号＋密码；只列认出的那一个</li>
+ * </ul>
+ * 员工号码只在本主体唯一，所以员工不能用手机 / Email＋密码登录（只找全局登录人）。
+ */
 @Service
 public class LoginIdentityServiceImpl implements LoginIdentityService {
     private static final String EMPLOYEE_CODE = "EMP_CODE";
+    private static final String ACCOUNT = "ACCOUNT";
+    /** 门店代码登录的票据凭证：值是「门店号:员工编号」，userNo 是核过密码的那个登录人（19 号方案 §4.2） */
+    static final String STORE_EMPLOYEE = "STORE_EMP";
 
-    private final AuthService auth;
+    /** 注册地区清单（setter 注入：手工装配的测试不必传，按缺省配置算） */
+    private ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets;
+
+    @Autowired(required = false)
+    public void setSignupMarkets(ai.neargo.shop.merchantbridge.MerchantSignupMarkets signupMarkets) {
+        this.signupMarkets = signupMarkets;
+    }
+
+    private final MerchantCredentialVerifier verifier;
+    private final MerchantLoginService logins;
     private final LoginTicketService tickets;
     private final TokenStore tokens;
     private final TokenStore merchantTokens;
@@ -44,17 +67,37 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     private final MchEntityMapper entities;
     private final MchStoreMapper stores;
     private final ai.neargo.shop.merchant.service.impl.StoreRoleGrants roles;
-    private final IdentityMapper credentials;
-    private final UserMapper users;
     private final MessageSource messages;
+    private ai.neargo.shop.merchant.service.DeviceBindingService devices;
+    private StoreLoginGuard guard;
+    private EmployeeCodeAccounts codes;
 
-    public LoginIdentityServiceImpl(AuthService auth, LoginTicketService tickets, TokenStore tokens,
-            LoginAuditor auditor, MchAccountMapper accounts, MchEntityMapper entities, MchStoreMapper stores,
-            ai.neargo.shop.merchant.service.impl.StoreRoleGrants roles, IdentityMapper credentials, UserMapper users, MessageSource messages) {
-        this.auth = auth; this.tickets = tickets; this.tokens = tokens; this.auditor = auditor;
+    /** 门店代码登录用；setter 注入，手工构造本类的测试不必跟着改 */
+    @Autowired(required = false)
+    void setStoreLogin(ai.neargo.shop.merchant.service.DeviceBindingService devices, StoreLoginGuard guard,
+                       EmployeeCodeAccounts codes) {
+        this.devices = devices;
+        this.guard = guard;
+        this.codes = codes;
+    }
+
+    /** 临时密码过期判断（19 号方案 §15.4）；没有时不判过期 */
+    private ai.neargo.shop.merchant.service.impl.TempPasswords tempPasswords;
+
+    @Autowired(required = false)
+    void setTempPasswords(ai.neargo.shop.merchant.service.impl.TempPasswords tempPasswords) {
+        this.tempPasswords = tempPasswords;
+    }
+
+    public LoginIdentityServiceImpl(MerchantCredentialVerifier verifier, MerchantLoginService logins,
+            LoginTicketService tickets, TokenStore tokens, LoginAuditor auditor, MchAccountMapper accounts,
+            MchEntityMapper entities, MchStoreMapper stores,
+            ai.neargo.shop.merchant.service.impl.StoreRoleGrants roles, MessageSource messages) {
+        this.verifier = verifier; this.logins = logins; this.tickets = tickets; this.tokens = tokens;
+        this.auditor = auditor;
         this.merchantTokens = tokens instanceof TokenStores pools ? pools.of(Realm.MERCHANT) : tokens;
         this.accounts = accounts; this.entities = entities; this.stores = stores; this.roles = roles;
-        this.credentials = credentials; this.users = users; this.messages = messages;
+        this.messages = messages;
     }
 
     private String label(String code, Locale locale) {
@@ -69,36 +112,36 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         };
     }
 
-    private UsrIdentity credential(String type, String value) {
-        return credentials.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
-                .eq(UsrIdentity::getIdentityType, type).eq(UsrIdentity::getIdentityValue, value).last("LIMIT 1"));
+    @Override
+    public void verifyPassword(LoginUser user, String password) {
+        if (user == null || user.realm() != Realm.MERCHANT) throw BizException.of(ErrorCode.FORBIDDEN);
+        DataScopeContext.executeWithoutScope(() -> {
+            String loginNo;
+            if (user.subjectKind() == SubjectKind.MCH) {
+                var row = activeAccount(user.userNo(), false);
+                if (row == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
+                loginNo = row.getLoginNo();
+            } else {
+                loginNo = user.userNo();
+            }
+            if (loginNo == null) throw BizException.of(ErrorCode.PASSWORD_NOT_SET);
+            // 连错计数与 10429 与密码登录共用（按人）
+            verifier.verifyPasswordOf(loginNo, password);
+            return null;
+        });
     }
 
-    private String phone(String userNo) {
-        if (userNo == null) return null;
-        var row = credentials.selectOne(Wrappers.<UsrIdentity>lambdaQuery()
-                .eq(UsrIdentity::getUserNo, userNo).eq(UsrIdentity::getIdentityType, IdentityType.PHONE).last("LIMIT 1"));
-        return row == null ? null : row.getIdentityValue();
+    private MchAccount activeAccount(String mchAccountNo, boolean lock) {
+        return accounts.selectOne(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, mchAccountNo)
+                .eq(MchAccount::getStatus, MchAccount.ACTIVE).last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1"));
     }
 
-    private AuthService.VerifiedPrincipal effective(AuthService.VerifiedPrincipal p) {
-        if ("ACCOUNT".equals(p.type())) {
-            requireUser(p.userNo());
-            return p;
-        }
-        var row = credential(p.type(), p.value());
-        if (p.userNo() != null && (row == null || !p.userNo().equals(row.getUserNo())))
-            throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-        String no = row == null ? null : row.getUserNo();
-        if (no != null) requireUser(no);
-        return new AuthService.VerifiedPrincipal(p.type(), p.value(), no);
-    }
-
-    private UsrAccount requireUser(String no) {
-        var user = users.selectOne(Wrappers.<UsrAccount>lambdaQuery().eq(UsrAccount::getUserNo, no).last("LIMIT 1 FOR UPDATE"));
-        if (user == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-        if (!user.usable()) throw BizException.of(ErrorCode.RISK_BLOCKED);
-        return user;
+    /** 可用的全局登录人（老板）；不是、停用或不存在都抛 —— 票据签发后被停用也在这里挡 */
+    private MchLogin requireGlobal(String loginNo) {
+        var login = logins.byNo(loginNo).filter(MchLogin::global)
+                .orElseThrow(() -> BizException.of(ErrorCode.TOKEN_EXPIRED));
+        if (!login.usable()) throw BizException.of(ErrorCode.RISK_BLOCKED);
+        return login;
     }
 
     private Identity owner(List<MchAccount> memberships, Locale locale) {
@@ -139,66 +182,108 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         return List.copyOf(out);
     }
 
-    private List<MchAccount> memberships(String no) {
-        return memberships(no, false);
-    }
-
-    private List<MchAccount> memberships(String no, boolean lock) {
-        return no == null ? List.of() : accounts.selectList(Wrappers.<MchAccount>lambdaQuery()
-                .eq(MchAccount::getUserNo, no).eq(MchAccount::getStatus, MchAccount.ACTIVE)
+    /** 这个登录人在各主体的在职成员行（老板：他拥有的主体；员工登录人：本主体那一行） */
+    private List<MchAccount> memberships(String loginNo, boolean lock) {
+        return loginNo == null ? List.of() : accounts.selectList(Wrappers.<MchAccount>lambdaQuery()
+                .eq(MchAccount::getLoginNo, loginNo).eq(MchAccount::getStatus, MchAccount.ACTIVE)
                 .orderByDesc(MchAccount::getIsPrimary).orderByAsc(MchAccount::getId).last(lock ? "FOR UPDATE" : ""));
     }
 
-    private List<Identity> list(AuthService.VerifiedPrincipal principal, Locale locale) {
+    /** 已验证号码对应的各主体员工身份（员工登录人只属于一个主体，最多一行在职成员） */
+    private List<Identity> staffByNumber(String type, String value, boolean lock, Locale locale) {
+        var out = new ArrayList<Identity>();
+        if (value == null) return out;
+        for (MchLogin login : logins.findVerified(type, value)) {
+            if (login.global()) continue;
+            for (MchAccount row : memberships(login.getLoginNo(), lock)) {
+                if (!Boolean.TRUE.equals(row.getIsOwner())) out.add(staff(row, locale));
+            }
+        }
+        return out;
+    }
+
+    private List<Identity> list(VerifiedPrincipal principal, Locale locale) {
         return list(principal, locale, false);
     }
 
-    private List<Identity> list(AuthService.VerifiedPrincipal principal, Locale locale, boolean lock) {
+    private List<Identity> list(VerifiedPrincipal principal, Locale locale, boolean lock) {
+        if (STORE_EMPLOYEE.equals(principal.type())) {
+            // 只有登录时认出的那一个身份，且此刻仍在职、仍属于这家店、仍是这个登录人
+            String[] key = principal.value().split(":", 2);
+            MchStore store = storeOf(key[0]);
+            if (store == null) return List.of();
+            MchAccount row = codes.find(store.getEntityNo(), key[1], lock);
+            if (row == null || !principal.userNo().equals(codes.personOf(row)) || !servesStore(row, store.getStoreNo()))
+                return List.of();
+            if (!logins.byNo(principal.userNo()).map(MchLogin::usable).orElse(false)) return List.of();
+            Identity only = Boolean.TRUE.equals(row.getIsOwner())
+                    ? owner(memberships(row.getLoginNo(), lock).stream()
+                            .filter(r -> Boolean.TRUE.equals(r.getIsOwner())).toList(), locale)
+                    : staff(row, locale);
+            return List.of(only.withDefault(true));
+        }
         if (EMPLOYEE_CODE.equals(principal.type())) {
-            requireUser(principal.userNo());
             String[] key = principal.value().split(":", 2);
             MchAccount employee = employeeByCode(key[0], key[1], lock);
-            if (employee == null || !matchesEmployeeCredential(employee, principal.userNo())) return List.of();
+            if (employee == null || !principal.userNo().equals(employee.getLoginNo())) return List.of();
             return withOneDefault(List.of(staff(employee, locale)));
         }
-        var p = effective(principal);
         var result = new ArrayList<Identity>();
-        var owned = memberships(p.userNo(), lock);
-        if (!owned.isEmpty()) result.add(owner(owned, locale));
-        String verifiedPhone = IdentityType.PHONE.equals(p.type()) ? p.value() : phone(p.userNo());
-        if (verifiedPhone != null && !verifiedPhone.isBlank()) {
-            var query = Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getLoginPhone, verifiedPhone)
-                    .eq(MchAccount::getStatus, MchAccount.ACTIVE).eq(MchAccount::getIsOwner, false)
-                    .orderByDesc(MchAccount::getIsPrimary).orderByAsc(MchAccount::getId).last(lock ? "FOR UPDATE" : "");
-            for (var row : accounts.selectList(query)) {
-                if ((p.userNo() == null || !p.userNo().equals(row.getUserNo()))
-                        && (!IdentityType.EMAIL.equals(p.type()) || row.getLoginEmail() == null)) {
-                    result.add(staff(row, locale));
-                }
-            }
+        if (ACCOUNT.equals(principal.type())) {
+            requireGlobal(principal.userNo());
+            addGlobal(result, principal.userNo(), lock, locale);
+            addStaffOfContacts(result, principal.userNo(), lock, locale);
+            return withOneDefault(result);
         }
-        if (IdentityType.EMAIL.equals(p.type())) {
-            var emailEmployees = accounts.selectList(Wrappers.<MchAccount>lambdaQuery()
-                    .eq(MchAccount::getLoginEmail, p.value()).eq(MchAccount::getIsOwner, false)
-                    .eq(MchAccount::getStatus, MchAccount.ACTIVE)
-                    .orderByAsc(MchAccount::getId).last(lock ? "FOR UPDATE" : ""));
-            for (var row : emailEmployees) {
-                var no = "STAFF-" + row.getMchAccountNo();
-                if ((row.getLoginUserNo() == null || Objects.equals(row.getLoginUserNo(), p.userNo()))
-                        && result.stream().noneMatch(i -> i.identityNo().equals(no))) {
-                    result.add(staff(row, locale));
-                }
-            }
+        // 验证码：这个号码的全局登录人（老板）+ 已验证的各主体员工登录人
+        String global = principal.userNo();
+        if (global != null) {
+            requireGlobal(global);
+            addGlobal(result, global, lock, locale);
         }
+        addMissing(result, staffByNumber(principal.type(), principal.value(), lock, locale));
+        // 老板用 Email 登录：他已验证的手机若也是员工号码，一并列出（反之亦然）
+        if (global != null) addStaffOfContacts(result, global, lock, locale);
         return withOneDefault(result);
+    }
+
+    /**
+     * 全局登录人的身份：当老板的主体合成一个「老板」身份；不是老板的成员行（老板移转后原老板留下的员工行）各列一个员工身份。
+     */
+    private void addGlobal(List<Identity> into, String loginNo, boolean lock, Locale locale) {
+        var rows = memberships(loginNo, lock);
+        var owned = rows.stream().filter(r -> Boolean.TRUE.equals(r.getIsOwner())).toList();
+        if (!owned.isEmpty()) into.add(owner(owned, locale));
+        addMissing(into, rows.stream().filter(r -> !Boolean.TRUE.equals(r.getIsOwner())).map(r -> staff(r, locale)).toList());
+    }
+
+    /** 老板已验证的手机 / Email 若也是别家店的员工号码：一并列出，可以切过去 */
+    private void addStaffOfContacts(List<Identity> into, String loginNo, boolean lock, Locale locale) {
+        for (String type : List.of(MchLoginCredential.PHONE, MchLoginCredential.EMAIL)) {
+            logins.credentialOf(loginNo, type).filter(MchLoginCredential::verified)
+                    .ifPresent(c -> addMissing(into, staffByNumber(type, c.getCredValue(), lock, locale)));
+        }
+    }
+
+    private static void addMissing(List<Identity> into, List<Identity> more) {
+        for (Identity i : more) {
+            if (into.stream().noneMatch(x -> x.identityNo().equals(i.identityNo()))) into.add(i);
+        }
+    }
+
+    private static VerifiedPrincipal principal(MerchantCredentialVerifier.Verified v, String grant) {
+        // 密码登录证明的是「这个全局登录人」；验证码证明的是「这个号码」
+        return MerchantCredentialVerifier.GRANT_PASSWORD.equals(grant)
+                ? new VerifiedPrincipal(ACCOUNT, null, v.loginNo())
+                : new VerifiedPrincipal(v.type(), v.value(), v.loginNo());
     }
 
     @Override
     public IdentityChoice verifyAndList(String grant, String principal, String credential, Boolean agreed,
                                         String market, Locale locale) {
         try {
-            var verified = auth.verify(new AuthService.LoginCommand(grant, principal, credential, null, null, agreed, market));
-            return DataScopeContext.executeWithoutScope(() -> issue(verified, agreed, market, null, null, locale));
+            var verified = verifier.verify(grant, principal, credential);
+            return DataScopeContext.executeWithoutScope(() -> issue(principal(verified, grant), agreed, market, null, null, locale));
         } catch (BizException failure) {
             auditor.failed(Realm.MERCHANT, LoginAuditor.maskPrincipal(principal), failure.errorCode().name());
             throw failure;
@@ -211,15 +296,10 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
         try {
             return DataScopeContext.executeWithoutScope(() -> {
                 var employee = employeeByCode(companyCode, employeeCode, false);
-                if (employee == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
-                String principal = employee.getLoginEmail() == null ? employee.getLoginPhone() : employee.getLoginEmail();
-                if (principal == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
-                var verified = auth.verify(new AuthService.LoginCommand("PASSWORD", principal, password,
-                        null, null, agreed, market));
-                if (!matchesEmployeeCredential(employee, verified.userNo()))
-                    throw BizException.of(ErrorCode.PASSWORD_INVALID);
-                var proof = new AuthService.VerifiedPrincipal(EMPLOYEE_CODE, companyCode + ":" + employeeCode,
-                        verified.userNo());
+                if (employee == null || employee.getLoginNo() == null) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+                logins.verifyPassword(employee.getLoginNo(), password);
+                var proof = new VerifiedPrincipal(EMPLOYEE_CODE, companyCode + ":" + employeeCode,
+                        employee.getLoginNo());
                 return issue(proof, agreed, market, null, null, locale);
             });
         } catch (BizException failure) {
@@ -230,28 +310,106 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     }
 
     @Override
+    public IdentityChoice verifyStoreEmployee(String storeCode, String employeeCode, String password,
+                                              String deviceId, String deviceToken, Boolean agreed,
+                                              String market, Locale locale) {
+        var a = new StoreLoginGuard.Attempt(storeCode, employeeCode, deviceId, StoreLoginGuard.clientIp());
+        try {
+            guard.requireOpen(a);
+        } catch (BizException limited) {
+            guard.rateLimited(a);
+            throw limited;
+        }
+        return DataScopeContext.executeWithoutScope(() -> {
+            MchStore store = stores.selectOne(Wrappers.<MchStore>lambdaQuery()
+                    .eq(MchStore::getLoginCode, storeCode).last("LIMIT 1"));
+            if (store == null) throw fail(a, "STORE_NOT_FOUND", false);
+            a.storeNo = store.getStoreNo();
+            a.entityNo = store.getEntityNo();
+            MchAccount row = codes.find(store.getEntityNo(), employeeCode, false);
+            String person = row == null ? null : codes.personOf(row);
+            if (person != null) {
+                a.person(person);
+                a.accountNo = row.getMchAccountNo();
+            } else {
+                a.unknownPerson();
+            }
+            // 认出门店与人之后再看一次额度：这两个键第一次检查时还不知道
+            try {
+                guard.requireOpen(a);
+            } catch (BizException limited) {
+                guard.rateLimited(a);
+                throw limited;
+            }
+            if (!devices.verifySecret(store.getTenantNo(), deviceId, deviceToken, store.getStoreNo())) {
+                guard.failed(a, "DEVICE_NOT_BOUND", false);
+                throw new BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN, Map.of("reason", "DEVICE_NOT_BOUND"));
+            }
+            if (row == null) throw fail(a, "EMPLOYEE_NOT_FOUND", true);
+            if (person == null) throw fail(a, "PASSWORD_NOT_SET", true);
+            if (!servesStore(row, store.getStoreNo())) throw fail(a, "NOT_IN_STORE", true);
+            try {
+                logins.verifyPassword(person, password);
+            } catch (BizException wrong) {
+                if (wrong.errorCode() == ErrorCode.PASSWORD_NOT_SET) throw fail(a, "PASSWORD_NOT_SET", true);
+                if (wrong.errorCode() == ErrorCode.PASSWORD_INVALID) throw fail(a, "PASSWORD_WRONG", true);
+                guard.failed(a, wrong.errorCode().name(), false);
+                throw wrong;
+            }
+            // 临时密码过了 24 小时：与密码错同一个答复，审计记真实原因（19 号方案 §15.4）；预设密码没有到期时间
+            MchLogin login = logins.byNo(person).orElseThrow(() -> fail(a, "PASSWORD_NOT_SET", true));
+            boolean mustChange = login.mustChangePassword();
+            if (mustChange && tempPasswords != null && tempPasswords.expired(login.getTempPwdExpiresAt())) {
+                throw fail(a, "TEMP_PASSWORD_EXPIRED", true);
+            }
+            if (MchStore.CLOSED.equals(store.getStatus())) {
+                guard.failed(a, "STORE_CLOSED", false);
+                throw new BizDetailedException(ErrorCode.BIZ_ROLE_FORBIDDEN, Map.of("reason", "STORE_CLOSED"));
+            }
+            var proof = new VerifiedPrincipal(STORE_EMPLOYEE, store.getStoreNo() + ":" + employeeCode, person);
+            var identities = list(proof, locale);
+            if (identities.isEmpty()) throw fail(a, "NOT_IN_STORE", true);
+            var issued = tickets.issue(proof, agreed, market, identities.stream().map(Identity::identityNo).toList(),
+                    false, null, null, null);
+            guard.succeeded(a, person, Boolean.TRUE.equals(row.getIsOwner()));
+            return new IdentityChoice(issued.ticket(), issued.expiresInSeconds(), identities, false, null,
+                    store.getStoreNo(), mustChange);
+        });
+    }
+
+    /** 记一次失败，对外统一 10456「門店代碼、員工編號或密碼不正確」 */
+    private BizException fail(StoreLoginGuard.Attempt a, String reason, boolean countStore) {
+        guard.failed(a, reason, countStore);
+        return BizException.of(ErrorCode.PASSWORD_INVALID);
+    }
+
+    private MchStore storeOf(String storeNo) {
+        return stores.selectOne(Wrappers.<MchStore>lambdaQuery().eq(MchStore::getStoreNo, storeNo).last("LIMIT 1"));
+    }
+
+    /** 老板：主体内所有门店；员工：在这家店至少有一个角色 */
+    private boolean servesStore(MchAccount row, String storeNo) {
+        if (Boolean.TRUE.equals(row.getIsOwner())) return true;
+        return roles.ofAccounts(List.of(row.getMchAccountNo())).stream().anyMatch(r -> storeNo.equals(r.storeNo()));
+    }
+
+    /**
+     * 员工忘记密码 / 第一次设密码（验证码）：这个号码在各主体的员工登录人一起设成新密码，并把号码记为已验证
+     * （收到码即证明持有，老板代填的号码从此可用于验证码登录）。没有任何员工登录人 10456。
+     */
+    @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public IdentityChoice resetEmployeePassword(String grant, String principal, String otp,
                                                 String newPassword, Boolean agreed, String market) {
-        var proof = auth.verify(new AuthService.LoginCommand(grant, principal, otp,
-                null, null, agreed, market));
+        var verified = verifier.verify(grant, principal, otp);
         return DataScopeContext.executeWithoutScope(() -> {
-            var current = effective(proof);
-            boolean email = IdentityType.EMAIL.equals(current.type());
-            var query = Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getIsOwner, false)
-                    .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("FOR UPDATE");
-            if (email) query.eq(MchAccount::getLoginEmail, current.value());
-            else query.isNull(MchAccount::getLoginEmail).eq(MchAccount::getLoginPhone, current.value())
-                    .isNotNull(MchAccount::getEmployeeCode);
-            var invited = accounts.selectList(query).stream()
-                    .filter(row -> row.getLoginUserNo() == null || row.getLoginUserNo().equals(current.userNo())).toList();
-            if (invited.isEmpty()) throw BizException.of(ErrorCode.PASSWORD_INVALID);
-            var account = auth.enterVerified(current, agreed, market);
-            auth.setPassword(account.getUserNo(), newPassword);
-            invited.stream().filter(row -> row.getLoginUserNo() == null).forEach(row -> {
-                row.setLoginUserNo(account.getUserNo());
-                accounts.updateById(row);
-            });
+            var staffLogins = logins.findInAnyScope(verified.type(), verified.value()).stream()
+                    .filter(l -> !l.global() && !memberships(l.getLoginNo(), true).isEmpty()).toList();
+            if (staffLogins.isEmpty()) throw BizException.of(ErrorCode.PASSWORD_INVALID);
+            for (MchLogin login : staffLogins) {
+                logins.setPassword(login.getLoginNo(), newPassword, login.getLoginNo(), false, null);
+                logins.setContact(login.getLoginNo(), verified.type(), verified.value(), true);
+            }
             return new IdentityChoice(null, 0, List.of(), false, null);
         });
     }
@@ -263,22 +421,13 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                 .last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1"));
     }
 
-    private boolean matchesEmployeeCredential(MchAccount employee, String userNo) {
-        if (userNo == null) return false;
-        var email = employee.getLoginEmail();
-        var value = email == null ? employee.getLoginPhone() : email;
-        if (value == null || employee.getLoginUserNo() != null && !userNo.equals(employee.getLoginUserNo())
-                || email != null && employee.getLoginUserNo() == null) return false;
-        var identity = credential(email == null ? IdentityType.PHONE : IdentityType.EMAIL, value);
-        return identity != null && userNo.equals(identity.getUserNo());
-    }
-
-    private IdentityChoice issue(AuthService.VerifiedPrincipal p, Boolean agreed, String market,
+    private IdentityChoice issue(VerifiedPrincipal p, Boolean agreed, String market,
                                  LoginUser origin, String token, Locale locale) {
         var identities = list(p, locale);
         if (EMPLOYEE_CODE.equals(p.type()) && identities.isEmpty()) throw BizException.of(ErrorCode.PASSWORD_INVALID);
-        boolean canCreate = !EMPLOYEE_CODE.equals(p.type()) &&
-                identities.stream().noneMatch(i -> i.type().equals("OWNER"));
+        // 只有验证码证明的号码、且没有老板身份时才能开新店（密码登录的本来就是老板）
+        boolean canCreate = (MchLoginCredential.PHONE.equals(p.type()) || MchLoginCredential.EMAIL.equals(p.type()))
+                && identities.stream().noneMatch(i -> i.type().equals("OWNER"));
         var issued = tickets.issue(p, agreed, market, identities.stream().map(Identity::identityNo).toList(), canCreate,
                 token, origin == null ? null : origin.userNo(), origin == null ? null : origin.subjectKind().name());
         return new IdentityChoice(issued.ticket(), issued.expiresInSeconds(), identities, canCreate,
@@ -291,28 +440,15 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
             var live = merchantTokens.getByHash(TokenHash.of(token), user.userNo())
                     .filter(s -> s.user().subjectKind() == user.subjectKind() && s.user().realm() == Realm.MERCHANT)
                     .orElseThrow(() -> BizException.of(ErrorCode.TOKEN_EXPIRED));
-            AuthService.VerifiedPrincipal p;
             if (live.user().subjectKind() == SubjectKind.MCH) {
-                var row = accounts.selectOne(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, user.userNo())
-                        .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("LIMIT 1 FOR UPDATE"));
+                // 员工会话不能变成别的身份：员工登录人只属于这一个主体
+                var row = activeAccount(user.userNo(), true);
                 if (row == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-                String email = row.getLoginEmail();
-                if (email != null && row.getLoginUserNo() != null) {
-                    var c = credential(IdentityType.EMAIL, email);
-                    if (c == null || !row.getLoginUserNo().equals(c.getUserNo()))
-                        throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-                    // A merchant staff session cannot turn into a personal owner session.
-                    var own = staff(row, locale).withDefault(true);
-                    return new IdentityChoice(null, 0, List.of(own), false, own.identityNo());
-                }
-                if (row.getLoginPhone() == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
-                var c = credential(IdentityType.PHONE, row.getLoginPhone());
-                p = new AuthService.VerifiedPrincipal(IdentityType.PHONE, row.getLoginPhone(), c == null ? null : c.getUserNo());
-            } else {
-                requireUser(user.userNo());
-                p = new AuthService.VerifiedPrincipal("ACCOUNT", null, user.userNo());
+                var own = staff(row, locale).withDefault(true);
+                return new IdentityChoice(null, 0, List.of(own), false, own.identityNo());
             }
-            return issue(p, true, null, user, token, locale);
+            requireGlobal(user.userNo());
+            return issue(new VerifiedPrincipal(ACCOUNT, null, user.userNo()), true, null, user, token, locale);
         });
     }
 
@@ -320,9 +456,9 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
     public Identity current(LoginUser user, Locale locale) {
         return DataScopeContext.executeWithoutScope(() -> {
             if (user.realm() != Realm.MERCHANT) throw BizException.of(ErrorCode.FORBIDDEN);
-            if (user.subjectKind() == SubjectKind.USR) return owner(memberships(user.userNo()), locale);
-            var row = accounts.selectOne(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, user.userNo())
-                    .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("LIMIT 1 FOR UPDATE"));
+            if (user.subjectKind() == SubjectKind.USR) return owner(memberships(user.userNo(), false).stream()
+                    .filter(r -> Boolean.TRUE.equals(r.getIsOwner())).toList(), locale);
+            var row = activeAccount(user.userNo(), true);
             if (row == null) throw BizException.of(ErrorCode.TOKEN_EXPIRED);
             return staff(row, locale);
         });
@@ -332,19 +468,51 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
 
     @Override
     public <T> T enter(String token, String identityNo, Locale locale, BiFunction<LoginUser, String, T> response) {
+        return enter(token, identityNo, locale, (EnterResponse<T>) (u, t, store) -> response.apply(u, t));
+    }
+
+    @Override
+    public <T> T enter(String token, String identityNo, Locale locale, EnterResponse<T> response) {
+        return enter(token, identityNo, locale, null, response);
+    }
+
+    /**
+     * 拿预设或临时密码登录的员工（19 号方案 §15.4）：进入前必须改密。按库里的登录人现判，不信票据 ——
+     * 票据签发后老板重设了密码，也以库为准。新密码不能与当前密码相同。
+     */
+    private void changeTemporaryPassword(MchAccount row, String newPassword) {
+        var login = logins.byNo(row.getLoginNo()).orElseThrow(() -> BizException.of(ErrorCode.TOKEN_EXPIRED));
+        if (!login.mustChangePassword()) return;
+        if (newPassword == null) throw BizException.of(ErrorCode.PASSWORD_CHANGE_REQUIRED);
+        if (newPassword.length() < MerchantLoginService.PASSWORD_MIN || newPassword.length() > MerchantLoginService.PASSWORD_MAX
+                || newPassword.isBlank())
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (logins.isCurrentPassword(login.getLoginNo(), newPassword))
+            throw new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", "SAME_AS_TEMP_PASSWORD"));
+        logins.setPassword(login.getLoginNo(), newPassword, login.getLoginNo(), false, null);
+    }
+
+    /** 选「老板」进入：密码 / 老板会话给的是登录人；验证码给的是号码，按号码找全局登录人并记为已验证 */
+    private MchLogin ownerLogin(VerifiedPrincipal p) {
+        String loginNo = p.userNo();
+        if (loginNo == null && p.value() != null)
+            loginNo = logins.findByCredential(MchLoginCredential.GLOBAL, p.type(), p.value()).map(MchLogin::getLoginNo).orElse(null);
+        MchLogin login = requireGlobal(loginNo);
+        if (MchLoginCredential.PHONE.equals(p.type()) || MchLoginCredential.EMAIL.equals(p.type()))
+            logins.setContact(login.getLoginNo(), p.type(), p.value(), true);
+        return login;
+    }
+
+    @Override
+    public <T> T enter(String token, String identityNo, Locale locale, String newPassword, EnterResponse<T> response) {
         try {
             Entry<T> result = DataScopeContext.executeWithoutScope(() -> tickets.locked(token, ticket -> {
                 if (ticket.originHash() != null) {
                     merchantTokens.getByHash(ticket.originHash(), ticket.originPrincipal())
                             .filter(s -> s.user().realm() == Realm.MERCHANT && s.user().subjectKind().name().equals(ticket.originKind()))
                             .orElseThrow(() -> BizException.of(ErrorCode.LOGIN_TICKET_INVALID));
-                    if ("MCH".equals(ticket.originKind())) {
-                        var origin = accounts.selectOne(Wrappers.<MchAccount>lambdaQuery()
-                                .eq(MchAccount::getMchAccountNo, ticket.originPrincipal())
-                                .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("LIMIT 1 FOR UPDATE"));
-                        if (origin == null || !Objects.equals(origin.getLoginPhone(), ticket.principal().value()))
-                            throw BizException.of(ErrorCode.LOGIN_TICKET_INVALID);
-                    }
+                    if ("MCH".equals(ticket.originKind()) && activeAccount(ticket.originPrincipal(), true) == null)
+                        throw BizException.of(ErrorCode.LOGIN_TICKET_INVALID);
                 }
                 var identities = list(ticket.principal(), locale, true);
                 var allowed = identities.stream().filter(i -> ticket.identities().contains(i.identityNo())).toList();
@@ -356,23 +524,28 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                     return new Entry<T>(null, allowed);
                 }
                 LoginUser user;
-                if (newOwner || "OWNER".equals(identityNo)) {
-                    var account = auth.enterVerified(effective(ticket.principal()), ticket.agreed(), ticket.marketCode());
-                    user = LoginUser.merchantByUser(account.getUserNo(), account.getNickname());
+                if (newOwner) {
+                    // 开新店：用验证码证明过的号码建全局登录人（商家端自己的帐号，不建会员帐号）
+                    if (!Boolean.TRUE.equals(ticket.agreed())) throw BizException.of(ErrorCode.BAD_REQUEST);
+                    var p = ticket.principal();
+                    var existing = logins.findByCredential(MchLoginCredential.GLOBAL, p.type(), p.value());
+                    MchLogin login = existing.isPresent() ? requireGlobal(existing.get().getLoginNo())
+                            : logins.createGlobal(null, p.type(), p.value(), MchLogin.ORIGIN_SIGNUP,
+                                    ai.neargo.shop.merchantbridge.MerchantSignupMarkets.resolve(signupMarkets, ticket.marketCode()));
+                    user = LoginUser.merchantByUser(login.getLoginNo(), "");
+                    logins.touchLogin(login.getLoginNo());
+                } else if ("OWNER".equals(identityNo)) {
+                    MchLogin login = ownerLogin(ticket.principal());
+                    user = LoginUser.merchantByUser(login.getLoginNo(), login.getDisplayName() == null ? "" : login.getDisplayName());
+                    logins.touchLogin(login.getLoginNo());
                 } else {
                     var no = identityNo.substring("STAFF-".length());
-                    var row = accounts.selectOne(Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getMchAccountNo, no)
-                            .eq(MchAccount::getStatus, MchAccount.ACTIVE).last("LIMIT 1 FOR UPDATE"));
+                    var row = activeAccount(no, true);
                     if (row == null) return new Entry<T>(null, allowed);
-                    if (IdentityType.EMAIL.equals(ticket.principal().type())
-                            && Objects.equals(row.getLoginEmail(), ticket.principal().value())
-                            && row.getLoginUserNo() == null) {
-                        var loginUser = auth.enterVerified(effective(ticket.principal()),
-                                ticket.agreed(), ticket.marketCode());
-                        row.setLoginUserNo(loginUser.getUserNo());
-                        accounts.updateById(row);
-                    }
+                    String kind = ticket.principal().type();
+                    if (STORE_EMPLOYEE.equals(kind) || EMPLOYEE_CODE.equals(kind)) changeTemporaryPassword(row, newPassword);
                     user = LoginUser.merchant(row.getMchAccountNo(), row.getDisplayName());
+                    if (row.getLoginNo() != null) logins.touchLogin(row.getLoginNo());
                 }
                 tickets.consume(ticket);
                 String session = tokens.issue(TokenStore.SessionData.of(user));
@@ -388,7 +561,9 @@ public class LoginIdentityServiceImpl implements LoginIdentityService {
                         if (status != STATUS_COMMITTED) tokens.revoke(session);
                     }
                 });
-                T answer = response.apply(user, session);
+                String preselected = STORE_EMPLOYEE.equals(ticket.principal().type())
+                        ? ticket.principal().value().split(":", 2)[0] : null;
+                T answer = response.apply(user, session, preselected);
                 auditor.succeeded(Realm.MERCHANT, user.userNo());
                 if (ticket.originHash() != null && merchantTokens instanceof DbTokenStore)
                     merchantTokens.revokeByHash(ticket.originHash(), ticket.originPrincipal());

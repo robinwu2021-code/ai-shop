@@ -59,9 +59,9 @@ class OrderShipWiringFlowTest {
         assertThat(count("ord_shipment", sub)).isEqualTo(1);
         String shipment = jdbc.queryForObject("SELECT shipment_no FROM ord_shipment WHERE sub_order_no=?",
                 String.class, sub);
-        assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
                 .containsExactly(shipment, shipment, shipment);
-        assertThat(jdbc.queryForList("SELECT shipped_qty FROM ord_item WHERE sub_order_no=? ORDER BY id",
+        assertThat(jdbc.queryForList("SELECT shipped_qty FROM ord_item WHERE store_order_no=? ORDER BY id",
                 Integer.class, sub))
                 .containsExactly(1, 2, 1);
     }
@@ -95,7 +95,7 @@ class OrderShipWiringFlowTest {
     @Test
     void openAfterSaleCannotShip() throws Exception {
         String sub = seed("PAID", store);
-        jdbc.update("INSERT INTO ord_after_sale (after_sale_no,sub_order_no,order_no,user_no,entity_no,type,"
+        jdbc.update("INSERT INTO ord_after_sale (after_sale_no,store_order_no,pay_group_no,user_no,entity_no,type,"
                         + "reason,status,created_at,updated_at) VALUES (?,?,?,?,?,'REFUND','test','APPLIED',"
                         + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "AS-" + sub, sub, "O-" + sub, "SHIP-BUYER", merchant);
         assertThat(ship(sub, "SF10000005")).isNotZero();
@@ -116,7 +116,7 @@ class OrderShipWiringFlowTest {
                 .isEqualTo("VOIDED");
         String replacement = jdbc.queryForObject("SELECT superseded_by FROM ord_shipment WHERE shipment_no=?",
                 String.class, old);
-        assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE sub_order_no=?", String.class, sub))
+        assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
                 .containsExactly(replacement, replacement, replacement);
         assertThat(count("ord_status_log", sub)).isEqualTo(2);
     }
@@ -124,14 +124,14 @@ class OrderShipWiringFlowTest {
     @Test
     void saveFailureRollsBackAllFacts() throws Exception {
         String sub = seed("PAID", store);
-        jdbc.execute("ALTER TABLE ord_item ADD CONSTRAINT shipping_failure CHECK (sub_order_no <> '"
+        jdbc.execute("ALTER TABLE ord_item ADD CONSTRAINT shipping_failure CHECK (store_order_no <> '"
                 + sub + "' OR qty <> 2 OR shipped_qty = 0)");
         try {
             assertThat(ship(sub, "SF10000008")).isNotZero();
             assertThat(count("ord_shipment", sub)).isZero();
             assertThat(count("ord_status_log", sub)).isZero();
             assertThat(status(sub)).isEqualTo("WAIT_FULFILL");
-            assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE sub_order_no=?", String.class, sub))
+            assertThat(jdbc.queryForList("SELECT shipment_no FROM ord_item WHERE store_order_no=?", String.class, sub))
                     .containsOnlyNulls();
         } finally {
             jdbc.execute("ALTER TABLE ord_item DROP CONSTRAINT shipping_failure");
@@ -141,10 +141,10 @@ class OrderShipWiringFlowTest {
     @Test
     void physicalIdsShipTogetherAndMismatchedReplayIsRejected() {
         String sub = seed("PAID", store);
-        List<Long> ids = jdbc.queryForList("SELECT id FROM ord_item WHERE sub_order_no=?", Long.class, sub);
+        List<Long> ids = jdbc.queryForList("SELECT id FROM ord_item WHERE store_order_no=?", Long.class, sub);
         String number = "SF10000009-" + waybillRun;
         shipping.ship(sub, new ShipCommand(ids, "SF", number), new OrderActor(merchant, store));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_item WHERE sub_order_no=? AND shipped_qty=qty",
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_item WHERE store_order_no=? AND shipped_qty=qty",
                 Long.class, sub)).isEqualTo(3);
         assertThatThrownBy(() -> shipping.ship(sub, new ShipCommand(List.of(ids.getFirst()), "SF", number),
                 new OrderActor(merchant, store))).isInstanceOf(BizException.class);
@@ -154,7 +154,7 @@ class OrderShipWiringFlowTest {
     @Test
     void nonExpressShipKeepsLegacyRouteAndAuditsPriorState() throws Exception {
         String sub = seed("PAID", store);
-        jdbc.update("UPDATE ord_sub_order SET fulfillment='MERCHANT_DELIVERY' WHERE sub_order_no=?", sub);
+        jdbc.update("UPDATE ord_store_order SET fulfillment='MERCHANT_DELIVERY' WHERE store_order_no=?", sub);
         assertThat(ship(sub, "SF10000010")).isZero();
         assertThat(status(sub)).isEqualTo("FULFILLING");
         assertThat(count("ord_shipment", sub)).isZero();
@@ -164,13 +164,13 @@ class OrderShipWiringFlowTest {
 
     private String seed(String paid, String storeNo) {
         String sub = "SW" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
                 + "VALUES (?,? ,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, "SHIP-BUYER", paid);
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,created_at,updated_at) VALUES (?,?,?,?,?,'EXPRESS','WAIT_FULFILL',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, "SHIP-BUYER", merchant, storeNo);
         for (int i = 0; i < 3; i++) {
-            jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,qty,is_gift,created_at,"
+            jdbc.update("INSERT INTO ord_item (store_order_no,pay_group_no,goods_no,sku_no,qty,is_gift,created_at,"
                     + "updated_at) VALUES (?,?,'SHIP-GOODS','SAME-SKU',?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
                     sub, "O-" + sub, i == 1 ? 2 : 1, i == 2);
         }
@@ -191,6 +191,6 @@ class OrderShipWiringFlowTest {
     }
 
     private String status(String sub) {
-        return jdbc.queryForObject("SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub);
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub);
     }
 }

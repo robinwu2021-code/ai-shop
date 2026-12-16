@@ -267,8 +267,8 @@ class CheckoutPlaceAuthorityFlowTest extends CheckoutFlowFixture {
     private Map<String, Long> economicCounts() {
         return Map.of(
                 "intents", ownCount("ord_create_intent", "user_no", buyer),
-                "orders", ownCount("ord_order", "user_no", buyer),
-                "suborders", ownCount("ord_sub_order", "user_no", buyer),
+                "orders", ownCount("ord_pay_group", "user_no", buyer),
+                "suborders", ownCount("ord_store_order", "user_no", buyer),
                 "items", ownCount("ord_item", "sku_no", sku),
                 "sourceLines", ownCount("ord_checkout_line", "operation_no", "op-" + sku));
     }

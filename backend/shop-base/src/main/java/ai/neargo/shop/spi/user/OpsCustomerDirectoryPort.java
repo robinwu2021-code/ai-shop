@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 运营端顾客浏览要的平台事实：C 端账号与人、B 端账号、主体、门店、品牌都在平台基础库。商户域实现、走平台句柄；
+ * 运营端顾客浏览要的平台事实：会员的人、商家老板的登录账号、主体、门店、品牌都在平台基础库。商户域实现、走平台句柄；
  * 门户的顾客浏览只调这里取平台一侧，会员一侧自己查再拼（TDD-平台基础库换表 第 1 步）。口径与原联表 SQL 逐条一致。
  *
  * <p>{@link Scope}：运营人员的数据范围。{@code all} 看全部；否则只看 {@code entities} 里的主体，空集合什么都看不到。
@@ -43,10 +43,10 @@ public interface OpsCustomerDirectoryPort {
     /** 经营主体；不存在、停用或所有人账号不正常为空 */
     Optional<OperatingEntityFact> operatingEntity(Scope scope, String operatingEntityNo);
 
-    /** 范围内的注册账号（关键字匹配用户号或昵称），按注册时间倒序分页 */
+    /** 范围内的商家老板账号，含还没开店的，不含员工（关键字匹配登录人号或名称），按注册时间倒序分页；{@code userNo} 是商家登录人号 */
     Registrations registrations(Scope scope, String keyword, long page, long size, LocalDate dailyFrom);
 
-    /** 账号在范围内关联到的门店 */
+    /** 老板在范围内名下主体的门店 */
     List<StoreLink> registrationStores(Scope scope, String userNo);
 
     /** 范围内未删的门店号，可按门店号、生效绑定的品牌号再筛（传空不筛） */

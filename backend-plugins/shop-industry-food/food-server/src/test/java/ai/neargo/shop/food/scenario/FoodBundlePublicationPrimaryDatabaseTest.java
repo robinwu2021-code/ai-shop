@@ -218,7 +218,7 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                         // Only the three bundle publications emit an event; bundle edits no longer do.
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(3);
                         assertThat(bridgeFailure.get()).isNull();
-                        for (String table : List.of("prd_goods", "ord_order")) {
+                        for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
                         }
                     });

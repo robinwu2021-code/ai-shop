@@ -163,7 +163,9 @@ public interface ManualServiceAdmissionPort {
                     || !"OFFLINE".equals(quote.payMode())
                     || !"STORE_VERIFY".equals(quote.fulfillment())
                     || !"SERVICE_EXECUTION".equals(quote.fulfillmentAuthority())
-                    || !"CNY".equals(quote.currency())
+                    // 订单改造 V4：柜台结帐币别按门店（原来写死 CNY）
+                    || quote.currency() == null
+                    || !quote.currency().matches("[A-Z]{3}")
                     || quote.dueMinor() <= 0
                     || quote.goodsMinor() <= 0
                     || quote.discountMinor() < 0
@@ -326,7 +328,12 @@ public interface ManualServiceAdmissionPort {
 
     enum ManualMethod {
         CASH,
-        OFFLINE_TRANSFER
+        OFFLINE_TRANSFER,
+        /**
+         * 订单改造 V4：钱经门店订单的通用收款（刷卡、扫码、付款链接、现金）收齐后由交易域自动记的收款，不是店员声明。
+         * 只出现在读出的 {@link ManualAdmissionView} 里，人工确认收款（{@link ConfirmManualReceipt}）不收这个值。
+         */
+        STORE_ORDER
     }
 
     /** Positive exact money is a merchant assertion; it is never bank verification. */
@@ -346,8 +353,11 @@ public interface ManualServiceAdmissionPort {
                     || requestKey.length() > 128
                     || expectedOrderRevision < 0
                     || method == null
+                    || method == ManualMethod.STORE_ORDER
                     || declaredMinor <= 0
-                    || !"CNY".equals(currency)
+                    // 订单改造 V4：币别按门店；是否等于订单币别由交易域核对
+                    || currency == null
+                    || !currency.matches("[A-Z]{3}")
                     || receivedAt == null
                     || receivedAt.getNano() % 1_000_000 != 0
                     || note != null && note.length() > 500) {
@@ -411,7 +421,9 @@ public interface ManualServiceAdmissionPort {
                     || orderRevision < 0
                     || admissionRevision < 0
                     || !state(admissionState)
-                    || !"CNY".equals(currency)
+                    // 订单改造 V4：币别按门店（原来写死 CNY）
+                    || currency == null
+                    || !currency.matches("[A-Z]{3}")
                     || !optionalReference(orderNo)
                     || !optionalReference(subOrderNo)
                     || (orderNo == null) != (subOrderNo == null)) {

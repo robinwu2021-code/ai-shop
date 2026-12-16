@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -68,6 +70,27 @@ public final class JdbcDocumentNumberRepository implements DocumentNumberService
         if(size<1 || size>100000)throw new IllegalArgumentException("Invalid segment size");
         return advance(name,size);
     }
+    /** 「前缀 + 当天」出号量超过它就告警（22 号 §2.2.1：业务单据每天不会超过 9999 笔，6 位留约 100 倍余量） */
+    static final long CAPACITY_WARN=800_000L;
+    private static final Logger log=LoggerFactory.getLogger(JdbcDocumentNumberRepository.class);
+    /**
+     * 新格式前缀（22 号 D1）领一段计数器原值：键 {@code doc:<前缀>} 不含日期、按前缀全局计数；同时给
+     * {@code cnt:<前缀>:<yyMMdd>} 加同样的数作当天出号量统计，超过 {@link #CAPACITY_WARN} 告警。可以在业务事务里调（独立事务）。
+     */
+    long[] claimPrefix(String prefix,int size,LocalDate date) {
+        if(prefix==null || !prefix.matches("[A-Z]{1,3}"))throw new IllegalArgumentException("Invalid prefix");
+        if(size<1 || size>100000)throw new IllegalArgumentException("Invalid segment size");
+        long[] range=advance("doc:"+prefix,size);
+        try {
+            long issued=advance("cnt:"+prefix+":"+date.format(DateTimeFormatter.ofPattern("yyMMdd")),size)[1];
+            if(issued>CAPACITY_WARN)
+                log.warn("[numbering] 容量告警：前缀 {} 在 {} 已领 {} 个号（> {}），同日回绕会重号",prefix,date,issued,CAPACITY_WARN);
+        } catch (RuntimeException statsOnly) {
+            // 统计失败不挡发号
+            log.warn("[numbering] 出号量统计失败 prefix={} cause={}",prefix,statsOnly.toString());
+        }
+        return range;
+    }
     private long[] advance(String key,int size) {
         var tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         return Objects.requireNonNull(tx.execute(status->{
@@ -119,6 +142,11 @@ public final class JdbcDocumentNumberRepository implements DocumentNumberService
     private Optional<String> find(DocumentType type,DocumentSource source,boolean lock) {
         return jdbc.query("SELECT document_no FROM "+numbers+" WHERE tenant_no=? AND document_type=? AND source_system=? AND source_resource_type=? AND source_no=?"+(lock?" FOR UPDATE":""),
             (rs,n)->rs.getString(1),source.tenantNo(),type.name(),source.sourceSystem(),source.resourceType(),source.sourceNo()).stream().findFirst();
+    }
+    /** 这个号是否已登记过（新格式序号回绕后的撞号兜底） */
+    boolean isRegistered(DocumentType type,String documentNo) {
+        Integer n=jdbc.queryForObject("SELECT COUNT(*) FROM "+numbers+" WHERE document_type=? AND document_no=?",Integer.class,type.name(),documentNo);
+        return n!=null && n>0;
     }
     @Override public Optional<DocumentSource> resolve(String tenantNo,DocumentType type,String documentNo) {
         requireOwner(type);

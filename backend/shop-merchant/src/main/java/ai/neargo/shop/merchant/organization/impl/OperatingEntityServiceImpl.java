@@ -20,11 +20,13 @@ public class OperatingEntityServiceImpl implements OperatingEntityService {
     private Map<String,Object> account(Actor actor, boolean lock) {
         String user = actor.actorKey().substring(actor.actorKey().indexOf(':') + 1);
         if (actor.actorKey().startsWith("MCH:")) {
-            var link = db.one("SELECT user_no FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0", actor.tenantNo(), user);
-            user = str(link, "user_no");
+            var link = db.one("SELECT login_no FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0", actor.tenantNo(), user);
+            user = str(link, "login_no");
             if (user == null) throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        var row = db.one("SELECT user_no,market FROM usr_account WHERE tenant_no=? AND user_no=? AND " + AccountStatus.usableSql("status") + " AND deleted=0" + (lock ? " FOR UPDATE" : ""), actor.tenantNo(), user);
+        // 老板是商家全局登录人（TDD-商家端独立登录与员工帐号）：号与帐号地区都取 mch_login，不读会员表。
+        // 结果沿用 user_no 这个键名（经营主体的 owner_user_no 列存的就是登录人号）
+        var row = db.one("SELECT login_no AS user_no,market FROM mch_login WHERE tenant_no=? AND login_no=? AND scope_entity_no IS NULL AND status='ACTIVE' AND deleted=0" + (lock ? " FOR UPDATE" : ""), actor.tenantNo(), user);
         if (row == null) throw BizException.of(ErrorCode.FORBIDDEN);
         return row;
     }
@@ -57,7 +59,7 @@ public class OperatingEntityServiceImpl implements OperatingEntityService {
     }
     public List<LegalSubject> legalSubjects(Actor actor) {
         String owner = str(account(actor, false), "user_no");
-        return db.rows("SELECT e.* FROM mch_entity e WHERE e.tenant_no=? AND e.deleted=0 AND e.status='ACTIVE' AND e.verified=1 AND EXISTS (SELECT 1 FROM mch_account a WHERE a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no AND a.user_no=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0) ORDER BY e.id DESC", actor.tenantNo(), owner)
+        return db.rows("SELECT e.* FROM mch_entity e WHERE e.tenant_no=? AND e.deleted=0 AND e.status='ACTIVE' AND e.verified=1 AND EXISTS (SELECT 1 FROM mch_account a WHERE a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no AND a.login_no=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0) ORDER BY e.id DESC", actor.tenantNo(), owner)
             .stream().filter(r -> Set.of("CN", "TW", "AE").contains(str(r,"market")))
             .map(r -> new LegalSubject(str(r,"entity_no"),str(r,"name"),Market.valueOf(str(r,"market")),str(r,"legal_form"),num(r,"version"),"ACTIVE",true)).toList();
     }
@@ -74,7 +76,7 @@ public class OperatingEntityServiceImpl implements OperatingEntityService {
             }
             if (!command.market().name().equals(str(account,"market"))) throw BizException.of(ErrorCode.CONFLICT);
             if (command.legalSubjectId() != null) {
-                var legal = db.one("SELECT e.market FROM mch_entity e JOIN mch_account a ON a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no WHERE e.tenant_no=? AND e.entity_no=? AND e.deleted=0 AND e.status='ACTIVE' AND e.verified=1 AND a.user_no=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 LIMIT 1 FOR UPDATE",actor.tenantNo(),command.legalSubjectId(),owner);
+                var legal = db.one("SELECT e.market FROM mch_entity e JOIN mch_account a ON a.tenant_no=e.tenant_no AND a.entity_no=e.entity_no WHERE e.tenant_no=? AND e.entity_no=? AND e.deleted=0 AND e.status='ACTIVE' AND e.verified=1 AND a.login_no=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 LIMIT 1 FOR UPDATE",actor.tenantNo(),command.legalSubjectId(),owner);
                 if (legal == null) throw BizException.of(ErrorCode.NOT_FOUND);
                 if (!command.market().name().equals(str(legal,"market"))) throw BizException.of(ErrorCode.CONFLICT);
             }

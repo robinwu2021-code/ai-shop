@@ -265,7 +265,6 @@ public final class Perms {
     public static final String PAY_REFUND_REVIEW_APPROVE = "pay:refund-review:approve";
     public static final String PAY_REFUND_RULE_VIEW = "pay:refund-rule:view";
     public static final String PAY_REFUND_RULE_MANAGE = "pay:refund-rule:manage";
-    public static final String PAY_TERMINAL_STAFF_MANAGE = "pay:terminal-staff:manage";
     public static final String PAY_OUTBOX_VIEW = "pay:outbox:view";
     public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
     public static final String PAY_MERCHANT_REPAIR = "pay:merchant:repair";

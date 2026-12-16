@@ -18,7 +18,6 @@ public final class CommerceStorefrontHttpController extends MallHttpSupport {
 
     @GetMapping("/products")
     public Object products(@PathVariable("storeNo") String store) {
-        var c = context.buyer(store, "commerce:mall:browse");
-        return ok(storefront.catalog(c.actor(), c.store()));
+        return buyer(store, "commerce:mall:browse", null, c -> ok(storefront.catalog(c.actor(), c.store())));
     }
 }
