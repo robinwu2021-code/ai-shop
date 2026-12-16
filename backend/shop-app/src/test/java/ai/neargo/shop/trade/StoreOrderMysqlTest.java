@@ -2779,6 +2779,65 @@ class StoreOrderMysqlTest {
         assertEquals("REFUNDED", orders.get(CLERK, view.storeOrderNo()).status());
     }
 
+    /** 订单领域第 3 期通过标准：六种收款方式都从订单退，先退一部分再退完；订单、付款记录、发票都对得上 */
+    @Test
+    void everyWayOfPayingIsRefundedFromTheOrderInPartThenInFull() {
+        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+        var adjust = new InvoiceRefundAdjustConsumer(invoices, true, tools.jackson.databind.json.JsonMapper.builder().build());
+        for (String way : List.of("CASH", "CARD", "SCAN", "WALLET", "QR", "LINK")) {
+            String no = "D-ALL-" + way;
+            var view = create(CLERK, "POS-" + no, "K-" + no, List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+            String attempt = null;
+            boolean atTerminal = false;
+            switch (way) {
+                case "CASH" -> pay(view, 1000);
+                case "QR", "LINK" -> {
+                    collect(view, no, way);
+                    collected(no);
+                    assertTrue(settlements.attachCollection(collection("PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000)));
+                }
+                default -> {
+                    atTerminal = true;
+                    var a = "WALLET".equals(way) ? wallet(view, no) : charge(view, no, null);
+                    attempt = a.attemptNo();
+                    terminalPay.payBy(attempt, 1000, Map.of("CARD", "CARD", "SCAN", "LINE_PAY", "WALLET", "APPLE_PAY").get(way));
+                    assertEquals(Outcome.APPLIED, terminal.apply(attempt, "EV-" + no, null), way);
+                }
+            }
+            invoices.issue(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.storeOrderNo(),
+                    InvoicePort.Buyer.consumer());
+            collectionRefunds.status = "SUCCEEDED";
+            int adjusted = invoices.adjusted.size();
+            long done = 0;
+            for (Long amount : java.util.Arrays.asList(400L, null)) {
+                long expected = amount == null ? 600 : amount;
+                assertEquals(1000 - done, refunds.preview(scope, view.storeOrderNo(), null).refundableMinor(), way);
+                var r = refund(view, amount, no + "-" + expected);
+                var leg = r.legs().getFirst();
+                assertEquals(expected, leg.amountMinor(), way);
+                done += expected;
+                if (atTerminal) {
+                    assertEquals("TERMINAL_REQUIRED", leg.outcome(), way);
+                    // 终端做完：near-pay 那边已退，查进度就落帐
+                    String refundNo = jdbc.queryForObject("SELECT refund_no FROM ord_terminal_refund WHERE refund_attempt_no=?",
+                            String.class, leg.refundNo());
+                    refundPay.remote.put(refundNo, new StoreTerminalRefundPort.Status(refundNo, "SUCCEEDED"));
+                    terminalPay.refund(attempt, done == 1000 ? "REFUNDED" : "PARTIALLY_REFUNDED", done);
+                    leg = refunds.get(scope, view.storeOrderNo(), r.refundNo()).legs().getFirst();
+                }
+                assertEquals("CASH".equals(way) ? "CASH_TO_RETURN" : "SUCCEEDED", leg.outcome(), way);
+                assertEquals((done == 1000 ? "REFUNDED|" : "COMPLETED|") + done, orderState(view), way);
+                assertEquals(done, jdbc.queryForObject("SELECT SUM(ABS(amount_minor)) FROM ord_payment WHERE store_order_no=? "
+                        + "AND purpose='REFUND'", Long.class, view.storeOrderNo()), way);
+            }
+            assertEquals(0, refunds.preview(scope, view.storeOrderNo(), null).refundableMinor(), way);
+            var events = refundedEvents(view);
+            assertEquals(2, events.size(), way);
+            events.forEach(adjust::consume);
+            assertEquals(adjusted + 2, invoices.adjusted.size(), way + "：两次退款各调整一次发票");
+        }
+    }
+
     @Test
     void fullTerminalRefundOfAnInvoicedOrderVoidsAndAnUninvoicedOneHasNothingToAdjust() {
         var on = new InvoiceRefundAdjustConsumer(invoices, true, tools.jackson.databind.json.JsonMapper.builder().build());

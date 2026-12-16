@@ -52,3 +52,27 @@ POST /biz/store-orders/refunds/get  { storeOrderNo, refundNo? }
 - `BizOfflineRecordFlowTest` 28/28、`OrderPaymentResultServiceTest` 14/14。
 - `PocketRoutesAdmissionTest`、`StoreScopedDailyRoutesFlowTest` 通过。
 - `BizEndpointPermTest` 只剩基线里原有的打印接口两项。
+
+## 5. 订单领域第 3 期补充（2026-12-16）
+
+**接口**
+
+- 新增 `POST /biz/store-orders/refunds/preview { storeOrderNo, amountMinor? }` → `{ storeOrderNo, currency, refundableMinor, legs[{ kind, route, paymentMethod, payOrderNo, amountMinor }] }`。只读，不占额度；未付、已取消回 0；超过可退报 `PAY_REFUND_EXCEEDS`。
+- `legs` 每笔多了 `route`（CASH / TERMINAL / ORIGINAL）、`paymentMethod`、`nextStep`（RETURN_CASH / GO_TERMINAL / WAIT / MANUAL_CONFIRM / NONE）、`failMessage`（按请求语言）。
+- 支付单详情的退款行多了 `pendingReason`、`failCode`。
+- 订单列表的退款状态多了 `TO_CONFIRM`（渠道查不出结果，等人工确认）。
+
+**修掉的问题**（都先有失败的测试）
+
+- 原路退超时，以前会卡住，后面几笔也不退；现在按处理中占着额度，继续退后面的，之后用同一个退款号回查。
+- 退款成功事件到了，义务行没跟着关，订单一直显示退款中。
+- near-pay 还在处理的终端退款，以前到时间会被当成过期。
+
+**开关**：`shop.pay.order-refund-only`（默认关）。打开后，属于门店订单的收款不能再走 `/biz/payment/refund`，报 `STORE_ORDER_REFUND_REQUIRED`。商家端 App 的 `mPayRefund` 还在用旧接口，它改完才能开。
+
+**已知限制**
+
+- 统一退款要操作人自己有 `mch:pay:refund`；凭店长授权退刷卡的仍走终端退款入口。
+- 预览没有扣掉直接在终端发起、还没完成的退款；这种情况由建终端退款那一步拒绝。
+
+**测试**：`StoreOrderMysqlTest.everyWayOfPayingIsRefundedFromTheOrderInPartThenInFull` —— 现金、刷卡、扫码、钱包码、收款码、链接各先退 400 再退完，核对订单已退、付款流水、发票各调整一次。渠道与发票用的是假实现。
