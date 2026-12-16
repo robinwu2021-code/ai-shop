@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 /**
  * 晚到的付款自动退（订单改造 K6，状态机 §10 第 4 条）：门店订单取消（含逾期取消）之后才付成功的收款码 / 付款链接，挂上时已记为
  * 异常 {@code LATE}；本任务逐笔向 near-pay 原路退全额（外部退款号由支付单号算出，重发幂等），退成功记一行退回抵掉。
- * 退款结果也可能先由 {@code REFUND_SUCCEEDED} 事件记上，两边同一个退款号只记一次。终端刷卡的晚到收款要刷卡退，仍走人工退回。
+ * 退款结果也可能先由 {@code REFUND_SUCCEEDED} 事件记上，两边同一个退款号只记一次。终端单（刷卡、钱包码、扫码）的晚到收款不在本任务里：取数时已排除，由终端异常单「退回」到原终端执行。
  */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")

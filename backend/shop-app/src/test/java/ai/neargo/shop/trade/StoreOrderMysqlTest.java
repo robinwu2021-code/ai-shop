@@ -1243,6 +1243,29 @@ class StoreOrderMysqlTest {
         assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()));
     }
 
+    /**
+     * TDD-扫码付款与退款统一 AS-1 / AC5：终端单取消后才到账（LATE_PAYMENT）也会在 ord_payment 记成 LATE，
+     * 但它只能由终端异常单「退回」到原终端执行；自动退回任务不得拿它去走 near-pay 的普通退款（必被 TERMINAL_ORDER 拒绝）。
+     */
+    @Test
+    void lateTerminalPaymentIsLeftToTheTerminalReturnNotTheAutoReturnJob() {
+        var late = sale("POS-AS1-LATE");
+        var b = charge(late, "TP-AS1-LATE", null);
+        jdbc.update("UPDATE ord_store_order SET status='CANCELLED' WHERE store_order_no=?", late.storeOrderNo());
+        terminalPay.pay(b.attemptNo(), 1000);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(b.attemptNo(), null));
+        assertEquals("LATE", jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no=?",
+                String.class, b.payOrderNo()), "终端迟到款在流水里也是 LATE");
+
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        collectionRefunds.status = "SUCCEEDED";
+        job.run(null);
+        assertTrue(collectionRefunds.calls.stream().noneMatch(c -> c.startsWith(b.payOrderNo() + "/")),
+                "终端单不走原路退");
+        assertEquals("EXCEPTION|LATE_PAYMENT", attemptStatus(b.attemptNo()), "仍等终端退回");
+    }
+
     @Test
     void terminalRejectFailsAndReleasesWhileTimeoutStaysUnknownUntilQueried() {
         var view = sale("POS-TP-REJECT");
