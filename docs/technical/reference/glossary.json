@@ -35133,6 +35133,12 @@
           "ar": "حالة أمر الدفع ({0}) لا تسمح بهذه العملية"
         },
         {
+          "key": "err.pay.refund_account_disabled",
+          "zh-CN": "这笔款项的收款账户已停用，暂时不能退款，请联系平台",
+          "en": "The collecting account for this payment is disabled; refunds are not possible for now. Please contact the platform",
+          "ar": "حساب التحصيل لهذه الدفعة معطَّل؛ لا يمكن الاسترداد حاليًا. يُرجى التواصل مع المنصة"
+        },
+        {
           "key": "err.pay.refund_before_capture",
           "zh-CN": "这笔刷卡还没请款：当天只能整笔撤销，部分退款请等请款完成（通常次日）再退",
           "en": "This card payment is not captured yet: today it can only be voided in full; refund part of it after capture (usually the next day)",
@@ -35145,16 +35151,46 @@
           "ar": "جارٍ تسوية دفعة البطاقة؛ يُرجى الاسترداد لاحقًا"
         },
         {
+          "key": "err.pay.refund_count_exhausted",
+          "zh-CN": "这笔付款的部分退款次数已用完",
+          "en": "No partial refunds are left for this payment",
+          "ar": "لم تتبقَّ عمليات استرداد جزئي لهذه الدفعة"
+        },
+        {
           "key": "err.pay.refund_exceeds",
           "zh-CN": "退款金额超出可退余额（可退 {0}）",
           "en": "Refund exceeds the refundable balance ({0})",
           "ar": "مبلغ الاسترداد يتجاوز الرصيد القابل للاسترداد ({0})"
         },
         {
+          "key": "err.pay.refund_full_only",
+          "zh-CN": "这种付款方式只能整笔退款",
+          "en": "This payment method can only be refunded in full",
+          "ar": "لا يمكن استرداد طريقة الدفع هذه إلا بالكامل"
+        },
+        {
+          "key": "err.pay.refund_not_supported",
+          "zh-CN": "这种付款方式不支持退款",
+          "en": "This payment method does not support refunds",
+          "ar": "طريقة الدفع هذه لا تدعم الاسترداد"
+        },
+        {
           "key": "err.pay.refund_operator_required",
           "zh-CN": "退款必须由商家操作员发起",
           "en": "A refund must be requested by a merchant operator",
           "ar": "يجب أن يطلب الاسترداد مشغّل التاجر"
+        },
+        {
+          "key": "err.pay.refund_too_soon",
+          "zh-CN": "离上次退款太近，请稍后再退",
+          "en": "Too soon after the last refund; please try again later",
+          "ar": "الوقت قصير جدًا منذ آخر استرداد؛ يُرجى المحاولة لاحقًا"
+        },
+        {
+          "key": "err.pay.refund_window_passed",
+          "zh-CN": "已超过这种付款方式的可退款天数",
+          "en": "The refund period for this payment method has passed",
+          "ar": "انتهت مدة الاسترداد لطريقة الدفع هذه"
         },
         {
           "key": "err.pay.standalone_unavailable",
@@ -47093,6 +47129,12 @@
           "PAY_REFUND_OPERATOR_REQUIRED",
           "PAY_REFUND_BEFORE_CAPTURE",
           "PAY_REFUND_CAPTURE_IN_PROGRESS",
+          "PAY_REFUND_ACCOUNT_DISABLED",
+          "PAY_REFUND_NOT_SUPPORTED",
+          "PAY_REFUND_FULL_ONLY",
+          "PAY_REFUND_WINDOW_PASSED",
+          "PAY_REFUND_COUNT_EXHAUSTED",
+          "PAY_REFUND_TOO_SOON",
           "PAY_OPERATOR_REQUIRED",
           "PAY_APPROVAL_SAME_PERSON",
           "PAY_BINDING_INVALID",

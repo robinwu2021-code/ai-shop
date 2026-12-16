@@ -88,8 +88,10 @@ public class BizPaymentController {
     public record QrReq(String kind, String tableRef, Long singleLimitMinor, Long dailyLimitMinor) {
     }
 
-    /** @param outRefundNo 可不传（每次点击各算一笔）；传了就按它幂等 —— 端上防连点时带同一个 */
-    public record RefundReq(String payOrderNo, Long amountMinor, String reason, String outRefundNo) {
+    /** @param outRefundNo 必传（扫码篇 M6b / Q5：支付服务按它幂等，原来不传时每次点击各算一笔）；同一次确认带同一个 */
+    public record RefundReq(String payOrderNo, Long amountMinor, String reason,
+                            @NotBlank @Size(max = 64)
+                            String outRefundNo) {
     }
 
     // ---- 授权第三方代本店操作（F44） ----
@@ -182,7 +184,7 @@ public class BizPaymentController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
     @PostMapping("/biz/payment/refund")
-    public RefundView requestRefund(@RequestBody RefundReq req) {
+    public RefundView requestRefund(@RequestBody @Valid RefundReq req) {
         return app.requestRefund(BizContext.requireStoreNo(), req.payOrderNo(), req.amountMinor(), req.reason(),
                 req.outRefundNo());
     }

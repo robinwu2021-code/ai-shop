@@ -58,6 +58,7 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { money, toMajor, toMinor } from "@shared/utils/money";
+import { idempotencyKey } from "@shared/net/http-client";
 import { prompt, confirm } from "@ai-shop/ui/prompt";
 import type { CurrencyCode } from "@shared/types";
 import type { PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
@@ -128,8 +129,10 @@ async function refund(i: PayStatementItem) {
     danger: true,
   });
   if (!ok) return;
+  // 一次确认一个退款单号（支付服务按它幂等，必传：扫码篇 M6b / Q5）；网络重发同一个号不会退两笔
+  const outRefundNo = idempotencyKey();
   try {
-    const r = await api.mPayRefund({ payOrderNo: i.payOrderNo, amountMinor: minor, reason: reason.trim() });
+    const r = await api.mPayRefund({ payOrderNo: i.payOrderNo, amountMinor: minor, reason: reason.trim(), outRefundNo });
     uni.showToast({ title: String(t(`bizPay.refundStatus.${r.status}`)), icon: "none" });
     await loadRefunds();
   } catch (e) {

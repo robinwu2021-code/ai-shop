@@ -49,11 +49,6 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
             "PAY_REFUND_OPERATOR_REQUIRED", ErrorCode.PAY_REFUND_OPERATOR_REQUIRED,
             "CONFLICT", ErrorCode.CONFLICT,
             "BAD_REQUEST", ErrorCode.BAD_REQUEST);
-    /** near-pay 预建时先问渠道（扫码篇 NP-10）：PAY_ORDER_STATE 的参数是渠道拒绝码，翻成店员看得懂的错误 */
-    static final Map<String, ErrorCode> CHANNEL_REFUSALS = Map.of(
-            "PARTIAL_BEFORE_CAPTURE", ErrorCode.PAY_REFUND_BEFORE_CAPTURE,
-            "CAPTURE_IN_PROGRESS", ErrorCode.PAY_REFUND_CAPTURE_IN_PROGRESS);
-
     private final PaymentInternalApi api;
     private final Map<String, String> credentials;
 
@@ -84,8 +79,8 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
                         r.errorCode());
                 throw new IllegalStateException("PAY_REFUND_PREPARE_" + r.errorCode());
             }
-            throw BizException.of(CHANNEL_REFUSALS.getOrDefault(rejected == ErrorCode.PAY_ORDER_STATE && r.args() != null
-                    && !r.args().isEmpty() ? r.args().getFirst() : "", rejected));
+            // PAY_ORDER_STATE 的参数是拒绝原因（渠道预判、退款准入），翻成店员看得懂的错误
+            throw BizException.of(ai.neargo.shop.payclient.PayRefusals.of(rejected, r.args()));
         }
         PreparedRefund v = r.value();
         // 应答对不上请求（金额、方式、缺单号）：当结果不明，不落 PREPARED

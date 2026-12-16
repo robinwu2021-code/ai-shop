@@ -74,6 +74,8 @@
 | AC15 / AC16 | — | AS-9（Q1、Q2） |
 | AC17 | AC-5.1 | AS-11 |
 | AC18 | — | n_trade V3 |
+| AC19 / AC20 | — | NP-13、NP-14（`RefundPolicy` 第 2、7 步） |
+| AC21 | — | NP-17、b-app 退款带单号 |
 
 **孤立项**
 - 没有落点的 AC：无。
@@ -397,6 +399,9 @@ terminalNo      : 终端号，非终端单为空
 | AC14 / AC16 | ai-shop `StoreOrderMysqlTest#collectionCodesShareTheAttemptTableAndExcludeTerminalPayments`；`StoreOrderCollectionServiceTest#theCollectionIsRecordedAsAnAttemptBeforeNearPayIsCalled` | 2026-12-16 ✓（类 79 / 7） | 与实现同批写成，无先红证据；断言落在库里的行（`entry`、`terminal_no` 空、状态）与错误码 |
 | AC15 | `StoreOrderMysqlTest#replacingACodeRetiresTheOldOneAndARefusalPutsItBack` | 2026-12-16 ✓ | 同上 |
 | AC17 | `StoreOrderMysqlTest#theMergedReconcileSettlesCollectionCodes` | 2026-12-16 ✓ | 同上；near-pay 现状用测试替身（`FakeCollectionStatuses`），网关实现 `StoreOrderCollectionStatuses` 未连真 near-pay |
+| AC19 | near-pay `RefundPolicyTest#step2TerminalOrdersOnlyThroughTheTerminalAndBack`（三个普通入口同一个原因）；`AcqInternalPaymentHttpTest#merchantAppRefundOnTheAcquiringDatabase`（B 端，HTTP） | 2026-12-16 ✓（11 / 8） | 与实现同批写成；开放入口原来不拦终端单（退款篇 §1.2），改前这条在开放入口上必然不成立 |
+| AC20 | `RefundPolicyTest#step7ReviewRulesSendTheRefundToReview`、`#step7TheTerminalPrepareIsNotSentToReview` | 2026-12-16 ✓ | 同上；改前 `RefundReviewRules` 在退款路径上零调用 |
+| AC21 | `AcqInternalPaymentHttpTest#merchantAppRefundOnTheAcquiringDatabase`（缺单号 400、库里没有 `BZR…`） | 2026-12-16 ✓ | 改前同一请求回 200 并建 `BZR…` 退款 |
 | AC18 | `TradeSchemaMysqlTest#emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined`（存量库带两行旧数据跑 V2、V3） | 2026-12-16 ✓ | 断言回填值与 `entry` NOT NULL、`terminal_no` 可空 |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
@@ -497,7 +502,7 @@ terminalNo      : 终端号，非终端单为空
 
 测试：near-pay pay-channel 208、pay-svc 497 全过（之后 `AcqH5LinePayReturnHttpTest` 2、`AcqTerminalRefundPrepareHttpTest` 12、`LinePayChannelTest` 9 通过；checkout-h5 tsc、vitest 265、构建、体积 96.9 KB / 102 KB 通过），pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15、`AcquiringStoreTerminalRefundPortTest` 5、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 通过；Pocket `core:n5pos`（`CardRefundTest` 31、`CardCollectTest` 53）、`feature:sale`、`feature:orders`、`app` 单测通过（`api-catalog.json` 行号已重生成）。
 
-### M6（M6a 已实现，未推送；M6b–M6d 未开始）
+### M6（M6a、M6b 已实现，未推送；M6c、M6d 未开始）
 
 方案见 §2.3「M6 结构收敛」；Q1–Q7 已按推荐拍板，AC14–AC22 补进 §0.1。
 
@@ -522,6 +527,31 @@ terminalNo      : 终端号，非终端单为空
 
 测试：ai-shop `StoreOrderMysqlTest` 79、`StoreOrderCollectionServiceTest` 7、`TradeSchemaMysqlTest`、`BackendI18nParityTest`、`ErrorCodeUniqueTest`、`AcquiringStoreTerminalPaymentPortTest`、`PaymentCollection*` 等共 226 通过；`gen-mysql-test-schema --check`、术语表 `--check` 通过；`gen-trade-entities --check` 只剩主干原有的 4 个实体。较大一轮（315）里 8 条红全是主干既有（marketing→promotion 依赖、`ManualAdmissionMapper` 旧表 SQL、`StockPort.restore`、美业两条 IT 的库类型断言、上条 7）。
 
+#### M6b（2026-12-16，near-pay 分支 `claude/scan-pay-m2`、ai-shop 分支 `claude/scan-pay-m1`，未推送）
+
+落点（near-pay）：
+- 新包 `acq/app/refund`：`RefundPolicy`（八步）、`CatalogRefundRule`（第 4 步）、`RefundAsk`、`RefundDecision`、`RefundLimit`（开放应用、终端日额度同一条规则）、`RefundErrors`（冲突翻译一处）。
+- `RefundCommands.request(base, lockFirst, admit)`：事务第一条语句先锁额度维度，再判重放，新请求才过准入；摘要改 `(payOrderNo, amount, kind)`，旧摘要重放照认。
+- 四个入口改调准入：`AcqBizRefundService`（退款单号必传，删随机 `BZR…`）、`InternalOrderEntry`、`OpenRefundEntry`（补上终端单拦截）、`TerminalRefundPrepare`（撤销 / 退款、读卡、额度移入准入；反向规则：没有终端号的单不能预建）。
+- `RefundRepository.historyOf` / `storeRequestedSince`，`RouteSelector.refundRule` / `accountStatus`。
+- 约束测试 `RefundAdmissionGuardTest`：除准入外不得再比 `refundableMinor()`、自拦终端单、自写冲突翻译。
+
+落点（ai-shop，AS-14）：错误码 70202–70207（账户停用、不支持退款、只能全额、超过可退天数、次数用完、间隔太近）三语；`payclient/PayRefusals` 一处把 near-pay 的 `PAY_ORDER_STATE[原因]` 翻成这些码，B 端收款单退款（`RemoteBizPaymentAppService.unwrap`）与终端预建（`AcquiringStoreTerminalRefundPort`，原 `CHANNEL_REFUSALS` 并入）共用；`POST /biz/payment/refund` 的 `outRefundNo` 改必填（`@NotBlank`）；b-app 收款流水页退款每次确认生成一个 `outRefundNo`。
+
+偏差：
+1. **准入放在 `acq/app/refund`，不是 `acq/core/refund`**：要用目录与账户（`RouteSelector`），而 `LayerGuardTest` 不许核心依赖 `acq.app`。
+2. **新原因不加 near-pay 错误码**：near-pay 用 ai-shop 发布的 shop-base 固定版本（0.1.1），沿用 NP-10 的做法放在 `PAY_ORDER_STATE` 参数里，由 ai-shop 翻译（AS-14）。
+3. **第 5 步（渠道预判）只在终端预建时问**：立即派发的入口由派发时的退款路由（`RefundHooks`）做同一个判断，准入再问就是对同一笔原交易查两次渠道。
+4. **终端预建不进复核**（AC20 只覆盖三个普通入口）：预建退款要 `review_status = APPROVED` 才能由终端执行，复核通过后 `approve` 会直接开渠道操作，与「等终端执行」冲突；要支持得另设「待复核的预建」状态，留 M6c 之后再定。
+5. **Q5 前提不成立**：「ai-shop 的调用都带单号」——Pocket 带，b-app 收款流水页（`pay-flow/index.vue`）**不带**。已改 b-app 并把 ai-shop 端点改必填；**上线顺序：b-app 新包先于（或同时于）near-pay**，否则旧包退款回 400。开工前要查的 166 请求日志**未查**（需要连 166，未获授权），上线前须查有没有别的调用方不带单号。
+6. **测试种子改了**：`MerAccountSeed.openProduct` 的目录行原来写 `FULL_ONLY`（从没生效），第 4 步生效后拦住了部分退款用例；改为 `PARTIAL`，与正式目录蓝新一次付清（`V18`）一致。
+7. 异常款退回（`requestException`）没并进准入（退款篇 §2.3 末条），也还不能重放；留 M6c。
+8. 开放 API 的 HTTP 用例原先用「超可退余额且超日额度」的金额测额度；准入先判可退（第 1 步）后判额度（第 6 步），该用例改断言超额，额度由 `RefundPolicyTest#step6…` 覆盖。
+
+上线前（沿用 §2.3）：导出 166、.81 的 `mer_product_catalog` 逐项核 `refund_mode`、`max_partial_refunds`、`refund_interval_seconds`、`refund_window_days`——第 4 步让它们在申请时生效，配错的产品会拦住现在能退的单（本地测试种子就是一例）。
+
+测试：near-pay pay-domain 916（只有主干原有的 `CodeShapeGuardTest` 红：`AcqBizPaymentQueryService` 两条，与本期无关；本期新增的方法超长已拆掉）、pay-svc 498、pay-portal 146 全过，`RefundPolicyTest` 11、`RefundAdmissionGuardTest` 通过；ai-shop `PayRefusalsTest`、`AcquiringStoreTerminalRefundPortTest`、`RemoteBizPaymentAppServiceTest`、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 等通过（`BizEndpointPermTest` 两条红是 `/biz/print/*`，主干既有）；b-app `vue-tsc` 4 条错误都在 `print-templates`、`utils/slug.ts`（缺 `pinyin-pro`），本期文件无错。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
@@ -538,3 +568,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | M0–M5 三个仓库合并进 main 并推送；M6 方案草稿写入 §2.3（拆 M6a–M6d，待拍板 Q1–Q7） |
 | 2026-12-16 | 用户拍板 Q1–Q7 都按推荐；补 AC14–AC22；开工 M6a |
 | 2026-12-16 | M6a 实现并本地提交（偏差见 §6 M6a：PK-5、AS-13 不做，AS-10 未做，AS-12 半做） |
+| 2026-12-16 | M6b 实现并本地提交（near-pay 与 ai-shop）；Q5 前提不成立（b-app 不带单号，已改，见 §6 M6b 偏差 5） |

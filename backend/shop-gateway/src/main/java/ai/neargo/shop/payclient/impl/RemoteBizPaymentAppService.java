@@ -326,7 +326,11 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     public static <T> T unwrap(Supplier<PortResult<T>> call) {
         PortResult<T> r = ServiceCalls.call(ServiceName.PAY, call);
         if (r.errorCode() != null) {
-            throw BizException.of(ErrorCode.valueOf(r.errorCode()), r.args() == null ? new Object[0] : r.args().toArray());
+            ErrorCode code = ErrorCode.valueOf(r.errorCode());
+            ErrorCode reason = ai.neargo.shop.payclient.PayRefusals.of(code, r.args());
+            // 退款拒绝原因（扫码篇 M6b）翻成具体的错误码，原因已在码里，不再带参数
+            if (reason != code) throw BizException.of(reason);
+            throw BizException.of(code, r.args() == null ? new Object[0] : r.args().toArray());
         }
         return r.value();
     }

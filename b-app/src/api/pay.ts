@@ -283,8 +283,8 @@ export interface PayApi {
   mPayServiceStatus(): Promise<PayServiceStatus>;
   mPayCollect(v: { amountMinor: number; subject?: string; expireMinutes?: number }): Promise<PayCollectResult>;
   mPayRefunds(): Promise<PayRefundItem[]>;
-  /** outRefundNo：端上防连点时同一次操作带同一个 */
-  mPayRefund(v: { payOrderNo: string; amountMinor: number; reason?: string; outRefundNo?: string }): Promise<PayRefundItem>;
+  /** outRefundNo：必传（支付服务按它幂等，扫码篇 M6b / Q5）；同一次确认带同一个 */
+  mPayRefund(v: { payOrderNo: string; amountMinor: number; reason?: string; outRefundNo: string }): Promise<PayRefundItem>;
   mPayStatement(day?: string): Promise<PayDailyStatement>;
   mPayQrCodes(): Promise<PayQrCode[]>;
   mPayCreateQrCode(v: { kind: PayQrKind; tableRef?: string; singleLimitMinor: number; dailyLimitMinor: number }): Promise<PayQrCode>;
