@@ -2,7 +2,6 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizContextFilter;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -99,10 +98,6 @@ public class BizStoreSyncController {
         String uri = request.getRequestURI();
         String kind = uri.substring(uri.lastIndexOf('/') + 1);
         var source = sources.get(kind);
-        // 使用与来源解析相同的路径片段，建单不能下载整店会员。
-        if ("members".equals(kind) && !BizContext.current().can(BizPerms.CUSTOMER)) {
-            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.CUSTOMER));
-        }
         if (source == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (limit < 1 || limit > 500) throw BizException.of(ErrorCode.BAD_REQUEST);
 

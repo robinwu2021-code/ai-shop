@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "7563e7c0908f9cb69bb4acace58146b564242005",
+  "commit": "dbde2b409dd8c4494b070f4578189ec3c9f43fd0",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -39,6 +39,15 @@
         [
           "POST",
           "/biz/staff/password-target"
+        ]
+      ]
+    },
+    {
+      "source": "android/core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/register/products"
         ]
       ]
     }

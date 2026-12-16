@@ -512,6 +512,7 @@ class BizEndpointPermTest {
 
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
+                    put("/biz/register/products", BizPerms.ORDER_CREATE);
                     put("/biz/goods/{goodsNo}", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/stock", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/store-stock", BizPerms.STOCK);
@@ -1430,7 +1431,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(130);
+        assertThat(ledger).hasSize(131);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

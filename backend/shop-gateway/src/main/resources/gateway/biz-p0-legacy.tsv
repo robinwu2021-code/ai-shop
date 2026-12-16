@@ -31,7 +31,7 @@ GET	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	ai.neargo.sho
 GET	/biz/store/snapshots/beauty-products	ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')
 GET	/biz/store/snapshots/beauty-services	ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')
 GET	/biz/store/snapshots/dine-menu	ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')
-GET	/biz/store/snapshots/members	ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')
+GET	/biz/store/snapshots/members	ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create') and @perm.canBiz('biz:customer')
 GET	/biz/stores/{storeNo}/receivables/{bizNo}	ai.neargo.shop.portal.biz.pay.BizReceivableController#summary	@perm.canBiz('mch:pay:order:view')
 POST	/biz/auth/pos-pin/recovery/challenges	ai.neargo.shop.portal.biz.BizPosStaffPinController#challenge	@perm.canBiz('biz:order:view')
 POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	ai.neargo.shop.portal.biz.BizPosStaffPinController#proof	@perm.canBiz('biz:order:view')
@@ -77,3 +77,4 @@ POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	ai.ne
 PUT	/biz/auth/pos-pin	ai.neargo.shop.portal.biz.BizPosStaffPinController#save	@perm.canBiz('biz:order:view')
 PUT	/biz/auth/pos-pin/policy	ai.neargo.shop.portal.biz.BizPosStaffPinController#setPolicy	@perm.canBiz('biz:store:admin')
 PUT	/biz/auth/pos-pin/recovery	ai.neargo.shop.portal.biz.BizPosStaffPinController#reset	@perm.canBiz('biz:order:view')
+GET	/biz/register/products	ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')

@@ -38,7 +38,7 @@ B1	A0358	GET /biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}
 B1	A0375	GET /biz/store/snapshots/beauty-products	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0376	GET /biz/store/snapshots/beauty-services	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0377	GET /biz/store/snapshots/dine-menu	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0378	GET /biz/store/snapshots/members	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0378	GET /biz/store/snapshots/members	BizStoreSyncController.snapshot	ALL + 门店成员	biz:order:create & biz:customer	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0429	GET /biz/stores/{storeNo}/receivables/{bizNo}	BizReceivableController.summary	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0497	POST /biz/auth/pos-pin/recovery/challenges	BizPosStaffPinController.challenge	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0498	POST /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	BizPosStaffPinController.proof	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
@@ -129,3 +129,4 @@ B2a	A0816	POST /biz/staff/temp-password	BizStaffController.reissueTempPassword	S
 B2a	A0817	POST /biz/staff/{mchAccountNo}/status	BizStaffController.legacySetStaffStatus	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
 B2a	A0818	POST /biz/staff/{mchAccountNo}/store	BizStaffController.legacyGrantStore	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
 B2a	A0950	PUT /biz/auth/pos-pin/policy	BizPosStaffPinController.setPolicy	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B1	A1002	GET /biz/register/products	BizGoodsQueryController.registerProducts	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 新增建单契约对照	交易及支付

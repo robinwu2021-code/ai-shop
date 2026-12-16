@@ -22,6 +22,10 @@ generated = """package ai.neargo.pos.core.common
 // Generated from ai-shop BizPerms.java by scripts/check-pocket-permissions.py --generate.
 object PermCodes {
 """ + "".join(f'    const val {k} = "{v}"\n' for k, v in client.items()) + "}\n"
+# 接口依赖不向岗位模板增加功能或授权。
+generated += "\nobject ApiPermCodes {\n" + "".join(
+    f'    const val {key} = "{server[key]}"\n' for key in ("PAY_ORDER_VIEW", "CAMPAIGN")
+) + "}\n"
 if args.generate:
     target.write_text(generated)
 elif target.read_text() != generated:

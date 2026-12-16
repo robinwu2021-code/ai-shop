@@ -50,7 +50,9 @@ class BizP0PolicyTest {
             jdbc.execute(schema.substring(start, schema.indexOf(");", start) + 1));
         }
         var migrations = new ResourceDatabasePopulator(new ClassPathResource("db/migration/V761__api_action_rule.sql"),
-                new ClassPathResource("db/migration/V762__biz_action_p0.sql"));
+                new ClassPathResource("db/migration/V762__biz_action_p0.sql"),
+                new ClassPathResource("db/migration/V763__member_snapshot_all.sql"),
+                new ClassPathResource("db/migration/V764__register_products.sql"));
         migrations.execute(ds);
         migrations.execute(ds);
         guard = new ApiActionGuard(new JdbcResourceStore(ds, mock(GatewayEndRuntimes.class)), List.of());
@@ -58,6 +60,16 @@ class BizP0PolicyTest {
                 .getContentAsString(StandardCharsets.UTF_8).lines().toList();
         request.addHeader("X-Store-No", "S");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    }
+
+    @Test
+    void memberSnapshotNeedsBothPermissions() throws Exception {
+        map(baseline.stream().filter(l -> l.startsWith("GET\t/biz/store/snapshots/members\t"))
+                .findFirst().orElseThrow().split("\t"));
+        assertThat(check(Set.of("biz:order:create"))).isFalse();
+        assertThat(check(Set.of("biz:customer"))).isFalse();
+        assertThat(check(Set.of("biz:order:create", "biz:customer"))).isTrue();
+        assertThat(guard.mismatches()).isZero();
     }
 
     @AfterEach
@@ -100,8 +112,8 @@ class BizP0PolicyTest {
 
     @Test
     void compareEveryRouteWithFrozenSpel() throws Exception {
-        assertThat(baseline).hasSize(79);
-        assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(86);
+        assertThat(baseline).hasSize(80);
+        assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(88);
         int cases = 0;
         for (String line : baseline) {
             var row = line.split("\t");
@@ -125,7 +137,7 @@ class BizP0PolicyTest {
                 cases++;
             }
         }
-        assertThat(cases).isEqualTo(322);
+        assertThat(cases).isEqualTo(328);
         assertThat(guard.mismatches()).isZero();
     }
 

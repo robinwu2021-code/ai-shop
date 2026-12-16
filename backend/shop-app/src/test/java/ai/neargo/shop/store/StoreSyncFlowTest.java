@@ -340,7 +340,7 @@ class StoreSyncFlowTest {
         String b = enroll(o, "15965030063", "B");
         enroll(o, "15965030064", "C");
         // 把三条挪到一分钟前，避开增量的 5 秒重叠窗
-        jdbc.update("update mbr_member set updated_at = date_sub(updated_at, interval 1 minute) where entity_no=?", o[2]);
+        jdbc.update("update mbr_member set updated_at = timestampadd(minute, -1, updated_at) where entity_no=?", o[2]);
         String token = ok(o[0], o[1], get("/biz/store/snapshots/members")).path("syncToken").asText();
 
         ok(o[0], o[1], body(put("/biz/members/" + a), "{\"remark\":\"A2\"}"));

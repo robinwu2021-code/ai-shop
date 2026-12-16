@@ -3,6 +3,7 @@ package ai.neargo.shop.arch;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.product.review.mapper.ReviewMappers;
 import ai.neargo.shop.config.ModuleMapperScanConfig;
 import ai.neargo.shop.marketing.attribution.mapper.AttributionMappers;
 import ai.neargo.shop.member.mapper.MemberMappers;
@@ -29,6 +30,9 @@ class MemberMapperRoutingTest {
             MemberMappers.SegmentMapper.class,
             MemberMappers.ReachTaskMapper.class,
             MemberMappers.ReachLogMapper.class,
+            ReviewMappers.ReviewMapper.class,
+            ReviewMappers.AppealMapper.class,
+            ReviewMappers.ReviewLikeMapper.class,
             ai.neargo.shop.member.mapper.ReachRecipientMapper.class,
             AttributionMappers.AttributionMapper.class,
             AttributionMappers.AttributionLogMapper.class,
