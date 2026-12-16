@@ -50,7 +50,8 @@ class PlatstoreConfiguration {
     @Bean
     @Profile({"api", "ops"})
     @ConditionalOnProperty(name = {"commerce.mall.enabled", "commerce.mall.http.enabled"}, havingValue = "true")
-    MallForwarder mallForwarder(ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient client) {
-        return new MallForwarder(authority, stores, client);
+    MallForwarder mallForwarder(ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient client,
+            PlatstoreStores malls) {
+        return new MallForwarder(authority, stores, client, malls);
     }
 }

@@ -2,6 +2,7 @@ package ai.neargo.shop.commercebridge;
 
 import ai.neargo.commerce.api.common.ActorContext;
 import ai.neargo.commerce.api.common.StoreRef;
+import ai.neargo.commerce.api.common.StoreStatus;
 import ai.neargo.commerce.api.common.SubjectKind;
 import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.commerce.api.mall.StorefrontView;
@@ -24,12 +25,15 @@ final class MallForwarder implements MallHttpDispatchPort {
     private final ShopMallAuthority authority;
     private final ShopCommerceStoreAdapter stores;
     private final PlatstoreMallClient client;
+    private final PlatstoreStores malls;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    MallForwarder(ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient client) {
+    MallForwarder(ShopMallAuthority authority, ShopCommerceStoreAdapter stores, PlatstoreMallClient client,
+            PlatstoreStores malls) {
         this.authority = authority;
         this.stores = stores;
         this.client = client;
+        this.malls = malls;
     }
 
     @Override public ResponseEntity<Object> dispatch(Call call) {
@@ -66,9 +70,17 @@ final class MallForwarder implements MallHttpDispatchPort {
         var actions = identity(actor);
         if (call.approvalChecked()) actions.add("MALL_APPROVAL_CHECKED");
         if (call.approvalNo() != null) actions.add(action("MALL_APPROVAL:", call.approvalNo()));
-        String entity = store == null || TENANT.equals(store.storeNo()) ? null
-                : operator ? stores.financialOwner(store).orElseThrow(() -> new MallException("NOT_FOUND"))
-                : stores.current(store).merchantNo();
+        String entity = null;
+        if (store != null && !TENANT.equals(store.storeNo())) {
+            if (operator) {
+                entity = stores.financialOwner(store).orElseThrow(() -> new MallException("NOT_FOUND"));
+            } else {
+                var current = stores.current(store);
+                // The mall is the only page a store that is not open yet can reach, so a call lost at creation is made up here.
+                if (current.status() == StoreStatus.SETUP) malls.created(store.storeNo());
+                entity = current.merchantNo();
+            }
+        }
         return new PlatstoreMallClient.Caller(actor.principalNo(), operator ? "OPERATOR" : "MERCHANT", entity,
                 store == null ? null : store.storeNo(), points, actions);
     }

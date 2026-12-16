@@ -47,7 +47,7 @@ public final class PlatstoreStores implements MerchantStoreCreation.Mall {
         }
     }
 
-    /** The store exists either way: a failed call is repeated when the store is first read. */
+    /** The store exists either way: a failed call is repeated when the store or its mall is next read. */
     @Override public void created(String storeNo) {
         try {
             provision(storeNo);
