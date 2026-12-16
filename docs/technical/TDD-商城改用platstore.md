@@ -10,7 +10,7 @@
 
 - **方向可行，但現在不能打包上線。** 新店選 0 元方案開業這條主路在 platstore 上跑不通（G10），另外還缺建店送免費訂閱、套餐與訂閱查詢、主體套餐讀取等接口（§3）。直接刪會讓新店開不了業、套餐頁和運營頁打不開。
 - **有一處跨服務契約必須改。** platstore 的寫請求要帶 ai-shop 從本地表讀出的寫入代數，本地表一刪，所有寫操作都會被拒絕（§4）。
-- **已註冊的實例能不能交易，還不知道。** 用戶說 platstore 已註冊到 Nacos；它的命名空間、分組、IP、版本與模式沒有查。platstore 的文件只記載 .80 上的只讀查詢與目錄測試實例，這兩個都不能下單。
+- **Nacos 裡沒有能用的正式實例。** 2026-12-16 另一會話經用戶批准只讀查過 `.80:8848` 的 public 命名空間：只有 `PLATSTORE_80_TEST`（`192.168.3.80:18380`）和 `PLATSTORE_CATALOG_UAT`（`127.0.0.1:18381`，.81 連不到）。按 platstore 文件，前者只有查單、後者只有目錄測試；沒有連上去確認版本。需要新部署一個交易實例，登記到 `DEFAULT_GROUP`。
 - **付費方案本來就沒開。** 現在只受理 0 元單，換成 platstore 也一樣，付費要另等 near-pay 的平台收款接口。
 - 訂單、刷卡、登入不依賴商城。門店授權與端准入留在 ai-shop，platstore 停機不影響已開通的門店。
 
@@ -113,16 +113,20 @@
 | 位置 | 鍵 | 說明 |
 |---|---|---|
 | ai-shop | `shop.nacos.enabled`、`shop.nacos.discovery.services.PLATSTORE` | 值填 `platstore`，即它的 `spring.application.name` |
-| ai-shop | `shop.nacos.group` | **全部服務共用一個分組。** platstore 要登記到同一分組。文件記載的兩個 .80 實例在 `PLATSTORE_80_TEST`、`PLATSTORE_CATALOG_UAT`，ai-shop 找不到 |
+| ai-shop | `shop.nacos.group` | **全部服務共用一個分組。** .81 用 `DEFAULT_GROUP`（PAY、INVENTORY、OPSKIT 都在），不能為 platstore 改掉。建議 platstore 登記到 `DEFAULT_GROUP`，不改代碼；備選是讓 ai-shop 支持按服務指定分組（§9 D6） |
 | ai-shop | `shop.commerce.mall.gateway-signing-key` | 與 platstore 的 `platstore.gateway.signing-key` 一致 |
 | ai-shop | `shop.commerce.mall.host-signing-key` | 與 platstore 的 `platstore.trade.host-signing-key` 一致，且不同於上一把 |
 | ai-shop | `shop.services.targets.PLATSTORE` | 不配。Nacos 找不到時會回落到這個地址，配了就繞過 Nacos |
+| ai-shop | 保留 `accepted-deployments` | 登記哪些端的版本可用，platstore 授權時經 `deployment/verified` 回調查詢。它不是端准入（端准入查授權表） |
+| platstore | `required-ends`，以及目錄發布用的一份 `accepted-deployments` | `required-ends` 只在發布套餐時使用，隨目錄管理移到 platstore，從 ai-shop 刪除 |
 | ai-shop | 移除 `commerce.mall.*`、`commerce.catalog.enabled` 中只供內嵌使用的項 | 付款、收款端口仍要，移除哪些以實現後的裝配為準 |
 | platstore | `shop.nacos.register.ip` | 必須是 .81 能連到的地址。目錄測試實例登記的是 `127.0.0.1` |
 | platstore | `SPRING_PROFILES_ACTIVE=store-trade`、`platstore.trade.mall.*`、`platstore.trade.foundation.*`、`spring.datasource.*` | 商城寫庫、目錄只讀庫、報表只讀庫 |
 | platstore | `platstore.trade.host-url` | 回調 ai-shop 的內網地址。.81 不登記 Nacos，要填固定地址 |
 
 同一個 `platstore` 服務名下不能混著只讀實例與交易實例，否則請求會落到不支持的實例。
+
+.81 現有的 `SHOP_NACOS_ENABLED=true`，但 `discovery.services` 沒有 `PLATSTORE`，也沒看到兩把簽名密鑰。
 
 ## §7 資料與回退
 
@@ -158,6 +162,7 @@ platstore 目前依賴的 `svc-client:0.1.1-SNAPSHOT` 在 Nexus 取不到。本�
 | D3 | 開店時 platstore 停機：先建店、稍後開通，還是拒絕開店 | 先建店，自動補做 |
 | D4 | 停機時門店上下文返回空訂閱，還是整個報錯 | 返回空訂閱；Pocket 與 B App 要先確認能處理空值 |
 | D5 | 回調時「訂單屬於這家店」改由 platstore 保證 | 接受，保留簽名、權限與金額核對 |
+| D6 | platstore 正式實例登記到 `DEFAULT_GROUP`，還是 ai-shop 改為支持按服務指定分組 | 登記到 `DEFAULT_GROUP` |
 
 ## §10 這次上線
 
