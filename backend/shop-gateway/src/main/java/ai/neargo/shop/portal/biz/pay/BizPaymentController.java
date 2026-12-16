@@ -197,7 +197,7 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
     @PostMapping("/biz/payment/refund")
     public RefundView requestRefund(@RequestBody @Valid RefundReq req) {
-        if (orderRefundOnly && settlements != null && settlements.belongsToOrder(req.payOrderNo())) {
+        if (orderRefundOnly && settlements != null && settlements.orderOfPayment(req.payOrderNo()) != null) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.STORE_ORDER_REFUND_REQUIRED);
         }
         return app.requestRefund(BizContext.requireStoreNo(), req.payOrderNo(), req.amountMinor(), req.reason(),

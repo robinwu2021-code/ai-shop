@@ -117,6 +117,6 @@ public interface StoreOrderSettlementService {
         return false;
     }
 
-    /** 这张支付单是不是收在某张门店订单上的（是的话退款要走订单，不能直接退支付单） */
-    boolean belongsToOrder(String payOrderNo);
+    /** 这张支付单收在哪张门店订单上；没有为 null。有的话退款要走订单，不能直接退支付单 */
+    String orderOfPayment(String payOrderNo);
 }

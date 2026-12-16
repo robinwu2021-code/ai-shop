@@ -120,6 +120,12 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     @Override
+    public Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor) {
+        String storeOrderNo = settlements.orderOfPayment(payOrderNo);
+        return storeOrderNo == null ? new Preview(null, null, 0, List.of()) : preview(scope, storeOrderNo, amountMinor);
+    }
+
+    @Override
     public int reconcile(int limit) {
         var due = unscoped(() -> plans.due(clock.millis(), Math.max(1, limit)));
         for (var d : due) {

@@ -21,7 +21,7 @@ class BizPaymentRefundGuardTest {
     void aPaymentOfAStoreOrderIsRefundedFromTheOrderOnceTheSwitchIsOn() {
         var app = mock(BizPaymentAppService.class);
         var settlements = mock(StoreOrderSettlementService.class);
-        when(settlements.belongsToOrder("PYO-ORDER")).thenReturn(true);
+        when(settlements.orderOfPayment("PYO-ORDER")).thenReturn("OS1");
         var controller = new BizPaymentController(app, null, null);
         ReflectionTestUtils.setField(controller, "settlements", settlements);
         ReflectionTestUtils.setField(controller, "orderRefundOnly", true);

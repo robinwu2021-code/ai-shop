@@ -9950,6 +9950,90 @@
           "ar": "الدفع الإلكتروني"
         },
         {
+          "key": "bizPay.orderRefund.failedTitle",
+          "zh-CN": "退款没有全部成功",
+          "en": "Part of the refund failed",
+          "ar": "فشل جزء من الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.legsHint",
+          "zh-CN": "按付款倒序退：{legs}",
+          "en": "Latest payment first: {legs}",
+          "ar": "من أحدث دفعة: {legs}"
+        },
+        {
+          "key": "bizPay.orderRefund.maxHint",
+          "zh-CN": "这张订单最多可退 {amount}",
+          "en": "Up to {amount} can be refunded for this order",
+          "ar": "يمكن استرداد حتى {amount} من هذا الطلب"
+        },
+        {
+          "key": "bizPay.orderRefund.none",
+          "zh-CN": "这张订单没有可退的金额",
+          "en": "Nothing left to refund on this order",
+          "ar": "لا يوجد مبلغ قابل للاسترداد في هذا الطلب"
+        },
+        {
+          "key": "bizPay.orderRefund.resultTitle",
+          "zh-CN": "退款已提交",
+          "en": "Refund submitted",
+          "ar": "تم إرسال الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.route.CASH",
+          "zh-CN": "退现金 {amount}",
+          "en": "{amount} in cash",
+          "ar": "{amount} نقدًا"
+        },
+        {
+          "key": "bizPay.orderRefund.route.ORIGINAL",
+          "zh-CN": "原路退回 {amount}",
+          "en": "{amount} to the original account",
+          "ar": "{amount} إلى الحساب الأصلي"
+        },
+        {
+          "key": "bizPay.orderRefund.route.TERMINAL",
+          "zh-CN": "到刷卡机退 {amount}",
+          "en": "{amount} on the card terminal",
+          "ar": "{amount} على جهاز البطاقات"
+        },
+        {
+          "key": "bizPay.orderRefund.state.FAILED",
+          "zh-CN": "退款失败",
+          "en": "failed",
+          "ar": "فشل"
+        },
+        {
+          "key": "bizPay.orderRefund.state.GO_TERMINAL",
+          "zh-CN": "请到刷卡机上完成",
+          "en": "finish it on the card terminal",
+          "ar": "أكمل العملية على جهاز البطاقات"
+        },
+        {
+          "key": "bizPay.orderRefund.state.MANUAL_CONFIRM",
+          "zh-CN": "结果待人工确认，请勿重复退款",
+          "en": "awaiting manual confirmation, do not refund again",
+          "ar": "بانتظار التأكيد اليدوي، لا تكرر الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.state.RETURN_CASH",
+          "zh-CN": "请把现金退给顾客",
+          "en": "hand the cash to the customer",
+          "ar": "سلّم النقد للعميل"
+        },
+        {
+          "key": "bizPay.orderRefund.state.SUCCEEDED",
+          "zh-CN": "已退款",
+          "en": "refunded",
+          "ar": "تم الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.state.WAIT",
+          "zh-CN": "处理中",
+          "en": "in progress",
+          "ar": "قيد المعالجة"
+        },
+        {
           "key": "bizPay.qr.add",
           "zh-CN": "生成收款码",
           "en": "Create payment code",

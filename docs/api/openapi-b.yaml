@@ -16510,6 +16510,11 @@ components:
             - "number"
             - "null"
           description: "退成时间（UTC 毫秒）；未退成为空"
+        pendingReason:
+          type:
+            - "string"
+            - "null"
+          description: "退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空"
       required:
         - "payRefundNo"
         - "payOrderId"
@@ -32797,6 +32802,62 @@ paths:
                     type: "string"
                   data:
                     "$ref": "#/components/schemas/PayRefundItem"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/store-orders/refunds/preview":
+    post:
+      operationId: "mOrderRefundPreview"
+      summary: "门店订单退款预览"
+      tags:
+        - "store-orders"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/OrderRefundPreview"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/store-orders/refunds":
+    post:
+      operationId: "mOrderRefund"
+      summary: "门店订单退款"
+      tags:
+        - "store-orders"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/OrderRefundResult"
                 required:
                   - "code"
                   - "msg"

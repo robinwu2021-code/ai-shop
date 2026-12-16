@@ -48,11 +48,13 @@ public class BizStoreOrderRefundController {
                 body.requestKey()));
     }
 
-    /** 退之前先看还能退多少、会怎么退；只读，不占额度 */
+    /** 退之前先看还能退多少、会怎么退；只读，不占额度。{@code storeOrderNo}、{@code payOrderNo} 给一个 */
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/preview")
     public Preview preview(@RequestBody @Valid PreviewBody body) {
-        return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
+        if (body.storeOrderNo() != null) return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
+        if (body.payOrderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return refunds.previewByPayment(scope(false), body.payOrderNo(), body.amountMinor());
     }
 
     @PreAuthorize("@perm.merchantAccount()")
@@ -80,7 +82,8 @@ public class BizStoreOrderRefundController {
             @NotBlank @Size(min = 8, max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]+") String requestKey) {
     }
 
-    public record PreviewBody(@NotBlank @Size(max = 64) String storeOrderNo, @Positive Long amountMinor) {
+    public record PreviewBody(@Size(max = 64) String storeOrderNo, @Size(max = 64) String payOrderNo,
+            @Positive Long amountMinor) {
     }
 
     public record GetBody(

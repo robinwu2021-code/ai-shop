@@ -43,6 +43,9 @@ public interface StoreOrderRefundService {
     /** 退之前先看：还能退多少、这个金额会怎么退（空 = 全额）。只读，不占额度；不能退的订单可退为 0 */
     Preview preview(Scope scope, String storeOrderNo, Long amountMinor);
 
+    /** 同 {@link #preview}，只知道支付单号时用；这笔收款不属于任何门店订单时 {@code storeOrderNo} 为空，照旧单独退 */
+    Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor);
+
     /** 查退款进度：给 {@code refundNo} 查那一次，只给订单号查最近一次；在途的终端、原路退顺带回查 */
     RefundResult get(Scope scope, String storeOrderNo, String refundNo);
 

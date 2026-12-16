@@ -713,8 +713,10 @@ class StoreOrderMysqlTest {
         assertTrue(settlements.attachCollection(collection("PYO-D2", "S1", view.storeOrderNo(), "TWD", 600)));
         var preview = refunds.preview(REFUND_SCOPE, view.storeOrderNo(), 800L);
         assertEquals(1000, preview.refundableMinor());
-        assertTrue(settlements.belongsToOrder("PYO-D2"));
-        assertFalse(settlements.belongsToOrder("PYO-D2-ALONE"));
+        // 只知道支付单号的端：先问它属于哪张订单；不属于任何订单的照旧单独退
+        assertEquals(view.storeOrderNo(), settlements.orderOfPayment("PYO-D2"));
+        assertEquals(preview, refunds.previewByPayment(REFUND_SCOPE, "PYO-D2", 800L));
+        assertNull(refunds.previewByPayment(REFUND_SCOPE, "PYO-D2-ALONE", null).storeOrderNo());
         assertEquals(List.of("ORIGINAL|600", "CASH|200"), preview.legs().stream().map(l -> l.route() + "|" + l.amountMinor()).toList());
         assertEquals(0, count("SELECT COUNT(*) FROM ord_refund_obligation WHERE store_order_no='" + view.storeOrderNo() + "'"));
         assertCode(ErrorCode.PAY_REFUND_EXCEEDS, () -> refunds.preview(REFUND_SCOPE, view.storeOrderNo(), 1100L));

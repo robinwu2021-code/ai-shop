@@ -398,6 +398,8 @@ export const ENDPOINTS: Record<keyof MerchantApi, EndpointDef> = {
   mPayCollect: { method: "POST", path: "/biz/payment/collection", auth: true, summary: "代客收款（动态码）" },
   mPayRefunds: { method: "GET", path: "/biz/payment/refund", auth: true, summary: "本店最近退款" },
   mPayRefund: { method: "POST", path: "/biz/payment/refund", auth: true, summary: "发起原路退款" },
+  mOrderRefundPreview: { method: "POST", path: "/biz/store-orders/refunds/preview", auth: true, summary: "门店订单退款预览" },
+  mOrderRefund: { method: "POST", path: "/biz/store-orders/refunds", auth: true, summary: "门店订单退款" },
   mPayStatement: { method: "GET", path: "/biz/payment/statement", auth: true, summary: "本店收款日流水" },
   mPayQrCodes: { method: "GET", path: "/biz/payment/qr-code", auth: true, summary: "本店收款码" },
   mPayCreateQrCode: { method: "POST", path: "/biz/payment/qr-code", auth: true, summary: "生成收款码" },

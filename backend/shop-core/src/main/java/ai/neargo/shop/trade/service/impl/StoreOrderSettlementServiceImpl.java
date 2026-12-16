@@ -289,8 +289,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
-    public boolean belongsToOrder(String payOrderNo) {
-        return unscoped(() -> offlinePayments.collectionRow(payOrderNo)) != null;
+    public String orderOfPayment(String payOrderNo) {
+        var row = unscoped(() -> offlinePayments.collectionRow(payOrderNo));
+        return row == null ? null : (String) col(row, "store_order_no");
     }
 
     @Override

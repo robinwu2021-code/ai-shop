@@ -68,7 +68,7 @@ POST /biz/store-orders/refunds/get  { storeOrderNo, refundNo? }
 - 退款成功事件到了，义务行没跟着关，订单一直显示退款中。
 - near-pay 还在处理的终端退款，以前到时间会被当成过期。
 
-**开关**：`shop.pay.order-refund-only`（默认关）。打开后，属于门店订单的收款不能再走 `/biz/payment/refund`，报 `STORE_ORDER_REFUND_REQUIRED`。商家端 App 的 `mPayRefund` 还在用旧接口，它改完才能开。
+**开关**：`shop.pay.order-refund-only`（默认关）。打开后，属于门店订单的收款不能再走 `/biz/payment/refund`，报 `STORE_ORDER_REFUND_REQUIRED`。商家端 App 的「收款流水」已改：先用支付单号查预览（`/biz/store-orders/refunds/preview` 也收 `payOrderNo`），属于门店订单的走订单退款，没有订单的照旧。等新版 ai-shop、商家端 App 和 Pocket 都铺开后再打开。
 
 **已知限制**
 
