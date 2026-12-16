@@ -162,8 +162,14 @@ ADD_COLUMNS = {
     'ord_order': [
         "`replaces_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER'",
     ],
+    # 上线清单 D2（2026-12-16，发布脚本 51）：旧库已有、新库漏建，实体在读写；D2「防重列不进业务表」要等售后改用统一防重后再删
+    'ord_after_sale': [
+        "`source_request_key` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空'",
+        "`source_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突'",
+    ],
     # 订单改造 V2（2026-12-15，TDD-订单改造V2V3-餐饮结帐与先付）：餐饮后付结帐一桌合成一张门店订单，行记来源批次
     'ord_item': [
+        "`coupon_share_minor` bigint DEFAULT NULL COMMENT '本行承担的券抵扣（分），下单时写定；没用券或旧单为空'",
         "`source_batch_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空'",
     ],
     'ord_payment': [
@@ -285,6 +291,7 @@ DROP_KEYS = {
 # 指定名字的普通索引（与 .61 上的索引名一致）
 # 指定名字的唯一键（订单改造 K3：本地单号去重从 ord_pay_group 搬到门店订单，ER §ord_store_order uk_store_client_no）
 NAMED_UNIQUE = {
+    'ord_after_sale': [('uk_after_sale_source_request', ('source_system', 'source_request_key'))],
     'ord_sub_order': [('uk_store_client_no', ('tenant_no', 'store_no', 'client_order_no'))],
 }
 NAMED_INDEX = {

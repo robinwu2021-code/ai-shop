@@ -63,12 +63,15 @@ SELECT COUNT(*) AS duplicate_client_order_no FROM (SELECT 1 FROM n_trade_full.or
   JOIN n_trade_full.ord_order o ON o.order_no = s.order_no WHERE o.client_order_no IS NOT NULL
   GROUP BY s.tenant_no, s.store_no, o.client_order_no HAVING COUNT(*) > 1) d;
 
--- 4. 新代码会查、但上线脚本没有补的列与表：present 为 0 的要先处理
+-- 4. 新代码会查的列与表（缺的由 51、V4、V2 补，其余应已在）：present 为 0 的要先处理
 SELECT w.s AS db, w.t AS tbl, w.c AS col, (SELECT COUNT(*) FROM information_schema.columns i
     WHERE i.table_schema = w.s AND i.table_name = w.t AND (w.c = '' OR i.column_name = w.c)) > 0 AS present
   FROM (SELECT 'n_trade_full' AS s, 'ord_after_sale' AS t, 'source_request_key' AS c
     UNION ALL SELECT 'n_trade_full', 'ord_after_sale', 'source_request_hash'
     UNION ALL SELECT 'n_trade_full', 'ord_item', 'coupon_share_minor'
+    UNION ALL SELECT 'n_trade_full', 'ord_price_quote', 'facts_hash'
+    UNION ALL SELECT 'n_trade_full', 'ord_price_quote', 'request_hash'
+    UNION ALL SELECT 'n_trade_full', 'biz_print_fact', ''
     UNION ALL SELECT 'n_service', 'ivc_store_setting', 'no_buyer_action'
     UNION ALL SELECT 'n_base', 'mch_store_end_grant_revision', ''
     UNION ALL SELECT 'n_base', 'mall_store_writer', ''
