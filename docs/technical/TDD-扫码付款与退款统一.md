@@ -44,6 +44,15 @@
 | AC11 | 门店的 POS 场景绑了蓝新和 LINE Pay 两个渠道；终端已激活 | 店员扫 LINE 码；另一单刷卡 | 扫码走门店绑定的 LINE 账户，刷卡走蓝新账户；两笔都核过终端、门店（刷卡另核密钥） |
 | AC12 | Pocket 正在轮询收款码 | 码被作废或被取消 | 停止轮询，提示「此码已失效」 |
 | AC13 | LINE 线上：顾客已付款但没有跳回收银页 | near-pay 查询任务运行 | 服务端补发 confirm，订单成功（**依赖未核实项 U1**） |
+| AC14 | 门店订单待付款（M6a） | 店员出收款码 | ai-shop 收款尝试表多一行 `entry=COLLECT_QR`、`terminal_no` 为空；同一请求键重放回同一行 |
+| AC15 | 子单有待付的收款码（M6a，Q1） | 店员「换一组码」 | 旧行 `REPLACED`、新行 PENDING；若旧码已发往渠道，near-pay 拒绝，新行 FAILED、旧行仍 PENDING |
+| AC16 | 子单有待付的收款码（M6a，Q2） | 店员改用刷卡 | 自动撤回收款码后建终端尝试；顾客正在付款（已发往渠道）时拒绝并提示 |
+| AC17 | 收款码已付但推送丢失（M6a） | 合并后的对账任务运行 | 按尝试表回查 near-pay 入账，子单付清 |
+| AC18 | 存量终端尝试（M6a 迁移） | 执行 n_trade V3 | `product_code` 空 → `TERMINAL_READER`，`WALLET_QR` → `TERMINAL_WALLET_QR`，`entry` 无空值 |
+| AC19 | 开放应用对终端单发起退款（M6b） | 调 `OpenRefundEntry` | 拒绝，与 B 端、内部入口同一个原因 |
+| AC20 | 退款命中复核规则（M6b，Q7） | 任一入口发起退款 | 进入 `PENDING_FIRST`，不直接派发 |
+| AC21 | B 端退款不带单号（M6b，Q5） | 调 B 端退款 | 400，不建退款 |
+| AC22 | 渠道没有退款查询，或查满 6 次仍不明（M6c，Q4、Q6） | 退款探测 | 退款转 `MANUAL_CONFIRM`、停止探测、建工单；ai-shop 显示「处理中 · 待人工确认」；工单结论回来后按同一条出结果路径定案 |
 
 ### 0.2 AC → 落点
 
@@ -65,7 +74,7 @@
 **孤立项**
 - 没有落点的 AC：无。
 - 挂不上 AC 的设计：AS-3（退款状态映射合一）、M6d 删列。这两项是「一处改动一处改」的重构，不改变行为，以回归测试代替。
-- M6a–M6c 会改行为（收款码与终端双向互斥、退款准入提前拦截、人工确认），AC 在拍板 Q1–Q7 后补进 §0.1。
+- M6a–M6c 会改行为（收款码与终端双向互斥、退款准入提前拦截、人工确认），见 AC14–AC22。
 
 ---
 
@@ -117,7 +126,7 @@
 | 库表 · near-pay | 旧目录 `pay_channel_product`：`LINEPAY_POS_SCAN` 的 refund_mode 改为 PARTIAL（`db/pay` V145）；运行时目录 `mer_product_catalog` 的同一改动走 FW-2 之后的 Flyway 迁移 | M4 | 数据 |
 | 库表 | D1 收款尝试表通用化：n_trade V3 加 `entry`、`present_as`，`terminal_no` 可空并回填；V4 删 `product_code` | M6a / M6d | 已定（ADR-071）；DDL，166 由 root 执行 |
 | 端点 | ai-shop `GET/POST /biz/store-orders/{no}/terminal-payments*` 覆盖收款码、链接；`POST /biz/store-orders/collections` 应答加 `attemptNo` | M6a | 加字段、放宽 |
-| 状态 | near-pay 退款状态加 `MANUAL_CONFIRM`；ai-shop 归「处理中」并带原因 | M6c | 待拍板 Q4 |
+| 状态 | near-pay 退款状态加 `MANUAL_CONFIRM`；ai-shop 归「处理中」并带原因 | M6c | Q4 已定：暴露为子原因 |
 | 错误码 / i18n | 拒退原因（账户停用、超出窗口、只能全额、次数或间隔）三语 | M6b | 新词条 |
 | 错误码 / i18n | ai-shop：`SCAN_CODE_CONFLICT`、`CHECKOUT_REVOKED`、LINE 退款拒绝原因 5 条（三语） | M1 / M4 | 新词条，过 `BackendI18nParityTest` |
 | 权限码 | 无 | — | — |
@@ -133,7 +142,7 @@
 | **M3 店员扫码** | Pocket 扫码接入；终端单按门店 POS 绑定选渠道（ADR-070），终端只做安全校验 | M1（NP-1）、M2 | 加数据 | 6 |
 | **M4 扫码退款** | LINE POS 退款上线；撤销看渠道能力；扫码单退款不读卡 | M3 | 数据 | 4 |
 | **M5 蓝新与 LINE 线上口径** | LINE 线上补确认（依赖 U1）；蓝新请款前部分退款在 prepare 阶段提示；钱包退款查询核对付款方式；会话 EXPIRED 写入库；ai-shop 查询可刷新 | M2 | 加参数 | 5 |
-| **M6 结构收敛** | M6a 收款尝试通用化；M6b 退款准入合一；M6c 渠道退款规格与人工确认；M6d 删 `product_code`（§2.3） | M1–M5，拍板 Q1–Q7 | 是 | 约 17 |
+| **M6 结构收敛** | M6a 收款尝试通用化；M6b 退款准入合一；M6c 渠道退款规格与人工确认；M6d 删 `product_code`（§2.3） | M1–M5；Q1–Q7 已拍板 | 是 | 约 17 |
 
 **上线顺序**：M0 → M1 → M2 → M3 + M4 同时上线（LINE POS 不能退款就不开放收款）→ M5 → M6。
 
@@ -213,7 +222,7 @@ ai-shop 在 M4 不改代码：扫码单在 `ord_terminal_payment` 里有记录�
 | **NP-12** | near-pay | 新增 `CheckoutSessionExpiryJob`；`InternalOrderEntry.queryOrder:147` | 会话 EXPIRED 写入库；ai-shop 查询支持 `refresh=true`（复用 `PendingAttemptPolicy` 限流） |
 | **AS-5** | ai-shop | `AS-gw/payclient/port/AcquiringStoreTerminalPaymentPort.java` 查询 | 对账任务查询时带 `refresh=true` |
 
-#### M6 结构收敛（方案草稿 2026-12-16，待拍板）
+#### M6 结构收敛（2026-12-16 拍板，按推荐）
 
 对照代码：ai-shop `main` = `534061e43`，near-pay `main` = `efb424af5`，Pocket `main` = `75222196`。
 M6 拆成四段，每段可以单独上线；M6a 与 M6b、M6c 互不依赖，可以并行。
@@ -299,9 +308,9 @@ ALTER TABLE ord_terminal_payment MODIFY COLUMN entry varchar(24) NOT NULL COMMEN
 | **AS-15** | ai-shop | `RemoteRefundOutcome`、三语词条 | 远端 `MANUAL_CONFIRM` 仍归「处理中」，但带原因，显示「处理中 · 待人工确认」（Q4） |
 | **PK-6** | Pocket | `CardRefund`、退款结果页 | 同上的提示 |
 
-##### 待拍板
+##### 已拍板（2026-12-16，用户：Q1–Q7 都按推荐）
 
-| # | 问题 | 推荐 | 备选 |
+| # | 问题 | 结论（= 推荐） | 未采纳 |
 |---|---|---|---|
 | Q1 | **换码**：同一张子单已有待付收款码，店员按「换一组码」 | 同一事务把旧行改成新终态 `REPLACED`（新状态值，走常量；不占 `active_key`）并插入新行；near-pay 拒绝（旧码已发往渠道，NP-2）时新行 FAILED、旧行按版本号改回 PENDING | 旧行保持进行中，先等 near-pay 撤销确认再建新行（多一次往返，店员要等） |
 | Q2 | **切换入口**：有待付收款码时店员改刷卡 | 终端发起时自动撤回同单待付的收款码（与 Q1 同一套撤回）；已发往渠道的照旧拒绝，提示「顾客正在付款」 | 直接拒绝，要店员先手动「撤回收款码」 |
@@ -482,7 +491,7 @@ terminalNo      : 终端号，非终端单为空
 
 ### M6（未开始）
 
-方案草稿见 §2.3「M6 结构收敛」，等 Q1–Q7 拍板后开工。
+方案见 §2.3「M6 结构收敛」；Q1–Q7 已按推荐拍板，AC14–AC22 补进 §0.1。
 
 ## §7 确认与完成
 
@@ -498,3 +507,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | M5 完成 NP-10、NP-12、AS-5（未推送），见 §6；NP-11 仍待 U1；M6 待拍板 |
 | 2026-12-16 | U1 定案；NP-11、拒绝原因（三仓库）、PK-3 扫码画面完成，见 §6 M5；M6 未开始，待另起 TDD 段落拍板 |
 | 2026-12-16 | M0–M5 三个仓库合并进 main 并推送；M6 方案草稿写入 §2.3（拆 M6a–M6d，待拍板 Q1–Q7） |
+| 2026-12-16 | 用户拍板 Q1–Q7 都按推荐；补 AC14–AC22；开工 M6a |
