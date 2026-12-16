@@ -372,11 +372,11 @@ class CommerceAccessSecurityFlowTest {
             // holds
             // the exact lock used by entitlement changes until the actual service transaction
             // commits.
-            new StoreRoleGrants(f.jdbc).grant("S", "MA", "VIEWER", "SYSTEM");
-            new RolePointStore(f.jdbc).replace("M", "VIEWER", Set.of("biz:store"));
             f.jdbc.update(
                     "INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
                             + " VALUES ('M','VIEWER','view','[\"biz:store\"]',NOW(),NOW())");
+            new StoreRoleGrants(f.jdbc).grant("S", "MA", "VIEWER", "SYSTEM");
+            new RolePointStore(f.jdbc).replace("M", "VIEWER", Set.of("biz:store"));
             f.jdbc.update("UPDATE mch_account SET is_owner=0 WHERE mch_account_no='MA'");
             mvc.perform(
                             post("/biz/stores/S/end-sessions")
