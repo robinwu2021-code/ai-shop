@@ -39,9 +39,7 @@ import tools.jackson.databind.ObjectMapper;
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
-                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
-                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+            "spring.autoconfigure.exclude=ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
                 + "ai.neargo.common.data.DataAutoConfiguration"
         })
 @ActiveProfiles("test")

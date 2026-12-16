@@ -29,9 +29,10 @@ class MallHostConfigurationTest {
                 .withBean(
                         ai.neargo.commerce.api.foundation.FoundationAuthorityPort.class,
                         () -> mock(ai.neargo.commerce.api.foundation.FoundationAuthorityPort.class))
-                .withBean(
-                        ai.neargo.commerce.api.mall.StorefrontFacade.class,
-                        () -> mock(ai.neargo.commerce.api.mall.StorefrontFacade.class))
+                .withBean("platformDataSource", javax.sql.DataSource.class, () -> mock(javax.sql.DataSource.class))
+                .withBean("platformTxManager", org.springframework.transaction.PlatformTransactionManager.class,
+                        () -> mock(org.springframework.transaction.PlatformTransactionManager.class))
+                .withBean(MallForwarder.class, () -> mock(MallForwarder.class))
                 .withBean(AccountSessionVerifier.class, () -> mock(AccountSessionVerifier.class))
                 .withBean(
                         MallOperatorSessions.class,
@@ -49,24 +50,7 @@ class MallHostConfigurationTest {
                                     .hasSingleBean(CatalogAuthorizationPort.class)
                                     .hasSingleBean(ActorAuthorizationPort.class)
                                     .hasSingleBean(BusinessEndReadinessPort.class)
-                                    .hasSingleBean(CheckoutReadinessPort.class)
                                     .doesNotHaveBean(PlatformPaymentPort.class);
-                            var readiness =
-                                    context.getBean(CheckoutReadinessPort.class)
-                                            .evaluate(
-                                                    new StoreSnapshot(
-                                                            new StoreRef("MAIN", "S"),
-                                                            "merchant",
-                                                            "RETAIL",
-                                                            StoreStatus.ACTIVE,
-                                                            CommerceModel.STORE_V1),
-                                                    new Money("TWD", 69900),
-                                                    java.util.List.of());
-                            assertThat(readiness.available()).isFalse();
-                            assertThat(readiness.reasons())
-                                    .contains(
-                                            "PAYMENT_COORDINATION_DISABLED",
-                                            "PAYER_BINDING_UNPROVEN");
                             assertThat(
                                             context.getBean(BusinessEndReadinessPort.class)
                                                     .acceptedDeployments("MAIN"))

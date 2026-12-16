@@ -107,16 +107,13 @@ final class AccessMysqlFixture implements AutoCloseable {
             }
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
-            // schema-test.sql 的 mch_store 停在旧形状；补上 MchStore 实体已映射的营业状态列（与 schema-platform-test.sql 一致）
-            jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state varchar(8) NOT NULL DEFAULT 'OPEN',"
-                    + " ADD COLUMN pause_reason varchar(16) NULL, ADD COLUMN paused_at datetime(3) NULL,"
-                    + " ADD COLUMN offline_violation_no varchar(64) NULL,"
-                    + " ADD COLUMN accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE'"
-                    + " AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0"
-                    + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
+            businessState(jdbc);
             MysqlStoreRoleFixture.install(jdbc);
             MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
             MysqlStoreRoleFixture.installTables(jdbc, "mch_login", "mch_login_credential");
+            // 端权益授权（平台商城写入）与建分店防重
+            MysqlStoreRoleFixture.installTables(jdbc, "commerce_event_inbox");
+            grantTables(jdbc);
             jdbc.update("INSERT INTO mch_login(login_no,origin,status) VALUES ('U','SIGNUP','ACTIVE')");
             jdbc.update(
                     "INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('U',NOW(),NOW())");
@@ -186,6 +183,49 @@ final class AccessMysqlFixture implements AutoCloseable {
                         schema + "i", String.class, LoginUser.class, Duration.ofMinutes(10), 100);
         audit = new LoginLogWriter(new LoginLogDao(JdbcClient.create(ds), profile), profile);
         store = new DbTokenStore(Realm.MERCHANT, profile, dao, loader, sc, ic, audit, clock);
+    }
+
+    /** The grant tables as production has them: the design, then both later migrations. */
+    static void grantTables(JdbcTemplate jdbc) throws java.io.IOException {
+        var grants = java.util.regex.Pattern.compile("(?s)CREATE TABLE[^;]*?mch_store_end_grant.*?;").matcher(
+                new ClassPathResource("db/n_platform/V1__platform_design.sql")
+                        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        if (!grants.find()) throw new IllegalStateException("Missing design of mch_store_end_grant");
+        jdbc.execute(grants.group());
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new ClassPathResource("db/n_platform/V3__mall_end_activation.sql"),
+                new ClassPathResource("db/n_platform/V4__store_end_grant_revision.sql")).execute(jdbc.getDataSource());
+    }
+
+    static void businessState(JdbcTemplate jdbc) {
+        // schema-test.sql 的 mch_store 停在旧形状；补上 MchStore 实体已映射的营业状态列（与 schema-platform-test.sql 一致）
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state varchar(8) NOT NULL DEFAULT 'OPEN',"
+                + " ADD COLUMN pause_reason varchar(16) NULL, ADD COLUMN paused_at datetime(3) NULL,"
+                + " ADD COLUMN offline_violation_no varchar(64) NULL,"
+                + " ADD COLUMN accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE'"
+                + " AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0"
+                + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
+    }
+
+    /** What platstore writes into the host once a right is bought, changed or withdrawn. */
+    void grant(String code, String end, String client, long revision,
+            ai.neargo.commerce.api.subscription.AccessSegment... segments) {
+        var withdrawn = segments.length == 0 ? Set.of("free", "paid") : Set.<String>of();
+        new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore(ds).applyAll(
+                new ai.neargo.commerce.api.common.StoreRef("MAIN", "S"),
+                List.of(new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Task(
+                        code + "-" + revision,
+                        new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Change("S", code, end,
+                                client, "op-" + revision, clock.millis(), revision, "U", "TEST", withdrawn,
+                                List.of(segments)))));
+    }
+
+    /** The permanent rights of the free plan. */
+    void grantFree(long revision) {
+        Map.of("END_BIZ_APP", "BIZ_APP", "END_APP_POS", "APP_POS").forEach((code, end) ->
+                grant(code, end, end.equals("BIZ_APP") ? "biz-app" : "pos-app", revision,
+                        new ai.neargo.commerce.api.subscription.AccessSegment("free", code,
+                                Instant.ofEpochMilli(clock.millis()), null)));
     }
 
     public void close() {

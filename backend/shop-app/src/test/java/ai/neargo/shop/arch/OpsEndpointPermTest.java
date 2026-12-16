@@ -91,7 +91,7 @@ class OpsEndpointPermTest {
                 "ai/neargo/commerce/starter/http/MallHttpSupport.java");
         assertThat(BizEndpointSource.parse(Files.readString(support)).methods())
                 .filteredOn(method -> method.owner().equals("MallHttpSupport") && method.name().equals("operator"))
-                .singleElement().satisfies(method -> assertThat(method.calls("context.operator(capability)")).isTrue());
+                .isNotEmpty().allSatisfy(method -> assertThat(method.calls("context.operator(capability)")).isTrue());
         Map<String, Boolean> endpoints = scanOpsEndpoints();
         assertThat(endpoints).as("一个端点都没扫到 —— 正则或目录结构变了？").isNotEmpty();
 
@@ -247,9 +247,9 @@ class OpsEndpointPermTest {
         return false;
     }
 
-    // MallHttpSupport.operator authenticates the capability before dispatching to either provider.
+    // MallHttpSupport.operator authenticates the capability before forwarding to platstore.
     static final String ROUTED_OPERATOR =
-            "\\breturn\\s+operator\\(\\s*store\\s*,\\s*\"(?<routedOperator>commerce:[a-z:_-]+)\"\\s*,";
+            "\\breturn\\s+operator\\(\\s*(?:[A-Za-z_]+\\s*,\\s*)?\"(?<routedOperator>commerce:[a-z:_-]+)\"\\s*,";
     private static final Pattern OPERATOR_CALL =
             Pattern.compile("context\\.operator\\(\"[a-z][a-z:_-]*\"\\)|" + ROUTED_OPERATOR);
 

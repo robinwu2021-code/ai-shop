@@ -1,11 +1,8 @@
 package ai.neargo.shop.portal.internal;
 
-import ai.neargo.commerce.api.common.StoreRef;
 import ai.neargo.commerce.api.mall.MallException;
-import ai.neargo.commerce.api.port.MallStoreWriter;
 import ai.neargo.commerce.api.port.MallStoreWriter.Provider;
-import ai.neargo.commerce.api.port.StoreDirectoryPort;
-import ai.neargo.shop.commercebridge.MallRoutingProperties;
+import ai.neargo.shop.commercebridge.PlatstoreCalls;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -21,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -55,20 +53,12 @@ final class InternalMallProviderController {
             @Size(max = 64) String ticketNo,
             @Size(max = 128) String reconciliationRef) {}
 
-    private final MallStoreWriter writers;
+    private final PlatstoreCalls mall;
     private final Operators operators;
-    private final StoreDirectoryPort stores;
-    private final MallRoutingProperties settings;
 
-    InternalMallProviderController(
-            MallStoreWriter writers,
-            Operators operators,
-            MallRoutingProperties settings,
-            StoreDirectoryPort stores) {
-        this.stores = stores;
-        this.writers = writers;
+    InternalMallProviderController(PlatstoreCalls mall, Operators operators) {
+        this.mall = mall;
         this.operators = operators;
-        this.settings = settings;
     }
 
     @PostMapping("/internal/platstore/providers/{storeNo}")
@@ -86,33 +76,11 @@ final class InternalMallProviderController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if (!storeNo.matches("[A-Za-z0-9_-]{1,64}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        var store = new StoreRef("MAIN", storeNo);
-        if (c.action() == Action.STATUS) {
-            if (stores.find(store).isEmpty())
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-            return ResponseEntity.ok(writers.resolve(store, settings.initial(storeNo)));
-        }
-        if (c.expectedEpoch() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        long epoch = c.expectedEpoch();
-        return switch (c.action()) {
-            case PAUSE -> ResponseEntity.ok(writers.pause(store, epoch, operator));
-            case RESUME -> ResponseEntity.ok(writers.resume(store, epoch, operator));
-            case HANDOVER -> {
-                if (c.target() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-                yield ResponseEntity.ok(writers.handover(store, epoch, c.target(), operator));
-            }
-            case IN_FLIGHT -> ResponseEntity.ok(writers.inFlight(store, epoch, 100));
-            case RECONCILE -> {
-                if (c.ticketNo() == null
-                        || c.ticketNo().isBlank()
-                        || c.reconciliationRef() == null
-                        || c.reconciliationRef().isBlank())
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-                writers.reconcile(store, epoch, c.ticketNo(), operator, c.reconciliationRef());
-                yield ResponseEntity.noContent().build();
-            }
-            default -> throw new IllegalStateException();
-        };
+        if (!operator.matches("[A-Za-z0-9_.@-]{1,64}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        // Only platstore keeps and changes who may write a store's orders.
+        return ResponseEntity.ok(mall.command("writers/" + storeNo, "platstore:writer:change", null, storeNo,
+                List.of("MALL_OPERATOR:" + operator), c));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -122,6 +90,9 @@ final class InternalMallProviderController {
 
     @ExceptionHandler(MallException.class)
     ResponseEntity<?> conflict(MallException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("reason", e.code()));
+        var status = PlatstoreCalls.unavailable(e) ? HttpStatus.SERVICE_UNAVAILABLE
+                : "NOT_FOUND".equals(e.code()) ? HttpStatus.NOT_FOUND
+                : "INVALID_REQUEST".equals(e.code()) ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+        return ResponseEntity.status(status).body(Map.of("reason", e.code()));
     }
 }

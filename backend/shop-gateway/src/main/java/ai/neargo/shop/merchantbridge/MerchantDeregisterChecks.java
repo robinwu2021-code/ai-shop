@@ -1,6 +1,6 @@
 package ai.neargo.shop.merchantbridge;
 
-import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.commercebridge.PlatstoreStores;
 import ai.neargo.shop.merchant.service.MerchantAccountService.Blocker;
 import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.spi.trade.OpenOrderPort;
@@ -31,16 +31,15 @@ public class MerchantDeregisterChecks {
 
     private final MerchantStaffService staff;
     private final OpenOrderPort openOrders;
-    private final NamedParameterJdbcTemplate platform;
+    private final ObjectProvider<PlatstoreStores> mall;
     private final ObjectProvider<DataSource> payDataSource;
 
     public MerchantDeregisterChecks(MerchantStaffService staff, OpenOrderPort openOrders,
-                                    @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource platform,
+                                    ObjectProvider<PlatstoreStores> mall,
                                     @Qualifier("payDataSource") ObjectProvider<DataSource> payDataSource) {
         this.staff = staff;
         this.openOrders = openOrders;
-        // mch_subscription_period 在 n_base：走平台句柄，不走主库（TDD-n_base单句柄 AC4）
-        this.platform = new NamedParameterJdbcTemplate(platform);
+        this.mall = mall;
         this.payDataSource = payDataSource;
     }
 
@@ -83,36 +82,9 @@ public class MerchantDeregisterChecks {
         return n == null ? 0 : n;
     }
 
-    private volatile Boolean commerceInstalled;
-
-    /**
-     * The commerce schema is migrated by its own runner and is absent where the plan module is not
-     * deployed; such a deployment sells no plans. Any other SQL failure propagates.
-     */
-    private boolean commerceInstalled() {
-        Boolean known = commerceInstalled;
-        if (known != null) return known;
-        boolean found = Boolean.TRUE.equals(platform.getJdbcTemplate().execute(
-                (org.springframework.jdbc.core.ConnectionCallback<Boolean>) c -> {
-                    var meta = c.getMetaData();
-                    for (String name : new String[] {"mch_subscription_period", "MCH_SUBSCRIPTION_PERIOD"}) {
-                        try (var rs = meta.getTables(c.getCatalog(), null, name, new String[] {"TABLE"})) {
-                            if (rs.next()) return true;
-                        }
-                    }
-                    return false;
-                }));
-        commerceInstalled = found;
-        return found;
-    }
-
-    /** Owned stores with a cash-paid plan period that has not ended. */
+    /** Owned stores with a cash-paid plan period that has not ended. A mall that cannot answer fails the check. */
     private List<String> paidPlanStores(List<String> stores) {
-        if (stores.isEmpty() || !commerceInstalled()) return List.of();
-        // NORMAL and FROZEN periods are still owed time; CONVERTED / REFUNDED / REVOKED are settled.
-        return platform.queryForList(
-                "SELECT DISTINCT store_no FROM mch_subscription_period WHERE deleted = 0 AND store_no IN (:s)"
-                        + " AND state IN ('NORMAL','FROZEN') AND cash_basis_minor > 0 AND effective_end_at > :now",
-                new MapSqlParameterSource("s", stores).addValue("now", System.currentTimeMillis()), String.class);
+        PlatstoreStores plans = mall.getIfAvailable();
+        return stores.isEmpty() || plans == null ? List.of() : plans.paid(stores, System.currentTimeMillis());
     }
 }

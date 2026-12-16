@@ -319,7 +319,6 @@
 /biz/stored-value/recharges/{rechargeNo}/receive
 /biz/stored-value/recharges/{rechargeNo}/submit
 /biz/stored-value/records/{recordNo}
-/biz/stores/${shop.commerce.preview.store}/mall/products
 /biz/stores/{storeNo}/appointment-slots
 /biz/stores/{storeNo}/channel-after-sale-decisions
 /biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued

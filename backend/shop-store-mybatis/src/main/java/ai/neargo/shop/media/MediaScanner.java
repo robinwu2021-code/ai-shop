@@ -77,7 +77,8 @@ public class MediaScanner {
         int marked = 0;
 
         for (SysMediaAsset a : assets) {
-            if (SysMediaAsset.OFFLINE_RECEIPT.equals(a.getBizType())) {
+            // 商城付款凭证的引用记录在 platstore，这里看不到，一律保留
+            if (SysMediaAsset.OFFLINE_RECEIPT.equals(a.getBizType()) || SysMediaAsset.MALL_RECEIPT.equals(a.getBizType())) {
                 continue;
             }
             String label = referenced.get(a.getAssetKey());

@@ -38160,41 +38160,6 @@
         "module": "commerce"
       },
       {
-        "host": "MallOrderStatusMapper",
-        "name": "COMPLETED",
-        "value": "COMPLETED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "FULFILLING",
-        "value": "FULFILLING",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "PENDING_PAYMENT",
-        "value": "PENDING_PAYMENT",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
         "host": "ElecInternal",
         "name": "RESULT_QUOTED",
         "value": "QUOTED",
@@ -45910,6 +45875,13 @@
       },
       {
         "host": "SysMediaAsset",
+        "name": "MALL_RECEIPT",
+        "value": "MALLPAY",
+        "zh": "商城线下付款凭证",
+        "module": "shop-store-mybatis"
+      },
+      {
+        "host": "SysMediaAsset",
         "name": "AVATAR",
         "value": "AVATAR",
         "zh": "C 端用户头像，公开读（C-AC-08）。",
@@ -46458,33 +46430,6 @@
         "module": "shop-base"
       },
       {
-        "name": "CatalogErrorCode",
-        "values": [
-          "INVALID_ARGUMENT",
-          "NOT_FOUND",
-          "VERSION_CONFLICT",
-          "FORBIDDEN",
-          "IMMUTABLE_VERSION",
-          "CATEGORY_TOO_DEEP",
-          "CATEGORY_CYCLE",
-          "CATEGORY_HAS_CHILDREN",
-          "CATEGORY_IN_USE",
-          "CATEGORY_UNAVAILABLE"
-        ],
-        "zh": "Stable module outcomes; transport adapters map codes rather than parsing messages.",
-        "module": "commerce"
-      },
-      {
-        "name": "CatalogLockMode",
-        "values": [
-          "NONE",
-          "SHARED",
-          "EXCLUSIVE"
-        ],
-        "zh": "Shared current reads support READ COMMITTED and real READ ONLY host transactions.",
-        "module": "commerce"
-      },
-      {
         "name": "Cell",
         "values": [
           "ALLOW",
@@ -46675,17 +46620,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "DeliveryStatus",
-        "values": [
-          "SENT",
-          "RETRYABLE",
-          "UNKNOWN",
-          "PERMANENT_FAILURE"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Deployment",
@@ -47346,19 +47280,6 @@
       {
         "name": "Fulfillment",
         "values": [
-          "WAIT_INVENTORY",
-          "PENDING",
-          "PROCESSING",
-          "PARTIAL",
-          "COMPLETED",
-          "FAILED"
-        ],
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "name": "Fulfillment",
-        "values": [
           "CHANNEL_DELIVERY",
           "STORE_PICKUP",
           "SHIPMENT"
@@ -47969,20 +47890,6 @@
         "module": "shop-gateway"
       },
       {
-        "name": "NoticeStatus",
-        "values": [
-          "PENDING",
-          "SENDING",
-          "SENT",
-          "RETRYABLE",
-          "UNKNOWN",
-          "DEAD",
-          "SUPERSEDED"
-        ],
-        "zh": "",
-        "module": "commerce"
-      },
-      {
         "name": "NumberingMode",
         "values": [
           "LOCAL_RANGE",
@@ -48089,15 +47996,6 @@
         ],
         "zh": "订单（ord_sub_order）状态。",
         "module": "shop-core"
-      },
-      {
-        "name": "Origin",
-        "values": [
-          "ORDER",
-          "GRANT"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Outcome",
@@ -48293,19 +48191,6 @@
         ],
         "zh": "收款开通状态。",
         "module": "shop-gateway"
-      },
-      {
-        "name": "Payment",
-        "values": [
-          "UNPAID",
-          "PAYING",
-          "PAYMENT_UNKNOWN",
-          "CANCEL_PENDING",
-          "PAID",
-          "CLOSED"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "PaymentEvent",
@@ -48801,17 +48686,6 @@
         "module": "shop-core"
       },
       {
-        "name": "Refund",
-        "values": [
-          "NONE",
-          "REFUNDING",
-          "PARTIAL",
-          "REFUNDED"
-        ],
-        "zh": "",
-        "module": "commerce"
-      },
-      {
         "name": "RefundProgress",
         "values": [
           "NONE",
@@ -48947,16 +48821,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "SaleTarget",
-        "values": [
-          "PLAN",
-          "SKU",
-          "PRODUCT"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "SalesMode",
@@ -49649,15 +49513,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "UnusedDigital",
-        "values": [
-          "FULL_ORIGINAL_ALLOCATION",
-          "MANUAL_ONLY"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Usage",
@@ -53488,22 +53343,6 @@
       "name": "ORDER",
       "type": "Comparator<Row>",
       "value": "Comparator.comparingLong(Row::createdAt).reversed() .thenComparing(Row::model).thenComparing(Row::orderNo, Comparator.reverseOrder())",
-      "zh": "",
-      "module": "commerce"
-    },
-    {
-      "host": "CategoryService",
-      "name": "MAX_DEPTH",
-      "type": "int",
-      "value": "3",
-      "zh": "",
-      "module": "commerce"
-    },
-    {
-      "host": "MallRecoveryScheduler",
-      "name": "MAX_LIMIT",
-      "type": "int",
-      "value": "500",
       "zh": "",
       "module": "commerce"
     },

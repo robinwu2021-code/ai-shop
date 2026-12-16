@@ -102,13 +102,7 @@ class BizFoundationAccessMysqlTest {
     void logoutInvalidatesEndProofWithoutRevokingSecondSession() throws Exception {
         try (var f = new AccessMysqlFixture();
                 var web = new AnnotationConfigWebApplicationContext()) {
-            new ai.neargo.commerce.persistence.CommerceMigrationRunner(f.ds).migrate();
-            CommerceAccessSecurityFlowTest.seedSubscriptions(
-                    f,
-                    new ai.neargo.commerce.api.common.StoreRef("MAIN", "S"),
-                    new ai.neargo.commerce.persistence.JdbcSubscriptionRepository(
-                            f.ds, ns -> java.util.UUID.randomUUID().toString()),
-                    new org.springframework.transaction.support.TransactionTemplate(f.manager));
+            f.grantFree(1);
             var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
             var account = TokenStore.SessionData.of(LoginUser.merchantByUser("U", "owner"));
             String token = f.store.issue(account);

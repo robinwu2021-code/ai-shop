@@ -1,18 +1,10 @@
 package ai.neargo.shop.commercebridge;
 
-import ai.neargo.commerce.api.common.StoreRef;
-import ai.neargo.commerce.api.fulfillment.PaymentFacade;
-import ai.neargo.commerce.api.mall.RefundFacade;
-import ai.neargo.commerce.api.port.CheckoutReadinessPort;
 import ai.neargo.commerce.api.port.OfflineCollectionPort;
 import ai.neargo.commerce.api.port.PrivateEvidencePort;
 import ai.neargo.commerce.api.port.PaidStoreActivationPort;
 import ai.neargo.shop.merchant.service.StoreOperationalReviewService;
 import ai.neargo.shop.auth.*;
-import ai.neargo.shop.platform.OpsService;
-import ai.neargo.common.security.rbac.Permissions;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import ai.neargo.shop.config.MallOperatorSessions;
 import ai.neargo.shop.inventory.service.CoordinatedInventoryService;
 import ai.neargo.shop.media.MediaStore;
@@ -41,22 +33,14 @@ import java.util.*;
         havingValue = "true")
 @EnableConfigurationProperties(ShopMallProperties.class)
 class ShopMallConfiguration {
+    /** Called by platstore once the order is paid, in the host's own transaction. */
     @Bean
     PaidStoreActivationPort mallPaidStoreActivation(
             StoreOperationalReviewService reviews,
-            @Qualifier("platformTxManager") ObjectProvider<PlatformTransactionManager> platform,
-            @Value("${shop.modules.mall.datasource:}") String mallSource) {
-        if (!mallSource.isBlank()) {
-            var tx = new TransactionTemplate(platform.getObject());
-            return new PaidStoreActivationPort() {
-                @Override public boolean separateDatabase() { return true; }
-                @Override public void activate(StoreRef store, String entity, String order, long purchasedAt, long at) {
-                    tx.executeWithoutResult(status -> reviews.activatePaid(store.tenantNo(), entity,
-                            store.storeNo(), "STORE", order, purchasedAt, at));
-                }
-            };
-        }
-        return (store,entity,order,purchasedAt,at) -> reviews.activatePaid(store.tenantNo(),entity,store.storeNo(),"STORE",order,purchasedAt,at);
+            @Qualifier("platformTxManager") PlatformTransactionManager platform) {
+        var tx = new TransactionTemplate(platform);
+        return (store, entity, order, purchasedAt, at) -> tx.executeWithoutResult(status ->
+                reviews.activatePaid(store.tenantNo(), entity, store.storeNo(), "STORE", order, purchasedAt, at));
     }
 
     @Bean
@@ -96,11 +80,8 @@ class ShopMallConfiguration {
     ai.neargo.commerce.api.foundation.FoundationPurchaseAvailabilityPort mallFoundationAvailability(
             ai.neargo.commerce.api.foundation.FoundationAuthorityPort foundation,
             ShopMallAuthority authority,
-            ai.neargo.commerce.api.mall.StorefrontFacade storefront, ObjectProvider<MallProviderRouter> routing) {
-        return new ShopMallFoundationAvailability(foundation, authority, (actor, store) -> {
-            var router = routing.getIfAvailable();
-            return router == null ? storefront.catalog(actor,store) : router.catalog(actor,store,storefront);
-        });
+            MallForwarder mall) {
+        return new ShopMallFoundationAvailability(foundation, authority, mall::storefront);
     }
 
     @Bean
@@ -121,25 +102,6 @@ class ShopMallConfiguration {
             return ShopMallHardwareInventoryAdapter.untracked();
         return new ShopMallHardwareInventoryAdapter(
                 inventory.getIfAvailable(), settings.inventoryMappings());
-    }
-
-    @Bean
-    CheckoutReadinessPort mallCheckoutReadiness(
-            ShopMallHardwareInventoryAdapter inventory,
-            ShopMallPayerBindings bindings,
-            @Value("${commerce.mall.payment.enabled:false}") boolean enabled,
-            @Value("${commerce.mall.payment.platform-merchant-no:}") String recipient,
-            @Value("${commerce.mall.payment.routes:}") String routes,
-            @Value("${commerce.mall.offline.enabled:false}") boolean offlineEnabled) {
-        Set<String> allowed = new HashSet<>();
-        for (String route : routes.split(",")) allowed.add(route.trim());
-        // 线上收款通道原先来自本地支付通道的平台收款能力；主应用不再内嵌支付，没有可选通道。
-        List<CheckoutReadinessPort.PaymentOption> options = List.of();
-        Set<String> offline = enabled && offlineEnabled
-                ? Stream.of("BANK_TRANSFER","SALES_COLLECTION").filter(m->allowed.contains("OFFLINE:"+m)).collect(Collectors.toSet())
-                : Set.of();
-        return new ShopMallCheckoutReadiness(
-                enabled, inventory, () -> options, bindings, offline, recipient);
     }
 
     /**

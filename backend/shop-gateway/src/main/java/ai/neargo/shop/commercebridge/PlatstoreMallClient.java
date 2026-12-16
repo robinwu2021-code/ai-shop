@@ -50,7 +50,13 @@ final class PlatstoreMallClient {
         this.key = key;
     }
 
+    static final Duration COMMAND = Duration.ofSeconds(30);
+
     Reply send(Caller who, String method, String path, String contentType, byte[] body) {
+        return send(who, method, path, contentType, body, COMMAND);
+    }
+
+    Reply send(Caller who, String method, String path, String contentType, byte[] body, Duration timeout) {
         if (key == null || key.isBlank()) throw new MallException("DEPLOYMENT_UNAVAILABLE");
         var base =
                 locator.baseUrlOf("PLATSTORE")
@@ -76,7 +82,7 @@ final class PlatstoreMallClient {
         var encoded = SignedContextCodec.encode(identity);
         var request =
                 HttpRequest.newBuilder(URI.create(base + path))
-                        .timeout(Duration.ofSeconds(30))
+                        .timeout(timeout)
                         .header(SignedContextCodec.HEADER_CONTEXT, encoded)
                         .header(
                                 SignedContextCodec.HEADER_SIGNATURE,

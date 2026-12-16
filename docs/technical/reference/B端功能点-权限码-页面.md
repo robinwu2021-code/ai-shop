@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**56 个权限码 × 6 个角色 × 537 个受控功能点**
-（另有 0 个登录即可、67 个「任一权限即可」）。
+统计：**56 个权限码 × 6 个角色 × 541 个受控功能点**
+（另有 0 个登录即可、66 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -27,7 +27,7 @@
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 38 | ✅ | ✅ | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | ✅ | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 26 | ✅ | ✅ | — | — | — | — |
-| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 18 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
+| `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 21 | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | ✅ | ✅ | — | — | — |
@@ -46,13 +46,13 @@
 | `pay:ent:read` | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `biz:invoice:void` | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | ✅ | — | — | — | — |
 | `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 3 | ✅ | — | ✅ | — | — | — |
 | `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:sv:consume:create` | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:ent:use` | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:export` | `PRINT_EXPORT` | 更正与作废 App 外收款记录（原因必填、留痕） | 3 | ✅ | ✅ | ✅ | — | — | — |
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 2 | ✅ | — | ✅ | — | — | — |
 | `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | ✅ | ✅ | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -441,6 +441,7 @@
 | 物流更新记录 | GET | `/biz/order/:orderNo/logistics-updates` | `mOrderUpdates` | order |
 | 物流轨迹 | GET | `/biz/order/:orderNo/trace` | `mOrderTrace` | order |
 | 按优先级分页的订单待办 | GET | `/biz/order/worklist` | `mOrderWorklist` | orders |
+| —（b-app 未接） | — | `/biz/order/summary` | — | — |
 | —（b-app 未接） | — | `/biz/store-orders/{}` | — | — |
 | —（b-app 未接） | — | `/biz/checkout/{}/offline-receipts/{}` | — | — |
 | —（b-app 未接） | — | `/biz/checkout/{}/offline-receipts/lookup` | — | — |
@@ -451,6 +452,8 @@
 | —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges` | — | — |
 | —（b-app 未接） | — | `/biz/auth/pos-pin/recovery/challenges/{}/verify` | — | — |
 | —（b-app 未接） | — | `/biz/auth/pos-pin/recovery` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/settlements/{}` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/{}/tender` | — | — |
 | —（b-app 未接） | — | `/biz/service-orders/{}/manual-admission` | — | — |
 | —（b-app 未接） | — | `/biz/service-orders/{}/manual-source` | — | — |
 
@@ -756,6 +759,16 @@
 | —（b-app 未接） | — | `/biz/pricing-tax-settings/reset` | — | — |
 | —（b-app 未接） | — | `/biz/goods/{}/skus/{}/pricing-policy` | — | — |
 
+### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
+
+**可用角色**：老板、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/store-orders` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+
 ### `pay:sv:recharge:create`　查看主体级权益目录，不授予变更能力
 
 **可用角色**：老板
@@ -813,15 +826,6 @@
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/reset` | — | — |
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/upgrade` | — | — |
-
-### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
-
-**可用角色**：老板、店员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/store-orders` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
 
 ### `pay:cash:receive`　确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替
 
@@ -1075,6 +1079,7 @@
 | `/biz/marketing-summary` | `biz:campaign` | 老板、店长 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
+| `/biz/order/summary` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/order/{}/full` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/pay/v2/channel-account-claims` | `biz:finance` | 老板 |
 | `/biz/pay/v2/channel-account-claims/by-request/{}` | `biz:finance` | 老板 |
@@ -1276,12 +1281,15 @@
 | `/biz/x/food/bottle-custody/{}` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/bottle-custody/{}/movements` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/bottle-custody/{}/withdrawals` | `biz:verify` | 老板、店长、店员 |
+| `/biz/x/food/checks/checkout` | `biz:order:create` | 老板、店员 |
+| `/biz/x/food/checks/{}/tender` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 | `/biz/x/food/service-entitlements/banquet-plan` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/service-entitlements/confirm-attendance` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/service-entitlements/consume` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/service-entitlements/extend` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/service-entitlements/grant` | `biz:verify` | 老板、店长、店员 |
 | `/biz/x/food/service-entitlements/list` | `biz:verify` | 老板、店长、店员 |
+| `/biz/x/food/settlements/{}` | `biz:order:view` | 老板、店长、店员、配送员、客服 |
 
 > 这些是「写了、测了、没人调用」—— 要么排期接上，要么从 `REQUIRED` 删掉。
 > `noStaleEntries` 只拦已删除的端点，**拦不住「端点还在但没人用」**。
@@ -1398,7 +1406,6 @@
 - `/biz/store/snapshots/dine-menu`　
 - `/biz/store/snapshots/members`　
 - `/biz/store/staff-roster`　
-- `/biz/stores/${}/mall/products`　
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　
 - `/biz/stores/{}/end-sessions`　

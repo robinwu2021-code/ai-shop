@@ -13,7 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ai.neargo.commerce.api.access.*;
 import ai.neargo.commerce.api.common.*;
 import ai.neargo.commerce.api.subscription.AccessSegment;
-import ai.neargo.commerce.core.spi.Period;
 import ai.neargo.commerce.persistence.*;
 import ai.neargo.commerce.starter.security.CommerceRoutePolicy;
 import ai.neargo.shop.auth.*;
@@ -94,8 +93,9 @@ class CommerceAccessSecurityFlowTest {
     void missingFreshVerifierPreventsAssemblyOnMerchantApi() {
         new org.springframework.boot.test.context.runner.ApplicationContextRunner()
                 .withPropertyValues("spring.profiles.active=api", "commerce.enabled=true")
-                .withBean(javax.sql.DataSource.class, () -> mock(javax.sql.DataSource.class))
+                .withBean("platformDataSource", javax.sql.DataSource.class, () -> mock(javax.sql.DataSource.class))
                 .withBean(
+                        "platformTxManager",
                         org.springframework.transaction.PlatformTransactionManager.class,
                         () ->
                                 mock(
@@ -232,11 +232,9 @@ class CommerceAccessSecurityFlowTest {
             throws Exception {
         try (var f = new AccessMysqlFixture();
                 var web = new AnnotationConfigWebApplicationContext()) {
-            new CommerceMigrationRunner(f.ds).migrate();
             var ref = new StoreRef("MAIN", "S");
-            var repo = new JdbcSubscriptionRepository(f.ds, ns -> UUID.randomUUID().toString());
             var tx = new TransactionTemplate(f.manager);
-            seedSubscriptions(f, ref, repo, tx);
+            f.grantFree(1);
             var mvc = merchantMvc(f, web, true);
             var resolver = web.getBean(BizIdentityResolver.class);
             var qualification = web.getBean(QualificationPort.class);
@@ -321,7 +319,7 @@ class CommerceAccessSecurityFlowTest {
                             .get("value")
                             .asString();
             verifyOldSnapshot(
-                    f, ref, repo, tx, resolver, web.getBean(EndAccessFacade.class), token, proof);
+                    f, ref, tx, resolver, web.getBean(EndAccessFacade.class), token, proof);
             var refreshed =
                     mvc.perform(issue)
                             .andExpect(status().isOk())
@@ -418,7 +416,7 @@ class CommerceAccessSecurityFlowTest {
                     f.jdbc.queryForObject(
                             "SELECT offline_pay_enabled FROM mch_store WHERE store_no='S'",
                             Integer.class));
-            verifyLockUntilCommit(f, ref, repo, tx, qualification, mvc, write);
+            verifyLockUntilCommit(f, qualification, mvc, write);
             assertEquals(
                     1,
                     f.jdbc.queryForObject(
@@ -572,6 +570,7 @@ class CommerceAccessSecurityFlowTest {
                     b.registerSingleton(
                             "pickupPoints", f.mybatis.getMapper(PickupPointMapper.class));
                     b.registerSingleton("clock", f.clock);
+                    b.registerAlias("dataSource", "platformDataSource");
                     b.registerSingleton("dataSource", f.ds);
                     b.registerSingleton("ownershipWrites", new StoreOwnershipWritePortImpl(f.jdbc));
                     b.registerSingleton("transactionManager", f.manager);
@@ -583,6 +582,14 @@ class CommerceAccessSecurityFlowTest {
                     b.registerSingleton("qual", qualification);
                     b.registerSingleton("stores", f.mybatis.getMapper(MchStoreMapper.class));
                 });
+        var mall = (FakePlatstore) realServices.getOrDefault(FakePlatstore.class, new FakePlatstore());
+        if (enabled)
+            web.addBeanFactoryPostProcessor(beans -> ((org.springframework.beans.factory.support.BeanDefinitionRegistry) beans)
+                    .registerBeanDefinition("platstoreFoundation", new org.springframework.beans.factory.support.RootBeanDefinition(
+                            PlatstoreFoundation.class, () -> new PlatstoreFoundation(mall.calls(), mall.stores(f.ds),
+                                    new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore(f.ds),
+                                    web.getBean(ai.neargo.commerce.api.foundation.FoundationAuthorityPort.class),
+                                    (actor, catalog) -> Set.of(), f.clock))));
         web.register(
                 Web.class,
                 GatewaySecurityConfiguration.class,
@@ -770,71 +777,9 @@ class CommerceAccessSecurityFlowTest {
                                 .andExpect(mixed ? status().isForbidden() : status().isOk()));
     }
 
-    static void seedSubscriptions(
-            AccessMysqlFixture f,
-            StoreRef ref,
-            JdbcSubscriptionRepository repo,
-            TransactionTemplate tx) {
-        tx.executeWithoutResult(
-                status -> {
-                    repo.ensureAccount(
-                            new StoreSnapshot(
-                                    ref, "M", "RETAIL", StoreStatus.ACTIVE, CommerceModel.STORE_V1),
-                            "U");
-                    var account = repo.lock(ref);
-                    var bindings = Map.of("END_BIZ_APP", "BIZ_APP", "END_APP_POS", "APP_POS");
-                    var p =
-                            new Period(
-                                    "free",
-                                    "init",
-                                    "FREE",
-                                    "plan",
-                                    "v",
-                                    "FREE",
-                                    f.clock.millis(),
-                                    f.clock.millis(),
-                                    null,
-                                    bindings,
-                                    0,
-                                    0,
-                                    "CNY",
-                                    "policy",
-                                    false);
-                    repo.insert(account, p, 1, "U");
-                    bindings.forEach(
-                            (code, end) -> {
-                                String client = end.equals("BIZ_APP") ? "biz-app" : "pos-app";
-                                f.jdbc.update(
-                                        """
-INSERT INTO sys_business_end(tenant_no,created_at,updated_at,version,deleted,end_code,entitlement_code,
-  name,scope,allowed_business_types,release_status,sale_enabled,bootstrap_required,enabled,client_id)
-VALUES ('MAIN',NOW(),NOW(),1,0,?,?,?,'STORE','["RETAIL"]','VERIFIED',0,0,1,?)
-""",
-                                        end,
-                                        code,
-                                        end,
-                                        client);
-                                repo.revise(
-                                        ref,
-                                        code,
-                                        "op",
-                                        f.clock.millis(),
-                                        1,
-                                        List.of(),
-                                        List.of(
-                                                new AccessSegment(
-                                                        "free", code, f.clock.instant(), null)),
-                                        List.of(p),
-                                        "U");
-                            });
-                    repo.updateVersion(account, 1, "U");
-                });
-    }
-
     private static void verifyOldSnapshot(
             AccessMysqlFixture f,
             StoreRef ref,
-            JdbcSubscriptionRepository repo,
             TransactionTemplate tx,
             BizIdentityResolver resolver,
             EndAccessFacade business,
@@ -912,16 +857,16 @@ VALUES ('MAIN',NOW(),NOW(),1,0,?,?,?,'STORE','["RETAIL"]','VERIFIED',0,0,1,?)
                         assertEquals(
                                 1L,
                                 f.jdbc.queryForObject(
-                                        "SELECT entitlement_version FROM"
-                                                + " mch_subscription_account",
+                                        "SELECT revision FROM mch_store_end_grant_revision"
+                                                + " WHERE entitlement_code='END_BIZ_APP'",
                                         Long.class));
                         change.executeWithoutResult(
-                                t -> repo.updateVersion(repo.lock(ref), 2, "U"));
+                                t -> f.grantFree(2));
                         assertEquals(
                                 1L,
                                 f.jdbc.queryForObject(
-                                        "SELECT entitlement_version FROM"
-                                                + " mch_subscription_account",
+                                        "SELECT revision FROM mch_store_end_grant_revision"
+                                                + " WHERE entitlement_code='END_BIZ_APP'",
                                         Long.class));
                         assertEquals(
                                 AccessStatus.CONTEXT_REFRESH_REQUIRED,
@@ -938,9 +883,6 @@ VALUES ('MAIN',NOW(),NOW(),1,0,?,?,?,'STORE','["RETAIL"]','VERIFIED',0,0,1,?)
 
     private static void verifyLockUntilCommit(
             AccessMysqlFixture f,
-            StoreRef ref,
-            JdbcSubscriptionRepository repo,
-            TransactionTemplate tx,
             QualificationPort qualification,
             org.springframework.test.web.servlet.MockMvc mvc,
             org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder write)
@@ -965,29 +907,11 @@ VALUES ('MAIN',NOW(),NOW(),1,0,?,?,?,'STORE','["RETAIL"]','VERIFIED',0,0,1,?)
                 assertTrue(entered.await(10, TimeUnit.SECONDS));
                 var revoked =
                         workers.submit(
-                                () ->
-                                        tx.execute(
-                                                st -> {
-                                                    attempted.countDown();
-                                                    var account = repo.lock(ref);
-                                                    var before = repo.segments(ref, "END_BIZ_APP");
-                                                    repo.revise(
-                                                            ref,
-                                                            "END_BIZ_APP",
-                                                            "revoke",
-                                                            f.clock.millis(),
-                                                            3,
-                                                            before,
-                                                            List.of(),
-                                                            List.of(),
-                                                            "U");
-                                                    f.jdbc.update(
-                                                            "UPDATE mch_store_end_grant SET"
-                                                                + " state='REVOKED' WHERE"
-                                                                + " entitlement_code='END_BIZ_APP'");
-                                                    repo.updateVersion(account, 3, "U");
-                                                    return true;
-                                                }));
+                                () -> {
+                                    attempted.countDown();
+                                    f.grant("END_BIZ_APP", "BIZ_APP", "biz-app", 3);
+                                    return true;
+                                });
                 assertTrue(attempted.await(5, TimeUnit.SECONDS));
                 assertThrows(TimeoutException.class, () -> revoked.get(250, TimeUnit.MILLISECONDS));
                 // Host governance changes after admission can commit while this business TX holds

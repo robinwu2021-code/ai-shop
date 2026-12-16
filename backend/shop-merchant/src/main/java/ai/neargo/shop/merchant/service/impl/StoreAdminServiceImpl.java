@@ -23,7 +23,6 @@ import ai.neargo.shop.merchant.service.MerchantStoreCreation;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -157,7 +156,7 @@ public class StoreAdminServiceImpl implements StoreAdminService {
         payMirror.changed(merchantNo); // 收款商户双写（I4 S4）：提交后同步新表
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(s));
         issueLoginCode(s.getStoreNo());
-        commerce.inserted(s, actor);
+        commerce.inserted(s);
         inheritServiceAreas(merchantNo, existing, s.getStoreNo());
         if (cmd.categoryNos() != null) {
             String copyFrom = existing.isEmpty() ? null : existing.getFirst().getStoreNo();

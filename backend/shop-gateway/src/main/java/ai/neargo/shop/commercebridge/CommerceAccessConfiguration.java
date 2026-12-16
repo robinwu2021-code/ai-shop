@@ -13,8 +13,7 @@ import org.springframework.context.annotation.*;
 @ConditionalOnProperty(name = "commerce.enabled", havingValue = "true")
 @Import({
     CommerceStoreDirectoryConfiguration.class,
-    CommerceEndAccessConfiguration.class,
-    ai.neargo.commerce.starter.CommerceFoundationConfiguration.class
+    CommerceEndAccessConfiguration.class
 })
 class CommerceAccessConfiguration {
     @Bean
