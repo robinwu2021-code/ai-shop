@@ -1491,6 +1491,17 @@ class StoreOrderMysqlTest {
         }
     }
 
+    /** 清单 A5：支付服务不可达，作废结果不明：不收现金 */
+    @Test
+    void cashIsRefusedWhenThePayServiceCannotRevokeTheCode() {
+        var view = sale("POS-A5-DOWN");
+        collect(view, "A5-DOWN", "QR");
+        collected("A5-DOWN");
+        collectionStatuses.unreachable = true;
+        assertCode(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS, () -> pay(view, 1000));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + view.storeOrderNo() + "'"));
+    }
+
     /** 清单 A5：先收一部分现金，尾款照样能出码；再收现金时尾款的码先作废 */
     @Test
     void theRestOfAPartlyCashPaidOrderCanStillBeCollected() {
@@ -2817,10 +2828,12 @@ class StoreOrderMysqlTest {
     /** ADR-071：收款码 / 付款链接在 near-pay 的现状与作废 */
     static final class FakeCollectionStatuses implements ai.neargo.shop.spi.pay.CollectionStatusPort {
         final Map<String, Status> byPayOrder = new java.util.concurrent.ConcurrentHashMap<>();
+        boolean unreachable;
         final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile boolean voidable = true;
 
         void clear() {
+            unreachable = false;
             byPayOrder.clear();
             voided.clear();
             voidable = true;
@@ -2833,6 +2846,7 @@ class StoreOrderMysqlTest {
 
         @Override
         public boolean voidOne(String storeNo, String payOrderNo, String operatorNo) {
+            if (unreachable) throw new IllegalStateException("pay service down");
             voided.add(payOrderNo);
             if (voidable) byPayOrder.put(payOrderNo, new Status(VOIDED, null));
             return voidable;
