@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1478" width="1380" height="1478" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="回调、回跳与 H5 结果页"><title>回调、回跳与 H5 结果页</title>
+<rect x="0" y="0" width="1380" height="1478" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">回调、回跳与 H5 结果页</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">渠道服务器通知、顾客浏览器回跳、前端查结果可以先后交错。只有支付服务采纳的结果才能推动入账。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    07</text>
+<rect x="21" y="104" width="258" height="48" rx="10" fill="#235eb5" stroke="none"/>
+<text x="150" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">顾客 H5</text>
+<polyline points="150,152 150,1452" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="381" y="104" width="258" height="48" rx="10" fill="#00766d" stroke="none"/>
+<text x="510" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">ai-shop</text>
+<polyline points="510,152 510,1452" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="741" y="104" width="258" height="48" rx="10" fill="#7044ad" stroke="none"/>
+<text x="870" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="870,152 870,1452" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1101" y="104" width="258" height="48" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1230" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">支付渠道</text>
+<polyline points="1230,152 1230,1452" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="28" y="168" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="192" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">A    后台通知    ·    适用于提供回调的渠道，顾客关闭浏览器也可接收</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-svc/src/main/java/ai/neargo/shop/pay/svc/AcqChannelCallbackController.java#L34" target="_blank"><title>打开 AcqChannelCallbackController.java:34</title>
+<rect x="28" y="229" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="1230,253 870,253" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M870 253 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="253" r="4" fill="#a34e14"/>
+<rect x="785" y="216" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="238" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">POST /pay/callback/acq/{channel}/{accountNo}</text>
+<rect x="660" y="259" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="279" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">AcqChannelCallbackController.callback → HandleCallbackUseCase.handle → 渠道解析验签</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/channel/runtime/template/ChannelCallbackTemplate.java#L55" target="_blank"><title>打开 ChannelCallbackTemplate.java:55</title>
+<rect x="28" y="320" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="343" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="870,340 921,340 921,362 870,362" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M870 362 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="340" r="4" fill="#7044ad"/>
+<rect x="785" y="307" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="329" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">ChannelCallbackTemplate.handle</text>
+<rect x="936" y="350" width="422" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1147.0" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="416">记录消息与观察 → PayOutcome → PaymentAdoption</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/core/PaymentAdoption.java#L68" target="_blank"><title>打开 PaymentAdoption.java:68</title>
+<rect x="28" y="411" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="434" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="870,435 510,435" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 435 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="435" r="4" fill="#7044ad"/>
+<rect x="443.0" y="398" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="420" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">根据业务类型发送支付成功事件</text>
+<rect x="346.0" y="441" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="461" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">STORE_ORDER 走 orders；CHECKOUT_QR 走 merchant-collections。另见支付回写图</text>
+</a>
+<rect x="28" y="487" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="511" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">B    前台回跳    ·    引用定位原支付单，LINE 按条件先执行 confirm</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutReturns.java#L39" target="_blank"><title>打开 CheckoutReturns.java:39</title>
+<rect x="28" y="548" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="571" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="150,572 870,572" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 572 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="572" r="4" fill="#235eb5"/>
+<rect x="263.0" y="535" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="557" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">GET 或 POST /checkout/v1/return/{returnRef}</text>
+<rect x="166.0" y="578" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="598" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutReturnController.returned → CheckoutReturns.returned → returnTarget</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/app.tsx#L205" target="_blank"><title>打开 app.tsx:205</title>
+<rect x="28" y="639" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="662" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="870,663 150,663" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M150 663 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="663" r="4" fill="#7044ad"/>
+<rect x="263.0" y="626" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="648" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">303 → /return/{payOrderNo}?returnRef=…</text>
+<rect x="166.0" y="669" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="689" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">app.render 改写浏览器地址为 /result/{payOrderNo}，交给 renderResult</text>
+</a>
+<rect x="28" y="715" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="739" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">C    有会话 token    ·    下列接口前缀 /checkout/v1</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/result.tsx#L68" target="_blank"><title>打开 views/result.tsx:68</title>
+<rect x="28" y="776" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="799" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="150,800 870,800" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 800 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="800" r="4" fill="#235eb5"/>
+<rect x="263.0" y="763" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="785" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">GET /sessions/{token}</text>
+<rect x="166.0" y="806" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="826" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.session 核对当前 payOrderNo，恢复门店与币种。页面恢复时重读</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/AcqCheckoutService.java#L212" target="_blank"><title>打开 AcqCheckoutService.java:212</title>
+<rect x="28" y="867" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="890" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="150,891 870,891" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 891 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="891" r="4" fill="#235eb5"/>
+<rect x="263.0" y="854" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="876" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">GET /sessions/{token}/result</text>
+<rect x="166.0" y="897" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="917" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.result → resultView 读支付单；成功时把会话置为 DONE</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/result.tsx#L80" target="_blank"><title>打开 views/result.tsx:80</title>
+<rect x="28" y="958" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="981" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="150,978 201,978 201,1000 150,1000" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M150 1000 l11 5 l0 -10Z" fill="#235eb5"/>
+<circle cx="150" cy="978" r="4" fill="#235eb5"/>
+<rect x="101" y="945" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="967" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">Result   ·   PROCESSING 时继续轮询</text>
+<rect x="216" y="988" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="558.5" y="1008" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">首次读取后每 3 秒再查，最多再查 20 次。非处理中时停止并完成固定码记录</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/AcqCheckoutService.java#L223" target="_blank"><title>打开 AcqCheckoutService.java:223</title>
+<rect x="28" y="1049" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="1072" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="150,1073 870,1073" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 1073 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="1073" r="4" fill="#235eb5"/>
+<rect x="263.0" y="1036" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="1058" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">手动重查   POST /sessions/{token}/recover</text>
+<rect x="166.0" y="1079" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="1099" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.recover → AcqCheckoutService.recover → QueryPaymentUseCase.refresh，只查原单</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/app/QueryPaymentUseCase.java#L17" target="_blank"><title>打开 QueryPaymentUseCase.java:17</title>
+<rect x="28" y="1140" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1163" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="870,1164 1230,1164" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1230 1164 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="870" cy="1164" r="4" fill="#7044ad"/>
+<rect x="785" y="1127" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="1149" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">probe   ·   仅查询未决尝试</text>
+<rect x="660" y="1170" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1190" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">补查后重新读取结果；不重新提交渠道授权</text>
+</a>
+<rect x="28" y="1216" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="1240" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">D    无会话 token    ·    有回跳引用时只读查看，无有效凭据时展示未知状态</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/result.tsx#L139" target="_blank"><title>打开 views/result.tsx:139</title>
+<rect x="28" y="1277" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="1300" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">11</text>
+<polyline points="150,1301 870,1301" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 1301 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="1301" r="4" fill="#235eb5"/>
+<rect x="263.0" y="1264" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="1286" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /results/{payOrderNo}   ·   {reference}</text>
+<rect x="166.0" y="1307" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="1327" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">renderByReturnRef → api.returnResult → CheckoutController.returnResult，按引用只读轮询</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/result.tsx#L217" target="_blank"><title>打开 views/result.tsx:217</title>
+<rect x="28" y="1368" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1391" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">12</text>
+<polyline points="870,1392 150,1392" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M150 1392 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="1392" r="4" fill="#7044ad"/>
+<rect x="263.0" y="1355" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="1377" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">返回结果、支付摘要与可用的回执信息</text>
+<rect x="166.0" y="1398" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="1418" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">renderResult → Result。无可信结果时保持未知，不能单凭回跳展示付款成功</text>
+</a>
+</svg>

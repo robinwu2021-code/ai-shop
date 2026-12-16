@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1152" width="1380" height="1152" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="业务订单的调用关系"><title>业务订单的调用关系</title>
+<rect x="0" y="0" width="1380" height="1152" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">业务订单的调用关系</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">目标流程   ·   ai-shop 确定应收和结清条件，NearPay 确定每一笔渠道收款的结果。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">目标架构    /    03</text>
+<rect x="37" y="108" width="260" height="47" rx="10" fill="#235eb5" stroke="none"/>
+<text x="167" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">Pocket / 业务端</text>
+<polyline points="167,155 167,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="387" y="108" width="260" height="47" rx="10" fill="#00766d" stroke="none"/>
+<text x="517" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">ai-shop 交易域</text>
+<polyline points="517,155 517,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="737" y="108" width="260" height="47" rx="10" fill="#7044ad" stroke="none"/>
+<text x="867" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="867,155 867,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1087" y="108" width="260" height="47" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1217" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">支付渠道</text>
+<polyline points="1217,155 1217,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="26" y="188" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="210" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="167,208 517,208" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 208 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="208" r="4" fill="#235eb5"/>
+<rect x="100" y="171" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="192" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">创建或读取业务订单 OS</text>
+<rect x="100" y="216" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="237" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">购物车结账、已有待付订单、混合付款等从这里进入</text>
+<rect x="26" y="279" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="301" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="517,278 561,278 561,316 517,316" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M517 316 l11 5 l0 -10Z" fill="#00766d"/>
+<rect x="573" y="262" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="283" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">锁订单，核对剩余应收与活跃收款尝试</text>
+<rect x="573" y="307" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="328" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">按 ADR-071 目标，终端、订单码与付款链接共用互斥范围</text>
+<rect x="26" y="370" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="392" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="517,390 867,390" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M867 390 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="390" r="4" fill="#00766d"/>
+<rect x="352" y="353" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="374" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">创建关联支付单 PO</text>
+<rect x="352" y="398" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="419" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">bizType = STORE_ORDER，bizNo = OS，outOrderNo = 本次收款尝试号</text>
+<rect x="26" y="461" width="54" height="32" rx="10" fill="#7044ad" stroke="none"/>
+<text x="53" y="483" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="867,481 517,481" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M517 481 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="867" cy="481" r="4" fill="#7044ad"/>
+<rect x="352" y="444" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="465" text-anchor="middle" font-size="19" font-weight="680" fill="#7044ad" data-max="670">返回 PO 或会话信息</text>
+<rect x="352" y="489" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="510" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">ai-shop 保存尝试与支付单的对应关系，再将结果返回调用端</text>
+<rect x="26" y="552" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="574" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="167,572 867,572" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M867 572 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="572" r="4" fill="#235eb5"/>
+<rect x="177" y="535" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="556" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">终端提交卡或付款码，或顾客通过 H5 付款</text>
+<rect x="177" y="580" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="601" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">付款操作只使用已经绑定到本次应收的 PO</text>
+<rect x="26" y="643" width="54" height="32" rx="10" fill="#7044ad" stroke="none"/>
+<text x="53" y="665" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="867,663 1217,663" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1217 663 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="867" cy="663" r="4" fill="#7044ad"/>
+<rect x="636" y="626" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="647" text-anchor="middle" font-size="19" font-weight="680" fill="#7044ad" data-max="670">开渠道尝试 → 发起支付</text>
+<rect x="636" y="671" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="692" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">按门店与产品选路，未知状态先查原单</text>
+<rect x="26" y="734" width="54" height="32" rx="10" fill="#a34e14" stroke="none"/>
+<text x="53" y="756" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="1217,754 867,754" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M867 754 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1217" cy="754" r="4" fill="#a34e14"/>
+<rect x="636" y="717" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="738" text-anchor="middle" font-size="19" font-weight="680" fill="#a34e14" data-max="670">返回渠道结果或回调</text>
+<rect x="636" y="762" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="783" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">核实金额和支付状态，采纳成功尝试并记录事件</text>
+<rect x="26" y="825" width="54" height="32" rx="10" fill="#7044ad" stroke="none"/>
+<text x="53" y="847" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="867,845 517,845" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M517 845 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="867" cy="845" r="4" fill="#7044ad"/>
+<rect x="352" y="808" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="829" text-anchor="middle" font-size="19" font-weight="680" fill="#7044ad" data-max="670">投递业务支付结果</text>
+<rect x="352" y="853" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="874" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">按原业务引用回查，校验门店、币种、金额与归属，再按支付单去重</text>
+<rect x="26" y="916" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="938" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="517,915 561,915 561,953 517,953" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M517 953 l11 5 l0 -10Z" fill="#00766d"/>
+<rect x="573" y="899" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="920" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">写 ord_payment → 重算已收 → 推进业务状态</text>
+<rect x="573" y="944" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="965" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">未收齐继续待付，收齐后按场景更新库存或履约。迟到与超额单独处理</text>
+<rect x="26" y="1007" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="1029" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="167,1027 517,1027" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 1027 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="1027" r="4" fill="#235eb5"/>
+<rect x="100" y="990" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="1011" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">查询 OS 与收款尝试</text>
+<rect x="100" y="1035" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="1056" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">渠道已付、业务未记账时显示待确认，禁止用快捷收银代收同笔应收</text>
+<rect x="32" y="1094" width="1316" height="46" rx="10" fill="#e2ebf4" stroke="none"/>
+<text x="690" y="1124" text-anchor="middle" font-size="17" font-weight="600" fill="#152e49" data-max="1280">业务订单可以分多次支付。单笔退款从原支付路径执行，商品、库存及售后仍由 ai-shop 管理。</text>
+</svg>

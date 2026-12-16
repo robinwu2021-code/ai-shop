@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1152" width="1380" height="1152" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="快捷收银的调用关系"><title>快捷收银的调用关系</title>
+<rect x="0" y="0" width="1380" height="1152" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">快捷收银的调用关系</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">目标流程   ·   01、02、03 为三种可选入口。顾客扫固定码从 02 开始，不需要 Pocket 发起。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">目标架构    /    02</text>
+<rect x="37" y="108" width="260" height="47" rx="10" fill="#235eb5" stroke="none"/>
+<text x="167" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">Pocket / 顾客 H5</text>
+<polyline points="167,155 167,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="387" y="108" width="260" height="47" rx="10" fill="#00766d" stroke="none"/>
+<text x="517" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">NearPay 快捷收银</text>
+<polyline points="517,155 517,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="737" y="108" width="260" height="47" rx="10" fill="#7044ad" stroke="none"/>
+<text x="867" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">NearPay 收单核心</text>
+<polyline points="867,155 867,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1087" y="108" width="260" height="47" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1217" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">ai-shop</text>
+<polyline points="1217,155 1217,1087" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="26" y="188" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="210" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="167,208 517,208" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 208 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="208" r="4" fill="#235eb5"/>
+<rect x="100" y="171" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="192" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">A   纯金额刷卡或店员扫码</text>
+<rect x="100" y="216" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="237" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">Pocket 提交终端请求号和金额，验证终端、门店、员工及收款权限</text>
+<rect x="26" y="279" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="301" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="167,299 517,299" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 299 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="299" r="4" fill="#235eb5"/>
+<rect x="100" y="262" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="283" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">B   门店固定码</text>
+<rect x="100" y="307" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="328" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">H5 读取门店与限额，顾客输入金额，按码和请求号建单</text>
+<rect x="26" y="370" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="392" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="167,390 517,390" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 390 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="390" r="4" fill="#235eb5"/>
+<rect x="100" y="353" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="374" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">C   金额出码、钱包码或付款链接</text>
+<rect x="100" y="398" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="419" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">独立收款申请出码或链接。终端钱包码声明 WALLET_QR</text>
+<rect x="26" y="461" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="483" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="517,481 867,481" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M867 481 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="481" r="4" fill="#00766d"/>
+<rect x="352" y="444" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="465" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">按来源范围和请求号幂等创建支付单 PO</text>
+<rect x="352" y="489" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="510" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">相同请求复用原单。金额、币种或归属冲突则拒绝</text>
+<rect x="26" y="552" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="574" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="517,572 167,572" fill="none" stroke="#00766d" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M167 572 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="517" cy="572" r="4" fill="#00766d"/>
+<rect x="100" y="535" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="556" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">返回 PO，按场景附带收银会话或二维码</text>
+<rect x="100" y="580" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="601" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">Pocket 先持久化原单引用。H5 保留本次会话</text>
+<rect x="26" y="643" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="665" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="167,663 867,663" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M867 663 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="663" r="4" fill="#235eb5"/>
+<rect x="177" y="626" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="647" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">提交刷卡、顾客付款码或 H5 授权</text>
+<rect x="177" y="671" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="692" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">按门店选择渠道。支付单下创建渠道尝试，跟踪支付结果</text>
+<rect x="26" y="734" width="54" height="32" rx="10" fill="#7044ad" stroke="none"/>
+<text x="53" y="756" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="867,733 823,733 823,771 867,771" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M867 771 l-11 -5 l0 10Z" fill="#7044ad"/>
+<rect x="131" y="717" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="471" y="738" text-anchor="middle" font-size="19" font-weight="680" fill="#7044ad" data-max="670">处理渠道响应、异步通知与主动补查</text>
+<rect x="131" y="762" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="471" y="783" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">采纳成功尝试，更新支付单，记录待投递事件</text>
+<rect x="26" y="825" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="847" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="167,845 867,845" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M867 845 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="845" r="4" fill="#235eb5"/>
+<rect x="177" y="808" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="829" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">查原 PO，得到支付最终状态</text>
+<rect x="177" y="853" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="517" y="874" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">未明时继续查原单。确认已支付即可完成快捷收银</text>
+<rect x="26" y="916" width="54" height="32" rx="10" fill="#7044ad" stroke="none"/>
+<text x="53" y="938" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="867,936 1217,936" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M1217 936 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="867" cy="936" r="4" fill="#7044ad"/>
+<rect x="636" y="899" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="920" text-anchor="middle" font-size="19" font-weight="680" fill="#7044ad" data-max="670">异步投递收款、退款或撤销事实</text>
+<rect x="636" y="944" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="976" y="965" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">保存独立收款回执，更新查询和统计。通知异常不改变支付结果</text>
+<rect x="26" y="1007" width="54" height="32" rx="10" fill="#a34e14" stroke="none"/>
+<text x="53" y="1029" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="1217,1027 167,1027" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M167 1027 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1217" cy="1027" r="4" fill="#a34e14"/>
+<rect x="352" y="990" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="1011" text-anchor="middle" font-size="19" font-weight="680" fill="#a34e14" data-max="670">向 Pocket 推送可见的收款事件</text>
+<rect x="352" y="1035" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="1056" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">实时事件可播报，重放只更新状态。没有业务单时不触发销售履约</text>
+<rect x="32" y="1094" width="1316" height="46" rx="10" fill="#e2ebf4" stroke="none"/>
+<text x="690" y="1124" text-anchor="middle" font-size="17" font-weight="600" fill="#152e49" data-max="1280">快捷操作依赖 NearPay 的有效身份与授权。ai-shop 查询或播报短暂不可用时，不应重复扣款。</text>
+</svg>

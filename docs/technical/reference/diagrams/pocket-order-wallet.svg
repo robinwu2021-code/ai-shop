@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="Apple Pay 与 Google Pay   ·   准备、验证、授权"><title>Apple Pay 与 Google Pay   ·   准备、验证、授权</title>
+<rect x="0" y="0" width="1380" height="1432" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">Apple Pay 与 Google Pay   ·   准备、验证、授权</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">W = /checkout/v1/sessions/{token}/wallets/{wallet}。以下是两条可选流程，接口均为 POST。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    05</text>
+<rect x="21" y="104" width="258" height="48" rx="10" fill="#235eb5" stroke="none"/>
+<text x="150" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">顾客浏览器</text>
+<polyline points="150,152 150,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="381" y="104" width="258" height="48" rx="10" fill="#00766d" stroke="none"/>
+<text x="510" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">checkout-h5</text>
+<polyline points="510,152 510,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="741" y="104" width="258" height="48" rx="10" fill="#7044ad" stroke="none"/>
+<text x="870" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="870,152 870,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1101" y="104" width="258" height="48" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1230" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">钱包 / 渠道</text>
+<polyline points="1230,152 1230,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="28" y="168" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="192" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">Apple Pay    ·    wallet = APPLE_PAY</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutWallets.java#L36" target="_blank"><title>打开 CheckoutWallets.java:36</title>
+<rect x="28" y="229" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="510,253 870,253" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 253 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="253" r="4" fill="#00766d"/>
+<rect x="443.0" y="216" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="238" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">api.prepareApplePay → W/prepare</text>
+<rect x="346.0" y="259" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="279" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutWallets.prepare → checkout.pay → 返回 interactionRef</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/pay.tsx#L272" target="_blank"><title>打开 views/pay.tsx:272</title>
+<rect x="28" y="320" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="343" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="150,344 510,344" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 344 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="344" r="4" fill="#235eb5"/>
+<rect x="101" y="307" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="329" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">点击 Apple Pay → beginApplePay</text>
+<rect x="109" y="350" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">Payment.applePay 复用预准备结果；固定码快捷路径为 CodePage.payWithApplePay</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/applepay.ts#L110" target="_blank"><title>打开 applepay.ts:110</title>
+<rect x="28" y="411" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="434" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="510,435 1230,435" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1230 435 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="435" r="4" fill="#00766d"/>
+<rect x="623.0" y="398" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="870.0" y="420" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">ApplePaySession.begin</text>
+<rect x="526.0" y="441" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="868.5" y="461" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">固定码 beginApplePayDeferred 可先打开支付面板，再补建单与 prepare</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutWallets.java#L48" target="_blank"><title>打开 CheckoutWallets.java:48</title>
+<rect x="28" y="502" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="525" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="510,526 870,526" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 526 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="526" r="4" fill="#00766d"/>
+<rect x="443.0" y="489" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="511" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">onvalidatemerchant → W/merchant-session</text>
+<rect x="346.0" y="532" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="552" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.applePayMerchantSession → CheckoutWallets.merchantSession → walletSession.open</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/applepay.ts#L74" target="_blank"><title>打开 applepay.ts:74</title>
+<rect x="28" y="593" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="616" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="870,617 510,617" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 617 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="617" r="4" fill="#7044ad"/>
+<rect x="443.0" y="580" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="602" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">返回 merchantSession</text>
+<rect x="346.0" y="623" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="643" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">completeMerchantValidation → 等待支付面板授权</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/applepay.ts#L81" target="_blank"><title>打开 applepay.ts:81</title>
+<rect x="28" y="684" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="707" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="510,708 870,708" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 708 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="708" r="4" fill="#00766d"/>
+<rect x="443.0" y="671" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="693" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">onpaymentauthorized → W/authorize</text>
+<rect x="346.0" y="714" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="734" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.authorizeApplePay 提交 interactionRef 与 Apple payment.token 对象</text>
+</a>
+<rect x="28" y="760" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="784" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">Google Pay    ·    wallet = GOOGLE_PAY，不调用 Apple 的 merchant-session</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/googlepay.tsx#L14" target="_blank"><title>打开 views/googlepay.tsx:14</title>
+<rect x="28" y="821" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="844" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="510,845 870,845" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 845 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="845" r="4" fill="#00766d"/>
+<rect x="443.0" y="808" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="830" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">GooglePayButton → api.prepareGooglePay → W/prepare</text>
+<rect x="346.0" y="851" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="871" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">校验支付单和启动参数 → loadGooglePaySdk → googleClient → flow.ready</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/googlepay.ts#L44" target="_blank"><title>打开 googlepay.ts:44</title>
+<rect x="28" y="912" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="935" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="150,936 510,936" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 936 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="936" r="4" fill="#235eb5"/>
+<rect x="101" y="899" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="921" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">点击 SDK 创建的按钮 → GooglePayFlow.begin</text>
+<rect x="109" y="942" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="962" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">仅在可用时由用户点击发起 loadPaymentData</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/googlepay.ts#L47" target="_blank"><title>打开 googlepay.ts:47</title>
+<rect x="28" y="1003" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="1026" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="510,1027 1230,1027" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1230 1027 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="1027" r="4" fill="#00766d"/>
+<rect x="623.0" y="990" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="870.0" y="1012" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">PaymentsClient.loadPaymentData</text>
+<rect x="526.0" y="1033" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="868.5" y="1053" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">GooglePayFlow.complete 等待钱包响应；取消或不可用时不提交授权</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/googlepay.ts#L56" target="_blank"><title>打开 googlepay.ts:56</title>
+<rect x="28" y="1094" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="1117" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="510,1118 870,1118" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 1118 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="1118" r="4" fill="#00766d"/>
+<rect x="443.0" y="1081" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="1103" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">api.authorizeGooglePay → W/authorize</text>
+<rect x="346.0" y="1124" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="1144" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">发送 interactionRef 与 tokenizationData.token，提交结果不明时只查原单</text>
+</a>
+<rect x="28" y="1170" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="1194" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">共同授权出口    ·    支付服务内部共用收单，浏览器不再重复调用 /pay</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutWallets.java#L56" target="_blank"><title>打开 CheckoutWallets.java:56</title>
+<rect x="28" y="1231" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1254" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">11</text>
+<polyline points="870,1255 1230,1255" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1230 1255 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="870" cy="1255" r="4" fill="#7044ad"/>
+<rect x="785" y="1218" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="1240" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">CheckoutWallets.authorize → ContinuePaymentUseCase</text>
+<rect x="660" y="1261" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1281" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">WalletToken → WALLET_TOKEN → NewebPayChannel.wallet → WalletAuthorize.call</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutWalletController.java#L58" target="_blank"><title>打开 CheckoutWalletController.java:58</title>
+<rect x="28" y="1322" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1345" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">12</text>
+<polyline points="870,1346 510,1346" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 1346 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="1346" r="4" fill="#7044ad"/>
+<rect x="443.0" y="1309" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="1331" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">SUCCEEDED / FAILED / PROCESSING</text>
+<rect x="346.0" y="1352" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="1372" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">根据原支付单转结果视图。避免把授权请求的响应丢失当作授权失败</text>
+</a>
+</svg>

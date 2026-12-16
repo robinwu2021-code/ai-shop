@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1342" width="1380" height="1342" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="支付回写   ·   从渠道成功到门店结清"><title>支付回写   ·   从渠道成功到门店结清</title>
+<rect x="0" y="0" width="1380" height="1342" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">支付回写   ·   从渠道成功到门店结清</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">事件推送与 Pocket 轮询可以并行。实线为请求或处理，虚线为异步消息或返回。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    08</text>
+<rect x="21" y="104" width="258" height="48" rx="10" fill="#235eb5" stroke="none"/>
+<text x="150" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">Pocket</text>
+<polyline points="150,152 150,1316" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="381" y="104" width="258" height="48" rx="10" fill="#00766d" stroke="none"/>
+<text x="510" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">ai-shop</text>
+<polyline points="510,152 510,1316" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="741" y="104" width="258" height="48" rx="10" fill="#7044ad" stroke="none"/>
+<text x="870" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="870,152 870,1316" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1101" y="104" width="258" height="48" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1230" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">支付渠道</text>
+<polyline points="1230,152 1230,1316" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="28" y="168" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="192" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">01    采纳与投递    ·    支付单 payOrderNo 关联成功尝试 paymentNo</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/core/PaymentAdoption.java#L68" target="_blank"><title>打开 PaymentAdoption.java:68</title>
+<rect x="28" y="229" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="1230,253 870,253" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M870 253 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="253" r="4" fill="#a34e14"/>
+<rect x="785" y="216" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="238" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">支付成功结果</text>
+<rect x="660" y="259" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="279" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">PayOutcome.succeed → PaymentAdoption.adopted → 更新 acq_pay_order，追加 outbox</text>
+</a>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalOrderPaymentResultController.java#L35" target="_blank"><title>打开 InternalOrderPaymentResultController.java:35</title>
+<rect x="28" y="320" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="343" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="870,344 510,344" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 344 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="344" r="4" fill="#7044ad"/>
+<rect x="443.0" y="307" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="329" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">POST /internal/payment-results/orders</text>
+<rect x="346.0" y="350" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">验签 → OrderPaymentResultServiceImpl.receive → succeeded</text>
+</a>
+<rect x="28" y="396" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="420" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">02    按 outOrderNo 分支回查    ·    TPA 与 SOC 二选一</text>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalPaymentServiceImpl.java#L293" target="_blank"><title>打开 StoreTerminalPaymentServiceImpl.java:293</title>
+<rect x="28" y="457" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="480" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="510,481 870,481" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 481 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="481" r="4" fill="#00766d"/>
+<rect x="443.0" y="444" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="466" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">TPA   POST /internal/pay/v2/payments/query</text>
+<rect x="346.0" y="487" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="507" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">StoreTerminalPaymentServiceImpl.apply → port.query，核门店、OS、币种、金额和终端</text>
+</a>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/impl/OrderPaymentResultServiceImpl.java#L246" target="_blank"><title>打开 OrderPaymentResultServiceImpl.java:246</title>
+<rect x="28" y="548" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="571" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="510,572 870,572" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 572 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="572" r="4" fill="#00766d"/>
+<rect x="443.0" y="535" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="557" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">SOC   GET …/payment-orders/{payOrderNo}</text>
+<rect x="346.0" y="578" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="598" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">storeOrderCollection → StoreOrderCollectionLookup.paid，核实业务引用与金额</text>
+</a>
+<rect x="28" y="624" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="648" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">03    正常收款汇合    ·    已取消、重复或超额收款另记异常</text>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java#L188" target="_blank"><title>打开 StoreOrderSettlementServiceImpl.java:188</title>
+<rect x="28" y="685" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="708" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="510,705 561,705 561,727 510,727" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M510 727 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="510" cy="705" r="4" fill="#00766d"/>
+<rect x="448" y="672" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="695" y="694" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">StoreOrderSettlementServiceImpl.attachCollection</text>
+<rect x="576" y="715" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="918.5" y="735" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">锁 ord_store_order → countCollection 去重 → insertCollection 写 ord_payment</text>
+</a>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java#L489" target="_blank"><title>打开 StoreOrderSettlementServiceImpl.java:489</title>
+<rect x="28" y="776" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="799" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="510,796 561,796 561,818 510,818" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M510 818 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="510" cy="796" r="4" fill="#00766d"/>
+<rect x="448" y="763" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="695" y="785" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">settle → statusWriter.order(PAID)</text>
+<rect x="576" y="806" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="918.5" y="826" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">收齐后记 paid_at，确认库存并刷新投影。结账即交付的零售单进入 COMPLETED</text>
+</a>
+<rect x="28" y="852" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="876" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">04    P3 原单确认    ·    下列步骤可在事件之前发起，直到确认或超时</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/app/entry/TerminalOrderEntry.java#L181" target="_blank"><title>打开 TerminalOrderEntry.java:181</title>
+<rect x="28" y="913" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="936" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="150,937 870,937" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 937 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="937" r="4" fill="#235eb5"/>
+<rect x="263.0" y="900" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="922" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /terminal/pay/v1/payment/get</text>
+<rect x="166.0" y="943" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="963" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">Run.settle → terminal.original → TerminalOrderEntry.get，等待付款时补查渠道</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/core/n5pos/src/main/kotlin/ai/neargo/pos/core/n5pos/CardCollect.kt#L607" target="_blank"><title>打开 CardCollect.kt:607</title>
+<rect x="28" y="1004" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="1027" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="150,1028 510,1028" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 1028 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="1028" r="4" fill="#235eb5"/>
+<rect x="101" y="991" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="1013" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /biz/store-order/terminal-payment/get</text>
+<rect x="109" y="1034" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="1054" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">Run.confirm → shop.get(OS, TPA, refresh=true)，未决时触发 apply 回查</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/core/n5pos/src/main/kotlin/ai/neargo/pos/core/n5pos/CardCollect.kt#L607" target="_blank"><title>打开 CardCollect.kt:607</title>
+<rect x="28" y="1095" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="1118" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="510,1119 150,1119" fill="none" stroke="#00766d" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M150 1119 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="510" cy="1119" r="4" fill="#00766d"/>
+<rect x="101" y="1082" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="1104" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">返回尝试状态 SUCCEEDED 或仍待确认</text>
+<rect x="109" y="1125" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="1145" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">一致且成功 → recordVerified → 清台账；已扣款但未确认 → Unbooked</text>
+</a>
+<rect x="28" y="1171" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="1195" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">独立收款旁路    ·    仅匹配 OS 的 BIZ_COLLECT 能并入门店结算</text>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-app/src/main/java/ai/neargo/shop/portal/internal/InternalPaymentCollectionController.java#L30" target="_blank"><title>打开 InternalPaymentCollectionController.java:30</title>
+<rect x="28" y="1232" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1255" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="870,1256 510,1256" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 1256 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="1256" r="4" fill="#7044ad"/>
+<rect x="443.0" y="1219" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="1241" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">POST /internal/payment-results/merchant-collections</text>
+<rect x="346.0" y="1262" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="1282" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">PaymentCollectionServiceImpl.receive → payment_collection_receipt</text>
+</a>
+</svg>

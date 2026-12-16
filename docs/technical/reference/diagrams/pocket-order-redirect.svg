@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1432" width="1380" height="1432" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="网页刷卡与 LINE Pay   ·   两条跳转路径"><title>网页刷卡与 LINE Pay   ·   两条跳转路径</title>
+<rect x="0" y="0" width="1380" height="1432" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">网页刷卡与 LINE Pay   ·   两条跳转路径</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">页面调用同一个 /pay，NearPay 按产品生成不同启动参数。LINE Pay 线上确认与 POS 扫顾客码分开。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    06</text>
+<rect x="21" y="104" width="258" height="48" rx="10" fill="#235eb5" stroke="none"/>
+<text x="150" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">顾客浏览器</text>
+<polyline points="150,152 150,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="381" y="104" width="258" height="48" rx="10" fill="#00766d" stroke="none"/>
+<text x="510" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">checkout-h5</text>
+<polyline points="510,152 510,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="741" y="104" width="258" height="48" rx="10" fill="#7044ad" stroke="none"/>
+<text x="870" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="870,152 870,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1101" y="104" width="258" height="48" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1230" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">钱包 / 渠道</text>
+<polyline points="1230,152 1230,1406" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="28" y="168" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="192" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">共同入口    ·    /sessions、/return 接口前缀为 /checkout/v1</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/pay.tsx#L202" target="_blank"><title>打开 views/pay.tsx:202</title>
+<rect x="28" y="229" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="150,253 510,253" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 253 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="253" r="4" fill="#235eb5"/>
+<rect x="101" y="216" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="238" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">Payment.pay → api.pay</text>
+<rect x="109" y="259" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="279" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">按 selectedMethod 取 baseMethod，检查会话和提交状态</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutController.java#L50" target="_blank"><title>打开 CheckoutController.java:50</title>
+<rect x="28" y="320" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="343" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="510,344 870,344" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 344 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="344" r="4" fill="#00766d"/>
+<rect x="443.0" y="307" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="329" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">POST /sessions/{token}/pay</text>
+<rect x="346.0" y="350" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutController.pay → AcqCheckoutService.pay → StartPaymentUseCase.start</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/views/pay.tsx#L223" target="_blank"><title>打开 views/pay.tsx:223</title>
+<rect x="28" y="411" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="434" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="870,435 510,435" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M510 435 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="435" r="4" fill="#7044ad"/>
+<rect x="443.0" y="398" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="420" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">返回 payOrderNo、outTradeNo 和渠道启动参数</text>
+<rect x="346.0" y="441" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="461" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">核对支付单号，按渠道决定启动方式</text>
+</a>
+<rect x="28" y="487" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="511" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">A    蓝新网页刷卡    ·    CARD_WEB，托管页输入卡资料</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/newebpay.ts#L5" target="_blank"><title>打开 newebpay.ts:5</title>
+<rect x="28" y="548" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="571" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="510,568 561,568 561,590 510,590" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M510 590 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="510" cy="568" r="4" fill="#00766d"/>
+<rect x="448" y="535" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="695" y="557" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">channel.launch → launchNewebPay</text>
+<rect x="576" y="578" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="918.5" y="598" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">NEWEBPAY + FORM_POST → 校验网关目标、有效期和表单字段</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/newebpay/NewebPayChannel.java#L122" target="_blank"><title>打开 NewebPayChannel.java:122</title>
+<rect x="28" y="639" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="662" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="510,663 1230,663" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1230 663 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="663" r="4" fill="#00766d"/>
+<rect x="623.0" y="626" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="870.0" y="648" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">浏览器 POST /MPG/mpg_gateway</text>
+<rect x="526.0" y="669" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="868.5" y="689" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">NewebPayChannel.card → MpgForm。顾客在渠道完成刷卡验证</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutReturnController.java#L27" target="_blank"><title>打开 CheckoutReturnController.java:27</title>
+<rect x="28" y="730" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="753" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="1230,754 870,754" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M870 754 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="754" r="4" fill="#a34e14"/>
+<rect x="785" y="717" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="739" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">ReturnURL   ·   POST /return/{returnRef}</text>
+<rect x="660" y="760" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="780" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">浏览器回跳进入 CheckoutReturnController，支付结果另由回调或补查确认</text>
+</a>
+<rect x="28" y="806" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="830" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">B    LINE Pay 线上    ·    LINEPAY_ONLINE，授权后需要 confirm</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-channel/src/main/java/ai/neargo/shop/pay/channel/linepay/LinePayChannel.java#L63" target="_blank"><title>打开 LinePayChannel.java:63</title>
+<rect x="28" y="867" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="890" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="870,891 1230,891" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1230 891 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="870" cy="891" r="4" fill="#7044ad"/>
+<rect x="785" y="854" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="876" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">OnlinePayment.request   ·   发起阶段</text>
+<rect x="660" y="897" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="917" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">LinePayChannel.online 使用 REDIRECT_CONFIRM，此动作发生在 /pay 返回前</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/api.ts#L213" target="_blank"><title>打开 api.ts:213</title>
+<rect x="28" y="958" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="981" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="510,982 870,982" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 982 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="982" r="4" fill="#00766d"/>
+<rect x="443.0" y="945" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="967" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">POST /sessions/{token}/linepay/redirect</text>
+<rect x="346.0" y="988" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="1008" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">api.linePayRedirect → AcqCheckoutService.redirectUrl → CheckoutRedirects.find</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/checkout-h5/src/channel.ts#L76" target="_blank"><title>打开 channel.ts:76</title>
+<rect x="28" y="1049" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="1072" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="510,1073 1230,1073" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1230 1073 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="1073" r="4" fill="#00766d"/>
+<rect x="623.0" y="1036" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="870.0" y="1058" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">channel.launch → lineAppIntent 或 HTTPS 跳转</text>
+<rect x="526.0" y="1079" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="868.5" y="1099" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">打开 LINE 授权页；可用时提供网页继续入口</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutReturns.java#L39" target="_blank"><title>打开 CheckoutReturns.java:39</title>
+<rect x="28" y="1140" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="1163" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="1230,1164 870,1164" fill="none" stroke="#a34e14" stroke-width="2.3"/>
+<path d="M870 1164 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="1164" r="4" fill="#a34e14"/>
+<rect x="785" y="1127" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="1149" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">GET /return/{returnRef}?transactionId=…</text>
+<rect x="660" y="1170" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1190" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutReturns.returned 校验引用、产品模式与交易号，再决定是否确认</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/CheckoutReturns.java#L61" target="_blank"><title>打开 CheckoutReturns.java:61</title>
+<rect x="28" y="1231" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1254" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">11</text>
+<polyline points="870,1255 1230,1255" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1230 1255 l-11 -5 l0 10Z" fill="#7044ad"/>
+<circle cx="870" cy="1255" r="4" fill="#7044ad"/>
+<rect x="785" y="1218" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="1240" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">confirm → ContinuePaymentUseCase.proceed</text>
+<rect x="660" y="1261" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1281" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">OnlinePayment.confirm 提交确认。回跳不完整时继续以服务端状态为准</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutReturnController.java#L30" target="_blank"><title>打开 CheckoutReturnController.java:30</title>
+<rect x="28" y="1322" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="1345" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">12</text>
+<polyline points="870,1346 150,1346" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M150 1346 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="1346" r="4" fill="#7044ad"/>
+<rect x="263.0" y="1309" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="1331" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">303 → /return/{payOrderNo}?returnRef=…</text>
+<rect x="166.0" y="1352" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="1372" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">有效引用带回 H5。无效引用返回 404。结果处理见回调与结果图</text>
+</a>
+</svg>

@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1140" width="1380" height="1140" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="门店订单调用架构"><title>门店订单调用架构</title>
+<rect x="0" y="0" width="1380" height="1140" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">门店订单调用架构</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">前三种入口共用终端尝试，普通订单码单独建支付单。紫色虚线表示异步结果。固定码见下方独立入口。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    00</text>
+<rect x="32" y="108" width="314" height="70" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="119" width="5" height="48" rx="2" fill="#235eb5" stroke="none"/>
+<text x="189.0" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">刷卡</text>
+<text x="189.0" y="163" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">N5CardScreen</text>
+<polyline points="189,178 189,204" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M189 204 l5 -11 l-10 0Z" fill="#235eb5"/>
+<rect x="366" y="108" width="314" height="70" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="367" y="119" width="5" height="48" rx="2" fill="#235eb5" stroke="none"/>
+<text x="523.0" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">店员扫顾客码</text>
+<text x="523.0" y="163" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">ScanPayScreen → N5CardScreen</text>
+<polyline points="523,178 523,204" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M523 204 l5 -11 l-10 0Z" fill="#235eb5"/>
+<rect x="700" y="108" width="314" height="70" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="701" y="119" width="5" height="48" rx="2" fill="#235eb5" stroke="none"/>
+<text x="857.0" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">顾客扫钱包码</text>
+<text x="857.0" y="163" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">WalletQrScreen</text>
+<polyline points="857,178 857,204" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M857 204 l5 -11 l-10 0Z" fill="#235eb5"/>
+<rect x="1034" y="108" width="314" height="70" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1035" y="119" width="5" height="48" rx="2" fill="#235eb5" stroke="none"/>
+<text x="1191.0" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">订单码 / 付款链接</text>
+<text x="1191.0" y="163" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">StoreQrScreen · PayLinkScreen</text>
+<polyline points="1191,178 1191,204" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M1191 204 l5 -11 l-10 0Z" fill="#235eb5"/>
+<rect x="32" y="204" width="1316" height="70" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="215" width="5" height="48" rx="2" fill="#00766d" stroke="none"/>
+<text x="690.0" y="233" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="1292">ai-shop   ·   创建或复用门店订单 OS</text>
+<text x="690.0" y="259" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="1293">POST /biz/store-orders    →    BizStoreOrderController.create    →    StoreOrderServiceImpl.create    →    ord_store_order + ord_item</text>
+<polyline points="523,274 523,302" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M523 302 l5 -11 l-10 0Z" fill="#00766d"/>
+<polyline points="1191,274 1191,302" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1191 302 l5 -11 l-10 0Z" fill="#00766d"/>
+<rect x="32" y="302" width="982" height="96" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="313" width="5" height="74" rx="2" fill="#00766d" stroke="none"/>
+<text x="523.0" y="331" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="958">终端收款   ·   创建尝试 TPA，按 OS 占位</text>
+<text x="523.0" y="357" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="959">Pocket → POST /biz/store-order/terminal-payment/create → StoreTerminalPaymentServiceImpl.create</text>
+<text x="523.0" y="381" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="958">ord_terminal_payment   →   POST /internal/pay/v2/payments   →   NearPay 返回 payOrderNo</text>
+<rect x="1034" y="302" width="314" height="96" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1035" y="313" width="5" height="74" rx="2" fill="#00766d" stroke="none"/>
+<text x="1191.0" y="331" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="290">普通收款   ·   SOC</text>
+<text x="1191.0" y="357" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /biz/store-orders/collections</text>
+<text x="1191.0" y="381" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">QR / LINK   ·   不建 TPA</text>
+<polyline points="189,398 189,427" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M189 427 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="32" y="427" width="314" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="438" width="5" height="72" rx="2" fill="#7044ad" stroke="none"/>
+<text x="189.0" y="456" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="290">卡片授权</text>
+<text x="189.0" y="482" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /payment/card</text>
+<text x="189.0" y="506" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">CardPresentFlow</text>
+<polyline points="189,521 189,549" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M189 549 l5 -11 l-10 0Z" fill="#7044ad"/>
+<polyline points="523,398 523,427" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M523 427 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="366" y="427" width="314" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="367" y="438" width="5" height="72" rx="2" fill="#7044ad" stroke="none"/>
+<text x="523.0" y="456" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="290">付款码扣款</text>
+<text x="523.0" y="482" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /payment/code</text>
+<text x="523.0" y="506" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">MerchantScanFlow</text>
+<polyline points="523,521 523,549" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M523 549 l5 -11 l-10 0Z" fill="#7044ad"/>
+<polyline points="857,398 857,427" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M857 427 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="700" y="427" width="314" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="701" y="438" width="5" height="72" rx="2" fill="#7044ad" stroke="none"/>
+<text x="857.0" y="456" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="290">钱包收银台</text>
+<text x="857.0" y="482" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /payment/checkout</text>
+<text x="857.0" y="506" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">TerminalWalletEntry → H5</text>
+<polyline points="857,521 857,549" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M857 549 l5 -11 l-10 0Z" fill="#7044ad"/>
+<polyline points="1191,398 1191,427" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M1191 427 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="1034" y="427" width="314" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1035" y="438" width="5" height="72" rx="2" fill="#7044ad" stroke="none"/>
+<text x="1191.0" y="456" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="290">订单收银台</text>
+<text x="1191.0" y="482" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST …/stores/{storeNo}/collections</text>
+<text x="1191.0" y="506" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">AcqBizCollectService → H5</text>
+<polyline points="1191,521 1191,535 976,535 976,549" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M976 549 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="32" y="549" width="982" height="76" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="560" width="5" height="54" rx="2" fill="#7044ad" stroke="none"/>
+<text x="523.0" y="578" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="958">NearPay   ·   发起支付，记录渠道结果</text>
+<text x="523.0" y="604" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="959">acq_pay_order  →  acq_payment  →  PayOutcome.apply  →  PaymentAdoption.adopted  →  outbox</text>
+<rect x="1064" y="549" width="284" height="76" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1065" y="560" width="5" height="54" rx="2" fill="#a34e14" stroke="none"/>
+<text x="1206.0" y="578" text-anchor="middle" font-size="19" font-weight="700" fill="#a34e14" data-max="260">支付渠道</text>
+<text x="1206.0" y="604" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="261">授权、扣款、通知、查单</text>
+<polyline points="1014,576 1064,576" fill="none" stroke="#a34e14" stroke-width="2.3"/>
+<path d="M1064 576 l-11 -5 l0 10Z" fill="#a34e14"/>
+<polyline points="1064,599 1014,599" fill="none" stroke="#a34e14" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M1014 599 l11 5 l0 -10Z" fill="#a34e14"/>
+<polyline points="523,625 523,656" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M523 656 l5 -11 l-10 0Z" fill="#7044ad"/>
+<rect x="32" y="656" width="982" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="667" width="5" height="72" rx="2" fill="#00766d" stroke="none"/>
+<text x="523.0" y="685" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="958">ai-shop   ·   POST /internal/payment-results/orders</text>
+<text x="523.0" y="711" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="959">TPA → 终端回查核对     /     SOC → 收款详情核对     →     attachCollection → ord_payment</text>
+<text x="523.0" y="735" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="958">收齐后触发 OrderEvent.PAID，更新门店订单并确认库存</text>
+<rect x="1064" y="656" width="284" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1065" y="667" width="5" height="72" rx="2" fill="#a34e14" stroke="none"/>
+<text x="1206.0" y="685" text-anchor="middle" font-size="19" font-weight="700" fill="#a34e14" data-max="260">旁路   ·   独立收款</text>
+<text x="1206.0" y="711" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="261">BIZ_COLLECT → 商户回执</text>
+<text x="1206.0" y="735" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="260">有匹配 OS 才能挂单</text>
+<text x="32" y="791" text-anchor="start" font-size="21" font-weight="700" fill="#152e49" data-max="0">查询时先选对编号</text>
+<rect x="32" y="809" width="314" height="95" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="820" width="5" height="73" rx="2" fill="#235eb5" stroke="none"/>
+<text x="189.0" y="838" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">OS   ·   门店订单</text>
+<text x="189.0" y="864" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /biz/order/full</text>
+<text x="189.0" y="888" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">看订单与付款明细</text>
+<rect x="366" y="809" width="314" height="95" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="367" y="820" width="5" height="73" rx="2" fill="#235eb5" stroke="none"/>
+<text x="523.0" y="838" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">TPA   ·   终端尝试</text>
+<text x="523.0" y="864" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST …/terminal-payment/get</text>
+<text x="523.0" y="888" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">看门店是否确认入账</text>
+<rect x="700" y="809" width="314" height="95" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="701" y="820" width="5" height="73" rx="2" fill="#235eb5" stroke="none"/>
+<text x="857.0" y="838" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">支付单   ·   payOrderNo</text>
+<text x="857.0" y="864" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /biz/payment/order/get</text>
+<text x="857.0" y="888" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">看 NearPay 支付详情</text>
+<rect x="1034" y="809" width="314" height="95" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1035" y="820" width="5" height="73" rx="2" fill="#235eb5" stroke="none"/>
+<text x="1191.0" y="838" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">主动补查   ·   payOrderNo</text>
+<text x="1191.0" y="864" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">POST /biz/payment/order/query</text>
+<text x="1191.0" y="888" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">触发未决渠道查询</text>
+<text x="32" y="941" text-anchor="start" font-size="16" font-weight="500" fill="#50657b" data-max="0">终端接口 /payment/* 的前缀为 /terminal/pay/v1。普通收款由 ai-shop 代建，顾客在 H5 完成付款。</text>
+<text x="32" y="981" text-anchor="start" font-size="20" font-weight="700" fill="#152e49" data-max="0">独立入口    /    顾客扫门店固定码，无需 Pocket 预建订单</text>
+<rect x="32" y="1001" width="314" height="98" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="1012" width="5" height="76" rx="2" fill="#235eb5" stroke="none"/>
+<text x="189.0" y="1030" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="290">商家设置固定码</text>
+<text x="189.0" y="1056" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">b-app → ai-shop → NearPay</text>
+<text x="189.0" y="1080" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">/q/:code 或 /s/:storeCode</text>
+<rect x="366" y="1001" width="314" height="98" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="367" y="1012" width="5" height="76" rx="2" fill="#00766d" stroke="none"/>
+<text x="523.0" y="1030" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="290">顾客输入金额</text>
+<text x="523.0" y="1056" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">H5  →  POST /codes/{qrCode}/orders</text>
+<text x="523.0" y="1080" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">CHECKOUT_QR · 无 OS 和 TPA</text>
+<polyline points="346,1050 366,1050" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M366 1050 l-11 -5 l0 10Z" fill="#00766d"/>
+<rect x="700" y="1001" width="314" height="98" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="701" y="1012" width="5" height="76" rx="2" fill="#7044ad" stroke="none"/>
+<text x="857.0" y="1030" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="290">NearPay 收单</text>
+<text x="857.0" y="1056" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">Apple Pay、Google Pay、网页卡等</text>
+<text x="857.0" y="1080" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">支付单 → 渠道尝试 → 采纳结果</text>
+<polyline points="680,1050 700,1050" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M700 1050 l-11 -5 l0 10Z" fill="#00766d"/>
+<rect x="1034" y="1001" width="314" height="98" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="1035" y="1012" width="5" height="76" rx="2" fill="#a34e14" stroke="none"/>
+<text x="1191.0" y="1030" text-anchor="middle" font-size="19" font-weight="700" fill="#a34e14" data-max="290">商户回执与 Pocket 查询</text>
+<text x="1191.0" y="1056" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="291">merchant-collections → SSE</text>
+<text x="1191.0" y="1080" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="290">按 payOrderNo 查 STATIC_QR</text>
+<polyline points="1014,1050 1034,1050" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1034 1050 l-11 -5 l0 10Z" fill="#00766d"/>
+</svg>

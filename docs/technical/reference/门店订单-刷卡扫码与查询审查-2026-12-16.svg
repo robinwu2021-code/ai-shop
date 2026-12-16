@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 494" width="1080" height="494" font-family="PingFang SC, Microsoft YaHei, sans-serif"><title>门店收款分流与查询</title><rect width="1080" height="494" rx="18" fill="#f3f6fa"/>
+<text x="540" y="43" text-anchor="middle" font-size="25" font-weight="700" fill="#162e47">从收款入口找到对应的查询记录</text>
+<text x="150" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">收款入口</text>
+<text x="410" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">支付单关联</text>
+<text x="670" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">结果处理</text>
+<text x="930" y="88" text-anchor="middle" font-size="18" font-weight="600" fill="#415c75">查询落点</text>
+<rect x="39" y="108" width="222" height="74" rx="10" fill="#16466a" stroke="#16466a" stroke-opacity=".35"/>
+<text x="150" y="138" text-anchor="middle" font-size="17" font-weight="600" fill="white">刷卡 · 店员扫码</text>
+<text x="150" y="163" text-anchor="middle" font-size="15" font-weight="500" fill="white">顾客扫终端钱包码</text>
+<text x="280" y="152" text-anchor="middle" font-size="24" font-weight="500" fill="#16466a">→</text>
+<rect x="299" y="108" width="222" height="74" rx="10" fill="white" stroke="#16466a" stroke-opacity=".35"/>
+<text x="410" y="138" text-anchor="middle" font-size="17" font-weight="600" fill="#16466a">STORE_ORDER</text>
+<text x="410" y="163" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">TPA → 支付单</text>
+<text x="540" y="152" text-anchor="middle" font-size="24" font-weight="500" fill="#16466a">→</text>
+<rect x="559" y="108" width="222" height="74" rx="10" fill="white" stroke="#16466a" stroke-opacity=".35"/>
+<text x="670" y="138" text-anchor="middle" font-size="17" font-weight="600" fill="#16466a">回查终端尝试</text>
+<text x="670" y="163" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">核 OS、金额和门店</text>
+<text x="800" y="152" text-anchor="middle" font-size="24" font-weight="500" fill="#16466a">→</text>
+<rect x="819" y="108" width="222" height="74" rx="10" fill="white" stroke="#16466a" stroke-opacity=".35"/>
+<text x="930" y="138" text-anchor="middle" font-size="17" font-weight="600" fill="#16466a">终端尝试与订单</text>
+<text x="930" y="163" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">查 TPA，再核 OS</text>
+<rect x="39" y="199" width="222" height="74" rx="10" fill="#106859" stroke="#106859" stroke-opacity=".35"/>
+<text x="150" y="229" text-anchor="middle" font-size="17" font-weight="600" fill="white">顾客扫订单码</text>
+<text x="150" y="254" text-anchor="middle" font-size="15" font-weight="500" fill="white">或打开付款链接</text>
+<text x="280" y="243" text-anchor="middle" font-size="24" font-weight="500" fill="#106859">→</text>
+<rect x="299" y="199" width="222" height="74" rx="10" fill="white" stroke="#106859" stroke-opacity=".35"/>
+<text x="410" y="229" text-anchor="middle" font-size="17" font-weight="600" fill="#106859">STORE_ORDER</text>
+<text x="410" y="254" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">SOC → 支付单</text>
+<text x="540" y="243" text-anchor="middle" font-size="24" font-weight="500" fill="#106859">→</text>
+<rect x="559" y="199" width="222" height="74" rx="10" fill="white" stroke="#106859" stroke-opacity=".35"/>
+<text x="670" y="229" text-anchor="middle" font-size="17" font-weight="600" fill="#106859">回查支付详情</text>
+<text x="670" y="254" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">按 OS 挂账</text>
+<text x="800" y="243" text-anchor="middle" font-size="24" font-weight="500" fill="#106859">→</text>
+<rect x="819" y="199" width="222" height="74" rx="10" fill="white" stroke="#106859" stroke-opacity=".35"/>
+<text x="930" y="229" text-anchor="middle" font-size="17" font-weight="600" fill="#106859">订单与支付明细</text>
+<text x="930" y="254" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">查 OS 和支付单</text>
+<rect x="39" y="290" width="222" height="74" rx="10" fill="#8a5216" stroke="#8a5216" stroke-opacity=".35"/>
+<text x="150" y="320" text-anchor="middle" font-size="17" font-weight="600" fill="white">＋收款</text>
+<text x="150" y="345" text-anchor="middle" font-size="15" font-weight="500" fill="white">可带业务单号</text>
+<text x="280" y="334" text-anchor="middle" font-size="24" font-weight="500" fill="#8a5216">→</text>
+<rect x="299" y="290" width="222" height="74" rx="10" fill="white" stroke="#8a5216" stroke-opacity=".35"/>
+<text x="410" y="320" text-anchor="middle" font-size="17" font-weight="600" fill="#8a5216">BIZ_COLLECT</text>
+<text x="410" y="345" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">商户收款</text>
+<text x="540" y="334" text-anchor="middle" font-size="24" font-weight="500" fill="#8a5216">→</text>
+<rect x="559" y="290" width="222" height="74" rx="10" fill="white" stroke="#8a5216" stroke-opacity=".35"/>
+<text x="670" y="320" text-anchor="middle" font-size="17" font-weight="600" fill="#8a5216">保存商户回执</text>
+<text x="670" y="345" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">匹配 OS 才挂账</text>
+<text x="800" y="334" text-anchor="middle" font-size="24" font-weight="500" fill="#8a5216">→</text>
+<rect x="819" y="290" width="222" height="74" rx="10" fill="white" stroke="#8a5216" stroke-opacity=".35"/>
+<text x="930" y="320" text-anchor="middle" font-size="17" font-weight="600" fill="#8a5216">支付流水</text>
+<text x="930" y="345" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">挂账后可查订单</text>
+<rect x="39" y="381" width="222" height="74" rx="10" fill="#584782" stroke="#584782" stroke-opacity=".35"/>
+<text x="150" y="411" text-anchor="middle" font-size="17" font-weight="600" fill="white">顾客扫门店固定码</text>
+<text x="150" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="white">按码创建支付单</text>
+<text x="280" y="425" text-anchor="middle" font-size="24" font-weight="500" fill="#584782">→</text>
+<rect x="299" y="381" width="222" height="74" rx="10" fill="white" stroke="#584782" stroke-opacity=".35"/>
+<text x="410" y="411" text-anchor="middle" font-size="17" font-weight="600" fill="#584782">CHECKOUT_QR</text>
+<text x="410" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">收银台收款</text>
+<text x="540" y="425" text-anchor="middle" font-size="24" font-weight="500" fill="#584782">→</text>
+<rect x="559" y="381" width="222" height="74" rx="10" fill="white" stroke="#584782" stroke-opacity=".35"/>
+<text x="670" y="411" text-anchor="middle" font-size="17" font-weight="600" fill="#584782">保存商户回执</text>
+<text x="670" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">播报收款</text>
+<text x="800" y="425" text-anchor="middle" font-size="24" font-weight="500" fill="#584782">→</text>
+<rect x="819" y="381" width="222" height="74" rx="10" fill="white" stroke="#584782" stroke-opacity=".35"/>
+<text x="930" y="411" text-anchor="middle" font-size="17" font-weight="600" fill="#584782">支付流水</text>
+<text x="930" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="#435568">不自动创建门店单</text>
+</svg>

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1061" width="1380" height="1061" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="统一查询与操作分流"><title>统一查询与操作分流</title>
+<rect x="0" y="0" width="1380" height="1061" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">统一查询与操作分流</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">目标流程   ·   Pocket 保留一个交易入口。查询服务只组合已授权的交易事实，不创建第三种订单。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">目标架构    /    04</text>
+<rect x="37" y="108" width="260" height="47" rx="10" fill="#235eb5" stroke="none"/>
+<text x="167" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">Pocket</text>
+<polyline points="167,155 167,996" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="387" y="108" width="260" height="47" rx="10" fill="#00766d" stroke="none"/>
+<text x="517" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">ai-shop 查询服务</text>
+<polyline points="517,155 517,996" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="737" y="108" width="260" height="47" rx="10" fill="#7044ad" stroke="none"/>
+<text x="867" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">ai-shop 交易域</text>
+<polyline points="867,155 867,996" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1087" y="108" width="260" height="47" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1217" y="138" text-anchor="middle" font-size="20" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="1217,155 1217,996" fill="none" stroke="#b6c8d9" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="26" y="188" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="210" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="167,208 517,208" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 208 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="208" r="4" fill="#235eb5"/>
+<rect x="100" y="171" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="192" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">查询全部、刷卡、扫码、付款链接或现金</text>
+<rect x="100" y="216" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="237" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">提交门店、日期、状态、关键词与游标，服务端校验每类数据的读取权限</text>
+<rect x="26" y="279" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="301" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="517,299 867,299" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M867 299 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="299" r="4" fill="#00766d"/>
+<rect x="352" y="262" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="283" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">读取业务订单及独立现金记录</text>
+<rect x="352" y="307" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="328" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">以 OS 为业务交易主键；已挂单现金只作为付款明细</text>
+<rect x="26" y="370" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="392" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="517,390 1217,390" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1217 390 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="390" r="4" fill="#00766d"/>
+<rect x="527" y="353" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="867" y="374" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">读取支付单、原始业务引用和退款状态</text>
+<rect x="527" y="398" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="867" y="419" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">区分快捷收银与已挂业务单的支付，历史不明记录进入核对</text>
+<rect x="26" y="461" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="483" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="517,460 561,460 561,498 517,498" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M517 498 l11 5 l0 -10Z" fill="#00766d"/>
+<rect x="573" y="444" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="465" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">按关联关系去重，按统一时间和稳定主键归并</text>
+<rect x="573" y="489" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="913" y="510" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">全部按交易计，收款分类按流水计。返回各来源游标及完整性标记</text>
+<rect x="26" y="552" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="574" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="517,572 167,572" fill="none" stroke="#00766d" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M167 572 l11 5 l0 -10Z" fill="#00766d"/>
+<circle cx="517" cy="572" r="4" fill="#00766d"/>
+<rect x="100" y="535" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="556" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">返回列表、已授权操作和统计口径</text>
+<rect x="100" y="580" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="601" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">缺数据时明确提示，禁止把部分结果当作完整合计</text>
+<rect x="26" y="643" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="665" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="167,663 517,663" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M517 663 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="663" r="4" fill="#235eb5"/>
+<rect x="100" y="626" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="647" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">点击详情，传交易类型与原始编号</text>
+<rect x="100" y="671" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="440" y="692" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">服务端重新核对上下文与归属，不按单号前缀猜来源</text>
+<rect x="26" y="734" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="756" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="517,754 867,754" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M867 754 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="754" r="4" fill="#00766d"/>
+<rect x="352" y="717" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="738" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">业务订单 → OS 详情</text>
+<rect x="352" y="762" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="783" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">读商品、各次收款、售后、开票和履约。退款从业务域受理</text>
+<rect x="26" y="825" width="54" height="32" rx="10" fill="#00766d" stroke="none"/>
+<text x="53" y="847" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="517,845 1217,845" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1217 845 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="517" cy="845" r="4" fill="#00766d"/>
+<rect x="527" y="808" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="867" y="829" text-anchor="middle" font-size="19" font-weight="680" fill="#00766d" data-max="670">快捷收银 → PO 详情</text>
+<rect x="527" y="853" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="867" y="874" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">读支付结果、可退金额、退款与撤销记录。退款由 NearPay 受理</text>
+<rect x="26" y="916" width="54" height="32" rx="10" fill="#235eb5" stroke="none"/>
+<text x="53" y="938" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="167,936 1217,936" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M1217 936 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="167" cy="936" r="4" fill="#235eb5"/>
+<rect x="352" y="899" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="920" text-anchor="middle" font-size="19" font-weight="680" fill="#235eb5" data-max="670">快捷收银付款现场查原单</text>
+<rect x="352" y="944" width="680" height="30" rx="4" fill="#f5f8fc" stroke="none"/>
+<text x="692" y="965" text-anchor="middle" font-size="17" font-weight="500" fill="#152e49" data-max="670">统一列表故障时，原终端仍按授权查询本次 PO。此通道不提供全店交易列表</text>
+<rect x="32" y="1003" width="1316" height="46" rx="10" fill="#e2ebf4" stroke="none"/>
+<text x="690" y="1033" text-anchor="middle" font-size="17" font-weight="600" fill="#152e49" data-max="1280">最后三步按场景选择。列表读取不触发扣款；主动查渠道是独立动作，需要单独鉴权。</text>
+</svg>

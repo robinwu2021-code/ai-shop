@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 1387" width="1380" height="1387" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="顾客扫码   ·   订单码、付款链接与钱包码"><title>顾客扫码   ·   订单码、付款链接与钱包码</title>
+<rect x="0" y="0" width="1380" height="1387" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">顾客扫码   ·   订单码、付款链接与钱包码</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">A 与 B 是两条独立入口。订单码由 ai-shop 代建，终端钱包码经 NearPay 直接签发。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">POCKET    /    02</text>
+<rect x="21" y="104" width="258" height="48" rx="10" fill="#235eb5" stroke="none"/>
+<text x="150" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">Pocket</text>
+<polyline points="150,152 150,1361" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="381" y="104" width="258" height="48" rx="10" fill="#00766d" stroke="none"/>
+<text x="510" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">ai-shop</text>
+<polyline points="510,152 510,1361" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="741" y="104" width="258" height="48" rx="10" fill="#7044ad" stroke="none"/>
+<text x="870" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">NearPay</text>
+<polyline points="870,152 870,1361" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="1101" y="104" width="258" height="48" rx="10" fill="#a34e14" stroke="none"/>
+<text x="1230" y="135" text-anchor="middle" font-size="19" font-weight="700" fill="white" data-max="0">顾客浏览器</text>
+<polyline points="1230,152 1230,1361" fill="none" stroke="#c2cfdf" stroke-width="2.3" stroke-dasharray="7 5"/>
+<rect x="28" y="168" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="192" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">A    普通收款码 / 链接    ·    StoreQrController.run 或 PayLinkController.submit</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt#L60" target="_blank"><title>打开 RemotePayments.kt:60</title>
+<rect x="28" y="229" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="252" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">01</text>
+<polyline points="150,253 510,253" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 253 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="253" r="4" fill="#235eb5"/>
+<rect x="101" y="216" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="238" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /biz/store-orders   ·   已有 OS 时复用</text>
+<rect x="109" y="259" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="279" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">RemotePaymentApi.storeOrder → RemoteStoreOrderApi.create → 返回 OS</text>
+</a>
+<a href="https://github.com/robinwu2021-code/ai-shop/blob/72c3b97e2eb7061c8b3db9a6541d8e5b9aeb0dcb/backend/shop-gateway/src/main/java/ai/neargo/shop/paybridge/StoreOrderCollectionService.java#L49" target="_blank"><title>打开 StoreOrderCollectionService.java:49</title>
+<rect x="28" y="320" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="343" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">02</text>
+<polyline points="150,344 510,344" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 344 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="344" r="4" fill="#235eb5"/>
+<rect x="101" y="307" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="329" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /biz/store-orders/collections</text>
+<rect x="109" y="350" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">collection → StoreOrderCollectionService.create，校验剩余应付，生成 SOC</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/AcqBizCollectService.java#L120" target="_blank"><title>打开 AcqBizCollectService.java:120</title>
+<rect x="28" y="411" width="56" height="34" rx="8" fill="#00766d" stroke="none"/>
+<text x="56" y="434" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">03</text>
+<polyline points="510,435 870,435" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M870 435 l-11 -5 l0 10Z" fill="#00766d"/>
+<circle cx="510" cy="435" r="4" fill="#00766d"/>
+<rect x="443.0" y="398" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="690.0" y="420" text-anchor="middle" font-size="18" font-weight="700" fill="#00766d" data-max="488">POST /internal/pay/v1/biz/stores/{storeNo}/collections</text>
+<rect x="346.0" y="441" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="688.5" y="461" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">RemoteBizPaymentAppService.collectStoreOrder → AcqBizCollectService.collect</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt#L122" target="_blank"><title>打开 RemotePayments.kt:122</title>
+<rect x="28" y="502" width="56" height="34" rx="8" fill="#7044ad" stroke="none"/>
+<text x="56" y="525" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">04</text>
+<polyline points="870,526 150,526" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M150 526 l11 5 l0 -10Z" fill="#7044ad"/>
+<circle cx="870" cy="526" r="4" fill="#7044ad"/>
+<rect x="263.0" y="489" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="511" text-anchor="middle" font-size="18" font-weight="700" fill="#7044ad" data-max="488">经 ai-shop 返回 checkoutUrl 与 payOrderNo</text>
+<rect x="166.0" y="532" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="552" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">acq_pay_order + acq_checkout_session → StoreQr 展示二维码或 Link 保存待付链接</text>
+</a>
+<rect x="28" y="578" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="602" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">B    终端钱包码    ·    WalletQrScreen.start → CardCollect.startWallet</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/core/n5pos/src/main/kotlin/ai/neargo/pos/core/n5pos/CardCollect.kt#L701" target="_blank"><title>打开 CardCollect.kt:701</title>
+<rect x="28" y="639" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="662" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">05</text>
+<polyline points="150,663 510,663" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 663 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="663" r="4" fill="#235eb5"/>
+<rect x="101" y="626" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="648" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /biz/store-order/terminal-payment/create</text>
+<rect x="109" y="669" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="689" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">walletFresh → shop.start(method=WALLET_QR)，复用终端建单流程，取得 TPA 和支付单</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/app/entry/TerminalWalletEntry.java#L83" target="_blank"><title>打开 TerminalWalletEntry.java:83</title>
+<rect x="28" y="730" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="753" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">06</text>
+<polyline points="150,754 870,754" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M870 754 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="754" r="4" fill="#235eb5"/>
+<rect x="263.0" y="717" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="510.0" y="739" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">POST /terminal/pay/v1/payment/checkout</text>
+<rect x="166.0" y="760" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="508.5" y="780" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">walletCheckout → TerminalV1.checkout → TerminalWalletEntry.checkout → 返回 qrContent</text>
+</a>
+<rect x="28" y="806" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="830" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">顾客完成 H5 支付    ·    下列 /sessions 路由以 /checkout/v1 开头</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutController.java#L45" target="_blank"><title>打开 CheckoutController.java:45</title>
+<rect x="28" y="867" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="890" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">07</text>
+<polyline points="1230,891 870,891" fill="none" stroke="#a34e14" stroke-width="2.3"/>
+<path d="M870 891 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="891" r="4" fill="#a34e14"/>
+<rect x="785" y="854" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="876" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">GET /sessions/{token}</text>
+<rect x="660" y="897" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="917" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutController → AcqCheckoutService.view，读取收银会话与可用方式</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-domain/src/main/java/ai/neargo/shop/pay/acq/checkout/AcqCheckoutService.java#L177" target="_blank"><title>打开 AcqCheckoutService.java:177</title>
+<rect x="28" y="958" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="981" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">08</text>
+<polyline points="1230,982 870,982" fill="none" stroke="#a34e14" stroke-width="2.3"/>
+<path d="M870 982 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="982" r="4" fill="#a34e14"/>
+<rect x="785" y="945" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="967" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">POST /sessions/{token}/pay</text>
+<rect x="660" y="988" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1008" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">AcqCheckoutService.pay → StartPaymentUseCase.start → 按产品路由，必要时再授权</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/nearpay/blob/efb424af511fa6c6a4942b9f8e2cdc9fa4d52dae/backend/pay/pay-portal/src/main/java/ai/neargo/shop/pay/api/checkout/CheckoutController.java#L45" target="_blank"><title>打开 CheckoutController.java:45</title>
+<rect x="28" y="1049" width="56" height="34" rx="8" fill="#a34e14" stroke="none"/>
+<text x="56" y="1072" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">09</text>
+<polyline points="1230,1073 870,1073" fill="none" stroke="#a34e14" stroke-width="2.3"/>
+<path d="M870 1073 l11 5 l0 -10Z" fill="#a34e14"/>
+<circle cx="1230" cy="1073" r="4" fill="#a34e14"/>
+<rect x="785" y="1036" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1032" y="1058" text-anchor="middle" font-size="18" font-weight="700" fill="#a34e14" data-max="488">GET /sessions/{token}/result</text>
+<rect x="660" y="1079" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="1002.5" y="1099" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">CheckoutController → resultView。支付采纳后按 SOC 或 TPA 分流入账</text>
+</a>
+<rect x="28" y="1125" width="1324" height="36" rx="6" fill="#e3ebf5" stroke="none"/>
+<text x="45" y="1149" text-anchor="start" font-size="17" font-weight="700" fill="#152e49" data-max="0">Pocket 等待结果    ·    两种码轮询的对象不同</text>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt#L155" target="_blank"><title>打开 RemotePayments.kt:155</title>
+<rect x="28" y="1186" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="1209" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">10</text>
+<polyline points="150,1210 510,1210" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 1210 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="1210" r="4" fill="#235eb5"/>
+<rect x="101" y="1173" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="1195" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">A   POST /biz/payment/order/get</text>
+<rect x="109" y="1216" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="1236" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">awaitStoreQr → payRow，以 payOrderNo 读 NearPay 详情，成功后尝试更新 OS 快照</text>
+</a>
+<a href="https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket/blob/51da2e5533c23829c466af9386de0cb2dc27f7b2/android/core/n5pos/src/main/kotlin/ai/neargo/pos/core/n5pos/CardCollect.kt#L264" target="_blank"><title>打开 CardCollect.kt:264</title>
+<rect x="28" y="1277" width="56" height="34" rx="8" fill="#235eb5" stroke="none"/>
+<text x="56" y="1300" text-anchor="middle" font-size="16" font-weight="700" fill="white" data-max="0">11</text>
+<polyline points="150,1301 510,1301" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M510 1301 l-11 -5 l0 10Z" fill="#235eb5"/>
+<circle cx="150" cy="1301" r="4" fill="#235eb5"/>
+<rect x="101" y="1264" width="494" height="30" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="348" y="1286" text-anchor="middle" font-size="18" font-weight="700" fill="#235eb5" data-max="488">B   POST /biz/store-order/terminal-payment/get</text>
+<rect x="109" y="1307" width="685" height="29" rx="3" fill="#f5f8fc" stroke="none"/>
+<text x="451.5" y="1327" text-anchor="middle" font-size="16" font-weight="500" fill="#152e49" data-max="679">awaitWallet → walletPoll，以 OS + TPA 查尝试，每第 5 次传 refresh=true</text>
+</a>
+</svg>

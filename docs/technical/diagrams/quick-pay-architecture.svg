@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1380 935" width="1380" height="935" font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, PingFang SC, sans-serif" role="img" aria-label="两类订单，共用一套支付能力"><title>两类订单，共用一套支付能力</title>
+<rect x="0" y="0" width="1380" height="935" rx="0" fill="#f5f8fc" stroke="none"/>
+<text x="34" y="47" text-anchor="start" font-size="30" font-weight="750" fill="#152e49" data-max="0">两类订单，共用一套支付能力</text>
+<text x="35" y="80" text-anchor="start" font-size="17" font-weight="500" fill="#50657b" data-max="1260">目标架构   ·   按是否已有业务应收分流。实线表示调用或处理，虚线表示确认后的事件。</text>
+<text x="1346" y="44" text-anchor="end" font-size="16" font-weight="750" fill="#00766d" data-max="0">目标架构    /    01</text>
+<rect x="32" y="105" width="642" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="116" width="5" height="72" rx="2" fill="#235eb5" stroke="none"/>
+<text x="353.0" y="134" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="618">快捷收银   /   只收一笔金额</text>
+<text x="353.0" y="160" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="619">Pocket 金额收款  ·  顾客扫固定码  ·  独立付款链接</text>
+<text x="353.0" y="184" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="618">收款主键为支付单号 PO，门店固定码无需终端在线</text>
+<rect x="706" y="105" width="642" height="94" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="707" y="116" width="5" height="72" rx="2" fill="#00766d" stroke="none"/>
+<text x="1027.0" y="134" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="618">业务订单   /   有明确的销售或履约对象</text>
+<text x="1027.0" y="160" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="619">商品购物车  ·  餐饮结账  ·  美业工单  ·  已有待付单</text>
+<text x="1027.0" y="184" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="618">业务主键为门店订单号 OS，可关联多笔收款</text>
+<polyline points="353,199 353,251" fill="none" stroke="#235eb5" stroke-width="2.3"/>
+<path d="M353 251 l5 -11 l-10 0Z" fill="#235eb5"/>
+<polyline points="1027,199 1027,251" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1027 251 l5 -11 l-10 0Z" fill="#00766d"/>
+<rect x="706" y="251" width="642" height="194" rx="16" fill="#e4f4f0" stroke="#00766d"/>
+<text x="726" y="284" text-anchor="start" font-size="20" font-weight="750" fill="#00766d" data-max="0">ai-shop    /    业务订单</text>
+<rect x="726" y="302" width="602" height="115" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="727" y="313" width="5" height="93" rx="2" fill="#00766d" stroke="none"/>
+<text x="1027.0" y="331" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="578">订单、应收与履约</text>
+<text x="1027.0" y="357" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="579">创建 OS → 确定剩余应收 → 预留本次收款</text>
+<text x="1027.0" y="381" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="578">商品、优惠、库存、混合支付、商品售后</text>
+<rect x="32" y="251" width="642" height="194" rx="16" fill="#eeeaf9" stroke="#7044ad"/>
+<text x="52" y="284" text-anchor="start" font-size="20" font-weight="750" fill="#7044ad" data-max="0">NearPay    /    快捷收银模块</text>
+<rect x="52" y="302" width="602" height="115" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="53" y="313" width="5" height="93" rx="2" fill="#7044ad" stroke="none"/>
+<text x="353.0" y="331" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="578">金额收款、固定码与链接</text>
+<text x="353.0" y="357" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="579">确认收款范围与金额 → 按原请求号创建或复用 PO</text>
+<text x="353.0" y="381" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="578">直接复用支付单，不新增快捷订单表</text>
+<polyline points="353,445 353,508" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M353 508 l5 -11 l-10 0Z" fill="#7044ad"/>
+<polyline points="1027,445 1027,508" fill="none" stroke="#00766d" stroke-width="2.3"/>
+<path d="M1027 508 l5 -11 l-10 0Z" fill="#00766d"/>
+<text x="370" y="481" text-anchor="start" font-size="17" font-weight="600" fill="#7044ad" data-max="0">直接建支付单</text>
+<text x="1044" y="481" text-anchor="start" font-size="17" font-weight="600" fill="#00766d" data-max="0">携带 OS 和本次收款号</text>
+<rect x="32" y="508" width="1316" height="177" rx="16" fill="#eeeaf9" stroke="#7044ad"/>
+<text x="52" y="541" text-anchor="start" font-size="20" font-weight="750" fill="#7044ad" data-max="0">NearPay    /    共用收单核心</text>
+<rect x="52" y="559" width="408" height="104" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="53" y="570" width="5" height="82" rx="2" fill="#7044ad" stroke="none"/>
+<text x="256.0" y="588" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="384">支付单 PO</text>
+<text x="256.0" y="614" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="385">acq_pay_order</text>
+<text x="256.0" y="638" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="384">金额、归属、状态、采纳结果</text>
+<rect x="486" y="559" width="408" height="104" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="487" y="570" width="5" height="82" rx="2" fill="#7044ad" stroke="none"/>
+<text x="690.0" y="588" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="384">渠道尝试</text>
+<text x="690.0" y="614" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="385">acq_payment</text>
+<text x="690.0" y="638" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="384">一次支付单可有多次尝试</text>
+<polyline points="460,610 486,610" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M486 610 l-11 -5 l0 10Z" fill="#7044ad"/>
+<rect x="920" y="559" width="408" height="104" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="921" y="570" width="5" height="82" rx="2" fill="#7044ad" stroke="none"/>
+<text x="1124.0" y="588" text-anchor="middle" font-size="19" font-weight="700" fill="#7044ad" data-max="384">渠道处理</text>
+<text x="1124.0" y="614" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="385">门店渠道绑定 · 终端身份校验</text>
+<text x="1124.0" y="638" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="384">授权、回调、查单与退款</text>
+<polyline points="894,610 920,610" fill="none" stroke="#7044ad" stroke-width="2.3"/>
+<path d="M920 610 l-11 -5 l0 10Z" fill="#7044ad"/>
+<polyline points="353,685 353,738" fill="none" stroke="#7044ad" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M353 738 l5 -11 l-10 0Z" fill="#7044ad"/>
+<polyline points="1027,685 1027,738" fill="none" stroke="#00766d" stroke-width="2.3" stroke-dasharray="7 5"/>
+<path d="M1027 738 l5 -11 l-10 0Z" fill="#00766d"/>
+<rect x="32" y="738" width="642" height="93" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="33" y="749" width="5" height="71" rx="2" fill="#235eb5" stroke="none"/>
+<text x="353.0" y="767" text-anchor="middle" font-size="19" font-weight="700" fill="#235eb5" data-max="618">快捷收银完成   ·   PO 已支付</text>
+<text x="353.0" y="793" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="619">NearPay 确认收款后即可显示成功，回执异步送达</text>
+<text x="353.0" y="817" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="618">不建 OS，不触发订单履约</text>
+<rect x="706" y="738" width="642" height="93" rx="12" fill="white" stroke="#c9d7e4"/>
+<rect x="707" y="749" width="5" height="71" rx="2" fill="#00766d" stroke="none"/>
+<text x="1027.0" y="767" text-anchor="middle" font-size="19" font-weight="700" fill="#00766d" data-max="618">业务订单结清   ·   OS 已收齐</text>
+<text x="1027.0" y="793" text-anchor="middle" font-size="16" font-weight="550" fill="#152e49" data-max="619">ai-shop 核款并记账，收齐后按业务状态机推进</text>
+<text x="1027.0" y="817" text-anchor="middle" font-size="15" font-weight="500" fill="#50657b" data-max="618">单笔支付成功不等于整单结清</text>
+<rect x="32" y="853" width="1316" height="58" rx="10" fill="#152e49" stroke="none"/>
+<text x="690" y="890" text-anchor="middle" font-size="20" font-weight="620" fill="white" data-max="0">Pocket 统一交易入口    →    ai-shop 按权限聚合订单、独立收款与现金    →    详情和操作回到各自所属系统</text>
+</svg>
