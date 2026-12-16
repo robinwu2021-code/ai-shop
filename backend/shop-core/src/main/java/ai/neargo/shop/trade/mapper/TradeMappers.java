@@ -142,7 +142,7 @@ public final class TradeMappers {
                 @Param("tenantNo") String tenantNo, @Param("sourceKey") String sourceKey);
     }
 
-    public interface StatusLogMapper extends BaseMapper<OrdStatusLog> {}
+    public interface StatusLogMapper extends TradeTableMapper<OrdStatusLog> {}
 
     public interface AfterSaleMapper extends TradeTableMapper<OrdAfterSale> {}
 
