@@ -28,8 +28,9 @@ public final class PayBizFacade {
                          long dailyLimitMinor, String status, String url, String storeCodeUrl) {
     }
 
+    /** @param pendingReason 处理中的子原因：{@code MANUAL_CONFIRM} 自动补查已停、待人工确认（扫码篇 AS-15 / Q4）；其余为空 */
     public record RefundView(String payRefundNo, Long payOrderId, long amountMinor, String currency, String status,
-                             String reason, String requestedBy, Long createdAt, Long succeededAt) {
+                             String reason, String requestedBy, Long createdAt, Long succeededAt, String pendingReason) {
     }
 
     // ---- 业务单收款汇总（TDD-业务单收款汇总）：收款域只给原始行，加减由宿主做 ----

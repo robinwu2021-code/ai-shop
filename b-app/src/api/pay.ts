@@ -54,6 +54,8 @@ export interface PayRefundItem {
   createdAt: number | null;
   /** 退成时间（UTC 毫秒）；未退成为空 */
   succeededAt: number | null;
+  /** 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 */
+  pendingReason?: string | null;
 }
 
 export interface PayStatementItem {

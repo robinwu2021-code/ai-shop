@@ -76,6 +76,7 @@
 | AC18 | — | n_trade V3 |
 | AC19 / AC20 | — | NP-13、NP-14（`RefundPolicy` 第 2、7 步） |
 | AC21 | — | NP-17、b-app 退款带单号 |
+| AC22 | — | NP-20、NP-21、AS-15、PK-6 |
 
 **孤立项**
 - 没有落点的 AC：无。
@@ -402,6 +403,7 @@ terminalNo      : 终端号，非终端单为空
 | AC19 | near-pay `RefundPolicyTest#step2TerminalOrdersOnlyThroughTheTerminalAndBack`（三个普通入口同一个原因）；`AcqInternalPaymentHttpTest#merchantAppRefundOnTheAcquiringDatabase`（B 端，HTTP） | 2026-12-16 ✓（11 / 8） | 与实现同批写成；开放入口原来不拦终端单（退款篇 §1.2），改前这条在开放入口上必然不成立 |
 | AC20 | `RefundPolicyTest#step7ReviewRulesSendTheRefundToReview`、`#step7TheTerminalPrepareIsNotSentToReview` | 2026-12-16 ✓ | 同上；改前 `RefundReviewRules` 在退款路径上零调用 |
 | AC21 | `AcqInternalPaymentHttpTest#merchantAppRefundOnTheAcquiringDatabase`（缺单号 400、库里没有 `BZR…`） | 2026-12-16 ✓ | 改前同一请求回 200 并建 `BZR…` 退款 |
+| AC22 | near-pay `MockpayAdapterTest#refundStillUnknownAfterThreeHoursIsParkedForManualConfirmation`、`#parkedRefundIsConcludedByManualConfirmation`、`RecoveryTemplateTest#parkedOperationLeavesTheProbeScanButStaysOpen`、`AcqInternalPaymentHttpTest`（`pendingReason`）；Pocket `CardRefundTest#processingThatNearPayHandedToManualConfirmationSaysSo` | 2026-12-16 ✓ | 与实现同批写成；改前同一笔退款每 30 分钟无限重查、没有人工定案入口 |
 | AC18 | `TradeSchemaMysqlTest#emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined`（存量库带两行旧数据跑 V2、V3） | 2026-12-16 ✓ | 断言回填值与 `entry` NOT NULL、`terminal_no` 可空 |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
@@ -502,7 +504,7 @@ terminalNo      : 终端号，非终端单为空
 
 测试：near-pay pay-channel 208、pay-svc 497 全过（之后 `AcqH5LinePayReturnHttpTest` 2、`AcqTerminalRefundPrepareHttpTest` 12、`LinePayChannelTest` 9 通过；checkout-h5 tsc、vitest 265、构建、体积 96.9 KB / 102 KB 通过），pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15、`AcquiringStoreTerminalRefundPortTest` 5、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 通过；Pocket `core:n5pos`（`CardRefundTest` 31、`CardCollectTest` 53）、`feature:sale`、`feature:orders`、`app` 单测通过（`api-catalog.json` 行号已重生成）。
 
-### M6（M6a、M6b 已实现，未推送；M6c、M6d 未开始）
+### M6（M6a、M6b 已上 main；M6c 已实现未推送；M6d 等 M6a 上线跑满对账周期）
 
 方案见 §2.3「M6 结构收敛」；Q1–Q7 已按推荐拍板，AC14–AC22 补进 §0.1。
 
@@ -552,6 +554,25 @@ terminalNo      : 终端号，非终端单为空
 
 测试：near-pay pay-domain 916（只有主干原有的 `CodeShapeGuardTest` 红：`AcqBizPaymentQueryService` 两条，与本期无关；本期新增的方法超长已拆掉）、pay-svc 498、pay-portal 146 全过，`RefundPolicyTest` 11、`RefundAdmissionGuardTest` 通过；ai-shop `PayRefusalsTest`、`AcquiringStoreTerminalRefundPortTest`、`RemoteBizPaymentAppServiceTest`、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 等通过（`BizEndpointPermTest` 两条红是 `/biz/print/*`，主干既有）；b-app `vue-tsc` 4 条错误都在 `print-templates`、`utils/slug.ts`（缺 `pinyin-pro`），本期文件无错。
 
+#### M6c（2026-12-16，near-pay、ai-shop、Pocket 本地提交，未推送）
+
+落点：
+- **NP-20 转人工**：`ProbeResult.Park`（新的补查结论）；`ProbeDispatcher` 对退款——产品没有退款查询 → 立即 `MANUAL:NO_REFUND_QUERY`；发出满 3 小时（30 分钟一次，约 6 次）仍不明 → `MANUAL:PROBE_EXHAUSTED`。`ChannelOperationRepository.park`：清空 `next_probe_at`、`recovery_path = MANUAL`、原因写 `last_result`；操作留在等待态，不再进补查扫描，运营手动补查仍可再查。
+- **NP-21 人工定案**：`acq/ops/RefundManualConfirmations`（待人工确认列表按数据范围；判成功要带渠道退款号）经 `RecoveryTemplate.concludeReviewed` 记复核观察，走与渠道回调同一条结案路径。运营端 `GET /refund-confirmations`、`POST /refund-confirmations/confirm`（`pay:order:view` / `pay:order:compensate`，进审计 PAY_REFUND）。已切到审核与工单服务时（`RefundManualConfirmOpsKitSubject`，三级）只送审，通过后才定案，审批单号记在审计。
+- **NP-18 应答码口径**：`spi/ReplyPolicy`（只列「明确不受理、钱没动」的码，表外一律不明）；`LinePayReplyPolicy` 改为它的实现；新增 `NewebPayReplyPolicy`（NDNF-1.2.6 §5 錯誤代碼表），蓝新 Close / Cancel 的非 SUCCESS 不再一律判拒绝。
+- **AS-15 / PK-6 显示**：near-pay B 端退款列表（`AcqBizRefundService.recent`）与终端 `RefundView` 加 `pendingReason`（`MANUAL_CONFIRM`），状态仍是处理中；ai-shop `PayBizFacade.RefundView` 透传，b-app 收款流水「退款中 · 待人工确认」三语；Pocket `TerminalRefund.pendingReason`，处理中时向 near-pay 查一次，提示改为「處理中 · 待人工確認」。
+
+偏差：
+1. **没有新增退款状态 `MANUAL_CONFIRM`**：`acq_refund.status` 实际有 CHECK（`ck_acq_refund_8`，计划里「没有 CHECK」不对），加状态要 DDL；而操作表已有 `recovery_path`、`next_probe_at` 正好表达「停探、转人工」。退款保持 PROCESSING，「待人工确认」是由操作推出的子原因——与 Q4「处理中的子原因、三值结论不变」一致，所有按 PROCESSING 判的调用方不用改，也不用 DDL。
+2. **工单不是 near-pay 自动建的**：审批出口要求提交人是运营员工号，系统身份不能送审；所以是运营在待人工确认列表里提出结论时建审批单（与「人工确认到账」同一套 `PendingActionSubject`），通过后回调定案。未切到审核服务的部署当场定案并记审计。
+3. **「查满 6 次」按时长算**（发出后 3 小时，补查间隔 30 分钟）：操作表没有补查次数列，按时长不用加列。运营对已停的单手动补查时也会因时长直接停住（不真查）——要再查得先定案或改间隔，留作后续。
+4. **NP-18 只做了应答码口径**：`RefundSpec` 的 Key / Partial / VoidSupport / frozenDetail 重组没有做——现有 `Product` 已集中声明退款调用、查询、路由并由 `ProductBuilder` 校验；蓝新实际已是 `VIA_ORIGINAL_HISTORY` 且有退款查询（计划里「蓝新改 VIA_PAYMENT_QUERY」不需要）。**NP-19（目录 `refund_mode` 与产品声明对账）未做**：目录行散在旧支付库与收单库两套迁移里，对账要先定以哪套为准，留到库表收敛。
+5. **蓝新口径变化是行为变更**：表外的码（如 TRA10045「退款中或退款失败」、TRA10051「取消授权失败」、NOR1001 连线异常）原来判拒绝、立即释放预占，现在判不明 → 查原单退款状态，仍不明 3 小时后转人工。原来的做法可能把已在退的款判成失败、让店员再退一次。
+6. **AS-15 只覆盖 B 端收款流水的退款列表**：支付单详情里的退款行（`AcqBizPaymentQueryService`）没加——该类已超代码形状上限（主干既有 310 → 328），再加会让闸门更红；门店订单的终端退款（ai-shop 本地表）也没带子原因，Pocket 直接问 near-pay。
+7. **运营端页面没做**：接口已有，ops-web 的「待人工确认」列表与判定表单另起。
+
+测试：near-pay pay-channel 209、pay-domain 919（只有主干既有的 `CodeShapeGuardTest` 红）、pay-svc 498、pay-portal 146；ai-shop 相关 17；Pocket `:core:n5pos:test` 150 + 新增 1；b-app `vue-tsc` 无新增错误。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
@@ -569,3 +590,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | 用户拍板 Q1–Q7 都按推荐；补 AC14–AC22；开工 M6a |
 | 2026-12-16 | M6a 实现并本地提交（偏差见 §6 M6a：PK-5、AS-13 不做，AS-10 未做，AS-12 半做） |
 | 2026-12-16 | M6b 实现并本地提交（near-pay 与 ai-shop）；Q5 前提不成立（b-app 不带单号，已改，见 §6 M6b 偏差 5） |
+| 2026-12-16 | M6a、M6b 推上 main；M6c 实现并本地提交（三个仓库；偏差见 §6 M6c，NP-19 未做）；M6d 等 M6a 上线跑满对账周期 |

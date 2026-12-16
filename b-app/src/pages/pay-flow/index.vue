@@ -43,7 +43,7 @@
         <view class="sh-row sh-row--between sh-mt-xs">
           <text class="txt-caption txt-quiet">{{ r.reason || "" }}</text>
           <text class="txt-caption" :class="r.status === 'FAILED' || r.status === 'REJECTED' ? 'is-danger' : 'txt-quiet'">
-            {{ t(`bizPay.refundStatus.${r.status}`) }}
+            {{ t(`bizPay.refundStatus.${r.status}`) }}{{ r.pendingReason ? ` · ${t(`bizPay.refundPending.${r.pendingReason}`)}` : "" }}
           </text>
         </view>
       </view>
