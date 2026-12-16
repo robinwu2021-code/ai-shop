@@ -371,14 +371,24 @@ terminalNo      : 终端号，非终端单为空
 | AS-5 | ai-shop `df5d83064` | `AcquiringOrderApi.OrderQuery` 加可选 `refresh`（空不发）；`StoreTerminalPaymentPort.query(…, refresh)` 默认方法；`StoreTerminalPaymentServiceImpl.reconcile` 带 refresh，推送与用户操作仍只读 | 一致 |
 | NP-10 | near-pay `a5d32fc8d` | `RefundStatusQuery.of(type, method, …)`：Apple Pay 退款补查要 `PaymentMethod=APPLEPAY`（与付款补查同一口径，Google Pay 不核对） | 偏差 11 |
 | NP-10 | near-pay `d8872c710` | `RefundHooks.refusal`（与派发同一查询、同一选择规则）→ `ChannelAdapter.refundRefusal` → `ChannelAdapters` / `RouteSelector`；`TerminalRefundPrepare` 对部分退款预判，渠道会拒就回 `PAY_ORDER_STATE`，参数是拒绝码（`PARTIAL_BEFORE_CAPTURE` / `CAPTURE_IN_PROGRESS`），不预占；查不通照常预建。预建 / 查退款端点的拒绝也带上参数（与订单端点共用一处） | 偏差 11 |
-| NP-11 | — | 未做：等 U1（LINE v3 Details 有无「已授权未确认」） | — |
+| NP-11 | near-pay `19a647f3a` | U1 由 LINE v3 文档定案：`GET /v3/payments/requests/{transactionId}/check` 回 0110 = 已授权、待确认。`PaymentChannel.confirmCheck`（LINE 线上声明）→ `ConfirmChecks` / `ChannelAdapter.awaitingConfirm`（按冻结路由发、记出站报文）；新增 `RedirectConfirmJob`（随 `near-pay.acq.probe.enabled`）：REDIRECT_CONFIRM 产品发出 2–30 分钟仍未决的尝试，0110 就经浏览器回跳同一个 `ContinuePaymentUseCase` 补 confirm，其余码不定案。checkout-h5 删掉冻结的 `/linepay/confirm|cancel` 路由与 `POST …/linepay/confirm` 调用（后端已无此端点，回跳由 `/checkout/v1/return` 确认）；请求日志对旧路径的脱敏规则保留 | 偏差 12 |
+| 拒绝原因 | near-pay `efb424af5`；ai-shop `4b9f65d46`；Pocket `c48ec88b` | near-pay 终端退款视图加 `failCode`（失败 / 被拒时最近一条观察的渠道状态，如 `REFUND:1163`、`PARTIAL_BEFORE_CAPTURE`）。ai-shop 终端退款预建：`PAY_ORDER_STATE` 带 `PARTIAL_BEFORE_CAPTURE` / `CAPTURE_IN_PROGRESS` 时转成新错误码 `PAY_REFUND_BEFORE_CAPTURE`（70200）/ `PAY_REFUND_CAPTURE_IN_PROGRESS`（70201），简中 / 英 / 阿三语词条，术语表重生成。Pocket `CardRefund.CHANNEL_REFUSAL_TEXT`：LINE 5 个退款拒绝码与蓝新两个本地拒绝码给店员看得懂的繁中提示 | 偏差 13 |
+| PK-3 画面 | Pocket `66b362f1` | `CardCheckout.scansCodes`（P3 `CardCollect` 为真）；H08 扫码页在 P3 上把扫到的码经 `ScannedPayCode`（只在内存、取走即清）交给收款页，`N5CardScreen` 调 `collectScanned`，与刷卡共用台账、查询、挂起复核；失败后重试回扫码页重扫 | 偏差 14 |
 
 偏差：
 
 10. **NP-12 落点**：`AcqCheckoutRepository` 已在代码形状白名单（只许减），过期 SQL 单独成类；ai-shop 查询的 `refresh` 只在补偿对账带（AS-5），没给用户操作的查询加。
 11. **NP-10 范围**：预判只对部分退款做（全额退款当天可撤销，派发时按路由选）；用的是现有错误码 `PAY_ORDER_STATE` + 参数，没有新增 shop-base 错误码与三语词条——ai-shop 与 Pocket 要按参数显示「请款前不能部分退款」时再加。「实际动作写入操作明细」无需改：出站报文的 `api` 已记 `NEWEBPAY_CANCEL` / `NEWEBPAY_CLOSE`，取消授权的渠道状态带 `CANCEL:` 前缀。
 
-测试：near-pay pay-channel 208、pay-svc 497 全过，pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15 通过。
+12. **NP-11 落点**：没有改 `ProbeDispatcher`、`CheckoutReturns`——补查只读、不推进；补 confirm 是独立的定时任务，复用回跳的 `ContinuePaymentUseCase`（同一条幂等与状态机）。LINE 文档没说 confirm 的截止时间，窗口先定 30 分钟（`RedirectConfirmJob.Settings`）。
+13. **拒绝原因的三语**：ai-shop 的三语是服务端词条（简中 / 英 / 阿，与现有 `messages*.properties` 一致）；Pocket 是台湾店员用的繁中固定文案（与 `CardRefund` 其余提示同一口径）。ai-shop 终端退款行的 `fail_code` 仍记错误码名（现在可以是 `PAY_REFUND_BEFORE_CAPTURE`），执行后的远端失败仍只记状态值；LINE 的 5 条拒绝原因由 Pocket 直接读 near-pay 视图显示。
+14. **PK-3 画面不是相机**：用的是 P3 侧边扫描键（`OnScan`，与其余扫码页同一个来源）；没在模拟器上点过，只有单测与编译。
+
+测试：near-pay pay-channel 208、pay-svc 497 全过（之后 `AcqH5LinePayReturnHttpTest` 2、`AcqTerminalRefundPrepareHttpTest` 12、`LinePayChannelTest` 9 通过；checkout-h5 tsc、vitest 265、构建、体积 96.9 KB / 102 KB 通过），pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15、`AcquiringStoreTerminalRefundPortTest` 5、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 通过；Pocket `core:n5pos`（`CardRefundTest` 31、`CardCollectTest` 53）、`feature:sale`、`feature:orders`、`app` 单测通过（`api-catalog.json` 行号已重生成）。
+
+### M6（未开始）
+
+按 §2.3 要先另起 TDD 段落、拍板后再开工。范围不变：D1 收款尝试表通用化（加 `entry` / `present_as`、`terminal_no` 可空、回填后删 `product_code`、收款码与付款链接落本地记录、两个对账任务合并），退款篇第 2、3 期（`RefundPolicy`、`RefundSpec`、`ReplyPolicy`、`MANUAL_CONFIRM`）。删列与改可空是 n_trade 的 DDL，166 要 root 执行。
 
 ## §7 确认与完成
 
@@ -392,3 +402,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | M0 完成（§6）：LINE POS 产品停用、LINE 账户缺设备号、NP-6 只需回填一条、两库结构与设计 DDL 一致；FW-1/FW-2 基线改为直接用设计 DDL |
 | 2026-12-16 | M2、M3、M4 完成并提交（三个仓库，未推送），见 §6；NP-11 待 U1；M5 其余与 M6 未开始 |
 | 2026-12-16 | M5 完成 NP-10、NP-12、AS-5（未推送），见 §6；NP-11 仍待 U1；M6 待拍板 |
+| 2026-12-16 | U1 定案；NP-11、拒绝原因（三仓库）、PK-3 扫码画面完成，见 §6 M5；M6 未开始，待另起 TDD 段落拍板 |
