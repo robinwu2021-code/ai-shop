@@ -294,8 +294,8 @@ function ValueChip({ v, c, canEdit, onEdit, onPromote }: {
         <span className="tabular-nums text-muted-foreground">{v.numericValue}{v.numericUnit}</span>
       )}
       <span className="font-mono txt-caption text-muted-foreground">{v.code}</span>
-      {mine && (
-        // 商家自有值：用的店多了就该进公共值池 —— 提升只改 scope，编号不变，商品不用重建
+      {mine && canEdit && (
+        // 无 product:spec:update 不出（后端 promote 判这个码）。商家自有值：用的店多了就该进公共值池 —— 提升只改 scope，编号不变，商品不用重建
         <button type="button" className="focus-ring txt-caption text-[var(--primary)] hover:underline"
           title={c.slPromoteHint} onClick={onPromote}>
           {c.slPromote}

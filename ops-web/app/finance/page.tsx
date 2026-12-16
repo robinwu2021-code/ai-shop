@@ -94,7 +94,6 @@ function FinanceInner() {
   const canEditRate = allow("finance:rate:update");
   /* 保证金抵扣动的是商家本金，与「看看谁欠着」不是一类权限 */
   const canPayout = allow("finance:payout:execute");
-  const canInvoice = allow("finance:invoice:read");
   /*
    * **读与写分开。** 这一屏上两处写口（个税规则 PUT、开票抬头 POST）后端判的都是
    * `finance:invoice:verify`，而此前界面用 `finance:invoice:read` 决定保存键亮不亮 ——
@@ -301,7 +300,7 @@ function FinanceInner() {
         </>
       )}
 
-      {tab === "invoice" && <InvoiceTab c={c} canEdit={canInvoice} canWrite={canInvoiceWrite} />}
+      {tab === "invoice" && <InvoiceTab c={c} canWrite={canInvoiceWrite} />}
 
       {tab === "rates" && <FeeRuleTab c={c} canEdit={canEditRate} />}
 

@@ -77,6 +77,8 @@ function GrowthInner() {
   const [riskyOnly, setRiskyOnly] = useState("");
 
   const canEdit = allow("growth:fission:update");
+  // 归因规则保存走 POST /ops/attribution-rule，后端判 growth:attribution:update（与邀请有礼的 fission:update 分开）
+  const canEditRule = allow("growth:attribution:update");
   const canRead = allow("growth:attribution:read");
   const sourceMap = useAttrSourceMap();
 
@@ -181,13 +183,13 @@ function GrowthInner() {
       {tab === "rule" && (
         <ConfigCard
           title={c.ruleTitle}
-          readOnly={!canEdit && <ReadOnlyNotice what={c.ruleReadOnlyWhat} perm="growth:fission:update" className="mb-3" />}
+          readOnly={!canEditRule && <ReadOnlyNotice what={c.ruleReadOnlyWhat} perm="growth:attribution:update" className="mb-3" />}
           notice={
             c.ruleNotice
           }
           onSave={() => saveRule.mutate()}
           saving={saveRule.isPending}
-          canSave={canEdit}
+          canSave={canEditRule}
           updatedAt={rule.data?.updatedAt}
           updatedBy={rule.data?.updatedBy}
         >
@@ -200,7 +202,7 @@ function GrowthInner() {
                       <div key={s} className="flex items-center gap-2 rounded-field bg-secondary px-3 py-2">
                         <span className="tabular-nums text-muted-foreground">{i + 1}</span>
                         <span className="flex-1">{sourceLabel[s]}</span>
-                        <Button size="sm" variant="ghost" disabled={!canEdit || i === 0} onClick={() => moveUp(i)}>{c.moveUp}</Button>
+                        <Button size="sm" variant="ghost" disabled={!canEditRule || i === 0} onClick={() => moveUp(i)}>{c.moveUp}</Button>
                       </div>
                     ))}
                   </div>
@@ -211,7 +213,7 @@ function GrowthInner() {
 
                 <div className="space-y-1">
                   <Label htmlFor="win" required>{c.fieldWindow}</Label>
-                  <Input id="win" className="w-full" disabled={!canEdit} value={editing.windowDays}
+                  <Input id="win" className="w-full" disabled={!canEditRule} value={editing.windowDays}
                     onChange={(e) => patch((p) => ({ ...p, windowDays: e.target.value }))} />
                   <p className="txt-caption text-muted-foreground">
                     {fill(c.windowHint, { min: ATTR_WINDOW_MIN, max: ATTR_WINDOW_MAX })}
@@ -223,7 +225,7 @@ function GrowthInner() {
                   <RadioGroup value={editing.conflictPolicy} onChange={(v) => patch((p) => ({ ...p, conflictPolicy: v as ConflictPolicy }))}>
                     {/* Radio 自带 desc 槽：代价说明与选项绑在一起，不会被读成两件事 */}
                     {policies.map((p) => (
-                      <Radio key={p.value} value={p.value} disabled={!canEdit} label={p.label} desc={p.hint} />
+                      <Radio key={p.value} value={p.value} disabled={!canEditRule} label={p.label} desc={p.hint} />
                     ))}
                   </RadioGroup>
                 </div>
@@ -235,7 +237,7 @@ function GrowthInner() {
                       key={f.value}
                       className="mb-2 items-start"
                       checked={editing.newUserFactors.includes(f.value)}
-                      disabled={!canEdit}
+                      disabled={!canEditRule}
                       label={
                         <span>
                           {f.label}

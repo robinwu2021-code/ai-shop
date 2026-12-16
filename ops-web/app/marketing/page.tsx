@@ -167,6 +167,9 @@ function MarketingInner() {
   const [couponForm, setCouponForm] = useState<CouponForm | null>(null);
   const [slotForm, setSlotForm] = useState<SlotForm | null>(null);
 
+  // 券的两个码分开：建/改/改预算/启停/归档判 coupon:update，只有「发券」判 coupon:issue
+  // （后端 OpsMarketingController 就是这么判的；此前全挂 issue，有 update 无 issue 的人点进去 403）
+  const canEditCoupon = allow("marketing:coupon:update");
   const canIssue = allow("marketing:coupon:issue");
   const canEditCampaign = allow("marketing:campaign:update");
   const canEditSlot = allow("marketing:slot:update");
@@ -298,7 +301,7 @@ function MarketingInner() {
       cell: (r) => (
         <button
           type="button"
-          disabled={!canIssue}
+          disabled={!canEditCoupon}
           title={c.budgetTitle}
           className="focus-ring flex w-full items-center gap-2 rounded-field px-1 transition-colors hover:bg-accent disabled:cursor-default disabled:hover:bg-transparent"
           onClick={() => setBudgetEdit({ couponNo: r.couponNo, documentNo: r.documentNo, value: (r.budget / 100).toFixed(2) })}
@@ -322,11 +325,11 @@ function MarketingInner() {
         // 其余（编辑、暂停、归档）收进「更多」——行内动作 ≤2 个是本站表格操作列的约定
         // （见 components/README.md），这一列此前平铺到 4 个按钮，表格被撑得要横向滚动。
         const primary =
-          x.status === "DRAFT" ? (
+          x.status === "DRAFT" ? (canEditCoupon &&
             <Button size="sm" variant="outline" onClick={() => askCouponStatus(x, "ACTIVE")}>{c.btnActivate}</Button>
-          ) : x.status === "ACTIVE" ? (
+          ) : x.status === "ACTIVE" ? (canIssue &&
             <Button size="sm" onClick={() => { setIssuing(x); setIssueForm({ target: "SINGLE_USER", targetDesc: "", userNo: "", count: "1" }); }}>{c.btnIssue}</Button>
-          ) : x.status === "PAUSED" ? (
+          ) : x.status === "PAUSED" ? (canEditCoupon &&
             <Button size="sm" variant="outline" onClick={() => askCouponStatus(x, "ACTIVE")}>{c.btnResume}</Button>
           ) : null;
         return (
@@ -334,14 +337,14 @@ function MarketingInner() {
             {primary}
             <RowActions
               actions={[
-                canIssue && !x.archivedAt && (x.type === "FULL_CUT" || x.type === "DISCOUNT") && {
+                canEditCoupon && !x.archivedAt && (x.type === "FULL_CUT" || x.type === "DISCOUNT") && {
                   label: c.actionEditCoupon, onSelect: () => setCouponForm(toCouponForm(x)),
                 },
                 // 出事时的止损手段：券从领券中心消失、领取被拒，已领到手的不动
-                canIssue && !x.archivedAt && x.status === "ACTIVE" && {
+                canEditCoupon && !x.archivedAt && x.status === "ACTIVE" && {
                   label: c.btnPause, onSelect: () => askCouponStatus(x, "PAUSED"), danger: true,
                 },
-                canIssue && (x.archivedAt
+                canEditCoupon && (x.archivedAt
                   ? {
                       label: t(UNARCHIVE_LABEL_KEY),
                       onSelect: () => confirm(unarchiveConfirm(c.entityCoupon, x.name, () => archiveMut.mutateAsync({ kind: "coupon", no: x.couponNo, restore: true }))),
@@ -472,8 +475,8 @@ function MarketingInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab === "coupons" && !canIssue && (
-        <ReadOnlyNotice what={c.readOnlyWhat} perm="marketing:coupon:issue" note={c.readOnlyNote} className="mb-3" />
+      {tab === "coupons" && !canEditCoupon && (
+        <ReadOnlyNotice what={c.readOnlyWhat} perm="marketing:coupon:update" note={c.readOnlyNote} className="mb-3" />
       )}
       {tab === "coupons" && (
         <Notice className="mb-3">
@@ -522,7 +525,7 @@ function MarketingInner() {
               : undefined
         }
         addLabel={tab === "slots" ? c.actionNewSlot : c.actionNewCoupon}
-        canAdd={tab === "slots" ? canEditSlot : canIssue}
+        canAdd={tab === "slots" ? canEditSlot : canEditCoupon}
       >
         {tab === "coupons" && (
           <>

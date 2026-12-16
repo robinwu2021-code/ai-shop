@@ -150,8 +150,9 @@ function IamInner() {
   const [checked, setChecked] = useState<string[]>([]);
 
   const canGrant = allow("iam:role:grant");
-  // 免二次验证白名单：与后端同一个码（iam:staff:update），不借用 role:grant
-  const canExempt = allow("iam:staff:update");
+  // 账号的新建、启停、改角色/数据域、免二次验证：后端（OpsPlatformController）一律判 iam:staff:update，
+  // 不借用 role:grant —— 借了会让「只管账号」的人点得进、保存被 403，「只管角色」的人反而能改账号
+  const canStaff = allow("iam:staff:update");
   const canReadAudit = allow("iam:audit:read");
 
   const staffQ = { keyword, role, enabled, page, size };
@@ -466,7 +467,7 @@ function IamInner() {
         <Switch
           checked={!!s.secondFactorExempt}
           // 自己那行提前拦：后端会拒（10420），别让人填完理由才被告知
-          disabled={!canExempt || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotExemptSelf : c.exemptHint}
           aria-label={fill(c.ariaExemptSwitch, { name: s.name })}
           onChange={(v) => { void toggleExempt(s, v); }}
@@ -482,7 +483,7 @@ function IamInner() {
           // 但走完「输入用户名二次确认」一整套流程才在最后被拒，
           // 是比编辑按钮的行内下拉更差的一种「点完才报错」——
           // 那套确认动作看着郑重其事，结果毫无意义。
-          disabled={!canGrant || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotDisableSelf : undefined}
           aria-label={fill(c.ariaEnableSwitch, { name: s.name })}
           onChange={async (v) => {
@@ -508,7 +509,7 @@ function IamInner() {
        */
       cell: (s) => (
         <Button size="sm" variant="outline"
-          disabled={!canGrant || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotEditSelf : undefined}
           onClick={() => {
             setEditing(s);
@@ -613,7 +614,10 @@ function IamInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab !== "audit" && !canGrant && (
+      {tab === "staffs" && !canStaff && (
+        <ReadOnlyNotice what={c.readOnlyWhat} perm="iam:staff:update" note={c.readOnlyNote} className="mb-3" />
+      )}
+      {(tab === "roles" || tab === "menu") && !canGrant && (
         <ReadOnlyNotice what={c.readOnlyWhat} perm="iam:role:grant" note={c.readOnlyNote} className="mb-3" />
       )}
 
@@ -655,7 +659,7 @@ function IamInner() {
 
       {/* 主操作放在表格上方，**不放进 Toolbar** —— 那里是筛选区，
           守卫要求进去的控件都能回显成 chip，而「新建」不是筛选条件 */}
-      {tab === "staffs" && canGrant && (
+      {tab === "staffs" && canStaff && (
         <div className="mb-3">
           <Button size="sm" onClick={() => setNewStaff({ username: "", realName: "", roles: [] })}>
             {c.newStaffTitle}

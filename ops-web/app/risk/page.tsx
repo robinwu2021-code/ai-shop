@@ -69,6 +69,8 @@ function RiskInner() {
 
   const canUpdateRule = allow("risk:rule:update");
   const canBlacklist = allow("risk:blacklist:update");
+  // 事件处置走 POST /ops/risk-events/{no}/decide，后端判 risk:event:handle（不是黑名单码）
+  const canHandleEvent = allow("risk:event:handle");
   const typeMap = useRiskTypeMap();
   const statusMap = useRiskStatusMap();
   const appealMap = useBlacklistAppealMap();
@@ -137,7 +139,7 @@ function RiskInner() {
       header: c.colActions,
       cell: (e) => (
         <Button size="sm" variant="outline" onClick={() => { setCurrent(e); setVerdict(e.verdict ?? ""); }}>
-          {e.status === "PENDING" && canBlacklist ? c.actionHandle : c.actionView}
+          {e.status === "PENDING" && canHandleEvent ? c.actionHandle : c.actionView}
         </Button>
       ),
     },
@@ -169,7 +171,10 @@ function RiskInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab !== "rules" && !canBlacklist && (
+      {tab === "events" && !canHandleEvent && (
+        <ReadOnlyNotice what={c.readOnlyWhat} perm="risk:event:handle" note={c.readOnlyNote} className="mb-3" />
+      )}
+      {tab === "blacklist" && !canBlacklist && (
         <ReadOnlyNotice what={c.readOnlyWhat} perm="risk:blacklist:update" note={c.readOnlyNote} className="mb-3" />
       )}
 
@@ -284,7 +289,7 @@ function RiskInner() {
         desc={current ? subjectLabel[current.subjectType] : undefined}
         width="w-[520px]"
         footer={
-          current?.status === "PENDING" && canBlacklist ? (
+          current?.status === "PENDING" && canHandleEvent ? (
             <>
               <Button variant="outline" onClick={() => decide.mutate({ eventNo: current.eventNo, confirmed: false })}>{c.btnDismiss}</Button>
               <Button onClick={() => decide.mutate({ eventNo: current.eventNo, confirmed: true })}>{c.btnConfirmRisk}</Button>
@@ -318,7 +323,7 @@ function RiskInner() {
               ) : c.none}
             </Field>
             <Field label={c.fieldVerdict}>
-              {current.status === "PENDING" && canBlacklist ? (
+              {current.status === "PENDING" && canHandleEvent ? (
                 <Textarea value={verdict} onChange={setVerdict}
                   placeholder={c.verdictPlaceholder} />
               ) : (
