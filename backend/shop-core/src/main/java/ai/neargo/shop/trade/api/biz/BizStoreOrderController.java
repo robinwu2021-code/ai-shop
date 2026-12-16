@@ -63,7 +63,7 @@ public class BizStoreOrderController {
     }
 
     /** 建单；端上单号门店内唯一，离线补传同号返回原单。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders")
     public StoreSaleView create(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
@@ -78,7 +78,7 @@ public class BizStoreOrderController {
                 body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo()));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/store-orders/{storeOrderNo}")
     public StoreSaleView get(@PathVariable @Size(max = 64) String storeOrderNo) {
         return orders.get(scope(), storeOrderNo);
@@ -97,7 +97,7 @@ public class BizStoreOrderController {
     }
 
     /** 取消未付款的单。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders/{storeOrderNo}/cancel")
     public StoreSaleView cancel(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestBody(required = false) @Valid CancelBody body) {

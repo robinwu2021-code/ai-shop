@@ -1,0 +1,75 @@
+# 商家接口数据库鉴权 · 现金与外部收款试点
+
+本地实施版。沿用现有 B 端 Token、Pocket 请求、两枚权限码与业务服务。仅 POST /biz/payment/offline-records 进入数据库动作双校验。共享测试环境未发布。
+
+## §0 验收目标
+
+对应[岗位职责](三组账号与权限/11-按业务职责重构商家与Pocket权限.md)及[当前调用链](三组账号与权限/14-Pocket与服务端权限代码调用链.md)。AC1 同店现金与外部登记独立授权。AC2 角色或规则变化后无需重新签发 Token。AC3 缺规则、店号不匹配、停用、超期或配置不可用均不可记账。AC4 Controller 不引用权限常量和条件表达式，业务服务继续验交易。
+
+## §1 当前机制与契约
+
+- [BizIdentityResolverImpl](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/BizIdentityResolverImpl.java) 已按当前成员读取 mch_grant、mch_role、mch_role_point 并合并直接授权。Token 只用于认证，角色变化不依赖 Token 过期。
+- [资源扫描](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/core/resource/LocalScanResourceProvider.java) 对含请求参数的表达式返回 DEFER，无注解的商家入口默认 LOGIN。[网关预检](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/core/security/GatewayPrecheckFilter.java) 存在关闭、观察和强制模式。不能仅删除注解。
+- sys_api_resource 由 (end_code, method, pattern) 唯一定位。现有 sys_api_resource_point 仅存 (resource_id, perm_code)，无法表达付款方式与权限的一一对应。[JdbcResourceStore](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/iam/resource/JdbcResourceStore.java) 会重建关联索引，禁止手工在索引上维护策略。
+
+### 试点配置
+
+增加一张独立规则表 sys_api_action_rule，关联 sys_api_resource.id。字段包括 resource_id、selector、match_value、perm_code、status、version 和变更审计字段。唯一键 (resource_id, selector, match_value)。首版仅允许一个资源使用一个选择器，每个值映射一个权限码。普通单动作端点沿用原方式。禁止保存 SpEL、SQL、任意属性路径或默认放行分支。
+
+试点资源为 biz / POST /biz/payment/offline-records。下列 selector 是框架登记的类型化字段提取器，取值来自校验后的 RecordBody.method()。
+
+| selector | match_value | perm_code |
+|---|---|---|
+| PAYMENT_METHOD | CASH | pay:cash:receive |
+| PAYMENT_METHOD | BANK_TRANSFER | mch:pay:offline:record |
+| PAYMENT_METHOD | EXTERNAL_POS | mch:pay:offline:record |
+| PAYMENT_METHOD | OTHER | mch:pay:offline:record |
+
+发布时校验资源存在、未停用且未过期，权限码属于启用且已实现的商家功能点，枚举覆盖完整。索引可从规则派生用于检索，不以扁平码集合的 OR 代替条件。规则编辑只允许受控平台变更，商家只能给员工分配可委派权限。变更需记录前后值、操作者和版本。
+
+## §2 实施计划与调用链
+
+1. 先写权限矩阵、规则失效和缓存测试，验证旧代码缺少实现。应用 [V761](../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)，资源重扫更新同一行，规则独立于 sys_api_resource_point 的重建。
+2. 由现有 MerchantTokenAuthFilter 和 BizContextFilter 解析当前身份。MVC 绑定并验证 DTO 后，Spring 方法安全执行 `@PreAuthorize("@apiActionGuard.check(#body)")`。沿用 DEFER 扫描机制，无需新增代理，网关预检开关不能替代此处鉴权。
+3. [ApiActionGuard](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/ApiActionGuard.java) 要求显式 X-Store-No 与当前授权店一致，按 MVC 匹配的模板、HTTP 方法和 handler 选择资源。类型选择器 [OfflineRecordSelector](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/OfflineRecordSelector.java) 提取 method。请求体只解析一次。
+4. [JdbcResourceStore](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/iam/resource/JdbcResourceStore.java) 单次关联资源、动作、权限点与功能。试点要求 SCAN、LOCAL、DEFER、无人工覆盖、未过期、启用、权限点为 BIZ 已实现。对 MySQL 忽略大小写的匹配结果，再精确核对动作值、选择器、路由、方法和处理器。断库或无有效规则时拒绝，属主也不例外。
+5. 新旧分别用当前 BizContext.can 判定。旧映射仅保留为试点保护，两个结果取交集，差异计入进程内 mismatches 并输出 API policy mismatch 日志。配置不可用走通用拒绝，员工缺码返回 70006。角色授权相同且持有两个码时，单靠允许结果无法识别映射互换，因此须保留单码矩阵。
+6. [OfflineRecordServiceImpl](../../backend/shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OfflineRecordServiceImpl.java) 负责金额、订单归属、幂等与事务。试点不处理退款、审批与其他 API。
+
+## §3 登录权限缓存
+
+[身份解析](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/BizIdentityResolverImpl.java#L172) 先读取当前员工门店授权和岗位定义。随后 [RolePointStore](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/RolePointStore.java#L41) 按租户、主体、岗位码、角色行 ID 和版本缓存不可变权限集合。每进程最多 2048 个版本，按访问顺序淘汰，写入后 30 秒过期。全命中省去一条 mch_role_point 批量查询，部分命中只批量查缺失项。事务内及版本不全时绕过缓存。
+
+员工状态、岗位分配、门店范围、个人直授和规则仍实时查询。未缓存 Token 或整份 BizContext。不同员工可共享同一版本的岗位定义，个人直授不写入共享缓存。角色服务更新自定义或预置岗位时同事务乐观锁更新版本及权限点。直接 SQL 也必须同步提升 mch_role.version，否则旧权限可能保留至 TTL 到期。[18 号岗位脚本](../../deploy/ume/n-base-four-domains/18-role-p0.sql) 已按实际映射差异更新版本。
+
+## §4 部署与回退
+
+在网关实际访问的基础库核对表结构、备份现有资源和权限定义，再执行 V761。资源、权限点与四条动作均应可查。先发数据库再发应用，复验应放行及应拒绝交易。试点不允许热切换到单边校验。真实环境差异完成排查且四种方式、撤权、失败重试均通过后，再评审移除旧比较器。回退先还原带旧表达式的应用，保留数据库规则直到旧版接管，不能先删除规则。预置岗位变更独立于试点，不能自动在共享库执行。
+
+## §5 验证
+
+| 场景 | 预期 |
+|---|---|
+| 现金权、外部权、两权、无权分别请求四种方式 | 16 种组合逐项断言，拒绝时业务服务零调用 |
+| 无效 Token、跨主体、越店、切店、撤权、其他角色或直授权仍在 | 认证和门店先于规则，按当前有效授权判定 |
+| 非法或缺失 method、未知值、规则缺失或禁用、资源失效、数据库不可用 | 输入错误或鉴权失败，不落账，属主也不能跳过资源有效性检查 |
+| 关闭网关预检、重扫资源、并发发布、回滚 | 强制鉴权始终有效，不能暂时变成只需登录 |
+| Pocket 付款按钮与 API、付款重试、重复幂等键 | 验证展示与服务端一致，重复请求不重复记账 |
+
+### 本地结果（2026-12-16）
+
+- JDK 21、独立 Maven 缓存，沿用前次验证的兼容 inventory-api 和 inventory-client。15 个定向测试类共 133 项通过，失败、错误、跳过均为 0。未跑全仓套件。
+- [ApiActionGuardTest](../../backend/shop-app/src/test/java/ai/neargo/shop/gateway/ApiActionGuardTest.java) 冻结原 SpEL 与数据库结果比对。按现金、转账、外部 POS、其他的顺序，无权为拒拒拒拒，仅现金为允拒拒拒，仅外部为拒允允允，两权为允允允允。16 项无差异。故意把现金改配到外部码，两种单码账号各产生一次差异并均被拒。另测店号不符、错误方法、失效或缺失资源、未知选择器、停用功能点和规则表不可用。
+- [BizOfflineRecordFlowTest](../../backend/shop-app/src/test/java/ai/neargo/shop/scenario/BizOfflineRecordFlowTest.java) 通过 Spring MockMvc、H2、真实方法安全代理创建自定义角色。同 Token 从仅现金切至仅外部，立即切换允许渠道。停用外部规则返回 10403，未增加流水，恢复后可记账。共 30 个记账相关测试。预置角色与自定义角色分开验证，H2 历史岗位种子不等同于已运行 18 的门店。
+- [RolePointCacheTest](../../backend/shop-app/src/test/java/ai/neargo/shop/gateway/RolePointCacheTest.java) 检查同版本连续读取两次仅访问一次权限点查询方法，版本变化后累计两次。验证主体隔离。未做高并发吞吐测试。
+- 隔离 MySQL 8.4 使用测试表结构，两次运行 V761 保留四条规则。实际查询四种方式均命中预期码，未知值、停用资源、失效资源、禁用动作和功能均无结果。SQL 排序规则会将小写 cash 匹配至大写 CASH，应用通过 DTO 校验和 Java 精确字符串比较排除。18 脚本修复缺失映射后角色版本增加 1，重复执行不再递增。
+- 在 backend 目录可使用下方命令。MySQL 验证单独执行。共享库发布前还需对照实际 sys_function_point.backend_status 列长度，确保能容纳 IMPLEMENTED。旧设计 DDL 标注 10 位，测试结构为 16 位。
+
+```sh
+mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dtest=BizRoleSeedTest,StoreFeatureMatrixTest,PayMemberActionsTest,BizPermsTest,PaymentReadRouterTest,CourierOrderViewTest,ResourceSyncDesignTableTest,BuiltinRolePointsTest,BizOfflineRecordFlowTest,BizResourceIndexTest,BizRoleSingleSourceFlowTest,BizEndpointPermTest,ApiActionGuardTest,RolePointCacheTest,MerchantP0Test
+```
+
+## §6 对账
+
+[需求](../requirements/三端角色权限功能对齐清单.md) · [调用链](三组账号与权限/14-Pocket与服务端权限代码调用链.md) · [迁移](../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)。H2 生成器在当前分支会同时产生无关历史表差异，只纳入 V761 对应的建表和种子增量，MySQL 测试投影重新生成并校验。Pocket 的 40 个码与 43 项功能检查通过，无客户端契约变化。

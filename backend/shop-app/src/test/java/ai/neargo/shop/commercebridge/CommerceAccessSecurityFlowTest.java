@@ -469,7 +469,6 @@ class CommerceAccessSecurityFlowTest {
                         f.mybatis.getMapper(MchAccountMapper.class),
                         f.mybatis.getMapper(MchStoreMapper.class),
                         new StoreRoleGrants(f.jdbc),
-                        f.mybatis.getMapper(MchRoleMapper.class),
                         new RolePointStore(f.jdbc));
         var sessions = new DbAccountSessionVerifier(f.dao, f.loader, f.clock, f.manager);
         var qualification = mock(QualificationPort.class);

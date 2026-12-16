@@ -91,6 +91,8 @@ class CheckoutCashPermissionFlowTest extends CheckoutFlowFixture {
                 "INSERT INTO usr_account(user_no,nickname,status,created_at,updated_at)"
                         + " VALUES (?,'cash owner','NORMAL',NOW(),NOW())",
                 user);
+        // 商家 USR 会话使用 login_no，不能通过会员 user_no 隐式关联商家成员。
+        jdbc.update("UPDATE mch_account SET login_no=? WHERE mch_account_no=?", user, actor);
         var userScope = new CheckoutScope("MAIN", entity, store, user);
         var actual =
                 asCashier(

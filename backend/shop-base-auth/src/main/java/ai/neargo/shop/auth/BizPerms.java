@@ -17,7 +17,7 @@ import java.util.Set;
  * <ul>
  *   <li><b>动钱</b>（结算、进件、积分开关）→ 只有老板</li>
  *   <li><b>改结构</b>（建店、停用、挂收款号）→ 只有老板</li>
- *   <li><b>改经营</b>（商品与价格、营销、评价、售后）→ 老板 + 店长</li>
+ *   <li><b>改经营</b>（商品与价格、营销、评价、售后）→ 按专项授权</li>
  *   <li><b>日常履约</b> → 按「面对谁」再分三档，见下</li>
  * </ul>
  *
@@ -125,12 +125,12 @@ public final class BizPerms {
     /** 调整发行容量，不直接发放实例。 */
     public static final String ENT_ISSUE_MANAGE = "pay:ent:issue:manage";
 
-    /** Cross-industry appointment reading; grants no management capability. Seeded: MANAGER, CLERK. */
+    /** Cross-industry appointment reading; grants no management capability. */
     public static final String BOOKING_VIEW = "biz:booking:view";
-    /** Explicit appointment management, independently assignable from fulfillment permissions. Seeded: MANAGER. */
+    /** Explicit appointment management, independently assignable from fulfillment permissions. */
     public static final String BOOKING_MANAGE = "biz:booking:manage";
 
-    /** Independently assignable service action; no seeded role grant. */
+    /** 本人服务任务，预置给技师。 */
     public static final String SERVICE_TASK_SELF = "biz:service:task:self";
 
     /** Independently assignable service action; no seeded role grant. */
@@ -154,32 +154,7 @@ public final class BizPerms {
     public static final String COURIER = "COURIER";
     public static final String CS = "CS";
 
-    /**
-     * 预置角色 → 权限码：<b>只是种子与测试基线，不参与运行时判权</b>（TDD-B端角色授权单一真源 AC2）。
-     * 运行时判权只读 {@code mch_role_point}（{@code BizContext#can}）；库里的预置行由
-     * {@code BizRoleSeedTest} 钉住与这里一致，生产补种见 {@code deploy/ume/n-base-four-domains/05-seed-biz-roles.sql}。
-     *
-     * <p>几条容易被问到的判断：
-     * <ul>
-     *   <li><b>店长碰不了结算的钱。</b> 他不是主体负责人，结算账户绑的是执照。
-     *       门店收银台上的收款、原路退款与本店流水例外（15 号执行方案 §2.5，2026-12-13 确认）：
-     *       手持 POS 上没有老板在场，店长要能收、能退、能对账。
-     *       老板真要让某个店长看结算账单，<b>给他加一个角色</b>，
-     *       而不是放宽「店长」这个词的定义 —— 多角色模型让这个回答成立。</li>
-     *   <li><b>店长不能管员工。</b> 授权别人 = 扩散权限，
-     *       他能给自己加店、或把店员提成店长。</li>
-     *   <li><b>店员不改库存（D-4，2026-12-13）。</b> 站收银台的人收钱，库存交给理货员；
-     *       一人兼两岗时给他同时挂 CLERK 与 PICKER，权限取并集。</li>
-     *   <li><b>理货员没有 ORDER_VIEW。</b> 分拣单本身够他用且不含金额，给了是多给。</li>
-     * </ul>
-     */
-    /*
-     * 商家端支付（TDD-支付服务-I5接入层 S8，接口清单 §5）。
-     * 店长默认有收款、退款、流水；店员默认只有收款（15 号执行方案 §2.5）。其余码老板按需建角色勾选。
-     */
-    /**
-     * 门店收银台：生成、再次分享、作废付款链接（TDD-门店收银台与付款链接 L7）。店长默认有；店员不默认，由店主在角色里勾选。
-     */
+    /** 电子收款、付款链接。现金岗位需要额外授权。 */
     public static final String PAY_COLLECT = "mch:pay:collect";
     public static final String PAY_REFUND = "mch:pay:refund";
     public static final String PAY_STATEMENT = "mch:pay:statement";
@@ -190,18 +165,11 @@ public final class BizPerms {
      * 关掉一种付款方式会直接影响顾客能不能付钱。
      */
     public static final String PAY_STORE_METHOD = "mch:pay:store-method";
-    /**
-     * 看本店「收款」Tab 的支付订单列表与详情（TDD-B端收款订单与商城接口对齐 P1）。只读、不含汇总与手续费：
-     * 店员要能对着顾客手机查「这笔付了没」，所以店长、店员默认都有；汇总仍是 {@link #PAY_STATEMENT}，退款仍是 {@link #PAY_REFUND}。
-     */
+    /** 本店支付列表与完整详情。仅有电子收款权的员工只能查本人收款状态。 */
     public static final String PAY_ORDER_VIEW = "mch:pay:order:view";
-    /**
-     * 记一笔 App 外收款（TDD-商户App外部记账）：现金、外部刷卡机、银行转账在 App 里留痕。
-     * 平台不经手、不进拨款、不能退款，所以与 {@link #PAY_COLLECT}、{@link #CASH_RECEIVE} 分开 ——
-     * 后两者会出码收钱或把订单推成已付，给店员范围太大；店员模板默认有本码。读列表复用 {@link #PAY_ORDER_VIEW}。
-     */
+    /** 银行转账、外部刷卡机及其他外部登记。现金另需 CASH_RECEIVE。 */
     public static final String PAY_OFFLINE_RECORD = "mch:pay:offline:record";
-    /** 更正与作废 App 外收款记录（原因必填、留痕）。店长默认有，店员没有 —— 改账的人与记账的人分开。 */
+    /** 外部收款更正与作废，不含退款。 */
     public static final String PAY_OFFLINE_MANAGE = "mch:pay:offline:manage";
 
     public static final String PRINT_READ = "biz:print:read";
@@ -218,12 +186,12 @@ public final class BizPerms {
     public static final String INVOICE_ISSUE = "biz:invoice:issue";
     public static final String INVOICE_VOID = "biz:invoice:void";
     public static final String INVOICE_SETUP = "biz:invoice:setup";
-    /** 自订行（直接输入金额）选零税率或免税：会少报税，与改价同级，默认只给店长。 */
+    /** 自订行（直接输入金额）选零税率或免税：会少报税，与改价同级，需单独授权。 */
     public static final String INVOICE_TAX_OVERRIDE = "biz:invoice:tax-override";
 
     /*
      * 手持 POS（Pocket）的门店动作（15 号执行方案 §2.4、06 号契约 §6.4）。
-     * 只在 Pocket 有入口；店长默认全有，店员只有「交自己的班」。
+     * 只在 Pocket 有入口；店长默认看他人班次，收银员只交自己的班。
      */
     /** 开班、交自己的班 */
     public static final String POS_SHIFT_OWN = "pos:shift:own";
@@ -246,8 +214,8 @@ public final class BizPerms {
     /** 离线时收超过门槛的金额（Pocket 离线大额收款） */
     public static final String POS_OFFLINE_LARGE = "pos:offline:large";
     /**
-     * 给本店门店型员工重发临时密码（19 号方案 §15.3，V755）。店长预置有；老板用 {@link #STORE_ADMIN}。
-     * 不进自定义角色（{@link #assignableCodes()} 排除）：发密码等于能以那个员工的身份登录，只给预置的店长。
+     * 给本店门店型员工重发临时密码（19 号方案 §15.3，V755）。不再预授店长。
+     * 不进自定义角色（{@link #assignableCodes()} 排除）：发密码等于能以那个员工的身份登录，仅保留已有的显式授权。
      */
     public static final String STAFF_PWD_RESET = "biz:staff:pwd-reset";
     /** 启用刷卡终端 */
@@ -257,36 +225,25 @@ public final class BizPerms {
     /** 装置软件更新 */
     public static final String POS_DEVICE_UPDATE = "pos:device:update";
 
+    public static final String ORDER_TAKER = "ORDER_TAKER";
+    public static final String TECHNICIAN = "TECHNICIAN";
+    public static final String DELIVERY_SELF = "biz:delivery:self";
+    public static final String CASH_REFUND = "mch:pay:cash:refund";
+    public static final String SV_REFUND = "biz:sv:refund";
+
+    /**
+     * 仅供校验 n_base 预置模板（18-role-p0.sql）。运行时按当前门店解析角色点和直授。
+     * 兼岗显式追加角色，收款、退款和员工身份管理不随店长岗位继承。
+     */
     private static final Map<String, List<String>> ROLE_PERMS = Map.of(
             OWNER, List.of("*"),
-            MANAGER, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, STOCK,
-                    GOODS, CAMPAIGN, REVIEW, AFTERSALE, CUSTOMER, STORE, PAY_ORDER_VIEW, PAY_COLLECT,
-                    PAY_OFFLINE_RECORD, PAY_OFFLINE_MANAGE,
-                    // 预约：店长看与管、店员只看（TDD-B端门店功能矩阵与方案准入 §4-1，V640）
-                    BOOKING_VIEW, BOOKING_MANAGE,
-                    PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_EXTRA, PRINT_DEVICE, PRINT_CONFIG,
-                    PRINT_RESOLVE, PRINT_SIMULATE, PRINT_EXPORT,
-                    INVOICE_READ, INVOICE_ISSUE, INVOICE_VOID, INVOICE_SETUP,
-                    // 门店零售单（V694）：店长建单、改价、自订行选零税率 / 免税；店员只建单
-                    ORDER_CREATE, ORDER_REPRICE, INVOICE_TAX_OVERRIDE,
-                    // 手持 POS（15 号执行方案 §2.5，D-4）：店长收退款、看流水、确认现金实收、全部 pos:*
-                    PAY_REFUND, PAY_STATEMENT, CASH_RECEIVE,
-                    POS_SHIFT_OWN, POS_SHIFT_OTHERS, POS_SHIFT_DAYEND, POS_CASH_DRAWER, POS_CASH_OUT,
-                    POS_REFUND_NORECEIPT, POS_DINE_VOID, POS_DINE_GIFT, POS_DINE_MERGE,
-                    POS_TERMINAL_ACTIVATE, POS_DEVICE, POS_DEVICE_UPDATE, POS_OFFLINE_LARGE,
-                    // 店长导出经营报表（16 号权限方案第一部分 §4-①，V752）
-                    REPORT_EXPORT,
-                    // 店长给本店门店型员工重发临时密码（19 号方案 §15.3，V755）
-                    STAFF_PWD_RESET),
-            // 店员站收银台：收现金、刷卡收款、交自己的班；库存交给理货员（D-4）
-            CLERK, List.of(RECEIVE, VERIFY, SHIP, ORDER_VIEW, PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, BOOKING_VIEW,
-                    PRINT_READ, PRINT_SUBMIT, PRINT_REPRINT, PRINT_SIMULATE, PRINT_EXPORT,
-                    INVOICE_READ, INVOICE_ISSUE, ORDER_CREATE,
-                    CASH_RECEIVE, PAY_COLLECT, POS_SHIFT_OWN),
+            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS),
+            ORDER_TAKER, List.of(ORDER_CREATE),
+            CLERK, List.of(ORDER_CREATE, CASH_RECEIVE, POS_SHIFT_OWN),
             PICKER, List.of(RECEIVE, STOCK),
-            COURIER, List.of(SHIP, ORDER_VIEW),
-            // 只对着顾客说话：回评价、处理售后、看得到那张单。不碰货、不碰钱
-            CS, List.of(REVIEW, AFTERSALE, ORDER_VIEW));
+            COURIER, List.of(DELIVERY_SELF),
+            CS, List.of(REVIEW),
+            TECHNICIAN, List.of(SERVICE_TASK_SELF));
 
     /**
      * 权限码 → 给店主看的一句话（V71）。
@@ -299,6 +256,9 @@ public final class BizPerms {
      * {@code BizRoleSeedTest} 断言这里覆盖了全部权限码 —— 加码忘了加说明就红。
      */
     public static final Map<String, String> LABELS = Map.ofEntries(
+            Map.entry(DELIVERY_SELF, "本人配送任务"),
+            Map.entry(CASH_REFUND, "原现金单退款"),
+            Map.entry(SV_REFUND, "储值退款"),
             Map.entry(PRINT_READ, "查看打印任务"),
             Map.entry(PRINT_SUBMIT, "提交打印"),
             Map.entry(PRINT_REPRINT, "补打小票"),
@@ -379,7 +339,7 @@ public final class BizPerms {
             Map.entry(POS_DEVICE, "装置管理"),
             Map.entry(POS_DEVICE_UPDATE, "装置软件更新"),
             Map.entry(POS_OFFLINE_LARGE, "离线大额收款"),
-            Map.entry(STAFF_PWD_RESET, "重设本店员工密码与登录资料"));
+            Map.entry(STAFF_PWD_RESET, "重发本店员工临时密码"));
 
     /**
      * 权限码 → 给人看的一句话；认不出的码原样返回。
@@ -403,7 +363,7 @@ public final class BizPerms {
     public static Set<String> assignableCodes() {
         return LABELS.keySet().stream()
                 .filter(c -> !STORE_ADMIN.equals(c) && !PRICING_TAX_UPDATE.equals(c) && !INVOICE_SETUP.equals(c)
-                        && !STAFF_PWD_RESET.equals(c))
+                        && !STAFF_PWD_RESET.equals(c) && !DELIVERY_SELF.equals(c) && !SV_REFUND.equals(c))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -411,17 +371,15 @@ public final class BizPerms {
      * App 里<b>还没有入口</b>的权限码：页面与组件里都没有对它们的判断，勾了在 App 里看不出任何变化。
      *
      * <p>只影响角色页的勾选项（{@link #selectableCodes()}）；{@link #assignableCodes()} 不变 ——
-     * 服务任务的码没有任何预置角色带，存量自定义角色也已经带着预约、服务任务的码，后端拒收会让它们改不了。
+     * 存量自定义角色也已经带着预约、服务任务的码，后端拒收会让它们改不了。
      * App 接入对应功能后，从这里删掉那一行即可（TDD-B端角色页收起未接入App的权限码）。
      */
     private static final Set<String> NO_APP_ENTRY = Set.of(
-            ORDER_CREATE, ORDER_REPRICE, INVOICE_TAX_OVERRIDE,
-            BOOKING_VIEW, BOOKING_MANAGE,
             SERVICE_TASK_SELF, SERVICE_TASK_VIEW, SERVICE_TASK_COORDINATE, SERVICE_TASK_APPROVE, SERVICE_TASK_CLOSE,
             PRICING_CONFIG_READ, PRICING_CONFIG_UPDATE, PRICING_CONFIG_PUBLISH, PRICING_TAX_READ, PRICING_TAX_UPDATE,
-            PAY_ORDER_VIEW, PAY_OFFLINE_RECORD, PAY_OFFLINE_MANAGE,
+            PAY_ORDER_VIEW, PAY_OFFLINE_MANAGE,
             ENT_USE, ENT_ISSUE, ENT_READ, ENT_TEMPLATE_READ, ENT_TEMPLATE_WRITE, ENT_TEMPLATE_PUBLISH, ENT_ISSUE_MANAGE,
-            CASH_RECEIVE, CHECKOUT_PREPARE, MANUAL_CONFIRM);
+            CHECKOUT_PREPARE, MANUAL_CONFIRM);
 
     /** 角色页下发的勾选项：可持有的码里去掉 App 还没有入口的。 */
     public static Set<String> selectableCodes() {
@@ -452,29 +410,9 @@ public final class BizPerms {
         });
     }
 
-    /**
-     * 这个人的订单视图要不要<b>裁到配送员那一档</b>（不含金额、不含核销码）。
-     *
-     * <p>为什么不是「有没有 COURIER 这个角色」：小店的常态是一人多岗，
-     * <b>店员兼配送</b>时他本来就该看到完整订单 —— 按角色存在与否判，
-     * 会把店员的订单页也裁掉，而那是他站收银台要用的。
-     *
-     * <p>所以判的是：<b>给他 {@link #ORDER_VIEW} 的是不是只有 COURIER 这一个角色</b>。
-     * 是 → 裁；只要还有别的角色也给了他这个码 → 不裁。这与 {@link #can} 的并集语义一致：
-     * 并集里更宽的那一档说了算。
-     *
-     * <p>老板不走这里（他的角色集合是 {@code {OWNER}}，不含 COURIER）。
-     */
+    /** 模板检查用。兼岗只有明确取得完整订单读权限才可查看金额。 */
     public static boolean onlyCourierOrderView(Set<String> roles) {
-        if (roles == null || !roles.contains(COURIER)) {
-            return false;
-        }
-        return roles.stream()
-                .filter(r -> !COURIER.equals(r))
-                .noneMatch(r -> {
-                    List<String> granted = ROLE_PERMS.getOrDefault(r, List.of());
-                    return granted.contains("*") || granted.contains(ORDER_VIEW);
-                });
+        return can(roles, DELIVERY_SELF) && !can(roles, ORDER_VIEW);
     }
 
     /** 这组角色合起来有哪些权限码 —— 下发给端上做入口裁剪 */

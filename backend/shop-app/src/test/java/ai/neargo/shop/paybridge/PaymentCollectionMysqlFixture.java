@@ -194,7 +194,6 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         session.getMapper(MchAccountMapper.class),
                         session.getMapper(MchStoreMapper.class),
                         grants,
-                        session.getMapper(MchRoleMapper.class),
                         rolePoints);
         messages =
                 new MessageServiceImpl(

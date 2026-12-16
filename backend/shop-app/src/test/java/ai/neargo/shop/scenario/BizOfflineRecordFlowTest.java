@@ -65,6 +65,40 @@ class BizOfflineRecordFlowTest {
     private record Shop(String owner, String manager, String clerk, String storeNo, String entityNo) {
     }
 
+    @Test
+    void sameTokenObservesRoleChangeAndDisabledPolicyWithoutWritingDeniedReceipts() throws Exception {
+        Shop s = shop();
+        String role = data(call(s.owner(), s, post("/biz/roles").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"付款试点","perms":["pay:cash:receive"]}
+                        """))).get("roleCode").asString();
+        String token = staff(s.owner(), s.storeNo(), role);
+        String cash = body(100, "TWD", "CASH", null, null, null);
+        String external = body(100, "TWD", "BANK_TRANSFER", null, null, null);
+        long start = count(s);
+        data(record(token, s, key(), cash));
+        assertThat(code(record(token, s, key(), external))).isEqualTo(70006);
+        assertThat(count(s)).isEqualTo(start + 1);
+
+        data(call(s.owner(), s, post("/biz/role").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"roleCode":"%s","name":"付款试点","perms":["mch:pay:offline:record"]}
+                        """.formatted(role))));
+        assertThat(code(record(token, s, key(), cash))).isEqualTo(70006);
+        data(record(token, s, key(), external));
+        String toggle = "UPDATE sys_api_action_rule SET status=? WHERE match_value='BANK_TRANSFER'"
+                + " AND resource_id=(SELECT id FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern=?)";
+        try {
+            assertThat(jdbc.update(toggle, "DISABLED", PATH)).isOne();
+            assertThat(code(record(token, s, key(), external))).isEqualTo(10403);
+            assertThat(count(s)).isEqualTo(start + 2);
+        } finally {
+            jdbc.update(toggle, "ENABLED", PATH);
+        }
+        data(record(token, s, key(), external));
+        assertThat(count(s)).isEqualTo(start + 3);
+    }
+
     // ------------------------------------------------------------------ AC1 记一笔
 
     @Test
@@ -100,13 +134,13 @@ class BizOfflineRecordFlowTest {
         jdbc.update("UPDATE usr_account SET nickname='微信用户' WHERE user_no=?", userNo);
         jdbc.update("UPDATE mch_account SET display_name=NULL WHERE (user_no=? OR mch_account_no=?) AND entity_no=?",
                 userNo, userNo, s.entityNo());
-        JsonNode unnamed = data(call(s.clerk(), s, get("/biz/payment/offline-records")));
+        JsonNode unnamed = data(call(s.owner(), s, get("/biz/payment/offline-records")));
         assertThat(unnamed.get("items").get(0).get("recordedByName").isNull()).isTrue();
         assertThat(unnamed.get("items").get(0).get("history").get(0).get("byName").isNull()).isTrue();
 
         jdbc.update("UPDATE mch_account SET display_name='阿明' WHERE (user_no=? OR mch_account_no=?) AND entity_no=?",
                 userNo, userNo, s.entityNo());
-        JsonNode named = data(call(s.clerk(), s, get("/biz/payment/offline-records")));
+        JsonNode named = data(call(s.owner(), s, get("/biz/payment/offline-records")));
         assertThat(named.get("items").get(0).get("recordedByName").asString()).isEqualTo("阿明");
         assertThat(named.get("items").get(0).get("history").get(0).get("byName").asString()).isEqualTo("阿明");
     }
@@ -119,10 +153,10 @@ class BizOfflineRecordFlowTest {
             data(record(s.clerk(), s, key(), body(amount, "TWD", "CASH", null, null, null)));
         }
         data(record(s.owner(), s, key(), body(12000, "TWD", "BANK_TRANSFER", null, null, null)));
-        JsonNode first = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2")));
+        JsonNode first = data(call(s.owner(), s, get("/biz/payment/offline-records?method=CASH&size=2")));
         assertThat(first.get("items")).hasSize(2);
         assertThat(first.get("nextCursor").asString()).isNotBlank();
-        JsonNode second = data(call(s.clerk(), s, get("/biz/payment/offline-records?method=CASH&size=2&cursor="
+        JsonNode second = data(call(s.owner(), s, get("/biz/payment/offline-records?method=CASH&size=2&cursor="
                 + first.get("nextCursor").asString())));
         assertThat(second.get("items")).hasSize(1);
         var all = new java.util.ArrayList<JsonNode>();
@@ -130,7 +164,7 @@ class BizOfflineRecordFlowTest {
         second.get("items").forEach(all::add);
         assertThat(all).extracting(n -> n.get("method").asString()).containsOnly("CASH");
         assertThat(all).extracting(n -> n.get("amountMinor").asLong()).containsExactlyInAnyOrder(1000L, 2000L, 3000L);
-        JsonNode everything = data(call(s.clerk(), s, get("/biz/payment/offline-records")));
+        JsonNode everything = data(call(s.owner(), s, get("/biz/payment/offline-records")));
         assertThat(everything.get("items")).hasSize(4);
     }
 
@@ -306,10 +340,10 @@ class BizOfflineRecordFlowTest {
                     .get("recordNo").asString());
         }
         String from = LocalDate.now(TAIPEI).minusDays(1).toString();
-        JsonNode page1 = data(json(call(s.clerk(), s, get(PATH + "?size=2&from=" + from))));
+        JsonNode page1 = data(json(call(s.owner(), s, get(PATH + "?size=2&from=" + from))));
         assertThat(page1.get("items").size()).isEqualTo(2);
         assertThat(page1.get("nextCursor").isNull()).isFalse();
-        JsonNode page2 = data(json(call(s.clerk(), s, get(PATH + "?size=2&from=" + from + "&cursor="
+        JsonNode page2 = data(json(call(s.owner(), s, get(PATH + "?size=2&from=" + from + "&cursor="
                 + page1.get("nextCursor").asString()))));
         assertThat(page2.get("items").size()).isEqualTo(1);
         assertThat(page2.get("nextCursor").isNull()).isTrue();
@@ -392,7 +426,7 @@ class BizOfflineRecordFlowTest {
         String voided = data(record(s.owner(), s, key(), body(5000, "TWD", "CASH", null, null, null)))
                 .get("recordNo").asString();
         data(record(s.owner(), s, null, voided, "void", "{\"reason\":\"重复\",\"expectedVersion\":1}"));
-        JsonNode sum = data(json(call(s.clerk(), s, get(PATH + "/summary"))));
+        JsonNode sum = data(json(call(s.owner(), s, get(PATH + "/summary"))));
         assertThat(sum.get("currency").asString()).isEqualTo("TWD");
         assertThat(sum.get("count").asLong()).isEqualTo(2);
         assertThat(sum.get("amountMinor").asLong()).isEqualTo(60000);
@@ -411,7 +445,7 @@ class BizOfflineRecordFlowTest {
         String no = data(record(s.clerk(), s, key(), body(48000, "TWD", "CASH", null, null, at)))
                 .get("recordNo").asString();
         String newAt = OffsetDateTime.now(TAIPEI).minusDays(1).truncatedTo(ChronoUnit.SECONDS).toString();
-        JsonNode r = data(record(s.manager(), s, null, no, "correct",
+        JsonNode r = data(record(s.owner(), s, null, no, "correct",
                 "{\"amountMinor\":45000,\"currency\":\"TWD\",\"method\":\"EXTERNAL_POS\",\"reason\":\"刷卡不是现金\","
                         + "\"receivedAt\":\"" + newAt + "\",\"expectedVersion\":1}"));
         assertThat(r.get("amountMinor").asLong()).isEqualTo(45000);
@@ -466,7 +500,7 @@ class BizOfflineRecordFlowTest {
         Shop s = shop();
         String no = data(record(s.clerk(), s, key(), body(48000, "TWD", "CASH", null, null, null)))
                 .get("recordNo").asString();
-        JsonNode r = data(record(s.manager(), s, null, no, "void", "{\"reason\":\"重复记了\",\"expectedVersion\":1}"));
+        JsonNode r = data(record(s.owner(), s, null, no, "void", "{\"reason\":\"重复记了\",\"expectedVersion\":1}"));
         assertThat(r.get("status").asString()).isEqualTo("VOIDED");
         assertThat(r.get("version").asLong()).isEqualTo(2);
         assertThat(r.get("amountMinor").asLong()).isEqualTo(48000);
@@ -475,7 +509,7 @@ class BizOfflineRecordFlowTest {
         assertThat(v.get("reason").asString()).isEqualTo("重复记了");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_payment WHERE record_no=? AND deleted=0",
                 String.class, no)).isEqualTo("CANCELLED");
-        assertThat(code(record(s.manager(), s, null, no, "void", "{\"expectedVersion\":2}"))).isEqualTo(10400);
+        assertThat(code(record(s.owner(), s, null, no, "void", "{\"expectedVersion\":2}"))).isEqualTo(10400);
     }
 
     // ------------------------------------------------------------------ AC7 状态与范围
@@ -502,10 +536,10 @@ class BizOfflineRecordFlowTest {
                 .get("recordNo").asString();
         data(record(s.owner(), s, null, no, "correct",
                 "{\"amountMinor\":45000,\"currency\":\"TWD\",\"method\":\"CASH\",\"reason\":\"先到\",\"expectedVersion\":1}"));
-        assertThat(code(record(s.manager(), s, null, no, "correct",
+        assertThat(code(record(s.owner(), s, null, no, "correct",
                 "{\"amountMinor\":40000,\"currency\":\"TWD\",\"method\":\"CASH\",\"reason\":\"后到\",\"expectedVersion\":1}")))
                 .isEqualTo(10409);
-        assertThat(code(record(s.manager(), s, null, no, "void", "{\"reason\":\"后到\",\"expectedVersion\":1}")))
+        assertThat(code(record(s.owner(), s, null, no, "void", "{\"reason\":\"后到\",\"expectedVersion\":1}")))
                 .isEqualTo(10409);
         assertThat(jdbc.queryForObject("SELECT amount_minor FROM ord_payment WHERE record_no=?", Long.class, no))
                 .isEqualTo(45000);
@@ -546,7 +580,7 @@ class BizOfflineRecordFlowTest {
     // ------------------------------------------------------------------ AC8 角色
 
     @Test
-    @DisplayName("★★★ AC8 店员能记不能改、不能作废；店长两样都能；店员、店长模板都能看")
+    @DisplayName("★★★ AC8 收银只记现金，预置店长和收银均无外部记账、纠错或流水权限")
     void clerk_cannot_correct_or_void() throws Exception {
         Shop s = shop();
         String no = data(record(s.clerk(), s, key(), body(48000, "TWD", "CASH", null, null, null)))
@@ -556,12 +590,13 @@ class BizOfflineRecordFlowTest {
                 .isEqualTo(70006);
         assertThat(code(record(s.clerk(), s, null, no, "void", "{\"reason\":\"x\",\"expectedVersion\":1}")))
                 .isEqualTo(70006);
-        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.PAY_OFFLINE_RECORD)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.CASH_RECEIVE)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.PAY_OFFLINE_RECORD)).isFalse();
         assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.PAY_OFFLINE_MANAGE)).isFalse();
-        assertThat(BizPerms.can(Set.of(BizPerms.MANAGER), BizPerms.PAY_OFFLINE_RECORD)).isTrue();
-        assertThat(BizPerms.can(Set.of(BizPerms.MANAGER), BizPerms.PAY_OFFLINE_MANAGE)).isTrue();
-        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.PAY_ORDER_VIEW)).isTrue();
-        assertThat(code(record(s.manager(), s, null, no, "void", "{\"reason\":\"x\",\"expectedVersion\":1}"))).isZero();
+        assertThat(BizPerms.can(Set.of(BizPerms.MANAGER), BizPerms.PAY_OFFLINE_RECORD)).isFalse();
+        assertThat(BizPerms.can(Set.of(BizPerms.MANAGER), BizPerms.PAY_OFFLINE_MANAGE)).isFalse();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.PAY_ORDER_VIEW)).isFalse();
+        assertThat(code(record(s.owner(), s, null, no, "void", "{\"reason\":\"x\",\"expectedVersion\":1}"))).isZero();
     }
 
     // ------------------------------------------------------------------ AC10 金额

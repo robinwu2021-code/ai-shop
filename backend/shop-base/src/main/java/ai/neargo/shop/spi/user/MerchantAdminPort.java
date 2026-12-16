@@ -62,6 +62,11 @@ public interface MerchantAdminPort {
      */
     QuickStartResult quickStart(QuickStartCommand cmd);
 
+    /** 在同一把账号锁内判断是否新建，供开店编排区分新店和已存在的默认店。 */
+    QuickStartOutcome quickStartForOpening(QuickStartCommand cmd);
+
+    record QuickStartOutcome(QuickStartResult store, boolean created, String storeName) {}
+
     /** Creates only a pending entity, owner membership and FREE plan; caller holds the personal account row lock. */
     String createPendingEntity(String ownerUserNo, String name, String legalForm, String market);
 

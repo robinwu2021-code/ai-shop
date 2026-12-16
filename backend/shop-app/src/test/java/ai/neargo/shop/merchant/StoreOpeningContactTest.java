@@ -43,6 +43,7 @@ class StoreOpeningContactTest {
     MerchantAdminPort merchants;
     StoreAdminService stores;
     StoreOpeningService service;
+    StoreCreationAccessService access;
 
     @BeforeEach
     void setup() {
@@ -57,7 +58,7 @@ class StoreOpeningContactTest {
                 + " open_hours VARCHAR(64), commerce_model VARCHAR(16) DEFAULT 'STORE_V1', deleted INT NOT NULL DEFAULT 0)");
         merchants = mock(MerchantAdminPort.class);
         stores = mock(StoreAdminService.class);
-        var access = mock(StoreCreationAccessService.class);
+        access = mock(StoreCreationAccessService.class);
         when(access.access(user)).thenReturn(new StoreCreationAccessService.Access(false, false, List.of(
                 new StoreCreationAccessService.Source("E1", "Entity", "ANCHOR", "TW", 1, 3, false, "Entity", true))));
         var branch = mock(StoreVO.class);
@@ -128,6 +129,55 @@ class StoreOpeningContactTest {
         });
         open("POCKET-6", "ANCHOR", StoreOpeningService.Contact.NONE);
         verify(reviews, times(1)).submitCreated("E1", "BRANCH");
+    }
+
+    @Test
+    void freshQuickStartSubmitsOnceAndReplaysOnlyTheReceipt() {
+        var reviews = mock(ai.neargo.shop.merchant.service.StoreOperationalReviewService.class);
+        ((StoreOpeningServiceImpl) service).setPlanConfirmation(reviews, true);
+        when(access.access(user)).thenReturn(new StoreCreationAccessService.Access(true, false, List.of()));
+        when(merchants.quickStartForOpening(any())).thenAnswer(call -> {
+            jdbc.update("INSERT INTO mch_store(tenant_no, entity_no, store_no) VALUES(?, 'E1', 'NEW')",
+                    user.tenantNo());
+            return new MerchantAdminPort.QuickStartOutcome(
+                    new MerchantAdminPort.QuickStartResult("E1", "NEW"), true, "New");
+        });
+        var contact = new StoreOpeningService.Contact("02-2345-6789", "09:00-21:00");
+        var receipt = tx.execute(s -> service.open(user, "FIRST", null, null, command("New"), contact));
+        assertEquals("NEW", receipt.storeNo());
+        assertEquals(receipt, tx.execute(s -> service.open(user, "FIRST", null, null, command("New"), contact)));
+        assertEquals("09:00-21:00", jdbc.queryForObject("SELECT open_hours FROM mch_store", String.class));
+        verify(merchants).quickStartForOpening(any());
+        verify(reviews).submitCreated("E1", "NEW");
+    }
+
+    @Test
+    void resumingAnExistingStoreNeverSubmitsItOrOverwritesContact() {
+        var reviews = mock(ai.neargo.shop.merchant.service.StoreOperationalReviewService.class);
+        ((StoreOpeningServiceImpl) service).setPlanConfirmation(reviews, true);
+        when(access.access(user)).thenReturn(new StoreCreationAccessService.Access(false, true, List.of()));
+        jdbc.update("INSERT INTO mch_store(tenant_no, entity_no, store_no, contact_phone, open_hours)"
+                + " VALUES(?, 'E1', 'OLD', 'original', 'original')", user.tenantNo());
+        when(merchants.quickStartForOpening(any())).thenReturn(new MerchantAdminPort.QuickStartOutcome(
+                new MerchantAdminPort.QuickStartResult("E1", "OLD"), false, "Old"));
+        var contact = new StoreOpeningService.Contact("02-2345-6789", "09:00-21:00");
+
+        var receipt = tx.execute(s -> service.open(user, "RESUME", null, null, command("Old"), contact));
+        assertEquals("OLD", receipt.storeNo());
+        verifyNoInteractions(reviews);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM mch_store WHERE store_no='OLD'"
+                + " AND contact_phone='original' AND open_hours='original'", Integer.class));
+    }
+
+    @Test
+    void differentNameCannotClaimAnExistingStoreOrLeaveAReceipt() {
+        when(access.access(user)).thenReturn(new StoreCreationAccessService.Access(false, true, List.of()));
+        when(merchants.quickStartForOpening(any())).thenReturn(new MerchantAdminPort.QuickStartOutcome(
+                new MerchantAdminPort.QuickStartResult("E1", "OLD"), false, "Old"));
+        var error = assertThrows(BizException.class,
+                () -> tx.execute(s -> service.open(user, "NEW", null, null, command("New"))));
+        assertEquals(ErrorCode.CONFLICT, error.errorCode());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_opening_request", Integer.class));
     }
 
     private static Map<String, Object> lower(Map<String, Object> row) {

@@ -1,0 +1,9 @@
+模拟账号	岗位	本地预置码	开班或底栏	截图
+u7101	CLERK	biz:order:create,pay:cash:receive,pos:shift:own	開始營業	CLERK.png
+u7102	ORDER_TAKER	biz:order:create	Register,Profile	ORDER_TAKER.png
+u7103	MANAGER	biz:order:view,pos:shift:others	Orders,Store	MANAGER.png
+u7104	PICKER	biz:receive,biz:stock	Products,Profile	PICKER.png
+u7105	COURIER	biz:delivery:self	Profile	COURIER.png
+u7106	CS	biz:review	Profile	CS.png
+u7107	TECHNICIAN	biz:service:task:self	Profile	TECHNICIAN.png
+u7108	OWNER	*	開始營業	OWNER.png

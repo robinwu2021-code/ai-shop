@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import ai.neargo.shop.merchant.entity.MchRole;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
@@ -55,6 +56,36 @@ public class StoreRoleGrants {
     /** 账号号 → 生效角色授权里的 actor_no */
     public static String actorOf(String mchAccountNo) {
         return "MCH:" + mchAccountNo;
+    }
+
+    /** 当前账号的门店岗位与同一数据库快照中的角色修订号。 */
+    public record LoginRole(String storeNo, String role, MchRole definition) {}
+
+    /** 一次取得仍有效且属于本主体的授权与角色版本。自定义同码优先，缺失定义不得生成门店访问权。 */
+    public List<LoginRole> loginRoles(String accountNo, String entityNo) {
+        if (accountNo == null || entityNo == null) return List.of();
+        String sql = """
+                SELECT g.resource_no, g.role_code, r.id, r.tenant_no, r.entity_no, r.version
+                  FROM mch_grant g
+                  JOIN mch_store shop ON shop.tenant_no=g.tenant_no AND shop.store_no=g.resource_no
+                       AND shop.deleted=0 AND shop.entity_no=:entity
+                  JOIN mch_role r ON r.tenant_no=g.tenant_no AND r.role_code=g.role_code AND r.deleted=0
+                       AND (r.entity_no=:entity OR (r.entity_no='*' AND NOT EXISTS (
+                           SELECT 1 FROM mch_role custom WHERE custom.tenant_no=g.tenant_no
+                           AND custom.entity_no=:entity AND custom.role_code=g.role_code AND custom.deleted=0)))
+                 WHERE g.tenant_no='MAIN' AND g.actor_no=:actor AND
+                """ + LIVE + " ORDER BY g.id";
+        var params = new MapSqlParameterSource("actor", actorOf(accountNo))
+                .addValue("entity", entityNo).addValue("now", Timestamp.from(Instant.now()));
+        return jdbc.query(sql, params, (rs, n) -> {
+            MchRole role = new MchRole();
+            role.setId(rs.getObject("id", Long.class));
+            role.setTenantNo(rs.getString("tenant_no"));
+            role.setEntityNo(rs.getString("entity_no"));
+            role.setRoleCode(rs.getString("role_code"));
+            role.setVersion(rs.getObject("version", Long.class));
+            return new LoginRole(rs.getString("resource_no"), role.getRoleCode(), role);
+        });
     }
 
     /** 这些账号的生效门店角色 */

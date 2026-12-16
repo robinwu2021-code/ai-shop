@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -69,7 +68,7 @@ public class BizOfflineRecordController {
     }
 
     /** 记一笔；App 每打开一次记账表单生成一个幂等键，重送沿用。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_OFFLINE_RECORD + "')")
+    @PreAuthorize("@apiActionGuard.check(#body)")
     @PostMapping("/biz/payment/offline-records")
     public OfflineRecordView record(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
@@ -79,7 +78,7 @@ public class BizOfflineRecordController {
     }
 
     /** 本店记录，按实收时间倒序、游标翻页；读复用收款查看码。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/offline-records")
     public RecordPage list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -94,7 +93,7 @@ public class BizOfflineRecordController {
     }
 
     /** 区间内未作废记录的笔数与金额：报表单列「外部記帳（商家自報）」，不并入渠道营业额（已拍板 D6-B）。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/offline-records/summary")
     public Summary summary(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -103,7 +102,7 @@ public class BizOfflineRecordController {
     }
 
     /** 更正金额、方式、实收时间；原因必填，旧值留痕。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_OFFLINE_MANAGE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/offline-records/{recordNo}/correct")
     public OfflineRecordView correct(
             @PathVariable @Size(max = 64) String recordNo, @RequestBody @Valid CorrectBody body) {
@@ -113,14 +112,14 @@ public class BizOfflineRecordController {
     }
 
     /** 作废：置为已作废，行不删。 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_OFFLINE_MANAGE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/offline-records/{recordNo}/void")
     public OfflineRecordView voidRecord(
             @PathVariable @Size(max = 64) String recordNo, @RequestBody @Valid VoidBody body) {
         return records.voidRecord(scope(), recordNo, new VoidCmd(body.reason(), body.expectedVersion()));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_OFFLINE_MANAGE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/offline-records/{recordNo}/refund")
     public OfflineRecordView refundCash(
             @PathVariable @Size(max = 64) String recordNo, @RequestBody @Valid RefundBody body) {

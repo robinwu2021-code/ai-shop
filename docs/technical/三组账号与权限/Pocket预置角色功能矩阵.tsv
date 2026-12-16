@@ -1,0 +1,43 @@
+分组	Pocket 功能键	功能	匹配码（任一）	OWNER	MANAGER	CLERK	PICKER	COURIER	CS	附加条件或说明
+收銀	order.create	收銀建單、掛單	biz:order:create	通配	有	有	—	—	—	—
+收銀	sale.pay	收款	pay:cash:receive | mch:pay:collect	通配	有	有	—	—	—	混合支付要求现金和电子两码
+收銀	cash.receive	現金收款	pay:cash:receive	通配	有	有	—	—	—	—
+收銀	pay.offline.record	記錄外部收款	mch:pay:offline:record	通配	有	有	—	—	—	同时须有收款能力
+收銀	pay.collect	刷卡、掃碼收款	mch:pay:collect	通配	有	有	—	—	—	—
+收銀	sale.price	單品改價與折扣	biz:order:reprice	通配	有	—	—	—	—	—
+收銀	sale.disc	整單折扣	biz:order:reprice	通配	有	—	—	—	—	—
+收銀	tax.override	自訂行零稅率或免稅	biz:invoice:tax-override	通配	有	—	—	—	—	—
+收銀	dine.void	退菜（已開始製作）	pos:dine:void	通配	有	—	—	—	—	—
+收銀	dine.gift	贈送菜品	pos:dine:gift	通配	有	—	—	—	—	—
+收銀	dine.merge	併台、拆單	pos:dine:merge	通配	有	—	—	—	—	—
+收銀	offline.large	離線大額收款	pos:offline:large	通配	有	—	—	—	—	—
+訂單	order.view	看訂單	biz:order:view	通配	有	有	—	有	有	单独配送角色的订单视图裁剪金额和核销码
+訂單	refund	退款、換貨、撤銷	mch:pay:refund	通配	有	—	—	—	—	终端退款可走在线单次授权，普通退款需本人持权
+訂單	refund.noreceipt	無單據退貨	pos:refund:noreceipt	通配	有	—	—	—	—	—
+發票	inv.issue	開立、補印發票	biz:invoice:issue | biz:print:reprint	通配	有	有	—	—	—	按组合项计数，具体动作仍按业务接口校验
+發票	inv.read	發票紀錄	biz:invoice:read	通配	有	有	—	—	—	—
+發票	inv.void	作廢發票	biz:invoice:void	通配	有	—	—	—	—	—
+發票	inv.set	發票設定、廠商與字軌	biz:invoice:setup	通配	有	—	—	—	—	—
+現金與交班	shift.own	開班、交自己的班	pos:shift:own	通配	有	有	—	—	—	—
+現金與交班	cash.drawer	開錢箱（不收款）	pos:cash:drawer	通配	有	—	—	—	—	—
+現金與交班	cash.out	從錢箱取出現金、現金進出	pos:cash:out	通配	有	—	—	—	—	—
+現金與交班	shift.others	看其他人的班次與報表	pos:shift:others	通配	有	—	—	—	—	—
+現金與交班	shift.dayend	日結	pos:shift:dayend	通配	有	—	—	—	—	—
+報表	report	營業報表	mch:pay:statement	通配	有	—	—	—	—	—
+報表	report.export	匯出報表	biz:report:export	通配	有	—	—	—	—	—
+商品與庫存	goods.price	商品改價	biz:goods	通配	有	—	—	—	—	—
+商品與庫存	goods.new	商品資料、新增商品與規格	biz:goods	通配	有	—	—	—	—	—
+商品與庫存	goods.stock	庫存進出、減少庫存	biz:stock	通配	有	—	有	—	—	还受门店库存模块是否开通影响
+會員與活動	member	會員	biz:customer	通配	有	—	—	—	—	—
+會員與活動	promo.edit	建立、暫停、結束活動與優惠券	biz:campaign	通配	有	—	—	—	—	—
+會員與活動	promo.push	推送活動給會員	biz:campaign	通配	有	—	—	—	—	—
+會員與活動	member.sv	儲值金退款	mch:pay:refund	通配	有	—	—	—	—	—
+預約	booking.view	看預約	biz:booking:view | biz:booking:manage	通配	有	有	—	—	—	—
+預約	booking.manage	管理預約	biz:booking:manage	通配	有	—	—	—	—	—
+人員與門店	staff	員工、角色與 PIN 管理	biz:store:admin	通配	—	—	—	—	—	完整员工管理与角色分配
+人員與門店	staff.pwd	重發臨時密碼	biz:staff:pwd-reset	通配	有	—	—	—	—	仅限合格的本店员工，独立于完整员工管理
+人員與門店	shop	門店資料、切換門店、進件、連鎖與商城	biz:store:admin	通配	—	—	—	—	—	方案目录允许浏览，采购需管理权限
+設備	settings	設定與周邊設備	biz:print:device | biz:print:config	通配	有	—	—	—	—	—
+設備	terminal.activate	刷卡終端啟用	pos:terminal:activate	通配	有	—	—	—	—	—
+設備	device	裝置管理、解除綁定	pos:device	通配	有	—	—	—	—	—
+設備	device.update	安裝軟體更新	pos:device:update	通配	有	—	—	—	—	—

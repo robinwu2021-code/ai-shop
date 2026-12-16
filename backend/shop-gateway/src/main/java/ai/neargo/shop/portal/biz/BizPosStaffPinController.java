@@ -46,13 +46,13 @@ public class BizPosStaffPinController {
     public record UpdatePolicy(@NotNull Boolean enabled) {}
     public record PinStatus(boolean available, boolean configured, boolean enabled, boolean canManagePolicy) {}
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/auth/pos-pin")
     public PinStatus status(@RequestHeader(BizContextFilter.STORE_HEADER) String store) {
         return pinStatus(scope(store));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PutMapping("/biz/auth/pos-pin/policy")
     public PinStatus setPolicy(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
             @RequestBody @Valid UpdatePolicy body) {
@@ -68,7 +68,7 @@ public class BizPosStaffPinController {
                 BizContext.current().can(BizPerms.STORE_ADMIN));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PutMapping("/biz/auth/pos-pin")
     public PosStaffPinService.Result save(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
                                           @RequestBody @Valid SavePin body) {
@@ -79,14 +79,14 @@ public class BizPosStaffPinController {
         return result;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/auth/pos-pin/verify")
     public PosStaffPinService.Result verify(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
                                             @RequestBody @Valid VerifyPin body) {
         return pins.verify(scope(store), body.pin());
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/auth/pos-pin/recovery/methods")
     public java.util.List<PosPinRecoveryService.Method> methods(@RequestHeader(BizContextFilter.STORE_HEADER) String store) {
         return recovery.methods(scope(store), SecurityUtils.requireUser());
@@ -97,21 +97,21 @@ public class BizPosStaffPinController {
     public record RecoveryReset(@NotBlank @Size(max = 64) String resetToken,
                                 @NotNull @Pattern(regexp = "[0-9]{4}") String newPin) {}
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/auth/pos-pin/recovery/challenges")
     public PosPinRecoveryService.Challenge challenge(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
             @RequestBody @Valid RecoveryChallenge body, HttpServletRequest http) {
         return recovery.challenge(scope(store), SecurityUtils.requireUser(), token(), body.method(), http.getRemoteAddr());
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify")
     public PosPinRecoveryService.Proof proof(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
             @PathVariable String challengeId, @RequestBody @Valid RecoveryProof body, HttpServletRequest http) {
         return recovery.verify(scope(store), SecurityUtils.requireUser(), token(), challengeId, body.credential(), http.getRemoteAddr());
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PutMapping("/biz/auth/pos-pin/recovery")
     public PosStaffPinService.Result reset(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
                                             @RequestBody @Valid RecoveryReset body) {

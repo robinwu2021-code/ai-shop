@@ -383,7 +383,7 @@ class StoreOrderMysqlTest {
 
     private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refund(StoreSaleView view, Long amount,
             String key) {
-        return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.storeOrderNo(), amount, "客人退货", key));
     }
 
@@ -526,7 +526,7 @@ class StoreOrderMysqlTest {
         assertTrue(stock.calls.contains("restore:SRF" + view.storeOrderNo() + ":SKU-A*2@S1"), stock.calls.toString());
         assertEquals(2, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND source='OFFLINE' AND store_order_no='"
                 + view.storeOrderNo() + "'"));
-        var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), null);
         assertEquals(rest.refundNo(), latest.refundNo());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
@@ -551,7 +551,7 @@ class StoreOrderMysqlTest {
         assertEquals("COMPLETED|800", orderState(view));
         // 回查：near-pay 回已退，同一个退款号不再记第二次
         collectionRefunds.status = "SUCCEEDED";
-        var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), r.refundNo());
         assertEquals("SUCCEEDED", got.legs().getFirst().outcome());
         assertEquals("COMPLETED|800", orderState(view));

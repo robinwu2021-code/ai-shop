@@ -466,6 +466,27 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
     }
 
     @Override
+    public PasswordTarget passwordTarget(String merchantNo, String storeNo, String actorNo, String employeeCode) {
+        if (storeNo == null || storeNo.isBlank() || actorNo == null || actorNo.isBlank()) throw notManageable();
+        if (employeeCode == null || !employeeCode.matches("[0-9]{4,8}")) throw notManageable();
+        var matches = DataScopeContext.executeWithoutScope(() ->
+                staffMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                        .eq(MchAccount::getEntityNo, merchantNo)
+                        .eq(MchAccount::getEmployeeCode, employeeCode)));
+        if (matches.size() != 1) throw notManageable();
+        var account = matches.getFirst();
+        String no = account.getMchAccountNo();
+        if (actorNo.equals(no) || !employeeCode.equals(account.getEmployeeCode())
+                || !MchAccount.ACTIVE.equals(account.getStatus())) throw notManageable();
+        requireManageable(account, false, storeNo);
+        var login = DataScopeContext.executeWithoutScope(() -> logins.view(account.getLoginNo()));
+        if (login == null || !login.storeOnly() || !"ACTIVE".equals(login.status())) throw notManageable();
+        String name = account.getDisplayName();
+        String masked = name == null || name.isBlank() ? "***" : name.substring(0, name.offsetByCodePoints(0, 1)) + "***";
+        return new PasswordTarget(no, account.getEmployeeCode(), masked);
+    }
+
+    @Override
     public String tempPasswordTarget(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
         // 范围与 A2 相同（表结构方案 §13-②）：本店非店长员工，不再限门店型
         MchAccount a = manageable(merchantNo, mchAccountNo, byOwner, actorStoreNo);
@@ -479,7 +500,10 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
      * {@code actorStoreNo} 有角色、且没有任何店长角色 —— 否则 70006 {@code TARGET_NOT_MANAGEABLE}。
      */
     private MchAccount manageable(String merchantNo, String mchAccountNo, boolean byOwner, String actorStoreNo) {
-        MchAccount a = require(merchantNo, mchAccountNo);
+        return requireManageable(require(merchantNo, mchAccountNo), byOwner, actorStoreNo);
+    }
+
+    private MchAccount requireManageable(MchAccount a, boolean byOwner, String actorStoreNo) {
         boolean globalLogin = a.getLoginNo() != null && DataScopeContext.executeWithoutScope(
                 () -> logins.byNo(a.getLoginNo()).map(MchLogin::global).orElse(false));
         if (Boolean.TRUE.equals(a.getIsOwner()) || globalLogin) throw notManageable();

@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.gateway.core.resource.BizLegacyPolicy;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
@@ -156,7 +157,14 @@ class BizStoreOrderTerminalPaymentControllerTest {
                 .toList();
         assertThat(endpoints).hasSize(4);
         assertThat(endpoints).allSatisfy(m -> assertThat(m.getAnnotation(PreAuthorize.class).value())
-                .isEqualTo("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')"));
+                .isEqualTo("@apiActionGuard.check()"));
+        for (var method : endpoints) {
+            var get = method.getAnnotation(GetMapping.class);
+            String path = get != null ? get.value()[0] : method.getAnnotation(PostMapping.class).value()[0];
+            var rule = BizLegacyPolicy.find(get == null ? "POST" : "GET",
+                    path, BizStoreOrderTerminalPaymentController.class.getName() + "#" + method.getName());
+            assertThat(rule.orElseThrow().codes()).containsExactly(BizPerms.PAY_COLLECT);
+        }
         assertThat(BizPerms.PAY_COLLECT).isEqualTo("mch:pay:collect");
     }
 }

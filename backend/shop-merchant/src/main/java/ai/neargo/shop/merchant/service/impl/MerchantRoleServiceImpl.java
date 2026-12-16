@@ -84,7 +84,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
          */
         String before = labels(points.of(r.getEntityNo(), roleCode));
         r.setName(clean);
-        DataScopeContext.executeWithoutScope(() -> roleMapper.updateById(r));
+        updateVersion(r);
         points.replace(r.getEntityNo(), roleCode, sorted(codes));
 
         audit.role(merchantNo, StaffAuditLogger.ROLE_UPDATE, roleCode,
@@ -126,9 +126,21 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         // 与自定义角色同一道边界：管人的码与通配授不出去，认不出的码拒收
-        Set<String> codes = requirePerms(perms);
+        // 编辑预置角色只替换可编辑点。不可下放的既有点不能因表单未提交而丢失。
+        var fixed = new java.util.HashSet<>(points.of(MchRole.BUILTIN_ENTITY, roleCode));
+        fixed.retainAll(Set.of(BizPerms.INVOICE_SETUP, BizPerms.STAFF_PWD_RESET, BizPerms.DELIVERY_SELF));
+        var editable = perms == null ? null : perms.stream().filter(code -> !fixed.contains(code)).toList();
+        var codes = new java.util.HashSet<>(requirePerms(editable));
+        codes.addAll(fixed);
+        updateVersion(r);
         points.replace(MchRole.BUILTIN_ENTITY, roleCode, sorted(codes));
         return toVO(r, codes, 0);
+    }
+
+    // 角色行与权限明细在同一事务提交。乐观锁失败时不能继续替换权限。
+    private void updateVersion(MchRole role) {
+        int updated = DataScopeContext.executeWithoutScope(() -> roleMapper.updateById(role));
+        if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
     }
 
     @Override

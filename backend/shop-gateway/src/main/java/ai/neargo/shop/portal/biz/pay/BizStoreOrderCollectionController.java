@@ -1,7 +1,6 @@
 package ai.neargo.shop.portal.biz.pay;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.paybridge.StoreOrderCollectionService;
 import jakarta.validation.Valid;
@@ -47,7 +46,7 @@ public class BizStoreOrderCollectionController {
             @Min(1) @Max(1440) Integer expireMinutes) {
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders/collections")
     public CollectView create(@RequestBody @Valid CreateBody body) {
         return collections.create(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),

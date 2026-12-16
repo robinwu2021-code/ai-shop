@@ -177,7 +177,7 @@ public class BizStoredValueController {
         return EntitlementServiceViews.Operation.from(serviceUses.cancel(ctx,entity,c.storeNo(),orderNo,"Merchant cancelled service"));
     }
     /**
-     * 储值金退款。有 {@code mch:pay:refund} 直接放行；没有时凭店长授权单 {@code grantNo}（22 号 D8，同终端退款）：
+     * 储值金退款。有 {@code biz:sv:refund} 直接放行；没有时凭店长授权单 {@code grantNo}（22 号 D8，同终端退款）：
      * 授权单的门店、权限码、申请人要对得上，按本单（{@code SVR:<orderNo>}）核销，同一张授权单对同一单重试仍放行。
      */
     @PreAuthorize("@perm.merchantAccount()")
@@ -188,15 +188,16 @@ public class BizStoredValueController {
         var ctx = BizContext.current();
         var allowed = ctx.allowedStoresOrAll();
         if (allowed != null && !allowed.contains(request.storeNo())) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!ctx.withStore(request.storeNo()).can(BizPerms.PAY_REFUND)) {
+        if (!request.storeNo().equals(ctx.currentStoreNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!ctx.can(BizPerms.SV_REFUND)) {
             var port = grants == null ? null : grants.getIfAvailable();
             if (request.grantNo() == null || port == null || operators == null) {
-                throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
+                throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.SV_REFUND));
             }
             var user = SecurityUtils.requireUser();
             String requester = operators.staffNo(entity, user.userNo(), user.subjectKind() == SubjectKind.MCH);
             if (requester == null) throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
-            port.consume(entity, request.storeNo(), request.grantNo(), BizPerms.PAY_REFUND, requester,
+            port.consume(entity, request.storeNo(), request.grantNo(), BizPerms.SV_REFUND, requester,
                     "SVR:" + orderNo);
         }
         return serviceUses.refund(context("refund-sv-service"), entity, request.storeNo(), orderNo);

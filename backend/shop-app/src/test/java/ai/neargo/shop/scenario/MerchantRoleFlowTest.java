@@ -282,11 +282,15 @@ class MerchantRoleFlowTest {
         for(var option:json.readTree(body).get("data")) actual.add(option.get("code").asText());
         // 门店付款方式只给属主（TDD-门店付款方式-App设置 Q2 / AC6）：老板也不能把它授给店长、店员
         assertThat(actual).doesNotContain(ai.neargo.shop.auth.BizPerms.PAY_STORE_METHOD);
-        // App 里还没有入口的 29 个码不下发（TDD-B端角色页收起未接入App的权限码）：收银建单、预约、服务任务、
-        // 结账规则与税配置、收款记录与 App 外收款、权益、线下实收、报表导出。后端仍接受它们，见 BizPermsTest
-        assertThat(actual).doesNotContain("biz:order:create", "biz:booking:view", "biz:service:task:self",
-                "biz:pricing:config:read", "mch:pay:order:view", "pay:ent:use", "biz:report:export");
+        // Pocket 已接入建单、预约、报表和收银。自助任务及敏感授权仍不开放。
+        assertThat(actual).doesNotContain("biz:service:task:self","biz:pricing:config:read","mch:pay:order:view",
+                "pay:ent:use","biz:delivery:self","biz:staff:pwd-reset","biz:sv:refund");
         assertThat(actual).containsExactlyInAnyOrderElementsOf(Set.of(
+                "biz:order:reprice","biz:order:create","biz:booking:view","biz:booking:manage","biz:report:export",
+                "biz:invoice:tax-override","pay:cash:receive","mch:pay:cash:refund","mch:pay:offline:record",
+                "pos:shift:own","pos:shift:others","pos:shift:dayend","pos:cash:out","pos:cash:drawer",
+                "pos:dine:gift","pos:dine:void","pos:dine:merge","pos:terminal:activate","pos:device",
+                "pos:device:update","pos:offline:large","pos:refund:noreceipt",
                 "biz:receive","biz:verify","biz:ship","biz:order:view","biz:stock","biz:goods",
                 "biz:campaign","biz:review","biz:aftersale","biz:customer","biz:store","biz:finance",
                 "pay:sv:recharge:create","pay:sv:recharge:receive","pay:sv:recharge:read","pay:sv:account:read",
