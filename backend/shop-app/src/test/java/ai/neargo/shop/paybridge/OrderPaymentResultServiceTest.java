@@ -297,15 +297,29 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(lookup, settlements, orders);
     }
 
-    /** 「＋收款」的关单 / 退款：送达即可，不碰订单（合并支付单 C7 起与商城单同一条路，见 payGroupResultTakesTheMallPath） */
+    /** 「＋收款」的关单：送达即可，不碰订单（合并支付单 C7 起与商城单同一条路，见 payGroupResultTakesTheMallPath） */
     @Test
-    void bizCollectEventsAreDeliveredOnly() {
+    void bizCollectCloseIsDeliveredOnly() {
         var routed = storeOrderRouted(mock(StoreTerminalPaymentResultPort.class));
         assertThat(routed.receive(CLOSED.replace("STORE_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
                 .status()).isEqualTo("IGNORED");
-        assertThat(routed.receive(REFUND.replace("STORE_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "PYX1"))
-                .status()).isEqualTo("IGNORED");
         verifyNoInteractions(lookup, settlements, orders, settle, repair);
+    }
+
+    /**
+     * TDD-扫码付款与退款统一 AS-2 / AC6：「＋收款」带了订单号、付款后挂进了门店订单的，原路退款成功要记进子单的账；
+     * 没挂单的（纯收款）交落帐找不到收款行，送达即可。
+     */
+    @Test
+    void bizCollectRefundIsBookedWhenTheCollectionWasAttachedToAnOrder() {
+        var routed = storeOrderRouted(mock(StoreTerminalPaymentResultPort.class));
+        String refund = REFUND.replace("STORE_ORDER", "BIZ_COLLECT").replace("TPA2612100000000001", "BZK1");
+        when(settlements.recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), any(), eq("U9"))).thenReturn(true, false);
+
+        assertThat(routed.receive(refund).status()).isEqualTo("APPLIED");
+        assertThat(routed.receive(refund).status()).as("没挂单").isEqualTo("IGNORED");
+        verify(settlements, times(2)).recordCollectionRefund(eq("PO1"), eq("RF1"), eq(3000L), any(), eq("U9"));
+        verifyNoInteractions(lookup, orders, settle, repair);
     }
 
     @Test

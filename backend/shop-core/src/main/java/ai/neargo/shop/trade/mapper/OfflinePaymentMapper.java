@@ -240,13 +240,18 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     java.util.Map<String, Object> lateOnlineRow(String no);
 
-    /** 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退 */
+    /**
+     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（ord_terminal_payment 里有这张支付单）
+     * 除外：near-pay 不接受终端单走普通退款，它由终端异常单「退回」到原终端执行（TDD-扫码付款与退款统一 AS-1）
+     */
     @Select("""
             SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor FROM ord_payment p
             WHERE p.tenant_no='MAIN' AND p.source='STORE_COLLECT' AND p.purpose='PAY' AND p.exception_reason='LATE'
                 AND p.pay_order_no IS NOT NULL AND p.deleted=0
                 AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                     AND r.purpose='REFUND' AND r.deleted=0)
+                AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
+                    AND t.pay_order_no=p.pay_order_no AND t.deleted=0)
             ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);

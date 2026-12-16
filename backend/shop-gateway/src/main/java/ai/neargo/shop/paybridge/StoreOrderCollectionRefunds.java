@@ -3,6 +3,7 @@ package ai.neargo.shop.paybridge;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
+import ai.neargo.shop.pay.client.RemoteRefundOutcome;
 import ai.neargo.shop.payclient.impl.RemoteBizPaymentAppService;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,10 +30,6 @@ public class StoreOrderCollectionRefunds implements CollectionRefundPort {
     }
 
     static String status(String raw) {
-        return switch (raw == null ? "" : raw) {
-            case "SUCCEEDED" -> "SUCCEEDED";
-            case "FAILED", "CLOSED", "REJECTED" -> "FAILED";
-            default -> "PROCESSING";
-        };
+        return RemoteRefundOutcome.of(raw).name();
     }
 }

@@ -126,8 +126,10 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
         }
         if (!terminalResult(fact, orderNo)) {
-            // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可
-            if (settlements != null && "STORE_ORDER".equals(fact.path("bizType").asString())) {
+            // 订单改造 C8：收款码、付款链接的原路退（统一退款发起）；挂在门店订单上的才落帐，其余送达即可。
+            // 「＋收款」（BIZ_COLLECT）带订单号挂进子单的同样落帐（TDD-扫码付款与退款统一 AS-2）；没挂单的找不到收款行
+            String bizType = fact.path("bizType").asString();
+            if (settlements != null && (STORE_ORDER.equals(bizType) || BIZ_COLLECT.equals(bizType))) {
                 java.time.LocalDateTime at = fact.path("refundedAt").isNumber()
                         ? java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fact.path("refundedAt").asLong()),
                                 java.time.ZoneId.systemDefault())
