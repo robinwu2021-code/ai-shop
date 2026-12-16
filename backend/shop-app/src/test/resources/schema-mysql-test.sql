@@ -632,6 +632,27 @@ CREATE TABLE IF NOT EXISTS mch_store_end_grant (
   PRIMARY KEY (id)
 )
 $$
+CREATE TABLE IF NOT EXISTS commerce_event_inbox (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  created_at datetime(3) NOT NULL,
+  updated_at datetime(3) NOT NULL,
+  created_by varchar(64) DEFAULT NULL,
+  updated_by varchar(64) DEFAULT NULL,
+  version bigint NOT NULL,
+  deleted tinyint NOT NULL,
+  source_system varchar(32) NOT NULL,
+  event_id varchar(128) NOT NULL,
+  event_type varchar(64) NOT NULL,
+  aggregate_no varchar(64) NOT NULL,
+  payload_hash varchar(128) NOT NULL,
+  status varchar(16) NOT NULL,
+  received_at bigint NOT NULL,
+  processed_at bigint DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT commerce_event_inbox__uk_0 UNIQUE (tenant_no, source_system, event_id)
+)
+$$
 CREATE TABLE IF NOT EXISTS ops_staff (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',

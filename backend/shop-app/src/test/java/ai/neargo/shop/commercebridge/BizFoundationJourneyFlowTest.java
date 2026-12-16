@@ -26,9 +26,7 @@ import tools.jackson.databind.*;
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
-                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
-                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+            "spring.autoconfigure.exclude=ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
                 + "ai.neargo.common.data.DataAutoConfiguration",
             "spring.datasource.url=jdbc:h2:mem:bf_login;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
         })

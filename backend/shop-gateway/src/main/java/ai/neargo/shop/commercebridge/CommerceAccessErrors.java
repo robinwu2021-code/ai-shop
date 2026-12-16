@@ -1,6 +1,7 @@
 package ai.neargo.shop.commercebridge;
 
 import ai.neargo.commerce.api.access.*;
+import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.shop.common.ApiResult;
 
 import org.slf4j.Logger;
@@ -16,6 +17,12 @@ import java.util.Map;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class CommerceAccessErrors {
     private static final Logger log = LoggerFactory.getLogger(CommerceAccessErrors.class);
+
+    @ExceptionHandler(MallException.class)
+    ResponseEntity<Object> mall(MallException failure) {
+        var reply = new ShopMallEnvelope().failure(failure.code());
+        return ResponseEntity.status(reply.status()).body(reply.body());
+    }
 
     @ExceptionHandler(AccessDenied.class)
     ResponseEntity<ApiResult<Map<String, String>>> denied(AccessDenied failure) {

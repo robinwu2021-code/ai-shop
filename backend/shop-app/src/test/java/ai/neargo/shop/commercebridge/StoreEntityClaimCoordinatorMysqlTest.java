@@ -5,9 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import ai.neargo.auth.store.TokenHash;
-import ai.neargo.commerce.api.subscription.StoreRelinkFacade;
-import ai.neargo.commerce.core.subscription.StoreRelinkService;
-import ai.neargo.commerce.persistence.JdbcStoreRelinkRepository;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.paysync.StoreSnapshotReader;
@@ -17,7 +14,6 @@ import ai.neargo.shop.merchant.service.MerchantEntityService;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
 import ai.neargo.shop.merchant.service.StoreEntityClaimService;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
-import ai.neargo.shop.merchantbridge.ShopStoreRelinkAuthority;
 import ai.neargo.shop.merchantbridge.impl.StoreEntityClaimServiceImpl;
 import ai.neargo.shop.merchantbridge.StoreRelinkLocalPolicy;
 import ai.neargo.shop.payclient.PaySourceLinkApi;
@@ -38,7 +34,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,8 +48,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** Actual host/commerce DB stages; a controlled PAY protocol peer is not dual-JVM evidence. */
-@EnabledIfEnvironmentVariable(named="COMMERCE_MYSQL_URL",matches="jdbc:mysql://127\\.0\\.0\\.1:3308/.*")
+/** Actual host DB stages with the mall seen over its HTTP contract; a controlled PAY protocol peer is not dual-JVM evidence. */
+@EnabledIfEnvironmentVariable(named="COMMERCE_MYSQL_URL",matches="jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/.*")
 class StoreEntityClaimCoordinatorMysqlTest {
     private static final StoreEntityClaimService.Command COMMAND = new StoreEntityClaimService.Command("request-1","T",7);
 
@@ -160,12 +155,15 @@ class StoreEntityClaimCoordinatorMysqlTest {
         final StoreSyncPublisher publisher=mock(StoreSyncPublisher.class);
         final AtomicBoolean failAudit=new AtomicBoolean();
         final StoreOwnershipWritePortImpl ownership;
-        final StoreRelinkFacade commerce;
+        final FakePlatstore mall=new FakePlatstore();
+        /** The entity the mall has the subscription under. */
+        String subscriptionEntity="M";
+        int relinks;
         final StoreRelinkLocalPolicy policy;
         final StoreSyncProperties sync=new StoreSyncProperties(true,"AI_SHOP_UME","local-test","MAIN","CN",null,Duration.ofSeconds(60),Duration.ofSeconds(1));
         Fixture() throws Exception {
             String url=System.getenv("COMMERCE_MYSQL_URL"),user=System.getenv("COMMERCE_MYSQL_USER"),password=System.getenv("COMMERCE_MYSQL_PASSWORD");
-            assertTrue(url.matches("jdbc:mysql://127\\.0\\.0\\.1:3308/\\?.*"));
+            assertTrue(url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/\\?.*"));
             admin=new JdbcTemplate(new DriverManagerDataSource(url,user,password));
             admin.execute("CREATE DATABASE "+schema);
             ds=new ObservedDataSource(new DriverManagerDataSource(url.replace("/?","/"+schema+"?"),user,password));
@@ -178,6 +176,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
                 String sql=match.group().replaceAll("(?m)^.*ownership_change_no[^\n]*\n","");
                 jdbc.execute(sql);
             }
+            AccessMysqlFixture.businessState(jdbc);
             // 平台换表第 2 步：门店角色并进授权表、服务范围与履约方式换新结构；主体层覆盖小区退役（E/Q6，改挂靠只看门店自己的行）
             ai.neargo.shop.support.MysqlStoreRoleFixture.install(jdbc);
             ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(jdbc,"mch_store_service_area","mch_store_fulfillment");
@@ -185,21 +184,11 @@ class StoreEntityClaimCoordinatorMysqlTest {
             ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(jdbc,"mch_chain_store");   // n_base 四域 WP2：门店成员表
             createFromMigration("V576__stored_value_financial_membership_saga.sql","mch_brand_financial_change");
             new ResourceDatabasePopulator(new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
-            Flyway.configure().dataSource(ds).locations("classpath:db/commerce/migration").table("commerce_schema_history")
-                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
             jdbc.update("INSERT INTO mch_entity(entity_no,name,status,market,created_at,updated_at) VALUES('M','placeholder','PENDING_LICENSE','CN',NOW(),NOW()),('T','target','ACTIVE','CN',NOW(),NOW()),('T2','other target','ACTIVE','CN',NOW(),NOW())");
-            jdbc.update("INSERT INTO mch_account(mch_account_no,user_no,entity_no,is_owner,status,created_at,updated_at) VALUES('MA','U','M',1,'ACTIVE',NOW(),NOW()),('TA','U','T',1,'ACTIVE',NOW(),NOW()),('TA2','U','T2',1,'ACTIVE',NOW(),NOW()),('STAFF',NULL,'M',0,'ACTIVE',NOW(),NOW())");
+            jdbc.update("INSERT INTO mch_account(mch_account_no,login_no,entity_no,is_owner,status,created_at,updated_at) VALUES('MA','U','M',1,'ACTIVE',NOW(),NOW()),('TA','U','T',1,'ACTIVE',NOW(),NOW()),('TA2','U','T2',1,'ACTIVE',NOW(),NOW()),('STAFF',NULL,'M',0,'ACTIVE',NOW(),NOW())");
             jdbc.update("INSERT INTO mch_store(entity_no,store_no,name,status,is_default,pay_merchant_no,commerce_model,business_type_code,version,created_at,updated_at) VALUES('M','S','store','ACTIVE',1,'old-ref','STORE_V1','RETAIL',7,NOW(),NOW())");
             new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(jdbc).grant("S","STAFF","CLERK","SYSTEM");
             new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(jdbc).grant("S","STAFF","MANAGER","SYSTEM");
-            jdbc.update("""
-                    INSERT INTO mch_subscription_account(tenant_no,store_no,entity_no,business_type_code,entitlement_version,created_at,updated_at,version,deleted)
-                    VALUES('MAIN','S','M','RETAIL',0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)
-                    """);
-            jdbc.update("""
-                    INSERT INTO mch_subscription_period(tenant_no,period_no,store_no,entity_no,business_type_code,stream_key,source_type,source_ref_no,tier_code,delivered_at,delivery_seq,revoked_duration_ms,original_start_at,effective_start_at,eligible_basis_minor,cash_basis_minor,credit_basis_minor,currency,state,source_policy_snapshot,created_at,updated_at,version,deleted)
-                    VALUES('MAIN','FREE-S','S','M','RETAIL','FREE','FREE','init-S','FREE',1,1,0,1,1,0,0,0,'CNY','NORMAL','{}',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)
-                    """);
             when(history.inspect(anyString(),anyString(),anyString())).thenReturn(new StoreRelinkHostFactsPort.Facts(false,false));
             when(plans.current(anyString())).thenAnswer(inv->new MerchantPlanService.PlanVO(inv.getArgument(0),"FREE",10,10,false,"ACTIVE",null,"TEST",false,"PLAN"));
             doAnswer(inv->{((java.util.function.IntSupplier)inv.getArgument(1)).getAsInt();return null;}).when(plans).requireStoreQuota(anyString(),any());
@@ -215,8 +204,20 @@ class StoreEntityClaimCoordinatorMysqlTest {
                 return null;
             }).when(ops).audit(anyString(),anyString(),anyString(),eq(true),anyString(),anyString());
             ownership=new StoreOwnershipWritePortImpl(jdbc);
-            commerce=new StoreRelinkService(new JdbcStoreRelinkRepository(ds),new ShopStoreRelinkAuthority(jdbc));
-            policy=new StoreRelinkLocalPolicy(jdbc,history,provider(StoreRelinkFacade.class,commerce),List.of(),plans);
+            mall.on("queries/subscription-facts",call->{
+                assertEquals("S",call.body().get("store").asString());
+                return java.util.Map.of("complete",true,"hasPaidHistory",false,"accountPresent",true);
+            });
+            mall.on("stores/S/relink",call->{
+                Peer.outside();
+                assertEquals("T",jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no='S'",String.class));
+                assertEquals(List.of("platstore:store:relink"),call.caller().points());
+                assertEquals("M",call.body().get("expectedEntityNo").asString());
+                if(!subscriptionEntity.equals(call.body().get("targetEntityNo").asString())) relinks++;
+                subscriptionEntity=call.body().get("targetEntityNo").asString();
+                return null;
+            });
+            policy=new StoreRelinkLocalPolicy(jdbc,history,provider(PlatstoreStores.class,mall.stores(ds)),List.of(),plans);
         }
         private void createFromMigration(String migration,String... tables) throws java.io.IOException {
             String ddl=new ClassPathResource("db/migration/"+migration).getContentAsString(StandardCharsets.UTF_8);
@@ -249,12 +250,12 @@ class StoreEntityClaimCoordinatorMysqlTest {
         }
         StoreEntityClaimServiceImpl service() {return service(sync);}
         StoreEntityClaimServiceImpl service(StoreSyncProperties runtimeSync) {
-            return new StoreEntityClaimServiceImpl(jdbc,manager,policy,provider(StoreRelinkFacade.class,commerce),
+            return new StoreEntityClaimServiceImpl(jdbc,manager,policy,provider(PlatstoreStores.class,mall.stores(ds)),
                     provider(PaySourceLinkApi.class,peer.api),new StoreSnapshotReader(ds),runtimeSync,provider(StoreSyncPublisher.class,publisher),entities,ops,plans,new ObjectMapper(),true);
         }
         StoreEntityClaimService.View create() {return service().create("MAIN","U","M","S",COMMAND);}
         String entity() {return jdbc.queryForObject("SELECT entity_no FROM mch_store WHERE store_no='S'",String.class);}
-        String periodEntity() {return jdbc.queryForObject("SELECT entity_no FROM mch_subscription_period WHERE period_no='FREE-S'",String.class);}
+        String periodEntity() {return subscriptionEntity;}
         String marker() {return jdbc.queryForObject("SELECT ownership_change_no FROM mch_store WHERE store_no='S'",String.class);}
         int staffRoles(String store) {return jdbc.queryForObject("SELECT COUNT(*) FROM mch_grant WHERE grant_kind='ROLE' AND resource_type='STORE' AND resource_no=? AND status='ACTIVE' AND deleted=0",Integer.class,store);}
         int audits() {return jdbc.queryForObject("SELECT COUNT(*) FROM sys_audit_log WHERE op_action='STORE_ENTITY_CLAIM'",Integer.class);}
@@ -324,6 +325,28 @@ class StoreEntityClaimCoordinatorMysqlTest {
             assertEquals("COMPLETED",f.service().resume("MAIN","U",result.claimNo()).state());
             assertEquals(1,f.peer.commitMutations);assertEquals(0,f.peer.abortMutations);assertEquals(1,f.audits());assertNull(f.marker());
             f.tx.execute(tx->{f.ownership.lockAndCheck("MAIN","T","S");return null;});
+        }
+    }
+
+    /** Pay completes the claim, so the mall must have moved the subscription before Pay is told. */
+    @Test void unreachableMallHoldsTheClaimBeforePayCompletesItAndRecoveryFinishesBoth() throws Exception {
+        try(var f=new Fixture()) {
+            f.mall.on("stores/S/relink",call->{throw new FakePlatstore.Refusal(503,"DEPLOYMENT_UNAVAILABLE");});
+            var result=f.create();
+            assertEquals("LOCAL_COMMITTED",result.state());assertEquals("MALL_RESULT_UNKNOWN",result.lastError());
+            assertEquals("T",f.entity());assertEquals("M",f.periodEntity());assertNotNull(f.marker());assertEquals(0,f.peer.commitMutations);
+            f.mall.on("stores/S/relink",call->{f.subscriptionEntity="T";return null;});
+            assertEquals("COMPLETED",f.service().resume("MAIN","U",result.claimNo()).state());
+            assertEquals("T",f.periodEntity());assertNull(f.marker());assertEquals(1,f.peer.commitMutations);
+        }
+    }
+
+    @Test void unreachableMallBlocksANewClaimInsteadOfAssumingNoPaidPlan() throws Exception {
+        try(var f=new Fixture()) {
+            f.mall.down=true;
+            assertTrue(f.policy.inspect("MAIN","U","M","S","T",null).blockers().contains("SUBSCRIPTION_UNKNOWN"));
+            assertThrows(BizException.class,f::create);
+            assertNull(f.marker());assertEquals(0,f.peer.prepareCalls);
         }
     }
 
@@ -424,7 +447,7 @@ class StoreEntityClaimCoordinatorMysqlTest {
         }
     }
     @Test void inventoryEnabledDeploymentCannotClaimWithoutOwnedReservationProtocol() throws Exception {
-        for(String flag:List.of("inventoryEnabled","inventoryBridgeEnabled")) {
+        for(String flag:List.of("inventoryService")) {
             try(var f=new Fixture()) {
                 org.springframework.test.util.ReflectionTestUtils.setField(f.policy,flag,true);
                 assertThrows(BizException.class,f::create);

@@ -10,32 +10,22 @@ import java.util.*;
 import java.util.function.Supplier;
 
 public final class EntityPlanRefundServiceImpl implements EntityPlanRefundService {
-  public interface MallRoute {
+  /** The mall keeps the cash refunds; a write is accepted only for an order it holds. */
+  public interface Mall {
+    List<OfflineCashRefundPort.View> list(OfflineCashRefundPort.Target target);
+
     OfflineCashRefundPort.View run(
-        OfflineCashRefundPort.Target target,
-        String operation,
-        Map<String, Object> body,
-        Supplier<OfflineCashRefundPort.View> local);
+        OfflineCashRefundPort.Target target, String operation, Map<String, Object> body);
   }
 
-  private final MallRoute route;
   private final EntityPlanPurchaseService plans;
-  private final OfflineCashRefundPort refunds;
+  private final Mall mall;
   private final OfflineCollectionPort cash;
 
   public EntityPlanRefundServiceImpl(
-      EntityPlanPurchaseService plans, OfflineCashRefundPort refunds, OfflineCollectionPort cash) {
-    this(plans, refunds, cash, (target, operation, body, local) -> local.get());
-  }
-
-  public EntityPlanRefundServiceImpl(
-      EntityPlanPurchaseService plans,
-      OfflineCashRefundPort refunds,
-      OfflineCollectionPort cash,
-      MallRoute route) {
-    this.route = route;
+      EntityPlanPurchaseService plans, Mall mall, OfflineCollectionPort cash) {
     this.plans = plans;
-    this.refunds = refunds;
+    this.mall = mall;
     this.cash = cash;
   }
 
@@ -61,19 +51,13 @@ public final class EntityPlanRefundServiceImpl implements EntityPlanRefundServic
 
   public List<OfflineCashRefundPort.View> refunds(Actor a, String no) {
     var target = target(a, no, false);
-    return invoke(() -> refunds.list(target));
+    return invoke(() -> mall.list(target));
   }
 
   public OfflineCashRefundPort.View request(Actor a, String no, OfflineCashRefundPort.Request c) {
     var target = target(a, no, true);
     if (c == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-    return invoke(
-        () ->
-            route.run(
-                target,
-                "request-refund",
-                Map.of("operator", a.userNo(), "request", c),
-                () -> refunds.request(target, a.userNo(), c)));
+    return invoke(() -> mall.run(target, "request-refund", Map.of("operator", a.userNo(), "request", c)));
   }
 
   public OfflineCashRefundPort.View payout(
@@ -81,23 +65,11 @@ public final class EntityPlanRefundServiceImpl implements EntityPlanRefundServic
     var target = target(a, no, true);
     if (c == null) throw BizException.of(ErrorCode.BAD_REQUEST);
     plans.verifyRefundEvidence(a, no, c.evidenceKey());
-    return invoke(
-        () ->
-            route.run(
-                target,
-                "payout-refund",
-                Map.of("operator", a.userNo(), "refundNo", refund, "payout", c),
-                () -> refunds.payout(target, a.userNo(), refund, c)));
+    return invoke(() -> mall.run(target, "payout-refund", Map.of("operator", a.userNo(), "refundNo", refund, "payout", c)));
   }
 
   public OfflineCashRefundPort.View recover(Actor a, String no, String refund) {
     var target = target(a, no, true);
-    return invoke(
-        () ->
-            route.run(
-                target,
-                "recover-refund",
-                Map.of("refundNo", refund),
-                () -> refunds.recover(target, refund)));
+    return invoke(() -> mall.run(target, "recover-refund", Map.of("refundNo", refund)));
   }
 }

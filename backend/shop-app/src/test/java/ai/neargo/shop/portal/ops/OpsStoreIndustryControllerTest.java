@@ -62,7 +62,7 @@ class OpsStoreIndustryControllerTest {
         controller.setSetup(setup);
         when(permissions.can(Perms.MERCHANT_APPLY_ONBEHALF)).thenReturn(true);
         when(context.operator(Perms.MERCHANT_APPLY_ONBEHALF)).thenReturn(actor);
-        when(setup.choices(actor)).thenReturn(List.of());
+        when(setup.choices()).thenReturn(List.of());
         assertThat(controller.choices()).isEmpty();
         verify(context).operator(Perms.MERCHANT_APPLY_ONBEHALF);
         when(permissions.can(Perms.MERCHANT_APPLY_ONBEHALF)).thenReturn(false);

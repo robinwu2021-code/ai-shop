@@ -3,18 +3,17 @@ package ai.neargo.commerce.starter.http;
 import ai.neargo.commerce.api.common.ActorContext;
 import ai.neargo.commerce.api.common.StoreRef;
 
-import java.util.function.Supplier;
+import org.springframework.http.ResponseEntity;
 
-/** Route a single authenticated store action, after any required operator approval. */
-@FunctionalInterface
+/** Hands the current request, already authorized for {@code capability}, to the mall service. */
 public interface MallHttpDispatchPort {
-    record Call(
-            ActorContext actor,
-            StoreRef store,
-            String capability,
-            Object body,
-            boolean approvalChecked,
-            String approvalNo) {}
+    /**
+     * @param store null for tenant-wide catalog maintenance
+     * @param body the request body as received; null when there is none
+     * @param approvalChecked the host has run its approval gate for this exact body
+     */
+    record Call(ActorContext actor, StoreRef store, String capability, byte[] body,
+                boolean approvalChecked, String approvalNo) {}
 
-    Object dispatch(Call call, Supplier<Object> embedded);
+    ResponseEntity<Object> dispatch(Call call);
 }

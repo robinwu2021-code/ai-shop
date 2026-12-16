@@ -40,6 +40,8 @@ class PlatformTableAccessTest {
             // 运营账号（新库 ops_staff）：platform 包里混着别的库的表，只按文件登记已接平台句柄的两个
             "shop-core/src/main/java/ai/neargo/shop/platform/auth/OpsApiKeyStore.java",
             "shop-core/src/main/java/ai/neargo/shop/platform/entity/SysOpsStaff.java",
+            // 平台商城调用端：读门店所属主体与市场，注入的就是平台句柄（PlatstoreConfiguration）
+            "shop-gateway/src/main/java/ai/neargo/shop/commercebridge/PlatstoreStores.java",
             // 会员码票据（auth_ticket）：Mapper 打平台标记、服务用平台事务管理器（TDD-会员营销库收敛 P6-I）；member 包其余在会员营销库
             "shop-core/src/main/java/ai/neargo/shop/member/entity/MbrIdentityTicket.java");
     /**

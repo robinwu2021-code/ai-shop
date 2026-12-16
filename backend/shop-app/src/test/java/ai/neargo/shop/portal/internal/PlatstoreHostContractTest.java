@@ -39,9 +39,6 @@ class PlatstoreHostContractTest {
                         null,
                         null,
                         mock(DataSource.class),
-                        n -> n,
-                        null,
-                        null,
                         null);
         String key = UUID.randomUUID().toString();
         var guard = new PlatstoreHostGuard().platstoreHostSignatures(key, "different").getFilter();
@@ -81,31 +78,12 @@ class PlatstoreHostContractTest {
     }
 
     @Test
-    void paidStoreActivationRejectsAnOrderFromAnotherStoreEvenForBackgroundDelivery()
+    void paidStoreActivationRequiresTheSignedStoreToBeTheOneActivated()
             throws Exception {
-        var uow = mock(ai.neargo.commerce.core.spi.CommerceUnitOfWork.class);
-        when(uow.required(any()))
-                .thenAnswer(inv -> ((java.util.function.Supplier<?>) inv.getArgument(0)).get());
-        var orders = mock(ai.neargo.commerce.core.fulfillment.FulfillmentRepository.class);
         var activation = mock(PaidStoreActivationPort.class);
-        when(orders.locate("MAIN", "PO"))
-                .thenReturn(
-                        Optional.of(
-                                new ai.neargo.commerce.core.fulfillment.FulfillmentRepository
-                                        .Location(new StoreRef("MAIN", "other"), "CNY")));
         var controller =
                 new InternalPlatstoreHostController(
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        activation,
-                        mock(DataSource.class),
-                        n -> n,
-                        null,
-                        uow,
-                        orders);
+                        null, null, null, null, null, activation, mock(DataSource.class), null);
         String key = UUID.randomUUID().toString();
         var mvc =
                 MockMvcBuilders.standaloneSetup(controller)

@@ -1,6 +1,5 @@
 package ai.neargo.shop.commercebridge;
 
-import ai.neargo.commerce.api.mall.reporting.PurchaseOrderQueryPort;
 import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.auth.LivePermResolver;
 import ai.neargo.shop.merchant.plan.EntityPlanPurchaseService;
@@ -23,7 +22,7 @@ class PlatformMallReportingWiringTest {
   @Test void disabledHttpNeedsNoSourceOwners(){try(var c=context("ops",false)){c.refresh();assertFalse(c.containsBean("platformMallReporting"));assertFalse(c.containsBean("opsPlatformMallController"));}}
   @Test void jobDeploymentNeedsNoHttpSourceOwners(){try(var c=context("job",true)){c.refresh();assertFalse(c.containsBean("platformMallReporting"));assertFalse(c.containsBean("opsPlatformMallController"));}}
   @Test void opsHttpWiresRealPermissionCheckerAndOptionalCashOwner(){try(var c=context("ops",true)){
-    c.registerBean(PurchaseOrderQueryPort.class,()->mock(PurchaseOrderQueryPort.class));
+    c.registerBean(PlatstoreCalls.class,()->mock(PlatstoreCalls.class));
     c.registerBean(EntityPlanPurchaseService.class,()->mock(EntityPlanPurchaseService.class));
     c.registerBean("perm",PermChecker.class,()->new PermChecker(c.getBeanProvider(LivePermResolver.class)));
     c.register(PlatformMallAccess.class);c.refresh();

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @Profile("ops")
 @Validated
-@ConditionalOnProperty(prefix="commerce", name={"enabled", "catalog.enabled", "mall.http.enabled"}, havingValue="true")
+@ConditionalOnProperty(prefix="commerce", name={"enabled", "mall.http.enabled"}, havingValue="true")
 public class OpsStoreIndustryController {
     private final StoreIndustryAdminService industries;
     private final MallHttpContextPort context;
@@ -33,7 +33,8 @@ public class OpsStoreIndustryController {
     public List<OpsStoreSetupQuery.Choice> choices() {
         String cap=permissions.can(Perms.MERCHANT_APPLY_ONBEHALF)
                 ? Perms.MERCHANT_APPLY_ONBEHALF : Perms.MERCHANT_APPLY_AUDIT;
-        return setup.choices(context.operator(cap));
+        context.operator(cap);
+        return setup.choices();
     }
 
     public OpsStoreIndustryController(StoreIndustryAdminService industries, MallHttpContextPort context, AuditLogPort audit) {

@@ -51,6 +51,8 @@ public class SysMediaAsset {
 
     /** Private merchant-receipt evidence; permanently retained, including unbound uploads. */
     public static final String OFFLINE_RECEIPT = "OFFLINE_RECEIPT";
+    /** 商城线下付款凭证 */
+    public static final String MALL_RECEIPT = "MALLPAY";
 
     /**
      * C 端用户头像，<b>公开读</b>（C-AC-08）。

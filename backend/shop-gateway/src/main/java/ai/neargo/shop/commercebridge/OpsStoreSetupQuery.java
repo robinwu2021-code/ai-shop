@@ -1,10 +1,5 @@
 package ai.neargo.shop.commercebridge;
 
-import ai.neargo.commerce.api.common.PlanTier;
-import ai.neargo.commerce.api.common.ActorContext;
-import ai.neargo.commerce.core.catalog.CatalogLockMode;
-import ai.neargo.commerce.core.spi.CommerceUnitOfWork;
-import ai.neargo.commerce.core.catalog.CatalogRepository;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import java.util.List;
@@ -15,29 +10,19 @@ import org.springframework.stereotype.Component;
 
 /** Read-only store choices after the OPS controller authenticates its existing creation/review capability. */
 @Component
-@ConditionalOnProperty(prefix="commerce", name={"enabled", "catalog.enabled", "mall.http.enabled"}, havingValue="true")
+@ConditionalOnProperty(prefix="commerce", name={"enabled", "mall.http.enabled"}, havingValue="true")
 public class OpsStoreSetupQuery {
-    private final CatalogRepository catalog;
-    private final CommerceUnitOfWork uow;
+    private final PlatstoreStores mall;
     private final DictionaryPort dictionary;
-    public OpsStoreSetupQuery(CatalogRepository catalog, CommerceUnitOfWork uow, DictionaryPort dictionary) {
-        this.catalog=catalog;this.uow=uow;this.dictionary=dictionary;
+    public OpsStoreSetupQuery(PlatstoreStores mall, DictionaryPort dictionary) {
+        this.mall=mall;this.dictionary=dictionary;
     }
     public record Choice(String industryCode, String subIndustryCode, String businessTypeCode,
                          String nameZh, String nameTw, String nameEn, int sort,
                          boolean enabled, boolean available) {}
 
-    public List<Choice> choices(ActorContext actor) {
-        return uow.required(()->{
-            var state=catalog.load(actor.tenantNo(),CatalogLockMode.SHARED);
-            var published=state.types.values().stream().filter(t->t.draft().enabled() && t.catalogVersion()>0)
-                    .map(t->t.draft().typeCode()).filter(type->state.plans.values().stream().anyMatch(p->{
-                        var v=state.planVersions.get(p.currentVersionNo());
-                        return p.typeCode().equals(type) && p.tier()==PlanTier.FREE && "ON_SALE".equals(p.saleStatus())
-                                && v!=null && "PUBLISHED".equals(v.status());
-                    })).collect(Collectors.toSet());
-            return choices(dictionary.storeIndustries(),published);
-        });
+    public List<Choice> choices() {
+        return choices(dictionary.storeIndustries(),mall.setupTypes());
     }
 
     static List<Choice> choices(List<IndustryRow> rows, Set<String> published) {

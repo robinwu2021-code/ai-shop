@@ -1,8 +1,6 @@
 package ai.neargo.shop.commercebridge;
 
 import ai.neargo.commerce.api.common.*;
-import ai.neargo.commerce.api.subscription.InitializeStoreCommand;
-import ai.neargo.commerce.core.subscription.StoreProvisioningService;
 import ai.neargo.commerce.persistence.JdbcWriteGuard;
 import ai.neargo.shop.auth.*;
 import ai.neargo.shop.common.*;
@@ -19,19 +17,15 @@ import javax.sql.DataSource;
 
 /** Resolves the validated B-app account and reads membership on the host transaction connection. */
 final class HostStoreCreationAuthority
-        implements MerchantStoreCreation.Session, StoreProvisioningService.CreationAuthority {
-    private final Object creationScope = new Object();
-    private record Creation(InitializeStoreCommand command, String targetOwner) {}
+        implements MerchantStoreCreation.Session {
     private final DataSource ds;
     private final JdbcTemplate jdbc;
-    private final java.util.Map<String, String> currencies;
     private final PermChecker operatorPermissions;
 
-    HostStoreCreationAuthority(DataSource ds, java.util.Map<String, String> currencies, PermChecker operatorPermissions) {
+    HostStoreCreationAuthority(DataSource ds, PermChecker operatorPermissions) {
         this.operatorPermissions=operatorPermissions;
         this.ds = ds;
         jdbc = new JdbcTemplate(ds);
-        this.currencies = java.util.Map.copyOf(currencies);
     }
 
     private ActorContext authenticated() {
@@ -125,18 +119,21 @@ WHERE m.tenant_no=? AND m.entity_no=? AND m.deleted=0 AND %s=? AND a.is_owner=1 
                         ? null
                         : Integer.toString(command.categoryNos().size()));
         if (command.categoryNos() != null) fields.addAll(command.categoryNos());
+        String hash = ai.neargo.commerce.core.spi.FactDigest.of(fields);
+        var now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC);
         try {
-            return new ai.neargo.commerce.persistence.JdbcCommerceEventPersistence(ds)
-                    .reserveStoreCreation(
-                            actor.tenantNo(),
-                            key,
-                            ai.neargo.commerce.core.spi.FactDigest.of(fields),
-                            proposedStore);
-        } catch (
-                ai.neargo.commerce.persistence.JdbcCommerceEventPersistence
-                                .StoreCreationConflictException
-                        conflict) {
-            throw BizException.of(ErrorCode.CONFLICT);
+            jdbc.update("""
+                    INSERT INTO commerce_event_inbox(tenant_no,created_at,updated_at,version,deleted,source_system,
+                      event_id,event_type,aggregate_no,payload_hash,status,received_at)
+                    VALUES (?,?,?,0,0,'STORE_CREATION',?,'CREATE_BRANCH',?,?,'RECEIVED',?)
+                    """, actor.tenantNo(), now, now, key, proposedStore, hash, System.currentTimeMillis());
+            return java.util.Optional.empty();
+        } catch (org.springframework.dao.DuplicateKeyException replay) {
+            return java.util.Optional.of(jdbc.queryForList("""
+                    SELECT aggregate_no FROM commerce_event_inbox WHERE tenant_no=? AND source_system='STORE_CREATION'
+                      AND event_id=? AND event_type='CREATE_BRANCH' AND payload_hash=? FOR UPDATE
+                    """, String.class, actor.tenantNo(), key, hash).stream().findFirst()
+                    .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT)));
         }
     }
 
@@ -144,69 +141,5 @@ WHERE m.tenant_no=? AND m.entity_no=? AND m.deleted=0 AND %s=? AND a.is_owner=1 
         return SecurityUtils.requireUser().subjectKind() == ai.neargo.auth.store.SubjectKind.USR
                 ? "a.login_no"
                 : "a.mch_account_no";
-    }
-
-    public void forInsertedStore(InitializeStoreCommand command, Runnable initialize) {
-        forInsertedStore(command,null,initialize);
-    }
-
-    public void forInsertedStore(InitializeStoreCommand command, String targetOwner, Runnable initialize) {
-        JdbcWriteGuard.require(ds, command.store().tenantNo());
-        org.springframework.transaction.support.TransactionSynchronizationManager.bindResource(
-                creationScope, new Creation(command,targetOwner));
-        try {
-            initialize.run();
-        } finally {
-            org.springframework.transaction.support.TransactionSynchronizationManager
-                    .unbindResource(creationScope);
-        }
-    }
-
-    public StoreProvisioningService.CreationFacts verify(
-            ActorContext actor, InitializeStoreCommand cmd) {
-        JdbcWriteGuard.require(ds, actor.tenantNo());
-        var scope=(Creation)org.springframework.transaction.support.TransactionSynchronizationManager.getResource(creationScope);
-        if (scope==null || !cmd.equals(scope.command()) || !authenticated().equals(actor))
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        if (actor.subjectKind()==SubjectKind.OPERATOR) {
-            if (scope.targetOwner()==null) throw BizException.of(ErrorCode.FORBIDDEN);
-            var facts=jdbc.query("""
-SELECT s.entity_no,s.business_type_code,m.market FROM mch_store s
-JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
-JOIN mch_account a ON a.tenant_no=m.tenant_no AND a.entity_no=m.entity_no AND a.login_no=m.owner_login_no
-JOIN mch_login u ON u.tenant_no=a.tenant_no AND u.login_no=a.login_no AND u.scope_entity_no IS NULL AND u.status='ACTIVE' AND u.deleted=0
-WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.accepting_orders=1 AND s.deleted=0
- AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND a.login_no=?
- AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 FOR SHARE
-""",(r,i)->new StoreProvisioningService.CreationFacts(new StoreSnapshot(cmd.store(),r.getString(1),r.getString(2),
-                    StoreStatus.ACTIVE,CommerceModel.STORE_V1),currencies.get(r.getString(3))),
-                    actor.tenantNo(),cmd.store().storeNo(),scope.targetOwner());
-            if (facts.size()!=1) throw BizException.of(ErrorCode.FORBIDDEN);
-            return facts.getFirst();
-        }
-        var rows =
-                jdbc.query(
-                        """
-SELECT s.entity_no,s.business_type_code,m.market FROM mch_store s
-JOIN mch_entity m ON m.tenant_no=s.tenant_no AND m.entity_no=s.entity_no AND m.deleted=0
-JOIN mch_account a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
-WHERE s.tenant_no=? AND s.store_no=? AND s.commerce_model='STORE_V1' AND s.accepting_orders=1
-  AND s.deleted=0 AND s.ownership_change_no IS NULL AND m.ownership_change_no IS NULL AND %s=? AND a.is_owner=1 AND a.status='ACTIVE' AND a.deleted=0 FOR SHARE
-"""
-                                .formatted(ownerKey()),
-                        (r, i) ->
-                                new StoreProvisioningService.CreationFacts(
-                                        new StoreSnapshot(
-                                                cmd.store(),
-                                                r.getString(1),
-                                                r.getString(2),
-                                                StoreStatus.ACTIVE,
-                                                CommerceModel.STORE_V1),
-                                        currencies.get(r.getString(3))),
-                        actor.tenantNo(),
-                        cmd.store().storeNo(),
-                        actor.principalNo());
-        if (rows.size() != 1) throw BizException.of(ErrorCode.FORBIDDEN);
-        return rows.getFirst();
     }
 }

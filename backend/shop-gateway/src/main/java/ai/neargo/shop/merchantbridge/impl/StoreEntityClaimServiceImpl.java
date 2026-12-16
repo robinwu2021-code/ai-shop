@@ -5,11 +5,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import ai.neargo.shop.merchantbridge.StoreRelinkLocalPolicy;
 
-import ai.neargo.auth.store.SubjectKind;
-import ai.neargo.commerce.api.common.StoreRef;
-import ai.neargo.commerce.api.subscription.StoreRelinkFacade;
+import ai.neargo.commerce.api.mall.MallException;
+import ai.neargo.shop.commercebridge.PlatstoreStores;
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -32,7 +30,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -49,7 +46,7 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final StoreRelinkLocalPolicy policy;
-    private final ObjectProvider<StoreRelinkFacade> subscriptions;
+    private final ObjectProvider<PlatstoreStores> mall;
     private final ObjectProvider<PaySourceLinkApi> pay;
     private final StoreSnapshotReader snapshots;
     private final StoreSyncProperties sync;
@@ -60,19 +57,19 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
     private final ObjectMapper json;
     private final boolean enabled;
     public StoreEntityClaimServiceImpl(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc,@Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager manager,StoreRelinkLocalPolicy policy,
-            ObjectProvider<StoreRelinkFacade> subscriptions,ObjectProvider<PaySourceLinkApi> pay,StoreSnapshotReader snapshots,
+            ObjectProvider<PlatstoreStores> mall,ObjectProvider<PaySourceLinkApi> pay,StoreSnapshotReader snapshots,
             StoreSyncProperties sync,ObjectProvider<StoreSyncPublisher> publishers,MerchantEntityService entities,OpsService ops,MerchantPlanService plans,ObjectMapper json,
             @Value("${shop.merchant.store-claim.enabled:false}") boolean enabled) {
         this.jdbc=jdbc;this.tx=new TransactionTemplate(manager);this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        this.policy=policy;this.subscriptions=subscriptions;this.pay=pay;this.snapshots=snapshots;this.sync=sync;this.publishers=publishers;
+        this.policy=policy;this.mall=mall;this.pay=pay;this.snapshots=snapshots;this.sync=sync;this.publishers=publishers;
         this.entities=entities;this.ops=ops;this.plans=plans;this.json=json;this.enabled=enabled;
     }
     @Override public View create(String tenant,String owner,String source,String store,Command c) {
         String hash=hash(tenant+"|"+owner+"|"+source+"|"+store+"|"+c.targetEntityNo()+"|"+c.expectedStoreVersion());
         var seen=findRequest(tenant,owner,c.requestNo());
         if(seen!=null) { sameHash(seen,hash); return advance(tenant,str(seen,"claim_no")); }
-        if(!enabled || pay.getIfAvailable()==null || subscriptions.getIfAvailable()==null)
+        if(!enabled || pay.getIfAvailable()==null || mall.getIfAvailable()==null)
             throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         String no;
         try { no=tx.execute(s -> freeze(tenant,owner,source,store,c,hash)); }
@@ -134,6 +131,9 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
                         catch(BizException rejected) {abortDecision(tenant,no,"LOCAL_REJECTED");}
                     }
                     case "LOCAL_COMMITTED" -> {
+                        // The mall first: Pay's answer completes the claim and nothing would resume it afterwards.
+                        try {mall.getObject().relink(str(claim,"store_no"),str(claim,"source_entity_no"),str(claim,"target_entity_no"),no);}
+                        catch(MallException unknown) {error(tenant,no,"MALL_RESULT_UNKNOWN");return view(row(tenant,no,false));}
                         var remote=api.commitStoreClaim(command.requestNo(),command);verify(command,remote);
                         if(!"COMMITTED".equals(remote.state())) {error(tenant,no,"PAY_STATE_CONFLICT");return view(row(tenant,no,false));}
                         tx.executeWithoutResult(s->finish(tenant,no));
@@ -166,7 +166,6 @@ public class StoreEntityClaimServiceImpl implements StoreEntityClaimService {
         // 占额度口径 = 生命周期在用且非套餐只读（MchStore.countsTowardQuota，TDD-门店状态三维拆分）
         if("ACTIVE".equals(st.get("status")) && !(st.get("plan_suspended") instanceof Number ps && ps.intValue()!=0) && !Boolean.TRUE.equals(st.get("plan_suspended"))) plans.requireStoreQuota(target,()->jdbc.queryForObject(
                 "SELECT COUNT(*) FROM mch_store WHERE tenant_no=? AND entity_no=? AND status='ACTIVE' AND IFNULL(plan_suspended,0)=0 AND deleted=0",Integer.class,tenant,target));
-        subscriptions.getObject().relinkFree(new StoreRelinkFacade.Command(new StoreRef(tenant,store),source,target,no));
         jdbc.update("UPDATE mch_store SET entity_no=?,is_default=0,pay_merchant_no=NULL,payment_changed_at=?,updated_at=GREATEST(CURRENT_TIMESTAMP(3),?),version=version+1 WHERE tenant_no=? AND store_no=? AND ownership_change_no=?",
                 target,System.currentTimeMillis(),LocalDateTime.ofInstant(Instant.ofEpochMilli(number(c,"expected_pay_revision")-NearPayStoreProfile.PROFILE_VERSION+1),ZoneOffset.UTC),tenant,store,no);
         // 门店换主体：原主体员工在这家店上的角色授权全部撤销（授权表 ROLE 行，原 mch_store_role 物理删）
