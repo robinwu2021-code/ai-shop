@@ -36,11 +36,10 @@ class MapperSqlPrepareMysqlTest {
     private static final Set<Integer> BROKEN = Set.of(1052, 1054, 1136);
 
     /**
-     * 表结构还没跟上实体的列，不是改名漏改（2026-12-15 首跑记下）：前三列在平台库 / 商品库，旧主库测试脚本没有；
-     * 后两列在设计交易库没有，交易库也没有脚本补（见 TDD-刷卡链路统一门店订单号 §3）。补上一列就从这里删一列。
+     * 表结构还没跟上实体的列，不是改名漏改（2026-12-15 首跑记下）：都在平台库 / 商品库，旧主库测试脚本没有。
+     * 补上一列就从这里删一列。
      */
-    private static final Set<String> KNOWN_MISSING_COLUMNS = Set.of("source_system", "sku_no", "topic_type",
-            "source_request_key", "coupon_share_minor", "i.coupon_share_minor");
+    private static final Set<String> KNOWN_MISSING_COLUMNS = Set.of("source_system", "sku_no", "topic_type");
 
     private static final int NO_TABLE = 1146;
 

@@ -18,6 +18,7 @@
 | `47-merchant-login-migrate.sql` | `n_base` | 老板、员工从会员表迁到商家登录表，改写老板身份键，补员工编号，吊销全部商家会话（同 TDD W7）；第 0 步有非 0 项即报错中止、整体回滚 | 是（只处理没有登录人的行） | **未执行**；46 已执行、已备份、旧包已停；跑完再起新包 |
 | `47-merchant-login-rollback.sql` | `n_base` | 撤销 47，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
 | `49-trade-item-source-batch.sql` | `n_trade_full` | `ord_item` 加 `source_batch_no`：餐饮后付一桌结帐合成一张门店订单，行记来源批次（订单改造 V2，TDD-订单改造V2V3-餐饮结帐与先付）；I11 已在 44 | 是 | **未执行**；先于第一次餐饮后付结帐 |
+| `51-trade-after-sale-missing-columns.sql` | `n_trade_full` | `ord_after_sale` 补 `source_request_key`、`source_request_hash` 与唯一键，`ord_item` 补 `coupon_share_minor`：旧库有、新库漏建，缺了售后单读取报错；补完售后仍缺表（[审查单](../../../docs/technical/审查单-交易库-售后与订单行补列-2026-12-16.md)） | 是 | **未执行**；先于新包，与 39 先后都行 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

@@ -910,6 +910,7 @@ CREATE TABLE `ord_item` (
   `parent_external_line_ref` varchar(128) DEFAULT NULL COMMENT '外部渠道父行号（组合品子行指向父行）',
   `industry_ext` json NULL COMMENT '行业扩展：餐饮的座位号、道次、口味/套餐版本；美业的服务时长；卡项的模板版本与权益规则快照等',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `coupon_share_minor` bigint DEFAULT NULL COMMENT '本行承担的券抵扣（分），下单时写定；没用券或旧单为空',
   `source_batch_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
@@ -1658,6 +1659,8 @@ CREATE TABLE `ord_after_sale` (
   `external_state` varchar(64) DEFAULT NULL COMMENT '外部渠道侧售后状态',
   `connection_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '外部渠道连接编号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `source_request_key` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空',
+  `source_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
@@ -1667,7 +1670,8 @@ CREATE TABLE `ord_after_sale` (
   KEY `idx_entity` (`entity_no`, `status`),
   KEY `idx_sub_order` (`sub_order_no`),
   KEY `idx_user` (`user_no`, `status`),
-  UNIQUE KEY `uk_after_sale_no` (`after_sale_no`)
+  UNIQUE KEY `uk_after_sale_no` (`after_sale_no`),
+  UNIQUE KEY `uk_after_sale_source_request` (`source_system`, `source_request_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='售后单：类型（退货、仅退款、修改）、原因、状态、退款金额';
 
 CREATE TABLE `ord_after_sale_item` (
