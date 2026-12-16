@@ -127,13 +127,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
     /** 「＋收款」收款单号（C9）：{@code BZK} + SHA-256(门店｜请求键) 前 29 位十六进制；与门店订单的 {@code SOC…} 分开 */
     static String collectNo(String storeNo, String requestKey) {
-        try {
-            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest((storeNo + "|" + requestKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return "BZK" + java.util.HexFormat.of().formatHex(h).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return ai.neargo.shop.paybridge.CollectionNumbers.of(ai.neargo.shop.paybridge.CollectionNumbers.BIZ_COLLECT,
+                storeNo, requestKey);
     }
 
     @Override

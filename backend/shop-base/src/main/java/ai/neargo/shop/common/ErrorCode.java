@@ -414,6 +414,8 @@ public enum ErrorCode {
     STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031, "err.trade.store_order_amount_exceeds_due"),
     /** 指定终端收款：这张单已有一笔未结束或待人工处置的终端收款，先查看或撤回那一笔。 */
     STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
+    /** 子单有收款码 / 付款链接顾客正在付、或作废结果还不明：终端收款要等它收尾（扫码篇 M6a，ADR-071 Q2） */
+    STORE_ORDER_COLLECTION_IN_PROGRESS(20035, "err.trade.store_order_collection_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
     /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */

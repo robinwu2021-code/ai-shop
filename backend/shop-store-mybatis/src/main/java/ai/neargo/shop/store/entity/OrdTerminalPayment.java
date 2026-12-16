@@ -18,7 +18,7 @@ import lombok.Setter;
 @TableName("ord_terminal_payment")
 public class OrdTerminalPayment extends BaseEntity {
 
-    /** 终端收款尝试号（TPA 开头）；即发给 near-pay 的 outOrderNo */
+    /** 收款尝试号（终端 TPA…；收款码、付款链接 SOC…，ADR-071）；即发给 near-pay 的 outOrderNo */
     private String attemptNo;
 
     /** 商家主体编号 */
@@ -27,14 +27,20 @@ public class OrdTerminalPayment extends BaseEntity {
     /** 门店编号 */
     private String storeNo;
 
-    /** 销售主单号 */
+    /** 合并支付单号；单店门店订单为空（订单改造 K3） */
     private String payGroupNo;
 
     /** 销售子单号；即发给 near-pay 的 bizNo */
     private String storeOrderNo;
 
-    /** near-pay 终端号（宽度同 acq_pay_order.terminal_no） */
+    /** near-pay 终端号（宽度同 acq_pay_order.terminal_no）；收款码、付款链接为空（ADR-071） */
     private String terminalNo;
+
+    /** 收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接（ADR-071） */
+    private String entry;
+
+    /** 出示形式：QR / LINK；终端读取型为空（ADR-071） */
+    private String presentAs;
 
     /** near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空 */
     private String payOrderNo;
@@ -45,7 +51,7 @@ public class OrdTerminalPayment extends BaseEntity {
     /** 币别 */
     private String currency;
 
-    /** 建尝试时的收款方式：空 = CARD（P3 刷卡，由 near-pay 按终端路由），WALLET_QR = 钱包扫码（near-pay H5 收银台） */
+    /** 停写（ADR-071：由 entry 取代，M6d 删列）；旧行：空 = CARD，WALLET_QR = 钱包扫码 */
     private String productCode;
 
     /** 状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单 */

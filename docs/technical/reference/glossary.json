@@ -35775,6 +35775,12 @@
           "ar": "مبلغ الدفعة لا يطابق المبلغ المتبقي المستحق على هذا الطلب"
         },
         {
+          "key": "err.trade.store_order_collection_in_progress",
+          "zh-CN": "顾客可能正在用收款码或付款链接付款，请稍后再试，或先到订单查看收款结果",
+          "en": "The customer may be paying with the QR code or payment link; try again shortly or check the order's payments first",
+          "ar": "قد يكون العميل يدفع عبر رمز الدفع أو رابط الدفع؛ حاول مرة أخرى بعد قليل أو تحقق من مدفوعات الطلب أولًا"
+        },
+        {
           "key": "err.trade.store_order_collection_pending",
           "zh-CN": "这张订单的收款码或付款链接还有付款在确认中，请稍后再取消",
           "en": "A QR code or pay link payment for this order is still being confirmed; try cancelling again later",
@@ -44537,6 +44543,34 @@
         "module": "shop-core"
       },
       {
+        "host": "CollectionEntry",
+        "name": "TERMINAL_READER",
+        "value": "TERMINAL_READER",
+        "zh": "终端读取：P3 刷卡，或店员扫顾客付款码（ADR-070 下同一入口）",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "TERMINAL_WALLET_QR",
+        "value": "TERMINAL_WALLET_QR",
+        "zh": "终端出示钱包码，顾客在 near-pay H5 收银台付",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "COLLECT_QR",
+        "value": "COLLECT_QR",
+        "zh": "门店订单收款码",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "COLLECT_LINK",
+        "value": "COLLECT_LINK",
+        "zh": "门店订单付款链接",
+        "module": "shop-core"
+      },
+      {
         "host": "IndustryStockOwnerPolicy",
         "name": "LEGACY",
         "value": "LEGACY_INVENTORY",
@@ -46895,6 +46929,7 @@
           "STORE_ORDER_CURRENCY_MISMATCH",
           "STORE_ORDER_AMOUNT_EXCEEDS_DUE",
           "STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS",
+          "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
           "INVOICE_REGIME_NOT_ENABLED",
@@ -59131,6 +59166,30 @@
       "module": "shop-core"
     },
     {
+      "host": "CollectionEntry",
+      "name": "TERMINAL",
+      "type": "Set<String>",
+      "value": "Set.of(TERMINAL_READER, TERMINAL_WALLET_QR)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "COLLECT",
+      "type": "Set<String>",
+      "value": "Set.of(COLLECT_QR, COLLECT_LINK)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "QR",
+      "type": "String",
+      "value": "\"QR\", LINK = \"LINK\"",
+      "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
       "host": "OrderStatusView",
       "name": "WAIT_PAY",
       "type": "String",
@@ -59487,6 +59546,14 @@
       "name": "PERSON_RULE",
       "type": "RateRule",
       "value": "new RateRule(\"pwd-login-user\", Duration.ofMinutes(15), 10)",
+      "zh": "",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "CollectionNumbers",
+      "name": "STORE_ORDER",
+      "type": "String",
+      "value": "\"SOC\", BIZ_COLLECT = \"BZK\"",
       "zh": "",
       "module": "shop-gateway"
     },

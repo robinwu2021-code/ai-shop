@@ -17,7 +17,7 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
-import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.CollectionAttempts;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,10 +28,10 @@ class StoreOrderCollectionServiceTest {
 
     private final TradeMappers.SubOrderMapper subOrders = mock(TradeMappers.SubOrderMapper.class);
     private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
-    private final StoreTerminalPaymentService terminal = mock(StoreTerminalPaymentService.class);
+    private final CollectionAttempts attempts = mock(CollectionAttempts.class);
     private final BizPaymentAppService pay = mock(BizPaymentAppService.class);
     private final StoreOrderCollectionService service = new StoreOrderCollectionService(subOrders, settlements,
-            new StaticListableBeanFactory(Map.of("t", terminal)).getBeanProvider(StoreTerminalPaymentService.class), pay);
+            new StaticListableBeanFactory(Map.of("a", attempts)).getBeanProvider(CollectionAttempts.class), pay);
     private OrdSubOrder sub;
 
     @BeforeEach
@@ -44,6 +44,8 @@ class StoreOrderCollectionServiceTest {
         sub.setCurrency("TWD");
         sub.setPayAmount(10000L);
         when(subOrders.selectOne(any())).thenReturn(sub);
+        when(attempts.begin(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), any(), any()))
+                .thenAnswer(a -> new CollectionAttempts.Begun(a.getArgument(4), false, null, null));
         when(settlements.paidMinor("M1", "ST1", "OS1", "TWD")).thenReturn(3000L);
         when(pay.collectStoreOrder(anyString(), anyLong(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new CollectView("PO1", "tok", 1L, "https://x/c/tok", 7000L, "TWD", "S", "S"));
@@ -87,13 +89,41 @@ class StoreOrderCollectionServiceTest {
         verifyNoInteractions(pay);
     }
 
+    /** ADR-071：出码先占位（单号即尝试号），建成记支付单号；占位被拒（终端收款进行中）就不建单 */
     @Test
-    void onlyUnpaidOrdersWithSomethingDueAndNoTerminalPaymentCanCollect() {
-        when(terminal.hasActive("OS1")).thenReturn(true);
-        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)),
-                ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+    void theCollectionIsRecordedAsAnAttemptBeforeNearPayIsCalled() {
+        service.create("M1", "ST1", req("REQ-00000001", null));
+        String out = StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000001");
+        var order = org.mockito.Mockito.inOrder(attempts, pay);
+        order.verify(attempts).begin(org.mockito.ArgumentMatchers.eq("M1"), org.mockito.ArgumentMatchers.eq("ST1"),
+                org.mockito.ArgumentMatchers.eq("OS1"), org.mockito.ArgumentMatchers.eq("QR"), org.mockito.ArgumentMatchers.eq(out),
+                org.mockito.ArgumentMatchers.eq(7000L), org.mockito.ArgumentMatchers.eq("TWD"), any(), any());
+        order.verify(pay).collectStoreOrder("ST1", 7000L, "OS1", "QR", null, out);
+        order.verify(attempts).created(out, "PO1", java.time.Instant.ofEpochMilli(1L));
 
-        when(terminal.hasActive("OS1")).thenReturn(false);
+        when(attempts.begin(anyString(), anyString(), anyString(), anyString(), anyString(), anyLong(), anyString(), any(), any()))
+                .thenThrow(BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS));
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000002", null)),
+                ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+        verify(pay, org.mockito.Mockito.times(1)).collectStoreOrder(anyString(), anyLong(), anyString(), anyString(), any(), anyString());
+    }
+
+    @Test
+    void nearPayRejectionAndUnknownAreRecordedOnTheAttempt() {
+        when(pay.collectStoreOrder(anyString(), anyLong(), anyString(), anyString(), any(), anyString()))
+                .thenThrow(BizException.of(ErrorCode.PAY_ORDER_STATE));
+        assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.PAY_ORDER_STATE);
+        verify(attempts).rejected(any(), org.mockito.ArgumentMatchers.eq("PAY_ORDER_STATE"));
+
+        org.mockito.Mockito.reset(pay);
+        when(pay.collectStoreOrder(anyString(), anyLong(), anyString(), anyString(), any(), anyString()))
+                .thenThrow(new IllegalStateException("timeout"));
+        assertThatThrownBy(() -> service.create("M1", "ST1", req("REQ-00000002", null))).isInstanceOf(IllegalStateException.class);
+        verify(attempts).unknown(StoreOrderCollectionService.outOrderNo("ST1", "OS1", "REQ-00000002"));
+    }
+
+    @Test
+    void onlyUnpaidOrdersWithSomethingDueCanCollect() {
         when(settlements.paidMinor("M1", "ST1", "OS1", "TWD")).thenReturn(10000L);
         assertCode(() -> service.create("M1", "ST1", req("REQ-00000001", null)), ErrorCode.STORE_ORDER_STATE_INVALID);
 

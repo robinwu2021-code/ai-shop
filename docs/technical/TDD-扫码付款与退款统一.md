@@ -70,6 +70,10 @@
 | AC11 | AC-2.1 | NP-6（终端单按门店 POS 绑定选账户，ADR-070） |
 | AC12 | — | PK-1 |
 | AC13 | AC-2.5 | NP-11（依赖 U1） |
+| AC14 | — | AS-6、AS-8 |
+| AC15 / AC16 | — | AS-9（Q1、Q2） |
+| AC17 | AC-5.1 | AS-11 |
+| AC18 | — | n_trade V3 |
 
 **孤立项**
 - 没有落点的 AC：无。
@@ -390,6 +394,10 @@ terminalNo      : 终端号，非终端单为空
 | AC11 | `RouteSelectorTest#terminal_order_routes_by_store_pos_bindings`、`StorePosBindingBackfillTest` | | |
 | AC12 | Pocket `StoreOrdersTest#qrWaitEndsWhenTheCollectionIsVoidedOrCancelled` | 2026-12-16 ✓（feature:sale 200，app 全过） | 先红后绿（改前轮询不止，`UncompletedCoroutinesError`） |
 | AC13 | `LinePayOnlineProbeTest#authorized_unconfirmed_is_confirmed`（U1 之后） | | |
+| AC14 / AC16 | ai-shop `StoreOrderMysqlTest#collectionCodesShareTheAttemptTableAndExcludeTerminalPayments`；`StoreOrderCollectionServiceTest#theCollectionIsRecordedAsAnAttemptBeforeNearPayIsCalled` | 2026-12-16 ✓（类 79 / 7） | 与实现同批写成，无先红证据；断言落在库里的行（`entry`、`terminal_no` 空、状态）与错误码 |
+| AC15 | `StoreOrderMysqlTest#replacingACodeRetiresTheOldOneAndARefusalPutsItBack` | 2026-12-16 ✓ | 同上 |
+| AC17 | `StoreOrderMysqlTest#theMergedReconcileSettlesCollectionCodes` | 2026-12-16 ✓ | 同上；near-pay 现状用测试替身（`FakeCollectionStatuses`），网关实现 `StoreOrderCollectionStatuses` 未连真 near-pay |
+| AC18 | `TradeSchemaMysqlTest#emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined`（存量库带两行旧数据跑 V2、V3） | 2026-12-16 ✓ | 断言回填值与 `entry` NOT NULL、`terminal_no` 可空 |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
 
@@ -489,9 +497,30 @@ terminalNo      : 终端号，非终端单为空
 
 测试：near-pay pay-channel 208、pay-svc 497 全过（之后 `AcqH5LinePayReturnHttpTest` 2、`AcqTerminalRefundPrepareHttpTest` 12、`LinePayChannelTest` 9 通过；checkout-h5 tsc、vitest 265、构建、体积 96.9 KB / 102 KB 通过），pay-domain 只有主干原有的 `CodeShapeGuardTest` 红；ai-shop `StoreOrderMysqlTest` 76、`AcquiringStoreTerminalPaymentPortTest` 15、`AcquiringStoreTerminalRefundPortTest` 5、`BackendI18nParityTest`、`ErrorCodeUniqueTest` 通过；Pocket `core:n5pos`（`CardRefundTest` 31、`CardCollectTest` 53）、`feature:sale`、`feature:orders`、`app` 单测通过（`api-catalog.json` 行号已重生成）。
 
-### M6（未开始）
+### M6（M6a 已实现，未推送；M6b–M6d 未开始）
 
 方案见 §2.3「M6 结构收敛」；Q1–Q7 已按推荐拍板，AC14–AC22 补进 §0.1。
+
+#### M6a（2026-12-16，ai-shop 分支 `claude/scan-pay-m1`，未推送）
+
+落点：
+- 迁移 `shop-core/.../db/n_trade/V3__collection_attempt_entry.sql`（**DDL，166 要 root 先执行**）；设计 DDL 四份副本手工同步（本机没有 ai-shop-slim，`gen-retail-ddl.py` 跑不了）；实体 `OrdTerminalPayment` 由 `gen-trade-entities.py` 重生成。
+- `CollectionEntry`（四种入口常量）、`CollectionAttempts` / `CollectionAttemptsImpl`（收款码、付款链接的占位、建成、拒绝、不明、撤回、对账）；`StoreTerminalPaymentServiceImpl` 改写 `entry`、终端发起前 `revokeActive`（Q2）、`apply` 不碰收款码行、`reconcile` 顺带收尾收款码。
+- `spi/pay/CollectionStatusPort` + 网关实现 `paybridge/StoreOrderCollectionStatuses`（`receipts` 取现状、`voidLink` 作废）。
+- `paybridge/CollectionNumbers`：SOC / BZK 单号一处生成（AS-7）。
+- `StoreOrderCollectionService.create`：先 `begin` 再调 near-pay；`StoreOrderServiceImpl.cancel` 先撤回尝试表里的收款码再整单作废。
+- 新错误码 `STORE_ORDER_COLLECTION_IN_PROGRESS`（20035，三语）。
+
+偏差：
+1. **PK-5、AS-13 不做**：Q1 换码让「Pocket 丢了内存里的码」不再是问题——重新出码就是新请求键，旧码自动 REPLACED；Pocket 不需要读回尝试，应答也不必加 `attemptNo`。
+2. **AS-11 没有新建合并任务类**：沿用 `StoreTerminalPaymentReconcileJob`（自带定时器与开关），由 `StoreTerminalPaymentServiceImpl.reconcile` 调 `CollectionAttempts.reconcile`。按收款单列表补账的 `StoreOrderCollectionReconcileJob` 原样保留作兜底（V3 之前的 SOC、不带单号的 BZK），M6d 再定去留。
+3. **AS-10 未做**：「＋收款」带门店订单号的 BZK 仍不落行，由兜底任务补账。
+4. **AS-12 只做了一半**：列表已含收款码行（多 `entry`、`presentAs`），撤回对收款码行有效；`checkoutUrl` 不存表，列表里没有。
+5. `REPLACED` 行不进对账：旧码在 near-pay 由「换一组码」作废，万一顾客已付，由兜底任务按收款单列表补账。
+6. 没有支付单号的占位行（建单前崩溃）过了 `expire_at` + 5 分钟记 `EXPIRED|NOT_CONFIRMED` 放开子单。
+7. 架构测试 `implsMustLiveInDedicatedPackage` 多一条 `StoreOrderCollectionStatuses`（与同包的 `StoreOrderOpenCollections`、`StoreOrderCollectionRefunds` 同样的既有违例，主干本来就红）。
+
+测试：ai-shop `StoreOrderMysqlTest` 79、`StoreOrderCollectionServiceTest` 7、`TradeSchemaMysqlTest`、`BackendI18nParityTest`、`ErrorCodeUniqueTest`、`AcquiringStoreTerminalPaymentPortTest`、`PaymentCollection*` 等共 226 通过；`gen-mysql-test-schema --check`、术语表 `--check` 通过；`gen-trade-entities --check` 只剩主干原有的 4 个实体。较大一轮（315）里 8 条红全是主干既有（marketing→promotion 依赖、`ManualAdmissionMapper` 旧表 SQL、`StockPort.restore`、美业两条 IT 的库类型断言、上条 7）。
 
 ## §7 确认与完成
 
@@ -508,3 +537,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | U1 定案；NP-11、拒绝原因（三仓库）、PK-3 扫码画面完成，见 §6 M5；M6 未开始，待另起 TDD 段落拍板 |
 | 2026-12-16 | M0–M5 三个仓库合并进 main 并推送；M6 方案草稿写入 §2.3（拆 M6a–M6d，待拍板 Q1–Q7） |
 | 2026-12-16 | 用户拍板 Q1–Q7 都按推荐；补 AC14–AC22；开工 M6a |
+| 2026-12-16 | M6a 实现并本地提交（偏差见 §6 M6a：PK-5、AS-13 不做，AS-10 未做，AS-12 半做） |

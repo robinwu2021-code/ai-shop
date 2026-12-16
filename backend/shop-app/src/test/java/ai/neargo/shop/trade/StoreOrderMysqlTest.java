@@ -177,6 +177,8 @@ class StoreOrderMysqlTest {
     @Autowired FakeRefunds refundPay;
     @Autowired FakeGrants grants;
     @Autowired FakeOpenCollections openCollections;
+    @Autowired ai.neargo.shop.trade.service.CollectionAttempts collectionAttempts;
+    @Autowired FakeCollectionStatuses collectionStatuses;
     @Autowired ai.neargo.shop.trade.service.StoreOrderRefundService refunds;
     @Autowired FakeCollectionRefunds collectionRefunds;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
@@ -198,6 +200,7 @@ class StoreOrderMysqlTest {
         grants.consumed.clear();
         openCollections.voided.clear();
         openCollections.clear = true;
+        collectionStatuses.clear();
         collectionRefunds.status = "PROCESSING";
         collectionRefunds.calls.clear();
     }
@@ -1308,10 +1311,10 @@ class StoreOrderMysqlTest {
         assertEquals("PENDING", w.status());
         assertEquals("WALLET_QR", w.method());
         assertEquals("WALLET_QR", terminalPay.creates.getLast().method());
-        assertEquals("WALLET_QR", jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
+        assertEquals("TERMINAL_WALLET_QR", jdbc.queryForObject("SELECT entry FROM ord_terminal_payment WHERE attempt_no=?",
                 String.class, w.attemptNo()));
-        assertNull(jdbc.queryForObject("SELECT product_code FROM ord_terminal_payment WHERE attempt_no=?",
-                String.class, card.attemptNo()), "刷卡尝试的 product_code 仍为空");
+        assertEquals("TERMINAL_READER", jdbc.queryForObject("SELECT entry FROM ord_terminal_payment WHERE attempt_no=?",
+                String.class, card.attemptNo()), "刷卡尝试记终端读取入口（ADR-071）");
 
         assertTrue(wallet(view, "WQ-WALLET").replayed(), "同 key 同方式是重放");
         assertCode(ErrorCode.CONFLICT, () -> charge(view, "WQ-WALLET", null));
@@ -1364,6 +1367,101 @@ class StoreOrderMysqlTest {
         assertTrue(terminalPay.refreshed.contains(a.attemptNo()), "补偿对账让支付服务先补查渠道（AS-5）");
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
+    }
+
+    // ------------------------------------------------------------------ ADR-071 收款码 / 付款链接进收款尝试表（M6a）
+
+    private ai.neargo.shop.trade.service.CollectionAttempts.Begun collect(StoreSaleView view, String no, String presentAs) {
+        return collectionAttempts.begin("E1", "S1", view.storeOrderNo(), presentAs, no, 1000, "TWD",
+                Instant.now().plusSeconds(600), "U1");
+    }
+
+    private void collected(String no) {
+        collectionAttempts.created(no, "PYO-" + no, Instant.now().plusSeconds(300));
+        collectionStatuses.byPayOrder.put("PYO-" + no,
+                new ai.neargo.shop.spi.pay.CollectionStatusPort.Status("PENDING", null));
+    }
+
+    /** AC14、AC16：收款码记进同一张表、与终端收款双向互斥；终端发起时自动作废待付的收款码（Q2） */
+    @Test
+    void collectionCodesShareTheAttemptTableAndExcludeTerminalPayments() {
+        var view = sale("POS-COL-MUTEX");
+        assertFalse(collect(view, "SOCMUTEX000000000000000000000001", "QR").replayed());
+        assertTrue(collect(view, "SOCMUTEX000000000000000000000001", "QR").replayed(), "同一请求键重放回同一行");
+        collected("SOCMUTEX000000000000000000000001");
+        assertEquals(List.of("COLLECT_QR", "QR", "PENDING"), jdbc.queryForList("SELECT entry, present_as, status FROM "
+                + "ord_terminal_payment WHERE attempt_no='SOCMUTEX000000000000000000000001' AND terminal_no IS NULL")
+                .stream().flatMap(r -> r.values().stream()).toList());
+        assertTrue(terminal.hasActive(view.storeOrderNo()), "收款码也占着子单");
+
+        // 作废不了（顾客可能正在付）：终端不发起，收款码照旧待付
+        collectionStatuses.voidable = false;
+        assertCode(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS, () -> charge(view, "TP-COL-MUTEX-1", null));
+        assertEquals("PENDING|", attemptStatus("SOCMUTEX000000000000000000000001"));
+
+        // 作废成功：收款码 CANCELLED，终端收款照常建
+        collectionStatuses.voidable = true;
+        var card = charge(view, "TP-COL-MUTEX-2", null);
+        assertEquals("PENDING", card.status());
+        assertEquals("TERMINAL_READER", card.entry());
+        assertEquals("CANCELLED|", attemptStatus("SOCMUTEX000000000000000000000001"));
+
+        // 反过来：终端收款进行中不能出码
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS,
+                () -> collect(view, "SOCMUTEX000000000000000000000002", "LINK"));
+        assertEquals(List.of("COLLECT_QR", "TERMINAL_READER"), terminal.list(TILL, view.storeOrderNo()).stream()
+                .map(StoreTerminalPaymentService.AttemptView::entry).sorted().toList());
+    }
+
+    /** AC15：换码时旧码 REPLACED；near-pay 拒绝（旧码已发往渠道）就改回待付 */
+    @Test
+    void replacingACodeRetiresTheOldOneAndARefusalPutsItBack() {
+        var view = sale("POS-COL-REPLACE");
+        collect(view, "SOCREPL0000000000000000000000001", "QR");
+        collected("SOCREPL0000000000000000000000001");
+        var second = collect(view, "SOCREPL0000000000000000000000002", "QR");
+        assertEquals("SOCREPL0000000000000000000000001", second.replaced());
+        assertEquals("REPLACED|", attemptStatus("SOCREPL0000000000000000000000001"));
+
+        collectionAttempts.rejected(second, "PAY_ORDER_STATE");
+        assertEquals("FAILED|PAY_ORDER_STATE", attemptStatus("SOCREPL0000000000000000000000002"));
+        assertEquals("PENDING|", attemptStatus("SOCREPL0000000000000000000000001"));
+
+        var third = collect(view, "SOCREPL0000000000000000000000003", "LINK");
+        collected("SOCREPL0000000000000000000000003");
+        assertEquals("PENDING|", attemptStatus(third.attemptNo()));
+        assertEquals("REPLACED|", attemptStatus("SOCREPL0000000000000000000000001"));
+    }
+
+    /** AC17：收款码已付但推送丢了，合并后的对账任务按尝试表入账；作废、过期的收尾放开子单 */
+    @Test
+    void theMergedReconcileSettlesCollectionCodes() {
+        var paidView = sale("POS-COL-RECON-PAID");
+        collect(paidView, "SOCRECON000000000000000000000001", "QR");
+        collected("SOCRECON000000000000000000000001");
+        collectionStatuses.byPayOrder.put("PYO-SOCRECON000000000000000000000001",
+                new ai.neargo.shop.spi.pay.CollectionStatusPort.Status("PAID",
+                        new ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection(
+                                "PYO-SOCRECON000000000000000000000001", "S1", paidView.storeOrderNo(), "TWD", 1000,
+                                "LINEPAY", "LINE_PAY", "SHOW_QR")));
+        var expiredView = sale("POS-COL-RECON-EXP");
+        collect(expiredView, "SOCRECON000000000000000000000002", "LINK");
+        collected("SOCRECON000000000000000000000002");
+        collectionStatuses.byPayOrder.put("PYO-SOCRECON000000000000000000000002",
+                new ai.neargo.shop.spi.pay.CollectionStatusPort.Status("EXPIRED", null));
+
+        assertEquals(0, collectionAttempts.reconcile(50), "60 秒宽限期内不扫");
+        age("SOCRECON000000000000000000000001");
+        age("SOCRECON000000000000000000000002");
+        assertTrue(terminal.reconcile(200) >= 2, "终端收款的对账任务一并收尾收款码");
+        assertEquals("SUCCEEDED|", attemptStatus("SOCRECON000000000000000000000001"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE pay_order_no='PYO-SOCRECON000000000000000000000001'"));
+        assertEquals("LINE_PAY", jdbc.queryForObject("SELECT payment_method FROM ord_terminal_payment WHERE "
+                + "attempt_no='SOCRECON000000000000000000000001'", String.class));
+        assertEquals("EXPIRED|", attemptStatus("SOCRECON000000000000000000000002"));
+        assertFalse(terminal.hasActive(expiredView.storeOrderNo()));
+        // 终端收款的推送、回查不碰收款码行
+        assertEquals(Outcome.IGNORED, terminal.apply("SOCRECON000000000000000000000002", null));
     }
 
     @Test
@@ -2636,6 +2734,31 @@ class StoreOrderMysqlTest {
     }
 
     /** 订单改造 C6：支付服务那边的收款码 / 付款链接 */
+    /** ADR-071：收款码 / 付款链接在 near-pay 的现状与作废 */
+    static final class FakeCollectionStatuses implements ai.neargo.shop.spi.pay.CollectionStatusPort {
+        final Map<String, Status> byPayOrder = new java.util.concurrent.ConcurrentHashMap<>();
+        final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile boolean voidable = true;
+
+        void clear() {
+            byPayOrder.clear();
+            voided.clear();
+            voidable = true;
+        }
+
+        @Override
+        public java.util.Optional<Status> status(String storeNo, String storeOrderNo, String payOrderNo) {
+            return java.util.Optional.ofNullable(byPayOrder.get(payOrderNo));
+        }
+
+        @Override
+        public boolean voidOne(String storeNo, String payOrderNo, String operatorNo) {
+            voided.add(payOrderNo);
+            if (voidable) byPayOrder.put(payOrderNo, new Status(VOIDED, null));
+            return voidable;
+        }
+    }
+
     static final class FakeOpenCollections implements ai.neargo.shop.spi.pay.OpenCollectionPort {
         final List<String> voided = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile boolean clear = true;
@@ -2937,13 +3060,27 @@ class StoreOrderMysqlTest {
         }
 
         @Bean
+        FakeCollectionStatuses collectionStatuses() {
+            return new FakeCollectionStatuses();
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.CollectionAttempts collectionAttempts(TerminalPaymentMapper attempts, SubOrderMapper subs,
+                StoreOrderSettlementService settlements, FakeCollectionStatuses statuses, PlatformTransactionManager tx) {
+            return new ai.neargo.shop.trade.service.impl.CollectionAttemptsImpl(attempts, subs, settlements,
+                    new StaticListableBeanFactory(Map.of("s", statuses))
+                            .getBeanProvider(ai.neargo.shop.spi.pay.CollectionStatusPort.class), tx);
+        }
+
+        @Bean
         StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
                 OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.trade.service.CollectionAttempts collections, PlatformTransactionManager tx) {
             var service = new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
                     new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
                             .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
             service.setSequenceNumbers(sequences(tx));
+            service.setCollectionAttempts(collections);
             return service;
         }
 

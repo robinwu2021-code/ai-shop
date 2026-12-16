@@ -45,11 +45,22 @@ public interface StoreTerminalPaymentService {
      *
      * <p>{@code operatorNo} 是发起这笔尝试的员工号（{@code mch_account_no}，06 §6.6），也就是 near-pay 支付单的 operator；
      * 端上续用本机进行中的尝试前拿它比对当前收银员（AS-A3）。旧行可能为空。
+     *
+     * <p>{@code entry}、{@code presentAs}（ADR-071）：收款码、付款链接也在同一张表、同一个列表里（{@code COLLECT_QR} /
+     * {@code COLLECT_LINK}，{@code terminalNo}、{@code method} 为空，状态多一个 {@code REPLACED} 换码替下）。
      */
     record AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
                        long amountMinor, String currency, String status, Instant expireAt, String failCode,
                        boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
-                       String method, String paymentMethod, String operatorNo) {
+                       String method, String paymentMethod, String operatorNo, String entry, String presentAs) {
+        public AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
+                           long amountMinor, String currency, String status, Instant expireAt, String failCode,
+                           boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,
+                           String method, String paymentMethod, String operatorNo) {
+            this(attemptNo, storeOrderNo, payOrderNo, terminalNo, amountMinor, currency, status, expireAt,
+                    failCode, replayed, card, authCode, paidAt, refundedMinor, method, paymentMethod, operatorNo,
+                    method == null ? null : CollectionEntry.ofTerminalMethod(method), null);
+        }
         public AttemptView(String attemptNo, String storeOrderNo, String payOrderNo, String terminalNo,
                            long amountMinor, String currency, String status, Instant expireAt, String failCode,
                            boolean replayed, CardView card, String authCode, Instant paidAt, long refundedMinor,

@@ -7,15 +7,15 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
-import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
+import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.impl.StoreSaleNumbers;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,6 +24,10 @@ import org.springframework.stereotype.Service;
  * <p>ai-shop 管「能不能收、收多少」：本店本商户的门店零售单或美业柜台单（订单改造 V4）、还在 {@code WAIT_PAY}、金额等于应付减已收、没有终端收款在进行中。
  * near-pay 管「同一请求只建一张」：收款单号由门店、门店订单号、请求键算出（同一个请求键重放算出同一个号），near-pay 按它
  * 幂等，并在建新收款单前作废同单别的待付收款单（「换一组码」）。
+ *
+ * <p>扫码篇 M6a（ADR-071）：建单前先在收款尝试表占位（{@link CollectionAttempts#begin}，单号即尝试号），与终端收款同一个
+ * 占用键——有终端收款进行中不能出码；换码时旧的一笔记 REPLACED（Q1）。near-pay 明确拒绝置 FAILED（换码时旧的改回待付），
+ * 结果不明置 UNKNOWN 交合并对账。
  */
 @Service
 public class StoreOrderCollectionService {
@@ -35,18 +39,34 @@ public class StoreOrderCollectionService {
 
     private final TradeMappers.SubOrderMapper subOrders;
     private final StoreOrderSettlementService settlements;
-    private final ObjectProvider<StoreTerminalPaymentService> terminals;
+    private final ObjectProvider<CollectionAttempts> attempts;
     private final BizPaymentAppService pay;
+    private final Clock clock;
 
+    @Autowired
     public StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
-                                       ObjectProvider<StoreTerminalPaymentService> terminals, BizPaymentAppService pay) {
-        this.subOrders = subOrders;
-        this.settlements = settlements;
-        this.terminals = terminals;
-        this.pay = pay;
+                                       ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay) {
+        this(subOrders, settlements, attempts, pay, Clock.systemUTC());
     }
 
+    StoreOrderCollectionService(TradeMappers.SubOrderMapper subOrders, StoreOrderSettlementService settlements,
+                                ObjectProvider<CollectionAttempts> attempts, BizPaymentAppService pay, Clock clock) {
+        this.subOrders = subOrders;
+        this.settlements = settlements;
+        this.attempts = attempts;
+        this.pay = pay;
+        this.clock = clock;
+    }
+
+    /** 占位行的过期时间（建成后换成 near-pay 给的）：只用来放开一直没确认的占位，宁长勿短 */
+    static final Duration PLACEHOLDER_EXPIRY = Duration.ofDays(1);
+
     public CollectView create(String merchantNo, String storeNo, Create c) {
+        return create(merchantNo, storeNo, null, c);
+    }
+
+    /** @param operatorNo 发起的员工（记在收款尝试上，可空） */
+    public CollectView create(String merchantNo, String storeNo, String operatorNo, Create c) {
         if (c.presentAs() == null || !PRESENT.contains(c.presentAs())) throw BizException.of(ErrorCode.BAD_REQUEST);
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
@@ -59,22 +79,29 @@ public class StoreOrderCollectionService {
         if (c.amountMinor() != null && c.amountMinor() != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
-        StoreTerminalPaymentService terminal = terminals.getIfAvailable();
-        if (terminal != null && terminal.hasActive(sub.getStoreOrderNo())) {
-            throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+        String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
+        CollectionAttempts local = attempts.getIfAvailable();
+        if (local == null) {
+            return pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(), outOrderNo);
         }
-        return pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(),
-                outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey()));
+        CollectionAttempts.Begun begun = local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(),
+                outOrderNo, due, sub.getCurrency(), clock.instant().plus(PLACEHOLDER_EXPIRY), operatorNo);
+        CollectView view;
+        try {
+            view = pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(), outOrderNo);
+        } catch (BizException rejected) {
+            local.rejected(begun, rejected.errorCode().name());
+            throw rejected;
+        } catch (RuntimeException unknown) {
+            local.unknown(outOrderNo);
+            throw unknown;
+        }
+        local.created(outOrderNo, view.payOrderNo(), Instant.ofEpochMilli(view.expireAt()));
+        return view;
     }
 
-    /** {@code SOC} + SHA-256(门店|门店订单号|请求键) 前 29 位十六进制：同一请求重放同一个号，不同请求、不同单不同号 */
+    /** {@code SOC} 收款单号（{@link CollectionNumbers}）：门店｜门店订单号｜请求键 */
     static String outOrderNo(String storeNo, String storeOrderNo, String requestKey) {
-        try {
-            byte[] h = MessageDigest.getInstance("SHA-256")
-                    .digest((storeNo + "|" + storeOrderNo + "|" + requestKey).getBytes(StandardCharsets.UTF_8));
-            return "SOC" + HexFormat.of().formatHex(h).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        return CollectionNumbers.of(CollectionNumbers.STORE_ORDER, storeNo, storeOrderNo, requestKey);
     }
 }

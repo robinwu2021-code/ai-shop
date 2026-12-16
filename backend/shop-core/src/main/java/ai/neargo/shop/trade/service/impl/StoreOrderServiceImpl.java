@@ -611,12 +611,21 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.pay.OpenCollectionPort> openCollections;
 
+    /** 收款尝试表里的收款码 / 付款链接（ADR-071）；单测装配可为空 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.trade.service.CollectionAttempts> collectionAttempts;
+
     @Override
     public StoreSaleView cancel(Scope scope, String storeOrderNo, String reason) {
         var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         // 订单改造 C6：先作废本单还开着的收款码 / 付款链接（调支付服务，放在事务外）。作废不了或已收了钱就不取消；
         // 作废后取消没成（比如这时被付清）也无妨：收款单作废了，再出一组码即可
         if (OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
+            // ADR-071：收款尝试表里待付的收款码 / 付款链接先撤回（放开占用），再整单作废其余还开着的收款单
+            var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
+            if (attempts != null && !attempts.revokeActive(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
+                throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+            }
             var open = openCollections == null ? null : openCollections.getIfAvailable();
             if (open != null && !open.voidOpen(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
                 throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
