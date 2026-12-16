@@ -155,7 +155,8 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /**
      * 订单改造 C8：一张门店订单可退的收款来源（收进来的每一笔，最近的在前），各带已退累计（{@code corrects_record_no} 指向它的
-     * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款。
+     * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款
+     * （尝试行有终端号；收款码、付款链接也有尝试行但没有终端号，走原路退）。
      */
     @Select("""
             SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.amount_minor,p.currency,
@@ -164,6 +165,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                     AND r.corrects_record_no=p.record_no AND r.purpose='REFUND' AND r.deleted=0),0) AS refunded_minor
             FROM ord_payment p
             LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
+                AND t.terminal_no IS NOT NULL
             WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.purpose='PAY' AND p.status='CONFIRMED'
                 AND p.deleted=0 AND (p.source='STORE_COLLECT' OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
             ORDER BY p.id DESC
@@ -243,7 +245,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     java.util.Map<String, Object> lateOnlineRow(String no);
 
     /**
-     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（ord_terminal_payment 里有这张支付单）
+     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（尝试行有终端号）
      * 除外：near-pay 不接受终端单走普通退款，它由终端异常单「退回」到原终端执行（TDD-扫码付款与退款统一 AS-1）
      */
     @Select("""
@@ -253,7 +255,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                     AND r.purpose='REFUND' AND r.deleted=0)
                 AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
-                    AND t.pay_order_no=p.pay_order_no AND t.deleted=0)
+                    AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)
             ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);

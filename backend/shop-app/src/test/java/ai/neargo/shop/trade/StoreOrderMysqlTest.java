@@ -463,6 +463,27 @@ class StoreOrderMysqlTest {
         assertEquals("CANCELLED|0", orderState(view));
     }
 
+    /** 清单 A2：M6a 起付款链接也有收款尝试行；取消后链接才付成功，仍要自动原路退一次（不能当终端单排除） */
+    @Test
+    void lateLinkPaymentWithAnAttemptRowIsStillReturnedAutomaticallyOnce() {
+        var view = sale("POS-A2-LATE");
+        collect(view, "A2-LATE", "LINK");
+        collected("A2-LATE");
+        collectionAttempts.cancel("A2-LATE", "U1");
+        orders.cancel(CLERK, view.storeOrderNo(), "不要了");
+        assertTrue(settlements.attachCollection(collection("PYO-A2-LATE", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertEquals("LATE", jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no='PYO-A2-LATE'",
+                String.class));
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        collectionRefunds.status = "SUCCEEDED";
+        job.run(null);
+        job.run(null);
+        assertEquals(1, collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-A2-LATE/")).count(), "只退一次");
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
+                + " AND store_order_no='" + view.storeOrderNo() + "'"));
+    }
+
     /** 订单改造 C7 / G4：线上单关了才付成功的记 LATE（只记一次），任务按业务类型原路退全额、记一行退回；重跑不再退 */
     @Test
     void lateOnlinePaymentIsReturnedAutomaticallyOnce() {
@@ -562,6 +583,23 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("CASH|200|CASH_TO_RETURN"), last.legs().stream()
                 .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList());
         assertEquals("REFUNDED|1000", orderState(view));
+    }
+
+    /** 清单 A1：收款码、付款链接有收款尝试行（M6a）也是原路退，不能当成刷卡去建终端退款 */
+    @Test
+    void refundOfACollectionWithAnAttemptRowGoesBackTheOriginalWayNotToATerminal() {
+        for (String presentAs : List.of("QR", "LINK")) {
+            String no = "A1-" + presentAs;
+            var view = sale("POS-" + no);
+            collect(view, no, presentAs);
+            collected(no);
+            assertTrue(settlements.attachCollection(collection("PYO-" + no, "S1", view.storeOrderNo(), "TWD", 1000)));
+            collectionRefunds.status = "SUCCEEDED";
+            var r = refund(view, null, no + "-0001");
+            assertEquals(List.of("COLLECT|1000|SUCCEEDED"), r.legs().stream()
+                    .map(l -> l.kind() + "|" + l.amountMinor() + "|" + l.outcome()).toList(), presentAs);
+            assertEquals("REFUNDED|1000", orderState(view), presentAs);
+        }
     }
 
     /** 订单改造 C6：取消先作废本单的收款码 / 付款链接；作废不了（付款待确认）就不取消 */
