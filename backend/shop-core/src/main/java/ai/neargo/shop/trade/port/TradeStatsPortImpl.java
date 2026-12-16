@@ -148,7 +148,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
 
     private static LambdaQueryWrapper<OrdSubOrder> storeQuery(LocalDate from) {
         return Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from));
     }
@@ -191,7 +191,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
          * GMV 仍只累成交态（实收），与 paidTotals 同口径 —— 看板上下两层不能有两个 GMV 定义。
          */
         List<OrdSubOrder> rows = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
 
@@ -243,7 +243,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
 
     private List<OrdSubOrder> paid(LocalDate from) {
         return subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
     }

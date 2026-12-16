@@ -41,6 +41,9 @@ public class OrdSubOrder extends BaseEntity {
 
     private String caller;
 
+    /** 餐饮后付点菜单：钱由结账单收，所有成交统计都不算它，否则同一桌算两次 */
+    public static final String DINE_BATCH = "DINE_BATCH";
+
     /** 订单类型 NORMAL / QUICK_PAY / DINE_BATCH，建单写定；不写时库默认 NORMAL */
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private String orderKind;

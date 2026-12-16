@@ -9,6 +9,8 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -24,7 +26,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
+
+import static ai.neargo.shop.trade.service.StoreOrderService.KIND_DINE_BATCH;
+import static ai.neargo.shop.trade.service.StoreOrderService.KIND_NORMAL;
+import static ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY;
 
 /** {@link OrderPageQueryService}：条件全落在 {@code ord_store_order} 的投影列上，走 D4 的 I1–I3 索引 */
 @Service
@@ -36,14 +44,22 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     static final Set<String> PROGRESSES = Set.of("NEW", "PREPARING", "READY_PICKUP", "READY_SHIP", "READY_COURIER",
             "DELIVERING", "DONE", "CANCELLED");
 
+    static final Set<String> KINDS = Set.of(KIND_NORMAL, KIND_QUICK_PAY, KIND_DINE_BATCH);
+    static final String CASH = "CASH";
+    static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT, Set.of(CASH))
+            .flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
+
     private final SubOrderMapper subOrders;
     private final OrderItemMapper items;
     private final TerminalPaymentMapper attempts;
+    private final StoreOrderRefundMapper refunds;
 
-    public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts) {
+    public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
+            StoreOrderRefundMapper refunds) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
+        this.refunds = refunds;
     }
 
     @Override
@@ -119,9 +135,55 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         } else if (q.caller() != null && !q.caller().isBlank()) {
             w.eq("caller", q.caller());
         }
+        if (q.orderKinds() == null || q.orderKinds().isEmpty()) {
+            w.ne("order_kind", KIND_QUICK_PAY);
+        } else {
+            if (!KINDS.containsAll(q.orderKinds())) throw BizException.of(ErrorCode.BAD_REQUEST);
+            w.in("order_kind", q.orderKinds());
+        }
+        if (q.entries() != null && !q.entries().isEmpty()) entries(w, q.entries());
+        if (q.q() != null && !q.q().isBlank()) search(w, q.q().trim());
         if (q.from() != null) w.ge(time, BusinessCalendar.current().dayStartLocal(q.from()));
         if (q.to() != null) w.lt(time, BusinessCalendar.current().dayStartLocal(q.to().plusDays(1)));
         return w;
+    }
+
+    /** 付成的按付成的那次算；没付成的按还有效（或到期、撤回）的尝试算，被换掉、建失败的不算 */
+    private static void entries(QueryWrapper<OrdSubOrder> w, List<String> entries) {
+        if (!ENTRIES.containsAll(entries)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        List<String> attempted = entries.stream().filter(e -> !CASH.equals(e)).toList();
+        String in = "'" + String.join("','", attempted) + "'";
+        w.and(x -> {
+            if (!attempted.isEmpty()) {
+                x.exists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+                        + " AND t.store_order_no=ord_store_order.store_order_no AND t.entry IN (" + in + ") AND (t.status='SUCCEEDED'"
+                        + " OR (ord_store_order.pay_state IN ('UNPAID','CANCELLED') AND t.status NOT IN ('FAILED','REPLACED')))");
+            }
+            if (entries.contains(CASH)) {
+                x.or().exists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN'"
+                        + " AND p.store_order_no=ord_store_order.store_order_no AND p.source='OFFLINE' AND p.method='CASH'"
+                        + " AND p.purpose='PAY' AND p.status IN ('CONFIRMED','REVERSED') AND p.deleted=0");
+            }
+        });
+    }
+
+    private static void search(QueryWrapper<OrdSubOrder> w, String q) {
+        if (!q.matches("[A-Za-z0-9_.:-]{1,100}")) throw BizException.of(ErrorCode.BAD_REQUEST);
+        w.and(x -> {
+            x.eq("store_order_no", q).or().eq("client_order_no", q)
+                    .or().exists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN'"
+                            + " AND p.store_order_no=ord_store_order.store_order_no AND p.pay_order_no={0}", q)
+                    .or().exists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+                            + " AND t.store_order_no=ord_store_order.store_order_no AND t.pay_order_no={0}", q);
+            if (q.length() >= 4) x.or().likeLeft("store_order_no", q);
+            if (q.matches("\\d{4}")) {
+                x.or().exists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+                        + " AND t.store_order_no=ord_store_order.store_order_no AND t.card_masked LIKE {0}", "%" + q);
+            }
+            if (q.matches("\\d{1,9}(\\.\\d{1,2})?")) {
+                x.or().eq("pay_amount", new java.math.BigDecimal(q).movePointRight(2).longValueExact());
+            }
+        });
     }
 
     // ------------------------------------------------------------------ 行
@@ -137,22 +199,41 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             count.merge(item.getStoreOrderNo(), item.getQty() == null ? 0 : item.getQty(), Integer::sum);
         }
         Map<String, String> last4 = new HashMap<>();
+        Map<String, OrdTerminalPayment> shown = new HashMap<>();
         for (OrdTerminalPayment a : unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
-                .eq("tenant_no", "MAIN").in("store_order_no", nos).isNotNull("card_masked").gt("paid_minor", 0)
-                .orderByAsc("id")))) {
+                .eq("tenant_no", "MAIN").in("store_order_no", nos).orderByAsc("id")))) {
+            // 付成的那次优先，没付成取最近一次
+            shown.merge(a.getStoreOrderNo(), a,
+                    (was, now) -> "SUCCEEDED".equals(was.getStatus()) && !"SUCCEEDED".equals(now.getStatus()) ? was : now);
+            if (a.getCardMasked() == null || a.getPaidMinor() == null || a.getPaidMinor() <= 0) continue;
             String digits = a.getCardMasked().replaceAll("[^0-9]", "");
             if (digits.length() >= 4) last4.put(a.getStoreOrderNo(), digits.substring(digits.length() - 4));
         }
+        Map<String, String> refundStates = new HashMap<>();
+        for (var r : unscoped(() -> refunds.states(nos))) refundStates.put(r.storeOrderNo(), r.state());
         var out = new ArrayList<Row>(subs.size());
         for (OrdSubOrder s : subs) {
+            OrdTerminalPayment a = shown.get(s.getStoreOrderNo());
+            boolean cash = (a == null || !"SUCCEEDED".equals(a.getStatus())) && s.getPaySummary() != null
+                    && s.getPaySummary().contains(CASH);
             out.add(new Row(s.getStoreOrderNo(), s.getStoreOrderNo(), s.getPayGroupNo(), s.getStoreNo(),
                     s.getOrderChannel(), s.getCaller(), s.getStatus(), s.getPayState(), s.getProgress(),
                     s.getPaySummary(), s.getFulfillment(), nz(s.getPayAmount()), nz(s.getRefundedMinor()),
                     s.getCurrency(), firstTitle.get(s.getStoreOrderNo()), count.getOrDefault(s.getStoreOrderNo(), 0),
                     last4.get(s.getStoreOrderNo()), millis(s.getCheckoutAt()), nz(millis(s.getCreatedAt())),
-                    s.getPaidAt()));
+                    s.getPaidAt(), s.getOrderKind(), s.getRemark(), s.getOperatorNo(),
+                    cash ? CASH : a == null ? null : a.getEntry(), a == null ? null : a.getPayOrderNo(),
+                    a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo())));
         }
         return out;
+    }
+
+    private static String collectState(String attemptStatus) {
+        return switch (attemptStatus) {
+            case "PENDING", "CLOSING" -> "COLLECTING";
+            case "CREATING", "UNKNOWN", "EXCEPTION" -> "TO_CONFIRM";
+            default -> null;
+        };
     }
 
     // ------------------------------------------------------------------ 工具

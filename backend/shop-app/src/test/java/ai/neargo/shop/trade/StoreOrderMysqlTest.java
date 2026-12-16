@@ -183,6 +183,7 @@ class StoreOrderMysqlTest {
     @Autowired ai.neargo.shop.trade.service.StoreOrderRefundService refunds;
     @Autowired FakeCollectionRefunds collectionRefunds;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
+    @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
 
     @BeforeEach
     void reset() {
@@ -394,7 +395,7 @@ class StoreOrderMysqlTest {
     private static ai.neargo.shop.trade.service.OrderPageQueryService.Query storeTab(List<String> payStates, String cursor,
             int size) {
         return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(List.of("STORE"), payStates, null, null, null,
-                "RETAIL", cursor, size);
+                "RETAIL", cursor, size, null, null, null);
     }
 
     /** 订单改造 Q1：门店订单 › 订单按付款状态筛选、计数，游标翻页，行上带付款状态、商品摘要 */
@@ -434,7 +435,7 @@ class StoreOrderMysqlTest {
         assertEquals(List.of(), queries.page("E1", List.of(), storeTab(null, null, 5)).items(), "没有门店权限一行不给");
         assertCode(ErrorCode.BAD_REQUEST, () -> queries.page("E1", List.of("S1"),
                 new ai.neargo.shop.trade.service.OrderPageQueryService.Query(List.of("STORE", "ONLINE"), null, null,
-                        null, null, null, null, 5)));
+                        null, null, null, null, 5, null, null, null)));
     }
 
     /** 订单改造 K6：取消后才付成功的收款记 LATE，任务原路退全额并记一行退回；订单仍是已取消、已退不变；重跑不再退 */
@@ -1064,6 +1065,94 @@ class StoreOrderMysqlTest {
         assertCode(ErrorCode.BAD_REQUEST, () -> createKind("POS-OD1-R2", "DINE_BATCH", null, null,
                 List.of(custom(1, 100, null, null))));
         assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE 'POS-OD1-R%'"));
+    }
+
+    private List<String> listed(List<String> kinds, List<String> entries, String q) {
+        return queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                        List.of("STORE"), null, null, null, null, null, null, 50, kinds, entries, q)).items().stream()
+                .map(ai.neargo.shop.trade.service.OrderPageQueryService.Row::storeOrderNo).toList();
+    }
+
+    @Test
+    void od2QuickPayHasItsOwnListAndOrdersAreFoundByEntryAndNumber() {
+        var quick = createKind("POS-OD2-Q", "QUICK_PAY", null, null, List.of(custom(1, 77700, null, null)));
+        var normal = createKind("POS-OD2-N", null, null, null, List.of(custom(1, 88800, null, null)));
+        assertFalse(listed(null, null, null).contains(quick.storeOrderNo()), "旧端不传类型，看不到快捷支付");
+        assertEquals(List.of(quick.storeOrderNo()), listed(List.of("QUICK_PAY"), null, "777"));
+        assertEquals(List.of(normal.storeOrderNo()), listed(List.of("NORMAL"), null, "POS-OD2-N"));
+        assertEquals(List.of(), listed(List.of("NORMAL"), null, quick.storeOrderNo()));
+
+        collectionAttempts.begin("E1", "S1", quick.storeOrderNo(), "LINK", "SOC-OD2", 77700, "TWD",
+                Instant.now().plusSeconds(600), "U1");
+        collectionAttempts.created("SOC-OD2", "PYO-OD2", Instant.now().plusSeconds(600));
+        pay(normal, 88800);
+        assertEquals(List.of(quick.storeOrderNo()), listed(List.of("QUICK_PAY"), List.of("COLLECT_LINK"), "PYO-OD2"));
+        assertEquals(List.of(), listed(List.of("QUICK_PAY"), List.of("COLLECT_QR"), "777"));
+        assertEquals(List.of(normal.storeOrderNo()), listed(null, List.of("CASH"), normal.storeOrderNo()));
+        var row = queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                List.of("STORE"), null, null, null, null, null, null, 5, List.of("QUICK_PAY"), null, "PYO-OD2")).items().getFirst();
+        assertEquals(List.of("QUICK_PAY", "COLLECT_LINK", "PYO-OD2", "COLLECTING"),
+                List.of(row.orderKind(), row.entry(), row.payOrderNo(), row.collectState()));
+        assertNull(row.refundState());
+        assertCode(ErrorCode.BAD_REQUEST, () -> listed(List.of("X"), null, null));
+        assertCode(ErrorCode.BAD_REQUEST, () -> listed(null, List.of("X' OR 1=1"), null));
+        assertCode(ErrorCode.BAD_REQUEST, () -> listed(null, null, "%"));
+    }
+
+    @Test
+    void od2RefundInProgressShowsOnTheRow() {
+        var view = createKind("POS-OD2-RF", null, null, null, List.of(custom(1, 1000, null, null)));
+        settlements.attachCollection(collection("PYO-OD2-RF", "S1", view.storeOrderNo(), "TWD", 1000));
+        refund(view, 1000L, "K-OD2-RF-0001");
+        var row = queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                List.of("STORE"), null, null, null, null, null, null, 5, null, null, view.storeOrderNo())).items().getFirst();
+        assertEquals("PROCESSING", row.refundState());
+    }
+
+    private Map<String, long[]> money() {
+        var out = new java.util.HashMap<String, long[]>();
+        for (var m : moneySummary.summary("E1", List.of("S1"), null, null).money()) {
+            out.put(m.orderKind() + "|" + m.method(), new long[] {m.collectedMinor(), m.refundedMinor(), m.returnedMinor()});
+        }
+        return out;
+    }
+
+    private static List<Long> delta(Map<String, long[]> before, Map<String, long[]> after, String key) {
+        long[] b = before.getOrDefault(key, new long[3]), a = after.getOrDefault(key, new long[3]);
+        return List.of(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    }
+
+    /** N1：卖、收、退三个数各自对得上；快捷支付分开算；餐饮点菜单不算；合计 = 收款记录逐笔相加 */
+    @Test
+    void od3MoneySummaryMatchesThePaymentRecords() {
+        var before = money();
+        var soldBefore = moneySummary.summary("E1", List.of("S1"), null, null).totals();
+        // 快捷支付现金收 500，整笔退
+        var quick = createKind("POS-OD3-Q", "QUICK_PAY", null, null, List.of(custom(1, 500, "x", "TAXABLE")));
+        var received = pay(quick, 500);
+        cash.refundCash(cashScope(), received.recordNo(), new OfflineRecordService.RefundCmd(500, "退", received.version()));
+        // 业务订单刷 1000，又重复到一笔 1000（收到的钱都算收）
+        var normal = createKind("POS-OD3-N", null, null, null, List.of(custom(1, 1000, null, null)));
+        settlements.attachCollection(collection("PYO-OD3-1", "S1", normal.storeOrderNo(), "TWD", 1000));
+        settlements.attachCollection(collection("PYO-OD3-2", "S1", normal.storeOrderNo(), "TWD", 1000));
+        // 未付款、已取消、餐饮点菜单都不算卖
+        orders.cancel(CLERK, createKind("POS-OD3-C", null, null, null, List.of(custom(1, 900, null, null))).storeOrderNo(), null);
+        createKind("POS-OD3-U", null, null, null, List.of(custom(1, 900, null, null)));
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,customer_kind,admission_kind,caller,entity_no,store_no,currency,"
+                + "status,tenant_no,order_kind,pay_amount,checkout_at,created_at,updated_at) VALUES('OS-OD3-BATCH','WALK_IN','LEGACY_FUNDED',"
+                + "'FOOD','E1','S1','TWD','COMPLETED','MAIN','DINE_BATCH',5000,NOW(3),NOW(3),NOW(3))");
+        var after = money();
+        assertEquals(List.of(500L, 500L, 0L), delta(before, after, "QUICK_PAY|CASH"));
+        assertEquals(List.of(2000L, 0L, 0L), delta(before, after, "NORMAL|OTHER"));
+        var total = moneySummary.summary("E1", List.of("S1"), null, null).totals().stream()
+                .filter(t -> "TWD".equals(t.currency())).findFirst().orElseThrow();
+        long soldWas = soldBefore.stream().filter(t -> "TWD".equals(t.currency())).mapToLong(t -> t.soldMinor()).sum();
+        assertEquals(1500, total.soldMinor() - soldWas, "快捷支付 500（之后退了也算卖过）+ 业务订单 1000");
+        assertEquals(jdbc.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE entity_no='E1' AND store_no='S1'"
+                + " AND currency='TWD' AND deleted=0 AND status IN ('CONFIRMED','REVERSED') AND purpose IN ('PAY','REFUND')", Long.class),
+                moneySummary.summary("E1", List.of("S1"), LocalDate.of(2000, 1, 1), LocalDate.of(2100, 1, 1)).totals().stream()
+                        .filter(t -> "TWD".equals(t.currency())).mapToLong(t -> t.netMinor()).sum());
+        assertEquals(List.of(), moneySummary.summary("E1", List.of(), null, null).totals());
     }
 
     // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）
@@ -3156,8 +3245,15 @@ class StoreOrderMysqlTest {
 
         @Bean
         ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
-                ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts) {
-            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts);
+                ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts,
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.MoneySummaryService moneySummaries(
+                ai.neargo.shop.trade.mapper.MoneySummaryMapper mapper) {
+            return new ai.neargo.shop.trade.service.impl.MoneySummaryServiceImpl(mapper);
         }
 
         @Bean

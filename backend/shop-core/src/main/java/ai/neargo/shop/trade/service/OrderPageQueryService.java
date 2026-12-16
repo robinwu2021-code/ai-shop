@@ -15,19 +15,27 @@ public interface OrderPageQueryService {
      * @param orderChannels 必填：STORE，或 ONLINE / PLATFORM（可同时给）
      * @param payStates     门店订单标签：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID
      * @param progresses    线上订单标签：NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED
+     * @param orderKinds    订单类型：NORMAL、QUICK_PAY、DINE_BATCH；空 = 除快捷支付以外的都给（旧端的订单列表里不混进快捷支付）
+     * @param entries       收款入口：尝试表的 entry（{@link CollectionEntry}），或 CASH 现金
+     * @param q             搜索：订单号（可只输后几位）、本地单号、支付单号、卡号末四码、应付金额
      * @param caller        行业：RETAIL（连同空值的存量单）、FOOD、BEAUTY；空 = 不分
      */
     record Query(List<String> orderChannels, List<String> payStates, List<String> progresses, LocalDate from,
-                 LocalDate to, String caller, String cursor, int size) { }
+                 LocalDate to, String caller, String cursor, int size, List<String> orderKinds, List<String> entries,
+                 String q) { }
 
     /**
      * 一行。{@code itemSummary} 是第一件商品名，{@code itemCount} 是件数合计；{@code cardLast4} 有刷卡收款时才有（取最近一笔）。
-     * 时间都是毫秒。
+     * 时间都是毫秒。{@code entry} 是付成的那次收款的入口（没付成取最近一次，现金为 CASH）；{@code collectState}：COLLECTING 收款中、
+     * TO_CONFIRM 结果待确认；{@code refundState} 在途或失败的退款：TERMINAL_REQUIRED 待到终端执行、PROCESSING 处理中、
+     * TO_CONFIRM 结果待确认、FAILED 最近一次失败。没有这些情况为空。
      */
     record Row(String orderNo, String storeOrderNo, String payGroupNo, String storeNo, String orderChannel,
                String caller, String status, String payState, String progress, String paySummary, String fulfillment,
                long payAmount, long refundedMinor, String currency, String itemSummary, int itemCount,
-               String cardLast4, Long checkoutAt, long createdAt, Long paidAt) { }
+               String cardLast4, Long checkoutAt, long createdAt, Long paidAt,
+               String orderKind, String remark, String operatorNo, String entry, String payOrderNo, String collectState,
+               String refundState) { }
 
     record Page(List<Row> items, String nextCursor) { }
 

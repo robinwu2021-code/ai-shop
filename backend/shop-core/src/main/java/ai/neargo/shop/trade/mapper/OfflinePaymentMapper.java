@@ -276,10 +276,10 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
-                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry)
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry,received_at)
             VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},
                 #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',#{row.subOrderNo},'STORE_COLLECT','PAY','CONFIRMED',
-                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry})
+                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},NOW(3))
             """)
     int insertCollection(OrdStoreCollection row, String recordNo);
 

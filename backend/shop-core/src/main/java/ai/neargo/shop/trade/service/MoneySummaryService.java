@@ -1,0 +1,35 @@
+package ai.neargo.shop.trade.service;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * 金额统计（TDD-统一订单-订单类型与快捷支付 N1）：卖了多少、收了多少、退了多少，按渠道、订单类型、付款方式分，店里所有统计同一口径。
+ * 卖按结帐时间算成交的订单（含之后退掉的）；收、退按钱进出的时间算，与收款记录逐笔对得上。
+ */
+public interface MoneySummaryService {
+
+    /**
+     * @param sold     按渠道、类型分的成交；餐饮后付的点菜单不算（钱在结账单上）
+     * @param money    按渠道、类型、付款方式分的收与退；没挂订单的线下收款 {@code orderKind} 为空
+     * @param totals   每个币别一行合计
+     */
+    record Summary(List<Sold> sold, List<Money> money, List<Total> totals) { }
+
+    record Sold(String orderChannel, String orderKind, String currency, long count, long amountMinor) { }
+
+    /**
+     * @param collectedMinor 收进来的全部款，含重复款、晚到款
+     * @param refundedMinor  订单退款
+     * @param returnedMinor  退回的异常收款（重复、晚到、金额不符），不算订单退款
+     */
+    record Money(String orderChannel, String orderKind, String method, String currency, long collectedCount,
+                 long collectedMinor, long refundedMinor, long returnedMinor) { }
+
+    record Total(String currency, long soldCount, long soldMinor, long collectedMinor, long refundedMinor,
+                 long returnedMinor, long netMinor) { }
+
+    /** {@code storeNos} 为空集合时全是 0；为 null 时不按门店过滤。{@code from}、{@code to} 都含当天，空 = 今天 */
+    Summary summary(String entityNo, Collection<String> storeNos, LocalDate from, LocalDate to);
+}
