@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "dbde2b409dd8c4494b070f4578189ec3c9f43fd0",
+  "commit": "b303ea57ee72829a152dbab7abd3fe9777e5eb99",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -48,6 +48,15 @@
         [
           "GET",
           "/biz/register/products"
+        ]
+      ]
+    },
+    {
+      "source": "android/app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/payment/shift-cash"
         ]
       ]
     }

@@ -66,6 +66,21 @@ class BizOfflineRecordFlowTest {
     }
 
     @Test
+    void ownCashSummaryExcludesOtherOperatorsAndOtherMethods() throws Exception {
+        Shop s = shop();
+        long start = System.currentTimeMillis() - 60000;
+        data(record(s.owner(), s, key(), body(300, "TWD", "CASH", null, null, null)));
+        data(record(s.clerk(), s, key(), body(100, "TWD", "CASH", null, null, null)));
+        data(record(s.owner(), s, key(), body(500, "TWD", "BANK_TRANSFER", null, null, null)));
+        String route = "/biz/payment/shift-cash?openedAtMs=" + start;
+        JsonNode own = data(call(s.owner(), s, get(route)));
+        assertThat(own.get("count").asInt()).isEqualTo(1);
+        assertThat(own.get("amountMinor").asLong()).isEqualTo(300);
+        assertThat(own.size()).isEqualTo(3);
+        assertThat(data(call(s.clerk(), s, get(route))).get("amountMinor").asLong()).isEqualTo(100);
+    }
+
+    @Test
     void sameTokenObservesRoleChangeAndDisabledPolicyWithoutWritingDeniedReceipts() throws Exception {
         Shop s = shop();
         String role = data(call(s.owner(), s, post("/biz/roles").contentType(MediaType.APPLICATION_JSON)

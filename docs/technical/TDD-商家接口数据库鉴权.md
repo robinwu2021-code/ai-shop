@@ -93,3 +93,7 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 ### §2 补充 · 现金收款结算
 
 81 实际确认现金后，鉴权通过但订单状态日志写入主库，返回 10500。交易订单保持 WAIT_PAY / UNPAID。将订单状态日志的两个 Mapper 纳入已有 TradeTableMapper，复用交易事务，禁止在主库补同名表。验证交易句柄、现金幂等和库表结构。模拟器只允许复用原订单和原幂等键重试，核对订单状态与笔数。
+
+### §2 补充 · 本人现金交班
+
+实测收款成功后收银员缺少全店查单权限，交班少计收入。新增 GET /biz/payment/shift-cash，openedAtMs 是本机开班毫秒时间，要求 pos:shift:own。交易库限定当前身份、主体、门店、币种、有效现金记录和时间，仅返回 count、amountMinor、currencyScale。V765 只补资源和规则，不改员工授权。测试同店两人隔离、时间范围、收银岗交班和七岗拒绝边界。纯现金岗有待同步单或读取失败时阻止不完整结算。其他渠道不使用该现金汇总。

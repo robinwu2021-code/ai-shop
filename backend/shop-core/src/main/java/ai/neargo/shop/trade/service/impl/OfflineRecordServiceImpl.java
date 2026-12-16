@@ -218,6 +218,17 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     @Override
+    public OwnCash ownCash(Scope scope, long openedAtMs) {
+        Instant end = Instant.now();
+        if (openedAtMs <= 0 || openedAtMs > end.toEpochMilli()) throw BizException.of(ErrorCode.BAD_REQUEST);
+        MarketBrief market = market(scope);
+        var cash = offlinePayments.ownCash("MAIN", scope.entityNo(), scope.storeNo(), scope.actorNo(),
+                market.currency(), LocalDateTime.ofInstant(Instant.ofEpochMilli(openedAtMs), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(end, ZoneOffset.UTC));
+        return new OwnCash(cash.totalCount(), cash.totalAmount(), market.currencyScale());
+    }
+
+    @Override
     public Summary summary(Scope scope, LocalDate from, LocalDate to) {
         MarketBrief market = market(scope);
         ZoneId zone = ZoneId.of(market.timeZone());

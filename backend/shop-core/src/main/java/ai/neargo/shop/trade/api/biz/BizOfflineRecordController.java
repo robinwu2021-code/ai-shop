@@ -130,6 +130,12 @@ public class BizOfflineRecordController {
     public record RefundBody(@NotNull @Positive Long amountMinor, @NotBlank @Size(max = 100) String reason,
             @NotNull @Positive Long expectedVersion) {}
 
+    @PreAuthorize("@apiActionGuard.check()")
+    @GetMapping("/biz/payment/shift-cash")
+    public OfflineRecordService.OwnCash ownCash(@RequestParam @Positive long openedAtMs) {
+        return records.ownCash(scope(), openedAtMs);
+    }
+
     private static Scope scope() {
         return new Scope(BizContext.current().requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo());

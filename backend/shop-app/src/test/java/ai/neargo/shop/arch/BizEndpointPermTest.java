@@ -512,6 +512,7 @@ class BizEndpointPermTest {
 
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
+                    put("/biz/payment/shift-cash", BizPerms.POS_SHIFT_OWN);
                     put("/biz/register/products", BizPerms.ORDER_CREATE);
                     put("/biz/goods/{goodsNo}", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/stock", BizPerms.STOCK);
@@ -1409,6 +1410,7 @@ class BizEndpointPermTest {
                                     || s.startsWith("pay:sv:")
                                     || s.startsWith("mch:pay:")
                                     || s.equals(BizPerms.CASH_RECEIVE)
+                                    || s.equals(BizPerms.POS_SHIFT_OWN)
                                     // 柜台结账与人工服务确认（BizManualServiceAdmissionController 在用）
                                     || s.equals(BizPerms.CHECKOUT_PREPARE)
                                     || s.equals(BizPerms.MANUAL_CONFIRM))) {
@@ -1431,7 +1433,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(131);
+        assertThat(ledger).hasSize(132);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {
