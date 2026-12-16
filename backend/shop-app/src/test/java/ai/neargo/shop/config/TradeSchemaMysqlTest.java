@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** FW-1：空库从 V1 建起；已有表、没有历史表的存量库只记基线，不执行 V1。 */
+/** FW-1：空库从 V1 建起并跑完后续迁移；已有表、没有历史表的存量库只记基线、不执行 V1，只跑 V2 起的迁移。 */
 class TradeSchemaMysqlTest {
 
     @Test
@@ -24,12 +24,14 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(1);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(2);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
+            assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
-            new JdbcTemplate(oldDs).execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY)");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).isZero();
+            new JdbcTemplate(oldDs).execute("CREATE TABLE ord_payment (id bigint PRIMARY KEY, offline_history json NULL)");
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2").isEqualTo(1);
+            assertThat(column(root, existing, "ord_payment", "pay_entry")).isEqualTo(1);
             assertThat(count(root, existing, "ord_store_order")).isZero();
             assertThat(new JdbcTemplate(oldDs).queryForObject(
                     "SELECT type FROM " + TradeSchemaConfig.HISTORY_TABLE + " WHERE version = '1'", String.class))
@@ -38,6 +40,11 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    private static int column(JdbcTemplate root, String schema, String table, String column) {
+        return root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
+                + " AND column_name = ?", Integer.class, schema, table, column);
     }
 
     private static int count(JdbcTemplate root, String schema, String table) {

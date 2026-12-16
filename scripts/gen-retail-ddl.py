@@ -176,6 +176,8 @@ ADD_COLUMNS = {
         "`request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）'",
         "`offline_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '线下记账原请求摘要'",
         "`offline_history` json NULL COMMENT '线下记账创建、更正、作废和退款留痕'",
+        # 扫码篇 AS-4（2026-12-16）：门店代收行记 near-pay 收款入口；n_trade 模块迁移 V2
+        "`pay_entry` varchar(32) DEFAULT NULL COMMENT 'near-pay 收款入口：CARD_TERMINAL 终端刷卡 / SCAN_CUSTOMER 扫顾客付款码 / SHOW_QR 显示收款码 / STATIC_QR 门店固定码 / PAY_LINK 付款链接 / ONLINE_CHECKOUT 线上结帐（门店代收行；扫码篇 AS-4，退款行沿用原收款行）'",
     ],
     'ord_refund_obligation': [
         "`input_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '义务输入摘要（防重放）'",

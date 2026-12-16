@@ -25897,6 +25897,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     request_key varchar(64) DEFAULT NULL,
     offline_request_hash char(64) DEFAULT NULL,
     offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
     version bigint NOT NULL DEFAULT 0,
     created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     created_by varchar(64) DEFAULT NULL,

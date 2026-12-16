@@ -45,11 +45,17 @@ public interface StoreTerminalPaymentResultPort {
 
     /** {@code PAYMENT_SUCCEEDED} 推送里的 P3 字段（契约 §3.1），都可空 */
     record PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
-                     String channelTradeNo, Long paidAt, String paymentMethod) {
+                     String channelTradeNo, Long paidAt, String paymentMethod, String payEntry) {
+        /** 推送没带收款入口时（扫码篇 NP-4 之前的事件） */
+        public PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
+                         String channelTradeNo, Long paidAt, String paymentMethod) {
+            this(terminalNo, authCode, cardBrand, cardLast4, entryMode, channelTradeNo, paidAt, paymentMethod, null);
+        }
+
         /** 推送没带实际付款方式时（06 号契约 §7.3 之前的事件） */
         public PaidFacts(String terminalNo, String authCode, String cardBrand, String cardLast4, String entryMode,
                          String channelTradeNo, Long paidAt) {
-            this(terminalNo, authCode, cardBrand, cardLast4, entryMode, channelTradeNo, paidAt, null);
+            this(terminalNo, authCode, cardBrand, cardLast4, entryMode, channelTradeNo, paidAt, null, null);
         }
     }
 

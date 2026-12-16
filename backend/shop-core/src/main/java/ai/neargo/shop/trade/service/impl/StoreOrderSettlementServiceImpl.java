@@ -210,6 +210,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setCurrency(c.currency());
             row.setPaidMinor(c.paidMinor());
             row.setPayChannel(c.payChannel());
+            row.setMethod(ai.neargo.shop.spi.pay.PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
+            row.setPayEntry(c.payEntry());
             try {
                 offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
             } catch (DuplicateKeyException concurrent) {

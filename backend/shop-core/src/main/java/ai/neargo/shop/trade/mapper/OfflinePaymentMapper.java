@@ -137,15 +137,17 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
      * （{@code refund_no} 只有 32 宽，超长时只写 request_key），{@code note} 记 VOID / REFUND。
      * <b>不带 {@code pay_order_no}</b>（唯一键归原收款行）、<b>不带 {@code order_no}</b>：按 order_no 求和全部来源的读口
      * （{@code PaymentPortImpl#paid}）看不到它；按 sub_order_no / biz_no 找得到。原收款行保持 CONFIRMED 不改。
+     * 付款方式与收款入口沿用原收款行（扫码篇 AS-4）；原行没记方式的旧数据仍记 CARD。
      */
     @Insert("""
-            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,pay_entry,
                 store_order_no,biz_type,biz_no,source,purpose,status,pay_channel,refund_no,request_key,corrects_record_no,
                 note,received_at,recorded_by)
-            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},'CARD',
+            SELECT 'MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},COALESCE(o.method,'CARD'),o.pay_entry,
                 #{subOrderNo},'SUB_ORDER',#{subOrderNo},'STORE_COLLECT','REFUND','CONFIRMED',#{payChannel},
                 CASE WHEN CHAR_LENGTH(#{refundNo}) <= 32 THEN #{refundNo} END,
-                #{refundNo},#{correctsRecordNo},#{kind},#{refundedAt},#{operator})
+                #{refundNo},#{correctsRecordNo},#{kind},#{refundedAt},#{operator}
+            FROM (SELECT 1 AS one) d LEFT JOIN ord_payment o ON o.tenant_no='MAIN' AND o.record_no=#{correctsRecordNo}
             """)
     int insertTerminalRefund(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
             String subOrderNo, String payChannel, String refundNo, String correctsRecordNo, String kind,
@@ -272,10 +274,10 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
-                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry)
             VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},
                 #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',#{row.subOrderNo},'STORE_COLLECT','PAY','CONFIRMED',
-                #{row.payOrderNo},#{row.payChannel})
+                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry})
             """)
     int insertCollection(OrdStoreCollection row, String recordNo);
 
