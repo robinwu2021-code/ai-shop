@@ -155,4 +155,10 @@ public class OrdAfterSale extends BaseEntity {
 
     /** 外部渠道连接编号 */
     private String connectionNo;
+
+    /** 来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空 */
+    private String sourceRequestKey;
+
+    /** 来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突 */
+    private String sourceRequestHash;
 }
