@@ -1,6 +1,6 @@
 # ai-shop 移除內嵌商城、改用 platstore
 
-狀態：2026-12-16 兩邊代碼已改完，只在本地：ai-shop 分支 `claude/v2-1-mall-port-23f620`，platstore 分支 `claude/mall-from-ai-shop`。沒有推送、合入、部署，沒有改庫，沒有連過 Nacos 或 platstore 的任何實例。驗證結果見 §10。
+狀態：2026-12-16 兩邊代碼已改完：ai-shop 分支 `claude/v2-1-mall-port-23f620`，platstore 分支 `claude/mall-from-ai-shop`。ai-shop 沒有合入、部署。platstore 已合進它自己的 main，`svc-client:0.1.1-SNAPSHOT` 已發布，.80 有一個測試實例；沒有動生產庫、Nacos 配置或 .81。驗證結果見 §10。
 
 > 本次上線先發內嵌商城，留在 `n_base`，不搬庫；本文的替換之後單獨發。合入 `main` / `v2`、建表、配置、部署都要用戶另行批准。
 
@@ -145,8 +145,8 @@ Pocket 與 B App 對空訂閱的處理已讀代碼確認：Pocket 用可空讀�
 |---|---|---|
 | S1 | platstore：合併目錄與交易兩條分支、補齊接口、改寫入契約 | 已完成，本地提交 |
 | S2 | ai-shop：入口全部改走 platstore，刪除內嵌商城 | 已完成，本地提交 |
-| S3 | 發布 `svc-client:0.1.1-SNAPSHOT`（Nexus 上取不到，platstore 編譯要用） | 待批准 |
-| S4 | 部署完整的 platstore 實例並登記到 Nacos；測試環境演練交接與回退 | 待批准 |
+| S3 | 發布 `svc-client:0.1.1-SNAPSHOT`（Nexus 上取不到，platstore 編譯要用） | 已完成 |
+| S4 | 部署完整的 platstore 實例並登記到 Nacos；測試環境演練交接與回退 | 測試實例已部署並驗證；交接與回退演練待批准 |
 | S5 | 按 §7 的順序切換 .81 | 待批准 |
 
 ## §9 決定
@@ -172,6 +172,8 @@ Pocket 與 B App 對空訂閱的處理已讀代碼確認：Pocket 用可空讀�
 - 運營端的訂單、待核款、經營類型、目錄分類、訂單詳情、門店訂閱都能讀。
 - 停掉 platstore 後：商城頁、訂閱頁、運營訂單回 503；門店上下文仍有權益；經營類型用快取；仍能開第二家店，商城那一步延後。
 
+**測試實例：通過。** 2026-12-16 在 .80 部署了完整的交易測試實例（Nacos 分組 `PLATSTORE_TRADE_TEST`，只有合成資料，說明在 platstore 倉庫 `deploy/trade-test/README.md`）。本機 ai-shop 經 Nacos 找到它，跑通同一個測試，包括中途真的停掉容器。
+
 **platstore：** 全套 443 項通過（跳過 5 項）。
 
 **ai-shop 相關測試：** 改動涉及的都通過。下面這些仍失敗，在移除前的 `d70233830` 上跑也一樣失敗：
@@ -190,4 +192,4 @@ Pocket 與 B App 對空訂閱的處理已讀代碼確認：Pocket 用可空讀�
 - ai-shop 的市場固定為台灣（`TaiwanMarketPort`），所以門店都按 TWD 開通。**platstore 必須發布 TWD 的套餐與商品**，否則商品列表是空的。
 - 既有問題，未改：打開 `shop.capabilities.plan-confirmation`（預設關）後，待開業門店讀 `/biz/store/context` 被拒（`STORE_DISABLED`），只放行 `/mall/` 下的路徑。
 
-**沒有驗證：** 經 Nacos 找服務、.81 的真實資料、切換與回退演練、付費單、硬體發貨，以及 Pocket 與 B App 真機上遇到空訂閱的表現（只讀過代碼）。
+**沒有驗證：** .81 的真實資料、切換與回退演練、付費單、硬體發貨，以及 Pocket 與 B App 真機上遇到空訂閱的表現（只讀過代碼）。

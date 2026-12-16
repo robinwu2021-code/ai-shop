@@ -25,6 +25,7 @@ import java.util.*;
 /**
  * The whole application against a real platstore process, over HTTP in both directions. Needs SHOP_TEST_DB=mysql and
  * platstore's JointServerTest running: JOINT_PORT is platstore, JOINT_HOST_PORT this server, JOINT_STOP stops platstore.
+ * With JOINT_NACOS set it uses a deployed instance instead, and whoever runs it stops that one when JOINT_STOP appears.
  */
 @EnabledIfEnvironmentVariable(named = "JOINT_PORT", matches = "\\d+")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = {
@@ -52,7 +53,19 @@ class PlatstoreJointFlowTest {
     @DynamicPropertySource
     static void addresses(DynamicPropertyRegistry properties) {
         properties.add("server.port", () -> System.getenv("JOINT_HOST_PORT"));
-        properties.add("shop.services.targets.PLATSTORE", () -> "http://127.0.0.1:" + System.getenv("JOINT_PORT"));
+        if (System.getenv("JOINT_NACOS") == null) {
+            properties.add("shop.services.targets.PLATSTORE", () -> "http://127.0.0.1:" + System.getenv("JOINT_PORT"));
+            return;
+        }
+        // A deployed instance: found through Nacos, with the keys it was deployed with.
+        properties.add("shop.nacos.enabled", () -> "true");
+        properties.add("shop.nacos.register.enabled", () -> "false");
+        properties.add("shop.nacos.discovery.services.PLATSTORE", () -> "platstore");
+        properties.add("shop.nacos.server-addr", () -> System.getenv("JOINT_NACOS"));
+        for (String name : List.of("GROUP", "NAMESPACE", "USERNAME", "PASSWORD"))
+            properties.add("shop.nacos." + name.toLowerCase(Locale.ROOT), () -> System.getenv("SHOP_NACOS_" + name));
+        properties.add("shop.commerce.mall.gateway-signing-key", () -> System.getenv("PLATSTORE_GATEWAY_SIGNING_KEY"));
+        properties.add("shop.commerce.mall.host-signing-key", () -> System.getenv("PLATSTORE_TRADE_HOST_SIGNING_KEY"));
     }
 
     record Reply(int status, JsonNode body) {
