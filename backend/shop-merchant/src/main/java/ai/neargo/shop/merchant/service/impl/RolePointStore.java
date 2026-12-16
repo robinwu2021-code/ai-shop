@@ -1,5 +1,8 @@
 package ai.neargo.shop.merchant.service.impl;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.merchant.entity.MchRole;
 import java.time.Duration;
@@ -15,6 +18,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -105,8 +109,20 @@ public class RolePointStore {
         return out;
     }
 
-    /** 整体替换一个角色的权限码（建角色、改角色） */
+    /** 独立换权也要更新角色版本，其他实例才能在下次请求时丢弃旧权限。 */
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public void replace(String entityNo, String roleCode, Set<String> perms) {
+        int updated = jdbc.update("UPDATE mch_role SET version=version+1"
+                        + " WHERE tenant_no='MAIN' AND entity_no=:entity AND role_code=:role AND deleted=0",
+                new MapSqlParameterSource("entity", entityNo).addValue("role", roleCode));
+        if (updated != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        replaceAfterRoleWrite(entityNo, roleCode, perms);
+    }
+
+    /** 调用方已在同一事务内插入角色或通过乐观锁更新版本。 */
+    void replaceAfterRoleWrite(String entityNo, String roleCode, Set<String> perms) {
         delete(entityNo, roleCode);
         var params = perms.stream().map(p -> new MapSqlParameterSource("entity", entityNo)
                 .addValue("role", roleCode).addValue("perm", p)).toArray(MapSqlParameterSource[]::new);

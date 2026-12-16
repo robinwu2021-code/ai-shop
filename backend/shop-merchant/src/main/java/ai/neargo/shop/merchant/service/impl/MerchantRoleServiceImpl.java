@@ -63,7 +63,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         r.setName(clean);
         r.setBuiltin(false);
         DataScopeContext.executeWithoutScope(() -> roleMapper.insert(r));
-        points.replace(merchantNo, r.getRoleCode(), sorted(codes));
+        points.replaceAfterRoleWrite(merchantNo, r.getRoleCode(), sorted(codes));
 
         audit.role(merchantNo, StaffAuditLogger.ROLE_CREATE,
                 r.getRoleCode(), "新建角色「" + clean + "」：" + labels(codes));
@@ -85,7 +85,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         String before = labels(points.of(r.getEntityNo(), roleCode));
         r.setName(clean);
         updateVersion(r);
-        points.replace(r.getEntityNo(), roleCode, sorted(codes));
+        points.replaceAfterRoleWrite(r.getEntityNo(), roleCode, sorted(codes));
 
         audit.role(merchantNo, StaffAuditLogger.ROLE_UPDATE, roleCode,
                 "角色「" + clean + "」权限：" + before + " → " + labels(codes));
@@ -133,7 +133,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         var codes = new java.util.HashSet<>(requirePerms(editable));
         codes.addAll(fixed);
         updateVersion(r);
-        points.replace(MchRole.BUILTIN_ENTITY, roleCode, sorted(codes));
+        points.replaceAfterRoleWrite(MchRole.BUILTIN_ENTITY, roleCode, sorted(codes));
         return toVO(r, codes, 0);
     }
 

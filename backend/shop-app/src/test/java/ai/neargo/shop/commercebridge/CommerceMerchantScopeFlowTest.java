@@ -303,6 +303,8 @@ class CommerceMerchantScopeFlowTest {
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             // Owner access retains the entity aggregate even without a staff CUSTOMER grant in S.
             new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "REGISTER_S", Set.of());
+            assertMemberDenied(mvc, memberStats(token, "S"), true);
+            assertMemberDenied(mvc, memberStats(token, null), true);
             f.jdbc.update("UPDATE mch_account SET is_owner=1 WHERE mch_account_no='MA'");
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             clearInvocations(members);

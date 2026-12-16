@@ -29,6 +29,8 @@
 
 ## §2 实施计划与调用链
 
+缓存回归验收先复现跨门店会员查询在直接换权后仍被拒绝，再让独立替换入口在平台事务内递增角色版本。角色服务已插入或乐观锁更新角色行时复用本次版本。用同一个员工 Token 验证授权、撤权和重新授权。
+
 1. 先写权限矩阵、规则失效和缓存测试，验证旧代码缺少实现。应用 [V761](../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)，资源重扫更新同一行，规则独立于 sys_api_resource_point 的重建。
 2. 由现有 MerchantTokenAuthFilter 和 BizContextFilter 解析当前身份。MVC 绑定并验证 DTO 后，Spring 方法安全执行 `@PreAuthorize("@apiActionGuard.check(#body)")`。沿用 DEFER 扫描机制，无需新增代理，网关预检开关不能替代此处鉴权。
 3. [ApiActionGuard](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/ApiActionGuard.java) 要求显式 X-Store-No 与当前授权店一致，按 MVC 匹配的模板、HTTP 方法和 handler 选择资源。类型选择器 [OfflineRecordSelector](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/OfflineRecordSelector.java) 提取 method。请求体只解析一次。

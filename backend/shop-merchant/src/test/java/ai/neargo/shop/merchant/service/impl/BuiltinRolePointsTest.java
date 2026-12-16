@@ -26,7 +26,7 @@ class BuiltinRolePointsTest {
         var result = service.updateBuiltinPoints("MANAGER", List.of(BizPerms.CASH_RECEIVE));
         var expected = Set.of(BizPerms.STAFF_PWD_RESET, BizPerms.INVOICE_SETUP, BizPerms.CASH_RECEIVE);
         assertEquals(expected, Set.copyOf(result.perms()));
-        verify(points).replace("*", "MANAGER", expected);
+        verify(points).replaceAfterRoleWrite("*", "MANAGER", expected);
         assertThrows(BizException.class, () -> service.updateBuiltinPoints("CLERK",
                 List.of(BizPerms.CASH_RECEIVE, BizPerms.STAFF_PWD_RESET)));
         assertThrows(BizException.class, () -> service.updateBuiltinPoints("MANAGER", List.of(BizPerms.STORE_ADMIN)));
