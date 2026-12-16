@@ -74,6 +74,8 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 @Service
 public class StoreOrderServiceImpl implements StoreOrderService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StoreOrderServiceImpl.class);
+
     /** 订单改造 K2：取消（P2）经状态机 */
     private TradeStatusWriter statusWriter;
 
@@ -220,6 +222,32 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 || cmd.lines().stream().anyMatch(l -> !OrdItem.LINE_CUSTOM.equals(l.kind())))
             throw BizException.of(ErrorCode.BAD_REQUEST);
         return kind;
+    }
+
+    @Override
+    public int cancelAbandonedQuickPay(java.time.Duration idle, int limit) {
+        var cutoff = java.time.LocalDateTime.now().minus(idle);
+        var abandoned = unscoped(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("order_kind", KIND_QUICK_PAY).eq("status", OrdSubOrder.WAIT_PAY).eq("pay_state", "UNPAID")
+                .lt("created_at", cutoff)
+                .notExists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+                        + " AND t.store_order_no=ord_store_order.store_order_no AND (t.status IN"
+                        + " ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') OR t.updated_at >= {0})", cutoff)
+                // 收过一部分钱的不自动取消，留给店员退款或补收
+                .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
+                        + " AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0")
+                .orderByAsc("id").last("LIMIT " + Math.max(1, limit))));
+        int cancelled = 0;
+        for (var order : abandoned) {
+            try {
+                cancel(new Scope(order.getEntityNo(), order.getStoreNo(), "SYSTEM", false, false), order.getStoreOrderNo(),
+                        "QUICK_PAY_TIMEOUT");
+                cancelled++;
+            } catch (RuntimeException e) {
+                log.warn("[store-order] 快捷支付 {} 这一轮不取消：{}", order.getStoreOrderNo(), e.toString());
+            }
+        }
+        return cancelled;
     }
 
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */

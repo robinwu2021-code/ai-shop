@@ -167,7 +167,7 @@ class PaymentReadRouterTest {
         try(var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("api");context.register(SecurityConfiguration.class);
             context.registerBean("perm",PermChecker.class,()->new PermChecker(context.getBeanProvider(LivePermResolver.class)));
-            context.registerBean(BizPaymentController.class,()->new BizPaymentController(normal,router));context.refresh();
+            context.registerBean(BizPaymentController.class,()->new BizPaymentController(normal,router,null));context.refresh();
             var controller = context.getBean(BizPaymentController.class);
             BizContext.set(scope(Set.of()));
             assertThatThrownBy(()->controller.collectStatus("SANDBOX")).isInstanceOf(BizException.class);

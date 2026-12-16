@@ -22,6 +22,7 @@ import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
 import ai.neargo.shop.pay.openapp.service.AppGrantService.GrantView;
+import ai.neargo.shop.paybridge.StoreOrderCollectionService;
 import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
@@ -49,8 +50,10 @@ public class BizPaymentController {
 
     private final BizPaymentAppService app;
     private final PaymentReadRouter reads;
+    private final StoreOrderCollectionService collections;
 
-    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads) {
+    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads, StoreOrderCollectionService collections) {
+        this.collections = collections;
         this.app = app;
         this.reads = reads;
     }
@@ -119,12 +122,14 @@ public class BizPaymentController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
     @PostMapping("/biz/payment/collection")
-    public CollectView collect(@RequestBody CollectReq req) {
+    public StoreOrderCollectionService.Collection collect(@RequestBody CollectReq req) {
         if (req.requestKey() != null && !req.requestKey().matches("[A-Za-z0-9_.:-]{8,64}")) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
-        return app.collect(BizContext.requireStoreNo(), req.amountMinor(), req.subject(), req.expireMinutes(),
-                req.bizNo(), req.presentAs(), req.requestKey());
+        return collections.collect(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                new StoreOrderCollectionService.QuickCollect(req.amountMinor(), req.subject(), req.expireMinutes(),
+                        req.bizNo(), req.presentAs(), req.requestKey()));
     }
 
     // ---- 本店静态收款码（F45） ----

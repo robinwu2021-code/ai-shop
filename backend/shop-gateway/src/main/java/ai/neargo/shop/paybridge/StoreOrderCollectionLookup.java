@@ -51,7 +51,7 @@ public class StoreOrderCollectionLookup {
             return Optional.empty();
         }
         return Optional.of(new PaidCollection(row.payOrderNo(), storeNo, row.bizRef().no(), row.currency(),
-                row.paidMinor(), row.channel()));
+                row.paidMinor(), row.channel(), row.method(), row.payEntry(), row.succeededAt()));
     }
 
     /**

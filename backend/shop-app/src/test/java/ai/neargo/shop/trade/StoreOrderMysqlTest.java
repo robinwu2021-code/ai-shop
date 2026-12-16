@@ -184,6 +184,7 @@ class StoreOrderMysqlTest {
     @Autowired FakeCollectionRefunds collectionRefunds;
     @Autowired ai.neargo.shop.trade.service.OrderPageQueryService queries;
     @Autowired ai.neargo.shop.trade.service.MoneySummaryService moneySummary;
+    @Autowired SubOrderMapper subOrders;
 
     @BeforeEach
     void reset() {
@@ -1153,6 +1154,68 @@ class StoreOrderMysqlTest {
                 moneySummary.summary("E1", List.of("S1"), LocalDate.of(2000, 1, 1), LocalDate.of(2100, 1, 1)).totals().stream()
                         .filter(t -> "TWD".equals(t.currency())).mapToLong(t -> t.netMinor()).sum());
         assertEquals(List.of(), moneySummary.summary("E1", List.of(), null, null).totals());
+    }
+
+    private void idle(String storeOrderNo) {
+        jdbc.update("UPDATE ord_store_order SET created_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
+        jdbc.update("UPDATE ord_terminal_payment SET updated_at=DATE_SUB(NOW(3), INTERVAL 2 HOUR) WHERE store_order_no=?", storeOrderNo);
+    }
+
+    /** N3：只取消闲置的快捷支付单；收款码还开着的、收过一部分的、业务订单、刚建的都不动 */
+    @Test
+    void od4AbandonedQuickPayIsCancelledOnceItsCollectionIsClosed() {
+        var expired = createKind("POS-OD4-E", "QUICK_PAY", null, null, List.of(custom(1, 300, null, null)));
+        var open = createKind("POS-OD4-O", "QUICK_PAY", null, null, List.of(custom(1, 300, null, null)));
+        var partial = createKind("POS-OD4-P", "QUICK_PAY", null, null, List.of(custom(1, 300, null, null)));
+        var normal = createKind("POS-OD4-N", null, null, null, List.of(custom(1, 300, null, null)));
+        var fresh = createKind("POS-OD4-F", "QUICK_PAY", null, null, List.of(custom(1, 300, null, null)));
+        for (var v : List.of(expired, open)) {
+            String no = "SOC-" + v.storeOrderNo();
+            collectionAttempts.begin("E1", "S1", v.storeOrderNo(), "LINK", no, 300, "TWD", Instant.now().plusSeconds(600), "U1");
+            collectionAttempts.created(no, "PYO-" + v.storeOrderNo(), Instant.now().plusSeconds(600));
+        }
+        jdbc.update("UPDATE ord_terminal_payment SET status='EXPIRED' WHERE store_order_no=?", expired.storeOrderNo());
+        pay(partial, 100);
+        for (var v : List.of(expired, open, partial, normal)) idle(v.storeOrderNo());
+
+        orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
+
+        assertEquals("CANCELLED", orders.get(CLERK, expired.storeOrderNo()).status());
+        for (var v : List.of(open, partial, normal, fresh))
+            assertNotEquals("CANCELLED", orders.get(CLERK, v.storeOrderNo()).status(), v.clientOrderNo());
+    }
+
+    /** C4：「＋收款」在真库里落一张快捷支付单和一条收款尝试；同一请求重送不多建；付款后订单付清 */
+    @Test
+    void od5QuickCollectLandsAsAnOrderWithAnAttempt() {
+        var pay = org.mockito.Mockito.mock(ai.neargo.shop.payclient.BizPaymentAppService.class);
+        org.mockito.Mockito.when(pay.collectStoreOrder(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(), any(), any()))
+                .thenReturn(new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PYO-OD5", "t", System.currentTimeMillis() + 60_000,
+                        "https://x/t", 45600L, "TWD", "午餐", "S"));
+        var stores = org.mockito.Mockito.mock(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class);
+        org.mockito.Mockito.when(stores.storeByNo("S1")).thenReturn(java.util.Optional.of(
+                new ai.neargo.shop.spi.user.PaymentCollectionFactsPort.StoreFact(1, "MAIN", "S1", "E1", "TW")));
+        var market = org.mockito.Mockito.mock(ai.neargo.shop.spi.pay.MarketPort.MarketBrief.class);
+        org.mockito.Mockito.when(market.currency()).thenReturn("TWD");
+        var markets = org.mockito.Mockito.mock(ai.neargo.shop.spi.pay.MarketPort.class);
+        org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
+        var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
+        var service = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+        service.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
+                beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
+                beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
+        var req = new ai.neargo.shop.paybridge.StoreOrderCollectionService.QuickCollect(45600L, "午餐", 30, null, null, "REQ-OD5-00001");
+        var r = service.collect("E1", "S1", "U1", req);
+        assertEquals(r.storeOrderNo(), service.collect("E1", "S1", "U1", req).storeOrderNo());
+        var row = jdbc.queryForMap("SELECT order_kind,remark,operator_no,invoice_timing,pay_amount FROM ord_store_order WHERE store_order_no=?",
+                r.storeOrderNo());
+        assertEquals(List.of("QUICK_PAY", "午餐", "U1", "MANUAL", 45600L), List.of(row.get("order_kind"), row.get("remark"),
+                row.get("operator_no"), row.get("invoice_timing"), row.get("pay_amount")));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_payment WHERE store_order_no=? AND entry='COLLECT_LINK'"
+                + " AND status='PENDING' AND pay_order_no='PYO-OD5'", Integer.class, r.storeOrderNo()));
+        settlements.attachCollection(collection("PYO-OD5", "S1", r.storeOrderNo(), "TWD", 45600));
+        assertEquals("PAID", jdbc.queryForObject("SELECT pay_state FROM ord_store_order WHERE store_order_no=?", String.class, r.storeOrderNo()));
     }
 
     // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）

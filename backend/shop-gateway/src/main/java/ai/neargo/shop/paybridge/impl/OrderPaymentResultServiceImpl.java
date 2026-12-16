@@ -51,6 +51,17 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     private ai.neargo.shop.paybridge.StoreOrderCollectionLookup collections;
     private ai.neargo.shop.trade.service.StoreOrderSettlementService settlements;
 
+    /** 收款尝试（按尝试号查是哪个入口发起的）与到账回执（播报）；没装时为空 */
+    private ai.neargo.shop.trade.service.CollectionAttempts attempts;
+    private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
+
+    @Autowired(required = false)
+    public void setCollectionAttempts(ObjectProvider<ai.neargo.shop.trade.service.CollectionAttempts> attempts,
+                                      ObjectProvider<ai.neargo.shop.trade.service.StoreCollectionReceipts> receipts) {
+        this.attempts = attempts.getIfAvailable();
+        this.receipts = receipts.getIfAvailable();
+    }
+
     @Autowired(required = false)
     public void setStoreOrderCollections(ObjectProvider<ai.neargo.shop.pay.client.PayBizInternalApi> pay,
                                          ObjectProvider<ai.neargo.shop.trade.service.StoreOrderSettlementService> settlements) {
@@ -148,10 +159,15 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         return terminalAck(eventId, sha, orderNo, () -> terminalPayments.refunded(orderNo, eventId, facts));
     }
 
-    /** 终端收款的结果：尝试号（TPA…）且业务类型是 {@code STORE_ORDER}（28 号 AS2：不再收 {@code MALL_ORDER} 的终端结果） */
+    /**
+     * 终端收款的结果：业务类型是 {@code STORE_ORDER}（28 号 AS2：不再收 {@code MALL_ORDER} 的终端结果），入口看收款尝试行的
+     * {@code entry}（订单领域 C5）；查不到尝试行时按终端尝试号前缀，交终端服务回答
+     */
     private boolean terminalResult(JsonNode fact, String orderNo) {
-        return terminalPayments != null && orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX)
-                && STORE_ORDER.equals(fact.path("bizType").asString());
+        if (terminalPayments == null || !STORE_ORDER.equals(fact.path("bizType").asString())) return false;
+        var entry = attempts == null ? java.util.Optional.<String>empty() : attempts.entryOf(orderNo);
+        return entry.map(ai.neargo.shop.trade.service.CollectionEntry.TERMINAL::contains)
+                .orElseGet(() -> orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX));
     }
 
     private Ack succeeded(JsonNode fact, String raw) {
@@ -264,6 +280,8 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             throw new ResponseStatusException(HttpStatus.CONFLICT, "payment result not confirmed");
         }
         boolean attached = settlements.attachCollection(confirmed.get());
+        // 没挂上（已由对账补入等）也写：同一支付单只有一条，钱是真到了
+        if (receipts != null) receipts.record(confirmed.get());
         return attached ? new Ack(eventId, sha, "APPLIED", null)
                 : ignored(eventId, sha, bizNo, "collection already attached or no matching store order");
     }

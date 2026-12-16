@@ -84,6 +84,9 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
         this.clock = clock;
     }
 
+    @Autowired(required = false)
+    private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
+
     // ------------------------------------------------------------------ 建
 
     @Override
@@ -192,6 +195,11 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
         return transition(row.getAttemptNo(), Set.of(CLOSING), CANCELLED, null);
     }
 
+    @Override
+    public java.util.Optional<String> entryOf(String attemptNo) {
+        return java.util.Optional.ofNullable(unscoped(() -> byAttempt(attemptNo))).map(OrdTerminalPayment::getEntry);
+    }
+
     // ------------------------------------------------------------------ 对账
 
     @Override
@@ -226,6 +234,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
             case CollectionStatusPort.PAID -> {
                 if (s.paid() == null) return false;
                 settlements.attachCollection(s.paid());
+                if (receipts != null) receipts.record(s.paid());
                 return unscoped(() -> attempts.update(null, update(row.getAttemptNo(), UNRESOLVED, SUCCEEDED)
                         .set("paid_minor", s.paid().paidMinor()).set("pay_channel", s.paid().payChannel())
                         .set("payment_method", s.paid().paymentMethod()).set("paid_at", now()))) == 1;

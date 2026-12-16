@@ -65,7 +65,7 @@ class SandboxPaymentReadHttpTest {
                     beans.getBeanProvider(InternalServiceInterceptor.class));
             var normal=new RemoteBizPaymentAppService(new NearPayClients().payBizInternalApi(http),new NearPayClients().payBizV2InternalApi(http),fixture.audit);
             var router=new PaymentReadRouter(normal,fixture.configured,new NearPayClients().sandboxPaymentReadApi(http),fixture.jdbc.getDataSource(),fixture.identities,fixture.audit,fixture.merchants);
-            var mvc=MockMvcBuilders.standaloneSetup(new BizPaymentController(normal,router)).build();
+            var mvc=MockMvcBuilders.standaloneSetup(new BizPaymentController(normal,router,null)).build();
             mvc.perform(get("/biz/payment/collect-status").header(PaymentReadRouter.HEADER,"SANDBOX"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.channels[0]").value("AI_SHOP_UME_SANDBOX"));
             mvc.perform(get("/biz/payment/orders").header(PaymentReadRouter.HEADER,"SANDBOX")

@@ -81,14 +81,22 @@ public class StoreOrderCollectionReconcileJob implements JobHandler {
                 110, 120, true, true);
     }
 
+    private java.util.List<OrdSubOrder> waiting(LocalDateTime since, boolean quickPay) {
+        return DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
+                .eq("tenant_no", "MAIN").apply(ai.neargo.shop.trade.service.impl.StoreSaleNumbers.COLLECTABLE)
+                .eq("status", OrdSubOrder.WAIT_PAY).ge("created_at", since)
+                .eq(quickPay, "order_kind", ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY)
+                .ne(!quickPay, "order_kind", ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY)
+                .orderByDesc("id").last("LIMIT " + Math.max(1, limit))));
+    }
+
     @Override
     public JobResult run(JobInvocation invocation) {
         if (collections == null) return JobResult.ok("没有接独立支付服务，跳过");
         LocalDateTime since = LocalDateTime.now(clock).minusHours(lookbackHours);
-        var waiting = DataScopeContext.executeWithoutScope(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>()
-                .eq("tenant_no", "MAIN").apply(ai.neargo.shop.trade.service.impl.StoreSaleNumbers.COLLECTABLE)
-                .eq("status", OrdSubOrder.WAIT_PAY).ge("created_at", since)
-                .orderByDesc("id").last("LIMIT " + Math.max(1, limit))));
+        // 快捷支付单独算名额：没付的快捷支付单很多，不能挤掉业务订单（订单领域 N8）
+        var waiting = new java.util.ArrayList<OrdSubOrder>(waiting(since, false));
+        waiting.addAll(waiting(since, true));
         int attached = 0;
         int failed = 0;
         for (OrdSubOrder sub : waiting) {

@@ -64,7 +64,7 @@ class RemoteBizPaymentAppServiceTest {
         when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(PortResult.ok(view));
 
-        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789");
+        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789", null);
         remote.collect("S-1", 500L, "Tea", null, null, null);
 
         var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);

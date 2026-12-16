@@ -58,6 +58,79 @@ public class StoreOrderCollectionService {
         this.clock = clock;
     }
 
+    /** 「＋收款」先建订单要的：建单、门店币种。没装时为空，「＋收款」照旧只建支付单 */
+    private ai.neargo.shop.trade.service.StoreOrderService orders;
+    private ai.neargo.shop.spi.user.PaymentCollectionFactsPort stores;
+    private ai.neargo.shop.spi.pay.MarketPort markets;
+
+    @Autowired
+    public void setQuickPay(ObjectProvider<ai.neargo.shop.trade.service.StoreOrderService> orders,
+            ObjectProvider<ai.neargo.shop.spi.user.PaymentCollectionFactsPort> stores,
+            ObjectProvider<ai.neargo.shop.spi.pay.MarketPort> markets) {
+        this.orders = orders.getIfAvailable();
+        this.stores = stores.getIfAvailable();
+        this.markets = markets.getIfAvailable();
+    }
+
+    /**
+     * 一次出码的结果：near-pay 的 {@code CollectView} 各项，加订单号、收款尝试号、入口与状态。没有订单的旧式收款后四项为空。
+     */
+    public record Collection(String payOrderNo, String token, long expireAt, String checkoutUrl, Long amountMinor,
+                             String currency, String subject, String storeName, String storeOrderNo, String attemptNo,
+                             String entry, String status) {
+        static Collection of(CollectView v, String storeOrderNo, String attemptNo, String entry) {
+            return new Collection(v.payOrderNo(), v.token(), v.expireAt(), v.checkoutUrl(), v.amountMinor(), v.currency(),
+                    v.subject(), v.storeName(), storeOrderNo, attemptNo, entry, attemptNo == null ? null : "PENDING");
+        }
+    }
+
+    /** @param bizNo 已有的门店订单号，空 = 新收一笔；{@code presentAs} 空 = 付款链接（旧版端不传） */
+    public record QuickCollect(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs,
+                               String requestKey) { }
+
+    /**
+     * 「＋收款」（订单领域 C4、A6）：没带订单号先建一张快捷支付单再出码；带的是本店门店订单号就收那张单。发票留给店员手动开（N6）。
+     * 顾客自己填金额的、带别的业务单号的、沙箱试卖门店照旧只建支付单。同一 {@code requestKey} 重送回同一张单、同一笔收款。
+     */
+    public Collection collect(String merchantNo, String storeNo, String operatorNo, QuickCollect c) {
+        String presentAs = c.presentAs() == null ? "LINK" : c.presentAs();
+        boolean named = c.bizNo() != null && !c.bizNo().isBlank();
+        String storeOrderNo = named ? storeOrderNo(merchantNo, storeNo, c.bizNo()) : null;
+        if (orders == null || stores == null || markets == null || pay.sandboxStore(storeNo)
+                || c.amountMinor() == null || named && storeOrderNo == null) {
+            return Collection.of(pay.collect(storeNo, c.amountMinor(), c.subject(), c.expireMinutes(), c.bizNo(),
+                    c.presentAs(), c.requestKey()), null, null, null);
+        }
+        if (!PRESENT.contains(presentAs) || c.amountMinor() <= 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        String key = c.requestKey() != null ? c.requestKey() : java.util.UUID.randomUUID().toString();
+        if (storeOrderNo == null) storeOrderNo = quickOrder(merchantNo, storeNo, operatorNo, c, key);
+        return collection(merchantNo, storeNo, operatorNo,
+                new Create(storeOrderNo, presentAs, key, c.amountMinor(), c.expireMinutes()), c.subject());
+    }
+
+    private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
+        OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
+                .eq("store_order_no", bizNo));
+        return sub == null ? null : sub.getStoreOrderNo();
+    }
+
+    private String quickOrder(String merchantNo, String storeNo, String operatorNo, QuickCollect c, String key) {
+        String currency = stores.storeByNo(storeNo).flatMap(s -> markets.find(s.market()))
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).currency();
+        if ("TWD".equals(currency) && c.amountMinor() % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        String subject = c.subject() == null || c.subject().isBlank() ? null : c.subject().strip();
+        String clientOrderNo = CollectionNumbers.of("QP", storeNo, key);
+        return orders.create(
+                new ai.neargo.shop.trade.service.StoreOrderService.Scope(merchantNo, storeNo, operatorNo, false, false),
+                new ai.neargo.shop.trade.service.StoreOrderService.CreateCmd(clientOrderNo, clientOrderNo, "POS", currency,
+                        java.util.List.of(new ai.neargo.shop.trade.service.StoreOrderService.LineCmd("CUSTOM", null, 1,
+                                c.amountMinor(), subject == null ? "收款" : subject, "TAXABLE", null)),
+                        java.util.List.of(), null, "MANUAL", null, null, null,
+                        new ai.neargo.shop.trade.service.StoreOrderService.Source(null, null,
+                                ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY), subject)).storeOrderNo();
+    }
+
     /** 占位行的过期时间（建成后换成 near-pay 给的）：只用来放开一直没确认的占位，宁长勿短 */
     static final Duration PLACEHOLDER_EXPIRY = Duration.ofDays(1);
 
@@ -67,6 +140,13 @@ public class StoreOrderCollectionService {
 
     /** @param operatorNo 发起的员工（记在收款尝试上，可空） */
     public CollectView create(String merchantNo, String storeNo, String operatorNo, Create c) {
+        var r = collection(merchantNo, storeNo, operatorNo, c, null);
+        return new CollectView(r.payOrderNo(), r.token(), r.expireAt(), r.checkoutUrl(), r.amountMinor(), r.currency(),
+                r.subject(), r.storeName());
+    }
+
+    /** @param subject 付款页上显示的收款说明，空 = 店名 */
+    public Collection collection(String merchantNo, String storeNo, String operatorNo, Create c, String subject) {
         if (c.presentAs() == null || !PRESENT.contains(c.presentAs())) throw BizException.of(ErrorCode.BAD_REQUEST);
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
@@ -80,15 +160,18 @@ public class StoreOrderCollectionService {
         // near-pay 对 TWD 只收整数元（G4）
         if ("TWD".equals(sub.getCurrency()) && due % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         String outOrderNo = outOrderNo(storeNo, sub.getStoreOrderNo(), c.requestKey());
+        String entry = ai.neargo.shop.trade.service.CollectionEntry.ofPresentAs(c.presentAs());
         CollectionAttempts local = attempts.getIfAvailable();
         if (local == null) {
-            return pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(), outOrderNo);
+            return Collection.of(pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(),
+                    outOrderNo, subject), sub.getStoreOrderNo(), outOrderNo, entry);
         }
         CollectionAttempts.Begun begun = local.begin(sub.getEntityNo(), storeNo, sub.getStoreOrderNo(), c.presentAs(),
                 outOrderNo, due, sub.getCurrency(), clock.instant().plus(PLACEHOLDER_EXPIRY), operatorNo);
         CollectView view;
         try {
-            view = pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(), outOrderNo);
+            view = pay.collectStoreOrder(storeNo, due, sub.getStoreOrderNo(), c.presentAs(), c.expireMinutes(), outOrderNo,
+                    subject);
         } catch (BizException rejected) {
             local.rejected(begun, rejected.errorCode().name());
             throw rejected;
@@ -97,7 +180,7 @@ public class StoreOrderCollectionService {
             throw unknown;
         }
         local.created(outOrderNo, view.payOrderNo(), Instant.ofEpochMilli(view.expireAt()));
-        return view;
+        return Collection.of(view, sub.getStoreOrderNo(), outOrderNo, entry);
     }
 
     /** {@code SOC} 收款单号（{@link CollectionNumbers}）：门店｜门店订单号｜请求键 */

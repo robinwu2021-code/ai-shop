@@ -133,8 +133,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
 
     @Override
     public CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
-                                         Integer expireMinutes, String outOrderNo) {
-        CollectView result = unwrap(() -> pay.collect(storeNo, new CollectReq(operator(), amountMinor, null, expireMinutes,
+                                         Integer expireMinutes, String outOrderNo, String subject) {
+        CollectView result = unwrap(() -> pay.collect(storeNo, new CollectReq(operator(), amountMinor, subject, expireMinutes,
                 storeOrderNo, presentAs, "STORE_ORDER", outOrderNo)));
         auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "门店订单收款 " + storeOrderNo + " " + amountMinor);
         return result;
@@ -280,6 +280,11 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
         if (sandbox != null) sandbox.accept(result);
         auditLogPort.record("BIZ_PAY_QUERY", storeNo + "/" + payOrderNo, "收款查单");
         return result;
+    }
+
+    @Override
+    public boolean sandboxStore(String storeNo) {
+        return sandbox(storeNo) != null;
     }
 
     private SandboxSkuSettlement sandbox(String storeNo) {

@@ -279,9 +279,9 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry,received_at)
             VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},
                 #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',#{row.subOrderNo},'STORE_COLLECT','PAY','CONFIRMED',
-                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},NOW(3))
+                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},COALESCE(#{paidAt},NOW(3)))
             """)
-    int insertCollection(OrdStoreCollection row, String recordNo);
+    int insertCollection(OrdStoreCollection row, String recordNo, LocalDateTime paidAt);
 
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"

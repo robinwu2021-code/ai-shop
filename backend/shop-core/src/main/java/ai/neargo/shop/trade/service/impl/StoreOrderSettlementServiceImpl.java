@@ -213,7 +213,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setMethod(ai.neargo.shop.spi.pay.PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
             row.setPayEntry(c.payEntry());
             try {
-                offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD));
+                offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD), c.paidAt() == null ? null
+                        : java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(c.paidAt()), java.time.ZoneId.systemDefault()));
             } catch (DuplicateKeyException concurrent) {
                 // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
                 return false;

@@ -297,6 +297,28 @@ class OrderPaymentResultServiceTest {
         verifyNoInteractions(lookup, settlements, orders);
     }
 
+    /** 订单领域 C5、F5：是不是终端收款看收款尝试行的入口，不看单号前缀；订单收款到账写回执（播报），没挂上的也写 */
+    @Test
+    void routesByTheEntryOfTheAttemptAndWritesAReceipt() {
+        var terminal = mock(StoreTerminalPaymentResultPort.class);
+        var routed = storeOrderRouted(terminal);
+        var attempts = mock(ai.neargo.shop.trade.service.CollectionAttempts.class);
+        var receipts = mock(ai.neargo.shop.trade.service.StoreCollectionReceipts.class);
+        var beans = new StaticListableBeanFactory(Map.of("a", attempts, "r", receipts));
+        routed.setCollectionAttempts(beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class),
+                beans.getBeanProvider(ai.neargo.shop.trade.service.StoreCollectionReceipts.class));
+        when(terminal.apply(any(), any(), any())).thenReturn(Outcome.APPLIED);
+        when(attempts.entryOf("PYX1")).thenReturn(java.util.Optional.of("TERMINAL_READER"), java.util.Optional.of("COLLECT_LINK"));
+        when(lookup.paid("ST1", "PO1", "STORE_ORDER")).thenReturn(java.util.Optional.of(paid("OS261215000001", 10000)));
+
+        routed.receive(STORE_COLLECTION);
+        verify(terminal).apply(eq("PYX1"), any(), any());
+        verifyNoInteractions(settlements, receipts);
+        routed.receive(STORE_COLLECTION);
+        verify(settlements).attachCollection(any());
+        verify(receipts).record(paid("OS261215000001", 10000));
+    }
+
     /** 「＋收款」的关单：送达即可，不碰订单（合并支付单 C7 起与商城单同一条路，见 payGroupResultTakesTheMallPath） */
     @Test
     void bizCollectCloseIsDeliveredOnly() {

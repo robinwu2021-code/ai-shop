@@ -46,6 +46,9 @@ public interface CollectionAttempts {
     /** 店员撤回这一笔（与 {@link #revokeActive} 同一套作废）；撤不了抛 {@code STORE_ORDER_COLLECTION_IN_PROGRESS} */
     void cancel(String attemptNo, String operatorNo);
 
+    /** 这个调用方单号是哪个入口发起的（{@link CollectionEntry}）；没有这次尝试为空 */
+    java.util.Optional<String> entryOf(String attemptNo);
+
     /** 合并对账（ADR-071 第 4 条）：未决的收款码 / 付款链接按 near-pay 现状收尾；返回收尾笔数 */
     int reconcile(int limit);
 }

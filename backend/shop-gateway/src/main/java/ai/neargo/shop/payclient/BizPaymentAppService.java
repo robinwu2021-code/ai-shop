@@ -47,12 +47,17 @@ public interface BizPaymentAppService {
         return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs);
     }
 
+    /** 沙箱试卖门店：「＋收款」走它自己的结算，不建快捷支付单 */
+    default boolean sandboxStore(String storeNo) {
+        return false;
+    }
+
     /**
      * 门店订单出码 / 付款链接（订单改造 C4）：near-pay 建 {@code STORE_ORDER} 收款单，{@code bizNo} 是门店订单号，按
      * {@code outOrderNo} 幂等。金额、单号由 {@code StoreOrderCollectionService} 校验后给出，这里不再校验。
      */
     CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
-                                  Integer expireMinutes, String outOrderNo);
+                                  Integer expireMinutes, String outOrderNo, String subject);
 
     /** 本店带某个业务单号的付款链接与储值扣款原始行（TDD-业务单收款汇总） */
     ai.neargo.shop.pay.biz.PayBizFacade.BizReceipts receipts(String storeNo, String bizNo);

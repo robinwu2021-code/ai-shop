@@ -22,6 +22,12 @@ public interface StoreOrderService {
     StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**
+     * 没付款的快捷支付单自动取消（订单领域 N3）：一分没收、没有进行中的收款、{@code idle} 以来也没再发起收款的。收款码、链接只有
+     * near-pay 确认关闭后才不算进行中；取消前照店员取消的同一套再作废一次，作废不了的这一轮不取消。返回取消张数。
+     */
+    int cancelAbandonedQuickPay(java.time.Duration idle, int limit);
+
+    /**
      * 补开票资料：只补空着的行品名、课税别与买受人；已有值的给不同值回 {@code INVOICE_DATA_FROZEN}，
      * 已开票回 {@code INVOICE_DATA_LOCKED}。每补一项写一条稽核；同一幂等键再送返回当前视图。
      */
