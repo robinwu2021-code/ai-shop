@@ -445,7 +445,6 @@
   ],
   "FINANCE": [
     "GET /ops/abnormal-payments",
-    "POST /ops/abnormal-payments/return",
     "GET /ops/admission/deposits/{merchantNo}",
     "GET /ops/admission/deposits/{merchantNo}/txns",
     "POST /ops/admission/deposits/{merchantNo}/txns",

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 全平台的异常收款待办（重复款、多收），支付运营端「重复收款」页用；确认后原路退 */
+/** 全平台的异常收款待办（重复款、多收），支付运营端「重复收款」页用（权限与那边的「退款确认」页一致）；确认后原路退 */
 @Profile("ops")
 @RestController
 @Validated
@@ -37,14 +37,14 @@ public class OpsAbnormalPaymentController {
 
     /** {@code status}：PENDING 待退回（默认，最早的在前）/ RETURNED 已退回 */
     @GetMapping("/ops/abnormal-payments")
-    @PreAuthorize("@perm.can('" + Perms.PAY_REFUND_VIEW + "')")
+    @PreAuthorize("@perm.can('" + Perms.PAY_ORDER_VIEW + "')")
     public List<Item> list(@RequestParam(defaultValue = "PENDING") @Pattern(regexp = "PENDING|RETURNED") String status,
             @RequestParam(defaultValue = "100") @Min(1) @Max(200) int limit) {
         return payments.list(null, null, "RETURNED".equals(status), limit);
     }
 
     @PostMapping("/ops/abnormal-payments/return")
-    @PreAuthorize("@perm.can('" + Perms.PAY_REFUND_REVIEW + "')")
+    @PreAuthorize("@perm.can('" + Perms.PAY_ORDER_COMPENSATE + "')")
     public Result confirm(@RequestBody @Valid ReturnBody body) {
         var r = payments.confirm(null, null, body.payOrderNo(), SecurityUtils.requireUser().userNo());
         audit.record("ABNORMAL_PAYMENT_RETURN", body.payOrderNo(), r.returnMinor() + " " + r.currency() + " → " + r.status(),
