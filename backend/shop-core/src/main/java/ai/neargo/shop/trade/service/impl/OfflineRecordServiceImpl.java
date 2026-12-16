@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -21,6 +22,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
@@ -78,6 +80,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Autowired
     public void setStoreSettlements(StoreOrderSettlementService storeSettlements) {
         this.storeSettlements = storeSettlements;
+    }
+
+    /** 收款码 / 付款链接的收款尝试（ADR-071）；单测装配可为空 */
+    private ObjectProvider<CollectionAttempts> collectionAttempts;
+    @Autowired(required = false)
+    public void setCollectionAttempts(ObjectProvider<CollectionAttempts> collectionAttempts) {
+        this.collectionAttempts = collectionAttempts;
     }
 
     /** 补记与更正 / 作废的窗口（已拍板 D4、D7）：门店市场时区「今天 − 31 天」00:00 起。 */
@@ -138,6 +147,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
+        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo());
         OrdOfflineRecord row;
         try {
             row = writes.execute(tx -> {
@@ -431,6 +441,17 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
      * 订单视角的 orderNo 就是子单号；这里只校验归属本店。不读也不改它的状态（已拍板 D3）——
      * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
      */
+    /**
+     * 收现金前先撤回本单待付的收款码 / 付款链接（与刷卡发起前同一规则，ADR-071 Q2），否则现金和扫码会各收一次。
+     * 要调支付服务，放在事务外；撤不掉说明顾客可能正在付款，不收。撤回之后又出的码由订单锁内的占用检查拦住。
+     */
+    private void revokeOpenCollection(Scope scope, String storeOrderNo) {
+        var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
+        if (attempts != null && !attempts.revokeActive(scope.storeNo(), storeOrderNo, scope.actorNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+        }
+    }
+
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()

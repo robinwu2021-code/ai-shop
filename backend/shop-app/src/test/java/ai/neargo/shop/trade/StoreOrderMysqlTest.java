@@ -1471,6 +1471,48 @@ class StoreOrderMysqlTest {
         assertEquals("REPLACED|", attemptStatus("SOCREPL0000000000000000000000001"));
     }
 
+    /** 清单 A5：收现金前先撤回待付的收款码 / 链接；撤不掉、或支付服务不可达就不收，现金一行也不记 */
+    @Test
+    void cashRevokesAnOpenCollectionFirstAndIsRefusedWhileTheCustomerMayBePaying() {
+        for (String presentAs : List.of("QR", "LINK")) {
+            String no = "A5-" + presentAs;
+            var view = sale("POS-" + no);
+            collect(view, no, presentAs);
+            collected(no);
+            collectionStatuses.voidable = false;
+            assertCode(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS, () -> pay(view, 1000));
+            assertEquals("PENDING|", attemptStatus(no));
+            assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + view.storeOrderNo() + "'"));
+
+            collectionStatuses.voidable = true;
+            pay(view, 1000);
+            assertEquals("CANCELLED|", attemptStatus(no), "旧码已作废");
+            assertEquals("COMPLETED|0", orderState(view));
+        }
+    }
+
+    /** 清单 A5：先收一部分现金，尾款照样能出码；再收现金时尾款的码先作废 */
+    @Test
+    void theRestOfAPartlyCashPaidOrderCanStillBeCollected() {
+        var view = sale("POS-A5-SPLIT");
+        pay(view, 400);
+        collectionAttempts.begin("E1", "S1", view.storeOrderNo(), "QR", "A5-SPLIT", 600, "TWD",
+                Instant.now().plusSeconds(600), "U1");
+        collected("A5-SPLIT");
+        pay(view, 600);
+        assertEquals("CANCELLED|", attemptStatus("A5-SPLIT"));
+        assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /** 清单 A5：终端刷卡进行中不收现金，也不去撤终端那一笔 */
+    @Test
+    void cashIsStillRefusedWhileATerminalPaymentIsActive() {
+        var view = sale("POS-A5-CARD");
+        var card = charge(view, "TP-A5-CARD", null);
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> pay(view, 1000));
+        assertEquals("PENDING|", attemptStatus(card.attemptNo()));
+    }
+
     /** AC17：收款码已付但推送丢了，合并后的对账任务按尝试表入账；作废、过期的收尾放开子单 */
     @Test
     void theMergedReconcileSettlesCollectionCodes() {
