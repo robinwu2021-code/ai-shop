@@ -1,6 +1,6 @@
 # TDD-扫码付款与退款统一（开发计划）
 
-状态：**已确认**（2026-12-16 用户确认 AC 并开工 M1；第 3 节的选型 D1、D3 仍待拍板，不影响 M1、M2）
+状态：**已确认**（2026-12-16 用户确认 AC 并开工 M1；D3 已定稿为 [ADR-070](./ADR/ADR-070-终端只管密钥与安全校验渠道归门店.md)；D1 仍待拍板，不影响 M2–M5）
 关联需求：
 - [PRD-支付域](../requirements/PRD-支付域.md) S2 收单（AC-2.1、2.5、2.6）、S5 退款（AC-5.1）
 - PRD 没有覆盖扫码付款的具体行为，本篇按规范在 §0.1 补了临时验收标准
@@ -14,7 +14,7 @@
 档位：**2**（跨 ai-shop、near-pay、Pocket 三端；动库表、事件结构、端点）。
 - 本篇是三端的总计划。
 - near-pay、Pocket 的任务要同步登记到各自仓库的任务文档（near-pay `docs/database/v2/剩余开发任务-*.md`，Pocket `docs/订单开发任务-*.md`），在那里按各自的规范落 TDD。
-- 不可逆的两项选型（D1 收款尝试表、D3 终端多账户）拍板后另开 ADR。
+- 不可逆的两项选型拍板后另开 ADR：D3 已定（ADR-070，终端只管密钥与安全校验，渠道归门店）；D1 收款尝试表待定。
 
 路径缩写：
 - `AS-core` = `backend/shop-core/src/main/java/ai/neargo/shop/`
@@ -41,7 +41,7 @@
 | AC8 | 一笔 LINE POS 扫码单 | 店员发起退款 | 走终端退款；终端不要求读卡；退款成功后子单记账 |
 | AC9 | LINE POS 扫码单，当天付款，未退过款 | 发起全额退款（kind=AUTO） | near-pay 选择 REFUND，不选 VOID |
 | AC10 | LINE POS 退款时，LINE 返回 1163 / 1164 / 1150 / 1115 / 2042 | 退款应答处理 | 退款置为 FAILED，预占额度释放，ai-shop 显示原因；其他非 0000 的码 → 结果未知 |
-| AC11 | 终端默认账户是蓝新，另给 LINE POS 产品挂了 LINE 账户 | 店员扫 LINE 码 | 走 LINE 账户收款；刷卡仍走蓝新账户 |
+| AC11 | 门店的 POS 场景绑了蓝新和 LINE Pay 两个渠道；终端已激活 | 店员扫 LINE 码；另一单刷卡 | 扫码走门店绑定的 LINE 账户，刷卡走蓝新账户；两笔都核过终端、门店（刷卡另核密钥） |
 | AC12 | Pocket 正在轮询收款码 | 码被作废或被取消 | 停止轮询，提示「此码已失效」 |
 | AC13 | LINE 线上：顾客已付款但没有跳回收银页 | near-pay 查询任务运行 | 服务端补发 confirm，订单成功（**依赖未核实项 U1**） |
 
@@ -58,7 +58,7 @@
 | AC8 | AC-5.1 | NP-8（LINE POS 退款）、PK-4（不读卡只认 needCard） |
 | AC9 | AC-5.1 | NP-9（撤销看渠道能力） |
 | AC10 | — | NP-8（LINE 错误码表） |
-| AC11 | AC-2.1 | NP-6（终端多账户） |
+| AC11 | AC-2.1 | NP-6（终端单按门店 POS 绑定选账户，ADR-070） |
 | AC12 | — | PK-1 |
 | AC13 | AC-2.5 | NP-11（依赖 U1） |
 
@@ -112,7 +112,7 @@
 | 事件 | `paymentMethod` 取值扩为统一枚举：CARD / CARD_WEB / APPLE_PAY / GOOGLE_PAY / LINE_PAY / TWQR / JKO_PAY / PI_WALLET / ICASH_PAY / PAYBY | M2 | ai-shop 白名单同步放宽 |
 | 库表 · ai-shop | `n_trade` 建 Flyway 基线（FW-1），然后 `ord_payment` 加 `pay_entry`；`method` 改为按事件填写 | M2 | 加列；Flyway 迁移 |
 | 库表 · ai-shop | `ord_terminal_payment.payment_method` 允许统一枚举的值（varchar(16) 够用，只改注释和代码白名单） | M2 | 不改列 |
-| 库表 · near-pay | `n_pay_acquiring` 建 Flyway 基线（FW-2），然后 `mer_terminal_product` 加 `account_no`、`provider_device_ref` | M3 | 加列，可空；空值时取 `mer_terminal.account_no` |
+| 库表 · near-pay | `n_pay_acquiring` 建 Flyway 基线（FW-2），然后 Flyway 迁移按存量终端账户回填门店 `mer_store_binding`（scene=POS） | M3 | 只加数据，不改表；同店多台终端账户不一致的列出冲突，不猜 |
 | 库表 · near-pay | 旧目录 `pay_channel_product`：`LINEPAY_POS_SCAN` 的 refund_mode 改为 PARTIAL（`db/pay` V145）；运行时目录 `mer_product_catalog` 的同一改动走 FW-2 之后的 Flyway 迁移 | M4 | 数据 |
 | 库表 | D1 收款尝试表通用化（`entry`、`present_as`，`terminal_no` 可空，删 `product_code`） | M6 | **待拍板** |
 | 错误码 / i18n | ai-shop：`SCAN_CODE_CONFLICT`、`CHECKOUT_REVOKED`、LINE 退款拒绝原因 5 条（三语） | M1 / M4 | 新词条，过 `BackendI18nParityTest` |
@@ -126,7 +126,7 @@
 | **M0 环境核对** | 166 和 .81 上 5 个产品的目录、账户、终端行，以及运行版本，汇成一张矩阵 | — | 否 | 0.5 |
 | **M1 止血** | 修掉会实际出错的问题：扫码重复扣款风险、作废后仍可付款、迟到款两处同时退、「＋收款」退款丢账、收款码轮询不停 | — | 只收紧行为 | 4 |
 | **M2 付款方式统一** | 三端用同一套付款方式和入口字段，ai-shop / Pocket 不再按字符串猜 | — | 加字段 | 4 |
-| **M3 店员扫码** | Pocket 扫码接入；终端按产品挂多个账户；LINE 设备号按终端配置 | M1（NP-1）、M2 | 加列 | 6 |
+| **M3 店员扫码** | Pocket 扫码接入；终端单按门店 POS 绑定选渠道（ADR-070），终端只做安全校验 | M1（NP-1）、M2 | 加数据 | 6 |
 | **M4 扫码退款** | LINE POS 退款上线；撤销看渠道能力；扫码单退款不读卡 | M3 | 数据 | 4 |
 | **M5 蓝新与 LINE 线上口径** | LINE 线上补确认（依赖 U1）；蓝新请款前部分退款在 prepare 阶段提示；钱包退款查询核对付款方式；会话 EXPIRED 写入库；ai-shop 查询可刷新 | M2 | 加参数 | 5 |
 | **M6 结构收敛** | D1 收款尝试表通用化；退款篇的 RefundPolicy、RefundSpec、MANUAL_CONFIRM | M1–M5，拍板 | 是 | 另行估算（约 15） |
@@ -177,10 +177,10 @@ M1、M2 不依赖拍板事项，可以马上开始。
 
 | 任务 | 仓库 | 动作 | 路径 | 说明 | 测试 |
 |---|---|---|---|---|---|
-| **NP-6** | near-pay | 迁移 | n_pay_acquiring 模块 Flyway `V2__terminal_product_account.sql`（FW-2 之后）；同步设计 DDL `n_pay_acquiring.sql` | `mer_terminal_product` 加 `account_no`、`provider_device_ref` | 启动检查测试 |
-| | | 修改 | `NP-D/acq/app/support/TerminalFilter.java:25`、`RouteSelector.java:120-127` | 终端单的路由来源改为「默认账户 + 每个产品挂的账户」 | `RouteSelectorTest`：蓝新加 LINE 两个账户 |
-| | | 修改 | 运营端终端配置（near-pay `OpsTerminal*` 控制器；界面所在仓库待确认，见 U3） | 能按产品选账户、填设备号 | 控制器测试 |
-| **NP-7** | near-pay | 修改 | `NP-C/linepay/PosPayment.java`、`LinePayChannel.java`；`TerminalPresentedPayment`（把设备号作为提示参数传下去） | deviceProfileId 先取终端产品上的值，再取账户上的值；付款明确拒绝的码判 FAILED（与 NP-8 共用错误码表） | `LinePayPosTest` 补用例 |
+| **NP-6** | near-pay | 迁移 | n_pay_acquiring 模块 Flyway `V2__store_pos_binding_backfill.sql`（FW-2 之后） | 每个「门店 × 渠道 × 测试槽」在没有 POS 绑定、且该店终端账户一致时，按终端账户补一条 `mer_store_binding`（scene=POS，bound_by=`MIGRATION`）；不一致的不建 | 迁移测试：一致的补上、不一致的跳过、已有绑定不动 |
+| | | 修改 | `NP-D/acq/app/support/TerminalFilter.java`、`RouteSelector.sources` | 终端单的路由来源改为门店当前 `POS` 绑定（全部渠道），`TerminalFilter` 只留安全校验（可收单、门店 / 商户 / 币种一致、测试槽）；门店没有 POS 绑定时退回终端账户并告警（过渡） | `RouteSelectorTest`：门店绑蓝新 + LINE，刷卡选蓝新、扫码选 LINE；无绑定退回终端账户 |
+| | | 核对 | 运营端门店绑定（near-pay 已支持 scene=POS；界面所在仓库待确认，见 U3） | 能建、换绑 `POS` 场景的绑定；终端配置不再有选账户 | 控制器测试（已有则补 POS 用例） |
+| **NP-7** | near-pay | 修改 | `NP-C/linepay/PosPayment.java`、`LinePayChannel.java` | deviceProfileId 取账户设置（渠道归门店，ADR-070；不按终端配）；付款明确拒绝的码判 FAILED（与 NP-8 共用错误码表） | `LinePayPosTest` 补用例 |
 | **PK-3** | Pocket | 修改 | `PK/core/n5pos/.../CardCollect.kt`（`CardAttempt.method` 加 `SCAN`）、`TerminalV1.kt:398`（不传 product） | 扫码复用刷卡全套：接管或新建 CARD 类尝试 → 先记 requestNo → `/payment/code` → 轮询 → 结果不明时挂起复核 → 放弃时释放 | `CardCollectTest`：扫码成功、超时后同号重发、换码冲突、挂起 |
 | | | 删除 / 修改 | `PK/feature/sale/.../PayControllers.kt:38-60`、`RemotePayments.kt:53`、`PK/app/.../nav/PosNavHost.kt:936-939` | 删 `ScanPayController` 和 `scanCode` 的空实现；`ScanPayRoute` 改为进入 CardCollect 的扫码分支，外面加 `P3AccessGate` | 导航测试 |
 
@@ -222,14 +222,14 @@ ai-shop 在 M4 不改代码：扫码单在 `ord_terminal_payment` 里有记录�
 ### 2.4 关键接口
 
 ```java
-// NP-1：刷卡、扫码共用的终端出示凭证付款
-final class TerminalPresentedPayment {
-    PaymentView present(Terminal t, TerminalStaff s, String payOrderNo, String requestNo,
-                        SecondStepInput credential,   // EncryptedCard | PresentedCode
-                        PayPattern pattern,           // CARD_PRESENT | MERCHANT_SCAN
-                        RouteSelector.Preference preference,
-                        Map<String, String> hints);   // 扫码：deviceProfileId 等
-}
+// NP-1（已实现，M1）：刷卡、扫码共用的终端出示凭证付款，TerminalOrderEntry 的私有方法
+private PaymentView presented(Terminal t, TerminalStaff s, PayOrderRecord order,
+                              SecondStepInput input,            // EncryptedCard | PresentedCode
+                              RouteSelector.Preference preference,
+                              PayPattern want,                  // CARD_PRESENT | MERCHANT_SCAN
+                              Function<String, PaymentView> send);
+// 安全校验在它之前完成（ADR-070）：终端（readerCollectable、TerminalLease）、门店（STORE_MISMATCH）、
+// 密钥（刷卡：CARD_KEY_STALE + AAD）。账户由 RouteSelector 按门店 POS 绑定选，不经终端传入。
 ```
 
 ```
@@ -248,7 +248,7 @@ terminalNo      : 终端号，非终端单为空
 |---|---|---|
 | 店员扫码怎么接入 | A：ai-shop 加 `SCAN_CODE` 收款方式，单独一条链路 / B：作为刷卡的一个分支，三端共用骨架 | ✅ B（扫码篇 3.4）：ai-shop 不改契约，near-pay 和 Pocket 复用已验证的幂等与恢复机制 |
 | 扫码幂等放在哪一端 | A：Pocket 保证「不重送」 / B：near-pay 按 requestNo 幂等 | ✅ B：服务端保证，客户端可以放心重试 |
-| D3 终端多账户 | A：`mer_terminal_product` 加 `account_no` / B：新建 `mer_terminal_account` 表 | 推荐 A，**待拍板**，拍板后写 ADR |
+| D3 终端与渠道的关系 | A：`mer_terminal_product` 加 `account_no` / B：新建 `mer_terminal_account` 表 / C：终端只管密钥与安全校验，渠道归门店（`mer_store_binding` scene=POS） | ✅ C（2026-12-16 用户定，[ADR-070](./ADR/ADR-070-终端只管密钥与安全校验渠道归门店.md)） |
 | D1 收款尝试表 | A：扩 `ord_terminal_payment` 为通用表 / B：收款码另建一张表 | 推荐 A，**待拍板**，拍板后写 ADR |
 | LINE POS 收款与退款 | 同时上线 / 先开放收款 | ✅ 同时上线（M3 + M4） |
 
@@ -258,6 +258,7 @@ terminalNo      : 终端号，非终端单为空
 |---|---|---|
 | NP-1 抽出公共骨架后影响刷卡 | 已上线的刷卡出错 | 刷卡原有测试全部回归；先在 .81 上验证刷卡，再开扫码 |
 | LINE 没有退款单号，也没有退款查询 | 并发重复退款；结果未知时只能人工处理 | 目录设置退款间隔 ≥ 60 秒，加原单行锁；明确拒绝的码判 FAILED；其余结果未知的转人工（M6 的 MANUAL_CONFIRM 上线之前沿用现有的退避重试） |
+| 门店 POS 绑定回填（NP-6）遇到同店多台终端账户不一致 | 这些门店没有 POS 绑定，扫码选不到 LINE | 迁移不猜、只跳过并列出；过渡期退回终端账户（刷卡不受影响）并告警；运营确认后建绑定，再删退回分支 |
 | 存量库首次接入 Flyway（FW-1 / FW-2） | 基线与线上结构不一致时，后续迁移失败或漏列 | 基线 V1 先在 166 / .81 的结构导出上比对一致再定稿；root 执行 baseline；之后由应用启动迁移 |
 | M0 发现环境目录缺行或处于 DISABLED | 付款方式不显示、不能退款 | M0 结果作为 M3、M4 上线的前置条件，缺的行用部署脚本补齐 |
 | 事件加字段后，旧版 ai-shop 不认识新字段 | 无（只加字段）。但 ai-shop 白名单没放宽时，付款方式会被丢弃 | AS-4 与 NP-4 同一批发版 |
@@ -273,7 +274,7 @@ terminalNo      : 终端号，非终端单为空
 
 | AC | 测试方法 | 跑过 | 有效性证据 |
 |---|---|---|---|
-| AC1 | `CardCollectTest#scan_line_code_succeeds`、`RouteSelectorTest#terminal_product_on_second_account` | | |
+| AC1 | `CardCollectTest#scan_line_code_succeeds`、`RouteSelectorTest#terminal_order_routes_by_store_pos_bindings` | | |
 | AC2 | near-pay `TerminalScanSameRequestTest`（同码重送回视图、在途换码 `PAY_ORDER_STATE`、同码并发等对方、按 PAY 操作请求摘要认码）；刷卡回归 `AcqTerminalSameRequestHttpTest` | 2026-12-16 ✓（4；pay-svc 494） | 改前 `code()` 不调 `requireRetryable`、无重放判断，前三条必红；`scannedBefore`/`requestHash` 改前不存在（编译红） |
 | AC3 | 同上 `aNewCodeWhileTheLastAttemptIsWithTheChannelIsRefused`（见 §6 偏差 2：付款码无 requestNo，按码认，换码回 `PAY_ORDER_STATE`） | 2026-12-16 ✓ | 同上 |
 | AC4 | near-pay `AcqBizStoreOrderCollectTest#revokedOrVoidedTokensAreExpired`、`#replayAndReissueAreRefusedWhileAnAttemptIsWithTheChannel` | 2026-12-16 ✓（8） | 先红后绿（两条都 “Expecting code to raise a throwable”） |
@@ -283,7 +284,7 @@ terminalNo      : 终端号，非终端单为空
 | AC8 | `CardRefundTest#scan_refund_needs_no_card`、`LinePayPosRefundTest#*` | | |
 | AC9 | `TerminalRefundPrepareTest#auto_picks_refund_when_channel_cannot_void` | | |
 | AC10 | `LinePayReplyPolicyTest#definitive_codes_fail_others_unknown` | | |
-| AC11 | `RouteSelectorTest#terminal_product_on_second_account` | | |
+| AC11 | `RouteSelectorTest#terminal_order_routes_by_store_pos_bindings`、`StorePosBindingBackfillTest` | | |
 | AC12 | Pocket `StoreOrdersTest#qrWaitEndsWhenTheCollectionIsVoidedOrCancelled` | 2026-12-16 ✓（feature:sale 200，app 全过） | 先红后绿（改前轮询不止，`UncompletedCoroutinesError`） |
 | AC13 | `LinePayOnlineProbeTest#authorized_unconfirmed_is_confirmed`（U1 之后） | | |
 
@@ -318,3 +319,4 @@ terminalNo      : 终端号，非终端单为空
 | 2026-12-16 | 草稿：对照三个仓库的 `origin/main` 制定计划，等待确认 AC 以及 D1、D3 |
 | 2026-12-16 | 用户确认 AC，开工 M1。三个仓库各开分支 `claude/scan-pay-m1`（ai-shop 基于 `9d635d3af`，near-pay 基于 `010578222`，Pocket 基于 `0c48171c`；ai-shop、Pocket 主分支在计划之后又各有新提交，已核对不影响 M1 范围） |
 | 2026-12-16 | M1 六项完成并提交（各仓库 `claude/scan-pay-m1`，未推送），见 §6 |
+| 2026-12-16 | D3 定稿：终端只管密钥与安全校验（终端、门店、密钥），渠道归门店（ADR-070）；M3 的 NP-6、NP-7 随之改写 |
