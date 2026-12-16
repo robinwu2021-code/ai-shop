@@ -10,7 +10,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.CollectionAttempts;
-import ai.neargo.shop.trade.service.impl.StoreSaleNumbers;
+import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Clock;
 import java.time.Duration;
@@ -114,7 +114,7 @@ public class StoreOrderCollectionService {
 
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
+                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
                 .eq("store_order_no", bizNo));
         return sub == null ? null : sub.getStoreOrderNo();
     }
@@ -165,7 +165,7 @@ public class StoreOrderCollectionService {
 
     Collection attempt(String merchantNo, String storeNo, String operatorNo, Create c, PayCall call) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreSaleNumbers.COLLECTABLE)
+                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
                 .eq("store_order_no", c.storeOrderNo()));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);

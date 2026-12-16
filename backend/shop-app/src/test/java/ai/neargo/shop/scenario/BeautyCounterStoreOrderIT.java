@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.PlaceCounterReq;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.PrepareCounterReq;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 
@@ -44,6 +45,7 @@ class BeautyCounterStoreOrderIT extends CheckoutFlowFixture {
     @Autowired StoreOrderSettlementService storeOrderPayments;
     @Autowired OfflineRecordService storeOrderCash;
     @Autowired StoreTerminalPaymentService terminals;
+    @Autowired StoreOrderRefundService refunds;
     String member;
 
     @BeforeEach
@@ -167,5 +169,70 @@ class BeautyCounterStoreOrderIT extends CheckoutFlowFixture {
         assertThat(source.lines()).hasSize(1);
         assertThat(source.declaration().method()).isEqualTo(ManualMethod.STORE_ORDER);
         assertThat(source.declaration().admissionState()).isEqualTo("ADMITTED");
+    }
+
+    /**
+     * 订单领域 E4、A3：美业柜台单从门店订单退款。先退现金那笔 —— 美业仍是已收、来源版本不变（不打断已准备好的服务），
+     * 来源上看得到已退；再退完 —— 门店订单 REFUNDED，那笔美业收款转 CANCELLED，库存还回去，来源仍能对上帐。
+     */
+    @Test
+    void counterOrderRefundsAndTheReceiptIsReversed() throws Exception {
+        var quote = prepare(counterRequest("refund", new CounterCustomerRef("USER", member, null, null)));
+        int stockBefore = stock();
+        var created = place(accept(quote));
+        String no = created.subOrderNo();
+        long due = quote.quote().dueMinor();
+        DataScopeContext.executeWithoutScope(() -> storeOrderPayments.attachCollection(
+                new PaidCollection("PYO-E4-" + sku, store, no, "TWD", due - 100, "WX_NATIVE")));
+        storeOrderCash.record(new OfflineRecordService.Scope(entity, store, actor),
+                new OfflineRecordService.RecordCmd("cash-e4-" + sku, 100, "TWD", "CASH", no, null, null, null));
+        awaitPhase(no, "ADMITTED");
+        var lookup = new SourceLookup(quote.quote().operation(), no);
+        var before = asMerchant(() -> manual.source(scope, lookup));
+        assertThat(before.refundedMinor()).isZero();
+
+        // 正式库（n_trade V1）这一列可空，旧的测试建表脚本是 NOT NULL；现金腿没有支付单号
+        jdbc.execute("ALTER TABLE ord_refund_obligation MODIFY payload_json MEDIUMTEXT NULL");
+        var refundScope = new StoreOrderRefundService.Scope(entity, store, actor);
+        var part = refunds.refund(refundScope,
+                new StoreOrderRefundService.RefundCmd(no, 100L, "少做一项", "refund-part-" + sku));
+        assertThat(part.legs()).singleElement().satisfies(leg -> assertThat(leg.kind()).isEqualTo("CASH"));
+        assertThat(status(no)).isEqualTo("FULFILLING");
+        var partly = asMerchant(() -> manual.source(scope, lookup));
+        assertThat(partly.admissionState()).isEqualTo("ADMITTED");
+        assertThat(partly.refundedMinor()).isEqualTo(100);
+        assertThat(partly.manualObservationRevision()).isEqualTo(before.manualObservationRevision());
+        assertThat(partly.manualObservationHash()).isEqualTo(before.manualObservationHash());
+
+        DataScopeContext.executeWithoutScope(() -> storeOrderPayments.recordCollectionRefund(
+                "PYO-E4-" + sku, "RF-E4-" + sku, due - 100, java.time.LocalDateTime.now(), actor));
+        assertThat(status(no)).isEqualTo("REFUNDED");
+        awaitPhase(no, "CANCELLED");
+        var refunded = asMerchant(() -> manual.source(scope, lookup));
+        assertThat(refunded.admissionState()).isEqualTo("CANCELLED");
+        assertThat(refunded.refundedMinor()).isEqualTo(due);
+        assertThat(refunded.declaration().declaredMinor()).isEqualTo(due);
+        assertThat(refunded.lines()).isEmpty();
+        assertThat(stock()).as("没做的服务，库存还回去").isEqualTo(stockBefore);
+        assertThat(jdbc.queryForList("SELECT event_type FROM sys_outbox WHERE aggregate_id=?", String.class, no))
+                .as("付清没发 SUB_ORDER_PAID，退款也不发对应的").doesNotContain("SUB_ORDER_REFUNDED");
+    }
+
+    private String status(String no) {
+        return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, no);
+    }
+
+    private int stock() {
+        return jdbc.queryForObject("SELECT sellable_qty FROM prd_store_sku WHERE sku_no=? AND store_no=''", Integer.class, sku);
+    }
+
+    private void awaitPhase(String no, String expected) throws Exception {
+        String phase = null;
+        for (int i = 0; i < 100 && !expected.equals(phase); i++) {
+            phase = jdbc.queryForObject("SELECT phase FROM ord_manual_service_admission WHERE sub_order_no=?",
+                    String.class, no);
+            if (!expected.equals(phase)) Thread.sleep(100);
+        }
+        assertThat(phase).isEqualTo(expected);
     }
 }

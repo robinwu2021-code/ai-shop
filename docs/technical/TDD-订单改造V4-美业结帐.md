@@ -41,7 +41,7 @@
   - 终端刷卡（`StoreTerminalPaymentServiceImpl.requireOrder`）；
   - 网关建收款单（`StoreOrderCollectionService`）；
   - 收款补漏任务（`StoreOrderCollectionReconcileJob`）。
-- **退款、取消、作废收款单（C6 / C8）没有放开**，仍只认零售单（见 §2）。
+- **退款（C8）已放开（2026-12-17，见 §4）**；取消、作废收款单（C6）没有放开，仍只认零售单（见 §2）。
 
 ### 1.4 收齐时记美业收款
 
@@ -110,7 +110,7 @@
     3. `sourceFunding` 认这条本地收款。
   - 需要产品确认：自助是否改成「先结帐建门店订单、再扫码付」，与柜台合一（见 §3 Q1）。
 - **自助币别**：仍是 CNY，原因见 §1.2。
-- **退款、取消、作废收款单**：没有放开给美业柜台单。退款后美业那笔收款、服务执行怎么回退，要美业先定（见 §3 Q3）。
+- **取消、作废收款单**：没有放开给美业柜台单（见 §3 Q3）。退款已做，见 §4。
 - **美业插件侧的结清监听**：没做。工单没有「已结清」列；送审（submission）的 `SOURCE_PENDING → BOUND` 只能在商户授权下显式恢复，没有后台任务能代办。本批的结清靠帐单实时读来源（§1.5）。
 - **零售那套没有给美业单**：没有发 `ORDER_PAID` / `SUB_ORDER_PAID`，所以开票、积分、零售订阅方都不认美业柜台单；也没有调 `stock.confirm`，库存走美业收款的原单处置。
 - **柜台活动的券 / 储值在 TWD 下**：`PricingFundingCapabilities` 的 SUPPORTED 仍要求 CNY，本批没动。
@@ -120,7 +120,7 @@
 
 - **Q1**：顾客自助是否改成「结帐建门店订单 → 门店订单出码 / 付款链接」？这样自助与柜台共用 §1.3 的通用收款，不必再给 `PaymentOperationPort` 做独立部署实现。
 - **Q2**：状态机文档写的是美业付清后 P1 → COMPLETED。本批付清后门店订单是 **FULFILLING**：美业来源契约（`source()`、`advanceAdmission`、执行围栏）要求子单是 FULFILLING，服务做完再由美业结单。要按文档改成 COMPLETED，就得先改美业来源契约。
-- **Q3**：美业柜台单的退款（C8）、取消（C6）怎么回退美业收款与服务执行？
+- **Q3**：美业柜台单的取消（C6）怎么回退工单？（退款已定，见 §4）
 - **Q4**：`receipt.method` 新值 `STORE_ORDER` 在 Pocket 帐单上显示什么文案？（本批没改 Pocket；不认识的值按原样显示。）
 - **Q5**：通用收款已收一部分时，店员确认收款会被拒（§1.6）。反过来，人工确认在先、终端结果晚到，会怎样？终端收款只在 `WAIT_PAY` 发起，所以只有「先发起终端、再人工确认」这种并发会出现；此时 `settle` 见状态已变就不动订单，那笔钱成为多收，要走退回异常收款。是否需要更强的互斥，待定。
 
@@ -162,3 +162,17 @@
   - 这两组里，柜台单下单后直接人工确认的用例，按 §1.6 仍应通过。**没有验证。**
 - 美业插件（`beauty-channel` / `beauty-core`）测试没跑：要先把 shop 模块 install 进本地仓库。
   - shop-base 的改动只是放宽币别、多一个枚举值；插件里没有对 `ManualMethod` 的 switch。
+
+## 4. 退款（2026-12-17，订单领域 E4、C3、A3）
+
+- **准入**：收款、入帐、退款、终端退款、对帐、看单都用 `StoreOrderGate.COLLECTABLE`（原 `StoreSaleNumbers`）。取消、补开票资料仍只认 `STORE_SALE`。
+- **只退一部分**：门店订单仍是 `FULFILLING`，服务照做。来源摘要含子单版本，所以这时**不加版本**，否则美业会把已准备好的服务当成来源变了而暂停。`ManualSourceFacts.refundedMinor` 带出已退金额。
+- **退完**：门店订单 → `REFUNDED`。`STORE_ORDER_REFUNDED`（`full=true`）提交后由 `BeautyStoreOrderPaidConsumer` 调 `reverseRefundedStoreOrder`：
+  1. 还在 `STOCK_PENDING` 的先确认库存；
+  2. 按原单归还库存（`SRF`＋单号，幂等；归还不了只告警）；
+  3. 同一事务里停掉没做完的服务、收款声明 → `CANCELLED`（原因 `STORE_ORDER_REFUNDED`）、写动作记录。
+  读来源时和 `ManualServiceAdmissionRecoveryJob` 兜底。
+- **帐单**：退完的来源算完整，`SourceBillVO.refundedMinor`、`CurrencyBillVO.manualRefundedMinor` 给出已退；实收净额 = `manualDeclaredMinor − manualRefundedMinor`。
+- **事件**：付清时没发 `SUB_ORDER_PAID`，退款也不发 `SUB_ORDER_REFUNDED`。
+- **已知缺口**：服务已准备（有执行占用）但没开始时退完，库存归还会被占用检查挡下，只记日志。
+- **测试**：`BeautyCounterStoreOrderIT.counterOrderRefundsAndTheReceiptIsReversed`（真实 MySQL）。

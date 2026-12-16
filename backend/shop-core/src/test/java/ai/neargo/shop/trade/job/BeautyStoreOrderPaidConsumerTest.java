@@ -28,9 +28,9 @@ class BeautyStoreOrderPaidConsumerTest {
     }
 
     @Test
-    void afterCommitNotificationOnStoreOrderPaidOnly() {
+    void afterCommitNotificationOnPaidAndRefundedOnly() {
         assertThat(consumer.afterCommitOnly()).isTrue();
-        assertThat(consumer.eventTypes()).containsExactly("STORE_ORDER_PAID");
+        assertThat(consumer.eventTypes()).containsExactlyInAnyOrder("STORE_ORDER_PAID", "STORE_ORDER_REFUNDED");
         assertThat(consumer.supports("SUB_ORDER_PAID")).isFalse();
         assertThat(consumer.handlerId()).isEqualTo("beauty-store-order-paid");
     }
@@ -42,5 +42,23 @@ class BeautyStoreOrderPaidConsumerTest {
         verifyNoInteractions(admissions);
         consumer.consume(paid("BEAUTY"));
         verify(admissions).progressStoreOrder("OS1");
+    }
+
+    static SysOutbox refunded(String caller, boolean full) {
+        var event = new SysOutbox();
+        event.setEventType("STORE_ORDER_REFUNDED");
+        event.setPayload("{\"storeOrderNo\":\"OS1\",\"caller\":\"" + caller + "\",\"refundNo\":\"RF1\",\"full\":" + full + "}");
+        return event;
+    }
+
+    /** 订单领域 E4：退完才反转美业收款；只退一部分、别的来源的单都不动 */
+    @Test
+    void onlyFullyRefundedBeautyOrdersAreReversed() {
+        when(provider.getIfAvailable()).thenReturn(admissions);
+        consumer.consume(refunded("BEAUTY", false));
+        consumer.consume(refunded("RETAIL", true));
+        verifyNoInteractions(admissions);
+        consumer.consume(refunded("BEAUTY", true));
+        verify(admissions).reverseRefundedStoreOrder("OS1");
     }
 }

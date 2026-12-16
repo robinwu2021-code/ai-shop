@@ -249,7 +249,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 main == null ? null : main.getAdmissionKind(), main == null ? null : main.getPayScene());
 
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
-        if (StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())) {
+        if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source,
                     storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
         }

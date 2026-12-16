@@ -509,7 +509,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView get(Scope scope, String storeOrderNo) {
-        return view(scope, unscoped(() -> requireOrder(scope, storeOrderNo)));
+        // 看单与收款认同一类单（含美业柜台单）；取消、补开票资料仍只认门店销售单
+        var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo)));
+        if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return view(scope, sub);
     }
 
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {

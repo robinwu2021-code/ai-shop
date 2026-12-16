@@ -189,7 +189,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (c.bizNo() == null || c.storeNo() == null) return false;
         var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", c.bizNo()).eq("store_no", c.storeNo())
-                .apply(StoreSaleNumbers.COLLECTABLE)));
+                .apply(StoreOrderGate.COLLECTABLE)));
         if (target == null) return false;
         Boolean attached = unscoped(() -> writes.execute(tx -> {
             var sub = lockStoreSale(target.getEntityNo(), target.getStoreNo(), target.getStoreOrderNo());
@@ -250,7 +250,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public boolean recordOrderRefund(OrderRefund r) {
         return Boolean.TRUE.equals(writes.execute(tx -> {
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                    .eq("store_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)
+                    .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COLLECTABLE)
                     .last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), r.source(), r.requestKey())) > 0) {
@@ -407,8 +407,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
                 .le("refunded_minor", refunded)
                 .set("refunded_minor", refunded)
-                .set("refund_progress", full ? "FULL" : "PARTIAL")
-                .setSql("version=version+1");
+                .set("refund_progress", full ? "FULL" : "PARTIAL");
+        // 美业的来源摘要含订单版本：只退一部分钱时版本不动，否则美业会把已准备好的服务当成来源变了而暂停
+        boolean beauty = StoreOrderGate.beautyCounter(sub);
+        if (full || !beauty) projection.setSql("version=version+1");
         // 已付后的各状态都可退完；退完经 O10 转 REFUNDED（订单状态机 D6：原来直接写）。主单状态不动
         if (unscoped(() -> subOrders.update(null, projection)) != 1) {
             // 流水已记（退款事实不丢）；投影更新不到只告警，不抛：抛了这一事务回滚、回 503，near-pay 会无限重推
@@ -427,7 +429,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }
         unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
-        events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
+        // 美业单付清时没发 SUB_ORDER_PAID（不开票、不积分），退款也不发对应的这条
+        if (!beauty) events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
                 kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
@@ -439,8 +442,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     /** 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行；库存那边失败只告警，不回滚退款 */
     private void restoreStock(OrdSubOrder sub) {
-        // 订单改造 V2：餐饮结帐单建单时没锁核心库存（菜的库存归餐饮），退款也不归还
-        if (itemLines == null || "FOOD".equals(sub.getCaller())) return;
+        if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
         try {
             var qty = new java.util.LinkedHashMap<String, Integer>();
             for (var line : unscoped(() -> itemLines.selectList(new QueryWrapper<ai.neargo.shop.trade.entity.OrdItem>()
@@ -477,7 +479,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("store_order_no", r.subOrderNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)));
+                .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COLLECTABLE)));
         // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
@@ -538,7 +540,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String subNo = sub.getStoreOrderNo();
         // 订单改造 V4：美业柜台结帐建的门店订单收齐 —— 记美业收款、合并支付单转已付、门店订单转履约中（服务做完由美业结单），
         // 库存确认在提交后由 STORE_ORDER_PAID 事件推进（BeautyStoreOrderPaidConsumer），不走零售的 P1/结帐即完成
-        boolean beauty = StoreSaleNumbers.beautyCounter(sub);
+        boolean beauty = StoreOrderGate.beautyCounter(sub);
         if (beauty) {
             var admission = manualAdmissions == null ? null : manualAdmissions.getIfAvailable();
             if (admission == null) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -632,7 +634,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (subOrderNo == null) return null;
         return unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", subOrderNo).eq("entity_no", entityNo).eq("store_no", storeNo)
-                .apply(StoreSaleNumbers.COLLECTABLE).last("LIMIT 1 FOR UPDATE")));
+                .apply(StoreOrderGate.COLLECTABLE).last("LIMIT 1 FOR UPDATE")));
     }
 
     private List<OrdStoreCollection> collectionsOf(String subOrderNo) {

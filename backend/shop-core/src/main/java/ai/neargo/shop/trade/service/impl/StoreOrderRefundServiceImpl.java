@@ -340,7 +340,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private OrdSubOrder requireOrder(Scope scope, String orderNo, boolean lock) {
         if (orderNo == null || orderNo.isBlank()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var q = new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("entity_no", scope.entityNo())
-                .eq("store_no", scope.storeNo()).eq("admission_kind", StoreOrderServiceImpl.STORE_SALE)
+                .eq("store_no", scope.storeNo()).apply(StoreOrderGate.COLLECTABLE)
                 .eq("store_order_no", orderNo).last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1");
         OrdSubOrder sub = subOrders.selectOne(q);
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);

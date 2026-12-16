@@ -64,4 +64,10 @@ public interface ManualServiceAdmissionService {
      * 美业工单的帐单随即显示已收；没推进成的由 {@code ManualServiceAdmissionRecoveryJob} 兜底。须在事务外调用。
      */
     boolean progressStoreOrder(String storeOrderNo);
+
+    /**
+     * 订单领域 E4：门店订单已退完 → 反转那笔美业收款：归还库存、停掉还没做的服务、收款转 CANCELLED。
+     * 没退完、没有这笔收款、已反转过都是空操作。提交后由 {@code STORE_ORDER_REFUNDED} 触发，读来源与补偿任务兜底。须在事务外调用。
+     */
+    boolean reverseRefundedStoreOrder(String storeOrderNo);
 }
