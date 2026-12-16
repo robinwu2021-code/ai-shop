@@ -6,6 +6,7 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.pay.client.RemoteRefundOutcome;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -118,10 +119,11 @@ public class LateCollectionReturnJob implements JobHandler {
             try {
                 var r = online.refundLate((String) col(row, "biz_type"), payOrderNo, amount, outRefundNo(payOrderNo),
                         StoreOrderCollectionLookup.OPERATOR, REASON);
-                if (r != null && "SUCCEEDED".equals(r.status())) {
+                var outcome = r == null ? RemoteRefundOutcome.FAILED : RemoteRefundOutcome.of(r.status());
+                if (outcome == RemoteRefundOutcome.SUCCEEDED) {
                     settlements.recordLateOnlineReturn(payOrderNo, r.payRefundNo(), amount, LocalDateTime.now(clock));
                     returned++;
-                } else if (r == null || "FAILED".equals(r.status()) || "REJECTED".equals(r.status())) {
+                } else if (outcome == RemoteRefundOutcome.FAILED) {
                     failed++;
                     log.warn("[{}] 线上 {} 原路退回失败（{}），待人工", NAME, payOrderNo, r == null ? "no port" : r.errorCode());
                 } else {

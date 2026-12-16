@@ -58,10 +58,10 @@ public class AcquiringRefundPort implements OrdinaryRefundPort {
     }
 
     private static RefundDispatchResult outcome(String executionNo, RefundHandle h) {
-        DispatchStatus status = switch (h.status() == null ? "" : h.status()) {
-            case "SUCCEEDED" -> DispatchStatus.SUCCEEDED;
-            case "FAILED", "REJECTED" -> DispatchStatus.FAILED;
-            default -> DispatchStatus.ACCEPTED;
+        DispatchStatus status = switch (ai.neargo.shop.pay.client.RemoteRefundOutcome.of(h.status())) {
+            case SUCCEEDED -> DispatchStatus.SUCCEEDED;
+            case FAILED -> DispatchStatus.FAILED;
+            case PROCESSING -> DispatchStatus.ACCEPTED;
         };
         return new RefundDispatchResult(executionNo, h.payRefundNo(), status, h.errorCode(),
                 status == DispatchStatus.ACCEPTED, null);
