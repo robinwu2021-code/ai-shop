@@ -25,7 +25,7 @@ public class OrdTerminalRefund extends BaseEntity {
     /** 门店编号 */
     private String storeNo;
 
-    /** 销售主单号 */
+    /** 合并支付单号；单店门店订单为空（订单改造 K3） */
     private String payGroupNo;
 
     /** 销售子单号 */

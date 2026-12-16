@@ -110,6 +110,9 @@ public class OrdStoreOrder extends BaseEntity {
     /** 这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单） */
     private String replacesStoreOrderNo;
 
+    /** 建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来） */
+    private String operationNo;
+
     /** 是否已接入积分抵扣/发放计算：1 是、0 否 */
     private Integer pointsIntegrated;
 
