@@ -19,7 +19,15 @@ public interface PaidCollectionPort {
     /**
      * @param bizNo    下单时带的业务单号（门店零售单的子单号）；没带过时是随机外部单号
      * @param paidMinor 支付域确认的实收（最小货币单位）
+     * @param paymentMethod 付款方式（{@link PaymentMethods}；扫码篇 AS-4），不知道为空
+     * @param payEntry  near-pay 的收款入口（CARD_TERMINAL / SCAN_CUSTOMER / SHOW_QR / STATIC_QR / PAY_LINK …），不知道为空
      */
     record PaidCollection(String payOrderNo, String storeNo, String bizNo, String currency, long paidMinor,
-            String payChannel) {}
+            String payChannel, String paymentMethod, String payEntry) {
+        /** 来源不带付款方式与收款入口时（回查、沙箱） */
+        public PaidCollection(String payOrderNo, String storeNo, String bizNo, String currency, long paidMinor,
+                String payChannel) {
+            this(payOrderNo, storeNo, bizNo, currency, paidMinor, payChannel, null, null);
+        }
+    }
 }

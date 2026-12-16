@@ -1359,7 +1359,9 @@ class StoreOrderMysqlTest {
         assertEquals(0, terminal.reconcile(50), "60 秒宽限期内不扫");
         age(a.attemptNo());
         terminalPay.expire(a.attemptNo());
+        assertFalse(terminalPay.refreshed.contains(a.attemptNo()), "过期推送不带 refresh");
         assertTrue(terminal.reconcile(50) >= 1);
+        assertTrue(terminalPay.refreshed.contains(a.attemptNo()), "补偿对账让支付服务先补查渠道（AS-5）");
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
     }
@@ -1498,10 +1500,10 @@ class StoreOrderMysqlTest {
                 null, null, null, "card_web"));
         assertEquals("CARD_WEB", terminal.get(TILL, b.storeOrderNo(), wb.attemptNo(), false).paymentMethod());
 
-        // 不认识的取值不落库
+        // 不认识的取值不落库（TWQR 自扫码篇 AS-4 起是认得的方式，这里换一个真不认识的）
         var c = sale("POS-WQ-ODD");
         var wc = wallet(c, "WQ-ODD");
-        terminalPay.payBy(wc.attemptNo(), 1000, "TWQR");
+        terminalPay.payBy(wc.attemptNo(), 1000, "BITCOIN");
         terminal.apply(wc.attemptNo(), "EV-W3", null);
         assertNull(jdbc.queryForObject("SELECT payment_method FROM ord_terminal_payment WHERE attempt_no=?",
                 String.class, wc.attemptNo()));
@@ -2053,6 +2055,28 @@ class StoreOrderMysqlTest {
                 new StoreTerminalRefundService.CreateCmd("WQR-VOID", paid.payOrderNo(), 600, "VOID", null, null));
         assertEquals("VOID", v.kind());
         assertEquals(Boolean.FALSE, v.needCard());
+    }
+
+    /** 扫码篇 AS-4：店员扫 LINE 码收的钱记 LINE_PAY / SCAN_CUSTOMER，退款行沿用原收款行的方式与入口 */
+    @Test
+    void scannedLinePayIsBookedWithItsMethodAndRefundRowsKeepIt() {
+        var view = sale("POS-SCAN-LINE");
+        var a = charge(view, "SCAN-LINE", null);
+        terminalPay.payBy(a.attemptNo(), 1000, "LINE_PAY");
+        assertEquals(Outcome.APPLIED, terminal.apply(a.attemptNo(), "EV-SCAN-LINE", new StoreTerminalPaymentResultPort
+                .PaidFacts(null, null, null, null, null, null, null, "LINE_PAY", "SCAN_CUSTOMER")));
+        var paid = terminal.get(TILL, view.storeOrderNo(), a.attemptNo(), false);
+        assertEquals("LINE_PAY", paid.paymentMethod());
+        assertEquals(List.of("LINE_PAY|SCAN_CUSTOMER"), jdbc.queryForList("SELECT CONCAT_WS('|',method,pay_entry) "
+                + "FROM ord_payment WHERE pay_order_no=? AND purpose='PAY'", String.class, paid.payOrderNo()));
+
+        refundPay.needCard = false;
+        var r = refund(REFUNDER, paid, "SCAN-LINE-R1", 400, null);
+        refundPay.remote.put(r.refundNo(), new StoreTerminalRefundPort.Status(r.refundNo(), "SUCCEEDED"));
+        terminalPay.refund(a.attemptNo(), "PARTIALLY_REFUNDED", 400L);
+        assertEquals("SUCCEEDED", terminalRefunds.get(REFUNDER, view.storeOrderNo(), r.refundAttemptNo(), true).status());
+        assertEquals(List.of("LINE_PAY|SCAN_CUSTOMER"), jdbc.queryForList("SELECT CONCAT_WS('|',method,pay_entry) "
+                + "FROM ord_payment WHERE store_order_no=? AND purpose='REFUND'", String.class, view.storeOrderNo()));
     }
 
     private StoreTerminalPaymentResultPort.RefundFacts refundFacts(StoreTerminalPaymentService.AttemptView a,
@@ -2690,6 +2714,15 @@ class StoreOrderMysqlTest {
         @Override
         public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
             return Optional.ofNullable(byAttempt.get(attemptNo));
+        }
+
+        /** 带 refresh 查过的尝试号（AS-5：只有补偿对账带） */
+        final List<String> refreshed = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo, boolean refresh) {
+            if (refresh) refreshed.add(attemptNo);
+            return query(entityNo, storeNo, payOrderNo, attemptNo);
         }
 
         @Override

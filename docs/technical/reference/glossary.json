@@ -35133,6 +35133,18 @@
           "ar": "حالة أمر الدفع ({0}) لا تسمح بهذه العملية"
         },
         {
+          "key": "err.pay.refund_before_capture",
+          "zh-CN": "这笔刷卡还没请款：当天只能整笔撤销，部分退款请等请款完成（通常次日）再退",
+          "en": "This card payment is not captured yet: today it can only be voided in full; refund part of it after capture (usually the next day)",
+          "ar": "لم تتم تسوية دفعة البطاقة بعد: يمكن إلغاؤها بالكامل اليوم فقط؛ استرد جزءًا منها بعد التسوية (عادةً في اليوم التالي)"
+        },
+        {
+          "key": "err.pay.refund_capture_in_progress",
+          "zh-CN": "这笔刷卡正在请款，请稍后再退",
+          "en": "This card payment is being captured; please refund it later",
+          "ar": "جارٍ تسوية دفعة البطاقة؛ يُرجى الاسترداد لاحقًا"
+        },
+        {
           "key": "err.pay.refund_exceeds",
           "zh-CN": "退款金额超出可退余额（可退 {0}）",
           "en": "Refund exceeds the refundable balance ({0})",
@@ -40006,6 +40018,97 @@
         "host": "CallSources",
         "name": "SYSTEM",
         "value": "SYSTEM",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "CARD",
+        "value": "CARD",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "CARD_WEB",
+        "value": "CARD_WEB",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "APPLE_PAY",
+        "value": "APPLE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "GOOGLE_PAY",
+        "value": "GOOGLE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "SAMSUNG_PAY",
+        "value": "SAMSUNG_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "LINE_PAY",
+        "value": "LINE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "TWQR",
+        "value": "TWQR",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "JKO_WALLET",
+        "value": "JKO_WALLET",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "ICASH_PAY",
+        "value": "ICASH_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "PI_WALLET",
+        "value": "PI_WALLET",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "PAYBY",
+        "value": "PAYBY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "WECHAT_PAY",
+        "value": "WECHAT_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "ALIPAY",
+        "value": "ALIPAY",
         "zh": "",
         "module": "shop-base"
       },
@@ -46953,6 +47056,8 @@
           "PAY_ORDER_STATE",
           "PAY_REFUND_EXCEEDS",
           "PAY_REFUND_OPERATOR_REQUIRED",
+          "PAY_REFUND_BEFORE_CAPTURE",
+          "PAY_REFUND_CAPTURE_IN_PROGRESS",
           "PAY_OPERATOR_REQUIRED",
           "PAY_APPROVAL_SAME_PERSON",
           "PAY_BINDING_INVALID",
@@ -55871,6 +55976,14 @@
       "type": "String",
       "value": "\"X-Call-Source\"",
       "zh": "CallSource，经 CallSourceCodec 编码",
+      "module": "shop-base"
+    },
+    {
+      "host": "PaymentMethods",
+      "name": "ALL",
+      "type": "Set<String>",
+      "value": "Set.of(CARD, CARD_WEB, APPLE_PAY, GOOGLE_PAY, SAMSUNG_PAY, LINE_PAY, TWQR, JKO_WALLET, ICASH_PAY, PI_WALLET, PAYBY, WECHAT_PAY, ALIPAY)",
+      "zh": "",
       "module": "shop-base"
     },
     {

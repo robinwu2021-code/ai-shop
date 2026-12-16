@@ -90,9 +90,14 @@ public class AcquiringStoreTerminalPaymentPort implements StoreTerminalPaymentPo
 
     @Override
     public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
+        return query(entityNo, storeNo, payOrderNo, attemptNo, false);
+    }
+
+    @Override
+    public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo, boolean refresh) {
         Owner owner = owner(entityNo, storeNo);
         PortResult<OrderView> r = call((app, credential, source) -> api.query(app, credential, source,
-                new OrderQuery(STORE_ORDER, payOrderNo, payOrderNo == null ? attemptNo : null, owner)));
+                new OrderQuery(STORE_ORDER, payOrderNo, payOrderNo == null ? attemptNo : null, owner, refresh ? true : null)));
         if (NOT_FOUND.equals(r.errorCode())) return Optional.empty();
         if (r.errorCode() != null) throw rejected("query", attemptNo, r.errorCode());
         return Optional.of(payment(checked(r.value(), payOrderNo, attemptNo)));

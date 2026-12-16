@@ -18,6 +18,14 @@ public interface StoreTerminalPaymentPort {
     Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo);
 
     /**
+     * 同 {@link #query}；{@code refresh} 为 true 时支付服务先向渠道补查未付单的未决尝试（扫码篇 AS-5，补偿对账用）。
+     * 不支持补查的实现按普通查询处理。
+     */
+    default Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo, boolean refresh) {
+        return query(entityNo, storeNo, payOrderNo, attemptNo);
+    }
+
+    /**
      * 关单（未付才关，支付服务关前先向渠道补查）。返回关单后的原单：CLOSED 已关，SUCCEEDED 其实已付，
      * {@link Payment#missing()} 支付服务查无此单（建单没到达）；结果不明（支付服务还在补查）为空。
      * 支付服务的业务拒绝抛 {@code BizException}，不认识的拒绝码一律 {@code PAY_CHANNEL_UNAVAILABLE}。

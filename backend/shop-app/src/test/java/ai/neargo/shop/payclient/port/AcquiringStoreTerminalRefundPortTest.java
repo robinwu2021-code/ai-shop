@@ -67,6 +67,23 @@ class AcquiringStoreTerminalRefundPortTest {
         assertThat(p.expireAt()).isEqualTo(Instant.ofEpochMilli(1_700_000_000_000L));
     }
 
+    /** 扫码篇拒绝原因：near-pay 预建时先问渠道，蓝新请款前的部分退款 / 请款处理中带着原因码回 PAY_ORDER_STATE */
+    @Test
+    void a_channel_refusal_at_prepare_becomes_its_own_error_code() {
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("PARTIAL_BEFORE_CAPTURE")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_REFUND_BEFORE_CAPTURE));
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("CAPTURE_IN_PROGRESS")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_REFUND_CAPTURE_IN_PROGRESS));
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("SUCCEEDED")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_ORDER_STATE));
+    }
+
     @Test
     void contract_rejections_pass_through_and_other_codes_are_unknown() {
         for (var code : List.of(ErrorCode.PAY_ORDER_STATE, ErrorCode.PAY_REFUND_EXCEEDS, ErrorCode.PAY_APP_REFUND_LIMIT,

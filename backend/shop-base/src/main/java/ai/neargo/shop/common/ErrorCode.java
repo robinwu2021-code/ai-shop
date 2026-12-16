@@ -1075,6 +1075,10 @@ public enum ErrorCode {
     PAY_REFUND_EXCEEDS(70086, "err.pay.refund_exceeds"),
     /** 退款必须由商家操作员发起：内部系统不能以系统身份退款 */
     PAY_REFUND_OPERATOR_REQUIRED(70087, "err.pay.refund_operator_required"),
+    /** 刷卡还没请款：当日只能整笔撤销，部分退款要等请款完成（通常次日）。near-pay 预建时问过渠道（扫码篇 NP-10） */
+    PAY_REFUND_BEFORE_CAPTURE(70200, "err.pay.refund_before_capture"),
+    /** 刷卡正在请款：请稍后再退。near-pay 预建时问过渠道（扫码篇 NP-10） */
+    PAY_REFUND_CAPTURE_IN_PROGRESS(70201, "err.pay.refund_capture_in_progress"),
     /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
     PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */

@@ -291,12 +291,17 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     @Override
     public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
+        return apply(attemptNo, eventId, pushed, false);
+    }
+
+    /** {@code refresh}：补偿对账时让支付服务先向渠道补查（AS-5）；推送与用户操作只读支付服务的现状 */
+    private Outcome apply(String attemptNo, String eventId, PaidFacts pushed, boolean refresh) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
         // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
         if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;
-        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo);
+        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo, refresh);
         if (found.isEmpty()) {
             if (CREATING.equals(row.getStatus()) || UNKNOWN.equals(row.getStatus()) && row.getPayOrderNo() == null) {
                 // 支付服务根本没有这张单：超过宽限期就当没建成，放开子单
@@ -386,7 +391,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 return Outcome.EXCEPTION;
             }
             boolean attached = settlements.attachCollection(new PaidCollection(p.payOrderNo(), row.getStoreNo(),
-                    row.getStoreOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
+                    row.getStoreOrderNo(), p.currency(), p.paidMinor(), p.payChannel(), card.paymentMethod(),
+                    pushed == null ? null : pushed.payEntry()));
             String exception = attached && !waiting ? (sub != null && OrdSubOrder.CANCELLED.equals(sub.getStatus())
                     ? "LATE_PAYMENT" : "OVERPAID")
                     : !attached && offlinePayments.countCollection(p.payOrderNo()) == 0 ? "ATTACH_REJECTED" : null;
@@ -436,9 +442,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     record CardFacts(String brand, String masked, String entryMode, String authCode, String source,
                      LocalDateTime paidAt, String paymentMethod) {
 
-        /** 06 号契约 §7.2：只收这四个；别的值不落库（记日志），视图按空处理 */
-        static final Set<String> PAYMENT_METHODS = Set.of("CARD", "APPLE_PAY", "GOOGLE_PAY", "CARD_WEB");
-
         static CardFacts of(Payment p, PaidFacts pushed, LocalDateTime fallbackPaidAt, java.time.ZoneId zone) {
             boolean queried = p.card() != null || p.authCode() != null;
             String brand = p.card() != null ? p.card().brand() : pushed == null ? null : pushed.cardBrand();
@@ -453,7 +456,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone);
             String method = clip(p.paymentMethod() != null ? p.paymentMethod()
                     : pushed == null ? null : pushed.paymentMethod(), 16);
-            if (method != null && !PAYMENT_METHODS.contains(method)) {
+            // 只收 PaymentMethods 里的值（扫码篇 AS-4）；别的不落库（记日志），视图按空处理
+            if (method != null && !ai.neargo.shop.spi.pay.PaymentMethods.known(method)) {
                 log.warn("[terminal-payment] 不认识的付款方式 payOrder={} method={}", p.payOrderNo(), method);
                 method = null;
             }
@@ -627,7 +631,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         int done = 0;
         for (OrdTerminalPayment row : due) {
             try {
-                if (apply(row.getAttemptNo(), null) != Outcome.PENDING) done++;
+                if (apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING) done++;
             } catch (RuntimeException e) {
                 log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
             }
