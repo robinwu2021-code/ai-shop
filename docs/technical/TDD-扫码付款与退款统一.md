@@ -114,7 +114,7 @@
 | 库表 · ai-shop | `ord_terminal_payment.payment_method` 允许统一枚举的值（varchar(16) 够用，只改注释和代码白名单） | M2 | 不改列 |
 | 库表 · near-pay | `n_pay_acquiring` 建 Flyway 基线（FW-2），然后 Flyway 迁移按存量终端账户回填门店 `mer_store_binding`（scene=POS） | M3 | 只加数据，不改表；同店多台终端账户不一致的列出冲突，不猜 |
 | 库表 · near-pay | 旧目录 `pay_channel_product`：`LINEPAY_POS_SCAN` 的 refund_mode 改为 PARTIAL（`db/pay` V145）；运行时目录 `mer_product_catalog` 的同一改动走 FW-2 之后的 Flyway 迁移 | M4 | 数据 |
-| 库表 | D1 收款尝试表通用化（`entry`、`present_as`，`terminal_no` 可空，删 `product_code`） | M6 | **待拍板** |
+| 库表 | D1 收款尝试表通用化（`entry`、`present_as`，`terminal_no` 可空，删 `product_code`） | M6 | 已定（ADR-071），n_trade Flyway 迁移 |
 | 错误码 / i18n | ai-shop：`SCAN_CODE_CONFLICT`、`CHECKOUT_REVOKED`、LINE 退款拒绝原因 5 条（三语） | M1 / M4 | 新词条，过 `BackendI18nParityTest` |
 | 权限码 | 无 | — | — |
 | 配置项 | 无新增；LINE `deviceProfileId` 从账户配置迁到终端产品（账户值保留作兜底） | M3 | 兼容 |
