@@ -45,13 +45,13 @@ class RemoteBizPaymentAppServiceTest {
     @Test
     @DisplayName("★★★ 每个调用带上当前商家账号与当前门店；做成了才留痕")
     void operatorAndStoreAreCarried() {
-        when(api.disableQrCode("S-1", "QR-1", "MCH-A")).thenReturn(PortResult.ok(null));
+        when(api.disableQrCode("S-1", "QR-1", "MCH-A", false)).thenReturn(PortResult.ok(null));
         when(api.refunds("S-1", "MCH-A")).thenReturn(PortResult.ok(List.of()));
 
-        remote.disableQrCode("S-1", "QR-1");
+        remote.disableQrCode("S-1", "QR-1", false);
         remote.refunds("S-1");
 
-        verify(api).disableQrCode("S-1", "QR-1", "MCH-A");
+        verify(api).disableQrCode("S-1", "QR-1", "MCH-A", false);
         verify(api).refunds("S-1", "MCH-A");
         verify(audit).record("BIZ_PAY_QR_DISABLE", "S-1/QR-1", "停用收款码");
     }

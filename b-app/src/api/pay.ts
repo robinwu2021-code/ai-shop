@@ -331,7 +331,7 @@ export interface PayApi {
   mPayStatement(day?: string): Promise<PayDailyStatement>;
   mPayQrCodes(): Promise<PayQrCode[]>;
   mPayCreateQrCode(v: { kind: PayQrKind; tableRef?: string; singleLimitMinor: number; dailyLimitMinor: number }): Promise<PayQrCode>;
-  mPayDisableQrCode(qrCode: string): Promise<void>;
+  mPayDisableQrCode(qrCode: string, voidUnpaid: boolean): Promise<void>;
   mPayAppGrants(): Promise<PayAppGrant[]>;
   mPayGrantApp(v: { appNo: string; actions: PayGrantAction[] }): Promise<PayAppGrant>;
   /** 按应用号撤销（near-pay v2 不再有数字授权 id） */

@@ -19,12 +19,14 @@ public final class CollectionEntry {
     public static final String COLLECT_QR = "COLLECT_QR";
     /** 门店订单付款链接 */
     public static final String COLLECT_LINK = "COLLECT_LINK";
+    /** 顾客扫门店立牌，自己输金额付 */
+    public static final String COLLECT_STANDEE = "COLLECT_STANDEE";
 
     public static final Set<String> TERMINAL = Set.of(TERMINAL_READER, TERMINAL_WALLET_QR);
-    public static final Set<String> COLLECT = Set.of(COLLECT_QR, COLLECT_LINK);
+    public static final Set<String> COLLECT = Set.of(COLLECT_QR, COLLECT_LINK, COLLECT_STANDEE);
 
     /** 出码的出示形式（{@code present_as}） */
-    public static final String QR = "QR", LINK = "LINK";
+    public static final String QR = "QR", LINK = "LINK", STANDEE = "STANDEE";
 
     private CollectionEntry() {
     }
@@ -46,6 +48,7 @@ public final class CollectionEntry {
     public static String ofPresentAs(String presentAs) {
         if (QR.equals(presentAs)) return COLLECT_QR;
         if (LINK.equals(presentAs)) return COLLECT_LINK;
+        if (STANDEE.equals(presentAs)) return COLLECT_STANDEE;
         throw BizException.of(ErrorCode.BAD_REQUEST);
     }
 }

@@ -59,6 +59,13 @@ public interface BizPaymentAppService {
     CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
                                   Integer expireMinutes, String outOrderNo, String subject);
 
+    /** 立牌的码属于哪家门店（顾客扫码，没有登录） */
+    PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref);
+
+    /** 立牌收款：顾客自己付，没有操作员；其余同 {@link #collectStoreOrder} */
+    CollectView collectStandee(String storeNo, long amountMinor, String storeOrderNo, PayBizInternalApi.StandeeRef ref,
+                               String outOrderNo, String subject);
+
     /** 本店带某个业务单号的付款链接与储值扣款原始行（TDD-业务单收款汇总） */
     ai.neargo.shop.pay.biz.PayBizFacade.BizReceipts receipts(String storeNo, String bizNo);
 
@@ -84,7 +91,8 @@ public interface BizPaymentAppService {
 
     QrView createQrCode(String storeNo, String kind, String tableRef, Long singleLimitMinor, Long dailyLimitMinor);
 
-    void disableQrCode(String storeNo, String qrCode);
+    /** @param voidUnpaid 同时作废这张码还没付的单（已打开的付款页立即失效） */
+    void disableQrCode(String storeNo, String qrCode, boolean voidUnpaid);
 
     RefundView requestRefund(String storeNo, String payOrderNo, Long amountMinor, String reason, String outRefundNo);
 

@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1286 个接口**：后端已实现 935（73%）· 前端在调 1099
+**合计 1288 个接口**：后端已实现 937（73%）· 前端在调 1101
 
 ---
 
@@ -329,7 +329,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **512** 个接口 ｜ 后端已实现 **398**（78%）｜ 前端在调 **510**
+共 **514** 个接口 ｜ 后端已实现 **400**（78%）｜ 前端在调 **512**
 
 ### activities（4）
 
@@ -1148,6 +1148,13 @@
 | PUT | `/biz/store/ship-setting` | 改发货设置 | `SaveShipSettingReq` | `ShipSetting` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/slug` | 设门店代码（对外链接那一段） | `SetStoreSlugReq` | `Store` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/status` | 停用/启用门店 | `SetStoreLifecycleReq` | `Store` | 🔒 | ✅ | ✅ |
+
+### store-orders（2）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/biz/store-orders/refunds` | 门店订单退款 | — | `OrderRefundResult` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store-orders/refunds/preview` | 门店订单退款预览 | — | `OrderRefundPreview` | 🔒 | ✅ | ✅ |
 
 ### store-spec-dims（1）
 

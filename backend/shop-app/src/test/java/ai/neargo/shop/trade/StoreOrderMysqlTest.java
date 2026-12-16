@@ -1413,6 +1413,64 @@ class StoreOrderMysqlTest {
         assertEquals("PAID", jdbc.queryForObject("SELECT pay_state FROM ord_store_order WHERE store_order_no=?", String.class, r.storeOrderNo()));
     }
 
+    /** 第 4 期：扫立牌先落一张快捷支付单；连点只有一张；付过再点回原单；没付的会被自动取消 */
+    @Test
+    void od6StandeePaymentLandsAsOneOrder() {
+        var pay = org.mockito.Mockito.mock(ai.neargo.shop.payclient.BizPaymentAppService.class);
+        var ref = new ai.neargo.shop.pay.client.PayBizInternalApi.StandeeRef("CODE1", "pay.example.com");
+        org.mockito.Mockito.when(pay.standeeStore(ref)).thenReturn(
+                new ai.neargo.shop.pay.client.PayBizInternalApi.StandeeStore("S1", "TWD", 5_000_000));
+        org.mockito.Mockito.when(pay.collectStandee(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(), any()))
+                .thenReturn(new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PYO-OD6", "tok", System.currentTimeMillis() + 60_000,
+                        "https://x/t", 45600L, "TWD", "S", "S"));
+        var stores = org.mockito.Mockito.mock(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class);
+        org.mockito.Mockito.when(stores.storeByNo("S1")).thenReturn(java.util.Optional.of(
+                new ai.neargo.shop.spi.user.PaymentCollectionFactsPort.StoreFact(1, "MAIN", "S1", "E1", "TW")));
+        var market = org.mockito.Mockito.mock(ai.neargo.shop.spi.pay.MarketPort.MarketBrief.class);
+        org.mockito.Mockito.when(market.currency()).thenReturn("TWD");
+        var markets = org.mockito.Mockito.mock(ai.neargo.shop.spi.pay.MarketPort.class);
+        org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
+        var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
+        var collections = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+        collections.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
+                beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
+                beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
+        var standees = new ai.neargo.shop.paybridge.StandeeOrderService(collections, stores, pay);
+
+        var first = standees.order("CODE1", "pay.example.com", 45600, "qr-od6-0001", "三號桌");
+        assertEquals("PYO-OD6", first.payOrderNo());
+        standees.order("CODE1", "pay.example.com", 45600, "qr-od6-0001", null);
+        var rows = jdbc.queryForList("SELECT o.store_order_no,o.order_kind,o.remark,o.operator_no,t.attempt_no,t.status FROM ord_store_order o"
+                + " JOIN ord_terminal_payment t ON t.store_order_no=o.store_order_no WHERE t.entry='COLLECT_STANDEE'");
+        assertEquals(1, rows.size(), "连点、刷新重试都只有一张单、一笔收款");
+        var row = rows.get(0);
+        assertEquals(List.of("QUICK_PAY", "三號桌", "STANDEE", "PENDING"),
+                List.of(row.get("order_kind"), row.get("remark"), row.get("operator_no"), row.get("status")));
+        String orderNo = (String) row.get("store_order_no");
+
+        settlements.attachCollection(collection("PYO-OD6", "S1", orderNo, "TWD", 45600));
+        assertEquals("PYO-OD6", standees.order("CODE1", "pay.example.com", 45600, "qr-od6-0001", null).payOrderNo());
+        org.mockito.Mockito.verify(pay, org.mockito.Mockito.times(2)).collectStandee("S1", 45600L, orderNo, ref,
+                (String) row.get("attempt_no"), null);
+
+        for (long bad : new long[] {0, 5_000_100, 45650}) {
+            assertEquals(ErrorCode.BAD_REQUEST, assertThrows(BizException.class,
+                    () -> standees.order("CODE1", "pay.example.com", bad, "qr-od6-bad" + bad, null)).errorCode());
+        }
+        org.mockito.Mockito.when(pay.collectStandee(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any(), any()))
+                .thenThrow(BizException.of(ErrorCode.PAY_CHECKOUT_LIMIT));
+        assertThrows(BizException.class, () -> standees.order("CODE1", "pay.example.com", 45600, "qr-od6-0002", null));
+        String refused = jdbc.queryForObject("SELECT store_order_no FROM ord_terminal_payment WHERE entry='COLLECT_STANDEE' AND status='FAILED'",
+                String.class);
+        jdbc.update("UPDATE ord_store_order SET created_at=created_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
+        jdbc.update("UPDATE ord_terminal_payment SET updated_at=updated_at - INTERVAL 1 HOUR WHERE store_order_no=?", refused);
+        orders.cancelAbandonedQuickPay(java.time.Duration.ofMinutes(30), 500);
+        assertEquals("CANCELLED", orders.get(CLERK, refused).status(), "没收成的单自动取消");
+        assertEquals(ErrorCode.PAY_CHECKOUT_EXPIRED, assertThrows(BizException.class,
+                () -> standees.order("CODE1", "pay.example.com", 45600, "qr-od6-0002", null)).errorCode());
+    }
+
     // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）
 
     @Test

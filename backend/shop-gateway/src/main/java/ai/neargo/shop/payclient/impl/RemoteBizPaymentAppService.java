@@ -141,6 +141,18 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
+    public PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref) {
+        return unwrap(() -> pay.standeeStore(ref));
+    }
+
+    @Override
+    public CollectView collectStandee(String storeNo, long amountMinor, String storeOrderNo, PayBizInternalApi.StandeeRef ref,
+                                      String outOrderNo, String subject) {
+        return unwrap(() -> pay.collect(storeNo, new CollectReq(null, amountMinor, subject, null, storeOrderNo, "STANDEE",
+                "STORE_ORDER", outOrderNo, ref)));
+    }
+
+    @Override
     public BizReceipts receipts(String storeNo, String bizNo) {
         BizReceipts result = unwrap(() -> pay.receipts(storeNo, operator(), bizNo));
         auditLogPort.record("BIZ_PAY_VIEW", storeNo + "/" + bizNo, "业务单收款记录");
@@ -208,9 +220,9 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
-    public void disableQrCode(String storeNo, String qrCode) {
-        unwrap(() -> pay.disableQrCode(storeNo, qrCode, operator()));
-        auditLogPort.record("BIZ_PAY_QR_DISABLE", storeNo + "/" + qrCode, "停用收款码");
+    public void disableQrCode(String storeNo, String qrCode, boolean voidUnpaid) {
+        unwrap(() -> pay.disableQrCode(storeNo, qrCode, operator(), voidUnpaid));
+        auditLogPort.record("BIZ_PAY_QR_DISABLE", storeNo + "/" + qrCode, voidUnpaid ? "停用收款码并作废未付单" : "停用收款码");
     }
 
     @Override

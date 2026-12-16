@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
@@ -27,6 +28,8 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -178,18 +181,21 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
     @PutMapping("/biz/payment/qr-code/disabled")
     public void disableQrCode(@RequestBody @Valid QrRefReq req) {
-        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode());
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
     }
 
     /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */
-    @org.springframework.beans.factory.annotation.Value("${shop.pay.order-refund-only:false}")
+    @Value("${shop.pay.order-refund-only:false}")
     private boolean orderRefundOnly;
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private ai.neargo.shop.trade.service.StoreOrderSettlementService settlements;
+    @Autowired(required = false)
+    private StoreOrderSettlementService settlements;
 
-    /** 停用收款码：码号在请求体里（09-API设计 §0.6） */
-    public record QrRefReq(@NotBlank String qrCode) {
+    /**
+     * 停用收款码：码号在请求体里（09-API设计 §0.6）。停用后扫不开，已打开的付款页还能付完；要立即停就带
+     * {@code voidUnpaid=true}，同时作废这张码还没付的单
+     */
+    public record QrRefReq(@NotBlank String qrCode, Boolean voidUnpaid) {
     }
 
     // ---- 原路退款（F40）：与开放 API 同一条退款单流程；命中复核时状态是「待平台复核」 ----

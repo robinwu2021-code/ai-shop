@@ -16413,6 +16413,9 @@ components:
         qrCode:
           type: "string"
           description: "收款码"
+        voidUnpaid:
+          type: "boolean"
+          description: "同时作废这张码还没付的单：已打开的付款页立即不能付"
       required:
         - "qrCode"
       additionalProperties: false

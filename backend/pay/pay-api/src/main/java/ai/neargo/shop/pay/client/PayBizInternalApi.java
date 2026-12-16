@@ -32,6 +32,14 @@ public interface PayBizInternalApi {
     String PREFIX = PaymentInternalPaths.PREFIX + "/biz/stores/{storeNo}";
 
 
+    /** 立牌收款（{@code presentAs=STANDEE}）：哪张码、顾客从哪个域名打开的 */
+    record StandeeRef(String code, String host) {
+    }
+
+    /** 立牌的码属于哪家门店；单笔上限为最小货币单位 */
+    record StandeeStore(String storeNo, String currency, long singleLimitMinor) {
+    }
+
     /**
      * @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8）。为空时不序列化：请求体与加字段前一字不差，
      *              独立部署、尚未升级的收款服务照常收（166 的 near-pay 是另一个仓库，见 D16）
@@ -42,7 +50,14 @@ public interface PayBizInternalApi {
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
-                      String presentAs, String bizType, String outOrderNo) {
+                      String presentAs, String bizType, String outOrderNo,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      StandeeRef standee) {
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                          String presentAs, String bizType, String outOrderNo) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, presentAs, bizType, outOrderNo, null);
+        }
+
         public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
             this(operatorNo, amountMinor, subject, expireMinutes, bizNo, null, null, null);
         }
@@ -97,6 +112,10 @@ public interface PayBizInternalApi {
     record PaymentSearchReq(String operatorNo, PaymentQuery query) {
     }
 
+    /** 立牌的码属于哪家门店（near-pay 订单领域第 4 期）；码不存在、已停用、域名不符 NOT_FOUND */
+    @PostExchange(PaymentInternalPaths.PREFIX + "/biz/standee-codes/resolve")
+    PortResult<StandeeStore> standeeStore(@RequestBody StandeeRef ref);
+
     @PostExchange(PREFIX + "/collections")
     PortResult<CollectView> collect(@PathVariable("storeNo") String storeNo, @RequestBody CollectReq req);
 
@@ -125,7 +144,8 @@ public interface PayBizInternalApi {
 
     @PutExchange(PREFIX + "/qr-codes/{qrCode}/disabled")
     PortResult<Void> disableQrCode(@PathVariable("storeNo") String storeNo, @PathVariable("qrCode") String qrCode,
-                                   @RequestParam("operatorNo") String operatorNo);
+                                   @RequestParam("operatorNo") String operatorNo,
+            @RequestParam("voidUnpaid") boolean voidUnpaid);
 
     @PostExchange(PREFIX + "/refunds")
     PortResult<RefundView> requestRefund(@PathVariable("storeNo") String storeNo, @RequestBody RefundReq req);

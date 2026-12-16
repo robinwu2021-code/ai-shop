@@ -10065,9 +10065,21 @@
         },
         {
           "key": "bizPay.qr.disableHint",
-          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；需要时重新生成一张。",
-          "en": "Customers who scan it will be told it is no longer valid. This can't be undone; create a new one if needed.",
-          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا. لا يمكن التراجع؛ أنشئ رمزًا جديدًا عند الحاجة."
+          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；已经打开的付款页还能付完。",
+          "en": "Customers who scan it will be told it is no longer valid, and this can't be undone. Payment pages already open can still be paid.",
+          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا، ولا يمكن التراجع. صفحات الدفع المفتوحة بالفعل يمكن إتمامها."
+        },
+        {
+          "key": "bizPay.qr.disableVoid",
+          "zh-CN": "停用，并作废还没付的单",
+          "en": "Disable and void unpaid orders",
+          "ar": "إيقاف وإلغاء الطلبات غير المدفوعة"
+        },
+        {
+          "key": "bizPay.qr.disableVoidHint",
+          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；已经打开的付款页也立刻不能付。",
+          "en": "Customers who scan it will be told it is no longer valid, and this can't be undone. Payment pages already open stop working right away.",
+          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا، ولا يمكن التراجع. صفحات الدفع المفتوحة تتوقف فورًا."
         },
         {
           "key": "bizPay.qr.empty",
@@ -44746,6 +44758,13 @@
         "module": "shop-core"
       },
       {
+        "host": "CollectionEntry",
+        "name": "COLLECT_STANDEE",
+        "value": "COLLECT_STANDEE",
+        "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
         "host": "IndustryStockOwnerPolicy",
         "name": "LEGACY",
         "value": "LEGACY_INVENTORY",
@@ -59381,7 +59400,7 @@
       "host": "CollectionEntry",
       "name": "COLLECT",
       "type": "Set<String>",
-      "value": "Set.of(COLLECT_QR, COLLECT_LINK)",
+      "value": "Set.of(COLLECT_QR, COLLECT_LINK, COLLECT_STANDEE)",
       "zh": "",
       "module": "shop-core"
     },
@@ -59389,7 +59408,7 @@
       "host": "CollectionEntry",
       "name": "QR",
       "type": "String",
-      "value": "\"QR\", LINK = \"LINK\"",
+      "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
       "zh": "出码的出示形式（present_as）",
       "module": "shop-core"
     },
