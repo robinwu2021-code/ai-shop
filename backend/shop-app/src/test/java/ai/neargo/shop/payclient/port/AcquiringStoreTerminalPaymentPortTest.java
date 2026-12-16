@@ -146,6 +146,17 @@ class AcquiringStoreTerminalPaymentPortTest {
         assertThat(legacy.terminalNo()).isNull();
     }
 
+    /** 扫码篇 AS-5：对账回查带 refresh=true，让 near-pay 先向渠道补查未决尝试；平常的查询不带（字段不发） */
+    @Test
+    void reconcile_query_asks_near_pay_to_refresh() {
+        linked();
+        when(api.query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", "PYO1", null, OWNER, true))))
+                .thenReturn(PortResult.ok(view("SUCCEEDED", List.of())));
+
+        assertThat(port.query("E1", "ST1", "PYO1", "TPA1", true)).isPresent();
+        verify(api).query(eq("MALL"), eq("cred"), anyString(), eq(new OrderQuery("STORE_ORDER", "PYO1", null, OWNER, true)));
+    }
+
     @Test
     void query_without_pay_order_uses_attempt_no() {
         linked();

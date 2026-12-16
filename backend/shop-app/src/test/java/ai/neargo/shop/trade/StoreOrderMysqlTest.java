@@ -1359,7 +1359,9 @@ class StoreOrderMysqlTest {
         assertEquals(0, terminal.reconcile(50), "60 秒宽限期内不扫");
         age(a.attemptNo());
         terminalPay.expire(a.attemptNo());
+        assertFalse(terminalPay.refreshed.contains(a.attemptNo()), "过期推送不带 refresh");
         assertTrue(terminal.reconcile(50) >= 1);
+        assertTrue(terminalPay.refreshed.contains(a.attemptNo()), "补偿对账让支付服务先补查渠道（AS-5）");
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
     }
@@ -2712,6 +2714,15 @@ class StoreOrderMysqlTest {
         @Override
         public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo) {
             return Optional.ofNullable(byAttempt.get(attemptNo));
+        }
+
+        /** 带 refresh 查过的尝试号（AS-5：只有补偿对账带） */
+        final List<String> refreshed = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public Optional<Payment> query(String entityNo, String storeNo, String payOrderNo, String attemptNo, boolean refresh) {
+            if (refresh) refreshed.add(attemptNo);
+            return query(entityNo, storeNo, payOrderNo, attemptNo);
         }
 
         @Override

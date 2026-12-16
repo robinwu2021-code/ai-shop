@@ -291,12 +291,17 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     @Override
     public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
+        return apply(attemptNo, eventId, pushed, false);
+    }
+
+    /** {@code refresh}：补偿对账时让支付服务先向渠道补查（AS-5）；推送与用户操作只读支付服务的现状 */
+    private Outcome apply(String attemptNo, String eventId, PaidFacts pushed, boolean refresh) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
         if (row == null) return Outcome.IGNORED;
         // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
         if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;
-        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo);
+        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo, refresh);
         if (found.isEmpty()) {
             if (CREATING.equals(row.getStatus()) || UNKNOWN.equals(row.getStatus()) && row.getPayOrderNo() == null) {
                 // 支付服务根本没有这张单：超过宽限期就当没建成，放开子单
@@ -626,7 +631,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         int done = 0;
         for (OrdTerminalPayment row : due) {
             try {
-                if (apply(row.getAttemptNo(), null) != Outcome.PENDING) done++;
+                if (apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING) done++;
             } catch (RuntimeException e) {
                 log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
             }
