@@ -274,26 +274,47 @@ terminalNo      : 终端号，非终端单为空
 | AC | 测试方法 | 跑过 | 有效性证据 |
 |---|---|---|---|
 | AC1 | `CardCollectTest#scan_line_code_succeeds`、`RouteSelectorTest#terminal_product_on_second_account` | | |
-| AC2 | `TerminalPresentedPaymentTest#same_request_same_code_replays` | | |
-| AC3 | `TerminalPresentedPaymentTest#same_request_other_code_conflicts` | | |
-| AC4 | `AcqCheckoutServiceTest#revoked_or_voided_session_rejected` | | |
-| AC5 | `LateCollectionReturnJobTest#terminal_late_payment_skipped` | | |
-| AC6 | `OrderPaymentResultServiceImplTest#biz_collect_refund_attached_to_order_is_booked` | | |
+| AC2 | near-pay `TerminalScanSameRequestTest`（同码重送回视图、在途换码 `PAY_ORDER_STATE`、同码并发等对方、按 PAY 操作请求摘要认码）；刷卡回归 `AcqTerminalSameRequestHttpTest` | 2026-12-16 ✓（4；pay-svc 494） | 改前 `code()` 不调 `requireRetryable`、无重放判断，前三条必红；`scannedBefore`/`requestHash` 改前不存在（编译红） |
+| AC3 | 同上 `aNewCodeWhileTheLastAttemptIsWithTheChannelIsRefused`（见 §6 偏差 2：付款码无 requestNo，按码认，换码回 `PAY_ORDER_STATE`） | 2026-12-16 ✓ | 同上 |
+| AC4 | near-pay `AcqBizStoreOrderCollectTest#revokedOrVoidedTokensAreExpired`、`#replayAndReissueAreRefusedWhileAnAttemptIsWithTheChannel` | 2026-12-16 ✓（8） | 先红后绿（两条都 “Expecting code to raise a throwable”） |
+| AC5 | ai-shop `StoreOrderMysqlTest#lateTerminalPaymentIsLeftToTheTerminalReturnNotTheAutoReturnJob`（真 MySQL 9） | 2026-12-16 ✓（类 75） | 先红后绿（“终端单不走原路退”） |
+| AC6 | ai-shop `OrderPaymentResultServiceTest#bizCollectRefundIsBookedWhenTheCollectionWasAttachedToAnOrder` | 2026-12-16 ✓（类 19） | 先红后绿（expected APPLIED） |
 | AC7 | `PaymentMethodNamesTest#every_enabled_product_maps`、事件快照测试 | | |
 | AC8 | `CardRefundTest#scan_refund_needs_no_card`、`LinePayPosRefundTest#*` | | |
 | AC9 | `TerminalRefundPrepareTest#auto_picks_refund_when_channel_cannot_void` | | |
 | AC10 | `LinePayReplyPolicyTest#definitive_codes_fail_others_unknown` | | |
 | AC11 | `RouteSelectorTest#terminal_product_on_second_account` | | |
-| AC12 | `RemotePaymentsTest#voided_collection_stops_polling` | | |
+| AC12 | Pocket `StoreOrdersTest#qrWaitEndsWhenTheCollectionIsVoidedOrCancelled` | 2026-12-16 ✓（feature:sale 200，app 全过） | 先红后绿（改前轮询不止，`UncompletedCoroutinesError`） |
 | AC13 | `LinePayOnlineProbeTest#authorized_unconfirmed_is_confirmed`（U1 之后） | | |
 
 ## §6 对账二 · 设计 → 实现（实现完再填）
 
 （每个里程碑完成后，贴各仓库 `git show --stat` 的结果，与 §2.3 逐行对比）
 
+### M1（2026-12-16，三仓库分支 `claude/scan-pay-m1`，未推送）
+
+| 任务 | 仓库 / 提交 | 落点 | 与 §2.3 |
+|---|---|---|---|
+| AS-1 | ai-shop `0a5181616` | `OfflinePaymentMapper.lateCollections` 加 `NOT EXISTS ord_terminal_payment`；`LateCollectionReturnJob` 注释 | 一致；测试放在 `StoreOrderMysqlTest`（真库），不另建 `LateCollectionReturnJobTest` |
+| AS-2 | ai-shop `80ab5f7b8` | `OrderPaymentResultServiceImpl.refunded` 对 `BIZ_COLLECT` 也交 `recordCollectionRefund` | 一致 |
+| AS-3 | ai-shop `43285abf8` | 新增 `pay-api …/client/RemoteRefundOutcome`；`StoreOrderCollectionRefunds`、`AcquiringRefundPort`、`LateCollectionReturnJob` 改用 | 偏差 1 |
+| NP-2 | near-pay `8525db294` | `CheckoutSessionScope.expired` 认 REVOKED / VOIDED；`AcqCheckoutRepository.revokeOpenSessions` 有已发往渠道的尝试时拒绝；`reissue` 先撤再延期；删未用的 `sessionOfOrder` | 偏差 3 |
+| NP-1 | near-pay `2e00c5f04` | `TerminalOrderEntry.presented`（刷卡、扫码共用）；`TerminalSameRequest` 收 `SecondStepInput`；`TerminalOrders.scannedBefore`；`SecondPhaseCommands.requestHash` | 偏差 2 |
+| PK-1 | Pocket `522ec63a` | `RemotePaymentApi.ENDED`（等待与放弃共用）；类头注释；API 清单重生成 | 偏差 4 |
+
+偏差：
+
+1. **AS-3 名称与范围**：类名 `RemoteRefundOutcome`（不是 `RefundStatus`）。`StoreTerminalRefundServiceImpl.REMOTE` 与 `StoreOrderRefundServiceImpl.terminalState` 映射到本地行状态（含 PREPARED、EXPIRED），不是三值结论，未并入。
+2. **NP-1 结构与 AC3 口径**：没有单独的 `TerminalPresentedPayment` 类，是 `TerminalOrderEntry` 里的私有方法 `presented`。付款码没有自己的 requestNo，重放只能按码（PAY 操作请求摘要）认；「同 requestNo 换码」与「新 requestNo 换码」都在开尝试前回 `PAY_ORDER_STATE`，而非刷卡那样的 `CONFLICT`。
+3. **NP-2 落点**：会话检查放在 `CheckoutSessionScope.expired`（`session()` 唯一调用处），拒绝换码放在 `revokeOpenSessions`（三个调用方共用一处），错误码沿用 `PAY_ORDER_STATE`（不新增 shop-base 错误码）。测试放在现有 `AcqBizStoreOrderCollectTest`。
+4. **PK-1 付款连结低频轮询未做**：`RemotePaymentApi.link` 建好即回「待付款」，结果由订单页看，本类没有连结轮询可降频；`Wallet.kt:41` 注释核对后仍准确，未改。
+
+测试环境备注：near-pay `origin/main` 固定 `shop-base 0.1.1`，Nexus 与本机仓库都没有这个版本；本次用 ai-shop 当前 `shop-base` 装到临时仓库（`-Dmaven.repo.local=<临时> -Dmaven.repo.local.tail=~/.m2/repository -Dshop-base.version=0.1.0-SNAPSHOT`）跑。near-pay `CodeShapeGuardTest` 在 `main` 上已红（`AcqBizPaymentQueryService` 310→328、`search`=39），与 M1 无关。
+
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
 | 2026-12-16 | 草稿：对照三个仓库的 `origin/main` 制定计划，等待确认 AC 以及 D1、D3 |
+| 2026-12-16 | M1 六项完成并提交（各仓库 `claude/scan-pay-m1`，未推送），见 §6 |
 | 2026-12-16 | 用户确认 AC，开工 M1。三个仓库各开分支 `claude/scan-pay-m1`（ai-shop 基于 `9d635d3af`，near-pay 基于 `010578222`，Pocket 基于 `0c48171c`；ai-shop、Pocket 主分支在计划之后又各有新提交，已核对不影响 M1 范围） |
