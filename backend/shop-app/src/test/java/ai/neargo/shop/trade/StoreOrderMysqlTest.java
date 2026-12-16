@@ -72,6 +72,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.FillLineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.MissingView;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
+import ai.neargo.shop.trade.service.StoreOrderService.Source;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
@@ -997,8 +998,8 @@ class StoreOrderMysqlTest {
                 List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L),
                         new LineCmd("SKU", "SKU-GONE", 1, 500, "牛肉麵", null, null, "B2", 500L),
                         new LineCmd("CUSTOM", null, 1, 200, "其他费用", null, null, "B2", 200L)),
-                List.of(new AdjustmentCmd("DISCOUNT", "整单优惠", -300)), null, null, null, null, null, "FOOD",
-                "DINE_IN");
+                List.of(new AdjustmentCmd("DISCOUNT", "整单优惠", -300)), null, null, null, null, null,
+                new Source("FOOD", "DINE_IN", null), null);
         // 店员没有改价权限也照收：行业单的成交价是行业报价（退菜、优惠后），不按商品现价比
         var view = orders.create(CLERK, cmd);
         assertEquals(List.of("AWAITING_PAYMENT", 2200L), List.of(view.status(), view.totalMinor()));
@@ -1028,12 +1029,41 @@ class StoreOrderMysqlTest {
                 "TWD", List.of(new LineCmd("CUSTOM", null, 1, 100, "x", "TAXABLE", null, "B1", 100L)), List.of(),
                 null, null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R2", "FSET-V2-R2", null,
-                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null, "FOOD",
-                "STORE_PICKUP")));
+                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
+                new Source("FOOD", "STORE_PICKUP", null), null)));
         assertCode(ErrorCode.BAD_REQUEST, () -> orders.create(CLERK, new CreateCmd("K-V2-R3", "FSET-V2-R3", null,
-                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null, "BEAUTY",
-                "DINE_IN")));
+                "TWD", List.of(custom(1, 100, "x", "TAXABLE")), List.of(), null, null, null, null, null,
+                new Source("BEAUTY", "DINE_IN", null), null)));
         assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE '%V2-R%'"));
+    }
+
+    // ------------------------------------------------------------------ 订单领域第 2 期：订单类型（TDD-统一订单-订单类型与快捷支付）
+
+    private StoreSaleView createKind(String no, String kind, String remark, String memberNo, List<LineCmd> lines) {
+        return orders.create(CLERK, new CreateCmd("K-" + no, no, "POS", "TWD", lines, List.of(), null, null, null,
+                memberNo, null, new Source(null, null, kind), remark));
+    }
+
+    @Test
+    void od1CreateWritesKindRemarkOperatorAndMember() {
+        when(members.requireUser("MAIN", "E1", "S1", "M-OD1")).thenReturn("USER-OD1");
+        var quick = createKind("POS-OD1-Q", "QUICK_PAY", "二號桌", "M-OD1", List.of(custom(1, 500, null, null)));
+        var normal = createKind("POS-OD1-N", null, null, null, List.of(sku("SKU-A", 1, 2500)));
+        assertEquals(List.of("QUICK_PAY", "二號桌", "NORMAL"),
+                List.of(quick.orderKind(), quick.remark(), normal.orderKind()));
+        var row = jdbc.queryForMap("SELECT order_kind,remark,operator_no,user_no FROM ord_store_order WHERE store_order_no=?",
+                quick.storeOrderNo());
+        assertEquals(Map.of("order_kind", "QUICK_PAY", "remark", "二號桌", "operator_no", "U1", "user_no", "USER-OD1"), row,
+                "没选活动也记会员");
+    }
+
+    @Test
+    void od1QuickPayTakesOnlyTypedAmounts() {
+        assertCode(ErrorCode.BAD_REQUEST, () -> createKind("POS-OD1-R1", "QUICK_PAY", null, null,
+                List.of(sku("SKU-A", 1, 2500))));
+        assertCode(ErrorCode.BAD_REQUEST, () -> createKind("POS-OD1-R2", "DINE_BATCH", null, null,
+                List.of(custom(1, 100, null, null))));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE 'POS-OD1-R%'"));
     }
 
     // ------------------------------------------------------------------ AC13 库存（P3 增量 2026-12-04）

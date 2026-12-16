@@ -128,7 +128,7 @@ ADD_COLUMNS = {
         "`offline_confirmed_by` varchar(32) DEFAULT NULL COMMENT '线下收款的确认人（B 端操作员编号）'",
         "`offline_confirmed_at` bigint DEFAULT NULL COMMENT '线下收款的确认时间（毫秒时间戳）'",
         "`client_order_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '客户端（POS/小程序）生成的本地单号，用于对账与离线补传'",
-        "`invoice_timing` varchar(16) DEFAULT NULL COMMENT '开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票'",
+        "`invoice_timing` varchar(16) DEFAULT NULL COMMENT '开票时机：ON_PAID 付款即开、MANUAL 手动开、LATER 稍后开；空表示跟门店开票设定'",
         "`replaces_store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单）'",
         "`points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否'",
         "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
@@ -241,6 +241,8 @@ ADD_COLUMNS = {
 REPLACE_COLUMNS = {
     # 订单改造 D3（2026-12-15）：状态列放宽到 24，只写长名（WAIT_FULFILL、WAIT_OFFLINE_PAY、POINTS_PENDING）；注释见 COMMENT_OVERRIDES
     ('ord_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
+    # 订单领域 C1（2026-12-16）：订单类型必填；旧单由 n_trade V4 回填
+    ('ord_sub_order', 'order_kind'): "`order_kind` varchar(16) NOT NULL DEFAULT 'NORMAL' COMMENT '订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）、SERVICE_USE 卡项服务核销单'",
     ('ord_sub_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
     # 订单改造 K3：单店门店订单没有合并支付单，终端收款、退款尝试只在多店时记合并支付单号
     ('ord_terminal_payment', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
@@ -298,7 +300,7 @@ NAMED_UNIQUE = {
 }
 NAMED_INDEX = {
     # 订单改造 D4（2026-12-15，订单调用链与查询方案 §6 I1–I3、I5、I6）：订单页、现金标签的查询
-    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id')), ('idx_store_operation', ('tenant_no', 'store_no', 'operation_no'))],
+    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_kind_time', ('tenant_no', 'store_no', 'order_channel', 'order_kind', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id')), ('idx_store_operation', ('tenant_no', 'store_no', 'operation_no'))],
     'ord_payment': [('idx_payment_store_order', ('tenant_no', 'sub_order_no')), ('idx_payment_store_method_time', ('tenant_no', 'store_no', 'method', 'received_at', 'id'))],
     'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],

@@ -200,15 +200,26 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             Map.of("FOOD", java.util.Set.of(ai.neargo.shop.common.Fulfillments.DINE_IN));
 
     private static boolean industry(CreateCmd cmd) {
-        if (cmd.caller() == null) {
-            if (cmd.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var source = cmd.source();
+        if (source.caller() == null) {
+            if (source.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
             return false;
         }
-        var allowed = INDUSTRY_CALLERS.get(cmd.caller());
-        if (allowed == null || cmd.fulfillment() == null || !allowed.contains(cmd.fulfillment())
+        var allowed = INDUSTRY_CALLERS.get(source.caller());
+        if (allowed == null || source.fulfillment() == null || !allowed.contains(source.fulfillment())
                 || cmd.activityFactsVersion() != null || cmd.replacesStoreOrderNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
         return true;
+    }
+
+    /** 快捷支付只有手输金额：带货号、活动、改由别的单替代、行业来源都不是快捷支付 */
+    private static String kind(CreateCmd cmd) {
+        String kind = cmd.source().orderKind();
+        if (kind == null || KIND_NORMAL.equals(kind)) return KIND_NORMAL;
+        if (!KIND_QUICK_PAY.equals(kind) || cmd.source().caller() != null || cmd.activityFactsVersion() != null
+                || cmd.lines().stream().anyMatch(l -> !OrdItem.LINE_CUSTOM.equals(l.kind())))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        return kind;
     }
 
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
@@ -319,7 +330,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     private String insert(Scope scope, CreateCmd cmd, String keyHash, String replaces, Plan plan,
             java.util.concurrent.atomic.AtomicReference<String> locked) {
         var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-        String memberNo = cmd.activityFactsVersion() == null ? null : cmd.memberNo();
+        String memberNo = cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
         var sub = new OrdSubOrder();
@@ -336,8 +347,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setIdentityRevision(null);
         sub.setAdmissionKind(STORE_SALE);
         // 订单改造 V2：餐饮后付结帐也建门店销售单（收款、现金、退款都按 STORE_SALE 走通用链），caller 记行业
-        sub.setCaller(industry(cmd) ? cmd.caller() : CALLER);
-        sub.setFulfillment(cmd.fulfillment());
+        sub.setCaller(industry(cmd) ? cmd.source().caller() : CALLER);
+        sub.setFulfillment(cmd.source().fulfillment());
+        sub.setOrderKind(kind(cmd));
+        sub.setRemark(cmd.remark());
+        sub.setOperatorNo(scope.operatorNo());
         sub.setEntityNo(scope.entityNo());
         sub.setStoreNo(scope.storeNo());
         sub.setTrafficSource(OrdSubOrder.TRAFFIC_MERCHANT_OWNED);
@@ -504,7 +518,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }).toList();
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
                 sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
-                refunds);
+                refunds, sub.getOrderKind(), sub.getRemark());
     }
 
     private static String status(OrdSubOrder sub) {

@@ -47,20 +47,35 @@ public interface StoreOrderService {
      * @param replacesStoreOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原门店订单号（OS）。原单须是本店的门店销售单；
      *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
      */
+    /** 订单类型（{@code ord_store_order.order_kind}）：业务订单、快捷支付（只输金额收款）、餐饮后付点菜单 */
+    String KIND_NORMAL = "NORMAL", KIND_QUICK_PAY = "QUICK_PAY", KIND_DINE_BATCH = "DINE_BATCH";
+
     /**
+     * 订单从哪来、是什么类型；类型由收银端传，不靠后端猜（查不到货号的商品也会当手输金额上传）。
+     *
      * @param caller      订单改造 V2：行业结帐建的门店订单（{@code FOOD}）；空 = 零售收银（{@code RETAIL}）。行业单的行由行业算好
      *                    金额（{@link LineCmd#amountMinor}），不锁核心库存（库存归行业自己的生命周期）
      * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食为 {@code DINE_IN}（P1 同样进 COMPLETED）
+     * @param orderKind   空 = {@link #KIND_NORMAL}；{@link #KIND_QUICK_PAY} 只收手输金额行
      */
+    record Source(String caller, String fulfillment, String orderKind) {
+        public static final Source RETAIL = new Source(null, null, null);
+    }
+
+    /** @param memberNo 会员号：有没有选活动都记到订单上（N4） */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
-            Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo, String caller,
-            String fulfillment) {
+            Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo, Source source,
+            String remark) {
+        public CreateCmd {
+            if (source == null) source = Source.RETAIL;
+        }
+
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
                 String memberNo, String replacesStoreOrderNo) {
             this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
-                    replacesStoreOrderNo, null, null);
+                    replacesStoreOrderNo, Source.RETAIL, null);
         }
 
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
@@ -83,7 +98,7 @@ public interface StoreOrderService {
      */
     /**
      * @param sourceBatchNo 订单改造 V2：行业结帐汇总行的来源批次（餐饮 {@code fnb_order_batch.batch_no}），写 {@code ord_item.source_batch_no}
-     * @param amountMinor   行业结帐行的行金额（退菜、优惠后）；空 = 单价 × 件数。只收行业单（{@link CreateCmd#caller} 非空）
+     * @param amountMinor   行业结帐行的行金额（退菜、优惠后）；空 = 单价 × 件数。只收行业单（{@link Source#caller} 非空）
      */
     record LineCmd(String kind, String skuNo, int quantity, long unitPriceMinor, String name, String taxType,
             String storeItemNo, String sourceBatchNo, Long amountMinor) {
@@ -112,7 +127,7 @@ public interface StoreOrderService {
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
-            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds) {}
+            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
 
     /**
      * 终端退款与它的发票处理（P3 刷卡 T-10）。

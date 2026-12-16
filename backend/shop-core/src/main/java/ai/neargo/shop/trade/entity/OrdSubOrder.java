@@ -41,6 +41,14 @@ public class OrdSubOrder extends BaseEntity {
 
     private String caller;
 
+    /** 订单类型 NORMAL / QUICK_PAY / DINE_BATCH，建单写定；不写时库默认 NORMAL */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String orderKind;
+
+    /** 建单的操作员；顾客自助为空 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String operatorNo;
+
     public static final String WAIT_PAY = "WAIT_PAY";
     public static final String WAIT_FULFILL = ai.neargo.shop.spi.trade.IndustryOrderPort.WAIT_FULFILL;
     public static final String FULFILLING = "FULFILLING";

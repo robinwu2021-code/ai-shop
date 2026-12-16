@@ -75,7 +75,8 @@ public class BizStoreOrderController {
                         .map(a -> new AdjustmentCmd(a.kind(), a.name(), a.amountMinor(), a.activityNo())).toList(),
                 body.invoice() == null || body.invoice().buyer() == null ? null : buyer(body.invoice().buyer()),
                 body.invoice() == null ? null : body.invoice().timing(), body.activityFactsVersion(),
-                body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo()));
+                body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo(),
+                new StoreOrderService.Source(null, null, body.orderKind()), body.remark()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
@@ -115,7 +116,8 @@ public class BizStoreOrderController {
     }
 
     /**
-     * 建单请求体（与 POS 契约同形，TDD §2）。{@code member}（会员载具，P3）本期收下不处理；
+     * 建单请求体（与 POS 契约同形，TDD §2）。{@code member}：会员号记到订单上；
+     * {@code orderKind} 不传 = {@code NORMAL}，{@code QUICK_PAY} 只收自订行；
      * {@code invoice.timing} 存在订单上，覆盖门店开票时机（P2）。
      */
     public record CreateBody(
@@ -127,7 +129,9 @@ public class BizStoreOrderController {
             @Valid MemberBody member,
             @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion,
             // 22 号 D2：保留原单另开新单时带原门店订单号（OS）
-            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesStoreOrderNo) {}
+            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesStoreOrderNo,
+            @Pattern(regexp = "NORMAL|QUICK_PAY") String orderKind,
+            @Size(max = 255) String remark) {}
 
     /**
      * SKU 行要 skuNo，品名 / 课税别以商品资料为准（送了也不用）；自订行不收 skuNo，品名 / 课税别可空（= 待补，
