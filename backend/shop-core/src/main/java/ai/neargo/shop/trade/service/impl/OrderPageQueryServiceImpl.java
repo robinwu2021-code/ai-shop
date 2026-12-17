@@ -219,7 +219,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             w.eq("caller", q.caller());
         }
         if (q.orderKinds() == null || q.orderKinds().isEmpty()) {
-            w.ne("order_kind", KIND_QUICK_PAY);
+            w.ne("order_kind", KIND_QUICK_PAY).apply(WITHOUT_DINE_BATCHES);
         } else {
             if (!KINDS.containsAll(q.orderKinds())) throw BizException.of(ErrorCode.BAD_REQUEST);
             w.in("order_kind", q.orderKinds());
