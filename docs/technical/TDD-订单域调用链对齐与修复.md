@@ -336,6 +336,18 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 
 **验证**：`OrderStateMachineTest` 12/12、`FulfillmentDomainFlowTest`、`BizOrderFulfillFlowTest` 17/17、`ProxyOrderFlowTest` 10/10、`StoreOrderWriteGateTest` 2/2 通过。`ArchitectureTest` 仍是主分支原有的 3 条失败，违规明细里没有这次动到的两个类。美业插件未改，未跑。
 
+**交易开发清单重新生成**（`python3 backend/scripts/trade-dev-inventory.py`）。空壳类的条目已去掉。差异远不止这一条，因为库里那份清单本身已经过期：
+
+| 层 | 原来 | 现在 | 差在哪 |
+|---|---:|---:|---|
+| 入口 Controller | 462 | 410 | 原清单里还有 `pay.svc`、`ai.neargo.inventory.svc` 等包的类，这些源码 12-03、12-05 已从仓库移走 |
+| 端点 | 2371 | 2041 | 同上 |
+| 服务层类 | 1441 | 1085 | 同上 |
+| Mapper | 640 | 462 | 同上 |
+| Pocket 页面 / 调用点 | 212 / 356 | 227 / 398 | 按本机 Pocket 仓库当前代码（`22199d95`，落后远端 3 个提交）重扫 |
+
+Pocket「服务端对不上」由 11 处升到 23 处，新增的大多在堂食模块，形如 `GET /biz/x/food/checks/{}{}`，是生成器解析不了那里的拼接写法，不是真缺接口；没有逐条核。生成器要读相邻的 `../pocket/android`，在独立工作目录下要临时接上才扫得到。
+
 ### 闸门报红核对（2026-12-17）
 
 在 `origin/main`（`4747a39b3`）的干净副本上跑了同样的检查，与本分支对比：
