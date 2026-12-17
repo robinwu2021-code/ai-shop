@@ -213,6 +213,26 @@ public final class PaymentCollectionStream implements AutoCloseable {
         }
     }
 
+    /** 仅使用已确认的工具代码。蓝新等聚合渠道和立牌等入口不能确定付款工具。 */
+    static String methodLabel(String method, String channel) {
+        return switch (method == null ? "" : method.strip().toUpperCase(java.util.Locale.ROOT)) {
+            case "CARD_WEB", "CARD", "CREDIT", "CREDIT_CARD", "CARD_ONETIME", "CREDIT_ONCE" -> "信用卡";
+            case "LINEPAY", "LINE_PAY" -> "LINE Pay";
+            case "APPLE_PAY" -> "Apple Pay";
+            case "GOOGLE_PAY" -> "Google Pay";
+            case "SAMSUNG_PAY" -> "Samsung Pay";
+            case "JKO_WALLET" -> "街口支付";
+            case "TWQR" -> "TWQR";
+            case "ICASH_PAY" -> "icash Pay";
+            case "PI_WALLET" -> "Pi 拍錢包";
+            case "PAYBY" -> "PayBy";
+            case "WECHAT_PAY" -> "微信支付";
+            case "ALIPAY" -> "支付寶";
+            case "", "WALLET" -> "LINEPAY".equals(channel) || "LINE_PAY".equals(channel) ? "LINE Pay" : null;
+            default -> null;
+        };
+    }
+
     private record Frame(String name, Object data, String id, boolean completeAfter) {}
 
     /** Diagnostic frames share the real writer but have neither a payment cursor nor financial side effects. */
@@ -336,6 +356,9 @@ public final class PaymentCollectionStream implements AutoCloseable {
                 data.put("currency", fact.path("currency").asString());
                 data.put("delivery", seq <= replayTip ? "replay" : "live");
                 // 播报文案在服务端配置（market + currency），没有对应项就不带，App 不播
+                String method = methodLabel(
+                        fact.path("paymentMethod").asString(null), fact.path("payChannel").asString(null));
+                if (method != null) data.put("methodLabel", method);
                 var spoken = speech.forPayment(
                         fact.path("market").asString(null), fact.path("currency").asString(null),
                         fact.path("paidMinor").asLong());
