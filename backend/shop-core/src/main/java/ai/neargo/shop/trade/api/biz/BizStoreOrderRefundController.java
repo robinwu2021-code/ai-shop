@@ -52,9 +52,9 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/preview")
     public Preview preview(@RequestBody @Valid PreviewBody body) {
-        if (body.storeOrderNo() != null) return refunds.preview(scope(), body.storeOrderNo(), body.amountMinor());
+        if (body.storeOrderNo() != null) return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
         if (body.payOrderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return refunds.previewByPayment(scope(), body.payOrderNo(), body.amountMinor());
+        return refunds.previewByPayment(scope(false), body.payOrderNo(), body.amountMinor());
     }
 
     @PreAuthorize("@perm.merchantAccount()")
