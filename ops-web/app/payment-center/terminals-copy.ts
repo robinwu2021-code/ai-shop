@@ -3,6 +3,7 @@ import type { PageCopy } from "@/lib/use-copy";
 
 const zh = {
   desc: "先在支付门店绑定 P3，再到同店设备激活。换店前请先解绑。",
+  checks: "解绑前核对", environment: "生效环境", work: "未结支付与退款", clear: "无未结项", hold: "请先处理未结项，再解绑。", payment: "支付", refund: "退款",
   bind: "绑定 P3", retire: "解绑", retireTitle: "确认解绑并退役终端",
   retireInfo: "解绑后旧终端永久退役，原店历史保留。有未结交易或退款时无法解绑。换店后须重新绑定并激活。",
   account: "收单账户及环境", choose: "请选择账户并核对环境", test: "测试", live: "正式",
@@ -40,6 +41,7 @@ const zh = {
 
 const en: typeof zh = {
   desc: "Bind a P3 under Payment stores and activate it at the same store. Unbind before transferring.",
+  checks: "Before unbinding", environment: "Active environment", work: "Open payments and refunds", clear: "No open items", hold: "Resolve open items before unbinding.", payment: "Payment", refund: "Refund",
   bind: "Bind P3", retire: "Unbind", retireTitle: "Unbind and retire terminal",
   retireInfo: "Retirement is permanent. History stays with the original store. Resolve open payments and refunds first. Rebind and activate at the new store.",
   account: "Acquirer account and environment", choose: "Select an account and check its environment", test: "Test", live: "Live",

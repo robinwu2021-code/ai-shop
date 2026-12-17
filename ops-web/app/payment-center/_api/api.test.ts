@@ -281,3 +281,12 @@ describe("P3 store registration", () => {
     expect(call(f,2)).toMatchObject({ url: "/pay/terminals/T%2F1/retire", method: "POST", body: { reason: "transfer" } });
   });
 });
+
+it("checks terminal route and open work without issuing a command", async () => {
+  const { f, api } = httpApi([]);
+  await api.terminals.openWork("T/2");
+  await api.terminals.configs("T/2");
+  expect(call(f,0).url).toBe("/pay/terminals/T%2F2/open-work");
+  expect(call(f,1).url).toBe("/pay/terminals/T%2F2/channel-configs");
+  expect(f.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+});

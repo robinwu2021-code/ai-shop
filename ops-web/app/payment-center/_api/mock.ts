@@ -870,6 +870,7 @@ export function createMockPayCenterApi(): PayCenterApi {
       decide: (m, rev, d, c) => run(async () => { cmdCheck(c); const r = revisions.get(m); if (!r || r.revisionNo !== rev) throw new MockPayError("NOT_FOUND", "资料版本不存在"); need(r.reviewStatus === "SUBMITTED", "这版资料已不在待审核状态"); if (r.version !== c.expectedVersion) throw new MockPayError("VERSION_CONFLICT", "记录已被他人修改，请刷新后重试"); const st = d === "approve" ? "APPROVED" : d === "reject" ? "REJECTED" : "NEED_MORE"; revisions.set(m, { ...r, reviewStatus: st, version: r.version + 1 }); await merchants.update(m, { profileStatus: st }); return ok(rev, st, r.version + 1, d === "approve" ? `AP-${rev}` : null); }),
     },
     terminals: {
+      openWork: async () => [], configs: async () => [],
       options: (merchantNo, storeNo) => run(() => ({ merchantNo, storeNo, accounts: [], blockers: ["MOCK_UNAVAILABLE"] })),
       register: async () => { throw new MockPayError("STATE_CONFLICT", "MOCK_UNAVAILABLE"); },
       retire: async () => { throw new MockPayError("STATE_CONFLICT", "MOCK_UNAVAILABLE"); },

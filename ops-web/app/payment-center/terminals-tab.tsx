@@ -12,7 +12,7 @@ import {
   ACTIVATION_STATES, TERMINAL_CONFIG_STATES, TERMINAL_DEVICE_STATUSES, type TerminalRow,
 } from "@/app/payment-center/_api/types";
 import { fmtTime, money } from "@/lib/utils";
-import { useRun, useTabList, usePc } from "./shared";
+import { DetailLoader, useRun, useTabList, usePc } from "./shared";
 import { TERMINALS_COPY } from "./terminals-copy";
 
 const NAME = "terminals";
@@ -37,6 +37,21 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
         return (
           <DetailBody
             sections={[
+              { title: m.checks, content: (
+                <DetailLoader name="terminals" id={`preflight:${r.terminalNo}`}
+                  load={() => Promise.all([api.terminals.configs(r.terminalNo), api.terminals.openWork(r.terminalNo)])}>
+                  {([configs, work]) => {
+                    const active = configs.find(x => x.status === "ACTIVE");
+                    return <div className="space-y-2 text-sm">
+                      <div>{m.environment} · <strong>{typeof active?.testMode !== "boolean" ? "—" : active.testMode ? m.test : m.live}</strong></div>
+                      <div>{m.work} · {work.length ? m.hold : m.clear}</div>
+                      {work.map(w => <div key={w.kind + w.no}>
+                        {w.kind === "ORDER" ? m.payment : w.kind === "REFUND" ? m.refund : w.kind} · {w.no} · {w.status}
+                      </div>)}
+                    </div>;
+                  }}
+                </DetailLoader>
+              ) },
               { title: c.sectionBasic, fields: [
                 { label: c.terminalNo, value: <PayRefCell value={r.terminalNo} /> },
                 { label: c.terminalName, value: r.name ?? "—" },
@@ -64,7 +79,10 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
       key: "retire", label: m.retire, kind: "dialog", perm: "pay:terminal:manage", danger: true,
       visible: r => !!r && api.source === "http" && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
       confirm: r => ({ title: m.retireTitle, desc: [r?.storeNo, r?.sn, r?.terminalNo, m.retireInfo].join(" · "), danger: true, requireText: r?.terminalNo }),
-      run: (r, reason) => run(() => api.terminals.retire(r!.terminalNo, reason.trim())),
+      run: (r, reason) => run(async () => {
+        if ((await api.terminals.openWork(r!.terminalNo)).length) throw new Error(m.hold);
+        return api.terminals.retire(r!.terminalNo, reason.trim());
+      }),
     },
     {
       key: "lost", label: m.lost, kind: "confirm", perm: "pay:terminal:manage", danger: true, visible: (r) => !!r && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
