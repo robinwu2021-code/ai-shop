@@ -1524,7 +1524,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     @Override
     public PageData<OpsOrderVO> opsList(String status, String merchantNo, String storeNo,
-                                        String keyword, long page, long size) {
+                                        String keyword, String fulfillType, long page, long size) {
         var w = Wrappers.<OrdSubOrder>lambdaQuery();
         // 门店筛选（P-11.2.1f）：ord_sub_order.store_no 是履约键（ADR-011 双写），直接等值
         if (storeNo != null && !storeNo.isBlank()) {
@@ -1537,6 +1537,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (keyword != null && !keyword.isBlank()) {
             w.and(x -> x.like(OrdSubOrder::getStoreOrderNo, keyword)
                     .or().like(OrdSubOrder::getPayGroupNo, keyword));
+        }
+        if (fulfillType != null && !fulfillType.isBlank()) {
+            w.eq(OrdSubOrder::getFulfillment, fulfillType);
         }
         w.orderByDesc(OrdSubOrder::getId);
 

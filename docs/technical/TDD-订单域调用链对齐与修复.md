@@ -1,0 +1,193 @@
+# TDD 订单域 · 调用链对齐与修复
+
+> 状态：草稿（2026-12-17）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+>
+> 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
+> 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
+> 前端范围（2026-12-17 用户确认）：只有 **Pocket**（代码在 `ai-shop-bapp`）、**H5**（`checkout-h5`）、**运营端**（`ops-web`）。本仓库的 `b-app`、`c-app` 不在范围内，它们调用的后端入口只作为「待清理的旧路径」列出。
+> 标「已核实」的条目在主分支上读过代码；标「待核实」的来自 v2 上的调查，主干代码与主分支一致，但行号未逐一复核。
+
+---
+
+## 1 调用链（现状）
+
+一张订单从建到看，经过五个环节：**入口 → 建单 → 收款 → 回写 → 列表**。下面按环节列。
+
+### 1.1 入口 → 建单
+
+表：门店订单 `ord_store_order`（实体 `OrdSubOrder`），合并支付单 `ord_pay_group`（实体 `OrdOrder`）。
+
+| # | 入口 | 行业 | 端点 | 建单实现 | 写的表 | 类型 / 来源 |
+|---|---|---|---|---|---|---|
+| E1 | 立牌、固定码（H5 扫码） | 零售 | `POST /public/standee/order`（`GW/portal/pub/StandeeOrderController`） | `StandeeOrderService.order` → `StoreOrderCollectionService.quickOrder` → **建单甲** | 门店订单 | `QUICK_PAY` |
+| E2 | 刷卡 | 零售 | `POST /biz/store-orders`，再 `POST /biz/store-orders/{no}/terminal-payments` | **建单甲**；收款只写 `ord_terminal_payment` | 门店订单 | 请求体 `orderKind` |
+| E3 | 快捷支付「＋收款」 | 零售 | `POST /biz/payment/collection`（`GW/portal/biz/pay/BizPaymentController`） | `StoreOrderCollectionService.collect` → `quickOrder` → **建单甲** | 门店订单 | `QUICK_PAY`，行类型 `CUSTOM` |
+| E4 | 收银开单、挂单后付款、断网补传 | 零售 | `/biz/store-orders`、`/biz/register/hold-payments`、`/biz/store-orders/offline-import` | **建单甲**（`create` / `withHeldSale` / `importOffline`） | 门店订单 | `NORMAL`，`STORE_SALE` |
+| E5 | C 端商城下单（前端不在范围，后端入口仍在） | 零售（线上） | `POST /mp/order`（`SC/api/mp/MpTradeController`） | `OrderServiceImpl.create` → **建单乙** | 合并支付单 + 门店订单 | `order_kind` 走库默认，`LEGACY_FUNDED` |
+| E6 | 美业顾客下单、柜台代客 | 美业 | `/mp/checkout/{op}/orders`、`/biz/service-orders/counter-quotes/{op}/orders` | `CheckoutServiceImpl` / `CounterOrderPlacementServiceImpl` → **建单乙** | 合并支付单 + 门店订单 | `caller=BEAUTY` |
+| E7 | 餐饮点单（桌码、店员） | 餐饮 | `/mp/x/food/stores/{s}/batches`、`/biz/x/food/stores/{s}/batches` | `DiningOrderServiceImpl` → `IndustryOrderServiceImpl.place*` → **建单丙** | 合并支付单 + 门店订单 | 后付 `DINE_BATCH`；`admission_kind` 不赋值 |
+| E8 | 餐饮后付整桌结帐 | 餐饮 | `POST /biz/x/food/checks/checkout` | `DiningPostpayCheckout` → `IndustryStoreOrderPort.create` → **建单甲** | 门店订单 | `caller=FOOD`，`DINE_IN` |
+| E9 | 外部渠道单（外卖等） | 餐饮 | 无前端，插件推送 | `IndustryChannelOrderServiceImpl` → **建单丁** | 合并支付单 + 门店订单 | `CHANNEL`，`PLATFORM` |
+| E10 | 平台商城（商户买方案） | — | `/biz/stores/{s}/mall/orders` | `MallForwarder` 转发给 platstore | 不进 `ord_*` | 不属于本域 |
+| E11 | 卡项核销 | 美业 | `/biz/entitlement-uses` | — | `ord_ent_service_order` | 独立表 |
+
+四套建单实现，各自直接 insert：
+
+- **建单甲** `SC/service/impl/StoreOrderServiceImpl.create`
+- **建单乙** `SC/service/impl/OrderServiceImpl.doCreate`
+- **建单丙** `SC/.../IndustryOrderServiceImpl.persist`
+- **建单丁** `SC/.../IndustryChannelOrderCommitter.commit`
+
+### 1.2 收款
+
+| 方式 | 发起 | 记在哪 |
+|---|---|---|
+| 刷卡（终端） | `BizStoreOrderTerminalPaymentController` → `StoreTerminalPaymentServiceImpl` → near-pay `AcquiringOrderApi` | 收款尝试 `ord_terminal_payment` |
+| 出码、付款链接 | `StoreOrderCollectionService.collection`，单号 `SOC|门店|订单|requestKey` | near-pay 支付单 + 回执后 `ord_payment` |
+| 现金、线下 | `OfflinePaymentMapper` | `ord_payment` |
+| 商城线上支付 | `OrderServiceImpl`（合并支付单） | `ord_pay_group` |
+| 餐饮先付（C7 开关关） | `IndustryCheckoutServiceImpl` 自建 `FOOD_CHECK` 支付单 | 不走门店订单收款 |
+
+### 1.3 回执 → 订单状态
+
+入口只有一个：`InternalOrderPaymentResultController` → `OrderPaymentResultServiceImpl.receive`，按事件类型分流。
+
+- 刷卡：`StoreTerminalPaymentServiceImpl.apply` → `settle` → `StoreOrderSettlementServiceImpl.attachCollection` → `settle`
+- 收款码：`storeOrderCollection` → `attachCollection` → `settle`
+- 商城单：`succeeded` → `OrderRepairPortImpl.markPaid` → `OrderServiceImpl.markPaid` → `statusWriter`
+- 晚到付款：`latePayment` → `recordLateOnline` → `LateCollectionReturnJob` 自动退
+
+### 1.4 付清 → 回写行业单
+
+- 餐饮：`DiningPaidEventConsumer`（在餐饮插件）订阅 `STORE_ORDER_PAID/CANCELLED`，只认 `caller=FOOD`；结帐单改 `SETTLED`、账单改 `CLOSED`；轮询兜底。
+- 美业：`StoreOrderSettlementServiceImpl.settle` 内直接调 `admitStoreOrderPaid`；另有 `SC/job/BeautyStoreOrderPaidConsumer`（在核心模块）。
+- 零售：没有行业单，不回写。
+
+### 1.5 退款
+
+门店订单统一入口 `StoreOrderRefundServiceImpl.refund`（`/biz/store-orders/refunds`）。并行的还有：商城售后 `AfterSaleServiceImpl`、终端退款 `BizStoreOrderTerminalRefundController`、支付页退款 `/biz/payment/refund`、运营端 `OpsPaymentResolutionController`、异常收款退回 `BizAbnormalPaymentController`。
+
+### 1.6 列表
+
+| 端 | 页面 | 端点 | 查询服务 | 状态口径 |
+|---|---|---|---|---|
+| Pocket（代码在 `ai-shop-bapp`） | — | `GET /biz/order`（带 `orderChannel`）、`/biz/order/summary` | `OrderPageQueryServiceImpl.page` | `pay_state` / `progress` |
+| （旧路径，无在范围的前端调用） | — | `GET /biz/order`（不带 `orderChannel`） | `MerchantOrderServiceImpl`（旧） | 旧 `status` |
+| 运营端 | `ops-web/app/orders/page.tsx` | `GET /ops/orders` | `MerchantOrderServiceImpl.opsList`（旧） | 旧 `status` |
+| 运营端（near-pay 的 ops-web） | — | `GET /ops/store-orders` | `OrderPageQueryServiceImpl.opsPage` | `pay_state` / `progress` |
+
+---
+
+## 2 待修复问题清单
+
+严重度：**高** = 线上会错或已经错；**中** = 行为不一致、容易出错；**低** = 维护成本。
+
+### 2.1 缺陷
+
+| 编号 | 环节 | 问题 | 严重度 | 核实 |
+|---|---|---|---|---|
+| B1 | 列表、回写 | 主分支没有 v2 上的三个堂食修复：列表与计数会列出点菜单（`20a511dbd`）；点菜单未结帐的付款状态、销量排行口径（`eb31012a3`，含迁移 V771）；断网整桌现金补传记不到结帐单（`629bea24c`） | 高 | 已核实：主分支 `OrderPageQueryServiceImpl` 无排除条件 |
+| B2 | 收款 | `ManualAdmissionMapper.storeOrderMoney` 读 `ord_store_collection.sub_order_no`。这张表只在旧库 V695 建过，门店交易库基线 `n_trade/V1` 里没有；而收款实际写 `ord_payment`。该语句也不在 `known-trade-prepare-failures.txt` 里 | 高（待确认线上交易库有没有这张表） | 已核实代码；线上库未查 |
+| B3 | 列表 | 运营端订单页传 `fulfillType`，`OpsOrderController` 的 `/ops/orders` 没有这个参数，筛选不生效 | 中 | 已核实 |
+| B4 | 列表 | `/ops/orders` 不按订单类型过滤，点菜单、快捷支付单混在订单里 | 中 | 待核实 |
+
+### 2.2 入口与建单
+
+| 编号 | 问题 | 严重度 | 核实 |
+|---|---|---|---|
+| C1 | 四套建单实现各自 insert。订单行、状态初始化、渠道推导、投影回调各写四遍，改一处要动四处 | 中 | 待核实行号 |
+| C2 | 三套建单代码没有生产调用方：`OrderPlacementPort`（单号规则 `SO/PO+hash`，与 `OS/OD` 不一致）、`spi.trade.PaymentPort`、`CreateOrderHandler` | 低 | 已核实：主代码零引用 |
+| C3 | `StoreOrderCollectionService.collect` 在沙箱门店、顾客自填金额、带别的业务单号时只建 near-pay 支付单，本仓库没有订单。代码注释写明是有意为之 | 中（要决策） | 已核实 |
+| C4 | 仓库内 `checkout-h5` 调 `/checkout/v1/codes/{code}/orders`，代理到 near-pay，不经 `/public/standee/order` | 中（要确认哪个在用） | 已核实代码；线上流量未查 |
+| C5 | 来源、类型、准入方式是裸字符串：`caller`、`order_channel`、`admission_kind` 没有枚举；`order_kind` Java 里三个值，库注释多一个 `SERVICE_USE` | 中 | 待核实 |
+| C6 | E5 的 `order_kind`、E7 的 `admission_kind` 不赋值，靠库默认值 | 低 | 待核实 |
+| C7 | 餐饮后付一桌两类单：点单建 `DINE_BATCH`，结帐再建一张门店订单。B1 的列表问题由此而来 | 中（设计如此，要有统一口径） | 待核实 |
+
+### 2.3 状态与收款
+
+| 编号 | 问题 | 严重度 | 核实 |
+|---|---|---|---|
+| S1 | 合并支付单的状态不经状态机：`StoreOrderSettlementServiceImpl.settle` 直接改 `PAID`；`StoreOrderServiceImpl` 取消时直接改 `CANCELLED`。两处都带了 `status=WAIT_PAY` 条件 | 中 | 已核实 |
+| S2 | `GW/payclient/impl/SandboxSkuSettlement.completeRefund` 用 SQL 字面量把门店订单写成 `REFUNDED` | 中 | 已核实 |
+| S3 | 收款尝试两处绕过 `CollectionAttemptStatus.move`：`StoreTerminalPaymentServiceImpl.update`、异常收款退回写 `RETURNED` | 中 | 已核实 |
+| S4 | `PaymentStatus` 枚举没有 `OrdOrder.WAIT_CHANNEL_PAY`；旧图 `OrderStateMachine` 还在，与 `order/machine` 并存 | 低 | 待核实 |
+| S5 | 核心模块认得行业：`settle` 里有 `beauty` 分支，`BeautyStoreOrderPaidConsumer` 放在 `SC/job`；餐饮的消费者却在餐饮插件。两个行业两种回写方式 | 中 | 已核实 |
+| S6 | 餐饮先付在 C7 开关关闭时自建 `FOOD_CHECK` 支付单，不走门店订单收款 | 中 | 待核实 |
+
+### 2.4 退款
+
+| 编号 | 问题 | 严重度 | 核实 |
+|---|---|---|---|
+| R1 | 六条退款路径并行（§1.5），金额校验、状态回写、库存回补各有各的实现 | 中 | 待核实 |
+
+### 2.5 读侧
+
+| 编号 | 问题 | 严重度 | 核实 |
+|---|---|---|---|
+| Q1 | 两套查询服务、两套状态口径（§1.6）。同一张单在 Pocket 与运营端看到的状态词可能不同；`/biz/order` 不带 `orderChannel` 的旧分支已没有在范围的前端调用 | 中 | 已核实入口 |
+| Q2 | 订单详情的收款汇总（订单改造 Q4）没做 | 低 | 待核实 |
+
+### 2.6 模型与库表
+
+| 编号 | 问题 | 严重度 | 核实 |
+|---|---|---|---|
+| M1 | 合并支付单、门店订单、订单行、售后、报价各有两套实体（`SC/entity` 与 `shop-store-mybatis`），新的一套默认关闭 | 低 | 待核实 |
+| M2 | D2 仍在双写：`StoreOrderProjection` 28 处调用加每分钟兜底任务 | 中 | 待核实 |
+| M3 | 命名不统一：单号 `orderNo/subOrderNo` 对 `payGroupNo/storeOrderNo`；金额 `*Amount` 对 `*Minor`；类名还是 `OrdOrder/OrdSubOrder`；取值 `SUB_ORDER` 没改 | 低 | 待核实 |
+| M4 | 订单代码还在 `shop-core` 的 `trade.*`，ADR-037 的目标包不存在；ADR-037「不重命名既有表」与 D1a 冲突 | 低 | 待核实 |
+
+### 2.7 文档与接口
+
+| 编号 | 问题 | 严重度 |
+|---|---|---|
+| D1 | `docs/api/store-order.openapi.json` 停在 11-24，缺退款、收款、终端收款、断网补传端点和 `caller` / `fulfillment` 字段 | 中 |
+| D2 | `docs/technical/API清单/模块/订单.md` 停在 12-04，缺 `/biz/order/summary`、`/biz/order/money-summary`、`/ops/store-orders`、`/internal/trade/store-orders` | 中 |
+| D3 | `docs/technical/README.md` 里订单改造各子项的状态过时；「C 系列」有两套编号 | 低 |
+
+---
+
+## 3 修复方案
+
+原则：先止血，再收口。每批独立提交、独立可回退；后一批依赖前一批定下的口径。
+
+| 批次 | 修哪些 | 落在调用链哪个环节 | 怎么修 | 档位 | 验证 |
+|---|---|---|---|---|---|
+| **一 止血** | B1 B2 B3 | 列表、收款 | B1：把 v2 的三个提交带到主分支（含 V771）。B2：先查线上交易库；没有那张表就删掉该子查询，同类收款已由 `ord_payment` 覆盖。B3：`/ops/orders` 加 `fulfillType` 参数，或前端去掉这个筛选 | 0（B3 加参数为 1） | 各提交自带的测试；`StoreOrderMysqlTest`；运营端页面实测筛选 |
+| **二 建单收口** | C1 C2 C5 C6 | 入口 → 建单 | 抽一个「门店订单写入」类，负责订单头、订单行、初始状态、渠道推导、投影回调；建单甲乙丙丁只组装参数后调它。来源、类型、准入方式改成枚举，建单时必须显式给值。删三套无调用代码。加一条架构测试：只有该类能 insert `ord_store_order` | 2 | 新架构测试；四个入口各一条场景测试；`StoreOrderMysqlTest` |
+| **三 状态收口** | S1 S2 S3 S4 | 收款 → 回执 | 合并支付单与门店订单的状态写入都走 `statusWriter`；收款尝试都走 `CollectionAttemptStatus.move`；沙箱退款改调统一退款。加架构测试：`status` 列只能由这两处写 | 1 | 架构测试；回执场景测试 |
+| **四 回写统一** | S5 S6 C7 | 回写 | 付清只发 `STORE_ORDER_PAID` 事件，核心不再有 `beauty` 分支；美业消费者挪进美业插件，与餐饮同一做法。餐饮先付统一走门店订单收款后删 `FOOD_CHECK` 支付单。写明「点菜单 / 结帐单」哪一张算成交 | 2 | 美业柜台结帐、餐饮先付与后付各一条端到端场景 |
+| **五 退款统一** | R1 | 退款 | 以 `StoreOrderRefundServiceImpl.refund` 为唯一执行点，其余五条路径改成调它的薄入口 | 1 | `P3-v89-退款回归` 清单；各入口退款场景 |
+| **六 读侧统一** | Q1 Q2 B4 | 列表 | 运营端 `/ops/orders` 切到 `OrderPageQueryService`，与 Pocket 同一口径；统一默认过滤（不列点菜单、快捷支付单单独一类）与状态词；补详情收款汇总；`/biz/order` 的旧查询分支确认无调用后删除 | 1 | 运营端页面实测；Pocket 与运营端对同一批订单显示一致 |
+| **七 模型收敛** | M1 M2 M3 M4 | 全链路 | 结束 D2 双写并删投影；两套实体留一套；类名、字段名、取值改到新名；更新 ADR-037 | 2 | 结构比对闸门；`TradeMapperPrepareNativeTest`，欠账清单只减不增 |
+| **八 文档对账** | D1 D2 D3 | — | 重新生成 openapi 与 API 清单；更新 README 状态表 | 0 | `pre-push` 的生成文档闸门 |
+
+依赖关系：一 独立，先做。二、三 可并行。四 依赖二（来源枚举）和三（状态写入点）。五 依赖三。六 依赖一（B1）和二（类型枚举）。七 最后做，改动面最大。八 跟在每批后面增量做，最后整体对一遍。
+
+---
+
+## 4 实施记录
+
+### 批次一（2026-12-17）
+
+档位：B1、B2 为 0 档（不动契约的缺陷修复）；B3 为 1 档（`GET /ops/orders` 新增查询参数 `fulfillType`）。
+
+| 编号 | 做了什么 | 文件 |
+|---|---|---|
+| B1 | 把 v2 的 `629bea24c`、`eb31012a3`、`20a511dbd` 原样拣到本分支，无冲突。带来迁移 V771 与发布脚本 `52-trade-dine-batch-pay-state.sql` | 见三个提交 |
+| B2 | 删掉 `storeOrderMoney` 里读 `ord_store_collection` 的子查询。依据：`deploy/ume/v2-166-release/数据库清单-逐表对账.tsv` 写明该表「仅旧库、并入 `ord_payment`」，门店交易库里没有；出码与链接收款现在由 `OfflinePaymentMapper.insertCollection` 写 `ord_payment`，已被第一个子查询数到。`LegacyTradeStorageSwitchTest.noSqlAgainstLegacyTradeTables` 本来就禁止这种 SQL | `SC/mapper/ManualAdmissionMapper.java` |
+| B3 | `/ops/orders` 接 `fulfillType`，按 `ord_store_order.fulfillment` 等值过滤，空则不筛。运营端页面原本就在传这个参数，前端不用改 | `SC/api/ops/OpsOrderController.java`、`SC/service/MerchantOrderService.java`、`SC/service/impl/MerchantOrderServiceImpl.java` |
+
+测试：`BizOrderFulfillFlowTest.opsListFiltersByFulfillType`（新增）、`LegacyTradeStorageSwitchTest`、`StoreOrderProjectionTest`。结果见提交说明。
+
+B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已经给了答案。
+
+---
+
+## 待确认
+
+1. **B2**：线上门店交易库里有没有 `ord_store_collection`。有的话是历史遗留表，B2 降为低；没有的话美业柜台单的「已有收款」判断会报错。
+2. **C3**：沙箱门店、顾客自填金额这两种「只收款不建单」是否保留。保留的话，这些收款在订单列表里永远看不到。
+3. **C4**：线上固定码页现在走哪一条——仓库内的 `checkout-h5` 直连 near-pay，还是 near-pay 外部 H5 调 `/public/standee/order`。
+4. **批次一的 B1**：直接把 v2 的三个提交拣到主分支，还是等 v2 整体合回。
+5. **Pocket**：页面在 `ai-shop-bapp`，不在本仓库。本篇只改后端接口与运营端；Pocket 侧要不要跟着改、在哪个仓库改，需要另定。
+6. **b-app / c-app 的后端入口**：E5（`POST /mp/order`）和 `/biz/order` 旧查询没有在范围的前端调用，是保留、冻结还是随批次二、六一起清理。

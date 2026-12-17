@@ -343,9 +343,10 @@ public interface MerchantOrderService {
      *
      * @param keyword 订单号 / 买家昵称，模糊匹配
      * @param storeNo 按履约门店筛（{@code ord_sub_order.store_no}，ADR-011 双写），为空不筛
+     * @param fulfillType 按履约方式筛，取值同返回行的 {@code fulfillType}，为空不筛
      */
     ai.neargo.shop.common.PageData<OpsOrderVO> opsList(String status, String merchantNo,
-                                                       String storeNo, String keyword,
+                                                       String storeNo, String keyword, String fulfillType,
                                                        long page, long size);
 
     /** 平台侧订单详情。 */
