@@ -54,4 +54,10 @@ class DeferredBackendDeliveryTest(unittest.TestCase):
         self.assertIn(('POST', module.norm('/biz/stores/{storeNo}/mall/offline/quotes')),
                       module.published_paths('docs/api/commerce-mall-openapi.json'))
 
+class PluginEvidenceTest(unittest.TestCase):
+    def test_beauty_android_evidence_uses_real_mappings(self):
+        routes = module.backend(module.ROOT / 'backend-plugins/shop-industry-beauty/beauty-web/src/main')
+        self.assertIn(('GET', '/biz/x/beauty/work-order/my-tasks'), routes)
+        self.assertNotIn(('POST', '/biz/x/beauty/work-order/my-tasks'), routes)
+
 if __name__ == '__main__': unittest.main()

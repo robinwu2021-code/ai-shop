@@ -174,7 +174,8 @@ def _add_android_exits(manifest, prefix, handlers, result):
 
 def orphans() -> dict[str, list[tuple[str, str]]]:
     eps = backend()
-    android = native_android_exits(set(eps))
+    plugins = backend(ROOT / "backend-plugins" / "shop-industry-beauty" / "beauty-web" / "src" / "main")
+    android = native_android_exits(set(eps) | plugins)
     # 扫描面断言：任一边扫空都会让这道闸恒绿，而恒绿的闸门等于没有闸门
     assert len(eps) > 200, f"后端端点只扫到 {len(eps)} 个 —— 抽取器坏了？"
     res = {}
