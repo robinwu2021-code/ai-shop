@@ -51,8 +51,10 @@
 ## 没做 / 待定（需要产品或架构决定）
 
 1. **「加菜只写 `fnb_order_batch` / `fnb_order_line`，不每批建核心单」没做。** 每批的核心单现在被这些地方直接依赖：退菜（`DiningReturnServiceImpl` 走核心售后）、营业退款（`BusinessReturnServiceImpl`）、日结（`BusinessCloseServiceImpl.coreSources` 按批次读核心应收）、分帐（`BusinessShareServiceImpl`）、厨房寄存（`KitchenTaskServiceImpl` 要求 BOUND 绑定）、取餐核销、协作点菜、报表事实。去掉要先把这些都改成以餐饮行 + 结帐门店订单为准，是单独一块工作。
-   - 后果一：每批的核心单仍在，且**一直是未付**（后付 `acceptUnpaid`）；钱收在结帐建的门店订单上。
-   - 后果二：门店订单页 STORE 标签会同时列出每批的根和结帐单（重复）。
+   - 后果一：每批的核心单仍在，且合并支付单**一直是未付**（后付 `acceptUnpaid`）；钱收在结帐建的门店订单上。
+     **付款状态（2026-12-17）**：点菜单的 `pay_state` 接单后是 `UNPAID`（原来误记 `PAID`），结帐单付清时同一事务改成 `PAID`，之后保持；结帐单再退款只显示在结帐单上。没进结帐单行的（整批退光）会一直是 `UNPAID`。旧数据由 V771 / 发布脚本 52 回填，**未在共享库执行**。测试 `StoreOrderProjectionTest` 的 `dineBatch…`、`backfill`。
+     **销量（同日）**：AI 销量排行只算结帐单，不算点菜单，测试 `AiDataEndpointTest.salesRankingCountsDineInDishesOnce`。
+   - 后果二：门店订单页 STORE 标签原来会同时列出每批的根和结帐单（重复）。**已处理（2026-12-17）**：`/biz/order`（新旧两种查询）与 `/biz/order/summary` 默认只列结帐单，测试 `StoreOrderProjectionTest.listsShowTheBillNotItsBatches`。收银机写明传 `orderKind=NORMAL,DINE_BATCH`，要改成不传才生效（只传 `NORMAL` 会漏掉单独收过款的点菜单）；运营端 `/ops/store-orders` 用来查问题，仍列全部。
    - 后果三（**已处理，12-15**）：日结按批次读核心应收，原来会把已经在结帐单上收齐的批次报成 `AR`、把结帐单报成 `PAY_UNKNOWN`。现在 `BusinessCloseServiceImpl.paidCheckouts` 在事务外向核心读结帐门店订单（`IndustryStoreOrderPort.get`）：结帐单是 `CHECK:` 开头、`SETTLED`，门店订单 `PAID`、付足、币种与应付相同时，结帐单不报 `PAY_UNKNOWN`，经 `fnb_settlement_item` 挂在它上面的批次不报 `AR`；核对结果并进日结的来源哈希。没装门店订单端口、读不到或对不上的照旧报。先付批次、旧的结帐单不变；付款后再退菜仍报 `REFUND`。测试 `BusinessCloseEvidenceTest.postpayCheckoutPaidOnTheStoreOrderClearsArAndPayUnknown`。
 2. 结帐单冻结后到写入前、以及付清前又受理了新批次：冻结时会比对批次集合（不同就 409）；付清时不同就不关账单。`staffPlace` 的「结帐中不加菜」检查不在同一把锁里，极小的并发窗口里新批次仍可能受理，这时账单不关、下一次结帐收它。是否要在加菜时锁账单行，待定。
 3. 结帐后退菜（门店订单已付）：现在退菜仍走每批核心单的售后，不会动结帐门店订单。退款应该退在结帐单上（通用门店订单退款），这要和第 1 条一起定。

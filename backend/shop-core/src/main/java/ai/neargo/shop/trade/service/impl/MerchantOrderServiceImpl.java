@@ -42,6 +42,7 @@ import ai.neargo.shop.trade.order.service.OrderShippingService;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.OrderStateMachine;
 import ai.neargo.shop.trade.service.OrderStatusView;
@@ -692,8 +693,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
          * 此前直接拿去比库状态，一条也匹配不上：商家的「待发货」永远是空的，
          * 而「全部」是好的，所以看起来只是几个页签没数据。
          */
-        // 快捷支付有自己的列表（订单领域 C4），旧订单列表里不出现
-        w.ne(OrdSubOrder::getOrderKind, StoreOrderService.KIND_QUICK_PAY);
+        // 快捷支付有自己的列表（订单领域 C4），旧订单列表里不出现；堂食只列结帐单
+        w.ne(OrdSubOrder::getOrderKind, StoreOrderService.KIND_QUICK_PAY).apply(OrderPageQueryService.WITHOUT_DINE_BATCHES);
         OrderStatusView.applyMerchantFilter(w, status);
         // 与 status 正交：页签是「状态 + 履约集合」的谓词，端上传哪些履约就筛哪些
         if (fulfillments != null && !fulfillments.isEmpty()) {

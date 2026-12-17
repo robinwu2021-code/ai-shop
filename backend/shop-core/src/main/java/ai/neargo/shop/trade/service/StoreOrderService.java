@@ -22,16 +22,17 @@ public interface StoreOrderService {
     /**
      * 收银机断网时卖的单，联网后补进来（TDD-手持收银机离线同步-第二批）。只记账：不锁也不扣库存（收银机另报线下卖出）、
      * 不自动开票；按当时的成交价收，货号已不在就记成手输行；停业、停用的店也收（钱已经收了）。同一 {@code clientOrderNo} 回原单。
+     * 餐饮整桌：对得上那桌还没结的帐就回结帐建的门店订单（收款记在它上面，付清后自动关桌），对不上照旧另记一张。
      */
     OfflineImportResult importOffline(Scope scope, OfflineImportCmd cmd);
 
     /** 离线补传的单在 {@code ord_store_order.pay_scene} 上的标记：付清时间取实收时间，不补打小票、不提醒来新单 */
     String SCENE_OFFLINE = "POS_OFFLINE";
 
-    /** @param staffNo 当时收银的店员；@param orderedAt 当时的下单时间 */
+    /** @param staffNo 当时收银的店员；@param orderedAt 当时的下单时间；@param tableCode 餐饮整桌收款的桌号，其余为空 */
     record OfflineImportCmd(String idempotencyKey, String clientOrderNo, String localNo, String deviceId, String staffNo,
             java.time.Instant orderedAt, String currency, long totalMinor, String memberNo, boolean quickPay,
-            List<OfflineLine> lines) {}
+            String tableCode, List<OfflineLine> lines) {}
 
     record OfflineLine(String skuNo, String name, int quantity, long unitPriceMinor, long discountMinor, boolean gift,
             String taxType) {}

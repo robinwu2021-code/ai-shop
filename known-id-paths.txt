@@ -924,5 +924,4 @@
 /{personnelNo}/status-changes
 /{workOrderNo}
 # 2026-12-17 用户批准补登记主分支 add8cd32b9 已有的运营订单详情和公开立牌下单路径。
-/ops/store-orders/{storeOrderNo}
 /public/standee/{code}/orders

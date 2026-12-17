@@ -4,16 +4,23 @@ package ai.neargo.shop.trade.order.projection;
  * 门店订单的投影列与从合并支付单抄来的列（订单改造 D2，TDD-订单改造D2-门店订单加列与双写 §4）。
  *
  * <p>一条单表 {@code UPDATE ord_store_order s SET …}：相关子查询读 {@code ord_pay_group}，MySQL 与 H2 都能跑。
- * 值没变时 MySQL 不改行（{@code updated_at} 也不动），所以兜底扫描不会被自己的刷新再触发。发布脚本 42 的回填用同一段。
+ * 值没变时 MySQL 不改行（{@code updated_at} 也不动），所以兜底扫描不会被自己的刷新再触发。
  */
 public final class StoreOrderProjectionSql {
 
     private StoreOrderProjectionSql() {}
 
     /**
+     * 堂食点菜单（后付）接单时还没收钱，钱由结帐单收：没单独收过款就是未付，结帐单付清时由
+     * {@code StoreOrderProjectionMapper#markPaid} 改成 PAID，之后保持。
+     */
+    static final String DINE_BATCH = " WHEN s.order_kind = 'DINE_BATCH' AND s.pay_state <> 'PAID'"
+            + " AND (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IS NULL THEN 'UNPAID'";
+
+    /**
      * 编译期常量（注解里要用），所以整段写死。抄的 11 列：有合并支付单就取它的值，没有就保持；
      * pay_stage 按状态机 §1.1a（待付款时看合并支付单的状态）；pay_state 按 §2，「已收」暂用应付，K2 改按收款纪录；
-     * progress 按 §3，平台单「待接单」要看 chn_order，K1 再接。发布脚本 42 与 V757 用的是同一段（测试核对）。
+     * progress 按 §3，平台单「待接单」要看 chn_order，K1 再接。发布脚本 42 与 V757 用的是同一段，只差后加的 {@link #DINE_BATCH}（测试核对）。
      */
     public static final String SET = "UPDATE ord_store_order s SET"
             + " currency = CASE"
@@ -48,6 +55,7 @@ public final class StoreOrderProjectionSql {
             + " WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'"
             + " WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'"
             + " WHEN s.status = 'REFUNDED' THEN 'REFUNDED'"
+            + DINE_BATCH
             + " WHEN s.refunded_minor = 0 THEN 'PAID'"
             + " WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,"
             + " progress = CASE"

@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -124,6 +125,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 指定终端收款（TDD-门店销售单指定终端收款）：P3 还可能刷卡时不能取消销售单，否则钱会落到已取消的单上 */
     @Autowired private ObjectProvider<StoreTerminalPaymentService> terminalPayments;
 
+    @Autowired private ObjectProvider<OfflineTableBillPort> tableBills;
+
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
     private final OrderItemMapper items;
@@ -197,6 +200,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         long total = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), (long) l.quantity()))
                 .reduce(0, Math::addExact) - discount;
         if (total != cmd.totalMinor()) throw offlineRefused("OFFLINE_ORDER_TOTAL_MISMATCH");
+        if (!duplicate && cmd.tableCode() != null) {
+            var onBill = importToTableBill(scope, cmd);
+            if (onBill != null) return onBill;
+        }
         // 成交价、课税别当时已定，钱也收了：不再看上传的人有没有改价权限
         var view = create(new Scope(scope.entityNo(), scope.storeNo(), scope.operatorNo(), true, true),
                 new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), "POS", cmd.currency(), lines,
@@ -204,8 +211,38 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                         null, cmd.memberNo(), null,
                         new Source(null, null, cmd.quickPay() ? KIND_QUICK_PAY : KIND_NORMAL,
                                 new Offline(cmd.orderedAt(), cmd.staffNo())),
-                        "離線單 " + cmd.localNo() + "（機台 " + cmd.deviceId() + "）"));
+                        offlineRemark(cmd)));
         return new OfflineImportResult(view.storeOrderNo(), view.storeOrderNo(), cmd.memberNo(), duplicate);
+    }
+
+    private static String offlineRemark(OfflineImportCmd cmd) {
+        return "離線單 " + cmd.localNo() + "（機台 " + cmd.deviceId() + "）";
+    }
+
+    /** 餐饮整桌：标成离线单的是结帐建的门店订单，不另建；{@code operation_no} 改记这次的幂等键，关桌后重送也认得。对不上回空 */
+    private OfflineImportResult importToTableBill(Scope scope, OfflineImportCmd cmd) {
+        String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        var prior = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash)
+                .eq("pay_scene", SCENE_OFFLINE).last("LIMIT 1")));
+        if (prior != null) {
+            return new OfflineImportResult(prior.getStoreOrderNo(), prior.getStoreOrderNo(), cmd.memberNo(), true);
+        }
+        var port = tableBills.getIfAvailable();
+        String no = port == null ? null : port.storeOrderOf(new OfflineTableBillPort.PaidTable(
+                scope.entityNo(), scope.storeNo(), scope.operatorNo(), cmd.tableCode(), cmd.clientOrderNo(),
+                cmd.orderedAt(), cmd.currency(), cmd.totalMinor())).orElse(null);
+        if (no == null) return null;
+        String memberUser = cmd.memberNo() == null ? null
+                : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
+        int marked = unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>()
+                .eq("tenant_no", TENANT).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .eq("store_order_no", no).eq("status", OrdSubOrder.WAIT_PAY).isNull("pay_scene")
+                .set("pay_scene", SCENE_OFFLINE).set("operation_no", keyHash).set("invoice_timing", "MANUAL")
+                .set("operator_no", cmd.staffNo()).set("remark", offlineRemark(cmd))
+                .set("checkout_at", java.time.LocalDateTime.ofInstant(cmd.orderedAt(), java.time.ZoneId.systemDefault()))
+                .set(memberUser != null, "user_no", memberUser)));
+        // 同时被别的离线单认走、或刚被付清取消：照旧另记一张
+        return marked == 0 ? null : new OfflineImportResult(no, no, cmd.memberNo(), false);
     }
 
     /** 离线单最早补 30 天前的；比服务端快 5 分钟以上当机台时间不准 */

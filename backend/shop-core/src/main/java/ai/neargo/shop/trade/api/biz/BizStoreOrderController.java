@@ -94,7 +94,7 @@ public class BizStoreOrderController {
         boolean quickPay = "PAY".equals(body.trade()) && body.lines().stream().allMatch(l -> l.skuNo() == null);
         return orders.importOffline(scope, new StoreOrderService.OfflineImportCmd(key, body.clientOrderNo(), body.localNo(),
                 body.deviceId(), body.staffId(), body.orderedAt().toInstant(), body.currency(), body.totalMinor(),
-                body.memberNo(), quickPay, body.lines().stream().map(l -> new StoreOrderService.OfflineLine(l.skuNo(),
+                body.memberNo(), quickPay, body.tableCode(), body.lines().stream().map(l -> new StoreOrderService.OfflineLine(l.skuNo(),
                         l.name(), l.qty(), l.unitPriceMinor(), l.discountMinor(), l.gift(), l.taxType())).toList()));
     }
 
@@ -186,7 +186,10 @@ public class BizStoreOrderController {
         }
     }
 
-    /** 离线单；班次、行业单据号等收银机自用的字段收下不存。{@code trade=PAY} 是只输金额的快捷支付 */
+    /**
+     * 离线单；班次等收银机自用的字段收下不存。{@code trade=PAY} 是只输金额的快捷支付；
+     * {@code trade=DINE} 且 {@code sourceRef=T-桌号} 是整桌收款，记到那桌的结帐单上。
+     */
     public record OfflineImportBody(
             @NotNull @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String clientOrderNo,
             @NotBlank @Size(max = 64) String localNo,
@@ -199,7 +202,13 @@ public class BizStoreOrderController {
             @NotEmpty @Size(max = 200) List<@NotNull @Valid OfflineLineBody> lines,
             @Size(max = 64) String entityNo,
             @Size(max = 64) String memberNo,
-            @Pattern(regexp = "OFFLINE") String source) {}
+            @Size(max = 64) String sourceRef,
+            @Pattern(regexp = "OFFLINE") String source) {
+        String tableCode() {
+            return "DINE".equals(trade) && sourceRef != null && sourceRef.startsWith("T-") && sourceRef.length() > 2
+                    ? sourceRef.substring(2) : null;
+        }
+    }
 
     public record OfflineLineBody(
             @Size(min = 1, max = 64) String skuNo,

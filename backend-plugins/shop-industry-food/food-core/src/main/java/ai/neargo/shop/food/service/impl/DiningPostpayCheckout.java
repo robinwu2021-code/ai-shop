@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -129,8 +130,38 @@ public class DiningPostpayCheckout {
             var current = recover(active);
             if ("COLLECTING".equals(current.status())) return current;
         }
+        return complete(save(entity, store, actor, requestKey, requestHash, freeze(entity, store, actor, checkNo)));
+    }
+
+    /**
+     * 断网时已经收了整桌的钱：金额、币别与这桌现在的应收一致，而且还没收过钱，才结帐并回可收款的结帐单；否则回空、什么都不写。
+     * 可能抛冲突（还有没落定的批次、账单已关）。
+     */
+    public Optional<DiningSettlementVO> checkoutPaid(String entity, String store, String actor, String checkNo,
+            String key, String currency, long paidMinor) {
+        outside();
+        var active = sql(() -> activeCheckout(entity, store, checkNo));
+        if (active != null) {
+            var current = recover(active);
+            if ("COLLECTING".equals(current.status())) {
+                return current.dueMinor() == paidMinor && currency.equals(current.currency())
+                        && storeOrders().get(entity, store, current.storeOrderNo()).paidMinor() == 0
+                        ? Optional.of(current) : Optional.empty();
+            }
+        }
         var frozen = freeze(entity, store, actor, checkNo);
-        var saved = transaction(() -> {
+        if (frozen.dueMinor() != paidMinor || !currency.equals(frozen.currency())) return Optional.empty();
+        var bill = complete(save(entity, store, actor,
+                PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key)),
+                PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)), frozen));
+        return Optional.of(bill).filter(b -> "COLLECTING".equals(b.status()));
+    }
+
+    /** 落结帐单 FROZEN；同一防重键回原来那张 */
+    private FnbSettlement save(String entity, String store, String actor, String requestKey, String requestHash,
+            Postpay frozen) {
+        String checkNo = frozen.checkNo();
+        return transaction(() -> {
             var check = lockCheck(entity, store, checkNo);
             if (!"OPEN".equals(check.getStatus())) throw conflict();
             var existing = byKey(entity, store, requestKey);
@@ -159,7 +190,6 @@ public class DiningPostpayCheckout {
             settlements.insert(settlement);
             return settlement;
         });
-        return complete(saved);
     }
 
     public DiningSettlementVO get(FnbSettlement source) {

@@ -267,6 +267,27 @@ class AiDataEndpointTest {
         assertThat(items.get(1).get("salesQty").asLong()).isEqualTo(3);
     }
 
+    /** 一桌点两次菜、结一次账：点菜单两张（DINE_BATCH，先吃后付，没付款就已是 WAIT_FULFILL），结账单一张，菜行内容相同 */
+    @Test
+    @DisplayName("堂食：同一桌的菜只按结账单算一次；还没结账的点菜单不算卖出")
+    void salesRankingCountsDineInDishesOnce() throws Exception {
+        Ctx c = ctx(merchant("18600177062", "AI取数·堂食排行"));
+        LocalDateTime now = LocalDateTime.now();
+        item(dineBatch(c, OrdSubOrder.COMPLETED, 3_000L, now), "G-N", "牛肉面", 2, 3_000L);
+        item(dineBatch(c, OrdSubOrder.COMPLETED, 1_500L, now), "G-N", "牛肉面", 1, 1_500L);
+        item(subOrder(c, OrdSubOrder.COMPLETED, 4_500L, now), "G-N", "牛肉面", 3, 4_500L);   // 结账单
+        item(dineBatch(c, OrdSubOrder.WAIT_FULFILL, 800L, now), "G-T", "奶茶", 1, 800L);      // 别桌，还没结账
+
+        long ms = System.currentTimeMillis();
+        JsonNode items = call(tenant(post(BASE + "/goods/sales-ranking"), c.merchantNo, c.storeNo),
+                "{\"date_from\":" + (ms - 86_400_000L) + ",\"date_to\":" + ms + ",\"limit\":10}")
+                .get("data").get("items");
+        assertThat(items.get(0).get("spuId").asString()).isEqualTo("G-N");
+        assertThat(items.get(0).get("salesQty").asLong()).isEqualTo(3);
+        assertThat(items.get(0).get("salesAmount").decimalValue()).isEqualByComparingTo("45.00");
+        assertThat(items.size()).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("AC7 ★ 他人商户的 SKU → 40400（与不存在同一个回答）；自己的 SKU 回价格为元")
     void skuIsMerchantScoped() throws Exception {
@@ -363,6 +384,14 @@ class AiDataEndpointTest {
     }
 
     private String subOrder(Ctx c, String status, long payMinor, LocalDateTime createdAt) {
+        return subOrder(c, status, payMinor, createdAt, "NORMAL");
+    }
+
+    private String dineBatch(Ctx c, String status, long payMinor, LocalDateTime createdAt) {
+        return subOrder(c, status, payMinor, createdAt, OrdSubOrder.DINE_BATCH);
+    }
+
+    private String subOrder(Ctx c, String status, long payMinor, LocalDateTime createdAt, String kind) {
         String no = "SUBAI" + System.nanoTime() % 1_000_000_000L;
         OrdSubOrder s = new OrdSubOrder();
         s.setStoreOrderNo(no);
@@ -372,6 +401,7 @@ class AiDataEndpointTest {
         s.setEntityNo(c.merchantNo);
         s.setStoreNo(c.storeNo);
         s.setStatus(status);
+        s.setOrderKind(kind);
         s.setPayAmount(payMinor);
         s.setCreatedAt(createdAt);
         subOrderMapper.insert(s);

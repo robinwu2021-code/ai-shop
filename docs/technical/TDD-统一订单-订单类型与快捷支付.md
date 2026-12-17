@@ -57,7 +57,7 @@
 
 | 端点 | 权限 | 说明 |
 |---|---|---|
-| `GET /biz/order`、`/biz/order/summary` | `ORDER_VIEW` | 新增 `orderKind`、`entry`、`q`；返回行加类型、备注、入口、收款状态、退款状态 |
+| `GET /biz/order`、`/biz/order/summary` | `ORDER_VIEW` | 新增 `orderKind`、`entry`、`q`；返回行加类型、备注、入口、收款状态、退款状态。不传 `orderKind` 时不给快捷支付，也不给堂食点菜单（2026-12-17，一桌只列结帐单；单独收过款的点菜单照给）；传了就照传的给 |
 | `GET /biz/order/money-summary` | `PAY_STATEMENT` | 卖、收、退；可按类型和付款方式分 |
 | `POST /biz/payment/collection` | 不变 | 先建快捷支付订单；新增 `presentAs`，返回 `storeOrderNo` |
 | `GET /biz/store-orders/abnormal-payments` | `PAY_REFUND` | 本店待办，`status=PENDING / RETURNED` |
