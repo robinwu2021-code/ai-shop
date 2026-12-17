@@ -171,7 +171,6 @@ export interface ProfileRevisionDetail extends ProfileRevision { market: string 
 
 // ── 退款（v1）──
 export const REFUND_STATUSES = ["REQUESTED", "PENDING_REVIEW", "PENDING_SECOND_REVIEW", "APPROVED", "DISPATCHED", "SUCCEEDED", "FAILED", "REJECTED", "OFFLINE_PENDING_PROOF"] as const;
-export interface RefundListRow { payRefundNo: string; payOrderNo: string; amountMinor: number; currency: string; status: string; reason: string | null; requestedBy: string | null; sourceType: string | null; hitReasons: string | null; createdAt: number | null }
 
 // ── 支付终端 ──
 export const TERMINAL_CONFIG_STATUSES = ["DRAFT", "ENABLED", "DISABLED"] as const;
@@ -183,14 +182,9 @@ export interface TerminalRow {
   market: string | null; currency: string | null; configStatus: string; deviceStatus: string; activationState: string;
   activatedAt: number | null; lastSeenAt: number | null; appVersion: string | null; readerKit: string | null; dailyRefundLimitMinor: number | null;
 }
-/** 激活码记录（不含码本身） */
-export interface ActivationCodeRow { credentialNo: string; issuedBy: string | null; issuedAt: number | null; expiresAt: number | null; consumedAt: number | null; revokedAt: number | null; state: string }
-/** 新签发的激活码：明文只在这一次应答里出现 */
-export interface IssuedActivationCode { terminalNo: string; activationCode: string; expiresAt: number }
 export const TERMINAL_DEVICE_STATUSES = ["INACTIVE", "ACTIVE", "LOST"] as const;
 export const TERMINAL_CONFIG_STATES = ["UNVERIFIED", "VERIFIED", "ENABLED", "DISABLED", "RETIRED"] as const;
 export const ACTIVATION_STATES = ["NONE", "ISSUED", "CLAIMED", "KEY_BOUND", "RECOVERY", "REVOKED"] as const;
-export const ACTIVATION_CODE_STATES = ["PENDING", "CONSUMED", "REVOKED", "EXPIRED"] as const;
 
 /** 旧合同的终端行（mock 与 PayBy / SoftPOS 面板沿用；新后端不再返回） */
 export interface LegacyTerminalRow {

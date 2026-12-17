@@ -44,4 +44,45 @@ public interface OrderPageQueryService {
 
     /** 标签计数：门店订单按 payState、线上按 progress 分组（同一组条件，不含游标和本维度自身的筛选） */
     Map<String, Long> summary(String merchantNo, Collection<String> storeNos, Query query);
+
+    // ------------------------------------------------------------------ 运营端（订单领域 G4、G7、G8）
+
+    /** 运营端一行：比商家端多商家编号与名称 */
+    record OpsRow(String merchantNo, String merchantName, Row order) { }
+
+    record OpsPage(List<OpsRow> items, String nextCursor) { }
+
+    /**
+     * 运营端门店订单，按登录人的数据域过滤。跨门店没有按结帐时间的索引，所以按建单先后排（{@code cursor} 是上一页最后一行的 id）；
+     * 日期仍按结帐时间筛。{@code orderKinds} 为空时给全部类型；{@code q} 只认订单号、支付单号，选了门店再认本地单号。
+     */
+    OpsPage opsPage(String merchantNo, String storeNo, Query query);
+
+    record OpsItem(String lineNo, String title, String skuNo, long qty, long price, long amount, long refundedQty,
+                   long refundedMinor) { }
+
+    /** 一次收款尝试；{@code cardLast4} 只有末四码 */
+    record OpsAttempt(String attemptNo, String entry, String status, long amountMinor, Long paidMinor, long refundedMinor,
+                      String currency, String payOrderNo, String terminalNo, String payChannel, String paymentMethod,
+                      String channelTradeNo, String cardBrand, String cardLast4, String failCode, String operatorNo,
+                      Long createdAt, Long paidAt, Long settledAt, Long expireAt) { }
+
+    /** 一行收款流水；退款为负数，{@code correctsRecordNo} 是被退的那一行 */
+    record OpsPayment(String recordNo, String purpose, String source, String method, String entry, long amountMinor,
+                      String currency, String status, String payOrderNo, String payChannel, String exceptionReason,
+                      String correctsRecordNo, String refundNo, String note, String recordedBy, Long receivedAt) { }
+
+    /** 一次退款动作：CARD 终端执行、CASH 退现金、COLLECT 原路退 */
+    record OpsRefund(String no, String kind, String status, long amountMinor, String currency, String reason,
+                     String payOrderNo, String refundNo, String operatorNo, String approverNo, String failCode,
+                     Long createdAt, Long settledAt) { }
+
+    record OpsEvent(String event, String fromStatus, String status, String label, String operatorType, String operatorNo,
+                    Long at) { }
+
+    record OpsDetail(OpsRow order, List<OpsItem> items, List<OpsAttempt> attempts, List<OpsPayment> payments,
+                     List<OpsRefund> refunds, List<OpsEvent> timeline) { }
+
+    /** 不在数据域里的单与不存在的单一样，抛 NOT_FOUND */
+    OpsDetail opsDetail(String storeOrderNo);
 }

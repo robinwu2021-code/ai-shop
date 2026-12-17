@@ -537,6 +537,8 @@
     "POST /ops/staffs/me/api-keys",
     "POST /ops/staffs/me/api-keys/{keyNo}/revoke",
     "POST /ops/staffs/me/password",
+    "GET /ops/store-orders",
+    "GET /ops/store-orders/{storeOrderNo}",
     "GET /ops/stream",
     "GET /ops/terminal-payments"
   ],
@@ -1290,6 +1292,8 @@
     "GET /ops/store",
     "GET /ops/store-industries",
     "POST /ops/store-industries",
+    "GET /ops/store-orders",
+    "GET /ops/store-orders/{storeOrderNo}",
     "PUT /ops/store/basics",
     "PUT /ops/store/business-mode",
     "POST /ops/store/business-state",

@@ -20,6 +20,7 @@ import type { PayCenterApi } from "@/app/payment-center/_api/api";
 import type { EscalatedRow } from "@/app/payment-center/_api/types";
 import { MiniTable, useRun, useStatusMap, useTabList, usePc } from "./shared";
 import { useCac } from "./channel-accounts";
+import { OrderPaymentResolutions } from "./order-payment-resolutions";
 
 const NAME = "exceptions";
 
@@ -76,24 +77,27 @@ export function ExceptionsTab({ header }: { header: React.ReactNode }) {
   ];
 
   return (
-    <PayListPage<ExceptionRow>
-      header={header}
-      help={c.exceptionsDesc}
-      filters={<FilterSelect value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={statusMap} allLabel={c.allStatus} />}
-      query={list.query}
-      page={list.page}
-      size={list.size}
-      onPage={list.setPage}
-      onSize={list.setSize}
-      columns={columns}
-      rowKey={(r) => String(r.id)}
-      actions={actions}
-      pageActions={[{
-        key: "escalated", label: ca.escalated, kind: "drawer", width: "w-[880px]", perm: "pay:order:view", title: () => ca.escalatedTitle,
-        render: () => <EscalatedPanel api={api} orderHref={orderHref} />,
-      }]}
-      empty={c.emptyExceptions}
-    />
+    <>
+      <PayListPage<ExceptionRow>
+        header={header}
+        help={c.exceptionsDesc}
+        filters={<FilterSelect value={list.filters.status} onChange={(v) => list.setFilter("status", v)} options={statusMap} allLabel={c.allStatus} />}
+        query={list.query}
+        page={list.page}
+        size={list.size}
+        onPage={list.setPage}
+        onSize={list.setSize}
+        columns={columns}
+        rowKey={(r) => String(r.id)}
+        actions={actions}
+        pageActions={[{
+          key: "escalated", label: ca.escalated, kind: "drawer", width: "w-[880px]", perm: "pay:order:view", title: () => ca.escalatedTitle,
+          render: () => <EscalatedPanel api={api} orderHref={orderHref} />,
+        }]}
+        empty={c.emptyExceptions}
+      />
+      <OrderPaymentResolutions />
+    </>
   );
 }
 

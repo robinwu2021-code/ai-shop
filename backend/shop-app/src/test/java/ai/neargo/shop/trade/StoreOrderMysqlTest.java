@@ -1342,6 +1342,56 @@ class StoreOrderMysqlTest {
                 .map(ai.neargo.shop.trade.service.OrderPageQueryService.Row::storeOrderNo).toList();
     }
 
+    /** 运营端门店订单（G4、G7、G8）：跨商家查、按类型和支付单号查、按 id 翻页；详情带收款尝试、流水、退款和状态流水 */
+    @Test
+    void g4OpsSeesEveryStoreOrderWithItsWholeHistory() {
+        var quick = createKind("POS-G4-Q", "QUICK_PAY", null, null, List.of(custom(1, 1000, null, null)));
+        var normal = sale("POS-G4-N");
+        assertEquals(List.of(normal.storeOrderNo()), opsListed(null, null, null, null, 1));
+        assertEquals(List.of(quick.storeOrderNo()), opsListed(null, List.of("QUICK_PAY"), null, null, 1));
+        var first = queries.opsPage(null, null, opsQuery(null, null, null, 1));
+        assertEquals(quick.storeOrderNo(), queries.opsPage(null, null, opsQuery(null, null, first.nextCursor(), 1)).items()
+                .getFirst().order().storeOrderNo());
+        assertEquals(List.of(), opsListed("E-NONE", null, null, null, 5));
+
+        collectionAttempts.begin("E1", "S1", quick.storeOrderNo(), "LINK", "SOC-G4", 1000, "TWD",
+                Instant.now().plusSeconds(600), "U1");
+        collectionAttempts.created("SOC-G4", "PYO-G4", Instant.now().plusSeconds(600));
+        assertEquals(List.of(quick.storeOrderNo()), opsListed(null, null, null, "PYO-G4", 5), "还没付成也查得到");
+        assertTrue(settlements.attachCollection(collection("PYO-G4", "S1", quick.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "SUCCEEDED";
+        refund(quick, 400L, "G4-REFUND-001");
+
+        assertEquals(List.of(quick.storeOrderNo()), opsListed(null, null, null, "PYO-G4", 5));
+        assertEquals(List.of(), opsListed(null, null, null, "POS-G4-Q", 5), "本地单号要先选门店");
+        assertEquals(List.of(quick.storeOrderNo()), opsListed(null, null, "S1", "POS-G4-Q", 5));
+
+        var d = queries.opsDetail(quick.storeOrderNo());
+        assertEquals("E1", d.order().merchantNo());
+        assertEquals(1, d.items().size());
+        assertEquals(List.of("SOC-G4|COLLECT_LINK|PYO-G4"), d.attempts().stream()
+                .map(a -> a.attemptNo() + "|" + a.entry() + "|" + a.payOrderNo()).toList());
+        assertNotNull(d.attempts().getFirst().createdAt());
+        assertEquals(List.of("PAY|1000", "REFUND|-400"), d.payments().stream()
+                .map(p -> p.purpose() + "|" + p.amountMinor()).toList());
+        assertEquals(List.of("COLLECT|SUCCEEDED|400|PYO-G4"), d.refunds().stream()
+                .map(r -> r.kind() + "|" + r.status() + "|" + r.amountMinor() + "|" + r.payOrderNo()).toList());
+        assertNotNull(d.refunds().getFirst().settledAt());
+        assertTrue(d.timeline().stream().anyMatch(e -> "PAID".equals(e.event())), () -> d.timeline().toString());
+        assertCode(ErrorCode.NOT_FOUND, () -> queries.opsDetail("OS-NONE"));
+    }
+
+    private static ai.neargo.shop.trade.service.OrderPageQueryService.Query opsQuery(List<String> kinds, String q,
+            String cursor, int size) {
+        return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(null, null, null, null, null, null, cursor, size,
+                kinds, null, q);
+    }
+
+    private List<String> opsListed(String merchantNo, List<String> kinds, String storeNo, String q, int size) {
+        return queries.opsPage(merchantNo, storeNo, opsQuery(kinds, q, null, size)).items().stream()
+                .map(r -> r.order().storeOrderNo()).toList();
+    }
+
     @Test
     void od2QuickPayHasItsOwnListAndOrdersAreFoundByEntryAndNumber() {
         var quick = createKind("POS-OD2-Q", "QUICK_PAY", null, null, List.of(custom(1, 77700, null, null)));
@@ -3697,8 +3747,9 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
                 ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts,
-                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans) {
-            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans);
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans,
+                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans, details);
         }
 
         @Bean

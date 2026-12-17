@@ -307,6 +307,7 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/abnormal-payments", BizPerms.PAY_REFUND);
                     put("/biz/store-orders/abnormal-payments/return", BizPerms.PAY_REFUND);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
+                    put("/biz/store-orders/offline-import", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);

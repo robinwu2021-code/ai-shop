@@ -7,6 +7,7 @@ import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
@@ -15,6 +16,7 @@ import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -24,9 +26,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
@@ -53,17 +57,20 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final OrderItemMapper items;
     private final TerminalPaymentMapper attempts;
     private final StoreOrderRefundMapper refunds;
+    private final OpsStoreOrderMapper details;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
-            StoreOrderRefundMapper refunds) {
+            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
         this.refunds = refunds;
+        this.details = details;
     }
 
     @Override
     public Page page(String merchantNo, Collection<String> storeNos, Query q) {
+        Objects.requireNonNull(merchantNo);
         if (storeNos != null && storeNos.isEmpty()) return new Page(List.of(), null);
         boolean store = storeOnly(q);
         String time = store ? "checkout_at" : "created_at";
@@ -88,6 +95,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
 
     @Override
     public Map<String, Long> summary(String merchantNo, Collection<String> storeNos, Query q) {
+        Objects.requireNonNull(merchantNo);
         if (storeNos != null && storeNos.isEmpty()) return Map.of();
         boolean store = storeOnly(q);
         String key = store ? "pay_state" : "progress";
@@ -100,6 +108,80 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             if (k != null) out.put(k.toString(), ((Number) n).longValue());
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ 运营端
+
+    @Override
+    public OpsPage opsPage(String merchantNo, String storeNo, Query q) {
+        List<String> kinds = q.orderKinds() == null || q.orderKinds().isEmpty() ? List.copyOf(KINDS) : q.orderKinds();
+        var w = where(merchantNo, storeNo == null ? null : List.of(storeNo), new Query(List.of("STORE"), q.payStates(), null,
+                q.from(), q.to(), q.caller(), null, 1, kinds, q.entries(), null), true, false);
+        if (q.q() != null) {
+            List<String> nos = new ArrayList<>(unscoped(() -> details.ordersOfPayment(q.q())));
+            nos.add(q.q());
+            w.and(x -> {
+                x.in("store_order_no", nos);
+                if (storeNo != null) x.or().eq("client_order_no", q.q());
+            });
+        }
+        if (q.cursor() != null) w.lt("id", decode(q.cursor())[1]);
+        int size = Math.max(1, Math.min(q.size(), 100));
+        // 订单行走数据域：配了商家域的运营只看得到自己域里的
+        List<OrdSubOrder> rows = subOrders.selectList(w.orderByDesc("id").last("LIMIT " + (size + 1)));
+        boolean more = rows.size() > size;
+        if (more) rows = rows.subList(0, size);
+        return new OpsPage(opsRows(rows), more ? encode(0, rows.getLast().getId()) : null);
+    }
+
+    @Override
+    public OpsDetail opsDetail(String no) {
+        OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                .eq("store_order_no", no).eq("order_channel", "STORE").eq("deleted", 0));
+        if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return unscoped(() -> new OpsDetail(opsRows(List.of(order)).getFirst(),
+                details.items(no).stream().map(m -> new OpsItem(str(m, "line_no"), str(m, "title"), str(m, "sku_no"),
+                        nz(lng(m, "qty")), nz(lng(m, "price")), nz(lng(m, "amount")), nz(lng(m, "refunded_qty")),
+                        nz(lng(m, "refunded_minor")))).toList(),
+                details.attempts(no).stream().map(m -> new OpsAttempt(str(m, "attempt_no"), str(m, "entry"), str(m, "status"),
+                        nz(lng(m, "amount_minor")), lng(m, "paid_minor"), nz(lng(m, "refunded_minor")), str(m, "currency"),
+                        str(m, "pay_order_no"), str(m, "terminal_no"), str(m, "pay_channel"), str(m, "payment_method"),
+                        str(m, "channel_trade_no"), str(m, "card_brand"), str(m, "card_last4"), str(m, "fail_code"),
+                        str(m, "operator_no"), at(m, "created_at"), at(m, "paid_at"), at(m, "settled_at"),
+                        at(m, "expire_at"))).toList(),
+                details.payments(no).stream().map(m -> new OpsPayment(str(m, "record_no"), str(m, "purpose"), str(m, "source"),
+                        str(m, "method"), str(m, "pay_entry"), nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "status"),
+                        str(m, "pay_order_no"), str(m, "pay_channel"), str(m, "exception_reason"), str(m, "corrects_record_no"),
+                        str(m, "refund_no"), str(m, "note"), str(m, "recorded_by"), at(m, "received_at"))).toList(),
+                details.refunds(no).stream().map(m -> new OpsRefund(str(m, "no"), str(m, "kind"), str(m, "status"),
+                        nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "reason"), str(m, "pay_order_no"),
+                        str(m, "refund_no"), str(m, "operator_no"), str(m, "approver_no"), str(m, "fail_code"),
+                        at(m, "created_at"), at(m, "settled_at"))).toList(),
+                details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
+                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList()));
+    }
+
+    private List<OpsRow> opsRows(List<OrdSubOrder> subs) {
+        List<Row> rows = rows(subs);
+        return IntStream.range(0, subs.size())
+                .mapToObj(i -> new OpsRow(subs.get(i).getEntityNo(), subs.get(i).getEntityName(), rows.get(i))).toList();
+    }
+
+    private static String str(Map<String, Object> m, String key) {
+        return m.get(key) == null ? null : m.get(key).toString();
+    }
+
+    private static Long lng(Map<String, Object> m, String key) {
+        return m.get(key) == null ? null : ((Number) m.get(key)).longValue();
+    }
+
+    private static Long at(Map<String, Object> m, String key) {
+        return switch (m.get(key)) {
+            case null -> null;
+            case LocalDateTime t -> millis(t);
+            case Timestamp t -> t.getTime();
+            case Object o -> throw new IllegalStateException(key + " 不是时间：" + o.getClass());
+        };
     }
 
     // ------------------------------------------------------------------ 条件
@@ -118,7 +200,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                                             boolean withPayState, boolean withProgress) {
         boolean store = storeOnly(q);
         String time = store ? "checkout_at" : "created_at";
-        var w = new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("entity_no", merchantNo).eq("deleted", 0);
+        var w = new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("deleted", 0);
+        if (merchantNo != null) w.eq("entity_no", merchantNo);
         if (storeNos != null) w.in("store_no", storeNos);
         if (store) w.eq("order_channel", "STORE");
         else w.in("order_channel", q.orderChannels());

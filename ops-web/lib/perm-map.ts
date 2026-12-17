@@ -164,6 +164,7 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "pay:data-scope:approve": "pay:data-scope:approve",
   "pay:terminal:view": "pay:terminal:view",
   "pay:terminal:manage": "pay:terminal:manage",
+  "pay:terminal:register": "pay:terminal:register",
   "pay:terminal:verify": "pay:terminal:verify",
   "pay:app:view": "pay:app:view",
   "pay:app:approve": "pay:app:approve",

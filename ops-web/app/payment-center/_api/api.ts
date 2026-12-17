@@ -5,7 +5,7 @@ import type {
   AttemptListRow, ChannelCostRow, CommissionRuleRow, LedgerEntryRow, LedgerVoucher, PayoutRow, ReconDiffRow, SettlementRow,
   StoredValueAccountRow, StoredValueTransactionRow, WithdrawalRow,
   AlertEventRow, AlertRuleRow, AppDetail, AppGrant, AppRow, ApprovalFlowRow, ChannelCallDetail, ChannelCallRow, ChannelCallbackDetail, ChannelCallbackRow,
-  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RefundListRow, RequestLogDetail, RequestLogRow, TerminalRow, ActivationCodeRow, IssuedActivationCode, RefundReviewRow, RefundReviewRuleRow, RefundRuleCreate, RefundRuleRevise, OutboxStuckRow,
+  CredentialIssued, OperatingSettings, ProfileRevisionDetail, RequestLogDetail, RequestLogRow, TerminalRow, RefundReviewRow, RefundReviewRuleRow, RefundRuleCreate, RefundRuleRevise, OutboxStuckRow,
   ActionResult, ApprovalDetail, StoreMethodSave, StoreMethodView, StoreQrCode, StoreQrCreate, StoreSyncEvent, ChannelAccountTransfer, QualificationImport, QualificationVersion, TransferCreate, ApprovalRow, ApprovalTask, ApprovalView, ChannelRow, CollectionPolicyView, DataScopeRow, Detail, EntryRow,
   ExceptionRow, MerchantDetail, MerchantRow, OnboardingDetail, OnboardingRow, OrderDetail, OrderLogEntry, OrderRow, ProductRow, StoreDetail, StoreRow,
   AssistedProfileView, CapabilityProgress, EntityMaterials, EntityRequestMore, ChannelOnboardingSave, MerchantChannels, MerchantConfirmResult, MerchantCreation, SourceEvent, TestMerchantContext, TestMerchantCreated,
@@ -356,18 +356,10 @@ export interface PayCenterApi {
     revision(merchantNo: string, revisionNo: string): Promise<Detail<ProfileRevisionDetail>>;
     decide(merchantNo: string, revisionNo: string, decision: "approve" | "reject" | "request-more", c: Cmd): Promise<ActionResult>;
   };
-  refunds: {
-    /** 不分页，最多 200 条，新的在前；页面在前端分页（shop /ops/payments/refunds） */
-    list(q: { status?: string; limit?: number }): Promise<RefundListRow[]>;
-    review(payRefundNo: string, body: { approve: boolean; reason: string }): Promise<RefundListRow>;
-  };
-  /** near-pay /terminals：只有列表、详情、激活码（列表 / 签发 / 撤回）、挂失；新增、编辑、核验、启停、退役后端没有 */
+  /** near-pay /terminals：这里只用列表、详情、挂失；登记、绑定、重置激活在 near-pay 运营端 */
   terminals: {
     list(q: Q): Promise<PayPage<TerminalRow>>;
     detail(no: string): Promise<TerminalRow>;
-    activationCodes(no: string): Promise<ActivationCodeRow[]>;
-    issueActivationCode(no: string): Promise<IssuedActivationCode>;
-    revokeActivationCodes(no: string): Promise<{ terminalNo: string; revoked: number }>;
     reportLost(no: string): Promise<TerminalRow>;
   };
   /** 退款复核队列：待一审，至多 200 条；通过 / 驳回必填原因，复核人不能是申请人 */
@@ -515,25 +507,16 @@ async function detailOf<T>(c: PayOpsClient, path: string): Promise<Detail<T>> {
   return { record: d.record, version: Number(d.version ?? 0), allowedActions: d.allowedActions ?? [], timeline: d.timeline ?? [] };
 }
 
-/**
- * 退款端口：near-pay 的退款只有 /pay-ops/v1，而 nginx 对公网只转 /pay-ops/v2；
- * 所以退款走 shop 后端已有的转发 /ops/payments/refunds（同一个运营会话、同一组码）。
- */
-export interface RefundPort {
-  list(q: { status?: string; limit: number }): Promise<RefundListRow[]>;
-  review(payRefundNo: string, body: { approve: boolean; reason: string }): Promise<RefundListRow>;
-}
-
 /** 证照识别端口：shop 后端 `/ops/onboarding-documents/recognize`（不是 near-pay；结果只填表单，不落库） */
 export interface DocumentPort {
   recognize(file: File, documentType: DocumentType): Promise<RecognizeResult>;
 }
 
 /** 走 shop 后端的那几个口 */
-export interface ShopPorts { refunds: RefundPort; documents: DocumentPort }
+export interface ShopPorts { documents: DocumentPort }
 
 const unset = () => Promise.reject(new Error("shop port not configured"));
-const NO_PORTS: ShopPorts = { refunds: { list: unset, review: unset }, documents: { recognize: unset } };
+const NO_PORTS: ShopPorts = { documents: { recognize: unset } };
 
 /** 网络中断或 5xx：命令可能已经生效，按同一个幂等号查回执再决定（TDD-支付中心运营页面 §2.15 P8） */
 function transient(err: unknown): boolean {
@@ -553,7 +536,7 @@ async function recover<T>(send: () => Promise<T>, receipt: () => Promise<T | nul
 }
 
 export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts> = {}): PayCenterApi {
-  const { refunds, documents } = { ...NO_PORTS, ...ports };
+  const { documents } = { ...NO_PORTS, ...ports };
   const crud = <Row, Save extends object>(base: string) => ({
     list: (q: Q) => c.page<Row>(base, q),
     detail: (id: string) => detailOf<Row>(c, `${base}/${e(id)}`),
@@ -822,16 +805,9 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
       revision: (m, r) => detailOf(c, `/merchants/${e(m)}/profile-revisions/${e(r)}`),
       decide: (m, r, d, cmd) => c.command(`/merchants/${e(m)}/profile-revisions/${e(r)}/${d}`, { ...cmd }),
     },
-    refunds: {
-      list: async (q) => (await refunds.list({ status: q.status, limit: q.limit ?? 200 })) ?? [],
-      review: (no, body) => refunds.review(no, body),
-    },
     terminals: {
       list: (q) => c.page("/terminals", q),
       detail: (no) => c.get(`/terminals/${e(no)}`),
-      activationCodes: (no) => c.get(`/terminals/${e(no)}/activation-codes`),
-      issueActivationCode: (no) => c.command(`/terminals/${e(no)}/activation-codes`, undefined, { idempotent: false }),
-      revokeActivationCodes: (no) => c.command(`/terminals/${e(no)}/activation-codes/revoke`, undefined, { idempotent: false }),
       reportLost: (no) => c.command(`/terminals/${e(no)}/report-lost`, undefined, { idempotent: false }),
     },
     refundReviews: {
