@@ -250,7 +250,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | 动作 | 文件 | 说明 |
 |---|---|---|
 | 新增 | `V802__drop_legacy_ent_grant_chain.sql`、`V803__coupon_grant_on_member_model.sql` | 旧结构的六张 `ent_*` 删掉，按设计重建 |
-| 新增 | `deploy/ume/v2-166-release/61-member-coupon-grant-precheck.sql`、`62-member-coupon-grant-expand.sql` | .61 的只读核对与补列、补索引；**都未执行**，各需用户批准 |
+| 新增 | `deploy/ume/v2-166-release/61-member-coupon-grant-precheck.sql`、`62-member-coupon-grant-expand.sql` | .61 的只读核对（2026-12-17 已跑）与补列、补索引（**未执行**，需用户批准） |
 | 新增 | `promotion/entity/Ent{IssueBatch,Grant,Instance,Ledger,UseIntent,Usage}` 与同名 Mapper | 会员营销句柄 |
 | 新增 | `promotion/service/CouponGrantService`（及实现） | 自领、商家定向发放、平台发给一个人、活动奖励 |
 | 新增 | `promotion/service/CouponWalletService`（及实现） | 领券中心、我的券 |
@@ -268,7 +268,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 
 P2～P4：
 
-- **设计之外的一列、三个索引，待用户确认后再改设计文档。** `ent_issue_batch.audience_snapshot`：发放记录要显示「发给了谁」，设计没有地方放。`pmt_quota`、`ent_use_intent` 的索引：没有它们，MySQL 锁一行会锁住整张表。`ent_issue_batch.issue_mode` 多一个取值 `SINGLE_USER`（平台发给一个人）。
+- **三个索引不在设计里，待用户确认后再改设计文档。** `pmt_quota`、`ent_use_intent` 没有它们，MySQL 锁一行会锁住整张表。`ent_issue_batch.audience_snapshot`（发放记录显示「发给了谁」）设计文档里也没有，但 .61 上已有。`ent_issue_batch.issue_mode` 多一个取值 `SINGLE_USER`（平台发给一个人）。
 - **没有建 `ent_use_reversal`。** 券一次只用一份，退回记在 `ent_use_intent.reversed_*` 与一行 `ent_usage`（REVERSAL）里就够。
 - **「店铺券」活动类型保留**，改为生成新券（原计划写「改建或下线，开工前问用户」，选了不改变功能的那个）。它现在也受建券规则约束：没填发行量会被拒，原来是不限量。
 - **三处错误码更具体**：领取、平台发放遇到停发或过期的券，从 `COUPON_SOLD_OUT` 变为 `COUPON_NOT_ACTIVE`；平台发放超预算从 `CONFLICT` 变为 `COUPON_BUDGET_EXCEEDED`；平台折扣券的折扣低于一折或高于等于十折，建券时报 `COUPON_RATE_INVALID`。
@@ -300,3 +300,4 @@ P0、P1：
 | 2026-12-17 | 用户：「现在做券迁移」。按 §2.0 建议值实施 P0（部分）+ P1；7 个决定没有逐条答复，涉及删除的（决定 5、7）未动手 |
 | 2026-12-17 | 用户：「可以，只读核对」。.61 核对通过，P1 不需要改线上表 |
 | 2026-12-17 | 用户：「继续迁移」。实施 P2（领券）、P4（发券）；领到的券要能用、平台券不能丢，所以 P3 与平台券一并完成 |
+| 2026-12-17 | 用户：「可以，只读核对」。.61 六张券表 0 行；五张与设计一致，`ent_use_intent` 是旧结构、缺七列，另缺三个索引。62 按此重写，未执行 |
