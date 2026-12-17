@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,6 +72,63 @@ class StoreOrderProjectionTest {
     }
 
     @Test
+    @DisplayName("★★★ 堂食点菜单：接单后没付款 → UNPAID；结帐单付清后跟着变 PAID，再刷新、再退款都不退回")
+    void dineBatchFollowsItsBill() {
+        String batch = batch("B1-" + UUID.randomUUID().toString().substring(0, 8));
+        String other = batch("B2-" + UUID.randomUUID().toString().substring(0, 8));
+        projection.storeOrder(batch);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("UNPAID");
+
+        String bill = bill(batch, "WAIT_PAY");
+        jdbc.update("UPDATE ord_store_order SET store_no=? WHERE store_order_no=?", "ST" + batch, other);
+        projection.storeOrder(other);
+        projection.storeOrder(bill);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("UNPAID");
+
+        jdbc.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no=?", bill);
+        projection.storeOrder(bill);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+        assertThat(row(other).get("PAY_STATE")).as("不在这张结帐单里的那次点菜不动").isEqualTo("UNPAID");
+        jdbc.update("UPDATE ord_store_order SET refunded_minor=1000 WHERE store_order_no=?", bill);
+        projection.storeOrder(bill);
+        projection.storeOrder(batch);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "SHOP_TEST_DB", matches = "mysql")
+    @DisplayName("★★ V771 与脚本 52 是同一条回填：没付的改回 UNPAID，单独收过的、结帐单已付清的不动")
+    void backfill() throws Exception {
+        Path root = Path.of("").toAbsolutePath();
+        while (!Files.exists(root.resolve("deploy/ume/v2-166-release"))) root = root.getParent();
+        String v771 = Files.readString(root.resolve(
+                "backend/shop-app/src/main/resources/db/migration/V771__dine_batch_pay_state.sql"));
+        String update = v771.substring(v771.indexOf("UPDATE"));
+        assertThat(Files.readString(root.resolve("deploy/ume/v2-166-release/52-trade-dine-batch-pay-state.sql")))
+                .contains(update);
+
+        String unpaid = batch("B4-" + UUID.randomUUID().toString().substring(0, 8));
+        String own = batch("B5-" + UUID.randomUUID().toString().substring(0, 8));
+        String billed = batch("B6-" + UUID.randomUUID().toString().substring(0, 8));
+        jdbc.update("UPDATE ord_pay_group SET paid_at=777 WHERE pay_group_no=?", row(own).get("PAY_GROUP_NO"));
+        bill(billed, "COMPLETED");
+        jdbc.update("UPDATE ord_store_order SET pay_state='PAID' WHERE order_kind='DINE_BATCH' OR caller='FOOD'");
+        jdbc.execute(update);
+        assertThat(row(unpaid).get("PAY_STATE")).isEqualTo("UNPAID");
+        assertThat(row(own).get("PAY_STATE")).isEqualTo("PAID");
+        assertThat(row(billed).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("★★ 堂食点菜单单独收过款（旧的当面收款）→ 照合并支付单算 PAID")
+    void dineBatchPaidOnItsOwn() {
+        String batch = batch("B3-" + UUID.randomUUID().toString().substring(0, 8));
+        jdbc.update("UPDATE ord_pay_group SET paid_at=777 WHERE pay_group_no=?", row(batch).get("PAY_GROUP_NO"));
+        projection.storeOrder(batch);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
     @DisplayName("★★ 线上单履约：已备好自提 → READY_PICKUP；快递配送中 → DELIVERING；平台单 → PLATFORM_PAID")
     void progress() {
         String g = group("PAID");
@@ -104,14 +162,17 @@ class StoreOrderProjectionTest {
         while (!Files.exists(root.resolve("deploy/ume/v2-166-release"))) root = root.getParent();
         String v42 = Files.readString(root.resolve("deploy/ume/v2-166-release/42-trade-store-order-projection.sql"),
                 StandardCharsets.UTF_8);
+        // 两份都已执行、不能改：堂食点菜单那一条是之后加的，旧数据由 V771 / 脚本 52 回填
+        String original = StoreOrderProjectionSql.SET.replace(StoreOrderProjectionSql.DINE_BATCH, "");
+        assertThat(original).isNotEqualTo(StoreOrderProjectionSql.SET);
         // 42 里整段放在 PREPARE 的字符串里，单引号成对
-        assertThat(v42).contains(StoreOrderProjectionSql.SET.replace("'", "''"));
+        assertThat(v42).contains(original.replace("'", "''"));
         String v757 = Files.readString(root.resolve(
                 "backend/shop-app/src/main/resources/db/migration/V757__store_order_projection_columns.sql"),
                 StandardCharsets.UTF_8);
-        String legacy = StoreOrderProjectionSql.SET.replaceAll(
+        String legacy = original.replaceAll(
                 " payable_sealed_at = CASE WHEN [^,]*?ELSE s\\.payable_sealed_at END,", "");
-        assertThat(legacy).isNotEqualTo(StoreOrderProjectionSql.SET);
+        assertThat(legacy).isNotEqualTo(original);
         assertThat(v757).contains(legacy);
     }
 
@@ -130,6 +191,31 @@ class StoreOrderProjectionTest {
 
     private Map<String, Object> row(String s) {
         return jdbc.queryForMap("SELECT * FROM ord_store_order WHERE store_order_no = ?", s);
+    }
+
+    /** 已接单、没付款的堂食点菜单；餐饮下单时拿批次号当幂等键 */
+    private String batch(String batchNo) {
+        String g = group("WAIT_PAY");
+        String s = store(g, "WAIT_FULFILL", "STORE", "DINE_IN", 0, 1000);
+        jdbc.update("UPDATE ord_store_order SET caller='FOOD', order_kind='DINE_BATCH' WHERE store_order_no=?", s);
+        jdbc.update("INSERT INTO ord_create_intent(pay_no,user_no,endpoint,idem_key,request_hash,stock_authority,"
+                + "stock_needs_json,status,next_attempt_at,created_at,updated_at) VALUES(?,'USER',?,?,'H','INVENTORY','[]',"
+                + "'COMMITTED',0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", g, "INDUSTRY_ORDER:" + g, batchNo);
+        return s;
+    }
+
+    /** 只收这一次点菜的结帐单 */
+    private String bill(String batch, String status) {
+        String bill = store(group(status), status, "STORE", "DINE_IN", 0, 1000);
+        jdbc.update("UPDATE ord_store_order SET caller='FOOD', store_no=? WHERE store_order_no=?", "ST" + batch, bill);
+        jdbc.update("INSERT INTO ord_item(goods_no,sku_no,pay_group_no,store_order_no,source_batch_no,line_no,title,price,qty,amount,created_at,updated_at)"
+                + " VALUES('G','K','PG',?,?,1,'牛肉面',1000,1,1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", bill, batchNo(batch));
+        return bill;
+    }
+
+    private String batchNo(String storeOrderNo) {
+        return jdbc.queryForObject("SELECT c.idem_key FROM ord_create_intent c JOIN ord_store_order s"
+                + " ON s.pay_group_no=c.pay_no WHERE s.store_order_no=?", String.class, storeOrderNo);
     }
 
     private String group(String status) {

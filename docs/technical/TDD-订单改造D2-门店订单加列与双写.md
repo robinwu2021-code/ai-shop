@@ -39,6 +39,7 @@
 - **抄**：11 列取 `ord_pay_group` 里 `pay_group_no = s.pay_group_no` 那一行；没有合并支付单的门店订单保持原值。
 - **`pay_stage`**：`status` 是 WAIT_PAY（或短写 TO_PAY）时，合并支付单是 `WAIT_OFFLINE_PAY`/`TO_OFF_PAY` → OFFLINE，`POINTS_PENDING`/`TO_POINTS` → POINTS_PENDING，否则 NONE；其他状态一律 NONE。
 - **`pay_state`**（状态机 §2，自上而下）：PLATFORM 且未取消未退完 → PLATFORM_PAID；待付款 → UNPAID；已取消且 `refunded_minor=0` → CANCELLED；`status=REFUNDED` → REFUNDED；`refunded_minor=0` → PAID；`refunded_minor < pay_amount` → PARTIAL_REFUNDED；否则 REFUNDED。
+  堂食点菜单（`order_kind=DINE_BATCH`）例外：没单独收过款就是 UNPAID，结帐单付清时跟着变 PAID（2026-12-17，见 TDD-订单改造V2V3-餐饮结帐与先付）。
   **与状态机文档的差别**：「已收」暂用 `pay_amount`（付清的单已收 = 应付），不按 `ord_payment` 求和——线上单的收款不全在 `ord_payment`；K2 落帐服务接手后按收款纪录算。
 - **`progress`**（状态机 §3）：STORE → NONE；已取消（或未完成就全退）→ CANCELLED；已完成 → DONE；待付款 → NEW；配送类履约中 → DELIVERING；有 `ready_at` 时按履约方式 → READY_PICKUP / READY_COURIER / READY_SHIP；其余 PREPARING。平台单「待接单」要看 `chn_order`，本波不看（K1）。
 
