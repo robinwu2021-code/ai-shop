@@ -12,7 +12,7 @@ CREATE TABLE `ord_terminal_payment` (
   `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号；即发给 near-pay 的 bizNo',
   `terminal_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 终端号（宽度同 acq_pay_order.terminal_no）；收款码、付款链接为空（ADR-071）',
   `entry` varchar(24) NOT NULL COMMENT '收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071）',
-  `present_as` varchar(8) DEFAULT NULL COMMENT '出示形式：QR / LINK；终端读取型为空（ADR-071）',
+  `present_as` varchar(8) DEFAULT NULL COMMENT '出示形式：QR 收款码 / LINK 付款链接 / STANDEE 立牌；终端读取型为空（ADR-071）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空',
   `amount_minor` bigint NOT NULL COMMENT '本次应收（最小货币单位）',
   `currency` char(3) NOT NULL COMMENT '币别',

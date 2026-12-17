@@ -24,7 +24,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(4);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(5);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -36,9 +36,11 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY, attempt_no varchar(32) NOT NULL,"
                     + " terminal_no varchar(64) NOT NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING')");
             old.execute("CREATE TABLE ord_terminal_refund (id bigint PRIMARY KEY, tenant_no varchar(32), store_order_no varchar(32))");
-            old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32))");
+            old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32), kind varchar(24))");
+            old.execute("CREATE TABLE ord_after_sale (id bigint PRIMARY KEY, status varchar(10) NOT NULL DEFAULT 'APPLIED')");
+            old.execute("CREATE TABLE ord_pay_group (id bigint PRIMARY KEY, status varchar(24) NOT NULL DEFAULT 'WAIT_PAY')");
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
-                    + " order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
+                    + " fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
                     + " admission_kind varchar(24) NULL, inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
             old.update("INSERT INTO ord_store_order (id, caller, inventory_lifecycle_version) VALUES (1, 'RETAIL', 1),"
                     + " (2, 'FOOD', 3), (3, 'FOOD', 2), (4, 'MEITUAN', 3), (5, NULL, NULL)");
@@ -47,7 +49,7 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V4").isEqualTo(3);
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V5").isEqualTo(4);
             assertThat(column(root, existing, "ord_payment", "pay_entry")).isEqualTo(1);
             // V3 回填（AC18）：空 → 终端读取，WALLET_QR → 终端钱包码；entry 不留空，terminal_no 放开可空
             assertThat(old.queryForList("SELECT entry FROM ord_terminal_payment ORDER BY id", String.class))
@@ -61,6 +63,8 @@ class TradeSchemaMysqlTest {
                     .containsExactly("NORMAL", "DINE_BATCH", "NORMAL", "NORMAL", "NORMAL", "NORMAL", "DINE_BATCH");
             assertThat(root.queryForObject("SELECT is_nullable FROM information_schema.columns WHERE table_schema = ?"
                     + " AND table_name = 'ord_store_order' AND column_name = 'order_kind'", String.class, existing)).isEqualTo("NO");
+            // V5（R4）：售后状态最长 19 位，原来 10 位放不下
+            old.update("INSERT INTO ord_after_sale (id, status) VALUES (1, 'WAIT_OFFLINE_REFUND')");
             assertThat(new JdbcTemplate(oldDs).queryForObject(
                     "SELECT type FROM " + TradeSchemaConfig.HISTORY_TABLE + " WHERE version = '1'", String.class))
                     .isEqualTo("BASELINE");
