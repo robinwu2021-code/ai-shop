@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.common.BaseEntity;
@@ -121,9 +122,9 @@ final class ManualExecutionSourceReader {
         if (parent == null
                 || child == null
                 || !"CREATED".equals(op.getPhase())
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
-                || !"MANUAL_OFFLINE".equals(parent.getAdmissionKind())
-                || !"MANUAL_OFFLINE".equals(child.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(parent.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind())
                 || !Objects.equals(parent.getPayGroupNo(), child.getPayGroupNo())
                 || !party(op)
                         .equals(
@@ -308,7 +309,7 @@ final class ManualExecutionSourceReader {
             alive(consent);
             if (!"CONSUMED".equals(consent.getStatus())
                     || !"ORDINARY_SERVICE_PURCHASE".equals(consent.getPurpose())
-                    || !"MANUAL_OFFLINE".equals(consent.getAdmissionKind())
+                    || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(consent.getAdmissionKind())
                     || !op.getPurchaseAuthority().equals(consent.getPurchaseAuthority())
                     || !op.getCaller().equals(consent.getCaller())
                     || !op.getOperationNo().equals(consent.getOperationNo())

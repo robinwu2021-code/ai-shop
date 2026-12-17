@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.query;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.BizException;
@@ -149,7 +150,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                                 && row.getGuestNo() != null
                                 && row.getEntityNo() != null
                                 && row.getStoreNo() != null
-                                && "MANUAL_OFFLINE".equals(row.getAdmissionKind())
+                                && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(row.getAdmissionKind())
                                 && row.getIdentityRevision() != null
                                 && row.getIdentityRevision() > 0
                                 && scope.claimedGuests()
@@ -170,7 +171,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                 && (!"GUEST".equals(parent.getCustomerKind())
                         || Objects.equals(parent.getEntityNo(), child.getEntityNo())
                                 && Objects.equals(parent.getStoreNo(), child.getStoreNo())
-                                && "MANUAL_OFFLINE".equals(child.getAdmissionKind())
+                                && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind())
                                 && "BEAUTY".equals(parent.getCaller())
                                 && "BEAUTY".equals(child.getCaller())
                                 && Objects.equals(

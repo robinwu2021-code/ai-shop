@@ -8,7 +8,7 @@ import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
 import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
-import ai.neargo.shop.trade.service.OrderStateMachine;
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 
 /** Legacy target-state API delegates every production write to the shared CAS/log writer. */
 public class OrderTransitions {
@@ -20,7 +20,7 @@ public class OrderTransitions {
 
     /** Translate legacy payment targets while retaining the original transition validation. */
     public void applyOrder(OrdOrder order, String to, Operator operator, String reason) {
-        OrderStateMachine.assertOrderTransit(order.getStatus(), to);
+        LegacyOrderStateCompatibility.assertOrderTransit(order.getStatus(), to);
         if (to.equals(order.getStatus())) {
             return;
         }
@@ -42,13 +42,13 @@ public class OrderTransitions {
 
     /** Preserve the legacy caller API while the event/CAS gate remains authoritative. */
     public void applySub(OrdSubOrder order, String to, Operator operator, String reason) {
-        OrderStateMachine.assertSubOrderTransit(order.getStatus(), to);
+        LegacyOrderStateCompatibility.assertSubOrderTransit(order.getStatus(), to);
         transit(order, to, operator, reason);
     }
 
     /** Merchant eligibility retains its stricter unpaid guard before shared state/event translation. */
     public void applyMerchantSub(OrdSubOrder order, String to, Operator operator, String reason) {
-        OrderStateMachine.assertMerchantSubOrderTransit(order.getStatus(), to);
+        LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(order.getStatus(), to);
         transit(order, to, operator, reason);
     }
 

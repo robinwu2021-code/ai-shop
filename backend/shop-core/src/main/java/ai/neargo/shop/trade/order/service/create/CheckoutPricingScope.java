@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CustomerParty;
 import ai.neargo.shop.spi.trade.CheckoutPort.CheckoutLineReq;
@@ -75,7 +76,7 @@ public record CheckoutPricingScope(
                 scopeHash,
                 lines,
                 catalog,
-                "LEGACY_FUNDED",
+                StoreOrderValues.Admission.LEGACY_FUNDED,
                 null);
     }
     public CheckoutPricingScope {
@@ -90,16 +91,16 @@ public record CheckoutPricingScope(
             throw new IllegalArgumentException("invalid trusted counter pricing policy");
         }
         if ("MERCHANT_RECORDED_IN_PERSON".equals(purchaseAuthority)
-                ? party == null || !"MANUAL_OFFLINE".equals(admissionKind)
+                ? party == null || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(admissionKind)
                 : party != null || !"CONSUMER_SESSION".equals(purchaseAuthority)) {
             throw new IllegalArgumentException("invalid pricing purchase authority");
         }
-        if (!List.of("LEGACY_FUNDED", "MANUAL_OFFLINE").contains(admissionKind)) {
+        if (!List.of(StoreOrderValues.Admission.LEGACY_FUNDED, StoreOrderValues.Admission.MANUAL_OFFLINE).contains(admissionKind)) {
             throw new IllegalArgumentException("invalid pricing admission lane");
         }
     }
 
     public boolean manual() {
-        return "MANUAL_OFFLINE".equals(admissionKind);
+        return StoreOrderValues.Admission.MANUAL_OFFLINE.equals(admissionKind);
     }
 }

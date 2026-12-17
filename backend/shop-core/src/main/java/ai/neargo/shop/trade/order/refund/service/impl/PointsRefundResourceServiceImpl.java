@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -53,7 +54,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                 () -> {
                     var child = sources.lockSub(plan.subOrderNo());
                     if (child == null
-                            || !"LEGACY_FUNDED".equals(child.getAdmissionKind())
+                            || !StoreOrderValues.Admission.LEGACY_FUNDED.equals(child.getAdmissionKind())
                             || sources.fundedSource(
                                             child.getPayGroupNo(),
                                             child.getStoreOrderNo(),
@@ -247,7 +248,7 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                         // owns that scope. A populated execution tenant must still match exactly.
                         && (source.get("tenant_no") == null
                                 || Objects.equals(source.get("tenant_no"), child.getTenantNo()))
-                        && "LEGACY_FUNDED".equals(child.getAdmissionKind())
+                        && StoreOrderValues.Admission.LEGACY_FUNDED.equals(child.getAdmissionKind())
                         && sources.fundedSource(
                                         child.getPayGroupNo(),
                                         child.getStoreOrderNo(),

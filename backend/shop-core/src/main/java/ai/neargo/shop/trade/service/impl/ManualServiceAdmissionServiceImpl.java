@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
@@ -342,7 +343,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                             row.setCustomerKind(op.getCustomerKind());
                                             row.setGuestNo(op.getGuestNo());
                                             row.setIdentityRevision(op.getIdentityRevision());
-                                            row.setAdmissionKind("MANUAL_OFFLINE");
+                                            row.setAdmissionKind(StoreOrderValues.Admission.MANUAL_OFFLINE);
                                             row.setActorNo(actor.actorNo());
                                             row.setActorRealm(actor.realm());
                                             row.setActorKind(actor.subjectKind());
@@ -628,7 +629,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
             var op = storeOrder.getSourceOperationNo() == null ? null
                     : priceQuotes.lockCheckoutOperation("BEAUTY", storeOrder.getSourceOperationNo());
             if (parent == null || subs.size() != 1 || op == null
-                    || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                    || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
                     || !Objects.equals(op.getOrderNo(), parent.getPayGroupNo())
                     || !Objects.equals(op.getEntityNo(), storeOrder.getEntityNo())
                     || !Objects.equals(op.getStoreNo(), storeOrder.getStoreNo())
@@ -664,7 +665,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
             row.setCustomerKind(op.getCustomerKind());
             row.setGuestNo(op.getGuestNo());
             row.setIdentityRevision(op.getIdentityRevision());
-            row.setAdmissionKind("MANUAL_OFFLINE");
+            row.setAdmissionKind(StoreOrderValues.Admission.MANUAL_OFFLINE);
             // 收款人记柜台结帐的那位店员（声明表要求商户侧操作人）；实际收款流水在 ord_payment / ord_store_collection
             row.setActorNo(actor);
             row.setActorRealm(op.getActorRealm());
@@ -886,9 +887,9 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 || subs.size() != 1
                 || op == null
                 || current == null
-                || !"MANUAL_OFFLINE".equals(parent.getAdmissionKind())
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
-                || !"MANUAL_OFFLINE".equals(subs.getFirst().getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(parent.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(subs.getFirst().getAdmissionKind())
                 || !Objects.equals(op.getOrderNo(), parent.getPayGroupNo())
                 || !Objects.equals(subs.getFirst().getStoreOrderNo(), current.getSubOrderNo())
                 || !current.getDeclarationNo().equals(observed.getDeclarationNo())
@@ -1102,7 +1103,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 party(op),
                 op.getEntityNo(),
                 op.getStoreNo(),
-                "MANUAL_OFFLINE",
+                StoreOrderValues.Admission.MANUAL_OFFLINE,
                 revision,
                 hash,
                 parent == null ? 0 : parent.getVersion(),
@@ -1313,7 +1314,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
 
     private void requireScope(OrdCheckoutOperation op, CheckoutScope scope) {
         if (op == null
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
                 || !scope.entityNo().equals(op.getEntityNo())
                 || !scope.storeNo().equals(op.getStoreNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);

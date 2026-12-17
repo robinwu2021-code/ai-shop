@@ -4,7 +4,7 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.product.service.MerchantGoodsService;
 import ai.neargo.shop.merchant.service.SelfOperatedService;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.service.OrderStateMachine;
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -149,7 +149,7 @@ class FulfillmentDomainFlowTest {
                 .as("这一组决定支付后落哪个状态")
                 .contains(Fulfillments.STORE_VERIFY);
 
-        assertThat(OrderStateMachine.canTransit(OrderStateMachine.subOrderGraph(),
+        assertThat(LegacyOrderStateCompatibility.canTransit(LegacyOrderStateCompatibility.subOrderGraph(),
                 OrdSubOrder.WAIT_PAY, OrdSubOrder.FULFILLING))
                 .as("状态机要放行这条边，否则服务单支付时当场抛错")
                 .isTrue();
@@ -158,7 +158,7 @@ class FulfillmentDomainFlowTest {
     @Test
     @DisplayName("★ 到店核销单可以直接核销完成 —— 核销不看履约方式")
     void storeVerifyCanCompleteFromFulfilling() {
-        assertThat(OrderStateMachine.canTransit(OrderStateMachine.subOrderGraph(),
+        assertThat(LegacyOrderStateCompatibility.canTransit(LegacyOrderStateCompatibility.subOrderGraph(),
                 OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED))
                 .isTrue();
     }

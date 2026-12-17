@@ -1,6 +1,6 @@
 # TDD 订单域 · 调用链对齐与修复
 
-> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七核实后只剩两件小事未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七核实后只做了两件小清理，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
 >
 > 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
 > 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
@@ -317,6 +317,24 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 
 - 行业码 `"BEAUTY"`、`"FOOD"`、`"RETAIL"` 共 73 处，只有 16 处是门店订单的行业列。其余大多是结帐操作的归属（`OperationRef("BEAUTY", …)`、`lockCheckoutOperation("BEAUTY", …)`）和定价的行业码，值相同但不是同一个取值域，不能指到 `StoreOrderValues.Caller`。
 - 注解 SQL 里的取值还有 45 处。改成常量要把文本块拆成字符串拼接，SQL 可读性变差；这类由 `RetailStatusLiteralGuardTest` 的欠账清单管，随各表的改动逐步收。
+
+### 批次七两件小清理（2026-12-17）
+
+**7a 受理方式字面量改常量**。只改 `shop-core` 的生产代码：22 个文件、70 处 `"MANUAL_OFFLINE"` / `"LEGACY_FUNDED"` 改为引用 `StoreOrderValues.Admission`，值不变。
+
+没有改的三处，原因各不相同：
+
+| 位置 | 处数 | 为什么不改 |
+|---|---|---|
+| `shop-base` 的两个端口接口 | 2 | `shop-base` 在 `shop-core` 之下，引用不到这个常量类 |
+| 美业插件（`beauty-api`、`beauty-core`） | 51 | 这些是美业自己表上的受理方式列（来源观察、交易绑定、分配守卫），插件不该为取一个常量去依赖订单域的内部类。要统一得先把常量下沉到 `shop-base`，那是另一件事 |
+| 测试代码 | 13 个文件 | 测试里写字面量正好能验住常量的值没被改动 |
+
+上一节写的「59 处 + 11 处、约 20 个文件」是当时的统计口径偏小，实际生产代码里共 123 处、34 个文件。
+
+**7b 删旧状态图空壳类**。删除 `trade.service.OrderStateMachine`；`OrderTransitions`、`MerchantOrderServiceImpl`、`FulfillmentQueryPortImpl` 和两个测试改为直接调 `LegacyOrderStateCompatibility`。测试类 `OrderStateMachineTest` 保留原名（多份文档按这个名字引用它）。`backend/scripts/trade-dev-inventory.py` 里对应的一行、两份参考文档里的类名一并更新。
+
+**验证**：`OrderStateMachineTest` 12/12、`FulfillmentDomainFlowTest`、`BizOrderFulfillFlowTest` 17/17、`ProxyOrderFlowTest` 10/10、`StoreOrderWriteGateTest` 2/2 通过。`ArchitectureTest` 仍是主分支原有的 3 条失败，违规明细里没有这次动到的两个类。美业插件未改，未跑。
 
 ### 闸门报红核对（2026-12-17）
 

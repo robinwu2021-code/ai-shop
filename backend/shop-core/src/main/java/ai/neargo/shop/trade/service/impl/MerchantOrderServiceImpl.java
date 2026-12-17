@@ -44,7 +44,7 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.StoreOrderService;
-import ai.neargo.shop.trade.service.OrderStateMachine;
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 import ai.neargo.shop.trade.service.OrderStatusView;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -409,7 +409,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (hasOpenAfterSale(sub.getStoreOrderNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        OrderStateMachine.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
+        LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
             statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,

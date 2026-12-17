@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -76,7 +77,7 @@ public class RefundExecutionStore {
         }
         boolean valid =
                 child != null
-                        && "LEGACY_FUNDED".equals(child.getAdmissionKind())
+                        && StoreOrderValues.Admission.LEGACY_FUNDED.equals(child.getAdmissionKind())
                         && Objects.equals(row.getSubOrderNo(), child.getStoreOrderNo())
                         && Objects.equals(row.getOrderNo(), child.getPayGroupNo())
                         && Objects.equals(row.getTenantNo(), child.getTenantNo())

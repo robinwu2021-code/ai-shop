@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -639,7 +640,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                         confirmation.getConfirmationNo(),
                         op.getScopeHash(),
                         confirmation.getExpiresAt().toInstant(ZoneOffset.UTC),
-                        "MANUAL_OFFLINE");
+                        StoreOrderValues.Admission.MANUAL_OFFLINE);
         return new CounterPurchaseAuthorization(
                 expected,
                 party(op),
@@ -704,7 +705,7 @@ public class CounterOrderPlacementServiceImpl implements CounterOrderPlacementSe
                 || !scope.entityNo().equals(op.getEntityNo())
                 || !scope.storeNo().equals(op.getStoreNo())
                 || !"MERCHANT_RECORDED_IN_PERSON".equals(op.getPurchaseAuthority())
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())) {
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
     }
