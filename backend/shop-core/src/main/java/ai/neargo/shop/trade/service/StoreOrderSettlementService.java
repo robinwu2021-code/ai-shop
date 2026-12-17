@@ -20,8 +20,9 @@ public interface StoreOrderSettlementService {
      * 现金记录写进本店、挂在 {@code orderNo} 上之后（调用方事务内、记录已插入）：是门店零售单就校验状态与币别并跑付清判断。
      * 不是门店零售单什么都不做。门店零售单已付清或已取消回 {@code STORE_ORDER_STATE_INVALID}，币别不同回
      * {@code STORE_ORDER_CURRENCY_MISMATCH}（调用方事务随之回滚，记录不落）。
+     * @param receivedAt 实收时间：离线补传的单付清时间取它，其余按现在
      */
-    void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency);
+    void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency, java.time.Instant receivedAt);
 
     /**
      * 作废 / 更正一条挂单现金记录之前（调用方事务内、记录行已锁）：所挂的门店零售单已付清回 {@code STORE_ORDER_PAYMENT_LOCKED}。

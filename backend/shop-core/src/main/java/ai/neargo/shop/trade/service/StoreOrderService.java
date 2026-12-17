@@ -19,6 +19,25 @@ public interface StoreOrderService {
      */
     StoreSaleView create(Scope scope, CreateCmd cmd);
 
+    /**
+     * 收银机断网时卖的单，联网后补进来（TDD-手持收银机离线同步-第二批）。只记账：不锁也不扣库存（收银机另报线下卖出）、
+     * 不自动开票；按当时的成交价收，货号已不在就记成手输行；停业、停用的店也收（钱已经收了）。同一 {@code clientOrderNo} 回原单。
+     */
+    OfflineImportResult importOffline(Scope scope, OfflineImportCmd cmd);
+
+    /** 离线补传的单在 {@code ord_store_order.pay_scene} 上的标记：付清时间取实收时间，不补打小票、不提醒来新单 */
+    String SCENE_OFFLINE = "POS_OFFLINE";
+
+    /** @param staffNo 当时收银的店员；@param orderedAt 当时的下单时间 */
+    record OfflineImportCmd(String idempotencyKey, String clientOrderNo, String localNo, String deviceId, String staffNo,
+            java.time.Instant orderedAt, String currency, long totalMinor, String memberNo, boolean quickPay,
+            List<OfflineLine> lines) {}
+
+    record OfflineLine(String skuNo, String name, int quantity, long unitPriceMinor, long discountMinor, boolean gift,
+            String taxType) {}
+
+    record OfflineImportResult(String orderNo, String subOrderNo, String memberNo, boolean duplicate) {}
+
     StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**
@@ -64,9 +83,14 @@ public interface StoreOrderService {
      * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食为 {@code DINE_IN}（P1 同样进 COMPLETED）
      * @param orderKind   空 = {@link #KIND_NORMAL}；{@link #KIND_QUICK_PAY} 只收手输金额行
      */
-    record Source(String caller, String fulfillment, String orderKind) {
+    record Source(String caller, String fulfillment, String orderKind, Offline offline) {
+        public Source(String caller, String fulfillment, String orderKind) { this(caller, fulfillment, orderKind, null); }
+
         public static final Source RETAIL = new Source(null, null, null);
     }
+
+    /** 离线补传：当时的下单时间与店员 */
+    record Offline(java.time.Instant orderedAt, String staffNo) {}
 
     /** @param memberNo 会员号：有没有选活动都记到订单上（N4） */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,

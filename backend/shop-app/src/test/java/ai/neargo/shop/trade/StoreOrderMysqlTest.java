@@ -1234,6 +1234,79 @@ class StoreOrderMysqlTest {
         assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE '%V2-R%'"));
     }
 
+    // ------------------------------------------------------------------ 订单领域第 6 期 H1：离线单补传
+
+    private static StoreOrderService.OfflineImportCmd offline(String no, Instant at, long total,
+            StoreOrderService.OfflineLine... lines) {
+        return new StoreOrderService.OfflineImportCmd("K-" + no, no, "L-" + no, "DEV-1", "STAFF-9", at, "TWD", total, null,
+                false, List.of(lines));
+    }
+
+    private static StoreOrderService.OfflineLine offlineLine(String sku, String name, int qty, long price, long off) {
+        return new StoreOrderService.OfflineLine(sku, name, qty, price, off, false, null);
+    }
+
+    private static void refused(String reason, org.junit.jupiter.api.function.Executable call) {
+        assertEquals(reason, assertThrows(BizDetailedException.class, call).details().get("reason"));
+    }
+
+    @Test
+    void h1OfflineOrderImportsAtItsOwnPriceAndSettlesWithTheOriginalTime() {
+        var at = Instant.now().minus(java.time.Duration.ofDays(3)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        // 离线时卖 2000（现价 2500）、一个已不存在的货号、整单折 100；店员没有改价权限也收
+        var cmd = offline("OFF-H1", at, 4400, offlineLine("SKU-A", "紙巾", 2, 2000, 100),
+                offlineLine("SKU-GONE", "舊商品", 1, 500, 0));
+        var first = orders.importOffline(CLERK, cmd);
+        assertFalse(first.duplicate());
+        var again = orders.importOffline(CLERK, cmd);
+        assertEquals(List.of(first.subOrderNo(), true), List.of(again.subOrderNo(), again.duplicate()));
+
+        var row = jdbc.queryForMap("SELECT pay_scene,operator_no,invoice_timing,status,remark,checkout_at,order_kind"
+                + " FROM ord_store_order WHERE store_order_no=?", first.subOrderNo());
+        assertEquals(List.of("POS_OFFLINE", "STAFF-9", "MANUAL", "WAIT_PAY", "離線單 L-OFF-H1（機台 DEV-1）", "NORMAL"),
+                List.of(row.get("pay_scene"), row.get("operator_no"), row.get("invoice_timing"), row.get("status"),
+                        row.get("remark"), row.get("order_kind")));
+        assertEquals(java.time.LocalDateTime.ofInstant(at, ZoneId.systemDefault()), row.get("checkout_at"));
+        assertEquals(List.of("SKU|SKU-A|4000", "CUSTOM||500"), jdbc.queryForList("SELECT CONCAT_WS('|',line_kind,sku_no,amount)"
+                + " FROM ord_item WHERE store_order_no=? ORDER BY id", String.class, first.subOrderNo()));
+        assertTrue(stock.callsOf(first.subOrderNo()).isEmpty(), "不锁库存");
+
+        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1", 4400, "TWD", "CASH", first.subOrderNo(),
+                null, "離線 L-OFF-H1", at));
+        assertEquals("PAID", orders.get(CLERK, first.subOrderNo()).status());
+        assertEquals(at.toEpochMilli(), jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?",
+                Long.class, first.subOrderNo()), "付清时间是当时收钱的时间");
+        String paid = jdbc.queryForObject("SELECT payload FROM sys_outbox WHERE aggregate_id=? AND event_type='SUB_ORDER_PAID'",
+                String.class, first.subOrderNo());
+        assertTrue(paid.contains("\"offline\":true"), "报表照样重算，通知方据此不提醒来新单：" + paid);
+    }
+
+    @Test
+    void h1OfflineOrderIsRefusedWhenTimeTotalOrLinesAreWrong() {
+        var now = Instant.now();
+        var line = offlineLine(null, "手輸", 1, 100, 0);
+        refused("OFFLINE_ORDER_TIME_INVALID", () -> orders.importOffline(CLERK,
+                offline("OFF-H1-OLD", now.minus(java.time.Duration.ofDays(31)), 100, line)));
+        refused("OFFLINE_ORDER_TIME_INVALID", () -> orders.importOffline(CLERK,
+                offline("OFF-H1-FAST", now.plus(java.time.Duration.ofMinutes(6)), 100, line)));
+        refused("OFFLINE_ORDER_TOTAL_MISMATCH", () -> orders.importOffline(CLERK, offline("OFF-H1-SUM", now, 99, line)));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no LIKE 'OFF-H1-%'"));
+    }
+
+    @Test
+    void h1OfflineOrderRefundsThroughTheUnifiedRefund() {
+        var order = orders.importOffline(CLERK, offline("OFF-H1R", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
+        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1R", 1000, "TWD", "EXTERNAL_POS",
+                order.subOrderNo(), null, null, null));
+        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+        refunds.refund(scope, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(order.subOrderNo(), 500L,
+                "退一件", "OFFREF-0001"));
+        refunds.refund(scope, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(order.subOrderNo(), 500L,
+                "退一件", "OFFREF-0001"));
+        assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
+                Long.class, order.subOrderNo()), "部分退，重送不多退");
+    }
+
     // ------------------------------------------------------------------ 订单领域第 2 期：订单类型（TDD-统一订单-订单类型与快捷支付）
 
     private StoreSaleView createKind(String no, String kind, String remark, String memberNo, List<LineCmd> lines) {

@@ -24,6 +24,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import java.time.OffsetDateTime;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -77,6 +81,21 @@ public class BizStoreOrderController {
                 body.invoice() == null ? null : body.invoice().timing(), body.activityFactsVersion(),
                 body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo(),
                 new StoreOrderService.Source(null, null, body.orderKind()), body.remark()));
+    }
+
+    /** 收银机断网时卖的单补进来，只记账；收款随后走 {@code POST /biz/payment/offline-records}。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PostMapping("/biz/store-orders/offline-import")
+    public StoreOrderService.OfflineImportResult importOffline(
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
+            @RequestBody @Valid OfflineImportBody body) {
+        var scope = scope();
+        if (body.entityNo() != null && !body.entityNo().equals(scope.entityNo())) throw BizException.of(ErrorCode.FORBIDDEN);
+        boolean quickPay = "PAY".equals(body.trade()) && body.lines().stream().allMatch(l -> l.skuNo() == null);
+        return orders.importOffline(scope, new StoreOrderService.OfflineImportCmd(key, body.clientOrderNo(), body.localNo(),
+                body.deviceId(), body.staffId(), body.orderedAt().toInstant(), body.currency(), body.totalMinor(),
+                body.memberNo(), quickPay, body.lines().stream().map(l -> new StoreOrderService.OfflineLine(l.skuNo(),
+                        l.name(), l.qty(), l.unitPriceMinor(), l.discountMinor(), l.gift(), l.taxType())).toList()));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
@@ -166,6 +185,30 @@ public class BizStoreOrderController {
             return "ACTIVITY".equals(kind) ? activityNo != null && !activityNo.isBlank() && amountMinor < 0 : activityNo == null;
         }
     }
+
+    /** 离线单；班次、行业单据号等收银机自用的字段收下不存。{@code trade=PAY} 是只输金额的快捷支付 */
+    public record OfflineImportBody(
+            @NotNull @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String clientOrderNo,
+            @NotBlank @Size(max = 64) String localNo,
+            @NotBlank @Size(max = 64) String deviceId,
+            @NotBlank @Size(max = 64) String staffId,
+            @NotNull OffsetDateTime orderedAt,
+            @Size(max = 16) String trade,
+            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
+            @Positive @Max(99_999_999_999L) long totalMinor,
+            @NotEmpty @Size(max = 200) List<@NotNull @Valid OfflineLineBody> lines,
+            @Size(max = 64) String entityNo,
+            @Size(max = 64) String memberNo,
+            @Pattern(regexp = "OFFLINE") String source) {}
+
+    public record OfflineLineBody(
+            @Size(min = 1, max = 64) String skuNo,
+            @Size(max = 256) String name,
+            @Min(1) @Max(9999) int qty,
+            @PositiveOrZero @Max(99_999_999_999L) long unitPriceMinor,
+            @PositiveOrZero @Max(99_999_999_999L) long discountMinor,
+            boolean gift,
+            @Pattern(regexp = TAX_TYPE) String taxType) {}
 
     public record MemberBody(@Size(max = 64) String memberNo) {}
 

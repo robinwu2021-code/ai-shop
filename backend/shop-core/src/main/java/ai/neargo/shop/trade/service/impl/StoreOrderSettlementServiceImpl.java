@@ -21,6 +21,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
@@ -115,13 +116,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     // ------------------------------------------------------------------ 现金记录
 
     @Override
-    public void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency) {
+    public void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency,
+            java.time.Instant receivedAt) {
         var sub = lockStoreSale(entityNo, storeNo, orderNo);
         if (sub == null) return;
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!sub.getCurrency().equals(currency)) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         requireNoTerminalCharge(sub);
-        settle(sub);
+        settle(sub, offline(sub) ? receivedAt.toEpochMilli() : System.currentTimeMillis());
     }
 
     /**
@@ -525,6 +527,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     /** 子单已锁。还在等付款且同币别加总 ≥ 总额 → 转已付并发事件；否则什么都不做。 */
     private void settle(OrdSubOrder sub) {
+        settle(sub, System.currentTimeMillis());
+    }
+
+    /** 收银机离线时卖的单：当时已给过小票、货已拿走 */
+    private static boolean offline(OrdSubOrder sub) {
+        return StoreOrderService.SCENE_OFFLINE.equals(sub.getPayScene());
+    }
+
+    private void settle(OrdSubOrder sub, long now) {
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) return;
         String currency = sub.getCurrency();
         long cash = unscoped(() -> sumOffline(sub.getEntityNo(), sub.getStoreNo(),
@@ -534,7 +545,6 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         long paid = Math.addExact(cash, collected.stream().mapToLong(OrdStoreCollection::getPaidMinor).sum());
         if (paid < sub.getPayAmount()) return;
         String channel = channel(cash > 0, collected);
-        long now = System.currentTimeMillis();
         String tenant = sub.getTenantNo();
         String orderNo = sub.getStoreOrderNo();
         String subNo = sub.getStoreOrderNo();
@@ -581,7 +591,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             if (sub.getPayGroupNo() != null) projection.payGroup(sub.getPayGroupNo());
             else projection.storeOrder(sub.getStoreOrderNo());
         }
-        if (orderPrintFacts != null) {
+        if (orderPrintFacts != null && !offline(sub)) {
             var tenders = new java.util.ArrayList<ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender>();
             if (cash > 0)
                 tenders.add(new ai.neargo.shop.trade.order.printing.OrderPrintFactRecorder.CashierTender(
@@ -596,7 +606,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         // 美业单只发 STORE_ORDER_PAID：旧的 ORDER_PAID / SUB_ORDER_PAID 订阅方（开票、积分、零售）不认美业柜台单
         if (!beauty) events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
         if (!beauty) events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
-                sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount()));
+                sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount(), offline(sub)));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),

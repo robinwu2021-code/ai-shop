@@ -202,6 +202,8 @@ public final class OrderEvents {
      * 子订单支付成功（按商家粒度）。消费方：message（B 端「新订单」提醒，B-N-1）。
      *
      * <p>与 {@link OrderPaid}（主单粒度）并存而不是取代：结算/履约要的是主单事实， 而商家通知天然是子单粒度 —— 跨商家合单支付时，每家只该被自己的那单吵到。
+     *
+     * @param offline 收银机断网时卖的、事后补传的单：报表照样要重算，但不提醒「来新单」
      */
     public record SubOrderPaid(
             String subOrderNo,
@@ -209,8 +211,13 @@ public final class OrderEvents {
             String entityNo,
             String storeNo,
             String userNo,
-            long payAmount)
+            long payAmount,
+            boolean offline)
             implements DomainEvent {
+        public SubOrderPaid(String subOrderNo, String orderNo, String entityNo, String storeNo, String userNo, long payAmount) {
+            this(subOrderNo, orderNo, entityNo, storeNo, userNo, payAmount, false);
+        }
+
         @Override
         public String aggregateType() {
             return AGG_SUB_ORDER;

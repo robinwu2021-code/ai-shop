@@ -154,7 +154,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 OrdOfflineRecord inserted = insert(scope, cmd, keyHash, requestHash, receivedAt, now, parentOrder);
                 if (cmd.orderNo() != null) {
                     storeSettlements.afterOfflineRecorded(scope.entityNo(), scope.storeNo(), cmd.orderNo(),
-                            cmd.currency());
+                            cmd.currency(), receivedAt);
                 }
                 return inserted;
             });
