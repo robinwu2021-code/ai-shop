@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" font-family="PingFang SC, sans-serif" role="img" aria-label="扫码与刷卡建单路径对照"><rect width="1280" height="780" fill="#f4f7fa"/>
+<text x="32" y="49" text-anchor="start" font-size="31" font-weight="700" fill="#14304b">收款从哪里建单</text>
+<text x="1246" y="47" text-anchor="end" font-size="18" font-weight="500" fill="#14304b">166 部署核对   /   2026-12-17</text>
+<text x="174" y="100" text-anchor="middle" font-size="19" font-weight="600" fill="#496077">入口</text>
+<text x="485" y="100" text-anchor="middle" font-size="19" font-weight="600" fill="#496077">建单与关联</text>
+<text x="796" y="100" text-anchor="middle" font-size="19" font-weight="600" fill="#496077">执行支付</text>
+<text x="1107" y="100" text-anchor="middle" font-size="19" font-weight="600" fill="#496077">查询依据</text>
+<rect x="34" y="119" width="280" height="82" rx="10" fill="white" stroke="#9c4808"/>
+<text x="174" y="151" text-anchor="middle" font-size="20" font-weight="650" fill="#9c4808">166 · 台卡 H5</text>
+<text x="174" y="179" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">已验证前端请求</text>
+<text x="329" y="168" text-anchor="middle" font-size="22" font-weight="500" fill="#9c4808">→</text>
+<rect x="345" y="119" width="280" height="82" rx="10" fill="white" stroke="#9c4808"/>
+<text x="485" y="151" text-anchor="middle" font-size="20" font-weight="650" fill="#9c4808">NearPay 旧接口</text>
+<text x="485" y="179" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">/codes/{code}/orders</text>
+<text x="640" y="168" text-anchor="middle" font-size="22" font-weight="500" fill="#9c4808">→</text>
+<rect x="656" y="119" width="280" height="82" rx="10" fill="white" stroke="#9c4808"/>
+<text x="796" y="151" text-anchor="middle" font-size="20" font-weight="650" fill="#9c4808">H5 会话支付</text>
+<text x="796" y="179" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">支付单 PO</text>
+<text x="951" y="168" text-anchor="middle" font-size="22" font-weight="500" fill="#9c4808">→</text>
+<rect x="967" y="119" width="280" height="82" rx="10" fill="white" stroke="#9c4808"/>
+<text x="1107" y="151" text-anchor="middle" font-size="20" font-weight="650" fill="#9c4808">按支付单核对</text>
+<text x="1107" y="179" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">不能假设存在门店单</text>
+<rect x="34" y="218" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="174" y="250" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">main · 台卡 H5</text>
+<text x="174" y="278" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">顾客输入金额</text>
+<text x="329" y="267" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="345" y="218" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="485" y="250" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">ai-shop 立牌接口</text>
+<text x="485" y="278" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">QUICK_PAY 门店单</text>
+<text x="640" y="267" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="656" y="218" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="796" y="250" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">NearPay 收款</text>
+<text x="796" y="278" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">COLLECT_STANDEE</text>
+<text x="951" y="267" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="967" y="218" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="1107" y="250" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">快捷支付列表</text>
+<text x="1107" y="278" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">按 OS 查询付款明细</text>
+<rect x="34" y="317" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="174" y="349" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">main · ＋收款</text>
+<text x="174" y="377" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">常规门店指定金额</text>
+<text x="329" y="366" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="345" y="317" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="485" y="349" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">ai-shop 创建快捷单</text>
+<text x="485" y="377" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">或复用已有门店单</text>
+<text x="640" y="366" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="656" y="317" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="796" y="349" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">动态码或付款链接</text>
+<text x="796" y="377" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">COLLECT_QR / LINK</text>
+<text x="951" y="366" text-anchor="middle" font-size="22" font-weight="500" fill="#13695c">→</text>
+<rect x="967" y="317" width="280" height="82" rx="10" fill="white" stroke="#13695c"/>
+<text x="1107" y="349" text-anchor="middle" font-size="20" font-weight="650" fill="#13695c">按订单类型查询</text>
+<text x="1107" y="377" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">收款页另查 PO</text>
+<rect x="34" y="416" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="174" y="448" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">main · 刷卡</text>
+<text x="174" y="476" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">Pocket 读卡器</text>
+<text x="329" y="465" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="345" y="416" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="485" y="448" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">ai-shop 创建或复用 OS</text>
+<text x="485" y="476" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">申请终端收款尝试</text>
+<text x="640" y="465" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="656" y="416" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="796" y="448" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">NearPay 读卡支付</text>
+<text x="796" y="476" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">/payment/card</text>
+<text x="951" y="465" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="967" y="416" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="1107" y="448" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">原 PO 查结果</text>
+<text x="1107" y="476" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">OS 查结清状态</text>
+<rect x="34" y="515" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="174" y="547" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">main · 店员扫码</text>
+<text x="174" y="575" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">读取顾客付款码</text>
+<text x="329" y="564" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="345" y="515" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="485" y="547" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">同刷卡共用入口</text>
+<text x="485" y="575" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">TERMINAL_READER</text>
+<text x="640" y="564" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="656" y="515" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="796" y="547" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">NearPay 付款码支付</text>
+<text x="796" y="575" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">/payment/code</text>
+<text x="951" y="564" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="967" y="515" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="1107" y="547" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">原 PO 查结果</text>
+<text x="1107" y="575" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">按实际方式核对分类</text>
+<rect x="34" y="614" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="174" y="646" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">main · 钱包出码</text>
+<text x="174" y="674" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">顾客扫终端展示码</text>
+<text x="329" y="663" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="345" y="614" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="485" y="646" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">挂 OS 的收款尝试</text>
+<text x="485" y="674" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">TERMINAL_WALLET_QR</text>
+<text x="640" y="663" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="656" y="614" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="796" y="646" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">NearPay 钱包会话</text>
+<text x="796" y="674" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">/payment/checkout</text>
+<text x="951" y="663" text-anchor="middle" font-size="22" font-weight="500" fill="#205498">→</text>
+<rect x="967" y="614" width="280" height="82" rx="10" fill="white" stroke="#205498"/>
+<text x="1107" y="646" text-anchor="middle" font-size="20" font-weight="650" fill="#205498">付款结果回传</text>
+<text x="1107" y="674" text-anchor="middle" font-size="16" font-weight="500" fill="#14304b">按 OS 核销应收</text>
+<text x="32" y="750" text-anchor="start" font-size="18" font-weight="500" fill="#14304b">橙色为 166 静态包回放，绿蓝为主分支代码。箭头表示调用顺序，未执行线上扣款。</text>
+</svg>
