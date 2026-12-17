@@ -97,6 +97,8 @@ function seededPoints() {
       const href = /\bhref\s*=\s*'([^']+)'/.exec(m[1]!);
       const codes = m[2] ? [m[2]] : [...m[3]!.matchAll(/'([^']+)'/g)].map(c => c[1]!);
       if (href) for (const p of out) if (codes.includes(p.pointCode)) p.href = href[1]!;
+      // V761：摘掉菜单入口、保留点位承载的授权 —— 降成页面内操作，不再是菜单
+      if (/\bpoint_type\s*=\s*'ACTION'/.test(m[1]!)) for (const p of out) if (codes.includes(p.pointCode)) p.type = "ACTION";
     }
   }
   const removed = new Set<string>();
