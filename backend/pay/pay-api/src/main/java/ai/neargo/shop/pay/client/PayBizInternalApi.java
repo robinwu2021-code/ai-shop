@@ -68,10 +68,11 @@ public interface PayBizInternalApi {
         }
     }
 
-    /** 门店付款方式（TDD-门店付款方式-App设置；与 near-pay 同形）。excludedBy：null 开启 / STORE 门店关（可开）/ MERCHANT、CATALOG、STORE_STATE、ENTRY 不可开 */
+    /** 门店付款方式（TDD-门店付款方式-App设置；与 near-pay 同形）。excludedBy：null 开启 / STORE 门店关（可开）/ MERCHANT、CATALOG、STORE_STATE、BINDING、ACCOUNT、PRODUCT 不可开。
+     *  一项 = 一个支付产品走一个渠道；scene：CARD_READER 刷卡机 / POS_SCAN 终端扫付款码 / ONLINE 付款页、立牌、收款码 */
     /** @param checkout H5 收银台此刻是否显示（near-pay 与收银台同一计算）；null = 无法判断 */
-    record StoreMethodItem(String productCode, String channelCode, String method, boolean test, boolean enabled, boolean editable,
-                           String excludedBy, Boolean checkout) {
+    record StoreMethodItem(String productCode, String productName, String channelCode, String channelName, String method, String scene,
+                           boolean test, boolean enabled, boolean editable, String excludedBy, Boolean checkout) {
     }
 
     record StoreMethods(String storeNo, String mode, long version, List<StoreMethodItem> items) {

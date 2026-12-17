@@ -160,7 +160,7 @@ function methodPreferences(): PayStoreMethodPreferences {
 }
 
 let storeMethods: PayStoreMethods = { storeNo: "ST_MOCK", mode: "INHERIT", version: 0, items: [
-  { productCode: "LINEPAY_ONLINE", channelCode: "LINEPAY", method: "LINE_PAY", test: false, enabled: true, editable: true, excludedBy: null },
-  { productCode: "NEWEBPAY_CARD_ONETIME", channelCode: "NEWEBPAY", method: "CARD", test: false, enabled: true, editable: true, excludedBy: null },
-  { productCode: "LINEPAY_TEST_ONLINE", channelCode: "LINEPAY_TEST", method: "LINE_PAY", test: true, enabled: false, editable: false, excludedBy: "MERCHANT" },
+  { productCode: "LINEPAY_ONLINE", channelCode: "LINEPAY", scene: "ONLINE", method: "LINE_PAY", test: false, enabled: true, editable: true, excludedBy: null },
+  { productCode: "NEWEBPAY_CARD_ONETIME", channelCode: "NEWEBPAY", scene: "ONLINE", method: "CARD", test: false, enabled: true, editable: true, excludedBy: null },
+  { productCode: "LINEPAY_TEST_ONLINE", channelCode: "LINEPAY_TEST", scene: "ONLINE", method: "LINE_PAY", test: true, enabled: false, editable: false, excludedBy: "MERCHANT" },
 ] };

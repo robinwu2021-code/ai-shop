@@ -254,8 +254,11 @@ export interface OfflineRecordSummary {
   amountMinor: number;
 }
 
-/** 门店付款方式的不可开原因：null 开启；STORE 门店关（可重开）；其余为商户层 / 平台目录 / 门店状态 / 收款入口未包含，不可开 */
-export type PayStoreMethodExclusion = "STORE" | "MERCHANT" | "CATALOG" | "STORE_STATE" | "ENTRY";
+/** 门店付款方式的不可开原因：null 开启；STORE 门店关（可重开）；其余为商户层 / 平台目录 / 门店状态 / 门店没绑渠道 / 收款账户停用 / 账户没开通该产品，不可开 */
+export type PayStoreMethodExclusion = "STORE" | "MERCHANT" | "CATALOG" | "STORE_STATE" | "BINDING" | "ACCOUNT" | "PRODUCT";
+
+/** 在哪里收：CARD_READER 刷卡机；POS_SCAN 终端扫顾客付款码；ONLINE 付款页、付款链接、立牌、收款码 */
+export type PayStoreMethodScene = "CARD_READER" | "POS_SCAN" | "ONLINE";
 
 /** 门店付款方式模式：INHERIT 跟随商户；OVERRIDE 门店自定 */
 export type PayStoreMethodMode = "INHERIT" | "OVERRIDE";
@@ -264,8 +267,14 @@ export type PayStoreMethodMode = "INHERIT" | "OVERRIDE";
 export interface PayStoreMethodItem {
   /** 支付产品码 */
   productCode: string;
+  /** 支付产品名 */
+  productName?: string | null;
   /** 渠道码 */
   channelCode: string;
+  /** 渠道名 */
+  channelName?: string | null;
+  /** 在哪里收 */
+  scene?: PayStoreMethodScene | null;
   /** 付款方式（LINE_PAY / CARD / APPLE_PAY …），端上据此显示名称 */
   method: string;
   /** 测试渠道（显示「測試」标签） */
