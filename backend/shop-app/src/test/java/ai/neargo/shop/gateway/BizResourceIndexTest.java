@@ -70,7 +70,7 @@ class BizResourceIndexTest {
         // test 配置关闭库存服务和支付事件流。其余路由缺失、增加或降级都应失败。
         expected.remove("GET /biz/order/{subOrderNo}/inventory-trace");
         expected.remove("GET /biz/payment/events");
-        assertThat(expected).hasSize(77);
+        assertThat(expected).hasSize(79);
         assertThat(registered).containsExactlyInAnyOrderElementsOf(expected);
     }
 
@@ -146,7 +146,18 @@ class BizResourceIndexTest {
         List<ApiResource> deferred = biz.all().stream().filter(r -> r.access() == Access.DEFER).toList();
         System.out.println("B 端只问商家身份 " + merchantOnly.size() + "，仍留给方法判 " + deferred.size() + "："
                 + deferred.stream().map(r -> r.method() + " " + r.pattern()).sorted().toList());
-        assertThat(deferred).as("剩下留给方法判的应当只有带方法参数的那几条").hasSizeLessThanOrEqualTo(10);
+        assertThat(deferred).extracting(ApiResource::pattern).containsExactlyInAnyOrder(
+                "/biz/auth/manager-grants",
+                "/biz/auth/manager-grants/offline",
+                "/biz/chain/overview",
+                "/biz/chain/peer",
+                "/biz/payment/offline-records",
+                "/biz/register/products",
+                "/biz/store/snapshots/beauty-products",
+                "/biz/store/snapshots/beauty-services",
+                "/biz/store/snapshots/dine-menu",
+                "/biz/store/snapshots/members",
+                "/biz/store/staff-roster");
 
         assertThat(jdbc.queryForObject("select count(*) from sys_api_resource where end_code='biz' and stale=0"
                 + " and access='LOGIN' and rule_text is not null", Integer.class)).isEqualTo(merchantOnly.size());
