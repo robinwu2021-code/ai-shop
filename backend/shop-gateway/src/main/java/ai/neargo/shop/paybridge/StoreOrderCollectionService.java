@@ -91,7 +91,7 @@ public class StoreOrderCollectionService {
                                String requestKey) { }
 
     /**
-     * 「＋收款」（订单领域 C4、A6）：没带订单号先建一张快捷支付单再出码；带的是本店门店订单号就收那张单。发票留给店员手动开（N6）。
+     * 「＋收款」（订单领域 C4、A6）：没带订单号先建一张快捷支付单再出码；带的是本店门店订单号就收那张单。开票时机沿用门店设置。
      * 顾客自己填金额的、带别的业务单号的、沙箱试卖门店照旧只建支付单。同一 {@code requestKey} 重送回同一张单、同一笔收款。
      */
     public Collection collect(String merchantNo, String storeNo, String operatorNo, QuickCollect c) {
@@ -131,8 +131,8 @@ public class StoreOrderCollectionService {
                 new ai.neargo.shop.trade.service.StoreOrderService.Scope(merchantNo, storeNo, operatorNo, false, false),
                 new ai.neargo.shop.trade.service.StoreOrderService.CreateCmd(clientOrderNo, clientOrderNo, "POS", currency,
                         java.util.List.of(new ai.neargo.shop.trade.service.StoreOrderService.LineCmd("CUSTOM", null, 1,
-                                amountMinor, subject == null ? "收款" : subject, null, null)),
-                        java.util.List.of(), null, "MANUAL", null, null, null,
+                                amountMinor, null, null, null)),
+                        java.util.List.of(), null, null, null, null, null,
                         new ai.neargo.shop.trade.service.StoreOrderService.Source(null, null,
                                 ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY), subject));
     }

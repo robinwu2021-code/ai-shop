@@ -359,6 +359,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
     private record Plan(List<OrdItem> lines, long goodsMinor, long discountMinor, long totalMinor) {}
 
+    static boolean needsQuickPreset(String kind, LineCmd line) {
+        return KIND_QUICK_PAY.equals(kind) && OrdItem.LINE_CUSTOM.equals(line.kind())
+                && line.storeItemNo() == null && line.taxType() == null && blankToNull(line.name()) == null;
+    }
+
     private Plan plan(Scope scope, CreateCmd cmd) {
         var skuNos = cmd.lines().stream().filter(l -> OrdItem.LINE_SKU.equals(l.kind())).map(LineCmd::skuNo)
                 .distinct().toList();
@@ -371,6 +376,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var lines = new ArrayList<OrdItem>();
         long goodsMinor = 0;
         InvoicePort.StoreSettings settings = null;
+        InvoicePort.StoreItem quickPreset = null;
+        if (!industry && !offline && cmd.lines().stream().anyMatch(l -> needsQuickPreset(cmd.source().orderKind(), l))) {
+            var port = invoices.getIfAvailable();
+            if (port != null) {
+                quickPreset = port.defaultStoreItem(invoiceScope(scope)).filter(InvoicePort.StoreItem::enabled).orElse(null);
+            }
+        }
         for (var line : cmd.lines()) {
             if (!industry && (line.amountMinor() != null || line.sourceBatchNo() != null))
                 throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -428,9 +440,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 // 自订行没有商品：goods_no / sku_no 是 NOT NULL 列，存空串（不是任何商品号）
                 item.setGoodsNo("");
                 item.setSkuNo("");
-                if (line.storeItemNo() != null) {
+                var preset = line.storeItemNo() != null ? storeItem(scope, line.storeItemNo())
+                        : needsQuickPreset(cmd.source().orderKind(), line) ? quickPreset : null;
+                if (preset != null) {
                     // 常用品项：品名与课税别都由门店定好，零税率 / 免税也不需另授权（PRD §五.4「或只能从常用品项里选」）
-                    var preset = storeItem(scope, line.storeItemNo());
                     item.setTitle(preset.name());
                     item.setInvoiceName(preset.name());
                     item.setTaxClass(InvoiceReadinessPolicy.taxClass(preset.taxType()));
