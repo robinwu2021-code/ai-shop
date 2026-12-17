@@ -131,10 +131,13 @@ export interface IamApi {
 export interface BizRole { roleCode: string; name: string; builtin: boolean; perms: string[]; permLabels: string[]; usedBy: number }
 export interface BizBuiltinRoles { roles: BizRole[]; points: { code: string; label: string }[] }
 
+export type TemplateAvailability = "OPEN" | "CLOSED" | "ARCHIVED";
+export type TemplateAudience = "ALL" | "ALLOWLIST";
+
 export interface RoleTemplate {
   meta: { category: string; description: string; industry: string; tier: string; sortNo: number };
   templateCode: string; rev: number; name: string; points: string[]; draft: boolean;
-  availability: "OPEN" | "CLOSED" | "ARCHIVED"; audience: "ALL" | "ALLOWLIST";
+  availability: TemplateAvailability; audience: TemplateAudience;
   entities: string[]; lockVersion: number; adoptedCount: number; publishedPoints: string[];
 }
 export type TemplateCommand = Partial<RoleTemplate> & { templateCode: string; expectedVersion: number; reason: string };

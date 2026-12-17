@@ -53495,6 +53495,25 @@
         "zh": ""
       },
       {
+        "name": "TemplateAudience",
+        "client": "ops-web",
+        "values": [
+          "ALL",
+          "ALLOWLIST"
+        ],
+        "zh": ""
+      },
+      {
+        "name": "TemplateAvailability",
+        "client": "ops-web",
+        "values": [
+          "OPEN",
+          "CLOSED",
+          "ARCHIVED"
+        ],
+        "zh": ""
+      },
+      {
         "name": "TestIdentityType",
         "client": "ops-web",
         "values": [

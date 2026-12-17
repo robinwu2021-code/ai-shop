@@ -72,6 +72,8 @@ export interface EnumEntry {
 }
 
 export const ENUM_REGISTRY: EnumEntry[] = [
+  { decl: "ops-web:TemplateAvailability", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板开放、关闭与归档状态。" },
+  { decl: "ops-web:TemplateAudience", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板向全部商家或名单内主体开放。" },
   { decl: "ops-web:OpsApiKeyAccess", dom: "platform", shape: "CLASS", verdict: "OK",
     note: "员工 API 密钥的只读或管理档位，两档均受路由、角色和数据域约束。" },
   { decl: "ops-web:OpsApiKeyStatus", dom: "platform", shape: "STATUS", verdict: "OK", words: ["EXPIRED", "REVOKED"],

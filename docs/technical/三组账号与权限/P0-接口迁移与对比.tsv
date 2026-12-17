@@ -61,7 +61,7 @@ B1	A0706	POST /biz/payment/orders/{payOrderNo}/query	BizPaymentController.paymen
 B1	A0708	POST /biz/payment/refund	BizPaymentController.requestRefund	STATIC	mch:pay:refund	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0820	POST /biz/store-orders	BizStoreOrderController.create	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0821	POST /biz/store-orders/collections	BizStoreOrderCollectionController.create	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0822	POST /biz/store-orders/offline-import	—	未注册，禁止按建单或收款兜底	—	—	阻塞，待服务端幂等与归属契约	交易及支付
+B1	A0822	POST /biz/store-orders/offline-import	BizStoreOrderController.importOffline	保留方法鉴权	biz:order:create	@perm.canBiz('biz:order:create')	BizEndpointPermTest	交易及支付
 B1	A0823	POST /biz/store-orders/refunds	BizStoreOrderRefundController.refund	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
 B1	A0824	POST /biz/store-orders/refunds/get	BizStoreOrderRefundController.get	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
 B1	A0825	POST /biz/store-orders/{storeOrderNo}/cancel	BizStoreOrderController.cancel	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 272" role="img" aria-labelledby="title">
 <title id="title">平台模板仅在采用时复制，员工鉴权只读本主体角色和授权</title>
+<desc>店主采用时复制发布版，后续仅在商家确认后调整本地授权。平台关闭模板只隐藏新采用入口。</desc>
 <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#456278"/></marker></defs>
 <rect width="940" height="272" rx="12" fill="#f7fafc"/>
 <g fill="#deebff" stroke="#86a9dd"><rect x="18" y="45" width="234" height="84" rx="10"/><rect x="352" y="45" width="234" height="84" rx="10" fill="#daf5eb" stroke="#66ab90"/><rect x="688" y="45" width="234" height="84" rx="10" fill="#daf5eb" stroke="#66ab90"/><rect x="352" y="184" width="570" height="65" rx="10" fill="#fef3d3" stroke="#d9ab4f"/></g>

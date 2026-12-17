@@ -26221,10 +26221,28 @@ INSERT IGNORE INTO sys_function_point
 SELECT 'biz:customer','BIZ_ROLE_PERMS','会员管理','biz:customer','IMPLEMENTED',0,'NONE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:customer')
 $$
+UPDATE sys_api_action_rule SET selector='ALL',version=version+1,updated_by='V764',updated_at=CURRENT_TIMESTAMP
+WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
+AND resource_id IN (SELECT id FROM sys_api_resource WHERE end_code='biz' AND method='GET'
+    AND pattern='/biz/store/snapshots/members' AND handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot')
+$$
+INSERT IGNORE INTO sys_api_action_rule(resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'ALL','biz:customer','biz:customer','V764','V764' FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/store/snapshots/members'
+  AND r.handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
+      AND a.selector='ALL' AND a.match_value='biz:customer')
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/register/products','SCAN','LOCAL','DEFER',
        'ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V765','SYS:V765'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/products'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
@@ -26235,6 +26253,12 @@ INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,acc
 SELECT 'biz','GET','/biz/payment/shift-cash','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#ownCash','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/payment/shift-cash')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V766','SYS:V766'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/payment/shift-cash'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 UPDATE sys_api_resource
 SET handler='ai.neargo.shop.product.api.biz.BizRegisterController#registerProducts'
@@ -26266,45 +26290,99 @@ SELECT 'biz','GET','/biz/order/delivery-tasks','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizCourierController#tasks','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-tasks')
 $$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-tasks'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/order/delivery-completions','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizCourierController#complete','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-completions')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-completions'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/review','SCAN','LOCAL','POINT',
        'ai.neargo.shop.product.api.biz.BizReviewController#list','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/review')
 $$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/review'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/review/replies','SCAN','LOCAL','POINT',
        'ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/review/replies')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/review/replies'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/register/holds','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizHoldController#park','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/holds')
 $$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/holds'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/register/holds','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizHoldController#list','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/holds')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/holds'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/register/hold-claims','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizHoldController#claim','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-claims')
 $$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-claims'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/register/hold-releases','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizHoldController#release','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-releases')
 $$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-releases'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/register/hold-payments','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizHoldController#pay','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-payments')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-payments'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/role-templates','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#templates','ENABLED',0

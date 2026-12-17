@@ -1461,13 +1461,9 @@ class BizEndpointPermTest {
             assertThat(entry[2]).isEqualTo(row[4]);
             assertThat(entry[3]).isEqualTo(row[5]);
             assertThat(entry[5]).isEqualTo(row[7]);
-            if ("A0822".equals(row[2])) {
-                assertThat(actual).noneMatch(item -> item.startsWith(row[4] + " "));
-                continue;
-            }
             String key = row[4] + " " + row[5];
             assertThat(actual.remove(key + " " + entry[6])).as(key).isTrue();
-            if ("—".equals(row[7]) || "A0702".equals(row[2])) {
+            if ("—".equals(row[7]) || "A0702".equals(row[2]) || "A0822".equals(row[2])) {
                 assertThat(entry[6]).isEqualTo(row[6]);
                 continue;
             }

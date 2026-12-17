@@ -868,6 +868,10 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
             create_unique_index(stmt, tables)
         elif low.startswith("drop table"):
             drop_table(stmt, tables, order, seeds)
+        elif (low.startswith("update sys_api_action_rule set selector='all'")
+              and "updated_by='v764'" in low and "pattern='/biz/store/snapshots/members'" in low):
+            # V764 把 V763 的会员快照规则改为组合鉴权。子查询只读取已生成的资源种子。
+            seeds.append((None, [], stmt))
         elif (permission_seed := _h2_permission_seed(stmt)) is not None:
             seeds.append((None, [], permission_seed))
         elif low.startswith("update ") or low.startswith("delete from"):
@@ -1329,6 +1333,12 @@ def _is_reentrant_seed(low: str) -> bool:
     for _table, alias in others:
         if not alias:
             return False
+        # 网关规则按唯一的 (end_code, method, pattern) 取资源 ID。三项都为常量才是单行种子。
+        if target.group(1) == "sys_api_action_rule" and _table == "sys_api_resource" and all(
+            re.search(r"\b" + re.escape(alias) + r"\." + key + r"\s*=\s*'[^']+'", low)
+            for key in ("end_code", "method", "pattern")
+        ):
+            continue
         # 该别名的某一列被写死的字符串列表框住
         # **只认 `IN ('..','..')` 这种写死的键列表。**
         # 一开始我把 `alias.col = '常量'` 也算进来，结果三条真回填当场混了进去：
