@@ -3,6 +3,7 @@ package ai.neargo.shop.commercebridge;
 import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.shop.common.RequestLogContext;
 import ai.neargo.shop.svc.ServiceLocator;
+import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.context.SignedContext;
 import ai.neargo.svc.context.SignedContextCodec;
 
@@ -59,7 +60,7 @@ final class PlatstoreMallClient {
     Reply send(Caller who, String method, String path, String contentType, byte[] body, Duration timeout) {
         if (key == null || key.isBlank()) throw new MallException("DEPLOYMENT_UNAVAILABLE");
         var base =
-                locator.baseUrlOf("PLATSTORE")
+                locator.baseUrlOf(ServiceName.PLATSTORE)
                         .orElseThrow(() -> new MallException("DEPLOYMENT_UNAVAILABLE"));
         var attrs = RequestContextHolder.getRequestAttributes();
         var requestId =
