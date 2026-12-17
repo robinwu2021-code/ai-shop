@@ -83,6 +83,7 @@ CASE_CHECK = re.compile(
     r"ELSE\s+CASE\s+WHEN\s+\1\s+IS\s+NULL\s+THEN\s+NULL\s+ELSE\s+FALSE\s+END\s+END\)", re.I)
 IS_JSON = re.compile(r"\(\s*([\w.]+)\s+IS\s+JSON(?:\s+(OBJECT|ARRAY))?\s*\)", re.I)
 LONG_NAME = re.compile(r"\b(CONSTRAINT|INDEX|KEY)\s+(`?)(\w{65,})\2", re.I)
+ALTER_ADD_IF_ABSENT = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+ADD\s+(?:COLUMN|CONSTRAINT))\s+IF\s+NOT\s+EXISTS\b", re.I)
 SELF_DELETE = re.compile(r"^DELETE\s+FROM\s+(\w+)\s+WHERE\s+(.*)$", re.I | re.S)
 
 
@@ -187,6 +188,8 @@ def translate(stmt):
     s = CASE_CHECK.sub(lambda m: "(" + m.group(1) + " IN (" + ", ".join(
         re.findall(r"WHEN\s+('[^']*'|-?\d+)\s+THEN", m.group(2), re.I)) + "))", s)
     s = LONG_NAME.sub(lambda m: f"{m.group(1)} {m.group(2)}{short(m.group(3))}{m.group(2)}", s)
+    # 可重放是 H2 那边要的；MySQL 库每次从空建，也不认这个写法
+    s = ALTER_ADD_IF_ABSENT.sub(r"\1", s.lstrip())
     m = SELF_DELETE.match(s)
     if m and re.search(r"\bFROM\s+" + m.group(1) + r"\b", m.group(2), re.I):
         t = m.group(1)

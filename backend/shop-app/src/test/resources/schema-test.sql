@@ -20948,6 +20948,15 @@ INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:customer','BIZ_ROLE_PERMS','会员管理','biz:customer','IMPLEMENTED',0,'NONE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:customer');
+DELETE FROM sys_api_action_rule
+WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
+  AND created_by='SYS:V763' AND updated_by='SYS:V763' AND version=0 AND status='ENABLED'
+  AND resource_id IN (SELECT resource_id FROM (
+      SELECT DISTINCT a.resource_id FROM sys_api_action_rule a JOIN sys_api_resource r ON r.id=a.resource_id
+      WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/store/snapshots/members'
+        AND r.handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot'
+        AND a.selector='ALL' AND a.match_value='biz:order:create' AND a.perm_code='biz:order:create'
+  ) converted);
 UPDATE sys_api_action_rule SET selector='ALL',version=version+1,updated_by='V764',updated_at=CURRENT_TIMESTAMP
 WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
 AND resource_id IN (SELECT id FROM sys_api_resource WHERE end_code='biz' AND method='GET'

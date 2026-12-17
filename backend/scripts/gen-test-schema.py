@@ -887,6 +887,10 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
               and "updated_by='v764'" in low and "pattern='/biz/store/snapshots/members'" in low):
             # V764 把 V763 的会员快照规则改为组合鉴权。子查询只读取已生成的资源种子。
             seeds.append((None, [], stmt))
+        elif (low.startswith("delete from sys_api_action_rule")
+              and "created_by='sys:v763'" in low and "pattern='/biz/store/snapshots/members'" in low):
+            # 与上一条成对：重放时 V763 会把单码规则再补一遍，先清掉它，V764 的改写才不撞唯一键。
+            seeds.append((None, [], stmt))
         elif (permission_seed := _h2_permission_seed(stmt)) is not None:
             seeds.append((None, [], permission_seed))
         elif low.startswith("update ") or low.startswith("delete from"):
