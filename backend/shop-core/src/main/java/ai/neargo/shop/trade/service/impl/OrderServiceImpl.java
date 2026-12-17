@@ -144,7 +144,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * 交易主干实现。下单链路严格按 TDD-backend §7.1 的八步走。
@@ -2386,7 +2385,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         order.setIdentityRevision(1L);
         order.setPayGroupNo(orderNo);
         order.setAdmissionKind(
-                checkoutScope == null ? "LEGACY_FUNDED" : checkoutScope.admissionKind());
+                checkoutScope == null ? ai.neargo.shop.trade.order.StoreOrderValues.Admission.LEGACY_FUNDED : checkoutScope.admissionKind());
         order.setUserNo(userNo);
         if (counter) {
             order.setCustomerKind(counterPlan.party().kind());
@@ -2394,7 +2393,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             order.setIdentityRevision(counterPlan.party().identityRevision());
             order.setEntityNo(checkoutScope.entityNo());
             order.setStoreNo(checkoutScope.storeNo());
-            order.setCaller("BEAUTY");
+            order.setCaller(ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY);
             order.setOperationNo(counterPlan.operationNo());
         }
         // 积分抵扣计入实付，但**不计入 discountAmount** —— 那一列是营销优惠，
@@ -2577,7 +2576,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 sub.setCustomerKind(counterPlan.party().kind());
                 sub.setGuestNo(counterPlan.party().guestNo());
                 sub.setIdentityRevision(counterPlan.party().identityRevision());
-                sub.setCaller("BEAUTY");
+                sub.setCaller(ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY);
             }
             sub.setEntityNo(g.merchantNo);
             /*
@@ -2686,10 +2685,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
-            sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
             if (checkoutScope != null) sub.setCurrency(order.getCurrency());
-            subOrderMapper.insert(sub);
-            if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+            ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrderMapper, projection, sub);
             bindOrderDocument(DocumentType.TRADE_SUBORDER,
                     new DocumentSource(sub.getTenantNo() == null ? "MAIN" : sub.getTenantNo(),
                             "CORE", "TRADE_SUBORDER", subOrderNo), subDocuments.get(g.key()));

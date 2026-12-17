@@ -96,11 +96,12 @@
 | 编号 | 问题 | 严重度 | 核实 |
 |---|---|---|---|
 | C1 | 四套建单实现各自 insert。订单行、状态初始化、渠道推导、投影回调各写四遍，改一处要动四处 | 中 | 待核实行号 |
-| C2 | 三套建单代码没有生产调用方：`OrderPlacementPort`（单号规则 `SO/PO+hash`，与 `OS/OD` 不一致）、`spi.trade.PaymentPort`、`CreateOrderHandler` | 低 | 已核实：主代码零引用 |
+| C2 | **撤回**（批次二核实）：这三处不是遗留代码。`OrderPlacementPort` 是 `TDD-主干挂接端口` §2.6 定的 T1 开单端口，只在 `shop.store.mappers.trade.enabled=true` 时装配，是三业开单的目标接缝；`PaymentPort` 在 `spi.pay`，`OnlinePaymentService` 在用；`CreateOrderHandler` 是订单服务 2.0 的下单主干。保留的问题只有一条：T1 的单号是 `SO/PO+hash`，与现行 `OS/OD` 号段规则不一致，接入前要对齐 | 低 | 已核实 |
 | C3 | `StoreOrderCollectionService.collect` 在沙箱门店、顾客自填金额、带别的业务单号时只建 near-pay 支付单，本仓库没有订单。代码注释写明是有意为之 | 中（要决策） | 已核实 |
 | C4 | 仓库内 `checkout-h5` 调 `/checkout/v1/codes/{code}/orders`，代理到 near-pay，不经 `/public/standee/order` | 中（要确认哪个在用） | 已核实代码；线上流量未查 |
 | C5 | 来源、类型、准入方式是裸字符串：`caller`、`order_channel`、`admission_kind` 没有枚举；`order_kind` Java 里三个值，库注释多一个 `SERVICE_USE` | 中 | 待核实 |
 | C6 | E5 的 `order_kind`、E7 的 `admission_kind` 不赋值，靠库默认值 | 低 | 待核实 |
+| C8 | 美业顾客自助下单（E6 的 `/mp/checkout/{op}/orders`）不写 `caller`，只有柜台代客写 `BEAUTY`。这类单在列表里按零售算 | 中 | 已核实：`OrderServiceImpl.doCreate` 只在 `counter` 分支赋值 |
 | C7 | 餐饮后付一桌两类单：点单建 `DINE_BATCH`，结帐再建一张门店订单。B1 的列表问题由此而来 | 中（设计如此，要有统一口径） | 待核实 |
 
 ### 2.3 状态与收款
@@ -153,7 +154,7 @@
 | 批次 | 修哪些 | 落在调用链哪个环节 | 怎么修 | 档位 | 验证 |
 |---|---|---|---|---|---|
 | **一 止血** | B1 B2 B3 | 列表、收款 | B1：把 v2 的三个提交带到主分支（含 V771）。B2：先查线上交易库；没有那张表就删掉该子查询，同类收款已由 `ord_payment` 覆盖。B3：`/ops/orders` 加 `fulfillType` 参数，或前端去掉这个筛选 | 0（B3 加参数为 1） | 各提交自带的测试；`StoreOrderMysqlTest`；运营端页面实测筛选 |
-| **二 建单收口** | C1 C2 C5 C6 | 入口 → 建单 | 抽一个「门店订单写入」类，负责订单头、订单行、初始状态、渠道推导、投影回调；建单甲乙丙丁只组装参数后调它。来源、类型、准入方式改成枚举，建单时必须显式给值。删三套无调用代码。加一条架构测试：只有该类能 insert `ord_store_order` | 2 | 新架构测试；四个入口各一条场景测试；`StoreOrderMysqlTest` |
+| **二 建单收口** | C1 C2 C5 C6 | 入口 → 建单 | 抽一个门店订单写入点 `StoreOrderWriter`：补默认值、校验取值、推导渠道、写库、刷新投影；建单甲乙丙丁各自组装字段后调它。订单类型、受理方式、行业收进 `StoreOrderValues` 常量。加架构测试守住唯一写入点。四套流程合并成一套属于 T1 `OrderPlacementPort` 的范围（`TDD-主干挂接端口`），不在本批另起一套 | 2 | 新架构测试；四个入口各一条场景测试；`StoreOrderMysqlTest` |
 | **三 状态收口** | S1 S2 S3 S4 | 收款 → 回执 | 合并支付单与门店订单的状态写入都走 `statusWriter`；收款尝试都走 `CollectionAttemptStatus.move`；沙箱退款改调统一退款。加架构测试：`status` 列只能由这两处写 | 1 | 架构测试；回执场景测试 |
 | **四 回写统一** | S5 S6 C7 | 回写 | 付清只发 `STORE_ORDER_PAID` 事件，核心不再有 `beauty` 分支；美业消费者挪进美业插件，与餐饮同一做法。餐饮先付统一走门店订单收款后删 `FOOD_CHECK` 支付单。写明「点菜单 / 结帐单」哪一张算成交 | 2 | 美业柜台结帐、餐饮先付与后付各一条端到端场景 |
 | **五 退款统一** | R1 | 退款 | 以 `StoreOrderRefundServiceImpl.refund` 为唯一执行点，其余五条路径改成调它的薄入口 | 1 | `P3-v89-退款回归` 清单；各入口退款场景 |
@@ -180,6 +181,23 @@
 测试：`BizOrderFulfillFlowTest.opsListFiltersByFulfillType`（新增）、`LegacyTradeStorageSwitchTest`、`StoreOrderProjectionTest`。结果见提交说明。
 
 B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已经给了答案。
+
+### 批次二（2026-12-17）
+
+档位：0 档。不动端点、库表、权限码；`ord_store_order` 三列的取值与列注释一致，只是把空值写成了注释里说的默认值。
+
+| 编号 | 做了什么 | 文件 |
+|---|---|---|
+| C1 | 新增 `StoreOrderWriter.insert`，四处建单的「推导渠道 + insert + 刷新投影」三行改为调它。字段组装仍在各流程里 | `SC/order/StoreOrderWriter.java`；`SC/service/impl/` 下 `StoreOrderServiceImpl`、`OrderServiceImpl`、`IndustryOrderServiceImpl`、`IndustryChannelOrderCommitter` |
+| C5 | 新增 `StoreOrderValues`（`Kind`、`Admission`、`Caller`）；`StoreOrderChannel`、`StoreOrderService.KIND_*` 和四处建单里的字面量改引用它。写入点拒绝未登记的取值 | `SC/order/StoreOrderValues.java`、`SC/order/projection/StoreOrderChannel.java`、`SC/service/StoreOrderService.java` |
+| C6 | 不赋值的三列在写入点补成明确值：`order_kind=NORMAL`、`admission_kind=LEGACY_FUNDED`（与库默认相同），`caller=RETAIL`（原先是空，列表查询本来就把空当零售） | `SC/order/StoreOrderWriter.java` |
+| C2 | 撤回，不删代码，见 §2.2 | — |
+
+行为变化只有一处：以前 `caller` 为空的新单（C 端商城单、美业顾客自助单、来源不在三业内的行业单）现在写 `RETAIL`。存量空值不回填，列表查询里「空当零售」的条件保留。
+
+没做的：`OrderPlacementPortImpl`（T1）用的是另一套实体 `OrdStoreOrder`，没有并进这个写入点，归 M1；C8 没修，要先定美业自助单的行业从哪里取。
+
+测试：`StoreOrderWriteGateTest`（新增，2 条：唯一写入点扫描、默认值与取值校验）及四个入口的现有场景测试，结果见提交说明。
 
 ---
 

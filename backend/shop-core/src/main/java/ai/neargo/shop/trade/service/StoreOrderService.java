@@ -78,7 +78,9 @@ public interface StoreOrderService {
      *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
      */
     /** 订单类型（{@code ord_store_order.order_kind}）：业务订单、快捷支付（只输金额收款）、餐饮后付点菜单 */
-    String KIND_NORMAL = "NORMAL", KIND_QUICK_PAY = "QUICK_PAY", KIND_DINE_BATCH = ai.neargo.shop.trade.entity.OrdSubOrder.DINE_BATCH;
+    String KIND_NORMAL = ai.neargo.shop.trade.order.StoreOrderValues.Kind.NORMAL,
+            KIND_QUICK_PAY = ai.neargo.shop.trade.order.StoreOrderValues.Kind.QUICK_PAY,
+            KIND_DINE_BATCH = ai.neargo.shop.trade.order.StoreOrderValues.Kind.DINE_BATCH;
 
     /**
      * 订单从哪来、是什么类型；类型由收银端传，不靠后端猜（查不到货号的商品也会当手输金额上传）。

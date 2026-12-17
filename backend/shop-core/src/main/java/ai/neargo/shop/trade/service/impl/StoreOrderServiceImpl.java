@@ -51,7 +51,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
@@ -104,8 +103,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     static final String TENANT = "MAIN";
     static final String WALK_IN = "WALK_IN";
-    static final String STORE_SALE = "STORE_SALE";
-    static final String CALLER = "RETAIL";  // 订单改造 D2：旧行由发布脚本 42 从 POS 改过来
+    static final String STORE_SALE = ai.neargo.shop.trade.order.StoreOrderValues.Admission.STORE_SALE;
+    static final String CALLER = ai.neargo.shop.trade.order.StoreOrderValues.Caller.RETAIL;  // 订单改造 D2：旧行由发布脚本 42 从 POS 改过来
     static final String SOURCE_TYPE = "SUB_ORDER";
     static final String SOURCE_GOODS = "GOODS";
     static final String SOURCE_ENTERED = "ENTERED";
@@ -510,12 +509,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setRefundedMinor(0L);
         sub.setRefundProgress("NONE");
         sub.setRequireBuyerConfirm(0);
-        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         // 订单改造 Q1：零售建单即结帐；门店订单列表按 checkout_at 排序、走 idx_store_channel_time
         sub.setCheckoutAt(offline == null ? java.time.LocalDateTime.now()
                 : java.time.LocalDateTime.ofInstant(offline.orderedAt(), java.time.ZoneId.systemDefault()));
-        subOrders.insert(sub);
-        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
         for (var item : plan.lines()) {
             item.setTenantNo(TENANT);
             item.setPayGroupNo(null);
