@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1278** 个入口：支付 240、零售 684、餐饮 229、服务业 38、库存 45、平台与通用 42。
+共 **1279** 个入口：支付 241、零售 684、餐饮 229、服务业 38、库存 45、平台与通用 42。
 
-## 支付（240）
+## 支付（241）
 
-网关判权：能提前判 119、只要求登录 99、留给入口判 22。构建：默认构建 240。生产：已入网关 185、未部署 55。
+网关判权：能提前判 120、只要求登录 99、留给入口判 22。构建：默认构建 241。生产：已入网关 185、未部署 56。
 
 ### checkout（3）
 
@@ -213,7 +213,7 @@
 | POST | `/biz/pay/v2/onboardings/{no}/newebpay-materials` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizPayOnboardingController |
 | GET | `/biz/pay/v2/onboardings/{no}/readiness` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizPayOnboardingController |
 
-### payment（31）
+### payment（32）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -248,6 +248,7 @@
 | PUT | `/biz/payment/store-method` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | GET | `/biz/payment/store-method-preference` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 | PUT | `/biz/payment/store-method-preference` | `@perm.canBiz('mch:pay:store-method')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
+| POST | `/biz/payment/terminal-profile` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizPaymentController |
 
 ### payout-account（2）
 
