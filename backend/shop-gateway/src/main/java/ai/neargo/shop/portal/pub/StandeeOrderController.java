@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,6 +49,17 @@ public class StandeeOrderController {
      */
     public record OrderReq(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String code, @NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
                            @Size(max = 100) String note) {
+    }
+
+    public record LegacyOrderReq(@NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
+                                 @Size(max = 100) String note) {
+    }
+
+    /** 兼容尚未刷新的付款页，共用原来的限流、域名和请求号校验。 */
+    @PostMapping("/public/standee/{code}/orders")
+    public ResponseEntity<StandeeOrderService.Issued> legacyOrder(@PathVariable String code,
+            @Valid @RequestBody LegacyOrderReq req, HttpServletRequest http) {
+        return order(new OrderReq(code, req.amountMinor(), req.requestNo(), req.note()), http);
     }
 
     @PostMapping("/public/standee/order")

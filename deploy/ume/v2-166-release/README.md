@@ -892,3 +892,14 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 | 2 | 换包 | — | — | 含 W-2～W-4。钱包单建单带 `terminalMethod=WALLET_QR`（06 号契约 §7.9），**须 near-pay 已上该字段**；near-pay 未上时多出的字段被忽略、会建成刷卡单，所以 Pocket 放出钱包入口要晚于 near-pay。刷卡请求与之前逐字相同 |
 
 回退：先撤包，再按脚本末尾「回退前核对」看已有钱包尝试，`DROP COLUMN payment_method`。
+
+## 执行记录：交易库 n_trade V2–V5（2026-12-17 05:05Z，.61 `n_trade_full`，用户批准）
+
+- **原因**：.81 在 04:45Z 换成 `144df091db87-shared`，程序已读写 `ord_terminal_payment.entry`、`ord_payment.pay_entry`，库里没有，终端收款补查任务每轮报 `Unknown column 'entry'`。
+- **执行前**：V2–V5 的列与索引都不在；`ord_store_order` 70 行、`ord_terminal_payment` 29 行、`ord_payment` 45 行、`ord_after_sale` 0 行；没有长事务。
+- **演练**：线上表结构导到本机 MySQL 9.7，四份依次通过。
+- **备份**：`.61:~/backup/n-trade-v2-v5-20261217T050438Z/`，全库 86 张表，有 `Dump completed`，`SHA256SUMS` 已核对；同目录有脚本与 `run.log`。
+- **执行**：root 经 `mysqlw`，`lock_wait_timeout=10`，不加 `--force`，四份 `EXIT=0`。脚本取自分支 `claude/release-81-order-domain`；其中 V4 比当时的 `origin/main` 多 `idx_payment_corrects` 和排除 CHANNEL 的条件，V5 只在这条分支。
+- **执行后**：行数不变；70 张订单都是 `NORMAL`，29 笔收款都是 `TERMINAL_READER`。.81 没有重启，05:05:31Z 之后不再报 `entry`。
+- **留意**：是手工执行的，没有建 `ord_flyway_history`。以后打开 `shop.trade.flyway.enabled` 之前，要先把基线记到 5，否则会重跑 V2 并报列已存在。**V2–V5 从此算已执行，不能再改。**
+- **没验证**：没有做真实收款。

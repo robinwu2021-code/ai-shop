@@ -74,4 +74,28 @@ class StandeeOrderControllerTest {
         }
         verify(standees, never()).order(any(), any(), anyLong(), any(), any());
     }
+
+    private ResultActions legacyOrder() throws Exception {
+        return mvc.perform(post("https://pay.example.com/public/standee/CODE1/orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}"));
+    }
+
+    @Test
+    void legacyAndBodyCodeUseTheSameHostAndRequestNumber() throws Exception {
+        when(standees.order("CODE1", "pay.example.com", 45600, "qr-00000001", "三號桌"))
+                .thenReturn(new StandeeOrderService.Issued("PO1", "tok", 9L));
+        legacyOrder().andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
+        order(BODY).andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
+    }
+
+    @Test
+    void bothEntriesApplyTheSameCodeLimit() throws Exception {
+        order(BODY.replace("CODE1", "bad/code")).andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        when(limiter.tryAcquire(startsWith("standee:code:CODE1"), any()))
+                .thenReturn(RateLimiter.Decision.denied(Duration.ofSeconds(5)));
+        legacyOrder().andExpect(status().is(429));
+        order(BODY).andExpect(status().is(429));
+        verify(standees, never()).order(any(), any(), anyLong(), any(), any());
+    }
 }

@@ -1,12 +1,13 @@
 # TDD · 门店立牌先建单后收款（2026-12-16）
 
-> 状态：**已实现，本地提交**（分支 `claude/order-domain-a1`，未部署）。依据：nearpay 仓 `docs/pay/订单领域开发方案-2026-12-16.md` 第 4 期。
+> 状态：**已部署并通过固定码沙箱验收**（2026-12-17，[部署与测试记录](./reference/扫码刷卡-部署与沙箱验收-2026-12-17.md)）。依据：nearpay 仓 `docs/pay/订单领域开发方案-2026-12-16.md` 第 4 期。
 > 以前顾客扫立牌由 near-pay 直接建支付单，ai-shop 没有订单。现在先建一张快捷支付单，再收款。
 
 ## 1. 接口
 
 ```
-POST /public/standee/order   { code, amountMinor, requestNo, note? }
+POST /public/standee/order           { code, amountMinor, requestNo, note? }
+POST /public/standee/{code}/orders   { amountMinor, requestNo, note? }
 → { payOrderNo, token, expireAt }     付款页拿 token 继续走 near-pay 的付款会话
 ```
 
@@ -16,6 +17,12 @@ POST /public/standee/order   { code, amountMinor, requestNo, note? }
 - 错误用真实 HTTP 状态：404 码不存在或已停用、410 这张单已取消、429 太频繁、400 金额不对或超限。
 
 ## 2. 规则
+
+### 2026-12-17 与 NearPay H5 e81cb9dd 兼容
+
+1. 新增 POST /public/standee/order，JSON 体在原字段上增加必填 code（主分支约束为 1 到 64 位，12 月 17 日现场兼容包允许 1 到 128 位，字符为字母、数字、下划线或短横线）。保留原路径接口。
+2. 两者共享域名、IP 与码限流、请求号幂等、错误映射和返回结构。不改表、不改权限。先验证新旧接口，再切代理和付款页。
+3. 验收覆盖相同输入、非法码、限流、旧路径回归。回退先撤付款页，保留旧静态资源和原接口。
 
 | 情况 | 结果 |
 |---|---|
