@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "6096224debfa863ba657848765d4283457b24eec",
+  "commit": "9f280253cb34e997a4a207c35aa7510c14ed082e",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -65,6 +65,10 @@
       "endpoints": [
         [
           "GET",
+          "/biz/pickup/picking"
+        ],
+        [
+          "GET",
           "/biz/order/delivery-tasks"
         ],
         [
@@ -74,6 +78,10 @@
         [
           "GET",
           "/biz/x/beauty/work-order/my-tasks"
+        ],
+        [
+          "POST",
+          "/biz/pickup/arrived"
         ],
         [
           "POST",
