@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, Skeleton } from "@/components/ui/misc";
 import { useCopy } from "@/lib/use-copy";
 import { COMMUNITIES_COPY } from "./copy";
+import { useCan } from "@/lib/use-can";
 import type { GeoPlace } from "@/lib/types";
 
 type Copy = (typeof COMMUNITIES_COPY)["zh"];
@@ -41,6 +42,8 @@ function MapStatus({ status, c }: { status: string; c: Copy }) {
 export function PlacesTab({ enabled }: { enabled: boolean }) {
   const c = useCopy(COMMUNITIES_COPY);
   const qc = useQueryClient();
+  // 沉淀（试算与真跑同一个端点）后端判 community:community:update；无此码不出这块
+  const canEdit = useCan()("community:community:update");
   const [regionCode, setRegionCode] = useState("");
   /** 试算的结果。**做完试算才允许真跑** —— 见下面那颗按钮 */
   const [preview, setPreview] = useState<string>("");
@@ -99,6 +102,7 @@ export function PlacesTab({ enabled }: { enabled: boolean }) {
         沉淀：**两步，且默认那一步是安全的那个**。
         一次动几百行，而它的错误要到买家那一端才看得见 —— 与 import-estates 同一条规矩。
       */}
+      {canEdit && (
       <div className="rounded-card border border-border bg-card p-4 space-y-3">
         <div className="txt-body font-medium">{c.geoPromoteTitle}</div>
         <div className="txt-caption text-muted-foreground">{c.geoPromoteHint}</div>
@@ -133,6 +137,7 @@ export function PlacesTab({ enabled }: { enabled: boolean }) {
         </div>
         {preview && <div className="txt-caption">{preview}</div>}
       </div>
+      )}
 
       {/*
         `empty` 要给一句说清「空着意味着什么」的话 —— 默认的「暂无数据」

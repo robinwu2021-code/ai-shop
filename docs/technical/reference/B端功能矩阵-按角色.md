@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 602 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 606 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -39,10 +39,10 @@
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
 | `RECEIVE` | 到货登记、分拣单、短少上报 | 5 | ✅ | — | — | ✅ | — | — |
+| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
 | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
-| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 4 | ✅ | — | ✅ | — | — | — |
 | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
@@ -654,6 +654,14 @@
 - `/biz/pickup/{orderNo}/report`
 - `/biz/stores/{storeNo}/pos/access`
 
+### `ORDER_CREATE`　（OWNER、CLERK）
+
+- `/biz/register/products`
+- `/biz/store-orders`
+- `/biz/store-orders/offline-import`
+- `/biz/store-orders/{storeOrderNo}/cancel`
+- `/biz/x/food/checks/checkout`
+
 ### `CASH_RECEIVE`　（OWNER、CLERK）
 
 - `/biz/checkout/{operationNo}/offline-receipts`
@@ -676,13 +684,6 @@
 - `/biz/pricing-configs/{no}/preview`
 - `/biz/pricing-configs/{no}/revisions/{revisionNo}`
 - `/biz/pricing/fee-scopes/{scopeNo}/adjustments`
-
-### `ORDER_CREATE`　（OWNER、CLERK）
-
-- `/biz/register/products`
-- `/biz/store-orders`
-- `/biz/store-orders/{storeOrderNo}/cancel`
-- `/biz/x/food/checks/checkout`
 
 ### `ENT_READ`　（OWNER）
 

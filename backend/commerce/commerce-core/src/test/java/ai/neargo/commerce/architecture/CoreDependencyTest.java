@@ -48,8 +48,8 @@ class CoreDependencyTest {
             }
         }
         assertTrue(
-                features.containsKey("subscription"),
-                "jdeps must inspect the subscription feature");
+                features.containsKey("access"),
+                "jdeps must inspect the access feature");
         features.keySet()
                 .forEach(
                         start -> {

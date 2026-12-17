@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1274** 个入口：支付 237、零售 683、餐饮 229、服务业 38、库存 45、平台与通用 42。
+共 **1278** 个入口：支付 240、零售 684、餐饮 229、服务业 38、库存 45、平台与通用 42。
 
-## 支付（237）
+## 支付（240）
 
-网关判权：能提前判 116、只要求登录 99、留给入口判 22。构建：默认构建 237。生产：已入网关 185、未部署 52。
+网关判权：能提前判 119、只要求登录 99、留给入口判 22。构建：默认构建 240。生产：已入网关 185、未部署 55。
 
 ### checkout（3）
 
@@ -170,6 +170,12 @@
 | POST | `/biz/merchant/payment/store/{storeNo}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/merchant/payment/{payChannel}/refresh` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 
+### order（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/money-summary` | `@perm.canBiz('mch:pay:statement')` | 能提前判 | 默认构建 | 未部署 | BizOrderController |
+
 ### pay（32）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -271,6 +277,13 @@
 | POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 | POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
+### store-orders（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/store-orders/abnormal-payments` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+| POST | `/biz/store-orders/abnormal-payments/return` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+
 ### stored-value（34）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -341,9 +354,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（683）
+## 零售（684）
 
-网关判权：能提前判 435、只要求登录 175、留给入口判 73。构建：默认构建 615、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 263。
+网关判权：能提前判 436、只要求登录 175、留给入口判 73。构建：默认构建 616、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 264。
 
 ### activities（6）
 
@@ -1345,14 +1358,16 @@
 | GET | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | PUT | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 
-### store-orders（14）
+### store-orders（16）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/store-orders` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderController |
 | POST | `/biz/store-orders/collections` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderCollectionController |
+| POST | `/biz/store-orders/offline-import` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
 | POST | `/biz/store-orders/refunds` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 | POST | `/biz/store-orders/refunds/get` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
+| POST | `/biz/store-orders/refunds/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 | GET | `/biz/store-orders/{storeOrderNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderController |
 | POST | `/biz/store-orders/{storeOrderNo}/cancel` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizStoreOrderController |
 | PUT | `/biz/store-orders/{storeOrderNo}/invoice-data` | `@perm.canBiz('biz:invoice:issue')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderController |
@@ -1377,11 +1392,10 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/store-spec-dims` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSpecDimController |
 
-### stores（43）
+### stores（42）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/stores/${shop.commerce.preview.store}/mall/products` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | StorePreviewController |
 | GET | `/biz/stores/mine` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizEntityController |
 | GET | `/biz/stores/{storeNo}/appointment-slots` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreFulfillmentController |
 | POST | `/biz/stores/{storeNo}/appointment-slots` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizStoreFulfillmentController |

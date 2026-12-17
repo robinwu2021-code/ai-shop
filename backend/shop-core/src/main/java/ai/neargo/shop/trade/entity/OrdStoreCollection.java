@@ -22,6 +22,11 @@ public class OrdStoreCollection extends BaseEntity {
     private String currency;
     private Long paidMinor;
     private String payChannel;
+    /** 付款方式（{@code PaymentMethods}）与 near-pay 收款入口：写进 {@code ord_payment}，不是本表列（扫码篇 AS-4） */
+    @TableField(exist = false)
+    private String method;
+    @TableField(exist = false)
+    private String payEntry;
     /** 指定终端收款的卡组织（连尝试表读出，不是本表列） */
     @TableField(exist = false)
     private String cardBrand;

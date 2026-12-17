@@ -185,10 +185,10 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .containsExactly("O1:" + view.storeOrderNo() + ":3000:CHECK:C1:B1", "O2:" + view.storeOrderNo() + ":1500:CHECK:C1:B2");
             assertThat(row(c, view.settlementNo()).getCoreCashierRef()).isEqualTo(view.storeOrderNo());
 
-            // 同键重放回原单、不再建单；换键结第二次、或这时加菜，都被挡住
+            // 同键重放、换键再结（换机器、App 重开）都回原单、不再建单；这时加菜被挡住
             assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1").settlementNo()).isEqualTo(view.settlementNo());
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2").storeOrderNo()).isEqualTo(view.storeOrderNo());
             verify(c.storeOrders(), times(1)).create(any());
-            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2"))).isEqualTo(ErrorCode.CONFLICT);
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isEqualTo(1);
             assertThat(c.settlements().activeCheckoutCount("E", "C2")).isZero();
         });
@@ -231,6 +231,18 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var again = c.service().checkout("E", "A", "STAFF", "C1", "k2");
             assertThat(again.settlementNo()).isNotEqualTo(view.settlementNo());
             assertThat(again.status()).isEqualTo("COLLECTING");
+        });
+    }
+
+    /** 门店订单刚取消、取消事件还没处理到：直接再结帐，不会回那张已取消的单 */
+    @Test void checkoutRightAfterCancelOpensANewOne() {
+        run(c -> {
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            c.orderStatus().put(view.storeOrderNo(), "CANCELLED");
+            var again = c.service().checkout("E", "A", "STAFF", "C1", "k2");
+            assertThat(again.storeOrderNo()).isNotEqualTo(view.storeOrderNo());
+            assertThat(again.status()).isEqualTo("COLLECTING");
+            assertThat(row(c, view.settlementNo()).getStatus()).isEqualTo("CANCELLED");
         });
     }
 

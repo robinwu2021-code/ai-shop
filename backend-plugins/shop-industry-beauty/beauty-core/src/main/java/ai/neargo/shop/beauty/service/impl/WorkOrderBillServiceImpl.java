@@ -547,7 +547,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             actor);
             projection = observations.manualProjection(observed.row(), observed.manualReady());
             access.authorize(entity, store, actor, false, false);
-            if (!observed.manualReady() || observed.facts() == null)
+            if (observed.facts() == null || !observed.manualReady() && !refundedAll(observed.facts()))
                 return manualPending(c.operationNo(), order, sub, currency, projected, projection);
             facts = observed.facts();
             // The second owner read is independently identity checked, including current claim
@@ -583,13 +583,15 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                                                                             .ZERO))
                                                             == 0);
             var declaration = facts.declaration();
+            // 已退完的单没有可分摊的行了，只核对金额
+            boolean refundedAll = refundedAll(facts);
             boolean complete =
-                    attributable
+                    (attributable || refundedAll)
                             && declaration != null
                             && declaration.declaredMinor() != null
                             && facts.dueMinor() != null
                             && facts.currency() != null
-                            && "ADMITTED".equals(declaration.admissionState())
+                            && ("ADMITTED".equals(declaration.admissionState()) || refundedAll)
                             && "MANUAL_DECLARATION".equals(declaration.receiptProvenance())
                             && facts.dueMinor().equals(declaration.declaredMinor());
             ManualReceiptSummaryVO receipt =
@@ -612,7 +614,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             facts.currency(),
                             facts.dueMinor(),
                             null,
-                            null,
+                            complete ? facts.refundedMinor() : null,
                             null,
                             null,
                             "WHOLE_SOURCE",
@@ -635,6 +637,14 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                 throw unavailable;
             return manualPending(c.operationNo(), order, sub, currency, projected, projection);
         }
+    }
+
+    /** 门店订单已退完、美业那笔收款已反转（订单领域 E4）：钱的两边都清楚，帐单可以算完整 */
+    private static boolean refundedAll(ManualServiceAdmissionPort.ManualSourceFacts facts) {
+        return "CANCELLED".equals(facts.admissionState())
+                && facts.declaration() != null
+                && facts.declaration().declaredMinor() != null
+                && facts.declaration().declaredMinor().equals(facts.refundedMinor());
     }
 
     private ReadSource manualPending(
@@ -735,7 +745,8 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                     refunded = 0,
                                     net = 0,
                                     outstanding = 0,
-                                    declared = 0;
+                                    declared = 0,
+                                    manualRefunded = 0;
                             boolean complete =
                                     localComplete
                                             && entry.getValue().stream()
@@ -753,11 +764,16 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             if (complete)
                                 try {
                                     for (var source : entry.getValue()) {
-                                        if ("MANUAL_OFFLINE".equals(source.admissionKind()))
+                                        if ("MANUAL_OFFLINE".equals(source.admissionKind())) {
                                             declared =
                                                     Math.addExact(
                                                             declared, source.manualDeclaredMinor());
-                                        else {
+                                            if (source.refundedMinor() != null)
+                                                manualRefunded =
+                                                        Math.addExact(
+                                                                manualRefunded,
+                                                                source.refundedMinor());
+                                        } else {
                                             due = Math.addExact(due, source.dueMinor());
                                             received =
                                                     Math.addExact(received, source.receivedMinor());
@@ -781,6 +797,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                     complete && hasFunded ? outstanding : null,
                                     complete,
                                     complete && hasManual ? declared : null,
+                                    complete && hasManual ? manualRefunded : null,
                                     hasManual ? "NOT_APPLICABLE_MANUAL" : "VERIFIED_PAYMENT");
                         })
                 .toList();

@@ -60,7 +60,8 @@ class PaymentCollectionAttachTest {
     private PaymentCollectionFact fact(long id, String bizType, String bizNo) {
         return new PaymentCollectionFact(1, 2, "PAYMENT_SUCCEEDED|O" + id + "|2", "PAYMENT_SUCCEEDED", 42L,
                 "BIZ", 42L, "P" + id, "OUT" + id, bizType, bizNo, 9001L, "TW", "TWD", 100, 100, "PM" + id,
-                "OT" + id, "LINEPAY", "CH" + id, System.currentTimeMillis(), "S1", null, null);
+                "OT" + id, "LINEPAY", "CH" + id, System.currentTimeMillis(), "S1", null, null,
+                "LINEPAY_ONLINE", "LINE_PAY", "SHOW_QR", null);
     }
 
     @Test
@@ -69,7 +70,9 @@ class PaymentCollectionAttachTest {
         var fact = fact(1, "BIZ_COLLECT", "SO-1");
         var accepted = service.receive("PRODUCTION", fact, json.writeValueAsString(fact));
         assertThat(accepted.status()).isEqualTo("APPLIED");
-        verify(settlements).attachCollection(new PaidCollection("P1", "S1", "SO-1", "TWD", 100, "LINEPAY"));
+        // 扫码篇 AS-4：付款方式与收款入口随收款单一起交给交易域
+        verify(settlements).attachCollection(new PaidCollection("P1", "S1", "SO-1", "TWD", 100, "LINEPAY", "LINE_PAY",
+                "SHOW_QR"));
 
         assertThat(service.receive("PRODUCTION", fact, json.writeValueAsString(fact)).status())
                 .isEqualTo("DUPLICATE");
@@ -81,7 +84,8 @@ class PaymentCollectionAttachTest {
     void checkoutQrDoesNotAttach() {
         var fact = new PaymentCollectionFact(1, 2, "PAYMENT_SUCCEEDED|O2|2", "PAYMENT_SUCCEEDED", 42L,
                 "CHECKOUT", 42L, "P2", "OUT2", "CHECKOUT_QR", "QR2", 9001L, "TW", "TWD", 100, 100, "PM2",
-                "OT2", "LINEPAY", "CH2", System.currentTimeMillis(), "S1", null, null);
+                "OT2", "LINEPAY", "CH2", System.currentTimeMillis(), "S1", null, null,
+                null, null, null, null);
         service.receive("PRODUCTION", fact, json.writeValueAsString(fact));
         verify(settlements, never()).attachCollection(any());
     }

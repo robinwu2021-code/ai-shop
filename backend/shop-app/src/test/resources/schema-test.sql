@@ -21102,6 +21102,17 @@ UPDATE ord_store_order SET caller = 'RETAIL', updated_at = updated_at WHERE call
 UPDATE ord_store_order SET order_channel = CASE WHEN admission_kind = 'CHANNEL' THEN 'PLATFORM' WHEN admission_kind IN ('STORE_SALE','MANUAL_OFFLINE') THEN 'STORE' WHEN fulfillment IS NULL OR fulfillment IN ('DINE_IN','APPOINTMENT') THEN 'STORE' ELSE 'ONLINE' END, checkout_at = created_at, updated_at = updated_at;
 UPDATE ord_pay_group SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_OFF_PAY' THEN 'WAIT_OFFLINE_PAY' WHEN 'TO_POINTS' THEN 'POINTS_PENDING' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_OFF_PAY','TO_POINTS');
 UPDATE ord_store_order SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_FULFILL' THEN 'WAIT_FULFILL' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_FULFILL');
+UPDATE sys_function_point SET point_type='ACTION', href=NULL, group_name='页面内操作', updated_at=NOW()
+ WHERE point_code IN (
+   'OPS_FINANCE__PAY_ORDERS',
+   'OPS_FINANCE__PAY_EXCEPTIONS',
+   'OPS_FINANCE__PAY_REFUNDS',
+   'OPS_FINANCE__PAY_NOTIFIES',
+   'OPS_FINANCE__PAY_REQUEST_LOGS',
+   'OPS_FINANCE__PAY_QR_CODES',
+   'OPS_FINANCE__PAY_APPS',
+   'OPS_FINANCE__PAY_PLATFORM_KEYS',
+  'OPS_PAY_01','OPS_PAY_02','OPS_PAY_03','OPS_PAY_04','OPS_PAY_05','OPS_PAY_06','OPS_PAY_07','OPS_PAY_08');
 INSERT IGNORE INTO sys_function (function_code,name,end_code,sort,enabled,tenant_no,created_at,updated_at)
 SELECT 'BIZ_ROLE_PERMS','商家权限','BIZ',0,1,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function WHERE end_code='BIZ' AND function_code='BIZ_ROLE_PERMS');
@@ -21117,7 +21128,7 @@ SELECT 'biz','POST','/biz/payment/offline-records','SCAN','LOCAL','DEFER',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource
                   WHERE end_code='biz' AND method='POST' AND pattern='/biz/payment/offline-records');
 INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'PAYMENT_METHOD',v.action_value,v.code,'SYS:V761','SYS:V761'
+SELECT r.id,'PAYMENT_METHOD',v.action_value,v.code,'SYS:V762','SYS:V762'
 FROM sys_api_resource r
 CROSS JOIN (SELECT 'CASH' action_value, 'pay:cash:receive' code
             UNION ALL SELECT 'BANK_TRANSFER','mch:pay:offline:record'
@@ -21229,7 +21240,7 @@ FROM (
 ) v WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource r
                       WHERE r.end_code='biz' AND r.method=v.verb AND r.pattern=v.route);
 INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,v.mode_key,v.code,v.code,'SYS:V762','SYS:V762'
+SELECT r.id,v.mode_key,v.code,v.code,'SYS:V763','SYS:V763'
 FROM sys_api_resource r
 JOIN (
     SELECT 'GET' verb,'/biz/auth/pos-pin' route,'STATIC' mode_key,'biz:order:view' code
@@ -21393,15 +21404,31 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/role-templates','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#templates','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-templates');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-templates')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/role-template/adopt','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#adopt','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/adopt');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/adopt')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/role-template/diff','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#diff','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-template/diff');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-template/diff')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/role-template/apply','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#apply','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/apply');
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/apply')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
     backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
 SELECT 'MAIN','OPS_IAM__TAB_TEMPLATES','OPS_IAM','角色模板','权限管理','/iam?tab=templates',

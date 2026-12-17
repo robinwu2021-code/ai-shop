@@ -101,7 +101,7 @@ public final class PaymentCollectionServiceImpl implements PaymentCollectionServ
                     if (sandboxH5 || "BIZ_COLLECT".equals(fact.bizType())) {
                         boolean attached = settlements.attachCollection(new PaidCollection(fact.payOrderNo(),
                                 (String) binding.get("store_no"), fact.bizNo(), fact.currency(),
-                                fact.paidMinor(), fact.payChannel()));
+                                fact.paidMinor(), fact.payChannel(), fact.paymentMethod(), fact.payEntry()));
                         if (sandboxH5 && !attached) {
                             throw new ResponseStatusException(HttpStatus.CONFLICT, "test collection has no matching order");
                         }

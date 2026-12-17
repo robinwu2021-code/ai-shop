@@ -5,7 +5,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
 SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
-FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/role-templates'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-templates')
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
 INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
@@ -14,7 +14,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
 SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
-FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/role-template/adopt'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/adopt')
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
 
@@ -24,7 +24,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
 SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
-FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/role-template/diff'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-template/diff')
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
 INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
@@ -33,7 +33,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
 SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
-FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/role-template/apply'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/apply')
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
 INSERT INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,

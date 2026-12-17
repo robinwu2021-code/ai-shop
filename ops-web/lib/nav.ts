@@ -379,7 +379,7 @@ export const NAV: NavSection[] = [
 
   // ── P-12 结算与资金 ─────────────────────────────────────────────────────
   {
-    key: "finance", label: "经营财务", icon: "Wallet", modules: ["finance", "pay", "sec", "merchant"], href: "/finance", match: ["/finance", "/pay-ops/orders", "/pay-ops/exceptions", "/pay-ops/refunds", "/pay-ops/notifies", "/pay-ops/qr-codes", "/pay-ops/apps", "/pay-ops/request-logs", "/pay-ops/platform-keys", "/e-invoices"],
+    key: "finance", label: "经营财务", icon: "Wallet", modules: ["finance", "pay", "sec", "merchant"], href: "/finance", match: ["/finance", "/e-invoices"],
     children: [
       // 分账指令/重试/报备状态都是结算单**行上的动作与列**，不单独成页
       { href: "/finance", label: "结算分账", perm: "finance:settle:read", group: "分账结算", matrix: "P-12.1", ready: true },
@@ -421,16 +421,6 @@ export const NAV: NavSection[] = [
       { href: "/finance?tab=channel-messages", label: "渠道报文", perm: "finance:recon:read", group: "费率对账", matrix: "P-12.1", ready: true },
       // 准入与保证金：只有财务持有 merchant:admission:read，2026-11-11 自商户中心迁入（深链与 point_code 不变）
       { href: "/merchants?tab=admission", label: "准入押金", perm: "merchant:admission:read", group: "保证金", matrix: "P-11.1" , ready: true },
-      // 支付运营端（/pay-ops/v1，TDD-支付服务-I5接入层 S9）：独立页面，挂在「结算与资金」下（L1 已满，不另开域）
-      { href: "/pay-ops/orders", label: "支付单", perm: "pay:order:view", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/exceptions", label: "支付异常", perm: "pay:order:view", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/refunds", label: "退款复核", perm: "pay:refund:view", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/notifies", label: "业务通知", perm: "pay:log:view", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/request-logs", label: "请求记录", perm: "pay:log:view", group: "支付运营", matrix: "P-12.1", ready: true },
-      // 接入与密钥（开发计划 M5b）：同在「支付运营」组；路由沿用 /pay-ops/*（迁 /pay/* 另做，见 pay-guard TDD §7 M5a.4）
-      { href: "/pay-ops/qr-codes", label: "收款码", perm: "pay:qr:manage", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/apps", label: "应用授权", perm: "pay:app:manage", group: "支付运营", matrix: "P-12.1", ready: true },
-      { href: "/pay-ops/platform-keys", label: "平台密钥", perm: "sec:key:view", group: "支付运营", matrix: "P-12.1", ready: true },
     ],
   },
 

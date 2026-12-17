@@ -49,7 +49,6 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
             "PAY_REFUND_OPERATOR_REQUIRED", ErrorCode.PAY_REFUND_OPERATOR_REQUIRED,
             "CONFLICT", ErrorCode.CONFLICT,
             "BAD_REQUEST", ErrorCode.BAD_REQUEST);
-
     private final PaymentInternalApi api;
     private final Map<String, String> credentials;
 
@@ -80,7 +79,8 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
                         r.errorCode());
                 throw new IllegalStateException("PAY_REFUND_PREPARE_" + r.errorCode());
             }
-            throw BizException.of(rejected);
+            // PAY_ORDER_STATE 的参数是拒绝原因（渠道预判、退款准入），翻成店员看得懂的错误
+            throw BizException.of(ai.neargo.shop.payclient.PayRefusals.of(rejected, r.args()));
         }
         PreparedRefund v = r.value();
         // 应答对不上请求（金额、方式、缺单号）：当结果不明，不落 PREPARED
@@ -112,6 +112,6 @@ public class AcquiringStoreTerminalRefundPort implements StoreTerminalRefundPort
         if (v == null || v.refundNo() == null || refundNo != null && !refundNo.equals(v.refundNo())) {
             throw new IllegalStateException("PAY_REMOTE_REFERENCE_CONFLICT");
         }
-        return Optional.of(new Status(v.refundNo(), v.status()));
+        return Optional.of(new Status(v.refundNo(), v.status(), v.failCode(), v.pendingReason()));
     }
 }

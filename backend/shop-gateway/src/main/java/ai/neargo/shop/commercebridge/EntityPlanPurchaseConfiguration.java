@@ -1,14 +1,18 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.commerce.api.port.*;
-import ai.neargo.shop.merchant.entity.MchEntity;
+import ai.neargo.commerce.starter.http.MallHttpContextPort;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
 import ai.neargo.shop.merchant.plan.*;
 import ai.neargo.shop.merchant.service.StoreOperationalReviewService;
 import ai.neargo.shop.merchant.plan.impl.EntityPlanPurchaseServiceImpl;
+import ai.neargo.shop.merchant.plan.impl.EntityPlanRefundServiceImpl;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -30,30 +34,41 @@ import tools.jackson.databind.ObjectMapper;
     havingValue = "true")
 public class EntityPlanPurchaseConfiguration {
   @Bean
-  EntityPlanRefundService entityPlanRefundService(EntityPlanPurchaseService plans,OfflineCashRefundPort refunds,OfflineCollectionPort cash,
-      EntityPlanMallRoute route){
-    return new ai.neargo.shop.merchant.plan.impl.EntityPlanRefundServiceImpl(plans,refunds,cash,(target,operation,command,local)->{
-      var scope=route.find(target.store().tenantNo(),target.orderNo());
-      if(scope.isEmpty()) return local.get();
-      if(!target.store().storeNo().equals(scope.get().store())) throw new ai.neargo.commerce.api.mall.MallException("FORBIDDEN");
-      var body=new java.util.HashMap<String,Object>(command);
-      body.put("orderNo",target.orderNo());
-      body.put("allowUnfulfilledMatchedCash",target.allowUnfulfilledMatchedCash());
-      return route.run(scope.get(),null,operation,body,OfflineCashRefundPort.View.class,local);
-    });
+  EntityPlanMall entityPlanMall(PlatstoreCalls calls, ShopMallAuthority authority) {
+    return new EntityPlanMall(calls, authority);
   }
+
+  @Bean
+  EntityPlanRefundService entityPlanRefundService(
+      EntityPlanPurchaseService plans, EntityPlanMall mall, OfflineCollectionPort cash) {
+    return new EntityPlanRefundServiceImpl(
+        plans,
+        new EntityPlanRefundServiceImpl.Mall() {
+          @Override
+          public List<OfflineCashRefundPort.View> list(OfflineCashRefundPort.Target target) {
+            return List.of(mall.query("cash-refunds", target, OfflineCashRefundPort.View[].class));
+          }
+
+          @Override
+          public OfflineCashRefundPort.View run(
+              OfflineCashRefundPort.Target target, String operation, Map<String, Object> body) {
+            var order = mall.order(target.orderNo());
+            if (!target.store().storeNo().equals(order.storeNo())) throw new MallException("FORBIDDEN");
+            var command = new HashMap<>(body);
+            command.put("allowUnfulfilledMatchedCash", target.allowUnfulfilledMatchedCash());
+            return mall.run(order, operation, command, OfflineCashRefundPort.View.class);
+          }
+        },
+        cash);
+  }
+
   @Bean
   EntityPlanPurchaseService entityPlanPurchaseService(
       JdbcTemplate jdbc,
-      org.springframework.beans.factory.ObjectProvider<ai.neargo.commerce.api.mall.MallFacade> orders,
-      org.springframework.beans.factory.ObjectProvider<ai.neargo.commerce.api.offline.OfflinePurchaseFacade> offline,
-      org.springframework.beans.factory.ObjectProvider<ai.neargo.commerce.api.fulfillment.PaymentFacade> fulfillment,
-      org.springframework.beans.factory.ObjectProvider<ShopMallAuthority> authority,
-      org.springframework.beans.factory.BeanFactory beans,
-      @Value("${shop.modules.mall.datasource:}") String mallName,
       @Qualifier("transactionManager") PlatformTransactionManager tx,
       ObjectMapper json,
-      EntityPlanMallRoute mallRoute,
+      EntityPlanMall mall,
+      MallHttpContextPort context,
       PlatformPaymentPort payments,
       OfflineCollectionPort money,
       PrivateEvidencePort media,
@@ -62,9 +77,6 @@ public class EntityPlanPurchaseConfiguration {
       MchEntityMapper entities,
       StoreOperationalReviewService reviews,
       @Value("${commerce.mall.offline.profile-no:}") String profile) {
-    var mall = mallName.isBlank() ? null : new JdbcTemplate(beans.getBean(mallName + "DataSource", javax.sql.DataSource.class));
-    var checkout = mall == null ? null : new ShopEntityPlanCheckout(mall,json,authority.getObject(),
-        orders.getObject(),offline.getObject(),fulfillment.getObject(),mallRoute);
     return new EntityPlanPurchaseServiceImpl(
         jdbc,
         tx,
@@ -74,8 +86,10 @@ public class EntityPlanPurchaseConfiguration {
         media,
         policies,
         ownership,
-        entity -> entities.financialVisibleEntity(entity)!=null,
+        entity -> entities.financialVisibleEntity(entity) != null,
         Clock.systemUTC(),
-        profile, reviews, mall, checkout);
+        profile,
+        reviews,
+        new ShopEntityPlanCheckout(context, mall));
   }
 }

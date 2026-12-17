@@ -6,6 +6,7 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -73,6 +74,8 @@ import ai.neargo.shop.spi.trade.OrderEvents;
  */
 @Service
 public class StoreOrderServiceImpl implements StoreOrderService {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(StoreOrderServiceImpl.class);
 
     /** 订单改造 K2：取消（P2）经状态机 */
     private TradeStatusWriter statusWriter;
@@ -180,6 +183,49 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     // ------------------------------------------------------------------ create
 
     @Override
+    public OfflineImportResult importOffline(Scope scope, OfflineImportCmd cmd) {
+        var now = java.time.Instant.now();
+        if (cmd.orderedAt().isBefore(now.minus(OFFLINE_WINDOW)) || cmd.orderedAt().isAfter(now.plus(OFFLINE_SKEW))) {
+            throw offlineRefused("OFFLINE_ORDER_TIME_INVALID");
+        }
+        boolean duplicate = unscoped(() -> byClientNo(scope, cmd.clientOrderNo())) != null;
+        if (!duplicate) requireOfflineSellable(scope, cmd);
+        long discount = cmd.lines().stream().filter(l -> !l.gift()).mapToLong(OfflineLine::discountMinor).reduce(0, Math::addExact);
+        var lines = cmd.lines().stream().map(l -> new LineCmd(l.skuNo() == null ? OrdItem.LINE_CUSTOM : OrdItem.LINE_SKU,
+                l.skuNo(), l.quantity(), l.gift() ? 0 : l.unitPriceMinor(), l.name(), l.taxType(), null)).toList();
+        long total = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), (long) l.quantity()))
+                .reduce(0, Math::addExact) - discount;
+        if (total != cmd.totalMinor()) throw offlineRefused("OFFLINE_ORDER_TOTAL_MISMATCH");
+        // 成交价、课税别当时已定，钱也收了：不再看上传的人有没有改价权限
+        var view = create(new Scope(scope.entityNo(), scope.storeNo(), scope.operatorNo(), true, true),
+                new CreateCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), "POS", cmd.currency(), lines,
+                        discount == 0 ? List.of() : List.of(new AdjustmentCmd("DISCOUNT", null, -discount)), null, "MANUAL",
+                        null, cmd.memberNo(), null,
+                        new Source(null, null, cmd.quickPay() ? KIND_QUICK_PAY : KIND_NORMAL,
+                                new Offline(cmd.orderedAt(), cmd.staffNo())),
+                        "離線單 " + cmd.localNo() + "（機台 " + cmd.deviceId() + "）"));
+        return new OfflineImportResult(view.storeOrderNo(), view.storeOrderNo(), cmd.memberNo(), duplicate);
+    }
+
+    /** 离线单最早补 30 天前的；比服务端快 5 分钟以上当机台时间不准 */
+    private static final java.time.Duration OFFLINE_WINDOW = java.time.Duration.ofDays(30);
+    private static final java.time.Duration OFFLINE_SKEW = java.time.Duration.ofMinutes(5);
+
+    /** 卡要服务端开，离线卖不了 */
+    private void requireOfflineSellable(Scope scope, OfflineImportCmd cmd) {
+        var skuNos = cmd.lines().stream().map(OfflineLine::skuNo).filter(java.util.Objects::nonNull).distinct().toList();
+        if (!skuNos.isEmpty() && goods.snapshot(skuNos, Map.of(scope.entityNo(), scope.storeNo())).values().stream()
+                .anyMatch(sku -> "CARD".equals(sku.categoryType()))) {
+            throw offlineRefused("OFFLINE_ORDER_LINE_UNSUPPORTED");
+        }
+    }
+
+    /** 原因码放 data.reason，收银机按它分「要人处理」 */
+    private static BizException offlineRefused(String reason) {
+        return new BizDetailedException(ErrorCode.BAD_REQUEST, Map.of("reason", reason));
+    }
+
+    @Override
     public StoreSaleView create(Scope scope, CreateCmd cmd) {
         String keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
         var prior = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
@@ -187,7 +233,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
         if (reused != null) throw BizException.of(ErrorCode.CONFLICT);
         // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；重放（上面两条）照常回原单
-        if (storeDirectory != null) {
+        boolean offline = cmd.source().offline() != null;
+        if (storeDirectory != null && !offline) {
             storeDirectory.state(scope.storeNo())
                     .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
         }
@@ -223,15 +270,52 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             Map.of("FOOD", java.util.Set.of(ai.neargo.shop.common.Fulfillments.DINE_IN));
 
     private static boolean industry(CreateCmd cmd) {
-        if (cmd.caller() == null) {
-            if (cmd.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var source = cmd.source();
+        if (source.caller() == null) {
+            if (source.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
             return false;
         }
-        var allowed = INDUSTRY_CALLERS.get(cmd.caller());
-        if (allowed == null || cmd.fulfillment() == null || !allowed.contains(cmd.fulfillment())
+        var allowed = INDUSTRY_CALLERS.get(source.caller());
+        if (allowed == null || source.fulfillment() == null || !allowed.contains(source.fulfillment())
                 || cmd.activityFactsVersion() != null || cmd.replacesStoreOrderNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
         return true;
+    }
+
+    /** 快捷支付只有手输金额：带货号、活动、改由别的单替代、行业来源都不是快捷支付 */
+    private static String kind(CreateCmd cmd) {
+        String kind = cmd.source().orderKind();
+        if (kind == null || KIND_NORMAL.equals(kind)) return KIND_NORMAL;
+        if (!KIND_QUICK_PAY.equals(kind) || cmd.source().caller() != null || cmd.activityFactsVersion() != null
+                || cmd.lines().stream().anyMatch(l -> !OrdItem.LINE_CUSTOM.equals(l.kind())))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        return kind;
+    }
+
+    @Override
+    public int cancelAbandonedQuickPay(java.time.Duration idle, int limit) {
+        var cutoff = java.time.LocalDateTime.now().minus(idle);
+        var abandoned = unscoped(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("order_kind", KIND_QUICK_PAY).eq("status", OrdSubOrder.WAIT_PAY).eq("pay_state", "UNPAID")
+                .lt("created_at", cutoff)
+                .notExists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
+                        + " AND t.store_order_no=ord_store_order.store_order_no AND (t.status IN"
+                        + " ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') OR t.updated_at >= {0})", cutoff)
+                // 收过一部分钱的不自动取消，留给店员退款或补收
+                .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
+                        + " AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0")
+                .orderByAsc("id").last("LIMIT " + Math.max(1, limit))));
+        int cancelled = 0;
+        for (var order : abandoned) {
+            try {
+                cancel(new Scope(order.getEntityNo(), order.getStoreNo(), "SYSTEM", false, false), order.getStoreOrderNo(),
+                        "QUICK_PAY_TIMEOUT");
+                cancelled++;
+            } catch (RuntimeException e) {
+                log.warn("[store-order] 快捷支付 {} 这一轮不取消：{}", order.getStoreOrderNo(), e.toString());
+            }
+        }
+        return cancelled;
     }
 
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
@@ -245,6 +329,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         Map<String, TaxClass> taxClasses = skuNos.isEmpty() ? Map.of()
                 : pricingPolicies.taxClasses(policyScope(scope), skuNos);
         boolean industry = industry(cmd);
+        boolean offline = cmd.source().offline() != null;
         var lines = new ArrayList<OrdItem>();
         long goodsMinor = 0;
         InvoicePort.StoreSettings settings = null;
@@ -269,7 +354,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
                     item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
                 }
-            } else if (OrdItem.LINE_SKU.equals(line.kind())) {
+            } else if (OrdItem.LINE_SKU.equals(line.kind())
+                    && !(offline && !sellsHere(scope, snapshots.get(line.skuNo())))) {
                 var sku = snapshots.get(line.skuNo());
                 if (sku == null || !scope.entityNo().equals(sku.merchantNo())
                         || sku.storeNo() != null && !scope.storeNo().equals(sku.storeNo()))
@@ -299,6 +385,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     }
                 }
             } else {
+                // 离线单的货号已不在本店：照收，记成手输行
+                item.setLineKind(OrdItem.LINE_CUSTOM);
                 // 自订行没有商品：goods_no / sku_no 是 NOT NULL 列，存空串（不是任何商品号）
                 item.setGoodsNo("");
                 item.setSkuNo("");
@@ -339,10 +427,15 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
 
+    private static boolean sellsHere(Scope scope, SkuSnapshot sku) {
+        return sku != null && scope.entityNo().equals(sku.merchantNo())
+                && (sku.storeNo() == null || scope.storeNo().equals(sku.storeNo()));
+    }
+
     private String insert(Scope scope, CreateCmd cmd, String keyHash, String replaces, Plan plan,
             java.util.concurrent.atomic.AtomicReference<String> locked) {
         var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
-        String memberNo = cmd.activityFactsVersion() == null ? null : cmd.memberNo();
+        String memberNo = cmd.memberNo();
         String memberUser = memberNo == null ? null
                 : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
         var sub = new OrdSubOrder();
@@ -359,8 +452,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setIdentityRevision(null);
         sub.setAdmissionKind(STORE_SALE);
         // 订单改造 V2：餐饮后付结帐也建门店销售单（收款、现金、退款都按 STORE_SALE 走通用链），caller 记行业
-        sub.setCaller(industry(cmd) ? cmd.caller() : CALLER);
-        sub.setFulfillment(cmd.fulfillment());
+        sub.setCaller(industry(cmd) ? cmd.source().caller() : CALLER);
+        sub.setFulfillment(cmd.source().fulfillment());
+        sub.setOrderKind(kind(cmd));
+        sub.setRemark(cmd.remark());
+        var offline = cmd.source().offline();
+        sub.setOperatorNo(offline == null ? scope.operatorNo() : offline.staffNo());
+        if (offline != null) sub.setPayScene(SCENE_OFFLINE);
         sub.setEntityNo(scope.entityNo());
         sub.setStoreNo(scope.storeNo());
         sub.setTrafficSource(OrdSubOrder.TRAFFIC_MERCHANT_OWNED);
@@ -376,7 +474,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setRequireBuyerConfirm(0);
         sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         // 订单改造 Q1：零售建单即结帐；门店订单列表按 checkout_at 排序、走 idx_store_channel_time
-        sub.setCheckoutAt(java.time.LocalDateTime.now());
+        sub.setCheckoutAt(offline == null ? java.time.LocalDateTime.now()
+                : java.time.LocalDateTime.ofInstant(offline.orderedAt(), java.time.ZoneId.systemDefault()));
         subOrders.insert(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         for (var item : plan.lines()) {
@@ -445,7 +544,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
                 buyer(cmd.buyer()));
         // 最后一步才锁：前面任何一步失败都不用放锁。行业单不锁：菜的库存在加菜时已由行业的库存生命周期处理
-        if (!industry(cmd) && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
+        // 离线单也不锁：货已经拿走，收银机另报线下卖出扣库存
+        if (!industry(cmd) && offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
         return subNo.value();
     }
 
@@ -490,7 +590,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView get(Scope scope, String storeOrderNo) {
-        return view(scope, unscoped(() -> requireOrder(scope, storeOrderNo)));
+        // 看单与收款认同一类单（含美业柜台单）；取消、补开票资料仍只认门店销售单
+        var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo)));
+        if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return view(scope, sub);
     }
 
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {
@@ -527,7 +632,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }).toList();
         return new StoreSaleView(sub.getStoreOrderNo(), sub.getClientOrderNo(), status(sub),
                 sub.getCurrency(), sub.getPayAmount(), paidMinor, sub.getInvoiceTiming(), lineViews, readiness,
-                refunds);
+                refunds, sub.getOrderKind(), sub.getRemark());
     }
 
     private static String status(OrdSubOrder sub) {
@@ -634,12 +739,21 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.spi.pay.OpenCollectionPort> openCollections;
 
+    /** 收款尝试表里的收款码 / 付款链接（ADR-071）；单测装配可为空 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.trade.service.CollectionAttempts> collectionAttempts;
+
     @Override
     public StoreSaleView cancel(Scope scope, String storeOrderNo, String reason) {
         var order = unscoped(() -> requireOrder(scope, storeOrderNo));
         // 订单改造 C6：先作废本单还开着的收款码 / 付款链接（调支付服务，放在事务外）。作废不了或已收了钱就不取消；
         // 作废后取消没成（比如这时被付清）也无妨：收款单作废了，再出一组码即可
         if (OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
+            // ADR-071：收款尝试表里待付的收款码 / 付款链接先撤回（放开占用），再整单作废其余还开着的收款单
+            var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
+            if (attempts != null && !attempts.revokeActive(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
+                throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+            }
             var open = openCollections == null ? null : openCollections.getIfAvailable();
             if (open != null && !open.voidOpen(order.getStoreNo(), order.getStoreOrderNo(), scope.operatorNo())) {
                 throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);

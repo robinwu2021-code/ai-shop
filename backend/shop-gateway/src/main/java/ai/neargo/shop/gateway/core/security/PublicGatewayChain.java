@@ -34,10 +34,12 @@ public class PublicGatewayChain {
                 // 这一跳只解析码并 302 到门店页，不读任何用户数据。
                 // /l/** 是通用短链（TDD-收件人物流触达 §4.2）：s.hxmall.top 转进来，
                 // 解短码 302 到微信 URL Link；收件人同样没登录。与 /s 分开，理由见 ShortLinkController。
+                // /public/standee/** 是立牌付款建单：扫码的顾客没登录，按 IP 和按码限流（StandeeOrderController）。
                 // **显式写出来**：不写就是靠「碰巧没有一条链匹配它所以放行」，
                 // 而那种性质会在有人把 securityMatcher 改宽时静默消失。
                 .securityMatcher("/common/**", "/callback/**", "/actuator/**",
-                        "/uploads/**", "/media/**", "/s/**", "/l/**", "/public/invoice-deliveries/**")
+                        "/uploads/**", "/media/**", "/s/**", "/l/**", "/public/invoice-deliveries/**",
+                        "/public/standee/**")
                 .cors(c -> c.configurationSource(cors))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

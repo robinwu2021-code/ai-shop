@@ -9950,6 +9950,90 @@
           "ar": "الدفع الإلكتروني"
         },
         {
+          "key": "bizPay.orderRefund.failedTitle",
+          "zh-CN": "退款没有全部成功",
+          "en": "Part of the refund failed",
+          "ar": "فشل جزء من الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.legsHint",
+          "zh-CN": "按付款倒序退：{legs}",
+          "en": "Latest payment first: {legs}",
+          "ar": "من أحدث دفعة: {legs}"
+        },
+        {
+          "key": "bizPay.orderRefund.maxHint",
+          "zh-CN": "这张订单最多可退 {amount}",
+          "en": "Up to {amount} can be refunded for this order",
+          "ar": "يمكن استرداد حتى {amount} من هذا الطلب"
+        },
+        {
+          "key": "bizPay.orderRefund.none",
+          "zh-CN": "这张订单没有可退的金额",
+          "en": "Nothing left to refund on this order",
+          "ar": "لا يوجد مبلغ قابل للاسترداد في هذا الطلب"
+        },
+        {
+          "key": "bizPay.orderRefund.resultTitle",
+          "zh-CN": "退款已提交",
+          "en": "Refund submitted",
+          "ar": "تم إرسال الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.route.CASH",
+          "zh-CN": "退现金 {amount}",
+          "en": "{amount} in cash",
+          "ar": "{amount} نقدًا"
+        },
+        {
+          "key": "bizPay.orderRefund.route.ORIGINAL",
+          "zh-CN": "原路退回 {amount}",
+          "en": "{amount} to the original account",
+          "ar": "{amount} إلى الحساب الأصلي"
+        },
+        {
+          "key": "bizPay.orderRefund.route.TERMINAL",
+          "zh-CN": "到刷卡机退 {amount}",
+          "en": "{amount} on the card terminal",
+          "ar": "{amount} على جهاز البطاقات"
+        },
+        {
+          "key": "bizPay.orderRefund.state.FAILED",
+          "zh-CN": "退款失败",
+          "en": "failed",
+          "ar": "فشل"
+        },
+        {
+          "key": "bizPay.orderRefund.state.GO_TERMINAL",
+          "zh-CN": "请到刷卡机上完成",
+          "en": "finish it on the card terminal",
+          "ar": "أكمل العملية على جهاز البطاقات"
+        },
+        {
+          "key": "bizPay.orderRefund.state.MANUAL_CONFIRM",
+          "zh-CN": "结果待人工确认，请勿重复退款",
+          "en": "awaiting manual confirmation, do not refund again",
+          "ar": "بانتظار التأكيد اليدوي، لا تكرر الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.state.RETURN_CASH",
+          "zh-CN": "请把现金退给顾客",
+          "en": "hand the cash to the customer",
+          "ar": "سلّم النقد للعميل"
+        },
+        {
+          "key": "bizPay.orderRefund.state.SUCCEEDED",
+          "zh-CN": "已退款",
+          "en": "refunded",
+          "ar": "تم الاسترداد"
+        },
+        {
+          "key": "bizPay.orderRefund.state.WAIT",
+          "zh-CN": "处理中",
+          "en": "in progress",
+          "ar": "قيد المعالجة"
+        },
+        {
           "key": "bizPay.qr.add",
           "zh-CN": "生成收款码",
           "en": "Create payment code",
@@ -9981,9 +10065,21 @@
         },
         {
           "key": "bizPay.qr.disableHint",
-          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；需要时重新生成一张。",
-          "en": "Customers who scan it will be told it is no longer valid. This can't be undone; create a new one if needed.",
-          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا. لا يمكن التراجع؛ أنشئ رمزًا جديدًا عند الحاجة."
+          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；已经打开的付款页还能付完。",
+          "en": "Customers who scan it will be told it is no longer valid, and this can't be undone. Payment pages already open can still be paid.",
+          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا، ولا يمكن التراجع. صفحات الدفع المفتوحة بالفعل يمكن إتمامها."
+        },
+        {
+          "key": "bizPay.qr.disableVoid",
+          "zh-CN": "停用，并作废还没付的单",
+          "en": "Disable and void unpaid orders",
+          "ar": "إيقاف وإلغاء الطلبات غير المدفوعة"
+        },
+        {
+          "key": "bizPay.qr.disableVoidHint",
+          "zh-CN": "停用后顾客再扫会提示已失效，不能恢复；已经打开的付款页也立刻不能付。",
+          "en": "Customers who scan it will be told it is no longer valid, and this can't be undone. Payment pages already open stop working right away.",
+          "ar": "سيُبلَّغ من يمسحه بأنه لم يعد صالحًا، ولا يمكن التراجع. صفحات الدفع المفتوحة تتوقف فورًا."
         },
         {
           "key": "bizPay.qr.empty",
@@ -10098,6 +10194,12 @@
           "zh-CN": "退款原因",
           "en": "Reason",
           "ar": "السبب"
+        },
+        {
+          "key": "bizPay.refundPending.MANUAL_CONFIRM",
+          "zh-CN": "待人工确认",
+          "en": "awaiting manual confirmation",
+          "ar": "بانتظار التأكيد اليدوي"
         },
         {
           "key": "bizPay.refundStatus.APPROVED",
@@ -35133,16 +35235,64 @@
           "ar": "حالة أمر الدفع ({0}) لا تسمح بهذه العملية"
         },
         {
+          "key": "err.pay.refund_account_disabled",
+          "zh-CN": "这笔款项的收款账户已停用，暂时不能退款，请联系平台",
+          "en": "The collecting account for this payment is disabled; refunds are not possible for now. Please contact the platform",
+          "ar": "حساب التحصيل لهذه الدفعة معطَّل؛ لا يمكن الاسترداد حاليًا. يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "err.pay.refund_before_capture",
+          "zh-CN": "这笔刷卡还没请款：当天只能整笔撤销，部分退款请等请款完成（通常次日）再退",
+          "en": "This card payment is not captured yet: today it can only be voided in full; refund part of it after capture (usually the next day)",
+          "ar": "لم تتم تسوية دفعة البطاقة بعد: يمكن إلغاؤها بالكامل اليوم فقط؛ استرد جزءًا منها بعد التسوية (عادةً في اليوم التالي)"
+        },
+        {
+          "key": "err.pay.refund_capture_in_progress",
+          "zh-CN": "这笔刷卡正在请款，请稍后再退",
+          "en": "This card payment is being captured; please refund it later",
+          "ar": "جارٍ تسوية دفعة البطاقة؛ يُرجى الاسترداد لاحقًا"
+        },
+        {
+          "key": "err.pay.refund_count_exhausted",
+          "zh-CN": "这笔付款的部分退款次数已用完",
+          "en": "No partial refunds are left for this payment",
+          "ar": "لم تتبقَّ عمليات استرداد جزئي لهذه الدفعة"
+        },
+        {
           "key": "err.pay.refund_exceeds",
           "zh-CN": "退款金额超出可退余额（可退 {0}）",
           "en": "Refund exceeds the refundable balance ({0})",
           "ar": "مبلغ الاسترداد يتجاوز الرصيد القابل للاسترداد ({0})"
         },
         {
+          "key": "err.pay.refund_full_only",
+          "zh-CN": "这种付款方式只能整笔退款",
+          "en": "This payment method can only be refunded in full",
+          "ar": "لا يمكن استرداد طريقة الدفع هذه إلا بالكامل"
+        },
+        {
+          "key": "err.pay.refund_not_supported",
+          "zh-CN": "这种付款方式不支持退款",
+          "en": "This payment method does not support refunds",
+          "ar": "طريقة الدفع هذه لا تدعم الاسترداد"
+        },
+        {
           "key": "err.pay.refund_operator_required",
           "zh-CN": "退款必须由商家操作员发起",
           "en": "A refund must be requested by a merchant operator",
           "ar": "يجب أن يطلب الاسترداد مشغّل التاجر"
+        },
+        {
+          "key": "err.pay.refund_too_soon",
+          "zh-CN": "离上次退款太近，请稍后再退",
+          "en": "Too soon after the last refund; please try again later",
+          "ar": "الوقت قصير جدًا منذ آخر استرداد؛ يُرجى المحاولة لاحقًا"
+        },
+        {
+          "key": "err.pay.refund_window_passed",
+          "zh-CN": "已超过这种付款方式的可退款天数",
+          "en": "The refund period for this payment method has passed",
+          "ar": "انتهت مدة الاسترداد لطريقة الدفع هذه"
         },
         {
           "key": "err.pay.standalone_unavailable",
@@ -35763,6 +35913,12 @@
           "ar": "مبلغ الدفعة لا يطابق المبلغ المتبقي المستحق على هذا الطلب"
         },
         {
+          "key": "err.trade.store_order_collection_in_progress",
+          "zh-CN": "顾客可能正在用收款码或付款链接付款，请稍后再试，或先到订单查看收款结果",
+          "en": "The customer may be paying with the QR code or payment link; try again shortly or check the order's payments first",
+          "ar": "قد يكون العميل يدفع عبر رمز الدفع أو رابط الدفع؛ حاول مرة أخرى بعد قليل أو تحقق من مدفوعات الطلب أولًا"
+        },
+        {
           "key": "err.trade.store_order_collection_pending",
           "zh-CN": "这张订单的收款码或付款链接还有付款在确认中，请稍后再取消",
           "en": "A QR code or pay link payment for this order is still being confirmed; try cancelling again later",
@@ -35779,6 +35935,12 @@
           "zh-CN": "这笔收款所属的门店订单已付清，不能作废或更正；如需退钱请走退款",
           "en": "The store order this payment belongs to is already paid, so the payment cannot be voided or corrected; use a refund instead",
           "ar": "طلب المتجر المرتبط بهذه الدفعة مدفوع بالكامل، لذا لا يمكن إلغاء الدفعة أو تصحيحها؛ استخدم الاسترداد بدلًا من ذلك"
+        },
+        {
+          "key": "err.trade.store_order_refund_required",
+          "zh-CN": "这笔付款属于门店订单，请在订单里退款",
+          "en": "This payment belongs to a store order; please refund it from the order",
+          "ar": "هذه الدفعة تابعة لطلب في المتجر؛ يُرجى استردادها من الطلب"
         },
         {
           "key": "err.trade.store_order_state_invalid",
@@ -35905,6 +36067,42 @@
           "zh-CN": "汎宇",
           "en": "Universal EC",
           "ar": "Universal EC"
+        },
+        {
+          "key": "msg.refund_fail.deposit_short",
+          "zh-CN": "商家在支付渠道的退款准备金不足，请联系平台",
+          "en": "The merchant refund reserve at the payment provider is insufficient; please contact the platform",
+          "ar": "رصيد الاسترداد للتاجر لدى مزود الدفع غير كافٍ؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.exceeds",
+          "zh-CN": "退款金额超过可退金额",
+          "en": "Refund exceeds the refundable amount",
+          "ar": "مبلغ الاسترداد يتجاوز المبلغ القابل للاسترداد"
+        },
+        {
+          "key": "msg.refund_fail.original_not_found",
+          "zh-CN": "支付渠道找不到原交易，请联系平台",
+          "en": "The payment provider cannot find the original transaction; please contact the platform",
+          "ar": "لم يعثر مزود الدفع على المعاملة الأصلية؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.other",
+          "zh-CN": "退款失败，请联系平台",
+          "en": "Refund failed; please contact the platform",
+          "ar": "فشل الاسترداد؛ يُرجى التواصل مع المنصة"
+        },
+        {
+          "key": "msg.refund_fail.promotion_full_only",
+          "zh-CN": "这笔付款用了优惠，只能整笔退款",
+          "en": "This payment used a promotion and can only be refunded in full",
+          "ar": "استُخدم عرض ترويجي في هذه الدفعة ولا يمكن استردادها إلا بالكامل"
+        },
+        {
+          "key": "msg.refund_fail.window_passed",
+          "zh-CN": "已超过可退款期限，无法原路退",
+          "en": "The refund period has passed; this payment can no longer be refunded",
+          "ar": "انتهت مدة الاسترداد؛ لا يمكن استرداد هذه الدفعة"
         },
         {
           "key": "points.attention.body",
@@ -38148,41 +38346,6 @@
         "module": "commerce"
       },
       {
-        "host": "MallOrderStatusMapper",
-        "name": "COMPLETED",
-        "value": "COMPLETED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "FULFILLING",
-        "value": "FULFILLING",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "PENDING_PAYMENT",
-        "value": "PENDING_PAYMENT",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "FAILED",
-        "value": "FAILED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
-        "host": "MallOrderStatusMapper",
-        "name": "CLOSED",
-        "value": "CLOSED",
-        "zh": "",
-        "module": "commerce"
-      },
-      {
         "host": "ElecInternal",
         "name": "RESULT_QUOTED",
         "value": "QUOTED",
@@ -40045,6 +40208,97 @@
         "module": "shop-base"
       },
       {
+        "host": "PaymentMethods",
+        "name": "CARD",
+        "value": "CARD",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "CARD_WEB",
+        "value": "CARD_WEB",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "APPLE_PAY",
+        "value": "APPLE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "GOOGLE_PAY",
+        "value": "GOOGLE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "SAMSUNG_PAY",
+        "value": "SAMSUNG_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "LINE_PAY",
+        "value": "LINE_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "TWQR",
+        "value": "TWQR",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "JKO_WALLET",
+        "value": "JKO_WALLET",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "ICASH_PAY",
+        "value": "ICASH_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "PI_WALLET",
+        "value": "PI_WALLET",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "PAYBY",
+        "value": "PAYBY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "WECHAT_PAY",
+        "value": "WECHAT_PAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "ALIPAY",
+        "value": "ALIPAY",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "Reverse",
         "name": "KIND_POI",
         "value": "POI",
@@ -40329,6 +40583,13 @@
         "name": "OPSKIT",
         "value": "OPSKIT",
         "zh": "审批与工单服务 OpsKit（独立仓库、独立部署。",
+        "module": "shop-base"
+      },
+      {
+        "host": "ServiceName",
+        "name": "PLATSTORE",
+        "value": "PLATSTORE",
+        "zh": "商城服务（独立仓库、独立部署）。",
         "module": "shop-base"
       },
       {
@@ -43980,6 +44241,13 @@
       },
       {
         "host": "OrdSubOrder",
+        "name": "DINE_BATCH",
+        "value": "DINE_BATCH",
+        "zh": "餐饮后付点菜单：钱由结账单收，所有成交统计都不算它，否则同一桌算两次",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdSubOrder",
         "name": "WAIT_PAY",
         "value": "WAIT_PAY",
         "zh": "",
@@ -44480,6 +44748,41 @@
         "name": "OWNER",
         "value": "SHOP_MANUAL",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "TERMINAL_READER",
+        "value": "TERMINAL_READER",
+        "zh": "终端读取：P3 刷卡，或店员扫顾客付款码（ADR-070 下同一入口）",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "TERMINAL_WALLET_QR",
+        "value": "TERMINAL_WALLET_QR",
+        "zh": "终端出示钱包码，顾客在 near-pay H5 收银台付",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "COLLECT_QR",
+        "value": "COLLECT_QR",
+        "zh": "门店订单收款码",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "COLLECT_LINK",
+        "value": "COLLECT_LINK",
+        "zh": "门店订单付款链接",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "COLLECT_STANDEE",
+        "value": "COLLECT_STANDEE",
+        "zh": "顾客扫门店立牌，自己输金额付",
         "module": "shop-core"
       },
       {
@@ -45835,6 +46138,13 @@
       },
       {
         "host": "SysMediaAsset",
+        "name": "MALL_RECEIPT",
+        "value": "MALLPAY",
+        "zh": "商城线下付款凭证",
+        "module": "shop-store-mybatis"
+      },
+      {
+        "host": "SysMediaAsset",
         "name": "AVATAR",
         "value": "AVATAR",
         "zh": "C 端用户头像，公开读（C-AC-08）。",
@@ -46383,33 +46693,6 @@
         "module": "shop-base"
       },
       {
-        "name": "CatalogErrorCode",
-        "values": [
-          "INVALID_ARGUMENT",
-          "NOT_FOUND",
-          "VERSION_CONFLICT",
-          "FORBIDDEN",
-          "IMMUTABLE_VERSION",
-          "CATEGORY_TOO_DEEP",
-          "CATEGORY_CYCLE",
-          "CATEGORY_HAS_CHILDREN",
-          "CATEGORY_IN_USE",
-          "CATEGORY_UNAVAILABLE"
-        ],
-        "zh": "Stable module outcomes; transport adapters map codes rather than parsing messages.",
-        "module": "commerce"
-      },
-      {
-        "name": "CatalogLockMode",
-        "values": [
-          "NONE",
-          "SHARED",
-          "EXCLUSIVE"
-        ],
-        "zh": "Shared current reads support READ COMMITTED and real READ ONLY host transactions.",
-        "module": "commerce"
-      },
-      {
         "name": "Cell",
         "values": [
           "ALLOW",
@@ -46600,17 +46883,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "DeliveryStatus",
-        "values": [
-          "SENT",
-          "RETRYABLE",
-          "UNKNOWN",
-          "PERMANENT_FAILURE"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Deployment",
@@ -46886,8 +47158,10 @@
           "STORE_ORDER_CURRENCY_MISMATCH",
           "STORE_ORDER_AMOUNT_EXCEEDS_DUE",
           "STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS",
+          "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
+          "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -47047,6 +47321,14 @@
           "PAY_ORDER_STATE",
           "PAY_REFUND_EXCEEDS",
           "PAY_REFUND_OPERATOR_REQUIRED",
+          "PAY_REFUND_BEFORE_CAPTURE",
+          "PAY_REFUND_CAPTURE_IN_PROGRESS",
+          "PAY_REFUND_ACCOUNT_DISABLED",
+          "PAY_REFUND_NOT_SUPPORTED",
+          "PAY_REFUND_FULL_ONLY",
+          "PAY_REFUND_WINDOW_PASSED",
+          "PAY_REFUND_COUNT_EXHAUSTED",
+          "PAY_REFUND_TOO_SOON",
           "PAY_OPERATOR_REQUIRED",
           "PAY_APPROVAL_SAME_PERSON",
           "PAY_BINDING_INVALID",
@@ -47265,19 +47547,6 @@
         ],
         "zh": "履约进度 —— 售后「货还能不能拦下来」的判据（TDD-售后规则-审核与部分退款 §2.1）。",
         "module": "shop-core"
-      },
-      {
-        "name": "Fulfillment",
-        "values": [
-          "WAIT_INVENTORY",
-          "PENDING",
-          "PROCESSING",
-          "PARTIAL",
-          "COMPLETED",
-          "FAILED"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Fulfillment",
@@ -47892,18 +48161,16 @@
         "module": "shop-gateway"
       },
       {
-        "name": "NoticeStatus",
+        "name": "NextStep",
         "values": [
-          "PENDING",
-          "SENDING",
-          "SENT",
-          "RETRYABLE",
-          "UNKNOWN",
-          "DEAD",
-          "SUPERSEDED"
+          "RETURN_CASH",
+          "GO_TERMINAL",
+          "WAIT",
+          "MANUAL_CONFIRM",
+          "NONE"
         ],
-        "zh": "",
-        "module": "commerce"
+        "zh": "下一步：退现金给客人、到刷卡机操作、等结果、等人工确认、没有了（已退或失败）",
+        "module": "shop-core"
       },
       {
         "name": "NumberingMode",
@@ -48012,15 +48279,6 @@
         ],
         "zh": "订单（ord_sub_order）状态。",
         "module": "shop-core"
-      },
-      {
-        "name": "Origin",
-        "values": [
-          "ORDER",
-          "GRANT"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Outcome",
@@ -48216,19 +48474,6 @@
         ],
         "zh": "收款开通状态。",
         "module": "shop-gateway"
-      },
-      {
-        "name": "Payment",
-        "values": [
-          "UNPAID",
-          "PAYING",
-          "PAYMENT_UNKNOWN",
-          "CANCEL_PENDING",
-          "PAID",
-          "CLOSED"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "PaymentEvent",
@@ -48724,17 +48969,6 @@
         "module": "shop-core"
       },
       {
-        "name": "Refund",
-        "values": [
-          "NONE",
-          "REFUNDING",
-          "PARTIAL",
-          "REFUNDED"
-        ],
-        "zh": "",
-        "module": "commerce"
-      },
-      {
         "name": "RefundProgress",
         "values": [
           "NONE",
@@ -48853,6 +49087,16 @@
         "module": "invoice"
       },
       {
+        "name": "Route",
+        "values": [
+          "CASH",
+          "TERMINAL",
+          "ORIGINAL"
+        ],
+        "zh": "退回路线：CASH 店员退现金、TERMINAL 到刷卡机退、ORIGINAL 系统原路退",
+        "module": "shop-core"
+      },
+      {
         "name": "RouteStyle",
         "values": [
           "PATH",
@@ -48870,16 +49114,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "SaleTarget",
-        "values": [
-          "PLAN",
-          "SKU",
-          "PRODUCT"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "SalesMode",
@@ -49572,15 +49806,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "UnusedDigital",
-        "values": [
-          "FULL_ORIGINAL_ALLOCATION",
-          "MANUAL_ONLY"
-        ],
-        "zh": "",
-        "module": "commerce"
       },
       {
         "name": "Usage",
@@ -51626,19 +51851,6 @@
         "zh": "支付方式。"
       },
       {
-        "name": "PayOrderStatus",
-        "client": "ops-web",
-        "values": [
-          "CREATED",
-          "AWAITING_PAYMENT",
-          "SUCCEEDED",
-          "PARTIALLY_REFUNDED",
-          "REFUNDED",
-          "CLOSED"
-        ],
-        "zh": ""
-      },
-      {
         "name": "PayQrKind",
         "client": "b-app",
         "values": [
@@ -53411,22 +53623,6 @@
       "name": "ORDER",
       "type": "Comparator<Row>",
       "value": "Comparator.comparingLong(Row::createdAt).reversed() .thenComparing(Row::model).thenComparing(Row::orderNo, Comparator.reverseOrder())",
-      "zh": "",
-      "module": "commerce"
-    },
-    {
-      "host": "CategoryService",
-      "name": "MAX_DEPTH",
-      "type": "int",
-      "value": "3",
-      "zh": "",
-      "module": "commerce"
-    },
-    {
-      "host": "MallRecoveryScheduler",
-      "name": "MAX_LIMIT",
-      "type": "int",
-      "value": "500",
       "zh": "",
       "module": "commerce"
     },
@@ -56060,6 +56256,14 @@
       "type": "String",
       "value": "\"X-Call-Source\"",
       "zh": "CallSource，经 CallSourceCodec 编码",
+      "module": "shop-base"
+    },
+    {
+      "host": "PaymentMethods",
+      "name": "ALL",
+      "type": "Set<String>",
+      "value": "Set.of(CARD, CARD_WEB, APPLE_PAY, GOOGLE_PAY, SAMSUNG_PAY, LINE_PAY, TWQR, JKO_WALLET, ICASH_PAY, PI_WALLET, PAYBY, WECHAT_PAY, ALIPAY)",
+      "zh": "",
       "module": "shop-base"
     },
     {
@@ -59255,6 +59459,30 @@
       "module": "shop-core"
     },
     {
+      "host": "CollectionEntry",
+      "name": "TERMINAL",
+      "type": "Set<String>",
+      "value": "Set.of(TERMINAL_READER, TERMINAL_WALLET_QR)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "COLLECT",
+      "type": "Set<String>",
+      "value": "Set.of(COLLECT_QR, COLLECT_LINK, COLLECT_STANDEE)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "CollectionEntry",
+      "name": "QR",
+      "type": "String",
+      "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
+      "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
       "host": "OrderStatusView",
       "name": "WAIT_PAY",
       "type": "String",
@@ -59311,6 +59539,14 @@
       "module": "shop-core"
     },
     {
+      "host": "Source",
+      "name": "RETAIL",
+      "type": "Source",
+      "value": "new Source(null, null, null)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "OfflineRecordServiceImpl",
       "name": "BIZ_NO",
       "type": "String",
@@ -59327,11 +59563,11 @@
       "module": "shop-core"
     },
     {
-      "host": "StoreSaleNumbers",
+      "host": "StoreOrderGate",
       "name": "COLLECTABLE",
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (caller = 'BEAUTY' AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。",
+      "zh": "SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）与统一退款的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。",
       "module": "shop-core"
     },
     {
@@ -59611,6 +59847,14 @@
       "name": "PERSON_RULE",
       "type": "RateRule",
       "value": "new RateRule(\"pwd-login-user\", Duration.ofMinutes(15), 10)",
+      "zh": "",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "CollectionNumbers",
+      "name": "STORE_ORDER",
+      "type": "String",
+      "value": "\"SOC\", BIZ_COLLECT = \"BZK\"",
       "zh": "",
       "module": "shop-gateway"
     },

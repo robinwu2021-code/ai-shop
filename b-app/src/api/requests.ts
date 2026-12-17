@@ -1432,4 +1432,6 @@ export interface RoleRefReq {
 export interface QrCodeRefReq {
   /** 收款码 */
   qrCode: string;
+  /** 同时作废这张码还没付的单：已打开的付款页立即不能付 */
+  voidUnpaid?: boolean;
 }

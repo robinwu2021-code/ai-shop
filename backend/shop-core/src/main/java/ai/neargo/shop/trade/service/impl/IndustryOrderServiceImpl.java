@@ -71,6 +71,7 @@ import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
+import ai.neargo.shop.trade.service.StoreOrderService;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -845,6 +846,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPayAmount(order.getPayAmount());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         sub.setCaller(order.getCaller());
+        // 后付点菜单的钱由结账单收，统计不能再算一次
+        sub.setOrderKind(command.mode() == Mode.POSTPAY ? StoreOrderService.KIND_DINE_BATCH
+                : StoreOrderService.KIND_NORMAL);
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
         sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));

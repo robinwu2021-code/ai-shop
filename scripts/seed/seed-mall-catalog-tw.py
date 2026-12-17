@@ -13,7 +13,7 @@
 不做：银行收款资料（运营在「收款资料」录入，付款期限填 24 小时 = 86400000 ms）、开关配置、市场启用。
 
 环境前提（缺了会在发布时被服务端拒绝，脚本会先检查并提示）：
-  - shop.commerce.mall.required-ends.RETAIL[0]=END_BIZ_APP、required-ends.FOOD[0]=END_BIZ_APP
+  - platstore 配 platstore.catalog.required-ends.RETAIL[0]=END_BIZ_APP、required-ends.FOOD[0]=END_BIZ_APP
   - accepted-deployments 里 END_BIZ_APP 的 allowed-business-types 含 RETAIL 与 FOOD，END_APP_POS 含 RETAIL
   - TW 市场已启用（TWD 金额网格可用）
   - END_BIZ_APP 一旦被方案引用，适用行业就不能再改（服务端规则）。所以必须在空目录上第一次跑，

@@ -7884,6 +7884,7 @@ App 外收款合计　🔒
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `qrCode` | `string` | 是 | 收款码 |
+| `voidUnpaid` | `boolean` | 否 | 同时作废这张码还没付的单：已打开的付款页立即不能付 |
 
 **出参**（`data`）
 
@@ -7922,6 +7923,7 @@ App 外收款合计　🔒
 | `requestedBy` | `string,null` | 是 | 发起的商家账号 |
 | `createdAt` | `number,null` | 是 | 发起时间（UTC 毫秒） |
 | `succeededAt` | `number,null` | 是 | 退成时间（UTC 毫秒）；未退成为空 |
+| `pendingReason` | `string,null` | 否 | 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 |
 
 
 #### GET `/biz/payment/statement`
@@ -11255,6 +11257,30 @@ _无字段_
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
 | `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
+
+
+### store-orders
+
+#### POST `/biz/store-orders/refunds`
+
+门店订单退款　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`OrderRefundResult`](#orderrefundresult)
+
+
+#### POST `/biz/store-orders/refunds/preview`
+
+门店订单退款预览　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`OrderRefundPreview`](#orderrefundpreview)
 
 
 ### store-spec-dims
@@ -16975,6 +17001,7 @@ Processing state of the order points refund projection.
 | `requestedBy` | `string,null` | 是 | 发起的商家账号 |
 | `createdAt` | `number,null` | 是 | 发起时间（UTC 毫秒） |
 | `succeededAt` | `number,null` | 是 | 退成时间（UTC 毫秒）；未退成为空 |
+| `pendingReason` | `string,null` | 否 | 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 |
 
 ### PayServiceStatus
 
@@ -17377,6 +17404,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `qrCode` | `string` | 是 | 收款码 |
+| `voidUnpaid` | `boolean` | 否 | 同时作废这张码还没付的单：已打开的付款页立即不能付 |
 
 ### Qualification
 

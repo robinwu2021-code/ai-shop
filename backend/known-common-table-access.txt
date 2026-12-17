@@ -23,7 +23,6 @@
 事件 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ManagedMappingProjectionService.java
 事件 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ResourceMappingServiceImpl.java
 事件 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ResourceMappingVerificationServiceImpl.java
-事件 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcCommerceEventPersistence.java
 事件 logistics/logistics-domain/src/main/java/ai/neargo/shop/logistics/compensation/CompensationSweeper.java
 事件 logistics/logistics-domain/src/main/java/ai/neargo/shop/logistics/port/LogisticsPortImpl.java
 事件 logistics/logistics-domain/src/main/java/ai/neargo/shop/logistics/push/PushIngestion.java
@@ -58,6 +57,7 @@
 事件 shop-core/src/main/java/ai/neargo/shop/trade/order/mapper/OrderPointsFactMapper.java
 事件 shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsOutboxConsumer.java
 事件 shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsPlacementWakeConsumer.java
+事件 shop-gateway/src/main/java/ai/neargo/shop/commercebridge/HostStoreCreationAuthority.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/FulfillmentStockIssueConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/RemoteInventoryLifecycleConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/invbridge/ServiceItemProjectionConsumer.java
@@ -103,8 +103,6 @@
 字典 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ChannelInboundServiceImpl.java
 字典 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ChannelOrderSourceEvidencePortImpl.java
 字典 ../backend-plugins/shop-commerce-integration/commerce-core/src/main/java/ai/neargo/shop/commerce/service/impl/ProviderServiceImpl.java
-字典 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/JdbcCatalogRepository.java
-字典 commerce/commerce-persistence/src/main/java/ai/neargo/commerce/persistence/catalog/SysBusinessTypeRepository.java
 字典 pay/pay-domain/src/main/java/ai/neargo/shop/pay/acquiring/route/RouteSelectionPolicy.java
 事件 pay/pay-domain/src/main/java/ai/neargo/shop/pay/mapper/points/PointsConfigurationMapper.java
 字典 pay/pay-domain/src/main/java/ai/neargo/shop/pay/merchant/backfill/impl/PayMerchantBackfillImpl.java

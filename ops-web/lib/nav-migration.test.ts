@@ -156,9 +156,13 @@ it('V670 adds exactly four reporting menus and grants only SUPER_ADMIN without a
 
 it('retains every frozen point identity from the original151 leaves', () => {
   expect(Object.keys(frozenBefore)).toHaveLength(151);
-  // 157 = 156 + 角色模板 + 发票模块的「电子发票」（/e-invoices，invoice V10） − 链条画像（V736 撤掉，TDD-进销存独立服务与多业态 §2.36）
-  const retired = new Set(['/merchants?tab=chain']);
-  expect(Object.keys(POINT_CODES)).toHaveLength(157);
+  // 156 = 156 + 发票模块的「电子发票」（/e-invoices，invoice V10） − 链条画像（V736 撤掉，TDD-进销存独立服务与多业态 §2.36）；148 = 再减旧「支付运营」8 页（V761），再加角色模板
+  const payOps = ['orders', 'exceptions', 'refunds', 'notifies', 'request-logs', 'qr-codes', 'apps', 'platform-keys'].map(k => `/pay-ops/${k}`);
+  const retired = new Set(['/merchants?tab=chain', ...payOps]);
+  const v761 = read('V761__retire_pay_ops_menu_points.sql');
+  expect(v761).not.toMatch(/\b(?:DELETE|sys_role)/i);
+  for (const href of payOps) expect(v761).toContain(`'${(frozenBefore as Record<string, string>)[href]}'`);
+  expect(Object.keys(POINT_CODES)).toHaveLength(149);
   for (const [href, code] of Object.entries(frozenBefore)) {
     if (retired.has(href)) expect(POINT_CODES[href], href).toBeUndefined();
     else expect(POINT_CODES[href], href).toBe(code);

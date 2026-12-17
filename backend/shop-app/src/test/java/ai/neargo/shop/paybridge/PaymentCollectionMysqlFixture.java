@@ -284,7 +284,7 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                 "SANDBOX",
                 "CH" + id,
                 System.currentTimeMillis(),
-                null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     /** A result as near-pay sends it from 2026-11-16: with the store it resolved from the order. */
@@ -293,7 +293,8 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
         return new PaymentCollectionFact(f.schemaVersion(), f.stateVersion(), f.eventId(), f.eventType(),
                 f.payAppId(), f.sourceType(), f.sourceId(), f.payOrderNo(), f.outOrderNo(), f.bizType(), f.bizNo(),
                 paymentStoreId, f.market(), f.currency(), f.amountMinor(), f.paidMinor(), f.paymentNo(),
-                f.outTradeNo(), f.payChannel(), f.channelTradeNo(), f.succeededAt(), storeNo, null, null);
+                f.outTradeNo(), f.payChannel(), f.channelTradeNo(), f.succeededAt(), storeNo, null, null,
+                null, null, null, null);
     }
 
     PaymentCollectionService.Accepted receive(long id) {

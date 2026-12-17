@@ -174,8 +174,22 @@ secs.forEach((s, si) => {
  * COMMUNITY_OPS 有 industry:manage，而没有任何功能点带这个码。
  * 一致性守卫第一次跑就是这么红的。
  */
+/*
+ * 已摘掉菜单入口、仍承载授权的点位（V761：旧「支付运营」8 页）。
+ * 点位码与授权不变，只是不再是菜单；支付中心的别名还按其中两个继承授权。
+ */
+const RETIRED_MENU_POINTS = [
+  ['OPS_FINANCE__PAY_ORDERS', '支付单', 'pay:order:view'],
+  ['OPS_FINANCE__PAY_EXCEPTIONS', '支付异常', 'pay:order:view'],
+  ['OPS_FINANCE__PAY_REFUNDS', '退款复核', 'pay:refund:view'],
+  ['OPS_FINANCE__PAY_NOTIFIES', '业务通知', 'pay:log:view'],
+  ['OPS_FINANCE__PAY_REQUEST_LOGS', '请求记录', 'pay:log:view'],
+  ['OPS_FINANCE__PAY_QR_CODES', '收款码', 'pay:qr:manage'],
+  ['OPS_FINANCE__PAY_APPS', '应用授权', 'pay:app:manage'],
+  ['OPS_FINANCE__PAY_PLATFORM_KEYS', '平台密钥', 'sec:key:view'],
+];
 // Existing ACTION identities survive when a new alias begins using their permission.
-const menuPerms = new Set(secs.flatMap(s => s.leaves.map(l => l.perm)));
+const menuPerms = new Set([...secs.flatMap(s => s.leaves.map(l => l.perm)), ...RETIRED_MENU_POINTS.map(r => r[2])]);
 menuPerms.delete('dashboard:overview:read');
 /*
  * 权限码模块前缀 → function_code。
@@ -205,6 +219,12 @@ for (const prefix of ['system', 'ops']) prefixToFn[prefix] = prefixToFn.iam;
 for (const alias of platformAliases) prefixToFn[alias.perm.split(':')[0]] ??= `OPS_${alias.functionKey.toUpperCase()}`;
 
 let actionSeq = 0;
+for (const [pc, name, ui] of RETIRED_MENU_POINTS) {
+  const back = map[ui];
+  actionSeq++;
+  points.push({ pc, perm: back, status: 'IMPLEMENTED' });
+  out.push(`INSERT INTO sys_function_point (point_code, function_code, name, group_name, href, ui_perm_code, perm_code, backend_status, ui_ready, matrix_code, point_type, gated_by, sort, created_at, updated_at) VALUES (${q(pc)}, 'OPS_FINANCE', ${q(name)}, '页面内操作', NULL, ${q(ui)}, ${q(back)}, 'IMPLEMENTED', 1, 'P-12.1', 'ACTION', NULL, ${900 + actionSeq}, NOW(), NOW());`);
+}
 for (const ui of Object.keys(map)) {
   if (menuPerms.has(ui)) continue;
   const back = map[ui];

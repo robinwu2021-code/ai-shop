@@ -53,10 +53,14 @@ public interface PaymentInternalApi {
     record RefundQuery(String refundNo, String outRefundNo) {
     }
 
-    /** near-pay {@code RefundView}；{@code status}：PREPARED / EXPIRED / PROCESSING / SUCCEEDED / FAILED / REJECTED */
+    /**
+     * near-pay {@code RefundView}；{@code status}：PREPARED / EXPIRED / PROCESSING / SUCCEEDED / FAILED / REJECTED。
+     * {@code failCode}：失败时渠道给的原因码（如 {@code REFUND:1163}）；{@code pendingReason}：处理中的子原因，
+     * {@code MANUAL_CONFIRM} 待人工确认。
+     */
     record RefundView(String refundNo, String payOrderNo, String kind, String status, Long amountMinor, String currency,
                       Boolean needCard, Long expireAt, String operator, String approver, String executedBy,
-                      Long executedAt) {
+                      Long executedAt, String failCode, String pendingReason) {
     }
 
     /** near-pay {@code TerminalPayViews.PrepareRefundReq}；{@code kind} 为 AUTO / VOID / REFUND，{@code approverNo} 可空 */

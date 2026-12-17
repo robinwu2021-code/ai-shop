@@ -140,7 +140,10 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/return"),
             // 订单改造 C4 出码与付款链接、C8 统一退款与查进度（单号都在请求体）：权限码由控制器判
             HostRoute.of("POST", "/biz/store-orders/collections"),
-            HostRoute.of("POST", "/biz/store-orders/refunds(?:/get)?"),
+            HostRoute.of("POST", "/biz/store-orders/refunds(?:/get|/preview)?"),
+            // 异常收款待办与确认退回：控制器 canBiz mch:pay:refund，按所选门店查
+            HostRoute.of("GET", "/biz/store-orders/abnormal-payments"),
+            HostRoute.of("POST", "/biz/store-orders/abnormal-payments/return"),
             // 店长授权（06 §6.10）：控制器 memberOfSelectedStore
             HostRoute.of("POST", "/biz/auth/manager-grants(?:/offline)?"),
             // 离线号段（D1）：控制器 merchantAccount

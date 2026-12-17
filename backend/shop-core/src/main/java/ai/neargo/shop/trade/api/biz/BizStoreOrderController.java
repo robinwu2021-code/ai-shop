@@ -24,6 +24,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import java.time.OffsetDateTime;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -75,7 +79,23 @@ public class BizStoreOrderController {
                         .map(a -> new AdjustmentCmd(a.kind(), a.name(), a.amountMinor(), a.activityNo())).toList(),
                 body.invoice() == null || body.invoice().buyer() == null ? null : buyer(body.invoice().buyer()),
                 body.invoice() == null ? null : body.invoice().timing(), body.activityFactsVersion(),
-                body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo()));
+                body.member() == null ? null : body.member().memberNo(), body.replacesStoreOrderNo(),
+                new StoreOrderService.Source(null, null, body.orderKind()), body.remark()));
+    }
+
+    /** 收银机断网时卖的单补进来，只记账；收款随后走 {@code POST /biz/payment/offline-records}。 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PostMapping("/biz/store-orders/offline-import")
+    public StoreOrderService.OfflineImportResult importOffline(
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
+            @RequestBody @Valid OfflineImportBody body) {
+        var scope = scope();
+        if (body.entityNo() != null && !body.entityNo().equals(scope.entityNo())) throw BizException.of(ErrorCode.FORBIDDEN);
+        boolean quickPay = "PAY".equals(body.trade()) && body.lines().stream().allMatch(l -> l.skuNo() == null);
+        return orders.importOffline(scope, new StoreOrderService.OfflineImportCmd(key, body.clientOrderNo(), body.localNo(),
+                body.deviceId(), body.staffId(), body.orderedAt().toInstant(), body.currency(), body.totalMinor(),
+                body.memberNo(), quickPay, body.lines().stream().map(l -> new StoreOrderService.OfflineLine(l.skuNo(),
+                        l.name(), l.qty(), l.unitPriceMinor(), l.discountMinor(), l.gift(), l.taxType())).toList()));
     }
 
     @PreAuthorize("@apiActionGuard.check()")
@@ -115,7 +135,8 @@ public class BizStoreOrderController {
     }
 
     /**
-     * 建单请求体（与 POS 契约同形，TDD §2）。{@code member}（会员载具，P3）本期收下不处理；
+     * 建单请求体（与 POS 契约同形，TDD §2）。{@code member}：会员号记到订单上；
+     * {@code orderKind} 不传 = {@code NORMAL}，{@code QUICK_PAY} 只收自订行；
      * {@code invoice.timing} 存在订单上，覆盖门店开票时机（P2）。
      */
     public record CreateBody(
@@ -127,7 +148,9 @@ public class BizStoreOrderController {
             @Valid MemberBody member,
             @Valid InvoiceBody invoice, @Min(1) @Max(1) Integer activityFactsVersion,
             // 22 号 D2：保留原单另开新单时带原门店订单号（OS）
-            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesStoreOrderNo) {}
+            @Pattern(regexp = "[A-Z0-9]{2,32}") String replacesStoreOrderNo,
+            @Pattern(regexp = "NORMAL|QUICK_PAY") String orderKind,
+            @Size(max = 255) String remark) {}
 
     /**
      * SKU 行要 skuNo，品名 / 课税别以商品资料为准（送了也不用）；自订行不收 skuNo，品名 / 课税别可空（= 待补，
@@ -162,6 +185,30 @@ public class BizStoreOrderController {
             return "ACTIVITY".equals(kind) ? activityNo != null && !activityNo.isBlank() && amountMinor < 0 : activityNo == null;
         }
     }
+
+    /** 离线单；班次、行业单据号等收银机自用的字段收下不存。{@code trade=PAY} 是只输金额的快捷支付 */
+    public record OfflineImportBody(
+            @NotNull @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String clientOrderNo,
+            @NotBlank @Size(max = 64) String localNo,
+            @NotBlank @Size(max = 64) String deviceId,
+            @NotBlank @Size(max = 64) String staffId,
+            @NotNull OffsetDateTime orderedAt,
+            @Size(max = 16) String trade,
+            @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
+            @Positive @Max(99_999_999_999L) long totalMinor,
+            @NotEmpty @Size(max = 200) List<@NotNull @Valid OfflineLineBody> lines,
+            @Size(max = 64) String entityNo,
+            @Size(max = 64) String memberNo,
+            @Pattern(regexp = "OFFLINE") String source) {}
+
+    public record OfflineLineBody(
+            @Size(min = 1, max = 64) String skuNo,
+            @Size(max = 256) String name,
+            @Min(1) @Max(9999) int qty,
+            @PositiveOrZero @Max(99_999_999_999L) long unitPriceMinor,
+            @PositiveOrZero @Max(99_999_999_999L) long discountMinor,
+            boolean gift,
+            @Pattern(regexp = TAX_TYPE) String taxType) {}
 
     public record MemberBody(@Size(max = 64) String memberNo) {}
 

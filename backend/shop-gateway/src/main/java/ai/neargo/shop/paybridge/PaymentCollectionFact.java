@@ -37,7 +37,12 @@ public record PaymentCollectionFact(
         /** The store near-pay resolved from the paid order; absent in senders before 2026-11-16. */
         @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String storeNo,
         @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String tenantNo,
-        @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo) {
+        @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String entityNo,
+        /** 以下四项 near-pay 扫码篇 NP-4 起才带：平台产品、付款方式、收款入口、终端号 */
+        @Size(max = 32) String platformProduct,
+        @Size(max = 32) String paymentMethod,
+        @Size(max = 32) String payEntry,
+        @Size(max = 64) String terminalNo) {
 
     /** 门店号与数字 id 至少给一个，否则无从定位门店 */
     @JsonIgnore

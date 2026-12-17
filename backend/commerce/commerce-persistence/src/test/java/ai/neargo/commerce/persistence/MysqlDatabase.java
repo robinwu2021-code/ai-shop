@@ -1,6 +1,5 @@
 package ai.neargo.commerce.persistence;
 
-import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -26,21 +25,6 @@ final class MysqlDatabase implements AutoCloseable {
         if (v == null || v.isBlank())
             throw new IllegalStateException("Real MySQL required: set " + key);
         return v;
-    }
-
-    void migrate() {
-        migrate(null);
-    }
-
-    /** {@code target} null = latest; otherwise stop at that version (for data-migration tests). */
-    void migrate(String target) {
-        var config = Flyway.configure();
-        if (target != null) config = config.target(target);
-        config.dataSource(ds)
-                .table("commerce_schema_history")
-                .locations("classpath:db/commerce/migration")
-                .load()
-                .migrate();
     }
 
     public void close() {

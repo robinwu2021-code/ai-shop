@@ -14,6 +14,58 @@ import org.apache.ibatis.annotations.Update;
 
 /** Maps App-entered offline receipts to the single trade payment journal. */
 public interface OfflinePaymentMapper extends TradeSqlMapper {
+
+    /**
+     * 一笔异常收款（{@code p}）该退回多少：多收（AMOUNT_MISMATCH）只退到账当时超出应付的部分，其余整笔。
+     * 只算到这一笔为止，之后再到的重复款不影响它，重发退款时金额不变。
+     */
+    String RETURN_DUE = """
+            (CASE WHEN p.exception_reason='AMOUNT_MISMATCH' THEN GREATEST(0, LEAST(p.amount_minor,
+                (SELECT SUM(x.amount_minor) FROM ord_payment x WHERE x.tenant_no='MAIN' AND x.store_order_no=p.store_order_no
+                    AND x.purpose='PAY' AND x.status='CONFIRMED' AND x.amount_minor>0 AND x.deleted=0 AND p.id>=x.id)
+                - (SELECT o.pay_amount FROM ord_store_order o WHERE o.tenant_no='MAIN' AND o.store_order_no=p.store_order_no)))
+                ELSE p.amount_minor END)""";
+
+    /** 待人工退回的异常收款：重复款、多收。取消后才到的自动退；刷卡机收的由终端异常单退回原终端 */
+    String ABNORMAL = """
+             p.tenant_no='MAIN' AND p.source='STORE_COLLECT' AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0
+                AND p.exception_reason IN ('DUPLICATE','AMOUNT_MISMATCH') AND p.pay_order_no IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
+                    AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)""";
+
+    record AbnormalPayment(String entityNo, String storeNo, String storeOrderNo, String recordNo, String payOrderNo, String reason,
+            Long paidMinor, Long returnMinor, String currency, String payChannel, LocalDateTime receivedAt,
+            String refundNo, LocalDateTime returnedAt, String returnedBy) { }
+
+    /** 异常收款待办。{@code done} 为假 = 还没退回，最早的在前；为真 = 已退回，最近的在前 */
+    @Select("""
+            <script>
+            SELECT p.entity_no, p.store_no, p.store_order_no, p.record_no, p.pay_order_no, p.exception_reason AS reason,
+                p.amount_minor AS paid_minor, """ + RETURN_DUE + """
+             AS return_minor, p.currency, p.pay_channel, p.received_at,
+                r.request_key AS refund_no, r.received_at AS returned_at, r.recorded_by AS returned_by
+            FROM ord_payment p LEFT JOIN ord_payment r ON r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
+                AND r.purpose='REFUND' AND r.note='RETURN' AND r.deleted=0
+            WHERE
+            """ + ABNORMAL + """
+                <if test="entityNo != null"> AND p.entity_no=#{entityNo} AND p.store_no=#{storeNo}</if>
+                <if test="payOrderNo != null"> AND p.pay_order_no=#{payOrderNo}</if>
+                <if test="done != null and done"> AND r.id IS NOT NULL ORDER BY r.id DESC</if>
+                <if test="done != null and !done"> AND r.id IS NULL AND """ + RETURN_DUE + """
+                 > 0 ORDER BY p.id</if>
+            LIMIT #{limit}
+            </script>
+            """)
+    List<AbnormalPayment> abnormalPayments(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+            @Param("payOrderNo") String payOrderNo, @Param("done") Boolean done, @Param("limit") int limit);
+
+    /** 一张门店订单上该退回的异常收款合计（退没退都算）：不属于这张订单的钱，判断「退完」时要扣掉 */
+    @Select("""
+            SELECT COALESCE(SUM(""" + RETURN_DUE + """
+            ),0) FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=#{no} AND p.source='STORE_COLLECT'
+                AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.exception_reason IS NOT NULL AND p.deleted=0
+            """)
+    long abnormalDue(String no);
     String SCOPE = " source='OFFLINE' AND offline_request_hash IS NOT NULL AND deleted=0 ";
     String PROJECTION = """
             SELECT id,tenant_no,entity_no,store_no,record_no,amount_minor,currency,
@@ -145,15 +197,17 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
      * （{@code refund_no} 只有 32 宽，超长时只写 request_key），{@code note} 记 VOID / REFUND。
      * <b>不带 {@code pay_order_no}</b>（唯一键归原收款行）、<b>不带 {@code order_no}</b>：按 order_no 求和全部来源的读口
      * （{@code PaymentPortImpl#paid}）看不到它；按 sub_order_no / biz_no 找得到。原收款行保持 CONFIRMED 不改。
+     * 付款方式与收款入口沿用原收款行（扫码篇 AS-4）；原行没记方式的旧数据仍记 CARD。
      */
     @Insert("""
-            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,pay_entry,
                 store_order_no,biz_type,biz_no,source,purpose,status,pay_channel,refund_no,request_key,corrects_record_no,
                 note,received_at,recorded_by)
-            VALUES('MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},'CARD',
+            SELECT 'MAIN',#{entityNo},#{storeNo},#{recordNo},#{amountMinor},#{currency},COALESCE(o.method,'CARD'),o.pay_entry,
                 #{subOrderNo},'SUB_ORDER',#{subOrderNo},'STORE_COLLECT','REFUND','CONFIRMED',#{payChannel},
                 CASE WHEN CHAR_LENGTH(#{refundNo}) <= 32 THEN #{refundNo} END,
-                #{refundNo},#{correctsRecordNo},#{kind},#{refundedAt},#{operator})
+                #{refundNo},#{correctsRecordNo},#{kind},#{refundedAt},#{operator}
+            FROM (SELECT 1 AS one) d LEFT JOIN ord_payment o ON o.tenant_no='MAIN' AND o.record_no=#{correctsRecordNo}
             """)
     int insertTerminalRefund(String entityNo, String storeNo, String recordNo, long amountMinor, String currency,
             String subOrderNo, String payChannel, String refundNo, String correctsRecordNo, String kind,
@@ -161,17 +215,24 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /**
      * 订单改造 C8：一张门店订单可退的收款来源（收进来的每一笔，最近的在前），各带已退累计（{@code corrects_record_no} 指向它的
-     * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款。
+     * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款
+     * （尝试行有终端号；收款码、付款链接也有尝试行但没有终端号，走原路退）。异常收款不在里面：重复款、晚到的整笔由退回处理，
+     * 多收的只剩属于订单的那部分。
      */
     @Select("""
-            SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.amount_minor,p.currency,
+            SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.currency,
+                p.amount_minor - CASE WHEN p.exception_reason='AMOUNT_MISMATCH' THEN """ + RETURN_DUE + """
+                 ELSE 0 END AS amount_minor,
                 CASE WHEN t.attempt_no IS NULL THEN 0 ELSE 1 END AS terminal,
                 COALESCE((SELECT SUM(-r.amount_minor) FROM ord_payment r WHERE r.tenant_no='MAIN'
-                    AND r.corrects_record_no=p.record_no AND r.purpose='REFUND' AND r.deleted=0),0) AS refunded_minor
+                    AND r.corrects_record_no=p.record_no AND r.purpose='REFUND' AND r.deleted=0
+                    AND NOT (COALESCE(p.exception_reason,'')='AMOUNT_MISMATCH' AND COALESCE(r.note,'')='RETURN')),0) AS refunded_minor
             FROM ord_payment p
             LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
+                AND t.terminal_no IS NOT NULL
             WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.purpose='PAY' AND p.status='CONFIRMED'
-                AND p.deleted=0 AND (p.source='STORE_COLLECT' OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
+                AND p.deleted=0 AND COALESCE(p.exception_reason,'') NOT IN ('DUPLICATE','LATE')
+                AND (p.source='STORE_COLLECT' OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
             ORDER BY p.id DESC
             """)
     List<java.util.Map<String, Object>> refundSources(String sub);
@@ -249,7 +310,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     java.util.Map<String, Object> lateOnlineRow(String no);
 
     /**
-     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（ord_terminal_payment 里有这张支付单）
+     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（尝试行有终端号）
      * 除外：near-pay 不接受终端单走普通退款，它由终端异常单「退回」到原终端执行（TDD-扫码付款与退款统一 AS-1）
      */
     @Select("""
@@ -259,7 +320,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                     AND r.purpose='REFUND' AND r.deleted=0)
                 AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
-                    AND t.pay_order_no=p.pay_order_no AND t.deleted=0)
+                    AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)
             ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);
@@ -280,12 +341,12 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     @Insert("""
             INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,
-                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel)
+                store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry,received_at)
             VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},
                 #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',#{row.subOrderNo},'STORE_COLLECT','PAY','CONFIRMED',
-                #{row.payOrderNo},#{row.payChannel})
+                #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},COALESCE(#{paidAt},NOW(3)))
             """)
-    int insertCollection(OrdStoreCollection row, String recordNo);
+    int insertCollection(OrdStoreCollection row, String recordNo, LocalDateTime paidAt);
 
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"

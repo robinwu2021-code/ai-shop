@@ -105,7 +105,7 @@ public class OrdPayGroup extends BaseEntity {
     /** 交易来源渠道：SELF 自有、MEITUAN、ELEME、DOUYIN 等外部平台 */
     private String channel;
 
-    /** 开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票 */
+    /** 开票时机：ON_PAID 付款即开、MANUAL 手动开、LATER 稍后开；空表示跟门店开票设定 */
     private String invoiceTiming;
 
     /** 到店单号：先吃后付时本次付款结清的到店单；普通网购为空 */

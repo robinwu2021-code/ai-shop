@@ -16,8 +16,7 @@ import { useLocaleStore } from "@/lib/stores/locale";
 import { createPayOpsClient, type PayOpsClient } from "@/app/payment-center/_api/client";
 import { createHttpPayCenterApi, isPayMock, type PayCenterApi } from "@/app/payment-center/_api/api";
 import { createMockPayCenterApi } from "@/app/payment-center/_api/mock";
-import type { DocumentType, RecognizeResult, RefundListRow } from "@/app/payment-center/_api/types";
-import { api } from "@/lib/api";
+import type { DocumentType, RecognizeResult } from "@/app/payment-center/_api/types";
 
 /** 支付中心列表页：ListPage + 当前账号的判权 + 当前操作人的草稿。 */
 export function PayListPage<T>(props: Omit<ListPageProps<T>, "allow" | "drafts"> & { draftPage?: string; resolve?: (id: string) => T | null | Promise<T | null> }) {
@@ -56,10 +55,6 @@ export function usePayCenterApi(): PayCenterApi {
   return React.useMemo(() => {
     if (isPayMock()) return (mockApi ??= createMockPayCenterApi());
     return createHttpPayCenterApi(client, {
-      refunds: {
-        list: (q) => api.payOpsRefunds(q) as Promise<RefundListRow[]>,
-        review: (no, body) => api.payOpsReviewRefund(no, body) as Promise<RefundListRow>,
-      },
       documents: { recognize: recognizeOnShop },
     });
   }, [client]);

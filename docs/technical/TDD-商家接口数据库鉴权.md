@@ -46,12 +46,12 @@
 ### 2026-12-17 七岗 P0 回归
 
 1. 用权限信号和双权限矩阵复现，验证同版本拒绝不会清空其他入口，跨店、撤权和失效会话仍关闭。
-2. V763 将会员快照改为 ALL，建单和会员两项缺一拒绝。联查 80 个资源、87 条动作规则，不变更共享角色。评价三张表经会员营销句柄读取。
+2. V764 将会员快照改为 ALL，建单和会员两项缺一拒绝。联查 80 个资源、87 条动作规则，不变更共享角色。评价三张表经会员营销句柄读取。
 3. Pocket 按权限订阅支付、查询订单与同步会员。无权页面不请求受限数据。部署前备份，部署后以独立 QA 七岗核对上下文、菜单、按钮和 API，明确标记未验证的交易。
 
 缓存回归验收先复现跨门店会员查询在直接换权后仍被拒绝，再让独立替换入口在平台事务内递增角色版本。角色服务已插入或乐观锁更新角色行时复用本次版本。用同一个员工 Token 验证授权、撤权和重新授权。
 
-1. 先写权限矩阵、规则失效和缓存测试，验证旧代码缺少实现。应用 [V761](../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)，资源重扫更新同一行，规则独立于 sys_api_resource_point 的重建。
+1. 先写权限矩阵、规则失效和缓存测试，验证旧代码缺少实现。应用 [V762](../../backend/shop-app/src/main/resources/db/migration/V762__api_action_rule.sql)，资源重扫更新同一行，规则独立于 sys_api_resource_point 的重建。
 2. 由现有 MerchantTokenAuthFilter 和 BizContextFilter 解析当前身份。MVC 绑定并验证 DTO 后，Spring 方法安全执行 `@PreAuthorize("@apiActionGuard.check(#body)")`。沿用 DEFER 扫描机制，无需新增代理，网关预检开关不能替代此处鉴权。
 3. [ApiActionGuard](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/ApiActionGuard.java) 要求显式 X-Store-No 与当前授权店一致，按 MVC 匹配的模板、HTTP 方法和 handler 选择资源。类型选择器 [OfflineRecordSelector](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/biz/OfflineRecordSelector.java) 提取 method。请求体只解析一次。
 4. [JdbcResourceStore](../../backend/shop-gateway/src/main/java/ai/neargo/shop/gateway/iam/resource/JdbcResourceStore.java) 单次关联资源、动作、权限点与功能。试点要求 SCAN、LOCAL、DEFER、无人工覆盖、未过期、启用、权限点为 BIZ 已实现。对 MySQL 忽略大小写的匹配结果，再精确核对动作值、选择器、路由、方法和处理器。断库或无有效规则时拒绝，属主也不例外。
@@ -66,7 +66,7 @@
 
 ## §4 部署与回退
 
-在网关实际访问的基础库核对表结构、备份现有资源和权限定义，再执行 V761。资源、权限点与四条动作均应可查。先发数据库再发应用，复验应放行及应拒绝交易。试点不允许热切换到单边校验。真实环境差异完成排查且四种方式、撤权、失败重试均通过后，再评审移除旧比较器。回退先还原带旧表达式的应用，保留数据库规则直到旧版接管，不能先删除规则。预置岗位变更独立于试点，不能自动在共享库执行。
+在网关实际访问的基础库核对表结构、备份现有资源和权限定义，再执行 V762。资源、权限点与四条动作均应可查。先发数据库再发应用，复验应放行及应拒绝交易。试点不允许热切换到单边校验。真实环境差异完成排查且四种方式、撤权、失败重试均通过后，再评审移除旧比较器。回退先还原带旧表达式的应用，保留数据库规则直到旧版接管，不能先删除规则。预置岗位变更独立于试点，不能自动在共享库执行。
 
 ## §5 验证
 
@@ -84,7 +84,7 @@
 - [ApiActionGuardTest](../../backend/shop-app/src/test/java/ai/neargo/shop/gateway/ApiActionGuardTest.java) 冻结原 SpEL 与数据库结果比对。按现金、转账、外部 POS、其他的顺序，无权为拒拒拒拒，仅现金为允拒拒拒，仅外部为拒允允允，两权为允允允允。16 项无差异。故意把现金改配到外部码，两种单码账号各产生一次差异并均被拒。另测店号不符、错误方法、失效或缺失资源、未知选择器、停用功能点和规则表不可用。
 - [BizOfflineRecordFlowTest](../../backend/shop-app/src/test/java/ai/neargo/shop/scenario/BizOfflineRecordFlowTest.java) 通过 Spring MockMvc、H2、真实方法安全代理创建自定义角色。同 Token 从仅现金切至仅外部，立即切换允许渠道。停用外部规则返回 10403，未增加流水，恢复后可记账。共 30 个记账相关测试。预置角色与自定义角色分开验证，H2 历史岗位种子不等同于已运行 18 的门店。
 - [RolePointCacheTest](../../backend/shop-app/src/test/java/ai/neargo/shop/gateway/RolePointCacheTest.java) 检查同版本连续读取两次仅访问一次权限点查询方法，版本变化后累计两次。验证主体隔离。未做高并发吞吐测试。
-- 隔离 MySQL 8.4 使用测试表结构，两次运行 V761 保留四条规则。实际查询四种方式均命中预期码，未知值、停用资源、失效资源、禁用动作和功能均无结果。SQL 排序规则会将小写 cash 匹配至大写 CASH，应用通过 DTO 校验和 Java 精确字符串比较排除。18 脚本修复缺失映射后角色版本增加 1，重复执行不再递增。
+- 隔离 MySQL 8.4 使用测试表结构，两次运行 V762 保留四条规则。实际查询四种方式均命中预期码，未知值、停用资源、失效资源、禁用动作和功能均无结果。SQL 排序规则会将小写 cash 匹配至大写 CASH，应用通过 DTO 校验和 Java 精确字符串比较排除。18 脚本修复缺失映射后角色版本增加 1，重复执行不再递增。
 - 在 backend 目录可使用下方命令。MySQL 验证单独执行。共享库发布前还需对照实际 sys_function_point.backend_status 列长度，确保能容纳 IMPLEMENTED。旧设计 DDL 标注 10 位，测试结构为 16 位。
 
 ```sh
@@ -94,13 +94,13 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 
 ## §6 对账
 
-[需求](../requirements/三端角色权限功能对齐清单.md) · [调用链](三组账号与权限/14-Pocket与服务端权限代码调用链.md) · [迁移](../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)。H2 生成器在当前分支会同时产生无关历史表差异，只纳入 V761 对应的建表和种子增量，MySQL 测试投影重新生成并校验。Pocket 的 40 个码与 43 项功能检查通过，无客户端契约变化。
+[需求](../requirements/三端角色权限功能对齐清单.md) · [调用链](三组账号与权限/14-Pocket与服务端权限代码调用链.md) · [迁移](../../backend/shop-app/src/main/resources/db/migration/V762__api_action_rule.sql)。H2 生成器在当前分支会同时产生无关历史表差异，只纳入 V762 对应的建表和种子增量，MySQL 测试投影重新生成并校验。Pocket 的 40 个码与 43 项功能检查通过，无客户端契约变化。
 
 ### §2 补充 · 收银商品读取
 
-试跑中建单岗位请求库存管理列表返回 70006。新增 GET /biz/register/products，仅限当前门店成员且要求 biz:order:create。分页 page、size 每页上限 50，响应 records、total、page、size。复用本店 ON_SALE 查询，只映射收银所需 SKU 条码、选项、售价与在售库存，不返回成本、草稿、审核数据。Pocket 无库存权限时走此端点，禁止请求后台商品列表、下架商品及库存管理明细。V764 后累计 81 条路由、88 条动作规则。验收应覆盖角色拒绝、门店边界、字段投影和页面可达性。
+试跑中建单岗位请求库存管理列表返回 70006。新增 GET /biz/register/products，仅限当前门店成员且要求 biz:order:create。分页 page、size 每页上限 50，响应 records、total、page、size。复用本店 ON_SALE 查询，只映射收银所需 SKU 条码、选项、售价与在售库存，不返回成本、草稿、审核数据。Pocket 无库存权限时走此端点，禁止请求后台商品列表、下架商品及库存管理明细。V765 后累计 81 条路由、88 条动作规则。验收应覆盖角色拒绝、门店边界、字段投影和页面可达性。
 
-81 隔离部署顺序为备份、V766、V767、对账、切换服务、复查。V767 补齐配送功能点并启用入口，不执行共享预置重写。核对 86 条路由、93 条规则和独立 QA 的 11 条映射。美业插件继续使用 BookingStoreScope 和 ServiceExecutionAccess 校验行业及员工绑定，未计入静态路由。
+81 隔离部署顺序为备份、V767、V768、对账、切换服务、复查。V768 补齐配送功能点并启用入口，不执行共享预置重写。核对 86 条路由、93 条规则和独立 QA 的 11 条映射。美业插件继续使用 BookingStoreScope 和 ServiceExecutionAccess 校验行业及员工绑定，未计入静态路由。
 
 收银端请求活动管理列表也受 API 权限限制。仅当前店有 biz:campaign 时加载管理数据，未授权时不发请求。收银提示不假设某个岗位必定有收款权限。门店准入只登记 GET，拒绝同路径其他方法。
 
@@ -110,11 +110,11 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 
 ### §2 补充 · 本人现金交班
 
-实测收款成功后收银员缺少全店查单权限，交班少计收入。新增 GET /biz/payment/shift-cash，openedAtMs 是本机开班毫秒时间，要求 pos:shift:own。交易库限定当前身份、主体、门店、币种、有效现金记录和时间，仅返回 count、amountMinor、currencyScale。V765 只补资源和规则，不改员工授权。测试同店两人隔离、时间范围、收银岗交班和七岗拒绝边界。纯现金岗有待同步单或读取失败时阻止不完整结算。其他渠道不使用该现金汇总。
+实测收款成功后收银员缺少全店查单权限，交班少计收入。新增 GET /biz/payment/shift-cash，openedAtMs 是本机开班毫秒时间，要求 pos:shift:own。交易库限定当前身份、主体、门店、币种、有效现金记录和时间，仅返回 count、amountMinor、currencyScale。V766 只补资源和规则，不改员工授权。测试同店两人隔离、时间范围、收银岗交班和七岗拒绝边界。纯现金岗有待同步单或读取失败时阻止不完整结算。其他渠道不使用该现金汇总。
 
 ### §2 资源准入修正
 
-推送检查发现收银只读资源与后台商品查询同属控制器。独立 BizRegisterController，保持 GET /biz/register/products、响应、当前门店和权限不变。V766 仅替换 V764 登记的原处理器。先更新冻结清单与架构测试，再运行生成器、接口对账和编译闸门。
+推送检查发现收银只读资源与后台商品查询同属控制器。独立 BizRegisterController，保持 GET /biz/register/products、响应、当前门店和权限不变。V767 仅替换 V765 登记的原处理器。先更新冻结清单与架构测试，再运行生成器、接口对账和编译闸门。
 
 ### §2 自提与零售交接执行计划
 1. 保持原有库表、预置角色及权限码，备份后只在 QA 主体创建线下测试 SKU、门店自提点、待拣单及七岗回归样例。先验证空数据、范围拒绝与回滚，再核对可见性。
@@ -133,6 +133,8 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 
 ### 81 双设备验收记录（2026-12-17）
 
-门店准入按方法登记五个接口。现金确认的顺序为单号预分配 → 门店归属锁 → 交易事务 → 锁定挂单与复核租约 → 门店销售单与库存预占 → 现金入账、库存确认与保存回执。重复付款核对同一员工、取单凭证、币种和金额后返回原回执。分库部署须先在交易库运行 14-pos-hold.sql，核对核销日志表，再在基础库执行 V768。
+门店准入按方法登记五个接口。现金确认的顺序为单号预分配 → 门店归属锁 → 交易事务 → 锁定挂单与复核租约 → 门店销售单与库存预占 → 现金入账、库存确认与保存回执。重复付款核对同一员工、取单凭证、币种和金额后返回原回执。分库部署须先在交易库运行 14-pos-hold.sql，核对核销日志表，再在基础库执行 V769。
 
 Pocket dfeb1dbd 在两个独立模拟器完成同店交接，挂单后重启服务仍可取单。双机订单和独立 API 重放测试各收现金 NT$1，库存 19 → 18 → 17，锁定 0。取单并发仅一次成功，交回后旧凭证与错误金额被拒。理货员核销被拒，店长一次成功，重复输入返回已核销。班次报表按时间统计正确，但付款表未关联班次号，交班后的独立 API 仍可收款，强制开班需要另行决策。
+
+合入主分支时原 V761 至 V768 顺延为 V762 至 V769，主分支 V761 继续用于支付菜单清理。81 试点按脚本内容手工执行过，升级前按脚本名和实际表结构、规则核对，避免按旧编号重复执行。

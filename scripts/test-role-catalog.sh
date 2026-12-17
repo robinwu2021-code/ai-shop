@@ -46,7 +46,7 @@ echo 'PASS: catalog, future grants, local precedence, retry, rollback, no resurr
 # Exercise menu visibility and resource identity against the actual n_common table definitions.
 sed -n '/^CREATE TABLE `sys_role_point` (/,/^)/p; /^CREATE TABLE `sys_api_resource` (/,/^)/p; /^CREATE TABLE `sys_function_point` (/,/^)/p' docs/technical/design/schema/ddl/02-n_common.sql | sql
 sed -n '/^ALTER TABLE `sys_function_point` MODIFY COLUMN `backend_status`/,/;$/p' "$dir/02-migrate.sql" | sql
-sed -n '/^CREATE TABLE IF NOT EXISTS sys_api_action_rule/,/^);/p' backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql | sql
+sed -n '/^CREATE TABLE IF NOT EXISTS sys_api_action_rule/,/^);/p' backend/shop-app/src/main/resources/db/migration/V762__api_action_rule.sql | sql
 sql -e "INSERT INTO sys_role_point(tenant_no,role_code,point_code,end_code) VALUES ('MAIN','ADMIN','OPS_IAM__TAB_ROLES','OPS')"
 for round in 1 2; do
     sql < backend/shop-app/src/main/resources/db/migration/V770__role_catalog_api.sql

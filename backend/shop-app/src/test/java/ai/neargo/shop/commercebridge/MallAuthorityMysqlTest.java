@@ -36,10 +36,8 @@ class MallAuthorityMysqlTest {
     @Test
     void pendingStoreProcurementUsesFreshRealAuthorityButBusinessEndRemainsClosed() throws Exception {
         try(var f=new AccessMysqlFixture()) {
-            new ai.neargo.commerce.persistence.CommerceMigrationRunner(f.ds).migrate();
             var ref=new ai.neargo.commerce.api.common.StoreRef("MAIN","S");
-            var subscriptions=new ai.neargo.commerce.persistence.JdbcSubscriptionRepository(f.ds,n->UUID.randomUUID().toString());
-            CommerceAccessSecurityFlowTest.seedSubscriptions(f,ref,subscriptions,new org.springframework.transaction.support.TransactionTemplate(f.manager));
+            f.grantFree(1);
             var resolver=new ai.neargo.shop.merchant.service.impl.BizIdentityResolverImpl(
                 f.mybatis.getMapper(ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper.class),
                 org.mockito.Mockito.mock(ai.neargo.shop.spi.user.PickupQueryPort.class),
@@ -59,7 +57,7 @@ class MallAuthorityMysqlTest {
             assertTrue(authority.authorize(buyer.actor(),ref,"commerce:mall:purchase").allowed());
             var endHost=new ShopCommerceActorAdapter(sessions,resolver,stores);
             var end=new ai.neargo.commerce.core.access.EndAccessService(
-                new ai.neargo.commerce.persistence.JdbcEndAccessRepository(f.ds),
+                new ai.neargo.commerce.persistence.JdbcPlatformEndAccessRepository(f.ds),
                 new ai.neargo.commerce.persistence.JdbcCommerceUnitOfWork(f.ds,f.manager),endHost,
                 org.mockito.Mockito.mock(ai.neargo.commerce.api.port.EndContextCodecPort.class),f.clock,Duration.ofMinutes(1));
             assertEquals(ai.neargo.commerce.api.access.AccessStatus.STORE_DISABLED,end.inspect(
@@ -171,77 +169,7 @@ class MallAuthorityMysqlTest {
                             new ai.neargo.commerce.api.common.RawPrincipalIdentity(
                                     "OPERATOR", "OPS", "someone-else"));
             assertFalse(authority.allowed(forged, "commerce:catalog:edit"));
-            new ai.neargo.commerce.persistence.CommerceMigrationRunner(f.ds).migrate();
-            var catalog =
-                    new ai.neargo.commerce.core.catalog.DefaultCatalogFacade(
-                            new ai.neargo.commerce.persistence.JdbcCatalogRepository(f.ds),
-                            new ai.neargo.commerce.persistence.JdbcCommerceUnitOfWork(
-                                    f.ds, f.manager),
-                            authority,
-                            new ai.neargo.commerce.api.port.BusinessEndReadinessPort() {
-                                public boolean verified(
-                                        String tenant,
-                                        ai.neargo.commerce.api.catalog.BusinessEndDraft draft) {
-                                    return false;
-                                }
-
-                                public Set<String> requiredEntitlementCodes(
-                                        String tenant, String type) {
-                                    return Set.of();
-                                }
-                            },
-                            new ai.neargo.commerce.persistence.JdbcCommerceEventPersistence(f.ds),
-                            f.clock,
-                            name -> UUID.randomUUID().toString());
-            var mvc =
-                    org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-                                    new ai.neargo.commerce.starter.http
-                                            .CommerceCatalogHttpController(
-                                            catalog, authority, new ShopMallEnvelope()))
-                            .setControllerAdvice(new CommerceAccessErrors())
-                            .build();
-            String body =
-                    "{\"typeCode\":\"retail.cn:1\",\"name\":\"Retail\",\"sortOrder\":1,\"enabled\":false,\"expectedVersion\":0,\"reason\":\"native"
-                        + " mvc\"}";
-            assertEquals(
-                    200,
-                    mvc.perform(
-                                    org.springframework.test.web.servlet.request
-                                            .MockMvcRequestBuilders.post("/ops/business-types")
-                                            .contentType("application/json")
-                                            .content(body))
-                            .andReturn()
-                            .getResponse()
-                            .getStatus());
-            assertEquals(
-                    1,
-                    f.jdbc.queryForObject(
-                            "SELECT count(*) FROM sys_business_type WHERE"
-                                + " business_type_code='retail.cn:1'",
-                            Integer.class));
-            assertEquals(
-                    400,
-                    mvc.perform(
-                                    org.springframework.test.web.servlet.request
-                                            .MockMvcRequestBuilders.post("/ops/business-types")
-                                            .contentType("application/json")
-                                            .content(
-                                                    body.substring(0, body.length() - 1)
-                                                            + ",\"tenantNo\":\"evil\"}"))
-                            .andReturn()
-                            .getResponse()
-                            .getStatus());
             f.jdbc.update("DELETE FROM sys_role_point");
-            assertEquals(
-                    403,
-                    mvc.perform(
-                                    org.springframework.test.web.servlet.request
-                                            .MockMvcRequestBuilders.post("/ops/business-types")
-                                            .contentType("application/json")
-                                            .content(body))
-                            .andReturn()
-                            .getResponse()
-                            .getStatus());
             assertThrows(AccessDenied.class, () -> authority.operator("commerce:catalog:edit"));
             f.jdbc.update(
                     "INSERT INTO"

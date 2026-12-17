@@ -1,10 +1,10 @@
 # TDD-手持收银机离线同步-第二批（离线订单导入、积分入账）
 
-状态：**已确认**（2026-12-02 用户审定 Q1–Q4）· 待实现
+状态：**已实现**（2026-12-17，未合并、未上线；和设计不同的地方见 §6）
 关联：[第一批](TDD-手持收银机离线同步-第一批.md)；[TDD-统一订单与开票资料](TDD-统一订单与开票资料.md)（门店零售单 `POST /biz/store-orders`）；
 [TDD-手持收银机后端](TDD-手持收银机后端.md)（设备、操作人、班次的大设计，PR-2 起未开工）；
 pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineOrderImportRequest`、`points:credit`）。
-创建：2026-12-02 · 最后更新：2026-12-02
+创建：2026-12-02 · 最后更新：2026-12-17
 
 档位：1（新端点 + `ord_order` 加列）· 产出：本篇
 
@@ -131,22 +131,28 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | B 客户端定额 | 一个接口就完 | 违反积分域「只认已付订单事实」；设备被拿走或改包即可无限发积分；对不上账 | ❌ |
 | C 本期不做 | 零风险，导入可立即交付 | pocket 的离线会员积分体验缺一块 | 可接受的过渡 |
 
-## §5 对账三 · 实现 → 需求（测试，实现后填）
+## §5 对账三 · 实现 → 需求（测试）
 
-| AC | 测试方法 | 跑过 |
+测试都在 `StoreOrderMysqlTest`（MySQL 9，2026-12-17 全类 107 条通过）。没有另建 `OfflineOrderImportMysqlTest`。
+
+| 测试方法 | 管什么 |
+|---|---|
+| `h1OfflineOrderImportsAtItsOwnPriceAndSettlesWithTheOriginalTime` | 导入、离线成交价、操作人、机台、原始时间、付清 |
+| `h1OfflineOrderIsRefusedWhenTimeTotalOrLinesAreWrong` | 时间超窗、金额对不上、不能收的行 |
+| `h1OfflineOrderRefundsThroughTheUnifiedRefund` | 离线单退款走统一退款 |
+
+## §6 对账二 · 设计 → 实现
+
+| 设计 | 实际 | 原因 |
 |---|---|---|
-| AC1 | `OfflineOrderImportMysqlTest#imports_offline_order_as_pos_offline_awaiting_payment` | |
-| AC2 | `OfflineOrderImportMysqlTest#resend_returns_original_as_duplicate` | |
-| AC3 | `OfflineOrderImportMysqlTest#offline_order_never_auto_invoices_or_applies_activities` | |
-| AC4 | `OfflineOrderImportMysqlTest#offline_price_accepted_without_reprice_permission` | |
-| AC5 | `OfflineOrderImportMysqlTest#missing_sku_becomes_custom_line` | |
-| AC6 | `OfflineOrderImportMysqlTest#total_mismatch_is_rejected` | |
-| AC7 | `OfflineOrderImportMysqlTest#ordered_at_outside_window_is_rejected` | |
-| AC8 | `OfflineOrderImportMysqlTest#offline_payment_settles_with_received_at_and_no_reprint` | |
-| AC9 | `OfflineOrderImportMysqlTest#unknown_member_is_rejected` | |
-| AC11 | `OfflineOrderImportMysqlTest#records_operator_device_and_ordered_at` | |
+| `ord_order` 加 `ordered_at`、`operator_no`、`device_no` 三列 | 没有加列。店员写 `operator_no`，下单时间写 `checkout_at`（`ord_store_order` 已有）；机台写进备注「離線單 {本机单号}（機台 {机台号}）」 | 订单已改为 `ord_store_order`；机台号只供查单时看，不为它加列。要按机台统计时再加 |
+| 离线现金退款走 `offline-records` 的退款 | 走统一退款 `POST /biz/store-orders/refunds` | 有订单的收款都从订单退，见 [统一退款](TDD-订单改造C8-统一退款.md) |
 
-## §6 对账二 · 设计 → 实现（实现完再填）
+限制：
+
+- 断网超过 30 天的单补传会被拒，要人工处理。
+- 补传扣库存要 `biz:stock` 权限，店员可能没有，库存那一步会失败。订单和收款不受影响。
+- 餐饮离线收的现金，联网后不会自动关桌。
 
 ## §7 确认与完成
 
@@ -154,3 +160,4 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 |---|---|
 | 2026-12-02 | 草稿写成，待用户审 Q1–Q4 |
 | 2026-12-02 | 用户审定：Q1 本期不做积分（另立一项），Q2 照收，Q3 30 天，Q4 卡类拒收 |
+| 2026-12-17 | 实现完成（订单领域第 6 期 H1、H2），提交在 `claude/order-domain-a1`，未合并、未上线 |

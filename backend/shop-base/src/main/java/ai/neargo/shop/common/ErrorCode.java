@@ -414,10 +414,14 @@ public enum ErrorCode {
     STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031, "err.trade.store_order_amount_exceeds_due"),
     /** 指定终端收款：这张单已有一笔未结束或待人工处置的终端收款，先查看或撤回那一笔。 */
     STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
+    /** 子单有收款码 / 付款链接顾客正在付、或作废结果还不明：终端收款要等它收尾（扫码篇 M6a，ADR-071 Q2） */
+    STORE_ORDER_COLLECTION_IN_PROGRESS(20035, "err.trade.store_order_collection_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
     /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
+    /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
+    STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -1075,6 +1079,22 @@ public enum ErrorCode {
     PAY_REFUND_EXCEEDS(70086, "err.pay.refund_exceeds"),
     /** 退款必须由商家操作员发起：内部系统不能以系统身份退款 */
     PAY_REFUND_OPERATOR_REQUIRED(70087, "err.pay.refund_operator_required"),
+    /** 刷卡还没请款：当日只能整笔撤销，部分退款要等请款完成（通常次日）。near-pay 预建时问过渠道（扫码篇 NP-10） */
+    PAY_REFUND_BEFORE_CAPTURE(70200, "err.pay.refund_before_capture"),
+    /** 刷卡正在请款：请稍后再退。near-pay 预建时问过渠道（扫码篇 NP-10） */
+    PAY_REFUND_CAPTURE_IN_PROGRESS(70201, "err.pay.refund_capture_in_progress"),
+    /** 收款账户已停用（暂停或关闭）：不能退款，请联系平台（near-pay 退款准入第 3 步，扫码篇 M6b） */
+    PAY_REFUND_ACCOUNT_DISABLED(70202, "err.pay.refund_account_disabled"),
+    /** 这种付款方式不支持退款（目录 refund_mode = NONE，退款准入第 4 步） */
+    PAY_REFUND_NOT_SUPPORTED(70203, "err.pay.refund_not_supported"),
+    /** 这种付款方式只能整笔退款（目录 FULL_ONLY，如分期） */
+    PAY_REFUND_FULL_ONLY(70204, "err.pay.refund_full_only"),
+    /** 超过这种付款方式的可退天数 */
+    PAY_REFUND_WINDOW_PASSED(70205, "err.pay.refund_window_passed"),
+    /** 这笔付款的部分退款次数已用完 */
+    PAY_REFUND_COUNT_EXHAUSTED(70206, "err.pay.refund_count_exhausted"),
+    /** 离上次退款太近，渠道要求间隔一段时间再退 */
+    PAY_REFUND_TOO_SOON(70207, "err.pay.refund_too_soon"),
     /** 刷卡收款建单找不到发起人的在职员工号（mch_account_no）：near-pay 支付单必须有操作人，不建无人单（AS-A3） */
     PAY_OPERATOR_REQUIRED(70136, "err.pay.operator_required"),
     /** 两人复核：申请人、第一复核人、第二复核人不能是同一个人 */

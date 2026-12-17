@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
+import ai.neargo.shop.trade.service.StoreOrderRefundService.Preview;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
@@ -43,19 +44,28 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds")
     public RefundResult refund(@RequestBody @Valid RefundBody body) {
-        return refunds.refund(scope(), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
+        return refunds.refund(scope(true), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
                 body.requestKey()));
+    }
+
+    /** 退之前先看还能退多少、会怎么退；只读，不占额度。{@code storeOrderNo}、{@code payOrderNo} 给一个 */
+    @PreAuthorize("@perm.merchantAccount()")
+    @PostMapping("/biz/store-orders/refunds/preview")
+    public Preview preview(@RequestBody @Valid PreviewBody body) {
+        if (body.storeOrderNo() != null) return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
+        if (body.payOrderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return refunds.previewByPayment(scope(false), body.payOrderNo(), body.amountMinor());
     }
 
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
-        return refunds.get(scope(), body.storeOrderNo(), body.refundNo());
+        return refunds.get(scope(true), body.storeOrderNo(), body.refundNo());
     }
 
-    private Scope scope() {
+    private Scope scope(boolean write) {
         var ctx = BizContext.current();
-        if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND)) {
+        if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND) && (write || !ctx.can(BizPerms.PAY_COLLECT))) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
         String merchantNo = BizContext.requireMerchantNo();
@@ -71,6 +81,10 @@ public class BizStoreOrderRefundController {
             @Positive Long amountMinor,
             @Size(max = 128) String reason,
             @NotBlank @Size(min = 8, max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]+") String requestKey) {
+    }
+
+    public record PreviewBody(@Size(max = 64) String storeOrderNo, @Size(max = 64) String payOrderNo,
+            @Positive Long amountMinor) {
     }
 
     public record GetBody(

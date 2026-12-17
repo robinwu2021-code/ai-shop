@@ -1,8 +1,9 @@
 package ai.neargo.shop.commercebridge.approval;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import ai.neargo.commerce.api.mall.MallException;
+import ai.neargo.shop.commercebridge.PlatstoreCalls;
 import ai.neargo.shop.spi.approval.ApprovalApplyException;
 import ai.neargo.shop.spi.approval.ApprovalSubject;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -14,7 +15,6 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.zip.CRC32;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 「审批通过 → 运营再点执行」的商城审批（方案-第一批审批工作流 T9a、T9b）。
@@ -32,39 +32,37 @@ public abstract class MallGateSubject implements ApprovalSubject {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
 
-    protected final JdbcTemplate db;
-    /** 门店 → 所属主体：门店在平台基础库，经商户域的门店目录端口取，不在这里写 SQL */
-    private final java.util.function.Function<String, String> storeEntity;
-    protected final boolean split;
+    private final Sources sources;
 
+    /** 商城现状向 platstore 查询；门店 → 所属主体经商户域的门店目录端口取（商城侧也有一个同接口的适配器，按名字取商户域那个）。 */
     @Component
-    static final class Databases {
-        /** 商户域的门店目录实现（商城侧也有一个同接口的适配器，按名字取商户域那个） */
-        static final String STORE_DIRECTORY = "storeDirectoryPortImpl";
-        final JdbcTemplate mall;
-        final java.util.function.Function<String, String> storeEntity;
-        final boolean split;
+    static final class Sources {
+        private final org.springframework.beans.factory.ObjectProvider<PlatstoreCalls> mall;
+        private final org.springframework.beans.factory.BeanFactory beans;
 
-        Databases(JdbcTemplate legacy, org.springframework.beans.factory.BeanFactory beans,
-                @Value("${shop.modules.mall.datasource:}") String mallName) {
-            split = !mallName.isBlank();
-            mall = split ? new JdbcTemplate(beans.getBean(mallName + "DataSource", javax.sql.DataSource.class)) : legacy;
-            storeEntity = store -> {
-                var card = beans.getBean(STORE_DIRECTORY, StoreDirectoryPort.class)
-                        .cards(java.util.List.of(store)).get(store);
-                return card == null ? null : card.entityNo();
-            };
+        Sources(org.springframework.beans.factory.ObjectProvider<PlatstoreCalls> mall,
+                org.springframework.beans.factory.BeanFactory beans) {
+            this.mall = mall;
+            this.beans = beans;
+        }
+
+        String entity(String store) {
+            var card = beans.getBean("storeDirectoryPortImpl", StoreDirectoryPort.class)
+                    .cards(java.util.List.of(store)).get(store);
+            return card == null ? null : card.entityNo();
         }
     }
 
-    protected MallGateSubject(JdbcTemplate db, java.util.function.Function<String, String> storeEntity, boolean split) {
-        this.db = db;
-        this.storeEntity = storeEntity;
-        this.split = split;
+    protected MallGateSubject(Sources sources) {
+        this.sources = sources;
     }
 
-    protected MallGateSubject(JdbcTemplate db) {
-        this(db, store -> null, false);
+    /** 查不到商城时抛错：审批既不放行也不当成对象已变化。 */
+    final <T> T mall(String query, Ref ref, Class<T> type) {
+        var calls = sources.mall.getIfAvailable();
+        if (calls == null) throw new MallException("DEPLOYMENT_UNAVAILABLE");
+        if (!"MAIN".equals(ref.tenant())) throw new MallException("FORBIDDEN");
+        return calls.query(query, Map.of("store", ref.store(), "order", ref.order(), "subject", ref.subject()), type);
     }
 
     /** 门禁对应的商城动作（{@code OpsApprovalGatePort} 常量）。 */
@@ -138,7 +136,7 @@ public abstract class MallGateSubject implements ApprovalSubject {
 
     /** 范围标签：门店所属主体（被限定范围的运营据此可见）+ 门店。 */
     java.util.Set<String> scopes(Ref r) {
-        String entity = storeEntity.apply(r.store());
+        String entity = sources.entity(r.store());
         return entity == null ? java.util.Set.of("store:" + r.store())
                 : java.util.Set.of("merchant:" + entity, "store:" + r.store());
     }

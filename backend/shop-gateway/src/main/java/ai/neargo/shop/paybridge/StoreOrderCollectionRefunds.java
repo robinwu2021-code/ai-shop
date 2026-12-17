@@ -26,7 +26,8 @@ public class StoreOrderCollectionRefunds implements CollectionRefundPort {
         if (api == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         var view = RemoteBizPaymentAppService.unwrap(() -> api.requestRefund(storeNo,
                 new PayBizInternalApi.RefundReq(operatorNo, payOrderNo, amountMinor, reason, outRefundNo)));
-        return new Result(view.payRefundNo(), status(view.status()), view.succeededAt());
+        return new Result(view.payRefundNo(), status(view.status()), view.succeededAt(),
+                view.failCode(), view.pendingReason());
     }
 
     static String status(String raw) {

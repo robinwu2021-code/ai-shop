@@ -32,7 +32,8 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
                 : List.of(new StoreOrderService.AdjustmentCmd("DISCOUNT", "整单优惠", -c.discountMinor()));
         var view = orders.create(scope(c.entityNo(), c.storeNo(), c.operatorNo()),
                 new StoreOrderService.CreateCmd(c.idempotencyKey(), c.clientOrderNo(), null, c.currency(), lines,
-                        adjustments, null, null, null, null, null, c.caller(), c.fulfillment()));
+                        adjustments, null, null, null, null, null,
+                        new StoreOrderService.Source(c.caller(), c.fulfillment(), null), null));
         return view(view);
     }
 

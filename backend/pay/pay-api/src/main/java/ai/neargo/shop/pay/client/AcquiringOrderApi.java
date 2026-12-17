@@ -57,7 +57,11 @@ public interface AcquiringOrderApi {
      * 给了就核对。空字段不发。
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record OrderQuery(String bizType, String payOrderNo, String outOrderNo, Owner owner) { }
+    record OrderQuery(String bizType, String payOrderNo, String outOrderNo, Owner owner, Boolean refresh) {
+        public OrderQuery(String bizType, String payOrderNo, String outOrderNo, Owner owner) {
+            this(bizType, payOrderNo, outOrderNo, owner, null);
+        }
+    }
 
     /** 支付单归属：平台商户号（PM…）与门店号（ST…） */
     record Owner(String merchantNo, String storeNo) { }

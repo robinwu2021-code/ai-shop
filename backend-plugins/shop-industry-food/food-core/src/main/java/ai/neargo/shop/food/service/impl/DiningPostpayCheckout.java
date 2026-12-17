@@ -123,6 +123,12 @@ public class DiningPostpayCheckout {
             if (!requestHash.equals(replay.getRequestHash())) throw conflict();
             return complete(replay);
         }
+        // 这桌已经在结帐（换了一台机器、App 重开后再按结帐）：回同一张接着收；那张门店订单刚取消、还没收尾的先收尾再重新结
+        var active = sql(() -> activeCheckout(entity, store, checkNo));
+        if (active != null) {
+            var current = recover(active);
+            if ("COLLECTING".equals(current.status())) return current;
+        }
         var frozen = freeze(entity, store, actor, checkNo);
         var saved = transaction(() -> {
             var check = lockCheck(entity, store, checkNo);
@@ -354,6 +360,15 @@ public class DiningPostpayCheckout {
         return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), null, frozen.checkNo(), order,
                 order, source.getStatus(), source.getCurrency(), source.getDueMinor(), source.getScopeHash(),
                 source.getScopeHash(), source.getVersion(), null, null, null, false, order);
+    }
+
+    private FnbSettlement activeCheckout(String entity, String store, String checkNo) {
+        return settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .eq(FnbSettlement::getQuoteRef, QUOTE_PREFIX + checkNo)
+                .in(FnbSettlement::getStatus, "FROZEN", "COLLECTING"));
     }
 
     private FnbSettlement byKey(String entity, String store, String key) {

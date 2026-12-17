@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "dfeb1dbd1e501f7861c3fc6e474c89489e5fac42",
+  "commit": "f45da3e2ca5f4f43fe094f389120a3ec8701bba3",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -21,6 +21,10 @@
         [
           "POST",
           "/biz/store-orders/refunds/get"
+        ],
+        [
+          "GET",
+          "/biz/order/money-summary"
         ]
       ]
     },
@@ -135,6 +139,15 @@
         [
           "POST",
           "/biz/register/hold-releases"
+        ]
+      ]
+    },
+    {
+      "source": "android/core/backend/src/main/kotlin/ai/neargo/pos/core/backend/remote/RemoteApis.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/store-orders/offline-import"
         ]
       ]
     },

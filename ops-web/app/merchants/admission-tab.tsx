@@ -64,6 +64,8 @@ export function AdmissionTab({ c }: { c: Copy }) {
    *     所以每个框下面都写了 0 的含义，别让人靠猜
    */
   const canEditPolicy = useCan()("merchant:admission:update");
+  // 资金路径、门店经营模式：后端 OpsStoreModeController 判 merchant:mode:update（与押金的 admission:update 分开）
+  const canEditMode = useCan()("merchant:mode:update");
   const [policyForm, setPolicyForm] = useState<Record<string, unknown> | null>(null);
 
   const savePolicy = useMutation({
@@ -282,7 +284,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
     { header: c.adColPayMerchant, cell: (s) => s.payMerchantNo ?? c.adNoPayAccount },
     {
       header: c.adColAction,
-      cell: (s) => (
+      cell: (s) => !canEditMode ? null : (
         <div className="flex gap-2">
           <Button
             size="sm" variant="ghost" disabled={s.businessMode === "SELF_OPERATED" || setMode.isPending}
@@ -357,6 +359,8 @@ export function AdmissionTab({ c }: { c: Copy }) {
             <Stat label={c.adColDaily} value={limitText(deposit.data.dailyAmountLimitMinor, c.adUnlimited)} />
           </div>
 
+          {/* 记押金流水（含扣划）后端判 merchant:admission:update；无此码只看余额 */}
+          {canEditPolicy && (<>
           <div className="grid grid-cols-3 gap-3 mt-4">
             <div className="space-y-1">
               <Label>{c.adColTxnType}</Label>
@@ -381,6 +385,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
               {c.adAddTxn}
             </Button>
           </div>
+          </>)}
         </ConfigCard>
       )}
 
@@ -395,14 +400,20 @@ export function AdmissionTab({ c }: { c: Copy }) {
       {queried && (
         <div>
           <div className="mb-2 txt-strong">{c.fundsModeTitle}</div>
-          <FilterSelect
-            value={profile.data?.fundsMode ?? "AGGREGATED"}
-            onChange={(v) => setFunds.mutate(v as "AGGREGATED" | "DIRECT")}
-            options={[
-              { value: "AGGREGATED", label: c.fundsAggregated },
-              { value: "DIRECT", label: c.fundsDirect },
-            ]}
-          />
+          {canEditMode ? (
+            <FilterSelect
+              value={profile.data?.fundsMode ?? "AGGREGATED"}
+              onChange={(v) => setFunds.mutate(v as "AGGREGATED" | "DIRECT")}
+              options={[
+                { value: "AGGREGATED", label: c.fundsAggregated },
+                { value: "DIRECT", label: c.fundsDirect },
+              ]}
+            />
+          ) : (
+            <span className="txt-body">
+              {profile.data?.fundsMode === "DIRECT" ? c.fundsDirect : profile.data?.fundsMode === "AGGREGATED" ? c.fundsAggregated : "—"}
+            </span>
+          )}
         </div>
       )}
 
@@ -420,7 +431,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
             empty={c.adQuotaNoAccount}
           />
           {/* 没有收款号时不给填框 —— 填了也只会拿到一个 404 */}
-          {!!quotas.data?.length && (
+          {!!quotas.data?.length && canEditPolicy && (
             <div className="grid grid-cols-3 gap-3 mt-3 items-end">
               <div className="space-y-1">
                 <Label>{c.adColPayAccount}</Label>

@@ -176,7 +176,7 @@ class PaymentReadRouterTest {
             when(store.fixedPermission(eq("POST"),eq("/biz/payment/orders/{payOrderNo}/query"),anyString()))
                     .thenReturn(Optional.of(PermRule.code(BizPerms.PAY_ORDER_VIEW)));
             context.registerBean("apiActionGuard",ApiActionGuard.class,()->new ApiActionGuard(store,List.of()));
-            context.registerBean(BizPaymentController.class,()->new BizPaymentController(normal,router));context.refresh();
+            context.registerBean(BizPaymentController.class,()->new BizPaymentController(normal,router,null));context.refresh();
             var controller = context.getBean(BizPaymentController.class);
             BizContext.set(scope(Set.of()));
             var mvc=MockMvcBuilders.standaloneSetup(controller).build();

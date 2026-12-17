@@ -56,45 +56,4 @@ class Hosts {
             assertEquals(true, method.invoke(null));
         }
     }
-
-    @Test
-    void sixFacadesArePublicTypedInterfaces() {
-        for (var name :
-                java.util.List.of(
-                        "catalog.CatalogFacade",
-                        "mall.MallFacade",
-                        "fulfillment.FulfillmentFacade",
-                        "subscription.SubscriptionFacade",
-                        "access.EndAccessFacade",
-                        "reminder.ReminderFacade")) {
-            var type = assertDoesNotThrow(() -> Class.forName("ai.neargo.commerce.api." + name));
-            assertTrue(type.isInterface());
-            assertTrue(type.getMethods().length > 0);
-            for (var m : type.getMethods()) {
-                assertNotEquals(Object.class, m.getReturnType());
-                for (var p : m.getParameterTypes()) assertNotEquals(Object.class, p);
-            }
-        }
-    }
-
-    @Test
-    void planContractRetainsDuplicateCodesForDomainValidationAndCopiesCallerLists() {
-        var codes = new java.util.ArrayList<>(java.util.List.of("BASE", "BASE"));
-        var draft =
-                new ai.neargo.commerce.api.catalog.PlanDraft(
-                        "RETAIL:FREE",
-                        null,
-                        "RETAIL",
-                        ai.neargo.commerce.api.common.PlanTier.FREE,
-                        "基础",
-                        "",
-                        codes,
-                        "policy",
-                        0,
-                        "new draft");
-        codes.clear();
-        assertEquals(java.util.List.of("BASE", "BASE"), draft.entitlementCodes());
-        assertThrows(UnsupportedOperationException.class, () -> draft.entitlementCodes().clear());
-        assertNull(draft.planVersionNo());
-    }
 }

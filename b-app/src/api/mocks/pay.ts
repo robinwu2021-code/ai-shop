@@ -12,6 +12,8 @@ const paid: PayStatementItem[] = [
     payMethod: "ALIPAY", status: "SUCCEEDED", at: Date.now() - 7_200_000 },
 ];
 const refunds: PayRefundItem[] = [];
+const onOrder = paid[1]!;
+let orderRefunded = 0;
 const codes: PayQrCode[] = [
   { qrCode: rnd(22), kind: "STORE", tableRef: null, currency: "CNY", singleLimitMinor: 50000, dailyLimitMinor: 500000,
     status: "ACTIVE", url: "https://pay.example.com/q/demo" },
@@ -42,6 +44,21 @@ export const payMock: PayApi = {
       reason: v.reason ?? null, requestedBy: "M-OWNER", createdAt: Date.now(), succeededAt: null };
     refunds.unshift(r);
     return r;
+  },
+  // 假数据里第二笔（…A2）收在门店订单上，走订单退款；第一笔没有订单
+  async mOrderRefundPreview(v) {
+    if (v.payOrderNo && v.payOrderNo !== onOrder.payOrderNo) return { storeOrderNo: null, currency: null, refundableMinor: 0, legs: [] };
+    const left = onOrder.amountMinor - orderRefunded;
+    const want = v.amountMinor ?? left;
+    if (want > left) throw new Error("可退金额不足");
+    return { storeOrderNo: "OS20261026A2", currency: "CNY", refundableMinor: left,
+      legs: want > 0 ? [{ route: "ORIGINAL", paymentMethod: "ALIPAY", amountMinor: want }] : [] };
+  },
+  async mOrderRefund(v) {
+    if (v.amountMinor <= 0 || v.amountMinor > onOrder.amountMinor - orderRefunded) throw new Error("可退金额不足");
+    orderRefunded += v.amountMinor;
+    return { refundNo: "SRX" + Date.now(), storeOrderNo: v.storeOrderNo, amountMinor: v.amountMinor, currency: "CNY",
+      legs: [{ route: "ORIGINAL", paymentMethod: "ALIPAY", amountMinor: v.amountMinor, outcome: "PROCESSING", nextStep: "WAIT", failMessage: null }] };
   },
   async mPayStatement(day) {
     const d = day ?? today();

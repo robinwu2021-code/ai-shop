@@ -61,12 +61,15 @@ public class BizOrderController {
                               @RequestParam(required = false) java.util.List<String> orderChannel,
                               @RequestParam(required = false) java.util.List<String> payState,
                               @RequestParam(required = false) java.util.List<String> progress,
-                              @RequestParam(required = false) String cursor) {
+                              @RequestParam(required = false) String cursor,
+                              @RequestParam(required = false) java.util.List<String> orderKind,
+                              @RequestParam(required = false) java.util.List<String> entry,
+                              @RequestParam(required = false) String q) {
         // 订单改造 Q1、Q4：带 orderChannel 走新查询（游标、不计总数、行上回付款状态与摘要）；不带的旧端照旧
         if (orderChannel != null && !orderChannel.isEmpty()) {
             var ctx = BizContext.current();
             return storeOrderQueries.page(ctx.requireMerchantNo(), storesOf(ctx, allStores),
-                    query(orderChannel, payState, progress, from, to, caller, cursor, size));
+                    query(orderChannel, payState, progress, from, to, caller, cursor, size, orderKind, entry, q));
         }
         return legacyOrders(status, fulfillments, allStores, from, to, caller, page, size);
     }
@@ -80,11 +83,28 @@ public class BizOrderController {
                                                @RequestParam(required = false) Boolean allStores,
                                                @RequestParam(required = false) String from,
                                                @RequestParam(required = false) String to,
-                                               @RequestParam(required = false) String caller) {
+                                               @RequestParam(required = false) String caller,
+                                               @RequestParam(required = false) java.util.List<String> orderKind,
+                                               @RequestParam(required = false) java.util.List<String> entry,
+                                               @RequestParam(required = false) String q) {
         var ctx = BizContext.current();
         return storeOrderQueries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores),
-                query(orderChannel, payState, progress, from, to, caller, null, 1));
+                query(orderChannel, payState, progress, from, to, caller, null, 1, orderKind, entry, q));
     }
+
+    /** 金额统计：卖了多少、收了多少、退了多少，按渠道、类型、付款方式分；日期含当天，不传 = 今天 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")
+    @GetMapping("/biz/order/money-summary")
+    public ai.neargo.shop.trade.service.MoneySummaryService.Summary moneySummary(
+            @RequestParam(required = false) String from, @RequestParam(required = false) String to,
+            @RequestParam(required = false) Boolean allStores) {
+        var ctx = BizContext.current();
+        return moneySummaries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores), parseDay(from, "from"),
+                parseDay(to, "to"));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ai.neargo.shop.trade.service.MoneySummaryService moneySummaries;
 
     private static java.util.Collection<String> storesOf(BizContext ctx, Boolean allStores) {
         return Boolean.TRUE.equals(allStores) ? ctx.allowedStoresOrAll()
@@ -93,9 +113,10 @@ public class BizOrderController {
 
     private static ai.neargo.shop.trade.service.OrderPageQueryService.Query query(java.util.List<String> channels,
             java.util.List<String> payStates, java.util.List<String> progresses, String from, String to, String caller,
-            String cursor, long size) {
+            String cursor, long size, java.util.List<String> orderKinds, java.util.List<String> entries, String q) {
         return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(channels, payStates, progresses,
-                parseDay(from, "from"), parseDay(to, "to"), caller, cursor, (int) Math.min(Math.max(size, 1), 50));
+                parseDay(from, "from"), parseDay(to, "to"), caller, cursor, (int) Math.min(Math.max(size, 1), 50),
+                orderKinds, entries, q);
     }
 
     @org.springframework.beans.factory.annotation.Autowired

@@ -4,8 +4,6 @@ import ai.neargo.commerce.api.catalog.BusinessEndDraft;
 import ai.neargo.commerce.api.common.StoreRef;
 import ai.neargo.commerce.api.offline.OfflinePurchaseFacade.ProfileCommand;
 import ai.neargo.commerce.api.port.*;
-import ai.neargo.commerce.core.fulfillment.FulfillmentRepository;
-import ai.neargo.commerce.core.spi.CommerceUnitOfWork;
 import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore;
 import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Task;
 import ai.neargo.svc.guard.SignedContextHolder;
@@ -38,8 +36,6 @@ final class InternalPlatstoreHostController {
     private final StoreDirectoryPort stores;
     private final OfflineCollectionPort collection;
     private final BusinessEndReadinessPort deployments;
-    private final CommerceUnitOfWork uow;
-    private final FulfillmentRepository orders;
     private final PlatformPaymentPort payments;
     private final HardwareInventoryPort inventory;
     private final PrivateEvidencePort evidence;
@@ -55,20 +51,15 @@ final class InternalPlatstoreHostController {
             PrivateEvidencePort evidence,
             PaidStoreActivationPort paidStore,
             @Qualifier("platformDataSource") DataSource platform,
-            CommerceIdGenerator ids,
-            BusinessEndReadinessPort deployments,
-            CommerceUnitOfWork uow,
-            FulfillmentRepository orders) {
+            BusinessEndReadinessPort deployments) {
         this.deployments = deployments;
-        this.uow = uow;
-        this.orders = orders;
         this.stores = stores;
         this.collection = collection;
         this.payments = payments;
         this.inventory = inventory;
         this.evidence = evidence;
         this.paidStore = paidStore;
-        this.grants = new JdbcPlatformEndGrantStore(platform, ids);
+        this.grants = new JdbcPlatformEndGrantStore(platform);
     }
 
     record ImageBytes(String contentType, byte[] bytes) {}
@@ -101,25 +92,14 @@ final class InternalPlatstoreHostController {
         if (owner.has("storeNo")
                 && caller.storeNo() != null
                 && !caller.storeNo().equals(owner.path("storeNo").asString())) throw denied();
-        String scopedStore =
-                owner.has("storeNo") ? owner.path("storeNo").asString() : caller.storeNo();
         if (operation.equals("collection/receipts")) orderNo = text(args, 1);
         if (operation.equals("paid-store/activate")) {
             if (caller.merchantNo() != null && !caller.merchantNo().equals(text(args, 1)))
                 throw denied();
             orderNo = text(args, 2);
         }
-        if (scopedStore != null && orderNo != null) {
-            String order = orderNo;
-            var expected = new StoreRef(tenant, scopedStore);
-            boolean bound =
-                    uow.required(
-                            () ->
-                                    orders.locate(tenant, order)
-                                            .filter(location -> expected.equals(location.store()))
-                                            .isPresent());
-            if (!bound) throw denied();
-        }
+        // Orders live in platstore: its signature names the store the order belongs to.
+        if (orderNo != null && caller.storeNo() == null) throw denied();
         Object result =
                 switch (operation) {
                     case "deployment/verified" ->
@@ -176,6 +156,8 @@ final class InternalPlatstoreHostController {
                     case "grant/grantStates" -> grants.grantStates(read(first, StoreRef.class));
                     case "grant/activated" ->
                             grants.activated(read(first, StoreRef.class), text(args, 1));
+                    case "grant/legacySegments" ->
+                            grants.legacySegments(read(first, StoreRef.class), text(args, 1));
                     case "grant/legacyServiceSegments" ->
                             grants.legacyServiceSegments(read(first, StoreRef.class));
                     case "grant/applyAll" -> {
@@ -255,6 +237,7 @@ final class InternalPlatstoreHostController {
             case "deployment/verified",
                             "collection/receipts",
                             "grant/activated",
+                            "grant/legacySegments",
                             "grant/applyAll",
                             "evidence/stored",
                             "evidence/signedRead" ->

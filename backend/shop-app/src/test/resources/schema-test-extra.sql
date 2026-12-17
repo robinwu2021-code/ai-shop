@@ -240,6 +240,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     request_key varchar(64) DEFAULT NULL,
     offline_request_hash char(64) DEFAULT NULL,
     offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
     version bigint NOT NULL DEFAULT 0,
     created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     created_by varchar(64) DEFAULT NULL,
@@ -261,7 +262,9 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     store_no varchar(32) NOT NULL,
     pay_group_no varchar(32) DEFAULT NULL,
     store_order_no varchar(32) NOT NULL,
-    terminal_no varchar(64) NOT NULL,
+    terminal_no varchar(64) DEFAULT NULL,
+    entry varchar(24) NOT NULL,
+    present_as varchar(8) DEFAULT NULL,
     pay_order_no varchar(100) DEFAULT NULL,
     amount_minor bigint NOT NULL,
     currency char(3) NOT NULL,
@@ -339,7 +342,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
 ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN replaces_pay_group_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) NOT NULL DEFAULT 'NORMAL';
 ALTER TABLE ord_store_order ADD COLUMN source_system varchar(32) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL;
 ALTER TABLE ord_store_order ADD COLUMN external_revision varchar(128) DEFAULT NULL;

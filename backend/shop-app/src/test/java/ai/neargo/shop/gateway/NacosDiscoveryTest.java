@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.gateway.core.discovery.NacosDiscoveryConfiguration;
+import ai.neargo.shop.gateway.core.discovery.NacosDiscoveryProperties;
 import ai.neargo.shop.gateway.core.discovery.NacosRegistrar;
 import ai.neargo.shop.gateway.core.discovery.NacosServiceLocator;
 import ai.neargo.shop.svc.ConfigServiceLocator;
@@ -135,5 +136,31 @@ class NacosDiscoveryTest {
         });
         runner.withPropertyValues("shop.nacos.enabled=true").run(context -> assertThat(context).hasFailed()
                 .getFailure().rootCause().hasMessageContaining("shop.nacos.server-addr"));
+    }
+
+    @Test
+    @DisplayName("platstore 的 Nacos 服务名有默认值，可用环境变量改，不影响其他服务")
+    void platstoreNameHasADefault() throws Exception {
+        assertThat(services(Map.of("SHOP_NACOS_DISCOVERY_SERVICES_PAY", "near-pay")))
+                .containsEntry("PLATSTORE", "platstore").containsValue("near-pay");
+        assertThat(new NacosServiceLocator(naming("mall-b"), service -> java.util.Optional.empty(),
+                services(Map.of("SHOP_NACOS_DISCOVERY_SERVICES_PLATSTORE", "mall-b")), GROUP)
+                .baseUrlOf(ServiceName.PLATSTORE)).contains("http://192.168.3.80:18380");
+    }
+
+    private static NamingService naming(String expected) throws NacosException {
+        NamingService naming = mock(NamingService.class);
+        when(naming.selectOneHealthyInstance(expected, GROUP)).thenReturn(instance("192.168.3.80", 18380, Map.of()));
+        return naming;
+    }
+
+    private static Map<String, String> services(Map<String, Object> env) throws Exception {
+        var environment = new org.springframework.core.env.StandardEnvironment();
+        environment.getPropertySources().replace("systemEnvironment",
+                new org.springframework.core.env.SystemEnvironmentPropertySource("systemEnvironment", env));
+        environment.getPropertySources().addLast(new org.springframework.boot.env.YamlPropertySourceLoader()
+                .load("app", new org.springframework.core.io.ClassPathResource("application.yml")).getFirst());
+        return org.springframework.boot.context.properties.bind.Binder.get(environment)
+                .bind("shop.nacos", NacosDiscoveryProperties.class).get().getDiscovery().getServices();
     }
 }

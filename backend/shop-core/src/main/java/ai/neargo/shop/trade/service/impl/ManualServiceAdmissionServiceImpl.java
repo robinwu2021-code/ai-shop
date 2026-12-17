@@ -75,6 +75,9 @@ import ai.neargo.shop.trade.service.ManualServiceAdmissionService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -105,6 +108,7 @@ import java.util.function.Supplier;
  */
 @Service
 public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmissionService {
+    private static final Logger log = LoggerFactory.getLogger(ManualServiceAdmissionServiceImpl.class);
     private final CheckoutService checkout;
     private final CheckoutAccessPolicy access;
     private final MerchantOperatorAccessPort merchants;
@@ -118,6 +122,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
     private final ManualAdmissionMapper.ActionMapper actions;
     private final OrderStatusLogMapper logs;
     private final StockDispositionPort stock;
+    @Autowired private StockPort stockPort;
     private final ObjectMapper json;
     private final ManualExecutionSourceReader sourceReader;
     private final ServiceExecutionFenceCoordinator executionFences;
@@ -500,6 +505,7 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                         scope.storeNo()));
         if (row != null) {
             progress(row, true);
+            reverseRefundedStoreOrder(row.getSubOrderNo());
         }
         access.requireMerchant(scope, BizPerms.ORDER_VIEW);
         return unscoped(
@@ -556,7 +562,9 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                                                         parent.getVersion(),
                                                         declaration.getOrderRevision())
                                                 || !"PAID".equals(parent.getStatus())
-                                                || !"FULFILLING".equals(child.getStatus())) {
+                                                || !"FULFILLING".equals(child.getStatus())
+                                                        && !("CANCELLED".equals(state)
+                                                                && OrdSubOrder.REFUNDED.equals(child.getStatus()))) {
                                             state = "UNKNOWN";
                                         }
                                         var sourceLines = new ArrayList<ManualSourceLine>();
@@ -719,8 +727,62 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 changed++;
             }
         }
+        for (String refunded : unscoped(() -> declarations.refundedUnreversed(limit))) {
+            if (reverseRefundedStoreOrder(refunded)) changed++;
+        }
         return changed;
     }
+
+    /** 收款因门店订单退完而反转 */
+    static final String REASON_REFUNDED = "STORE_ORDER_REFUNDED";
+
+    @Override
+    public boolean reverseRefundedStoreOrder(String storeOrderNo) {
+        outside();
+        var observed = declared(storeOrderNo);
+        if (observed == null || !OrdSubOrder.REFUNDED.equals(unscoped(() -> child(storeOrderNo)).getStatus())) {
+            return false;
+        }
+        if (ManualServiceAdmissionPort.STOCK_PENDING.equals(observed.getPhase())) {
+            // 付款后马上退款：库存还没确认完，先按原来的流程确认，才能按原单归还
+            progress(observed, true);
+            observed = declared(storeOrderNo);
+        }
+        if (!"ADMITTED".equals(observed.getPhase())) return false;
+        restoreStock(observed);
+        var row = observed;
+        return unscoped(() -> writes.execute(tx -> {
+            var current = lockOriginal(row);
+            if (current == null) return false;
+            executionFences.beforeAdmissionChangeLocked(coordinates(current), "SOURCE_SUSPENDED");
+            long expected = current.getVersion();
+            current.setPhase("CANCELLED");
+            current.setReasonCode(REASON_REFUNDED);
+            current.setAdmissionRevision(Math.addExact(current.getAdmissionRevision(), 1));
+            current.setUpdatedAt(utc(clock.now()));
+            current.setNextRetryAt(null);
+            changed(declarations.advanceAdmission(current, expected));
+            action(current, "ADMISSION_CHANGED");
+            return true;
+        }));
+    }
+
+    private OrdManualServiceAdmission declared(String storeOrderNo) {
+        return unscoped(() -> declarations.selectOne(Wrappers.<OrdManualServiceAdmission>lambdaQuery()
+                .eq(OrdManualServiceAdmission::getSubOrderNo, storeOrderNo)));
+    }
+
+    /** 同零售：按退款号幂等，归还不了只告警、不挡反转 —— 服务已经做了的单，库存本来就不还 */
+    private void restoreStock(OrdManualServiceAdmission row) {
+        Original original = json.readValue(row.getStockManifestJson(), Original.class);
+        try {
+            stockPort.restore("SRF" + row.getSubOrderNo(), row.getOrderNo(), original.needs().stream()
+                    .map(n -> new StockPort.SkuQty(n.skuNo(), n.quantity(), n.sourceStoreNo())).toList());
+        } catch (RuntimeException e) {
+            log.warn("[beauty-refund] {} 已退完，库存没有归还：{}", row.getSubOrderNo(), e.toString());
+        }
+    }
+
 
     private boolean progress(OrdManualServiceAdmission observed, boolean dispatch) {
         if ("SUSPENDED".equals(observed.getPhase()) || "CANCELLED".equals(observed.getPhase())) {
@@ -1051,7 +1113,8 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 parent == null ? null : parent.getPayAmount(),
                 currencyOf(parent),
                 view(op, parent, declaration),
-                op.getPurchaseAuthority());
+                op.getPurchaseAuthority(),
+                refundedOf(op.getSubOrderNo()));
     }
 
     private ManualAdmissionView view(
@@ -1098,6 +1161,12 @@ public class ManualServiceAdmissionServiceImpl implements ManualServiceAdmission
                 declaration.getRecordedAt().toInstant(ZoneOffset.UTC),
                 declaration.getPhase(),
                 declaration.getReasonCode());
+    }
+
+    /** 门店订单上已退的金额（订单领域 E4）；还没有订单时为空 */
+    private Long refundedOf(String subOrderNo) {
+        var child = subOrderNo == null ? null : child(subOrderNo);
+        return child == null ? null : child.getRefundedMinor() == null ? 0L : child.getRefundedMinor();
     }
 
     /** 订单改造 V4：币别按订单（柜台结帐按门店定），还没有订单时沿用 CNY */

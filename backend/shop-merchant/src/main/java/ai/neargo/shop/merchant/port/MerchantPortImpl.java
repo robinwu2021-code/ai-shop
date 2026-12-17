@@ -1402,7 +1402,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         validateInitialStore(draft);
         if (actor==null) actor=commerce.actor(cmd.ownerUserNo());
         ensureDefaultStore(entity.getEntityNo(),draft.name(),draft.address(),actor,draft.businessTypeCode(),false,
-                store->{store.setIndustryCode(draft.industryCode());store.setSubIndustryCode(draft.subIndustryCode());},cmd.ownerUserNo());
+                store->{store.setIndustryCode(draft.industryCode());store.setSubIndustryCode(draft.subIndustryCode());});
     }
 
     private String activate(ActivateCommand cmd, boolean platformStore) {
@@ -1794,12 +1794,6 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
     private void ensureDefaultStore(String merchantNo, String name, String address,
             ai.neargo.commerce.api.common.ActorContext actor, String type, boolean platformStore,
             Consumer<ai.neargo.shop.merchant.entity.MchStore> extras) {
-        ensureDefaultStore(merchantNo,name,address,actor,type,platformStore,extras,null);
-    }
-
-    private void ensureDefaultStore(String merchantNo, String name, String address,
-            ai.neargo.commerce.api.common.ActorContext actor, String type, boolean platformStore,
-            Consumer<ai.neargo.shop.merchant.entity.MchStore> extras, String targetOwner) {
         boolean exists = DataScopeContext.executeWithoutScope(() ->
                 storeMapper.exists(Wrappers.<ai.neargo.shop.merchant.entity.MchStore>lambdaQuery()
                         .eq(ai.neargo.shop.merchant.entity.MchStore::getEntityNo, merchantNo)));
@@ -1821,7 +1815,7 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
         DataScopeContext.executeWithoutScope(() -> storeMapper.insert(store));
         issueLoginCode(store.getStoreNo());
         payMirror.changed(merchantNo); // 收款商户双写（I4 S4）：提交后同步新表
-        if (!platformStore) commerce.inserted(store, actor, targetOwner);
+        if (!platformStore) commerce.inserted(store);
     }
 
     /**

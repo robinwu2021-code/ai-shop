@@ -13,7 +13,7 @@
       "backend/commerce/commerce-persistence/src/main/resources/db/mall/refund",
       "backend/commerce/commerce-persistence/src/main/resources/db/mall/subscription"
     ]},
-    "n_trade":    {"ddl": "05-n_trade.sql",    "sequences": []},
+    "n_trade":    {"ddl": "05-n_trade.sql",    "sequences": ["backend/shop-core/src/main/resources/db/n_trade"]},
     "cim":        {"ddl": null, "_note": "渠道集成 cim_*：有迁移、没有任何设计 DDL 收录，运行时归哪个库待定", "sequences": ["backend-plugins/shop-commerce-integration/commerce-core/src/main/resources/db/commerce-integration"]},
     "n_industry": {"ddl": "06-n_industry.sql", "sequences": ["backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food"]},
     "n_member":   {"ddl": "07-n_member.sql",   "sequences": []},

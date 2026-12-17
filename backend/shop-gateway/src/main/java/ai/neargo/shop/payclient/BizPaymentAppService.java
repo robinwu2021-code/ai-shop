@@ -47,12 +47,24 @@ public interface BizPaymentAppService {
         return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs);
     }
 
+    /** 沙箱试卖门店：「＋收款」走它自己的结算，不建快捷支付单 */
+    default boolean sandboxStore(String storeNo) {
+        return false;
+    }
+
     /**
      * 门店订单出码 / 付款链接（订单改造 C4）：near-pay 建 {@code STORE_ORDER} 收款单，{@code bizNo} 是门店订单号，按
      * {@code outOrderNo} 幂等。金额、单号由 {@code StoreOrderCollectionService} 校验后给出，这里不再校验。
      */
     CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
-                                  Integer expireMinutes, String outOrderNo);
+                                  Integer expireMinutes, String outOrderNo, String subject);
+
+    /** 立牌的码属于哪家门店（顾客扫码，没有登录） */
+    PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref);
+
+    /** 立牌收款：顾客自己付，没有操作员；其余同 {@link #collectStoreOrder} */
+    CollectView collectStandee(String storeNo, long amountMinor, String storeOrderNo, PayBizInternalApi.StandeeRef ref,
+                               String outOrderNo, String subject);
 
     /** 本店带某个业务单号的付款链接与储值扣款原始行（TDD-业务单收款汇总） */
     ai.neargo.shop.pay.biz.PayBizFacade.BizReceipts receipts(String storeNo, String bizNo);
@@ -79,7 +91,8 @@ public interface BizPaymentAppService {
 
     QrView createQrCode(String storeNo, String kind, String tableRef, Long singleLimitMinor, Long dailyLimitMinor);
 
-    void disableQrCode(String storeNo, String qrCode);
+    /** @param voidUnpaid 同时作废这张码还没付的单（已打开的付款页立即失效） */
+    void disableQrCode(String storeNo, String qrCode, boolean voidUnpaid);
 
     RefundView requestRefund(String storeNo, String payOrderNo, Long amountMinor, String reason, String outRefundNo);
 

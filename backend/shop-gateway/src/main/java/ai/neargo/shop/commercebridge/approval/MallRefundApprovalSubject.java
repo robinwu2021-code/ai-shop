@@ -11,8 +11,8 @@ public class MallRefundApprovalSubject extends MallGateSubject {
 
     public static final String SUBJECT_TYPE = "shop.mall_refund";
 
-    public MallRefundApprovalSubject(Databases databases) {
-        super(databases.mall, databases.storeEntity, databases.split);
+    public MallRefundApprovalSubject(Sources sources) {
+        super(sources);
     }
 
     @Override public String subjectType() { return SUBJECT_TYPE; }
@@ -23,34 +23,34 @@ public class MallRefundApprovalSubject extends MallGateSubject {
     @Override public Level level() { return Level.FUNDS; }
     @Override String action() { return OpsApprovalGatePort.MALL_REFUND_APPROVE; }
 
-    private Map<String, Object> row(Ref r) {
-        var rows = db.queryForList("SELECT version,status,reason,requested_cash_minor FROM mall_refund"
-                + " WHERE tenant_no=? AND store_no=? AND order_no=? AND refund_no=?"
-                + (split ? " AND JSON_CONTAINS_PATH(policy_snapshot,'one','$.refundNo')" : ""), r.tenant(), r.store(), r.order(), r.subject());
-        return rows.isEmpty() ? null : rows.getFirst();
+    private record Refund(long version, String status, String reason, Long requestedCashMinor) {}
+
+    /** 退款单不存在返回 null */
+    private Refund refund(Ref r) {
+        return mall("approval/refund", r, Refund.class);
     }
 
     @Override
     String state(Ref r) {
-        var row = row(r);
-        return row == null ? null : row.get("version") + ":" + row.get("status");
+        var refund = refund(r);
+        return refund == null ? null : refund.version() + ":" + refund.status();
     }
 
     @Override
     boolean awaiting(Ref r) {
-        var row = row(r);
-        return row != null && "REQUESTED".equals(row.get("status"));
+        var refund = refund(r);
+        return refund != null && "REQUESTED".equals(refund.status());
     }
 
     @Override
     public Snapshot snapshot(String ref, Map<String, Object> p) {
         var r = Ref.parse(ref);
-        var row = row(r);
+        var refund = refund(r);
         var facts = new ArrayList<Fact>();
         facts.add(Fact.of("订单 / 退款单", r.order() + " / " + r.subject()));
-        if (row != null) {
-            facts.add(Fact.of("退款原因", text(row.get("reason"))));
-            facts.add(Fact.of("申请退现（最小单位）", text(row.get("requested_cash_minor"))));
+        if (refund != null) {
+            facts.add(Fact.of("退款原因", text(refund.reason())));
+            facts.add(Fact.of("申请退现（最小单位）", text(refund.requestedCashMinor())));
         }
         if (p != null && !p.isEmpty()) {
             facts.add(Fact.of("核价单", text(p.get("reviewQuoteNo"))));

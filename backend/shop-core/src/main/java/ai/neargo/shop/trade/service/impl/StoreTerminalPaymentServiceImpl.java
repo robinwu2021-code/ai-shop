@@ -19,6 +19,8 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService.CardView;
@@ -69,7 +71,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     static final String CREATING = "CREATING", PENDING = "PENDING", UNKNOWN = "UNKNOWN", CLOSING = "CLOSING",
             EXCEPTION = "EXCEPTION", SUCCEEDED = "SUCCEEDED", FAILED = "FAILED", EXPIRED = "EXPIRED",
-            CANCELLED = "CANCELLED", RETURNED = "RETURNED";
+            CANCELLED = "CANCELLED", RETURNED = "RETURNED",
+            /** 收款码 / 付款链接被换码替下（ADR-071 Q1）：终态，不占子单；near-pay 拒绝换码时改回 PENDING */
+            REPLACED = "REPLACED";
     /** 占用子单（与 active_key 生成列同一集合） */
     static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
     /** 还要向支付服务回查才能定的 */
@@ -121,6 +125,10 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         // near-pay 送渠道前核对 X-Staff-No 等于支付单 operator（AS-A3）：没有操作人就不建单，也不占子单
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) throw BizException.of(ErrorCode.PAY_OPERATOR_REQUIRED);
         StoreTerminalPaymentPort port = port();
+        // ADR-071 Q2：同单有待付的收款码 / 付款链接就先作废它；顾客可能正在付款时不发起
+        if (collections != null && !collections.revokeActive(scope.storeNo(), storeOrderNo, scope.operatorNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+        }
         // 摘要末段原是 productCode（S-5 起恒为空串），现放收款方式：刷卡仍为空串，已落库尝试的同 key 重放不会误判冲突
         String sha = sha256(cmd.terminalNo() + "|" + (cmd.amountMinor() == null ? "" : cmd.amountMinor()) + "|"
                 + cmd.currency() + "|" + productCode(cmd.method()));
@@ -184,7 +192,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         row.setRequestSha256(sha);
         row.setExpireAt(now().plus(expireAfter));
         row.setOperatorNo(scope.operatorNo());
-        row.setProductCode(productCode(cmd.method()).isEmpty() ? null : productCode(cmd.method()));
+        row.setEntry(CollectionEntry.ofTerminalMethod(cmd.method()));
         attempts.insert(row);
         return new Reserved(row, false);
     }
@@ -243,6 +251,11 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Override
     public AttemptView cancel(Scope scope, String storeOrderNo, String attemptNo) {
         OrdTerminalPayment row = requireAttempt(scope, storeOrderNo, attemptNo);
+        if (CollectionEntry.COLLECT.contains(row.getEntry())) {
+            if (collections == null) throw BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+            collections.cancel(attemptNo, scope.operatorNo());
+            return view(reload(attemptNo), false);
+        }
         if (SUCCEEDED.equals(row.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!UNRESOLVED.contains(row.getStatus())) return view(row, false);
         String before = row.getStatus();
@@ -291,12 +304,18 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     @Override
     public Outcome apply(String attemptNo, String eventId, PaidFacts pushed) {
+        return apply(attemptNo, eventId, pushed, false);
+    }
+
+    /** {@code refresh}：补偿对账时让支付服务先向渠道补查（AS-5）；推送与用户操作只读支付服务的现状 */
+    private Outcome apply(String attemptNo, String eventId, PaidFacts pushed, boolean refresh) {
         OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
-        if (row == null) return Outcome.IGNORED;
+        // 收款码 / 付款链接（ADR-071）不经终端收款的推送与回查，由 CollectionAttempts 收尾
+        if (row == null || CollectionEntry.COLLECT.contains(row.getEntry())) return Outcome.IGNORED;
         // 已退回的异常收款：钱已还给顾客，收款推送重到不再挂单
         if (SUCCEEDED.equals(row.getStatus()) || RETURNED.equals(row.getStatus())) return Outcome.DUPLICATE;
         if (EXCEPTION.equals(row.getStatus())) return Outcome.EXCEPTION;
-        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo);
+        Optional<Payment> found = port().query(row.getEntityNo(), row.getStoreNo(), row.getPayOrderNo(), attemptNo, refresh);
         if (found.isEmpty()) {
             if (CREATING.equals(row.getStatus()) || UNKNOWN.equals(row.getStatus()) && row.getPayOrderNo() == null) {
                 // 支付服务根本没有这张单：超过宽限期就当没建成，放开子单
@@ -386,7 +405,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                 return Outcome.EXCEPTION;
             }
             boolean attached = settlements.attachCollection(new PaidCollection(p.payOrderNo(), row.getStoreNo(),
-                    row.getStoreOrderNo(), p.currency(), p.paidMinor(), p.payChannel()));
+                    row.getStoreOrderNo(), p.currency(), p.paidMinor(), p.payChannel(), card.paymentMethod(),
+                    pushed == null ? null : pushed.payEntry()));
             String exception = attached && !waiting ? (sub != null && OrdSubOrder.CANCELLED.equals(sub.getStatus())
                     ? "LATE_PAYMENT" : "OVERPAID")
                     : !attached && offlinePayments.countCollection(p.payOrderNo()) == 0 ? "ATTACH_REJECTED" : null;
@@ -401,6 +421,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     @Autowired(required = false)
     public void setSequenceNumbers(SequenceNumbers sequences) {
         this.sequences = sequences;
+    }
+
+    /** 同一张表里的收款码 / 付款链接（ADR-071）；没有这个 bean 的装配（单测）只管终端收款 */
+    private CollectionAttempts collections;
+
+    @Autowired(required = false)
+    public void setCollectionAttempts(CollectionAttempts collections) {
+        this.collections = collections;
     }
 
     /** 22 号 D2 的异常原因：原单已被收银端另开的新单替代（新单未取消） */
@@ -436,9 +464,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     record CardFacts(String brand, String masked, String entryMode, String authCode, String source,
                      LocalDateTime paidAt, String paymentMethod) {
 
-        /** 06 号契约 §7.2：只收这四个；别的值不落库（记日志），视图按空处理 */
-        static final Set<String> PAYMENT_METHODS = Set.of("CARD", "APPLE_PAY", "GOOGLE_PAY", "CARD_WEB");
-
         static CardFacts of(Payment p, PaidFacts pushed, LocalDateTime fallbackPaidAt, java.time.ZoneId zone) {
             boolean queried = p.card() != null || p.authCode() != null;
             String brand = p.card() != null ? p.card().brand() : pushed == null ? null : pushed.cardBrand();
@@ -453,7 +478,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     : LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone);
             String method = clip(p.paymentMethod() != null ? p.paymentMethod()
                     : pushed == null ? null : pushed.paymentMethod(), 16);
-            if (method != null && !PAYMENT_METHODS.contains(method)) {
+            // 只收 PaymentMethods 里的值（扫码篇 AS-4）；别的不落库（记日志），视图按空处理
+            if (method != null && !ai.neargo.shop.spi.pay.PaymentMethods.known(method)) {
                 log.warn("[terminal-payment] 不认识的付款方式 payOrder={} method={}", p.payOrderNo(), method);
                 method = null;
             }
@@ -622,12 +648,13 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     public int reconcile(int limit) {
         LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
         List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
-                .in("status", UNRESOLVED).lt("created_at", cutoff).lt("updated_at", cutoff)
-                .orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
-        int done = 0;
+                .in("status", UNRESOLVED).in("entry", CollectionEntry.TERMINAL).lt("created_at", cutoff)
+                .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
+        // ADR-071 第 4 条：同一个对账任务也收尾收款码 / 付款链接
+        int done = collections == null ? 0 : collections.reconcile(limit);
         for (OrdTerminalPayment row : due) {
             try {
-                if (apply(row.getAttemptNo(), null) != Outcome.PENDING) done++;
+                if (apply(row.getAttemptNo(), null, null, true) != Outcome.PENDING) done++;
             } catch (RuntimeException e) {
                 log.warn("[terminal-payment] 补偿回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
             }
@@ -662,7 +689,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .apply(StoreSaleNumbers.COLLECTABLE).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }
@@ -699,15 +726,15 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return LocalDateTime.now(clock);
     }
 
-    /** 收款方式落 {@code product_code}（06 号契约 §7.2）：刷卡写空，钱包扫码写 {@code WALLET_QR} */
+    /** 请求摘要末段（06 号契约 §7.2，原 product_code）：刷卡为空串，钱包扫码 {@code WALLET_QR}；已落库尝试的同 key 重放照旧 */
     private static String productCode(String method) {
-        if (StoreTerminalPaymentPort.CARD.equals(method)) return "";
-        if (StoreTerminalPaymentPort.WALLET_QR.equals(method)) return StoreTerminalPaymentPort.WALLET_QR;
-        throw BizException.of(ErrorCode.BAD_REQUEST);
+        return StoreTerminalPaymentPort.WALLET_QR.equals(CollectionEntry.terminalMethod(CollectionEntry.ofTerminalMethod(method)))
+                ? StoreTerminalPaymentPort.WALLET_QR : "";
     }
 
+    /** 终端建单的 method；收款码 / 付款链接没有（ADR-071） */
     private static String method(OrdTerminalPayment r) {
-        return r.getProductCode() == null ? StoreTerminalPaymentPort.CARD : r.getProductCode();
+        return CollectionEntry.terminalMethod(r.getEntry());
     }
 
     /**
@@ -716,7 +743,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private static String paymentMethod(OrdTerminalPayment r) {
         if (r.getPaymentMethod() != null) return r.getPaymentMethod();
         boolean paid = SUCCEEDED.equals(r.getStatus()) || EXCEPTION.equals(r.getStatus()) && r.getPaidMinor() != null;
-        return paid && r.getProductCode() == null ? StoreTerminalPaymentPort.CARD : null;
+        return paid && CollectionEntry.TERMINAL_READER.equals(r.getEntry()) ? StoreTerminalPaymentPort.CARD : null;
     }
 
     private AttemptView view(OrdTerminalPayment r, boolean replayed) {
@@ -729,14 +756,14 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
         return new AttemptView(r.getAttemptNo(), r.getStoreOrderNo(), r.getPayOrderNo(), r.getTerminalNo(),
                 r.getAmountMinor(), r.getCurrency(), r.getStatus(), instant(r.getExpireAt()), r.getFailCode(), replayed,
                 card, r.getAuthCode(), instant(r.getPaidAt()), r.getRefundedMinor() == null ? 0 : r.getRefundedMinor(),
-                method(r), paymentMethod, r.getOperatorNo());
+                method(r), paymentMethod, r.getOperatorNo(), r.getEntry(), r.getPresentAs());
     }
 
     private Instant instant(LocalDateTime at) {
         return at == null ? null : at.atZone(clock.getZone()).toInstant();
     }
 
-    private static String sha256(String s) {
+    static String sha256(String s) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {

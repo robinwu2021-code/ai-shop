@@ -21,8 +21,14 @@ public interface StoreTerminalRefundPort {
                     Instant expireAt) {
     }
 
-    /** near-pay 退款单状态：PREPARED / EXPIRED / PROCESSING / SUCCEEDED / FAILED / REJECTED */
-    record Status(String refundNo, String status) {
+    /**
+     * near-pay 退款单状态：PREPARED / EXPIRED / PROCESSING / SUCCEEDED / FAILED / REJECTED。
+     * {@code failCode}：失败时渠道给的原因码；{@code pendingReason}：处理中的子原因，{@code MANUAL_CONFIRM} 待人工确认。
+     */
+    record Status(String refundNo, String status, String failCode, String pendingReason) {
+        public Status(String refundNo, String status) {
+            this(refundNo, status, null, null);
+        }
     }
 
     /**

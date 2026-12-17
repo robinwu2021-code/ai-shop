@@ -161,6 +161,14 @@ class BackendI18nParityTest {
         assertThat(keysOf(BASE)).containsAll(identityKeys);
         referenced.addAll(identityKeys);
 
+        // 退款失败给店员看的话：按渠道原因码选词条，不是错误码
+        Set<String> refundKeys = new LinkedHashSet<>();
+        var refundMatcher = Pattern.compile("\"(msg\\.refund_fail\\.[a-z_]+)\"").matcher(java.nio.file.Files.readString(
+                java.nio.file.Path.of("../shop-core/src/main/java/ai/neargo/shop/trade/service/impl/RefundFailMessages.java")));
+        while (refundMatcher.find()) refundKeys.add(refundMatcher.group(1));
+        assertThat(keysOf(BASE)).containsAll(refundKeys);
+        referenced.addAll(refundKeys);
+
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {
             if (!referenced.contains(key)) {

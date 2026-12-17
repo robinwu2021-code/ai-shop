@@ -76,6 +76,13 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " LIMIT #{limit}")
     List<OrdManualServiceAdmission> pending(@Param("limit") int limit);
 
+    /** 门店订单已退完、美业那笔收款还没反转的（订单领域 E4，兜底用） */
+    @Select("SELECT s.store_order_no FROM ord_store_order s JOIN ord_manual_service_admission d"
+            + " ON d.tenant_no=s.tenant_no AND d.sub_order_no=s.store_order_no AND d.deleted=0"
+            + " WHERE s.tenant_no='MAIN' AND s.caller='BEAUTY' AND s.status='REFUNDED' AND s.deleted=0"
+            + " AND d.phase IN ('" + ManualServiceAdmissionPort.STOCK_PENDING + "','ADMITTED') ORDER BY s.id LIMIT #{limit}")
+    List<String> refundedUnreversed(@Param("limit") int limit);
+
     @Select(
             "SELECT * FROM ord_pay_group WHERE tenant_no='MAIN' AND pay_group_no=#{order} AND deleted=0 FOR"
                     + " UPDATE")

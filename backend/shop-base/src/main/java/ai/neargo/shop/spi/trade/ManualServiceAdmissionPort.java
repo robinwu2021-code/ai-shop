@@ -515,7 +515,21 @@ public interface ManualServiceAdmissionPort {
             Long dueMinor,
             String currency,
             ManualAdmissionView declaration,
-            String purchaseAuthority) {
+            String purchaseAuthority,
+            /** 门店订单上已退的金额（订单领域 E4）；旧提供方不带时为空 */
+            Long refundedMinor) {
+        /** 不带已退金额的旧构造 */
+        public ManualSourceFacts(
+                OperationRef operation, String orderNo, String subOrderNo, CustomerParty party, String entityNo,
+                String storeNo, String admissionKind, long manualObservationRevision, String manualObservationHash,
+                long orderRevision, long admissionRevision, String admissionState, List<ManualSourceLine> lines,
+                Instant observedAt, Long dueMinor, String currency, ManualAdmissionView declaration,
+                String purchaseAuthority) {
+            this(operation, orderNo, subOrderNo, party, entityNo, storeNo, admissionKind, manualObservationRevision,
+                    manualObservationHash, orderRevision, admissionRevision, admissionState, lines, observedAt,
+                    dueMinor, currency, declaration, purchaseAuthority, null);
+        }
+
         /**
          * Old providers retain the exact M1 source tuple; missing display facts stay explicitly
          * incomplete.
@@ -558,6 +572,7 @@ public interface ManualServiceAdmissionPort {
 
         public ManualSourceFacts {
             if (dueMinor != null && dueMinor < 0
+                    || refundedMinor != null && refundedMinor < 0
                     || currency != null && !currency.matches("[A-Z]{3}")
                     || purchaseAuthority != null
                             && !List.of("CONSUMER_SESSION", "MERCHANT_RECORDED_IN_PERSON")

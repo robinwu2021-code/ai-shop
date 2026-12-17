@@ -41,7 +41,7 @@ class StoreOrderCollectionReconcileJobTest {
 
     @Test
     void attachesPaidCollectionsMissingLocallyAfterQueryingEachOne() {
-        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1"), waiting("OS2")));
+        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1"), waiting("OS2")), List.of());
         when(lookup.paidCollectionsOf("ST1", "OS1")).thenReturn(List.of("PYO-DONE", "PYO-NEW"));
         when(lookup.paidCollectionsOf("ST1", "OS2")).thenReturn(List.of());
         when(payments.countCollection("PYO-DONE")).thenReturn(1L);
@@ -56,10 +56,22 @@ class StoreOrderCollectionReconcileJobTest {
         assertThat(result.toString()).contains("补入收款 1 笔").contains("失败 0 张");
     }
 
+    /** 订单领域 N8：业务订单与快捷支付各查一次、各有名额 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void quickPayOrdersDoNotTakeTheQuotaOfBusinessOrders() {
+        when(subOrders.selectList(any())).thenReturn(List.of());
+        job.run(null);
+        var q = org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper.class);
+        verify(subOrders, org.mockito.Mockito.times(2)).selectList(q.capture());
+        assertThat(q.getAllValues().get(0).getSqlSegment()).contains("order_kind <>");
+        assertThat(q.getAllValues().get(1).getSqlSegment()).contains("order_kind =");
+    }
+
     /** 回查说是别的单的钱：不挂 */
     @Test
     void collectionOfAnotherOrderIsNotAttached() {
-        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1")));
+        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1")), List.of());
         when(lookup.paidCollectionsOf("ST1", "OS1")).thenReturn(List.of("PYO-X"));
         when(lookup.paidAsAnyOf("ST1", "PYO-X", StoreOrderCollectionReconcileJob.KINDS)).thenReturn(Optional.of(paid("PYO-X", "OS9")));
 
@@ -71,7 +83,7 @@ class StoreOrderCollectionReconcileJobTest {
     /** near-pay 不可达：这一张记失败，其余照扫，任务报失败等下一轮 */
     @Test
     void unreachablePayFailsOneOrderAndKeepsGoing() {
-        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1"), waiting("OS2")));
+        when(subOrders.selectList(any())).thenReturn(List.of(waiting("OS1"), waiting("OS2")), List.of());
         when(lookup.paidCollectionsOf("ST1", "OS1")).thenThrow(new IllegalStateException("pay down"));
         when(lookup.paidCollectionsOf("ST1", "OS2")).thenReturn(List.of("PYO-2"));
         when(lookup.paidAsAnyOf("ST1", "PYO-2", StoreOrderCollectionReconcileJob.KINDS)).thenReturn(Optional.of(paid("PYO-2", "OS2")));

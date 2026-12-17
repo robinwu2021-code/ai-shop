@@ -1,5 +1,8 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.commerce.api.access.AccessStatus;
+import ai.neargo.commerce.api.access.AccessDenied;
+import ai.neargo.commerce.api.common.ActorContext;
 import ai.neargo.commerce.api.common.StoreRef;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.PlanCatalog;
@@ -51,12 +54,21 @@ public class BizStoreFeatureController {
     public StoreFeatures features(@PathVariable String storeNo) {
         var actor = ShopCommerceActorAdapter.current();
         var store = queries.store(actor, new StoreRef(actor.tenantNo(), storeNo));
-        PlanCatalog catalog = store.businessTypeCode() == null ? null
-                : queries.plans(actor, store.businessTypeCode());
+        PlanCatalog catalog = store.businessTypeCode() == null ? null : plans(actor, store.businessTypeCode());
         // 经营类型没有已发布方案（旧店常见）：不按行业过滤，免得旧店一个入口都没有
         if (catalog != null && (catalog.plans() == null || catalog.plans().isEmpty())) catalog = null;
         return StoreFeatureMatrix.forStore(store, catalog, BizContext.current().effectivePerms(),
                 payActivation(store.storeNo()));
+    }
+
+    /** 平台商城不可用时按没有方案目录处理：门店已有的权益照常判断，只是缺「需要哪一档」的提示 */
+    private PlanCatalog plans(ActorContext actor, String typeCode) {
+        try {
+            return queries.plans(actor, typeCode);
+        } catch (AccessDenied denied) {
+            if (denied.status() != AccessStatus.CHECK_UNAVAILABLE) throw denied;
+            return null;
+        }
     }
 
     /** 收款服务可能是远程 pay-svc：读不到时给 UNKNOWN，端上显示「重试」，不冒充「未开通」 */

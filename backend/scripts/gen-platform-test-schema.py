@@ -51,6 +51,7 @@ TABLES = [
     "mch_settlement_designation",  # n_base 四域 WP2：结算指定挂 CHAIN（V2 补表）
     "mch_brand_financial_change",  # G4 储值期间入退（V2 补表，在途门店列代替旧表的占位行）
     "mch_store_end_grant",         # 连锁准入读门店权益时间片（平台库里的那份，由商城交付写入）
+    "commerce_event_inbox",        # 建分店防重（V2 补表）
     "ops_staff",                   # I 运营账号（原 sys_ops_staff，只改表名）
     "mch_operating_entity",        # I 经营主体（Q8：V2 补表，幂等走统一防重）
     "mch_device_binding",          # 设备当前门店（V2 补表，TDD-n_base四域落地 WP5 切店）

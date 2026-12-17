@@ -20,6 +20,8 @@ import java.util.Set;
 @Component
 public class BeautyStoreOrderPaidConsumer extends PayloadOutboxConsumer {
     static final String STORE_ORDER_PAID = "STORE_ORDER_PAID";
+    /** 订单领域 E4：退完 → 反转美业那笔收款（部分退款 full=false，不动它） */
+    static final String STORE_ORDER_REFUNDED = "STORE_ORDER_REFUNDED";
     static final String BEAUTY = "BEAUTY";
 
     private final ObjectProvider<ManualServiceAdmissionService> admissions;
@@ -31,8 +33,8 @@ public class BeautyStoreOrderPaidConsumer extends PayloadOutboxConsumer {
 
     @Override public String handlerId() { return "beauty-store-order-paid"; }
     @Override public boolean afterCommitOnly() { return true; }
-    @Override public Set<String> eventTypes() { return Set.of(STORE_ORDER_PAID); }
-    @Override public boolean supports(String eventType) { return STORE_ORDER_PAID.equals(eventType); }
+    @Override public Set<String> eventTypes() { return Set.of(STORE_ORDER_PAID, STORE_ORDER_REFUNDED); }
+    @Override public boolean supports(String eventType) { return eventTypes().contains(eventType); }
 
     @Override
     protected void consume(String eventType, String body) {
@@ -41,6 +43,7 @@ public class BeautyStoreOrderPaidConsumer extends PayloadOutboxConsumer {
         String storeOrderNo = payload.path("storeOrderNo").asString(null);
         var service = admissions.getIfAvailable();
         if (storeOrderNo == null || service == null) return;
-        service.progressStoreOrder(storeOrderNo);
+        if (STORE_ORDER_PAID.equals(eventType)) service.progressStoreOrder(storeOrderNo);
+        else if (payload.path("full").asBoolean(false)) service.reverseRefundedStoreOrder(storeOrderNo);
     }
 }

@@ -45,13 +45,13 @@ class RemoteBizPaymentAppServiceTest {
     @Test
     @DisplayName("★★★ 每个调用带上当前商家账号与当前门店；做成了才留痕")
     void operatorAndStoreAreCarried() {
-        when(api.disableQrCode("S-1", "QR-1", "MCH-A")).thenReturn(PortResult.ok(null));
+        when(api.disableQrCode("S-1", "QR-1", "MCH-A", false)).thenReturn(PortResult.ok(null));
         when(api.refunds("S-1", "MCH-A")).thenReturn(PortResult.ok(List.of()));
 
-        remote.disableQrCode("S-1", "QR-1");
+        remote.disableQrCode("S-1", "QR-1", false);
         remote.refunds("S-1");
 
-        verify(api).disableQrCode("S-1", "QR-1", "MCH-A");
+        verify(api).disableQrCode("S-1", "QR-1", "MCH-A", false);
         verify(api).refunds("S-1", "MCH-A");
         verify(audit).record("BIZ_PAY_QR_DISABLE", "S-1/QR-1", "停用收款码");
     }
@@ -64,7 +64,7 @@ class RemoteBizPaymentAppServiceTest {
         when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(PortResult.ok(view));
 
-        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789");
+        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789", null);
         remote.collect("S-1", 500L, "Tea", null, null, null);
 
         var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);

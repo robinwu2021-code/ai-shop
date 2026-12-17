@@ -197,7 +197,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         Set<String> statuses = new java.util.HashSet<>(OrdSubOrder.TRANSACTED);
         statuses.add(OrdSubOrder.CANCELLED);
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
-                .in(OrdSubOrder::getStatus, statuses)
+                .in(OrdSubOrder::getStatus, statuses).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
                 .ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from))
                 .lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         if (storeNos != null) {

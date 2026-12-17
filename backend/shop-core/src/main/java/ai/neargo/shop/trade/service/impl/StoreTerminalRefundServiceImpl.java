@@ -320,7 +320,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     private void applyRemote(OrdTerminalRefund row, Status s) {
         String to = REMOTE.get(s.status());
-        if (to == null || to.equals(row.getStatus())) return;
+        if (to == null) return;
         if (s.refundNo() != null && !s.refundNo().equals(row.getRefundNo())) {
             log.warn("[terminal-refund] 回查的退款单号对不上 attempt={} local={} remote={}", row.getRefundAttemptNo(),
                     row.getRefundNo(), s.refundNo());
@@ -330,9 +330,14 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             book(row, row.getRefundNo());
             return;
         }
-        update(row.getRefundAttemptNo(), OUTSTANDING, to, w -> {
-            if (FAILED.equals(to)) w.set("fail_code", s.status());
-        });
+        if (to.equals(row.getStatus()) && java.util.Objects.equals(s.pendingReason(), row.getFailCode())) return;
+        update(row.getRefundAttemptNo(), OUTSTANDING, to, w -> w.set("fail_code", reason(to, s)));
+    }
+
+    /** 失败记渠道给的原因（没给记 near-pay 状态），处理中记子原因（待人工确认） */
+    private static String reason(String to, Status s) {
+        if (FAILED.equals(to)) return s.failCode() != null ? s.failCode() : s.status();
+        return PROCESSING.equals(to) ? s.pendingReason() : null;
     }
 
     /** 回查记下的入账未完成：本行不动、不当过期收尾 */
@@ -390,8 +395,8 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     }
 
     /**
-     * 补偿：PREPARING / UNKNOWN 过了宽限期重发预建；PREPARED / PROCESSING 过了执行时限回查，near-pay 给不出状态
-     * （内部查询接口还没有）就置 EXPIRED，释放本端占着的可退额（near-pay 自己过期后也会释放预占）。
+     * 补偿：PREPARING / UNKNOWN 过了宽限期重发预建；PREPARED / PROCESSING 过了执行时限回查，near-pay 查不到或仍没执行的
+     * 置 EXPIRED，释放本端占着的可退额（near-pay 自己过期后也会释放预占）；near-pay 还在处理的接着等。
      */
     @Override
     public int reconcile(int limit) {
@@ -410,9 +415,14 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
                     }
                     done++;
                 } else if (deadline(row) != null && deadline(row).isBefore(cutoff)) {
-                    OrdTerminalRefund after = sync(row);
-                    if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
-                            && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> { })) {
+                    Optional<Status> remote = port().query(row.getEntityNo(), row.getRefundNo(), row.getRefundAttemptNo());
+                    remote.ifPresent(s -> applyRemote(row, s));
+                    OrdTerminalRefund after = reload(row.getRefundAttemptNo());
+                    // near-pay 已经送出去的（处理中、待人工确认）钱可能已退，不能当过期放掉可退额，推后再查
+                    if (remote.isPresent() && !PREPARED.equals(remote.get().status())) {
+                        if (OUTSTANDING.contains(after.getStatus())) touch(after);
+                    } else if (OUTSTANDING.contains(after.getStatus()) && !booking(after)
+                            && update(row.getRefundAttemptNo(), OUTSTANDING, EXPIRED, w -> w.set("fail_code", null))) {
                         log.info("[terminal-refund] 过了执行时限未执行 attempt={} refund={}", row.getRefundAttemptNo(),
                                 row.getRefundNo());
                     }
@@ -452,7 +462,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
             w.set("refund_no", s.refundNo());
             // 查询应答没有执行时限（Status 只有单号与状态）：按 created_at + 30 分钟兜底，否则这行永远不会被回查或过期（review B4）
             if (OUTSTANDING.contains(to)) w.set("expire_at", deadline(row));
-            w.set("fail_code", FAILED.equals(to) ? s.status() : null);
+            w.set("fail_code", reason(to, s));
         });
     }
 
@@ -509,6 +519,11 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         return port;
     }
 
+    private void touch(OrdTerminalRefund row) {
+        unscoped(() -> refunds.update(null, new UpdateWrapper<OrdTerminalRefund>().eq("tenant_no", TENANT)
+                .eq("refund_attempt_no", row.getRefundAttemptNo()).set("updated_at", now())));
+    }
+
     private interface Sets {
         void apply(UpdateWrapper<OrdTerminalRefund> w);
     }
@@ -525,7 +540,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("admission_kind", StoreOrderServiceImpl.STORE_SALE).eq("store_order_no", storeOrderNo));
+                .apply(StoreOrderGate.COLLECTABLE).eq("store_order_no", storeOrderNo));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return order;
     }

@@ -67,6 +67,19 @@ class WorkOrderBillServiceImplTest {
         assertThat(totals.get(1).path("currency").asText()).isEqualTo("USD");
         assertThat(totals.get(1).path("manualDeclaredMinor").asLong()).isEqualTo(205);
         assertThat(totals.get(0).path("receivedMinor").isNull()).isTrue();
+        // 订单领域 E4：柜台收款退了钱，币别汇总带已退，收款数不变
+        var refunded =
+                json.readTree(
+                        json.writeValueAsString(
+                                aggregate.invoke(
+                                        bill,
+                                        List.of(
+                                                cnyManual,
+                                                source("CNY", true, "MANUAL_OFFLINE", 200L, 200L)),
+                                        true)));
+        assertThat(refunded.get(0).path("complete").asBoolean(false)).isTrue();
+        assertThat(refunded.get(0).path("manualDeclaredMinor").asLong()).isEqualTo(301);
+        assertThat(refunded.get(0).path("manualRefundedMinor").asLong()).isEqualTo(200);
         var unknown =
                 json.readTree(
                         json.writeValueAsString(
@@ -204,6 +217,11 @@ class WorkOrderBillServiceImplTest {
     }
 
     private Object source(String currency, boolean complete, String kind, Long declared) {
+        return source(currency, complete, kind, declared, null);
+    }
+
+    private Object source(
+            String currency, boolean complete, String kind, Long declared, Long refunded) {
         return new SourceBillVO(
                 "operation",
                 "order",
@@ -211,7 +229,7 @@ class WorkOrderBillServiceImplTest {
                 currency,
                 null,
                 null,
-                null,
+                refunded,
                 null,
                 null,
                 "WHOLE_SOURCE",

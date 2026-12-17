@@ -444,6 +444,7 @@
     "GET /ops/stream"
   ],
   "FINANCE": [
+    "GET /ops/abnormal-payments",
     "GET /ops/admission/deposits/{merchantNo}",
     "GET /ops/admission/deposits/{merchantNo}/txns",
     "POST /ops/admission/deposits/{merchantNo}/txns",
@@ -536,6 +537,8 @@
     "POST /ops/staffs/me/api-keys",
     "POST /ops/staffs/me/api-keys/{keyNo}/revoke",
     "POST /ops/staffs/me/password",
+    "GET /ops/store-orders",
+    "GET /ops/store-orders/{storeOrderNo}",
     "GET /ops/stream",
     "GET /ops/terminal-payments"
   ],
@@ -744,6 +747,8 @@
     "GET /ops/stream"
   ],
   "SUPER_ADMIN": [
+    "GET /ops/abnormal-payments",
+    "POST /ops/abnormal-payments/return",
     "GET /ops/admission/deposits/{merchantNo}",
     "GET /ops/admission/deposits/{merchantNo}/txns",
     "POST /ops/admission/deposits/{merchantNo}/txns",
@@ -1293,6 +1298,8 @@
     "GET /ops/store",
     "GET /ops/store-industries",
     "POST /ops/store-industries",
+    "GET /ops/store-orders",
+    "GET /ops/store-orders/{storeOrderNo}",
     "PUT /ops/store/basics",
     "PUT /ops/store/business-mode",
     "POST /ops/store/business-state",

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
@@ -25,10 +26,13 @@ import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
 import ai.neargo.shop.pay.openapp.service.AppGrantService.GrantView;
+import ai.neargo.shop.paybridge.StoreOrderCollectionService;
 import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -52,8 +56,10 @@ public class BizPaymentController {
 
     private final BizPaymentAppService app;
     private final PaymentReadRouter reads;
+    private final StoreOrderCollectionService collections;
 
-    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads) {
+    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads, StoreOrderCollectionService collections) {
+        this.collections = collections;
         this.app = app;
         this.reads = reads;
     }
@@ -91,8 +97,10 @@ public class BizPaymentController {
     public record QrReq(String kind, String tableRef, Long singleLimitMinor, Long dailyLimitMinor) {
     }
 
-    /** @param outRefundNo 可不传（每次点击各算一笔）；传了就按它幂等 —— 端上防连点时带同一个 */
-    public record RefundReq(String payOrderNo, Long amountMinor, String reason, String outRefundNo) {
+    /** @param outRefundNo 必传（扫码篇 M6b / Q5：支付服务按它幂等，原来不传时每次点击各算一笔）；同一次确认带同一个 */
+    public record RefundReq(String payOrderNo, Long amountMinor, String reason,
+                            @NotBlank @Size(max = 64)
+                            String outRefundNo) {
     }
 
     // ---- 授权第三方代本店操作（F44） ----
@@ -120,12 +128,14 @@ public class BizPaymentController {
 
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/collection")
-    public CollectView collect(@RequestBody CollectReq req) {
+    public StoreOrderCollectionService.Collection collect(@RequestBody CollectReq req) {
         if (req.requestKey() != null && !req.requestKey().matches("[A-Za-z0-9_.:-]{8,64}")) {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
-        return app.collect(BizContext.requireStoreNo(), req.amountMinor(), req.subject(), req.expireMinutes(),
-                req.bizNo(), req.presentAs(), req.requestKey());
+        return collections.collect(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                new StoreOrderCollectionService.QuickCollect(req.amountMinor(), req.subject(), req.expireMinutes(),
+                        req.bizNo(), req.presentAs(), req.requestKey()));
     }
 
     // ---- 本店静态收款码（F45） ----
@@ -174,18 +184,31 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
     @PutMapping("/biz/payment/qr-code/disabled")
     public void disableQrCode(@RequestBody @Valid QrRefReq req) {
-        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode());
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
     }
 
-    /** 停用收款码：码号在请求体里（09-API设计 §0.6） */
-    public record QrRefReq(@NotBlank String qrCode) {
+    /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */
+    @Value("${shop.pay.order-refund-only:false}")
+    private boolean orderRefundOnly;
+
+    @Autowired(required = false)
+    private StoreOrderSettlementService settlements;
+
+    /**
+     * 停用收款码：码号在请求体里（09-API设计 §0.6）。停用后扫不开，已打开的付款页还能付完；要立即停就带
+     * {@code voidUnpaid=true}，同时作废这张码还没付的单
+     */
+    public record QrRefReq(@NotBlank String qrCode, Boolean voidUnpaid) {
     }
 
     // ---- 原路退款（F40）：与开放 API 同一条退款单流程；命中复核时状态是「待平台复核」 ----
 
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/refund")
-    public RefundView requestRefund(@RequestBody RefundReq req) {
+    public RefundView requestRefund(@RequestBody @Valid RefundReq req) {
+        if (orderRefundOnly && settlements != null && settlements.orderOfPayment(req.payOrderNo()) != null) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.STORE_ORDER_REFUND_REQUIRED);
+        }
         return app.requestRefund(BizContext.requireStoreNo(), req.payOrderNo(), req.amountMinor(), req.reason(),
                 req.outRefundNo());
     }

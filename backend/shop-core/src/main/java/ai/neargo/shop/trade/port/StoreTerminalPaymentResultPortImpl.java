@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.port;
 
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import org.springframework.stereotype.Component;
@@ -11,10 +12,13 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
 
     private final StoreTerminalPaymentService service;
     private final StoreTerminalRefundService refunds;
+    private final StoreOrderRefundService orderRefunds;
 
-    public StoreTerminalPaymentResultPortImpl(StoreTerminalPaymentService service, StoreTerminalRefundService refunds) {
+    public StoreTerminalPaymentResultPortImpl(StoreTerminalPaymentService service, StoreTerminalRefundService refunds,
+                                              StoreOrderRefundService orderRefunds) {
         this.service = service;
         this.refunds = refunds;
+        this.orderRefunds = orderRefunds;
     }
 
     @Override
@@ -37,6 +41,6 @@ public class StoreTerminalPaymentResultPortImpl implements StoreTerminalPaymentR
 
     @Override
     public int reconcile(int limit) {
-        return service.reconcile(limit) + refunds.reconcile(limit);
+        return service.reconcile(limit) + refunds.reconcile(limit) + orderRefunds.reconcile(limit);
     }
 }

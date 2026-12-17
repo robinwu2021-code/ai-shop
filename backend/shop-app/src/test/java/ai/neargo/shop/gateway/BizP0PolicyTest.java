@@ -49,14 +49,14 @@ class BizP0PolicyTest {
             int start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
             jdbc.execute(schema.substring(start, schema.indexOf(");", start) + 1));
         }
-        var migrations = new ResourceDatabasePopulator(new ClassPathResource("db/migration/V761__api_action_rule.sql"),
-                new ClassPathResource("db/migration/V762__biz_action_p0.sql"),
-                new ClassPathResource("db/migration/V763__member_snapshot_all.sql"),
-                new ClassPathResource("db/migration/V764__register_products.sql"),
-                new ClassPathResource("db/migration/V765__own_shift_cash.sql"),
-                new ClassPathResource("db/migration/V766__register_handler.sql"),
-                new ClassPathResource("db/migration/V767__work_inboxes.sql"),
-                new ClassPathResource("db/migration/V768__pos_hold_actions.sql"),
+        var migrations = new ResourceDatabasePopulator(new ClassPathResource("db/migration/V762__api_action_rule.sql"),
+                new ClassPathResource("db/migration/V763__biz_action_p0.sql"),
+                new ClassPathResource("db/migration/V764__member_snapshot_all.sql"),
+                new ClassPathResource("db/migration/V765__register_products.sql"),
+                new ClassPathResource("db/migration/V766__own_shift_cash.sql"),
+                new ClassPathResource("db/migration/V767__register_handler.sql"),
+                new ClassPathResource("db/migration/V768__work_inboxes.sql"),
+                new ClassPathResource("db/migration/V769__pos_hold_actions.sql"),
                 new ClassPathResource("db/migration/V770__role_catalog_api.sql"));
         migrations.execute(ds);
         migrations.execute(ds);

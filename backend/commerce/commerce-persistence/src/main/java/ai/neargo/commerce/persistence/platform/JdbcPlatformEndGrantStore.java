@@ -3,10 +3,8 @@ package ai.neargo.commerce.persistence.platform;
 import ai.neargo.commerce.api.access.AccessDenied;
 import ai.neargo.commerce.api.access.AccessStatus;
 import ai.neargo.commerce.api.common.StoreRef;
-import ai.neargo.commerce.api.port.CommerceIdGenerator;
 import ai.neargo.commerce.api.subscription.AccessSegment;
 import ai.neargo.commerce.core.access.EndAccessService;
-import ai.neargo.commerce.core.foundation.FoundationRepository.GrantState;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +12,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.UUID;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -24,13 +23,12 @@ public final class JdbcPlatformEndGrantStore {
     public record Change(String store, String code, String end, String client, String operation,
             long effectiveAt, long revision, String actor, String reason, Set<String> withdrawn, List<AccessSegment> segments) {}
     public record Task(String no, Change change) {}
+    public record GrantState(String endCode, boolean revoked) {}
 
     private final JdbcTemplate platform;
     private final TransactionTemplate write;
-    private final CommerceIdGenerator ids;
 
-    public JdbcPlatformEndGrantStore(DataSource dataSource, CommerceIdGenerator ids) {
-        this.ids = ids;
+    public JdbcPlatformEndGrantStore(DataSource dataSource) {
         platform = new JdbcTemplate(dataSource);
         write = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -159,7 +157,7 @@ public final class JdbcPlatformEndGrantStore {
                       operation_ref_no,reason_type,stacking_policy_version,start_at,end_at,state,created_by,updated_by)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'FIFO_V1',?,?,?,?,?)
                     """, store.tenantNo(),store.storeNo(),change.end(),change.code(),change.client(),
-                    segment.sourceNo(),ids.nextBusinessNo("grant"),change.revision(),change.revision(),
+                    segment.sourceNo(),UUID.randomUUID().toString().replace("-", ""),change.revision(),change.revision(),
                     ++seq,task.no(),change.operation(),change.reason(),start,until,state,change.actor(),change.actor());
         }
     }

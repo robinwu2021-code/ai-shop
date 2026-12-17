@@ -105,14 +105,4 @@ class MallOfflineEvidenceAdapterTest {
                 IllegalStateException.class,
                 () -> adapter.signedRead(SCOPE, "E0001/S0004/mallpay/202611/ev1.jpg"));
     }
-
-    @Test
-    void gcReferenceColumnAppearsOnlyWhenTheCommerceTableExists() {
-        var jdbc = mock(JdbcTemplate.class);
-        var refs = new ShopMallEvidenceMediaRefs(jdbc);
-        when(jdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(0);
-        assertEquals(List.of(), refs.columns());
-        when(jdbc.queryForObject(anyString(), eq(Integer.class))).thenReturn(1);
-        assertEquals(List.of(ShopMallEvidenceMediaRefs.EVIDENCE), refs.columns());
-    }
 }

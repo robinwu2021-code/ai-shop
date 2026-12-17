@@ -75,6 +75,7 @@ class BizEndpointPermTest {
                     // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
+                    "/biz/store-orders/refunds/preview",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
                     // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
@@ -296,7 +297,12 @@ class BizEndpointPermTest {
                     // 门店零售单（TDD-统一订单与开票资料 P1）：建 / 取消用建单码，看单沿订单查看码，
                     // 补开票资料是开票前一步，用开票码（店员有）。改价、零税率 / 免税在服务里按行另判
                     put("/biz/order/summary", BizPerms.ORDER_VIEW);
+                    // 金额统计看得到全店收退合计，用对账码；异常收款待办与确认退回都是退款动作
+                    put("/biz/order/money-summary", BizPerms.PAY_STATEMENT);
+                    put("/biz/store-orders/abnormal-payments", BizPerms.PAY_REFUND);
+                    put("/biz/store-orders/abnormal-payments/return", BizPerms.PAY_REFUND);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
+                    put("/biz/store-orders/offline-import", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);
@@ -1206,11 +1212,9 @@ class BizEndpointPermTest {
 
     private static final String MALL_BUYER_PREFIX = "/biz/stores/{storeNo}/mall/";
 
-    private static final String PREVIEW_PRODUCTS = "/biz/stores/${shop.commerce.preview.store}/mall/products";
-
     private static boolean commerceDecided(String path) {
         return FOUNDATION_READS.containsKey(path) || END_ENTRY_DUTY.contains(path)
-                || path.startsWith(MALL_BUYER_PREFIX) || path.equals(PREVIEW_PRODUCTS);
+                || path.startsWith(MALL_BUYER_PREFIX);
     }
 
     @Test
@@ -1224,10 +1228,6 @@ class BizEndpointPermTest {
                 .filter(m -> m.owner().equals("MallHttpSupport") && m.name().equals("buyer"))
                 .anyMatch(m -> m.calls("context.buyer(store, capability)"));
         assertThat(buyerGuard).as("Routed purchases must check the buyer's store and capability").isTrue();
-        Path preview = Path.of("../shop-gateway/src/main/java/ai/neargo/shop/commercebridge/StorePreviewReader.java");
-        assertThat(BizEndpointSource.parse(Files.readString(preview)).methods())
-                .filteredOn(method -> method.name().equals("products"))
-                .singleElement().satisfies(method -> assertThat(method.calls("authority.buyer(store, BROWSE)")).isTrue());
         for (var e : sourceEndpoints()) {
             String path = e.path();
             if (!commerceDecided(path)) continue;
@@ -1236,14 +1236,12 @@ class BizEndpointPermTest {
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
             else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
-            else if (path.equals(PREVIEW_PRODUCTS)) ok = e.method().calls("preview.products()");
             else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
                     || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());
         }
         Set<String> stale = new TreeSet<>(FOUNDATION_READS.keySet());
         stale.addAll(END_ENTRY_DUTY);
-        stale.add(PREVIEW_PRODUCTS);
         stale.removeAll(seen);
         assertThat(missing).as("这些商城/建店端点登记了判权方式，代码里却没有对应的判权：").isEmpty();
         assertThat(stale).as("这些登记的端点已经不存在了：").isEmpty();

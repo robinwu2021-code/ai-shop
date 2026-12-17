@@ -4,9 +4,6 @@ import ai.neargo.shop.payclient.nearpay.NearPayClients;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import ai.neargo.commerce.core.subscription.StoreRelinkService;
-import ai.neargo.commerce.persistence.CommerceMigrationRunner;
-import ai.neargo.commerce.persistence.JdbcStoreRelinkRepository;
 import ai.neargo.shop.common.ApiResponseWrapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.*;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.EntityPlanMapper;
@@ -166,18 +163,21 @@ public final class StoreEntityClaimLocalLauncher {
                 production(f, "V544__brand_management_organization.sql", "mch_brand_change");
                 ai.neargo.shop.support.MysqlStoreRoleFixture.installTables(f.db.jdbc, "mch_chain_store");
                 production(f, "V576__stored_value_financial_membership_saga.sql", "mch_brand_financial_change");
-                new CommerceMigrationRunner(f.db.ds).migrate();
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/V645__merchant_login_ticket.sql")).execute(f.db.ds);
             }
             // Fail startup on incomplete owned history instead of interpreting a missing table as clean.
             for (String table : List.of("ord_pay_group", "ord_store_order", "ord_offline_record", "ord_after_sale",
                     "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
-                    "mch_subscription_account", "mch_subscription_period", "usr_login_ticket",
+                    "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
             var sync = new StoreSyncProperties(true, "AI_SHOP_UME", credential, "MAIN", "TW", null,
                     Duration.ofSeconds(60), Duration.ofSeconds(5));
             var locator = new ConfigServiceLocator(); locator.getTargets().put("PAY", origin);
-            var commerce = new StoreRelinkService(new JdbcStoreRelinkRepository(f.db.ds), new ShopStoreRelinkAuthority(f.db.jdbc));
+            // The mall side of a claim: no paid history, and every relink accepted.
+            var mall = new FakePlatstore().on("queries/subscription-facts",
+                    call -> Map.of("complete", true, "hasPaidHistory", false, "accountPresent", true));
+            for (var store : List.of("S", "S2")) mall.on("stores/" + store + "/relink", call -> null);
+            var commerce = mall.stores(f.db.ds);
             var ops = mock(OpsService.class);
             doAnswer(call -> {
                 f.db.jdbc.update("INSERT INTO sys_audit_log(staff_no,op_action,target,detail,at,created_at,critical,before_json,after_json) VALUES('U',?,?,?,0,NOW(),1,?,?)",
@@ -233,11 +233,6 @@ public final class StoreEntityClaimLocalLauncher {
         f.db.jdbc.update("INSERT INTO mch_store(entity_no,store_no,name,status,is_default,commerce_model,business_type_code,version,created_at,updated_at) VALUES('M2','S2','second local store','ACTIVE',1,'STORE_V1','RETAIL',7,NOW(),NOW())");
         f.db.jdbc.update("INSERT INTO sys_merchant_plan_def(plan_code,name,store_quota,staff_quota,created_at,updated_at) VALUES('FREE','local free',3,10,NOW(),NOW())");
         f.db.jdbc.update("INSERT INTO mch_entity_plan(entity_no,plan_code,store_quota,staff_quota,status,created_at,updated_at) VALUES('M','FREE',3,10,'ACTIVE',NOW(),NOW()),('M2','FREE',3,10,'ACTIVE',NOW(),NOW()),('T','FREE',3,10,'ACTIVE',NOW(),NOW())");
-        f.db.jdbc.update("INSERT INTO mch_subscription_account(tenant_no,store_no,entity_no,business_type_code,entitlement_version,created_at,updated_at,version,deleted) VALUES('MAIN','S','M','RETAIL',0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0),('MAIN','S2','M2','RETAIL',0,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)");
-        f.db.jdbc.update("""
-                INSERT INTO mch_subscription_period(tenant_no,period_no,store_no,entity_no,business_type_code,stream_key,source_type,source_ref_no,tier_code,delivered_at,delivery_seq,revoked_duration_ms,original_start_at,effective_start_at,eligible_basis_minor,cash_basis_minor,credit_basis_minor,currency,state,source_policy_snapshot,created_at,updated_at,version,deleted)
-                VALUES('MAIN','FREE-S','S','M','RETAIL','FREE','FREE','init-S','FREE',1,1,0,1,1,0,0,0,'TWD','NORMAL','{}',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0),('MAIN','FREE-S2','S2','M2','RETAIL','FREE','FREE','init-S2','FREE',1,1,0,1,1,0,0,0,'TWD','NORMAL','{}',UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),0,0)
-                """);
     }
 
 

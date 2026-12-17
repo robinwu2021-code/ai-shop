@@ -48,9 +48,10 @@ public class BizStoreOrderCollectionController {
 
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders/collections")
-    public CollectView create(@RequestBody @Valid CreateBody body) {
-        return collections.create(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+    public StoreOrderCollectionService.Collection create(@RequestBody @Valid CreateBody body) {
+        return collections.collection(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
                 new StoreOrderCollectionService.Create(body.storeOrderNo(), body.presentAs(), body.requestKey(),
-                        body.amountMinor(), body.expireMinutes()));
+                        body.amountMinor(), body.expireMinutes()), null);
     }
 }

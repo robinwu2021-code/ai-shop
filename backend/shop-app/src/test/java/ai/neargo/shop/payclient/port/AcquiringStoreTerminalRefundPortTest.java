@@ -67,6 +67,23 @@ class AcquiringStoreTerminalRefundPortTest {
         assertThat(p.expireAt()).isEqualTo(Instant.ofEpochMilli(1_700_000_000_000L));
     }
 
+    /** 扫码篇拒绝原因：near-pay 预建时先问渠道，蓝新请款前的部分退款 / 请款处理中带着原因码回 PAY_ORDER_STATE */
+    @Test
+    void a_channel_refusal_at_prepare_becomes_its_own_error_code() {
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("PARTIAL_BEFORE_CAPTURE")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_REFUND_BEFORE_CAPTURE));
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("CAPTURE_IN_PROGRESS")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_REFUND_CAPTURE_IN_PROGRESS));
+        when(api.prepareRefund(anyString(), anyString(), anyString(), any()))
+                .thenReturn(PortResult.rejected("PAY_ORDER_STATE", List.of("SUCCEEDED")));
+        assertThatThrownBy(() -> port.prepare(prepare("AUTO", null))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PAY_ORDER_STATE));
+    }
+
     @Test
     void contract_rejections_pass_through_and_other_codes_are_unknown() {
         for (var code : List.of(ErrorCode.PAY_ORDER_STATE, ErrorCode.PAY_REFUND_EXCEEDS, ErrorCode.PAY_APP_REFUND_LIMIT,
@@ -98,8 +115,8 @@ class AcquiringStoreTerminalRefundPortTest {
     @Test
     void query_maps_status_and_not_found_is_empty() {
         when(api.queryRefund(eq("MALL"), eq("cred"), anyString(), any())).thenReturn(PortResult.ok(new RefundView("RF1",
-                "PYO1", "REFUND", "PROCESSING", 30000L, "TWD", true, 1L, "MA-CLK", "MA-MGR", null, null)));
-        assertThat(port.query("E1", "RF1", "TRA1")).contains(new Status("RF1", "PROCESSING"));
+                "PYO1", "REFUND", "PROCESSING", 30000L, "TWD", true, 1L, "MA-CLK", "MA-MGR", null, null, null, "MANUAL_CONFIRM")));
+        assertThat(port.query("E1", "RF1", "TRA1")).contains(new Status("RF1", "PROCESSING", null, "MANUAL_CONFIRM"));
         var q = ArgumentCaptor.forClass(RefundQuery.class);
         verify(api).queryRefund(eq("MALL"), eq("cred"), anyString(), q.capture());
         assertThat(q.getValue()).isEqualTo(new RefundQuery("RF1", "TRA1"));
@@ -113,7 +130,7 @@ class AcquiringStoreTerminalRefundPortTest {
                 .thenReturn(PortResult.rejected("BAD_REQUEST", List.of()));
         assertThatThrownBy(() -> port.query("E1", "RF1", "TRA1")).isInstanceOf(IllegalStateException.class);
         when(api.queryRefund(anyString(), anyString(), anyString(), any())).thenReturn(PortResult.ok(new RefundView("RF9",
-                "PYO1", "REFUND", "SUCCEEDED", 30000L, "TWD", true, 1L, null, null, null, null)));
+                "PYO1", "REFUND", "SUCCEEDED", 30000L, "TWD", true, 1L, null, null, null, null, null, null)));
         assertThatThrownBy(() -> port.query("E1", "RF1", "TRA1")).isInstanceOf(IllegalStateException.class);
     }
 }

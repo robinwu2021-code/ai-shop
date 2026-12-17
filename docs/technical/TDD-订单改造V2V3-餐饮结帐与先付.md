@@ -20,7 +20,7 @@
 ### 餐饮
 
 - **结帐** `DiningCheckoutService.staffCheckout(entity, store, actor, checkNo, key)`，实现在新类 `DiningPostpayCheckout`（由 `DiningCheckoutServiceImpl.setPostpay` 装配）：
-  1. 冻结：这桌已受理的后付批次（`ACCEPTED` + `BOUND` 绑定），逐批向核心读应收（`effectiveReceivableMinor`，已扣退菜）。已单独付清、已取消的批次不进单；还有下单中的批次（PREPARED/PLACING/UNKNOWN/BOUND/CANCEL_PENDING）、账单不是 OPEN、已有进行中的结帐，回 409。
+  1. 冻结：这桌已受理的后付批次（`ACCEPTED` + `BOUND` 绑定），逐批向核心读应收（`effectiveReceivableMinor`，已扣退菜）。已单独付清、已取消的批次不进单；还有下单中的批次（PREPARED/PLACING/UNKNOWN/BOUND/CANCEL_PENDING）、账单不是 OPEN，回 409。已有进行中的结帐：回同一张（2026-12-17，换机器、App 重开后接着收；那张门店订单已取消的先收尾再重新结）。
   2. 行：按核心分摊（有退菜用退后的）按来源行合并，SKU 取 `fnb_order_line`；全退的行不列。每批「应收 − 行合计」：多出记一行「其他费用」（带来源批次），少的累计成整单优惠。
   3. 事务内锁账单，写结帐单 `fnb_settlement`：`status=FROZEN`，`quote_ref = CHECK:<账单号>`（用它认出后付结帐单），`request_snapshot` 存要建的门店订单（schema 2，`kind=POSTPAY`）。
   4. 事务外建门店订单（`clientOrderNo` = 结帐单号，重放回原单）。

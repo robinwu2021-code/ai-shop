@@ -506,3 +506,25 @@ ALTER TABLE `mch_entity` ADD COLUMN `owner_login_no` varchar(32) DEFAULT NULL CO
 ALTER TABLE `mch_account` ADD COLUMN `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）：老板是全局登录人，员工是本主体范围的登录人' AFTER `login_user_no`;
 ALTER TABLE `mch_account` ADD UNIQUE KEY `uk_mch_account_entity_login` (`entity_no`, `login_no`);
 ALTER TABLE `mch_account` ADD KEY `idx_mch_account_login` (`login_no`);
+
+-- 建分店防重（HostStoreCreationAuthority）：正式库 n_base 早已有这张表（随内嵌商城的迁移建的，见 TDD-商城改用platstore）
+CREATE TABLE `commerce_event_inbox` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL COMMENT '租户号',
+  `created_at` datetime(3) NOT NULL COMMENT '创建时间',
+  `updated_at` datetime(3) NOT NULL COMMENT '更新时间',
+  `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `version` bigint NOT NULL COMMENT '版本号',
+  `deleted` tinyint NOT NULL COMMENT '恒为 0',
+  `source_system` varchar(32) NOT NULL COMMENT '来源；建分店为 STORE_CREATION',
+  `event_id` varchar(128) NOT NULL COMMENT '防重键',
+  `event_type` varchar(64) NOT NULL COMMENT '事件类型；建分店为 CREATE_BRANCH',
+  `aggregate_no` varchar(64) NOT NULL COMMENT '首次请求建出的门店号',
+  `payload_hash` varchar(128) NOT NULL COMMENT '请求内容摘要，重放时核对',
+  `status` varchar(16) NOT NULL COMMENT '状态',
+  `received_at` bigint NOT NULL COMMENT '收到时间（毫秒）',
+  `processed_at` bigint DEFAULT NULL COMMENT '处理时间（毫秒）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_0` (`tenant_no`, `source_system`, `event_id`)
+) COMMENT='外部事件收件箱；主应用只用来给建分店防重';

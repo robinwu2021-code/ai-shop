@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 552 个受控功能点**
-（另有 0 个登录即可、68 个「任一权限即可」）。
+统计：**58 个权限码 × 6 个角色 × 556 个受控功能点**
+（另有 0 个登录即可、67 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -41,10 +41,10 @@
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `biz:print:device` | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 5 | ✅ | — | — | ✅ | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
 | `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `pay:sv:account:read` | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:publish` | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read | 4 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 4 | ✅ | — | ✅ | — | — | — |
 | `pay:ent:read` | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `biz:invoice:void` | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 3 | ✅ | — | — | — | — | — |
@@ -711,6 +711,18 @@
 | 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
 | —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
 
+### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
+
+**可用角色**：老板、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/store-orders` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/offline-import` | — | — |
+| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/register/products` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+
 ### `pay:cash:receive`　确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替
 
 **可用角色**：老板、店员
@@ -745,17 +757,6 @@
 | —（b-app 未接） | — | `/biz/pricing-configs/initialize` | — | — |
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/publish` | — | — |
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/rollback` | — | — |
-
-### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
-
-**可用角色**：老板、店员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/store-orders` | — | — |
-| —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
-| —（b-app 未接） | — | `/biz/register/products` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
 
 ### `pay:ent:read`　查看主体级权益目录，不授予变更能力
 
@@ -1101,6 +1102,7 @@
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
 | `/biz/order/delivery-completions` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-tasks` | `biz:delivery:self` | 老板、配送员 |
+| `/biz/order/money-summary` | `undefined` | 老板 |
 | `/biz/order/summary` | `biz:order:view` | 老板、店长 |
 | `/biz/order/{}/full` | `biz:order:view` | 老板、店长 |
 | `/biz/pay/v2/channel-account-claims` | `biz:finance` | 老板 |
@@ -1237,7 +1239,10 @@
 | `/biz/staff/{}/status` | `biz:store:admin` | 老板 |
 | `/biz/staff/{}/store` | `biz:store:admin` | 老板 |
 | `/biz/store-orders` | `biz:order:create` | 老板、店员 |
+| `/biz/store-orders/abnormal-payments` | `undefined` | 老板 |
+| `/biz/store-orders/abnormal-payments/return` | `undefined` | 老板 |
 | `/biz/store-orders/collections` | `undefined` | 老板 |
+| `/biz/store-orders/offline-import` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}` | `biz:order:view` | 老板、店长 |
 | `/biz/store-orders/{}/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/store-orders/{}/invoice-data` | `biz:invoice:issue` | 老板 |
@@ -1438,7 +1443,6 @@
 - `/biz/store/snapshots/dine-menu`　
 - `/biz/store/snapshots/members`　
 - `/biz/store/staff-roster`　
-- `/biz/stores/${}/mall/products`　
 - `/biz/stores/{}/context`　
 - `/biz/stores/{}/end-access`　
 - `/biz/stores/{}/end-sessions`　

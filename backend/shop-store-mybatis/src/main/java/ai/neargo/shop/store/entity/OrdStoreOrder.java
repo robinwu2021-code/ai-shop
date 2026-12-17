@@ -104,7 +104,7 @@ public class OrdStoreOrder extends BaseEntity {
     /** 客户端（POS/小程序）生成的本地单号，用于对账与离线补传 */
     private String clientOrderNo;
 
-    /** 开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票 */
+    /** 开票时机：ON_PAID 付款即开、MANUAL 手动开、LATER 稍后开；空表示跟门店开票设定 */
     private String invoiceTiming;
 
     /** 这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单） */
@@ -260,7 +260,7 @@ public class OrdStoreOrder extends BaseEntity {
     /** 所属行业：RETAIL 零售、FOOD 餐饮、BEAUTY 美业 */
     private String caller;
 
-    /** 订单类型：NORMAL 普通商品单、DINE_BATCH 堂食一次下单（加菜一次一单）、SERVICE_USE 卡项服务核销单 */
+    /** 订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）、SERVICE_USE 卡项服务核销单 */
     private String orderKind;
 
     /** 订单来源：SELF 自有、MEITUAN、ELEME、DOUYIN 等外部渠道 */
