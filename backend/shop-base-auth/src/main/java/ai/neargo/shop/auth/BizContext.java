@@ -3,7 +3,12 @@ package ai.neargo.shop.auth;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * B 端上下文：当前用户在经营侧的三个正交作用域（TDD-backend §5.1）。
@@ -152,6 +157,18 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
         return owner ? Set.of("*") : currentPerms();
     }
 
+    /** 客户端只比较版本，不可将版本当作登录或授权凭证。 */
+    public String permissionVersion() {
+        String canonical = merchantNo + "\n" + currentStoreNo + "\n" + owner + "\n"
+                + String.join("\n", new TreeSet<>(effectivePerms()));
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /**
      * 当前门店的权限码；没有当前门店或那家店没有授权时为空集。
      *
@@ -173,7 +190,7 @@ public record BizContext(String merchantNo, Set<String> pickupNos, Set<String> g
      * <b>是第三类判断，与授权和数据范围都不同</b>：配送员有 {@code biz:order:view}，
      * 他能调 {@code /biz/order}；但他不该看到那些单的金额与核销码。
      *
-     * <p>判的是「给他 {@code biz:order:view} 的是不是只有 COURIER 一个角色」，
+     * <p>配送任务权限不能代替完整订单读权，
      * 由解析器按 {@code mch_role_point} 算好放进 {@code courierOnlyStores}；老板恒为 false。
      */
     public boolean courierOnlyOrderView() {

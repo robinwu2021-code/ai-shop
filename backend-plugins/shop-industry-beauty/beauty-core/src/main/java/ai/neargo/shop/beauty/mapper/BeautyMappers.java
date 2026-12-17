@@ -505,6 +505,15 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
 
     /** 可独立执行服务任务；调用者在本域短事务按根→任务→子行锁序操作。 */
     public interface ServiceTaskMapper extends IndustryTableMapper<BtyServiceTask> {
+        @Select("""
+                SELECT t.* FROM bty_service_task t JOIN bty_work_order w
+                ON w.tenant_no=t.tenant_no AND w.entity_no=t.entity_no AND w.work_order_no=t.work_order_no
+                WHERE t.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND t.entity_no=#{entityNo}
+                AND w.store_no=#{storeNo} AND w.deleted=0 AND t.deleted=0
+                AND t.status IN ('PENDING','IN_SERVICE','PAUSED') ORDER BY t.id
+                """)
+        List<BtyServiceTask> activeTasks(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
+
         /** 开单前的预检：这些预约明细上不能已经挂着任务（工单之外的孤儿任务视为冲突）。 */
         @Select(
                 """

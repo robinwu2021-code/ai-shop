@@ -79,6 +79,14 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """;
     String OWNED = " AND tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} ";
 
+    record CashTotal(long totalCount, long totalAmount) {}
+
+    @Select("SELECT COUNT(*) AS total_count, COALESCE(SUM(amount_minor),0) AS total_amount FROM ord_payment WHERE"
+            + SCOPE + OWNED + " AND recorded_by=#{actor} AND method='CASH' AND status='CONFIRMED'"
+            + " AND currency=#{currency} AND received_at>=#{start} AND received_at<=#{end}")
+    CashTotal ownCash(String tenant, String entity, String store, String actor, String currency,
+                      LocalDateTime start, LocalDateTime end);
+
     @Select(PROJECTION + SCOPE + OWNED + " AND request_key=#{key}")
     OrdOfflineRecord findKey(String tenant, String entity, String store, String key);
 

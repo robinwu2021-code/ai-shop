@@ -40,8 +40,8 @@ class MerchantLoginMigrationMysqlTest {
         admin.execute("CREATE DATABASE " + schema + " DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
         ds = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
         db = new JdbcTemplate(ds);
-        run(new ClassPathResource("db/n_platform/V1__platform_design.sql"));
-        run(new ClassPathResource("db/n_platform/V2__platform_supplement.sql"));
+        run(new ClassPathResource("db/n_base/V1__platform_design.sql"));
+        run(new ClassPathResource("db/n_base/V2__platform_supplement.sql"));
         // .61 的 n_base 里有、设计副本里没有的两张表：只建脚本用到的列
         db.execute("CREATE TABLE IF NOT EXISTS mch_entity_apply (id bigint AUTO_INCREMENT PRIMARY KEY, apply_no varchar(64), user_no varchar(64))");
         db.execute("CREATE TABLE IF NOT EXISTS mch_entity_creation_request (tenant_no varchar(32), user_no varchar(64),"

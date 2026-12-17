@@ -193,7 +193,7 @@ class BeautyCounterStoreOrderIT extends CheckoutFlowFixture {
 
         // 正式库（n_trade V1）这一列可空，旧的测试建表脚本是 NOT NULL；现金腿没有支付单号
         jdbc.execute("ALTER TABLE ord_refund_obligation MODIFY payload_json MEDIUMTEXT NULL");
-        var refundScope = new StoreOrderRefundService.Scope(entity, store, actor);
+        var refundScope = new StoreOrderRefundService.Scope(entity, store, actor, true, true);
         var part = refunds.refund(refundScope,
                 new StoreOrderRefundService.RefundCmd(no, 100L, "少做一项", "refund-part-" + sku));
         assertThat(part.legs()).singleElement().satisfies(leg -> assertThat(leg.kind()).isEqualTo("CASH"));

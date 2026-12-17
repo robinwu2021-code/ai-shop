@@ -1515,6 +1515,12 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public QuickStartResult quickStart(QuickStartCommand cmd) {
+        return quickStartForOpening(cmd).store();
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
+    public QuickStartOutcome quickStartForOpening(QuickStartCommand cmd) {
         String ownerUserNo = cmd.ownerUserNo();
         String entityName = cmd.entityName() == null ? cmd.storeName() : cmd.entityName().trim();
         if (entityName == null || entityName.isBlank() || entityName.codePointCount(0, entityName.length()) > 100)
@@ -1546,7 +1552,8 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
             }
             var row = defaultStoreOf(shell.get(), actor != null);
             commerce.checkReplay(row, cmd.businessTypeCode());
-            return new QuickStartResult(shell.get(), row == null ? null : row.getStoreNo());
+            var existing = new QuickStartResult(shell.get(), row == null ? null : row.getStoreNo());
+            return new QuickStartOutcome(existing, false, row == null ? null : row.getName());
         }
 
         requireEntityQuota(ownerUserNo, actor != null);
@@ -1581,7 +1588,8 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
          * 门店号一并返回。调用方拿它当 X-Store-No 进这家新店 —— 身份解析按门店反查主体，
          * 而这个账号名下可能已经有另一张执照（多证照），按默认主体解析出来的是**旧的那家**。
          */
-        return new QuickStartResult(m.getEntityNo(), defaultStoreOf(m.getEntityNo(), actor != null).getStoreNo());
+        var created = new QuickStartResult(m.getEntityNo(), defaultStoreOf(m.getEntityNo(), actor != null).getStoreNo());
+        return new QuickStartOutcome(created, true, name);
     }
 
     @Override

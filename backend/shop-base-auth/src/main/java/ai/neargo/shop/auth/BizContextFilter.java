@@ -103,6 +103,9 @@ public class BizContextFilter extends OncePerRequestFilter {
             if (user.isPresent()) {
                 var legacy = withRequestedStore(resolver.resolveAuthenticated(user.get(),req.getHeader(STORE_HEADER)),req);
                 BizContext.set(legacy);
+                if (legacy.merchantNo() != null && legacy.currentStoreNo() != null) {
+                    resp.setHeader("X-Permission-Version", legacy.permissionVersion());
+                }
                 if (admission != null && !admission.admit(user.get(),legacy,req,resp)) return;
                 req.setAttribute(RequestLogContext.MERCHANT_NO, legacy.merchantNo());
                 req.setAttribute(RequestLogContext.STORE_NO, legacy.currentStoreNo());

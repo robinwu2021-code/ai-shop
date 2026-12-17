@@ -9,7 +9,15 @@ import java.util.List;
  */
 public interface StoreOrderRefundService {
 
-    record Scope(String entityNo, String storeNo, String operatorNo) { }
+    record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
+        public boolean allows(String kind) {
+            return switch (kind) {
+                case "CASH" -> cashRefund;
+                case "CARD", "COLLECT" -> channelRefund;
+                default -> false;
+            };
+        }
+    }
 
     /** {@code amountMinor} 为空 = 退剩余可退全额 */
     record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey) { }

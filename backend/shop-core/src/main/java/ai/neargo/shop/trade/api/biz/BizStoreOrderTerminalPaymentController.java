@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
@@ -47,7 +46,7 @@ public class BizStoreOrderTerminalPaymentController {
         this.operators = operators;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
     public AttemptView create(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
@@ -56,20 +55,20 @@ public class BizStoreOrderTerminalPaymentController {
                 new CreateCmd(key, body.terminalNo(), body.amountMinor(), body.currency(), body.method()));
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments")
     public List<AttemptView> list(@PathVariable @Size(max = 64) String storeOrderNo) {
         return payments.list(scope(), storeOrderNo);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}")
     public AttemptView get(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo,
             @RequestParam(defaultValue = "false") boolean refresh) {
         return payments.get(scope(), storeOrderNo, attemptNo, refresh);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel")
     public AttemptView cancel(@PathVariable @Size(max = 64) String storeOrderNo, @PathVariable @Size(max = 32) String attemptNo) {
         return payments.cancel(scope(), storeOrderNo, attemptNo);

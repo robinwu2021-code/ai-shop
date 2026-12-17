@@ -52,7 +52,7 @@ public class BizPersonnelController {
     }
     /** Internal personnel data is not a publicly enumerable staff directory. */
     @GetMapping
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PageData<PersonnelVO> listPersonnel(@Valid @ModelAttribute PersonnelQuery query,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         requireStore(requestedStore, false);
@@ -61,7 +61,7 @@ public class BizPersonnelController {
     }
     /** Initial employment and a canonical STAFF identity commit together without manufacturing a login. */
     @PostMapping
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelVO createPersonnel(@Valid @RequestBody CreatePersonnelReq request,
             @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -71,7 +71,7 @@ public class BizPersonnelController {
     }
     /** 任职资格（门店、职位、技能）：body {@code {personnelNo, expectedRevision, …}}。 */
     @PostMapping("/assignments")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelAssignmentVO assignPersonnel(@Valid @RequestBody PersonnelTarget<AssignPersonnelReq> request,
             @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -79,7 +79,7 @@ public class BizPersonnelController {
     }
     /** 绑定登录账号（仅店主）：body {@code {personnelNo, expectedRevision, accountNo}}。 */
     @PostMapping("/account-links")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelAccountLinkVO linkPersonnelAccount(@Valid @RequestBody PersonnelTarget<LinkPersonnelAccountReq> request,
             @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -87,7 +87,7 @@ public class BizPersonnelController {
     }
     /** 停用 / 离职（仅店主，影响所有门店与绑定账号）：body {@code {personnelNo, expectedRevision, status, reason?}}。 */
     @PostMapping("/status-changes")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelChangeVO changePersonnelStatus(@Valid @RequestBody PersonnelTarget<ChangePersonnelStatusReq> request,
             @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -98,7 +98,7 @@ public class BizPersonnelController {
 
     @Deprecated
     @PostMapping("/{personnelNo}/assignments")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelAssignmentVO legacyAssignPersonnel(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody AssignPersonnelReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -106,7 +106,7 @@ public class BizPersonnelController {
     }
     @Deprecated
     @PostMapping("/{personnelNo}/account-links")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelAccountLinkVO legacyLinkPersonnelAccount(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody LinkPersonnelAccountReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -114,7 +114,7 @@ public class BizPersonnelController {
     }
     @Deprecated
     @PostMapping("/{personnelNo}/status-changes")
-    @PreAuthorize("@perm.canBiz('biz:store:admin')")
+    @PreAuthorize("@apiActionGuard.check()")
     public PersonnelChangeVO legacyChangePersonnelStatus(@PathVariable @Size(max = 32) @Pattern(regexp = PERSONNEL_NO) String personnelNo,
             @Valid @RequestBody ChangePersonnelStatusReq request, @RequestHeader("Idempotency-Key") String key,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {

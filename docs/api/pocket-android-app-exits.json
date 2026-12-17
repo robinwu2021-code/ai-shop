@@ -1,0 +1,113 @@
+{
+  "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
+  "commit": "9f280253cb34e997a4a207c35aa7510c14ed082e",
+  "calls": [
+    {
+      "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/order/summary"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOrders.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/store-orders/refunds"
+        ],
+        [
+          "POST",
+          "/biz/store-orders/refunds/get"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/RemotePayments.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/store-orders/collections"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/RemoteStaff.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/staff/password-target"
+        ]
+      ]
+    },
+    {
+      "source": "android/core/catalog/src/main/kotlin/ai/neargo/pos/core/catalog/RemoteCatalog.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/register/products"
+        ]
+      ]
+    },
+    {
+      "source": "android/app/src/main/kotlin/ai/neargo/pos/handheld/di/ShiftCloseBridge.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/payment/shift-cash"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/pickup/picking"
+        ],
+        [
+          "GET",
+          "/biz/order/delivery-tasks"
+        ],
+        [
+          "GET",
+          "/biz/review"
+        ],
+        [
+          "GET",
+          "/biz/x/beauty/work-order/my-tasks"
+        ],
+        [
+          "POST",
+          "/biz/pickup/arrived"
+        ],
+        [
+          "POST",
+          "/biz/order/delivery-completions"
+        ],
+        [
+          "POST",
+          "/biz/review/replies"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-starts"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-pauses"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/step-completions"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-completions"
+        ]
+      ]
+    }
+  ]
+}

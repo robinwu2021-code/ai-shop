@@ -1,5 +1,8 @@
 package ai.neargo.shop.payclient;
 
+import ai.neargo.shop.gateway.biz.ApiActionGuard;
+import ai.neargo.shop.gateway.iam.resource.JdbcResourceStore;
+import ai.neargo.shop.gateway.core.resource.PermRule;
 import org.springframework.boot.test.context.TestConfiguration;
 
 import static org.assertj.core.api.Assertions.*;
@@ -167,13 +170,20 @@ class PaymentReadRouterTest {
         try(var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles("api");context.register(SecurityConfiguration.class);
             context.registerBean("perm",PermChecker.class,()->new PermChecker(context.getBeanProvider(LivePermResolver.class)));
+            var store = mock(JdbcResourceStore.class);
+            when(store.fixedPermission(eq("GET"),eq("/biz/payment/collect-status"),anyString()))
+                    .thenReturn(Optional.of(PermRule.any(List.of(PermRule.code(BizPerms.PAY_ORDER_VIEW),PermRule.code(BizPerms.PAY_COLLECT)))));
+            when(store.fixedPermission(eq("POST"),eq("/biz/payment/orders/{payOrderNo}/query"),anyString()))
+                    .thenReturn(Optional.of(PermRule.code(BizPerms.PAY_ORDER_VIEW)));
+            context.registerBean("apiActionGuard",ApiActionGuard.class,()->new ApiActionGuard(store,List.of()));
             context.registerBean(BizPaymentController.class,()->new BizPaymentController(normal,router,null));context.refresh();
             var controller = context.getBean(BizPaymentController.class);
             BizContext.set(scope(Set.of()));
-            assertThatThrownBy(()->controller.collectStatus("SANDBOX")).isInstanceOf(BizException.class);
+            var mvc=MockMvcBuilders.standaloneSetup(controller).build();
+            assertThatThrownBy(()->mvc.perform(get("/biz/payment/collect-status")
+                    .header(PaymentReadRouter.HEADER,"SANDBOX"))).hasRootCauseInstanceOf(BizException.class);
             verifyNoInteractions(normal,sandbox,identities);
             BizContext.set(scope(Set.of(BizPerms.PAY_ORDER_VIEW)));
-            var mvc=MockMvcBuilders.standaloneSetup(controller).build();
             mvc.perform(post("/biz/payment/orders/ORDER1/query")
                     .header(PaymentReadRouter.HEADER,"SANDBOX")).andExpect(status().isOk());
             verify(normal).paymentRefresh("S1","ORDER1");verifyNoInteractions(sandbox);

@@ -41,7 +41,10 @@ final class BizEndpointSource {
     record Method(String owner, String name, Map<String, String> annotations, List<String> calls, int parameterCount) {
         boolean calls(String invocation) { return calls.contains(compact(invocation)); }
         boolean bizGuard() {
-            return authorizationRequires(annotations.get("PreAuthorize"), "perm", Set.of("canBiz", "canAnyBiz"));
+            return "@apiActionGuard.check()".equals(annotations.get("PreAuthorize"))
+                    || "@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()".equals(annotations.get("PreAuthorize"))
+                    || "@apiActionGuard.check(#body)".equals(annotations.get("PreAuthorize"))
+                    || authorizationRequires(annotations.get("PreAuthorize"), "perm", Set.of("canBiz", "canAnyBiz"));
         }
     }
     record Endpoint(String path, Method method) { }

@@ -1,7 +1,6 @@
 package ai.neargo.shop.portal.biz.pay;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -33,7 +32,7 @@ public class BizReceivableController {
      * @param currency 应收币种，三位大写
      * @param relatedBizNo 关联单号（可空）：美业工单结账时传预约号，预约下记的订金一并计入（W1.4）
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/stores/{storeNo}/receivables/{bizNo}")
     public Summary summary(@PathVariable String storeNo, @PathVariable String bizNo,
                            @RequestParam(required = false) Long dueMinor,

@@ -79,6 +79,13 @@ public interface MerchantStaffService {
     /** 本主体的员工列表（含已停用的）。停用的也要看得见 —— 看不见的话没人能把他重新启用。 */
     java.util.List<StaffVO> list(String merchantNo);
 
+    record PasswordTarget(String mchAccountNo, String employeeCode, String maskedName) {}
+
+    /** 精确查找本店可协助的门店型账号，不返回联系方式或其他门店资料。 */
+    default PasswordTarget passwordTarget(String merchantNo, String storeNo, String actorNo, String employeeCode) {
+        throw new UnsupportedOperationException();
+    }
+
     /**
      * 新增员工。
      *

@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -38,6 +39,70 @@ public class JdbcResourceStore implements ResourceStore {
     public JdbcResourceStore(@Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) DataSource dataSource,
                              GatewayEndRuntimes runtimes) {
         this.jdbc = runtimes.jdbc(Realm.OPERATOR).orElseGet(() -> JdbcClient.create(dataSource));
+    }
+
+    private record ActionRow(String selector, String value, String code, String handler, String pattern,
+                             String method, String status, String point) {}
+
+    /** 全量读取一个资源的规则。禁用或缺失功能点不能从 AND 集合中过滤掉后继续授权。 */
+    public Optional<PermRule> fixedPermission(String method, String pattern, String handler) {
+        var rows = jdbc.sql("""
+                SELECT a.selector,a.match_value,a.perm_code,r.handler,r.pattern,r.method,a.status,f.function_code
+                FROM sys_api_resource r
+                JOIN sys_api_action_rule a ON a.resource_id=r.id
+                LEFT JOIN sys_function_point p ON p.point_code=a.perm_code AND p.perm_code=a.perm_code
+                    AND p.tenant_no='MAIN' AND p.deleted=0 AND p.backend_status='IMPLEMENTED'
+                LEFT JOIN sys_function f ON f.function_code=p.function_code AND f.tenant_no=p.tenant_no
+                    AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0
+                WHERE r.end_code='biz' AND r.method=? AND r.pattern=? AND r.handler=?
+                  AND r.source='SCAN' AND r.location='LOCAL' AND r.status='ENABLED' AND r.stale=0
+                  AND r.access IN ('POINT','DEFER') AND r.adjusted_access IS NULL
+                ORDER BY a.id
+                """).params(method, pattern, handler)
+                .query((rs, n) -> new ActionRow(rs.getString(1), rs.getString(2), rs.getString(3),
+                        rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8))).list();
+        if (rows.isEmpty()) return Optional.empty();
+        String mode = rows.getFirst().selector();
+        Set<String> seen = new HashSet<>();
+        for (var row : rows) {
+            if (!mode.equals(row.selector()) || !method.equals(row.method()) || !pattern.equals(row.pattern())
+                    || !handler.equals(row.handler()) || !"ENABLED".equals(row.status()) || row.point() == null
+                    || row.code().isBlank() || "*".equals(row.code()) || !seen.add(row.value())) {
+                return Optional.empty();
+            }
+        }
+        var codes = rows.stream().map(row -> PermRule.code(row.code())).toList();
+        return switch (mode) {
+            case "STATIC" -> codes.size() == 1 ? Optional.of(codes.getFirst()) : Optional.empty();
+            case "ANY" -> codes.size() > 1 ? Optional.of(PermRule.any(codes)) : Optional.empty();
+            case "ALL" -> codes.size() > 1 ? Optional.of(PermRule.all(codes)) : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
+    /** 读取商家本地接口的有效规则。关联目录只认 B 端已实现功能点，避免把失效映射当成登录即可。 */
+    public Optional<String> actionPermission(String method, String pattern, String handler,
+                                                       String selector, String value) {
+        var rows = jdbc.sql("""
+                SELECT a.selector, a.match_value, a.perm_code, r.handler, r.pattern, r.method
+                FROM sys_api_resource r
+                JOIN sys_api_action_rule a ON a.resource_id=r.id
+                JOIN sys_function_point p ON p.point_code=a.perm_code AND p.perm_code=a.perm_code
+                JOIN sys_function f ON f.function_code=p.function_code AND f.tenant_no=p.tenant_no
+                WHERE r.end_code='biz' AND r.method=? AND r.pattern=? AND r.handler=?
+                  AND r.source='SCAN' AND r.location='LOCAL' AND r.status='ENABLED' AND r.stale=0
+                  AND r.access='DEFER' AND r.adjusted_access IS NULL
+                  AND a.status='ENABLED' AND a.selector=? AND a.match_value=?
+                  AND p.tenant_no='MAIN' AND p.deleted=0 AND p.backend_status='IMPLEMENTED'
+                  AND f.end_code='BIZ' AND f.enabled=1 AND f.deleted=0
+                  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule x
+                                  WHERE x.resource_id=r.id AND x.selector<>a.selector)
+                """).params(method, pattern, handler, selector, value)
+                .query((rs, n) -> selector.equals(rs.getString(1)) && value.equals(rs.getString(2))
+                        && handler.equals(rs.getString(4)) && pattern.equals(rs.getString(5))
+                        && method.equals(rs.getString(6)) ? rs.getString(3) : "").list();
+        return rows.size() == 1 && !rows.getFirst().isBlank()
+                ? Optional.of(rows.getFirst()) : Optional.empty();
     }
 
     @Override

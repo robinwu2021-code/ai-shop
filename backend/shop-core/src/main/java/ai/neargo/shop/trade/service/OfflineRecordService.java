@@ -84,6 +84,10 @@ public interface OfflineRecordService {
 
     record RecordPage(List<OfflineRecordView> items, String nextCursor) {}
 
+    record OwnCash(long count, long amountMinor, int currencyScale) {}
+
+    OwnCash ownCash(Scope scope, long openedAtMs);
+
     record Summary(String from, String to, String currency, long count, long amountMinor) {}
 
     /** 四个接口共用的记录行；时间一律 ISO 8601 带门店市场的偏移。 */

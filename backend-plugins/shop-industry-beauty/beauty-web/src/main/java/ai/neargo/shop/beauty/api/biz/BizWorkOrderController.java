@@ -32,6 +32,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import java.util.List;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -115,6 +116,14 @@ public class BizWorkOrderController {
                     @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         return prepare(req.getWorkOrderNo(), req.getTaskNo(), req.getBody(), idempotencyKey, requestedStore);
+    }
+
+    @GetMapping("/work-order/my-tasks")
+    public List<ServiceTaskWorkflowService.MyTask> myTasks(
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return workflows.getObject().myTasks(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo());
     }
 
     /** 开工或恢复（本人任务）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */

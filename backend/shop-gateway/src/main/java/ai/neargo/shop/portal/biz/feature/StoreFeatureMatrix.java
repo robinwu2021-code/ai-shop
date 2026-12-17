@@ -40,7 +40,7 @@ public final class StoreFeatureMatrix {
 
     /** 预置角色，按「店主 → 店长 → 一线」排 */
     static final List<String> ROLES = List.of(BizPerms.OWNER, BizPerms.MANAGER, BizPerms.CLERK, BizPerms.PICKER,
-            BizPerms.COURIER, BizPerms.CS);
+            BizPerms.COURIER, BizPerms.CS, BizPerms.ORDER_TAKER, BizPerms.TECHNICIAN);
 
     public record TierCard(PlanTier tier, String planNo, String displayName,
                            String saleStatus, boolean purchaseAvailable) {}
@@ -134,7 +134,7 @@ public final class StoreFeatureMatrix {
         var inventory = features.stream().filter(f -> "INVENTORY".equals(f.featureCode()))
                 .findFirst().map(FeatureState::status).orElse("NEED_PLAN");
         return Map.of(
-                "order.refund.cash", permissionState(perms, BizPerms.PAY_OFFLINE_MANAGE),
+                "order.refund.cash", permissionState(perms, BizPerms.CASH_REFUND),
                 "order.refund.channel", permissionState(perms, BizPerms.PAY_REFUND),
                 "invoice.read", permissionState(perms, BizPerms.INVOICE_READ),
                 "invoice.issue", permissionState(perms, BizPerms.INVOICE_ISSUE),

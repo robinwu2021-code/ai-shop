@@ -1,0 +1,137 @@
+工作包	编号	方法与模板	处理器	执行位置	权限码	迁移后方法守卫	验证范围	责任域
+B1	A0026	GET /biz/auth/pos-pin	BizPosStaffPinController.status	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0027	GET /biz/auth/pos-pin/recovery/methods	BizPosStaffPinController.methods	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0055	GET /biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}	BizOfflineReceiptController.find	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0219	GET /biz/order	BizOrderController.orders	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0220	GET /biz/order/summary	BizOrderController.summary	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0221	GET /biz/order/worklist	BizOrderController.worklist	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0222	GET /biz/order/{subOrderNo}	BizOrderController.detail	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0226	GET /biz/order/{subOrderNo}/full	BizOrderController.full	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0227	GET /biz/order/{subOrderNo}/inventory-trace	BizOrderInventoryTraceController.trace	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0228	GET /biz/order/{subOrderNo}/logistics-updates	BizOrderController.logisticsUpdates	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0229	GET /biz/order/{subOrderNo}/trace	BizOrderController.trace	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0230	GET /biz/pay/v2/capability-progress	BizPayOnboardingController.capabilityProgress	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0237	GET /biz/pay/v2/channel-catalog	BizChannelCatalogController.catalog	商家身份与渠道目录	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0238	GET /biz/pay/v2/memberships	BizPayOnboardingController.memberships	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0244	GET /biz/pay/v2/onboardings	BizPayOnboardingController.onboardings	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0245	GET /biz/pay/v2/onboardings/{no}	BizPayOnboardingController.onboarding	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0246	GET /biz/pay/v2/onboardings/{no}/draft	BizPayOnboardingController.draft	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0247	GET /biz/pay/v2/onboardings/{no}/draft/commands/{requestNo}	BizPayOnboardingController.command	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0248	GET /biz/pay/v2/onboardings/{no}/files	BizPayOnboardingController.files	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0249	GET /biz/pay/v2/onboardings/{no}/files/{fileNo}	BizPayOnboardingController.file	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0250	GET /biz/pay/v2/onboardings/{no}/readiness	BizPayOnboardingController.readiness	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0252	GET /biz/payment/collect-status	BizPaymentController.collectStatus	ANY	mch:pay:collect | mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0253	GET /biz/payment/events	BizPaymentEventsController.events	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0254	GET /biz/payment/links	BizPaymentController.paymentLinks	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0255	GET /biz/payment/offline-records	BizOfflineRecordController.list	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0256	GET /biz/payment/offline-records/summary	BizOfflineRecordController.summary	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0257	GET /biz/payment/orders	BizPaymentController.paymentOrders	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0258	GET /biz/payment/orders/lookup	BizPaymentController.paymentLookup	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0260	GET /biz/payment/orders/{payOrderNo}	BizPaymentController.paymentDetail	ANY	mch:pay:collect | mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0262	GET /biz/payment/refund	BizPaymentController.refunds	ANY	mch:pay:refund | mch:pay:statement	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0338	GET /biz/service-orders/{orderNo}/manual-admission	BizManualServiceAdmissionController.query	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0339	GET /biz/service-orders/{orderNo}/manual-source	BizManualServiceAdmissionController.source	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0355	GET /biz/store-orders/{storeOrderNo}	BizStoreOrderController.get	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0356	GET /biz/store-orders/{storeOrderNo}/terminal-payments	BizStoreOrderTerminalPaymentController.list	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0357	GET /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	BizStoreOrderTerminalPaymentController.get	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0358	GET /biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	BizStoreOrderTerminalRefundController.get	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0375	GET /biz/store/snapshots/beauty-products	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0376	GET /biz/store/snapshots/beauty-services	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0377	GET /biz/store/snapshots/dine-menu	BizStoreSyncController.snapshot	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0378	GET /biz/store/snapshots/members	BizStoreSyncController.snapshot	ALL + 门店成员	biz:order:create & biz:customer	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0429	GET /biz/stores/{storeNo}/receivables/{bizNo}	BizReceivableController.summary	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0497	POST /biz/auth/pos-pin/recovery/challenges	BizPosStaffPinController.challenge	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0498	POST /biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	BizPosStaffPinController.proof	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0499	POST /biz/auth/pos-pin/verify	BizPosStaffPinController.verify	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0518	POST /biz/checkout/{operationNo}/offline-receipts	BizOfflineReceiptController.confirm	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0519	POST /biz/checkout/{operationNo}/offline-receipts/lookup	BizOfflineReceiptController.lookup	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0693	POST /biz/pay/v2/onboardings	BizPayOnboardingController.open	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0694	POST /biz/pay/v2/onboardings/{no}/cancel	BizPayOnboardingController.cancel	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0695	POST /biz/pay/v2/onboardings/{no}/draft/confirm	BizPayOnboardingController.confirm	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0696	POST /biz/pay/v2/onboardings/{no}/files	BizPayOnboardingController.upload	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0697	POST /biz/pay/v2/onboardings/{no}/newebpay-materials	BizPayOnboardingController.seal	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B1	A0699	POST /biz/payment/collection	BizPaymentController.collect	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0700	POST /biz/payment/links/{payOrderNo}/reissue	BizPaymentController.reissueLink	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0701	POST /biz/payment/links/{payOrderNo}/void	BizPaymentController.voidLink	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0702	POST /biz/payment/offline-records	BizOfflineRecordController.record	PAYMENT_METHOD	mch:pay:offline:record | pay:cash:receive	@apiActionGuard.check(#body)	ApiActionGuardTest + BizOfflineRecordFlowTest	交易及支付
+B1	A0703	POST /biz/payment/offline-records/{recordNo}/correct	BizOfflineRecordController.correct	STATIC	mch:pay:offline:manage	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0704	POST /biz/payment/offline-records/{recordNo}/refund	BizOfflineRecordController.refundCash	STATIC	mch:pay:cash:refund	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0705	POST /biz/payment/offline-records/{recordNo}/void	BizOfflineRecordController.voidRecord	STATIC	mch:pay:offline:manage	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0706	POST /biz/payment/orders/{payOrderNo}/query	BizPaymentController.paymentRefresh	STATIC	mch:pay:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0708	POST /biz/payment/refund	BizPaymentController.requestRefund	STATIC	mch:pay:refund	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0820	POST /biz/store-orders	BizStoreOrderController.create	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0821	POST /biz/store-orders/collections	BizStoreOrderCollectionController.create	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0822	POST /biz/store-orders/offline-import	—	未注册，禁止按建单或收款兜底	—	—	阻塞，待服务端幂等与归属契约	交易及支付
+B1	A0823	POST /biz/store-orders/refunds	BizStoreOrderRefundController.refund	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0824	POST /biz/store-orders/refunds/get	BizStoreOrderRefundController.get	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0825	POST /biz/store-orders/{storeOrderNo}/cancel	BizStoreOrderController.cancel	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0826	POST /biz/store-orders/{storeOrderNo}/terminal-payments	BizStoreOrderTerminalPaymentController.create	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0827	POST /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	BizStoreOrderTerminalPaymentController.cancel	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0828	POST /biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return	BizStoreOrderTerminalRefundController.returnException	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0829	POST /biz/store-orders/{storeOrderNo}/terminal-refunds	BizStoreOrderTerminalRefundController.create	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
+B1	A0949	PUT /biz/auth/pos-pin	BizPosStaffPinController.save	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0951	PUT /biz/auth/pos-pin/recovery	BizPosStaffPinController.reset	STATIC	biz:order:view	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
+B1	A0982	PUT /biz/pay/v2/onboardings/{no}/draft	BizPayOnboardingController.save	支付进件接入层和服务校验	—	—	源码守卫保持，未计入动作对照	交易及支付
+B2a	A0022	GET /biz/auth/account	BizAccountController.account	本人账号及凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0023	GET /biz/auth/deregister/precheck	BizAccountController.deregisterPrecheck	本人账号及凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0024	GET /biz/auth/identities/mine	BizIdentityController.mine	身份选择和切换	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0025	GET /biz/auth/password	BizAuthController.hasPassword	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0028	GET /biz/auth/session	BizPaySessionController.session	登录会话	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0058	GET /biz/context	BizPickupController.context	当前上下文与门店范围	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0270	GET /biz/personnel	BizPersonnelController.listPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0271	GET /biz/personnel	BizPersonnelController.listPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0334	GET /biz/role-perms	BizStaffController.rolePerms	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0335	GET /biz/roles	BizStaffController.roles	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0352	GET /biz/staff	BizStaffController.staffList	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0353	GET /biz/staff/logs	BizStaffController.staffLogs	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0481	POST /biz/auth/captcha/challenge	BizCaptchaController.challenge	验证码流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0482	POST /biz/auth/captcha/verify	BizCaptchaController.verify	验证码流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0483	POST /biz/auth/deregister	BizAccountController.deregister	本人账号及凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0484	POST /biz/auth/email-otp/send	BizAuthController.sendEmailOtp	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0485	POST /biz/auth/email/bind	BizAccountController.bindEmail	本人账号及凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0486	POST /biz/auth/identities	BizIdentityController.list	身份选择和切换	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0487	POST /biz/auth/identities/enter	BizIdentityController.enter	身份选择和切换	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0488	POST /biz/auth/login	BizAuthController.login	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0489	POST /biz/auth/logout	BizAuthController.logout	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0490	POST /biz/auth/manager-grants	BizManagerGrantController.issue	目标门店成员及授权范围	—	@perm.memberOfSelectedStore(#body.storeNo())	源码守卫保持，未计入动作对照	商家身份
+B2a	A0491	POST /biz/auth/manager-grants/offline	BizManagerGrantController.offline	目标门店成员及授权范围	—	@perm.memberOfSelectedStore(#body.storeNo())	源码守卫保持，未计入动作对照	商家身份
+B2a	A0492	POST /biz/auth/otp/send	BizAuthController.sendOtp	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0493	POST /biz/auth/password	BizAuthController.setPassword	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0494	POST /biz/auth/password/reset	BizPasswordResetController.reset	找回凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0495	POST /biz/auth/password/reset/otp	BizPasswordResetController.sendCode	找回凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0496	POST /biz/auth/phone/change	BizAccountController.changePhone	本人账号及凭证	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0500	POST /biz/auth/staff-login	BizAuthController.staffLogin	认证流程	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0501	POST /biz/auth/verify-password	BizIdentityController.verifyPassword	身份选择和切换	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0712	POST /biz/personnel	BizPersonnelController.createPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0713	POST /biz/personnel	BizPersonnelController.createPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0714	POST /biz/personnel/account-links	BizPersonnelController.linkPersonnelAccount	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0715	POST /biz/personnel/assignments	BizPersonnelController.assignPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0716	POST /biz/personnel/status-changes	BizPersonnelController.changePersonnelStatus	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0717	POST /biz/personnel/{personnelNo}/account-links	BizPersonnelController.legacyLinkPersonnelAccount	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0718	POST /biz/personnel/{personnelNo}/assignments	BizPersonnelController.legacyAssignPersonnel	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0719	POST /biz/personnel/{personnelNo}/status-changes	BizPersonnelController.legacyChangePersonnelStatus	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0788	POST /biz/role	BizStaffController.updateRole	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0789	POST /biz/role/delete	BizStaffController.deleteRole	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0790	POST /biz/role/{roleCode}	BizStaffController.legacyUpdateRole	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0791	POST /biz/role/{roleCode}/delete	BizStaffController.legacyDeleteRole	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0792	POST /biz/roles	BizStaffController.createRole	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0806	POST /biz/staff	BizStaffController.addStaff	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0807	POST /biz/staff/contact	BizStaffController.addContact	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0808	POST /biz/staff/login	BizStaffController.updateStaffLogin	STATIC + 属主	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0809	POST /biz/staff/me/contact	BizStaffController.changeOwnContact	本人改密或联系方式	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0810	POST /biz/staff/me/password	BizStaffController.changeOwnPassword	本人改密或联系方式	—	—	源码守卫保持，未计入动作对照	商家身份
+B2a	A0811	POST /biz/staff/next-employee-code	BizStaffController.nextEmployeeCode	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0812	POST /biz/staff/password	BizStaffController.resetPassword	STATIC + 属主	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0813	POST /biz/staff/password-target	BizStaffController.passwordTarget	STATIC	biz:staff:pwd-reset	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0814	POST /biz/staff/status	BizStaffController.setStaffStatus	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0815	POST /biz/staff/store	BizStaffController.grantStore	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0816	POST /biz/staff/temp-password	BizStaffController.reissueTempPassword	STATIC	biz:staff:pwd-reset	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0817	POST /biz/staff/{mchAccountNo}/status	BizStaffController.legacySetStaffStatus	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0818	POST /biz/staff/{mchAccountNo}/store	BizStaffController.legacyGrantStore	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A0950	PUT /biz/auth/pos-pin/policy	BizPosStaffPinController.setPolicy	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B1	A1002	GET /biz/register/products	BizRegisterController.registerProducts	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 新增建单契约对照	交易及支付
+B1	A1003	GET /biz/payment/shift-cash	BizOfflineRecordController.ownCash	STATIC	pos:shift:own	@apiActionGuard.check()	BizP0PolicyTest 新增本人汇总契约对照	交易及支付
+B1	A1004	GET /biz/order/delivery-tasks	BizCourierController.tasks	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A1005	POST /biz/order/delivery-completions	BizCourierController.complete	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A0331	GET /biz/review	BizReviewController.list	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A1007	POST /biz/review/replies	BizReviewController.replyByNumber	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务

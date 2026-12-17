@@ -1,5 +1,5 @@
 -- 【自动生成，勿手改】由 backend/scripts/gen-platform-test-schema.py 生成。
--- 已换到新结构的平台表按新库设计（db/n_platform V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。
+-- 已换到新结构的平台表按新库设计（db/n_base V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。
 -- 过渡列（新设计已去掉、平台代码还在用，换完对应那一项即删）：mch_role.perms
 
 CREATE TABLE IF NOT EXISTS mch_store_fulfillment (

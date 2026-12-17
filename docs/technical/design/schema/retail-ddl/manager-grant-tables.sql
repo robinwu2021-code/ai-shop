@@ -1,6 +1,6 @@
 -- 店长授权单（TDD-POS统一登录与角色权限 S-4；06 号契约 §6.1 manager-grants），列与索引以
 -- deploy/ume/n-base-four-domains/15-mch-manager-grant.sql 为准（那份没写表选项，线上取库默认 InnoDB / utf8mb4_0900_ai_ci，这里写明）。
--- 由 scripts/gen-retail-ddl.py 并进 01-n_platform.sql，接在 mch_pos_staff_pin 之后（27 号文档 §11.1 第 4 项，2026-12-14）。
+-- 由 scripts/gen-retail-ddl.py 并进 01-n_base.sql，接在 mch_pos_staff_pin 之后（27 号文档 §11.1 第 4 项，2026-12-14）。
 
 CREATE TABLE `mch_manager_grant` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

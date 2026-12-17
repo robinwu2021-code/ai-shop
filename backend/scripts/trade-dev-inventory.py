@@ -126,8 +126,8 @@ HANDLE_BY_MARKER = {
 INDEPENDENT = {'inventory': 'n_inventory', 'pay': 'n_pay 等（支付服务自有）', 'logistics': 'n_service', 'secret': 'n_secret'}
 HANDLE_DB_81 = {**INDEPENDENT, 
     'trade': 'n_trade_full', 'product': 'n_trade_full', 'industry': 'n_industry', 'memberMarketing': 'n_member',
-    'common': 'n_common', 'platform': 'n_platform', 'main': 'n_platform', 'notification': 'n_service',
-    'invoice': 'n_service', 'print': 'n_platform', 'payMerchant': 'n_pay_merchant', 'beautyTrade': 'n_trade_full',
+    'common': 'n_base', 'platform': 'n_base', 'main': 'n_base', 'notification': 'n_service',
+    'invoice': 'n_service', 'print': 'n_base', 'payMerchant': 'n_pay_merchant', 'beautyTrade': 'n_trade_full',
 }
 
 # ---------------------------------------------------------------- 源码解析
