@@ -127,6 +127,8 @@ Pocket 與 B App 對空訂閱的處理已讀代碼確認：Pocket 用可空讀�
 
 ## §7 資料與回退
 
+> **2026-12-17 用戶改定：platstore 直接連 `n_mall`，不先連 `n_base`。** 商城資料從 `n_base` 複製過去，`n_base` 保持不動；另外只讀 `n_base.sys_dict_item`。腳本與順序在 platstore 倉庫 `deploy/formal/`。本節下面寫的「資料不搬」「切換後再搬」以及按店切歸屬的切換順序，都以兩邊共用 `n_base` 為前提，**已不適用**，要在第二輪演練前重寫。
+
 - **.81 的資料不搬。** platstore 直接用 .81 現在的商城庫：`n_base` 裡的 30 張表（[tables.tsv](../../deploy/ume/n-mall-split/tables.tsv) 的 `move` 行），加 3 張歸屬表和行業目錄用的 `sys_dict_item`，用只能存取這些表的帳號。
 - **.80 與 .81 共用 `n_base`。** 歸屬檢查只擋得住認得歸屬表的程序。切換前要確認 .80、166 上的 ai-shop 沒有在寫這些表，否則兩邊同時寫。
 - 沒配商城數據源的環境（本機、測試）用的是另一套舊表結構，platstore 讀不了，要另外建庫。
