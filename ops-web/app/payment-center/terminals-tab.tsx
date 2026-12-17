@@ -1,6 +1,6 @@
 "use client";
 
-// 支付终端（near-pay /terminals）：列表 · 查看 · 挂失（强确认）。登记、绑定、未结工作、重置激活在 near-pay 运营端做。
+// 支付终端（near-pay /terminals）：列表 · 查看 · 挂失（强确认）。从支付门店登记，解绑对应退役。
 import * as React from "react";
 import { useCopy } from "@/lib/use-copy";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
@@ -55,13 +55,19 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
                 { label: c.dailyRefundLimit, value: r.dailyRefundLimitMinor == null ? "—" : money(r.dailyRefundLimitMinor, r.currency ?? undefined) },
               ] },
             ]}
-            actions={<DetailActions ctx={ctx} keys={["lost"]} />}
+            actions={<DetailActions ctx={ctx} keys={["retire", "lost"]} />}
           />
         );
       },
     },
     {
-      key: "lost", label: m.lost, kind: "confirm", perm: "pay:terminal:manage", danger: true, visible: (r) => !!r && r.deviceStatus !== "LOST",
+      key: "retire", label: m.retire, kind: "dialog", perm: "pay:terminal:manage", danger: true,
+      visible: r => !!r && api.source === "http" && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
+      confirm: r => ({ title: m.retireTitle, desc: [r?.storeNo, r?.sn, r?.terminalNo, m.retireInfo].join(" · "), danger: true, requireText: r?.terminalNo }),
+      run: (r, reason) => run(() => api.terminals.retire(r!.terminalNo, reason.trim())),
+    },
+    {
+      key: "lost", label: m.lost, kind: "confirm", perm: "pay:terminal:manage", danger: true, visible: (r) => !!r && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
       confirm: (r) => ({ title: m.lostTitle, desc: m.lostDesc, danger: true, requireText: r?.terminalNo }),
       run: (r) => run(() => api.terminals.reportLost(r!.terminalNo)),
     },

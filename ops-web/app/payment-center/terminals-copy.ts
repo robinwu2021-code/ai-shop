@@ -2,7 +2,14 @@
 import type { PageCopy } from "@/lib/use-copy";
 
 const zh = {
-  desc: "门店的刷卡终端。这里查看终端状态、挂失；登记、绑定与重置激活在支付运营端（near-pay）做。",
+  desc: "先在支付门店绑定 P3，再到同店设备激活。换店前请先解绑。",
+  bind: "绑定 P3", retire: "解绑", retireTitle: "确认解绑并退役终端",
+  retireInfo: "解绑后旧终端永久退役，原店历史保留。有未结交易或退款时无法解绑。换店后须重新绑定并激活。",
+  account: "收单账户及环境", choose: "请选择账户并核对环境", test: "测试", live: "正式",
+  blocked: "没有可用的刷卡账户，请核对门店归属及 POS 产品。",
+  registered: "已登记，请在同店 P3 的「设置 → 刷卡终端」激活。",
+  invalid: "请核对账户与设备序列号，序列号最长 64 位。",
+  st_act_PENDING: "待激活",
   empty: "没有符合条件的终端",
   colSn: "序列号",
   colTid: "终端识别码",
@@ -32,7 +39,14 @@ const zh = {
 };
 
 const en: typeof zh = {
-  desc: "Store card terminals. View status and report lost; registration, binding and activation reset are done in the near-pay operations console.",
+  desc: "Bind a P3 under Payment stores and activate it at the same store. Unbind before transferring.",
+  bind: "Bind P3", retire: "Unbind", retireTitle: "Unbind and retire terminal",
+  retireInfo: "Retirement is permanent. History stays with the original store. Resolve open payments and refunds first. Rebind and activate at the new store.",
+  account: "Acquirer account and environment", choose: "Select an account and check its environment", test: "Test", live: "Live",
+  blocked: "No eligible card account. Check store ownership and POS product status.",
+  registered: "Registered. Open Settings → Card terminal on the P3 at this store to activate.",
+  invalid: "Check the account and serial number (up to 64 characters).",
+  st_act_PENDING: "Pending activation",
   empty: "No matching terminals",
   colSn: "Serial no.",
   colTid: "Terminal ID",
