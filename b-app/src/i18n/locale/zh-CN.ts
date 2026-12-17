@@ -3225,6 +3225,8 @@ export default {
     "biz:service:task:close": "关闭已结清服务工单",
     "biz:booking:view": "查看预约",
     "biz:booking:manage": "创建、调整及取消预约",
+    "biz:delivery:self": "本人配送任务",
+    "biz:sv:refund": "储值退款",
     "biz:receive": "到货登记与分拣",
     "biz:verify": "核销取货",
     "biz:ship": "发货与标记送达",
