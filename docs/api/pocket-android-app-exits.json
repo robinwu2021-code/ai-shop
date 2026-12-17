@@ -172,6 +172,16 @@
           "/biz/role-template/apply"
         ]
       ]
+    },
+    {
+      "commit": "b9877d6ecde557c93a051e7700ab4bef264271b5",
+      "source": "android/app/src/main/kotlin/ai/neargo/pos/handheld/di/P3Profiles.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/payment/terminal-profile"
+        ]
+      ]
     }
   ]
 }

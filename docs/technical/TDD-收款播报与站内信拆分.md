@@ -46,6 +46,14 @@
 
 ## §2 方案
 
+### 2026-12-17 · Pocket O08 收款方式
+
+1. 门店订单回执沿用现有 JSON，保存 NearPay 已确认的 paymentMethod 和 payChannel。既有商户收款回执直接读取相同字段，库表、支付流程和权限不变。
+2. GET /biz/payment/events 的 payment.succeeded 在 schemaVersion 1 增加可选字符串 methodLabel。按已确认的工具代码映射展示名，只有渠道能唯一确定工具时才按渠道补充。禁止把扫码入口、发卡行或未知代码当工具。
+3. 通知显示 methodLabel。按真机反馈，TW/TWD 的 speech.text 沿用「收到新台幣{amount}元。」，不含方式。未知方式省略字段。实时和回放用相同映射，回放仍不播。
+4. 验收覆盖回执去重、信用卡、钱包、未知值和旧模板。P3 在扫码列表验证「收款成功 NT$1  信用卡」、语音「收到新台幣一元。」和订单自动刷新。
+
+
 ### 契约变更
 
 - **播报帧**（`/biz/payment/events` 的 `payment.succeeded`，`schemaVersion` 仍为 1）：去掉 `messageNo`；新增 `receiptNo`、`amountMinor`、`currency`，取自回执 payload 的 `paidMinor`、`currency`；`paidAt` 改取 payload 的 `succeededAt`。`ready`、`resync_required`、`access_revoked` 帧不变。需告知 pocket 和商户 App。
@@ -179,3 +187,19 @@ S1、S2、S3 → `PaymentCollectionSpeechTest`；S1 帧字段 → `PaymentCollec
 - Pocket 不改 `RemotePayments.kt`：收款码页轮询照旧把回执交给播报层，由去重层丢弃没有文案的回执，效果相同、改动更小。
 - 未部署：.81 需换上含本提交的包后，帧里才有 `speech`；在此之前新版 Pocket 收到的帧没有 `speech`，不会播报。
 
+
+### 2026-12-17 · O08 实现与验收
+
+| 需求 | 实现 | 验证 |
+|---|---|---|
+| 订单到账保留付款工具 | StoreCollectionReceiptsImpl 写入已确认的 paymentMethod、payChannel | StoreCollectionReceiptsTest 同一支付回执写入两次仍只投递一次 |
+| 通知带付款工具，语音只播金额 | PaymentCollectionStream 添加 methodLabel，PaymentCollectionSpeech 继续使用原播报模板 | PaymentCollectionReceiptStreamTest、PaymentCollectionSpeechTest 验证信用卡、钱包、未知值及自定义模板 |
+| P3 联调 | 81 的 ai-shop-v2-beauty 从 p3qa-1217-1541 切至 p3qa-method-1217-7535f853，保留旧包供回滚。无库表、代理或 Pocket 变更 | 58 项测试通过。readiness、health 均为 UP |
+
+2026-12-17 16:14，Oscar Retail QA 1121，P3 2.2.24-qa-p3。固定码信用卡沙箱订单 #0221，支付单 PO261217001201，NT$1。通知在刷卡终端页显示「收款成功 NT$1」和「信用卡」。首版台湾语音为「信用卡收款，一元。」。现场确认听到后要求恢复原金额文案。16:14:49.897 收到实时帧，16:14:54.950 开播，16:14:57.935 播完。未真实扣款或开票。
+
+「全部」显示 #0221，合计从 NT$7 到 NT$8。跨页返回后第一次选择「掃碼」仍显示 #0201，手动下拉后看到 #0221。该轮未验证停留在扫码页时的自动刷新。刷卡终端未绑定该店，不涉及刷卡交易。
+
+**最终发布**  2026-12-17 16:18，81 切至 p3qa-method-1217-11977ac2。通知保留 methodLabel，语音模板和语音实现与首次发布前一致。58 项测试通过，健康检查通过。最终包 SHA-256 为 `11977ac2ca40ba69b99f1ec025b068f2637ca1c7d7b8189a82ad47b257e1230b`。回退至功能发布前使用原版本 p3qa-1217-1541。
+
+**最终验收**  同店同机固定码信用卡沙箱订单 #0241，支付单 PO261217001202，NT$1。16:19:54.539 收到实时帧，通知「收款成功 NT$1」右侧显示「信用卡」。台湾语音命中缓存，16:19:54.622 至 16:19:57.191 完整播放一次，核听缓存为「收到新台幣一元」。全程停留在「掃碼」，订单自动置顶，合计从 NT$8 变为 NT$9，未真实扣款、未开票。

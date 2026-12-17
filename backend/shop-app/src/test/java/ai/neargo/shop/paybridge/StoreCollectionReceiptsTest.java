@@ -49,6 +49,8 @@ class StoreCollectionReceiptsTest {
                 PaymentCollectionFact.class);
         assertThat(fact.paidMinor()).isEqualTo(12300);
         assertThat(fact.succeededAt()).isEqualTo(1000);
+        assertThat(fact.paymentMethod()).isEqualTo("LINE_PAY");
+        assertThat(fact.payChannel()).isEqualTo("LINEPAY");
         assertThat(fact.market()).isEqualTo("TW");
         assertThat(fact.payOrderNo()).isEqualTo("PYO1");
         verify(events, times(1)).publish(any());

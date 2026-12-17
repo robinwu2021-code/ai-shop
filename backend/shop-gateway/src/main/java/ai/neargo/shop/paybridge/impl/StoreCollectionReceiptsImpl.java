@@ -63,6 +63,8 @@ public final class StoreCollectionReceiptsImpl implements StoreCollectionReceipt
         fact.put("currency", paid.currency());
         fact.put("amountMinor", paid.paidMinor());
         fact.put("paidMinor", paid.paidMinor());
+        if (paid.paymentMethod() != null) fact.put("paymentMethod", paid.paymentMethod());
+        if (paid.payChannel() != null) fact.put("payChannel", paid.payChannel());
         fact.put("succeededAt", paid.paidAt() == null ? now : paid.paidAt());
         fact.put("storeNo", store.storeNo());
         fact.put("entityNo", store.entityNo());
