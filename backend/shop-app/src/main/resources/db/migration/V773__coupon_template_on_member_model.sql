@@ -1,4 +1,4 @@
--- 券模板改到会员营销库设计结构（TDD-券迁移 P0）：ent_template 每发布一版一行，原 ent_template_version 并入（旧表在 V800 删）。
+-- 券模板改到会员营销库设计结构（TDD-券迁移 P0）：ent_template 每发布一版一行，原 ent_template_version 并入（旧表在 V772 删）。
 -- 线上 n_member 不走本迁移，只核对列（60-member-coupon-precheck.sql）。
 CREATE TABLE ent_template
 (

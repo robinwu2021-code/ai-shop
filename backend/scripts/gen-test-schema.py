@@ -1163,7 +1163,7 @@ def _apply_action(table, action, cols):
             # V558's first, unnamed CHECK (status values) gets this MySQL name; V746 replaces it.
             cols[:] = [c for c in cols if not re.match(r"^\s*CHECK \(\(CASE status WHEN 'READY'", c)]
         if table == "pmt_quota" and name == "pmt_quota_chk_1" and len(cols) == before:
-            # V723's first, unnamed CHECK (activity-only target) gets this MySQL name; V801 widens it.
+            # V723's first, unnamed CHECK (activity-only target) gets this MySQL name; V773 widens it.
             cols.remove("    CHECK (target_type='ACTIVITY' AND activity_no=target_no)")
         if len(cols) == before:
             raise SystemExit(f"✗ DROP CHECK {table}.{name}：约束不存在")

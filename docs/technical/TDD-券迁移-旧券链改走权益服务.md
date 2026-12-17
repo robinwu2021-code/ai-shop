@@ -235,7 +235,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 
 | 动作 | 文件 | 说明 |
 |---|---|---|
-| 新增 | `V800__drop_legacy_ent_template.sql`、`V801__coupon_template_on_member_model.sql` | 删旧 `ent_template`、`ent_template_version`，重建 `ent_template` 为每版一行；`pmt_quota` 放行 `TEMPLATE` |
+| 新增 | `V772__drop_legacy_ent_template.sql`、`V773__coupon_template_on_member_model.sql` | 删旧 `ent_template`、`ent_template_version`，重建 `ent_template` 为每版一行；`pmt_quota` 放行 `TEMPLATE` |
 | 新增 | `deploy/ume/v2-166-release/60-member-coupon-precheck.sql` | .61 三张表的只读核对；2026-12-17 已跑，无缺口 |
 | 新增 | `promotion/entity/EntTemplate`、`promotion/mapper/EntTemplateMapper` | 会员营销句柄 |
 | 新增 | `promotion/service/CouponTemplateService`、`impl/CouponTemplateServiceImpl` | 列表、详情、保存、改状态 |
@@ -249,7 +249,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 
 | 动作 | 文件 | 说明 |
 |---|---|---|
-| 新增 | `V802__drop_legacy_ent_grant_chain.sql`、`V803__coupon_grant_on_member_model.sql` | 旧结构的六张 `ent_*` 删掉，按设计重建 |
+| 新增 | `V774__drop_legacy_ent_grant_chain.sql`、`V775__coupon_grant_on_member_model.sql` | 旧结构的六张 `ent_*` 删掉，按设计重建 |
 | 新增 | `deploy/ume/v2-166-release/61-member-coupon-grant-precheck.sql`、`62-member-coupon-grant-expand.sql` | .61 的只读核对（2026-12-17 已跑）与补列、补索引（2026-12-17 已执行，不要重跑） |
 | 新增 | `promotion/entity/Ent{IssueBatch,Grant,Instance,Ledger,UseIntent,Usage}` 与同名 Mapper | 会员营销句柄 |
 | 新增 | `promotion/service/CouponGrantService`（及实现） | 自领、商家定向发放、平台发给一个人、活动奖励 |
