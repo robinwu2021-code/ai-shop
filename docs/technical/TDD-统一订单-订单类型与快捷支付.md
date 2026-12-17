@@ -64,6 +64,8 @@
 | `POST /biz/store-orders/abnormal-payments/return` | `PAY_REFUND` | 单号放请求体 |
 | `GET /ops/abnormal-payments` | `PAY_ORDER_VIEW` | 全平台；页面在支付运营端「重复收款」（TR10） |
 | `POST /ops/abnormal-payments/return` | `PAY_ORDER_COMPENSATE` | 记高危审计 |
+| `GET /ops/store-orders` | `PAY_ORDER_VIEW` | 2026-12-17 加。全平台门店订单，按类型、入口等筛选；页面在支付运营端「门店订单」（TR11） |
+| `GET /ops/store-orders/{storeOrderNo}` | `PAY_ORDER_VIEW` | 详情：商品、收款尝试、付款流水、退款、状态日志 |
 
 ### 2.4 税别
 
