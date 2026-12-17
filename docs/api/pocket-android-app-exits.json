@@ -108,6 +108,28 @@
           "/biz/x/beauty/work-order/task-completions"
         ]
       ]
+    },
+    {
+      "commit": "6188a3b247b0c5bd2975a5c1ecd3bc727fa6c79a",
+      "source": "android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/role-templates"
+        ],
+        [
+          "GET",
+          "/biz/role-template/diff"
+        ],
+        [
+          "POST",
+          "/biz/role-template/adopt"
+        ],
+        [
+          "POST",
+          "/biz/role-template/apply"
+        ]
+      ]
     }
   ]
 }
