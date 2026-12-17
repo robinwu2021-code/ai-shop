@@ -2,7 +2,6 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizContextFilter;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -86,7 +85,7 @@ public class BizStoreSyncController {
      * 四类快照各一条字面路径（类别不是编号，不做路径变量：09-API设计 §0.6 把路径变量一律当编号）。
      * 由请求路径的最后一段决定取哪一类。
      */
-    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()")
     @GetMapping({"/biz/store/snapshots/members", "/biz/store/snapshots/beauty-services",
             "/biz/store/snapshots/beauty-products", "/biz/store/snapshots/dine-menu"})
     public SnapshotPage snapshot(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
@@ -97,7 +96,8 @@ public class BizStoreSyncController {
                                  @RequestParam(defaultValue = "200") int limit) {
         sameStore(store, storeNo);
         String uri = request.getRequestURI();
-        var source = sources.get(uri.substring(uri.lastIndexOf('/') + 1));
+        String kind = uri.substring(uri.lastIndexOf('/') + 1);
+        var source = sources.get(kind);
         if (source == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (limit < 1 || limit > 500) throw BizException.of(ErrorCode.BAD_REQUEST);
 

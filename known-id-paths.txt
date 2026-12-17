@@ -1,6 +1,7 @@
 # 立闸时（2026-12-14，22 号 D4）已有的带编号路径，由 scripts/check-no-id-paths.py 读。
 # 只准变短：D4 第二到第四批改掉一条就跑 --shrink 删一条；新写的接口一律 POST、编号放请求体。
 # 2026-12-14 用户批准例外登记 3 条：v2-1 门店商城移植带入，契约先于本闸——Pocket 预览沿用已有路径；/internal/platstore/* 为与 platstore 约定的内部契约（platstore-internal-v1.openapi.yaml）。
+# 2026-12-16 用户批准补登记 d650e90e2e 已在 81 使用的发票账户验证路径，保留现有客户端兼容性。
 /active-address/{addressId}
 /address/{addressId}/archive
 /address/{addressId}/default
@@ -94,6 +95,7 @@
 /biz/invoice-applications/{applicationNo}/rejections
 /biz/invoice-applications/{applicationNo}/revisions
 /biz/invoice-channel-accounts/{accountNo}/credentials
+/biz/invoice-channel-accounts/{accountNo}/verification
 /biz/invoice-channel-requests/{requestNo}/cancellation
 /biz/invoice-setup/store-items/{storeItemNo}
 /biz/invoices/{invoiceNo}
@@ -276,15 +278,15 @@
 /biz/spec-override/{categoryNo}
 /biz/staff/{mchAccountNo}/status
 /biz/staff/{mchAccountNo}/store
-/biz/store-orders/{orderNo}
-/biz/store-orders/{orderNo}/cancel
-/biz/store-orders/{orderNo}/invoice-data
-/biz/store-orders/{orderNo}/terminal-payments
-/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}
-/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/cancel
-/biz/store-orders/{orderNo}/terminal-payments/{attemptNo}/return
-/biz/store-orders/{orderNo}/terminal-refunds
-/biz/store-orders/{orderNo}/terminal-refunds/{refundAttemptNo}
+/biz/store-orders/{storeOrderNo}
+/biz/store-orders/{storeOrderNo}/cancel
+/biz/store-orders/{storeOrderNo}/invoice-data
+/biz/store-orders/{storeOrderNo}/terminal-payments
+/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}
+/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel
+/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return
+/biz/store-orders/{storeOrderNo}/terminal-refunds
+/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}
 /biz/store/{storeNo}/categories
 /biz/store/{storeNo}/entity
 /biz/store/{storeNo}/entity/relink-check
@@ -921,3 +923,6 @@
 /{personnelNo}/assignments
 /{personnelNo}/status-changes
 /{workOrderNo}
+# 2026-12-17 用户批准补登记主分支 add8cd32b9 已有的运营订单详情和公开立牌下单路径。
+/ops/store-orders/{storeOrderNo}
+/public/standee/{code}/orders

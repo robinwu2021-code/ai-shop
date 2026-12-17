@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 门店订单统一退款（订单改造 C8，调用链 §4.4）。单号放请求体。要当前门店上的 {@code mch:pay:refund}；
+ * 门店订单统一退款（订单改造 C8，调用链 §4.4）。单号放请求体。按每笔来源核对现金或渠道退款权限；
  * 凭店长授权单退刷卡的仍走 {@code /biz/store-orders/{no}/terminal-refunds}。
  */
 @Profile("api")
@@ -60,18 +60,19 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
-        return refunds.get(scope(false), body.storeOrderNo(), body.refundNo());
+        return refunds.get(scope(true), body.storeOrderNo(), body.refundNo());
     }
 
     private Scope scope(boolean write) {
         var ctx = BizContext.current();
-        if (!ctx.can(BizPerms.PAY_REFUND) && (write || !ctx.can(BizPerms.PAY_COLLECT))) {
+        if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND) && (write || !ctx.can(BizPerms.PAY_COLLECT))) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
         String merchantNo = BizContext.requireMerchantNo();
         var user = SecurityUtils.requireUser();
         return new Scope(merchantNo, BizContext.requireStoreNo(),
-                operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH));
+                operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH),
+                ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND));
     }
 
     /** {@code lines}（按商品退）不在这里：按商品退走售后 */

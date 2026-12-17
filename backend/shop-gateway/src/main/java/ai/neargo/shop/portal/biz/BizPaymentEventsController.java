@@ -1,7 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.paybridge.PaymentCollectionStream;
 
@@ -27,7 +26,7 @@ public class BizPaymentEventsController {
     }
 
     @GetMapping(value = "/biz/payment/events", produces = "text/event-stream")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     public SseEmitter events(
             @RequestHeader("Authorization") String authorization,
             @RequestHeader(value = "Last-Event-ID", required = false) String lastId,

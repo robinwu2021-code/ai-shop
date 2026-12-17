@@ -37,6 +37,43 @@ class BizResourceIndexTest {
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mapping;
 
+    @Autowired
+    ai.neargo.shop.gateway.iam.resource.JdbcResourceStore store;
+
+    @Test
+    void scannedP0MethodsRetainDatabaseRules() throws java.io.IOException {
+        var index = indexes.of(List.of("/biz"));
+        var registered = new TreeSet<String>();
+        mapping.getHandlerMethods().forEach((info, handler) -> {
+            var guard = handler.getMethodAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+            if (guard == null || !guard.value().contains("@apiActionGuard.check()")) return;
+            for (var path : info.getPatternValues()) {
+                for (var verb : info.getMethodsCondition().getMethods()) {
+                    var resource = index.all().stream().filter(r -> r.method().equals(verb.name())
+                            && path.equals(r.pattern())).findFirst().orElseThrow();
+                    var key = verb.name() + " " + path;
+                    assertThat(resource.access()).as(key).isEqualTo(guard.value().contains("memberOfSelectedStore")
+                            ? Access.DEFER : Access.POINT);
+                    var rule = store.fixedPermission(verb.name(), path, resource.handler());
+                    var old = ai.neargo.shop.gateway.core.resource.BizLegacyPolicy.find(verb.name(), path, resource.handler());
+                    assertThat(rule).as(key).isPresent();
+                    assertThat(rule.get().kind()).as(key).isEqualTo(old.orElseThrow().kind());
+                    assertThat(rule.get().codes()).as(key).containsExactlyInAnyOrderElementsOf(old.get().codes());
+                    registered.add(key);
+                }
+            }
+        });
+        var expected = new org.springframework.core.io.ClassPathResource("gateway/biz-p0-legacy.tsv")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8).lines()
+                .map(line -> line.split("\t")).map(row -> row[0] + " " + row[1])
+                .collect(java.util.stream.Collectors.toSet());
+        // test 配置关闭库存服务和支付事件流。其余路由缺失、增加或降级都应失败。
+        expected.remove("GET /biz/order/{subOrderNo}/inventory-trace");
+        expected.remove("GET /biz/payment/events");
+        assertThat(expected).hasSize(88);
+        assertThat(registered).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
     @Test
     @DisplayName("★★★ 索引是全的；留给方法判的只有「是不是商家」那两种写法")
     void indexCoversEveryBizEndpoint() {
@@ -109,7 +146,18 @@ class BizResourceIndexTest {
         List<ApiResource> deferred = biz.all().stream().filter(r -> r.access() == Access.DEFER).toList();
         System.out.println("B 端只问商家身份 " + merchantOnly.size() + "，仍留给方法判 " + deferred.size() + "："
                 + deferred.stream().map(r -> r.method() + " " + r.pattern()).sorted().toList());
-        assertThat(deferred).as("剩下留给方法判的应当只有带方法参数的那几条").hasSizeLessThanOrEqualTo(10);
+        assertThat(deferred).extracting(ApiResource::pattern).containsExactlyInAnyOrder(
+                "/biz/auth/manager-grants",
+                "/biz/auth/manager-grants/offline",
+                "/biz/chain/overview",
+                "/biz/chain/peer",
+                "/biz/payment/offline-records",
+                "/biz/register/products",
+                "/biz/store/snapshots/beauty-products",
+                "/biz/store/snapshots/beauty-services",
+                "/biz/store/snapshots/dine-menu",
+                "/biz/store/snapshots/members",
+                "/biz/store/staff-roster");
 
         assertThat(jdbc.queryForObject("select count(*) from sys_api_resource where end_code='biz' and stale=0"
                 + " and access='LOGIN' and rule_text is not null", Integer.class)).isEqualTo(merchantOnly.size());

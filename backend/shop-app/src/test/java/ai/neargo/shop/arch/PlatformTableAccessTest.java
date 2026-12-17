@@ -98,6 +98,14 @@ class PlatformTableAccessTest {
             // 会出错的是在非平台事务里经它写平台表或给平台行加锁：换库后那一步不在这个事务里，原子性和锁都没了
             boolean foreignTransaction = (code.contains("@Transactional") || code.contains("TransactionTemplate"))
                     && !code.contains("PLATFORM_TX_MANAGER");
+            // 运营登录日志由唯一的平台 JdbcTemplate 读取。去掉限定符或改用其他事务时仍须报错。
+            if (hit && !foreignTransaction
+                    && path.equals("shop-gateway/src/main/java/ai/neargo/shop/portal/ops/OpsStoreLoginController.java")
+                    && code.contains("@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc")
+                    && code.contains("this.jdbc = jdbc;")
+                    && code.split("JdbcTemplate ", -1).length == 3) {
+                continue;
+            }
             if (!hit && foreignTransaction) {
                 hit = writesOrLocksThroughPlatformMapper(code, mappers);
             }
@@ -173,7 +181,7 @@ class PlatformTableAccessTest {
     private static Set<String> platformTables() throws IOException {
         Set<String> tables = new TreeSet<>(OLD_NAMES);
         var create = Pattern.compile("CREATE TABLE `(\\w+)`").matcher(Files.readString(
-                BACKEND.resolve("shop-app/src/test/resources/db/n_platform/V1__platform_design.sql"),
+                BACKEND.resolve("shop-app/src/test/resources/db/n_base/V1__platform_design.sql"),
                 StandardCharsets.UTF_8));
         while (create.find()) {
             tables.add(create.group(1));

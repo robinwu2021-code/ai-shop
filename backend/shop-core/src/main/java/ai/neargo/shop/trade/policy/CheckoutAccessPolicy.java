@@ -101,7 +101,7 @@ public class CheckoutAccessPolicy {
         }
         var context =
                 DataScopeContext.executeWithoutScope(
-                        () -> identities.resolve(user.userNo(), scope.storeNo()));
+                        () -> identities.resolveAuthenticated(user, scope.storeNo()));
         var allowedStores = context.allowedStoresOrAll();
         if (!scope.entityNo().equals(context.merchantNo())
                 || !scope.storeNo().equals(context.currentStoreNo())

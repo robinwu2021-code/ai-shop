@@ -156,7 +156,7 @@ public class BizManualServiceAdmissionController {
     }
 
     @GetMapping("/biz/service-orders/{orderNo}/manual-admission")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     public ManualAdmissionView query(
             @PathVariable String orderNo,
             @RequestParam String operationNo,
@@ -169,7 +169,7 @@ public class BizManualServiceAdmissionController {
     }
 
     @GetMapping("/biz/service-orders/{orderNo}/manual-source")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     public ManualSourceFacts source(
             @PathVariable String orderNo, @RequestParam String operationNo) {
         return manual.sourceForOrder(

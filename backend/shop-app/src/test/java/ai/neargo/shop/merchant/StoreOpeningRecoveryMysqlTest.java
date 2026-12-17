@@ -44,7 +44,8 @@ class StoreOpeningRecoveryMysqlTest {
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V673__store_opening_receipts.sql")).execute(ds);
         merchants=mock(MerchantAdminPort.class);stores=mock(StoreAdminService.class);access=mock(StoreCreationAccessService.class);
         when(access.access(user)).thenReturn(new StoreCreationAccessService.Access(true,false,List.of()));
-        when(merchants.quickStart(any())).thenReturn(new MerchantAdminPort.QuickStartResult("E1","S1"));
+        when(merchants.quickStartForOpening(any())).thenReturn(new MerchantAdminPort.QuickStartOutcome(
+                new MerchantAdminPort.QuickStartResult("E1", "S1"), true, "Shop"));
         service=new StoreOpeningServiceImpl(jdbc,new ObjectMapper(),merchants,stores,access);
     }
     @AfterEach void cleanup() { if(admin!=null && schema!=null) admin.execute("DROP DATABASE "+schema); }
@@ -56,14 +57,15 @@ class StoreOpeningRecoveryMysqlTest {
         assertEquals(result,service.find(user,"OPEN-1"));
         assertEquals(result,open("OPEN-1","Shop"));
         assertEquals(ErrorCode.CONFLICT,assertThrows(BizException.class,()->open("OPEN-1","Changed")).errorCode());
-        verify(merchants,times(1)).quickStart(any());
+        verify(merchants,times(1)).quickStartForOpening(any());
         assertEquals(ErrorCode.NOT_FOUND,assertThrows(BizException.class,()->service.find(LoginUser.merchantByUser("OTHER","other"),"OPEN-1")).errorCode());
     }
     @Test void failureRollsBackReceiptAndRetryUsesSameRequest() {
-        when(merchants.quickStart(any())).thenThrow(BizException.of(ErrorCode.STORE_QUOTA_EXCEEDED,1,1,"FREE"));
+        when(merchants.quickStartForOpening(any())).thenThrow(BizException.of(ErrorCode.STORE_QUOTA_EXCEEDED,1,1,"FREE"));
         assertThrows(BizException.class,()->open("OPEN-2","Shop"));
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_opening_request",Integer.class));
-        doReturn(new MerchantAdminPort.QuickStartResult("E1","S1")).when(merchants).quickStart(any());
+        doReturn(new MerchantAdminPort.QuickStartOutcome(
+                new MerchantAdminPort.QuickStartResult("E1", "S1"), true, "Shop")).when(merchants).quickStartForOpening(any());
         assertEquals("S1",open("OPEN-2","Shop").storeNo());
     }
     @Test void concurrentSameRequestRunsCreationOnce() throws Exception {
@@ -72,7 +74,7 @@ class StoreOpeningRecoveryMysqlTest {
             var b=executor.submit(()->open("OPEN-3","Shop"));
             assertEquals(a.get(10,TimeUnit.SECONDS),b.get(10,TimeUnit.SECONDS));
         }
-        verify(merchants,times(1)).quickStart(any());
+        verify(merchants,times(1)).quickStartForOpening(any());
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM mch_store_opening_request",Integer.class));
     }
     @Test void branchUsesCurrentCapacityDespiteStaleDisplayAndKeepsItsFields() {

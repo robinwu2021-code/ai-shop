@@ -393,7 +393,7 @@ class StoreOrderMysqlTest {
 
     private ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult refund(StoreSaleView view, Long amount,
             String key) {
-        return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        return refunds.refund(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(view.storeOrderNo(), amount, "客人退货", key));
     }
 
@@ -557,7 +557,7 @@ class StoreOrderMysqlTest {
         assertTrue(stock.calls.contains("restore:SRF" + view.storeOrderNo() + ":SKU-A*2@S1"), stock.calls.toString());
         assertEquals(2, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND source='OFFLINE' AND store_order_no='"
                 + view.storeOrderNo() + "'"));
-        var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        var latest = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), null);
         assertEquals(rest.refundNo(), latest.refundNo());
         assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refund(view, null, "C8-CASH-0004"));
@@ -582,7 +582,7 @@ class StoreOrderMysqlTest {
         assertEquals("COMPLETED|800", orderState(view));
         // 回查：near-pay 回已退，同一个退款号不再记第二次
         collectionRefunds.status = "SUCCEEDED";
-        var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        var got = refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), r.refundNo());
         assertEquals("SUCCEEDED", got.legs().getFirst().outcome());
         assertEquals("COMPLETED|800", orderState(view));
@@ -649,7 +649,7 @@ class StoreOrderMysqlTest {
                 java.time.LocalDateTime.now(), "U1"));
         assertEquals("COMPLETED|600", orderState(view));
         collectionRefunds.status = "SUCCEEDED";
-        refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1"),
+        refunds.get(new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 view.storeOrderNo(), r.refundNo());
         // near-pay 的退款事件先到：金额正好是超出额，认成退回
         assertTrue(settlements.recordCollectionRefund("PYO-OD6-E", "RF-OPS-1", 400, java.time.LocalDateTime.now(), null));
@@ -666,7 +666,7 @@ class StoreOrderMysqlTest {
     }
 
     private static final ai.neargo.shop.trade.service.StoreOrderRefundService.Scope REFUND_SCOPE =
-            new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+            new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true);
 
     private String legState(String refundNo) {
         return jdbc.queryForObject("SELECT GROUP_CONCAT(CONCAT_WS('|',kind,state) ORDER BY id) FROM ord_refund_obligation "
@@ -1298,7 +1298,7 @@ class StoreOrderMysqlTest {
         var order = orders.importOffline(CLERK, offline("OFF-H1R", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
         cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1R", 1000, "TWD", "EXTERNAL_POS",
                 order.subOrderNo(), null, null, null));
-        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true);
         refunds.refund(scope, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(order.subOrderNo(), 500L,
                 "退一件", "OFFREF-0001"));
         refunds.refund(scope, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(order.subOrderNo(), 500L,
@@ -2965,7 +2965,7 @@ class StoreOrderMysqlTest {
     /** 订单领域第 3 期通过标准：六种收款方式都从订单退，先退一部分再退完；订单、付款记录、发票都对得上 */
     @Test
     void everyWayOfPayingIsRefundedFromTheOrderInPartThenInFull() {
-        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1");
+        var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true);
         var adjust = new InvoiceRefundAdjustConsumer(invoices, true, tools.jackson.databind.json.JsonMapper.builder().build());
         for (String way : List.of("CASH", "CARD", "SCAN", "WALLET", "QR", "LINK")) {
             String no = "D-ALL-" + way;

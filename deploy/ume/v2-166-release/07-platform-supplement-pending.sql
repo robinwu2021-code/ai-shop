@@ -1,4 +1,4 @@
--- 目标库 n_platform。平台换表第 2 步补充（backend/shop-app/src/test/resources/db/n_platform/V2__platform_supplement.sql，115 条）里 .61 上还没满足的 103 条。
+-- 历史合库前脚本，仅作记录，不在现行库执行。平台换表第 2 步补充（backend/shop-app/src/test/resources/db/n_base/V2__platform_supplement.sql，115 条）里 .61 上还没满足的 103 条。
 -- 生成：2026-11-28 22:2xZ 只读拉取 n_platform 列与索引后逐条判定（逐条结果见 07-platform-supplement-report.tsv）；6 条唯一键已等效存在，配对的 6 条「删旧索引」一并跳过，否则会删掉现有唯一约束。
 -- 前置：industry-release/03-store-role-backfill.sql 先执行（20 行授权的 permission_code 为空，本文件把它改成非空）。数据核对：待加唯一键均无重复（人员按账号的 1 组为 NULL，唯一键不拦）。
 -- MySQL DDL 逐条提交，不加 --force；中途失败先按 report 重新判定再续跑。

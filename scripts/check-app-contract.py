@@ -35,9 +35,9 @@ def norm(p: str) -> str:
     return re.sub(r"\{[^}]*\}|\$\{[^}]*\}|:[A-Za-z_]\w*", "*", p.split("?")[0]).rstrip("/")
 
 
-def backend() -> set[tuple[str, str]]:
+def backend(source_root=ROOT / "backend") -> set[tuple[str, str]]:
     out = set()
-    for f in (ROOT / "backend").rglob("*.java"):
+    for f in source_root.rglob("*.java"):
         if "/test/" in str(f) or "/target/" in str(f):
             continue
         src = f.read_text(encoding="utf-8", errors="ignore")

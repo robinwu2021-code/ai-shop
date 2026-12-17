@@ -126,24 +126,30 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals(0, staff.path("code").asInt(-1), staff.toString());
         String staffPath = "/biz/staff/store";
         String staffNo = staff.path("data").path("mchAccountNo").asText();
-        var clerk = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "CLERK");
-        var manager = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "MANAGER");
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, clerk).path("code").asInt(-1));
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, manager).path("code").asInt(-1));
+        // 用本主体的测试角色验证同一会话撤权。七岗默认不授予退款和开票。
+        String entity = jdbc.queryForObject("select entity_no from mch_store where store_no=?", String.class, store);
+        jdbc.update("""
+                INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at) VALUES
+                (?,'TEST_ISSUER','开票测试','["biz:invoice:read","biz:invoice:issue"]',now(),now()),
+                (?,'TEST_REFUNDER','退款测试','["mch:pay:cash:refund","mch:pay:refund","biz:invoice:void"]',now(),now())
+                """, entity, entity);
+        var issuer = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "TEST_ISSUER");
+        var refunder = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "TEST_REFUNDER");
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, issuer).path("code").asInt(-1));
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, refunder).path("code").asInt(-1));
         String session = login(staffPhone);
 
         JsonNode initial = call(session, store, featuresPath);
         assertEquals(0, initial.path("code").asInt(-1), initial.toString());
         JsonNode actions = initial.path("data").path("actions");
         assertEquals("AVAILABLE", actions.path("order.refund.cash").asText());
-        // 店长有 mch:pay:refund（TDD-POS统一登录与角色权限 S-1，计划 14 §4.2）
         assertEquals("AVAILABLE", actions.path("order.refund.channel").asText());
         assertEquals("AVAILABLE", actions.path("invoice.void").asText());
         assertEquals("NO_PERMISSION", actions.path("staff.manage").asText());
         assertNotEquals(0, call(session, other[1], "/biz/stores/" + other[1] + "/features").path("code").asInt());
         assertNotEquals(0, call(session, store, "/biz/stores/" + other[1] + "/features").path("code").asInt());
 
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, manager.put("granted", false))
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, refunder.put("granted", false))
                 .path("code").asInt(-1));
         JsonNode after = call(session, store, featuresPath);
         assertEquals(0, after.path("code").asInt(-1), after.toString());
@@ -153,7 +159,7 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals("AVAILABLE", actions.path("invoice.read").asText());
         assertEquals("AVAILABLE", actions.path("invoice.issue").asText());
 
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, clerk.put("granted", false))
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, issuer.put("granted", false))
                 .path("code").asInt(-1));
         assertNotEquals(0, call(session, store, featuresPath).path("code").asInt());
     }
@@ -290,7 +296,7 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★★ 新模型门店的店主选了门店：商品、订单、主体、收款这些日常接口按门店成员放行，不再 70006")
     void selectedStoreOpensDailyRoutes() throws Exception {
         String[] o = newModelOwner("15965020101");
-        for (String path : new String[] {"/biz/goods?size=1", "/biz/order?caller=RETAIL", "/biz/entities",
+        for (String path : new String[] {"/biz/register/products?size=1", "/biz/goods?size=1", "/biz/order?caller=RETAIL", "/biz/entities",
                 "/biz/after-sale/worklist", "/biz/merchant/payment?storeNo=" + o[1]}) {
             JsonNode r = call(o[0], o[1], path);
             assertEquals(0, r.path("code").asInt(), path + " → " + r);

@@ -1,6 +1,6 @@
 -- n_base 补齐代码已在用、而 .61 上从未建过的列（2026-12-02 81 冒烟发现）
 -- 来源：
---   1. mch_store_end_grant：db/n_platform/V3__mall_end_activation.sql 原样（设计上要在 n_platform V1、V2 之后执行，
+--   1. mch_store_end_grant：db/n_base/V3__mall_end_activation.sql 原样（设计上要在 n_platform V1、V2 之后执行，
 --      .61 从没跑过；商城开通端会话 POST /biz/stores/{storeNo}/end-sessions 写 client_id → 503 Unknown column）
 --   2. sys_approval.version：LightApprovalPortImpl 经 common 句柄（= n_base）INSERT / UPDATE version，n_base 的设计版没有这一列
 -- 不在本文件：sys_audit_log 的旧列（staff_no …）与 pmt_* 等「主库（旧表）」——那是主数据源该连完整旧库的问题，

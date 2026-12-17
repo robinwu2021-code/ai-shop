@@ -56,9 +56,15 @@ public class StoreOpeningServiceImpl implements StoreOpeningService {
         if(row[2]!=null) return new Receipt(requestNo,row[1],row[2],"COMPLETED");
         var choices=access.access(user);
         String createdEntity, createdStore;
+        boolean newlyCreated = true;
         if(entityNo==null) {
             if(!choices.canQuickStart() && !choices.canResumeQuickStart()) throw BizException.of(ErrorCode.FORBIDDEN);
-            var result=merchants.quickStart(command);
+            var outcome = merchants.quickStartForOpening(command);
+            newlyCreated = outcome.created();
+            if (!newlyCreated && !command.storeName().trim().equals(outcome.storeName())) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            var result = outcome.store();
             createdEntity=result.entityNo(); createdStore=result.storeNo();
         } else {
             // Without sourceStoreNo the entity's own source store applies; with it, it must be that store
@@ -74,10 +80,10 @@ public class StoreOpeningServiceImpl implements StoreOpeningService {
             if(updated!=1) throw BizException.of(ErrorCode.CONFLICT);
         }
         if(createdStore==null) throw BizException.of(ErrorCode.CONFLICT);
-        if(planConfirmation && reviews!=null && "STORE_V1".equals(jdbc.query("SELECT commerce_model FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",
+        if(newlyCreated && planConfirmation && reviews!=null && "STORE_V1".equals(jdbc.query("SELECT commerce_model FROM mch_store WHERE tenant_no=? AND store_no=? AND deleted=0",
                 (rs,n)->rs.getString(1),user.tenantNo(),createdStore).stream().findFirst().orElse(null)))
             reviews.submitCreated(createdEntity,createdStore);
-        if(!contact.empty()) jdbc.update("UPDATE mch_store SET contact_phone=?,open_hours=? WHERE tenant_no=? AND store_no=? AND deleted=0",
+        if(newlyCreated && !contact.empty()) jdbc.update("UPDATE mch_store SET contact_phone=?,open_hours=? WHERE tenant_no=? AND store_no=? AND deleted=0",
             contact.phone(),contact.hours(),user.tenantNo(),createdStore);
         jdbc.update("UPDATE mch_store_opening_request SET entity_no=?,store_no=? WHERE tenant_no=? AND actor_key=? AND request_no=?",
             createdEntity,createdStore,user.tenantNo(),actor(user),requestNo);

@@ -1,0 +1,17 @@
+操作方	动作	接口	权限或身份	数据范围与条件	验收重点
+消费者	登录	POST /mp/user/login	消费者认证	本人 usr_account	不授予员工或运营身份
+消费者	我的会员	GET /mp/my-memberships	本人会话	user_no 反查 person_no，仅 ACTIVE	无人档返回空集合
+消费者	订阅或退订	PUT /mp/my-memberships/{entityNo}/reach	本人会话	本人和指定主体，optOut	其他主体不变，关系不存在返回未找到
+商户员工	查会员	GET /biz/members	biz:customer	当前主体和门店口径	区分首屏和全量
+商户员工	查详情	GET /biz/member	biz:customer	主体内 memberNo	不可串用 scopeMemberNo
+商户员工	登记顾客	POST /biz/members	biz:customer	主体和人档，未注册为 LEAD	重复登记不新增关系
+商户员工	更新资料	PUT /biz/members/{memberNo}	biz:customer	所属主体	核对更新字段是否跨门店共享
+商户员工	批量标签	POST /biz/members/tags	biz:customer	本主体会员与标签	跨主体编号拒绝
+商户员工	发券	POST /biz/coupon/issue	biz:campaign	券和受众	只有顾客读取权限不可发券
+商户员工	发送营销消息	POST /biz/member-reach/send	biz:campaign	有效受众及触达偏好	排除线索、拉黑及退订对象
+商户员工	范围入会	POST /biz/stores/{storeNo}/members	biz:customer	当前门店解析 STORE 或 BRAND	返回 scopeMemberNo
+商户员工	储值选客	GET /biz/stores/{storeNo}/stored-value/customer-candidates	biz:customer 且具备 pay:sv:recharge:create 或 pay:sv:account:read	当前店和可用范围	无读取权不展示余额
+商户员工	确认选客	POST /biz/stores/{storeNo}/stored-value/customer-selections	biz:customer 且具备 pay:sv:recharge:create 或 pay:sv:account:read	当前门店重新判权	选客不等于执行充值
+运营人员	查会员	GET /ops/members	member:member:read	运营商户范围	限制列表与统计
+运营人员	查人档	GET /ops/persons/{personNo}	member:person:read	跨商户人档	单独审核岗位需要
+运营人员	查完整手机号	POST /ops/persons/{personNo}/reveal-phone	member:phone:reveal	非空理由去首尾空白至少四字符	先写审计再返回

@@ -48,7 +48,7 @@ public class BizOrderController {
      * 其余角色拿完整 {@link OrderVO}。判断见 {@link BizContext#courierOnlyOrderView()} ——
      * 一人多岗时以更宽的那一档为准，店员兼配送仍是完整视图。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order")
     public Object orders(@RequestParam(required = false) String status,
                               @RequestParam(required = false) java.util.List<String> fulfillments,
@@ -75,7 +75,7 @@ public class BizOrderController {
     }
 
     /** 订单改造 Q1、Q4：标签计数，门店订单按 payState、线上按 progress */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/summary")
     public java.util.Map<String, Long> summary(@RequestParam java.util.List<String> orderChannel,
                                                @RequestParam(required = false) java.util.List<String> payState,
@@ -143,7 +143,7 @@ public class BizOrderController {
         return ctx.courierOnlyOrderView() ? narrow(full) : full;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/worklist")
     public PageData<?> worklist(
             @RequestParam(defaultValue = "1") long page,
@@ -196,7 +196,7 @@ public class BizOrderController {
      * 两个端点分开判的话，列表裁了详情没裁，点进去照样看得到金额 ——
      * 而那种漏洞看起来完全正常。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}")
     public Object detail(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();
@@ -209,7 +209,7 @@ public class BizOrderController {
      * 完整详情（TDD-B端收款订单与商城接口对齐 P2）：详情原样 + 币种、顾客备注、付款列表、操作记录、发票。
      * 配送员与 {@link #detail} 同一档次：只给裁剪档，金额、付款一概不给。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/full")
     public Object full(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();
@@ -241,7 +241,7 @@ public class BizOrderController {
      * 物流页（TDD-物流模块 B2）：完整轨迹。看订单的人就能看物流（同详情的权限码与门店判法）。
      * {@code refresh} 默认不真去问渠道 —— 要配置对 {@code BIZ} 放行（快递100 短期额度只够订阅）。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/trace")
     public OrderVO.Trace trace(@PathVariable String subOrderNo,
                                @RequestParam(defaultValue = "false") boolean refresh) {
@@ -249,7 +249,7 @@ public class BizOrderController {
         return merchantOrderService.trace(ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo, refresh);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/logistics-updates")
     public java.util.List<LogisticsPort.UpdateRecord> logisticsUpdates(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();

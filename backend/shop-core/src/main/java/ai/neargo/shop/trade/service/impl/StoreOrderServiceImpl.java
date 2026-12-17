@@ -157,6 +157,29 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         this.settlements = settlements;
     }
 
+    @Override
+    public <T> T withHeldSale(Scope scope, CreateCmd cmd,
+            java.util.function.Function<Supplier<StoreSaleView>, T> checkout) {
+        if (storeDirectory != null) {
+            storeDirectory.state(scope.storeNo())
+                    .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
+        }
+        var plan = plan(scope, cmd);
+        var keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        var locked = new java.util.concurrent.atomic.AtomicReference<String>();
+        try {
+            return unscoped(() -> numbers.withReservation(Map.of(DocumentType.TRADE_SUBORDER, 1),
+                    () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
+                            () -> writes.execute(tx -> checkout.apply(() -> {
+                                String orderNo = insert(scope, cmd, keyHash, null, plan, locked);
+                                return get(scope, orderNo);
+                            })))));
+        } catch (RuntimeException failure) {
+            releaseAbandoned(locked.get());
+            throw failure;
+        }
+    }
+
     // ------------------------------------------------------------------ create
 
     @Override

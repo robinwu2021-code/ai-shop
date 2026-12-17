@@ -53,11 +53,13 @@ class PayMemberActionsTest {
     }
 
     @Test
-    @DisplayName("预置角色换出来的动作：店长能收款、查单；店员只能查单；勾了 biz:finance 能进件")
+    @DisplayName("预置角色换出来的动作：店长与现金岗不授电子支付动作；勾了 biz:finance 能进件")
     void presetRoles() {
         assertThat(PayMemberActions.actionsOf(BizPerms.of(Set.of(BizPerms.MANAGER))))
+                .isEmpty();
+        assertThat(PayMemberActions.actionsOf(Set.of(BizPerms.PAY_COLLECT, BizPerms.PAY_ORDER_VIEW)))
                 .containsExactly("payment.close", "payment.create", "payment.query");
-        assertThat(PayMemberActions.actionsOf(BizPerms.of(Set.of(BizPerms.CLERK)))).containsExactly("payment.query");
+        assertThat(PayMemberActions.actionsOf(BizPerms.of(Set.of(BizPerms.CLERK)))).isEmpty();
         assertThat(PayMemberActions.actionsOf(Set.of(BizPerms.FINANCE))).containsExactly("onboarding.apply", "onboarding.query");
         assertThat(PayMemberActions.actionsOf(Set.of("biz:order:view"))).isEmpty();
     }

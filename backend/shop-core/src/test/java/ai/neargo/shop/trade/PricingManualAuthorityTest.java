@@ -55,6 +55,16 @@ class PricingManualAuthorityTest {
                 .isInstanceOf(BizException.class);
         verifyNoInteractions(policies,adjustments,preparations,quotes);
     }
+    @Test void defaultManagerHasNoPriceAdjustmentAuthority() throws Exception {
+        var f = new Fixture();
+        var roles = Set.of(BizPerms.MANAGER);
+        when(f.identities.resolve("STAFF", "A")).thenReturn(new BizContext("E", Set.of(), Set.of(),
+                Set.of("A"), "A", false, Map.of("A", roles), Map.of("A", BizPerms.of(roles))));
+        assertThatThrownBy(() -> f.service.propose(PricingManualPlanCompilerTest.SCOPE, "STAFF", request(50), "P"))
+                .isInstanceOf(BizException.class).hasMessage("FORBIDDEN");
+        verify(f.adjustments, never()).insert(any(OrdManualPriceAdjustment.class));
+        verifyNoInteractions(f.quotes);
+    }
     @Test void missingPolicyDoesNotCreateAnImplicitConcessionGrant() throws Exception {
         var f=new Fixture(); when(f.policies.selectList(any())).thenReturn(List.of());
         assertThatThrownBy(() -> f.service.propose(PricingManualPlanCompilerTest.SCOPE,"STAFF",request(50),"P"))
@@ -164,7 +174,7 @@ class PricingManualAuthorityTest {
         final PricingManualAdjustmentServiceImpl service;
         Fixture() throws Exception {
             when(identities.resolve("STAFF","A")).thenReturn(new BizContext("E",Set.of(),Set.of(),Set.of("A"),
-                    "A",false,Map.of("A",Set.of(BizPerms.MANAGER)),Map.of("A",BizPerms.of(Set.of(BizPerms.MANAGER)))));
+                    "A",false,Map.of("A",Set.of(BizPerms.MANAGER)),Map.of("A",Set.of(BizPerms.CAMPAIGN))));
             when(identities.resolve("OWNER","A")).thenReturn(
                     new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",true));
             policy.setPolicyNo("POLICY"); policy.setTenantNo("MAIN"); policy.setEntityNo("E"); policy.setStoreNo("A");

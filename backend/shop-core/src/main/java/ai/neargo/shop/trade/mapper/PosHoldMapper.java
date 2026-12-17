@@ -1,0 +1,60 @@
+package ai.neargo.shop.trade.mapper;
+
+import ai.neargo.shop.common.config.TradeSqlMapper;
+import ai.neargo.shop.trade.service.PosHoldService.Counter;
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+public interface PosHoldMapper extends TradeSqlMapper {
+    record Row(String holdNo, String requestHash, String currency, long amountMinor, String items, String status,
+               String cashierNo, String claimHash, String storeOrderNo, String recordNo, int live, int leased) {}
+
+    String SCOPE = " tenant_no='MAIN' AND entity_no=#{c.entity} AND store_no=#{c.store} ";
+    String SELECT = """
+            SELECT hold_no,request_hash,currency,amount_minor,items,
+                   CASE WHEN status='CLAIMED' AND lease_end<=NOW(3) THEN 'OPEN' ELSE status END AS status,
+                   cashier_no,claim_hash,store_order_no,record_no,
+                   IF(expires_at>NOW(3),1,0) AS live,IF(lease_end>NOW(3),1,0) AS leased
+            FROM ord_pos_hold WHERE
+            """ + SCOPE;
+
+    @Insert("""
+            INSERT INTO ord_pos_hold
+              (tenant_no,entity_no,store_no,hold_no,request_hash,currency,amount_minor,items,status,expires_at,created_by)
+            VALUES ('MAIN',#{c.entity},#{c.store},#{no},#{hash},#{currency},#{amount},#{items},
+                    'OPEN',DATE_ADD(NOW(3),INTERVAL 15 MINUTE),#{c.actor})
+            ON DUPLICATE KEY UPDATE id=id
+            """)
+    int insert(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash,
+               @Param("currency") String currency, @Param("amount") long amount, @Param("items") String items);
+
+    @Select(SELECT + " AND hold_no=#{no} FOR UPDATE")
+    Row lock(@Param("c") Counter c, @Param("no") String no);
+
+    @Select(SELECT + " AND hold_no=#{no}")
+    Row find(@Param("c") Counter c, @Param("no") String no);
+
+    @Select(SELECT + """
+             AND expires_at>NOW(3) AND (status='OPEN' OR (status='CLAIMED'
+             AND (lease_end<=NOW(3) OR cashier_no=#{c.actor}))) ORDER BY id LIMIT 100
+            """)
+    List<Row> list(@Param("c") Counter c);
+
+    @Update("UPDATE ord_pos_hold SET status='CLAIMED',cashier_no=#{c.actor},claim_hash=#{hash},"
+            + "lease_end=LEAST(expires_at,DATE_ADD(NOW(3),INTERVAL 3 MINUTE)) WHERE " + SCOPE
+            + "AND hold_no=#{no} AND expires_at>NOW(3) AND (status='OPEN' OR (status='CLAIMED' AND lease_end<=NOW(3)))")
+    int claim(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash);
+
+    String LEASE = "AND hold_no=#{no} AND status='CLAIMED' AND cashier_no=#{c.actor} AND claim_hash=#{hash} "
+            + "AND lease_end>NOW(3) AND expires_at>NOW(3)";
+
+    @Update("UPDATE ord_pos_hold SET status='OPEN',cashier_no=NULL,claim_hash=NULL,lease_end=NULL WHERE " + SCOPE + LEASE)
+    int release(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash);
+
+    @Update("UPDATE ord_pos_hold SET status='PAID',store_order_no=#{order},record_no=#{record} WHERE " + SCOPE + LEASE)
+    int finish(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash,
+               @Param("order") String order, @Param("record") String record);
+}

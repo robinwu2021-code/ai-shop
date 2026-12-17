@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "plan": "docs/technical/TDD-商家统一鉴权全量执行计划.md",
+  "contract": "docs/api/staff-account.openapi.json",
+  "reason": "员工资料维护与属主指定密码待接入，临时密码重发单独交付。",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/staff/me/contact"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/staff/me/password"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/staff/password"
+    }
+  ]
+}

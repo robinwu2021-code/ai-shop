@@ -93,6 +93,7 @@ class CheckApiTest {
         runner.run(c -> {
             var mvc=mvc(c);var staff=auth(c,"staff");
             mvc.perform(get("/biz/x/food/checks/C1").header("Authorization",auth(c,"denied"))).andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(get("/biz/x/food/checks/C1").header("Authorization",auth(c,"clerk"))).andExpect(jsonPath("$.code").value(70006));
             mvc.perform(get("/biz/x/food/checks/C1").header("Authorization",staff).header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10404));
             mvc.perform(get("/biz/x/food/checks/FOREIGN").header("Authorization",staff)).andExpect(jsonPath("$.code").value(10404));
             mvc.perform(get("/biz/x/food/stores/B/checks").header("Authorization",staff)).andExpect(jsonPath("$.code").value(10403));
@@ -177,8 +178,14 @@ class CheckApiTest {
         @Bean("perm") PermChecker perm(ObjectProvider<LivePermResolver> resolver) { return new PermChecker(resolver); }
         @Bean GlobalExceptionHandler errors() { return new GlobalExceptionHandler(); }
         @Bean SecurityFilterChain chain(HttpSecurity http,MemoryTokenStore tokens) throws Exception {
+            // 餐饮服务员显式获得订单查看和核销，不继承门店配置权限。
+            var waiter = Set.of(BizPerms.ORDER_VIEW, BizPerms.VERIFY);
             var filter=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A","B"),"A",false,
-                    Map.of(),Map.of("A",actor.equals("denied")?Set.of():BizPerms.of(Set.of(BizPerms.CLERK)),"B",BizPerms.of(Set.of(BizPerms.CLERK)))));
+                    Map.of(),Map.of("A", switch (actor) {
+                        case "denied" -> Set.<String>of();
+                        case "clerk" -> BizPerms.of(Set.of(BizPerms.CLERK));
+                        default -> waiter;
+                    }, "B", waiter)));
             return http.csrf(x -> x.disable()).authorizeHttpRequests(x -> x.anyRequest().authenticated())
                     .addFilterBefore(new MerchantTokenAuthFilter(tokens),UsernamePasswordAuthenticationFilter.class)
                     .addFilterAfter(filter,MerchantTokenAuthFilter.class).build();

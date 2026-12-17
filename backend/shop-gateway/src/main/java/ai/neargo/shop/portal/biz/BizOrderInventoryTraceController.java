@@ -1,7 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.inventory.integration.InventoryGateway;
 import ai.neargo.shop.trade.dto.OrderVO;
@@ -32,7 +31,7 @@ public class BizOrderInventoryTraceController {
         this.route = route;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/inventory-trace")
     public JsonNode trace(@PathVariable String subOrderNo) {
         var context = BizContext.current();

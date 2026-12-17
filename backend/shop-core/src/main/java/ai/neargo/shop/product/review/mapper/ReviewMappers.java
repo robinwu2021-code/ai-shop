@@ -4,7 +4,6 @@ import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.product.review.entity.RvwAppeal;
 import ai.neargo.shop.product.review.entity.RvwReview;
 import ai.neargo.shop.product.review.entity.RvwReviewLike;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -14,7 +13,7 @@ public final class ReviewMappers {
     private ReviewMappers() {
     }
 
-    public interface ReviewMapper extends BaseMapper<RvwReview> {
+    public interface ReviewMapper extends MemberMarketingTableMapper<RvwReview> {
 
         /**
          * 商家评分聚合。
@@ -39,9 +38,9 @@ public final class ReviewMappers {
     public interface MerchantReviewRatingMapper extends MemberMarketingTableMapper<RvwReview> {
     }
 
-    public interface AppealMapper extends BaseMapper<RvwAppeal> {
+    public interface AppealMapper extends MemberMarketingTableMapper<RvwAppeal> {
     }
 
-    public interface ReviewLikeMapper extends BaseMapper<RvwReviewLike> {
+    public interface ReviewLikeMapper extends MemberMarketingTableMapper<RvwReviewLike> {
     }
 }

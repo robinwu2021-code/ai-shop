@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -103,6 +104,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         if (legs.isEmpty() || !sub.getStoreOrderNo().equals(legs.getFirst().get("store_order_no"))) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        for (var leg : legs) requireLeg(scope, (String) col(leg, "kind"));
         return result(scope, sub, executionNo, true, true);
     }
 
@@ -129,7 +131,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     public int reconcile(int limit) {
         var due = unscoped(() -> plans.due(clock.millis(), Math.max(1, limit)));
         for (var d : due) {
-            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo());
+            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false);
             unscoped(() -> plans.legs(d.executionNo())).stream().filter(x -> num(x, "id") == d.id()).findFirst()
                     .ifPresent(leg -> refresh(scope, unscoped(() -> requireOrder(scope, d.storeOrderNo(), false)), leg));
         }
@@ -143,11 +145,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         var sub = requireOrder(scope, storeOrderNo, true);
         var existing = plans.legs(executionNo);
         if (!existing.isEmpty()) {
+            for (var leg : existing) requireLeg(scope, (String) col(leg, "kind"));
             if (!input.equals(existing.getFirst().get("input_hash"))) throw BizException.of(ErrorCode.CONFLICT);
             return false;
         }
         if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         for (var take : allocate(sub, sources(sub), amountMinor)) {
+            requireLeg(scope, take.kind());
             plans.insertLeg(executionNo, sub.getStoreOrderNo(), take.kind(), (String) col(take.row(), "record_no"),
                     sub.getCurrency(), take.amount(), (String) col(take.row(), "pay_order_no"), input,
                     scope.operatorNo(), clock.millis() + FIRST_CHECK_MILLIS);
@@ -196,8 +200,19 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         return method != null ? method : (String) col(row, "pay_channel");
     }
 
+    // 在计划事务中核对每笔，任一渠道未授权时整笔回滚，不启动外部退款。
+    private static void requireLeg(Scope scope, String kind) {
+        if (!scope.allows(kind)) {
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN,
+                    BizPerms.labelOf(CASH.equals(kind) ? BizPerms.CASH_REFUND : BizPerms.PAY_REFUND));
+        }
+    }
+
     private static String kindOf(Map<String, Object> row) {
-        if ("OFFLINE".equals(col(row, "source"))) return CASH;
+        if ("OFFLINE".equals(col(row, "source"))) {
+            if (!CASH.equals(col(row, "method"))) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            return CASH;
+        }
         return num(row, "terminal") == 1 ? CARD : COLLECT;
     }
 

@@ -1,5 +1,5 @@
 -- 商家端独立登录（TDD-商家端独立登录与员工帐号 §2 W1；方案-B端账号员工门店权限表设计 第 4 版 §3）。
--- 由 scripts/gen-retail-ddl.py 接在 mch_login_log 之后写进 01-n_platform.sql；生产 n_base 对应 deploy/ume/v2-166-release/38。
+-- 由 scripts/gen-retail-ddl.py 接在 mch_login_log 之后写进 01-n_base.sql；生产 n_base 对应 deploy/ume/v2-166-release/38。
 
 CREATE TABLE `mch_login` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
