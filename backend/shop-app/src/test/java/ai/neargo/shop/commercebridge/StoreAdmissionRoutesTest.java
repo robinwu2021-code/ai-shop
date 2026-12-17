@@ -21,6 +21,11 @@ class StoreAdmissionRoutesTest {
         assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/products"))
                 .isEqualTo(StoreAdmissionRoutes.describe("GET", "/biz/goods")).doesNotStartWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("POST", "/biz/register/products")).startsWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/holds")).doesNotStartWith("DENY");
+        for (String resource : new String[]{"holds", "hold-claims", "hold-releases", "hold-payments"}) {
+            assertThat(StoreAdmissionRoutes.describe("POST", "/biz/register/" + resource)).doesNotStartWith("DENY");
+        }
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/hold-payments")).startsWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("GET", "/biz/stores/{storeNo}/features")).isNotBlank();
     }
 

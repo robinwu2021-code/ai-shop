@@ -21,6 +21,8 @@ final class ShopStoreMemberRoutes {
             // 商品：列表、编辑、草稿与发布、版本、库存与本店价、识别与规格
             HostRoute.of("GET,POST,PUT", "/biz/goods(?:/.*)?"),
             HostRoute.of("GET", "/biz/register/products"),
+            HostRoute.of("GET,POST", "/biz/register/holds"),
+            HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),

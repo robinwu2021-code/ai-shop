@@ -83,3 +83,8 @@ GET	/biz/order/delivery-tasks	ai.neargo.shop.trade.api.biz.BizCourierController#
 POST	/biz/order/delivery-completions	ai.neargo.shop.trade.api.biz.BizCourierController#complete	@perm.canBiz('biz:delivery:self')
 GET	/biz/review	ai.neargo.shop.product.api.biz.BizReviewController#list	@perm.canBiz('biz:review')
 POST	/biz/review/replies	ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber	@perm.canBiz('biz:review')
+POST	/biz/register/holds	ai.neargo.shop.trade.api.biz.BizHoldController#park	@perm.canBiz('biz:order:create')
+GET	/biz/register/holds	ai.neargo.shop.trade.api.biz.BizHoldController#list	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-claims	ai.neargo.shop.trade.api.biz.BizHoldController#claim	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-releases	ai.neargo.shop.trade.api.biz.BizHoldController#release	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-payments	ai.neargo.shop.trade.api.biz.BizHoldController#pay	@perm.canBiz('pay:cash:receive')

@@ -19,6 +19,10 @@ public interface StoreOrderService {
      */
     StoreSaleView create(Scope scope, CreateCmd cmd);
 
+    /** 挂单先取号并取得门店归属锁，交易事务内由收银流程锁定挂单，再决定是否建单。 */
+    <T> T withHeldSale(Scope scope, CreateCmd cmd,
+            java.util.function.Function<java.util.function.Supplier<StoreSaleView>, T> checkout);
+
     StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**

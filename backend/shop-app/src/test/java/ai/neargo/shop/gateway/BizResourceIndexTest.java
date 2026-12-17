@@ -70,7 +70,7 @@ class BizResourceIndexTest {
         // test 配置关闭库存服务和支付事件流。其余路由缺失、增加或降级都应失败。
         expected.remove("GET /biz/order/{subOrderNo}/inventory-trace");
         expected.remove("GET /biz/payment/events");
-        assertThat(expected).hasSize(83);
+        assertThat(expected).hasSize(88);
         assertThat(registered).containsExactlyInAnyOrderElementsOf(expected);
     }
 
