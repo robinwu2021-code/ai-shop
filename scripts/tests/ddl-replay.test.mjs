@@ -23,3 +23,15 @@ ALTER TABLE fixture ADD customer_no VARCHAR(64) NULL, ADD UNIQUE KEY uk_customer
     assert.equal(table.cols.find(c => c.name === 'status').comment, 'ACTIVE / ENDED');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('a table dropped and recreated later keeps its new shape; one dropped last is gone', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ddl-replay-'));
+  try {
+    writeFileSync(join(root, 'V1__old.sql'), 'CREATE TABLE a (\n  old_col INT\n);\nCREATE TABLE b (\n  id INT\n);\n');
+    writeFileSync(join(root, 'V2__drop.sql'), 'DROP TABLE IF EXISTS a;\nDROP TABLE IF EXISTS b;\n');
+    writeFileSync(join(root, 'V3__rebuild.sql'), 'CREATE TABLE a (\n  new_col INT\n);\n');
+    const tables = readSchema(root, ['.']);
+    assert.deepEqual([...tables.keys()], ['a']);
+    assert.deepEqual(tables.get('a').cols.map(c => c.name), ['new_col']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

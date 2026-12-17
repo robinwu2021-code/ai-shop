@@ -25,7 +25,7 @@ class StoreRelinkHostFactsPortImplTest {
         jdbc.execute("CREATE TABLE mch_entity_apply(tenant_no VARCHAR(32), entity_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         for (String table : java.util.List.of("ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order", "ord_external_certificate_use", "pmt_apply", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard"))
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),deleted INT)");
-        for (String table : java.util.List.of("pmt_coupon", "pmt_user_coupon", "pmt_coupon_issue", "mkt_coupon", "pmt_pay_coupon_projection", "pmt_migration_decision"))
+        for (String table : java.util.List.of("pmt_coupon", "pmt_user_coupon", "pmt_coupon_issue", "mkt_coupon", "pmt_pay_coupon_projection", "pmt_migration_decision", "ent_template"))
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),deleted INT)");
         for (String table : java.util.List.of("ord_points_binding", "ord_points_source_fact"))
             jdbc.execute("CREATE TABLE " + table + "(store_no VARCHAR(64))");
@@ -33,7 +33,7 @@ class StoreRelinkHostFactsPortImplTest {
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),deleted INT)");
         for (String table : java.util.List.of("prd_sku", "prd_goods_revision"))
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),deleted INT)");
-        facts = new StoreRelinkHostFactsPortImpl(jdbc);
+        facts = new StoreRelinkHostFactsPortImpl(jdbc, ds);
     }
 
     @Test void emptyHostFactsDoNotInventFinancialEvidence() {
@@ -136,7 +136,7 @@ class StoreRelinkHostFactsPortImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"pmt_coupon","pmt_user_coupon","pmt_coupon_issue","mkt_coupon","pmt_pay_coupon_projection","pmt_migration_decision"})
+    @ValueSource(strings={"pmt_coupon","pmt_user_coupon","pmt_coupon_issue","mkt_coupon","pmt_pay_coupon_projection","pmt_migration_decision","ent_template"})
     void entityWideCouponAssetsAndDecisionsCannotBeSilentlyReattributed(String table) {
         jdbc.update("INSERT INTO " + table + " VALUES('MAIN','OTHER',1)");
         jdbc.update("INSERT INTO " + table + " VALUES('OTHER','M',1)");

@@ -1,8 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.support.TestLogin;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +14,6 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * `best()` 只看 {@code faceMinor}，而折扣券的面额是 0 ——
  * 于是<b>「最优券」永远不推荐折扣券</b>，用户手动选能用、自动选选不出来，
  * 而两边的代码单独看都说得通。那次的修法是把折扣算术收进
- * {@code MktCoupon.discountFor} 一处。
+ * {@code CouponCalculation.discount} 一处。
  *
  * <p>收进一处只是让当下正确，<b>挡不住下一次分叉</b> ——
  * 这条测试才是：对同一组商品与券，断言试算报的数字与下单实扣的一致。
@@ -52,7 +50,7 @@ class CouponBestConsistencyTest {
 
 
     @Autowired
-    private CouponMapper couponMapper;
+    private CouponTemplateService coupons;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -64,13 +62,13 @@ class CouponBestConsistencyTest {
     @Test
     @DisplayName("★★★ 满减券：试算说减多少，下单就减多少")
     void fullCutBestMatchesOrder() throws Exception {
-        assertConsistent("13800138001", fullCutCoupon("一致性满减", 1500L, 5000L));
+        assertConsistent("13800138001", new CouponFixture(coupons).cash(CouponFixture.PLATFORM, "一致性满减", 1500L, 5000L, 100, 1));
     }
 
     @Test
     @DisplayName("★★★ 折扣券：试算说减多少，下单就减多少 —— 这一类曾经在试算侧恒为 0")
     void discountBestMatchesOrder() throws Exception {
-        assertConsistent("13800138002", discountCoupon("一致性八五折", 8500, 3000L));
+        assertConsistent("13800138002", new CouponFixture(coupons).percent(CouponFixture.PLATFORM, "一致性八五折", 8500, 3000L));
     }
 
     /**
@@ -112,43 +110,6 @@ class CouponBestConsistencyTest {
     }
 
     // ---------------------------------------------------------------- 助手
-
-    private String fullCutCoupon(String title, long faceMinor, long thresholdMinor) {
-        MktCoupon c = base(title, MktCoupon.FULL_CUT);
-        c.setFaceMinor(faceMinor);
-        c.setThresholdMinor(thresholdMinor);
-        couponMapper.insert(c);
-        return c.getCouponNo();
-    }
-
-    /** @param rate 折扣**万分比**：8500 = 八五折（与 ops-web 和 CampaignType 同口径） */
-    private String discountCoupon(String title, int rate, long maxDiscountMinor) {
-        MktCoupon c = base(title, MktCoupon.DISCOUNT);
-        c.setFaceMinor(0L);
-        c.setDiscountRate(rate);
-        c.setMaxDiscountMinor(maxDiscountMinor);
-        c.setThresholdMinor(0L);
-        couponMapper.insert(c);
-        return c.getCouponNo();
-    }
-
-    private MktCoupon base(String title, String type) {
-        MktCoupon c = new MktCoupon();
-        c.setCouponNo("CP-" + java.util.UUID.randomUUID().toString().substring(0, 8));
-        c.setTitle(title);
-        c.setType(type);
-        c.setFunder(MktCoupon.BY_PLATFORM);
-        c.setTotalCount(100);
-        c.setReceivedCount(0);
-        c.setPerUserLimit(1);
-        c.setBudgetMinor(0L);
-        c.setStartAt(System.currentTimeMillis() - 3600_000L);
-        c.setEndAt(System.currentTimeMillis() + 86_400_000L);
-        c.setStatus(MktCoupon.ACTIVE);
-        c.setCreatedAt(LocalDateTime.now());
-        c.setUpdatedAt(LocalDateTime.now());
-        return c;
-    }
 
     private String receive(String token, String couponNo) throws Exception {
         String body = mvc().perform(post("/mp/coupon/" + couponNo + "/receive")

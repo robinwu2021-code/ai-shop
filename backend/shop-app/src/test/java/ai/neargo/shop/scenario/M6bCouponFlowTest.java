@@ -3,8 +3,8 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.support.TestLogin;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,11 @@ class M6bCouponFlowTest {
 
 
     @Autowired
-    private CouponMapper couponMapper;
+    private CouponTemplateService coupons;
+
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE)
+    private javax.sql.DataSource memberData;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -301,7 +305,7 @@ class M6bCouponFlowTest {
         // 已经过期的券根本不该出现在领券中心，更不该能领
         mvc().perform(post("/mp/coupon/" + expiredCoupon("过期券", 500L, 1000L) + "/receive")
                         .header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.code").value(40001));
+                .andExpect(jsonPath("$.code").value(ai.neargo.shop.common.ErrorCode.COUPON_NOT_ACTIVE.code()));
 
         // 「领的时候没过期、用的时候过期了」才是券包里的常态
         String couponNo = platformCoupon("即将过期", 500L, 1000L);
@@ -317,14 +321,14 @@ class M6bCouponFlowTest {
                 .andExpect(jsonPath("$.code").value(40002));
     }
 
-    /** 把券的结束时间改到过去 —— 模拟「券在包里过期了」。 */
+    /** 把券的结束时间改到过去 —— 模拟「券在包里过期了」。已发出的那张自己带着到期时刻，一起改 */
     private void expireNow(String couponNo) {
-        MktCoupon c = couponMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                .<MktCoupon>lambdaQuery().eq(MktCoupon::getCouponNo, couponNo).last("limit 1"));
-        c.setEndAt(System.currentTimeMillis() - 1000L);
-        couponMapper.updateById(c);
+        JdbcTemplate member = new JdbcTemplate(memberData);
+        member.update("UPDATE ent_instance SET effective_until='2020-01-01 00:00:00' WHERE template_version_no IN "
+                + "(SELECT version_no FROM ent_template WHERE template_no=?)", couponNo);
+        member.update("UPDATE ent_template SET valid_from='2019-01-01 00:00:00', valid_until='2020-01-01 00:00:00' "
+                + "WHERE template_no=?", couponNo);
     }
-
 
     // ---------------------------------------------------------------- helpers
 
@@ -398,38 +402,17 @@ class M6bCouponFlowTest {
     }
 
     private String platformCoupon(String title, long face, long threshold, int total, int perUser) {
-        return insertCoupon(title, face, threshold, "PLATFORM", null, total, perUser, false);
+        return new CouponFixture(coupons).cash(CouponFixture.PLATFORM, title, face, threshold, total, perUser);
     }
 
     private String merchantCoupon(String title, long face, long threshold, String merchantNo) {
-        return insertCoupon(title, face, threshold, "MERCHANT", merchantNo, 100, 1, false);
+        return new CouponFixture(coupons).cash(merchantNo, title, face, threshold, 100, 1);
     }
 
     private String expiredCoupon(String title, long face, long threshold) {
-        return insertCoupon(title, face, threshold, "PLATFORM", null, 100, 1, true);
-    }
-
-    private String insertCoupon(String title, long face, long threshold, String funder,
-                                String merchantNo, int total, int perUser, boolean expired) {
-        long now = System.currentTimeMillis();
-        MktCoupon c = new MktCoupon();
-        c.setCouponNo("CP-" + java.util.UUID.randomUUID().toString().substring(0, 8));
-        c.setTitle(title);
-        c.setType(MktCoupon.FULL_CUT);
-        c.setFaceMinor(face);
-        c.setDiscountRate(0);
-        c.setThresholdMinor(threshold);
-        c.setMaxDiscountMinor(0L);
-        c.setFunder(funder);
-        c.setEntityNo(merchantNo);
-        c.setTotalCount(total);
-        c.setReceivedCount(0);
-        c.setPerUserLimit(perUser);
-        c.setStartAt(now - Duration.ofDays(1).toMillis());
-        c.setEndAt(expired ? now - Duration.ofHours(1).toMillis() : now + Duration.ofDays(30).toMillis());
-        c.setStatus("ACTIVE");
-        couponMapper.insert(c);
-        return c.getCouponNo();
+        String couponNo = platformCoupon(title, face, threshold);
+        expireNow(couponNo);
+        return couponNo;
     }
 
     private void addToCart(String token, String goodsNo, String skuNo, int qty) throws Exception {
@@ -465,7 +448,7 @@ class M6bCouponFlowTest {
         assertThat(couponCenter(user)).doesNotContain(couponNo);
         mvc().perform(post("/mp/coupon/" + couponNo + "/receive")
                         .header("Authorization", "Bearer " + user))
-                .andExpect(jsonPath("$.code").value(40001));   // COUPON_SOLD_OUT
+                .andExpect(jsonPath("$.code").value(ai.neargo.shop.common.ErrorCode.COUPON_NOT_ACTIVE.code()));
     }
 
     @Test
@@ -705,7 +688,7 @@ class M6bCouponFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"target\":\"SINGLE_USER\",\"targetDesc\":\"批量\","
                                 + "\"userNo\":\"" + userNo + "\",\"count\":3}"))
-                .andExpect(jsonPath("$.code").value(ai.neargo.shop.common.ErrorCode.CONFLICT.code()));
+                .andExpect(jsonPath("$.code").value(ai.neargo.shop.common.ErrorCode.COUPON_BUDGET_EXCEEDED.code()));
 
         // 一张都不该发出去
         String issues = mvc().perform(get("/ops/coupon-issues")
@@ -761,7 +744,7 @@ class M6bCouponFlowTest {
     void discountCouponActuallyDiscounts() throws Exception {
         String token = login("13600360200");
         // 8500 = 八五折（**万分比**，与 ops-web 展示口径一致）
-        String couponNo = discountCoupon("八五折", 8500, 0L);
+        String couponNo = new CouponFixture(coupons).percent(CouponFixture.PLATFORM, "八五折", 8500, 5_000L);
         receive(token, couponNo);
         addToCart(token, "G0002", "SK0003", 1);
 
@@ -783,28 +766,6 @@ class M6bCouponFlowTest {
                 .isPositive();
     }
 
-    /** 折扣券。rate 是**万分比**：8500 = 八五折 */
-    private String discountCoupon(String title, int rate, long cap) {
-        long now = System.currentTimeMillis();
-        MktCoupon c = new MktCoupon();
-        c.setCouponNo("CP-D-" + java.util.UUID.randomUUID().toString().substring(0, 8));
-        c.setTitle(title);
-        c.setType(MktCoupon.DISCOUNT);
-        c.setFaceMinor(0L);
-        c.setDiscountRate(rate);
-        c.setThresholdMinor(0L);
-        c.setMaxDiscountMinor(cap);
-        c.setFunder("PLATFORM");
-        c.setTotalCount(100);
-        c.setReceivedCount(0);
-        c.setPerUserLimit(1);
-        c.setStartAt(now - 86_400_000L);
-        c.setEndAt(now + 86_400_000L);
-        c.setStatus("ACTIVE");
-        couponMapper.insert(c);
-        return c.getCouponNo();
-    }
-
     private void receiveOk(String couponNo, String phone) throws Exception {
         mvc().perform(post("/mp/coupon/" + couponNo + "/receive")
                         .header("Authorization", "Bearer " + login(phone)))
@@ -821,11 +782,8 @@ class M6bCouponFlowTest {
      *                两者共用 40001，测试会绿得莫名其妙（我第一版就是这样）
      */
     private String budgetedCoupon(String title, long face, long budget, int perUser) {
-        String couponNo = insertCoupon(title, face, 0L, "PLATFORM", null, 9999, perUser, false);
-        MktCoupon c = couponMapper.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers
-                .<MktCoupon>lambdaQuery().eq(MktCoupon::getCouponNo, couponNo).last("limit 1"));
-        c.setBudgetMinor(budget);
-        couponMapper.updateById(c);
+        String couponNo = platformCoupon(title, face, 0L, 9999, perUser);
+        coupons.setBudget(CouponFixture.PLATFORM, couponNo, budget);
         return couponNo;
     }
 

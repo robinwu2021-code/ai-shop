@@ -2,13 +2,13 @@ package ai.neargo.shop.marketing.api.ops;
 
 import ai.neargo.shop.archive.ArchiveService;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.marketing.coupon.OpsCouponService;
 import ai.neargo.shop.marketing.coupon.dto.CouponIssueVO;
 import ai.neargo.shop.marketing.coupon.dto.OpsCouponVO;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.marketing.campaign.CampaignService;
 import ai.neargo.shop.marketing.campaign.dto.CampaignVO;
-import ai.neargo.shop.marketing.coupon.CouponService;
 import ai.neargo.shop.marketing.coupon.dto.CouponVO;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import org.springframework.context.annotation.Profile;
@@ -36,7 +36,7 @@ import java.util.List;
  *   <li><b>调预算</b>（{@code /ops/coupons/{no}/budget}）——建券时已经把
  *       「预算 ≥ 最大敞口」钉死了，这条端点是后续单独调整用</li>
  *   <li><b>发</b>（{@code issue} / {@code coupon-issues}）——只有 {@code SINGLE_USER}
- *       能真发到人手里，其余三种当场拒绝（见 {@code CouponService.issue}）</li>
+ *       能真发到人手里，其余三种当场拒绝（见 {@code OpsCouponService.issue}）</li>
  * </ul>
  *
  * <p>暂停券**不影响已领到手的券**——那是用户已有的权益，
@@ -47,12 +47,12 @@ import java.util.List;
 @Validated
 public class OpsMarketingController {
 
-    private final CouponService couponService;
+    private final OpsCouponService couponService;
     private final CampaignService campaignService;
     private final AuditLogPort auditLogPort;
     private final ArchiveService archiveService;
 
-    public OpsMarketingController(CouponService couponService, CampaignService campaignService,
+    public OpsMarketingController(OpsCouponService couponService, CampaignService campaignService,
                                   AuditLogPort auditLogPort, ArchiveService archiveService) {
         this.couponService = couponService;
         this.campaignService = campaignService;
@@ -68,7 +68,7 @@ public class OpsMarketingController {
                                       @RequestParam(defaultValue = "1") long page,
                                       @RequestParam(defaultValue = "50") long size) {
         // 运营端列表页按 {records,total} 渲染 —— 返回裸数组会被当成空页
-        return PageData.ofAll(couponService.opsCoupons(status, showArchived), page, size);
+        return PageData.ofAll(couponService.list(status, showArchived), page, size);
     }
 
     /**
@@ -79,7 +79,7 @@ public class OpsMarketingController {
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_UPDATE + "')")
     public OpsCouponVO saveCoupon(@RequestBody ai.neargo.shop.marketing.coupon.dto.CouponSaveCmd cmd) {
         boolean isNew = cmd.couponNo() == null || cmd.couponNo().isBlank();
-        OpsCouponVO vo = couponService.saveCoupon(cmd, SecurityUtils.currentUserNo());
+        OpsCouponVO vo = couponService.save(cmd, SecurityUtils.currentUserNo());
         auditLogPort.record(isNew ? "COUPON_CREATE" : "COUPON_UPDATE", vo.couponNo(),
                 vo.name() + "｜" + vo.type());
         return vo;
@@ -94,8 +94,7 @@ public class OpsMarketingController {
     @PostMapping("/ops/coupons/{couponNo}/budget")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_UPDATE + "')")
     public OpsCouponVO setCouponBudget(@PathVariable String couponNo, @RequestBody BudgetReq req) {
-        OpsCouponVO vo = couponService.setBudget(couponNo, req.budget() == null ? 0 : req.budget(),
-                SecurityUtils.currentUserNo());
+        OpsCouponVO vo = couponService.setBudget(couponNo, req.budget() == null ? 0 : req.budget());
         auditLogPort.record("COUPON_BUDGET", couponNo, "预算改为 " + vo.budget() + " 分");
         return vo;
     }
@@ -104,8 +103,7 @@ public class OpsMarketingController {
     @PostMapping("/ops/coupons/{couponNo}/status")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_UPDATE + "')")
     public CouponVO setCouponStatus(@PathVariable String couponNo, @RequestBody StatusReq req) {
-        String operator = SecurityUtils.currentUserNo();
-        CouponVO vo = couponService.setCouponStatus(couponNo, req.status(), req.reason(), operator);
+        CouponVO vo = couponService.setStatus(couponNo, req.status(), req.reason());
         auditLogPort.record("COUPON_STATUS", couponNo, req.status() + "｜" + req.reason());
         return vo;
     }
@@ -136,7 +134,7 @@ public class OpsMarketingController {
      * 主动发券（P-7.1.2）。客服的补偿券走同一条，所以**操作人必须留痕**（矩阵 §2.3）。
      *
      * <p>只有 {@code SINGLE_USER} 能真发 —— 其余三种在入口处就给不出收件人，
-     * 返回 10501「还没做完」而不是 10400，理由见 {@code CouponService.issue}。
+     * 返回 10501「还没做完」而不是 10400，理由见 {@code OpsCouponService.issue}。
      */
     @PostMapping("/ops/coupons/{couponNo}/issue")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_ISSUE + "')")
@@ -171,15 +169,16 @@ public class OpsMarketingController {
     @PostMapping("/ops/coupons/{couponNo}/archive")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_UPDATE + "')")
     public java.util.Map<String, Object> archiveCoupon(@PathVariable String couponNo) {
-        long at = archiveService.archive(ArchiveService.Kind.COUPON, couponNo,
-                SecurityUtils.currentUserNo());
+        long at = couponService.setArchived(couponNo, true);
+        auditLogPort.record("COUPON_ARCHIVE", couponNo, "归档");
         return java.util.Map.of("couponNo", couponNo, "archivedAt", at);
     }
 
     @PostMapping("/ops/coupons/{couponNo}/unarchive")
     @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_UPDATE + "')")
     public java.util.Map<String, Object> unarchiveCoupon(@PathVariable String couponNo) {
-        archiveService.unarchive(ArchiveService.Kind.COUPON, couponNo, SecurityUtils.currentUserNo());
+        couponService.setArchived(couponNo, false);
+        auditLogPort.record("COUPON_UNARCHIVE", couponNo, "恢复");
         return java.util.Map.of("couponNo", couponNo);
     }
 
