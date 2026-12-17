@@ -131,7 +131,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     public int reconcile(int limit) {
         var due = unscoped(() -> plans.due(clock.millis(), Math.max(1, limit)));
         for (var d : due) {
-            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), true, true);
+            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false);
             unscoped(() -> plans.legs(d.executionNo())).stream().filter(x -> num(x, "id") == d.id()).findFirst()
                     .ifPresent(leg -> refresh(scope, unscoped(() -> requireOrder(scope, d.storeOrderNo(), false)), leg));
         }

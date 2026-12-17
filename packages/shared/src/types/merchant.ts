@@ -394,6 +394,8 @@ export interface BizScope {
   groupNos: string[];
   /** 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` */
   staffRoles: (StaffRole | "OWNER")[];
+  /** 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 */
+  staffRoleNames?: Record<string, string>;
   /**
    * 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。
    *
@@ -1254,6 +1256,8 @@ export interface MerchantRole {
   name: string;
   /** 平台预置：**只读**，要改先「复制为自定义角色」 */
   builtin: boolean;
+  /** 当前门店是否允许新分配。关闭后已授权员工仍可使用。 */
+  assignable?: boolean;
   /** 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 */
   perms: string[];
   /** 与 `perms` 一一对应的中文短说明 */

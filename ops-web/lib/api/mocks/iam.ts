@@ -279,6 +279,12 @@ export const iamMock: IamApi = {
   },
 
   // B 端预置角色只在真后端有（判权读库），mock 里不造一份会与库漂开的码表
+  templates: () => wait([]),
+  templateAudit: () => wait([]),
+  templateHistory: () => wait([]),
+  saveTemplate: async () => fail("请连接服务端", "Connect to the server"),
+  publishTemplate: async () => fail("请连接服务端", "Connect to the server"),
+  setAvailability: async () => fail("请连接服务端", "Connect to the server"),
   listBizRoles: () => wait({ roles: [], points: [] }),
   setBizRolePoints: async () => fail("B 端预置角色需要连接真实后端，请切换 HTTP 模式后重试。", "Built-in merchant roles require the real backend. Switch to HTTP mode and try again."),
 

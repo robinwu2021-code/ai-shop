@@ -32,7 +32,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource
                   WHERE end_code='biz' AND method='POST' AND pattern='/biz/payment/offline-records');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'PAYMENT_METHOD',v.action_value,v.code,'SYS:V761','SYS:V761'
+SELECT r.id,'PAYMENT_METHOD',v.action_value,v.code,'SYS:V762','SYS:V762'
 FROM sys_api_resource r
 CROSS JOIN (SELECT 'CASH' action_value, 'pay:cash:receive' code
             UNION ALL SELECT 'BANK_TRANSFER','mch:pay:offline:record'

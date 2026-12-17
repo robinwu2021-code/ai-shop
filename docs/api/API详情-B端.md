@@ -1205,6 +1205,7 @@ _无字段_
 | `pickupNos` | `string`\[\] | 是 | 我能核销哪些自提点 |
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
+| `staffRoleNames` | [`Record_string_string`](#record_string_string) | 否 | 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
 | `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
 | `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
@@ -9365,6 +9366,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -9428,6 +9430,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -13690,6 +13693,7 @@ App 平台（版本策略按它分行）。与后端 sys_app_version.platform �
 | `pickupNos` | `string`\[\] | 是 | 我能核销哪些自提点 |
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
+| `staffRoleNames` | [`Record_string_string`](#record_string_string) | 否 | 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
 | `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
 | `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
@@ -16317,6 +16321,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |

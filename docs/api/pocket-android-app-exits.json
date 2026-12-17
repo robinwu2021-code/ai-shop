@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "9f280253cb34e997a4a207c35aa7510c14ed082e",
+  "commit": "f45da3e2ca5f4f43fe094f389120a3ec8701bba3",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -21,6 +21,10 @@
         [
           "POST",
           "/biz/store-orders/refunds/get"
+        ],
+        [
+          "GET",
+          "/biz/order/money-summary"
         ]
       ]
     },
@@ -106,6 +110,66 @@
         [
           "POST",
           "/biz/x/beauty/work-order/task-completions"
+        ],
+        [
+          "POST",
+          "/biz/pickup/verify"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/sale/src/main/kotlin/ai/neargo/pos/feature/sale/CloudCounter.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/register/holds"
+        ],
+        [
+          "POST",
+          "/biz/register/holds"
+        ],
+        [
+          "POST",
+          "/biz/register/hold-claims"
+        ],
+        [
+          "POST",
+          "/biz/register/hold-payments"
+        ],
+        [
+          "POST",
+          "/biz/register/hold-releases"
+        ]
+      ]
+    },
+    {
+      "source": "android/core/backend/src/main/kotlin/ai/neargo/pos/core/backend/remote/RemoteApis.kt",
+      "endpoints": [
+        [
+          "POST",
+          "/biz/store-orders/offline-import"
+        ]
+      ]
+    },
+    {
+      "commit": "6188a3b247b0c5bd2975a5c1ecd3bc727fa6c79a",
+      "source": "android/feature/auth/src/main/kotlin/ai/neargo/pos/feature/auth/perm/RemoteRolePerms.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/role-templates"
+        ],
+        [
+          "GET",
+          "/biz/role-template/diff"
+        ],
+        [
+          "POST",
+          "/biz/role-template/adopt"
+        ],
+        [
+          "POST",
+          "/biz/role-template/apply"
         ]
       ]
     }

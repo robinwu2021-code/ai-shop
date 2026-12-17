@@ -337,6 +337,9 @@ public final class Perms {
     public static final String IAM_ROLE_READ = "iam:role:read";
 
     /** 改角色与角色的功能点。**能改它的人能给自己提权** —— 与只读员工列表必须分开。 */
+    public static final String TEMPLATE_READ = "iam:template:read";
+    public static final String TEMPLATE_EDIT = "iam:template:edit";
+    public static final String TEMPLATE_PUBLISH = "iam:template:publish";
     public static final String IAM_ROLE_GRANT = "iam:role:grant";
 
     public static final String IAM_AUDIT_READ = "iam:audit:read";

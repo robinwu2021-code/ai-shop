@@ -56,6 +56,8 @@ public class BizStaffController {
     private final MerchantStaffService staffService;
     private final MerchantRoleService roleService;
     private final PermConfigService permConfig;
+    @Autowired private RoleTemplatePolicy templatePolicy;
+    @Autowired private ai.neargo.shop.merchant.service.RoleCatalog catalog;
 
     /** 门店型员工（19 号方案 §15）；字段注入是为了不动构造器 */
     @Autowired(required = false)
@@ -104,7 +106,18 @@ public class BizStaffController {
      */
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/staff")
+    @org.springframework.transaction.annotation.Transactional(
+            transactionManager = ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public StaffVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
+        var adoption = req.adoption();
+        if (adoption != null) {
+            if (!BizContext.current().owner() || !BizContext.requireStoreNo().equals(req.storeNo())
+                    || req.role() != null) throw BizException.of(ErrorCode.FORBIDDEN);
+            String role = catalog.adopt(templatePolicy.current(), BizContext.requireMerchantNo(),
+                    ai.neargo.shop.auth.SecurityUtils.currentUserNo(), adoption.templateCode(), adoption.rev(), adoption.name(), adoption.requestNo());
+            req = new StaffReq(req.loginPhone(), req.displayName(), req.loginEmail(), req.employeeCode(),
+                    req.storeNo(), role, req.accountKind(), req.password());
+        }
         if (ai.neargo.shop.merchant.entity.MchAccount.KIND_STORE_ONLY.equals(req.accountKind())) {
             // 门店型（19 号方案 §15.5 A7）：不能带手机或 Email；门店与角色必填；临时密码只在这次响应里出现
             if (req.loginPhone() != null || req.loginEmail() != null || req.storeNo() == null || req.role() == null
@@ -399,7 +412,13 @@ public class BizStaffController {
     @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/roles")
     public List<RoleVO> roles() {
-        return roleService.list(BizContext.requireMerchantNo());
+        String entity = BizContext.requireMerchantNo();
+        var roles = roleService.list(entity);
+        if (roles.stream().noneMatch(r -> r.builtin() && r.roleCode().startsWith("SYS_"))) return roles;
+        var open = catalog.assignableRoles(templatePolicy.current(), entity);
+        return roles.stream().map(r -> r.builtin() && r.roleCode().startsWith("SYS_")
+                        && !open.contains(r.roleCode()) ? r.retained() : r)
+                .filter(r -> r.assignable() || r.usedBy() > 0).toList();
     }
 
     /**
@@ -507,7 +526,13 @@ public class BizStaffController {
                            @jakarta.validation.constraints.Size(max = 64) String storeNo,
                            @jakarta.validation.constraints.Size(max = 32) String role,
                            @jakarta.validation.constraints.Pattern(regexp = "CONTACT|STORE_ONLY") String accountKind,
-                           @jakarta.validation.constraints.Size(min = 6, max = 32) String password) {
+                           @jakarta.validation.constraints.Size(min = 6, max = 32) String password,
+                           @jakarta.validation.Valid BizRoleTemplateController.Adoption adoption) {
+        public StaffReq(String phone, String name, String email, String employee,
+                        String store, String role, String kind, String password) {
+            this(phone, name, email, employee, store, role, kind, password, null);
+        }
+
         /** 密码框留空等同不传：用预设密码 */
         public StaffReq {
             if (password != null && password.isBlank()) password = null;

@@ -73,9 +73,9 @@ Pocket 登录 / 切店 / 换人
 @PostMapping("/biz/payment/offline-records")
 ```
 
-[试点设计与验收](../TDD-商家接口数据库鉴权.md) · [V761 规则种子](../../../backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql)。网关扫描归类为 DEFER，实际判定由方法安全代理执行。Pocket 无需传权限码。
+[试点设计与验收](../TDD-商家接口数据库鉴权.md) · [V762 规则种子](../../../backend/shop-app/src/main/resources/db/migration/V762__api_action_rule.sql)。网关扫描归类为 DEFER，实际判定由方法安全代理执行。Pocket 无需传权限码。
 
-建单等固定动作使用 `@PreAuthorize("@apiActionGuard.check()")`。框架从 MVC 获取 HTTP 方法、路由模板与处理器，在 [V762](../../../backend/shop-app/src/main/resources/db/migration/V762__biz_action_p0.sql) 绑定的资源上读取 STATIC 或 ANY 规则，与冻结的旧规则独立判定。两者都允许才进入业务方法。额外门店参数、属主和原单归属继续单独校验。详见 [P0 迁移台账](P0-接口迁移与对比.tsv)。
+建单等固定动作使用 `@PreAuthorize("@apiActionGuard.check()")`。框架从 MVC 获取 HTTP 方法、路由模板与处理器，在 [V763](../../../backend/shop-app/src/main/resources/db/migration/V763__biz_action_p0.sql) 绑定的资源上读取 STATIC 或 ANY 规则，与冻结的旧规则独立判定。两者都允许才进入业务方法。额外门店参数、属主和原单归属继续单独校验。详见 [P0 迁移台账](P0-接口迁移与对比.tsv)。
 
 ## 5. 撤权与断点顺序
 

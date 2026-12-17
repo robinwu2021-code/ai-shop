@@ -21,6 +21,8 @@ final class ShopStoreMemberRoutes {
             // 商品：列表、编辑、草稿与发布、版本、库存与本店价、识别与规格
             HostRoute.of("GET,POST,PUT", "/biz/goods(?:/.*)?"),
             HostRoute.of("GET", "/biz/register/products"),
+            HostRoute.of("GET,POST", "/biz/register/holds"),
+            HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
@@ -65,6 +67,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
             HostRoute.of("POST", "/biz/staff/(?:password-target|temp-password)"),
             HostRoute.of("GET,POST", "/biz/(?:roles|role-perms)"),
+            HostRoute.of("GET", "/biz/(?:role-templates|role-template/diff)"),
+            HostRoute.of("POST", "/biz/role-template/(?:adopt|apply)"),
             HostRoute.of("POST", "/biz/role(?:/[A-Za-z0-9_.:-]{1,64}(?:/delete)?)?"),
             // P1 管理空间/品牌/组织上下文按 actor + 目标资源授权，精确 ACCOUNT 路由见 CommerceRoutePolicy。
             // 证照、协议与收款渠道（标准开店：选了门店之后补证照）

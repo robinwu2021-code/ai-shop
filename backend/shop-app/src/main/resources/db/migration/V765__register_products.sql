@@ -5,7 +5,7 @@ SELECT 'biz','GET','/biz/register/products','SCAN','LOCAL','DEFER',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V764','SYS:V764'
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V765','SYS:V765'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/products'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);

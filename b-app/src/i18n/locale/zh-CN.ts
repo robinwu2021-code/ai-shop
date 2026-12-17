@@ -1661,7 +1661,8 @@ export default {
     disableHint: "停用后他登录不进来；门店授权保留，回来直接启用即可",
     enableHint: "启用后他立刻能用原来的授权",
     roleTip: "角色决定「权限范围」。平台预置六个改不了，可以复制一份改成自己的。",
-    builtin: "平台预置",
+    customRole: "商家自定义",
+    builtin: "系统内置",
     builtinHint: "平台预置角色不可修改，可使用「复制为自定义角色」创建副本",
 
     copyOf: "{name}（副本）",
@@ -3225,6 +3226,8 @@ export default {
     "biz:service:task:close": "关闭已结清服务工单",
     "biz:booking:view": "查看预约",
     "biz:booking:manage": "创建、调整及取消预约",
+    "biz:delivery:self": "本人配送任务",
+    "biz:sv:refund": "储值退款",
     "biz:receive": "到货登记与分拣",
     "biz:verify": "核销取货",
     "biz:ship": "发货与标记送达",

@@ -46,7 +46,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PagedTable } from "@/components/ui/paged-table";
 
 type Copy = (typeof IAM_COPY)["zh"];
-const TAB_KEYS = ["staffs", "roles", "menu", "audit"] as const;
+const TAB_KEYS = ["staffs", "roles", "templates", "menu", "audit"] as const;
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 const isScopedRole = (code: string) => SCOPED_ROLES.some((role) => toBackendRole(role) === toBackendRole(code));
@@ -160,7 +160,7 @@ function IamInner() {
   // **员工编辑抽屉也要用到角色列表**（多选按钮的数据源），不能只在 roles tab 下拉取 ——
   // 第一版漏了这个，staffs tab 下点「编辑」，角色多选区一个按钮都没有，
   // 页面看着正常（没有报错），只是选项集合是空的。
-  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: tab === "roles" || tab === "staffs" });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: canGrant && (tab === "roles" || tab === "staffs") });
   const lookupRoleDef = (code: string) => roles.data?.find((r) => toBackendRole(r.roleCode) === toBackendRole(code));
   // 角色的显示名：与别的角色重名时带上编码 —— 库里有两个都叫「Nearpay integration」的自定义角色，
   // 只显示名字的话，编辑账号时分不出给的是哪一个
@@ -667,7 +667,7 @@ function IamInner() {
         </div>
       )}
 
-      {tab !== "roles" && (
+      {tab !== "roles" && tab !== "templates" && (
         <Toolbar
           search={keyword}
           onSearch={(v) => { setKeyword(v); setPage(1); }}
@@ -710,8 +710,7 @@ function IamInner() {
         />
       )}
 
-      {/* 商家端预置角色（PUT /ops/biz-role/points）：与运营角色同一权限码 iam:role:grant，放在运营角色表下面 */}
-      {tab === "roles" && <BizRolesSection canGrant={canGrant} />}
+      {tab === "templates" && allow("iam:template:read") && <BizRolesSection canEdit={allow("iam:template:edit")} canPublish={allow("iam:template:publish")} />}
 
       {/*
         权限配置改成「表格 + 抽屉」，不用左右分栏 —— 与页面其它主操作

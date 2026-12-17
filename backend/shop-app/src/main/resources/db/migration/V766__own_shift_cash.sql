@@ -10,7 +10,7 @@ SELECT 'biz','GET','/biz/payment/shift-cash','SCAN','LOCAL','POINT',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/payment/shift-cash');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V765','SYS:V765'
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V766','SYS:V766'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/payment/shift-cash'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);

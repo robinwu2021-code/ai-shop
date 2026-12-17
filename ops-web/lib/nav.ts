@@ -108,6 +108,7 @@ export const NAV: NavSection[] = [
       // 权限管理：保留现有细项，不创建尚未接通的聚合页面。
       { href: "/iam", label: "运营账号", perm: "iam:staff:read", group: "权限管理", matrix: "P-1.1", ready: true },
       { href: "/iam?tab=roles", label: "角色权限", perm: "iam:role:grant", group: "权限管理", matrix: "P-1.1", ready: true },
+      { href: "/iam?tab=templates", label: "角色模板", perm: "iam:template:read", group: "权限管理", matrix: "P-1.1", ready: true },
       { href: "/iam?tab=menu", label: "菜单配置", perm: "iam:role:grant", group: "权限管理", matrix: "P-1.1", ready: true },
       // 系统维护：保留现有细项，不创建尚未接通的聚合页面。
       { href: "/system?tab=flags", label: "系统参数", perm: "system:param:read", group: "系统维护", matrix: "P-17.1", ready: true },

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "主分支已交付商户异常款待办与退回接口。Pocket 和 b-app 尚无独立待办入口，普通订单退款不能替代异常款退回。接入后移除此登记。",
+  "plan": "docs/technical/TDD-统一订单-订单类型与快捷支付.md",
+  "contract": "docs/api/biz-abnormal-payments.openapi.json",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/store-orders/abnormal-payments"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/store-orders/abnormal-payments/return"
+    }
+  ]
+}

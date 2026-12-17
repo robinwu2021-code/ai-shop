@@ -273,6 +273,9 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "system:job:read": "system:job:read",
   "system:job:manage": "system:job:manage",
   "iam:role:grant": "iam:role:grant",
+  "iam:template:read": "iam:template:read",
+  "iam:template:edit": "iam:template:edit",
+  "iam:template:publish": "iam:template:publish",
   "merchant:merchant:read": "merchant:merchant:read",
   /*
    * 准入与保证金。**后端早就有**（OpsAdmissionController 5 个端点，

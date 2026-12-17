@@ -61,7 +61,7 @@ B1	A0706	POST /biz/payment/orders/{payOrderNo}/query	BizPaymentController.paymen
 B1	A0708	POST /biz/payment/refund	BizPaymentController.requestRefund	STATIC	mch:pay:refund	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0820	POST /biz/store-orders	BizStoreOrderController.create	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
 B1	A0821	POST /biz/store-orders/collections	BizStoreOrderCollectionController.create	STATIC	mch:pay:collect	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
-B1	A0822	POST /biz/store-orders/offline-import	—	已注册（订单领域 H1），按建单权限 biz:order:create	—	—	已实现，按单号幂等；撤权后补传等场景待单独验收	交易及支付
+B1	A0822	POST /biz/store-orders/offline-import	BizStoreOrderController.importOffline	保留方法鉴权	biz:order:create	@perm.canBiz('biz:order:create')	BizEndpointPermTest	交易及支付
 B1	A0823	POST /biz/store-orders/refunds	BizStoreOrderRefundController.refund	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
 B1	A0824	POST /biz/store-orders/refunds/get	BizStoreOrderRefundController.get	商家身份与原交易退款校验	—	@perm.merchantAccount()	源码守卫保持，未计入动作对照	交易及支付
 B1	A0825	POST /biz/store-orders/{storeOrderNo}/cancel	BizStoreOrderController.cancel	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	交易及支付
@@ -135,3 +135,12 @@ B1	A1004	GET /biz/order/delivery-tasks	BizCourierController.tasks	STATIC	biz:del
 B1	A1005	POST /biz/order/delivery-completions	BizCourierController.complete	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
 B1	A0331	GET /biz/review	BizReviewController.list	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
 B1	A1007	POST /biz/review/replies	BizReviewController.replyByNumber	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B2a	A1008	GET /biz/role-templates	BizRoleTemplateController.templates	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1009	POST /biz/role-template/adopt	BizRoleTemplateController.adopt	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1010	GET /biz/role-template/diff	BizRoleTemplateController.diff	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1011	POST /biz/role-template/apply	BizRoleTemplateController.apply	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1012	POST /biz/register/holds	BizHoldController.park	STATIC	biz:order:create	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	门店挂单
+B2a	A1013	GET /biz/register/holds	BizHoldController.list	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	门店挂单
+B2a	A1014	POST /biz/register/hold-claims	BizHoldController.claim	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	门店挂单
+B2a	A1015	POST /biz/register/hold-releases	BizHoldController.release	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	门店挂单
+B2a	A1016	POST /biz/register/hold-payments	BizHoldController.pay	STATIC	pay:cash:receive	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	门店挂单

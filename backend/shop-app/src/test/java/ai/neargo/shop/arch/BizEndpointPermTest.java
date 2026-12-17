@@ -522,6 +522,9 @@ class BizEndpointPermTest {
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
                     put("/biz/payment/shift-cash", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/register/hold-claims", BizPerms.CASH_RECEIVE);
+                    put("/biz/register/hold-releases", BizPerms.CASH_RECEIVE);
+                    put("/biz/register/hold-payments", BizPerms.CASH_RECEIVE);
                     put("/biz/register/products", BizPerms.ORDER_CREATE);
                     put("/biz/goods/{goodsNo}", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/stock", BizPerms.STOCK);
@@ -804,6 +807,10 @@ class BizEndpointPermTest {
                     // 角色定义（V71 自定义角色）。与员工管理同一档 ——
                     // **能改角色 = 能一次性改掉所有持有者的能力**，比给某个人授权影响更大
                     put("/biz/roles", BizPerms.STORE_ADMIN);
+                    put("/biz/role-templates", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/adopt", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/diff", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/apply", BizPerms.STORE_ADMIN);
                     put("/biz/role-perms", BizPerms.STORE_ADMIN);
                     put("/biz/role", BizPerms.STORE_ADMIN);
                     put("/biz/role/{roleCode}", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
@@ -1123,7 +1130,7 @@ class BizEndpointPermTest {
      * <p>{@code /biz/express/companies} 是另一类「任一」：发货页（{@code biz:ship}）与发货设置页（{@code biz:store}）
      * 都要读这份快递公司清单（TDD-商户App快递公司 E6）。
      */
-    private static final Set<String> ANY_OF = Set.of("/biz/dashboard/todo", "/biz/express/companies");
+    private static final Set<String> ANY_OF = Set.of("/biz/register/holds", "/biz/dashboard/todo", "/biz/express/companies");
 
     /*
      * 注册开店与商城（commerce）。三类判权都不进 REQUIRED，因为它们不是一个固定的 BizPerms 码：
@@ -1434,7 +1441,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(136);
+        assertThat(ledger).hasSize(145);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {
@@ -1454,15 +1461,9 @@ class BizEndpointPermTest {
             assertThat(entry[2]).isEqualTo(row[4]);
             assertThat(entry[3]).isEqualTo(row[5]);
             assertThat(entry[5]).isEqualTo(row[7]);
-            if ("A0822".equals(row[2])) {
-                // 离线补传已有正式入口（订单领域 H1）：按建单权限放行，不借收款或别的入口兜底
-                assertThat(actual.stream().filter(item -> item.startsWith(row[4] + " ")).toList())
-                        .containsExactly(row[4] + " BizStoreOrderController.importOffline @perm.canBiz('biz:order:create')");
-                continue;
-            }
             String key = row[4] + " " + row[5];
             assertThat(actual.remove(key + " " + entry[6])).as(key).isTrue();
-            if ("—".equals(row[7]) || "A0702".equals(row[2])) {
+            if ("—".equals(row[7]) || "A0702".equals(row[2]) || "A0822".equals(row[2])) {
                 assertThat(entry[6]).isEqualTo(row[6]);
                 continue;
             }

@@ -106,6 +106,12 @@ export const iamHttp: IamApi = {
   removeRole: (roleCode) => client.post("/ops/perm/role/delete", { roleCode }),
   forceLogoutRole: (roleCode) => client.post("/ops/perm/role/force-logout", { roleCode }),
   // B 端预置角色（n_base 四域 WP4 / WP7）：路径不带编号，角色码在请求体（09 §0.6）
+  templates: () => client.get("/ops/biz-role-templates"),
+  templateAudit: templateCode => client.get("/ops/biz-role-template/audit", { templateCode }),
+  templateHistory: templateCode => client.get("/ops/biz-role-template/history", { templateCode }),
+  saveTemplate: cmd => client.post("/ops/biz-role-template/draft", cmd),
+  publishTemplate: cmd => client.post("/ops/biz-role-template/publish", cmd),
+  setAvailability: cmd => client.put("/ops/biz-role-template/availability", cmd),
   listBizRoles: () => client.get("/ops/biz-roles"),
   setBizRolePoints: (roleCode, points) => client.put("/ops/biz-role/points", { roleCode, points }),
   /**

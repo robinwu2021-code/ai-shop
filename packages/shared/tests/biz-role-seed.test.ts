@@ -88,6 +88,17 @@ function fromSeed(): Record<string, Set<string>> {
       else out[role]!.delete(code);
     }
   }
+  // n_base 切换后，18 号脚本替换这七岗的映射。OWNER 仍使用原种子。
+  const p0 = readFileSync(join(ROOT, "deploy/ume/n-base-four-domains/18-role-p0.sql"), "utf8");
+  const roles = p0.match(/INSERT INTO p0_role[^;]+;/)?.[0] ?? "";
+  const points = p0.match(/INSERT INTO p0_point VALUES[^;]+;/)?.[0] ?? "";
+  const managed = new Set([...roles.matchAll(/\('([A-Z_]+)',/g)].map(m => m[1]!));
+  if (managed.size !== 7 || managed.has("OWNER")) throw new Error("Invalid P0 roles");
+  for (const role of managed) out[role] = new Set();
+  for (const [, role, code] of points.matchAll(/\('([A-Z_]+)','([^']+)'\)/g)) {
+    if (!managed.has(role!)) throw new Error("Unknown P0 role: " + role);
+    out[role!]!.add(code!);
+  }
   return out;
 }
 

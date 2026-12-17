@@ -213,6 +213,7 @@ const OVERLAY: Record<string, Record<string, string>> = {
   "拦截规则": { en: "Risk Rules" },
   "运营账号": { en: "Staff" },
   "角色权限": { en: "Roles" },
+  "角色模板": { en: "Merchant role templates" },
   "审计日志": { en: "Audit Logs" },
   "任务日志": { en: "Job Logs" },
   "外观文案": { en: "Appearance" },

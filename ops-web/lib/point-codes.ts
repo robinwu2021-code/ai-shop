@@ -17,6 +17,7 @@ export const POINT_CODES: Record<string, string> = {
   "/system?tab=authCode": "OPS_SYSTEM__TAB_AUTHCODE",
   "/system?tab=scope": "OPS_SYSTEM__TAB_SCOPE",
   "/iam": "OPS_IAM",
+  "/iam?tab=templates": "OPS_IAM__TAB_TEMPLATES",
   "/iam?tab=roles": "OPS_IAM__TAB_ROLES",
   "/iam?tab=menu": "OPS_IAM__TAB_MENU",
   "/system?tab=flags": "OPS_SYSTEM__TAB_FLAGS",

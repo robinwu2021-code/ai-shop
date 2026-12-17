@@ -25,7 +25,7 @@ SELECT 'biz','GET','/biz/order/delivery-tasks','SCAN','LOCAL','POINT',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-tasks');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V767','SYS:V767'
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-tasks'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
@@ -36,7 +36,7 @@ SELECT 'biz','POST','/biz/order/delivery-completions','SCAN','LOCAL','POINT',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-completions');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V767','SYS:V767'
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-completions'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
@@ -47,7 +47,7 @@ SELECT 'biz','GET','/biz/review','SCAN','LOCAL','POINT',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/review');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:review','biz:review','SYS:V767','SYS:V767'
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/review'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
@@ -58,7 +58,7 @@ SELECT 'biz','POST','/biz/review/replies','SCAN','LOCAL','POINT',
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/review/replies');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:review','biz:review','SYS:V767','SYS:V767'
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/review/replies'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);

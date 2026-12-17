@@ -44,7 +44,7 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds")
     public RefundResult refund(@RequestBody @Valid RefundBody body) {
-        return refunds.refund(scope(), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
+        return refunds.refund(scope(true), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
                 body.requestKey()));
     }
 
@@ -60,12 +60,12 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
-        return refunds.get(scope(), body.storeOrderNo(), body.refundNo());
+        return refunds.get(scope(true), body.storeOrderNo(), body.refundNo());
     }
 
-    private Scope scope() {
+    private Scope scope(boolean write) {
         var ctx = BizContext.current();
-        if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND)) {
+        if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND) && (write || !ctx.can(BizPerms.PAY_COLLECT))) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
         String merchantNo = BizContext.requireMerchantNo();

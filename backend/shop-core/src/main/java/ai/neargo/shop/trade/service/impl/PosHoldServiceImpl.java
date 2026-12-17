@@ -1,0 +1,141 @@
+package ai.neargo.shop.trade.service.impl;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.trade.mapper.PosHoldMapper;
+import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
+import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
+import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.StoreOrderService;
+import java.util.List;
+import java.util.Map;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+@Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
+public class PosHoldServiceImpl implements PosHoldService {
+    private final PosHoldMapper holds;
+    private final GoodsQueryPort goods;
+    private final StoreOrderService orders;
+    private final OfflineRecordService records;
+    private final ObjectMapper json;
+
+    public PosHoldServiceImpl(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
+                              OfflineRecordService records, ObjectMapper json) {
+        this.holds = holds;
+        this.goods = goods;
+        this.orders = orders;
+        this.records = records;
+        this.json = json;
+    }
+
+    @Override
+    public Ticket park(Counter c, String key, String currency, List<Item> items) {
+        var ids = items.stream().map(Item::skuNo).distinct().toList();
+        if (ids.size() != items.size()) throw BizException.of(ErrorCode.BAD_REQUEST);
+        String no = "H" + CheckoutDigests.hash(c.actor() + ":" + key).substring(0, 32);
+        String hash = CheckoutDigests.hash(json, List.of(currency, items));
+        var prior = holds.find(c, no);
+        if (prior != null) {
+            if (!hash.equals(prior.requestHash()) || prior.live() != 1) throw BizException.of(ErrorCode.CONFLICT);
+            return ticket(prior);
+        }
+        var prices = goods.snapshot(ids, Map.of(c.entity(), c.store()));
+        var lines = items.stream().map(i -> {
+            var sku = prices.get(i.skuNo());
+            if (sku == null || !c.entity().equals(sku.merchantNo())
+                    || sku.storeNo() != null && !c.store().equals(sku.storeNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (!sku.onSale() || sku.price() != i.unitPriceMinor() || sku.available() < i.quantity()) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+            return new Line(i.skuNo(), sku.title(), i.quantity(), sku.price());
+        }).toList();
+        long total = lines.stream().mapToLong(l -> Math.multiplyExact(l.quantity(), l.unitPriceMinor())).reduce(0L, Math::addExact);
+        if (total <= 0 || total > 99_999_999_999L) throw BizException.of(ErrorCode.BAD_REQUEST);
+        holds.insert(c, no, hash, currency, total, json.writeValueAsString(lines));
+        Row row = lock(c, no);
+        if (!hash.equals(row.requestHash()) || row.live() != 1) throw BizException.of(ErrorCode.CONFLICT);
+        return ticket(row);
+    }
+
+    @Override
+    public List<Ticket> list(Counter c) {
+        return holds.list(c).stream().map(this::ticket).toList();
+    }
+
+    private Row lock(Counter c, String no) {
+        Row found = holds.lock(c, no);
+        if (found == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return found;
+    }
+
+    private Ticket ticket(Row r) {
+        return new Ticket(r.holdNo(), r.currency(), r.amountMinor(), List.of(json.readValue(r.items(), Line[].class)), r.status());
+    }
+
+    @Override
+    public Ticket claim(Counter c, String no, String token) {
+        String hash = CheckoutDigests.hash(token);
+        Row r = lock(c, no);
+        if ("OPEN".equals(r.status())) {
+            if (holds.claim(c, no, hash) != 1) throw BizException.of(ErrorCode.CONFLICT);
+            r = lock(c, no);
+        }
+        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, active(r));
+        return ticket(r);
+    }
+
+    private boolean active(Row r) {
+        return "CLAIMED".equals(r.status()) && r.live() == 1 && r.leased() == 1;
+    }
+
+    public static void checkLease(String owner, String expected, String actor, String token, boolean valid) {
+        if (!valid || owner == null || !owner.equals(actor) || expected == null || !expected.equals(token)) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
+    public void release(Counter c, String no, String token) {
+        if (holds.release(c, no, CheckoutDigests.hash(token)) != 1) throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.NEVER)
+    public Receipt pay(Counter c, String no, String token, long amount, String currency) {
+        Row prior = holds.find(c, no);
+        if (prior == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        String hash = CheckoutDigests.hash(token);
+        validatePayment(c, prior, hash, amount, currency);
+        if ("PAID".equals(prior.status())) return new Receipt(prior.storeOrderNo(), prior.recordNo(), amount);
+        var lines = ticket(prior).lines().stream().map(l -> new StoreOrderService.LineCmd("SKU", l.skuNo(),
+                l.quantity(), l.unitPriceMinor(), null, null, null)).toList();
+        var scope = new StoreOrderService.Scope(c.entity(), c.store(), c.actor(), false, false);
+        String client = "POS-" + no;
+        var cmd = new StoreOrderService.CreateCmd("order-" + client, client,
+                "POS", currency, lines, List.of(), null, null);
+        return orders.withHeldSale(scope, cmd, create -> {
+            Row current = lock(c, no);
+            validatePayment(c, current, hash, amount, currency);
+            if ("PAID".equals(current.status())) return new Receipt(current.storeOrderNo(), current.recordNo(), amount);
+            var order = create.get();
+            if (order.totalMinor() != amount || order.paidMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
+            String sale = order.storeOrderNo();
+            var record = records.record(new OfflineRecordService.Scope(c.entity(), c.store(), c.actor()),
+                    new OfflineRecordService.RecordCmd("cash-" + client, amount, currency, "CASH", sale, null, no, null));
+            if (holds.finish(c, no, hash, sale, record.recordNo()) != 1) throw BizException.of(ErrorCode.CONFLICT);
+            return new Receipt(sale, record.recordNo(), amount);
+        });
+    }
+
+    private void validatePayment(Counter c, Row r, String hash, long amount, String currency) {
+        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, "PAID".equals(r.status()) || active(r));
+        if (!r.currency().equals(currency) || r.amountMinor() != amount) throw BizException.of(ErrorCode.CONFLICT);
+    }
+}

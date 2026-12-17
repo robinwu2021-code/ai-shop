@@ -1,4 +1,4 @@
--- 依赖 V761。仅补缺失的 BIZ 功能点，已有的禁用、失效与人工配置不得重置。
+-- 依赖 V762。仅补缺失的 BIZ 功能点，已有的禁用、失效与人工配置不得重置。
 INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT v.code,'BIZ_ROLE_PERMS',v.caption,v.code,'IMPLEMENTED',CASE WHEN v.ready='1' THEN 1 ELSE 0 END,
@@ -105,7 +105,7 @@ FROM (
 
 -- 每个固定动作只允许一项。组合规则按独立权限码存行，不把请求参数拼入可执行表达式。
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,v.mode_key,v.code,v.code,'SYS:V762','SYS:V762'
+SELECT r.id,v.mode_key,v.code,v.code,'SYS:V763','SYS:V763'
 FROM sys_api_resource r
 JOIN (
     SELECT 'GET' verb,'/biz/auth/pos-pin' route,'STATIC' mode_key,'biz:order:view' code

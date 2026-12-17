@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -53,7 +54,44 @@ public class StoreRoleGrants {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
     }
 
-    /** 账号号 → 生效角色授权里的 actor_no */
+    /** LOCAL subjects must never resolve a missing role against the legacy global row. */
+    public List<String> roleOwners(String entity) {
+        var local = jdbc.queryForList("SELECT entity_no FROM mch_role_local"
+                + " WHERE tenant_no='MAIN' AND entity_no=:entity", Map.of("entity", entity), String.class);
+        return local.isEmpty() ? List.of(entity, MchRole.BUILTIN_ENTITY) : List.of(entity, "@SYSTEM");
+    }
+
+    /** Include future and suspended grants that can become live again. Lock after locking the role. */
+    public boolean hasReferences(String entity, String role) {
+        return !jdbc.queryForList("""
+                SELECT g.id FROM mch_grant g
+                JOIN mch_entity e ON e.tenant_no=g.tenant_no AND e.management_no=g.management_no
+                WHERE g.tenant_no='MAIN' AND e.entity_no=:entity AND g.deleted=0
+                  AND g.grant_kind='ROLE' AND g.role_code=:role AND g.status<>'REVOKED'
+                  AND (g.valid_to IS NULL OR g.valid_to>CURRENT_TIMESTAMP)
+                  AND (g.resource_type<>'STORE' OR EXISTS (SELECT 1 FROM mch_store s
+                    WHERE s.tenant_no=g.tenant_no AND s.store_no=g.resource_no AND s.entity_no=e.entity_no))
+                LIMIT 1 FOR UPDATE
+                """, Map.of("entity", entity, "role", role), Long.class).isEmpty();
+    }
+
+    /** Keep manager reset protection after adoption gives a role a new, opaque code. */
+    public boolean hasManagerOrigin(String entity, List<String> codes) {
+        if (entity == null || codes.isEmpty() || !roleOwners(entity).contains("@SYSTEM")) return false;
+        return !jdbc.queryForList("SELECT role_code FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
+                + "AND role_code IN (:codes) AND deleted=0 AND template_code='MANAGER'",
+                Map.of("entity", entity, "codes", codes), String.class).isEmpty();
+    }
+
+    /** Return names only for this employee's current local assignments. */
+    public Map<String, String> localNames(String entity, List<String> codes) {
+        if (codes.isEmpty()) return Map.of();
+        return jdbc.query("SELECT role_code,name FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
+                        + " AND deleted=0 AND role_code IN (:codes)",
+                Map.of("entity", entity, "codes", codes), (rs, i) -> Map.entry(rs.getString(1), rs.getString(2)))
+                .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     public static String actorOf(String mchAccountNo) {
         return "MCH:" + mchAccountNo;
     }
@@ -70,7 +108,10 @@ public class StoreRoleGrants {
                   JOIN mch_store shop ON shop.tenant_no=g.tenant_no AND shop.store_no=g.resource_no
                        AND shop.deleted=0 AND shop.entity_no=:entity
                   JOIN mch_role r ON r.tenant_no=g.tenant_no AND r.role_code=g.role_code AND r.deleted=0
-                       AND (r.entity_no=:entity OR (r.entity_no='*' AND NOT EXISTS (
+                       AND (r.entity_no=:entity OR r.entity_no='@SYSTEM' OR (r.entity_no='*'
+                       AND NOT EXISTS (SELECT 1 FROM mch_role_local mode
+                           WHERE mode.tenant_no=g.tenant_no AND mode.entity_no=:entity)
+                       AND NOT EXISTS (
                            SELECT 1 FROM mch_role custom WHERE custom.tenant_no=g.tenant_no
                            AND custom.entity_no=:entity AND custom.role_code=g.role_code AND custom.deleted=0)))
                  WHERE g.tenant_no='MAIN' AND g.actor_no=:actor AND

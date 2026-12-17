@@ -47,7 +47,7 @@ class ApiActionGuardTest {
             int start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
             jdbc.execute(schema.substring(start, schema.indexOf(");", start) + 1));
         }
-        var migration = new ResourceDatabasePopulator(new ClassPathResource("db/migration/V761__api_action_rule.sql"));
+        var migration = new ResourceDatabasePopulator(new ClassPathResource("db/migration/V762__api_action_rule.sql"));
         migration.execute(ds);
         migration.execute(ds);
         guard = new ApiActionGuard(new JdbcResourceStore(ds, mock(GatewayEndRuntimes.class)),
