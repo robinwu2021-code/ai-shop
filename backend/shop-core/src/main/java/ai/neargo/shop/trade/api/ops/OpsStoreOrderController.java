@@ -5,9 +5,12 @@ import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.OrderPageQueryService.OpsDetail;
 import ai.neargo.shop.trade.service.OrderPageQueryService.OpsPage;
 import ai.neargo.shop.trade.service.OrderPageQueryService.Query;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
@@ -15,7 +18,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,10 +55,13 @@ public class OpsStoreOrderController {
                 size, orderKind, entry, blank(keyword)));
     }
 
-    @GetMapping("/ops/store-orders/{storeOrderNo}")
+    public record DetailReq(@NotBlank @Size(max = 100) String storeOrderNo) {
+    }
+
+    @PostMapping("/ops/store-order/detail")
     @PreAuthorize("@perm.can('" + Perms.PAY_ORDER_VIEW + "')")
-    public OpsDetail detail(@PathVariable String storeOrderNo) {
-        return orders.opsDetail(storeOrderNo);
+    public OpsDetail detail(@Valid @RequestBody DetailReq req) {
+        return orders.opsDetail(req.storeOrderNo());
     }
 
     private static String blank(String v) {

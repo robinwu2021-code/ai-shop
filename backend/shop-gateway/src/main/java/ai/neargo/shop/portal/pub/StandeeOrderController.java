@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,14 +42,17 @@ public class StandeeOrderController {
         this.limiter = limiter;
     }
 
-    /** @param requestNo 付款页生成，同一次付款重试不变 */
-    public record OrderReq(@NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
+    /**
+     * @param code      立牌码
+     * @param requestNo 付款页生成，同一次付款重试不变
+     */
+    public record OrderReq(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String code, @NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
                            @Size(max = 100) String note) {
     }
 
-    @PostMapping("/public/standee/{code}/orders")
-    public ResponseEntity<StandeeOrderService.Issued> order(@PathVariable String code, @Valid @RequestBody OrderReq req,
-                                                            HttpServletRequest http) {
+    @PostMapping("/public/standee/order")
+    public ResponseEntity<StandeeOrderService.Issued> order(@Valid @RequestBody OrderReq req, HttpServletRequest http) {
+        String code = req.code();
         var meta = RequestMetaContext.current();
         String ip = meta == null ? http.getRemoteAddr() : meta.ip();
         if (!limiter.tryAcquire("standee:ip:" + ip, PER_IP).allowed()

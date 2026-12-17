@@ -535,7 +535,8 @@ export const RULES = [
   // 它们刚落进 settle:manage，矩阵当场报 FINANCE「多出来 4 条」。
   // 处理差异会改账，与只读覆盖率分开
   // 支付运营（开发计划 M5a.2：原 /pay-ops/v1 迁到业务服务）。码一开始就是细的，登记表照抄注解
-  ["GET", /^\/ops\/store-orders(\/[^/]+)?$/, "pay:order:view"],
+  ["GET", /^\/ops\/store-orders$/, "pay:order:view"],
+  ["POST", /^\/ops\/store-order\/detail$/, "pay:order:view"],
   ["GET", /^\/ops\/abnormal-payments$/, "pay:order:view"],
   ["POST", /^\/ops\/abnormal-payments\/return$/, "pay:order:compensate"],
   ["GET", /^\/ops\/payments\/(orders|exceptions)(\/[^/]+)?$/, "pay:order:view"],

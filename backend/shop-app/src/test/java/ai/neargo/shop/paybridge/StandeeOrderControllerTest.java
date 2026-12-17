@@ -39,11 +39,11 @@ class StandeeOrderControllerTest {
     }
 
     private ResultActions order(String body) throws Exception {
-        return mvc.perform(post("https://pay.example.com/public/standee/CODE1/orders").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("https://pay.example.com/public/standee/order").contentType(MediaType.APPLICATION_JSON)
                 .content(body));
     }
 
-    private static final String BODY = "{\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}";
+    private static final String BODY = "{\"code\":\"CODE1\",\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}";
 
     @Test
     void takesTheHostFromTheRequestAndReturnsTheSession() throws Exception {
@@ -62,7 +62,7 @@ class StandeeOrderControllerTest {
             when(standees.order(any(), any(), anyLong(), any(), any())).thenThrow(BizException.of(e.getKey()));
             order(BODY).andExpect(status().is(e.getValue())).andExpect(jsonPath("$.code").value(e.getKey().code()));
         }
-        order("{\"amountMinor\":45600,\"requestNo\":\"x\"}").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        order("{\"code\":\"CODE1\",\"amountMinor\":45600,\"requestNo\":\"x\"}").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
     }
 
     @Test

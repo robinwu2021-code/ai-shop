@@ -6,7 +6,7 @@
 ## 1. 接口
 
 ```
-POST /public/standee/{code}/orders   { amountMinor, requestNo, note? }
+POST /public/standee/order   { code, amountMinor, requestNo, note? }
 → { payOrderNo, token, expireAt }     付款页拿 token 继续走 near-pay 的付款会话
 ```
 
