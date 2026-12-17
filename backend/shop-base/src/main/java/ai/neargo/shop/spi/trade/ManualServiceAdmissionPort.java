@@ -163,7 +163,9 @@ public interface ManualServiceAdmissionPort {
                     || !"OFFLINE".equals(quote.payMode())
                     || !"STORE_VERIFY".equals(quote.fulfillment())
                     || !"SERVICE_EXECUTION".equals(quote.fulfillmentAuthority())
-                    || !"CNY".equals(quote.currency())
+                    // 订单改造 V4：柜台结帐币别按门店（原来写死 CNY）
+                    || quote.currency() == null
+                    || !quote.currency().matches("[A-Z]{3}")
                     || quote.dueMinor() <= 0
                     || quote.goodsMinor() <= 0
                     || quote.discountMinor() < 0
@@ -326,7 +328,12 @@ public interface ManualServiceAdmissionPort {
 
     enum ManualMethod {
         CASH,
-        OFFLINE_TRANSFER
+        OFFLINE_TRANSFER,
+        /**
+         * 订单改造 V4：钱经门店订单的通用收款（刷卡、扫码、付款链接、现金）收齐后由交易域自动记的收款，不是店员声明。
+         * 只出现在读出的 {@link ManualAdmissionView} 里，人工确认收款（{@link ConfirmManualReceipt}）不收这个值。
+         */
+        STORE_ORDER
     }
 
     /** Positive exact money is a merchant assertion; it is never bank verification. */
@@ -346,8 +353,11 @@ public interface ManualServiceAdmissionPort {
                     || requestKey.length() > 128
                     || expectedOrderRevision < 0
                     || method == null
+                    || method == ManualMethod.STORE_ORDER
                     || declaredMinor <= 0
-                    || !"CNY".equals(currency)
+                    // 订单改造 V4：币别按门店；是否等于订单币别由交易域核对
+                    || currency == null
+                    || !currency.matches("[A-Z]{3}")
                     || receivedAt == null
                     || receivedAt.getNano() % 1_000_000 != 0
                     || note != null && note.length() > 500) {
@@ -411,7 +421,9 @@ public interface ManualServiceAdmissionPort {
                     || orderRevision < 0
                     || admissionRevision < 0
                     || !state(admissionState)
-                    || !"CNY".equals(currency)
+                    // 订单改造 V4：币别按门店（原来写死 CNY）
+                    || currency == null
+                    || !currency.matches("[A-Z]{3}")
                     || !optionalReference(orderNo)
                     || !optionalReference(subOrderNo)
                     || (orderNo == null) != (subOrderNo == null)) {
@@ -503,7 +515,21 @@ public interface ManualServiceAdmissionPort {
             Long dueMinor,
             String currency,
             ManualAdmissionView declaration,
-            String purchaseAuthority) {
+            String purchaseAuthority,
+            /** 门店订单上已退的金额（订单领域 E4）；旧提供方不带时为空 */
+            Long refundedMinor) {
+        /** 不带已退金额的旧构造 */
+        public ManualSourceFacts(
+                OperationRef operation, String orderNo, String subOrderNo, CustomerParty party, String entityNo,
+                String storeNo, String admissionKind, long manualObservationRevision, String manualObservationHash,
+                long orderRevision, long admissionRevision, String admissionState, List<ManualSourceLine> lines,
+                Instant observedAt, Long dueMinor, String currency, ManualAdmissionView declaration,
+                String purchaseAuthority) {
+            this(operation, orderNo, subOrderNo, party, entityNo, storeNo, admissionKind, manualObservationRevision,
+                    manualObservationHash, orderRevision, admissionRevision, admissionState, lines, observedAt,
+                    dueMinor, currency, declaration, purchaseAuthority, null);
+        }
+
         /**
          * Old providers retain the exact M1 source tuple; missing display facts stay explicitly
          * incomplete.
@@ -546,6 +572,7 @@ public interface ManualServiceAdmissionPort {
 
         public ManualSourceFacts {
             if (dueMinor != null && dueMinor < 0
+                    || refundedMinor != null && refundedMinor < 0
                     || currency != null && !currency.matches("[A-Z]{3}")
                     || purchaseAuthority != null
                             && !List.of("CONSUMER_SESSION", "MERCHANT_RECORDED_IN_PERSON")

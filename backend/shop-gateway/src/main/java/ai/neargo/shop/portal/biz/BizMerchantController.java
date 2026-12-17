@@ -46,8 +46,8 @@ import ai.neargo.shop.spi.user.CommunityQueryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
-import ai.neargo.shop.user.service.AuthService;
-import ai.neargo.shop.user.service.UserService;
+import ai.neargo.shop.merchant.service.MerchantLoginService;
+import ai.neargo.common.data.scope.DataScopeContext;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,7 +63,7 @@ import java.util.Map;
 /**
  * B 端入驻与商家资料（[API 清单 §3.1]）—— 入驻闭环的第三段。
  *
- * <p>前两段已经通了：C 端提交（{@code /mp/merchant/apply}）、平台审核
+ * <p>前两段已经通了：商家提交（本类 {@code POST /biz/merchant/apply}，或运营代填）、平台审核
  * （{@code /ops/merchant/apply/{applyNo}/audit}）。缺的正是这一段 ——
  * <b>审核通过之后，商家自己在 B 端看到了什么</b>。缺了它，
  * 商家登录 B 端只会看到一个 404，既不知道过没过，也拿不到驳回原因。
@@ -80,7 +80,6 @@ public class BizMerchantController {
     private final boolean typedCreation;
     private final MerchantService merchantService;
     private final OpsService opsService;
-    private final UserService userService;
     private final BizIdentityResolver identityResolver;
     private final MerchantStoreService storeService;
     private final MerchantPaymentService paymentService;
@@ -122,7 +121,7 @@ public class BizMerchantController {
                                  ObjectProvider<MarketPort> markets,
                                  ai.neargo.shop.merchant.service.DebtService debtService,
                                  MerchantService merchantService, OpsService opsService,
-                                 UserService userService, BizIdentityResolver identityResolver,
+                                 BizIdentityResolver identityResolver,
                                  MerchantStoreService storeService,
                                  MerchantPaymentService paymentService, FoundationPaymentAccess paymentAccess,
                                  StoreAdminService storeAdminService,
@@ -154,7 +153,6 @@ public class BizMerchantController {
         this.debtService = debtService;
         this.merchantService = merchantService;
         this.opsService = opsService;
-        this.userService = userService;
         this.identityResolver = identityResolver;
     }
 
@@ -178,8 +176,8 @@ public class BizMerchantController {
     public MerchantProfileVO profile() {
         // 常规请求走 BizContext：过滤器已经按本次 token 解析过，不必再查一次库
         var user = SecurityUtils.requireUser();
-        var consumer = user.subjectKind() == SubjectKind.USR ? userService.profileOrNull() : null;
-        return profile(user, BizContext.current(), consumer == null ? null : consumer.phone());
+        // 手机取自商家登录人（profileDetails），不读会员档案
+        return profile(user, BizContext.current(), null);
     }
 
     /**
@@ -219,21 +217,40 @@ public class BizMerchantController {
         return profile(user, identityResolver.resolveAuthenticated(user, storeNo), personalPhone);
     }
 
+    /**
+     * 登录时已经定了门店（门店代码登录，19 号方案 §4.3）：资料里的当前门店就是那家，而不是主体的默认店。
+     * 那家店不在他的作用域里（刚被撤了角色）时回落默认店，与带了旧 X-Store-No 同一口径。
+     */
+    MerchantProfileVO profileAt(LoginUser user, String storeNo) {
+        BizContext ctx = identityResolver.resolveAuthenticated(user, storeNo);
+        if (storeNo != null && ctx.storeNos().contains(storeNo)) ctx = ctx.withStore(storeNo);
+        return profile(user, ctx, null);
+    }
+
     private MerchantProfileVO profile(LoginUser user, BizContext ctx, String personalPhone) {
         var staff = staffService.profileDetails(user);
         var apply = user.subjectKind() == SubjectKind.USR ? opsService.myApply(user.userNo()) : null;
-        String phone = nz(personalPhone).isBlank() ? nz(staff.loginPhone()) : personalPhone;
+        // 还没有成员行的老板（刚注册、未开店）：手机取自他的全局登录人
+        String phone = !nz(personalPhone).isBlank() ? personalPhone
+                : !nz(staff.loginPhone()).isBlank() ? staff.loginPhone() : nz(ownerLoginPhone(user));
         return build(ctx, phone, nz(staff.displayName()), apply, loginAccountOf(user), user.subjectKind().name(), loginIdentities.current(user, LocaleContextHolder.getLocale()), user.userNo());
     }
 
     /**
-     * 个人账号的登录标识（AC12）：邮箱账号没有手机号，phone 是空的，App 重启后个人中心无从显示「账号」。
-     * 员工会话（MCH）背后不一定有个人账号，给 null。
+     * 老板的登录标识（AC12）：Email 帐号没有手机号，phone 是空的，App 重启后个人中心无从显示「账号」。
+     * 员工会话（MCH）给 null。取自商家登录人，不读会员帐号。
      */
+    private String ownerLoginPhone(LoginUser user) {
+        if (user.subjectKind() != SubjectKind.USR) return null;
+        var logins = auth == null ? null : auth.getIfAvailable();
+        var view = logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.view(user.userNo()));
+        return view == null ? null : ai.neargo.shop.common.PhoneRegions.local(view.phone());
+    }
+
     private String loginAccountOf(LoginUser user) {
         if (user.subjectKind() != SubjectKind.USR) return null;
-        var authService = auth == null ? null : auth.getIfAvailable();
-        return authService == null ? null : authService.loginIdentifier(user.userNo());
+        var logins = auth == null ? null : auth.getIfAvailable();
+        return logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.identifierOf(user.userNo()));
     }
 
     private MerchantProfileVO build(BizContext ctx, String phone, String displayName, MerchantApplyVO apply,
@@ -325,12 +342,8 @@ public class BizMerchantController {
     /**
      * 提交入驻申请。
      *
-     * <p>与 C 端的 {@code POST /mp/merchant/apply} <b>是同一件事的两个入口</b>，
-     * 都落到 {@link OpsService#createApply}，「一人一份进行中申请」的唯一键在库上，
-     * 两个入口谁先提交都拦得住。
-     *
-     * <p>保留 B 端这个入口而不是只留 C 端，是因为 <b>被驳回后重提发生在 B 端</b> ——
-     * 那时人已经装了 B 端 App，把他赶回 C 端去改一张执照是没道理的。
+     * <p>这是唯一的自填入口：会员不再能开店，C 端那个端点已删（TDD-商家端独立登录与员工帐号 §6 偏差 15）。
+     * 「一人一份进行中申请」由库上的唯一键兜底。
      *
      * @return 提交后的最新资料，前端直接替换本地状态；被驳回重提失败时状态仍是 REJECTED，
      *         前端据此留在原页显示驳回原因，而不是跳去一个空的工作台
@@ -347,7 +360,7 @@ public class BizMerchantController {
                 req.contactName(), req.contactPhone(), null, req.category(), req.desc(),
                 req.serviceScope(), req.communityNos(), req.licenses(),
                 Boolean.TRUE.equals(req.asPickupPoint()), req.industry(),
-                // 手填行业只在 C 端那一屏问（V360）：进到 b-app 的人已经选过行业了
+                // 手填行业（V360）只有已删的 C 端意向表问过，这里不收
                 null,
                 req.qualificationItems());
         opsService.createMerchantApply(cmd, entity);
@@ -386,8 +399,7 @@ public class BizMerchantController {
          * （多证照，比如老板开第二门生意），不带门店号的话解析出来的是他的<b>默认主体</b>——
          * 端上会拿到一个「建成功了」的响应，里面却是上一家店的名字和状态。
          */
-        var consumer = userService.profileOrNull();
-        return profileOf(user, created.storeNo(), consumer == null ? null : consumer.phone());
+        return profileOf(user, created.storeNo(), null);
     }
 
     private StoreOpeningService openings;
@@ -483,10 +495,10 @@ public class BizMerchantController {
 
     /** 顶层「其他」用的经营类型（{@code shop.merchant.other-business-type}）；空 = 不提供 */
     private String otherBusinessType = "";
-    private ObjectProvider<AuthService> auth;
+    private ObjectProvider<MerchantLoginService> auth;
 
     @Autowired
-    void setAuth(ObjectProvider<AuthService> auth) {
+    void setAuth(ObjectProvider<MerchantLoginService> auth) {
         this.auth = auth;
     }
 
@@ -500,9 +512,9 @@ public class BizMerchantController {
      * 存量账号没有地区时按部署默认，与改动前一致。市场未启用时不建壳。
      */
     private String marketFor(String userNo, QuickStartReq req) {
-        var authService = auth == null ? null : auth.getIfAvailable();
-        String accountMarket = authService == null ? defaultMarket
-                : authService.accountMarket(userNo).trim().toUpperCase(Locale.ROOT);
+        var logins = auth == null ? null : auth.getIfAvailable();
+        String market = logins == null ? null : DataScopeContext.executeWithoutScope(() -> logins.marketOf(userNo));
+        String accountMarket = market == null ? defaultMarket : market.trim().toUpperCase(Locale.ROOT);
         return resolveMarket(accountMarket, markets.getIfAvailable(), req, otherBusinessType, industries());
     }
 

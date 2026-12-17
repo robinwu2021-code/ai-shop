@@ -727,7 +727,7 @@ CREATE TABLE `ord_order` (
   `freight_amount` bigint NOT NULL DEFAULT 0 COMMENT '运费合计（分）',
   `discount_amount` bigint NOT NULL DEFAULT 0 COMMENT '优惠合计（分）',
   `currency` varchar(8) NOT NULL DEFAULT 'TWD' COMMENT '币种，ISO 4217 代码',
-  `status` varchar(10) NOT NULL DEFAULT 'WAIT_PAY' COMMENT '支付单状态：TO_PAY 待付款、PAID 已付款、CLOSED 已关闭（超时或取消）、REFUNDED 已全额退款',
+  `status` varchar(10) NOT NULL DEFAULT 'WAIT_PAY' COMMENT '支付单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_POINTS 待积分确认、TO_OFF_PAY 待线下付款、TO_CH_PAY 待渠道付款（预留，暂无写入）、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）',
   `pay_channel` varchar(16) DEFAULT NULL COMMENT '成功付款所用渠道，如 WECHAT 微信、ALIPAY 支付宝、CASH 现金、OFFLINE 线下',
   `pay_trade_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '成功那笔付款的通道交易号快照，真源在支付库',
   `paid_at` bigint DEFAULT NULL COMMENT '付款成功时间（毫秒时间戳）',
@@ -781,7 +781,7 @@ CREATE TABLE `ord_sub_order` (
   `freight_amount` bigint NOT NULL DEFAULT 0 COMMENT '运费（分）',
   `discount_amount` bigint NOT NULL DEFAULT 0 COMMENT '优惠合计（分）',
   `pay_amount` bigint NOT NULL DEFAULT 0 COMMENT '本商家订单应付（分）',
-  `status` varchar(10) NOT NULL DEFAULT 'WAIT_PAY' COMMENT '订单状态：TO_PAY 待付款、PAID 已付款待履约、FULFILLING 履约中、COMPLETED 已完成、CANCELLED 已取消、CLOSED 售后关闭',
+  `status` varchar(10) NOT NULL DEFAULT 'WAIT_PAY' COMMENT '子订单状态：WAIT_PAY 待付款（旧行可能是同义的 TO_PAY）、TO_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款',
   `verify_code` varchar(16) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '取货/核销码，支付成功后生成',
   `remark` varchar(255) DEFAULT NULL COMMENT '顾客下单备注',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
@@ -910,6 +910,8 @@ CREATE TABLE `ord_item` (
   `parent_external_line_ref` varchar(128) DEFAULT NULL COMMENT '外部渠道父行号（组合品子行指向父行）',
   `industry_ext` json NULL COMMENT '行业扩展：餐饮的座位号、道次、口味/套餐版本；美业的服务时长；卡项的模板版本与权益规则快照等',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `coupon_share_minor` bigint DEFAULT NULL COMMENT '本行承担的券抵扣（分），下单时写定；没用券或旧单为空',
+  `source_batch_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
@@ -1481,7 +1483,7 @@ CREATE TABLE `ord_payment` (
   `biz_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '挂靠对象的编号',
   `sub_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '对应商家订单号（门店代收时）',
   `source` varchar(16) DEFAULT NULL COMMENT '收款来源：ONLINE 线上支付回执、OFFLINE 线下记账、STORE_COLLECT 门店代收、EXTERNAL_VOUCHER 外部凭证核销、ROOM_CHARGE 挂房账',
-  `purpose` varchar(16) DEFAULT NULL COMMENT '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账',
+  `purpose` varchar(16) DEFAULT NULL COMMENT '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
   `note` varchar(400) DEFAULT NULL COMMENT '备注',
   `received_at` datetime(3) DEFAULT NULL COMMENT '实际收款时间',
   `status` varchar(10) DEFAULT NULL COMMENT '状态：PENDING 待付、CONFIRMED 已收、FAILED 失败、UNKNOWN 结果待查、CANCELLED 已撤销、REVERSED 已冲正',
@@ -1503,7 +1505,7 @@ CREATE TABLE `ord_payment` (
   `external_ref` varchar(64) DEFAULT NULL COMMENT '酒店系统（PMS）返回的入账结果号',
   `split_share_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '对应的分摊份额编号（分开付时）',
   `exception_reason` varchar(32) DEFAULT NULL COMMENT '异常收款原因：DUPLICATE 重复支付、LATE 关单后到账、AMOUNT_MISMATCH 金额不符',
-  `refund_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '异常收款原路退回的退款单号（支付库）',
+  `refund_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）',
   `offline_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '线下记账原请求摘要',
@@ -1519,7 +1521,7 @@ CREATE TABLE `ord_payment` (
   KEY `idx_offline_record_store_time` (`tenant_no`, `store_no`, `received_at`, `id`),
   UNIQUE KEY `uk_offline_record_no` (`tenant_no`, `record_no`),
   UNIQUE KEY `uk_ord_payment_entity_no_source_request_key` (`entity_no`, `source`, `request_key`),
-  UNIQUE KEY `uk_ord_payment_pay_order_no` (`pay_order_no`),
+  UNIQUE KEY `uk_ord_payment_pay_order_no` (`pay_order_no`, `store_order_no`),
   UNIQUE KEY `uk_ord_payment_redemption_n` (`redemption_no`),
   UNIQUE KEY `uk_ord_payment_reversal_no` (`reversal_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='订单收款记录：线上支付回执、线下记账、门店代收、外部凭证核销，用来源区分';
@@ -1657,6 +1659,8 @@ CREATE TABLE `ord_after_sale` (
   `external_state` varchar(64) DEFAULT NULL COMMENT '外部渠道侧售后状态',
   `connection_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '外部渠道连接编号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
+  `source_request_key` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空',
+  `source_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
@@ -1666,7 +1670,8 @@ CREATE TABLE `ord_after_sale` (
   KEY `idx_entity` (`entity_no`, `status`),
   KEY `idx_sub_order` (`sub_order_no`),
   KEY `idx_user` (`user_no`, `status`),
-  UNIQUE KEY `uk_after_sale_no` (`after_sale_no`)
+  UNIQUE KEY `uk_after_sale_no` (`after_sale_no`),
+  UNIQUE KEY `uk_after_sale_source_request` (`source_system`, `source_request_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='售后单：类型（退货、仅退款、修改）、原因、状态、退款金额';
 
 CREATE TABLE `ord_after_sale_item` (

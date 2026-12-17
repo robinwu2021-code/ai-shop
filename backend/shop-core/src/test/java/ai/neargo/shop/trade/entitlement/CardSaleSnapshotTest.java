@@ -163,7 +163,7 @@ class CardSaleSnapshotTest {
         CardSaleSnapshotMapper snapshotMapper = mock(CardSaleSnapshotMapper.class);
         OrderMapper orderMapper = mock(OrderMapper.class);
         OrdOrder paid = new OrdOrder();
-        paid.setOrderNo("SO1");
+        paid.setPayGroupNo("SO1");
         paid.setStatus(OrdOrder.PAID);
         paid.setPaidAt(1_797_000_000_123L);
         paid.setPayTradeNo("WX-TRADE-1");

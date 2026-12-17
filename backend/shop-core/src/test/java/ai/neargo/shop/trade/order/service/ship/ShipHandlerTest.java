@@ -25,7 +25,7 @@ class ShipHandlerTest {
         OrdShipment dup;
 
         public OrdSubOrder findOrder(String subOrderNo) {
-            return order != null && order.getSubOrderNo().equals(subOrderNo) ? order : null;
+            return order != null && order.getStoreOrderNo().equals(subOrderNo) ? order : null;
         }
 
         public List<OrdItem> itemsOf(String subOrderNo) {
@@ -77,7 +77,7 @@ class ShipHandlerTest {
         read = new FakeRead();
         write = new FakeWrite();
         OrdSubOrder o = new OrdSubOrder();
-        o.setSubOrderNo("ORD1");
+        o.setStoreOrderNo("ORD1");
         o.setStatus(OrdSubOrder.WAIT_FULFILL);
         o.setStoreNo("ST-A");
         read.order = o;

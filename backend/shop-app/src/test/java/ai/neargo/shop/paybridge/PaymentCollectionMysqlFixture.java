@@ -89,9 +89,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
 
     PaymentCollectionMysqlFixture() throws Exception {
         String url = System.getenv("PAYMENT_SSE_JDBC_URL");
-        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:3308/\\?.*"))
+        if (url == null || !url.matches("jdbc:mysql://127\\.0\\.0\\.1:(3308|3499)/\\?.*"))
             throw new IllegalArgumentException(
-                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308/?... is allowed");
+                    "Only local MySQL9 admin URL jdbc:mysql://127.0.0.1:3308 or :3499 is allowed");
         String dbUser = System.getenv("PAYMENT_SSE_DB_USER"),
                 password = System.getenv("PAYMENT_SSE_DB_PASSWORD");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, dbUser, password));
@@ -129,9 +129,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                                 "");
             jdbc.execute(create);
         }
-        // schema-test.sql 的 mch_store 落后于平台库：补上营业状态几列（同 db/n_platform/V2__platform_supplement.sql），
+        // schema-test.sql 的 mch_store 落后于平台库：补上营业状态几列（同 db/n_base/V2__platform_supplement.sql），
         // 否则门店实体查询报 Unknown column 'business_state'
-        for (String alter : new ClassPathResource("db/n_platform/V2__platform_supplement.sql")
+        for (String alter : new ClassPathResource("db/n_base/V2__platform_supplement.sql")
                 .getContentAsString(StandardCharsets.UTF_8).lines()
                 .filter(l -> l.startsWith("ALTER TABLE `mch_store` ADD COLUMN `")
                         && List.of("business_state", "pause_reason", "paused_at", "offline_violation_no",
@@ -153,9 +153,9 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                     + " (101,'ENT_SSE_SANDBOX','ST_SSE_SANDBOX','sandbox',now(),now()),(102,'ENT_SSE_SANDBOX','ST_SSE_OTHER','other',now(),now())");
         jdbc.update(
                 "INSERT INTO"
-                    + " mch_account(mch_account_no,user_no,entity_no,is_owner,is_primary,status,created_at,updated_at)"
+                    + " mch_account(mch_account_no,user_no,login_no,entity_no,is_owner,is_primary,status,created_at,updated_at)"
                     + " VALUES"
-                    + " ('MCH_SSE_SANDBOX','USR_SSE_SANDBOX','ENT_SSE_SANDBOX',1,1,'ACTIVE',now(),now()),('MCH_CLERK','USR_CLERK','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now()),('MCH_PICKER','USR_PICKER','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now())");
+                    + " ('MCH_SSE_SANDBOX','USR_SSE_SANDBOX','USR_SSE_SANDBOX','ENT_SSE_SANDBOX',1,1,'ACTIVE',now(),now()),('MCH_CLERK','USR_CLERK','USR_CLERK','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now()),('MCH_PICKER','USR_PICKER','USR_PICKER','ENT_SSE_SANDBOX',0,1,'ACTIVE',now(),now())");
         jdbc.update(
                 "INSERT INTO mch_role(role_code,entity_no,name,perms,created_at,updated_at) VALUES"
                     + " ('CLERK','*','clerk','[\"mch:pay:order:view\"]',now(),now()),('PICKER','*','picker','[\"biz:stock\"]',now(),now())");
@@ -194,7 +194,6 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                         session.getMapper(MchAccountMapper.class),
                         session.getMapper(MchStoreMapper.class),
                         grants,
-                        session.getMapper(MchRoleMapper.class),
                         rolePoints);
         messages =
                 new MessageServiceImpl(
@@ -285,7 +284,7 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
                 "SANDBOX",
                 "CH" + id,
                 System.currentTimeMillis(),
-                null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     /** A result as near-pay sends it from 2026-11-16: with the store it resolved from the order. */
@@ -294,7 +293,8 @@ final class PaymentCollectionMysqlFixture implements AutoCloseable {
         return new PaymentCollectionFact(f.schemaVersion(), f.stateVersion(), f.eventId(), f.eventType(),
                 f.payAppId(), f.sourceType(), f.sourceId(), f.payOrderNo(), f.outOrderNo(), f.bizType(), f.bizNo(),
                 paymentStoreId, f.market(), f.currency(), f.amountMinor(), f.paidMinor(), f.paymentNo(),
-                f.outTradeNo(), f.payChannel(), f.channelTradeNo(), f.succeededAt(), storeNo, null, null);
+                f.outTradeNo(), f.payChannel(), f.channelTradeNo(), f.succeededAt(), storeNo, null, null,
+                null, null, null, null);
     }
 
     PaymentCollectionService.Accepted receive(long id) {

@@ -46,7 +46,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PagedTable } from "@/components/ui/paged-table";
 
 type Copy = (typeof IAM_COPY)["zh"];
-const TAB_KEYS = ["staffs", "roles", "menu", "audit"] as const;
+const TAB_KEYS = ["staffs", "roles", "templates", "menu", "audit"] as const;
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 const isScopedRole = (code: string) => SCOPED_ROLES.some((role) => toBackendRole(role) === toBackendRole(code));
@@ -150,8 +150,9 @@ function IamInner() {
   const [checked, setChecked] = useState<string[]>([]);
 
   const canGrant = allow("iam:role:grant");
-  // 免二次验证白名单：与后端同一个码（iam:staff:update），不借用 role:grant
-  const canExempt = allow("iam:staff:update");
+  // 账号的新建、启停、改角色/数据域、免二次验证：后端（OpsPlatformController）一律判 iam:staff:update，
+  // 不借用 role:grant —— 借了会让「只管账号」的人点得进、保存被 403，「只管角色」的人反而能改账号
+  const canStaff = allow("iam:staff:update");
   const canReadAudit = allow("iam:audit:read");
 
   const staffQ = { keyword, role, enabled, page, size };
@@ -159,7 +160,7 @@ function IamInner() {
   // **员工编辑抽屉也要用到角色列表**（多选按钮的数据源），不能只在 roles tab 下拉取 ——
   // 第一版漏了这个，staffs tab 下点「编辑」，角色多选区一个按钮都没有，
   // 页面看着正常（没有报错），只是选项集合是空的。
-  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: tab === "roles" || tab === "staffs" });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: canGrant && (tab === "roles" || tab === "staffs") });
   const lookupRoleDef = (code: string) => roles.data?.find((r) => toBackendRole(r.roleCode) === toBackendRole(code));
   // 角色的显示名：与别的角色重名时带上编码 —— 库里有两个都叫「Nearpay integration」的自定义角色，
   // 只显示名字的话，编辑账号时分不出给的是哪一个
@@ -466,7 +467,7 @@ function IamInner() {
         <Switch
           checked={!!s.secondFactorExempt}
           // 自己那行提前拦：后端会拒（10420），别让人填完理由才被告知
-          disabled={!canExempt || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotExemptSelf : c.exemptHint}
           aria-label={fill(c.ariaExemptSwitch, { name: s.name })}
           onChange={(v) => { void toggleExempt(s, v); }}
@@ -482,7 +483,7 @@ function IamInner() {
           // 但走完「输入用户名二次确认」一整套流程才在最后被拒，
           // 是比编辑按钮的行内下拉更差的一种「点完才报错」——
           // 那套确认动作看着郑重其事，结果毫无意义。
-          disabled={!canGrant || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotDisableSelf : undefined}
           aria-label={fill(c.ariaEnableSwitch, { name: s.name })}
           onChange={async (v) => {
@@ -508,7 +509,7 @@ function IamInner() {
        */
       cell: (s) => (
         <Button size="sm" variant="outline"
-          disabled={!canGrant || s.username === myUsername}
+          disabled={!canStaff || s.username === myUsername}
           title={s.username === myUsername ? c.cannotEditSelf : undefined}
           onClick={() => {
             setEditing(s);
@@ -613,7 +614,10 @@ function IamInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab !== "audit" && !canGrant && (
+      {tab === "staffs" && !canStaff && (
+        <ReadOnlyNotice what={c.readOnlyWhat} perm="iam:staff:update" note={c.readOnlyNote} className="mb-3" />
+      )}
+      {(tab === "roles" || tab === "menu") && !canGrant && (
         <ReadOnlyNotice what={c.readOnlyWhat} perm="iam:role:grant" note={c.readOnlyNote} className="mb-3" />
       )}
 
@@ -655,7 +659,7 @@ function IamInner() {
 
       {/* 主操作放在表格上方，**不放进 Toolbar** —— 那里是筛选区，
           守卫要求进去的控件都能回显成 chip，而「新建」不是筛选条件 */}
-      {tab === "staffs" && canGrant && (
+      {tab === "staffs" && canStaff && (
         <div className="mb-3">
           <Button size="sm" onClick={() => setNewStaff({ username: "", realName: "", roles: [] })}>
             {c.newStaffTitle}
@@ -663,7 +667,7 @@ function IamInner() {
         </div>
       )}
 
-      {tab !== "roles" && (
+      {tab !== "roles" && tab !== "templates" && (
         <Toolbar
           search={keyword}
           onSearch={(v) => { setKeyword(v); setPage(1); }}
@@ -706,8 +710,7 @@ function IamInner() {
         />
       )}
 
-      {/* 商家端预置角色（PUT /ops/biz-role/points）：与运营角色同一权限码 iam:role:grant，放在运营角色表下面 */}
-      {tab === "roles" && <BizRolesSection canGrant={canGrant} />}
+      {tab === "templates" && allow("iam:template:read") && <BizRolesSection canEdit={allow("iam:template:edit")} canPublish={allow("iam:template:publish")} />}
 
       {/*
         权限配置改成「表格 + 抽屉」，不用左右分栏 —— 与页面其它主操作

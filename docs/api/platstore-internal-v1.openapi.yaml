@@ -1,0 +1,2518 @@
+openapi: 3.1.0
+info:
+  title: ai-shop ↔ platstore internal operations
+  version: 1.0.0
+  description: Buyer and ops trade paths reuse commerce-mall-openapi.json at the gateway.
+    Each private request binds HTTP method, path with query, body digest, timestamp,
+    actor and points in its signed context.
+security:
+- GatewayContext: []
+  GatewaySignature: []
+paths:
+  /internal/platstore/host/store/find:
+    post:
+      operationId: store_find
+      description: Signed SERVICE platstore, permission platstore:host:store:find
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: StoreSnapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreSnapshot'
+  /internal/platstore/host/deployment/verified:
+    post:
+      operationId: deployment_verified
+      description: Signed SERVICE platstore, permission platstore:host:deployment:verified
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - type: string
+              - $ref: '#/components/schemas/BusinessEndDraft'
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: boolean
+          content:
+            application/json:
+              schema:
+                type: boolean
+  /internal/platstore/host/collection/terms:
+    post:
+      operationId: collection_terms
+      description: Signed SERVICE platstore, permission platstore:host:collection:terms
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - type: string
+              - type: string
+              - type: string
+              minItems: 3
+              maxItems: 3
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: OfflineCollectionTerms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineCollectionTerms'
+  /internal/platstore/host/collection/profile:
+    post:
+      operationId: collection_profile
+      description: Signed SERVICE platstore, permission platstore:host:collection:profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - type: string
+              - type: string
+              - type: string
+              minItems: 3
+              maxItems: 3
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: OfflineCollectionProfile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineCollectionProfile'
+  /internal/platstore/host/collection/configure:
+    post:
+      operationId: collection_configure
+      description: Signed SERVICE platstore, permission platstore:host:collection:configure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - type: string
+              - type: string
+              - $ref: '#/components/schemas/ProfileCommand'
+              minItems: 3
+              maxItems: 3
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: OfflineCollectionTerms
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfflineCollectionTerms'
+  /internal/platstore/host/collection/confirm:
+    post:
+      operationId: collection_confirm
+      description: Signed SERVICE platstore, permission platstore:host:collection:confirm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/ManualPayment'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: ManualResult
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManualResult'
+  /internal/platstore/host/collection/collectors:
+    post:
+      operationId: collection_collectors
+      description: Signed SERVICE platstore, permission platstore:host:collection:collectors
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: List<Collector>
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Collector'
+  /internal/platstore/host/collection/reconcile:
+    post:
+      operationId: collection_reconcile
+      description: Signed SERVICE platstore, permission platstore:host:collection:reconcile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/Reconciliation'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+  /internal/platstore/host/collection/payout:
+    post:
+      operationId: collection_payout
+      description: Signed SERVICE platstore, permission platstore:host:collection:payout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/RefundPayout'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+  /internal/platstore/host/collection/receipts:
+    post:
+      operationId: collection_receipts
+      description: Signed SERVICE platstore, permission platstore:host:collection:receipts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - type: string
+              - type: string
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: List<CashReceipt>
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CashReceipt'
+  /internal/platstore/host/payment/create:
+    post:
+      operationId: payment_create
+      description: Signed SERVICE platstore, permission platstore:host:payment:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/PaymentIntentCommand'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: PaymentOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOutcome'
+  /internal/platstore/host/payment/query:
+    post:
+      operationId: payment_query
+      description: Signed SERVICE platstore, permission platstore:host:payment:query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/PaymentQuery'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: PaymentOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOutcome'
+  /internal/platstore/host/payment/close:
+    post:
+      operationId: payment_close
+      description: Signed SERVICE platstore, permission platstore:host:payment:close
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/PaymentQuery'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: PaymentOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOutcome'
+  /internal/platstore/host/payment/refund:
+    post:
+      operationId: payment_refund
+      description: Signed SERVICE platstore, permission platstore:host:payment:refund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/PaymentRefundCommand'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: PaymentRefundOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentRefundOutcome'
+  /internal/platstore/host/payment/queryRefund:
+    post:
+      operationId: payment_queryRefund
+      description: Signed SERVICE platstore, permission platstore:host:payment:queryRefund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/PaymentRefundQuery'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: PaymentRefundOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentRefundOutcome'
+  /internal/platstore/host/inventory/reserve:
+    post:
+      operationId: inventory_reserve
+      description: Signed SERVICE platstore, permission platstore:host:inventory:reserve
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/InventoryCommand'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: InventoryOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryOutcome'
+  /internal/platstore/host/inventory/query:
+    post:
+      operationId: inventory_query
+      description: Signed SERVICE platstore, permission platstore:host:inventory:query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/InventoryQuery'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: InventoryOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryOutcome'
+  /internal/platstore/host/inventory/release:
+    post:
+      operationId: inventory_release
+      description: Signed SERVICE platstore, permission platstore:host:inventory:release
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/InventoryQuery'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: InventoryOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryOutcome'
+  /internal/platstore/host/inventory/ship:
+    post:
+      operationId: inventory_ship
+      description: Signed SERVICE platstore, permission platstore:host:inventory:ship
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/InventoryCommand'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: InventoryOutcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryOutcome'
+  /internal/platstore/host/evidence/stored:
+    post:
+      operationId: evidence_stored
+      description: Signed SERVICE platstore, permission platstore:host:evidence:stored
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/Scope'
+              - type: string
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: boolean
+          content:
+            application/json:
+              schema:
+                type: boolean
+  /internal/platstore/host/evidence/store:
+    post:
+      operationId: evidence_store
+      description: Signed SERVICE platstore, permission platstore:host:evidence:store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/Scope'
+              - type: string
+              - $ref: '#/components/schemas/ImageBytes'
+              minItems: 3
+              maxItems: 3
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+  /internal/platstore/host/evidence/signedRead:
+    post:
+      operationId: evidence_signedRead
+      description: Signed SERVICE platstore, permission platstore:host:evidence:signedRead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/Scope'
+              - type: string
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: String
+          content:
+            text/plain:
+              schema:
+                type: string
+  /internal/platstore/host/paid-store/activate:
+    post:
+      operationId: paid-store_activate
+      description: Signed SERVICE platstore, permission platstore:host:paid-store:activate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              - type: string
+              - type: string
+              - type: integer
+              - type: integer
+              minItems: 5
+              maxItems: 5
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+  /internal/platstore/host/grant/applyAll:
+    post:
+      operationId: grant_applyAll
+      description: Signed SERVICE platstore, permission platstore:host:grant:applyAll
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              - type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+  /internal/platstore/host/grant/grantStates:
+    post:
+      operationId: grant_grantStates
+      description: Signed SERVICE platstore, permission platstore:host:grant:grantStates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: Map<String,GrantState>
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  $ref: '#/components/schemas/GrantState'
+  /internal/platstore/host/grant/activated:
+    post:
+      operationId: grant_activated
+      description: Signed SERVICE platstore, permission platstore:host:grant:activated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              - type: string
+              minItems: 2
+              maxItems: 2
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: List<AccessSegment>
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessSegment'
+  /internal/platstore/host/grant/legacyServiceSegments:
+    post:
+      operationId: grant_legacyServiceSegments
+      description: Signed SERVICE platstore, permission platstore:host:grant:legacyServiceSegments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              prefixItems:
+              - $ref: '#/components/schemas/StoreRef'
+              minItems: 1
+              maxItems: 1
+      responses:
+        '204':
+          description: Completed or no matching value
+        '403':
+          description: Signature, tenant, store or permission rejected
+        '503':
+          description: Host operation failed, preserve business key for recovery
+        '200':
+          description: List<AccessSegment>
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccessSegment'
+  /internal/platform-mall/v1/stores/{store}/orders/{order}/payment-result:
+    parameters:
+    - name: store
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: order
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: payment_result
+      description: Signed SERVICE ai-shop, expected store writer epoch and platstore:recovery:payment-result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - paymentNo
+              properties:
+                paymentNo:
+                  type: string
+      responses:
+        '200':
+          description: Only true permits acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - acknowledged
+                properties:
+                  acknowledged:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/orders/{order}/refund-result:
+    parameters:
+    - name: store
+      in: path
+      required: true
+      schema:
+        type: string
+    - name: order
+      in: path
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: refund_result
+      description: Signed SERVICE ai-shop, expected store writer epoch and platstore:recovery:refund-result
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - paymentNo
+              - refundNo
+              properties:
+                paymentNo:
+                  type: string
+                refundNo:
+                  type: string
+      responses:
+        '200':
+          description: Only true permits acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - acknowledged
+                properties:
+                  acknowledged:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/quote:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_quote
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:quote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quote:
+                  $ref: '#/components/schemas/QuoteCommand'
+              required:
+              - quote
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/QuoteView'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/place:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_place
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:place
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                place:
+                  $ref: '#/components/schemas/PlaceOrderCommand'
+              required:
+              - orderNo
+              - place
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/OrderView'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/prepare:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_prepare
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:prepare
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+              - orderNo
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/PaymentOutcome'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/refresh:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_refresh
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+              - orderNo
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/FulfillmentResult'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/resume:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_resume
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:resume
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+              - orderNo
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/fulfill:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_fulfill
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:fulfill
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+              required:
+              - orderNo
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/discard:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_discard
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:discard
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                quoteNo:
+                  type: string
+                expiredOnly:
+                  type: boolean
+              required:
+              - orderNo
+              - quoteNo
+              - expiredOnly
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/ack-reversal:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_ack_reversal
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:ack-reversal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                refundNo:
+                  type: string
+                outcome:
+                  type: string
+              required:
+              - orderNo
+              - refundNo
+              - outcome
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/evidence:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_evidence
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                evidence:
+                  $ref: '#/components/schemas/Evidence'
+              required:
+              - orderNo
+              - evidence
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/submit:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_submit
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:submit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                claim:
+                  $ref: '#/components/schemas/ClaimCommand'
+                operator:
+                  type: string
+                at:
+                  type: integer
+                open:
+                  type: boolean
+              required:
+              - orderNo
+              - claim
+              - operator
+              - at
+              - open
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/Claim'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/decline:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_decline
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:decline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                claimNo:
+                  type: string
+                reason:
+                  type: string
+                operator:
+                  type: string
+              required:
+              - orderNo
+              - claimNo
+              - reason
+              - operator
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/Claim'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/confirm:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_confirm
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:confirm
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                review:
+                  $ref: '#/components/schemas/ReviewCommand'
+                payment:
+                  $ref: '#/components/schemas/PaymentIntentCommand'
+                operator:
+                  type: string
+                at:
+                  type: integer
+                open:
+                  type: boolean
+              required:
+              - orderNo
+              - review
+              - payment
+              - operator
+              - at
+              - open
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    type: boolean
+  /internal/platform-mall/v1/stores/{store}/entity-plan/void:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_void
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:void
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                reconciliation:
+                  $ref: '#/components/schemas/VoidCommand'
+                payment:
+                  $ref: '#/components/schemas/PaymentIntentCommand'
+                operator:
+                  type: string
+                at:
+                  type: integer
+                closed:
+                  type: boolean
+              required:
+              - orderNo
+              - reconciliation
+              - payment
+              - operator
+              - at
+              - closed
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/Action'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/request-refund:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_request_refund
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:request-refund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                operator:
+                  type: string
+                allowUnfulfilledMatchedCash:
+                  type: boolean
+                request:
+                  $ref: '#/components/schemas/Request'
+              required:
+              - orderNo
+              - operator
+              - allowUnfulfilledMatchedCash
+              - request
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/View'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/payout-refund:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_payout_refund
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:payout-refund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                operator:
+                  type: string
+                refundNo:
+                  type: string
+                payout:
+                  $ref: '#/components/schemas/Payout'
+              required:
+              - orderNo
+              - operator
+              - refundNo
+              - payout
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/View'
+  /internal/platform-mall/v1/stores/{store}/entity-plan/recover-refund:
+    parameters:
+    - in: path
+      name: store
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: entityPlan_recover_refund
+      description: Requires a matching signed store, merchant, writer epoch and platstore:entity-plan:recover-refund
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orderNo:
+                  type: string
+                refundNo:
+                  type: string
+              required:
+              - orderNo
+              - refundNo
+      responses:
+        '200':
+          description: Store executor result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - result
+                properties:
+                  result:
+                    $ref: '#/components/schemas/View'
+  /internal/platstore/providers/{storeNo}:
+    parameters:
+    - in: path
+      name: storeNo
+      required: true
+      schema:
+        type: string
+    post:
+      operationId: providerCommand
+      security:
+      - Operator: []
+        OperatorToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - STATUS
+                  - PAUSE
+                  - RESUME
+                  - IN_FLIGHT
+                  - HANDOVER
+                  - RECONCILE
+                expectedEpoch:
+                  type: integer
+                  minimum: 1
+                target:
+                  $ref: '#/components/schemas/Provider'
+                ticketNo:
+                  type: string
+                reconciliationRef:
+                  type: string
+      responses:
+        '200':
+          description: Owner or list of in-flight tickets
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/Owner'
+                - type: array
+                  items:
+                    $ref: '#/components/schemas/Ticket'
+        '204':
+          description: Reconciliation recorded
+        '403':
+          description: Credential rejected
+        '409':
+          description: Version or store ownership conflict
+components:
+  securitySchemes:
+    GatewayContext:
+      type: apiKey
+      in: header
+      name: X-Gateway-Context
+    GatewaySignature:
+      type: apiKey
+      in: header
+      name: X-Gateway-Signature
+    Operator:
+      type: apiKey
+      in: header
+      name: X-Mall-Operator
+    OperatorToken:
+      type: apiKey
+      in: header
+      name: X-Mall-Operator-Token
+  schemas:
+    StoreSnapshot:
+      type: object
+      properties:
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        merchantNo:
+          type: string
+        businessTypeCode:
+          type: string
+        status:
+          $ref: '#/components/schemas/StoreStatus'
+        model:
+          $ref: '#/components/schemas/CommerceModel'
+    StoreRef:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        storeNo:
+          type: string
+    StoreStatus:
+      type: string
+      enum:
+      - ACTIVE
+      - SETUP
+      - DISABLED
+      - CLOSED
+    CommerceModel:
+      type: string
+      enum:
+      - LEGACY
+      - STORE_V1
+    BusinessEndDraft:
+      type: object
+      properties:
+        code:
+          type: string
+        entitlementCode:
+          type: string
+        name:
+          type: string
+        scope:
+          $ref: '#/components/schemas/EndScope'
+        allowedBusinessTypes:
+          type: array
+          items:
+            type: string
+        releaseStatus:
+          $ref: '#/components/schemas/ReleaseStatus'
+        saleEnabled:
+          type: boolean
+        bootstrapRequired:
+          type: boolean
+        enabled:
+          type: boolean
+        clientId:
+          type: string
+        routePolicyRef:
+          type: string
+        acceptanceRef:
+          type: string
+        expectedVersion:
+          type: integer
+        reason:
+          type: string
+    EndScope:
+      type: string
+      enum:
+      - STORE
+      - ENTITY
+      - SYSTEM
+    ReleaseStatus:
+      type: string
+      enum:
+      - PLANNED
+      - VERIFIED
+      - RETIRED
+    OfflineCollectionTerms:
+      type: object
+      properties:
+        profileNo:
+          type: string
+        profileVersion:
+          type: integer
+        platformMerchantNo:
+          type: string
+        currency:
+          type: string
+        receivingAccountKey:
+          type: string
+        paymentWindowVersion:
+          type: string
+        paymentWindowMs:
+          type: integer
+        instructions:
+          type: object
+          additionalProperties:
+            type: string
+    OfflineCollectionProfile:
+      type: object
+      properties:
+        profileNo:
+          type: string
+        profileVersion:
+          type: integer
+        platformMerchantNo:
+          type: string
+        currency:
+          type: string
+        receivingAccountKey:
+          type: string
+        paymentWindowVersion:
+          type: string
+        paymentWindowMs:
+          type: integer
+        instructions:
+          type: object
+          additionalProperties:
+            type: string
+        enabled:
+          type: boolean
+        collectionMethod:
+          type: string
+    ProfileCommand:
+      type: object
+      properties:
+        profileNo:
+          type: string
+        expectedVersion:
+          type: integer
+        platformMerchantNo:
+          type: string
+        currency:
+          type: string
+        bankCode:
+          type: string
+        bankAccount:
+          type: string
+        accountName:
+          type: string
+        paymentWindowVersion:
+          type: string
+        paymentWindowMs:
+          type: integer
+        enabled:
+          type: boolean
+        reason:
+          type: string
+        collectionMethod:
+          type: string
+        contactInstructions:
+          type: string
+    ManualResult:
+      type: object
+      properties:
+        disposition:
+          type: string
+        paymentNo:
+          type: string
+    ManualPayment:
+      type: object
+      properties:
+        original:
+          $ref: '#/components/schemas/PaymentIntentCommand'
+        operatorNo:
+          type: string
+        actualAmount:
+          $ref: '#/components/schemas/Money'
+        actualPaidAt:
+          type: string
+          format: date-time
+        actualReceiver:
+          type: string
+        bankReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        evidenceReference:
+          type: string
+        historical:
+          type: boolean
+        confirmedAt:
+          type: string
+          format: date-time
+        collectorNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        collectionReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        testPayment:
+          type: boolean
+    PaymentIntentCommand:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        platformMerchantNo:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        expiresAt:
+          type: string
+          format: date-time
+        paymentAttemptNo:
+          type: string
+        buyerNo:
+          type: string
+        channel:
+          type: string
+        payMethod:
+          type: string
+        payerReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        preparedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        buyerIdentity:
+          anyOf:
+          - $ref: '#/components/schemas/RawPrincipalIdentity'
+          - type: 'null'
+        offline:
+          anyOf:
+          - $ref: '#/components/schemas/OfflineCollectionTerms'
+          - type: 'null'
+    Money:
+      type: object
+      properties:
+        currency:
+          type: string
+        minor:
+          type: integer
+    RawPrincipalIdentity:
+      type: object
+      properties:
+        realm:
+          type: string
+        kind:
+          type: string
+        rawNo:
+          type: string
+    Collector:
+      type: object
+      properties:
+        collectorNo:
+          type: string
+        displayName:
+          type: string
+    Reconciliation:
+      type: object
+      properties:
+        original:
+          $ref: '#/components/schemas/PaymentIntentCommand'
+        operatorNo:
+          type: string
+        reference:
+          type: string
+        reason:
+          type: string
+        evidenceReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        reconciledAt:
+          type: string
+          format: date-time
+        unmatchedDispositions:
+          anyOf:
+          - type: object
+            additionalProperties:
+              type: string
+          - type: 'null'
+    RefundPayout:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        refundNo:
+          type: string
+        operatorNo:
+          type: string
+        actualAmount:
+          $ref: '#/components/schemas/Money'
+        paidOutAt:
+          type: string
+          format: date-time
+        payeeReference:
+          type: string
+        bankReference:
+          type: string
+        evidenceReference:
+          type: string
+        confirmedAt:
+          type: string
+          format: date-time
+    CashReceipt:
+      type: object
+      properties:
+        paymentNo:
+          type: string
+        paymentAttemptNo:
+          type: string
+        platformMerchantNo:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        refundedMinor:
+          type: integer
+        pendingRefund:
+          type: boolean
+        exceptionCash:
+          type: boolean
+        closed:
+          type: boolean
+    PaymentOutcome:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        paymentNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        platformMerchantNo:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/AsyncStatus'
+        paidAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        errorCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+        checkoutParameters:
+          type: object
+          additionalProperties:
+            type: string
+        definitivelyClosed:
+          type: boolean
+        closureReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        paidAtPrecisionMs:
+          type: integer
+    AsyncStatus:
+      type: string
+      enum:
+      - PENDING
+      - SUCCEEDED
+      - FAILED
+      - UNKNOWN
+    PaymentQuery:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        paymentAttemptNo:
+          type: string
+        original:
+          anyOf:
+          - $ref: '#/components/schemas/PaymentIntentCommand'
+          - type: 'null'
+    PaymentRefundOutcome:
+      type: object
+      properties:
+        refundNo:
+          type: string
+        status:
+          $ref: '#/components/schemas/AsyncStatus'
+        providerRefundNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        errorCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+        verifiedFact:
+          $ref: '#/components/schemas/VerifiedRefundFact'
+    VerifiedRefundFact:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        eventNo:
+          type: string
+        orderNo:
+          type: string
+        refundNo:
+          type: string
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        paymentAttemptNo:
+          type: string
+        originalPaymentNo:
+          type: string
+        platformMerchantNo:
+          type: string
+        originalPaid:
+          $ref: '#/components/schemas/Money'
+        refunded:
+          $ref: '#/components/schemas/Money'
+        providerRefundNo:
+          type: string
+        status:
+          $ref: '#/components/schemas/AsyncStatus'
+        definitiveFinal:
+          type: boolean
+        observedAt:
+          type: string
+          format: date-time
+        verificationReference:
+          type: string
+    PaymentRefundCommand:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        refundNo:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        reason:
+          type: string
+        store:
+          anyOf:
+          - $ref: '#/components/schemas/StoreRef'
+          - type: 'null'
+        paymentAttemptNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        originalPaymentNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        platformMerchantNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        originalPaid:
+          anyOf:
+          - $ref: '#/components/schemas/Money'
+          - type: 'null'
+    PaymentRefundQuery:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        refundNo:
+          type: string
+    InventoryOutcome:
+      type: object
+      properties:
+        orderComponentNo:
+          type: string
+        status:
+          $ref: '#/components/schemas/AsyncStatus'
+        reservedQuantity:
+          type: integer
+        shippedQuantity:
+          type: integer
+        errorCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+        operationNo:
+          type: string
+        operationQuantity:
+          type: integer
+    InventoryCommand:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderNo:
+          type: string
+        orderComponentNo:
+          type: string
+        skuNo:
+          type: string
+        quantity:
+          type: integer
+        operationNo:
+          type: string
+        carrierCode:
+          anyOf:
+          - type: string
+          - type: 'null'
+        trackingNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        operatorNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+    InventoryQuery:
+      type: object
+      properties:
+        tenantNo:
+          type: string
+        orderComponentNo:
+          type: string
+        operationNo:
+          type: string
+    Scope:
+      type: object
+      properties:
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        entityNo:
+          type: string
+        orderNo:
+          type: string
+        submitterKind:
+          $ref: '#/components/schemas/SubjectKind'
+        submitterNo:
+          type: string
+        purpose:
+          anyOf:
+          - type: string
+          - type: 'null'
+    SubjectKind:
+      type: string
+      enum:
+      - ACCOUNT
+      - OPERATOR
+      - SYSTEM
+    ImageBytes:
+      type: object
+      properties:
+        contentType:
+          type: string
+        bytes:
+          type: string
+          contentEncoding: base64
+    Task:
+      type: object
+      properties:
+        'no':
+          type: string
+        change:
+          $ref: '#/components/schemas/Change'
+    Change:
+      type: object
+      properties:
+        store:
+          type: string
+        code:
+          type: string
+        end:
+          type: string
+        client:
+          anyOf:
+          - type: string
+          - type: 'null'
+        operation:
+          type: string
+        effectiveAt:
+          type: integer
+        revision:
+          type: integer
+        actor:
+          type: string
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+        withdrawn:
+          type: array
+          items:
+            type: string
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessSegment'
+    AccessSegment:
+      type: object
+      properties:
+        sourceNo:
+          type: string
+        entitlementCode:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+    GrantState:
+      type: object
+      properties:
+        endCode:
+          type: string
+        revoked:
+          type: boolean
+    QuoteCommand:
+      type: object
+      properties:
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteLine'
+        currency:
+          type: string
+    QuoteLine:
+      type: object
+      properties:
+        skuVersionNo:
+          type: string
+        quantity:
+          type: integer
+    QuoteView:
+      type: object
+      properties:
+        quoteNo:
+          type: string
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        total:
+          $ref: '#/components/schemas/Money'
+        credit:
+          $ref: '#/components/schemas/Money'
+        payable:
+          $ref: '#/components/schemas/Money'
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteComponent'
+        entitlementVersion:
+          type: integer
+        balanceVersion:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+        creditBreakdown:
+          $ref: '#/components/schemas/QuoteCreditView'
+        collectionMethod:
+          type: string
+    QuoteComponent:
+      type: object
+      properties:
+        componentNo:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ComponentKind'
+        listAmount:
+          $ref: '#/components/schemas/Money'
+        dealAmount:
+          $ref: '#/components/schemas/Money'
+        creditAmount:
+          $ref: '#/components/schemas/Money'
+        cashAmount:
+          $ref: '#/components/schemas/Money'
+        cycleDays:
+          type: integer
+        quantity:
+          type: integer
+    ComponentKind:
+      type: string
+      enum:
+      - PLAN
+      - END_PACKAGE
+      - HARDWARE
+    QuoteCreditView:
+      type: object
+      properties:
+        newConversion:
+          $ref: '#/components/schemas/Money'
+        historicalAvailable:
+          $ref: '#/components/schemas/Money'
+        applied:
+          $ref: '#/components/schemas/Money'
+        reservedHistorical:
+          $ref: '#/components/schemas/Money'
+        balanceAfter:
+          $ref: '#/components/schemas/Money'
+        valuationAt:
+          type: string
+          format: date-time
+    PlaceOrderCommand:
+      type: object
+      properties:
+        quoteNo:
+          type: string
+        idempotencyKey:
+          type: string
+        shippingAddress:
+          anyOf:
+          - $ref: '#/components/schemas/ShippingAddress'
+          - type: 'null'
+        expectedStore:
+          $ref: '#/components/schemas/StoreRef'
+    ShippingAddress:
+      type: object
+      properties:
+        recipient:
+          type: string
+        phone:
+          type: string
+        countryCode:
+          type: string
+        region:
+          type: string
+        city:
+          type: string
+        addressLine:
+          type: string
+        postalCode:
+          type: string
+    OrderView:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        payable:
+          $ref: '#/components/schemas/Money'
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteComponent'
+        createdAt:
+          type: string
+          format: date-time
+    OrderStatus:
+      type: string
+      enum:
+      - PENDING_INVENTORY
+      - AWAITING_PAYMENT
+      - PAYMENT_UNKNOWN
+      - PAID
+      - FULFILLING
+      - COMPLETED
+      - CANCEL_PENDING
+      - CLOSED
+      - REFUNDING
+      - PARTIALLY_REFUNDED
+      - REFUNDED
+    FulfillmentResult:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        digitalStatus:
+          $ref: '#/components/schemas/AsyncStatus'
+        hardwareStatus:
+          $ref: '#/components/schemas/AsyncStatus'
+        entitlementVersion:
+          type: integer
+    Evidence:
+      type: object
+      properties:
+        assetKey:
+          type: string
+        scope:
+          $ref: '#/components/schemas/Scope'
+        createdAt:
+          type: integer
+    ClaimCommand:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderQuery'
+        claimNo:
+          type: string
+        declaredAmount:
+          $ref: '#/components/schemas/Money'
+        declaredPaidAt:
+          type: string
+          format: date-time
+        bankReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        evidenceKeys:
+          type: array
+          items:
+            type: string
+    OrderQuery:
+      type: object
+      properties:
+        store:
+          $ref: '#/components/schemas/StoreRef'
+        orderNo:
+          type: string
+    Claim:
+      type: object
+      properties:
+        command:
+          $ref: '#/components/schemas/ClaimCommand'
+        submitterNo:
+          type: string
+        submittedAt:
+          type: integer
+        status:
+          type: string
+        reviewer:
+          type: string
+        reason:
+          type: string
+        received:
+          $ref: '#/components/schemas/Money'
+    ReviewCommand:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderQuery'
+        actionNo:
+          type: string
+        claimNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        actualAmount:
+          $ref: '#/components/schemas/Money'
+        actualPaidAt:
+          type: string
+          format: date-time
+        actualReceiver:
+          type: string
+        bankReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        evidenceKey:
+          type: string
+        historical:
+          type: boolean
+        reason:
+          type: string
+        collectorNo:
+          anyOf:
+          - type: string
+          - type: 'null'
+        collectionReference:
+          anyOf:
+          - type: string
+          - type: 'null'
+        testPayment:
+          type: boolean
+    VoidCommand:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderQuery'
+        actionNo:
+          type: string
+        reconciliationReference:
+          type: string
+        reason:
+          type: string
+        evidenceKey:
+          anyOf:
+          - type: string
+          - type: 'null'
+        unmatchedDispositions:
+          type: object
+          additionalProperties:
+            type: string
+    Action:
+      type: object
+      properties:
+        actionNo:
+          type: string
+        kind:
+          type: string
+        order:
+          $ref: '#/components/schemas/OrderQuery'
+        operatorNo:
+          type: string
+        acceptedAt:
+          type: integer
+        review:
+          $ref: '#/components/schemas/ReviewCommand'
+        reconciliation:
+          $ref: '#/components/schemas/VoidCommand'
+        payment:
+          $ref: '#/components/schemas/PaymentIntentCommand'
+        status:
+          type: string
+        paymentNo:
+          type: string
+        rejection:
+          type: string
+        supplement:
+          $ref: '#/components/schemas/SupplementCommand'
+    SupplementCommand:
+      type: object
+      properties:
+        order:
+          $ref: '#/components/schemas/OrderQuery'
+        actionNo:
+          type: string
+        confirmationActionNo:
+          type: string
+        note:
+          type: string
+        evidenceKeys:
+          type: array
+          items:
+            type: string
+    Request:
+      type: object
+      properties:
+        refundNo:
+          type: string
+        paymentNo:
+          type: string
+        reason:
+          type: string
+    View:
+      type: object
+      properties:
+        refundNo:
+          type: string
+        paymentNo:
+          type: string
+        amount:
+          $ref: '#/components/schemas/Money'
+        status:
+          type: string
+        reason:
+          type: string
+        rejection:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+    Payout:
+      type: object
+      properties:
+        actionNo:
+          type: string
+        actualAmount:
+          $ref: '#/components/schemas/Money'
+        paidOutAt:
+          type: string
+          format: date-time
+        payeeReference:
+          type: string
+        bankReference:
+          type: string
+        evidenceKey:
+          type: string
+    Provider:
+      type: string
+      enum:
+      - EMBEDDED
+      - PLATSTORE
+    Owner:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/Provider'
+        epoch:
+          type: integer
+        state:
+          $ref: '#/components/schemas/State'
+    State:
+      type: string
+      enum:
+      - ACTIVE
+      - PAUSED
+    Ticket:
+      type: object
+      properties:
+        ticketNo:
+          type: string
+        executorInstance:
+          type: string
+        admittedAt:
+          type: string
+          format: date-time

@@ -23,10 +23,10 @@ import java.util.Objects;
  * <p>Key layout {@code {entity}/{store}/mallpay/{yyyyMM}/{no}.jpg}: the third segment is not
  * {@code goods}, so COS keeps it private and only signed reads work. Bytes are written through
  * {@link MediaUploadService} (PENDING row, bytes, ACTIVE) so storage accounting, reconciliation and
- * GC see them; {@link ShopMallEvidenceMediaRefs} keeps every reserved key referenced.
+ * GC see them; GC skips receipts, because only the mall knows which are in use.
  */
 public final class ShopMallPrivateEvidenceAdapter implements PrivateEvidencePort {
-    static final String BIZ_TYPE = "MALLPAY";
+    static final String BIZ_TYPE = SysMediaAsset.MALL_RECEIPT;
     private static final DateTimeFormatter MONTH =
             DateTimeFormatter.ofPattern("yyyyMM").withZone(ZoneOffset.UTC);
     private static final Duration READ_TTL = Duration.ofMinutes(5);

@@ -144,7 +144,7 @@ class FoodModifierPrimaryDatabaseTest {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class))
                                     .as(table).isEqualTo(3);
                         }
-                        for (String table : List.of("prd_goods", "ord_order")) {
+                        for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
                         }
                     });

@@ -20,6 +20,9 @@ final class ShopStoreMemberRoutes {
     static final List<HostRoute> ALL = List.of(
             // 商品：列表、编辑、草稿与发布、版本、库存与本店价、识别与规格
             HostRoute.of("GET,POST,PUT", "/biz/goods(?:/.*)?"),
+            HostRoute.of("GET", "/biz/register/products"),
+            HostRoute.of("GET,POST", "/biz/register/holds"),
+            HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
@@ -62,7 +65,10 @@ final class ShopStoreMemberRoutes {
             // 店员与角色（「我的 › 店员管理」）：权限码由控制器判，这里只放进门店上下文
             // 员工号、角色码在请求体（09-API设计 §0.6）；带编号的旧路径留给 pocket，切换后删除（10-pocket接口对照表）
             HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
+            HostRoute.of("POST", "/biz/staff/(?:password-target|temp-password)"),
             HostRoute.of("GET,POST", "/biz/(?:roles|role-perms)"),
+            HostRoute.of("GET", "/biz/(?:role-templates|role-template/diff)"),
+            HostRoute.of("POST", "/biz/role-template/(?:adopt|apply)"),
             HostRoute.of("POST", "/biz/role(?:/[A-Za-z0-9_.:-]{1,64}(?:/delete)?)?"),
             // P1 管理空间/品牌/组织上下文按 actor + 目标资源授权，精确 ACCOUNT 路由见 CommerceRoutePolicy。
             // 证照、协议与收款渠道（标准开店：选了门店之后补证照）
@@ -102,8 +108,11 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/invoice-applications/" + ID + "/(?:revisions|rejections|cancellations|issuances)"),
             // 开票通道直接开通，不设申请（TDD-B端接口新分库10500修复 D3）：建账户、提交凭据
             HostRoute.of("GET,POST", "/biz/invoice-channel-accounts"),
-            HostRoute.of("POST", "/biz/invoice-channel-accounts/" + ID + "/credentials"),
+            HostRoute.of("POST", "/biz/invoice-channel-accounts/" + ID + "/(?:credentials|verification)"),
             HostRoute.of("GET", "/biz/invoice-channel-routes"),
+            // 发票设置优化 S1：换使用中账户与换前检查
+            HostRoute.of("POST", "/biz/invoice-channel-routes/activations"),
+            HostRoute.of("GET", "/biz/invoice-channel-routes/activations/check"),
             // 台湾发票 IV3 开通代办（I-S14）：店长提交、查看、撤回；权限码 biz:invoice:setup 由控制器判。12-07 .81 上漏登记 70006
             HostRoute.of("GET,POST", "/biz/invoice-channel-requests"),
             HostRoute.of("POST", "/biz/invoice-channel-requests/" + ID + "/cancellation"),
@@ -118,6 +127,33 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 门店订单出码 / 付款链接（订单改造 C4）：权限码 mch:pay:collect 由控制器判，本店的单由服务层核
+            HostRoute.of("POST", "/biz/store-orders/collections"),
+            // 门店销售单发起指定终端收款（TDD-门店销售单指定终端收款）：发起、列表、单笔（可刷新）、撤回；权限码 mch:pay:collect 由控制器判
+            HostRoute.of("GET,POST", "/biz/store-orders/" + ID + "/terminal-payments"),
+            HostRoute.of("GET", "/biz/store-orders/" + ID + "/terminal-payments/" + ID),
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/cancel"),
+            // 以下几组 12-14 才补登记（.81 a352a62cd 上新模型门店 70006；PocketRoutesAdmissionTest 盯着）。
+            // 刷卡退款与退回异常收款（06 §6.12–6.13）：控制器 merchantAccount + 服务层按所选门店与权限码判
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-refunds"),
+            HostRoute.of("GET", "/biz/store-orders/" + ID + "/terminal-refunds/" + ID),
+            HostRoute.of("POST", "/biz/store-orders/" + ID + "/terminal-payments/" + ID + "/return"),
+            // 订单改造 C4 出码与付款链接、C8 统一退款与查进度（单号都在请求体）：权限码由控制器判
+            HostRoute.of("POST", "/biz/store-orders/collections"),
+            HostRoute.of("POST", "/biz/store-orders/refunds(?:/get|/preview)?"),
+            // 异常收款待办与确认退回：控制器 canBiz mch:pay:refund，按所选门店查
+            HostRoute.of("GET", "/biz/store-orders/abnormal-payments"),
+            HostRoute.of("POST", "/biz/store-orders/abnormal-payments/return"),
+            // 店长授权（06 §6.10）：控制器 memberOfSelectedStore
+            HostRoute.of("POST", "/biz/auth/manager-grants(?:/offline)?"),
+            // 离线号段（D1）：控制器 merchantAccount
+            HostRoute.of("POST", "/biz/number/segment/allocate"),
+            // 离线收款补录（现金等）：控制器 canBiz 判 cash-receive / order-view
+            HostRoute.of("POST", "/biz/checkout/" + ID + "/offline-receipts(?:/lookup)?"),
+            HostRoute.of("GET", "/biz/checkout/" + ID + "/offline-receipts/" + ID),
+            // 门店照片（台湾 P0 S7b）：所选门店，控制器 canBiz biz:store:admin
+            HostRoute.of("GET,POST", "/biz/store/photos"),
+            HostRoute.of("GET", "/biz/store/photo/preview"),
             // 通知设置
             HostRoute.of("GET,PUT", "/biz/notify/(?:setting|sms-phones|email|wecom)"),
             // 自提与自提点
@@ -143,6 +179,13 @@ final class ShopStoreMemberRoutes {
             // 美业插件（开发计划 B3）：26 个商家接口在服务层判权（AppointmentAccess / ReceptionAccess /
             // ServiceSubmissionAccess / ServiceExecutionAccess），另 5 个 @PreAuthorize；逐条审计见开发计划第八节
             HostRoute.of("GET,POST", "/biz/x/beauty/.+"),
+            // 美业柜台结帐与人工收款（订单改造 V4，BizManualServiceAdmissionController）：各接口 @PreAuthorize
+            // checkout-prepare / order-view（收款另要 cash-receive），范围取所选门店；结帐建的门店订单之后走上面的 /biz/store-orders 收款
+            HostRoute.of("POST", "/biz/service-orders/(?:counter-quotes|manual-quotes)"),
+            HostRoute.of("GET", "/biz/service-orders/counter-quotes/" + ID + "(?:/state)?"),
+            HostRoute.of("POST", "/biz/service-orders/counter-quotes/" + ID + "/(?:acceptances|orders)"),
+            HostRoute.of("POST", "/biz/service-orders/" + ID + "/manual-receipts"),
+            HostRoute.of("GET", "/biz/service-orders/" + ID + "/(?:manual-admission|manual-source)"),
             // 服务业共用的人员（shop-merchant）：各接口 @PreAuthorize biz:store:admin。资源与周排班的旧端点已随平台预约引擎
             // 删除（TDD-美业预约收口行业库 B5/Q5），美业的维护入口在 /biz/x/beauty 下（美业清单 P2），不再登记旧路径
             HostRoute.of("GET,POST", "/biz/personnel(?:/.*)?"),

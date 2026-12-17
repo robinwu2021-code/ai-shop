@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.merchant.service.OwnershipTransferService;
 import ai.neargo.shop.support.TestLogin;
 import java.util.HashSet;
@@ -70,7 +71,7 @@ class BizRoleSingleSourceFlowTest {
     // ---------------------------------------------------------------- AC2 判权只按库
 
     @Test
-    @DisplayName("AC2 运营改了预置角色的权限码，持有者下一个请求就按库判权（不回落代码里的静态表）")
+    @DisplayName("AC2 旧运营写接口冻结，已授权员工权限不变")
     void builtin_role_points_in_db_decide_access() throws Exception {
         String owner = merchant("18700280001", "单一真源店");
         String store = firstStore(owner);
@@ -81,30 +82,13 @@ class BizRoleSingleSourceFlowTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         String admin = TestLogin.admin(mvc(), json);
-        try {
+        for (String role : List.of("COURIER", "OWNER", "CLERK")) {
             mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roleCode\":\"COURIER\",\"points\":[\"biz:ship\"]}"))
-                    .andExpect(jsonPath("$.code").value(0))
-                    .andExpect(jsonPath("$.data.perms[0]").value("biz:ship"));
-            mvc().perform(get("/biz/order").header("Authorization", "Bearer " + staff))
-                    .andExpect(jsonPath("$.code").value(70006));
-            assertThat(perms(staff)).containsExactly("biz:ship");
-        } finally {
-            mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roleCode\":\"COURIER\",\"points\":[\"biz:ship\",\"biz:order:view\"]}"))
-                    .andExpect(jsonPath("$.code").value(0));
+                            .content("{\"roleCode\":\"" + role + "\",\"points\":[\"biz:ship\"]}"))
+                    .andExpect(jsonPath("$.code").value(10403));
         }
-        // 老板角色不可改，管人的码授不出去
-        mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleCode\":\"OWNER\",\"points\":[\"biz:ship\"]}"))
-                .andExpect(jsonPath("$.code").value(10403));
-        mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleCode\":\"CLERK\",\"points\":[\"biz:store:admin\"]}"))
-                .andExpect(jsonPath("$.code").value(70015));
+        assertThat(perms(staff)).contains("biz:order:view");
         // 商家拿不到这个端点
         mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -180,7 +164,10 @@ class BizRoleSingleSourceFlowTest {
                 oldOwner)).isFalse();
         Map<String, Object> g = jdbc.queryForMap("SELECT owner_actor_no, auth_revision FROM mch_group"
                 + " WHERE management_no=?", group);
-        assertThat(g.get("owner_actor_no")).isEqualTo("MCH:" + staffNo);
+        // 新老板是全局登录人（AC15）：集团主人键同老板一样是 USER:<login_no>
+        String newOwnerLogin = jdbc.queryForObject("SELECT login_no FROM mch_account WHERE mch_account_no=?",
+                String.class, staffNo);
+        assertThat(g.get("owner_actor_no")).isEqualTo("USER:" + newOwnerLogin);
         assertThat(((Number) g.get("auth_revision")).intValue()).isEqualTo(4);
         // 重复确认是幂等的
         ownershipTransfer.transfer(entity, staffNo, "SYS:test");
@@ -266,6 +253,49 @@ class BizRoleSingleSourceFlowTest {
     }
 
     @Test
+    @DisplayName("S-1 店员的 /biz/context：有收款、现金实收、交自己的班，没有库存；pos:* 可在角色页勾选")
+    void clerk_context_carries_pos_codes_without_stock() throws Exception {
+        String owner = merchant("18700280031", "手持收银店");
+        String store = firstStore(owner);
+        String staffNo = addStaff(owner, "18700280032");
+        grant(owner, staffNo, store, "CLERK", true);
+        String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, "18700280032");
+        List<String> perms = new java.util.ArrayList<>();
+        contextAt(clerk, store).get("perms").forEach(p -> perms.add(p.asString()));
+        assertThat(perms).contains("mch:pay:collect", "pay:cash:receive", "pos:shift:own")
+                .doesNotContain("biz:stock", "mch:pay:refund", "pos:shift:others");
+        assertThat(rolePerms(owner)).contains("pos:shift:own", "pos:terminal:activate", "pos:device:update");
+    }
+
+    @Test
+    @DisplayName("S-3 /biz/context 带操作人：staffNo 一律是 mch_account_no（员工是自己的帐号，老板是 OWNER 帐号）")
+    void context_carries_operator_identity() throws Exception {
+        String owner = merchant("18700280041", "操作人店");
+        String store = firstStore(owner);
+        String staffNo = addStaff(owner, "18700280042");
+        jdbc.update("UPDATE mch_account SET display_name='阿明', employee_code='0042' WHERE mch_account_no=?", staffNo);
+        grant(owner, staffNo, store, "CLERK", true);
+        String clerk = TestLogin.merchantStaff(mvc(), json, otpStore, "18700280042");
+
+        JsonNode staffCtx = contextAt(clerk, store);
+        assertThat(staffCtx.get("staffNo").asString()).isEqualTo(staffNo);
+        assertThat(staffCtx.get("displayName").asString()).isEqualTo("阿明");
+        assertThat(staffCtx.get("employeeCode").asString()).isEqualTo("0042");
+
+        JsonNode ownerCtx = contextAt(owner, store);
+        String entity = ownerCtx.get("merchantNo").asString();
+        Map<String, Object> ownerRow = jdbc.queryForMap("SELECT mch_account_no, login_no FROM mch_account"
+                + " WHERE entity_no=? AND is_owner=1", entity);
+        assertThat(ownerCtx.get("staffNo").asString()).isEqualTo(ownerRow.get("mch_account_no"));
+        assertThat(ownerCtx.get("userNo").asString()).isEqualTo(ownerRow.get("login_no"));
+
+        // 06 号契约 §6.9：PIN 开关在主体上，默认关
+        assertThat(ownerCtx.get("pinEnabled").asBoolean()).isFalse();
+        jdbc.update("UPDATE mch_entity SET pos_pin_enabled=1 WHERE entity_no=?", entity);
+        assertThat(contextAt(clerk, store).get("pinEnabled").asBoolean()).isTrue();
+    }
+
+    @Test
     @DisplayName("09 §6 /biz/role-perms 只返回功能点目录里 B 端、后端已实现的点")
     void role_perms_only_done_biz_points() throws Exception {
         String owner = merchant("18700280009", "可勾点店");
@@ -295,9 +325,10 @@ class BizRoleSingleSourceFlowTest {
                     .andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.mchAccountNo").value(staffNo));
         }
-        Map<String, Object> row = jdbc.queryForMap("SELECT login_phone, employee_code FROM mch_account"
-                + " WHERE mch_account_no=?", staffNo);
-        assertThat(row).containsEntry("login_phone", "18700280022").containsEntry("employee_code", "8801");
+        Map<String, Object> row = jdbc.queryForMap("SELECT c.cred_value AS login_phone, a.employee_code FROM mch_account a"
+                + " JOIN mch_login_credential c ON c.login_no=a.login_no AND c.cred_type='PHONE'"
+                + " WHERE a.mch_account_no=?", staffNo);
+        assertThat(row).containsEntry("login_phone", "+8618700280022").containsEntry("employee_code", "8801");
 
         mvc().perform(post("/biz/staff/login").header("Authorization", "Bearer " + owner)
                         .header("Idempotency-Key", "login-2").contentType(MediaType.APPLICATION_JSON)
@@ -308,7 +339,8 @@ class BizRoleSingleSourceFlowTest {
         mvc().perform(post("/biz/staff/login").header("Authorization", "Bearer " + owner)
                         .header("Idempotency-Key", "login-3").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"mchAccountNo\":\"" + ownerAccount + "\",\"employeeCode\":\"8802\"}"))
-                .andExpect(jsonPath("$.code").value(10409));
+                // 老板固定 1001，编号不能改（19 号方案 A8：70006 OWNER_EMPLOYEE_CODE_FIXED，原为 10409）
+                .andExpect(jsonPath("$.code").value(70006));
     }
 
     // ---------------------------------------------------------------- 装配
@@ -381,15 +413,11 @@ class BizRoleSingleSourceFlowTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))

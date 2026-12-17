@@ -28,4 +28,15 @@ public final class PhoneRegions {
         }
         return Optional.empty();
     }
+
+    /**
+     * E.164 → 给人看的本地写法：{@code +886912…} → {@code 0912…}，{@code +86138…} → {@code 138…}；其他原样。
+     * 商家登录凭证按 E.164 存，回给页面时用它，页面上的号码与老板当初填的一样。
+     */
+    public static String local(String e164) {
+        if (e164 == null) return null;
+        if (e164.startsWith("+886") && e164.length() == 13) return "0" + e164.substring(4);
+        if (e164.startsWith("+86") && e164.length() == 14) return e164.substring(3);
+        return e164;
+    }
 }

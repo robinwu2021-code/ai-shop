@@ -1,8 +1,11 @@
 package ai.neargo.shop.portal.biz;
 
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.storedvalue.StoredValueExecutionScopePort;
 import ai.neargo.shop.spi.storedvalue.StoredValueWallets;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 
@@ -10,6 +13,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.paybridge.EntitlementServiceUseCoordinator;
@@ -57,6 +61,9 @@ public class BizStoredValueController {
     private final EntitlementServiceUseCoordinator serviceUses;
     private final StoredValueUseQuotePort useQuotes;
     @Autowired private StoredValueExecutionScopePort walletScopes;
+    /** 22 号 D8：没有退款权限时凭店长授权单 */
+    @Autowired(required = false) private ObjectProvider<ManagerGrantPort> grants;
+    @Autowired(required = false) private StaffOperatorPort operators;
     @Value("${shop.pay.stored-value.brand-execution-enabled:false}") private boolean walletSelectionEnabled;
     public BizStoredValueController(StoredValueRechargeCoordinator recharges, RechargeIntentService intents,
             StoredValueRechargeAppService storedValue, CustomerIdentityPort customers,
@@ -169,16 +176,42 @@ public class BizStoredValueController {
         requireStore(c.storeNo(),BizPerms.SV_CONSUME_CREATE);var ctx=context("cancel-sv-service");String entity=BizContext.requireMerchantNo();serviceOrders.requireMerchant(ctx,entity,c.storeNo(),orderNo);
         return EntitlementServiceViews.Operation.from(serviceUses.cancel(ctx,entity,c.storeNo(),orderNo,"Merchant cancelled service"));
     }
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
+    /**
+     * 储值金退款。有 {@code biz:sv:refund} 直接放行；没有时凭店长授权单 {@code grantNo}（22 号 D8，同终端退款）：
+     * 授权单的门店、权限码、申请人要对得上，按本单（{@code SVR:<orderNo>}）核销，同一张授权单对同一单重试仍放行。
+     */
+    @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/stored-value/consumptions/order/{orderNo}/refund")
     public EntitlementServiceUseCoordinator.ServiceOrderRefund refundConsumption(@PathVariable String orderNo,
             @RequestBody RefundConsumption request) {
-        requireStore(request.storeNo(), BizPerms.PAY_REFUND);
-        return serviceUses.refund(context("refund-sv-service"), BizContext.requireMerchantNo(), request.storeNo(), orderNo);
+        String entity = BizContext.requireMerchantNo();
+        var ctx = BizContext.current();
+        var allowed = ctx.allowedStoresOrAll();
+        if (allowed != null && !allowed.contains(request.storeNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!request.storeNo().equals(ctx.currentStoreNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (!ctx.can(BizPerms.SV_REFUND)) {
+            var port = grants == null ? null : grants.getIfAvailable();
+            if (request.grantNo() == null || port == null || operators == null) {
+                throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.SV_REFUND));
+            }
+            var user = SecurityUtils.requireUser();
+            String requester = operators.staffNo(entity, user.userNo(), user.subjectKind() == SubjectKind.MCH);
+            if (requester == null) throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
+            port.consume(entity, request.storeNo(), request.grantNo(), BizPerms.SV_REFUND, requester,
+                    "SVR:" + orderNo);
+        }
+        return serviceUses.refund(context("refund-sv-service"), entity, request.storeNo(), orderNo);
     }
 
-    public record RefundConsumption(String storeNo) {
-        public RefundConsumption { ContractChecks.id(storeNo); }
+    public record RefundConsumption(String storeNo, String grantNo) {
+        public RefundConsumption {
+            ContractChecks.id(storeNo);
+            if (grantNo != null && !grantNo.matches("[A-Za-z0-9_-]{1,32}")) throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+
+        public RefundConsumption(String storeNo) {
+            this(storeNo, null);
+        }
     }
     public record CancelConsumption(String storeNo){public CancelConsumption{ContractChecks.id(storeNo);}}
     @PreAuthorize("@perm.canBiz('"+BizPerms.SV_CONSUME_CREATE+"')")

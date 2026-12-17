@@ -11,8 +11,8 @@ public class MallOfflinePaymentApprovalSubject extends MallGateSubject {
 
     public static final String SUBJECT_TYPE = "shop.mall_offline_payment";
 
-    public MallOfflinePaymentApprovalSubject(Databases databases) {
-        super(databases.mall, databases.storeEntity, databases.split);
+    public MallOfflinePaymentApprovalSubject(Sources sources) {
+        super(sources);
     }
 
     @Override public String subjectType() { return SUBJECT_TYPE; }
@@ -23,27 +23,16 @@ public class MallOfflinePaymentApprovalSubject extends MallGateSubject {
     @Override public Level level() { return Level.FUNDS; }
     @Override String action() { return OpsApprovalGatePort.MALL_OFFLINE_CONFIRM; }
 
+    private record Status(String state, boolean awaiting) {}
+
     @Override
     String state(Ref r) {
-        var order = db.queryForList("SELECT CONCAT(version,':',pay_status) FROM mall_order WHERE tenant_no=? AND store_no=? AND order_no=?",
-                String.class, r.tenant(), r.store(), r.order());
-        if (order.isEmpty()) return null;
-        var claims = db.queryForList(split
-                ? "SELECT claim_no,action_snapshot AS claim_snapshot FROM mall_offline_payment WHERE tenant_no=? AND order_no=? AND record_type='CLAIM' ORDER BY claim_no"
-                : "SELECT claim_no,claim_snapshot FROM mall_offline_claim WHERE tenant_no=? AND order_no=? ORDER BY claim_no",
-                r.tenant(), r.order());
-        var sb = new StringBuilder(order.getFirst());
-        claims.forEach(c -> sb.append('|').append(c.get("claim_no")).append('=').append(c.get("claim_snapshot")));
-        return sb.toString();
+        return mall("approval/offline", r, Status.class).state();
     }
 
     @Override
     boolean awaiting(Ref r) {
-        Integer n = db.queryForObject(split
-                ? "SELECT COUNT(*) FROM mall_offline_payment WHERE tenant_no=? AND order_no=? AND action_no=? AND record_type='ACTION'"
-                : "SELECT COUNT(*) FROM mall_offline_action WHERE tenant_no=? AND order_no=? AND action_no=?",
-                Integer.class, r.tenant(), r.order(), r.subject());
-        return n != null && n == 0;
+        return mall("approval/offline", r, Status.class).awaiting();
     }
 
     @Override

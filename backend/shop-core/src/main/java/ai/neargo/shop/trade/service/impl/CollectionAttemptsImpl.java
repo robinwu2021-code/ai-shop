@@ -1,0 +1,300 @@
+package ai.neargo.shop.trade.service.impl;
+
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.ACTIVE;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CANCELLED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CLOSING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CREATING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXPIRED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.FAILED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.PENDING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.REPLACED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.SUCCEEDED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.pay.CollectionStatusPort;
+import ai.neargo.shop.store.entity.OrdTerminalPayment;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.CollectionEntry;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * {@link CollectionAttempts} 的实现：收款码、付款链接在 {@code ord_terminal_payment} 里的行（entry = COLLECT_QR / COLLECT_LINK，
+ * terminal_no 为空，attempt_no = SOC 单号）。入账仍走 {@link StoreOrderSettlementService#attachCollection}（按支付单号去重，
+ * 与推送谁先到都一样）；本类只让这笔尝试的状态跟上，并和终端收款共用 {@code active_key} 互斥。
+ */
+@Service
+public class CollectionAttemptsImpl implements CollectionAttempts {
+
+    private static final Logger log = LoggerFactory.getLogger(CollectionAttemptsImpl.class);
+    private static final String TENANT = "MAIN";
+    /** 建单结果不明又没拿到支付单号：过期后再等这么久就放开子单（真付了的由收款码补漏任务按订单号入账） */
+    private static final Duration UNCONFIRMED_GRACE = Duration.ofMinutes(5);
+    private static final Duration RECONCILE_GRACE = Duration.ofSeconds(60);
+    static final String NOT_CONFIRMED = "NOT_CONFIRMED";
+
+    private final TerminalPaymentMapper attempts;
+    private final SubOrderMapper subOrders;
+    private final StoreOrderSettlementService settlements;
+    private final ObjectProvider<CollectionStatusPort> statuses;
+    private final TransactionTemplate writes;
+    private final Clock clock;
+
+    @Autowired
+    public CollectionAttemptsImpl(TerminalPaymentMapper attempts, SubOrderMapper subOrders,
+            StoreOrderSettlementService settlements, ObjectProvider<CollectionStatusPort> statuses,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
+        this(attempts, subOrders, settlements, statuses, manager, Clock.systemDefaultZone());
+    }
+
+    CollectionAttemptsImpl(TerminalPaymentMapper attempts, SubOrderMapper subOrders,
+            StoreOrderSettlementService settlements, ObjectProvider<CollectionStatusPort> statuses,
+            PlatformTransactionManager manager, Clock clock) {
+        this.attempts = attempts;
+        this.subOrders = subOrders;
+        this.settlements = settlements;
+        this.statuses = statuses;
+        this.writes = new TransactionTemplate(manager);
+        this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
+
+    // ------------------------------------------------------------------ 建
+
+    @Override
+    public Begun begin(String entityNo, String storeNo, String storeOrderNo, String presentAs, String attemptNo,
+                       long amountMinor, String currency, Instant expireAt, String operatorNo) {
+        String entry = CollectionEntry.ofPresentAs(presentAs);
+        return unscoped(() -> writes.execute(tx -> {
+            OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                    .eq("store_no", storeNo).eq("store_order_no", storeOrderNo).last("FOR UPDATE"));
+            if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            OrdTerminalPayment same = byAttempt(attemptNo);
+            if (same != null) {
+                if (!storeOrderNo.equals(same.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+                return new Begun(attemptNo, true, null, null);
+            }
+            // 锁内再核一次：等锁期间可能已收清（记现金）或取消，按旧金额出码会让顾客多付一次
+            if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (!currency.equals(sub.getCurrency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+            long due = sub.getPayAmount() - settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
+            if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+            OrdTerminalPayment active = activeOf(storeOrderNo);
+            String replaced = null, replacedStatus = null;
+            if (active != null) {
+                if (!CollectionEntry.COLLECT.contains(active.getEntry())) {
+                    throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+                }
+                if (!PENDING.equals(active.getStatus()) || !transition(active.getAttemptNo(), Set.of(PENDING), REPLACED, null)) {
+                    throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+                }
+                replaced = active.getAttemptNo();
+                replacedStatus = PENDING;
+            }
+            var row = new OrdTerminalPayment();
+            row.setTenantNo(TENANT);
+            row.setAttemptNo(attemptNo);
+            row.setEntityNo(entityNo);
+            row.setStoreNo(storeNo);
+            row.setPayGroupNo(sub.getPayGroupNo());
+            row.setStoreOrderNo(storeOrderNo);
+            row.setEntry(entry);
+            row.setPresentAs(presentAs);
+            row.setAmountMinor(amountMinor);
+            row.setCurrency(currency);
+            row.setStatus(CREATING);
+            row.setIdemKey(attemptNo);
+            row.setRequestSha256(StoreTerminalPaymentServiceImpl.sha256(entry + "|" + amountMinor + "|" + currency));
+            row.setExpireAt(local(expireAt));
+            row.setOperatorNo(operatorNo);
+            attempts.insert(row);
+            return new Begun(attemptNo, false, replaced, replacedStatus);
+        }));
+    }
+
+    @Override
+    public void created(String attemptNo, String payOrderNo, Instant expireAt) {
+        var w = update(attemptNo, Set.of(CREATING, UNKNOWN, PENDING), PENDING).set("pay_order_no", payOrderNo);
+        if (expireAt != null) w.set("expire_at", local(expireAt));
+        unscoped(() -> attempts.update(null, w));
+    }
+
+    @Override
+    public void rejected(Begun begun, String failCode) {
+        if (!begun.replayed()) transition(begun.attemptNo(), Set.of(CREATING, UNKNOWN), FAILED, failCode);
+        if (begun.replaced() != null) transition(begun.replaced(), Set.of(REPLACED), begun.replacedStatus(), null);
+    }
+
+    @Override
+    public void unknown(String attemptNo) {
+        transition(attemptNo, Set.of(CREATING), UNKNOWN, "CREATE_UNKNOWN");
+    }
+
+    // ------------------------------------------------------------------ 撤回
+
+    @Override
+    public boolean revokeActive(String storeNo, String storeOrderNo, String operatorNo) {
+        OrdTerminalPayment active = unscoped(() -> activeOf(storeOrderNo));
+        if (active == null || !CollectionEntry.COLLECT.contains(active.getEntry())) return true;
+        return revoke(active, operatorNo);
+    }
+
+    @Override
+    public void cancel(String attemptNo, String operatorNo) {
+        OrdTerminalPayment row = unscoped(() -> byAttempt(attemptNo));
+        if (row == null || !CollectionEntry.COLLECT.contains(row.getEntry())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (SUCCEEDED.equals(row.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        if (UNRESOLVED.contains(row.getStatus()) && !revoke(row, operatorNo)) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+        }
+    }
+
+    /**
+     * 按支付单号作废这一张（near-pay 先向渠道补查收口），作废成功才放开这一行。建单结果不明、还没拿到支付单号的行
+     * 说不准 near-pay 那边有没有这张单，不放，等对账。作废调用不可达时停在 CLOSING（仍占子单），对账回查后收尾。
+     */
+    private boolean revoke(OrdTerminalPayment row, String operatorNo) {
+        CollectionStatusPort port = statuses.getIfAvailable();
+        if (port == null || row.getPayOrderNo() == null) return false;
+        String before = row.getStatus();
+        if (!transition(row.getAttemptNo(), Set.of(before), CLOSING, null)) return false;
+        boolean voided;
+        try {
+            voided = port.voidOne(row.getStoreNo(), row.getPayOrderNo(), operatorNo);
+        } catch (RuntimeException unavailable) {
+            log.warn("[collection-attempt] 作废调用失败 attempt={} cause={}", row.getAttemptNo(), unavailable.toString());
+            return false;
+        }
+        if (!voided) {
+            transition(row.getAttemptNo(), Set.of(CLOSING), before, null);
+            return false;
+        }
+        return transition(row.getAttemptNo(), Set.of(CLOSING), CANCELLED, null);
+    }
+
+    @Override
+    public java.util.Optional<String> entryOf(String attemptNo) {
+        return java.util.Optional.ofNullable(unscoped(() -> byAttempt(attemptNo))).map(OrdTerminalPayment::getEntry);
+    }
+
+    // ------------------------------------------------------------------ 对账
+
+    @Override
+    public int reconcile(int limit) {
+        CollectionStatusPort port = statuses.getIfAvailable();
+        if (port == null) return 0;
+        LocalDateTime cutoff = now().minus(RECONCILE_GRACE);
+        List<OrdTerminalPayment> due = unscoped(() -> attempts.selectList(new QueryWrapper<OrdTerminalPayment>()
+                .in("status", UNRESOLVED).in("entry", CollectionEntry.COLLECT).lt("created_at", cutoff)
+                .lt("updated_at", cutoff).orderByAsc("updated_at", "id").last("LIMIT " + Math.max(1, limit))));
+        int done = 0;
+        for (OrdTerminalPayment row : due) {
+            try {
+                if (settle(port, row)) done++;
+            } catch (RuntimeException e) {
+                log.warn("[collection-attempt] 对账回查失败 attempt={} cause={}", row.getAttemptNo(), e.toString());
+            }
+        }
+        return done;
+    }
+
+    private boolean settle(CollectionStatusPort port, OrdTerminalPayment row) {
+        if (row.getPayOrderNo() == null) {
+            // 建单结果不明且一直没拿到支付单号：过期后放开子单；真付了的由收款码补漏任务按订单号入账
+            boolean stale = row.getExpireAt() != null && row.getExpireAt().plus(UNCONFIRMED_GRACE).isBefore(now());
+            return stale && transition(row.getAttemptNo(), UNRESOLVED, EXPIRED, NOT_CONFIRMED);
+        }
+        var found = port.status(row.getStoreNo(), row.getStoreOrderNo(), row.getPayOrderNo());
+        if (found.isEmpty()) return false;
+        var s = found.get();
+        switch (s.state()) {
+            case CollectionStatusPort.PAID -> {
+                if (s.paid() == null) return false;
+                settlements.attachCollection(s.paid());
+                if (receipts != null) receipts.record(s.paid());
+                return unscoped(() -> attempts.update(null, update(row.getAttemptNo(), UNRESOLVED, SUCCEEDED)
+                        .set("paid_minor", s.paid().paidMinor()).set("pay_channel", s.paid().payChannel())
+                        .set("payment_method", s.paid().paymentMethod()).set("paid_at", now()))) == 1;
+            }
+            case CollectionStatusPort.VOIDED -> {
+                return transition(row.getAttemptNo(), UNRESOLVED, CANCELLED, null);
+            }
+            case CollectionStatusPort.EXPIRED -> {
+                return transition(row.getAttemptNo(), UNRESOLVED, CLOSING.equals(row.getStatus()) ? CANCELLED : EXPIRED, null);
+            }
+            default -> {
+                // 还开着：建单结果不明的补成待付；作废中（上次作废不可达）照旧，等店员或下一次作废
+                if (!PENDING.equals(row.getStatus()) && !CLOSING.equals(row.getStatus())) {
+                    transition(row.getAttemptNo(), Set.of(CREATING, UNKNOWN), PENDING, null);
+                }
+                return false;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** 占着订单的那笔；异常收款与在收的并存时先给异常的 —— 它没处理完就不许换码 */
+    private OrdTerminalPayment activeOf(String storeOrderNo) {
+        return attempts.selectOne(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
+                .eq("store_order_no", storeOrderNo).in("status", ACTIVE)
+                .last("ORDER BY (status='EXCEPTION') DESC, id LIMIT 1"));
+    }
+
+    private OrdTerminalPayment byAttempt(String attemptNo) {
+        return attempts.selectOne(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
+                .eq("attempt_no", attemptNo));
+    }
+
+    private UpdateWrapper<OrdTerminalPayment> update(String attemptNo, Set<String> from, String to) {
+        return CollectionAttemptStatus.move(TENANT, attemptNo, from, to, now());
+    }
+
+    private boolean transition(String attemptNo, Set<String> from, String to, String failCode) {
+        var w = update(attemptNo, from, to);
+        if (failCode != null) w.set("fail_code", failCode);
+        return unscoped(() -> attempts.update(null, w)) == 1;
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.now(clock);
+    }
+
+    private LocalDateTime local(Instant at) {
+        return LocalDateTime.ofInstant(at, clock.getZone());
+    }
+
+    private static <T> T unscoped(Supplier<T> action) {
+        return DataScopeContext.executeWithoutScope(action::get);
+    }
+}

@@ -41,20 +41,14 @@ class CourierOrderViewTest {
     // ---------------------------------------------------------------- 谁该被裁
 
     @Test
-    @DisplayName("★★ 只有配送员这一个角色时才裁 —— 店员兼配送不裁")
-    void narrowsOnlyWhenCourierIsTheSoleSourceOfOrderView() {
-        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER)))
-                .as("纯配送员：该裁").isTrue();
-
-        /*
-         * 小店的常态是一人多岗。按「有没有 COURIER 这个角色」判的话，
-         * 站收银台顺手把货送了的那个人，他的订单页会被裁掉金额 ——
-         * 而那是他收银要用的。并集语义里更宽的那一档说了算。
-         */
-        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER, BizPerms.CLERK)))
-                .as("店员兼配送：不该裁").isFalse();
-        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER, BizPerms.CS)))
-                .as("客服兼配送：不该裁").isFalse();
+    @DisplayName("配送兼收银或客服均无门店订单授权")
+    void onlyIndependentOrderReadExpandsScope() {
+        for (var role : Set.of(BizPerms.COURIER, BizPerms.CLERK, BizPerms.CS)) {
+            assertThat(BizPerms.can(Set.of(role), BizPerms.ORDER_VIEW)).isFalse();
+        }
+        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER, BizPerms.CLERK))).isTrue();
+        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER, BizPerms.CS))).isTrue();
+        assertThat(BizPerms.onlyCourierOrderView(Set.of(BizPerms.COURIER, BizPerms.MANAGER))).isFalse();
     }
 
     @Test
@@ -69,19 +63,19 @@ class CourierOrderViewTest {
     }
 
     @Test
-    @DisplayName("★★ 角色跟着门店走 —— 在 A 店是纯配送员就裁，在 B 店兼了店员就不裁")
+    @DisplayName("★★ 角色跟着门店走 —— 在 A 店是纯配送员就裁，在 B 店兼了店长就不裁")
     void followsCurrentStore() {
         BizContext ctx = new BizContext("M-1", Set.of(), Set.of(),
                 Set.of("ST-A", "ST-B"), "ST-A", false,
                 Map.of("ST-A", Set.of(BizPerms.COURIER),
-                        "ST-B", Set.of(BizPerms.COURIER, BizPerms.CLERK)),
+                        "ST-B", Set.of(BizPerms.COURIER, BizPerms.MANAGER)),
                 Map.of("ST-A", BizPerms.of(Set.of(BizPerms.COURIER)),
-                        "ST-B", BizPerms.of(Set.of(BizPerms.COURIER, BizPerms.CLERK))),
-                // 由解析器按 mch_role_point 算出（BizIdentityResolverImpl#permsByStore）：A 店只有配送员给了看订单
+                        "ST-B", BizPerms.of(Set.of(BizPerms.COURIER, BizPerms.MANAGER))),
+                // 由解析器按 mch_role_point 算出（BizIdentityResolverImpl#permsByStore）：A 店只有本人配送任务
                 Set.of("ST-A"));
 
         assertThat(ctx.courierOnlyOrderView()).as("A 店：纯配送员").isTrue();
-        assertThat(ctx.withStore("ST-B").courierOnlyOrderView()).as("B 店：兼店员").isFalse();
+        assertThat(ctx.withStore("ST-B").courierOnlyOrderView()).as("B 店：兼店长").isFalse();
     }
 
     // ---------------------------------------------------------------- 裁掉了什么

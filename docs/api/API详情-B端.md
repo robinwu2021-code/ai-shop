@@ -954,6 +954,24 @@ _无字段_
 | `actions` | `string`\[\] | 否 | Actions currently permitted by the server for this resource. |
 
 
+### business-types
+
+#### GET `/biz/business-types/{typeCode}/plans`
+
+本店行业的门店套餐与价格　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallPlanCatalog`](#mallplancatalog)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
+
+
 ### campaign
 
 #### GET `/biz/campaign`
@@ -1187,7 +1205,14 @@ _无字段_
 | `pickupNos` | `string`\[\] | 是 | 我能核销哪些自提点 |
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
+| `staffRoleNames` | [`Record_string_string`](#record_string_string) | 否 | 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
+| `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
+| `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
+| `displayName` | `string` | 否 | 显示名：员工姓名，取不到时用手机或邮箱 |
+| `employeeCode` | `string,null` | 否 | 工号（商家自定）；没设时为 null |
+| `pinEnabled` | `boolean` | 否 | 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 |
+| `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
 | `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
@@ -7860,6 +7885,7 @@ App 外收款合计　🔒
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `qrCode` | `string` | 是 | 收款码 |
+| `voidUnpaid` | `boolean` | 否 | 同时作废这张码还没付的单：已打开的付款页立即不能付 |
 
 **出参**（`data`）
 
@@ -7898,6 +7924,7 @@ App 外收款合计　🔒
 | `requestedBy` | `string,null` | 是 | 发起的商家账号 |
 | `createdAt` | `number,null` | 是 | 发起时间（UTC 毫秒） |
 | `succeededAt` | `number,null` | 是 | 退成时间（UTC 毫秒）；未退成为空 |
+| `pendingReason` | `string,null` | 否 | 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 |
 
 
 #### GET `/biz/payment/statement`
@@ -9339,6 +9366,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -9402,6 +9430,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -9999,6 +10028,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 #### GET `/biz/staff/logs`
@@ -10040,6 +10073,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 #### POST `/biz/staff/store`
@@ -10072,6 +10109,10 @@ _无字段_
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
 ### store
@@ -10112,6 +10153,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store`
@@ -10154,6 +10196,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/{storeNo}/freight-template`
@@ -10592,6 +10635,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/announcement/recent/remove`
@@ -10630,6 +10674,7 @@ _无字段_
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/categories`
@@ -10783,6 +10828,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/default`
@@ -10828,6 +10874,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/fulfillment`
@@ -10973,6 +11020,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### GET `/biz/store/poster`
@@ -11057,6 +11105,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/scope-preview`
@@ -11163,6 +11212,7 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 
 #### POST `/biz/store/status`
@@ -11209,6 +11259,31 @@ _无字段_
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
+
+
+### store-orders
+
+#### POST `/biz/store-orders/refunds`
+
+门店订单退款　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`OrderRefundResult`](#orderrefundresult)
+
+
+#### POST `/biz/store-orders/refunds/preview`
+
+门店订单退款预览　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`OrderRefundPreview`](#orderrefundpreview)
 
 
 ### store-spec-dims
@@ -12456,6 +12531,61 @@ mSvStoreSummary　🔒
 | `status` | [`SlotStatus`](#slotstatus) | 是 | OPEN 可约 / CLOSED 停约。停约**不删行也不赶人** |
 
 
+#### GET `/biz/stores/{storeNo}/entitlements`
+
+门店权益及来源时间片　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreRights`](#mallstorerights)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
+
+
+#### GET `/biz/stores/{storeNo}/features`
+
+门店功能的当前可用状态　🔒
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：[`MallStoreFeatures`](#mallstorefeatures)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
+
 #### GET `/biz/stores/{storeNo}/fulfillment/{channel}/impact`
 
 关掉这一路会影响的在售商品　🔒
@@ -12494,6 +12624,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -12597,6 +12728,7 @@ mSvStoreSummary　🔒
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -12622,6 +12754,15 @@ mSvStoreSummary　🔒
 **入参**
 
 请求体：[`MallUpgradeQuoteRequest`](#mallupgradequoterequest)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 **出参**（`data`）
 
@@ -13132,6 +13273,13 @@ _无字段_
 
 类型：[`MallSubscriptionVersion`](#mallsubscriptionversion)
 
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
+
 
 #### GET `/biz/stores/mine`
 
@@ -13545,7 +13693,14 @@ App 平台（版本策略按它分行）。与后端 sys_app_version.platform �
 | `pickupNos` | `string`\[\] | 是 | 我能核销哪些自提点 |
 | `groupNos` | `string`\[\] | 是 | 我发起了哪些团。**第三个作用域**，与门店 / 自提点正交 |
 | `staffRoles` | [`StaffRole`](#staffrole) \| `string`\[\] | 是 | 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` |
+| `staffRoleNames` | [`Record_string_string`](#record_string_string) | 否 | 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 |
 | `categoryCodes` | `string`\[\] | 否 | 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。 **与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。 |
+| `userNo` | `string` | 否 | 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） |
+| `staffNo` | `string` | 否 | 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 |
+| `displayName` | `string` | 否 | 显示名：员工姓名，取不到时用手机或邮箱 |
+| `employeeCode` | `string,null` | 否 | 工号（商家自定）；没设时为 null |
+| `pinEnabled` | `boolean` | 否 | 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 |
+| `loginCode` | `string,null` | 否 | 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） |
 | `switches` | [`Record_string_boolean`](#record_string_boolean) | 否 | 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。 <p>`categoryGate`：类目资质校验**是否真的拦人**。 <p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。 <p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。 |
 | `perms` | `string`\[\] | 是 | 这些角色合起来的权限码，**已取并集**（老板是 `["*"]`）。 端上照它裁剪入口，**不要自己按角色再推一遍** —— 两处各推一次迟早分岔， 而分岔的表现是「看得见但点了报错」。 |
 | `actorNo` | `string` | 否 | 当前登录的操作人号，与外部记账 `recordedBy`、`history[].by` 等「谁做的」字段**同一个值** （店主是 C 端用户号，手机号登录的店员是店员账号号）。端上拿它比对显示「我」。 老后端不下发 → 当成不认识，显示「店內人員」。 |
@@ -14792,6 +14947,15 @@ Save a new configuration version of an existing issuer; the issuer number travel
 | `detail` | `string,null` | 是 | 查询结果或最近节点摘要；不含收件人手机号。 |
 | `occurredAt` | `number` | 是 | 更新时间，UTC 毫秒时间戳。 |
 
+### MallCollectionMethod
+
+线下收款方式。
+
+枚举取值：
+
+- `BANK_TRANSFER`
+- `SALES_COLLECTION`
+
 ### MallComponentKind
 
 组件种类：套餐 / 业务端包 / 硬件
@@ -14834,6 +14998,7 @@ Save a new configuration version of an existing issuer; the issuer number travel
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `reviewNote` | `string,null` | 否 | 运营审核付款申报时给出的说明。 |
 | `claimNo` | `string` | 是 | 申报号 |
 | `status` | [`MallOfflineClaimStatus`](#mallofflineclaimstatus) | 是 | 申报状态 |
 | `declaredAmount` | [`MallMoney`](#mallmoney) | 是 | 申报金额 |
@@ -14976,6 +15141,49 @@ Save a new configuration version of an existing issuer; the issuer number travel
 | `idempotencyKey` | `string` | 是 | 幂等键；同一次确认重复提交只下一单 |
 | `shippingAddress` | [`MallShippingAddress`](#mallshippingaddress) \| `null` | 是 | 收货地址；纯数字订单为 null |
 
+### MallPlanCard
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `planVersionNo` | `string` | 是 | 已发布的方案版本号。 |
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `summary` | `string` | 否 | 方案说明。 |
+| `entitlementCodes` | `string`\[\] | 是 | 方案交付的门店权益码。 |
+| `priceOptions` | [`MallPlanOffer`](#mallplanoffer)\[\] | 是 | 按 SKU 版本及期限区分的可选价格。 |
+| `purchaseAvailable` | `boolean` | 是 | 当前门店及账号是否可购买。 |
+
+### MallPlanCatalog
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `businessTypeCode` | `string` | 是 | 本店所属行业编码。 |
+| `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
+
+### MallPlanOffer
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `purchaseAvailable` | `boolean` | 否 | 当前门店及账号是否可购买。 |
+| `skuNo` | `string` | 是 | 商品规格号。 |
+| `skuVersionNo` | `string` | 是 | 报价引用的已发布 SKU 版本号。 |
+| `title` | `string` | 是 | 此购买选项的展示名称。 |
+| `price` | `object`（见下） | 是 | 售价，minor 为该币种最小单位的金额。 |
+| `periodDays` | `number` | 是 | 购买后生效的天数。 |
+
+`price` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `currency` | `string` | 是 | — |
+| `minor` | `number,string` | 是 | — |
+
+### MallPlanSource
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `displayName` | `string` | 是 | 向商户展示的方案名称。 |
+| `planEndsAt` | `number,null` | 是 | 方案结束时间（毫秒时间戳），空值表示未指定截止时间。 |
+
 ### MallProductInfo
 
 商品基本信息
@@ -15039,10 +15247,11 @@ Save a new configuration version of an existing issuer; the issuer number travel
 
 ### MallQuoteRequest
 
-报价请求
+报价请求。
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 此 SKU 提供的线下收款方式；旧调用默认银行转账。 |
 | `lines` | [`MallQuoteLine`](#mallquoteline)\[\] | 是 | 报价行；首期一单一个 SKU |
 | `currency` | `string` | 是 | 币种，取本店结算币种 |
 
@@ -15179,6 +15388,21 @@ SKU 组件：一件 SKU 交付哪些东西
 | `unitCount` | `number` | 否 | 数量 |
 | `gift` | `boolean` | 否 | 赠送组件（不参与金额分摊） |
 
+### MallStoreFeatures
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `features` | `object`（见下）\[\] | 是 | 门店功能可用性列表。 |
+
+`features[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `featureCode` | `string` | 是 | — |
+| `entitlementCode` | `string` | 是 | — |
+| `canUse` | `boolean` | 是 | — |
+
 ### MallStoreRef
 
 门店引用；租户与门店都由后端按登录态与路径决定，页面只读
@@ -15187,6 +15411,28 @@ SKU 组件：一件 SKU 交付哪些东西
 |---|---|:---:|---|
 | `tenantNo` | `string` | 否 | 租户号（固定 MAIN） |
 | `storeNo` | `string` | 否 | 门店号 |
+
+### MallStoreRights
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `items` | `object`（见下）\[\] | 是 | 门店权益及按来源划分的有效区间。 |
+
+`items[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entitlementCode` | `string` | 是 | — |
+| `slices` | `object`（见下）\[\] | 是 | — |
+
+`items[].slices[]` 的字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `sourceNo` | `string` | 是 | — |
+| `startsAt` | `number` | 是 | — |
+| `endsAt` | `number,null` | 是 | — |
 
 ### MallStorefront
 
@@ -15219,6 +15465,28 @@ SKU 组件：一件 SKU 交付哪些东西
 | `sku` | [`MallSku`](#mallsku) | 否 | SKU 版本内容 |
 | `readiness` | [`MallReadiness`](#mallreadiness) | 否 | 在线支付口径的可购买判断 |
 | `offlineReadiness` | [`MallReadiness`](#mallreadiness) \| `null` | 否 | 门店可用的线下收款方式。 |
+
+### MallSubscriptionVersion
+
+门店当前订阅的并发校验信息。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `free` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店已有的免费方案来源。 |
+| `currentPlan` | [`MallPlanSource`](#mallplansource) \| `null` | 否 | 门店当前生效的付费方案来源。 |
+| `storeNo` | `string` | 是 | 权益所属门店编号。 |
+| `entitlementVersion` | `number,null` | 是 | 升级报价使用的当前权益版本 |
+
+### MallUpgradeQuoteRequest
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `collectionMethod` | [`MallCollectionMethod`](#mallcollectionmethod) | 否 | 冻结升级报价使用的线下收款方式。 |
+| `targetPlanVersionNo` | `string` | 是 | 已选 SKU 的套餐方案版本 |
+| `targetSkuVersionNo` | `string` | 是 | 门店选中的已发布 SKU 版本 |
+| `operationNo` | `string` | 是 | 本次升级报价请求号 |
+| `expectedEntitlementVersion` | `number` | 是 | 门店当前权益版本，用于防止按过期权益折算 |
+| `currency` | `string` | 是 | 报价币种 |
 
 ### ManagementAudit
 
@@ -16053,6 +16321,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -16103,6 +16372,10 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `isOwner` | `boolean` | 是 | 老板。**不受门店授权限制**，他的店都归他管 |
 | `status` | [`StaffStatus`](#staffstatus) | 是 | ACTIVE / DISABLED |
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
+| `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
+| `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
+| `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 ### MerchantStats
 
@@ -16733,6 +17006,7 @@ Processing state of the order points refund projection.
 | `requestedBy` | `string,null` | 是 | 发起的商家账号 |
 | `createdAt` | `number,null` | 是 | 发起时间（UTC 毫秒） |
 | `succeededAt` | `number,null` | 是 | 退成时间（UTC 毫秒）；未退成为空 |
+| `pendingReason` | `string,null` | 否 | 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 |
 
 ### PayServiceStatus
 
@@ -17135,6 +17409,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `qrCode` | `string` | 是 | 收款码 |
+| `voidUnpaid` | `boolean` | 否 | 同时作废这张码还没付的单：已打开的付款页立即不能付 |
 
 ### Qualification
 
@@ -18730,6 +19005,7 @@ Processing state of a persisted stock synchronization command.
 | `selfOperated` | `boolean` | 否 | 所属主体是不是平台自营（mch_entity.self_operated）。后端免资质按它判， 「调整经营类目」面板标不标「需资质」也按它 —— **不要改回读 businessMode**： 那一列每家新店默认都是 SELF_OPERATED，包括第三方商家的店（TDD-门店经营类目 §10） |
 | `slug` | `string` | 否 | 门店代码（V357）：店主自己定的那一串，对外链接 `hxmall.top/s/<代码>` 里露出来的那一段。 **空 = 还没设过**，链接回落系统发的店铺码（6 位随机大写，读不出是谁家的店）。 格式与保留词的判据在后端 `StoreSlugs`，端上那份提示要与它同口径 —— 提交回来才报错的话，店主得试几次才知道规则。 |
 | `shareUrl` | `string` | 否 | 这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。 **空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 ### StoreActivity
 
@@ -19173,6 +19449,7 @@ StorePointType 的 status 取值域，按服务端契约校验。
 | `isDefault` | `boolean,null` | 否 | 是不是主体的默认门店（只读） |
 | `planSuspended` | `boolean,null` | 否 | 是不是被方案降级压成只读的（只读）。true 时下一步是续费，不是「恢复营业」 |
 | `state` | [`StoreState`](#storestate) \| `null` | 否 | 门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推 |
+| `loginCode` | `string,null` | 否 | 门店代码（8 位，员工门店代码登录用；19 号方案 A11） |
 
 ### StoreQrcode
 

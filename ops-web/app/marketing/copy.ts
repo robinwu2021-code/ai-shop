@@ -237,7 +237,7 @@ const zh = {
   toastSlotSaved: "已保存内容位",
 
   readOnlyWhat: "券发放与预算调整",
-  readOnlyNote: "不能发券、启停或归档",
+  readOnlyNote: "不能新建、改预算、启停或归档",
   couponNotice:
     "预算是唯一挡住「发着发着超支」的地方：超预算的发放会被直接拒绝，改预算也不能改到低于已发放金额。客服的补偿券走同一套校验（矩阵 §2.3）。",
   // 这里列的「不是平台场次」：后端 /ops/campaigns 返回的是店铺级活动（商家自己建的），
@@ -543,7 +543,7 @@ const en: typeof zh = {
   toastSlotSaved: "Content slot saved",
 
   readOnlyWhat: "coupon issuing & budget changes",
-  readOnlyNote: "cannot issue coupons, pause them or archive",
+  readOnlyNote: "cannot create coupons, change budgets, pause or archive",
   couponNotice:
     "The budget is the only thing standing between you and quietly overspending: an issue that exceeds it is rejected outright, and the budget itself cannot be lowered below what has already been issued. Support's goodwill coupons go through the same checks (matrix §2.3).",
   campaignNotice:

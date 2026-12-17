@@ -38,6 +38,10 @@ public enum DocumentType {
         for(var type:values()) {
             if(!type.prefix.matches("[A-Z]{2,3}") || !prefixes.add(type.prefix))
                 throw new IllegalStateException("Duplicate or invalid document prefix: "+type);
+            // 22 号 D1：前缀须先在注册表登记，且注册表说这个前缀由单据号服务发号
+            var entry=NumberPrefixRegistry.get().require(type.prefix);
+            if(NumberPrefixRegistry.PLANNED.equals(entry.format()) || NumberPrefixRegistry.RESERVED.equals(entry.format()))
+                throw new IllegalStateException("Document prefix registered as "+entry.format()+": "+type);
         }
     }
 }

@@ -24,9 +24,9 @@ class BizPermsTest {
     void multipleRolesUnion() {
         Set<String> both = Set.of(BizPerms.CLERK, BizPerms.COURIER);
 
-        assertThat(BizPerms.can(both, BizPerms.VERIFY)).as("店员带来的核销").isTrue();
-        assertThat(BizPerms.can(both, BizPerms.SHIP)).as("配送员带来的发货").isTrue();
-        assertThat(BizPerms.can(both, BizPerms.STOCK)).isTrue();
+        assertThat(BizPerms.can(both, BizPerms.ORDER_CREATE)).as("收银建单").isTrue();
+        assertThat(BizPerms.can(both, BizPerms.DELIVERY_SELF)).as("配送本人任务").isTrue();
+        assertThat(BizPerms.can(both, BizPerms.STOCK)).as("D-4：店员与配送员都不改库存").isFalse();
 
         // 并集不该凭空长出谁都没有的权限
         assertThat(BizPerms.can(both, BizPerms.GOODS)).as("两个角色都没有改价").isFalse();
@@ -50,7 +50,7 @@ class BizPermsTest {
     void unknownRoleGrantsNothing() {
         assertThat(BizPerms.can(Set.of("SOMETHING_NEW"), BizPerms.ORDER_VIEW)).isFalse();
         // 但它与已知角色并存时，已知的那份仍然生效
-        assertThat(BizPerms.can(Set.of("SOMETHING_NEW", BizPerms.CLERK), BizPerms.VERIFY)).isTrue();
+        assertThat(BizPerms.can(Set.of("SOMETHING_NEW", BizPerms.CLERK), BizPerms.ORDER_CREATE)).isTrue();
     }
 
     @Test
@@ -65,13 +65,13 @@ class BizPermsTest {
                 .as("授权别人 = 扩散权限；建店停店改的是主体结构")
                 .isFalse();
 
-        // 但经营面是全的
-        assertThat(BizPerms.can(mgr, BizPerms.GOODS)).isTrue();
-        assertThat(BizPerms.can(mgr, BizPerms.STORE)).as("改自己店的装修可以").isTrue();
+        // 仅订单和班次
+        assertThat(BizPerms.can(mgr, BizPerms.ORDER_VIEW)).isTrue();
+        assertThat(BizPerms.can(mgr, BizPerms.STORE)).isFalse();
     }
 
     @Test
-    @DisplayName("★ 履约三档各归各：理货不核销、配送不进货、店员两样都做")
+    @DisplayName("★ 履约三档各归各：理货不核销、配送不进货、收银不兼履约")
     void fulfillmentSplitsThreeWays() {
         assertThat(BizPerms.can(Set.of(BizPerms.PICKER), BizPerms.RECEIVE)).isTrue();
         assertThat(BizPerms.can(Set.of(BizPerms.PICKER), BizPerms.VERIFY))
@@ -79,20 +79,20 @@ class BizPermsTest {
         assertThat(BizPerms.can(Set.of(BizPerms.PICKER), BizPerms.ORDER_VIEW))
                 .as("分拣单本身够用且不含金额，给订单权限是多给").isFalse();
 
-        assertThat(BizPerms.can(Set.of(BizPerms.COURIER), BizPerms.SHIP)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.COURIER), BizPerms.DELIVERY_SELF)).isTrue();
         assertThat(BizPerms.can(Set.of(BizPerms.COURIER), BizPerms.RECEIVE)).isFalse();
 
-        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.RECEIVE)).isTrue();
-        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.VERIFY)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.RECEIVE)).isFalse();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.VERIFY)).isFalse();
     }
 
     @Test
-    @DisplayName("★ 客服只对着顾客说话：评价/售后/看单，不碰货与钱")
+    @DisplayName("★ 客服只对着顾客说话：仅评价，不碰货与钱")
     void csOnlyTalksToCustomers() {
         Set<String> cs = Set.of(BizPerms.CS);
         assertThat(BizPerms.can(cs, BizPerms.REVIEW)).isTrue();
-        assertThat(BizPerms.can(cs, BizPerms.AFTERSALE)).isTrue();
-        assertThat(BizPerms.can(cs, BizPerms.ORDER_VIEW)).isTrue();
+        assertThat(BizPerms.can(cs, BizPerms.AFTERSALE)).isFalse();
+        assertThat(BizPerms.can(cs, BizPerms.ORDER_VIEW)).isFalse();
 
         assertThat(BizPerms.can(cs, BizPerms.VERIFY)).isFalse();
         assertThat(BizPerms.can(cs, BizPerms.STOCK)).isFalse();
@@ -122,14 +122,14 @@ class BizPermsTest {
                 Map.of("ST-A", BizPerms.of(Set.of(BizPerms.MANAGER)), "ST-B", BizPerms.of(Set.of(BizPerms.CLERK))));
 
         assertThat(ctx.staffRoles()).containsExactly(BizPerms.MANAGER);
-        assertThat(ctx.can(BizPerms.GOODS)).as("在 A 店是店长，能改价").isTrue();
+        assertThat(ctx.can(BizPerms.ORDER_VIEW)).as("在 A 店是店长，能查订单").isTrue();
 
         BizContext atB = ctx.withStore("ST-B");
         assertThat(atB.staffRoles()).containsExactly(BizPerms.CLERK);
-        assertThat(atB.can(BizPerms.GOODS))
+        assertThat(atB.can(BizPerms.ORDER_VIEW))
                 .as("切到 B 店他只是店员 —— 角色跟着门店走，不跟着人走")
                 .isFalse();
-        assertThat(atB.can(BizPerms.VERIFY)).isTrue();
+        assertThat(atB.can(BizPerms.ORDER_CREATE)).isTrue();
 
         // 没被授权的第三家店：零权限
         assertThat(ctx.withStore("ST-C").staffRoles()).isEmpty();
@@ -159,21 +159,68 @@ class BizPermsTest {
     @DisplayName("★ App 里还没有入口的码：角色页不下发，但仍可持有 —— 存量角色照常保存")
     void codesWithoutAppEntryAreHiddenButStillAssignable() {
         // TDD-B端角色页收起未接入App的权限码：收的是界面，不是后端校验
-        for (String hidden : Set.of(BizPerms.ORDER_CREATE, BizPerms.BOOKING_VIEW, BizPerms.SERVICE_TASK_SELF,
-                BizPerms.PRICING_CONFIG_READ, BizPerms.PAY_ORDER_VIEW, BizPerms.PAY_OFFLINE_RECORD,
-                BizPerms.ENT_USE, BizPerms.CASH_RECEIVE, BizPerms.REPORT_EXPORT)) {
+        for (String hidden : Set.of(
+                BizPerms.PRICING_CONFIG_READ, BizPerms.PAY_ORDER_VIEW,
+                BizPerms.ENT_USE)) {
             assertThat(BizPerms.selectableCodes()).as(hidden + " 不该出现在角色页").doesNotContain(hidden);
             assertThat(BizPerms.assignableCodes()).as(hidden + " 仍可由自定义角色持有").contains(hidden);
         }
         // App 里有入口的照常下发
+        assertThat(BizPerms.selectableCodes()).contains(BizPerms.SERVICE_TASK_SELF, BizPerms.DELIVERY_SELF, BizPerms.REVIEW);
+        // 22 号 D8：店长导出报表在 App 有入口，自订角色可勾
         assertThat(BizPerms.selectableCodes()).contains(BizPerms.GOODS, BizPerms.FINANCE, BizPerms.PAY_COLLECT,
-                BizPerms.INVOICE_ISSUE, BizPerms.SV_RECHARGE_RECEIVE, BizPerms.PRINT_EXTRA);
+                BizPerms.INVOICE_ISSUE, BizPerms.SV_RECHARGE_RECEIVE, BizPerms.PRINT_EXTRA, BizPerms.REPORT_EXPORT);
         // 可见列表只会比可持有列表小，不会多出码来
         assertThat(BizPerms.assignableCodes()).containsAll(BizPerms.selectableCodes());
-        assertThat(BizPerms.assignableCodes().size() - BizPerms.selectableCodes().size()).isEqualTo(28);
+        assertThat(BizPerms.assignableCodes().size() - BizPerms.selectableCodes().size()).isEqualTo(19);
+        assertThat(BizPerms.selectableCodes()).contains(BizPerms.PAY_OFFLINE_RECORD, BizPerms.ORDER_CREATE, BizPerms.ORDER_REPRICE,
+                BizPerms.INVOICE_TAX_OVERRIDE, BizPerms.BOOKING_VIEW, BizPerms.BOOKING_MANAGE, BizPerms.CASH_RECEIVE);
         // 预置角色不受影响：店员照样能建单、看预约
         assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.ORDER_CREATE)).isTrue();
-        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.BOOKING_VIEW)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK), BizPerms.BOOKING_VIEW)).isFalse();
     }
 
+
+    @Test
+    @DisplayName("★★★ 手持 POS（15 号执行方案 §2.5）：店员收现金、刷卡收款、交自己的班，不改库存；店长收退款与全部 pos:*")
+    void posRolesFollowUnifiedAuthPlan() {
+        Set<String> clerk = Set.of(BizPerms.CLERK);
+        assertThat(BizPerms.can(clerk, BizPerms.CASH_RECEIVE)).isTrue();
+        assertThat(BizPerms.can(clerk, BizPerms.PAY_COLLECT)).isFalse();
+        assertThat(BizPerms.can(clerk, BizPerms.POS_SHIFT_OWN)).isTrue();
+        assertThat(BizPerms.can(clerk, BizPerms.STOCK)).as("D-4：收银员没有库存权限").isFalse();
+        assertThat(BizPerms.can(clerk, BizPerms.PAY_REFUND)).isFalse();
+        assertThat(BizPerms.can(clerk, BizPerms.POS_SHIFT_OTHERS)).isFalse();
+        assertThat(BizPerms.can(Set.of(BizPerms.PICKER), BizPerms.STOCK)).isTrue();
+        assertThat(BizPerms.can(Set.of(BizPerms.CLERK, BizPerms.PICKER), BizPerms.STOCK)).as("兼理货取并集").isTrue();
+
+        Set<String> manager = Set.of(BizPerms.MANAGER);
+        List<String> pos = List.of(BizPerms.POS_SHIFT_OWN, BizPerms.POS_SHIFT_OTHERS, BizPerms.POS_SHIFT_DAYEND,
+                BizPerms.POS_CASH_DRAWER, BizPerms.POS_CASH_OUT, BizPerms.POS_REFUND_NORECEIPT, BizPerms.POS_DINE_VOID,
+                BizPerms.POS_DINE_GIFT, BizPerms.POS_DINE_MERGE, BizPerms.POS_TERMINAL_ACTIVATE, BizPerms.POS_DEVICE,
+                BizPerms.POS_DEVICE_UPDATE, BizPerms.POS_OFFLINE_LARGE);
+        assertThat(pos).hasSize(13).allMatch(c -> c.startsWith("pos:"));
+        for (String code : pos) {
+            assertThat(BizPerms.can(manager, code)).as(code).isEqualTo(code.equals(BizPerms.POS_SHIFT_OTHERS));
+            assertThat(BizPerms.LABELS).as("%s 要有一句话说明", code).containsKey(code);
+            assertThat(BizPerms.selectableCodes()).as("%s 老板可在自定义角色里勾", code).contains(code);
+        }
+        for (String code : List.of(BizPerms.PAY_REFUND, BizPerms.PAY_STATEMENT, BizPerms.CASH_RECEIVE, BizPerms.PAY_COLLECT)) {
+            assertThat(BizPerms.can(manager, code)).as(code).isEqualTo(code.equals(BizPerms.POS_SHIFT_OTHERS));
+        }
+        assertThat(BizPerms.can(manager, BizPerms.FINANCE)).as("结算仍只给老板").isFalse();
+    }
+
+    @Test
+    void minimalRoleGrants() {
+        assertThat(BizPerms.of(Set.of("CLERK"))).containsExactlyInAnyOrder(
+                BizPerms.ORDER_CREATE, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN);
+        assertThat(BizPerms.of(Set.of("ORDER_TAKER"))).containsExactly(BizPerms.ORDER_CREATE);
+        assertThat(BizPerms.of(Set.of("TECHNICIAN"))).containsExactly(BizPerms.SERVICE_TASK_SELF);
+        assertThat(BizPerms.of(Set.of("MANAGER"))).containsExactlyInAnyOrder(
+                BizPerms.ORDER_VIEW, BizPerms.POS_SHIFT_OTHERS);
+        assertThat(BizPerms.of(Set.of("COURIER"))).containsExactly("biz:delivery:self");
+        assertThat(BizPerms.of(Set.of("CS"))).containsExactly(BizPerms.REVIEW);
+        assertThat(BizPerms.of(Set.of("PICKER"))).containsExactlyInAnyOrder(BizPerms.STOCK, BizPerms.RECEIVE);
+    }
 }

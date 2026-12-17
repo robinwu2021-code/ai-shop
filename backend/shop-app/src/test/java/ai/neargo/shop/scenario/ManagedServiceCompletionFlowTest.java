@@ -80,7 +80,7 @@ class ManagedServiceCompletionFlowTest {
         assertThat(status(sub)).isEqualTo("COMPLETED");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 sub))
                 .isNotNull();
@@ -120,8 +120,8 @@ class ManagedServiceCompletionFlowTest {
     private String seed(boolean managed) {
         String sub = OrderReceiptFixture.seed(jdbc, "checkout-buyer");
         jdbc.update(
-                "UPDATE ord_sub_order SET fulfillment='STORE_VERIFY',status='FULFILLING',"
-                        + "fulfillment_authority=?,source_operation_no=? WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET fulfillment='STORE_VERIFY',status='FULFILLING',"
+                        + "fulfillment_authority=?,source_operation_no=? WHERE store_order_no=?",
                 managed ? "SERVICE_EXECUTION" : null,
                 managed ? "op-" + sub : null,
                 sub);
@@ -132,7 +132,7 @@ class ManagedServiceCompletionFlowTest {
         assertThat(status(sub)).isEqualTo("FULFILLING");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 sub))
                 .isNull();
@@ -141,7 +141,7 @@ class ManagedServiceCompletionFlowTest {
 
     private String status(String sub) {
         return jdbc.queryForObject(
-                "SELECT status FROM ord_sub_order WHERE sub_order_no=?", String.class, sub);
+                "SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, sub);
     }
 
     private long completionLogs(String sub) {

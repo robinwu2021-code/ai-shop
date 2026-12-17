@@ -1,0 +1,20 @@
+package ai.neargo.shop.spi.pay;
+
+/**
+ * 收款单（出码、付款链接）原路退款，在支付服务那边（订单改造 C8）。同一个 {@code outRefundNo} 重发回同一笔退款，可拿来回查。
+ */
+public interface CollectionRefundPort {
+
+    /**
+     * {@code status}：SUCCEEDED 已退、FAILED 失败、PROCESSING 处理中（结果走事件或回查）。
+     * {@code failCode}：失败时渠道给的原因码；{@code pendingReason}：处理中的子原因，{@code MANUAL_CONFIRM} 待人工确认。
+     */
+    record Result(String refundNo, String status, Long succeededAt, String failCode, String pendingReason) {
+        public Result(String refundNo, String status, Long succeededAt) {
+            this(refundNo, status, succeededAt, null, null);
+        }
+    }
+
+    Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
+                  String outRefundNo);
+}

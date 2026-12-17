@@ -1,4 +1,5 @@
 package ai.neargo.shop.scenario;
+import ai.neargo.shop.support.MerchantApplications;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -281,11 +282,16 @@ class MerchantRoleFlowTest {
         for(var option:json.readTree(body).get("data")) actual.add(option.get("code").asText());
         // 门店付款方式只给属主（TDD-门店付款方式-App设置 Q2 / AC6）：老板也不能把它授给店长、店员
         assertThat(actual).doesNotContain(ai.neargo.shop.auth.BizPerms.PAY_STORE_METHOD);
-        // App 里还没有入口的 29 个码不下发（TDD-B端角色页收起未接入App的权限码）：收银建单、预约、服务任务、
-        // 结账规则与税配置、收款记录与 App 外收款、权益、线下实收、报表导出。后端仍接受它们，见 BizPermsTest
-        assertThat(actual).doesNotContain("biz:order:create", "biz:booking:view", "biz:service:task:self",
-                "biz:pricing:config:read", "mch:pay:order:view", "pay:ent:use", "biz:report:export");
+        // Pocket 已接入建单、预约、报表和收银。V767 已开放本人任务，敏感授权仍不开放。
+        assertThat(actual).doesNotContain("biz:pricing:config:read","mch:pay:order:view",
+                "pay:ent:use","biz:staff:pwd-reset","biz:sv:refund");
         assertThat(actual).containsExactlyInAnyOrderElementsOf(Set.of(
+                "biz:order:reprice","biz:order:create","biz:booking:view","biz:booking:manage","biz:report:export",
+                "biz:invoice:tax-override","pay:cash:receive","mch:pay:cash:refund","mch:pay:offline:record",
+                "pos:shift:own","pos:shift:others","pos:shift:dayend","pos:cash:out","pos:cash:drawer",
+                "pos:dine:gift","pos:dine:void","pos:dine:merge","pos:terminal:activate","pos:device",
+                "pos:device:update","pos:offline:large","pos:refund:noreceipt",
+                "biz:service:task:self","biz:delivery:self",
                 "biz:receive","biz:verify","biz:ship","biz:order:view","biz:stock","biz:goods",
                 "biz:campaign","biz:review","biz:aftersale","biz:customer","biz:store","biz:finance",
                 "pay:sv:recharge:create","pay:sv:recharge:receive","pay:sv:recharge:read","pay:sv:account:read",
@@ -357,6 +363,7 @@ class MerchantRoleFlowTest {
          * 那张表只认预置角色，于是自定义角色的权限**一个都不下发**。
          * 表现不是报错，是「这个功能看起来还没做」：后端放行，界面不画入口。
          */
+        assertThat(json.readTree(scope).get("data").get("staffRoleNames").get(roleCode).asString()).isEqualTo("夜班店员");
         assertThat(scope).as("端上照它裁剪入口").contains("biz:campaign").contains("biz:order:view");
         // 反面：没授的码不能凭空出现
         assertThat(scope).doesNotContain("biz:store:admin");
@@ -388,15 +395,11 @@ class MerchantRoleFlowTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = login(phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + opsLogin())

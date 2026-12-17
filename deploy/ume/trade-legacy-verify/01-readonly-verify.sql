@@ -89,5 +89,5 @@ SELECT 'Q3', 'v2→full ord_appointment',COUNT(*) FROM n_trade_v2.ord_appointmen
 -- Q4 谁还连着旧库 / 过渡库（看来源主机，判断 .80/.81/166 各实例实际用哪个库）
 SELECT 'Q4', db, SUBSTRING_INDEX(host, ':', 1) AS client, user, COUNT(*) AS conns
 FROM information_schema.PROCESSLIST
-WHERE db IN ('ai_shop_ume', 'n_trade_v2', 'n_trade_retail', 'n_trade_full', 'n_platform')
+WHERE db IN ('ai_shop_ume', 'n_trade_v2', 'n_trade_retail', 'n_trade_full', 'n_base')
 GROUP BY db, client, user ORDER BY db, client;

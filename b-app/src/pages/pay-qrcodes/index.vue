@@ -81,10 +81,13 @@ async function create() {
 }
 
 async function disable(c: PayQrCode) {
-  const ok = await confirm({ title: String(t("bizPay.qr.disableConfirm")), hint: String(t("bizPay.qr.disableHint")), danger: true });
+  const how = await pick({ title: String(t("bizPay.qr.disableConfirm")), items: [String(t("bizPay.qr.disable")), String(t("bizPay.qr.disableVoid"))] });
+  if (how == null) return;
+  const voidUnpaid = how === 1;
+  const ok = await confirm({ title: String(t("bizPay.qr.disableConfirm")), hint: String(t(voidUnpaid ? "bizPay.qr.disableVoidHint" : "bizPay.qr.disableHint")), danger: true });
   if (!ok) return;
   try {
-    await api.mPayDisableQrCode(c.qrCode);
+    await api.mPayDisableQrCode(c.qrCode, voidUnpaid);
     await load();
   } catch (e) {
     uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });

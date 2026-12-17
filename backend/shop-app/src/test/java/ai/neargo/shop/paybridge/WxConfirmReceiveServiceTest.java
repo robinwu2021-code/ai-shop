@@ -48,8 +48,8 @@ class WxConfirmReceiveServiceTest {
         when(logistics.signedShipments(anyInt()))
                 .thenReturn(List.of(new SignedShipment("SH-1", "SUB-1", signedAtMillis)));
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("SUB-1");
-        sub.setOrderNo("SO-1");
+        sub.setStoreOrderNo("SUB-1");
+        sub.setPayGroupNo("SO-1");
         when(subOrderMapper.selectOne(any())).thenReturn(sub);
         TrdShippingUpload row = new TrdShippingUpload();
         row.setId(7L);
@@ -142,8 +142,8 @@ class WxConfirmReceiveServiceTest {
                 new SignedShipment("SH-1", "SUB-1", 1_791_400_000_000L),
                 new SignedShipment("SH-2", "SUB-2", 1_791_500_000_000L)));
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("SUB-1");
-        sub.setOrderNo("SO-1");
+        sub.setStoreOrderNo("SUB-1");
+        sub.setPayGroupNo("SO-1");
         when(subOrderMapper.selectOne(any())).thenReturn(sub);
         TrdShippingUpload row = new TrdShippingUpload();
         row.setId(7L);

@@ -1,6 +1,5 @@
 package ai.neargo.shop.portal.ops;
 
-import ai.neargo.commerce.api.mall.reporting.PurchaseOrderQueryPort;
 import ai.neargo.commerce.api.mall.reporting.PurchaseReporting.*;
 import ai.neargo.shop.commercebridge.PlatformMallAccess;
 import ai.neargo.shop.commercebridge.PlatformMallReporting;
@@ -12,7 +11,6 @@ import ai.neargo.shop.merchant.plan.EntityPlanPurchaseService;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -65,7 +63,7 @@ class OpsPlatformMallControllerTest {
         verifyNoInteractions(access,reports);
     }
     @Test void cashIsUnavailableWhilePaymentsOnlyLiveInNearPay() throws Exception {
-        var real=new PlatformMallReporting(mock(PurchaseOrderQueryPort.class),mock(EntityPlanPurchaseService.class));
+        var real=new PlatformMallReporting(mock(ai.neargo.shop.commercebridge.PlatstoreCalls.class),mock(EntityPlanPurchaseService.class));
         var actual=MockMvcBuilders.standaloneSetup(new OpsPlatformMallController(access,real)).setControllerAdvice(new GlobalExceptionHandler()).build();
         actual.perform(get("/ops/platform-mall/cash").param("fromInclusive","0").param("toExclusive","1000"))
                 .andExpect(jsonPath("$.code").value(ErrorCode.PAY_STANDALONE_UNAVAILABLE.code()));

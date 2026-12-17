@@ -47,8 +47,7 @@ public class BootstrapConfigServiceImpl implements BootstrapConfigService {
      *
      * <p>为什么要合：运营端那一屏能改的开关此前<b>到不了 C 端</b> —— 端上拿到的只有
      * yml 里那几个，而 yml 改了要重启。于是「运营后台一键关」对 C 端的任何行为都不成立。
-     * 合流之后，像 {@code merchant.apply.mp-visible}（小程序显不显示入驻入口）
-     * 这种会影响小程序审核的开关，被驳回时**关一下就止血**，不用重新发版重新提审。
+     * 合流之后，会影响小程序审核的开关被驳回时**关一下就止血**，不用重新发版重新提审。
      *
      * <p>同名时以**运营端为准**：他改了就该生效，yml 是兜底不是覆盖。
      */

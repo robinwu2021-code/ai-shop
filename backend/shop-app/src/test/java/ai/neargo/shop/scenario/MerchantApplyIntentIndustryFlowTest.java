@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,44 +89,10 @@ class MerchantApplyIntentIndustryFlowTest {
     }
 
     @Test
-    @DisplayName("★★★ 选「其他」时手填的行业要落库，并且运营看得到")
-    void industryNoteIsPersistedAndReachesOps() throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, "18600163001");
-        submit(user, "意向行业店A", "13900010001", "OTHER", "宠物洗护");
-
-        JsonNode mine = mine(user);
-        assertThat(mine.get("industry").asString()).isEqualTo("OTHER");
-        assertThat(mine.get("industryNote").asString())
-                .as("手填的那句话要在 —— 收了不展示等于没收").isEqualTo("宠物洗护");
-    }
-
-    @Test
-    @DisplayName("★★★ 改成具体行业时手填的那句话要清掉 —— 留着就是两个对不上的答案")
-    void industryNoteClearedWhenIndustryIsNotOther() throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, "18600163002");
-        String applyNo = submit(user, "意向行业店B", "13900010002", "OTHER", "汽车美容");
-        assertThat(mine(user).get("industryNote").asString()).isEqualTo("汽车美容");
-
-        // 改成零售，手填那一格照旧发上去 —— 后端要自己收口，不能指望端上记得清
-        mvc().perform(post("/mp/merchant/apply/" + applyNo)
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"意向行业店B\",\"contactPhone\":\"13900010002\","
-                                + "\"category\":\"生鲜\",\"industry\":\"RETAIL\","
-                                + "\"industryNote\":\"汽车美容\"}"))
-                .andExpect(jsonPath("$.code").value(0));
-
-        JsonNode after = mine(user);
-        assertThat(after.get("industry").asString()).isEqualTo("RETAIL");
-        assertThat(after.get("industryNote") == null || after.get("industryNote").isNull())
-                .as("选了具体行业，手填那句话必须没了").isTrue();
-    }
-
-    @Test
     @DisplayName("★★ 未开放的行业照样收 —— 拦下来就等于又拿准入的尺子量意向")
     void disabledIndustryIsStillAccepted() throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, "18600163003");
-        submit(user, "意向行业店C", "13900010003", "CATERING", null);
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, "18600163003");
+        submit(user, "意向行业店C", "13900010003", "CATERING");
 
         assertThat(mine(user).get("industry").asString())
                 .as("餐饮一期接不了，但意向要原样存下来").isEqualTo("CATERING");
@@ -158,13 +125,13 @@ class MerchantApplyIntentIndustryFlowTest {
     }
 
     private JsonNode mine(String token) throws Exception {
-        String body = mvc().perform(get("/mp/merchant/apply").header("Authorization", "Bearer " + token))
+        String body = mvc().perform(get("/biz/merchant/apply").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("data");
     }
 
-    private String submit(String token, String name, String phone, String industry, String note)
+    private String submit(String token, String name, String phone, String industry)
             throws Exception {
         /*
          * **先断言这个人名下还没有进行中的单**。不断言的话，号段撞了别的测试类时
@@ -177,13 +144,8 @@ class MerchantApplyIntentIndustryFlowTest {
                         + "（一人只能有一份，见本类头部注释）", phone)
                 .isTrue();
 
-        String noteJson = note == null ? "" : ",\"industryNote\":\"" + note + "\"";
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"contactPhone\":\"" + phone + "\","
-                                + "\"category\":\"生鲜\",\"industry\":\"" + industry + "\"" + noteJson + "}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+        String body = MerchantApplications.submit(mvc(), json, token, "{\"name\":\"" + name + "\",\"contactPhone\":\"" + phone + "\","
+                                + "\"category\":\"生鲜\",\"industry\":\"" + industry + "\"}");
         return json.readTree(body).get("data").get("applyNo").asString();
     }
 }

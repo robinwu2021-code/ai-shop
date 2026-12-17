@@ -51,11 +51,11 @@ class LineRefundDataFlowTest {
         addToCart(token, "G0002", "SK0003", 2);
         addToCart(token, "G0001", "SK0001", 1);
         String payNo = createAndPay(token, "line-snap");
-        for (String sub : jdbc.queryForList("select sub_order_no from ord_sub_order where order_no = ?", String.class, payNo)) {
+        for (String sub : jdbc.queryForList("select store_order_no from ord_store_order where pay_group_no = ?", String.class, payNo)) {
             Long goodsPaid = jdbc.queryForObject(
-                    "select pay_amount - coalesce(freight_amount, 0) from ord_sub_order where sub_order_no = ?", Long.class, sub);
+                    "select pay_amount - coalesce(freight_amount, 0) from ord_store_order where store_order_no = ?", Long.class, sub);
             Long sum = jdbc.queryForObject(
-                    "select coalesce(sum(paid_share_minor), 0) from ord_item where sub_order_no = ?", Long.class, sub);
+                    "select coalesce(sum(paid_share_minor), 0) from ord_item where store_order_no = ?", Long.class, sub);
             assertThat(sum).as("子单 %s 的行实付快照没落或 Σ 不等", sub).isEqualTo(goodsPaid).isPositive();
         }
 
@@ -73,9 +73,9 @@ class LineRefundDataFlowTest {
     @Test
     @DisplayName("★★ AC21 / AC22 V404 的两条回填在 H2 上能执行，且结果对（存量完成时刻、存量已退款标 FULL）")
     void backfillStatementsWork() throws Exception {
-        jdbc.update("insert into ord_sub_order (sub_order_no, order_no, user_no, entity_no, status, pay_amount, goods_amount, "
+        jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, status, pay_amount, goods_amount, "
                 + "version, deleted, created_at, updated_at) values ('BF-SUB-1', 'BF-PAY-1', 'U-BF', 'M0001', 'COMPLETED', 1000, 1000, 0, 0, now(), now())");
-        jdbc.update("insert into ord_sub_order (sub_order_no, order_no, user_no, entity_no, status, pay_amount, goods_amount, "
+        jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, status, pay_amount, goods_amount, "
                 + "version, deleted, created_at, updated_at) values ('BF-SUB-2', 'BF-PAY-2', 'U-BF', 'M0001', 'REFUNDED', 2000, 2000, 0, 0, now(), now())");
         jdbc.update("insert into ord_status_log (sub_order_no, status, at, created_at) values ('BF-SUB-1', 'COMPLETED', 111, now())");
         jdbc.update("insert into ord_status_log (sub_order_no, status, at, created_at) values ('BF-SUB-1', 'COMPLETED', 222, now())");
@@ -84,9 +84,9 @@ class LineRefundDataFlowTest {
             jdbc.update(stmt);
         }
         assertThat(completedAt("BF-SUB-1")).isEqualTo(222L);
-        assertThat(jdbc.queryForObject("select refund_progress from ord_sub_order where sub_order_no = 'BF-SUB-2'", String.class))
+        assertThat(jdbc.queryForObject("select refund_progress from ord_store_order where store_order_no = 'BF-SUB-2'", String.class))
                 .isEqualTo("FULL");
-        assertThat(jdbc.queryForObject("select refunded_minor from ord_sub_order where sub_order_no = 'BF-SUB-2'", Long.class))
+        assertThat(jdbc.queryForObject("select refunded_minor from ord_store_order where store_order_no = 'BF-SUB-2'", Long.class))
                 .as("没有售后单可取时按实付").isEqualTo(2000L);
     }
 
@@ -96,11 +96,15 @@ class LineRefundDataFlowTest {
     private static List<String> backfillStatements() throws Exception {
         Path f = Path.of("src/main/resources/db/migration/V404__line_refund_ledger.sql");
         String sql = Files.readString(f).replaceAll("(?m)^--.*$", "");
+        // D1a 之后表和列已改名（V756）；回放 V404 原文时换成现在的名字，ord_status_log 的列不改
+        sql = sql.replace("ord_sub_order", "ord_store_order")
+                .replace("s.sub_order_no", "s.store_order_no")
+                .replace("a.sub_order_no", "a.store_order_no");
         return Arrays.stream(sql.split(";")).map(String::trim).filter(s -> s.startsWith("UPDATE")).toList();
     }
 
     private Long completedAt(String sub) {
-        return jdbc.queryForObject("select completed_at from ord_sub_order where sub_order_no = ?", Long.class, sub);
+        return jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?", Long.class, sub);
     }
 
     private void addToCart(String token, String goods, String sku, int qty) throws Exception {

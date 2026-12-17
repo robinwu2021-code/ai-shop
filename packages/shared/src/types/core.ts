@@ -64,7 +64,7 @@ export type TrafficSource = "MERCHANT_OWNED" | "PLATFORM";
 export interface BootstrapConfig {
   /** 默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染 */
   defaultSkin: string;
-  /** 平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible` */
+  /** 平台开关。取值见各自的使用点 */
   features: Record<string, boolean>;
   /** 低于它要提示升级 */
   minAppVer: string;

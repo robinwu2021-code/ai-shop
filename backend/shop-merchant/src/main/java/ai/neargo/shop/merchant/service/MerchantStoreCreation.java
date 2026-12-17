@@ -1,12 +1,13 @@
 package ai.neargo.shop.merchant.service;
 
 import ai.neargo.commerce.api.common.*;
-import ai.neargo.commerce.api.subscription.*;
 import ai.neargo.shop.common.*;
 import ai.neargo.shop.merchant.entity.MchStore;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Optional;
 
@@ -21,27 +22,31 @@ public class MerchantStoreCreation {
                 String entity,
                 StoreAdminService.CreateCommand command,
                 String proposedStore);
+    }
 
-        void forInsertedStore(InitializeStoreCommand command, Runnable initialize);
-        default void forInsertedStore(InitializeStoreCommand command, String targetOwner, Runnable initialize) {
-            forInsertedStore(command, initialize);
-        }
+    /** The mall side of a new store. */
+    public interface Mall {
+        /** False only when the mall answered that this business type has no free plan on sale. */
+        boolean offers(String businessType);
+
+        /** Called once the store is committed; must not throw. */
+        void created(String storeNo);
     }
 
     private final boolean enabled;
     private final Optional<Session> session;
-    private final Optional<StoreProvisioningFacade> provisioning;
+    private final Optional<Mall> mall;
 
     public MerchantStoreCreation(
             @Value("${commerce.store-creation.enabled:false}") boolean enabled,
             Optional<Session> session,
-            Optional<StoreProvisioningFacade> provisioning) {
+            Optional<Mall> mall) {
         this.enabled = enabled;
         this.session = session;
-        this.provisioning = provisioning;
-        if (enabled && (session.isEmpty() || provisioning.isEmpty()))
+        this.mall = mall;
+        if (enabled && (session.isEmpty() || mall.isEmpty()))
             throw new IllegalStateException(
-                    "Store creation requires the embedded commerce module and host authority");
+                    "Store creation requires commerce.enabled and the host authority");
     }
 
     public ActorContext actor(String expectedOwner) {
@@ -76,28 +81,19 @@ public class MerchantStoreCreation {
         }
         if (actor == null || type == null || !type.matches("[A-Za-z0-9_.:-]{1,32}"))
             throw BizException.of(ErrorCode.STORE_BUSINESS_TYPE_REQUIRED);
+        if (!mall.orElseThrow().offers(type)) throw BizException.of(ErrorCode.STORE_BUSINESS_TYPE_REQUIRED);
         row.setCommerceModel("STORE_V1");
         row.setBusinessTypeCode(type);
         row.setBusinessTypeChangedAt(System.currentTimeMillis());
     }
 
-    public void inserted(MchStore row, ActorContext actor) { inserted(row,actor,null); }
-
-    public void inserted(MchStore row, ActorContext actor, String targetOwner) {
+    /** The mall reads the store back from here, so it is told only after the commit. */
+    public void inserted(MchStore row) {
         if (!enabled) return;
-        var command =
-                new InitializeStoreCommand(
-                        new StoreRef(actor.tenantNo(), row.getStoreNo()),
-                        row.getBusinessTypeCode(),
-                        row.getStoreNo());
-        try {
-            session.orElseThrow()
-                    .forInsertedStore(
-                            command, targetOwner,
-                            () -> provisioning.orElseThrow().initializeFree(actor, command));
-        } catch (BusinessTypeUnavailableException unavailable) {
-            throw BizException.of(ErrorCode.STORE_BUSINESS_TYPE_REQUIRED);
-        }
+        var store = row.getStoreNo();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() { mall.orElseThrow().created(store); }
+        });
     }
 
     public void requireExplicitCreation() {

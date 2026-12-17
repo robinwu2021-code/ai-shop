@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
@@ -73,15 +74,11 @@ class CrossRealmRejectionTest {
      */
     private String merchantToken() throws Exception {
         String phone = "13500135802";
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String apply = mvc().perform(post("/mp/merchant/apply")
-                        .header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"跨端隔离测试店\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String apply = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"跨端隔离测试店\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(apply).get("data").get("applyNo").asString();
 
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")

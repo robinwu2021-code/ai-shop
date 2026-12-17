@@ -1330,7 +1330,7 @@ export interface OfflineRecordVoidReq {
 }
 
 // 平台商城的请求体住在 ./mall.ts（与 commerce-mall-openapi.json 逐字一致）；转出给 OpenAPI 生成器
-export type { MallQuoteRequest, MallPlaceRequest, MallRefundSelection, MallRefundRequest, MallOfflineClaimRequest } from "./mall";
+export type { MallQuoteRequest, MallUpgradeQuoteRequest, MallPlaceRequest, MallRefundSelection, MallRefundRequest, MallOfflineClaimRequest } from "./mall";
 
 /** 保存门店付款方式（TDD-门店付款方式-App设置） */
 export interface PayStoreMethodReq {
@@ -1432,4 +1432,6 @@ export interface RoleRefReq {
 export interface QrCodeRefReq {
   /** 收款码 */
   qrCode: string;
+  /** 同时作废这张码还没付的单：已打开的付款页立即不能付 */
+  voidUnpaid?: boolean;
 }

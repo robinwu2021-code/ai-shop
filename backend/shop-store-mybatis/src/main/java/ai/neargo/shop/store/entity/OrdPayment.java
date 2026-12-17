@@ -36,7 +36,7 @@ public class OrdPayment extends BaseEntity {
     private String method;
 
     /** 所属支付单号；订金挂在预约单、到店单时可为空 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 收款挂靠对象：ORDER 支付单、SUB_ORDER 商家订单、APPOINTMENT 预约单、VISIT 到店单 */
     private String bizType;
@@ -45,12 +45,12 @@ public class OrdPayment extends BaseEntity {
     private String bizNo;
 
     /** 对应商家订单号（门店代收时） */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 收款来源：ONLINE 线上支付回执、OFFLINE 线下记账、STORE_COLLECT 门店代收、EXTERNAL_VOUCHER 外部凭证核销、ROOM_CHARGE 挂房账 */
     private String source;
 
-    /** 用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账 */
+    /** 用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款） */
     private String purpose;
 
     /** 备注 */
@@ -116,7 +116,7 @@ public class OrdPayment extends BaseEntity {
     /** 异常收款原因：DUPLICATE 重复支付、LATE 关单后到账、AMOUNT_MISMATCH 金额不符 */
     private String exceptionReason;
 
-    /** 异常收款原路退回的退款单号（支付库） */
+    /** near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key） */
     private String refundNo;
 
     /** 调用方业务身份键（同一来源同一键只记一笔） */
@@ -127,4 +127,7 @@ public class OrdPayment extends BaseEntity {
 
     /** 线下记账创建、更正、作废和退款留痕 */
     private String offlineHistory;
+
+    /** near-pay 收款入口：CARD_TERMINAL 终端刷卡 / SCAN_CUSTOMER 扫顾客付款码 / SHOW_QR 显示收款码 / STATIC_QR 门店固定码 / PAY_LINK 付款链接 / ONLINE_CHECKOUT 线上结帐（门店代收行；扫码篇 AS-4，退款行沿用原收款行） */
+    private String payEntry;
 }

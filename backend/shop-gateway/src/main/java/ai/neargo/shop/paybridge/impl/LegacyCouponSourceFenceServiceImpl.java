@@ -495,12 +495,12 @@ public class LegacyCouponSourceFenceServiceImpl implements LegacyCouponSourceFen
     }
     private void checkDrained(String tenant, String orderNo) {
         var order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, tenant)
-                .eq(OrdOrder::getOrderNo, orderNo));
+                .eq(OrdOrder::getPayGroupNo, orderNo));
         if (order == null || !Set.of(OrdOrder.PAID, OrdOrder.CANCELLED, OrdOrder.CLOSED).contains(order.getStatus())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         var children = subs.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, tenant)
-                .eq(OrdSubOrder::getOrderNo, orderNo));
+                .eq(OrdSubOrder::getPayGroupNo, orderNo));
         if (children.isEmpty() || children.stream().anyMatch(row ->
                 !Set.of("COMPLETED", "CANCELLED", "REFUNDED").contains(row.getStatus()))) {
             throw BizException.of(ErrorCode.CONFLICT);

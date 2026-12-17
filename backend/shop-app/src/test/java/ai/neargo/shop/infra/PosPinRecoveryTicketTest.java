@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.auth.LoginUser;
@@ -63,12 +64,13 @@ class PosPinRecoveryTicketTest {
         var accounts = mock(MerchantAccountService.class);
         when(accounts.account(caller)).thenReturn(new MerchantAccountService.Account(
                 "U1", "A1", "+886912345000", "synthetic@example.invalid", true, false, null, false, false, List.of()));
-        var auth = mock(AuthService.class);
-        when(auth.verify(any())).thenAnswer(invocation -> {
-            AuthService.LoginCommand command = invocation.getArgument(0);
-            return new AuthService.VerifiedPrincipal("PHONE", "+886912345000",
-                    "test-secret".equals(command.credential()) ? "U1" : "U2");
-        });
+        var auth = mock(ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier.class);
+        // 老板 U1 的密码是 test-secret；其余一律 PASSWORD_INVALID
+        doAnswer(invocation -> {
+            if (!"U1".equals(invocation.getArgument(0)) || !"test-secret".equals(invocation.getArgument(1)))
+                throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.PASSWORD_INVALID);
+            return null;
+        }).when(auth).verifyPasswordOf(any(), any());
         var otp = mock(OtpSendService.class);
         when(otp.send(any(), any())).thenReturn(new OtpSendService.OtpSendResult(300, 60));
         when(otp.verifyAndConsume(any(), any())).thenAnswer(invocation -> {

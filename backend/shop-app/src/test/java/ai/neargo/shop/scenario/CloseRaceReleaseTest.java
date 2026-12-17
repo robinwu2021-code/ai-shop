@@ -78,7 +78,7 @@ class CloseRaceReleaseTest {
         String payNo = json.readTree(body).get("data").get("payOrderNo").asString();
 
         // 关单任务先读到了 WAIT_PAY 的那一行（旧数据）……
-        OrdOrder stale = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, payNo));
+        OrdOrder stale = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, payNo));
         // ……付款回调在这一刻落库
         mvc().perform(post("/mp/order/" + payNo + "/pay").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
@@ -97,11 +97,11 @@ class CloseRaceReleaseTest {
 
         verify(couponPort, never()).release(anyString());
         assertThat(paymentStatus(payNo)).isEqualTo("PAID");
-        assertThat(jdbc.queryForList("select status from ord_sub_order where order_no = ?", String.class, payNo))
+        assertThat(jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, payNo))
                 .doesNotContain("CANCELLED");
     }
 
     private String paymentStatus(String payNo) {
-        return jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, payNo);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, payNo);
     }
 }

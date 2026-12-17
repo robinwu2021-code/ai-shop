@@ -67,7 +67,7 @@ class OutboxConfigurationTest {
 
     @Test
     void platformAndCommonMustReportTheSameServerUuid() throws Exception {
-        var platform = mysqlSource("6a0b1c92-051e-11ef-b7aa-0242ac120002", "n_platform");
+        var platform = mysqlSource("6a0b1c92-051e-11ef-b7aa-0242ac120002", "n_base");
         var common = mysqlSource("760fcfa8-051e-11ef-b7aa-0242ac120002", "n_common");
         assertThatThrownBy(() -> JdbcOutboxStore.platformOnSameMysqlInstance(platform, common,
                 new DataSourceTransactionManager(platform), new ObjectMapper(), List.of()))

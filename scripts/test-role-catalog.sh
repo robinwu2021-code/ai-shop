@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# MySQL 9 only. Run from repo root, pass mysql client options as arguments.
+set -euo pipefail
+db="qa_role_$(date +%s)_$$"
+client=(mysql "$@" --batch --skip-column-names)
+[[ $("${client[@]}" -e 'SELECT VERSION()') == 9.* ]] || exit 2
+"${client[@]}" -e "CREATE DATABASE $db"
+trap '"${client[@]}" -e "DROP DATABASE $db"' EXIT
+sql() { "${client[@]}" "$db" "$@"; }
+assert_sql() { [[ $(sql -e "$1") == "$2" ]] || { echo "failed: $1"; exit 1; }; }
+dir=deploy/ume/n-base-four-domains
+sed -n '/^CREATE TABLE `mch_role` (/,/^)/p; /^CREATE TABLE `mch_role_point` (/,/^)/p; /^CREATE TABLE `mch_grant` (/,/^)/p' backend/shop-app/src/test/resources/db/n_base/V1__platform_design.sql | sql
+sql <<'SQL'
+CREATE TABLE mch_store(tenant_no varchar(32), entity_no varchar(32), store_no varchar(32), deleted int);
+CREATE TABLE mch_entity(tenant_no varchar(32),entity_no varchar(32),management_no varchar(32),deleted int);
+INSERT INTO mch_entity VALUES ('MAIN','A','G',0),('MAIN','B','H',0);
+INSERT INTO mch_store VALUES ('MAIN','A','S',0),('MAIN','B','T',0);
+INSERT INTO mch_role(tenant_no,entity_no,role_code,name,builtin)
+VALUES ('MAIN','*','CLERK','旧收银',1),('MAIN','*','MANAGER','店长',1),('MAIN','A','MANAGER','自定义',0);
+INSERT INTO mch_role_point(tenant_no,entity_no,role_code,perm_code)
+VALUES ('MAIN','*','CLERK','biz:order:create'),('MAIN','*','MANAGER','pos:shift:others'),('MAIN','A','MANAGER','biz:review');
+INSERT INTO mch_grant(tenant_no,management_no,actor_no,resource_type,resource_no,grant_kind,role_code,status,valid_from,deleted)
+VALUES ('MAIN','G','MCH:1','STORE','S','ROLE','CLERK','ACTIVE',NOW()+INTERVAL 1 DAY,0),
+('MAIN','G','MCH:2','STORE','S','ROLE','MANAGER','ACTIVE',NOW(),0),
+('MAIN','H','MCH:3','STORE','T','ROLE','UNKNOWN','ACTIVE',NOW(),0);
+SQL
+sql < backend/shop-app/src/main/resources/db/n_base/V7__role_catalog.sql
+assert_sql "SELECT count(*) FROM mch_role_template" 11
+assert_sql "SELECT group_concat(template_code ORDER BY template_code) FROM mch_role_template WHERE availability='OPEN'" CLERK,MANAGER
+sql < "$dir/20-role-local.sql"
+snapshot() {
+  { echo "SET @subject_no='A';"; cat "$dir/role-grant-snapshot.sql"; } | sql
+}
+before=$(snapshot)
+[[ -n "$before" ]]
+sql -e "CALL migrate_local_roles('A'); CALL migrate_local_roles('A')"
+[[ "$before" == "$(snapshot)" ]]
+assert_sql "SELECT group_concat(name ORDER BY role_code) FROM mch_role WHERE entity_no='A'" 旧收银,自定义
+assert_sql "SELECT group_concat(perm_code ORDER BY role_code) FROM mch_role_point WHERE entity_no='A'" biz:order:create,biz:review
+assert_sql "SELECT count(*) FROM mch_grant" 3
+if sql -e "CALL migrate_local_roles('B')" 2>/dev/null; then exit 1; fi
+assert_sql "SELECT count(*) FROM mch_role_local WHERE entity_no='B'" 0
+sql -e "UPDATE mch_role SET deleted=1 WHERE entity_no='A' AND role_code='CLERK'; CALL migrate_local_roles('A')"
+assert_sql "SELECT count(*) FROM mch_role WHERE entity_no='A' AND deleted=0" 1
+echo 'PASS: catalog, future grants, local precedence, retry, rollback, no resurrection'
+# Exercise menu visibility and resource identity against the actual n_common table definitions.
+sed -n '/^CREATE TABLE `sys_role_point` (/,/^)/p; /^CREATE TABLE `sys_api_resource` (/,/^)/p; /^CREATE TABLE `sys_function_point` (/,/^)/p' docs/technical/design/schema/ddl/02-n_common.sql | sql
+sed -n '/^ALTER TABLE `sys_function_point` MODIFY COLUMN `backend_status`/,/;$/p' "$dir/02-migrate.sql" | sql
+sed -n '/^CREATE TABLE IF NOT EXISTS sys_api_action_rule/,/^);/p' backend/shop-app/src/main/resources/db/migration/V762__api_action_rule.sql | sql
+sql -e "INSERT INTO sys_role_point(tenant_no,role_code,point_code,end_code) VALUES ('MAIN','ADMIN','OPS_IAM__TAB_ROLES','OPS')"
+for round in 1 2; do
+    sql < backend/shop-app/src/main/resources/db/migration/V770__role_catalog_api.sql
+    sql < "$dir/21-role-template-menu.sql"
+done
+assert_sql "SELECT COUNT(*) FROM sys_api_action_rule WHERE perm_code='biz:store:admin'" 4
+assert_sql "SELECT COUNT(*) FROM sys_role_point WHERE point_code='OPS_IAM__TAB_TEMPLATES'" 1
+sql < "$dir/22-new-subject-local.sql"
+sql -e "INSERT INTO mch_entity VALUES('MAIN','C','G3',0)"
+assert_sql "SELECT GROUP_CONCAT(entity_no ORDER BY entity_no) FROM mch_role_local" A,C
+echo 'PASS: API rules, operations menu, new subject opt-in'
+core="$dir/24-new-subject-core.sql"
+sql < "$core"
+sql -e "INSERT INTO mch_entity VALUES ('MAIN','D','G4',0)"
+assert_sql "SELECT GROUP_CONCAT(name ORDER BY template_code) FROM mch_role WHERE entity_no='D' AND origin_kind='ADOPTED' AND builtin=0 AND adopted_rev=1 AND reviewed_rev=1" 收银员,店长
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='D'" 5
+assert_sql "SELECT COUNT(*) FROM mch_role_change_log WHERE entity_no='D'" 2
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='C'" 0
+sql -e "UPDATE mch_role SET name='自定店长' WHERE entity_no='D' AND template_code='MANAGER';
+UPDATE mch_role SET deleted=1 WHERE entity_no='D' AND template_code='CLERK';"
+sql < "$core"
+sql -e "INSERT INTO mch_store VALUES ('MAIN','D','D1',0),('MAIN','D','D2',0)"
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+assert_sql "SELECT COUNT(*) FROM mch_grant" 3
+sql -e "START TRANSACTION; INSERT INTO mch_entity VALUES ('MAIN','E','G5',0); ROLLBACK;"
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='E'" 0
+sql -e "UPDATE mch_role_template SET availability='CLOSED' WHERE template_code='CLERK';
+UPDATE mch_role_template SET audience='ALLOWLIST' WHERE template_code='MANAGER';
+INSERT INTO mch_entity VALUES ('MAIN','F','G6',0),('OTHER','G','G7',0),('MAIN','H','G8',1)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no IN ('F','G','H')" 0
+sql -e "UPDATE mch_role_template SET availability='OPEN',audience='ALL' WHERE template_code IN ('MANAGER','CLERK');
+UPDATE mch_role_template_rev SET applicability=JSON_OBJECT('tier','PRO') WHERE template_code='MANAGER';
+INSERT INTO mch_role_template_point VALUES ('MAIN','CLERK',1,'biz:review');
+INSERT INTO mch_entity VALUES ('MAIN','I','G9',0)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='I'" 0
+echo 'PASS: core roles, transactional snapshots, store isolation, no grants, no resurrection, scope'
+sql -e "DELETE FROM mch_role_template_point WHERE template_code='CLERK' AND perm_code='biz:review';
+UPDATE mch_role_template_rev SET applicability=JSON_OBJECT() WHERE template_code='MANAGER';
+INSERT INTO mch_entity VALUES('MAIN','J','G10',0);
+INSERT INTO mch_store VALUES('MAIN','J','SJ',0);
+INSERT INTO mch_grant(tenant_no,management_no,actor_no,resource_type,resource_no,grant_kind,role_code,status,valid_from,deleted)
+SELECT 'MAIN','G10','MCH:10','STORE','SJ','ROLE',role_code,'ACTIVE',NOW(),0 FROM mch_role WHERE entity_no='J' AND template_code='CLERK'"
+for script in "$dir"/{25-shared-roles,26-merge-role-copies}.sql; do
+    sql < "$script"
+done
+sql -e "INSERT INTO mch_entity VALUES('MAIN','K','G11',0)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='K'" 0
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND builtin=1 AND template_code IN ('MANAGER','CLERK')" 2
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='J' AND deleted=0" 0
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+assert_sql "SELECT role_code FROM mch_grant WHERE management_no='G10'" SYS_CLERK
+sql -e "UPDATE mch_role_template SET availability='CLOSED' WHERE template_code='CLERK'"
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
+echo 'PASS: shared definitions, retained local edits, grants and closure'
+sql -e "INSERT INTO mch_role_template_rev SELECT tenant_no,template_code,2,'前台',description,applicability,NOW(3),created_by FROM mch_role_template_rev WHERE template_code='CLERK' AND rev=1;
+INSERT INTO mch_role_template_point SELECT tenant_no,template_code,2,perm_code FROM mch_role_template_point WHERE template_code='CLERK' AND rev=1;
+UPDATE mch_role_template SET published_rev=2 WHERE template_code='CLERK'"
+assert_sql "SELECT name FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 前台
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+sql < "$dir/25-shared-roles.sql"
+sql < "$dir/26-merge-role-copies.sql"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 1
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
+echo 'PASS: atomic publish, rename and repeatable deployment'

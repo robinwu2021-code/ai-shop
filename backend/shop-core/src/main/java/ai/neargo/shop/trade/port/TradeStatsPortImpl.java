@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.TradeStatsPort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -44,7 +45,8 @@ public class TradeStatsPortImpl implements TradeStatsPort {
      * 长期对不上，差额是被取消的单。谁也没报错，只有商家会打电话来问。
      */
 
-    private static final Set<String> OPEN_AFTER_SALE =
+    /** 等人裁定的售后（待商家处理、平台仲裁中）；不是「未结束」，那份在 AfterSaleStatus.ENDED */
+    private static final Set<String> AFTER_SALE_TO_DECIDE =
             Set.of(OrdAfterSale.APPLIED, OrdAfterSale.ARBITRATING);
 
     private final StoreOrderMapper subOrderMapper;
@@ -83,7 +85,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
         // 不绕过：与看板上其它几个数（走 ord_sub_order，本就不绕）同一口径。
         // 详见 merchantTotals 里那段注释
         return afterSaleMapper.selectCount(Wrappers.<OrdAfterSale>lambdaQuery()
-                .in(OrdAfterSale::getStatus, OPEN_AFTER_SALE));
+                .in(OrdAfterSale::getStatus, AFTER_SALE_TO_DECIDE));
     }
 
     @Override
@@ -147,8 +149,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
     }
 
     private static LambdaQueryWrapper<OrdSubOrder> storeQuery(LocalDate from) {
-        return Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+        return TransactedOrders.where(Wrappers.lambdaQuery())
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from));
     }
@@ -190,8 +191,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
          *
          * GMV 仍只累成交态（实收），与 paidTotals 同口径 —— 看板上下两层不能有两个 GMV 定义。
          */
-        List<OrdSubOrder> rows = subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+        List<OrdSubOrder> rows = subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
 
@@ -242,8 +242,7 @@ public class TradeStatsPortImpl implements TradeStatsPort {
     }
 
     private List<OrdSubOrder> paid(LocalDate from) {
-        return subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)
+        return subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
                 .ge(from != null, OrdSubOrder::getCreatedAt,
                         from == null ? null : BusinessCalendar.current().dayStartLocal(from)));
     }

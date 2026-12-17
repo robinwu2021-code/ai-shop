@@ -36,9 +36,9 @@ class J1MerchantGoLiveE2eTest extends E2eBase {
         String merchantPhone = nextPhone();
         String buyerPhone = nextPhone();
 
-        // ── 1. 消费者注册登录（入驻目前仍由消费者账号发起）──────────────
-        String userToken = loginConsumer(merchantPhone);
-        step(1, "消费者登录", merchantPhone);
+        // ── 1. 商家登录（登录即建商家登录人，入驻由他发起）──────────────
+        String userToken = loginMerchantOwner(merchantPhone);
+        step(1, "商家登录", merchantPhone);
         assertThat(userToken).as("登录必须拿到令牌").isNotBlank();
 
         // ── 2. 提交入驻申请：带行业与服务范围 ─────────────────────────
@@ -52,7 +52,7 @@ class J1MerchantGoLiveE2eTest extends E2eBase {
         applyReq.put("desc", "E2E 旅程用");
         applyReq.put("serviceScope", "COMMUNITY");
         applyReq.put("communityNos", List.of("CM001"));
-        String applyNo = post("/mp/merchant/apply", userToken, applyReq).get("applyNo").asString();
+        String applyNo = submitApply(userToken, applyReq).get("applyNo").asString();
         step(2, "提交入驻申请", applyNo);
 
         // ── 3. 运营登录，待办里能看到它 ──────────────────────────────
@@ -69,7 +69,7 @@ class J1MerchantGoLiveE2eTest extends E2eBase {
         // ── 5. 通过：五件套必须同事务生成 ────────────────────────────
         post("/ops/merchant/apply/" + applyNo + "/audit", ops,
                 Map.of("approved", true));
-        String merchantToken = loginConsumer(merchantPhone);   // 作用域在登录时解析
+        String merchantToken = loginMerchantOwner(merchantPhone);   // 作用域在登录时解析
         JsonNode ctx = get("/biz/context", merchantToken);
         String entityNo = ctx.get("merchantNo").asString();
         String defaultStore = ctx.get("currentStoreNo").asString();

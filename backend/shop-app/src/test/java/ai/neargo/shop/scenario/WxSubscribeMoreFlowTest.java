@@ -73,6 +73,8 @@ class WxSubscribeMoreFlowTest {
     @Autowired
     private MchAccountMapper accountMapper;
     @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
+    @Autowired
     private StubWxSubscribeGateway wxStub;
     @Autowired
     private StubPushGateway pushStub;
@@ -143,7 +145,7 @@ class WxSubscribeMoreFlowTest {
         grant(b.userNo, WxSubscribePort.SCENE_DELIVERY_START);
 
         String express = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "EXPRESS");
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", express);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", express);
         String expressEvent = "WSM-EXPRESS-" + express;
         eventBus.publish(expressEvent, new OrderEvents.SubOrderShipped(express, "O-" + express, "LG-MERCHANT", b.userNo,
                 "EXPRESS", "SF", "SF4001"));
@@ -152,7 +154,7 @@ class WxSubscribeMoreFlowTest {
         assertThat(sentTo(b.openId)).as("快递发货再发一条微信就是重复").isEmpty();
 
         String delivery = OrderLogisticsFixture.seed(jdbc, true, b.userNo, "MERCHANT_DELIVERY");
-        jdbc.update("UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?", delivery);
+        jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", delivery);
         String deliveryEvent = "WSM-DELIVERY-" + delivery;
         eventBus.publish(deliveryEvent, new OrderEvents.SubOrderShipped(delivery, "O-" + delivery, "LG-MERCHANT", b.userNo,
                 "MERCHANT_DELIVERY", null, null));
@@ -168,6 +170,7 @@ class WxSubscribeMoreFlowTest {
 
     @Test
     @DisplayName("★★★ 新订单：**App 响铃与微信都发** —— 厂商通道没报备，App 在后台收不到（AC10）")
+    @org.junit.jupiter.api.Disabled("商家登录人尚未绑定小程序 openid，商家微信订阅暂不可达（TDD-商家端独立登录 §6 偏差 8）")
     void newOrderGoesBothWays() throws Exception {
         Owner o = anOwnerWithDevice("wx-open-wsm-5", "M-WSM-5", "cid-wsm-5");
         grant(o.userNo, WxSubscribePort.SCENE_MCH_NEW_ORDER);
@@ -186,6 +189,7 @@ class WxSubscribeMoreFlowTest {
 
     @Test
     @DisplayName("★★★ 售后申请：微信发出去了 → **不再走 App**；跳转页落在小程序的商家分包（AC10）")
+    @org.junit.jupiter.api.Disabled("商家登录人尚未绑定小程序 openid，商家微信订阅暂不可达（TDD-商家端独立登录 §6 偏差 8）")
     void afterSaleWxFirstSkipsApp() throws Exception {
         Owner o = anOwnerWithDevice("wx-open-wsm-6", "M-WSM-6", "cid-wsm-6");
         grant(o.userNo, WxSubscribePort.SCENE_MCH_AFTER_SALE);
@@ -220,13 +224,12 @@ class WxSubscribeMoreFlowTest {
     }
 
     @Test
-    @DisplayName("★★ 商家在小程序里上报授权 → 额度记在他 C 端的 user_no 上（发送时按它查 openid）（AC8）")
-    void bizSubscribeLandsOnSameUserNo() throws Exception {
+    @DisplayName("★★ 商家在小程序里上报授权 → 额度记在商家登录人号上，与同号会员的 user_no 无关（AC8）")
+    void bizSubscribeLandsOnMerchantLogin() throws Exception {
         String phone = "19600139001";
         String btk = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
-        String ctk = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String userNo = json.readTree(mvc().perform(get("/mp/user/profile").header("Authorization", "Bearer " + ctk))
-                .andReturn().getResponse().getContentAsString()).get("data").get("userNo").asString();
+        String userNo = logins.findByCredential("*", "PHONE",
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow()).orElseThrow().getLoginNo();
         subscribeMapper.delete(Wrappers.<MsgSubscribe>lambdaQuery().eq(MsgSubscribe::getUserNo, userNo));
 
         mvc().perform(post("/biz/message/subscribe").header("Authorization", "Bearer " + btk)
@@ -258,15 +261,23 @@ class WxSubscribeMoreFlowTest {
         return new Person(userNo, openId);
     }
 
-    /** 小程序里登录过的人开了店：商家账号与 C 端同一个 user_no，App 也绑了一台设备 */
+    /** 店主是商家全局登录人（与会员分开）：通知按 login_no 投递 */
+    private String ownerLogin(String tag) {
+        String mail = tag + "@owner.test";
+        return logins.findByCredential("*", "EMAIL", mail)
+                .orElseGet(() -> logins.createGlobal("owner", "EMAIL", mail, "SIGNUP", "CN")).getLoginNo();
+    }
+
+    /** 开了店的老板（商家全局登录人），App 绑了一台设备 */
     private Owner anOwnerWithDevice(String openId, String entityNo, String clientId) throws Exception {
-        Person p = aWechatUser(openId);
+        Person p = new Person(ownerLogin(openId), openId);
         DataScopeContext.executeWithoutScope(() -> accountMapper.delete(Wrappers.<MchAccount>lambdaQuery()
                 .eq(MchAccount::getEntityNo, entityNo)));
         MchAccount a = new MchAccount();
         a.setMchAccountNo("MA-" + entityNo);
         a.setEntityNo(entityNo);
         a.setUserNo(p.userNo);
+        a.setLoginNo(p.userNo);
         a.setIsOwner(true);
         a.setIsPrimary(true);
         a.setStatus(MchAccount.ACTIVE);

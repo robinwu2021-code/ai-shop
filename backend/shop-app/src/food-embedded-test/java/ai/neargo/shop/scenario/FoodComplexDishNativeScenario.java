@@ -700,25 +700,25 @@ final class FoodComplexDishNativeScenario {
                     order = batch.path("orderNo").asString();
             var items =
                     f.sql.queryForList(
-                            "SELECT * FROM ord_item WHERE order_no=? ORDER BY id", order);
+                            "SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id", order);
             assertThat(items).hasSize(expectedItems);
             if (expectedItems == 1) {
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT sale_quantity FROM ord_item WHERE order_no=?",
+                                        "SELECT sale_quantity FROM ord_item WHERE pay_group_no=?",
                                         BigDecimal.class,
                                         order))
                         .isEqualByComparingTo(line.get("qty").toString());
                 assertThat(
                                 f.sql.queryForObject(
-                                        "SELECT quantity_unit FROM ord_item WHERE order_no=?",
+                                        "SELECT quantity_unit FROM ord_item WHERE pay_group_no=?",
                                         String.class,
                                         order))
                         .isEqualTo("KG");
             } else {
                 assertThat(
                                 f.sql.queryForList(
-                                        "SELECT amount FROM ord_item WHERE order_no=? ORDER BY"
+                                        "SELECT amount FROM ord_item WHERE pay_group_no=? ORDER BY"
                                                 + " amount",
                                         Long.class,
                                         order))
@@ -726,7 +726,7 @@ final class FoodComplexDishNativeScenario {
             }
             assertThat(
                             f.sql.queryForObject(
-                                    "SELECT pay_amount FROM ord_order WHERE order_no=?",
+                                    "SELECT pay_amount FROM ord_pay_group WHERE pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(price);
@@ -994,7 +994,7 @@ final class FoodComplexDishNativeScenario {
             assertThat(f.post(approvalPath, approval, token, approvalKey)).isEqualTo(confirmed);
             assertThat(
                             f.sql.queryForList(
-                                    "SELECT * FROM ord_item WHERE order_no=? ORDER BY id", order))
+                                    "SELECT * FROM ord_item WHERE pay_group_no=? ORDER BY id", order))
                     .isEqualTo(items);
             assertThat(
                             f.sql.queryForObject(
@@ -1028,13 +1028,13 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(balanceSnapshot);
             assertThat(
                             f.sql.queryForObject(
-                                    "SELECT status FROM ord_order WHERE order_no=?",
+                                    "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                     String.class,
                                     order))
                     .isEqualTo("WAIT_PAY");
             assertThat(
                             f.sql.queryForObject(
-                                    "SELECT paid_at FROM ord_order WHERE order_no=?",
+                                    "SELECT paid_at FROM ord_pay_group WHERE pay_group_no=?",
                                     Object.class,
                                     order))
                     .isNull();

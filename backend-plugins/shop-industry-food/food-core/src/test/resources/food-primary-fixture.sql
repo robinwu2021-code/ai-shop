@@ -1,6 +1,6 @@
 -- Disposable test database only. Core prerequisites from V1/V410/V471.
 CREATE TABLE prd_goods (id BIGINT PRIMARY KEY);
-CREATE TABLE ord_order (id BIGINT PRIMARY KEY);
+CREATE TABLE ord_pay_group (id BIGINT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS sys_idempotent
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,

@@ -25,7 +25,9 @@ class NoIdPathAliasFilterTest {
                     + "GET\t/biz/member\t/biz/members/{memberNo}\n"
                     + "POST\t/biz/member-tag/merge\t/biz/member-tags/{tagNo}/merge\n"
                     + "GET\t/biz/store/context\t/biz/stores/{storeNo}/context\n"
-                    + "POST\t/biz/entity/profile-draft\t/biz/entities/{entityNo}/profile-draft\n")
+                    + "POST\t/biz/entity/profile-draft\t/biz/entities/{entityNo}/profile-draft\n"
+                    + "POST\t/biz/store-order/terminal-payment/get\t/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}\tGET\n"
+                    + "POST\t/biz/store-order/invoice-data/update\t/biz/store-orders/{storeOrderNo}/invoice-data\tPUT\n")
                     .getBytes(StandardCharsets.UTF_8))), JSON);
 
     private record Passed(HttpServletRequest request, String body, int status) {}
@@ -97,6 +99,30 @@ class NoIdPathAliasFilterTest {
         assertEquals(400, run(json("POST", "/biz/member-tag/merge", "{bad")).status());
     }
 
+    /** 22 号 D4「一律 POST」：查询类 POST 改写成 GET，剩下的 body 字段变查询参数，不缓存；写操作连方法一起改 */
+    @Test
+    void post_query_is_rewritten_to_get_with_leftover_fields_as_parameters() throws Exception {
+        var req = json("POST", "/biz/store-order/terminal-payment/get",
+                "{\"storeOrderNo\":\"OS261214000001\",\"attemptNo\":\"TPA261214000001\",\"refresh\":true}");
+        var resp = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+        FILTER.doFilter(req, resp, chain);
+        var next = (HttpServletRequest) chain.getRequest();
+        assertEquals("GET", next.getMethod());
+        assertEquals("/biz/store-orders/OS261214000001/terminal-payments/TPA261214000001", next.getRequestURI());
+        assertEquals("true", next.getParameter("refresh"));
+        assertEquals(0, next.getInputStream().readAllBytes().length);
+        assertEquals("no-store", resp.getHeader("Cache-Control"));
+        // 网关范围判定从请求属性取 body 顶层字段（删编号之前），不再读 body
+        assertEquals("OS261214000001", ((java.util.Map<?, ?>) next.getAttribute(NoIdPathAliasFilter.BODY_FIELDS)).get("storeOrderNo"));
+
+        var put = run(json("POST", "/biz/store-order/invoice-data/update", "{\"storeOrderNo\":\"OS1\",\"buyerTaxId\":\"12345678\"}"));
+        assertEquals("PUT", put.request().getMethod());
+        assertEquals("/biz/store-orders/OS1/invoice-data", put.request().getRequestURI());
+        assertEquals("{\"buyerTaxId\":\"12345678\"}", put.body());
+        assertEquals(400, run(json("POST", "/biz/store-order/terminal-payment/get", "{\"storeOrderNo\":\"OS1\"}")).status());
+    }
+
     @Test
     void other_paths_and_methods_pass_through() throws Exception {
         var req = new MockHttpServletRequest("POST", "/biz/member");
@@ -135,7 +161,7 @@ class NoIdPathAliasFilterTest {
         List<String> shadowing = new java.util.ArrayList<>();
         try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
             for (var a : NoIdPathAliasFilter.load(in)) {
-                String key = a.method() + " " + a.template().replaceAll("\\{[^}]+}", "{}");
+                String key = a.targetMethod() + " " + a.template().replaceAll("\\{[^}]+}", "{}");
                 if (!endpoints.contains(key)) missing.add(key);
                 if (endpoints.contains(a.method() + " " + a.path())) shadowing.add(a.method() + " " + a.path());
             }

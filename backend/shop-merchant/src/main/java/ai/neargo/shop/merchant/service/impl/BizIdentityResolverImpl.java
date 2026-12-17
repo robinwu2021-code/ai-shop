@@ -1,6 +1,7 @@
 package ai.neargo.shop.merchant.service.impl;
 
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.auth.store.SubjectKind;
@@ -8,6 +9,7 @@ import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.merchant.entity.MchEntity;
 import ai.neargo.shop.merchant.entity.MchStore;
+import ai.neargo.shop.merchant.service.impl.StoreRoleGrants.LoginRole;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchEntityMapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper;
 import ai.neargo.shop.spi.user.PickupQueryPort;
@@ -49,18 +51,15 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     @org.springframework.context.annotation.Lazy
     private ai.neargo.shop.merchant.brand.impl.ManagementScopeServiceImpl managementScopes;
-    private final ai.neargo.shop.merchant.mapper.MerchantMappers.MchRoleMapper roleDefMapper;
     private final RolePointStore rolePoints;
 
     public BizIdentityResolverImpl(MchEntityMapper merchantMapper, PickupQueryPort pickupQueryPort,
                                    ai.neargo.shop.merchant.mapper.MerchantMappers.MchAccountMapper staffMapper,
                                    MchStoreMapper storeMapper, StoreRoleGrants storeRoleGrants,
-                                   ai.neargo.shop.merchant.mapper.MerchantMappers.MchRoleMapper roleDefMapper,
                                    RolePointStore rolePoints) {
         this.rolePoints = rolePoints;
         this.storeMapper = storeMapper;
         this.storeRoleGrants = storeRoleGrants;
-        this.roleDefMapper = roleDefMapper;
         this.merchantMapper = merchantMapper;
         this.pickupQueryPort = pickupQueryPort;
         this.staffMapper = staffMapper;
@@ -84,7 +83,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
                                           SubjectKind kind) {
         List<String> keys = new java.util.ArrayList<>();
         keys.add(StoreRoleGrants.actorOf(membership.getMchAccountNo()));
-        String user = kind == SubjectKind.USR ? userNo : membership.getUserNo();
+        String user = kind == SubjectKind.USR ? userNo : membership.getLoginNo();
         if (user != null && !user.isBlank()) {
             keys.add("USER:" + user);
         }
@@ -150,25 +149,13 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
     private record StorePerms(java.util.Map<String, Set<String>> permsByStore, Set<String> courierOnlyStores) {
     }
 
-    private StorePerms permsByStore(String entityNo, java.util.Map<String, Set<String>> rolesByStore) {
+    private StorePerms permsByStore(List<LoginRole> bindings, java.util.Map<String, Set<String>> rolesByStore) {
         if (rolesByStore.isEmpty()) {
             return new StorePerms(java.util.Map.of(), Set.of());
         }
-        Set<String> used = rolesByStore.values().stream()
-                .flatMap(Set::stream).collect(Collectors.toSet());
-        // 每个码认哪一个角色：同一个码既有预置又有自定义时以**自定义**为准
-        //（唯一键拦住了同名，这里只是兜底，不该静默丢一份）。权限码按角色取自 mch_role_point
-        java.util.Map<String, ai.neargo.shop.merchant.entity.MchRole> roleOf = roleDefMapper.selectList(
-                        Wrappers.<ai.neargo.shop.merchant.entity.MchRole>lambdaQuery()
-                                .in(ai.neargo.shop.merchant.entity.MchRole::getEntityNo,
-                                        java.util.List.of(entityNo,
-                                                ai.neargo.shop.merchant.entity.MchRole.BUILTIN_ENTITY))
-                                .in(ai.neargo.shop.merchant.entity.MchRole::getRoleCode, used))
-                .stream()
-                .collect(Collectors.toMap(
-                        ai.neargo.shop.merchant.entity.MchRole::getRoleCode, r -> r,
-                        (a, b) -> ai.neargo.shop.merchant.entity.MchRole.BUILTIN_ENTITY.equals(a.getEntityNo()) ? b : a));
-        var points = rolePoints.ofRoles(roleOf.values());
+        var roleOf = bindings.stream().collect(Collectors.toMap(
+                LoginRole::role, LoginRole::definition, (first, ignored) -> first));
+        var points = rolePoints.effectivePoints(roleOf.values());
         java.util.Map<String, Set<String>> permsOfRole = new java.util.HashMap<>();
         roleOf.forEach((code, r) -> permsOfRole.put(code, points.getOrDefault(
                 new RolePointStore.Key(r.getEntityNo(), r.getRoleCode()), Set.of())));
@@ -179,14 +166,13 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
             out.put(storeNo, roles.stream()
                     .flatMap(r -> permsOfRole.getOrDefault(r, Set.of()).stream())
                     .collect(Collectors.toUnmodifiableSet()));
-            /*
-             * 配送员视图：给他「看订单」的只有 COURIER 一个角色。小店常态是一人多岗 ——
-             * 店员兼配送时他本来就该看到完整订单，所以判的是「别的角色给没给」，不是「有没有 COURIER」。
-             */
-            if (roles.contains(ai.neargo.shop.auth.BizPerms.COURIER) && roles.stream()
-                    .filter(r -> !ai.neargo.shop.auth.BizPerms.COURIER.equals(r))
-                    .map(r -> permsOfRole.getOrDefault(r, Set.of()))
-                    .noneMatch(p -> p.contains("*") || p.contains(ai.neargo.shop.auth.BizPerms.ORDER_VIEW))) {
+            // 配送任务码不提供整店订单读权。仅有独立读权时才允许完整订单视图。
+            var effective = out.get(storeNo);
+            // 旧版配送员（含主体覆盖定义）含整店读码，升级前只收窄字段，不能凭角色授予访问权。
+            boolean legacyCourier = roles.contains(BizPerms.COURIER)
+                    && roles.stream().filter(r -> !BizPerms.COURIER.equals(r))
+                            .noneMatch(r -> permsOfRole.getOrDefault(r, Set.of()).contains(BizPerms.ORDER_VIEW));
+            if (legacyCourier || (effective.contains(BizPerms.DELIVERY_SELF) && !effective.contains(BizPerms.ORDER_VIEW))) {
                 courierOnly.add(storeNo);
             }
         });
@@ -260,7 +246,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         var self = memberships.get(0);
         var view = new ai.neargo.shop.merchant.entity.MchAccount();
         view.setMchAccountNo(self.getMchAccountNo());
-        view.setUserNo(self.getUserNo());
+        view.setLoginNo(self.getLoginNo());
         view.setEntityNo(entityNo);
         view.setIsOwner(true);
         view.setIsPrimary(false);
@@ -364,10 +350,9 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
          * 而角色必须跟着门店走：同一个人可能在文三路店是店长、古墩路店是店员。
          */
         // 门店角色是授权表的 ROLE 行（原 mch_store_role）：只取生效的（有效期、集团、门店仍属主体，Q7.3）
-        java.util.Map<String, Set<String>> rolesByStore = storeRoleGrants.ofAccounts(List.of(membership.getMchAccountNo()))
-                .stream()
-                .collect(Collectors.groupingBy(StoreRoleGrants.StoreRole::storeNo,
-                        Collectors.mapping(StoreRoleGrants.StoreRole::role, Collectors.toUnmodifiableSet())));
+        var bindings = storeRoleGrants.loginRoles(membership.getMchAccountNo(), merchant.getEntityNo());
+        var rolesByStore = bindings.stream().collect(Collectors.groupingBy(LoginRole::storeNo,
+                Collectors.mapping(LoginRole::role, Collectors.toUnmodifiableSet())));
         // Q7.5：选中门店时的能力 = 该店角色的功能点 ∪ 该店的权限码授权（当前人的 B 端账号与 C 端用户两个身份都算）
         java.util.Map<String, Set<String>> grantsByStore = storePermissionGrants(merchant.getEntityNo(),
                 actorKeys(membership, userNo, kind));
@@ -458,7 +443,7 @@ public class BizIdentityResolverImpl implements BizIdentityResolver {
         Set<String> pickupNos =
                 new java.util.LinkedHashSet<>(pickupQueryPort.activeStorePickupNos(activeStoreNos));
 
-        StorePerms rolePerms = permsByStore(merchant.getEntityNo(), rolesByStore);
+        StorePerms rolePerms = permsByStore(bindings, rolesByStore);
         return new BizContext(merchant.getEntityNo(), pickupNos, Set.of(), storeNos, defaultStore,
                 Boolean.TRUE.equals(membership.getIsOwner()), rolesByStore,
                 merge(rolePerms.permsByStore(), grantsByStore), rolePerms.courierOnlyStores());

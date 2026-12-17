@@ -62,20 +62,13 @@ public interface MerchantAdminPort {
      */
     QuickStartResult quickStart(QuickStartCommand cmd);
 
+    /** 在同一把账号锁内判断是否新建，供开店编排区分新店和已存在的默认店。 */
+    QuickStartOutcome quickStartForOpening(QuickStartCommand cmd);
+
+    record QuickStartOutcome(QuickStartResult store, boolean created, String storeName) {}
+
     /** Creates only a pending entity, owner membership and FREE plan; caller holds the personal account row lock. */
     String createPendingEntity(String ownerUserNo, String name, String legalForm, String market);
-
-    /**
-     * 这个账号名下「待补证照」的占位主体（{@code PENDING_LICENSE}）。
-     *
-     * <p>入驻申请提交时用它认领：有占位主体就把申请单的 {@code entity_no} 预填成它，
-     * 于是审核通过时 {@link #activate} 走「已存在，就地升级」那一支 ——
-     * <b>他先开的那家店、录的那些商品原样留着</b>，只是从此对买家可见。
-     * 不认领的话会另建一个主体，那家店和它的货就永远留在看不见的旧主体下。
-     *
-     * @return 没有占位主体时 empty（正常入驻的人就是这种情况）
-     */
-    java.util.Optional<String> pendingLicenseEntityOf(String userNo);
 
     /** Resolve the B-side application target inside the application transaction. Only an
      * unselected legacy applicant may start without a shell. */

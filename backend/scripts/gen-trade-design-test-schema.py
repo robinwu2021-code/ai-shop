@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """由设计 DDL 生成「交易库按设计结构单独建」的 MySQL 测试建表脚本（TDD-交易域旧库配置清理 R5-2 / C4）。
 
-shop-app 场景测试的主库仍由旧主库迁移链生成，同名交易表（ord_order 等）是旧结构；设计路径（rsv_*、ord_visit、
+shop-app 场景测试的主库仍由旧主库迁移链生成，同名交易表（ord_pay_group 等）是旧结构；设计路径（rsv_*、ord_visit、
 生成的 store.mapper 交易组）要在设计结构上测。这里把 docs/technical/design/schema/ddl/05-n_trade.sql 原样转成
 测试脚本：去掉建库与 USE，语句分隔符换成 `$$`（与 MysqlTestDatabaseContextCustomizerFactory 的脚本约定一致）。
 测试设 SHOP_TEST_TRADE_DB=separate（或上下文属性 shop.test.trade-db=separate）时，交易句柄绑到用它建的独立库。

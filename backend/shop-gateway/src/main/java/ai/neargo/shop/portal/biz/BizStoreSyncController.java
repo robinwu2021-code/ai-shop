@@ -2,7 +2,6 @@ package ai.neargo.shop.portal.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizContextFilter;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -10,6 +9,7 @@ import ai.neargo.shop.spi.store.SnapshotCursor;
 import ai.neargo.shop.spi.store.StoreSnapshotSource;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -34,10 +34,22 @@ public class BizStoreSyncController {
     private static final long OVERLAP_SECONDS = 5;
 
     private final StoreStaffRoster roster;
+    private final ai.neargo.shop.merchant.service.DeviceBindingService devices;
     private final Map<String, StoreSnapshotSource> sources;
 
-    public BizStoreSyncController(StoreStaffRoster roster, List<StoreSnapshotSource> sources) {
+    /**
+     * 新版 Pocket 的最低版本号（{@code X-App-Version}）。低于它、或没带版本头的，名册按旧形状给（并存期兼容）；
+     * 不配则一律旧形状。由 Pocket 出正式包时定；新版普及后连同 {@link StoreStaffRoster#legacyRoster} 一起删。
+     */
+    private final String newRosterMinVersion;
+
+    public BizStoreSyncController(StoreStaffRoster roster, List<StoreSnapshotSource> sources,
+                                  ai.neargo.shop.merchant.service.DeviceBindingService devices,
+                                  @Value(
+                                          "${shop.pos.staff-roster.new-min-version:}") String newRosterMinVersion) {
         this.roster = roster;
+        this.newRosterMinVersion = newRosterMinVersion == null ? "" : newRosterMinVersion.trim();
+        this.devices = devices;
         this.sources = sources.stream().collect(Collectors.toUnmodifiableMap(StoreSnapshotSource::kind, Function.identity()));
     }
 
@@ -46,17 +58,35 @@ public class BizStoreSyncController {
 
     @PreAuthorize("@perm.memberOfSelectedStore(#store)")
     @GetMapping("/biz/store/staff-roster")
-    public StoreStaffRoster.Roster staffRoster(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
-                                               @RequestParam(required = false) String storeNo) {
+    public Object staffRoster(
+            @RequestHeader(BizContextFilter.STORE_HEADER) String store,
+            @RequestParam(required = false) String storeNo,
+            @RequestHeader(value = "X-Device-Id", required = false) @jakarta.validation.constraints.Size(max = 64) String deviceId,
+            @RequestHeader(value = "X-App-Version", required = false) String appVersion,
+            org.springframework.web.context.request.WebRequest web) {
         sameStore(store, storeNo);
-        return roster.roster(SecurityUtils.requireUser().tenantNo(), BizContext.requireMerchantNo(), store);
+        String tenant = SecurityUtils.requireUser().tenantNo();
+        if (!newRosterClient(appVersion)) return roster.legacyRoster(tenant, BizContext.requireMerchantNo(), store);
+        // 离线 PIN 资料只给绑在本店的设备（06 号契约 §6.6 第 3 点）；没带设备号或不是本店的设备照常给名册、不带资料
+        boolean bound = deviceId != null && devices.boundTo(tenant, deviceId, store);
+        var body = roster.roster(tenant, BizContext.requireMerchantNo(), store, bound);
+        // ETag（If-None-Match 命中回 304、不带响应体）：带不带离线资料内容不同，所以把它算进去
+        if (web.checkNotModified("\"" + body.version() + (bound ? "-d" : "") + "\"")) return null;
+        return body;
+    }
+
+    /** 版本识别同 {@code ClientVersionGateFilter}（{@link ai.neargo.shop.platform.AppVersions}）；没带或认不出按旧版 */
+    boolean newRosterClient(String appVersion) {
+        return !newRosterMinVersion.isEmpty() && appVersion != null
+                && ai.neargo.shop.platform.AppVersions.isVersion(appVersion)
+                && ai.neargo.shop.platform.AppVersions.compare(appVersion, newRosterMinVersion) >= 0;
     }
 
     /**
      * 四类快照各一条字面路径（类别不是编号，不做路径变量：09-API设计 §0.6 把路径变量一律当编号）。
      * 由请求路径的最后一段决定取哪一类。
      */
-    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()")
     @GetMapping({"/biz/store/snapshots/members", "/biz/store/snapshots/beauty-services",
             "/biz/store/snapshots/beauty-products", "/biz/store/snapshots/dine-menu"})
     public SnapshotPage snapshot(@RequestHeader(BizContextFilter.STORE_HEADER) String store,
@@ -67,7 +97,8 @@ public class BizStoreSyncController {
                                  @RequestParam(defaultValue = "200") int limit) {
         sameStore(store, storeNo);
         String uri = request.getRequestURI();
-        var source = sources.get(uri.substring(uri.lastIndexOf('/') + 1));
+        String kind = uri.substring(uri.lastIndexOf('/') + 1);
+        var source = sources.get(kind);
         if (source == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (limit < 1 || limit > 500) throw BizException.of(ErrorCode.BAD_REQUEST);
 

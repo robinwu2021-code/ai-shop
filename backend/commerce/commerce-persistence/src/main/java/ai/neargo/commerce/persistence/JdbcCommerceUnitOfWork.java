@@ -23,13 +23,6 @@ public final class JdbcCommerceUnitOfWork implements CommerceUnitOfWork {
         transactions = new TransactionTemplate(manager);
     }
 
-    public void requireOutsideTransaction() {
-        if (TransactionSynchronizationManager.isActualTransactionActive()
-                || TransactionSynchronizationManager.isSynchronizationActive()
-                || !TransactionSynchronizationManager.getResourceMap().isEmpty())
-            throw new IllegalStateException("external coordination cannot join a transaction");
-    }
-
     public <T> T required(Supplier<T> work) {
         JdbcTransactionOwnership.rejectForeignTransactions(dataSource);
         if (TransactionSynchronizationManager.isActualTransactionActive()

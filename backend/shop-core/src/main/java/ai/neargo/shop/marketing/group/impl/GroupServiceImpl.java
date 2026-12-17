@@ -1101,6 +1101,9 @@ public class GroupServiceImpl implements GroupService {
 
     @Override
     public int quotableCount(String merchantNo) {
+        if ("n_trade_full".equalsIgnoreCase(scoped(requestMapper::catalogName))) {
+            return scoped(() -> requestMapper.openRfqCount(merchantNo));
+        }
         List<MktRequest> open = scoped(() -> requestMapper.selectList(
                 Wrappers.<MktRequest>lambdaQuery()
                         .in(MktRequest::getStatus, MktRequest.COLLECTING, MktRequest.QUOTED)));

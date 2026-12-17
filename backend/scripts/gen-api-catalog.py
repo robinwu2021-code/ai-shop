@@ -191,8 +191,11 @@ def load_aliases():
         for line in f:
             if not line.strip() or line.startswith('#'):
                 continue
-            method, new, template = line.rstrip('\n').split('\t')
-            out[(method, norm(template))] = (new, re.findall(r'\{(\w+)}', template))
+            cols = line.rstrip('\n').split('\t')
+            method, new, template = cols[:3]
+            # 第 4 列：现有端点的方法（22 号 D4「一律 POST」，与新路径方法不同时才写）
+            target = cols[3] if len(cols) > 3 else method
+            out[(target, norm(template))] = (new, re.findall(r'\{(\w+)}', template))
     return out
 
 

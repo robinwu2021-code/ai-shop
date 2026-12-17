@@ -46,13 +46,13 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
         orders.markPaid(result.orderNo(), "WECHAT", "T-" + sku);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_order WHERE order_no=?",
+                                "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                 String.class,
                                 result.orderNo()))
                 .isEqualTo("PAID");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT verify_code FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT verify_code FROM ord_store_order WHERE store_order_no=?",
                                 String.class,
                                 result.subOrderNo()))
                 .as("payment does not authorize legacy service verification")
@@ -69,7 +69,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     void oldMerchantOfflineShortcutCannotInventManagedReceipt() {
         var result = created();
         jdbc.update(
-                "UPDATE ord_order SET status='WAIT_OFFLINE_PAY' WHERE order_no=?",
+                "UPDATE ord_pay_group SET status='WAIT_OFFLINE_PAY' WHERE pay_group_no=?",
                 result.orderNo());
         assertThatThrownBy(
                         () ->
@@ -80,13 +80,13 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
                 .isInstanceOf(BizException.class);
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_order WHERE order_no=?",
+                                "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                 String.class,
                                 result.orderNo()))
                 .isEqualTo("WAIT_OFFLINE_PAY");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT offline_confirmed_by FROM ord_order WHERE order_no=?",
+                                "SELECT offline_confirmed_by FROM ord_pay_group WHERE pay_group_no=?",
                                 String.class,
                                 result.orderNo()))
                 .isNull();
@@ -96,12 +96,12 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     void sharedOfflineTrustBranchCannotBypassManagedGuard() {
         var result = created();
         jdbc.update(
-                "UPDATE ord_order SET status='WAIT_OFFLINE_PAY' WHERE order_no=?",
+                "UPDATE ord_pay_group SET status='WAIT_OFFLINE_PAY' WHERE pay_group_no=?",
                 result.orderNo());
         OrdOrder order =
                 orderMapper.selectOne(
                         Wrappers.<OrdOrder>lambdaQuery()
-                                .eq(OrdOrder::getOrderNo, result.orderNo()));
+                                .eq(OrdOrder::getPayGroupNo, result.orderNo()));
         assertThatThrownBy(() -> payments.requireConfirmed(order, "OFFLINE", "OFFLINE:" + actor))
                 .isInstanceOf(BizException.class);
     }
@@ -116,11 +116,11 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     @Test
     void ordinaryExpirySweepCanCloseUnpaidManagedOrderWithoutCompletingService() {
         var result = created();
-        jdbc.update("UPDATE ord_order SET pay_deadline_at=1 WHERE order_no=?", result.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET pay_deadline_at=1 WHERE pay_group_no=?", result.orderNo());
         assertThat(orders.closeExpiredOrders(2)).isPositive();
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_order WHERE order_no=?",
+                                "SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                                 String.class,
                                 result.orderNo()))
                 .isEqualTo("CLOSED");
@@ -130,13 +130,13 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     private void assertManagedCancelled(CheckoutPort.CheckoutResult result) {
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT status FROM ord_store_order WHERE store_order_no=?",
                                 String.class,
                                 result.subOrderNo()))
                 .isEqualTo("CANCELLED");
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 result.subOrderNo()))
                 .isNull();
@@ -179,7 +179,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
         String pickup = "pickup-" + sku;
         String code = "code-" + sku;
         jdbc.update(
-                "UPDATE ord_sub_order SET pickup_no=?,verify_code=? WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET pickup_no=?,verify_code=? WHERE store_order_no=?",
                 pickup,
                 code,
                 result.subOrderNo());
@@ -257,9 +257,9 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
         var result = created();
         // Historical owner-table fulfillment facts deliberately exercise legacy completion
         // entrances.
-        jdbc.update("UPDATE ord_order SET status='PAID' WHERE order_no=?", result.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET status='PAID' WHERE pay_group_no=?", result.orderNo());
         jdbc.update(
-                "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?",
                 result.subOrderNo());
         long at = System.currentTimeMillis() - 20L * 86400000;
         jdbc.update(
@@ -281,7 +281,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
                     "way-" + sku,
                     OrderReceiptFixture.physicalAt(at));
             jdbc.update(
-                    "UPDATE ord_item SET shipment_no=?,shipped_qty=qty WHERE sub_order_no=?",
+                    "UPDATE ord_item SET shipment_no=?,shipped_qty=qty WHERE store_order_no=?",
                     "SH-" + sku,
                     result.subOrderNo());
         }
@@ -301,7 +301,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
     private void unchanged(CheckoutPort.CheckoutResult result) {
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT status FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT status FROM ord_store_order WHERE store_order_no=?",
                                 String.class,
                                 result.subOrderNo()))
                 .isEqualTo("FULFILLING");
@@ -313,7 +313,7 @@ class CheckoutManagedLifecycleFlowTest extends CheckoutFlowFixture {
                 .isZero();
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT completed_at FROM ord_sub_order WHERE sub_order_no=?",
+                                "SELECT completed_at FROM ord_store_order WHERE store_order_no=?",
                                 Long.class,
                                 result.subOrderNo()))
                 .isNull();

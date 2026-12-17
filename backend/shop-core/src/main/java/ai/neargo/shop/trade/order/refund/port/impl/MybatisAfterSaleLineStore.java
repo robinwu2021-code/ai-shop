@@ -23,7 +23,7 @@ public class MybatisAfterSaleLineStore implements AfterSaleLineStore {
         for (RefundLine l : lines) {
             OrdAfterSaleItem row = new OrdAfterSaleItem();
             row.setAfterSaleNo(afterSaleNo);
-            row.setSubOrderNo(subOrderNo);
+            row.setStoreOrderNo(subOrderNo);
             row.setItemId(l.itemId());
             row.setQty(l.qty());
             row.setRefundMinor(l.amountMinor());

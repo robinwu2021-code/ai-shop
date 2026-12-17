@@ -37,11 +37,11 @@ class J3ApplyRejectAndRetryE2eTest extends E2eBase {
     @DisplayName("不填范围 → 拒绝通过 → 驳回必写理由 → 重提 → 通过 → 第二张执照")
     void rejectThenRetryThenSecondLicense() {
         String phone = nextPhone();
-        String userToken = loginConsumer(phone);
+        String userToken = loginMerchantOwner(phone);
         String ops = loginOps("admin", "admin123");
 
         // ── 1. 提交申请，**不填服务范围**（ADR-009 允许留空）───────────
-        String applyNo = post("/mp/merchant/apply", userToken, applyBody("J3 无范围店", null))
+        String applyNo = submitApply(userToken, applyBody("J3 无范围店", null))
                 .get("applyNo").asString();
         step(1, "提交申请（无服务范围）", applyNo);
 
@@ -64,7 +64,7 @@ class J3ApplyRejectAndRetryE2eTest extends E2eBase {
         String reason = "缺少经营场所照片，请补充后重提";
         post("/ops/merchant/apply/" + applyNo + "/audit", ops,
                 Map.of("approved", false, "reason", reason));
-        JsonNode mine = get("/mp/merchant/apply", userToken);
+        JsonNode mine = get("/biz/merchant/apply", userToken);
         step(4, "已驳回", mine.get("status").asString());
         assertThat(mine.get("status").asString()).isEqualTo("REJECTED");
         assertThat(mine.get("rejectReason").asString())
@@ -72,7 +72,7 @@ class J3ApplyRejectAndRetryE2eTest extends E2eBase {
                 .isEqualTo(reason);
 
         // ── 5. 商家补资料重提：终态释放了「一人一份进行中」的名额 ─────
-        String retryNo = post("/mp/merchant/apply", userToken,
+        String retryNo = submitApply(userToken,
                 applyBody("J3 补交后重提店", List.of("CM001"))).get("applyNo").asString();
         step(5, "重提", retryNo);
         assertThat(retryNo).as("重提应当是一份新的申请单").isNotEqualTo(applyNo);
@@ -85,14 +85,14 @@ class J3ApplyRejectAndRetryE2eTest extends E2eBase {
                 .as("通过后必须在 C 端按社区查得到 —— 查不到说明范围没配上")
                 .contains("J3 补交后重提店");
 
-        String firstEntity = get("/mp/merchant/apply", userToken).get("merchantNo").asString();
+        String firstEntity = get("/biz/merchant/apply", userToken).get("merchantNo").asString();
 
         // ── 7. 同一个人的第二张执照：必须建出第二个主体 ──────────────
         /*
          * 曾经的缺陷：幂等判据按「这个人有没有主体」，于是第二张执照通过时
          * 被当成重复点击，去改第一个主体 —— 两家店变一家，**全程无报错**。
          */
-        String secondNo = post("/mp/merchant/apply", userToken,
+        String secondNo = submitApply(userToken,
                 applyBody("J3 第二张执照店", List.of("CM001"))).get("applyNo").asString();
         post("/ops/merchant/apply/" + secondNo + "/audit", ops, Map.of("approved", true));
         String secondEntity = get("/ops/merchant/apply/search?status=APPROVED&size=100", ops)

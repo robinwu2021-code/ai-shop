@@ -16,11 +16,12 @@ const REPORTING_HREFS = new Set(["/mall?tab=global-orders", "/mall?tab=global-cl
 // 接口资源（V680，TDD-网关层与统一权限 §2.23）：挂 system:param:read 的新叶子，有这个码的角色各多这一条
 const API_RESOURCE_HREF = "/system?tab=apiResource";
 // 发票模块的「电子发票」（/e-invoices，invoice V10 / V14）与报表、API 资源一样是本次快照之后新增的菜单点
-const ADDED_HREFS = new Set([...REPORTING_HREFS, API_RESOURCE_HREF, "/e-invoices"]);
+const ADDED_HREFS = new Set([...REPORTING_HREFS, API_RESOURCE_HREF, "/e-invoices", "/iam?tab=templates"]);
 const LEGACY_ADMISSION_HREFS = new Set(["/merchants?tab=on-behalf", "/merchants?tab=self-operated"]);
 const canonicalHrefs = (values: string[]) => [...new Set(values.map(href => LEGACY_ADMISSION_HREFS.has(href) ? "/merchants" : href))].sort();
-/** V736（TDD-进销存独立服务与多业态 §2.36）作用后的快照：链条画像整页撤掉，库存页改由 shop.inventory.console 门着 */
-const RETIRED_HREFS = new Set(["/merchants?tab=chain"]);
+/** V736（TDD-进销存独立服务与多业态 §2.36）与 V761（旧「支付运营」8 页）作用后的快照：链条画像、旧支付页撤掉，库存页改由 shop.inventory.console 门着 */
+const RETIRED_HREFS = new Set(["/merchants?tab=chain",
+  "/pay-ops/orders", "/pay-ops/exceptions", "/pay-ops/refunds", "/pay-ops/notifies", "/pay-ops/request-logs", "/pay-ops/qr-codes", "/pay-ops/apps", "/pay-ops/platform-keys"]);
 const beforeNow: NavSection[] = (before as NavSection[]).map(s => ({
   ...s,
   children: s.children?.filter(l => !RETIRED_HREFS.has(l.href))
@@ -44,8 +45,8 @@ describe("platform settings incremental migration", () => {
       href: l.href, perm: l.perm, ready: l.ready, phase: l.phase, soon: l.soon, gated: l.gated, matrix: l.matrix,
     })).sort((a, b) => a.href.localeCompare(b.href));
     expect(identities(before as NavSection[])).toHaveLength(151);
-    // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
-    expect(identities(NAV)).toHaveLength(154);
+    // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）；146 = 再减旧「支付运营」8 页（V761），再加角色模板
+    expect(identities(NAV)).toHaveLength(147);
     const admission = NAV.flatMap(s => s.children ?? []).find(l => l.href === "/merchants")!;
     expect(admission.legacyHrefs).toEqual([...LEGACY_ADMISSION_HREFS]);
     expect(admission.anyPerms).toEqual(["merchant:apply:audit", "merchant:apply:onbehalf", "merchant:selfop:create"]);
@@ -91,7 +92,7 @@ describe("platform settings incremental migration", () => {
 });
 
 // 2026-12-05 支付菜单重构：下架页签的查看码不再被菜单叶子占用，回到动作点；渠道账户、测试商户成了菜单叶子的查看码，不再是动作点。
-const PAY_CENTER_ACTION_CODES = ["ALERT_EVENT_HANDLE", "ALERT_EVENT_VIEW", "ALERT_RULE_APPROVE", "ALERT_RULE_MANAGE", "ALERT_RULE_VIEW", "APPROVAL_DISPATCH", "APPROVAL_FLOW_VIEW", "APPROVAL_REVIEW", "APP_APPROVE", "APP_VIEW", "CHANNEL_ACCOUNT_APPROVE", "CHANNEL_ACCOUNT_MANAGE", "CHANNEL_ACCOUNT_TRANSFER", "CHANNEL_ACCOUNT_TRANSFER_APPROVE", "CHANNEL_COST_MANAGE", "CHANNEL_MANAGE", "COLLECTION_ENTRY_MANAGE", "COLLECTION_ENTRY_VIEW", "COLLECTION_POLICY_MANAGE", "COLLECTION_POLICY_VIEW", "CREDENTIAL_APPROVE", "CREDENTIAL_MANAGE", "CREDENTIAL_VIEW", "DATA_SCOPE_APPROVE", "DATA_SCOPE_MANAGE", "FEE_PLAN_APPROVE", "FEE_PLAN_MANAGE", "FEE_PLAN_VIEW", "FUND_ACCOUNT_VIEW", "MEMBER_MANAGE", "MERCHANT_APPROVE", "MERCHANT_REPAIR", "MERCHANT_REPAIR_APPROVE", "MERCHANT_VIEW_SENSITIVE", "ONBOARDING_APPROVE", "ONBOARDING_MANAGE", "ORDER_COMPENSATE", "OUTBOX_RETRY", "PAYOUT_MANAGE", "PAYOUT_VIEW", "PRODUCT_MANAGE", "RECON_DIFF_MANAGE", "REFUND_REVIEW_APPROVE", "REFUND_RULE_MANAGE", "SETTLEMENT_VIEW", "STORED_VALUE_VIEW", "STORE_APPROVE", "STORE_BINDING_APPROVE", "STORE_BINDING_MANAGE", "STORE_BINDING_VIEW", "STORE_MANAGE", "TERMINAL_MANAGE", "TERMINAL_STAFF_MANAGE", "TERMINAL_VERIFY", "TRACE_VIEW", "WITHDRAWAL_MANAGE", "WITHDRAWAL_REVIEW", "WITHDRAWAL_VIEW"];
+const PAY_CENTER_ACTION_CODES = ["ALERT_EVENT_HANDLE", "ALERT_EVENT_VIEW", "ALERT_RULE_APPROVE", "ALERT_RULE_MANAGE", "ALERT_RULE_VIEW", "APPROVAL_DISPATCH", "APPROVAL_FLOW_VIEW", "APPROVAL_REVIEW", "APP_APPROVE", "APP_VIEW", "CHANNEL_ACCOUNT_APPROVE", "CHANNEL_ACCOUNT_MANAGE", "CHANNEL_ACCOUNT_TRANSFER", "CHANNEL_ACCOUNT_TRANSFER_APPROVE", "CHANNEL_COST_MANAGE", "CHANNEL_MANAGE", "COLLECTION_ENTRY_MANAGE", "COLLECTION_ENTRY_VIEW", "COLLECTION_POLICY_MANAGE", "COLLECTION_POLICY_VIEW", "CREDENTIAL_APPROVE", "CREDENTIAL_MANAGE", "CREDENTIAL_VIEW", "DATA_SCOPE_APPROVE", "DATA_SCOPE_MANAGE", "FEE_PLAN_APPROVE", "FEE_PLAN_MANAGE", "FEE_PLAN_VIEW", "FUND_ACCOUNT_VIEW", "MEMBER_MANAGE", "MERCHANT_APPROVE", "MERCHANT_REPAIR", "MERCHANT_REPAIR_APPROVE", "MERCHANT_VIEW_SENSITIVE", "ONBOARDING_APPROVE", "ONBOARDING_MANAGE", "ORDER_COMPENSATE", "OUTBOX_RETRY", "PAYOUT_MANAGE", "PAYOUT_VIEW", "PRODUCT_MANAGE", "RECON_DIFF_MANAGE", "REFUND_REVIEW_APPROVE", "REFUND_RULE_MANAGE", "SETTLEMENT_VIEW", "STORED_VALUE_VIEW", "STORE_APPROVE", "STORE_BINDING_APPROVE", "STORE_BINDING_MANAGE", "STORE_BINDING_VIEW", "STORE_MANAGE", "TERMINAL_MANAGE", "TERMINAL_VERIFY", "TRACE_VIEW", "WITHDRAWAL_MANAGE", "WITHDRAWAL_REVIEW", "WITHDRAWAL_VIEW"];
 
 it("keeps generated ACTION ownership independent of settings display order", () => {
   const sql = execFileSync("node", ["scripts/gen-perm-seed.mjs"], { encoding: "utf8" });
@@ -102,8 +103,13 @@ it("keeps generated ACTION ownership independent of settings display order", () 
   }
   // 支付中心原生页（TDD-支付中心运营页面 P1/P2）新登记的 pay:* 码中、没有被菜单叶子用作查看码的那些，动作点都归 OPS_FINANCE（菜单 TDD §2.7 G1）
   const payCenter = Object.fromEntries(PAY_CENTER_ACTION_CODES.map((c) => [`ACT__PAY_${c}`, "OPS_FINANCE"]));
-  expect(owners).toEqual({ ...actionOwnersBefore, ...payCenter, ACT__MERCHANT_SELFOP_CREATE: "OPS_MERCHANT", ACT__MERCHANT_APPLY_ONBEHALF: "OPS_MERCHANT",
+  // V761：旧「支付运营」8 页摘掉菜单，点位留作动作点（承载授权）
+  const retiredPayOps = Object.fromEntries(["ORDERS", "EXCEPTIONS", "REFUNDS", "NOTIFIES", "REQUEST_LOGS", "QR_CODES", "APPS", "PLATFORM_KEYS"].map((c) => [`OPS_FINANCE__PAY_${c}`, "OPS_FINANCE"]));
+  expect(owners).toEqual({ ...actionOwnersBefore, ...retiredPayOps, ...payCenter, ACT__MERCHANT_SELFOP_CREATE: "OPS_MERCHANT", ACT__MERCHANT_APPLY_ONBEHALF: "OPS_MERCHANT",
     ACT__SYSTEM_API_RESOURCE_UPDATE: "OPS_IAM",
+    ACT__IAM_TEMPLATE_EDIT: "OPS_IAM", ACT__IAM_TEMPLATE_PUBLISH: "OPS_IAM",
+    // 刷卡终端登记（V747）
+    ACT__PAY_TERMINAL_REGISTER: "OPS_FINANCE",
     // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
     ACT__FINANCE_INVOICE_CREDENTIAL: "OPS_FINANCE" });
 });

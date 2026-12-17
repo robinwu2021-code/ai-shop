@@ -5,10 +5,13 @@ import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.spi.trade.SettleSourcePort;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.job.OrderAutoReceiptJob;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.service.OrderShippingService;
 import ai.neargo.shop.trade.service.OrderService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,11 +55,11 @@ class OrderAutoReceiptTransactionFlowTest {
     void waitReceiptAfterSaleStillCompletesAndRemindsMerchant() {
         String no = insertDueOrder();
         String as = "AS-" + UUID.randomUUID();
-        jdbc.update("insert into ord_after_sale (after_sale_no, sub_order_no, order_no, user_no, entity_no, "
+        jdbc.update("insert into ord_after_sale (after_sale_no, store_order_no, pay_group_no, user_no, entity_no, "
                 + "type, status, reason, refund_minor, tenant_no, created_at, updated_at) "
                 + "values (?, ?, ?, 'U-AUTO', 'M0001', 'REFUND_ONLY', 'WAIT_RECEIPT', 'NOT_WANTED', 1000, 'MAIN', now(), now())",
                 as, no, "P-" + no);
-        jdbc.update("update ord_sub_order set open_after_sale_no = ? where sub_order_no = ?", as, no);
+        jdbc.update("update ord_store_order set open_after_sale_no = ? where store_order_no = ?", as, no);
         new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null);
         assertThat(status(no)).isEqualTo("COMPLETED");
         assertThat(jdbc.queryForObject("select count(*) from ord_status_log where aggregate_no = ? "
@@ -69,10 +72,24 @@ class OrderAutoReceiptTransactionFlowTest {
                         .isTrue());
     }
 
+    /** 只有已退款、已驳回、已关闭才算售后结束；其余状态（含协商中、待线下退款）结算都要等 */
+    @ParameterizedTest
+    @EnumSource(AfterSaleStatus.class)
+    void settlementWaitsForEveryAfterSaleThatHasNotEnded(AfterSaleStatus status) {
+        String no = insertDueOrder();
+        new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null);
+        jdbc.update("insert into ord_after_sale (after_sale_no, store_order_no, pay_group_no, user_no, entity_no, "
+                + "type, status, reason, refund_minor, tenant_no, created_at, updated_at) "
+                + "values (?, ?, ?, 'U-AUTO', 'M0001', 'REFUND_ONLY', ?, 'NOT_WANTED', 1000, 'MAIN', now(), now())",
+                "AS-" + UUID.randomUUID(), no, "P-" + no, status.name());
+        assertThat(settleSource.settleReadiness(java.util.List.of(no))).singleElement()
+                .satisfies(r -> assertThat(r.afterSaleOpen()).isEqualTo(!AfterSaleStatus.ENDED.contains(status.name())));
+    }
+
     @Test
     void unrecognizedOccupiedSlotDoesNotComplete() {
         String no = insertDueOrder();
-        jdbc.update("update ord_sub_order set open_after_sale_no = 'AS-IN-FLIGHT' where sub_order_no = ?", no);
+        jdbc.update("update ord_store_order set open_after_sale_no = 'AS-IN-FLIGHT' where store_order_no = ?", no);
         new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null);
         assertThat(status(no)).isEqualTo("FULFILLING");
     }
@@ -100,13 +117,13 @@ class OrderAutoReceiptTransactionFlowTest {
         assertThat(status(bad)).as("状态与流水必须在同一单事务中回滚").isEqualTo("FULFILLING");
         assertThat(jdbc.queryForObject("select status from ord_shipment where sub_order_no = ?",
                 String.class, bad)).isEqualTo("CREATED");
-        assertThat(jdbc.queryForObject("select completed_at from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?",
                 Long.class, bad)).isNull();
         assertThat(jdbc.queryForObject("select count(*) from ord_status_log where sub_order_no = ? "
                 + "and event = 'RECEIPT_AUTO_CONFIRMED'", Integer.class, bad)).isZero();
         assertThat(failure).as("单笔失败不得中断整轮扫描").isNull();
         assertThat(status(good)).isEqualTo("COMPLETED");
-        assertThat(jdbc.queryForObject("select completed_at from ord_sub_order where sub_order_no = ?",
+        assertThat(jdbc.queryForObject("select completed_at from ord_store_order where store_order_no = ?",
                 Long.class, good)).isPositive();
     }
 
@@ -118,6 +135,6 @@ class OrderAutoReceiptTransactionFlowTest {
     }
 
     private String status(String no) {
-        return jdbc.queryForObject("select status from ord_sub_order where sub_order_no = ?", String.class, no);
+        return jdbc.queryForObject("select status from ord_store_order where store_order_no = ?", String.class, no);
     }
 }

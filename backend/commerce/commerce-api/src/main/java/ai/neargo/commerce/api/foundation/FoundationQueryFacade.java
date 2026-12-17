@@ -41,7 +41,13 @@ public interface FoundationQueryFacade {
             Money listPrice,
             int periodDays,
             int unitCount,
-            boolean gift) {}
+            boolean gift,
+            boolean purchaseAvailable) {
+        public PriceOption(String skuNo, String skuVersionNo, String title, Money price, Money listPrice,
+                int periodDays, int unitCount, boolean gift) {
+            this(skuNo, skuVersionNo, title, price, listPrice, periodDays, unitCount, gift, false);
+        }
+    }
 
     record StoreContext(
             String storeNo,

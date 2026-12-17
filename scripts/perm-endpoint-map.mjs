@@ -277,14 +277,13 @@ export const RULES = [
   // 进项票：它决定平台能不能付款，所以核验权与开票权同一个码
   ["GET", /^\/ops\/purchase-invoices/, "finance:invoice:read"],
   ["POST", /^\/ops\/purchase-invoices\//, "finance:invoice:verify"],
-  // 买家开票申请（按订单走），与上面那张进项票是反方向的两张票
-  ["GET", /^\/ops\/invoice-channel-applications(?:\/[^/]+)?$/, "finance:invoice:read"],
-  ["POST", /^\/ops\/invoice-channel-applications\/[^/]+\/(reviews|account-bindings)$/, "finance:invoice:verify"],
+  // 电子发票开通代办与通道账户（invoice 模块；旧的 invoice-channel-applications 已下线，规则删掉）
   ["POST", /^\/ops\/invoice-channel-routes\/activations$/, "finance:invoice:verify"],
   ["GET", /^\/ops\/invoice-channel-(requests|accounts)$/, "finance:invoice:read"],
   ["POST", /^\/ops\/invoice-channel-requests\/[^/]+\/(claims|rejection)$/, "finance:invoice:verify"],
   ["POST", /^\/ops\/invoice-channel-accounts$/, "finance:invoice:verify"],
   ["POST", /^\/ops\/invoice-channel-accounts\/[^/]+\/credentials$/, "finance:invoice:credential"],
+  // 买家开票申请（按订单走），与上面那张进项票是反方向的两张票
   ["GET", /^\/ops\/invoice-requests/, "finance:invoice:read"],
   ["POST", /^\/ops\/invoice-requests\//, "finance:invoice:verify"],
   // 电子发票（门店当场开立的法定发票，invoice 模块）：同一批财务人员经办，复用同一对码
@@ -499,13 +498,6 @@ export const RULES = [
   // 开票申请（**销项**，平台开给消费者）。与上面的 purchase-invoices（进项）
   // 复用同一对权限码 —— 经办的是同一批财务人员；但**不能合并成一条规则**：
   // 两者方向相反，将来若要分权（比如销项交给客服代办），得先分得开
-  ["GET", /^\/ops\/invoice-channel-applications(?:\/[^/]+)?$/, "finance:invoice:read"],
-  ["POST", /^\/ops\/invoice-channel-applications\/[^/]+\/(reviews|account-bindings)$/, "finance:invoice:verify"],
-  ["POST", /^\/ops\/invoice-channel-routes\/activations$/, "finance:invoice:verify"],
-  ["GET", /^\/ops\/invoice-channel-(requests|accounts)$/, "finance:invoice:read"],
-  ["POST", /^\/ops\/invoice-channel-requests\/[^/]+\/(claims|rejection)$/, "finance:invoice:verify"],
-  ["POST", /^\/ops\/invoice-channel-accounts$/, "finance:invoice:verify"],
-  ["POST", /^\/ops\/invoice-channel-accounts\/[^/]+\/credentials$/, "finance:invoice:credential"],
   ["GET", /^\/ops\/invoice-requests/, "finance:invoice:read"],
   ["*", /^\/ops\/invoice-requests/, "finance:invoice:verify"],
   // 电子发票（销项、门店当场开立，invoice 模块）。与开票申请复用同一对码，但分开写规则：
@@ -543,6 +535,10 @@ export const RULES = [
   // 它们刚落进 settle:manage，矩阵当场报 FINANCE「多出来 4 条」。
   // 处理差异会改账，与只读覆盖率分开
   // 支付运营（开发计划 M5a.2：原 /pay-ops/v1 迁到业务服务）。码一开始就是细的，登记表照抄注解
+  ["GET", /^\/ops\/store-orders$/, "pay:order:view"],
+  ["POST", /^\/ops\/store-order\/detail$/, "pay:order:view"],
+  ["GET", /^\/ops\/abnormal-payments$/, "pay:order:view"],
+  ["POST", /^\/ops\/abnormal-payments\/return$/, "pay:order:compensate"],
   ["GET", /^\/ops\/payments\/(orders|exceptions)(\/[^/]+)?$/, "pay:order:view"],
   ["POST", /^\/ops\/payments\/exceptions\/[^/]+\/(refund|ignore)$/, "pay:order:manage"],
   ["GET", /^\/ops\/payments\/refunds$/, "pay:refund:view"],

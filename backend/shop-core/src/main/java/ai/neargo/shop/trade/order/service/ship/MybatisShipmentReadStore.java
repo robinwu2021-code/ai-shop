@@ -6,6 +6,7 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -42,26 +43,25 @@ public class MybatisShipmentReadStore implements ShipmentReadStore {
     /** Paid status is reread after child serialization, rather than trusted from the caller snapshot. */
     public boolean parentPaid(String orderNo) {
         OrdOrder payment = DataScopeContext.executeWithoutScope(() -> payments.selectOne(
-                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1")));
+                Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1")));
         return payment != null && OrdOrder.PAID.equals(payment.getStatus());
     }
 
     /** A slot blocks new refunds first; legacy active rows still enforce the same guard. */
     public boolean openAfterSale(OrdSubOrder order) {
-        if (DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getSubOrderNo())) != null) {
+        if (DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getStoreOrderNo())) != null) {
             return true;
         }
         Long count = DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
-                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getSubOrderNo, order.getSubOrderNo())
-                        .notIn(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED, OrdAfterSale.REJECTED,
-                                OrdAfterSale.CLOSED)));
+                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)));
         return count != null && count > 0;
     }
 
     @Override
     public List<OrdItem> itemsOf(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .eq(OrdItem::getSubOrderNo, subOrderNo).orderByAsc(OrdItem::getId)));
+                .eq(OrdItem::getStoreOrderNo, subOrderNo).orderByAsc(OrdItem::getId)));
     }
 
     @Override

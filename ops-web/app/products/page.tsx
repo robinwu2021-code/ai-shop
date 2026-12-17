@@ -382,7 +382,7 @@ function ProductsInner() {
       )}
 
       {/* ── 类目树 ────────────────────────────────────────────────────── */}
-      {tab === "categories" && <CategoriesTab c={c} canEdit={canEditCategory} />}
+      {tab === "categories" && <CategoriesTab c={c} canEdit={canEditCategory} canEditSpec={canEditSpec} />}
 
       {/* ── 商品池 ────────────────────────────────────────────────────── */}
       {tab === "skus" && storeNo && (

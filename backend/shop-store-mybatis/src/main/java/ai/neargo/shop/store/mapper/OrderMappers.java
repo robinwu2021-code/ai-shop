@@ -3,8 +3,8 @@ package ai.neargo.shop.store.mapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.store.entity.OrdCart;
 import ai.neargo.shop.store.entity.OrdCartItem;
-import ai.neargo.shop.store.entity.OrdOrder;
-import ai.neargo.shop.store.entity.OrdSubOrder;
+import ai.neargo.shop.store.entity.OrdPayGroup;
+import ai.neargo.shop.store.entity.OrdStoreOrder;
 import ai.neargo.shop.store.entity.OrdItem;
 import ai.neargo.shop.store.entity.OrdItemComponent;
 import ai.neargo.shop.store.entity.OrdBusinessDay;
@@ -29,12 +29,12 @@ public final class OrderMappers {
     public interface CartItemMapper extends TradeTableMapper<OrdCartItem> {
     }
 
-    /** {@code ord_order} */
-    public interface OrderMapper extends TradeTableMapper<OrdOrder> {
+    /** {@code ord_pay_group} */
+    public interface PayGroupMapper extends TradeTableMapper<OrdPayGroup> {
     }
 
-    /** {@code ord_sub_order} */
-    public interface SubOrderMapper extends TradeTableMapper<OrdSubOrder> {
+    /** {@code ord_store_order} */
+    public interface StoreOrderMapper extends TradeTableMapper<OrdStoreOrder> {
     }
 
     /** {@code ord_item} */

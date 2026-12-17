@@ -114,9 +114,9 @@ class UnifiedOrderActivityTransactionTest {
     }
     private String order(Fixture f,String user) {
         String order="O-TX-"+UUID.randomUUID(); String sub="SO-TX-"+UUID.randomUUID();
-        jdbc.update("INSERT INTO ord_order(order_no,user_no,status,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,'WAIT_PAY',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",order,user);
-        jdbc.update("INSERT INTO ord_sub_order(sub_order_no,order_no,user_no,entity_no,store_no,status,fulfillment,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,?,?,?,'WAIT_PAY','STORE_PICKUP',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order,user,f.actor().entityNo(),f.store());
-        jdbc.update("INSERT INTO ord_item(sub_order_no,order_no,goods_no,sku_no,price,qty,amount,created_at,updated_at) VALUES (?,?,'G-TX','SKU-TX',1000,1,1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order);
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,'WAIT_PAY',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",order,user);
+        jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,?,?,?,'WAIT_PAY','STORE_PICKUP',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order,user,f.actor().entityNo(),f.store());
+        jdbc.update("INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,price,qty,amount,created_at,updated_at) VALUES (?,?,'G-TX','SKU-TX',1000,1,1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order);
         return order;
     }
     private List<CampaignPort.MerchantAmount> basket(Fixture f) {

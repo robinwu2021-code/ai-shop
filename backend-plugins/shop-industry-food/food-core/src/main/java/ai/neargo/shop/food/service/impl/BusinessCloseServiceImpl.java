@@ -53,6 +53,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
@@ -95,6 +96,14 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     @Autowired
     public void effectiveSourceProvider(ObjectProvider<IndustryOrderPort> providers) {
         coreOrders = providers;
+    }
+
+    /** 订单改造 V2：后付结帐建的门店订单（核对已付清，见 {@link #paidCheckouts}） */
+    private ObjectProvider<IndustryStoreOrderPort> checkoutOrders;
+
+    @Autowired
+    public void checkoutOrderProvider(ObjectProvider<IndustryStoreOrderPort> providers) {
+        checkoutOrders = providers;
     }
 
     private FoodBusinessOperationsMapper operationSources;
@@ -240,7 +249,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         scope(entity, store, actor);
         validate(req);
         var effective = stableCoreSources(entity, store, actor, req);
-        return transaction(() -> collect(entity, store, req, effective));
+        var paid = paidCheckouts(entity, store, req);
+        return transaction(() -> collect(entity, store, req, effective, paid));
     }
 
     @Override
@@ -258,6 +268,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         CloseVO.class);
         if (prior != null) return prior;
         var effective = stableCoreSources(entity, store, actor, req);
+        var paid = paidCheckouts(entity, store, req);
         return write(
                 entity,
                 store,
@@ -268,7 +279,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 CloseVO.class,
                 () -> {
                     var day = findDay(entity, store, req.businessDate());
-                    var report = collect(entity, store, req, effective);
+                    var report = collect(entity, store, req, effective, paid);
                     var history =
                             runs.selectList(
                                     Wrappers.<FnbCloseRun>lambdaQuery()
@@ -380,6 +391,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                     original.getCurrency());
                         });
         var effective = stableCoreSources(entity, store, actor, sourceDate);
+        var paid = paidCheckouts(entity, store, sourceDate);
         return write(
                 entity,
                 store,
@@ -413,7 +425,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                     entity,
                                     store,
                                     new PreviewReq(day.getBusinessDate(), run.getCurrency()),
-                                    effective);
+                                    effective,
+                                    paid);
                     if (!report.sourceHash().equals(current.sourceHash())) conflict();
                     // Local work carry never clears financial uncertainty or changes the frozen
                     // source snapshot.
@@ -861,8 +874,77 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         return List.copyOf(result);
     }
 
+    /**
+     * 订单改造 V2：当天批次所在的后付结帐（{@code quote_ref = CHECK:…}，已 {@code SETTLED}）里，门店订单确实已付清的那些结帐单号。
+     * 后付批次自己的核心单永远停在待付，钱收在结帐门店订单上；这里在事务外向核心读门店订单核对（已付、付足、币种与应付一致），
+     * 核对过的结帐不报 {@code PAY_UNKNOWN}，它覆盖的批次不报 {@code AR}。没装门店订单端口或核对不上的照旧报。
+     */
+    private Set<String> paidCheckouts(String entity, String store, PreviewReq req) {
+        if (checkoutOrders == null) return Set.of();
+        var candidates =
+                transaction(
+                        () -> {
+                            var found = new TreeMap<String, FnbSettlement>();
+                            var dayBatches =
+                                    batches.selectList(
+                                            Wrappers.<FnbOrderBatch>lambdaQuery()
+                                                    .eq(FnbOrderBatch::getEntityNo, entity)
+                                                    .eq(FnbOrderBatch::getStoreNo, store)
+                                                    .eq(FnbOrderBatch::getBusinessDate, req.businessDate()));
+                            for (var batch : dayBatches)
+                                for (var binding :
+                                        bindings.selectList(
+                                                Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                                                        .eq(FnbCoreOrderBinding::getEntityNo, entity)
+                                                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
+                                                        .eq(FnbCoreOrderBinding::getStatus, "BOUND")))
+                                    for (var item :
+                                            settlementItems.selectList(
+                                                    Wrappers.<FnbSettlementItem>lambdaQuery()
+                                                            .eq(FnbSettlementItem::getEntityNo, entity)
+                                                            .eq(FnbSettlementItem::getPaymentRootNo, binding.getPaymentRootNo())))
+                                        for (var row :
+                                                settlements.selectList(
+                                                        Wrappers.<FnbSettlement>lambdaQuery()
+                                                                .eq(FnbSettlement::getEntityNo, entity)
+                                                                .eq(FnbSettlement::getStoreNo, store)
+                                                                .eq(FnbSettlement::getCurrency, req.currency())
+                                                                .eq(FnbSettlement::getSettlementNo, item.getSettlementNo())))
+                                            if ("SETTLED".equals(row.getStatus())
+                                                    && row.getQuoteRef() != null
+                                                    && row.getQuoteRef().startsWith(DiningPostpayCheckout.QUOTE_PREFIX)
+                                                    && row.getCoreCashierRef() != null
+                                                    && row.getCoreCashierRef().equals(item.getStoreOrderNo()))
+                                                found.put(row.getSettlementNo(), row);
+                            return List.copyOf(found.values());
+                        });
+        if (candidates.isEmpty()) return Set.of();
+        var port = checkoutOrders.getIfUnique();
+        if (port == null) return Set.of();
+        var paid = new TreeSet<String>();
+        for (var row : candidates) {
+            var order = port.get(entity, store, row.getCoreCashierRef());
+            if (order != null
+                    && "PAID".equals(order.status())
+                    && order.paidMinor() >= order.totalMinor()
+                    && req.currency().equals(order.currency())
+                    && row.getDueMinor() != null
+                    && order.totalMinor() == row.getDueMinor()) paid.add(row.getSettlementNo());
+        }
+        return Set.copyOf(paid);
+    }
+
     private ReportVO collect(
             String entity, String store, PreviewReq req, List<OrderReceivable> effective) {
+        return collect(entity, store, req, effective, Set.of());
+    }
+
+    private ReportVO collect(
+            String entity,
+            String store,
+            PreviewReq req,
+            List<OrderReceivable> effective,
+            Set<String> paidCheckouts) {
         var batchRows =
                 batches.selectList(
                         Wrappers.<FnbOrderBatch>lambdaQuery()
@@ -986,14 +1068,27 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         && batchBindings.stream()
                                 .anyMatch(binding -> "BOUND".equals(binding.getStatus())))
                     conflict();
-                if (actual == null || actual.effectiveMinor() > 0)
+                boolean collectedAtCheckout =
+                        batchBindings.stream()
+                                .filter(binding -> "BOUND".equals(binding.getStatus()))
+                                .anyMatch(
+                                        binding ->
+                                                itemRows.stream()
+                                                        .anyMatch(
+                                                                item ->
+                                                                        binding.getPaymentRootNo()
+                                                                                        .equals(item.getPaymentRootNo())
+                                                                                && paidCheckouts.contains(
+                                                                                        item.getSettlementNo())));
+                if (!collectedAtCheckout && (actual == null || actual.effectiveMinor() > 0))
                     issues.add(new Issue("AR", batch.getBatchNo()));
             }
         }
         long requested = 0;
         for (var row : settlementRows.values()) {
             if (row.getDueMinor() != null) requested = Math.addExact(requested, row.getDueMinor());
-            if (!"CANCELLED".equals(row.getStatus()))
+            if (!"CANCELLED".equals(row.getStatus())
+                    && !paidCheckouts.contains(row.getSettlementNo()))
                 issues.add(new Issue("PAY_UNKNOWN", row.getSettlementNo()));
         }
         for (var row : returnRows) issues.add(new Issue("REFUND", row.getReturnNo()));
@@ -1121,6 +1216,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         json.writeValueAsString(serviceQuantities),
                         json.writeValueAsString(carried),
                         json.writeValueAsString(operationRows));
+        if (!paidCheckouts.isEmpty())
+            hash = FoodCommandFingerprint.hash(hash, json.writeValueAsString(new TreeSet<>(paidCheckouts)));
         Long currentDue = null;
         Long adjustment = null;
         if (effective != null) {

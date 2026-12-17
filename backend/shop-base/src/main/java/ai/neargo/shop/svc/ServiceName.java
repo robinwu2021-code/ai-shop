@@ -33,6 +33,9 @@ public final class ServiceName {
     /** 审批与工单服务 OpsKit（独立仓库、独立部署；TDD-OpsKit审批对接）。运营端审批页面经网关透传到它，Nacos 服务名 {@code opskit} */
     public static final String OPSKIT = "OPSKIT";
 
+    /** 商城服务（独立仓库、独立部署）。地址经 Nacos 服务名 {@code platstore} 取得 */
+    public static final String PLATSTORE = "PLATSTORE";
+
     private ServiceName() {
     }
 }

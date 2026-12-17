@@ -80,7 +80,14 @@ public class PaymentCollectionProperties {
         private boolean enabled;
         @NotBlank private String exchange = "nearpay.results";
         @NotBlank private String queue = "shop.payment-results";
-        private java.util.List<@NotBlank String> routingKeys = new java.util.ArrayList<>(java.util.List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
+        /**
+         * 收单 v2 下另有门店刷卡的关单 / 退款事件（TDD-门店销售单指定终端收款 S-8）：near-pay 以 mandatory 发送，漏订会被退回、反复重推。
+         * 部署覆盖时只写了 {@code MALL.*} 的一部分也不怕：{@link ai.neargo.shop.paybridge.PaymentResultMqConsumer} 在 v2 下补齐。
+         */
+        private java.util.List<@NotBlank String> routingKeys = new java.util.ArrayList<>(java.util.List.of(
+                "MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
+                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"));
         @Min(1) private int deliveryLimit = 5;
     }
 

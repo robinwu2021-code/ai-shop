@@ -153,3 +153,31 @@ b-app GET /biz/pay/v2/channel-catalog
 b-app GET /biz/store/photo/preview
 b-app GET /biz/store/photos
 b-app POST /biz/store/photos
+
+# 2026-12-13：Android 手持收银（Pocket）调用的 POS 统一登录与刷卡收退款端点（Pocket 06 号契约 §4、§6.1；TDD-POS统一登录与角色权限、
+# TDD-门店销售单指定终端收款）。uni-app b-app 不接；出口同上，镜像同步 Pocket 之后从这里删。
+b-app POST /biz/auth/manager-grants
+b-app POST /biz/auth/manager-grants/offline
+b-app POST /biz/auth/password/reset
+b-app POST /biz/auth/password/reset/otp
+b-app GET /biz/store-orders/*/terminal-payments
+b-app GET /biz/store-orders/*/terminal-payments/*
+b-app POST /biz/store-orders/*/terminal-payments
+b-app POST /biz/store-orders/*/terminal-payments/*/cancel
+b-app POST /biz/store-orders/*/terminal-payments/*/return
+b-app POST /biz/store-orders/*/terminal-refunds
+b-app GET /biz/store-orders/*/terminal-refunds/*
+# 2026-12-14：Pocket 离线号段（22 号 D1 §2.6），只有 Pocket 调用；出口同上。
+b-app POST /biz/number/segment/allocate
+b-app POST /biz/auth/verify-password
+
+# 2026-12-13：Pocket 19 号方案「员工门店代码登录」v3 的员工管理端点（A9 建议编号、A12 重发临时密码、A13 门店型补手机或 Email；
+# TDD-门店代码登录）。uni-app b-app 不接；Pocket 正在实现，镜像同步 Pocket 之后从这里删。
+b-app POST /biz/staff/next-employee-code
+b-app POST /biz/staff/contact
+b-app POST /biz/staff/temp-password
+# 2026-12-15：发票设置优化 S1/S4（TDD-发票设置优化-S1至S14-2026-12-15）：换使用中帐户、换前检查、单帐户测试连线，
+# 只有 Pocket 调用（分支 claude/invoice-settings-follow）。uni-app b-app 不接；镜像同步 Pocket 之后从这里删。
+b-app GET /biz/invoice-channel-routes/activations/check
+b-app POST /biz/invoice-channel-accounts/*/verification
+b-app POST /biz/invoice-channel-routes/activations

@@ -407,7 +407,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
             assertThat(jdbc.queryForObject("SELECT plan_hash FROM ord_create_intent WHERE pay_no=?",
                     String.class, order))
                     .isEqualTo(intent.get("plan_hash").asString());
-            assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_order WHERE order_no=?", Long.class, order))
+            assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_pay_group WHERE pay_group_no=?", Long.class, order))
                     .isEqualTo(quote.quote().dueMinor());
             assertThat(ManualServiceAdmissionIT.currentCashier(tokens, oldScope.actorNo(),
                     () -> manual.placeCounter(oldScope, place)).orderNo()).isEqualTo(order);
@@ -418,13 +418,13 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
             error(() -> ManualServiceAdmissionIT.currentCashier(tokens, oldScope.actorNo(),
                     () -> manual.prepareCounter(oldScope, newPrepare)), ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
             var receipt = new ConfirmManualReceipt(quote.quote().operation(), "old-cash-" + order,
-                    jdbc.queryForObject("SELECT version FROM ord_order WHERE order_no=?", Long.class, order),
+                    jdbc.queryForObject("SELECT version FROM ord_pay_group WHERE pay_group_no=?", Long.class, order),
                     ManualMethod.CASH, quote.quote().dueMinor(), "CNY",
                     Instant.now().truncatedTo(ChronoUnit.MILLIS), null);
             testClock.at = Instant.now();
             assertThat(ManualServiceAdmissionIT.currentCashier(tokens, oldScope.actorNo(),
                     () -> manual.confirm(oldScope, receipt)).admissionState()).isEqualTo("ADMITTED");
-            jdbc.update("UPDATE ord_sub_order SET discount_merchant=1 WHERE sub_order_no=?", created.subOrderNo());
+            jdbc.update("UPDATE ord_store_order SET discount_merchant=1 WHERE store_order_no=?", created.subOrderNo());
             assertThat(ManualServiceAdmissionIT.currentCashier(tokens, oldScope.actorNo(),
                     () -> manual.source(oldScope, new SourceLookup(quote.quote().operation(), created.subOrderNo())))
                     .lines()).isEmpty();
@@ -448,7 +448,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
             var result = resumeOld(oldScope, request);
             assertThat(result.phase()).isEqualTo("REQUOTE_REQUIRED");
             assertThat(result.reasonCode()).isEqualTo("CHECKOUT_QUOTE_STALE");
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_order WHERE operation_no=?", Long.class,
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pay_group WHERE operation_no=?", Long.class,
                     quote.quote().operation().operationNo())).isZero();
         }
     }
@@ -483,7 +483,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         for (String assignment : List.of("discount_merchant=999", "discount_platform=1", "discount_amount=999")) {
             var quote = actual.prepare("tamper-child-" + i++, actual.user(), Map.of());
             var created = actual.place(actual.accept(quote));
-            jdbc.update("UPDATE ord_sub_order SET " + assignment + " WHERE sub_order_no=?", created.subOrderNo());
+            jdbc.update("UPDATE ord_store_order SET " + assignment + " WHERE sub_order_no=?", created.subOrderNo());
             error(() -> asMerchant(() -> manual.confirm(scope, actual.receipt(quote, created))), ErrorCode.CONFLICT);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_manual_service_admission WHERE order_no=?",
                     Long.class, created.orderNo())).isZero();
@@ -493,12 +493,12 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
             var created = actual.place(actual.accept(quote));
             try {
                 switch (target) {
-                    case "parent" -> jdbc.update("UPDATE ord_order SET discount_amount=999 WHERE order_no=?",
+                    case "parent" -> jdbc.update("UPDATE ord_pay_group SET discount_amount=999 WHERE pay_group_no=?",
                             created.orderNo());
                     case "line" -> jdbc.update("UPDATE ord_checkout_line SET goods_no='foreign-goods'"
                             + " WHERE operation_no=?", quote.quote().operation().operationNo());
-                    case "party" -> jdbc.update("UPDATE ord_sub_order SET user_no='foreign-party'"
-                            + " WHERE sub_order_no=?", created.subOrderNo());
+                    case "party" -> jdbc.update("UPDATE ord_store_order SET user_no='foreign-party'"
+                            + " WHERE store_order_no=?", created.subOrderNo());
                     case "consent" -> jdbc.update("UPDATE ord_checkout_confirmation SET status='AUTHORIZED'"
                             + " WHERE operation_no=?", quote.quote().operation().operationNo());
                     case "namespace" -> jdbc.update("UPDATE ord_checkout_confirmation SET authority_namespace_hash=?"
@@ -522,7 +522,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         var created = actual.place(actual.accept(quote));
         var receipt = actual.receipt(quote, created);
         asMerchant(() -> manual.confirm(scope, receipt));
-        jdbc.update("UPDATE ord_item SET paid_share_minor=paid_share_minor+1 WHERE sub_order_no=?",
+        jdbc.update("UPDATE ord_item SET paid_share_minor=paid_share_minor+1 WHERE store_order_no=?",
                 created.subOrderNo());
         error(() -> asMerchant(() -> manual.confirm(scope, receipt)), ErrorCode.CONFLICT);
         var source = asMerchant(() -> manual.source(scope,
@@ -534,9 +534,9 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         var firstOrder = actual.place(actual.accept(first));
         var firstReceipt = actual.receipt(first, firstOrder);
         assertThat(first.quote().lines()).hasSize(2);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_item WHERE sub_order_no=?", Long.class,
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_item WHERE store_order_no=?", Long.class,
                 firstOrder.subOrderNo())).isEqualTo(2);
-        var originalStatus = jdbc.queryForObject("SELECT status FROM ord_order WHERE order_no=?",
+        var originalStatus = jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                 String.class, firstOrder.orderNo());
         var stockBefore = jdbc.queryForList("SELECT sku_no,sellable_qty AS stock,locked_qty AS locked_stock FROM prd_store_sku WHERE store_no='' AND sku_no IN (?,?)"
                 + " ORDER BY sku_no", first.quote().lines().get(0).skuNo(), first.quote().lines().get(1).skuNo());
@@ -544,7 +544,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         error(() -> asMerchant(() -> manual.confirm(scope, firstReceipt)), ErrorCode.CONFLICT);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_manual_service_admission WHERE order_no=?",
                 Long.class, firstOrder.orderNo())).isZero();
-        assertThat(jdbc.queryForObject("SELECT status FROM ord_order WHERE order_no=?",
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?",
                 String.class, firstOrder.orderNo())).isEqualTo(originalStatus);
         assertThat(jdbc.queryForList("SELECT sku_no,sellable_qty AS stock,locked_qty AS locked_stock FROM prd_store_sku WHERE store_no='' AND sku_no IN (?,?)"
                 + " ORDER BY sku_no", first.quote().lines().get(0).skuNo(), first.quote().lines().get(1).skuNo()))
@@ -563,20 +563,20 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
     }
 
     private void balancePaidShares(CheckoutResult order) {
-        var items = jdbc.queryForList("SELECT id,paid_share_minor FROM ord_item WHERE sub_order_no=? ORDER BY id",
+        var items = jdbc.queryForList("SELECT id,paid_share_minor FROM ord_item WHERE store_order_no=? ORDER BY id",
                 order.subOrderNo());
         assertThat(items).hasSize(2);
         long before = items.stream().mapToLong(item -> ((Number) item.get("paid_share_minor")).longValue()).sum();
-        assertThat(before).isEqualTo(jdbc.queryForObject("SELECT pay_amount FROM ord_sub_order WHERE sub_order_no=?",
+        assertThat(before).isEqualTo(jdbc.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo()));
         assertThat(((Number) items.get(1).get("paid_share_minor")).longValue()).isPositive();
         jdbc.update("UPDATE ord_item SET paid_share_minor=paid_share_minor+1 WHERE id=?", items.get(0).get("id"));
         jdbc.update("UPDATE ord_item SET paid_share_minor=paid_share_minor-1 WHERE id=?", items.get(1).get("id"));
-        assertThat(jdbc.queryForObject("SELECT SUM(paid_share_minor) FROM ord_item WHERE sub_order_no=?",
+        assertThat(jdbc.queryForObject("SELECT SUM(paid_share_minor) FROM ord_item WHERE store_order_no=?",
                 Long.class, order.subOrderNo())).isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_sub_order WHERE sub_order_no=?",
+        assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo())).isEqualTo(before);
-        assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_order WHERE order_no=?", Long.class,
+        assertThat(jdbc.queryForObject("SELECT pay_amount FROM ord_pay_group WHERE pay_group_no=?", Long.class,
                 order.orderNo())).isEqualTo(before);
     }
 
@@ -588,9 +588,9 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
                 "OFFLINE", null, Map.of(), null)));
         var m1Consent = asBuyer(() -> confirm(m1));
         var m1Order = asBuyer(() -> checkout.place(place(m1, m1Consent)));
-        jdbc.update("UPDATE ord_sub_order SET discount_merchant=1 WHERE sub_order_no=?", m1Order.subOrderNo());
+        jdbc.update("UPDATE ord_store_order SET discount_merchant=1 WHERE store_order_no=?", m1Order.subOrderNo());
         var m1Receipt = new ConfirmManualReceipt(m1.operation(), "m1-cash-" + sku,
-                jdbc.queryForObject("SELECT version FROM ord_order WHERE order_no=?", Long.class, m1Order.orderNo()),
+                jdbc.queryForObject("SELECT version FROM ord_pay_group WHERE pay_group_no=?", Long.class, m1Order.orderNo()),
                 ManualMethod.CASH, m1.dueMinor(), "CNY", testClock.instant().truncatedTo(ChronoUnit.MILLIS), null);
         error(() -> asMerchant(() -> manual.confirm(scope, m1Receipt)), ErrorCode.CONFLICT);
         var none = actual.prepare("new-none", actual.user(), Map.of(store, "NONE"));
@@ -604,9 +604,9 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         error(() -> asMerchant(() -> manual.confirm(scope, actual.receipt(quote, created))), ErrorCode.CONFLICT);
         jdbc.update("UPDATE ord_checkout_confirmation SET quote_hash=? WHERE operation_no=?",
                 quote.quote().quoteHash(), quote.quote().operation().operationNo());
-        jdbc.update("UPDATE ord_order SET discount_amount=999 WHERE order_no=?", created.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET discount_amount=999 WHERE pay_group_no=?", created.orderNo());
         error(() -> asMerchant(() -> manual.confirm(scope, actual.receipt(quote, created))), ErrorCode.CONFLICT);
-        jdbc.update("UPDATE ord_order SET discount_amount=1000 WHERE order_no=?", created.orderNo());
+        jdbc.update("UPDATE ord_pay_group SET discount_amount=1000 WHERE pay_group_no=?", created.orderNo());
         var rawQuote = (ObjectNode) json.readTree(stored(quote));
         ((ObjectNode) rawQuote.get("economic")).remove("counterActivitySeal");
         jdbc.update("UPDATE ord_checkout_quote SET pricing_json=? WHERE quote_no=?",
@@ -623,7 +623,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
             var quote = actual.prepare("excluded-" + target, actual.user(), Map.of(store, "NONE"));
             var created = actual.place(actual.accept(quote));
             if ("after-sale".equals(target)) {
-                jdbc.update("UPDATE ord_sub_order SET open_after_sale_no='actual-open-case' WHERE sub_order_no=?",
+                jdbc.update("UPDATE ord_store_order SET open_after_sale_no='actual-open-case' WHERE store_order_no=?",
                         created.subOrderNo());
                 error(() -> asMerchant(() -> manual.confirm(scope, actual.receipt(quote, created))),
                         ErrorCode.CONFLICT);
@@ -774,7 +774,7 @@ class ManualCounterDiscountIT extends CheckoutFlowFixture {
         var stale = actual.place(accepted);
         assertThat(stale.phase()).isEqualTo("REQUOTE_REQUIRED");
         assertThat(stale.reasonCode()).isEqualTo("CHECKOUT_QUOTE_STALE");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_order WHERE operation_no=?", Long.class,
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_pay_group WHERE operation_no=?", Long.class,
                 quote.quote().operation().operationNo())).isZero();
     }
 

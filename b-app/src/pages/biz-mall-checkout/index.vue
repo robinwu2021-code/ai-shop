@@ -1,6 +1,12 @@
 <template>
   <sh-scaffold title-key="bizMall.checkout.title" :denied="!merchant.can('biz:store:admin')">
     <biz-store-tag readonly></biz-store-tag>
+    <view v-if="methods.length > 1 && store === merchant.storeNo" class="sh-card">
+      <text class="txt-strong">{{ t("bizMall.collection.choose") }}</text>
+      <view v-for="method in methods" :key="method" class="sh-row sh-row--between sh-mt-sm" :data-method="method" @tap="chooseMethod(method)">
+        <text>{{ t(`bizMall.collection.${method}`) }}</text><sh-check :model-value="collectionMethod === method"></sh-check>
+      </view>
+    </view>
     <sh-empty v-if="store && merchant.storeNo && store !== merchant.storeNo"
       :text="String(t('bizMall.err.STORE_UNAVAILABLE'))"></sh-empty>
     <sh-empty v-else-if="!quote" :pending="quoting" :failed="!!quoteError" @retry="requote"
@@ -44,8 +50,8 @@
       </view>
 
       <view class="sh-card">
-        <text class="txt-strong">{{ t("bizMall.checkout.payBy") }}</text>
-        <text class="sh-hint txt-quiet">{{ t("bizMall.checkout.offlineHint") }}</text>
+        <text class="txt-strong">{{ t(`bizMall.collection.${collectionMethod}`) }}</text>
+        <text class="sh-hint txt-quiet">{{ t(collectionMethod === "SALES_COLLECTION" ? "bizMall.collection.salesHint" : "bizMall.checkout.offlineHint") }}</text>
         <view class="sh-btn sh-mt-md" :class="{ 'is-disabled': !ready || placing }" @tap="place">
           {{ t("bizMall.checkout.submit") }}
         </view>
@@ -66,15 +72,22 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { ROUTES } from "@/shared/nav";
-import { countryOf, hasHardware, mallErrorText, mallMoney, mallTime } from "@/shared/mall";
+import { countryOf, hasHardware, isMallCollectionMethod, mallErrorText, mallMoney, mallTime } from "@/shared/mall";
 import { prompt } from "@ai-shop/ui/prompt";
 import { idempotencyKey } from "@shared/net/http-client";
-import type { MallQuote, MallShippingAddress } from "@/api/mall";
+import type { MallCollectionMethod, MallQuote, MallShippingAddress } from "@/api/mall";
 
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
 const err = (e: unknown) => mallErrorText(e, (k, v) => String(v ? t(k, v) : t(k)), te);
 
+const methods = ref<MallCollectionMethod[]>(["BANK_TRANSFER"]);
+const collectionMethod = ref<MallCollectionMethod>("BANK_TRANSFER");
+function chooseMethod(method: MallCollectionMethod) {
+  if (placing.value || !methods.value.includes(method) || method === collectionMethod.value) return;
+  collectionMethod.value = method;
+  void requote();
+}
 const sku = ref("");
 const quantity = ref(1);
 const store = ref("");
@@ -105,7 +118,7 @@ async function requote() {
   // A link without a store is bound once, when the merchant session is restored.
   if (!store.value) store.value = merchant.storeNo;
   if (store.value !== merchant.storeNo) { quoting.value = false; return; }
-  if (!Number.isSafeInteger(quantity.value) || quantity.value < 1) {
+  if (!methods.value.length || !Number.isSafeInteger(quantity.value) || quantity.value < 1) {
     quoting.value = false;
     quoteError.value = err(new Error("INVALID_REQUEST"));
     return;
@@ -114,7 +127,7 @@ async function requote() {
     const targetStore = store.value;
     const result = await api.mMallOfflineQuote(targetStore, {
       lines: [{ skuVersionNo: sku.value, quantity: quantity.value }],
-      currency: currency.value,
+      currency: currency.value, collectionMethod: collectionMethod.value,
     }).catch(async (error: unknown) => {
       if (!(error instanceof Error) || error.message !== "UPGRADE_REQUIRED" || quantity.value !== 1) throw error;
       const [catalog, subscription] = await Promise.all([
@@ -129,7 +142,7 @@ async function requote() {
       upgrade.value = true;
       return api.mMallOfflineUpgradeQuote(targetStore, {
         targetSkuVersionNo: sku.value, targetPlanVersionNo: plans[0].planVersionNo,
-        expectedEntitlementVersion: subscription.entitlementVersion, operationNo: idempotencyKey(), currency: currency.value,
+        expectedEntitlementVersion: subscription.entitlementVersion, operationNo: idempotencyKey(), currency: currency.value, collectionMethod: collectionMethod.value,
       });
     });
     if (request === quoteRequest && store.value === merchant.storeNo) quote.value = result;
@@ -173,6 +186,9 @@ async function place() {
 }
 
 onLoad((q) => {
+  const supplied = decodeURIComponent(String(q?.methods ?? "BANK_TRANSFER")).split(",");
+  methods.value = [...new Set(supplied.filter(isMallCollectionMethod))];
+  collectionMethod.value = methods.value[0] ?? "BANK_TRANSFER";
   store.value = String(q?.store ?? "");
   quantity.value = Number(q?.quantity ?? 1);
   sku.value = decodeURIComponent(String(q?.sku ?? ""));

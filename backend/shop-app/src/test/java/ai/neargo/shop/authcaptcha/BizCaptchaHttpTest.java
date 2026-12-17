@@ -89,7 +89,7 @@ class BizCaptchaHttpTest {
 
     @Test void challengeRejectsDisabledScenesAndLoginBusinessKeys() throws Exception {
         assertThat(postJson("/biz/auth/captcha/challenge",Map.of("action","OTP_SEND","principal","13800000000",
-                "scene","PASSWORD_RESET"),null).path("code").asInt()).isEqualTo(10400);
+                "scene","PHONE_CHANGE"),null).path("code").asInt()).isEqualTo(10400);
         assertThat(postJson("/biz/auth/captcha/challenge",Map.of("action","OTP_SEND","principal","13800000000",
                 "scene","LOGIN","businessKey","order1"),null).path("code").asInt()).isEqualTo(10400);
     }

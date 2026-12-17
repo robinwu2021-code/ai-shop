@@ -75,32 +75,15 @@ describe("mock 与 near-pay 同口径", () => {
 });
 
 describe("P2 映射", () => {
-  it("退款走 shop 后端 /ops/payments/refunds（near-pay v1 对公网不可达）：列表与复核原样转给退款端口", async () => {
-    const v2 = createPayOpsClient({ baseUrl: "/pay/v2", fetcher: vi.fn() as unknown as typeof fetch });
-    const port = { list: vi.fn(async () => [{ payRefundNo: "R1" }]), review: vi.fn(async () => ({ payRefundNo: "R1" })) };
-    const api = createHttpPayCenterApi(v2, { refunds: port as never });
-    expect(await api.refunds.list({ status: "PENDING_REVIEW" })).toEqual([{ payRefundNo: "R1" }]);
-    expect(port.list).toHaveBeenCalledWith({ status: "PENDING_REVIEW", limit: 200 });
-    await api.refunds.review("R1", { approve: true, reason: "核对无误" });
-    expect(port.review).toHaveBeenCalledWith("R1", { approve: true, reason: "核对无误" });
-  });
-
-  it("签发密钥带幂等号；终端激活码列表是 GET，签发 / 撤回 / 挂失不带请求体也不带幂等号；商户变更固定 profileStatus=SUBMITTED", async () => {
+  it("签发密钥带幂等号；终端挂失不带请求体也不带幂等号；商户变更固定 profileStatus=SUBMITTED", async () => {
     const { f, api } = httpApi({ records: [], total: 0 });
     await api.apps.issueCredential("A1", { credentialType: "APP_SECRET", reason: "x" });
-    await api.terminals.activationCodes("T1");
-    await api.terminals.issueActivationCode("T1");
-    await api.terminals.revokeActivationCodes("T1");
     await api.terminals.reportLost("T1");
     await api.merchantChanges.list({ page: 1, size: 20 });
     expect(call(f, 0)).toEqual({ url: "/pay/apps/A1/credentials", method: "POST", body: { credentialType: "APP_SECRET", reason: "x" } });
-    expect(call(f, 1)).toMatchObject({ url: "/pay/terminals/T1/activation-codes", method: "GET" });
-    expect(call(f, 2)).toMatchObject({ url: "/pay/terminals/T1/activation-codes", method: "POST" });
-    expect(call(f, 2).body).toEqual({});
-    expect(call(f, 3).url).toBe("/pay/terminals/T1/activation-codes/revoke");
-    expect(call(f, 4).url).toBe("/pay/terminals/T1/report-lost");
-    expect(call(f, 4).body).toEqual({});
-    expect(call(f, 5).url).toBe("/pay/merchants?page=1&size=20&profileStatus=SUBMITTED");
+    expect(call(f, 1).url).toBe("/pay/terminals/T1/report-lost");
+    expect(call(f, 1).body).toEqual({});
+    expect(call(f, 2).url).toBe("/pay/merchants?page=1&size=20&profileStatus=SUBMITTED");
   });
 
 });
@@ -264,15 +247,6 @@ describe("P13 退款复核、复核规则、员工终端密码、结果推送（
     expect(call(f, 1)).toMatchObject({ url: "/pay/refund-review-rules", method: "POST", body: { scopeNo: "S1" } });
     expect(call(f, 2)).toMatchObject({ url: "/pay/refund-review-rules/RU1", method: "PUT", body: { expectedRevision: 2 } });
     expect(call(f, 3)).toMatchObject({ url: "/pay/refund-review-rules/RU1/retire", method: "POST", body: { reason: "不再需要" } });
-  });
-  it("员工终端密码：PUT 设置；DELETE 不带请求体、原因走查询参数", async () => {
-    const { f, api } = httpApi({});
-    await api.staffPasswords.get("M1");
-    await api.staffPasswords.set("M1", { loginName: null, password: "Abcd1234", reason: "首次" });
-    await api.staffPasswords.clear("M1", "离职 交接");
-    expect(call(f, 0).url).toBe("/pay/merchant-members/M1/terminal-password");
-    expect(call(f, 1)).toMatchObject({ method: "PUT", body: { password: "Abcd1234" } });
-    expect(call(f, 2)).toEqual({ url: "/pay/merchant-members/M1/terminal-password?reason=%E7%A6%BB%E8%81%8C%20%E4%BA%A4%E6%8E%A5", method: "DELETE", body: undefined });
   });
   it("结果推送：列表带 destination；重投走 retry", async () => {
     const { f, api } = httpApi({ eventNo: "E1", attempt: 13 });

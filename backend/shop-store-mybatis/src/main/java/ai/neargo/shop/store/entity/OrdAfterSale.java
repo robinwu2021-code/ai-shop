@@ -19,10 +19,10 @@ public class OrdAfterSale extends BaseEntity {
     private String afterSaleNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 所属支付单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 申请顾客编号 */
     private String userNo;
@@ -33,7 +33,7 @@ public class OrdAfterSale extends BaseEntity {
     /** 售后类型：REFUND_ONLY 仅退款、RETURN_REFUND 退货退款、EXCHANGE 换货、AMEND 修改订单（加减项、改量）、RETURN_DISH 退菜、SHORTAGE 缺件上报 */
     private String type;
 
-    /** 状态：APPLIED 已申请、APPROVED 已同意、REJECTED 已驳回、RETURNING 退货中、REFUNDING 退款中、COMPLETED 已完成、CANCELLED 已撤销、DISPUTED 平台介入 */
+    /** 状态：APPLIED 已申请、NEGOTIATING 协商中、WAIT_RETURN 等买家寄回、RETURNING 已寄回、WAIT_RECEIPT 待商家收货确认、REFUNDING 退款中、WAIT_OFFLINE_REFUND 待商家线下退款、OFFLINE_REFUNDED 商家已线下退待买家确认、REFUNDED 已退款、REJECTED 已驳回、ARBITRATING 平台介入、CLOSED 已关闭（撤销或超时） */
     private String status;
 
     /** 申请原因 */
@@ -142,7 +142,7 @@ public class OrdAfterSale extends BaseEntity {
     private Long taxDeltaMinor;
 
     /** 换货/重做生成的新商家订单号 */
-    private String replacementSubOrderNo;
+    private String replacementStoreOrderNo;
 
     /** 外部渠道订单号 */
     private String channelOrderNo;
@@ -155,4 +155,10 @@ public class OrdAfterSale extends BaseEntity {
 
     /** 外部渠道连接编号 */
     private String connectionNo;
+
+    /** 来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空 */
+    private String sourceRequestKey;
+
+    /** 来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突 */
+    private String sourceRequestHash;
 }

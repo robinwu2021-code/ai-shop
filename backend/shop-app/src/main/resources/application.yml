@@ -95,6 +95,11 @@ management:
       enabled: false   # token-store=memory 时没有 Redis，开着会让 readiness 常绿变常红
 
 shop:
+  # 商城只在 platstore。开了 shop.nacos.enabled 就按这个服务名找它；不配 shop.services.targets.PLATSTORE，配了等于留一个绕过 Nacos 的地址。
+  nacos:
+    discovery:
+      services:
+        PLATSTORE: ${SHOP_NACOS_DISCOVERY_SERVICES_PLATSTORE:platstore}
   # 业务模块按配置选数据源（ADR-066）。先定义具名数据源，再把模块绑上去；绑到同一个名字的模块共用
   # 连接池、可以同事务。模块不写绑定就落到主库——主库配置已删，所以没绑新库的模块起不来，这是有意的。
   # 绑定了没定义的名字、或定义了却没写 url，启动失败。
@@ -270,6 +275,10 @@ shop:
     url: ${SHOP_KF_URL:}
   # 商家版 App 的下载地址，按平台各一条。**空的那一档端上不显示**（不发点不开的地址）。
   # iOS 现在是空的：那一版还在苹果审核队列里，上架前先放 TestFlight 公开链接。
+  staff:
+    # 员工预设密码（TDD-商家端独立登录与员工帐号 AC6、AC7）：老板加员工 / 重设密码不传密码时用它，员工首次登录须改密。
+    # 默认 666666（用户 2026-12-15 定）；环境变量 SHOP_STAFF_DEFAULT_PASSWORD 可覆盖。
+    default-password: ${SHOP_STAFF_DEFAULT_PASSWORD:666666}
   merchant-app:
     android: ${SHOP_MERCHANT_APP_ANDROID:}
     ios: ${SHOP_MERCHANT_APP_IOS:}
@@ -615,9 +624,6 @@ shop:
     # 冻结窗口天数（TDD-账期推进与放款记录 §2.1 A）。freeze_expire_at = 本批最早成交 + 它
     freeze-days: ${SHOP_SETTLE_FREEZE_DAYS:7}
   job:
-    mall-recovery:
-      # 一分钟一轮（台湾 P0 S1d）：0 元方案单开通失败、付款回调丢失靠它补；App 在「方案開通中」轮询等它
-      cron: ${SHOP_JOB_MALL_RECOVERY_CRON:15 * * * * *}
     service-execution-recovery:
       cron: ${SHOP_JOB_SERVICE_EXECUTION_RECOVERY_CRON:0 * * * * *}
     manual-service-admission-recovery:

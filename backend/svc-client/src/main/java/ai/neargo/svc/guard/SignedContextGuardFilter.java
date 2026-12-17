@@ -29,9 +29,16 @@ public class SignedContextGuardFilter extends HttpFilter {
     private final SignedContextVerifier verifier;
     private final String mode;
     private final String pathPrefix;
+    private final java.util.function.ToIntFunction<String> maxBodyBytes;
 
     /** @param pathPrefix 只拦这个前缀下的地址，如 {@code /internal/} */
     public SignedContextGuardFilter(SignedContextVerifier verifier, String mode, String pathPrefix) {
+        this(verifier, mode, pathPrefix, ignored -> MAX_BODY);
+    }
+
+    public SignedContextGuardFilter(SignedContextVerifier verifier, String mode, String pathPrefix,
+            java.util.function.ToIntFunction<String> maxBodyBytes) {
+        this.maxBodyBytes = java.util.Objects.requireNonNull(maxBodyBytes);
         this.verifier = verifier;
         this.mode = mode == null ? "off" : mode.toLowerCase();
         this.pathPrefix = pathPrefix;
@@ -44,9 +51,10 @@ public class SignedContextGuardFilter extends HttpFilter {
             chain.doFilter(request, response);
             return;
         }
-        byte[] body = request.getInputStream().readNBytes(MAX_BODY + 1);
+        int limit = maxBodyBytes.applyAsInt(path(request));
+        byte[] body = request.getInputStream().readNBytes(Math.addExact(limit, 1));
         String target = path(request) + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
-        SignedContextVerifier.Result result = body.length > MAX_BODY
+        SignedContextVerifier.Result result = body.length > limit
                 ? new SignedContextVerifier.Result(SignedContextVerifier.Outcome.BODY_MISMATCH, java.util.Optional.empty())
                 : verifier.verify(request.getHeader(SignedContextCodec.HEADER_CONTEXT),
                         request.getHeader(SignedContextCodec.HEADER_SIGNATURE), request.getMethod(), target, body,

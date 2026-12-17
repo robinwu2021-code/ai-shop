@@ -18,18 +18,25 @@ retail-ddl/service-definition-tables.sql，接在 prd_fulfillment_requirement �
 连锁（连锁-交接 §3，与 .61 实际结构一致，2026-11-29 核对）：交易库 prd_goods 加来源与改价开关（D5、D6）、
 ord_price_quote_allocation 加优惠承担主体（D8）；平台库 mch_hq_release 挂连锁（D2），补 mch_settlement_designation（D3，
 取自 retail-ddl/chain-platform-tables.sql，接在 mch_hq_release_store 之后）。
+店长授权单（S-4）：平台库补 mch_manager_grant，取自 retail-ddl/manager-grant-tables.sql，接在 mch_pos_staff_pin 之后。
+商家端独立登录（TDD-商家端独立登录与员工帐号 W1）：平台库补 mch_login、mch_login_credential，取自
+retail-ddl/merchant-login-tables.sql，接在 mch_login_log 之后；成员、主体等表加 login_no 列（merchant_login()）。
 打印事实（用户 2026-12-08）：交易库新增 biz_print_fact，取自 retail-ddl/print-fact-tables.sql，接在 rfq_quote 之后。
-产物：docs/technical/design/schema/ddl/01-n_platform.sql、05-n_trade.sql、06-n_industry.sql。
+产物：docs/technical/design/schema/ddl/01-n_base.sql、05-n_trade.sql、06-n_industry.sql。
 """
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import order_store_rename  # noqa: E402
 OUT = ROOT / 'docs/technical/design/schema/ddl'
 BEAUTY = ROOT / 'docs/technical/design/schema/retail-ddl/beauty-execution-tables.sql'
 FOOD_DEVICE = ROOT / 'docs/technical/design/schema/retail-ddl/food-industry-tables.sql'
 CHAIN_PLATFORM = ROOT / 'docs/technical/design/schema/retail-ddl/chain-platform-tables.sql'
+MANAGER_GRANT = ROOT / 'docs/technical/design/schema/retail-ddl/manager-grant-tables.sql'
+MERCHANT_LOGIN = ROOT / 'docs/technical/design/schema/retail-ddl/merchant-login-tables.sql'
 # 设备出口（TDD-餐饮域迁移新库 §2.8）：行业库里被取代的表 -> 取代它的表（放在原位置）
 INDUSTRY_REPLACED = {'fnb_kds_subscription': ['ind_store_device', 'fnb_kds_subscription'],
                      'fnb_kds_event': ['fnb_kitchen_event', 'fnb_kds_voice_command']}
@@ -42,11 +49,14 @@ PLATFORM_MOVED = 'mch_store_device'  # 平台库搬到行业库的表
 SERVICE_DEFINITION = ROOT / 'docs/technical/design/schema/retail-ddl/service-definition-tables.sql'
 APPOINTMENT_COMMAND = ROOT / 'docs/technical/design/schema/retail-ddl/appointment-command-tables.sql'
 PRINT_FACT = ROOT / 'docs/technical/design/schema/retail-ddl/print-fact-tables.sql'
-TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, PRINT_FACT]
+TERMINAL_PAYMENT = ROOT / 'docs/technical/design/schema/retail-ddl/terminal-payment-tables.sql'
+TRADE_ADDED_SOURCES = [SERVICE_DEFINITION, PRINT_FACT, TERMINAL_PAYMENT]
 TRADE_ADDED = {  # 交易库新增的表（取自定稿结构文件，原样保留）：接在哪张表之后
     'prd_fulfillment_requirement': ['prd_service_definition'],
     # 打印事实（用户 2026-12-08，Pocket 04-B12打印方案与表清单）：由平台服务库移来，与业务同事务冻结，接在最后一张表之后
     'rfq_quote': ['biz_print_fact'],
+    # 指定终端收款尝试（用户 2026-12-10 批准，审查单-交易库-ord_terminal_payment）：接在收款记录之后
+    'ord_payment': ['ord_terminal_payment'],
     # 预约的资源命令 ord_appointment_command（APPOINTMENT_COMMAND）不再建：ADR-068 修订三取消了宿主与美业之间的命令协议
 }
 # ADR-068 修订三（用户 2026-12-04，TDD-美业预约收口行业库 §2.1）：资源预约与美业预约单整段移到行业库，排在最后。
@@ -101,6 +111,30 @@ TABLE_COMMENT = {
 
 # ---------- 加列（B2 等） ----------
 ADD_COLUMNS = {
+    # 订单改造 D2（2026-12-15，TDD-订单改造D2-门店订单加列与双写）：门店订单带上付款、渠道、履约；顺序见设计 DDL
+    'ord_sub_order': [
+        "`order_channel` varchar(16) NOT NULL DEFAULT 'STORE' COMMENT '下单渠道：STORE 门店、ONLINE 自家线上、PLATFORM 外部平台；建单时写定'",
+        "`pay_state` varchar(20) NOT NULL DEFAULT 'UNPAID' COMMENT '付款状态（页面用，不参与状态机）：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID'",
+        "`pay_stage` varchar(16) NOT NULL DEFAULT 'NONE' COMMENT '待付款的子阶段：NONE 普通、POINTS_PENDING 等积分确认、OFFLINE 等线下付款；付清后为 NONE'",
+        "`progress` varchar(20) NOT NULL DEFAULT 'NONE' COMMENT '履约状态（页面用）：NONE 门店单、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED'",
+        "`pay_summary` varchar(64) DEFAULT NULL COMMENT '付款方式摘要：CARD、QR、LINK、CASH，分次用 + 连接'",
+        "`checkout_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '启动结帐时间；列表排序、按日期筛'",
+        "`currency` varchar(8) NOT NULL DEFAULT 'TWD' COMMENT '币种，ISO 4217 代码'",
+        "`paid_at` bigint DEFAULT NULL COMMENT '付款成功时间（毫秒时间戳）'",
+        "`pay_deadline_at` bigint DEFAULT NULL COMMENT '付款截止时间（毫秒时间戳），超过自动取消'",
+        "`payable_sealed_at` bigint DEFAULT NULL COMMENT '应付金额封存时间（毫秒时间戳）：发起收款后禁止改价'",
+        "`pay_scene` varchar(16) DEFAULT NULL COMMENT '下单端：MP_WECHAT、MP_ALIPAY、IOS、ANDROID、H5、POS'",
+        "`receipt_provenance` varchar(24) DEFAULT NULL COMMENT '收款依据来源：PAY_DOMAIN 支付库回执、MERCHANT_DECLARED 商家自报线下收款'",
+        "`offline_confirmed_by` varchar(32) DEFAULT NULL COMMENT '线下收款的确认人（B 端操作员编号）'",
+        "`offline_confirmed_at` bigint DEFAULT NULL COMMENT '线下收款的确认时间（毫秒时间戳）'",
+        "`client_order_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '客户端（POS/小程序）生成的本地单号，用于对账与离线补传'",
+        "`invoice_timing` varchar(16) DEFAULT NULL COMMENT '开票时机：ON_PAID 付款即开、MANUAL 手动开、LATER 稍后开；空表示跟门店开票设定'",
+        "`replaces_store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店订单替代的原门店订单号（原单刷卡结果不明、另开新单）'",
+        "`points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否'",
+        "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
+        # 订单改造 K3（2026-12-15）：单店不再建合并支付单，零售建单去重的操作号搬到门店订单
+        "`operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来）'",
+    ],
     # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
     'prd_goods': [
         "`source_goods_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来自哪件总部商品；空 = 本店自建'",
@@ -124,10 +158,26 @@ ADD_COLUMNS = {
         "`facts_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '计价输入事实摘要：复核报价时与重算结果比对'",
         "`request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '报价请求（来源 + 意图）摘要：复核报价时与重算结果比对'",
     ],
+    # 22 号 D2：保留原单另开新单时，新单记它替代了哪张原单（审查单-交易库-ord_order-replaces_order_no-2026-12-14）
+    'ord_order': [
+        "`replaces_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '这张门店销售单替代的原单号（OD）：原单刷卡结果不明、保留原单另开新单时由收银端带上；原单之后才付成功的那笔判为异常收款 DUPLICATE_AFTER_REORDER'",
+    ],
+    # 上线清单 D2（2026-12-16，发布脚本 51）：旧库已有、新库漏建，实体在读写；D2「防重列不进业务表」要等售后改用统一防重后再删
+    'ord_after_sale': [
+        "`source_request_key` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求键（SHA-256）：行业发起的售后按它防重，与 source_system 一起唯一；顾客自助为空'",
+        "`source_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源请求内容摘要（SHA-256）：同键重放时比对，不同即冲突'",
+    ],
+    # 订单改造 V2（2026-12-15，TDD-订单改造V2V3-餐饮结帐与先付）：餐饮后付结帐一桌合成一张门店订单，行记来源批次
+    'ord_item': [
+        "`coupon_share_minor` bigint DEFAULT NULL COMMENT '本行承担的券抵扣（分），下单时写定；没用券或旧单为空'",
+        "`source_batch_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空'",
+    ],
     'ord_payment': [
         "`request_key` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '调用方业务身份键（同一来源同一键只记一笔）'",
         "`offline_request_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '线下记账原请求摘要'",
         "`offline_history` json NULL COMMENT '线下记账创建、更正、作废和退款留痕'",
+        # 扫码篇 AS-4（2026-12-16）：门店代收行记 near-pay 收款入口；n_trade 模块迁移 V2
+        "`pay_entry` varchar(32) DEFAULT NULL COMMENT 'near-pay 收款入口：CARD_TERMINAL 终端刷卡 / SCAN_CUSTOMER 扫顾客付款码 / SHOW_QR 显示收款码 / STATIC_QR 门店固定码 / PAY_LINK 付款链接 / ONLINE_CHECKOUT 线上结帐（门店代收行；扫码篇 AS-4，退款行沿用原收款行）'",
     ],
     'ord_refund_obligation': [
         "`input_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '义务输入摘要（防重放）'",
@@ -189,6 +239,16 @@ ADD_COLUMNS = {
 
 # ---------- 改列（整行替换基础 DDL 里的列定义） ----------
 REPLACE_COLUMNS = {
+    # 订单改造 D3（2026-12-15）：状态列放宽到 24，只写长名（WAIT_FULFILL、WAIT_OFFLINE_PAY、POINTS_PENDING）；注释见 COMMENT_OVERRIDES
+    ('ord_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
+    # 订单领域 C1（2026-12-16）：订单类型必填；旧单由 n_trade V4 回填
+    ('ord_sub_order', 'order_kind'): "`order_kind` varchar(16) NOT NULL DEFAULT 'NORMAL' COMMENT '订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）；SERVICE_USE 预留给卡项服务核销单，暂无写入'",
+    # 订单领域 R4（2026-12-17，n_trade V5）：代码最长写 19 位
+    ('ord_after_sale', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'APPLIED' COMMENT ''",
+    ('ord_sub_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
+    # 订单改造 K3：单店门店订单没有合并支付单，终端收款、退款尝试只在多店时记合并支付单号
+    ('ord_terminal_payment', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
+    ('ord_terminal_refund', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
     # 取消原因放宽到 500：取消与爽约请求的原因最长 500 字，原来只记在美业操作日志里（TDD-美业域迁移新库 §2.6 第 12 项）
     ('ord_appointment', 'cancel_reason'): "`cancel_reason` varchar(500) DEFAULT NULL COMMENT '取消或爽约原因'",
     ('ord_appointment_revision', 'status'): "`status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿、APPLYING 在途（资源命令已发）、"
@@ -202,7 +262,7 @@ REPLACE_COLUMNS = {
 
 # ---------- 唯一约束（B2、附录一的降级与无处安放） ----------
 ADD_UNIQUE = {
-    'ord_payment': [('record_no',), ('entity_no', 'source', 'request_key'), ('pay_order_no',), ('redemption_no',), ('reversal_no',)],
+    'ord_payment': [('record_no',), ('entity_no', 'source', 'request_key'), ('pay_order_no', 'store_order_no'), ('redemption_no',), ('reversal_no',)],
     'ord_refund_obligation': [('execution_no', 'kind', 'source_no')],
     'ord_execution': [('execution_no',), ('unit_no', 'attempt_no')],
     'ord_fulfillment': [('fulfillment_no',)],
@@ -235,8 +295,17 @@ DROP_KEYS = {
     'prd_store_catalog': ['uk_prd_catalog_no', 'uk_prd_catalog_scope'],
 }
 # 指定名字的普通索引（与 .61 上的索引名一致）
+# 指定名字的唯一键（订单改造 K3：本地单号去重从 ord_pay_group 搬到门店订单，ER §ord_store_order uk_store_client_no）
+NAMED_UNIQUE = {
+    'ord_after_sale': [('uk_after_sale_source_request', ('source_system', 'source_request_key'))],
+    'ord_sub_order': [('uk_store_client_no', ('tenant_no', 'store_no', 'client_order_no'))],
+}
 NAMED_INDEX = {
+    # 订单改造 D4（2026-12-15，订单调用链与查询方案 §6 I1–I3、I5、I6）：订单页、现金标签的查询
+    'ord_sub_order': [('idx_store_channel_time', ('tenant_no', 'store_no', 'order_channel', 'checkout_at', 'id')), ('idx_store_kind_time', ('tenant_no', 'store_no', 'order_channel', 'order_kind', 'checkout_at', 'id')), ('idx_store_channel_paystate', ('tenant_no', 'store_no', 'order_channel', 'pay_state', 'checkout_at', 'id')), ('idx_store_progress', ('tenant_no', 'store_no', 'progress', 'created_at', 'id')), ('idx_store_operation', ('tenant_no', 'store_no', 'operation_no'))],
+    'ord_payment': [('idx_payment_store_order', ('tenant_no', 'sub_order_no')), ('idx_payment_store_method_time', ('tenant_no', 'store_no', 'method', 'received_at', 'id'))],
     'prd_goods': [('idx_goods_source', ('source_goods_no', 'store_no'))],
+    'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
 ADD_INDEX = {
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],
@@ -283,6 +352,25 @@ def col_name(line):
     return re.match(r'\s*`(\w+)`', line).group(1)
 
 
+# 状态 / 用途列注释跟上代码（27 号文档 §11.1 第 3 项，2026-12-14；.61 由 37-trade-status-comments.sql 同步）。
+# 已是短值，换值表不再改它们；基础 DDL 的旧注释整条换掉。终端收款 / 退款两张表的注释在 retail-ddl/terminal-payment-tables.sql。
+COMMENT_OVERRIDES = {
+    # 订单领域 R4（2026-12-17，n_trade V5）：按代码实际写入的值
+    ('ord_after_sale', 'status'): '状态：APPLIED 已申请、NEGOTIATING 协商中、WAIT_RETURN 等买家寄回、RETURNING 已寄回、WAIT_RECEIPT 待商家收货确认、REFUNDING 退款中、WAIT_OFFLINE_REFUND 待商家线下退款、OFFLINE_REFUNDED 商家已线下退待买家确认、REFUNDED 已退款、REJECTED 已驳回、ARBITRATING 平台介入、CLOSED 已关闭（撤销或超时）',
+    ('ord_refund_obligation', 'kind'): '义务类型：CASH 退现金、CARD 原路退刷卡、COLLECT 原路退收款码或付款链接、COUPON 退券、POINTS 退还/扣回积分、STORED_VALUE 退储值、ENTITLEMENT 退卡项权益、STOCK 回补库存',
+    ('ord_sub_order', 'fulfillment'): '履约方式：EXPRESS 快递、MERCHANT_DELIVERY 商家自送、STORE_PICKUP 到店自提、NEIGHBOR_PICKUP 邻里自提、DINE_IN 堂食、CHANNEL_DELIVERY 外部平台配送、STORE_VERIFY 到店核销服务',
+    # Q5（订单改造 2026-12-15）：受理方式、顾客类型按代码实际写入的值
+    ('ord_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
+    ('ord_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
+    ('ord_sub_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
+    ('ord_sub_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
+    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）、WAIT_CHANNEL_PAY 外部渠道单（钱由外部平台收，不进支付状态机）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY',
+    ('ord_sub_order', 'status'): '门店订单状态：WAIT_PAY 待付款、WAIT_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款；旧行可能是同义的短写 TO_PAY、TO_FULFILL',
+    ('ord_payment', 'purpose'): '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
+    ('ord_payment', 'refund_no'): 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',
+}
+
+
 def fix_column(table, line, statuses):
     name = col_name(line)
     ln = line
@@ -311,6 +399,8 @@ def fix_column(table, line, statuses):
     if re.search(r'`%s` varchar\(10\)' % name, ln):
         for long, short in statuses.items():
             ln = re.sub(r'\b%s\b' % long, short, ln)
+    if (table, name) in COMMENT_OVERRIDES:
+        ln = re.sub(r"COMMENT '[^']*'", lambda m: "COMMENT '%s'" % COMMENT_OVERRIDES[(table, name)], ln, count=1)
     return ln
 
 
@@ -337,6 +427,11 @@ def fix_keys(table, keys, cols):
         if cols_ in have or (('tenant_no',) + cols_) in have:
             continue
         out.append('  UNIQUE KEY `uk_%s_%s` (%s)' % (table, '_'.join(c[:12] for c in cols_)[:40], ', '.join('`%s`' % c for c in cols_)))
+    for iname, cols_ in NAMED_UNIQUE.get(table, []):
+        missing = [c for c in cols_ if c not in names]
+        if missing:
+            raise SystemExit('%s: unique key columns missing %s' % (table, missing))
+        out.append('  UNIQUE KEY `%s` (%s)' % (iname, ', '.join('`%s`' % c for c in cols_)))
     for iname, cols_ in NAMED_INDEX.get(table, []):
         missing = [c for c in cols_ if c not in names]
         if missing:
@@ -583,6 +678,8 @@ def build(base_dir):
               'CREATE DATABASE IF NOT EXISTS `n_trade` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;\n'
               'USE `n_trade`;\n')
     trade_sql = header + '\n' + '\n'.join(render(n, trade[n]) for n in torder)
+    # 订单改名 D1a（TDD-订单改名D1a-表与列）：门店订单 ord_store_order、合并支付单 ord_pay_group
+    trade_sql = order_store_rename.rename_ddl(trade_sql)
     header = ('-- 行业库 n_industry：建库建表（零售域第二段定稿，ADR-068）。由 scripts/gen-retail-ddl.py 生成，不要手改。\n'
               '-- 基础：ai-shop-slim 字段草案生成的 06-n_industry.sql；加上从交易库移来的 5 张与美业服务执行的 9 张（B3、A6）；\n'
               '-- 餐饮（TDD-餐饮域迁移新库）：门店设备从平台库搬来，厨显订阅精简，厨房事件取代厨显事件；\n'
@@ -592,7 +689,7 @@ def build(base_dir):
               'USE `n_industry`;\n')
     ind_sql = header + '\n' + '\n'.join(render(n, ind[n]) for n in iorder)
     # 平台库：基础 DDL 原样，只去掉搬到行业库的门店设备
-    platform = (base_dir / '01-n_platform.sql').read_text(encoding='utf-8')
+    platform = (base_dir / '01-n_base.sql').read_text(encoding='utf-8')
     m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n\n?' % PLATFORM_MOVED, platform, re.S)
     if m is None:
         raise SystemExit('platform: %s not found' % PLATFORM_MOVED)
@@ -617,7 +714,60 @@ def build(base_dir):
     chain = CHAIN_PLATFORM.read_text(encoding='utf-8')
     chain = chain[chain.index('CREATE TABLE'):]
     platform_sql = platform_sql[:m.end()] + '\n' + chain + platform_sql[m.end():]
+    # 店长授权单（S-4，n-base-four-domains/15），接在 mch_pos_staff_pin 之后
+    m = re.search(r'CREATE TABLE `mch_pos_staff_pin` \(.*?\n\)[^;]*;\n', platform_sql, re.S)
+    if m is None:
+        raise SystemExit('platform: mch_pos_staff_pin not found')
+    grant = MANAGER_GRANT.read_text(encoding='utf-8')
+    grant = grant[grant.index('CREATE TABLE'):]
+    platform_sql = platform_sql[:m.end()] + '\n' + grant + platform_sql[m.end():]
+    platform_sql = merchant_login(platform_sql)
     return platform_sql, trade_sql, ind_sql, len(torder), len(iorder)
+
+
+# 商家端独立登录 W1：(表, 锚点, 替换) —— 锚点在该表里必须恰好出现一次
+MERCHANT_LOGIN_PATCHES = [
+    ('mch_account', "  `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',\n",
+     "  `entity_no` varchar(32) NOT NULL COMMENT '所属经营主体号',\n"
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）：老板指全局登录人，员工指本主体登录人；回填后改 NOT NULL',\n"),
+    ('mch_account', "  UNIQUE KEY `uk_mch_account_entity_employee_code` (`entity_no`, `employee_code`),\n",
+     "  UNIQUE KEY `uk_mch_account_entity_employee_code` (`entity_no`, `employee_code`),\n"
+     "  UNIQUE KEY `uk_mch_account_entity_login` (`entity_no`, `login_no`),\n"
+     "  KEY `idx_mch_account_login` (`login_no`),\n"),
+    ('mch_entity', "  KEY `idx_owner` (`owner_user_no`),\n",
+     "  KEY `idx_owner` (`owner_user_no`),\n  KEY `idx_owner_login` (`owner_login_no`),\n"),
+    ('mch_entity', "COMMENT '创建者（真实所有人）的用户号，仅作创建记录；登录身份以 mch_account 为准',\n",
+     "COMMENT '创建者（真实所有人）的会员用户号，已冻结：商家端改用 owner_login_no',\n"
+     "  `owner_login_no` varchar(32) DEFAULT NULL COMMENT '主体所有人的商家登录人号（mch_login.login_no）',\n"),
+    ('mch_pos_staff_pin', "  PRIMARY KEY (`id`)\n",
+     "  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_pos_staff_pin_actor` (`tenant_no`, `entity_no`, `store_no`, `subject_kind`, `actor_no`)\n"),
+    ('mch_login_log', "  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录',\n",
+     "  `event` varchar(24) NOT NULL COMMENT '事件类型：LOGIN 登录 / LOGOUT 退出 / OTP_SEND 发验证码 / SWITCH 切换主体 / TERMINAL_LOGIN 终端登录 / PHONE_CHANGE 换手机 / EMAIL_BIND 绑 Email / EMAIL_CHANGE 换 Email / DEREGISTER 注销（帐号设置类事件 reason 记脱敏的旧→新）',\n"),
+    ('mch_login_log', "  `user_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号号，登录失败未识别账号时可空',\n",
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '主体号：老板为商家登录人 login_no，员工为 mch_account_no；登录失败未识别时可空',\n"),
+    ('mch_session', "  `user_no` varchar(32) DEFAULT NULL COMMENT '会话所属的 B 端账号号',\n",
+     "  `user_no` varchar(32) DEFAULT NULL COMMENT '会话主体号：subject_kind=USR 为商家登录人 login_no（老板），MCH 为 mch_account_no（员工）',\n"),
+    ('mch_session', "COMMENT '会话主体类型，本表恒为 MCH（商户账号）',\n",
+     "COMMENT '会话主体类型：USR 商家全局登录人（老板）/ MCH 商户成员（员工）',\n"),
+    ('mch_trusted_device', "  `account_no` varchar(32) DEFAULT NULL COMMENT 'B 端账号',\n",
+     "  `login_no` varchar(32) DEFAULT NULL COMMENT '商家登录人（mch_login.login_no）',\n"),
+    ('mch_trusted_device', "  PRIMARY KEY (`id`)\n",
+     "  PRIMARY KEY (`id`),\n  KEY `idx_trusted_device_login` (`login_no`)\n"),
+]
+
+
+def merchant_login(platform_sql):
+    """商家端独立登录 W1：补两张表、各表加 login_no。"""
+    for table, a, b in MERCHANT_LOGIN_PATCHES:
+        m = re.search(r'CREATE TABLE `%s` \(.*?\n\)[^;]*;\n' % table, platform_sql, re.S)
+        if m is None or m.group(0).count(a) != 1:
+            raise SystemExit('platform: merchant login anchor not found once in ' + table)
+        body = m.group(0).replace(a, b)
+        platform_sql = platform_sql[:m.start()] + body + platform_sql[m.end():]
+    m = re.search(r'CREATE TABLE `mch_login_log` \(.*?\n\)[^;]*;\n', platform_sql, re.S)
+    login = MERCHANT_LOGIN.read_text(encoding='utf-8')
+    login = login[login.index('CREATE TABLE'):]
+    return platform_sql[:m.end()] + '\n' + login + platform_sql[m.end():]
 
 
 def main():
@@ -625,7 +775,7 @@ def main():
         raise SystemExit(__doc__)
     base = Path(sys.argv[1])
     platform_sql, trade_sql, ind_sql, nt, ni = build(base)
-    targets = {OUT / '01-n_platform.sql': platform_sql, OUT / '05-n_trade.sql': trade_sql,
+    targets = {OUT / '01-n_base.sql': platform_sql, OUT / '05-n_trade.sql': trade_sql,
                OUT / '06-n_industry.sql': ind_sql}
     if '--check' in sys.argv:
         stale = [str(p) for p, s in targets.items() if not p.exists() or p.read_text(encoding='utf-8') != s]

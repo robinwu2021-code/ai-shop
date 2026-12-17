@@ -29,7 +29,8 @@ class PayOrderInvoiceSourcePortImplTest {
     static final long PAID_AT = 1_763_859_723_000L;
 
     BizPaymentAppService payments = mock(BizPaymentAppService.class);
-    PayOrderInvoiceSourcePortImpl port = new PayOrderInvoiceSourcePortImpl(payments);
+    ai.neargo.shop.trade.mapper.OfflinePaymentMapper records = mock(ai.neargo.shop.trade.mapper.OfflinePaymentMapper.class);
+    PayOrderInvoiceSourcePortImpl port = new PayOrderInvoiceSourcePortImpl(payments, records);
 
     @Test
     void acP4SucceededCollectionBecomesOneTaxableLineForThePaidAmount() {
@@ -60,6 +61,14 @@ class PayOrderInvoiceSourcePortImplTest {
         when(payments.paymentDetail("S1", "PO1")).thenReturn(detail("COLLECT", "SUCCEEDED", 12_300, 0,
                 List.of(new RefundItem("PR1", 100, "退一杯", "U1", "REJECTED", PAID_AT, null))));
         assertEquals(12_300L, port.load(SCOPE, "PAY_ORDER", "PO1").totalMinor(), "驳回的退款不占额，不挡开票");
+    }
+
+    /** 订单领域 N6：挂在门店订单上的收款按订单开，按支付单开会是第二张 */
+    @Test
+    void collectionAttachedToAStoreOrderIsNotReady() {
+        when(payments.paymentDetail("S1", "PO1")).thenReturn(detail("COLLECT", "SUCCEEDED", 12_300, 0, List.of()));
+        when(records.countCollection("PO1")).thenReturn(1L);
+        notReady();
     }
 
     @Test

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { MasterData, MerchantApplyStatus, MyFission } from "@shared/types";
+import type { MyFission } from "@shared/types";
 import type { BuyerPointsAccount } from "@/api/contract";
 // 我的：登录入口 + 归属信息 + 外观与语言。
 // 列表项之间用间距分块，不用分隔线（扁平色块风格）。
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { onShow } from "@dcloudio/uni-app";
-import { merchantApplyVisible, openWxCustomerService } from "@shared/ports";
+import { openWxCustomerService } from "@shared/ports";
 import { requestSubscribe, SUBSCRIBE_TMPL } from "@shared/ports/push";
 import { api } from "@/api";
 import { useUserStore } from "@/stores/user";
@@ -17,14 +17,7 @@ import BizLoginPanel from "@/components/biz/biz-login-panel.vue";
 import { useCommunityStore } from "@/stores/community";
 import { useLocationStore } from "@/stores/location";
 import { FEATURES, ROUTES } from "@shared/utils/constants";
-import { confirm, pick } from "@ai-shop/ui/prompt";
-import { isPhone } from "@shared/utils/validate";
-import {
-  INDUSTRY_OTHER,
-  industryName as industryNameOf,
-  industryNotOpen as isIndustryNotOpen,
-  industryOptions as industryOptionsOf,
-} from "@/shared/apply-industry";
+import { confirm } from "@ai-shop/ui/prompt";
 
 const { t } = useI18n();
 
@@ -32,17 +25,6 @@ const { t } = useI18n();
 const buildVersion = __BUILD_VERSION__;
 const user = useUserStore();
 const config = useConfigStore();
-/**
- * 商家版下载页。**与官网同一个地址** —— 官网那一页已经在维护安装包版本号，
- * 端上再写一份就会出现「官网 0.5.2、端上还指着 0.4.98」这种谁也不会发现的漂移。
- */
-const MERCHANT_APP_URL = "https://hxmall.top/download";
-/**
- * 招商电话。**写死在端上**：它是官网 `site.config.ts` 里的同一个号，
- * 但小程序没有读官网配置的路，为一个不会变的号加一个接口不值当。
- * 换号时两处一起改（官网 `contact.salesPhone`）。
- */
-const SALES_PHONE = "18503088359";
 /** 「我的」页的绑定入口。静默登录之后「有账号没手机号」是常态 */
 const phoneGate = ref(false);
 const community = useCommunityStore();
@@ -69,19 +51,12 @@ function gotoLogin() {
  * 商家运营入口。**只在「并进了 B 端分包」的那种构建里出现**
  * （`VITE_WITH_BIZ`，由 scripts/with-biz.mjs 注入）；普通 c-app 包里这张卡不存在，
  * 跳转目标 `/pkg-biz/_entry/index` 也不在包里。
+ *
+ * <p>端上不再判断「他是不是商家」：会员与商家是两套账号，从会员这边看不出来。
+ * 点进去走商家端自己的登录。
  */
 const withBiz = import.meta.env.VITE_WITH_BIZ === "1";
 
-/**
- * 他已经是商家了吗（店主或店员）。后端在 `/mp/user/profile` 里算好下发
- * （`merchantRole`），端上判不出来 —— 见那个字段的说明。
- *
- * <p>这一项管着两张卡**互斥地**出现：是商家就给「商家运营」，不是就给「我也想开店」。
- * 此前两张卡各判各的（一个看后端开关、一个只看登录没登录），于是
- * **一个已经在两家店当店长的人，看到的是一张入驻表**，而「商家运营」对
- * 一个刚注册的人也亮着、点下去才被告知不是商家。2026-10-08 真机上两件都撞到了。
- */
-const isMerchant = computed(() => !!user.user?.merchantRole);
 function gotoBizOps() {
   /*
    * **进商家端这一下，顺带把商家那三条通知的订阅授权要了**（TDD-微信订阅消息优先 AC8）。
@@ -94,8 +69,8 @@ function gotoBizOps() {
    * **必须在 navigateTo 之前同步调起**：微信只认用户点击当下的授权框，
    * 页面一跳就弹不出来（同结算页那条）。不等它：授权框与跳转各走各的。
    *
-   * 额度按 user_no 记，而店主的商家账号与 C 端**同一个 user_no**，
-   * 所以这里走 C 端的上报端点，发送时查得到。
+   * 额度按 C 端 user_no 记。**商家账号已与会员分开**（TDD-商家端独立登录与员工帐号），
+   * 发给商家登录人时按 user_no 查不到这份额度 —— 商家微信通知要等「商家绑 openid」那件事做了才通。
    */
   void requestSubscribe([
     SUBSCRIBE_TMPL.mchNewOrder, SUBSCRIBE_TMPL.mchAfterSale, SUBSCRIBE_TMPL.mchReview,
@@ -264,299 +239,10 @@ function gotoVisited() {
   uni.switchTab({ url: ROUTES.merchants });
 }
 
-/**
- * 点开店卡片。
- *
- * <p><b>已经报过名的人不该再看到一张空表</b>：此前不管有没有意向单都打开新建表单，
- * 他填完一遍，提交时才被后端的「一人一份」唯一键拒掉 —— 白填一次，而且看不出为什么。
- * 有单就进查看态，改不改由那一屏上的状态决定。
- */
-async function applyMerchant() {
-  if (applyStatus.value) {
-    applyViewVisible.value = true;
-    /*
-     * **查看态也要主数据**：那一屏上的「店铺类型」显示的是行业的**名字**，
-     * 而名字只在主数据里。此前只有打开报名表那条路去拉它，于是直接点进查看态的人
-     * 看到的是裸码 `FRESH` —— 界面没报错、也不空，只是把程序标识符摆给了店主看。
-     * 2026-09-29 在 H5 mock 上截图时撞见的：单测断言的是取名函数本身，
-     * 它拿到空列表时按约定回退成码，那一步是对的；错的是这一屏没把料备齐。
-     *
-     * 不 await：拉到之前先显示码，拉到之后 computed 自己跟着变 ——
-     * 等它会让点开这一屏多一次网络往返的延迟。
-     */
-    void ensureMasterData();
-    return;
-  }
-  await openApplyForm(null);
-}
-
-/**
- * 打开报名表。`from` 非空 = 在已有那份的基础上改（或驳回后重提），预填它的内容。
- *
- * <p>联系电话只在空着时兜自己的号（本人号码不脱敏）—— 填了一半关掉再开，不盖他写过的。
- */
-async function openApplyForm(from: MerchantApplyStatus | null) {
-  if (from) {
-    mForm.value = {
-      name: from.name ?? "",
-      contactPhone: from.contactPhone ?? "",
-      category: from.category ?? "",
-      industry: from.industry ?? "",
-      industryNote: from.industryNote ?? "",
-    };
-  }
-  if (!mForm.value.contactPhone && user.user?.phone) mForm.value.contactPhone = user.user.phone;
-  applyViewVisible.value = false;
-  merchantVisible.value = true;
-  await ensureMasterData();
-}
-
-/** 查看态：报过名的人点进来看到的是自己填过什么、审到哪一步 */
-const applyViewVisible = ref(false);
-
-/**
- * 查看态上逐行显示的内容。**与报名表一一对应** —— 表里问了什么，这里就回显什么，
- * 多一行少一行都会让人怀疑「我当时是不是填了别的」。
- *
- * <p>行业显示的是名字不是码：`RETAIL` 对店主没有意义。主数据还没拉到时退回码本身，
- * 不显示空 —— 空格子看着像「这一项没填」。
- */
-const intentFields = computed(() => {
-  const a = applyStatus.value;
-  if (!a) return [] as { k: string; v: string }[];
-  /*
-   * 从**意向口径**里找名字：进件口径里没有未开放的那几档，
-   * 报了餐饮的人会在查看态看到裸码「CATERING」。
-   */
-  const industryLabel = industryNameOf(industryOptions.value, a.industry);
-  const industryLine = a.industryNote ? `${industryLabel}· ${a.industryNote}` : industryLabel;
-  return [
-    { k: String(t("merchant.shopName")), v: a.name },
-    { k: String(t("merchant.intentIndustry")), v: industryLine },
-    { k: String(t("merchant.intentCategory")), v: a.category },
-    { k: String(t("merchant.phone")), v: a.contactPhone },
-  ].filter((f) => !!f.v);
-});
-
-/**
- * 正在改的那一份。空 = 这次是新建。
- *
- * <p>驳回后重提**走新建**而不是改 —— 后端状态机里 REJECTED 是终态，
- * 重提是新开一份单（旧单留着作记录）。
- */
-const editingApplyNo = ref<string | null>(null);
-
-/** 只有待审核能改。运营受理后改了的话，他看的与库里存的不是同一份 */
-const applyEditable = computed(() => applyStatus.value?.status === "PENDING");
-
-/** 驳回后可以重新报一份 */
-const applyRejected = computed(() => applyStatus.value?.status === "REJECTED");
-
-function editApply() {
-  editingApplyNo.value = applyStatus.value?.applyNo ?? null;
-  openApplyForm(applyStatus.value);
-}
-
-function resubmitApply() {
-  // 重提 = 新开一份，但内容从被驳回那份预填 —— 让他改那几处，而不是从头再填一遍
-  editingApplyNo.value = null;
-  openApplyForm(applyStatus.value);
-}
-
-const merchantVisible = ref(false);
-const mForm = ref({
-  name: "",
-  contactPhone: "",
-  /** 经营范围（后端字段名 category）。「水果」「粮油」这一类，一句话说清卖什么 */
-  category: "",
-  /**
-   * 店铺类型（后端字段名 industry）。**决定能不能以小微主体进件**（微信白名单按行业给），
-   * 也是 points_forced 的来源。此前这张表没有这个字段，
-   * 于是所有从 C 端入驻的商家 industry 恒空 —— 进件时才发现主体选错了。
-   */
-  industry: "",
-  /**
-   * 「其他」下自己写的行业（V360）。**只在选了「其他」时问** ——
-   * `sys_industry` 只有七个大类，而意向表要收的正是归不进大类的那些。
-   */
-  industryNote: "",
-});
-
-/**
- * 主体类型（个人 / 个体户 / 企业）**不在这一屏问**（2026-09-28）。
- *
- * <p>不是省一格那么简单：它受行业白名单管控，端上选错了要到进件那一步才炸，
- * 而报名的人多半分不清「个人经营者」和「个体工商户」。后端 subject 传空时
- * {@code requireSubjectAllowedByIndustry} 直接放行（canonical == null 即 return），
- * 主体由运营在审核核营业执照时定 —— 那时候信息才是全的。
- */
-
-/** 主数据：行业与主体都从服务端取，微信放开白名单时不用发版 */
-const master = ref<MasterData | null>(null);
-/**
- * 拉一次主数据。**两条路都要**：打开报名表（渲染行业选项）与直接进查看态（把码翻成名字）。
- *
- * <p>只在空时拉。⚠️ 这个判断在 App 上的有效期是**整个进程**（原生壳比一次页面加载活得久，
- * 见 [[app-process-outlives-one-shot-loads]]）—— 运营那天放开一个新行业，
- * 没杀过进程的人就看不到它。这里可以接受：它是取值域，而入驻是低频动作；
- * 真要即时跟上就得改成每次拉，代价是每次点开都多一次往返。
- * 拉失败留 null：行业那一格退回显示码，比整屏卡住好。
- */
-async function ensureMasterData() {
-  if (!master.value) master.value = await api.masterData().catch(() => null);
-}
-const industries = computed(() => master.value?.industries ?? []);
-/**
- * 报名这一屏用的是**意向口径**（`intentIndustries`），不是进件口径（`industries`）。
- * 判断在 `@/shared/apply-industry` 里 —— 那三条是纯函数，抽出来才测得动。
- */
-const industryOptions = computed(() => industryOptionsOf(master.value));
-/** 选中的这一档平台还没开放 —— 给一句话，不禁用、不拦提交 */
-const industryNotOpen = computed(() => isIndustryNotOpen(industryOptions.value, mForm.value.industry));
-
-/** 报名表上那一行显示的名字。没选时空串，由模板退回提示语 */
-const industryLabel = computed(
-  () => industryOptions.value.find((i) => i.industry === mForm.value.industry)?.name ?? "",
-);
-
-/**
- * 选店铺类型。**开在报名表那层弹层之上**（`stacked`）——
- * 不叠的话两层同 z-index，顺序只由 DOM 决定，而那是会随层叠上下文翻过来的。
- *
- * <p>取消（`null`）不动已选的那一项：他点开只是想看看有哪几类。
- */
-async function pickIndustry() {
-  const opts = industryOptions.value;
-  const i = await pick({
-    title: String(t("merchant.intentIndustry")),
-    items: opts.map((o) => o.name),
-    selected: opts.findIndex((o) => o.industry === mForm.value.industry),
-    stacked: true,
-  });
-  if (i !== null && opts[i]) mForm.value.industry = opts[i].industry;
-}
-/** 选了「其他」才问手填 */
-const industryIsOther = computed(() => mForm.value.industry === INDUSTRY_OTHER);
-
-const mValid = computed(
-  () =>
-    mForm.value.name.trim() &&
-    isPhone(mForm.value.contactPhone.trim()) &&
-    mForm.value.category.trim(),
-);
-
-/**
- * 入驻进度。**此前提交完这一行还写着「个体户/企业均可」** ——
- * 商家不知道审到哪一步，只能打电话问运营。
- *
- * <p>没申请过时**不兜一句解释**（2026-09-28）：那一句是「个体户 / 企业均可」，
- * 属于说明而不是状态，而卡片上的副标题已经说了同一件事。
- * 模板里用 `v-if="applyStatus"` 控制这一格显不显示，所以这里返空串就够。
- */
-const applyStatus = ref<MerchantApplyStatus | null>(null);
-const applyStatusText = computed(() =>
-  applyStatus.value ? String(t(`merchant.applyStatus.${applyStatus.value.status}`)) : "",
-);
-
-async function submitMerchant() {
-  if (!mValid.value) return;
-  /*
-   * **手机号要以字符串发出去**：两个号码框都是 `type="number"`（为了弹数字键盘），
-   * 而 H5 上 v-model 会把值转成数字 —— 后端收的是 String（见 phone-gate 里同一个坑）。
-   *
-   * **只发这四个字段**：其余（主体类型、联系人、简介、推荐人）端上不再问，
-   * 展开整个 mForm 的话，删掉的字段会以空串发上去 —— 空串与「没填」在运营端不是一回事。
-   */
-  const payload = {
-    name: mForm.value.name.trim(),
-    category: mForm.value.category.trim(),
-    industry: mForm.value.industry,
-    /*
-     * 手填行业只在选了「其他」时发。别的行业下发上去后端也会置空（V360），
-     * 但端上先收口一次 —— 少发一个对不上的值，运营端就少一次「该信哪个」。
-     */
-    industryNote: industryIsOther.value ? mForm.value.industryNote.trim() : undefined,
-    contactPhone: String(mForm.value.contactPhone ?? "").trim(),
-  };
-  /*
-   * 改已有那份 vs 新报一份。**驳回后重提走新建** —— 后端状态机里 REJECTED 是终态，
-   * 重提是新开一份单，旧单留着作记录。
-   */
-  applyStatus.value = editingApplyNo.value
-    ? await api.updateMerchantApply(editingApplyNo.value, payload)
-    : await api.merchantApply(payload);
-  const wasEdit = !!editingApplyNo.value;
-  editingApplyNo.value = null;
-  merchantVisible.value = false;
-  /*
-   * 改完回查看态，新报完给下载引导。
-   * 改完再弹一次「去装 App」是重复的 —— 他上次提交时已经看过那一屏了。
-   */
-  if (wasEdit) {
-    applyViewVisible.value = true;
-    uni.showToast({ title: String(t("merchant.applyUpdated")), icon: "none" });
-    return;
-  }
-  /*
-   * 提交成功 → **引导去装商家版 App**（2026-09-28 拍板的后半句）。
-   *
-   * <p>不是客套：经营动作（上架、改价、接单、发货、看账）都在 App 里，
-   * 小程序这一侧只承接「报名」这一步。不说这句的话，他提交完会在小程序里
-   * 找「我的店铺」—— 而那里什么都没有，看起来像是没提交成功。
-   *
-   * <p>小程序里**不能直接下载 APK**（微信拦），所以给的是官网商家端地址，
-   * 让他复制到手机浏览器打开；H5/App 上直接跳。
-   */
-  appDownloadVisible.value = true;
-}
-
-/**
- * 这台设备是不是 iOS。**决定默认展开哪一档下载** ——
- * 让 iPhone 用户先看到安卓包，他会以为没有 iOS 版。
- *
- * <p>小程序与 App 上 `platform` 是 ios / android；H5 上是 devtools 之外的值，
- * 认不出来就按安卓走（安卓包是现在唯一真实存在的那一个）。
- */
-const isIos = ref(false);
-
-/**
- * 当前系统那一档的下载地址。**两档都为空时退回官网下载页** ——
- * 那一页上两个平台都有，永远有东西可给，而不是显示一个空按钮。
- */
-const appLink = computed(() => {
-  const m = config.merchantApp;
-  const mine = isIos.value ? m.ios : m.android;
-  return mine || m.android || m.ios || MERCHANT_APP_URL;
-});
-
-/** 另一档（本机系统之外那个）。空 = 那一档还没有，整行不显示 */
-const otherAppLink = computed(() => (isIos.value ? config.merchantApp.android : config.merchantApp.ios));
-
-/** 报名途中卡住时打过来。三端都走得通 —— 小程序上是微信原生的拨号确认 */
-function callSales() {
-  uni.makePhoneCall({ phoneNumber: SALES_PHONE });
-}
-
-/** 提交完那一屏：告诉他下一步在 App 里做 */
-const appDownloadVisible = ref(false);
-
-
-/*
- * 认一次系统。**放在 onShow 外面只跑一次** —— 设备不会中途变，
- * 而 App 的进程比一次页面加载活得久，每次回到这一页都问一遍是白花。
- */
-try {
-  isIos.value = String(uni.getSystemInfoSync().platform ?? "").toLowerCase() === "ios";
-} catch {
-  // 取不到就按安卓走 —— 安卓包是现在唯一真实存在的那一个
-}
-
 function refreshMe() {
   const token = user.token;
   if (user.isPhoneLogin) {
     user.loadProfile();
-    // 没申请过返回 null，不是错误 —— 失败也不该影响整页
-    api.myMerchantApply().then((a) => { if (user.token === token) applyStatus.value = a; }).catch(() => {});
     // 只取一个数 —— 拉整个列表数未读是把带宽当角标用
     api.unreadMessages().then((n) => { if (user.token === token) unread.value = n; }).catch(() => {});
     // 没有在跑的活动时后端返回 null，那条入口就整条不显示
@@ -579,7 +265,7 @@ function refreshMe() {
 }
 onShow(refreshMe);
 watch(() => user.isPhoneLogin ? user.token : "", () => {
-  applyStatus.value = null; unread.value = 0; fission.value = null; pointAccounts.value = []; pointsFailed.value = false;
+  unread.value = 0; fission.value = null; pointAccounts.value = []; pointsFailed.value = false;
   refreshMe();
 });
 </script>
@@ -694,7 +380,7 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
       </view>
     </view>
 
-    <!-- 邻里：团、买过的店、入驻 —— 与「人」相关的一组 -->
+    <!-- 邻里：团、买过的店 —— 与「人」相关的一组 -->
     <view class="sh-cells">
       <!-- 我的拼团（p12）。「我发起的团」（邻里自提的签收核销）收进那一页的页底 -->
       <view class="sh-cell sh-row sh-row--between" @tap="gotoMyGroups">
@@ -709,82 +395,13 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
     </view>
 
     <!--
-      开店入口（2026-09-28 拍板：小程序上也要能注册）。
-      显不显示由**后端开关**决定（`merchant.apply.mp-visible`，随 bootstrap 下发）——
-      做成开关是为了让「被微信判成平台型经营而驳回」这条风险可回滚：
-      真驳回了运营在后台关一下就止血，不用重新发版重新提审。
-
-      **从「邻里」那组里单拎出来做成一块。** 此前它是那一组的第五行，
-      与「我的拼团」「我买过的商家」并列 —— 一个想开店的人在一串「我买过什么」里
-      看不见它。文案也从「商家入驻」换成「我也想开店」：前者是平台视角的流程名，
-      后者是他心里那句话。
-    -->
-    <view v-if="merchantApplyVisible(config.features) && !isMerchant" class="sh-card sh-row sh-row--between open-shop"
-          @tap="applyMerchant">
-      <text class="txt-title txt-primary">{{ $t("merchant.openShop") }}</text>
-      <!--
-        有申请时这里是审核状态（那是状态，要显示）；没申请时给一个进入指示。
-        **不配副标题** —— 上面刚把整页的解释文案删干净，这里再写一句
-        「不收入驻费与年费…」就是同一个毛病。标题自己说得清。
-      -->
-      <text class="txt-caption txt-primary">{{ applyStatus ? applyStatusText : "›" }}</text>
-    </view>
-
-    <!--
       商家运营：**只在并进 B 端分包的构建里出现**（见 gotoBizOps 说明）。
       店主在手机上随手看单 / 核销 / 上下架 / 售后；建品、盘点、报表等重活在商家版 App 里。
     -->
-    <view v-if="withBiz && isMerchant" class="sh-card sh-row sh-row--between open-shop" @tap="gotoBizOps">
+    <view v-if="withBiz" class="sh-card sh-row sh-row--between open-shop" @tap="gotoBizOps">
       <text class="txt-title txt-primary">{{ $t("merchant.bizOps") }}</text>
       <text class="txt-caption txt-primary">›</text>
     </view>
-
-    <!--
-      提交入驻之后那一屏（2026-09-28 拍板的后半句）：**下一步在 App 里做**。
-      不说这句的话，他提交完会在小程序里找「我的店铺」——
-      而那里什么都没有，看起来像是没提交成功。
-    -->
-    <!--
-      报过名的人点开店卡片看到的是这一屏：自己填过什么、审到哪一步、还能不能改。
-      **不再是一张空表** —— 此前不管有没有单都开新建表单，他填完一遍才被后端拒。
-    -->
-    <sh-sheet
-      :visible="applyViewVisible"
-      :title="String($t('merchant.intentTitle'))"
-      @close="applyViewVisible = false"
-    >
-      <view class="intent">
-        <view class="intent__row sh-row sh-row--between">
-          <text class="txt-caption intent__k">{{ $t("merchant.intentStatus") }}</text>
-          <text class="txt-body txt-primary">{{ applyStatusText }}</text>
-        </view>
-        <!-- 驳回理由是他下一步动作的全部依据，不写就等于让他猜着改 -->
-        <text v-if="applyRejected && applyStatus?.rejectReason" class="txt-body intent__reason">
-          {{ applyStatus.rejectReason }}
-        </text>
-        <view v-for="f in intentFields" :key="f.k" class="intent__row sh-row sh-row--between">
-          <text class="txt-caption intent__k">{{ f.k }}</text>
-          <text class="txt-body sh-fill intent__v">{{ f.v }}</text>
-        </view>
-      </view>
-
-      <view v-if="applyEditable" class="sh-btn intent__act" @tap="editApply">
-        {{ $t("merchant.intentEdit") }}
-      </view>
-      <view v-else-if="applyRejected" class="sh-btn intent__act" @tap="resubmitApply">
-        {{ $t("merchant.intentResubmit") }}
-      </view>
-      <!-- 审核中与已通过都改不了，但要说清为什么，否则他会反复找那个按钮 -->
-      <text v-else class="txt-caption intent__locked">{{ $t("merchant.intentLocked") }}</text>
-
-      <biz-app-download :link="appLink" :other-link="otherAppLink" :ios="isIos" :version="config.merchantApp.androidVersion" />
-    </sh-sheet>
-
-    <sh-sheet :visible="appDownloadVisible" :title="String($t('merchant.applyDoneTitle'))" @close="appDownloadVisible = false">
-      <text class="txt-body block done__body">{{ $t("merchant.applyDoneBody") }}</text>
-      <biz-app-download :link="appLink" :other-link="otherAppLink" :ios="isIos" :version="config.merchantApp.androidVersion" primary />
-      <view class="sh-btn sh-btn--muted done__btn" @tap="appDownloadVisible = false">{{ $t("common.later") }}</view>
-    </sh-sheet>
 
     <!-- 设置：与生意无关，放最后 -->
     <view class="sh-cells">
@@ -799,7 +416,7 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
         而驳回），而「联系客服」是任何小程序都该有的。
 
         <p>⚠️ 它要在微信后台**配过客服人员**才有反应，否则点了什么都不发生。
-        H5/App 上没有这个能力，那两端显示平台邮箱（那里本来就有入驻入口）。
+        H5/App 上没有这个能力，那两端显示平台邮箱。
       -->
       <view class="sh-cell sh-row sh-row--between contact">
         <text class="txt-body cell__label">{{ $t("me.contact") }}</text>
@@ -844,73 +461,6 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
 
     <sh-theme-sheet :visible="themeVisible" @close="themeVisible = false"></sh-theme-sheet>
 
-    <!-- 商家入驻申请 -->
-    <sh-sheet
-      :visible="merchantVisible"
-      :title="String($t('merchant.apply'))"
-      :hint="String($t('merchant.applyFormHint'))"
-      @close="merchantVisible = false"
-    >
-        <!--
-          **只留四项**（2026-09-28）：店铺类型、店铺名称、经营范围、手机号。
-          此前是八项 —— 主体类型（个人/个体户/企业）、联系人、简介、推荐人都在这儿，
-          一个还没决定要不要开店的人，第一眼看到的是一张要填八格的表。
-          那四项后端全都不是必填：主体与简介由运营在审核时核对，联系人用不上
-          （有手机号就够），推荐人改走官网与企微（端内出现奖励文案会被判平台型经营）。
-        -->
-        <!--
-          店铺类型用**选一项**，不用一排平铺的分段。七个类目平铺到一行里，
-          每一格只剩两字宽 ——「居民生活服务」被折成六行竖排的单字，
-          一眼读不出哪一格是哪一类，而这恰恰是这张表的第一个问题。
-          行业数量还会随运营配置长，平铺的那条路越往后越窄。
-        -->
-        <view class="field__input sh-row sh-row--between types" @tap="pickIndustry">
-          <text class="txt-body" :class="mForm.industry ? '' : 'txt-quiet'">
-            {{ industryLabel || $t("merchant.pickIndustry") }}
-          </text>
-          <!-- 可点开的指示。用 `›` 不用 sh-icon：图标表里没有「向右」这一个
-               （name 传个不存在的值不报错，只是什么都不画），而页面上
-               「我也想开店」那张卡用的也是这个字符，两处是同一个意思 -->
-          <text class="txt-caption txt-quiet">›</text>
-        </view>
-        <!--
-          **未开放不等于不能报名**：拦下来就等于又拿准入的尺子量意向。
-          这一句是告知，不是错误 —— 所以不用错误色，也不禁用提交按钮。
-        -->
-        <view v-if="industryNotOpen" class="apply__hint">{{ $t("merchant.industryNotOpen") }}</view>
-        <input
-          v-if="industryIsOther"
-          maxlength="24"
-          v-model="mForm.industryNote"
-          class="field__input"
-          :placeholder="$t('merchant.industryNote')"
-        />
-
-        <input maxlength="64" v-model="mForm.name" class="field__input" :placeholder="$t('merchant.shopName')" />
-        <input maxlength="64" v-model="mForm.category" class="field__input" :placeholder="$t('merchant.category')" />
-        <input
-          v-model="mForm.contactPhone"
-          class="field__input"
-          type="number"
-          maxlength="11"
-          :placeholder="$t('merchant.phone')"
-        />
-
-        <view class="sh-btn sheet__save" :class="{ 'is-disabled': !mValid }" @tap="submitMerchant">
-          {{ $t("merchant.submitApply") }}
-        </view>
-
-        <!--
-          **提交前就说清下一步在哪**：经营动作（上架、改价、接单、发货、看账）
-          全在商家版 App 里，小程序这一侧只承接报名。提交完那一屏也说了同一句，
-          但那时人已经填完了 —— 有人是先想知道「开完店我在哪儿干活」才决定填不填的。
-          电话是给填表当中卡住的人的，`makePhoneCall` 三端都走得通。
-        -->
-        <view class="apply-foot">
-          <text class="txt-caption apply-foot__tip">{{ $t("merchant.appTip") }}</text>
-          <text class="sh-link apply-foot__call" @tap="callSales">{{ $t("merchant.callSales", { p: SALES_PHONE }) }}</text>
-        </view>
-    </sh-sheet>
     <!--
       **必须留在 sh-scaffold 里面。** 这套 `--sh-*` 变量声明在 `:root, .sh-root` 上，
       而**小程序里没有 `:root`** —— 根节点叫 `page`，那条选择器一个节点都不匹配，
@@ -924,77 +474,6 @@ watch(() => user.isPhoneLogin ? user.token : "", () => {
 
 <style scoped>
 
-/* 选一项的那一行：和下面几个输入框同一个形状，只是右端多一个指示 */
-.types {
-  margin-top: 24rpx;
-}
-/*
-  「这一类还没开放」。**用 --sh-sub 不用 --sh-danger**：它是告知而不是错误 ——
-  报名照样收（拦下来就等于又拿准入的尺子量意向），用错误色会让人以为自己填错了。
-*/
-.apply__hint {
-  display: block;
-  margin-top: 16rpx;
-  color: var(--sh-sub);
-}
-/* 查看态：标签定宽左列、取值右列，横着读完一条（与门店卡的 facts 同一个形状） */
-.intent__row {
-  margin-top: 16rpx;
-}
-.intent__k {
-  width: 140rpx;
-  flex-shrink: 0;
-}
-.intent__v {
-  text-align: end;
-}
-/* 驳回理由自己占一段：它是下一步动作的依据，挤在行里会被当成一个普通字段 */
-.intent__reason {
-  display: block;
-  margin-top: 16rpx;
-  color: var(--sh-danger);
-}
-.intent__act {
-  margin-top: 28rpx;
-}
-.intent__locked {
-  display: block;
-  margin-top: 28rpx;
-  text-align: center;
-}
-
-/* 报名已提交那一屏：说明与两颗按钮之间要有间距 —— `.sh-btn` 自己是 display:block
-   但不带外边距，而模板上那个 `block` 只是 UnoCSS 的 display 工具类，什么间距都不给。
-   此前三件东西是贴死在一起的。 */
-.done__body {
-  margin-bottom: 16rpx;
-}
-.done__btn {
-  margin-top: 16rpx;
-}
-
-/* 提交按钮下面那两行：一句说下一步在哪，一行电话。居中、弱化，不跟按钮抢。
-   **不用 flex**：两行文字不需要一个横排容器，而 `display:flex + align-items:center + gap`
-   这个形状会被当成自造的「横排行」（库里那件是 .sh-row，语义对不上）。
-   颜色也不自写 —— 电话走 .sh-link，那是「可点的次要动作」现成的件。 */
-.apply-foot {
-  margin-top: 24rpx;
-  text-align: center;
-}
-.apply-foot__tip,
-.apply-foot__call {
-  display: block;
-}
-.apply-foot__call {
-  margin-top: 8rpx;
-}
-/* 与 address 逐字节相同的一份重写，现在都走 `.field__input`，只留纵向间距 */
-.field__input {
-  margin-top: 16rpx;
-}
-.sheet__save {
-  margin-top: 32rpx;
-}
 .head {
   gap: 28rpx;
 }

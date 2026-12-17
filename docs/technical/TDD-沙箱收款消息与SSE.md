@@ -325,11 +325,16 @@ shop.inbound.rabbitmq.host= / port=5672 / virtual-host=/ / username= / password=
 shop.payment-collections.mq.enabled=false
 shop.payment-collections.mq.exchange=nearpay.results
 shop.payment-collections.mq.queue=shop.payment-results
-shop.payment-collections.mq.routing-keys=MALL.PAYMENT_SUCCEEDED,MERCHANT_COLLECTION.PAYMENT_SUCCEEDED
+shop.payment-collections.mq.routing-keys=MALL.PAYMENT_SUCCEEDED,MALL.PAYMENT_CLOSED,MALL.REFUND_SUCCEEDED,MERCHANT_COLLECTION.PAYMENT_SUCCEEDED
 shop.payment-collections.mq.delivery-limit=5
 ```
 
 没开收单 v2 的部署要开 MQ 时，`routing-keys` 只配 `MERCHANT_COLLECTION.PAYMENT_SUCCEEDED`。
+
+2026-12-14（26 号文档 §7 第 3 项）：默认值加上门店刷卡的 `MALL.PAYMENT_CLOSED`、`MALL.REFUND_SUCCEEDED`（TDD-门店销售单指定终端收款 S-8）。
+near-pay 以 mandatory 发送，漏订会被退回、反复重推，所以部署覆盖 `routing-keys` 时只要含任一 `MALL.*`（即收单 v2），
+`PaymentResultMqConsumer` 就补齐这两个键并在启动日志记一行 `[inbound] 收单 v2 的 MALL.* 订阅补上 …`；不含 `MALL.*` 的配置原样不动，
+没开 v2 的部署照常启动。.81 现配置已列全，绑定不变。
 
 ### §2 实施计划
 

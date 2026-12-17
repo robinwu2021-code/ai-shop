@@ -27,7 +27,7 @@ class EntityPlanOperatorPagingTest {
     // Keep this connection-independent fixture alive for each query.
     db = new JdbcTemplate(new DriverManagerDataSource("jdbc:h2:mem:plan_page_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", ""));
     db.execute("CREATE TABLE mch_entity(tenant_no VARCHAR(32), entity_no VARCHAR(64), deleted INT)");
-    db.execute("CREATE TABLE mch_account(tenant_no VARCHAR(32),mch_account_no VARCHAR(64),entity_no VARCHAR(64),user_no VARCHAR(64),is_owner INT,status VARCHAR(16),deleted INT)");
+    db.execute("CREATE TABLE mch_account(tenant_no VARCHAR(32),mch_account_no VARCHAR(64),entity_no VARCHAR(64),login_no VARCHAR(64),is_owner INT,status VARCHAR(16),deleted INT)");
     db.update("INSERT INTO mch_account VALUES('MAIN','MA','E1','U',1,'ACTIVE',0)");
     db.execute("CREATE TABLE mch_plan_purchase(tenant_no VARCHAR(32), entity_no VARCHAR(64), order_no VARCHAR(64))");
     db.update("INSERT INTO mch_entity VALUES('MAIN','E1',0),('MAIN','E2',0)");

@@ -1,0 +1,146 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "商家员工账号维护",
+    "version": "1.0"
+  },
+  "paths": {
+    "/biz/staff/me/contact": {
+      "post": {
+        "summary": "员工本人更换手机号或邮箱，省略 otp 发码，携带 otp 确认",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "loginPhone": {
+                    "type": "string",
+                    "maxLength": 32
+                  },
+                  "loginEmail": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 191
+                  },
+                  "otp": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4,8}$"
+                  }
+                },
+                "oneOf": [
+                  {
+                    "required": [
+                      "loginPhone"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "loginEmail"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "检查业务码，成功时分别返回联系方式确认结果、空值或员工资料。"
+          }
+        }
+      }
+    },
+    "/biz/staff/me/password": {
+      "post": {
+        "summary": "员工本人修改密码",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 32,
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "检查业务码，成功时分别返回联系方式确认结果、空值或员工资料。"
+          }
+        }
+      }
+    },
+    "/biz/staff/password": {
+      "post": {
+        "summary": "仅属主指定员工密码",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mchAccountNo": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 32,
+                    "writeOnly": true
+                  }
+                },
+                "required": [
+                  "mchAccountNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "检查业务码，成功时分别返回联系方式确认结果、空值或员工资料。"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

@@ -48,16 +48,82 @@ public class BizOrderController {
      * 其余角色拿完整 {@link OrderVO}。判断见 {@link BizContext#courierOnlyOrderView()} ——
      * 一人多岗时以更宽的那一档为准，店员兼配送仍是完整视图。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order")
-    public PageData<?> orders(@RequestParam(required = false) String status,
+    public Object orders(@RequestParam(required = false) String status,
                               @RequestParam(required = false) java.util.List<String> fulfillments,
                               @RequestParam(required = false) Boolean allStores,
                               @RequestParam(required = false) String from,
                               @RequestParam(required = false) String to,
                               @RequestParam(required = false) String caller,
                               @RequestParam(defaultValue = "1") long page,
-                              @RequestParam(defaultValue = "10") long size) {
+                              @RequestParam(defaultValue = "10") long size,
+                              @RequestParam(required = false) java.util.List<String> orderChannel,
+                              @RequestParam(required = false) java.util.List<String> payState,
+                              @RequestParam(required = false) java.util.List<String> progress,
+                              @RequestParam(required = false) String cursor,
+                              @RequestParam(required = false) java.util.List<String> orderKind,
+                              @RequestParam(required = false) java.util.List<String> entry,
+                              @RequestParam(required = false) String q) {
+        // 订单改造 Q1、Q4：带 orderChannel 走新查询（游标、不计总数、行上回付款状态与摘要）；不带的旧端照旧
+        if (orderChannel != null && !orderChannel.isEmpty()) {
+            var ctx = BizContext.current();
+            return storeOrderQueries.page(ctx.requireMerchantNo(), storesOf(ctx, allStores),
+                    query(orderChannel, payState, progress, from, to, caller, cursor, size, orderKind, entry, q));
+        }
+        return legacyOrders(status, fulfillments, allStores, from, to, caller, page, size);
+    }
+
+    /** 订单改造 Q1、Q4：标签计数，门店订单按 payState、线上按 progress */
+    @PreAuthorize("@apiActionGuard.check()")
+    @GetMapping("/biz/order/summary")
+    public java.util.Map<String, Long> summary(@RequestParam java.util.List<String> orderChannel,
+                                               @RequestParam(required = false) java.util.List<String> payState,
+                                               @RequestParam(required = false) java.util.List<String> progress,
+                                               @RequestParam(required = false) Boolean allStores,
+                                               @RequestParam(required = false) String from,
+                                               @RequestParam(required = false) String to,
+                                               @RequestParam(required = false) String caller,
+                                               @RequestParam(required = false) java.util.List<String> orderKind,
+                                               @RequestParam(required = false) java.util.List<String> entry,
+                                               @RequestParam(required = false) String q) {
+        var ctx = BizContext.current();
+        return storeOrderQueries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores),
+                query(orderChannel, payState, progress, from, to, caller, null, 1, orderKind, entry, q));
+    }
+
+    /** 金额统计：卖了多少、收了多少、退了多少，按渠道、类型、付款方式分；日期含当天，不传 = 今天 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")
+    @GetMapping("/biz/order/money-summary")
+    public ai.neargo.shop.trade.service.MoneySummaryService.Summary moneySummary(
+            @RequestParam(required = false) String from, @RequestParam(required = false) String to,
+            @RequestParam(required = false) Boolean allStores) {
+        var ctx = BizContext.current();
+        return moneySummaries.summary(ctx.requireMerchantNo(), storesOf(ctx, allStores), parseDay(from, "from"),
+                parseDay(to, "to"));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ai.neargo.shop.trade.service.MoneySummaryService moneySummaries;
+
+    private static java.util.Collection<String> storesOf(BizContext ctx, Boolean allStores) {
+        return Boolean.TRUE.equals(allStores) ? ctx.allowedStoresOrAll()
+                : java.util.List.of(ctx.currentStoreNo() == null ? "" : ctx.currentStoreNo());
+    }
+
+    private static ai.neargo.shop.trade.service.OrderPageQueryService.Query query(java.util.List<String> channels,
+            java.util.List<String> payStates, java.util.List<String> progresses, String from, String to, String caller,
+            String cursor, long size, java.util.List<String> orderKinds, java.util.List<String> entries, String q) {
+        return new ai.neargo.shop.trade.service.OrderPageQueryService.Query(channels, payStates, progresses,
+                parseDay(from, "from"), parseDay(to, "to"), caller, cursor, (int) Math.min(Math.max(size, 1), 50),
+                orderKinds, entries, q);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries;
+
+    private PageData<?> legacyOrders(String status, java.util.List<String> fulfillments, Boolean allStores,
+                                     String from, String to, String caller, long page, long size) {
         /*
          * 默认只给**当前门店**的单。要看全部时端上传 allStores=true ——
          * 默认给全部的话，多门店老板打开订单页看到的是几家店混在一起的流水，
@@ -77,7 +143,7 @@ public class BizOrderController {
         return ctx.courierOnlyOrderView() ? narrow(full) : full;
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/worklist")
     public PageData<?> worklist(
             @RequestParam(defaultValue = "1") long page,
@@ -130,7 +196,7 @@ public class BizOrderController {
      * 两个端点分开判的话，列表裁了详情没裁，点进去照样看得到金额 ——
      * 而那种漏洞看起来完全正常。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}")
     public Object detail(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();
@@ -143,7 +209,7 @@ public class BizOrderController {
      * 完整详情（TDD-B端收款订单与商城接口对齐 P2）：详情原样 + 币种、顾客备注、付款列表、操作记录、发票。
      * 配送员与 {@link #detail} 同一档次：只给裁剪档，金额、付款一概不给。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/full")
     public Object full(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();
@@ -175,7 +241,7 @@ public class BizOrderController {
      * 物流页（TDD-物流模块 B2）：完整轨迹。看订单的人就能看物流（同详情的权限码与门店判法）。
      * {@code refresh} 默认不真去问渠道 —— 要配置对 {@code BIZ} 放行（快递100 短期额度只够订阅）。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/trace")
     public OrderVO.Trace trace(@PathVariable String subOrderNo,
                                @RequestParam(defaultValue = "false") boolean refresh) {
@@ -183,7 +249,7 @@ public class BizOrderController {
         return merchantOrderService.trace(ctx.requireMerchantNo(), ctx.currentStoreNo(), subOrderNo, refresh);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/order/{subOrderNo}/logistics-updates")
     public java.util.List<LogisticsPort.UpdateRecord> logisticsUpdates(@PathVariable String subOrderNo) {
         var ctx = BizContext.current();

@@ -34,7 +34,7 @@ public final class FoodSchemaMigrate {
             try (var rows = statement.executeQuery()) {
                 while (rows.next()) present.add(rows.getString(1));
             }
-            if (!present.containsAll(Set.of("prd_goods", "ord_order"))) {
+            if (!present.containsAll(Set.of("prd_goods", "ord_pay_group"))) {
                 throw new IllegalStateException("Target must be the existing product/order database");
             }
             if (!present.contains("fnb_flyway_history")) {

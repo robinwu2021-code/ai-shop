@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.auth.store.TokenHash;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.user.service.AuthService;
+import ai.neargo.shop.user.service.VerifiedPrincipal;
 import ai.neargo.shop.user.service.LoginTicketService;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -47,7 +47,7 @@ public class LoginTicketServiceImpl implements LoginTicketService {
     }
 
     @Override
-    public Issued issue(AuthService.VerifiedPrincipal p, Boolean agreed, String market, List<String> identities,
+    public Issued issue(VerifiedPrincipal p, Boolean agreed, String market, List<String> identities,
                         boolean canCreate, String originToken, String originPrincipal, String originKind) {
         // Opportunistic expiry cleanup shares the indexed expiry boundary; no new scheduled job.
         // 票据表五种用途共用（TDD-平台基础库换表 第 2 步 I）：这里只清、只认登录与切换两种
@@ -69,7 +69,7 @@ public class LoginTicketServiceImpl implements LoginTicketService {
         return transactions.execute(status -> {
             var rows = jdbc.query("SELECT * FROM auth_ticket WHERE ticket_hash=? AND consumed_at IS NULL"
                             + " AND expires_at>CURRENT_TIMESTAMP AND deleted=0 AND purpose IN (" + PURPOSES + ") FOR UPDATE", (rs, n) -> new Ticket(
-                            rs.getString("ticket_hash"), rs.getString("purpose"), new AuthService.VerifiedPrincipal(
+                            rs.getString("ticket_hash"), rs.getString("purpose"), new VerifiedPrincipal(
                             rs.getString("verified_type"), rs.getString("verified_value"), rs.getString("user_no")),
                             rs.getBoolean("agreed"), rs.getString("market_code"), rs.getString("origin_token_hash"),
                             rs.getString("origin_principal"), rs.getString("origin_kind"),

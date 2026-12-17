@@ -2,9 +2,8 @@
 -- 账号：shop80_retail_45f2@192.168.3.81，口令摘要在库内照 @192.168.3.80 复制（SHOW CREATE USER 直接执行，口令不出库）。
 -- 授权：与 @192.168.3.80 相同，另加 n_industry、n_member 的增删改查（美业接待、工单、门店策略在行业库，会员在会员库）。
 -- 回退：DROP USER 'shop80_retail_45f2'@'192.168.3.81';
-GRANT SELECT, INSERT, UPDATE, DELETE ON `n_common`.* TO `shop80_retail_45f2`@`192.168.3.81`;
 GRANT SELECT, INSERT, UPDATE, DELETE ON `n_inventory`.* TO `shop80_retail_45f2`@`192.168.3.81`;
-GRANT SELECT, INSERT, UPDATE, DELETE ON `n_platform`.* TO `shop80_retail_45f2`@`192.168.3.81`;
+GRANT SELECT, INSERT, UPDATE, DELETE ON `n_base`.* TO `shop80_retail_45f2`@`192.168.3.81`;
 GRANT SELECT ON `n_secret`.* TO `shop80_retail_45f2`@`192.168.3.81`;
 GRANT SELECT, INSERT, UPDATE, DELETE ON `n_service`.* TO `shop80_retail_45f2`@`192.168.3.81`;
 GRANT SELECT, INSERT, UPDATE, DELETE ON `n_trade_v2`.* TO `shop80_retail_45f2`@`192.168.3.81`;

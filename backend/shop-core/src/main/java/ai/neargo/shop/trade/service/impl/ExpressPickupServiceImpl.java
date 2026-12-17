@@ -128,7 +128,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         }
         int weightG = grams(weightKg);
         OrdSubOrder sub = requireShippable(merchantNo, storeNo, subOrderNo);
-        if (open(sub.getSubOrderNo()).isPresent()) {
+        if (open(sub.getStoreOrderNo()).isPresent()) {
             throw BizException.of(ErrorCode.EXPRESS_PICKUP_EXISTS);
         }
         ExpressPickupPort.Party sender = sender(sub);
@@ -147,8 +147,8 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
          */
         OrdExpressPickup p = tx.execute(status -> {
             DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getSubOrderNo, sub.getSubOrderNo()).last("FOR UPDATE")));
-            if (open(sub.getSubOrderNo()).isPresent()) {
+                    .eq(OrdSubOrder::getStoreOrderNo, sub.getStoreOrderNo()).last("FOR UPDATE")));
+            if (open(sub.getStoreOrderNo()).isPresent()) {
                 throw BizException.of(ErrorCode.EXPRESS_PICKUP_EXISTS);
             }
             return book(sub, carrier, weightG);
@@ -170,7 +170,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         }
         save(p);
         log.info("[express] 代下单 {} sub={} carrier={} weight={}g taskId={}",
-                p.getPickupNo(), sub.getSubOrderNo(), carrier, weightG, b.taskId());
+                p.getPickupNo(), sub.getStoreOrderNo(), carrier, weightG, b.taskId());
         return toVO(p);
     }
 
@@ -178,8 +178,8 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     private OrdExpressPickup book(OrdSubOrder sub, String carrier, int weightG) {
         OrdExpressPickup p = new OrdExpressPickup();
         p.setPickupNo(BizKey.next(BizKey.EXPRESS_PICKUP));
-        p.setSubOrderNo(sub.getSubOrderNo());
-        p.setOrderNo(sub.getOrderNo());
+        p.setSubOrderNo(sub.getStoreOrderNo());
+        p.setOrderNo(sub.getPayGroupNo());
         p.setEntityNo(sub.getEntityNo());
         p.setStoreNo(senderStoreNo(sub));
         p.setProvider(OrdExpressPickup.PROVIDER_KUAIDI100);
@@ -199,7 +199,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         OrdSubOrder sub = requireOwned(merchantNo, storeNo, subOrderNo);
         OrdExpressPickup p = DataScopeContext.executeWithoutScope(() ->
                 pickupMapper.selectOne(Wrappers.<OrdExpressPickup>lambdaQuery()
-                        .eq(OrdExpressPickup::getSubOrderNo, sub.getSubOrderNo())
+                        .eq(OrdExpressPickup::getSubOrderNo, sub.getStoreOrderNo())
                         .orderByDesc(OrdExpressPickup::getId)
                         .last("limit 1")));
         return p == null ? null : toVO(p);
@@ -208,7 +208,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     @Override
     public PickupVO cancel(String merchantNo, String storeNo, String subOrderNo) {
         OrdSubOrder sub = requireOwned(merchantNo, storeNo, subOrderNo);
-        OrdExpressPickup p = open(sub.getSubOrderNo()).orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+        OrdExpressPickup p = open(sub.getStoreOrderNo()).orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
         if (OrdExpressPickup.PICKED.equals(p.getStatus())) {
             throw BizException.of(ErrorCode.EXPRESS_NOT_CANCELLABLE);
         }
@@ -222,7 +222,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         p.setStatus(OrdExpressPickup.CANCELLED);
         p.setFailReason("商家取消");
         save(p);
-        log.info("[express] 商家取消 {} sub={}", p.getPickupNo(), sub.getSubOrderNo());
+        log.info("[express] 商家取消 {} sub={}", p.getPickupNo(), sub.getStoreOrderNo());
         return toVO(p);
     }
 
@@ -348,7 +348,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
         }
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, p.getSubOrderNo())
+                        .eq(OrdSubOrder::getStoreOrderNo, p.getSubOrderNo())
                         .last("limit 1")));
         if (sub == null || !OrdSubOrder.WAIT_FULFILL.equals(sub.getStatus())) {
             if (sub != null && !p.getTrackingNo().equals(sub.getExpressNo())) {
@@ -358,11 +358,11 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
             return;
         }
         try {
-            merchantOrderService.ship(sub.getEntityNo(), null, sub.getSubOrderNo(), p.getTrackingNo(), p.getCarrier());
-            log.info("[express] {} 取件回填运单号 sub={} no={}", p.getPickupNo(), sub.getSubOrderNo(), p.getTrackingNo());
+            merchantOrderService.ship(sub.getEntityNo(), null, sub.getStoreOrderNo(), p.getTrackingNo(), p.getCarrier());
+            log.info("[express] {} 取件回填运单号 sub={} no={}", p.getPickupNo(), sub.getStoreOrderNo(), p.getTrackingNo());
         } catch (BizException e) {
             // 回填失败不能让回调整体失败：运费照记，运营看得到这张取件单，商家也能手填
-            log.error("[express] {} 回填运单号失败 sub={}：{}", p.getPickupNo(), sub.getSubOrderNo(), e.getMessage());
+            log.error("[express] {} 回填运单号失败 sub={}：{}", p.getPickupNo(), sub.getStoreOrderNo(), e.getMessage());
         }
     }
 
@@ -405,7 +405,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     private OrdSubOrder requireOwned(String merchantNo, String storeNo, String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getSubOrderNo, subOrderNo)
+                        .eq(OrdSubOrder::getStoreOrderNo, subOrderNo)
                         .eq(OrdSubOrder::getEntityNo, merchantNo)
                         .eq(storeNo != null && !storeNo.isBlank(), OrdSubOrder::getStoreNo, storeNo)
                         .last("limit 1")));
@@ -453,7 +453,7 @@ public class ExpressPickupServiceImpl implements ExpressPickupService {
     private String cargo(OrdSubOrder sub) {
         OrdItem first = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectOne(Wrappers.<OrdItem>lambdaQuery()
-                        .eq(OrdItem::getSubOrderNo, sub.getSubOrderNo())
+                        .eq(OrdItem::getStoreOrderNo, sub.getStoreOrderNo())
                         .orderByAsc(OrdItem::getId)
                         .last("limit 1")));
         String title = first == null || isBlank(first.getTitle()) ? "日用品" : first.getTitle().trim();

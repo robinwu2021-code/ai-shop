@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   tier varchar(16) DEFAULT NULL,
   description varchar(512) DEFAULT NULL,
   owner_user_no varchar(64) DEFAULT NULL,
+  owner_login_no varchar(64) DEFAULT NULL,
   legal_subject_no varchar(64) DEFAULT NULL,
   verified tinyint DEFAULT 0,
   breach_count int DEFAULT 0,
@@ -119,12 +120,12 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   pay_approved_revision bigint DEFAULT NULL,
   pay_approved_ref varchar(80) DEFAULT NULL,
   pay_registration_no varchar(8) DEFAULT NULL,
+  pay_merchant_no varchar(64) DEFAULT NULL,
+  invoice_usage varchar(24) DEFAULT NULL,
   pay_observed_request_no varchar(64) DEFAULT NULL,
   pay_observed_actor varchar(64) DEFAULT NULL,
   pay_next_check_at bigint NOT NULL DEFAULT 0,
   pay_synced_at datetime(3) DEFAULT NULL,
-  pay_merchant_no varchar(64) DEFAULT NULL,
-  invoice_usage varchar(24) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -182,6 +183,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log (
   reason varchar(64) DEFAULT NULL,
   client_ip varchar(64) DEFAULT NULL,
   user_agent varchar(255) DEFAULT NULL,
+  login_method varchar(24) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  mch_account_no varchar(64) DEFAULT NULL,
+  device_id varchar(64) DEFAULT NULL,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -295,6 +300,8 @@ CREATE TABLE IF NOT EXISTS mch_store (
   plan_suspended tinyint DEFAULT 0,
   slug varchar(32) DEFAULT NULL,
   store_code varchar(32) DEFAULT NULL,
+  login_code char(8) DEFAULT NULL,
+  login_code_at datetime(3) DEFAULT NULL,
   acode_base64 mediumtext NULL,
   banner_url varchar(512) DEFAULT NULL,
   announcement varchar(255) DEFAULT NULL,
@@ -353,6 +360,7 @@ CREATE TABLE IF NOT EXISTS mch_store (
   updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
+  CONSTRAINT mch_store__uk_mch_store_login_code UNIQUE (login_code),
   CONSTRAINT mch_store__uk_store_no UNIQUE (store_no),
   CONSTRAINT mch_store__uk_mch_store_code UNIQUE (store_code),
   CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug),
@@ -626,6 +634,27 @@ CREATE TABLE IF NOT EXISTS mch_store_end_grant (
   PRIMARY KEY (id)
 )
 $$
+CREATE TABLE IF NOT EXISTS commerce_event_inbox (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  created_at datetime(3) NOT NULL,
+  updated_at datetime(3) NOT NULL,
+  created_by varchar(64) DEFAULT NULL,
+  updated_by varchar(64) DEFAULT NULL,
+  version bigint NOT NULL,
+  deleted tinyint NOT NULL,
+  source_system varchar(32) NOT NULL,
+  event_id varchar(128) NOT NULL,
+  event_type varchar(64) NOT NULL,
+  aggregate_no varchar(64) NOT NULL,
+  payload_hash varchar(128) NOT NULL,
+  status varchar(16) NOT NULL,
+  received_at bigint NOT NULL,
+  processed_at bigint DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT commerce_event_inbox__uk_0 UNIQUE (tenant_no, source_system, event_id)
+)
+$$
 CREATE TABLE IF NOT EXISTS ops_staff (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
@@ -681,6 +710,9 @@ CREATE TABLE IF NOT EXISTS mch_device_binding (
   status varchar(16) NOT NULL,
   request_key varchar(128) DEFAULT NULL,
   bound_at datetime(3) DEFAULT NULL,
+  device_secret_hash char(64) DEFAULT NULL,
+  secret_issued_at datetime(3) DEFAULT NULL,
+  secret_issued_by varchar(64) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -795,6 +827,79 @@ CREATE TABLE IF NOT EXISTS mch_store_group_member (
   created_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mch_store_group_member__uk_store_group_member UNIQUE (tenant_no, group_no, store_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_manager_grant (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  grant_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  perm varchar(64) NOT NULL,
+  requester_no varchar(64) NOT NULL,
+  approver_no varchar(64) NOT NULL,
+  method varchar(16) NOT NULL,
+  grant_local_id varchar(64) DEFAULT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  approver_had_perm tinyint NOT NULL DEFAULT 1,
+  approved_at_ms bigint NOT NULL,
+  expires_at_ms bigint NOT NULL,
+  consumed_at_ms bigint DEFAULT NULL,
+  consumed_by varchar(64) DEFAULT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_login (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_entity_no varchar(64) DEFAULT NULL,
+  display_name varchar(64) DEFAULT NULL,
+  status varchar(10) NOT NULL DEFAULT 'ACTIVE',
+  pwd_change_required tinyint NOT NULL DEFAULT 0,
+  temp_pwd_expires_at datetime(3) DEFAULT NULL,
+  pwd_set_by varchar(32) DEFAULT NULL,
+  pwd_changed_at datetime(3) DEFAULT NULL,
+  last_login_at datetime(3) DEFAULT NULL,
+  origin varchar(16) NOT NULL,
+  market varchar(8) DEFAULT NULL,
+  migrated_from_user_no varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login__uk_mch_login_no UNIQUE (login_no)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_login_credential (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_key varchar(32) NOT NULL,
+  cred_type varchar(16) NOT NULL,
+  cred_value varchar(191) NOT NULL,
+  lookup_value varchar(191) GENERATED ALWAYS AS (CASE WHEN cred_type IN ('PHONE','EMAIL') THEN cred_value END),
+  verified_at datetime(3) DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login_credential__uk_cred_login_type UNIQUE (login_no, cred_type),
+  CONSTRAINT mch_login_credential__uk_cred_lookup UNIQUE (tenant_no, scope_key, cred_type, lookup_value)
+)
+$$
+CREATE TABLE IF NOT EXISTS mch_role_local (
+  tenant_no VARCHAR(32) NOT NULL,
+  entity_no VARCHAR(32) NOT NULL,
+  PRIMARY KEY (tenant_no,entity_no)
 )
 $$
 CREATE PROCEDURE t_role_points_rebuild(IN p_entity VARCHAR(64), IN p_role VARCHAR(64), IN p_perms TEXT)
@@ -1909,8 +2014,8 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -1957,8 +2062,8 @@ $$
 CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -1997,13 +2102,14 @@ CREATE TABLE IF NOT EXISTS ord_item
     invoice_name VARCHAR(256) NULL,
     invoice_data_source VARCHAR(16) NULL,
     coupon_share_minor BIGINT NULL,
+    source_batch_no varchar(32)  DEFAULT NULL,
     PRIMARY KEY (id)
 )
 $$
-CREATE TABLE IF NOT EXISTS ord_order
+CREATE TABLE IF NOT EXISTS ord_pay_group
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     community_no VARCHAR(64) DEFAULT NULL,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
@@ -2046,7 +2152,7 @@ CREATE TABLE IF NOT EXISTS ord_order
     pos_member_at_payment BOOLEAN NULL,
     CONSTRAINT uk_order_client_no UNIQUE (tenant_no,store_no,client_order_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_order_no UNIQUE (order_no),
+    CONSTRAINT uk_order_no UNIQUE (pay_group_no),
     CONSTRAINT ck_order_manual_provenance CHECK (receipt_provenance IS NULL OR
          (admission_kind='MANUAL_OFFLINE' AND receipt_provenance='MANUAL_DECLARATION'
           AND pay_channel IS NULL AND pay_trade_no IS NULL)),
@@ -2072,7 +2178,7 @@ CREATE TABLE IF NOT EXISTS ord_order
         AND operation_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
         AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND (caller IN ('POS', 'RETAIL'))
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND operation_no IS NOT NULL
             AND client_order_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0
@@ -2097,11 +2203,11 @@ CREATE TABLE IF NOT EXISTS ord_status_log
     PRIMARY KEY (id)
 )
 $$
-CREATE TABLE IF NOT EXISTS ord_sub_order
+CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
-    sub_order_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
+    store_order_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) NOT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -2168,9 +2274,30 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
     guest_no VARCHAR(32)  NULL,
     identity_revision BIGINT NULL DEFAULT 1,
     caller VARCHAR(16)  NULL,
+    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
+    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
+    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
+    progress varchar(20) NOT NULL DEFAULT 'NONE',
+    pay_summary varchar(64) DEFAULT NULL,
+    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    currency varchar(8) NOT NULL DEFAULT 'TWD',
+    paid_at bigint DEFAULT NULL,
+    pay_deadline_at bigint DEFAULT NULL,
+    payable_sealed_at bigint DEFAULT NULL,
+    pay_scene varchar(16) DEFAULT NULL,
+    receipt_provenance varchar(24) DEFAULT NULL,
+    offline_confirmed_by varchar(32) DEFAULT NULL,
+    offline_confirmed_at bigint DEFAULT NULL,
+    client_order_no varchar(64)  DEFAULT NULL,
+    invoice_timing varchar(16) DEFAULT NULL,
+    replaces_store_order_no varchar(32)  DEFAULT NULL,
+    points_integrated tinyint NOT NULL DEFAULT 0,
+    ready_at datetime(3) DEFAULT NULL,
+    operation_no varchar(64)  DEFAULT NULL,
+    CONSTRAINT uk_store_client_no UNIQUE (tenant_no, store_no, client_order_no),
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
-    CONSTRAINT uk_sub_order_no UNIQUE (sub_order_no),
+    CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)
@@ -2203,7 +2330,7 @@ CREATE TABLE IF NOT EXISTS ord_sub_order
         AND CHAR_LENGTH(TRIM(entity_no))>0 AND CHAR_LENGTH(TRIM(store_no))>0
         AND fulfillment_authority IS NULL AND source_operation_no IS NULL)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller='POS'
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND (caller IN ('POS', 'RETAIL'))
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND fulfillment_authority IS NULL AND source_operation_no IS NULL))
 )
@@ -3009,6 +3136,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_apply
     market_code VARCHAR(8) NULL,
     store_profile TEXT NULL,
     store_no VARCHAR(32) NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_apply_no UNIQUE (apply_no),
     CONSTRAINT uk_apply_active_owner UNIQUE (active_owner)
@@ -3088,6 +3216,12 @@ CREATE TABLE IF NOT EXISTS mch_account
     login_email VARCHAR(191) DEFAULT NULL,
     employee_code VARCHAR(8) DEFAULT NULL,
     login_user_no VARCHAR(64) DEFAULT NULL,
+    account_kind VARCHAR(12) NOT NULL DEFAULT 'CONTACT',
+    pwd_change_required TINYINT NOT NULL DEFAULT 0,
+    temp_pwd_expires_at DATETIME(3) DEFAULT NULL,
+    temp_pwd_issued_by VARCHAR(32) DEFAULT NULL,
+    login_no VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_mch_account_entity_login UNIQUE (entity_no, login_no),
     CONSTRAINT uk_mch_account_entity_employee_code UNIQUE (entity_no, employee_code),
     CONSTRAINT uk_mch_account_entity_email UNIQUE (entity_no, login_email),
     PRIMARY KEY (id),
@@ -3180,6 +3314,9 @@ CREATE TABLE IF NOT EXISTS mch_store
     operational_decided_at BIGINT NULL,
     contact_name VARCHAR(64) NULL,
     contact_phone VARCHAR(32) NULL,
+    login_code    CHAR(8)     DEFAULT NULL,
+    login_code_at DATETIME(3) DEFAULT NULL,
+    CONSTRAINT uk_mch_store_login_code UNIQUE (login_code),
     CONSTRAINT uk_mch_store_slug UNIQUE (slug),
     CONSTRAINT uk_mch_store_code UNIQUE (store_code),
     PRIMARY KEY (id),
@@ -3232,6 +3369,7 @@ CREATE TABLE IF NOT EXISTS usr_account
     last_community_no VARCHAR(64) DEFAULT NULL,
     last_located_at DATETIME DEFAULT NULL,
     market VARCHAR(8) NULL,
+    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     PRIMARY KEY (id),
     CONSTRAINT uk_user_no UNIQUE (user_no),
     CONSTRAINT uk_openid UNIQUE (openid),
@@ -5509,6 +5647,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log
     reason     VARCHAR(64),
     client_ip  VARCHAR(64),
     user_agent VARCHAR(255),
+    login_method   VARCHAR(24) DEFAULT NULL,
+    store_no       VARCHAR(32) DEFAULT NULL,
+    mch_account_no VARCHAR(32) DEFAULT NULL,
+    device_id      VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id)
 )
 $$
@@ -6437,7 +6579,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale_item
 (
     id            BIGINT(20)  NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(40) NOT NULL,
-    sub_order_no  VARCHAR(40) NOT NULL,
+    store_order_no  VARCHAR(40) NOT NULL,
     item_id       BIGINT(20)  NOT NULL,
     qty           INT(11)     NOT NULL,
     refund_minor  BIGINT(20)  NOT NULL DEFAULT 0,
@@ -12116,28 +12258,28 @@ CREATE TABLE IF NOT EXISTS biz_print_fact
     entity_no VARCHAR(32) NOT NULL,
     store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(32) NULL,
-    sub_order_no VARCHAR(32) NULL,
+    pay_group_no VARCHAR(32) DEFAULT NULL,
+    store_order_no VARCHAR(32) DEFAULT NULL,
     source_type VARCHAR(32) NOT NULL,
     source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
-    receipt_intent_key VARCHAR(64) NULL,
-    biz_revision VARCHAR(32) NULL,
+    receipt_intent_key VARCHAR(64) DEFAULT NULL,
+    biz_revision VARCHAR(32) DEFAULT NULL,
     scene VARCHAR(32) NOT NULL,
-    trigger_type VARCHAR(32) NULL,
+    trigger_type VARCHAR(32) DEFAULT NULL,
     payload_schema_version INT NOT NULL,
     source_occurred_at DATETIME(3) NOT NULL,
     snapshot TEXT NOT NULL,
     snapshot_hash CHAR(64) NOT NULL,
     printability VARCHAR(16) NOT NULL,
-    block_code VARCHAR(32) NULL,
-    diagnostics TEXT NULL,
+    block_code VARCHAR(32) DEFAULT NULL,
+    diagnostics TEXT DEFAULT NULL,
     deleted TINYINT NOT NULL DEFAULT 0,
     version BIGINT NOT NULL DEFAULT 0,
     created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    created_by VARCHAR(64) NULL,
+    created_by VARCHAR(64) DEFAULT NULL,
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    updated_by VARCHAR(64) NULL,
+    updated_by VARCHAR(64) DEFAULT NULL,
     CONSTRAINT uk_biz_print_fact_no UNIQUE (tenant_no, print_fact_no),
     CONSTRAINT uk_biz_print_fact_source UNIQUE (tenant_no, entity_no, store_no, source_fact_key),
     CONSTRAINT uk_biz_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
@@ -14205,6 +14347,7 @@ CREATE TABLE IF NOT EXISTS mch_entity_creation_request
     created_at BIGINT NOT NULL,
     initial_profile_hash CHAR(64) NULL,
     profile_request_no VARCHAR(64)  NULL,
+    applicant_login_no VARCHAR(32) DEFAULT NULL,
     PRIMARY KEY (tenant_no, user_no, request_no)
 )
 $$
@@ -14356,6 +14499,10 @@ CREATE TABLE IF NOT EXISTS mch_pos_staff_pin
     pin_hash VARCHAR(60) NOT NULL,
     failed_count INT NOT NULL DEFAULT 0,
     locked_until_ms BIGINT NULL,
+    offline_hash VARCHAR(64) NULL,
+    offline_salt VARCHAR(32) NULL,
+    offline_iterations INT NULL,
+    CONSTRAINT uk_pos_staff_pin_actor UNIQUE (tenant_no, entity_no, store_no, subject_kind, actor_no),
     PRIMARY KEY (tenant_no, entity_no, store_no, subject_kind, actor_no)
 )
 $$
@@ -14713,6 +14860,22 @@ CREATE TABLE IF NOT EXISTS mall_recovery_cursor
     after_order_id BIGINT      NOT NULL DEFAULT 0,
     updated_at     DATETIME(3) NOT NULL,
     PRIMARY KEY (name)
+)
+$$
+CREATE TABLE IF NOT EXISTS sys_api_action_rule
+(
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    resource_id BIGINT NOT NULL,
+    selector VARCHAR(48) NOT NULL,
+    match_value VARCHAR(64) NOT NULL,
+    perm_code VARCHAR(64) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
+    version BIGINT NOT NULL DEFAULT 0,
+    created_by VARCHAR(32) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_api_action UNIQUE (resource_id, selector, match_value)
 )
 $$
 CREATE TABLE IF NOT EXISTS sec_master_key
@@ -15147,9 +15310,12 @@ CREATE TABLE IF NOT EXISTS ivc_store_setting
     updated_by VARCHAR(64) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,
+    no_buyer_action VARCHAR(16) NULL,
+    donate_code VARCHAR(16) NULL,
     CONSTRAINT uk_ivc_store_setting UNIQUE (tenant_no, entity_no, store_no),
     CONSTRAINT ck_ivc_store_setting CHECK ((default_tax_type IS NULL OR (default_tax_type IN ('TAXABLE', 'ZERO_RATED', 'EXEMPT')))
-    AND (invoice_timing IN ('ON_PAID', 'MANUAL', 'LATER')))
+    AND (invoice_timing IN ('ON_PAID', 'MANUAL', 'LATER'))),
+    CONSTRAINT ck_ivc_store_setting_no_buyer CHECK (no_buyer_action IS NULL OR (no_buyer_action IN ('PRINT', 'DONATE', 'ASK')))
 )
 $$
 CREATE TABLE IF NOT EXISTS ivc_store_item
@@ -25362,6 +25528,531 @@ INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,h
 $$
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__FINANCE_INVOICE_CREDENTIAL','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__FINANCE_INVOICE_CREDENTIAL') AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__FINANCE_INVOICE_CREDENTIAL' AND end_code='OPS')
 $$
+UPDATE ord_price_quote SET status = 'CONSUMED' WHERE status = 'READY' AND retained_ref IS NOT NULL
+$$
+UPDATE ord_price_quote SET status = 'ACTIVE' WHERE status = 'READY'
+$$
+INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_REGISTER','OPS_FINANCE','终端：登记','支付中心',NULL,'pay:terminal:register','pay:terminal:register','IMPLEMENTED',1,NULL,'ACTION',690,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal:register' OR point_code='ACT__PAY_TERMINAL_REGISTER')
+$$
+INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_REGISTER','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_REGISTER') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_REGISTER' AND end_code='OPS')
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:refund"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:refund"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:statement"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:statement"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:others"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:others"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:dayend"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:shift:dayend"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:drawer"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:drawer"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:cash:out"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:cash:out"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:refund:noreceipt"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:refund:noreceipt"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:void"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:gift"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:gift"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:dine:merge"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:dine:merge"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:terminal:activate"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:terminal:activate"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device:update"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device:update"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0
+$$
+UPDATE mch_role SET perms=REPLACE(REPLACE(REPLACE(perms,'"biz:stock",',''),',"biz:stock"',''),'"biz:stock"',''),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:stock"',perms)>0
+$$
+DELETE FROM sys_role_point WHERE point_code = 'ACT__PAY_TERMINAL_STAFF_MANAGE'
+$$
+DELETE FROM sys_function_point WHERE point_code = 'ACT__PAY_TERMINAL_STAFF_MANAGE'
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0
+$$
+INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0)
+$$
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0
+$$
+UPDATE ord_pay_group SET caller = 'RETAIL', updated_at = updated_at WHERE caller = 'POS'
+$$
+UPDATE ord_store_order SET caller = 'RETAIL', updated_at = updated_at WHERE caller = 'POS'
+$$
+UPDATE ord_store_order SET order_channel = CASE WHEN admission_kind = 'CHANNEL' THEN 'PLATFORM' WHEN admission_kind IN ('STORE_SALE','MANUAL_OFFLINE') THEN 'STORE' WHEN fulfillment IS NULL OR fulfillment IN ('DINE_IN','APPOINTMENT') THEN 'STORE' ELSE 'ONLINE' END, checkout_at = created_at, updated_at = updated_at
+$$
+UPDATE ord_pay_group SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_OFF_PAY' THEN 'WAIT_OFFLINE_PAY' WHEN 'TO_POINTS' THEN 'POINTS_PENDING' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_OFF_PAY','TO_POINTS')
+$$
+UPDATE ord_store_order SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_FULFILL' THEN 'WAIT_FULFILL' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_FULFILL')
+$$
+UPDATE sys_function_point SET point_type='ACTION', href=NULL, group_name='页面内操作', updated_at=NOW()
+ WHERE point_code IN (
+   'OPS_FINANCE__PAY_ORDERS',
+   'OPS_FINANCE__PAY_EXCEPTIONS',
+   'OPS_FINANCE__PAY_REFUNDS',
+   'OPS_FINANCE__PAY_NOTIFIES',
+   'OPS_FINANCE__PAY_REQUEST_LOGS',
+   'OPS_FINANCE__PAY_QR_CODES',
+   'OPS_FINANCE__PAY_APPS',
+   'OPS_FINANCE__PAY_PLATFORM_KEYS',
+  'OPS_PAY_01','OPS_PAY_02','OPS_PAY_03','OPS_PAY_04','OPS_PAY_05','OPS_PAY_06','OPS_PAY_07','OPS_PAY_08')
+$$
+INSERT IGNORE INTO sys_function (function_code,name,end_code,sort,enabled,tenant_no,created_at,updated_at)
+SELECT 'BIZ_ROLE_PERMS','商家权限','BIZ',0,1,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function WHERE end_code='BIZ' AND function_code='BIZ_ROLE_PERMS')
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT p.code,'BIZ_ROLE_PERMS',p.label,p.code,'IMPLEMENTED',0,'NONE','ACTION',p.seq,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM (SELECT 'pay:cash:receive' code,'确认线下实收' label,330 seq
+      UNION ALL SELECT 'mch:pay:offline:record','记录 App 外收款',650) p
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point f WHERE f.point_code=p.code)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/payment/offline-records','SCAN','LOCAL','DEFER',
+       'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#record','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource
+                  WHERE end_code='biz' AND method='POST' AND pattern='/biz/payment/offline-records')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'PAYMENT_METHOD',v.action_value,v.code,'SYS:V762','SYS:V762'
+FROM sys_api_resource r
+CROSS JOIN (SELECT 'CASH' action_value, 'pay:cash:receive' code
+            UNION ALL SELECT 'BANK_TRANSFER','mch:pay:offline:record'
+            UNION ALL SELECT 'EXTERNAL_POS','mch:pay:offline:record'
+            UNION ALL SELECT 'OTHER','mch:pay:offline:record') v
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/payment/offline-records')
+  AND r.source='SCAN' AND r.location='LOCAL'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
+                  AND a.selector='PAYMENT_METHOD' AND a.match_value=v.action_value)
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT v.code,'BIZ_ROLE_PERMS',v.caption,v.code,'IMPLEMENTED',CASE WHEN v.ready='1' THEN 1 ELSE 0 END,
+       CASE WHEN v.ready='1' THEN 'INLINE' ELSE 'NONE' END,'ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+FROM (
+    SELECT 'biz:order:create' code,'门店收银建单' caption,'0' ready
+    UNION ALL SELECT 'biz:order:view' code,'看订单与金额' caption,'1' ready
+    UNION ALL SELECT 'biz:staff:pwd-reset' code,'重发本店员工临时密码' caption,'1' ready
+    UNION ALL SELECT 'biz:store:admin' code,'建店、停用、挂收款号、管员工' caption,'1' ready
+    UNION ALL SELECT 'mch:pay:cash:refund' code,'原现金单退款' caption,'1' ready
+    UNION ALL SELECT 'mch:pay:collect' code,'代客收款（出动态收款码）' caption,'1' ready
+    UNION ALL SELECT 'mch:pay:offline:manage' code,'更正与作废 App 外收款' caption,'0' ready
+    UNION ALL SELECT 'mch:pay:order:view' code,'查看本店收款记录（列表与详情）' caption,'0' ready
+    UNION ALL SELECT 'mch:pay:refund' code,'发起原路退款' caption,'1' ready
+    UNION ALL SELECT 'mch:pay:statement' code,'看本店收款流水' caption,'1' ready
+    UNION ALL SELECT 'pay:cash:receive' code,'确认线下实收' caption,'0' ready
+) v WHERE NOT EXISTS (SELECT 1 FROM sys_function_point p WHERE p.point_code=v.code)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz',v.verb,v.route,'SCAN','LOCAL',v.kind,v.target_handler,'ENABLED',0
+FROM (
+    SELECT 'GET' verb,'/biz/auth/pos-pin' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#status' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/auth/pos-pin/recovery/methods' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#methods' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}' route,'ai.neargo.shop.trade.api.biz.BizOfflineReceiptController#find' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order' route,'ai.neargo.shop.trade.api.biz.BizOrderController#orders' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/summary' route,'ai.neargo.shop.trade.api.biz.BizOrderController#summary' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/worklist' route,'ai.neargo.shop.trade.api.biz.BizOrderController#worklist' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}' route,'ai.neargo.shop.trade.api.biz.BizOrderController#detail' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/full' route,'ai.neargo.shop.trade.api.biz.BizOrderController#full' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/inventory-trace' route,'ai.neargo.shop.portal.biz.BizOrderInventoryTraceController#trace' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/logistics-updates' route,'ai.neargo.shop.trade.api.biz.BizOrderController#logisticsUpdates' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/trace' route,'ai.neargo.shop.trade.api.biz.BizOrderController#trace' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/collect-status' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#collectStatus' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/events' route,'ai.neargo.shop.portal.biz.BizPaymentEventsController#events' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/links' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#paymentLinks' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/offline-records' route,'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#list' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/offline-records/summary' route,'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#summary' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#paymentOrders' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders/lookup' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#paymentLookup' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders/{payOrderNo}' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#paymentDetail' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/payment/refund' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#refunds' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/personnel' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#listPersonnel' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/role-perms' route,'ai.neargo.shop.portal.biz.BizStaffController#rolePerms' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/roles' route,'ai.neargo.shop.portal.biz.BizStaffController#roles' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/service-orders/{orderNo}/manual-admission' route,'ai.neargo.shop.trade.api.biz.BizManualServiceAdmissionController#query' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/service-orders/{orderNo}/manual-source' route,'ai.neargo.shop.trade.api.biz.BizManualServiceAdmissionController#source' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/staff' route,'ai.neargo.shop.portal.biz.BizStaffController#staffList' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/staff/logs' route,'ai.neargo.shop.portal.biz.BizStaffController#staffLogs' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderController#get' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderTerminalPaymentController#list' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderTerminalPaymentController#get' target_handler,'POINT' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/beauty-products' route,'ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot' target_handler,'DEFER' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/beauty-services' route,'ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot' target_handler,'DEFER' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/dine-menu' route,'ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot' target_handler,'DEFER' kind
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/members' route,'ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot' target_handler,'DEFER' kind
+    UNION ALL SELECT 'GET' verb,'/biz/stores/{storeNo}/receivables/{bizNo}' route,'ai.neargo.shop.portal.biz.pay.BizReceivableController#summary' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/recovery/challenges' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#challenge' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#proof' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/verify' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#verify' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/checkout/{operationNo}/offline-receipts' route,'ai.neargo.shop.trade.api.biz.BizOfflineReceiptController#confirm' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/checkout/{operationNo}/offline-receipts/lookup' route,'ai.neargo.shop.trade.api.biz.BizOfflineReceiptController#lookup' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/collection' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#collect' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/links/{payOrderNo}/reissue' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#reissueLink' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/links/{payOrderNo}/void' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#voidLink' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/correct' route,'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#correct' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/refund' route,'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#refundCash' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/void' route,'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#voidRecord' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/orders/{payOrderNo}/query' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#paymentRefresh' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/payment/refund' route,'ai.neargo.shop.portal.biz.pay.BizPaymentController#requestRefund' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#createPersonnel' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/account-links' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#linkPersonnelAccount' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/assignments' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#assignPersonnel' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/status-changes' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#changePersonnelStatus' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/account-links' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#legacyLinkPersonnelAccount' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/assignments' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#legacyAssignPersonnel' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/status-changes' route,'ai.neargo.shop.merchant.api.biz.BizPersonnelController#legacyChangePersonnelStatus' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/role' route,'ai.neargo.shop.portal.biz.BizStaffController#updateRole' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/role/delete' route,'ai.neargo.shop.portal.biz.BizStaffController#deleteRole' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/role/{roleCode}' route,'ai.neargo.shop.portal.biz.BizStaffController#legacyUpdateRole' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/role/{roleCode}/delete' route,'ai.neargo.shop.portal.biz.BizStaffController#legacyDeleteRole' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/roles' route,'ai.neargo.shop.portal.biz.BizStaffController#createRole' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff' route,'ai.neargo.shop.portal.biz.BizStaffController#addStaff' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/contact' route,'ai.neargo.shop.portal.biz.BizStaffController#addContact' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/login' route,'ai.neargo.shop.portal.biz.BizStaffController#updateStaffLogin' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/next-employee-code' route,'ai.neargo.shop.portal.biz.BizStaffController#nextEmployeeCode' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/password' route,'ai.neargo.shop.portal.biz.BizStaffController#resetPassword' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/password-target' route,'ai.neargo.shop.portal.biz.BizStaffController#passwordTarget' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/status' route,'ai.neargo.shop.portal.biz.BizStaffController#setStaffStatus' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/store' route,'ai.neargo.shop.portal.biz.BizStaffController#grantStore' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/temp-password' route,'ai.neargo.shop.portal.biz.BizStaffController#reissueTempPassword' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/{mchAccountNo}/status' route,'ai.neargo.shop.portal.biz.BizStaffController#legacySetStaffStatus' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/staff/{mchAccountNo}/store' route,'ai.neargo.shop.portal.biz.BizStaffController#legacyGrantStore' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderController#create' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/collections' route,'ai.neargo.shop.portal.biz.pay.BizStoreOrderCollectionController#create' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/cancel' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderController#cancel' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderTerminalPaymentController#create' target_handler,'POINT' kind
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel' route,'ai.neargo.shop.trade.api.biz.BizStoreOrderTerminalPaymentController#cancel' target_handler,'POINT' kind
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#save' target_handler,'POINT' kind
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin/policy' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#setPolicy' target_handler,'POINT' kind
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin/recovery' route,'ai.neargo.shop.portal.biz.BizPosStaffPinController#reset' target_handler,'POINT' kind
+) v WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource r
+                      WHERE r.end_code='biz' AND r.method=v.verb AND r.pattern=v.route)
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,v.mode_key,v.code,v.code,'SYS:V763','SYS:V763'
+FROM sys_api_resource r
+JOIN (
+    SELECT 'GET' verb,'/biz/auth/pos-pin' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/auth/pos-pin/recovery/methods' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/summary' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/worklist' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/full' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/inventory-trace' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/logistics-updates' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/order/{subOrderNo}/trace' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/collect-status' route,'ANY' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/collect-status' route,'ANY' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/events' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/links' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/offline-records' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/offline-records/summary' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders/lookup' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders/{payOrderNo}' route,'ANY' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/orders/{payOrderNo}' route,'ANY' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/refund' route,'ANY' mode_key,'mch:pay:refund' code
+    UNION ALL SELECT 'GET' verb,'/biz/payment/refund' route,'ANY' mode_key,'mch:pay:statement' code
+    UNION ALL SELECT 'GET' verb,'/biz/personnel' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'GET' verb,'/biz/role-perms' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'GET' verb,'/biz/roles' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'GET' verb,'/biz/service-orders/{orderNo}/manual-admission' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/service-orders/{orderNo}/manual-source' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/staff' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'GET' verb,'/biz/staff/logs' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'GET' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/beauty-products' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/beauty-services' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/dine-menu' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'GET' verb,'/biz/store/snapshots/members' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'GET' verb,'/biz/stores/{storeNo}/receivables/{bizNo}' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/recovery/challenges' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/auth/pos-pin/verify' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/checkout/{operationNo}/offline-receipts' route,'STATIC' mode_key,'pay:cash:receive' code
+    UNION ALL SELECT 'POST' verb,'/biz/checkout/{operationNo}/offline-receipts/lookup' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/collection' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/links/{payOrderNo}/reissue' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/links/{payOrderNo}/void' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/correct' route,'STATIC' mode_key,'mch:pay:offline:manage' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/refund' route,'STATIC' mode_key,'mch:pay:cash:refund' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/offline-records/{recordNo}/void' route,'STATIC' mode_key,'mch:pay:offline:manage' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/orders/{payOrderNo}/query' route,'STATIC' mode_key,'mch:pay:order:view' code
+    UNION ALL SELECT 'POST' verb,'/biz/payment/refund' route,'STATIC' mode_key,'mch:pay:refund' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/account-links' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/assignments' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/status-changes' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/account-links' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/assignments' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/personnel/{personnelNo}/status-changes' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/role' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/role/delete' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/role/{roleCode}' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/role/{roleCode}/delete' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/roles' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/contact' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/login' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/next-employee-code' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/password' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/password-target' route,'STATIC' mode_key,'biz:staff:pwd-reset' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/status' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/store' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/temp-password' route,'STATIC' mode_key,'biz:staff:pwd-reset' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/{mchAccountNo}/status' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/staff/{mchAccountNo}/store' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/collections' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/cancel' route,'STATIC' mode_key,'biz:order:create' code
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'POST' verb,'/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel' route,'STATIC' mode_key,'mch:pay:collect' code
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin' route,'STATIC' mode_key,'biz:order:view' code
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin/policy' route,'STATIC' mode_key,'biz:store:admin' code
+    UNION ALL SELECT 'PUT' verb,'/biz/auth/pos-pin/recovery' route,'STATIC' mode_key,'biz:order:view' code
+) v ON r.method=v.verb AND r.pattern=v.route
+WHERE r.end_code IN ('biz') AND r.source='SCAN' AND r.location='LOCAL'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
+                  AND a.selector=v.mode_key AND a.match_value=v.code)
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:customer','BIZ_ROLE_PERMS','会员管理','biz:customer','IMPLEMENTED',0,'NONE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:customer')
+$$
+UPDATE sys_api_action_rule SET selector='ALL',version=version+1,updated_by='V764',updated_at=CURRENT_TIMESTAMP
+WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
+AND resource_id IN (SELECT id FROM sys_api_resource WHERE end_code='biz' AND method='GET'
+    AND pattern='/biz/store/snapshots/members' AND handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot')
+$$
+INSERT IGNORE INTO sys_api_action_rule(resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'ALL','biz:customer','biz:customer','V764','V764' FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/store/snapshots/members'
+  AND r.handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
+      AND a.selector='ALL' AND a.match_value='biz:customer')
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/register/products','SCAN','LOCAL','DEFER',
+       'ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V765','SYS:V765'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/products'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'pos:shift:own','BIZ_ROLE_PERMS','开班和交自己的班','pos:shift:own','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:shift:own')
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/payment/shift-cash','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#ownCash','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/payment/shift-cash')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V766','SYS:V766'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/payment/shift-cash'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+UPDATE sys_api_resource
+SET handler='ai.neargo.shop.product.api.biz.BizRegisterController#registerProducts'
+WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products'
+  AND handler='ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts'
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:delivery:self','BIZ_ROLE_PERMS','本人配送任务','biz:delivery:self','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:delivery:self')
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:review','BIZ_ROLE_PERMS','商户评价','biz:review','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:review')
+$$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:service:task:self','BIZ_ROLE_PERMS','本人服务任务','biz:service:task:self','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:service:task:self')
+$$
+UPDATE sys_function_point SET backend_status='IMPLEMENTED',ui_ready=1,ui_kind='INLINE',updated_at=CURRENT_TIMESTAMP
+WHERE tenant_no='MAIN' AND deleted=0 AND point_code=perm_code AND
+ ((perm_code='biz:delivery:self' AND backend_status='PENDING') OR
+  (perm_code IN ('biz:service:task:self','biz:review') AND backend_status='IMPLEMENTED'))
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/delivery-tasks','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCourierController#tasks','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-tasks')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-tasks'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-completions','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCourierController#complete','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-completions')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-completions'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/review','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.product.api.biz.BizReviewController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/review')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/review'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/review/replies','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/review/replies')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V768','SYS:V768'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/review/replies'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/holds','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#park','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/holds')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/holds'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/register/holds','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/holds')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/holds'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-claims','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#claim','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-claims')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-claims'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-releases','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#release','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-releases')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-releases'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-payments','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#pay','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-payments')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pay:cash:receive','pay:cash:receive','SYS:V769','SYS:V769'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/register/hold-payments'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/role-templates','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#templates','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-templates')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-templates')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/role-template/adopt','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#adopt','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/adopt')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/adopt')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/role-template/diff','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#diff','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-template/diff')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern IN ('/biz/role-template/diff')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/role-template/apply','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#apply','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/apply')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
+FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern IN ('/biz/role-template/apply')
+AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_IAM__TAB_TEMPLATES','OPS_IAM','角色模板','权限管理','/iam?tab=templates',
+       'iam:template:read','iam:template:read','IMPLEMENTED',1,'P-1.1','MENU','MENU',85,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND point_code='OPS_IAM__TAB_TEMPLATES')
+$$
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','ACT__IAM_TEMPLATE_EDIT','OPS_IAM','编辑角色模板','权限管理',
+       'iam:template:edit','iam:template:edit','IMPLEMENTED',1,'P-1.1','ACTION','MENU',86,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND point_code='ACT__IAM_TEMPLATE_EDIT')
+$$
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','ACT__IAM_TEMPLATE_PUBLISH','OPS_IAM','发布和开放角色模板','权限管理',
+       'iam:template:publish','iam:template:publish','IMPLEMENTED',1,'P-1.1','ACTION','MENU',87,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND point_code='ACT__IAM_TEMPLATE_PUBLISH')
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0
@@ -25670,7 +26361,21 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
         UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
         UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
-        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort
+        UNION ALL SELECT 'pos:shift:own' AS point_code, '开班、交自己的班' AS name, 1 AS ui_ready, 680 AS sort
+        UNION ALL SELECT 'pos:shift:others' AS point_code, '看别人的班次' AS name, 1 AS ui_ready, 690 AS sort
+        UNION ALL SELECT 'pos:shift:dayend' AS point_code, '日结' AS name, 1 AS ui_ready, 700 AS sort
+        UNION ALL SELECT 'pos:cash:drawer' AS point_code, '开钱箱（不收款）' AS name, 1 AS ui_ready, 710 AS sort
+        UNION ALL SELECT 'pos:cash:out' AS point_code, '从钱箱取出现金、现金进出' AS name, 1 AS ui_ready, 720 AS sort
+        UNION ALL SELECT 'pos:refund:noreceipt' AS point_code, '无单据退货' AS name, 1 AS ui_ready, 730 AS sort
+        UNION ALL SELECT 'pos:dine:void' AS point_code, '退菜（餐饮）' AS name, 1 AS ui_ready, 740 AS sort
+        UNION ALL SELECT 'pos:dine:gift' AS point_code, '赠送（餐饮）' AS name, 1 AS ui_ready, 750 AS sort
+        UNION ALL SELECT 'pos:dine:merge' AS point_code, '并台拆单（餐饮）' AS name, 1 AS ui_ready, 760 AS sort
+        UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
+        UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
+        UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort
+        UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 1 AS ui_ready, 810 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code)
 $$
 CREATE TABLE IF NOT EXISTS ord_payment
@@ -25683,10 +26388,10 @@ CREATE TABLE IF NOT EXISTS ord_payment
     amount_minor bigint NOT NULL DEFAULT 0,
     currency char(3) DEFAULT NULL,
     method varchar(16) DEFAULT NULL,
-    order_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
     biz_type varchar(16) DEFAULT NULL,
     biz_no varchar(64) DEFAULT NULL,
-    sub_order_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
     source varchar(16) DEFAULT NULL,
     purpose varchar(16) DEFAULT NULL,
     note varchar(400) DEFAULT NULL,
@@ -25715,6 +26420,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     request_key varchar(64) DEFAULT NULL,
     offline_request_hash char(64) DEFAULT NULL,
     offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
     version bigint NOT NULL DEFAULT 0,
     created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     created_by varchar(64) DEFAULT NULL,
@@ -25723,46 +26429,136 @@ CREATE TABLE IF NOT EXISTS ord_payment
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
     CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
-    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
     CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
     CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
 )
 $$
-ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+CREATE TABLE IF NOT EXISTS ord_terminal_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    terminal_no varchar(64) DEFAULT NULL,
+    entry varchar(24) NOT NULL,
+    present_as varchar(8) DEFAULT NULL,
+    pay_order_no varchar(100) DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    product_code varchar(32) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) NOT NULL,
+    paid_minor bigint DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    payment_method varchar(16) DEFAULT NULL,
+    channel_trade_no varchar(128) DEFAULT NULL,
+    card_brand varchar(16) DEFAULT NULL,
+    card_masked varchar(24) DEFAULT NULL,
+    entry_mode varchar(16) DEFAULT NULL,
+    auth_code varchar(16) DEFAULT NULL,
+    card_source varchar(8) DEFAULT NULL,
+    paid_at datetime(3) DEFAULT NULL,
+    refunded_minor bigint NOT NULL DEFAULT 0,
+    fail_code varchar(48) DEFAULT NULL,
+    last_event_id varchar(96) DEFAULT NULL,
+    operator_no varchar(64) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
+    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
+    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+)
 $$
-ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL
+CREATE TABLE IF NOT EXISTS ord_terminal_refund
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    refund_attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    payment_attempt_no varchar(32) NOT NULL,
+    pay_order_no varchar(100) NOT NULL,
+    refund_no varchar(64) DEFAULT NULL,
+    kind_requested varchar(8) NOT NULL,
+    kind varchar(8) DEFAULT NULL,
+    need_card tinyint DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    reason varchar(128) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    operator_no varchar(32) NOT NULL,
+    approver_no varchar(32) DEFAULT NULL,
+    grant_no varchar(32) DEFAULT NULL,
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) DEFAULT NULL,
+    fail_code varchar(48) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otr_attempt UNIQUE (tenant_no,refund_attempt_no),
+    CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
+)
 $$
-ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN source_system varchar(32) DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
+ALTER TABLE ord_pay_group ADD COLUMN replaces_pay_group_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN external_revision varchar(128) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) NOT NULL DEFAULT 'NORMAL'
 $$
-ALTER TABLE ord_sub_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN source_system varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN business_date date DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN external_revision varchar(128) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN cart_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN business_date date DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN quote_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN operator_no varchar(64) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN cart_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN service_date date DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN quote_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN operator_no varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_sub_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
+ALTER TABLE ord_store_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE ord_store_order ADD COLUMN service_date date DEFAULT NULL
+$$
+ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL
+$$
+ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL
 $$
@@ -25790,9 +26586,9 @@ ALTER TABLE ord_price_quote ADD COLUMN confirmed_at datetime(3) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote ADD COLUMN confirmed_by varchar(64) DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN pay_group_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_price_quote_allocation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_price_quote_allocation ADD COLUMN store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN currency char(3) DEFAULT NULL
 $$
@@ -25852,7 +26648,7 @@ ALTER TABLE ord_after_sale ADD COLUMN net_delta_minor bigint NOT NULL DEFAULT 0
 $$
 ALTER TABLE ord_after_sale ADD COLUMN tax_delta_minor bigint NOT NULL DEFAULT 0
 $$
-ALTER TABLE ord_after_sale ADD COLUMN replacement_sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_after_sale ADD COLUMN replacement_store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN channel_order_no varchar(64) DEFAULT NULL
 $$
@@ -25888,7 +26684,7 @@ ALTER TABLE ord_refund_obligation ADD COLUMN tenant_no varchar(32) NOT NULL DEFA
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN after_sale_no varchar(32) DEFAULT NULL
 $$
-ALTER TABLE ord_refund_obligation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL
+ALTER TABLE ord_refund_obligation ADD COLUMN store_order_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN currency varchar(8) DEFAULT NULL
 $$
@@ -25911,6 +26707,16 @@ $$
 ALTER TABLE ord_refund_obligation ADD COLUMN created_by varchar(64) DEFAULT NULL
 $$
 ALTER TABLE ord_refund_obligation ADD COLUMN updated_by varchar(64) DEFAULT NULL
+$$
+ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL
+$$
+ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL
+$$
+ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL
+$$
+ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
+$$
+ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$

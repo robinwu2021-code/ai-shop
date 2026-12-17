@@ -43,7 +43,7 @@
         <view class="sh-row sh-row--between sh-mt-xs">
           <text class="txt-caption txt-quiet">{{ r.reason || "" }}</text>
           <text class="txt-caption" :class="r.status === 'FAILED' || r.status === 'REJECTED' ? 'is-danger' : 'txt-quiet'">
-            {{ t(`bizPay.refundStatus.${r.status}`) }}
+            {{ t(`bizPay.refundStatus.${r.status}`) }}{{ r.pendingReason ? ` · ${t(`bizPay.refundPending.${r.pendingReason}`)}` : "" }}
           </text>
         </view>
       </view>
@@ -58,9 +58,10 @@ import { useI18n } from "vue-i18n";
 import { api } from "@/api";
 import { useMerchantStore } from "@/stores/merchant";
 import { money, toMajor, toMinor } from "@shared/utils/money";
+import { idempotencyKey } from "@shared/net/http-client";
 import { prompt, confirm } from "@ai-shop/ui/prompt";
 import type { CurrencyCode } from "@shared/types";
-import type { PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
+import type { OrderRefundLeg, OrderRefundPreview, OrderRefundResultLeg, PayDailyStatement, PayRefundItem, PayStatementItem } from "@/api/pay";
 
 const { t, te } = useI18n();
 const merchant = useMerchantStore();
@@ -108,30 +109,73 @@ function methodLabel(m: string | null) {
  */
 async function refund(i: PayStatementItem) {
   if (!i.payOrderNo) return;
+  // 收在门店订单上的要从订单退：一张订单可能收了好几笔，能退多少、从哪笔退由后端算
+  let order: OrderRefundPreview;
+  try {
+    order = await api.mOrderRefundPreview({ payOrderNo: i.payOrderNo });
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
+    return;
+  }
+  const storeOrderNo = order.storeOrderNo;
+  const max = storeOrderNo ? order.refundableMinor : i.amountMinor;
+  if (max <= 0) {
+    uni.showToast({ title: String(t("bizPay.orderRefund.none")), icon: "none" });
+    return;
+  }
   const amount = await prompt({
     title: String(t("bizPay.refund.amount")),
-    hint: String(t("bizPay.refund.maxHint", { amount: money(i.amountMinor, cur.value) })),
-    value: toMajor(i.amountMinor, cur.value),
+    hint: String(t(storeOrderNo ? "bizPay.orderRefund.maxHint" : "bizPay.refund.maxHint", { amount: money(max, cur.value) })),
+    value: toMajor(Math.min(i.amountMinor, max), cur.value),
     type: "digit",
   });
   if (amount == null) return;
   const minor = toMinor(amount, cur.value);
-  if (!Number.isFinite(minor) || minor <= 0 || minor > i.amountMinor) {
+  if (!Number.isFinite(minor) || minor <= 0 || minor > max) {
     uni.showToast({ title: String(t("bizPay.refund.invalidAmount")), icon: "none" });
     return;
   }
   const reason = await prompt({ title: String(t("bizPay.refund.reason")), maxlength: 120 });
   if (reason == null || !reason.trim()) return;
+  if (storeOrderNo) return refundOrder(storeOrderNo, minor, reason.trim());
   const ok = await confirm({
     title: String(t("bizPay.refund.confirmTitle", { amount: money(minor, cur.value) })),
     hint: String(t("bizPay.refund.confirmHint")),
     danger: true,
   });
   if (!ok) return;
+  // 一次确认一个退款单号（支付服务按它幂等，必传：扫码篇 M6b / Q5）；网络重发同一个号不会退两笔
+  const outRefundNo = idempotencyKey();
   try {
-    const r = await api.mPayRefund({ payOrderNo: i.payOrderNo, amountMinor: minor, reason: reason.trim() });
+    const r = await api.mPayRefund({ payOrderNo: i.payOrderNo, amountMinor: minor, reason: reason.trim(), outRefundNo });
     uni.showToast({ title: String(t(`bizPay.refundStatus.${r.status}`)), icon: "none" });
     await loadRefunds();
+  } catch (e) {
+    uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
+  }
+}
+
+async function refundOrder(storeOrderNo: string, amountMinor: number, reason: string) {
+  const leg = (l: OrderRefundLeg) => String(t(`bizPay.orderRefund.route.${l.route}`, { amount: money(l.amountMinor, cur.value) }));
+  try {
+    const plan = await api.mOrderRefundPreview({ storeOrderNo, amountMinor });
+    const ok = await confirm({
+      title: String(t("bizPay.refund.confirmTitle", { amount: money(amountMinor, cur.value) })),
+      hint: String(t("bizPay.orderRefund.legsHint", { legs: plan.legs.map(leg).join(" · ") })),
+      danger: true,
+    });
+    if (!ok) return;
+    const r = await api.mOrderRefund({ storeOrderNo, amountMinor, reason, requestKey: idempotencyKey() });
+    const state = (l: OrderRefundResultLeg) =>
+      l.failMessage || String(t(`bizPay.orderRefund.state.${l.nextStep === "NONE" ? l.outcome : l.nextStep}`));
+    const failed = r.legs.some((l) => l.outcome === "FAILED");
+    // 要退现金、要去刷卡机的得让店员看清楚再关，不用一闪而过的提示
+    await confirm({
+      title: String(t(failed ? "bizPay.orderRefund.failedTitle" : "bizPay.orderRefund.resultTitle")),
+      hint: r.legs.map((l) => `${leg(l)}：${state(l)}`).join("\n"),
+      alert: true,
+    });
+    await load();
   } catch (e) {
     uni.showToast({ title: (e as Error).message || String(t("bizPay.common.failed")), icon: "none" });
   }

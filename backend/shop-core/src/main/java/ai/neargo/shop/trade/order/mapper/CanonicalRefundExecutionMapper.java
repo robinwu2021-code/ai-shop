@@ -22,13 +22,13 @@ public interface CanonicalRefundExecutionMapper extends TradeSqlMapper {
             + " ORDER BY id LIMIT #{limit}")
     List<Map<String, Object>> due(@Param("now") long now, @Param("limit") int limit);
 
-    @Select("SELECT *" + CASH_ROW + " AND sub_order_no=#{sub} AND state='SUCCEEDED'"
+    @Select("SELECT *" + CASH_ROW + " AND store_order_no=#{sub} AND state='SUCCEEDED'"
             + " AND finished_at<=#{through} ORDER BY finished_at,id")
     List<Map<String, Object>> succeeded(@Param("sub") String subOrderNo, @Param("through") long through);
 
     @Insert("""
             INSERT INTO ord_refund_obligation
-                (execution_no, after_sale_no, sub_order_no, kind, source_no, currency, amount_minor,
+                (execution_no, after_sale_no, store_order_no, kind, source_no, currency, amount_minor,
                  payload_json, input_hash, state, result_json, authority_proof, error_code,
                  next_attempt_at, finished_at)
             VALUES

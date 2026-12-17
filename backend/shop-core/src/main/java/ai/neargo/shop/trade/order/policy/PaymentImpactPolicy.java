@@ -40,12 +40,12 @@ public class PaymentImpactPolicy {
                 .map(OrdSubOrder::getStoreNo).filter(no -> no != null).distinct().toList());
         List<CancellationImpact.AffectedOrder> affected = set.orders().stream().map(sub -> {
             var merchant = merchantNames.get(sub.getEntityNo());
-            return new CancellationImpact.AffectedOrder(sub.getSubOrderNo(), sub.getEntityNo(),
+            return new CancellationImpact.AffectedOrder(sub.getStoreOrderNo(), sub.getEntityNo(),
                     merchant == null ? sub.getEntityNo() : merchant.merchantName(), sub.getStoreNo(),
                     sub.getStoreNo() == null ? null : storeNames.get(sub.getStoreNo()), sub.getPayAmount(),
                     OrderStatusProjector.contract(sub.getStatus(), set.payment().getStatus()));
         }).toList();
-        return new CancellationImpact(true, null, requestedNo, set.payment().getOrderNo(),
+        return new CancellationImpact(true, null, requestedNo, set.payment().getPayGroupNo(),
                 set.payment().getPayAmount(), set.payment().getCurrency(), affected);
     }
 
@@ -59,22 +59,22 @@ public class PaymentImpactPolicy {
     private PaymentSet load(String requestedNo) {
         return DataScopeContext.executeWithoutScope(() -> {
             OrdSubOrder sub = orders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getSubOrderNo, requestedNo));
-            String no = sub == null ? requestedNo : sub.getOrderNo();
-            OrdOrder payment = payments.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getOrderNo, no));
+                    .eq(OrdSubOrder::getStoreOrderNo, requestedNo));
+            String no = sub == null ? requestedNo : sub.getPayGroupNo();
+            OrdOrder payment = payments.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getPayGroupNo, no));
             if (payment == null) throw BizException.of(ErrorCode.NOT_FOUND);
             List<OrdSubOrder> children = orders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getOrderNo, no).orderByAsc(OrdSubOrder::getId));
+                    .eq(OrdSubOrder::getPayGroupNo, no).orderByAsc(OrdSubOrder::getId));
             return new PaymentSet(payment, children);
         });
     }
 
     private boolean authorized(List<OrdSubOrder> all) {
         if (all.isEmpty()) return false;
-        List<String> nos = all.stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> nos = all.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Set<String> allowed = orders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .in(OrdSubOrder::getSubOrderNo, nos)).stream()
-                .map(OrdSubOrder::getSubOrderNo).collect(Collectors.toSet());
+                .in(OrdSubOrder::getStoreOrderNo, nos)).stream()
+                .map(OrdSubOrder::getStoreOrderNo).collect(Collectors.toSet());
         return allowed.containsAll(nos);
     }
 

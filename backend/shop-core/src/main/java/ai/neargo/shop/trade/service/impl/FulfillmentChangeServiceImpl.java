@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.ExpressPickupMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
@@ -117,7 +118,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
         log.setTenantNo("MAIN");
         log.setCreatedAt(LocalDateTime.now());
         DataScopeContext.executeWithoutScope(() -> logs.insert(log));
-        events.publish(new OrderEvents.SubOrderFulfillmentChanged(subOrderNo, sub.getOrderNo(),
+        events.publish(new OrderEvents.SubOrderFulfillmentChanged(subOrderNo, sub.getPayGroupNo(),
                 sub.getUserNo(), sub.getEntityNo(), sub.getStoreNo(), previous, target, reason.trim()));
         return new Changed(orders.detail(merchantNo, storeNo, subOrderNo), expectedVersion + 1);
     }
@@ -132,7 +133,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
 
     private OrdSubOrder ordersRow(String subOrderNo) {
         return storeOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("limit 1"));
+                .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("limit 1"));
     }
 
     private Options optionsOf(OrdSubOrder sub) {
@@ -143,7 +144,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
             String reason = issue(sub, target);
             return new Option(target, reason == null, reason);
         }).toList();
-        return new Options(sub.getSubOrderNo(), current, sub.getVersion() == null ? 0 : sub.getVersion(), options);
+        return new Options(sub.getStoreOrderNo(), current, sub.getVersion() == null ? 0 : sub.getVersion(), options);
     }
 
     private String issue(OrdSubOrder sub, String target) {
@@ -151,18 +152,18 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
                 && !Fulfillments.MERCHANT_DELIVERY.equals(sub.getFulfillment())) return "此订单不支持切换配送方式";
         if (!OrdSubOrder.WAIT_FULFILL.equals(sub.getStatus())
                 || !OrdOrder.PAID.equals(DataScopeContext.executeWithoutScope(() ->
-                locks.paymentStatus(sub.getOrderNo())))) return "订单已交运或尚未支付";
+                locks.paymentStatus(sub.getPayGroupNo())))) return "订单已交运或尚未支付";
         if (sub.getExpressNo() != null && !sub.getExpressNo().isBlank()) return "请先取消旧运单并核实货物仍在店";
         if (sub.getReceiverAddress() == null || sub.getReceiverAddress().isBlank()
                 || sub.getReceiverPhone() == null || sub.getReceiverPhone().isBlank()) return "收件地址或电话不完整";
-        if (DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(sub.getSubOrderNo())) != null
-                || openAfterSale(sub.getSubOrderNo()))
+        if (DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(sub.getStoreOrderNo())) != null
+                || openAfterSale(sub.getStoreOrderNo()))
             return "订单有进行中的售后";
         if (DataScopeContext.executeWithoutScope(() -> shipments.selectCount(
-                Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getSubOrderNo, sub.getSubOrderNo())
+                Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getSubOrderNo, sub.getStoreOrderNo())
                         .ne(OrdShipment::getStatus, OrdShipment.VOIDED))) > 0) return "订单已有有效发货单";
         if (DataScopeContext.executeWithoutScope(() -> pickups.selectCount(
-                Wrappers.<OrdExpressPickup>lambdaQuery().eq(OrdExpressPickup::getSubOrderNo, sub.getSubOrderNo())
+                Wrappers.<OrdExpressPickup>lambdaQuery().eq(OrdExpressPickup::getSubOrderNo, sub.getStoreOrderNo())
                         .notIn(OrdExpressPickup::getStatus, OrdExpressPickup.CANCELLED,
                                 OrdExpressPickup.FAILED))) > 0) return "请先取消快递取件预约";
         var enabled = merchants.enabledFulfillments(sub.getEntityNo(), sub.getStoreNo());
@@ -177,7 +178,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
         if (enabled.isEmpty() || !merchants.enabledFulfillmentsFor(sub.getEntityNo(), sub.getStoreNo(),
                 sub.getCommunityNo()).contains(target)) return "门店未开通此配送方式或不覆盖收货区域";
         List<OrdItem> lines = DataScopeContext.executeWithoutScope(() -> items.selectList(
-                Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getSubOrderNo, sub.getSubOrderNo())));
+                Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, sub.getStoreOrderNo())));
         if (lines.isEmpty()) return "订单商品信息不完整";
         Map<String, GoodsQueryPort.SkuSnapshot> snapshots = goods.snapshot(
                 lines.stream().map(OrdItem::getSkuNo).toList(), Map.of(sub.getEntityNo(), sub.getStoreNo()));
@@ -208,9 +209,8 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
 
     private boolean openAfterSale(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
-                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getSubOrderNo, subOrderNo)
-                        .notIn(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED,
-                                OrdAfterSale.REJECTED, OrdAfterSale.CLOSED))) > 0;
+                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED))) > 0;
     }
 
     private Long targetFee(OrdSubOrder sub, String target, List<OrdItem> lines,

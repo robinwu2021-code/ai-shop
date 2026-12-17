@@ -178,13 +178,26 @@ SELECT p.point_code, 'BIZ_ROLE_PERMS', p.name, p.point_code, 'IMPLEMENTED', p.ui
         UNION ALL SELECT 'mch:pay:order:view' AS point_code, '查看本店收款记录（列表与详情）' AS name, 0 AS ui_ready, 640 AS sort
         UNION ALL SELECT 'mch:pay:offline:record' AS point_code, '记录 App 外收款' AS name, 0 AS ui_ready, 650 AS sort
         UNION ALL SELECT 'mch:pay:offline:manage' AS point_code, '更正与作废 App 外收款' AS name, 0 AS ui_ready, 660 AS sort
-        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort) p
+        UNION ALL SELECT 'biz:finance' AS point_code, '结算账单与收款进件' AS name, 1 AS ui_ready, 670 AS sort
+        UNION ALL SELECT 'pos:shift:own' AS point_code, '开班、交自己的班' AS name, 1 AS ui_ready, 680 AS sort
+        UNION ALL SELECT 'pos:shift:others' AS point_code, '看别人的班次' AS name, 1 AS ui_ready, 690 AS sort
+        UNION ALL SELECT 'pos:shift:dayend' AS point_code, '日结' AS name, 1 AS ui_ready, 700 AS sort
+        UNION ALL SELECT 'pos:cash:drawer' AS point_code, '开钱箱（不收款）' AS name, 1 AS ui_ready, 710 AS sort
+        UNION ALL SELECT 'pos:cash:out' AS point_code, '从钱箱取出现金、现金进出' AS name, 1 AS ui_ready, 720 AS sort
+        UNION ALL SELECT 'pos:refund:noreceipt' AS point_code, '无单据退货' AS name, 1 AS ui_ready, 730 AS sort
+        UNION ALL SELECT 'pos:dine:void' AS point_code, '退菜（餐饮）' AS name, 1 AS ui_ready, 740 AS sort
+        UNION ALL SELECT 'pos:dine:gift' AS point_code, '赠送（餐饮）' AS name, 1 AS ui_ready, 750 AS sort
+        UNION ALL SELECT 'pos:dine:merge' AS point_code, '并台拆单（餐饮）' AS name, 1 AS ui_ready, 760 AS sort
+        UNION ALL SELECT 'pos:terminal:activate' AS point_code, '启用刷卡终端' AS name, 1 AS ui_ready, 770 AS sort
+        UNION ALL SELECT 'pos:device' AS point_code, '装置管理' AS name, 1 AS ui_ready, 780 AS sort
+        UNION ALL SELECT 'pos:device:update' AS point_code, '装置软件更新' AS name, 1 AS ui_ready, 790 AS sort
+        UNION ALL SELECT 'pos:offline:large' AS point_code, '离线大额收款' AS name, 1 AS ui_ready, 800 AS sort
+        UNION ALL SELECT 'biz:staff:pwd-reset' AS point_code, '重发员工临时密码' AS name, 1 AS ui_ready, 810 AS sort) p
  WHERE NOT EXISTS (SELECT 1 FROM sys_function_point x WHERE x.point_code = p.point_code);
 
 -- 交易设计表（n_trade_full）：旧库设置已从代码里清掉（TDD-交易域旧库配置清理 C2），门店单、活动事实、
 -- 线下收款、退款只走设计表。测试库仍由旧主库迁移链生成（还有 Mapper 在用旧表，C4 前不能整体换），
 -- 这里按 docs/technical/design/schema/ddl/05-n_trade.sql 补上设计表与设计列；旧列保留，补的列可空。
--- 本段由 backend/scripts/gen-trade-design-test-overlay.py 从设计 DDL 生成，不手改。
 CREATE TABLE IF NOT EXISTS ord_payment
 (
     id bigint NOT NULL AUTO_INCREMENT,
@@ -195,10 +208,10 @@ CREATE TABLE IF NOT EXISTS ord_payment
     amount_minor bigint NOT NULL DEFAULT 0,
     currency char(3) DEFAULT NULL,
     method varchar(16) DEFAULT NULL,
-    order_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
     biz_type varchar(16) DEFAULT NULL,
     biz_no varchar(64) DEFAULT NULL,
-    sub_order_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
     source varchar(16) DEFAULT NULL,
     purpose varchar(16) DEFAULT NULL,
     note varchar(400) DEFAULT NULL,
@@ -227,6 +240,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     request_key varchar(64) DEFAULT NULL,
     offline_request_hash char(64) DEFAULT NULL,
     offline_history TEXT NULL,
+    pay_entry varchar(32) DEFAULT NULL,
     version bigint NOT NULL DEFAULT 0,
     created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     created_by varchar(64) DEFAULT NULL,
@@ -235,28 +249,115 @@ CREATE TABLE IF NOT EXISTS ord_payment
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
     CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
-    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
     CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
     CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
 );
-ALTER TABLE ord_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_order ADD COLUMN payable_sealed_at bigint DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN order_kind varchar(16) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN source_system varchar(32) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN external_revision varchar(128) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN business_date date DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN cart_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN quote_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN operator_no varchar(64) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN service_date date DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL;
-ALTER TABLE ord_sub_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL;
+CREATE TABLE IF NOT EXISTS ord_terminal_payment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    terminal_no varchar(64) DEFAULT NULL,
+    entry varchar(24) NOT NULL,
+    present_as varchar(8) DEFAULT NULL,
+    pay_order_no varchar(100) DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    product_code varchar(32) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) NOT NULL,
+    paid_minor bigint DEFAULT NULL,
+    pay_channel varchar(32) DEFAULT NULL,
+    payment_method varchar(16) DEFAULT NULL,
+    channel_trade_no varchar(128) DEFAULT NULL,
+    card_brand varchar(16) DEFAULT NULL,
+    card_masked varchar(24) DEFAULT NULL,
+    entry_mode varchar(16) DEFAULT NULL,
+    auth_code varchar(16) DEFAULT NULL,
+    card_source varchar(8) DEFAULT NULL,
+    paid_at datetime(3) DEFAULT NULL,
+    refunded_minor bigint NOT NULL DEFAULT 0,
+    fail_code varchar(48) DEFAULT NULL,
+    last_event_id varchar(96) DEFAULT NULL,
+    operator_no varchar(64) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otp_attempt UNIQUE (tenant_no,attempt_no),
+    CONSTRAINT uk_otp_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otp_active UNIQUE (tenant_no,active_key),
+    CONSTRAINT uk_otp_pay_order UNIQUE (tenant_no,pay_order_no)
+);
+CREATE TABLE IF NOT EXISTS ord_terminal_refund
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    refund_attempt_no varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) NOT NULL,
+    payment_attempt_no varchar(32) NOT NULL,
+    pay_order_no varchar(100) NOT NULL,
+    refund_no varchar(64) DEFAULT NULL,
+    kind_requested varchar(8) NOT NULL,
+    kind varchar(8) DEFAULT NULL,
+    need_card tinyint DEFAULT NULL,
+    amount_minor bigint NOT NULL,
+    currency char(3) NOT NULL,
+    reason varchar(128) DEFAULT NULL,
+    status varchar(12) NOT NULL,
+    operator_no varchar(32) NOT NULL,
+    approver_no varchar(32) DEFAULT NULL,
+    grant_no varchar(32) DEFAULT NULL,
+    idem_key varchar(64) NOT NULL,
+    request_sha256 char(64) NOT NULL,
+    expire_at datetime(3) DEFAULT NULL,
+    fail_code varchar(48) DEFAULT NULL,
+    settled_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_otr_attempt UNIQUE (tenant_no,refund_attempt_no),
+    CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
+    CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
+);
+ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL;
+ALTER TABLE ord_pay_group ADD COLUMN replaces_pay_group_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN order_kind varchar(16) NOT NULL DEFAULT 'NORMAL';
+ALTER TABLE ord_store_order ADD COLUMN source_system varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN channel_order_no varchar(64) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN external_revision varchar(128) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN external_receipt_ref varchar(256) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN visit_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN business_date date DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN pay_mode varchar(16) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN scheduled_at datetime(3) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN cart_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN quote_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN operator_no varchar(64) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN accepted_at datetime(3) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN service_date date DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN cancel_reason varchar(100) DEFAULT NULL;
+ALTER TABLE ord_store_order ADD COLUMN inventory_owner varchar(32) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN line_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN client_line_ref varchar(64) DEFAULT NULL;
 ALTER TABLE ord_item ADD COLUMN external_line_ref varchar(128) DEFAULT NULL;
@@ -270,8 +371,8 @@ ALTER TABLE ord_price_quote ADD COLUMN operation_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote ADD COLUMN confirmation_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote ADD COLUMN confirmed_at datetime(3) DEFAULT NULL;
 ALTER TABLE ord_price_quote ADD COLUMN confirmed_by varchar(64) DEFAULT NULL;
-ALTER TABLE ord_price_quote_allocation ADD COLUMN order_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_price_quote_allocation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_price_quote_allocation ADD COLUMN pay_group_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_price_quote_allocation ADD COLUMN store_order_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN currency char(3) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN points bigint DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN status varchar(10) DEFAULT NULL;
@@ -301,7 +402,7 @@ ALTER TABLE ord_after_sale ADD COLUMN return_coupon tinyint(1) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN receivable_delta_minor bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_after_sale ADD COLUMN net_delta_minor bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_after_sale ADD COLUMN tax_delta_minor bigint NOT NULL DEFAULT 0;
-ALTER TABLE ord_after_sale ADD COLUMN replacement_sub_order_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_after_sale ADD COLUMN replacement_store_order_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN channel_order_no varchar(64) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN external_case_ref varchar(128) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN external_state varchar(64) DEFAULT NULL;
@@ -319,7 +420,7 @@ ALTER TABLE ord_after_sale_item ADD COLUMN refund_ceiling_minor bigint NOT NULL 
 ALTER TABLE ord_after_sale_item ADD COLUMN external_line_ref varchar(128) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN tenant_no varchar(32) NOT NULL DEFAULT 'MAIN';
 ALTER TABLE ord_refund_obligation ADD COLUMN after_sale_no varchar(32) DEFAULT NULL;
-ALTER TABLE ord_refund_obligation ADD COLUMN sub_order_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_refund_obligation ADD COLUMN store_order_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN currency varchar(8) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN amount_minor bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN quantity decimal(20,6) NOT NULL DEFAULT 0;
@@ -331,5 +432,10 @@ ALTER TABLE ord_refund_obligation ADD COLUMN deleted tinyint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN version bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN created_by varchar(64) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN updated_by varchar(64) DEFAULT NULL;
+ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
+ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;

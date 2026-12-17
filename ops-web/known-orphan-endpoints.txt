@@ -64,3 +64,40 @@ PUT /ops/store/basics
 # 只给 UME 导入主体（MUME…）批量建支付商户与来源关联，由 deploy/ume/sync-check/migrate.py 以运营身份逐户调用；
 # 739 户已在 UME166 跑完，一次性迁移动作，不做页面。
 POST /ops/merchant/{entityNo}/pay-service/migrate
+# ── 2026-12-13 追加 2 条：员工门店代码登录（Pocket 19 号方案 O2、O3；TDD-门店代码登录）──
+# 方案只要求后端：登录日志查询与设备绑定强制停用，给运营排查与处置盗用设备用；运营端页面未排期，接上后从这里删
+POST /ops/login-logs/search
+POST /ops/device-bindings/revoke
+# ── 2026-12-14 追加 1 条：门店刷卡异常收款只读列表（P3 刷卡 review B5，TDD-门店销售单指定终端收款 §2.2）──
+# 给财务看核对不过、还没退回 / 已退回的终端收款；运营端页面另排（退回由门店在 Pocket 发起，运营端只看）。
+GET /ops/terminal-payments
+
+# ── 2026-12-17 追加 4 条：页面在 near-pay 运营端（订单领域开发方案第 1、6 期）──
+# 「重复付款」与「门店订单」两页做在 near-pay 的 ops-web，经同一运营会话调这里；本仓库的运营端不再做支付类页面。
+GET /ops/abnormal-payments
+POST /ops/abnormal-payments/return
+GET /ops/store-orders
+POST /ops/store-order/detail
+# ── 2026-12-17 追加 21 条：旧支付运营转发（同上，G2）──
+# 下游 near-pay /internal/pay/v1/ops/* 一律回「旧收单链路已下线」，页面已删；后端转发与其审批回写一起删时，这一段整段去掉。
+GET /ops/payments/apps
+GET /ops/payments/apps/{appNo}/credentials
+POST /ops/payments/apps/{appNo}/credentials/{kind}/{version}/revoke
+GET /ops/payments/apps/{appNo}/grants
+GET /ops/payments/exceptions
+POST /ops/payments/exceptions/{id}/ignore
+POST /ops/payments/exceptions/{id}/refund
+GET /ops/payments/notifies
+POST /ops/payments/notifies/{id}/resend
+GET /ops/payments/orders
+GET /ops/payments/orders/{payOrderNo}
+GET /ops/payments/platform-keys
+GET /ops/payments/platform-keys/{keyId}/versions
+POST /ops/payments/platform-keys/{keyId}/versions/{version}/enable
+POST /ops/payments/platform-keys/{keyId}/versions/{version}/revoke
+GET /ops/payments/qr-codes
+PUT /ops/payments/qr-codes/{qrCode}/disabled
+GET /ops/payments/refunds
+POST /ops/payments/refunds/{payRefundNo}/review
+GET /ops/payments/request-logs
+GET /ops/payments/request-logs/{id}

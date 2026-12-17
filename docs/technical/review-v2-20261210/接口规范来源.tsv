@@ -1,0 +1,36 @@
+规范文件	版本	标题	资料性质	操作数	服务基址路径
+docs/api/app-events-v2.openapi.json	3.1.0	Unified app events v2 (contract only)	草案，未实施	2	/
+docs/api/app-foundation-flutter.openapi.json	3.1.0	Foundation interfaces consumed by the separate Flutter App	仓内设计或生成契约，部署待核	41	/
+docs/api/biz-auth-captcha.openapi.json	3.1.0	Merchant authentication slider CAPTCHA	仓内设计或生成契约，部署待核	2	/
+docs/api/biz-payment-events.openapi.json	3.1.0	Merchant payment events	仓内设计或生成契约，部署待核	1	/
+docs/api/brand-management-bapp.openapi.json	3.1.0	Independent merchant app chain legal binding and marketing command contract	仓内设计或生成契约，部署待核	7	/
+docs/api/chain-core.openapi.json	3.1.0	Chain core (n_base four domains WP2)	仓内设计或生成契约，部署待核	8	/
+docs/api/chain-dispatch.openapi.json	3.0.3	Chain store side and HQ dispatch (n_base four domains WP5)	仓内设计或生成契约，部署待核	12	/
+docs/api/chain-franchise.openapi.json	3.1.0	Chain franchise, store groups and HQ roles (n_base four domains WP6)	仓内设计或生成契约，部署待核	8	/
+docs/api/commerce-mall-openapi.json	3.1.0	Portable Commerce Mall — new host HTTP contracts	仓内设计或生成契约，部署待核	77	/
+docs/api/entitlement-backend.openapi.json	3.1.0	Activity and entitlement backend contracts	仓内设计或生成契约，部署待核	141	/
+docs/api/entity-plan-offline-purchase.openapi.json	3.1.0	Entity quota offline purchase for separate Flutter App	仓内设计或生成契约，部署待核	25	/
+docs/api/entity-profile-workspace.openapi.json	3.1.0	V45 Account Entity Material API	仓内设计或生成契约，部署待核	25	/
+docs/api/entity-recognition.openapi.json	3.0.3	Entity document recognition (merchant App)	仓内设计或生成契约，部署待核	2	/
+docs/api/food-business-support.openapi.json	3.0.3	餐饮复用的共享收费与原库存估值接口	仓内设计或生成契约，部署待核	6	/
+docs/api/handheld-offline-sync.openapi.json	3.0.3	Handheld POS offline sync (batch 1)	仓内设计或生成契约，部署待核	2	/
+docs/api/invoice-service.openapi.json	3.0.3	发票服务 · 营业人、供应商账户与凭据（设计稿）	仓内设计或生成契约，部署待核	30	/
+docs/api/invoice.openapi.json	3.0.3	发票 B 端接口（ADR-063）	仓内设计或生成契约，部署待核	46	/
+docs/api/merchant-account.openapi.json	3.0.3	Merchant App account centre	仓内设计或生成契约，部署待核	5	/
+docs/api/merchant-app-payment.openapi.json	3.0.3	Merchant App payment API	仓内设计或生成契约，部署待核	16	/
+docs/api/merchant-app-resource-creation.openapi.json	3.1.0	App merchant resource creation and profile submissions	仓内设计或生成契约，部署待核	14	/
+docs/api/openapi-b-onboarding.json	3.1.0	B端注册至进件资料提交 API	仓内设计或生成契约，部署待核	45	/
+docs/api/openapi-b.yaml	3.1.0	ai-shop B 端 BFF	仓内设计或生成契约，部署待核	512	/
+docs/api/openapi-ops.yaml	3.1.0	ai-shop 平台运营端（ops-web）	仓内设计或生成契约，部署待核	629	/
+docs/api/openapi-pay-open.yaml	3.1.0	支付开放 API	仓内设计或生成契约，部署待核	8	/
+docs/api/openapi.yaml	3.1.0	ai-shop C 端 BFF	仓内设计或生成契约，部署待核	140	/
+docs/api/ops-management.openapi.json	3.1.0	ai-shop 运营管理 API	仓内设计或生成契约，部署待核	21	/
+docs/api/platform-entity-store-contact.openapi.json	3.1.0	Platform entity creation and store contacts	仓内设计或生成契约，部署待核	3	/
+docs/api/platform-mall-reporting.openapi.json	3.1.0	Platform mall reporting	仓内设计或生成契约，部署待核	3	/
+docs/api/pocket-alignment.openapi.json	3.0.3	pocket POS alignment (n_base four domains WP4/WP5)	仓内设计或生成契约，部署待核	9	/
+docs/api/preserved-store-chain-hotfix.openapi.json	3.1.0	Preserved live store creation and chain grant hotfix routes	仓内设计或生成契约，部署待核	5	/
+docs/api/pricing-config.openapi.json	3.1.0	Shared pricing configuration API	仓内设计或生成契约，部署待核	29	/
+docs/api/print-operations.openapi.json	3.0.3	打印运营诊断接口	仓内设计或生成契约，部署待核	4	/
+docs/api/service-counter-state.openapi.json	3.0.3	Service counter quote state	仓内设计或生成契约，部署待核	1	/
+docs/api/store-order.openapi.json	3.1.0	Store retail orders (POS)	仓内设计或生成契约，部署待核	10	/
+docs/handoff/nearpay-biz-onboarding-2026-11-09/openapi-biz-session.yaml	3.0.3	ai-shop required BIZ session contract	历史交接契约	1	/

@@ -26,10 +26,10 @@ public class BizPrintFact extends BaseEntity {
     private String printFactNo;
 
     /** 订单号（订单来源时有值） */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 子订单号；订单小票按子单冻结，不含其他门店明细 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 来源业务类型：ORDER 订单 / PAYMENT 收款 / AFTER_SALE 售后退款 / STORED_VALUE 储值 / QUEUE 排队 / INVOICE 发票证明联 */
     private String sourceType;

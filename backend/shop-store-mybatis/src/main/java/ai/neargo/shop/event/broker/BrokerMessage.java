@@ -23,6 +23,7 @@ public record BrokerMessage(String eventNo, String aggregateType, String aggrega
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String STREAM_SEQUENCE = "streamSequence";
     public static final String OCCURRED_AT = "occurredAt";
+    public static final String DELIVERY_LANE = "deliveryLane";
 
     public BrokerMessage {
         headers = headers == null ? Map.of() : Map.copyOf(headers);
@@ -39,6 +40,13 @@ public record BrokerMessage(String eventNo, String aggregateType, String aggrega
     public static BrokerMessage of(SysOutbox e) {
         return new BrokerMessage(e.getEventNo(), e.getAggregateType(), e.getAggregateId(), e.getEventType(),
                 e.getPayload());
+    }
+
+    public BrokerMessage forLane(BrokerSubscription.Lane lane) {
+        Map<String, String> deliveryHeaders = new LinkedHashMap<>(headers);
+        deliveryHeaders.put(DELIVERY_LANE, lane.name());
+        return new BrokerMessage(eventNo, aggregateType, aggregateId, eventType, payload, orderingKey, target,
+                deliveryHeaders);
     }
 
     /** 统一投递模式的一条“事件 × 处理者”投递：只投给这个处理者的订阅，按流键保序。 */

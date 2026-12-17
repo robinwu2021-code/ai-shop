@@ -28,8 +28,13 @@ public final class PayBizFacade {
                          long dailyLimitMinor, String status, String url, String storeCodeUrl) {
     }
 
+    /**
+     * @param pendingReason 处理中的子原因：{@code MANUAL_CONFIRM} 自动补查已停、待人工确认（扫码篇 AS-15 / Q4）；其余为空
+     * @param failCode      失败时渠道给的原因码（如 {@code REFUND:1163}）；其余为空
+     */
     public record RefundView(String payRefundNo, Long payOrderId, long amountMinor, String currency, String status,
-                             String reason, String requestedBy, Long createdAt, Long succeededAt) {
+                             String reason, String requestedBy, Long createdAt, Long succeededAt, String pendingReason,
+                             String failCode) {
     }
 
     // ---- 业务单收款汇总（TDD-业务单收款汇总）：收款域只给原始行，加减由宿主做 ----
@@ -46,6 +51,12 @@ public final class PayBizFacade {
 
     /** 列表的查询条件（日期用 {@code yyyy-MM-dd} 字符串收，便于两种部署形态原样转发） */
     public record PaymentQuery(String from, String to, List<String> sources, List<String> channels, List<String> statuses,
-                               Long amountMin, Long amountMax, String q, String cursor, Integer size) {
+                               Long amountMin, Long amountMax, String q, String cursor, Integer size,
+                               List<String> payEntryGroups, List<String> payStates) {
+        /** 订单改造 Q2 之前的十个参数（不带入口分组和付款状态；near-pay 旧版收到这两个字段会忽略） */
+        public PaymentQuery(String from, String to, List<String> sources, List<String> channels, List<String> statuses,
+                            Long amountMin, Long amountMax, String q, String cursor, Integer size) {
+            this(from, to, sources, channels, statuses, amountMin, amountMax, q, cursor, size, null, null);
+        }
     }
 }

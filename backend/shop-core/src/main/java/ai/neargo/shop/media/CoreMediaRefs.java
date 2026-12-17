@@ -56,7 +56,7 @@ public class CoreMediaRefs implements MediaRefSource {
                  * 已经没人引用了，但历史订单还挂着它 —— 不算引用的话 A 会被回收，
                  * 于是所有旧订单的商品图集体裂掉。而订单是最不该被追溯性破坏的数据。
                  */
-                of("ord_item", "cover", "订单商品快照", "sub_order_no"),
+                of("ord_item", "cover", "订单商品快照", "store_order_no"),
 
                 // —— 售后与评价：用户传的凭证 ——
                 of("ord_after_sale", "images", "售后 · 凭证图", "after_sale_no"),

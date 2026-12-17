@@ -24,7 +24,6 @@ pay:merchant:manage
 pay:merchant:repair
 pay:merchant:repair:approve
 pay:merchant:view
-pay:merchant:view-sensitive
 pay:onboarding:approve
 pay:onboarding:manage
 pay:onboarding:view
@@ -50,6 +49,7 @@ pay:store-binding:view
 pay:store:approve
 pay:store:manage
 pay:store:view
-pay:terminal-staff:manage
 pay:terminal:manage
+pay:terminal:register
+pay:terminal:verify
 pay:terminal:view

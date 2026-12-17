@@ -70,7 +70,30 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
                       String industryText,
                       String subIndustryText,
                       /** 门店状态块（09-API设计 §0.4）：生命周期、营业、下线、套餐只读、能否接单 */
-                      ai.neargo.shop.spi.user.StoreState state) {
+                      ai.neargo.shop.spi.user.StoreState state,
+                      /** 门店代码（19 号方案 A11）：8 位数字，员工用它在本店设备上登录；还没发时为空 */
+                      String loginCode) {
+
+    /** 不带门店代码的构造（19 号方案之前的形状）。 */
+    public StoreVO(String storeNo, String name, String address, boolean isDefault,
+                   String status, String payMerchantNo, boolean payReady, int staffCount,
+                   boolean planSuspended, int rating, int ratingCount, String businessMode,
+                   boolean selfOperated, String slug, String shareUrl, String market, String currency,
+                   Integer currencyScale, String timeZone, String industryCode, String subIndustryCode,
+                   String businessTypeCode, String industryText, String subIndustryText,
+                   ai.neargo.shop.spi.user.StoreState state) {
+        this(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount, planSuspended, rating,
+                ratingCount, businessMode, selfOperated, slug, shareUrl, market, currency, currencyScale, timeZone,
+                industryCode, subIndustryCode, businessTypeCode, industryText, subIndustryText, state, null);
+    }
+
+    /** 补上门店代码 */
+    public StoreVO withLoginCode(String code) {
+        return new StoreVO(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
+                planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
+                market, currency, currencyScale, timeZone, industryCode, subIndustryCode, businessTypeCode,
+                industryText, subIndustryText, state, code);
+    }
 
     /** 不带状态块的构造（拆三维之前的形状）。 */
     public StoreVO(String storeNo, String name, String address, boolean isDefault,
@@ -122,7 +145,7 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
         return new StoreVO(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
                 planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
                 market, currency, currencyScale, timeZone, industry, sub, businessTypeCode,
-                industryText, subIndustryText, state);
+                industryText, subIndustryText, state, loginCode);
     }
 
     /** 补上状态块 */
@@ -130,6 +153,6 @@ public record StoreVO(String storeNo, String name, String address, boolean isDef
         return new StoreVO(storeNo, name, address, isDefault, status, payMerchantNo, payReady, staffCount,
                 planSuspended, rating, ratingCount, businessMode, selfOperated, slug, shareUrl,
                 market, currency, currencyScale, timeZone, industryCode, subIndustryCode, businessTypeCode,
-                industryText, subIndustryText, s);
+                industryText, subIndustryText, s, loginCode);
     }
 }

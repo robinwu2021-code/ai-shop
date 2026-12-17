@@ -50,6 +50,14 @@ function sku(versionNo: string) {
 }
 
 export const mallMock: MallApi = {
+  async mMallPlans(_storeNo, typeCode) {
+    return { businessTypeCode: typeCode, plans: typeCode === "RETAIL" ? [{
+      planVersionNo: "PRO-v1", displayName: "零售 PRO", entitlementCodes: ["POS"], purchaseAvailable: true,
+      priceOptions: [{ skuNo: "PRO-365", skuVersionNo: "PRO-365-v1", periodDays: 365, price: TWD(699000), title: "PRO · 365 天" }],
+    }] : [] };
+  },
+  async mMallFeatures(storeNo) { return { storeNo, features: [] }; },
+  async mMallRights(storeNo) { return { storeNo, items: [] }; },
   async mMallStorefront(storeNo) {
     return { ...storefront, store: { tenantNo: "MAIN", storeNo: storeNo || currentStoreNo() } };
   },

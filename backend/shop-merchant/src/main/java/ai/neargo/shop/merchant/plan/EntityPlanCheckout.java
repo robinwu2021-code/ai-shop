@@ -9,6 +9,8 @@ public interface EntityPlanCheckout {
   record Quote(String quoteNo, String orderNo, Boolean mallOffline) {
     public Quote(String quoteNo,String orderNo) { this(quoteNo,orderNo,null); }
   }
+  /** The sale version and rights of its single plan component; rejects one that is not on sale at this price and length. */
+  EntityPlanPurchaseService.CatalogBinding resolve(String skuVersionNo, String tier, ai.neargo.commerce.api.common.Money price, int days, long at);
   EntityPlanOfflineRecords offlineRecords();
   Quote quote(Actor creator, Actor buyer, Offer offer);
   PaymentIntentCommand issue(Quote quote, String storeNo, boolean assisted, boolean interactive);

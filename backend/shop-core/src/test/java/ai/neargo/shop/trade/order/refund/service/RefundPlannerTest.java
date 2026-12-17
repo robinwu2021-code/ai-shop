@@ -29,7 +29,7 @@ class RefundPlannerTest {
     /** 子单：行 9 买 3 件、行 10 买 1 件；商品实付 13000，运费 500 */
     private RefundableView view(long item9Refunded, int item9RefundedQty, long subRefunded) {
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("S1");
+        sub.setStoreOrderNo("S1");
         sub.setPayAmount(13500L);
         sub.setFreightAmount(500L);
         sub.setRefundedMinor(subRefunded);
@@ -89,7 +89,7 @@ class RefundPlannerTest {
     void viewFreightAndChannel() {
         assertThat(view(3000, 1, 3500).freightRemainingMinor()).as("已退 3500 中 500 是运费").isZero();
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("S2");
+        sub.setStoreOrderNo("S2");
         sub.setPayAmount(1000L);
         assertThat(views.build(sub, List.of(item(1L, 1, 1000L, 1000L, 0, 0L)), "OFFLINE").partialSupported()).isFalse();
     }

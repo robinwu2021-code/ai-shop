@@ -19,9 +19,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 平台基础库换表的工作清单：平台句柄下的实体，和新库 {@code n_platform} 的表对不上的地方。
+ * 平台基础库换表的工作清单：平台句柄下的实体，和新库 {@code n_base} 的表对不上的地方。
  *
- * <p>新库的结构取自设计的建表语句（测试资源 {@code db/n_platform/V1}，补充在 V2）。对每个绑在平台句柄上的
+ * <p>新库的结构取自设计的建表语句（测试资源 {@code db/n_base/V1}，补充在 V2）。对每个绑在平台句柄上的
  * 实体（{@code PlatformTableMapper<实体>}），按设计的表名对照找到它在新库里的表，列出：表在新库里不存在、
  * 实体有而新表没有的列。结果和 {@code backend/known-platform-schema-gaps.txt} 比：
  * <ul>
@@ -137,9 +137,9 @@ class PlatformSchemaGapTest {
     private static Map<String, Set<String>> schema() throws IOException {
         Map<String, Set<String>> tables = new LinkedHashMap<>();
         // 设计（V1）加上补充里新建的表（V2，如服务范围网格）
-        String sql = Files.readString(BACKEND.resolve("shop-app/src/test/resources/db/n_platform/V1__platform_design.sql"),
+        String sql = Files.readString(BACKEND.resolve("shop-app/src/test/resources/db/n_base/V1__platform_design.sql"),
                 StandardCharsets.UTF_8) + "\n" + Files.readString(
-                BACKEND.resolve("shop-app/src/test/resources/db/n_platform/V2__platform_supplement.sql"), StandardCharsets.UTF_8);
+                BACKEND.resolve("shop-app/src/test/resources/db/n_base/V2__platform_supplement.sql"), StandardCharsets.UTF_8);
         var table = TABLE.matcher(sql);
         while (table.find()) {
             Set<String> columns = new LinkedHashSet<>();
@@ -148,6 +148,12 @@ class PlatformSchemaGapTest {
                 columns.add(column.group(1));
             }
             tables.put(table.group(1), columns);
+        }
+        // V2 对设计表的 ADD COLUMN 也算进新表的列
+        var added = java.util.regex.Pattern.compile("(?i)ALTER TABLE `(\\w+)` ADD COLUMN `(\\w+)`").matcher(sql);
+        while (added.find()) {
+            var columns = tables.get(added.group(1));
+            if (columns != null) columns.add(added.group(2));
         }
         return tables;
     }

@@ -43,28 +43,43 @@ public class BizDeviceController {
     private final BizIdentityResolver resolver;
     private final DeviceBindingService devices;
     private final BizFoundationController foundation;
+    private final ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes;
 
     public BizDeviceController(BizIdentityResolver resolver, DeviceBindingService devices,
-                               BizFoundationController foundation) {
+                               BizFoundationController foundation,
+                               ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes) {
         this.resolver = resolver;
         this.devices = devices;
         this.foundation = foundation;
+        this.loginCodes = loginCodes;
     }
+
+    /**
+     * 切店响应（19 号方案 A3）：新店上下文原样平铺，再加门店代码与设备密钥。
+     *
+     * @param loginCode   门店代码；刚建店还没发时为空（端上显示「產生中」）
+     * @param deviceToken 设备密钥原文，只在调用人在这家店有 {@code pos:device}（老板、店长）时签发；Pocket 存进 Keystore，
+     *                    门店代码登录时放在 {@code X-Device-Token}。同键重放 10 分钟内给回同一个，之后为空
+     */
+    public record DeviceStoreContext(@com.fasterxml.jackson.annotation.JsonUnwrapped HostStoreContext context,
+                                     String loginCode, String deviceToken) {}
 
     /** 把本机改绑到另一家店；同一 Idempotency-Key 重放同一门店照常返回，换门店 → 409。 */
     @PostMapping("/biz/devices/current/store")
     @PreAuthorize("@perm.merchantAccount()")
-    public HostStoreContext switchStore(
+    public DeviceStoreContext switchStore(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             @RequestHeader("X-Device-Id") @NotBlank @Size(max = 64) String deviceId,
             @Valid @RequestBody SwitchStoreReq req) {
         var user = SecurityUtils.requireUser();
         BizContext target = resolver.resolveStrict(user, req.storeNo());
         if (!req.storeNo().equals(target.currentStoreNo())) throw BizException.of(ErrorCode.FORBIDDEN);
-        devices.bind(user, deviceId, key, target.merchantNo(), req.storeNo());
+        String token = devices.bind(user, deviceId, key, target.merchantNo(), req.storeNo(),
+                target.can(ai.neargo.shop.auth.BizPerms.POS_DEVICE));
         // 本次请求从这里起站在新店里（过滤器在请求结束时清掉），新店上下文照 GET 端点的口径渲染
         BizContext.set(target);
-        return foundation.context(req.storeNo(), null);
+        return new DeviceStoreContext(foundation.context(req.storeNo(), null),
+                loginCodes.ensure(req.storeNo()).orElse(null), token);
     }
 
     /** 解绑本机；没绑过或已解绑时照常成功。只有对本机当前门店有授权的人能解。 */

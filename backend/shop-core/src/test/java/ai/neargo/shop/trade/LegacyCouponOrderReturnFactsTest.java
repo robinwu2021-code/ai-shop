@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 class LegacyCouponOrderReturnFactsTest {
     @Test void sourceRefundStatusAloneCannotRestoreRightsWithoutWholeOrderClosure() {
         var orders=mock(OrderMapper.class);var subs=mock(SubOrderMapper.class);var sales=mock(AfterSaleMapper.class);
-        var order=new OrdOrder();order.setOrderNo("O1");order.setUserNo("U1");order.setStatus(OrdOrder.PAID);order.setCurrency("CNY");
-        var sub=new OrdSubOrder();sub.setSubOrderNo("SO1");sub.setOrderNo("O1");sub.setUserNo("U1");sub.setEntityNo("M1");
+        var order=new OrdOrder();order.setPayGroupNo("O1");order.setUserNo("U1");order.setStatus(OrdOrder.PAID);order.setCurrency("CNY");
+        var sub=new OrdSubOrder();sub.setStoreOrderNo("SO1");sub.setPayGroupNo("O1");sub.setUserNo("U1");sub.setEntityNo("M1");
         sub.setStatus(OrdSubOrder.REFUNDED);sub.setPayAmount(1000L);sub.setRefundedMinor(500L);sub.setRefundProgress("PARTIAL");
-        var sale=new OrdAfterSale();sale.setAfterSaleNo("AS1");sale.setOrderNo("O1");sale.setSubOrderNo("SO1");sale.setUserNo("U1");sale.setEntityNo("M1");
+        var sale=new OrdAfterSale();sale.setAfterSaleNo("AS1");sale.setPayGroupNo("O1");sale.setStoreOrderNo("SO1");sale.setUserNo("U1");sale.setEntityNo("M1");
         sale.setStatus(OrdAfterSale.REFUNDED);sale.setRefundedAt(System.currentTimeMillis());
         when(orders.selectOne(any())).thenReturn(order);when(subs.selectOne(any())).thenReturn(sub);when(subs.selectList(any())).thenReturn(List.of(sub));
         when(sales.selectOne(any())).thenReturn(sale);when(sales.selectList(any())).thenReturn(List.of(sale));

@@ -1,4 +1,4 @@
--- Target n_platform before its V2 supplement enforces NOT NULL on role permission_code.
+-- Target n_base before its V2 supplement enforces NOT NULL on role permission_code.
 -- Run in a fresh session without --force.
 -- Repair existing STORE/ROLE rows only when a legacy role matches exactly.
 -- Preserve the account status and keep the role assignment if a disabled account is later restored.

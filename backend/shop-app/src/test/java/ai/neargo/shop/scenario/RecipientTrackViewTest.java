@@ -35,8 +35,8 @@ class RecipientTrackViewTest {
 
     @BeforeEach
     void seedRecipientParcel() {
-        jdbc.update("delete from ord_sub_order where sub_order_no='SUB-TRACK-VIEW'");
-        jdbc.update("insert into ord_sub_order(sub_order_no,order_no,user_no,entity_no,fulfillment,status,"
+        jdbc.update("delete from ord_store_order where store_order_no='SUB-TRACK-VIEW'");
+        jdbc.update("insert into ord_store_order(store_order_no,pay_group_no,user_no,entity_no,fulfillment,status,"
                 + "receiver_phone,buyer_nickname,created_at,updated_at) values "
                 + "('SUB-TRACK-VIEW','O-TRACK-VIEW','U-PLACER','M-TRACK-VIEW','EXPRESS','SHIPPED',"
                 + "'13800138000','下单人小王',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
@@ -52,7 +52,7 @@ class RecipientTrackViewTest {
     @AfterEach
     void cleanup() {
         SecurityContextHolder.clearContext();
-        jdbc.update("delete from ord_sub_order where sub_order_no='SUB-TRACK-VIEW'");
+        jdbc.update("delete from ord_store_order where store_order_no='SUB-TRACK-VIEW'");
     }
 
     @Test
@@ -63,7 +63,7 @@ class RecipientTrackViewTest {
 
     @Test
     void oldOrdersWithoutSnapshotUseTheOrderPlacersProfile() {
-        jdbc.update("update ord_sub_order set buyer_nickname=null where sub_order_no='SUB-TRACK-VIEW'");
+        jdbc.update("update ord_store_order set buyer_nickname=null where store_order_no='SUB-TRACK-VIEW'");
         var result = json.valueToTree(orders.trackForRecipient("SUB-TRACK-VIEW", "MP"));
         assertThat(result.path("buyerNickname").asText("")).isEqualTo("当前昵称");
     }

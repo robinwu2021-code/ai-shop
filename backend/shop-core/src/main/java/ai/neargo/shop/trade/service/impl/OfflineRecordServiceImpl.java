@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -21,6 +22,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
@@ -78,6 +80,13 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Autowired
     public void setStoreSettlements(StoreOrderSettlementService storeSettlements) {
         this.storeSettlements = storeSettlements;
+    }
+
+    /** 收款码 / 付款链接的收款尝试（ADR-071）；单测装配可为空 */
+    private ObjectProvider<CollectionAttempts> collectionAttempts;
+    @Autowired(required = false)
+    public void setCollectionAttempts(ObjectProvider<CollectionAttempts> collectionAttempts) {
+        this.collectionAttempts = collectionAttempts;
     }
 
     /** 补记与更正 / 作废的窗口（已拍板 D4、D7）：门店市场时区「今天 − 31 天」00:00 起。 */
@@ -138,13 +147,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         Instant receivedAt = (cmd.receivedAt() == null ? now : cmd.receivedAt()).truncatedTo(ChronoUnit.SECONDS);
         requireReceivedAt(receivedAt, now, market);
         String parentOrder = cmd.orderNo() == null ? null : requireOwnOrder(scope, cmd.orderNo());
+        if (cmd.orderNo() != null) revokeOpenCollection(scope, cmd.orderNo());
         OrdOfflineRecord row;
         try {
             row = writes.execute(tx -> {
                 OrdOfflineRecord inserted = insert(scope, cmd, keyHash, requestHash, receivedAt, now, parentOrder);
                 if (cmd.orderNo() != null) {
                     storeSettlements.afterOfflineRecorded(scope.entityNo(), scope.storeNo(), cmd.orderNo(),
-                            cmd.currency());
+                            cmd.currency(), receivedAt);
                 }
                 return inserted;
             });
@@ -165,7 +175,11 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         ZoneId zone = ZoneId.of(market.timeZone());
         LocalDate[] range = range(query.from(), query.to(), zone);
         QueryWrapper<OrdOfflineRecord> where = inRange(scope, range, zone);
-        if (query.methods() != null && !query.methods().isEmpty()) {
+        // 订单改造 Q3：现金标签只看现金，条件放原表、走 I6；其余组合照旧
+        boolean cashOnly = List.of("CASH").equals(query.methods()) && (query.statuses() == null || query.statuses().isEmpty())
+                && query.orderNo() == null && query.q() == null;
+        if (cashOnly) where.eq("method", "CASH");
+        else if (query.methods() != null && !query.methods().isEmpty()) {
             where.in("method", query.methods());
         }
         if (query.statuses() != null && !query.statuses().isEmpty()) {
@@ -187,7 +201,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         }
         where.orderByDesc("received_at").orderByDesc("id")
                 .last("LIMIT " + (query.size() + 1));
-        List<OrdOfflineRecord> rows = listRows(where);
+        List<OrdOfflineRecord> rows = cashOnly ? unscopedRaw(where) : listRows(where);
         String next = null;
         if (rows.size() > query.size()) {
             rows = rows.subList(0, query.size());
@@ -211,6 +225,17 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 .orderByAsc("received_at").orderByAsc("id")
                 .last("LIMIT 200"));
         return rows.isEmpty() ? List.of() : views(rows, market);
+    }
+
+    @Override
+    public OwnCash ownCash(Scope scope, long openedAtMs) {
+        Instant end = Instant.now();
+        if (openedAtMs <= 0 || openedAtMs > end.toEpochMilli()) throw BizException.of(ErrorCode.BAD_REQUEST);
+        MarketBrief market = market(scope);
+        var cash = offlinePayments.ownCash("MAIN", scope.entityNo(), scope.storeNo(), scope.actorNo(),
+                market.currency(), LocalDateTime.ofInstant(Instant.ofEpochMilli(openedAtMs), ZoneOffset.UTC),
+                LocalDateTime.ofInstant(end, ZoneOffset.UTC));
+        return new OwnCash(cash.totalCount(), cash.totalAmount(), market.currencyScale());
     }
 
     @Override
@@ -427,17 +452,29 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
      * 订单视角的 orderNo 就是子单号；这里只校验归属本店。不读也不改它的状态（已拍板 D3）——
      * 唯一例外是门店零售单，由 {@link StoreOrderSettlementService} 在写入事务里判付清。
      */
+    /**
+     * 收现金前先撤回本单待付的收款码 / 付款链接（与刷卡发起前同一规则，ADR-071 Q2），否则现金和扫码会各收一次。
+     * 要调支付服务，放在事务外；撤不掉说明顾客可能正在付款，不收。撤回之后又出的码由订单锁内的占用检查拦住。
+     */
+    private void revokeOpenCollection(Scope scope, String storeOrderNo) {
+        var attempts = collectionAttempts == null ? null : collectionAttempts.getIfAvailable();
+        if (attempts != null && !attempts.revokeActive(scope.storeNo(), storeOrderNo, scope.actorNo())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_IN_PROGRESS);
+        }
+    }
+
     private String requireOwnOrder(Scope scope, String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery()
-                        .select(OrdSubOrder::getOrderNo)
-                        .eq(OrdSubOrder::getSubOrderNo, orderNo)
+                        .select(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getPayGroupNo)
+                        .eq(OrdSubOrder::getStoreOrderNo, orderNo)
                         .eq(OrdSubOrder::getEntityNo, scope.entityNo())
                         .eq(OrdSubOrder::getStoreNo, scope.storeNo())));
-        if (row == null || row.getOrderNo() == null) {
+        if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        return row.getOrderNo();
+        // 订单改造 K3：单店零售单没有合并支付单，收款记录的 pay_group_no 留空
+        return row.getPayGroupNo();
     }
 
     private OfflineRecordView replay(OrdOfflineRecord row, String requestHash, MarketBrief market) {
@@ -511,6 +548,10 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
 
     private List<OrdOfflineRecord> listRows(QueryWrapper<OrdOfflineRecord> where) {
         return offlinePayments.list(where);
+    }
+
+    private List<OrdOfflineRecord> unscopedRaw(QueryWrapper<OrdOfflineRecord> where) {
+        return offlinePayments.listRaw(where);
     }
 
     private static String canonicalKey(Scope scope, String hash) {

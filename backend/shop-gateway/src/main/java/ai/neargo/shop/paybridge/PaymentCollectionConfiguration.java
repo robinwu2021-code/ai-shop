@@ -52,6 +52,13 @@ public class PaymentCollectionConfiguration {
     }
 
     @Bean
+    ai.neargo.shop.trade.service.StoreCollectionReceipts storeCollectionReceipts(
+            DataSource ds, PlatformTransactionManager tx, OutboxEventBus events, PaymentCollectionFactsPort facts,
+            ObjectMapper json, PaymentCollectionProperties properties) {
+        return new ai.neargo.shop.paybridge.impl.StoreCollectionReceiptsImpl(ds, tx, events, facts, json, properties);
+    }
+
+    @Bean
     PaymentResultIntake paymentResultIntake(
             PaymentCollectionService service, ObjectMapper json, Validator validator) {
         return new PaymentResultIntake(service, json, validator);

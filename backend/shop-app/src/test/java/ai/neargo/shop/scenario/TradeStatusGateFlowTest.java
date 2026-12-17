@@ -95,12 +95,12 @@ class TradeStatusGateFlowTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"REFUND_ONLY\",\"reasonCode\":\"NOT_WANTED\",\"reason\":\"不想要了\",\"images\":[]}"))
                 .andExpect(jsonPath("$.code").value(0));
-        var row = jdbc.queryForMap("select entity_no, store_no from ord_sub_order where sub_order_no = ?", subNo);
+        var row = jdbc.queryForMap("select entity_no, store_no from ord_store_order where store_order_no = ?", subNo);
         assertThatThrownBy(() -> merchantOrderService.prepare((String) row.get("ENTITY_NO"),
                 (String) row.get("STORE_NO"), subNo))
                 .extracting(e -> ((ai.neargo.shop.common.BizException) e).errorCode())
                 .isEqualTo(ai.neargo.shop.common.ErrorCode.CONFLICT);
-        assertThat(jdbc.queryForObject("select prepared_at from ord_sub_order where sub_order_no = ?", Long.class, subNo))
+        assertThat(jdbc.queryForObject("select prepared_at from ord_store_order where store_order_no = ?", Long.class, subNo))
                 .as("被拒了还写上了备货时间").isNull();
     }
 
@@ -126,15 +126,15 @@ class TradeStatusGateFlowTest {
     }
 
     private String paymentStatus(String payNo) {
-        return jdbc.queryForObject("select status from ord_order where order_no = ?", String.class, payNo);
+        return jdbc.queryForObject("select status from ord_pay_group where pay_group_no = ?", String.class, payNo);
     }
 
     private List<String> subNos(String payNo) {
-        return jdbc.queryForList("select sub_order_no from ord_sub_order where order_no = ? order by id", String.class, payNo);
+        return jdbc.queryForList("select store_order_no from ord_store_order where pay_group_no = ? order by id", String.class, payNo);
     }
 
     private List<String> subStatuses(String payNo) {
-        return jdbc.queryForList("select status from ord_sub_order where order_no = ?", String.class, payNo);
+        return jdbc.queryForList("select status from ord_store_order where pay_group_no = ?", String.class, payNo);
     }
 
 }

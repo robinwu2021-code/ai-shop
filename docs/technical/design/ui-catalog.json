@@ -2035,7 +2035,7 @@
     {
       "key": "ops-web",
       "label": "运营端",
-      "count": 168,
+      "count": 161,
       "domains": [
         {
           "name": "平台设置",
@@ -2153,6 +2153,19 @@
               "proto": null,
               "protoUrl": null,
               "preview": "http://localhost:3000/iam?tab=roles"
+            },
+            {
+              "app": "ops-web",
+              "route": "/iam?tab=templates",
+              "title": "角色模板",
+              "domain": "平台设置",
+              "group": "权限管理",
+              "matrix": "P-1.1",
+              "tab": false,
+              "status": "已实现",
+              "proto": null,
+              "protoUrl": null,
+              "preview": "http://localhost:3000/iam?tab=templates"
             },
             {
               "app": "ops-web",
@@ -3835,110 +3848,6 @@
               "proto": null,
               "protoUrl": null,
               "preview": "http://localhost:3000/merchants?tab=admission"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/orders",
-              "title": "支付单",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/orders"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/exceptions",
-              "title": "支付异常",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/exceptions"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/refunds",
-              "title": "退款复核",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/refunds"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/notifies",
-              "title": "业务通知",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/notifies"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/request-logs",
-              "title": "请求记录",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/request-logs"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/qr-codes",
-              "title": "收款码",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/qr-codes"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/apps",
-              "title": "应用授权",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/apps"
-            },
-            {
-              "app": "ops-web",
-              "route": "/pay-ops/platform-keys",
-              "title": "平台密钥",
-              "domain": "经营财务",
-              "group": "支付运营",
-              "matrix": "P-12.1",
-              "tab": false,
-              "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
-              "preview": "http://localhost:3000/pay-ops/platform-keys"
             }
           ]
         },
@@ -4320,5 +4229,5 @@
       ]
     }
   ],
-  "total": 346
+  "total": 339
 }

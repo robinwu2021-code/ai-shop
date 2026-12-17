@@ -113,8 +113,8 @@ class OpsStoreRankFlowTest {
 
     private Long seed(String storeNo, long payAmount) {
         OrdSubOrder o = new OrdSubOrder();
-        o.setSubOrderNo("SO-RANK-" + System.nanoTime());
-        o.setOrderNo("O-RANK-" + System.nanoTime());
+        o.setStoreOrderNo("SO-RANK-" + System.nanoTime());
+        o.setPayGroupNo("O-RANK-" + System.nanoTime());
         o.setUserNo("U-RANK-PROBE");
         o.setIdentityRevision(1L);
         o.setEntityNo("M0001");

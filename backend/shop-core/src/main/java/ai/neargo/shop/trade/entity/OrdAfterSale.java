@@ -2,8 +2,8 @@ package ai.neargo.shop.trade.entity;
 
 import java.util.List;
 import ai.neargo.shop.common.BaseEntity;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -34,6 +34,12 @@ public class OrdAfterSale extends BaseEntity {
     public static final String WAIT_RETURN = "WAIT_RETURN";
     /** 买家已寄回（填了退货运单），待商家确认收货 */
     public static final String RETURNING = "RETURNING";
+    /** 商家提出协商金额，待买家答复 */
+    public static final String NEGOTIATING = "NEGOTIATING";
+    /** 已同意，待商家线下把钱退给买家 */
+    public static final String WAIT_OFFLINE_REFUND = "WAIT_OFFLINE_REFUND";
+    /** 商家说已线下退，待确认 */
+    public static final String OFFLINE_REFUNDED = "OFFLINE_REFUNDED";
 
     // ── 退款形式（refund_mode）──
     /** 原路退现金（默认）。 */
@@ -71,8 +77,10 @@ public class OrdAfterSale extends BaseEntity {
             REASON_QUALITY, REASON_EXPIRED, REASON_OTHER);
 
     private String afterSaleNo;
-    private String subOrderNo;
-    private String orderNo;
+    @JsonProperty("subOrderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String storeOrderNo;
+    @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String payGroupNo;
     private String userNo;
     private String entityNo;
 

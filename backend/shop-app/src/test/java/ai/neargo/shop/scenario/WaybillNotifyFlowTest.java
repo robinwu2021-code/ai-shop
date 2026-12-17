@@ -174,10 +174,10 @@ class WaybillNotifyFlowTest {
         String userNo = json.readTree(body).get("data").get("cUserNo").asString();
         String orderNo = "SO-WBN-" + System.nanoTime() % 100_000_000L;
         DataScopeContext.executeWithoutScope(() -> subOrderMapper.delete(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getSubOrderNo, subOrderNo)));
+                .eq(OrdSubOrder::getStoreOrderNo, subOrderNo)));
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo(subOrderNo);
-        sub.setOrderNo(orderNo);
+        sub.setStoreOrderNo(subOrderNo);
+        sub.setPayGroupNo(orderNo);
         sub.setUserNo(userNo);
         sub.setIdentityRevision(1L);
         sub.setEntityNo("M-WBN");

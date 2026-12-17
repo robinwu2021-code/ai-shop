@@ -12,6 +12,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import ai.neargo.shop.merchant.service.impl.PosStaffPinServiceImpl;
 import ai.neargo.shop.merchant.service.PosStaffPinService.Outcome;
@@ -41,6 +42,12 @@ class PosStaffPinMysqlTest {
             var data = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
             JdbcTemplate db = new JdbcTemplate(data);
             db.execute(new ClassPathResource("db/migration/V698__pos_staff_pin.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+            // 离线核验三列（S-5）：逐条执行，一个 execute 只能一条语句
+            for (String ddl : new ClassPathResource("db/migration/V749__pos_staff_pin_offline_hash.sql")
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8).split(";")) {
+                String stmt = ddl.replaceAll("(?m)^--.*$", "").trim();
+                if (!stmt.isEmpty()) db.execute(stmt);
+            }
             // n_base 的 failed_count 没有默认值（V698 有）：按 n_base 去掉，首次设置要自己写这一列
             db.execute("ALTER TABLE mch_pos_staff_pin ALTER COLUMN failed_count DROP DEFAULT");
             // PIN 策略并进主体（mch_entity.pos_pin_enabled）、找回并进一次性票据（平台换表 I）：按新库结构建这两张表
@@ -57,14 +64,24 @@ class PosStaffPinMysqlTest {
             assertThat(off.status(staff).available()).isFalse();
             assertThat(api.status(staff).configured()).isFalse();
             assertThat(tx.execute(s -> api.verify(staff, "8642")).outcome()).isEqualTo(Outcome.DISABLED);
+            // 06 号契约 §6.9：开关关着（E2 没开过）也照常设定与修改，只是不能验；没 pepper 时仍不可用
+            Scope closed = new Scope("MAIN", "E2", "S9", "MCH", "A9");
+            assertThat(tx.execute(s -> api.save(closed, "3691", null)).outcome()).isEqualTo(Outcome.SAVED);
+            assertThat(tx.execute(s -> api.save(closed, "2580", "3691")).outcome()).isEqualTo(Outcome.SAVED);
+            assertThat(tx.execute(s -> api.verify(closed, "2580")).outcome()).isEqualTo(Outcome.DISABLED);
+            assertThat(tx.execute(s -> off.save(closed, "4702", "2580")).outcome()).isEqualTo(Outcome.UNAVAILABLE);
             tx.executeWithoutResult(s -> api.setEnabled(staff, true));
             assertThat(api.status(otherStore).enabled()).isTrue();
             assertThat(tx.execute(s -> api.save(staff, "1234", null)).outcome()).isEqualTo(Outcome.WEAK);
             assertThat(tx.execute(s -> api.save(staff, "8642", null)).outcome()).isEqualTo(Outcome.SAVED);
             assertThat(api.status(staff).configured()).isTrue();
-            String stored = db.queryForObject("SELECT pin_hash FROM mch_pos_staff_pin", String.class);
+            String stored = db.queryForObject("SELECT pin_hash FROM mch_pos_staff_pin WHERE entity_no='E1'", String.class);
             assertThat(stored).startsWith("$2");
             assertThat(hasher.matches("8642", stored)).isFalse();
+            // S-5：设定时另存一份离线核验用的 PBKDF2（不带 pepper），盐每人每次新生成
+            var offline = db.queryForMap("SELECT offline_hash, offline_salt, offline_iterations FROM mch_pos_staff_pin WHERE entity_no='E1'");
+            assertThat(offline.get("offline_iterations")).isEqualTo(310_000);
+            assertThat((String) offline.get("offline_hash")).hasSize(44);
             assertThat(tx.execute(s -> api.verify(other, "8642")).outcome()).isEqualTo(Outcome.NOT_SET);
             assertThat(tx.execute(s -> api.verify(otherStore, "8642")).outcome()).isEqualTo(Outcome.NOT_SET);
 
@@ -79,15 +96,16 @@ class PosStaffPinMysqlTest {
             assertThat(tx.execute(s -> api.verify(staff, "8642")).remaining()).isEqualTo(2);
             LoginUser caller = mock(LoginUser.class);
             var accounts = mock(MerchantAccountService.class);
-            var auth = mock(AuthService.class);
+            var auth = mock(ai.neargo.shop.merchantbridge.impl.MerchantCredentialVerifier.class);
+            // 老板 U1 的密码是 test-secret；其余一律 PASSWORD_INVALID
+            doAnswer(invocation -> {
+                if (!"U1".equals(invocation.getArgument(0)) || !"test-secret".equals(invocation.getArgument(1)))
+                    throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.PASSWORD_INVALID);
+                return null;
+            }).when(auth).verifyPasswordOf(any(), any());
             var otp = mock(OtpSendService.class);
             when(accounts.account(caller)).thenReturn(new MerchantAccountService.Account(
                     "U1", "A1", "+886912345000", "synthetic@example.invalid", true, false, null, false, false, List.of()));
-            when(auth.verify(any())).thenAnswer(invocation -> {
-                AuthService.LoginCommand command = invocation.getArgument(0);
-                return new AuthService.VerifiedPrincipal("PHONE", "+886912345000",
-                        "test-secret".equals(command.credential()) ? "U1" : "U2");
-            });
             when(otp.send(any(), any())).thenReturn(new OtpSendService.OtpSendResult(300, 60));
             when(otp.verifyAndConsume(any(), any())).thenAnswer(invocation -> {
                 OtpSendService.VerifyCommand command = invocation.getArgument(0);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.portal.biz;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -46,13 +47,21 @@ public class BizPickupController {
     private final PlatformSwitchPort switchPort;
     /** 打包排除发票模块时没有实现，只用来下发 switches.invoice */
     private final ObjectProvider<InvoicePort> invoicePort;
+    /** /biz/context 的操作人四个字段 */
+    private final ai.neargo.shop.merchant.service.MerchantStaffService staffService;
+    /** PIN 开关（S-3b）；没装 PIN 服务的裁剪上下文（如商城接入测试）里视为关 */
+    private final ObjectProvider<ai.neargo.shop.merchant.service.PosStaffPinService> pins;
 
     public BizPickupController(PickupService pickupService,
                                ai.neargo.shop.merchant.service.StoreCodeService storeCodeService,
                                ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
                                MerchantQueryPort merchantPort,
                                PlatformSwitchPort switchPort,
-                               ObjectProvider<InvoicePort> invoicePort) {
+                               ObjectProvider<InvoicePort> invoicePort,
+                               ai.neargo.shop.merchant.service.MerchantStaffService staffService,
+                               ObjectProvider<ai.neargo.shop.merchant.service.PosStaffPinService> pins) {
+        this.staffService = staffService;
+        this.pins = pins;
         this.merchantPort = merchantPort;
         this.switchPort = switchPort;
         this.invoicePort = invoicePort;
@@ -85,9 +94,11 @@ public class BizPickupController {
             // 不是商家：403 而不是空对象 —— 空对象会让前端渲染出一个点不动的经营台
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
+        var operator = staffService.operatorOf(ctx.merchantNo(), SecurityUtils.requireUser());
         return new BizContextVO(ctx.merchantNo(), ctx.currentStoreNo(), ctx.owner(),
                 List.copyOf(ctx.storeNos()), List.copyOf(ctx.pickupNos()),
                 List.copyOf(ctx.groupNos()), List.copyOf(ctx.staffRoles()),
+                ctx.owner() ? Map.of() : staffService.localRoleNames(ctx.merchantNo(), List.copyOf(ctx.staffRoles())),
                 // **与判权同一个来源**（含自定义角色）：这里另算一遍的话，
                 // 只有自定义角色的人会看到一个什么入口都没有的经营台
                 List.copyOf(ctx.effectivePerms()),
@@ -127,7 +138,28 @@ public class BizPickupController {
                          * 否则没装发票的环境里店主会看到一排点了就 404 的入口。
                          */
                         "invoice", invoicePort.getIfAvailable() != null),
-                SecurityUtils.currentUserNo());
+                SecurityUtils.currentUserNo(),
+                operator.userNo(), operator.staffNo(), operator.displayName(), operator.employeeCode(),
+                pinEnabled(ctx.merchantNo()), loginCodeOf(ctx.currentStoreNo()));
+    }
+
+    private ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes;
+
+    @Autowired(required = false)
+    public void setLoginCodes(ai.neargo.shop.merchant.service.StoreLoginCodes loginCodes) {
+        this.loginCodes = loginCodes;
+    }
+
+    /** 当前门店的门店代码；还没发时顺手发（发不出就为空，端上显示「產生中」） */
+    private String loginCodeOf(String storeNo) {
+        if (loginCodes == null || storeNo == null || storeNo.isBlank()) return null;
+        return loginCodes.ensure(storeNo).orElse(null);
+    }
+
+    private boolean pinEnabled(String merchantNo) {
+        var service = pins.getIfAvailable();
+        return service != null && service.enabled(new ai.neargo.shop.merchant.service.PosStaffPinService.Scope(
+                SecurityUtils.requireUser().tenantNo(), merchantNo, null, null, null));
     }
 
     /**
@@ -140,7 +172,7 @@ public class BizPickupController {
     public record BizContextVO(String merchantNo, String currentStoreNo, boolean owner,
                                List<String> storeNos, List<String> pickupNos,
                                List<String> groupNos,
-                               List<String> staffRoles, List<String> perms,
+                               List<String> staffRoles, Map<String, String> staffRoleNames, List<String> perms,
                                /**
                                 * 主体已获批的经营类目码（如 {@code ["FRESH_VEG"]}）。
                                 * 与 {@code prd_category.requiredCode} 比对 —— 端上用它
@@ -165,7 +197,28 @@ public class BizPickupController {
                                 * 「谁做的」字段<b>同一个值</b>（店主是 C 端用户号，手机号登录的店员是店员账号号）。
                                 * 端上拿它比对，显示「我」—— 不另起一个「用户号」，免得两种身份取错值。
                                 */
-                               String actorNo) {
+                               String actorNo,
+                               /** 用户号（usr_account）；员工还没绑用户帐号时为空（06 号契约 §6.1） */
+                               String userNo,
+                               /**
+                                * 员工号 = {@code mch_account_no}（06 号契约 §6.6）：员工是自己的帐号，老板是本主体的 OWNER 帐号。
+                                * 手持 POS 的 {@code X-Staff-No}、授权单申请人与店长、刷卡操作人都用它。
+                                */
+                               String staffNo,
+                               /** 显示名：帐号上的名字，空时取会话昵称 */
+                               String displayName,
+                               /** 工号，可空、可改，只用来显示 */
+                               String employeeCode,
+                               /**
+                                * 本主体是否启用收银 PIN（mch_entity.pos_pin_enabled，NULL 即关；06 号契约 §6.9）。
+                                * 关时 Pocket 不显示 PIN 入口、名册不下发、店长授权只收密码。
+                                */
+                               boolean pinEnabled,
+                               /**
+                                * 当前门店的门店代码（19 号方案 A1）：8 位数字，员工在本店绑定的设备上用它 + 员工编号 + 密码登录。
+                                * 刚建店还没发出时为空
+                                */
+                               String loginCode) {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")

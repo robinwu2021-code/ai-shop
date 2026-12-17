@@ -100,6 +100,7 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "marketing:campaign:read": "marketing:campaign:read",
   "marketing:campaign:update": "marketing:campaign:update",
   "marketing:coupon:issue": "marketing:coupon:issue",
+  "marketing:coupon:update": "marketing:coupon:update",
   // 会员与人档（P8）。后端 O1–O7 已落地，所以是真码不是 UNIMPLEMENTED
   "member:member:read": "member:member:read",
   "member:person:read": "member:person:read",
@@ -163,6 +164,7 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "pay:data-scope:approve": "pay:data-scope:approve",
   "pay:terminal:view": "pay:terminal:view",
   "pay:terminal:manage": "pay:terminal:manage",
+  "pay:terminal:register": "pay:terminal:register",
   "pay:terminal:verify": "pay:terminal:verify",
   "pay:app:view": "pay:app:view",
   "pay:app:approve": "pay:app:approve",
@@ -215,7 +217,6 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "pay:outbox:retry": "pay:outbox:retry",
   // 台湾 P0 O1：主体审核里看门店照片与敏感字段（V742，只授超管）
   "pay:merchant:view-sensitive": "pay:merchant:view-sensitive",
-  "pay:terminal-staff:manage": "pay:terminal-staff:manage",
   "sec:key:view": "sec:key:view",
   "sec:key:write": "sec:key:write",
   "sec:key:enable": "sec:key:enable",
@@ -233,6 +234,7 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "fulfillment:batch:read": "fulfillment:batch:read",
   "fulfillment:rule:update": "fulfillment:rule:update",
   "growth:attribution:read": "growth:attribution:read",
+  "growth:attribution:update": "growth:attribution:update",
   "growth:fission:update": "growth:fission:update",
   "store:page:audit": "store:page:audit",
   // 后端没有 store:qrcode:export 这个码；店铺码与店招审核是同一拨人（BD）在做，
@@ -271,6 +273,9 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "system:job:read": "system:job:read",
   "system:job:manage": "system:job:manage",
   "iam:role:grant": "iam:role:grant",
+  "iam:template:read": "iam:template:read",
+  "iam:template:edit": "iam:template:edit",
+  "iam:template:publish": "iam:template:publish",
   "merchant:merchant:read": "merchant:merchant:read",
   /*
    * 准入与保证金。**后端早就有**（OpsAdmissionController 5 个端点，
@@ -337,6 +342,7 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "fulfillment:logistics:replay": "fulfillment:logistics:replay",
   "fulfillment:redeem:read": "fulfillment:redeem:read",
   "risk:rule:read": "risk:rule:read",
+  "risk:event:handle": "risk:event:handle",
   "store:page:read": UNIMPLEMENTED,
 
 

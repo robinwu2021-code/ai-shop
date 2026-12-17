@@ -1,0 +1,94 @@
+库或来源范围	设计域或范围	业务	清单逐项数	DDL建表数	11-30实体总数	11-30普通视图总数	11-30系统视图总数	11-30可逐名对象数	12-01可逐名对象数	底座导出表数	旧库对账逐名数	表.tsv行数	来源示例
+ai_shop_ume	既有应用或历史库	按库名识别	0	0	858	0	0	0	0	0	758	758	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:11
+ai_shop_ume_bak	既有应用或历史库	按库名识别	0	0	858	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:12
+ai_shop_ume_inv	既有应用或历史库	按库名识别	0	0	58	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:13
+ai_shop_ume_inv_rehearsal	备份或演练	按库名识别	0	0	58	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:14
+ai_shop_ume_job_pilot	备份或演练	按库名识别	0	0	4	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:15
+ai_shop_ume_rehearsal	备份或演练	按库名识别	0	0	779	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:16
+ai_shop_ume_report_pilot	备份或演练	按库名识别	0	0	23	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:17
+appops_ume	其他服务	应用运营支撑	0	0	59	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:18
+information_schema	MySQL 系统库	按库名识别	0	0	0	0	84	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:19
+inventory_ume_80	既有应用或历史库	按库名识别	0	0	58	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:20
+inventory_ume_stage	既有应用或历史库	按库名识别	0	0	58	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:21
+mysql	MySQL 系统库	按库名识别	0	0	38	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:22
+n_base	底座或补充证据范围	平台与公共能力合库	37	4				0	0	107	0	109	docs/technical/基础功能域清单/n_base实库表.tsv:1 / docs/technical/design/schema/ddl/01-n_platform.sql:763
+n_common	基础能力库	公共字典、发号、审计、事件与幂等	22	21	33	0	0	33	33	0	0	36	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:23
+n_common_ops_backup_20261128	备份或演练	按库名识别	0	0	1	0	0	1	0	0	0	1	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:24
+n_industry	行业库	餐饮与服务业经营过程	40	50	40	0	0	40	40	0	0	50	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:25
+n_inventory	库存库	商品与原料库存、单据、预留	30	25	25	0	0	25	25	0	0	30	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:26
+n_job	任务库	任务注册与执行	4	4	4	0	0	4	4	0	0	4	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:27
+n_mall	平台商城库	平台商城、套餐采购及订阅	28	28	27	0	0	27	27	0	0	40	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:28
+n_member	会员营销库	会员、营销、权益、储值和评价	41	44	48	0	0	48	48	0	0	60	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:29
+n_member-待迁出	底座或补充证据范围	详见逐表来源	0	9				0	0	0	0	9	docs/technical/design/schema/ddl/07-n_member-待迁出.sql:183
+n_pay	支付库	支付、退款、渠道、线下班次	26	24	47	2	0	49	49	0	0	52	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:30
+n_pay_merchant	支付商户库	支付商户、进件、渠道绑定	22	19	31	12	0	43	43	0	0	45	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:31
+n_pay_rt34_acquiring_p	NearPay 运行结构	NearPay 收单、退款与渠道	0	0	0	42	0	42	0	0	0	42	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:32
+n_pay_rt34_acquiring_s	NearPay 运行结构	NearPay 收单、退款与渠道	0	0	0	42	0	42	0	0	0	42	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:33
+n_pay_rt34_common_p	NearPay 运行结构	NearPay 支付公共能力	0	0	0	17	0	17	0	0	0	17	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:34
+n_pay_rt34_common_s	NearPay 运行结构	NearPay 支付公共能力	0	0	0	17	0	17	0	0	0	17	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:35
+n_pay_rt34_merchant_p	NearPay 运行结构	NearPay 支付商户进件与绑定	0	0	0	41	0	41	0	0	0	41	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:36
+n_pay_rt34_merchant_s	NearPay 运行结构	NearPay 支付商户进件与绑定	0	0	0	41	0	41	0	0	0	41	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:37
+n_pay_rt34_secret_p	NearPay 运行结构	NearPay 支付密钥资产	0	0	0	10	0	10	0	0	0	10	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:38
+n_pay_rt34_secret_s	NearPay 运行结构	NearPay 支付密钥资产	0	0	0	10	0	10	0	0	0	10	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:39
+n_pay_rt34_service_p	NearPay 运行结构	NearPay 支付支持服务	0	0	0	3	0	3	0	0	0	3	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:40
+n_pay_rt34_service_s	NearPay 运行结构	NearPay 支付支持服务	0	0	0	3	0	3	0	0	0	3	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:41
+n_platform	平台基础库	账号、登录、主体、门店、权限、运营	33	39	78	1	0	79	79	0	0	82	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:42
+n_platform_account_backup_20261127	备份或演练	按库名识别	0	0	6	0	0	6	0	0	0	6	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:43
+n_platform_account_joint_20261128	备份或演练	按库名识别	0	0	61	3	0	64	0	0	0	64	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:44
+n_platform_joint_store_end_backup_20261128	备份或演练	按库名识别	0	0	1	0	0	1	0	0	0	1	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:45
+n_platform_opening_backup_20261127_2318	备份或演练	按库名识别	0	0	4	0	0	4	0	0	0	4	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:46
+n_platform_oscar_f1e747666	备份或演练	按库名识别	0	0	13	0	0	13	0	0	0	13	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:47
+n_platform_oscar_f1e747666_r2	备份或演练	按库名识别	0	0	62	1	0	63	0	0	0	63	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:48
+n_report	报表库	报表任务、指标、快照	12	12	12	0	0	12	12	0	0	12	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:49
+n_retailqa166_catalog	联调隔离库	零售联调 · 零售交易结构候选	0	0	1	0	0	1	0	0	0	1	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:50
+n_retailqa166_common	联调隔离库	零售联调 · 公共字典、发号、审计、事件与幂等	0	0	7	0	0	7	0	0	0	7	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:51
+n_retailqa166_industry	联调隔离库	零售联调 · 餐饮与服务业经营过程	0	0	0	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:52
+n_retailqa166_inventory	联调隔离库	零售联调 · 商品与原料库存、单据、预留	0	0	36	0	0	36	0	0	0	36	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:53
+n_retailqa166_pay	联调隔离库	零售联调 · 支付、退款、渠道、线下班次	0	0	3	0	0	3	0	0	0	3	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:54
+n_retailqa166_platform	联调隔离库	零售联调 · 账号、登录、主体、门店、权限、运营	0	0	104	1	0	105	0	0	0	105	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:55
+n_retailqa166_refs	联调隔离库	零售联调 · 零售交易结构候选	0	0	5	0	0	5	0	0	0	5	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:56
+n_retailqa166_service	联调隔离库	零售联调 · 发票、打印、物流、通知及平台服务	0	0	52	3	0	55	0	0	0	55	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:57
+n_retailqa166_trade	联调隔离库	零售联调 · 零售交易结构候选	0	0	25	6	0	31	0	0	0	31	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:58
+n_secret	密钥库	密钥、密文及访问管理	7	7	10	0	0	10	10	0	0	10	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:59
+n_service	平台服务库	发票、打印、物流、通知及平台服务	50	50	52	3	0	55	55	0	0	64	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:60
+n_settle	账务结算库	账务、清结算、出入账	24	15	15	0	0	15	15	0	0	26	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:61
+n_trade	门店交易库	旧版交易结构	79	59	74	0	0	74	0	0	0	98	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:62
+n_trade_ddl_shadow_20261128	备份或演练	按库名识别	0	0	67	0	0	67	0	0	0	67	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:63
+n_trade_full	v2 业务与交易变体	按设计重建的交易库	0	0	69	0	0	69	69	0	0	69	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:64
+n_trade_retail	v2 业务与交易变体	零售交易结构候选	0	0	24	6	0	30	0	0	0	30	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:65
+n_trade_v2	v2 业务与交易变体	既有交易库与历史兼容	0	0	176	0	0	176	176	0	0	176	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:66
+neargo_preview_a	其他服务	按库名识别	0	0	12	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:67
+neargo_preview_b	其他服务	按库名识别	0	0	12	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:68
+neargo_wordpress	其他服务	按库名识别	0	0	12	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:69
+nearpay_prod	NearPay 运行结构	NearPay 既有支付服务	0	0	251	0	0	251	251	0	0	251	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:70
+nearpay_test	其他服务	按库名识别	0	0	149	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:71
+nearpay_test_rehearsal	备份或演练	按库名识别	0	0	149	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:72
+nearpay_ume_stage	其他服务	按库名识别	0	0	1	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:73
+npqa81d28_acquiring_data	联调隔离库	NearPay 沙箱联调	0	0	47	2	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:74
+npqa81d28_acquiring_p	联调隔离库	NearPay 沙箱联调	0	0	0	42	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:75
+npqa81d28_acquiring_s	联调隔离库	NearPay 沙箱联调	0	0	0	42	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:76
+npqa81d28_common_data	联调隔离库	NearPay 沙箱联调	0	0	33	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:77
+npqa81d28_common_p	联调隔离库	NearPay 沙箱联调	0	0	0	17	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:78
+npqa81d28_common_s	联调隔离库	NearPay 沙箱联调	0	0	0	17	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:79
+npqa81d28_merchant_data	联调隔离库	NearPay 沙箱联调	0	0	31	12	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:80
+npqa81d28_merchant_p	联调隔离库	NearPay 沙箱联调	0	0	0	41	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:81
+npqa81d28_merchant_s	联调隔离库	NearPay 沙箱联调	0	0	0	41	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:82
+npqa81d28_secret_data	联调隔离库	NearPay 沙箱联调	0	0	10	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:83
+npqa81d28_secret_p	联调隔离库	NearPay 沙箱联调	0	0	0	10	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:84
+npqa81d28_secret_s	联调隔离库	NearPay 沙箱联调	0	0	0	10	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:85
+npqa81d28_service_data	联调隔离库	NearPay 沙箱联调	0	0	51	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:86
+npqa81d28_service_p	联调隔离库	NearPay 沙箱联调	0	0	0	3	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:87
+npqa81d28_service_s	联调隔离库	NearPay 沙箱联调	0	0	0	3	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:88
+opskit	其他服务	运营流程与审批	0	0	39	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:89
+performance_schema	MySQL 系统库	按库名识别	0	0	117	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:90
+pos_workflow_restore_f560154c37a23021	备份或演练	按库名识别	0	0	582	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:91
+prodqa81_418866de_host	联调隔离库	按库名识别	0	0	574	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:92
+prodqa81_418866de_platform	联调隔离库	按库名识别	0	0	444	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:93
+shopqa81_ca0639fd_common	联调隔离库	按库名识别	0	0	12	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:94
+shopqa81_ca0639fd_host	联调隔离库	按库名识别	0	0	574	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:95
+shopqa81_ca0639fd_platform	联调隔离库	按库名识别	0	0	583	1	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:96
+shopqa81_ca0639fd_trade	联调隔离库	按库名识别	0	0	77	0	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:97
+sys	MySQL 系统库	按库名识别	0	0	1	100	0	0	0	0	0	0	docs/technical/design/数据库设计/数据库v2/01-全量数据库清单.md:98
+打印代理 SQLite	底座或补充证据范围	详见逐表来源	0	0				0	0	0	0	2	backend/print/print-agent/src/main/java/ai/neargo/shop/print/agent/SqliteLocalDispatchStore.java:34
+旧拆库清单·归属待核	底座或补充证据范围	详见逐表来源	0	0				0	0	0	0	71	docs/technical/design/schema/db-split-manifest.csv:2
+迁移对象·归属待核	底座或补充证据范围	详见逐表来源	0	0				0	0	0	0	70	backend-plugins/shop-industry-food/food-core/src/main/resources/db/industry/food/V30__food_service_entitlements_and_banquet_plans.sql:59

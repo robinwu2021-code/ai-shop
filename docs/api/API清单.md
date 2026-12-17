@@ -8,13 +8,13 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1277 个接口**：后端已实现 927（73%）· 前端在调 1099
+**合计 1273 个接口**：后端已实现 924（73%）· 前端在调 1092
 
 ---
 
 ## C 端 `/mp/**` · c-app（消费者）
 
-共 **139** 个接口 ｜ 后端已实现 **134**（96%）｜ 前端在调 **139**
+共 **136** 个接口 ｜ 后端已实现 **131**（96%）｜ 前端在调 **136**
 
 ### after-sale（5）
 
@@ -156,16 +156,13 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | POST | `/mp/member-reach/{reachNo}/opened` | 点推送进店 | — | `ReachOpened` | 🔒 | ✅ | ✅ |
 
-### merchant（8）
+### merchant（5）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/mp/merchant` | 商家列表/搜索 | — | `数组` | — | ✅ | ✅ |
 | GET | `/mp/merchant/{merchantNo}` | 商家详情 | — | `Merchant` | — | ✅ | ✅ |
 | GET | `/mp/merchant/{merchantNo}/acode` | 商家小程序码 | — | `StoreAcode` | — | ✅ | ✅ |
-| POST | `/mp/merchant/apply` | 商家入驻申请 | `MerchantApplyReq` | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
-| GET | `/mp/merchant/apply` | 我的入驻申请状态 | — | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
-| POST | `/mp/merchant/apply/{applyNo}` | 改入驻意向（仅待审核） | `MerchantApplyReq` | `MerchantApplyStatus` | 🔒 | ✅ | ✅ |
 | GET | `/mp/merchant/promoted` | 推荐门店（运营位） | — | `数组` | — | ✅ | ✅ |
 | GET | `/mp/merchant/visited` | 我买过的商家 | — | `数组` | 🔒 | ✅ | ✅ |
 
@@ -332,7 +329,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **509** 个接口 ｜ 后端已实现 **395**（78%）｜ 前端在调 **507**
+共 **514** 个接口 ｜ 后端已实现 **400**（78%）｜ 前端在调 **512**
 
 ### activities（4）
 
@@ -393,6 +390,12 @@
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/brands` | 品牌列表 | — | `ManagementBrandPage` | 🔒 | ✅ | ✅ |
 | POST | `/biz/brands` | 创建品牌 | `ManagementBrandCreateReq` | `Brand` | 🔒 | ✅ | ✅ |
+
+### business-types（1）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/biz/business-types/{typeCode}/plans` | 本店行业的门店套餐与价格 | — | `MallPlanCatalog` | 🔒 | ✅ | ✅ |
 
 ### campaign（3）
 
@@ -1146,6 +1149,13 @@
 | POST | `/biz/store/slug` | 设门店代码（对外链接那一段） | `SetStoreSlugReq` | `Store` | 🔒 | ✅ | ✅ |
 | POST | `/biz/store/status` | 停用/启用门店 | `SetStoreLifecycleReq` | `Store` | 🔒 | ✅ | ✅ |
 
+### store-orders（2）
+
+| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
+|---|---|---|---|---|:---:|:---:|:---:|
+| POST | `/biz/store-orders/refunds` | 门店订单退款 | — | `OrderRefundResult` | 🔒 | ✅ | ✅ |
+| POST | `/biz/store-orders/refunds/preview` | 门店订单退款预览 | — | `OrderRefundPreview` | 🔒 | ✅ | ✅ |
+
 ### store-spec-dims（1）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
@@ -1180,7 +1190,7 @@
 | GET | `/biz/stored-value/plans/{planNo}` | 储值方案详情 | — | `SvPlan` | 🔒 | ✅ | ✅ |
 | PUT | `/biz/stored-value/plans/{planNo}/status` | 启停门店储值方案 | `SvPlanStatusReq` | `SvPlan` | 🔒 | ✅ | ✅ |
 
-### stores（47）
+### stores（49）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1203,6 +1213,8 @@
 | GET | `/biz/stores/{store}/stored-value/effective-policy` | 门店有效策略 | — | `SvEffectivePolicy` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/appointment-slots` | 预约时段列表 | — | `数组` | 🔒 | ✅ | ✅ |
 | POST | `/biz/stores/{storeNo}/appointment-slots` | 开预约时段 | — | `AppointmentSlot` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/entitlements` | 门店权益及来源时间片 | — | `MallStoreRights` | 🔒 | ✅ | ✅ |
+| GET | `/biz/stores/{storeNo}/features` | 门店功能的当前可用状态 | — | `MallStoreFeatures` | 🔒 | ✅ | ✅ |
 | GET | `/biz/stores/{storeNo}/fulfillment/{channel}/impact` | 关掉这一路会影响的在售商品 | — | `数组` | 🔒 | ⬜ | ✅ |
 | POST | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：申报已转账 | `MallOfflineClaimRequest` | `MallOfflineClaim` | 🔒 | ⬜ | ✅ |
 | GET | `/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims` | 平台商城：本单的付款申报 | — | `数组` | 🔒 | ⬜ | ✅ |
@@ -1240,7 +1252,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **629** 个接口 ｜ 后端已实现 **398**（63%）｜ 前端在调 **453**
+共 **623** 个接口 ｜ 后端已实现 **393**（63%）｜ 前端在调 **444**
 
 ### aftersale（5）
 
@@ -1252,7 +1264,7 @@
 | GET | `/ops/after-sales/fast-refund-rule` | getFastRefundRule | — | `FastRefundRule` | — | ✅ | ✅ |
 | POST | `/ops/after-sales/fast-refund-rule` | 售后规则（P-6.1.2）：金额上限 > 0、各时限 ≥ 1 | — | `FastRefundRule` | — | ✅ | ✅ |
 
-### commerce（58）
+### commerce（59）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
@@ -1287,10 +1299,11 @@
 | POST | `/ops/biz-mall/offline/quotes` | 代客报价：买方为 STORE，发起人为真实运营 */ | — | `MallQuoteView` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/orders` | 某门店的订单，按 orderNo 游标翻页 */ | — | `数组` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/orders/{orderNo}` | 订单详情：paymentStatus / fulfillmentStatus / refundStatus 三维独立 */ | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/orders/{orderNo}/recover` | 重试履约：重跑一次结算 / 开通 / 到期处理（后端幂等） | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/approve` | 批准退款：绑定 reviewQuoteNo + approvalDigest，金额不超预览上限 */ | — | `MallRefundView` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/reject` | 拒绝退款：只改变审核请求 | — | `MallRefundView` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/orders/{orderNo}/refunds/{refundNo}/review-quotes` | 退款审核报价：基于买家原请求摘要生成独立的 reviewQuoteNo */ | — | `MallRefundReviewQuoteView` | — | ⬜ | ⬜ |
-| POST | `/ops/biz-mall/orders/{orderNo}/shipments` | 硬件发货（operationNo 幂等，组件/数量/承运/单号不可变） */ | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
+| POST | `/ops/biz-mall/orders/{orderNo}/shipments` | shipMallOrder | — | `MallOrderDetailView` | — | ⬜ | ⬜ |
 | GET | `/ops/biz-mall/products` | 商品列表 */ | — | `数组` | — | ⬜ | ⬜ |
 | POST | `/ops/biz-mall/products` | 新建商品（expectedVersion=0） */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
 | PUT | `/ops/biz-mall/products/{productNo}` | 改商品 */ | — | `MallDraftSaveResult` | — | ⬜ | ⬜ |
@@ -1555,13 +1568,19 @@
 | POST | `/ops/fission-campaigns` | 邀请有礼（P-9.2.1） | — | `FissionCampaign` | — | ✅ | ✅ |
 | POST | `/ops/fission-campaigns/{no}/enabled` | setFissionEnabled | — | `FissionCampaign` | — | ⬜ | ✅ |
 
-### iam（24）
+### iam（30）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/audit-log` | 审计日志（P-1.1.4） | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/biz-role-template/audit` | templateAudit | — | `object` | — | ✅ | ✅ |
+| PUT | `/ops/biz-role-template/availability` | setAvailability | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/biz-role-template/draft` | saveTemplate | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-role-template/history` | templateHistory | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/biz-role-template/publish` | publishTemplate | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-role-templates` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/biz-role/points` | 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`） | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/biz-roles` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-roles` | listBizRoles | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/perm/function/move` | 菜单调序：同级内上移/下移 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/perm/functions` | 功能与功能点全集 —— 权限树的数据源 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/perm/functions/reorder` | 整段重排（拖动用）：传该父级下的**完整顺序** | — | `object` | — | ✅ | ✅ |
@@ -1603,13 +1622,22 @@
 | POST | `/ops/inventory/repair-projection` | 手动补投影（M2） | — | `InvRepairResult` | — | ✅ | ⬜ |
 | POST | `/ops/merchant/{entityNo}/stock-doubt` | 库存存疑打标（M2） | — | `object` | — | ✅ | ⬜ |
 
-### invoice（7）
+### invoice（16）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/invoice-channel-accounts` | 营业人在本环境的开票通道账户与使用中的路由 */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-accounts` | 代建通道账户 | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-accounts/{accountNo}/credentials` | 代录凭据（finance:invoice:credential） | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/invoice-channel-requests` | 开通代办队列（未完成的排前面），按运营数据范围过滤 */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-requests/{requestNo}/claims` | 认领代办：SUBMITTED → PROCESSING */ | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-requests/{requestNo}/rejection` | 驳回代办 | — | `object` | — | ✅ | ⬜ |
+| POST | `/ops/invoice-channel-routes/activations` | 把已核验账户设为使用中 */ | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoice-sellers` | eInvoiceSellers | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/sales-invoice-sellers/{entityNo}/provider-ranges` | 代商家向加值中心领号段 | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/sales-invoice-sellers/{entityNo}/provider-verifications` | 代商家核验加值中心账号 | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/sales-invoice-sellers/{entityNo}/ranges` | 营业人的号段 | — | `数组` | — | ✅ | ⬜ |
+| PUT | `/ops/sales-invoice-sellers/{entityNo}/ranges/{rangeNo}/store` | 把没用过的主体共用号段（\"*\"）改派到某家店 */ | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoice-transmissions` | eInvoiceTransmissions | — | `object` | — | ✅ | ⬜ |
 | GET | `/ops/sales-invoices` | eInvoices | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/sales-invoices/{invoiceNo}/provider-checks` | 代商家向服务商查单并对账 */ | — | `object` | — | ✅ | ⬜ |
@@ -1820,42 +1848,20 @@
 | POST | `/ops/payments/recon-diffs/{diffNo}/ignore` | 忽略一条差异（如渠道手续费导致的分位差） | — | `ReconDiff` | — | ⬜ | ⬜ |
 | POST | `/ops/payments/recon-diffs/{diffNo}/resolve` | 处置一条差异（P-4.2.1 / 4.2.2） | — | `ReconDiff` | — | ⬜ | ⬜ |
 
-### payops（23）
+### payops（2）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/order-payment-resolutions` | orderPaymentResolutions | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/order-payment-resolutions/{payNo}/{paymentNo}/refund` | refundOrderPaymentResolution | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/payments/apps` | payOpsApps | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/payments/apps/{appNo}/credentials` | payOpsAppCredentials | — | `数组` | — | ✅ | ⬜ |
-| POST | `/ops/payments/apps/{appNo}/credentials/{kind}/{version}/revoke` | 吊销即时生效：下一次用这一版签的请求就 401 */ | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/payments/apps/{appNo}/grants` | payOpsAppGrants | — | `数组` | — | ✅ | ⬜ |
-| GET | `/ops/payments/exceptions` | payOpsExceptions | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/payments/exceptions/{id}/ignore` | payOpsIgnoreException | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/payments/exceptions/{id}/refund` | 原路退回那一笔多收的钱（不碰已关支付单的余额） */ | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/payments/notifies` | payOpsNotifies | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/payments/notifies/{id}/resend` | payOpsResendNotify | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/payments/orders` | payOpsOrders | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/payments/orders/{no}` | payOpsOrder | — | `object` | — | ⬜ | ⬜ |
-| GET | `/ops/payments/platform-keys` | payOpsPlatformKeys | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/payments/platform-keys/{keyId}/versions` | payOpsPlatformKeyVersions | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/payments/platform-keys/{keyId}/versions/{version}/enable` | 两人：启用人不能是录入人（后端 70088） */ | — | `object` | — | ✅ | ✅ |
-| POST | `/ops/payments/platform-keys/{keyId}/versions/{version}/revoke` | payOpsRevokePlatformKey | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/payments/qr-codes` | payOpsQrCodes | — | `数组` | — | ✅ | ✅ |
-| PUT | `/ops/payments/qr-codes/{qrCode}/disabled` | payOpsDisableQrCode | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/payments/refunds` | payOpsRefunds | — | `数组` | — | ✅ | ✅ |
-| POST | `/ops/payments/refunds/{no}/review` | 两人复核：同一人不能通过两次 | — | `object` | — | ⬜ | ⬜ |
-| GET | `/ops/payments/request-logs` | payOpsRequestLogs | — | `数组` | — | ✅ | ✅ |
-| GET | `/ops/payments/request-logs/{id}` | payOpsRequestLog | — | `object` | — | ✅ | ✅ |
 
-### print（4）
+### print（3）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
+| GET | `/ops/print/alerts` | Scoped alerts derived from print state; optional severity filter (CRITICAL / WARN / INFO). */ | — | `数组` | — | ✅ | ⬜ |
 | GET | `/ops/print/health` | Scoped fleet health from PrintMonitorDtos. */ | — | `PrintFleetHealth` | — | ✅ | ⬜ |
-| GET | `/ops/print/incidents` | Scoped incident page; backend status codes pass through unchanged. */ | — | `object` | — | ✅ | ⬜ |
-| GET | `/ops/print/operations/{operationNo}` | Read an operation only within the explicit target. */ | — | `PrintOperation` | — | ✅ | ⬜ |
-| POST | `/ops/print/reconciliations` | Audited maintenance; same key is retained for exact-intent error recovery. */ | — | `PrintOperation` | — | ✅ | ⬜ |
+| POST | `/ops/print/reconciliations` | Audited maintenance; same key is retained for exact-intent error recovery. The result is returned once, there is no operation lookup. */ | — | `PrintOperation` | — | ✅ | ⬜ |
 
 ### product（48）
 

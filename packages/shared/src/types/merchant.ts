@@ -394,6 +394,8 @@ export interface BizScope {
   groupNos: string[];
   /** 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` */
   staffRoles: (StaffRole | "OWNER")[];
+  /** 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 */
+  staffRoleNames?: Record<string, string>;
   /**
    * 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。
    *
@@ -401,6 +403,18 @@ export interface BizScope {
    * 货架是商家自己摆的（店里怎么摆）。
    */
   categoryCodes?: string[];
+  /** 登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3） */
+  userNo?: string;
+  /** 员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它 */
+  staffNo?: string;
+  /** 显示名：员工姓名，取不到时用手机或邮箱 */
+  displayName?: string;
+  /** 工号（商家自定）；没设时为 null */
+  employeeCode?: string | null;
+  /** 本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏 */
+  pinEnabled?: boolean;
+  /** 当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5） */
+  loginCode?: string | null;
   /**
    * 平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。
    *
@@ -1196,6 +1210,14 @@ export interface MerchantStaff {
   status: StaffStatus;
   /** 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" */
   roles: StoreRole[];
+  /** 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） */
+  accountKind?: 'CONTACT' | 'STORE_ONLY';
+  /** 拿着临时密码、还没改过（「待改密碼」） */
+  pwdChangeRequired?: boolean;
+  /** 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 */
+  tempPassword?: string;
+  /** 临时密码过期时间（24 小时） */
+  tempPasswordExpiresAt?: string;
 }
 /**
  * 一条员工与授权的变更记录（B-11.10.3）。
@@ -1234,6 +1256,8 @@ export interface MerchantRole {
   name: string;
   /** 平台预置：**只读**，要改先「复制为自定义角色」 */
   builtin: boolean;
+  /** 当前门店是否允许新分配。关闭后已授权员工仍可使用。 */
+  assignable?: boolean;
   /** 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 */
   perms: string[];
   /** 与 `perms` 一一对应的中文短说明 */

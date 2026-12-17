@@ -20,14 +20,14 @@ public class ActivityOrderFactsPortImpl implements ActivityOrderFactsPort {
     @Override public Fact find(String tenantNo,String orderNo,String entityNo,String storeNo) {
         return DataScopeContext.executeWithoutScope(() -> {
             var sub=orders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getTenantNo,tenantNo).eq(OrdSubOrder::getOrderNo,orderNo)
+                    .eq(OrdSubOrder::getTenantNo,tenantNo).eq(OrdSubOrder::getPayGroupNo,orderNo)
                     .eq(OrdSubOrder::getEntityNo,entityNo).eq(OrdSubOrder::getStoreNo,storeNo));
             if(sub==null) return null;
             int quantity=items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                    .eq(OrdItem::getTenantNo,tenantNo).eq(OrdItem::getSubOrderNo,sub.getSubOrderNo()))
+                    .eq(OrdItem::getTenantNo,tenantNo).eq(OrdItem::getStoreOrderNo,sub.getStoreOrderNo()))
                     .stream().filter(l -> !Boolean.TRUE.equals(l.getIsGift()))
                     .mapToInt(OrdItem::getQty).reduce(0,Math::addExact);
-            return new Fact(sub.getSubOrderNo(),sub.getUserNo(),sub.getStatus(),sub.getGoodsAmount(),quantity);
+            return new Fact(sub.getStoreOrderNo(),sub.getUserNo(),sub.getStatus(),sub.getGoodsAmount(),quantity);
         });
     }
 }

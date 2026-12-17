@@ -188,7 +188,7 @@ class ManualCounterPrivacyIT extends CheckoutFlowFixture {
                     return null;
                 });
         jdbc.update(
-                "UPDATE ord_sub_order SET guest_no='unrelated-guest' WHERE sub_order_no=?",
+                "UPDATE ord_store_order SET guest_no='unrelated-guest' WHERE store_order_no=?",
                 created.subOrderNo());
         try {
             asBuyer(
@@ -200,7 +200,7 @@ class ManualCounterPrivacyIT extends CheckoutFlowFixture {
                     });
         } finally {
             jdbc.update(
-                    "UPDATE ord_sub_order SET guest_no=? WHERE sub_order_no=?",
+                    "UPDATE ord_store_order SET guest_no=? WHERE store_order_no=?",
                     registration.guestNo(),
                     created.subOrderNo());
         }
@@ -223,7 +223,7 @@ class ManualCounterPrivacyIT extends CheckoutFlowFixture {
                 });
         assertThat(
                         jdbc.queryForMap(
-                                "SELECT customer_kind,user_no,guest_no FROM ord_order WHERE order_no=?",
+                                "SELECT customer_kind,user_no,guest_no FROM ord_pay_group WHERE pay_group_no=?",
                                 created.orderNo()))
                 .containsEntry("customer_kind", "GUEST")
                 .containsEntry("user_no", null)
@@ -301,7 +301,7 @@ class ManualCounterPrivacyIT extends CheckoutFlowFixture {
                 .doesNotContain(unclaimed.created().subOrderNo());
         assertThat(
                         jdbc.queryForObject(
-                                "SELECT user_no FROM ord_order WHERE order_no=?",
+                                "SELECT user_no FROM ord_pay_group WHERE pay_group_no=?",
                                 String.class,
                                 unclaimed.created().orderNo()))
                 .isNull();

@@ -23,9 +23,9 @@ public class OrdRefundObligation extends BaseEntity {
     private String afterSaleNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
-    /** 义务类型：CASH 退现金、COUPON 退券、POINTS 退还/扣回积分、STORED_VALUE 退储值、ENTITLEMENT 退卡项权益、STOCK 回补库存 */
+    /** 义务类型：CASH 退现金、CARD 原路退刷卡、COLLECT 原路退收款码或付款链接、COUPON 退券、POINTS 退还/扣回积分、STORED_VALUE 退储值、ENTITLEMENT 退卡项权益、STOCK 回补库存 */
     private String kind;
 
     /** 该项退还的来源编号：原付款流水号、券号、积分流水号、库存单号 */

@@ -18,10 +18,10 @@ WITH execution_facts AS (
       JOIN ord_after_sale a ON a.after_sale_no=e.after_sale_no AND a.deleted=0
      WHERE e.deleted=0 AND e.tenant_no='MAIN'
 ), quantities AS (
-    SELECT sub_order_no, COUNT(*) AS item_rows, SUM(qty) AS ordered_qty,
+    SELECT store_order_no, COUNT(*) AS item_rows, SUM(qty) AS ordered_qty,
            SUM(refunded_qty) AS historical_refunded_qty,
            SUM(CASE WHEN refunded_qty IS NULL OR refunded_qty<0 OR refunded_qty>qty THEN 1 ELSE 0 END) AS suspect_rows
-      FROM ord_item WHERE deleted=0 AND tenant_no='MAIN' GROUP BY sub_order_no
+      FROM ord_item WHERE deleted=0 AND tenant_no='MAIN' GROUP BY store_order_no
 ), obligations AS (
     SELECT execution_no,
            SUM(CASE WHEN kind='COUPON' THEN 1 ELSE 0 END) AS benefit_rows,
@@ -32,7 +32,7 @@ WITH execution_facts AS (
     SELECT sub_order_no, COUNT(*) AS bill_rows, GROUP_CONCAT(DISTINCT status ORDER BY status) AS bill_states
       FROM stl_bill WHERE deleted=0 AND tenant_no='MAIN' GROUP BY sub_order_no
 )
-SELECT a.id AS next_cursor, a.after_sale_no, a.sub_order_no, a.status AS after_sale_status,
+SELECT a.id AS next_cursor, a.after_sale_no, a.store_order_no, a.status AS after_sale_status,
        s.status AS order_status, s.refunded_minor AS historical_business_refunded_minor,
        e.execution_no, e.closure_version, e.closure_status, e.financial_state, e.confirmed_cash_minor,
        e.resource_status, o.benefit_rows, o.benefit_pending, o.stock_pending,
@@ -48,11 +48,11 @@ SELECT a.id AS next_cursor, a.after_sale_no, a.sub_order_no, a.status AS after_s
             WHEN e.closure_version=1 THEN 'LEGACY_PROTOCOL'
             ELSE 'NO_LOCAL_CLOSURE_DIFFERENCE' END AS review_reason
   FROM ord_after_sale a
-  JOIN ord_sub_order s ON s.sub_order_no=a.sub_order_no AND s.deleted=0
+  JOIN ord_store_order s ON s.store_order_no=a.store_order_no AND s.deleted=0
   LEFT JOIN execution_facts e ON e.after_sale_no=a.after_sale_no
-  LEFT JOIN quantities q ON q.sub_order_no=a.sub_order_no
+  LEFT JOIN quantities q ON q.store_order_no=a.store_order_no
   LEFT JOIN obligations o ON o.execution_no=e.execution_no
-  LEFT JOIN ord_refund_coupon_scope c ON c.order_no=a.order_no
-  LEFT JOIN bills b ON b.sub_order_no=a.sub_order_no
+  LEFT JOIN ord_refund_coupon_scope c ON c.order_no=a.pay_group_no
+  LEFT JOIN bills b ON b.sub_order_no=a.store_order_no
  WHERE a.deleted=0 AND a.tenant_no='MAIN' AND a.id>0
  ORDER BY a.id LIMIT 1000;

@@ -56,7 +56,7 @@ public class MybatisShipmentWriteStore implements ShipmentWriteStore {
         for (OrdItem item : rows) {
             requireOne(DataScopeContext.executeWithoutScope(() -> items.update(null,
                     Wrappers.<OrdItem>lambdaUpdate().eq(OrdItem::getId, item.getId())
-                            .eq(OrdItem::getSubOrderNo, item.getSubOrderNo()).eq(OrdItem::getVersion, item.getVersion())
+                            .eq(OrdItem::getStoreOrderNo, item.getStoreOrderNo()).eq(OrdItem::getVersion, item.getVersion())
                             .set(OrdItem::getShipmentNo, item.getShipmentNo())
                             .set(OrdItem::getShippedQty, item.getShippedQty())
                             .set(OrdItem::getVersion, item.getVersion() + 1))));

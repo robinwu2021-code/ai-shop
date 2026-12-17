@@ -73,7 +73,7 @@ public class ManagementRepository {
   for(String field:List.of("created_by","updated_by"))if(row.containsKey(field)){
    String key=str(row,field);Map<String,Object> actor=null;
    if(key!=null&&key.startsWith("MCH:"))actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND mch_account_no=? AND deleted=0",str(row,"tenant_no"),key.substring(4));
-   if(key!=null&&key.startsWith("USER:"))actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND user_no=? AND deleted=0 ORDER BY mch_account_no LIMIT 1",str(row,"tenant_no"),key.substring(5));
+   if(key!=null&&key.startsWith("USER:"))actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND login_no=? AND deleted=0 ORDER BY mch_account_no LIMIT 1",str(row,"tenant_no"),key.substring(5));
    result.put(field.equals("created_by")?"createdByLabel":"updatedByLabel",actor==null||str(actor,"display_name")==null?"—":str(actor,"display_name"));
   }
   if(row.containsKey("grant_no")){
@@ -82,7 +82,7 @@ public class ManagementRepository {
    String column=switch(type){case "SPACE"->"management_no";case "BRAND"->"brand_no";case "CHAIN"->"chain_no";case "STORE_GROUP"->"group_no";case "STORE"->"store_no";case "ENTITY"->"entity_no";default->null;};
    var resource=table==null?null:one("SELECT name FROM "+table+" WHERE tenant_no=? AND "+column+"=? AND deleted=0",tenant,no);
    result.put("resourceName",resource==null?type:str(resource,"name"));
-   String actorKey=str(row,"actor_no");var actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND "+(actorKey.startsWith("MCH:")?"mch_account_no":"user_no")+"=? AND deleted=0 ORDER BY mch_account_no LIMIT 1",tenant,actorKey.substring(actorKey.indexOf(':')+1));
+   String actorKey=str(row,"actor_no");var actor=one("SELECT display_name FROM mch_account WHERE tenant_no=? AND "+(actorKey.startsWith("MCH:")?"mch_account_no":"login_no")+"=? AND deleted=0 ORDER BY mch_account_no LIMIT 1",tenant,actorKey.substring(actorKey.indexOf(':')+1));
    result.put("actorLabel",actor==null||str(actor,"display_name")==null?"—":str(actor,"display_name"));
   }
   return result;

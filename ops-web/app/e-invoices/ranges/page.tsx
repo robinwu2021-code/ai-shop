@@ -161,7 +161,7 @@ function Ranges({ c, verify }: { c: Copy; verify: boolean }) {
 }
 
 /** 当期 ACTIVE 号段按店汇总：各店专用剩余，加主体共用剩余（每家店都能用）。 */
-export function storeSummary(ranges: EInvoiceRange[]): { shared: number; stores: [string, number][] } {
+function storeSummary(ranges: EInvoiceRange[]): { shared: number; stores: [string, number][] } {
   let shared = 0;
   const own = new Map<string, number>();
   for (const r of ranges) {

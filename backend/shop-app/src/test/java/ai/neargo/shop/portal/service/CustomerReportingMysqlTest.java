@@ -44,6 +44,8 @@ class CustomerReportingMysqlTest {
   }
   @Test void registrationsIncludeUnbuiltAccountsAndScopeBeforeCountsPagingAndTrend(){
     var r=reporting.registrations(all,filter(null,null,1,1));assertEquals(3,r.total());assertEquals(1,r.withoutStores());assertEquals(3,r.newLast30Days());assertEquals(30,r.trend().size());assertEquals("U0",r.page().records().getFirst().userNo());
+    assertEquals(List.of("U0","U2","U1"),reporting.registrations(all,filter(null,null,1,20)).page().records().stream().map(Registration::userNo).toList());
+    assertTrue(reporting.registrationStores(all,"STAFF1").isEmpty());assertTrue(reporting.registrationStores(all,"EXOWNER").isEmpty());
     var scoped=reporting.registrations(one,filter(null,null,1,1));assertEquals(1,scoped.total());assertEquals(0,scoped.withoutStores());assertEquals("U1",scoped.page().records().getFirst().userNo());assertEquals(2,scoped.page().records().getFirst().storeCount());assertEquals(1,scoped.newLast30Days());
     assertEquals(0,reporting.registrations(empty,filter(null,null,1,20)).total());assertTrue(reporting.registrationStores(one,"U2").isEmpty());assertEquals(List.of("S1","S2"),reporting.registrationStores(one,"U1").stream().map(StoreLink::storeNo).toList());
   }
@@ -73,16 +75,17 @@ class CustomerReportingMysqlTest {
     // Full MySQL9 historical replay normalizes legacy tables to 0900; V648 remains frozen at 520.
     db.execute("ALTER TABLE usr_account CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
     db.execute("ALTER TABLE mch_account CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+    db.execute("ALTER TABLE mch_login CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
     assertEquals("U1",reporting.operatingEntity(all,"OE0").ownerUserNo());
     assertEquals("U1",reporting.operatingEntity(one,"OE0").ownerUserNo());
     assertThrows(BizException.class,()->reporting.operatingEntity(empty,"OE0"));
     assertThrows(BizException.class,()->reporting.operatingEntity(one,"OE2"));
-    db.update("UPDATE usr_account SET status='BANNED' WHERE tenant_no='MAIN' AND user_no='U1'");
+    db.update("UPDATE mch_login SET status='DISABLED' WHERE tenant_no='MAIN' AND login_no='U1'");
     assertThrows(BizException.class,()->reporting.operatingEntity(all,"OE0"));
   }
   @Test void operatingEntityBootstrapReturnsRealOwnerOnlyWithinTrustedScope(){
     var r=reporting.operatingEntity(one,"OE1");assertEquals("U1",r.ownerUserNo());assertEquals("TW",r.market());assertEquals(Set.of("PAYMENT_MERCHANT_CREATE"),r.allowedActions());assertEquals("U1",reporting.operatingEntity(one,"OE0").ownerUserNo());
     assertThrows(BizException.class,()->reporting.operatingEntity(one,"OE2"));assertThrows(BizException.class,()->reporting.operatingEntity(empty,"OE0"));assertThrows(BizException.class,()->reporting.operatingEntity(all,"OFF"));
-    db.update("UPDATE usr_account SET status='BANNED' WHERE tenant_no='MAIN' AND user_no='U1'");assertThrows(BizException.class,()->reporting.operatingEntity(all,"OE1"));
+    db.update("UPDATE mch_login SET status='DISABLED' WHERE tenant_no='MAIN' AND login_no='U1'");assertThrows(BizException.class,()->reporting.operatingEntity(all,"OE1"));
   }
 }

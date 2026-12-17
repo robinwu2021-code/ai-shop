@@ -119,6 +119,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private CheckBusinessGuardService checkGuard;
     private ServiceSlotLifecycle slots;
 
+    /** 订单改造 V2：这桌正在结帐（已建门店订单、收款中）时不再加菜，结帐取消后照常 */
+    private ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts;
+
+    @Autowired(required = false)
+    public void setCheckoutGuard(ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts) {
+        this.checkouts = checkouts;
+    }
+
     @Autowired(required = false)
     public void businessLifecycles(
             @Lazy CheckBusinessGuardService checkGuard, @Lazy ServiceSlotLifecycle slots) {
@@ -430,6 +438,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             }
             batch = existing;
         } else {
+            if (checkouts != null && cart.getCheckNo() != null
+                    && sql(() -> checkouts.activeCheckoutCount(entity, cart.getCheckNo())) != 0)
+                throw conflict();
             if ("DINE_IN".equals(cart.getFulfillment()))
                 carts.requireDiningRoomCart(entity, store, req.cartNo());
             var source = source(req.cartNo(), req.version());

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.TestStoreCategory;
 import org.junit.jupiter.api.DisplayName;
@@ -468,14 +469,11 @@ class GoodsIntegrityFlowTest {
 
     /** 走完「入驻 → 通过 → 重新登录」，返回可用于 /biz/** 的 token。 */
     private String merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         String bd = TestLogin.operator(mvc(), json, "bd", "bd123");
         assertThat(postJson(bd, "/ops/merchant/apply/" + applyNo + "/audit", "{\"approved\":true}")

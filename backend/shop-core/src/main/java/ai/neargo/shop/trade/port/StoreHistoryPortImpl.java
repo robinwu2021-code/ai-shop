@@ -34,19 +34,19 @@ public class StoreHistoryPortImpl implements StoreHistoryPort {
     public List<PurchasedSku> skusOfOrder(String userNo, String orderNo) {
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, orderNo)
+                        .eq(OrdSubOrder::getPayGroupNo, orderNo)
                         .eq(OrdSubOrder::getUserNo, userNo)));   // ★ 归属校验，别人的单查不到
         if (subs.isEmpty()) {
             return List.of();
         }
-        List<String> subNos = subs.stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> subNos = subs.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         long boughtAt = subs.stream().mapToLong(s -> s.getCreatedAt() == null ? 0L
                 : s.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                 .max().orElse(0L);
 
         return DataScopeContext.executeWithoutScope(() ->
                         itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                                .in(OrdItem::getSubOrderNo, subNos))).stream()
+                                .in(OrdItem::getStoreOrderNo, subNos))).stream()
                 // 赠品由促销规则实时算，加回购物车会变成一件白拿的正价商品
                 .filter(i -> !Boolean.TRUE.equals(i.getIsGift()))
                 .map(i -> new PurchasedSku(i.getGoodsNo(), i.getSkuNo(), i.getTitle(), i.getSpec(),
@@ -68,17 +68,17 @@ public class StoreHistoryPortImpl implements StoreHistoryPort {
 
         Map<String, Long> boughtAt = new LinkedHashMap<>();
         for (OrdSubOrder s : subs) {
-            boughtAt.put(s.getSubOrderNo(), s.getCreatedAt() == null ? 0L
+            boughtAt.put(s.getStoreOrderNo(), s.getCreatedAt() == null ? 0L
                     : s.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
         }
 
         List<OrdItem> items = DataScopeContext.executeWithoutScope(() ->
                 itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                        .in(OrdItem::getSubOrderNo, boughtAt.keySet())));
+                        .in(OrdItem::getStoreOrderNo, boughtAt.keySet())));
 
         Map<String, PurchasedSku> agg = new LinkedHashMap<>();
         for (OrdItem i : items) {
-            long at = boughtAt.getOrDefault(i.getSubOrderNo(), 0L);
+            long at = boughtAt.getOrDefault(i.getStoreOrderNo(), 0L);
             PurchasedSku cur = agg.get(i.getSkuNo());
             int count = (cur == null ? 0 : cur.buyCount()) + 1;
             // 保留**最近一次**的成交价：涨价提示要跟最近那次比，不是第一次

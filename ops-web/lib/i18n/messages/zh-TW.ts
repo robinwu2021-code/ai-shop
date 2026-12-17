@@ -56,6 +56,12 @@ export const zhTW: Messages = {
     backHome: "返回工作臺",
   },
   login: {
+    badCredentials: "使用者名稱或密碼錯誤，請重新輸入",
+    badCode: "驗證碼不正確或已過期，請重新輸入或返回重新登入",
+    tooManyAttempts: "登入失敗次數過多，帳號已暫時鎖定，請 15 分鐘後再試",
+    serviceUnavailable: "登入服務暫時無法使用，請稍後再試（不是帳號或密碼的問題）",
+    serviceUnreachable: "無法連線到登入服務，請檢查網路後重試",
+    serviceError: "登入服務發生錯誤，請稍後再試；多次出現請聯絡管理員",
     mustChangeTitle: "設定新密碼",
     mustChangeHint: "目前是初始密碼，設定新密碼後繼續",
     confirmPassword: "確認新密碼",

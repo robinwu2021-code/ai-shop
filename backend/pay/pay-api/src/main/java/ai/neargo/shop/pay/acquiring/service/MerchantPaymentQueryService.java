@@ -45,10 +45,25 @@ public interface MerchantPaymentQueryService {
     record PaymentPage(List<PaymentRow> items, String nextCursor) {
     }
 
-    /** @param bizRef 只有 source=ORDER 有：业务单类型与单号 */
+    /**
+     * @param bizRef     业务单类型与单号：source=ORDER、推给终端的业务单，以及带业务单号的收款单（near-pay N09）
+     * @param payEntry   收款入口（订单维度代码 §6）：CARD_TERMINAL / SCAN_CUSTOMER / SHOW_QR / STATIC_QR / PAY_LINK /
+     *                   ONLINE_CHECKOUT；near-pay 没升级时为 null
+     * @param payState   付款状态（维度代码 §8）：UNPAID / TO_CONFIRM / PAID / PARTIAL_REFUNDED / REFUNDED / EXPIRED /
+     *                   VOIDED / CANCELLED；near-pay 没升级时为 null
+     * @param operatorNo 建单员工（商家账号号）
+     */
     record PaymentRow(String payOrderNo, String source, String channel, String method, String currency,
                       long amountMinor, long paidMinor, long refundedMinor, String status, String payerMasked,
-                      String cardLast4, String terminalLabel, BizRef bizRef, Long succeededAt, Long createdAt) {
+                      String cardLast4, String terminalLabel, BizRef bizRef, Long succeededAt, Long createdAt,
+                      String payEntry, String payState, String operatorNo) {
+        /** 加三个维度字段前的构造（旧链路、测试） */
+        public PaymentRow(String payOrderNo, String source, String channel, String method, String currency,
+                          long amountMinor, long paidMinor, long refundedMinor, String status, String payerMasked,
+                          String cardLast4, String terminalLabel, BizRef bizRef, Long succeededAt, Long createdAt) {
+            this(payOrderNo, source, channel, method, currency, amountMinor, paidMinor, refundedMinor, status, payerMasked,
+                    cardLast4, terminalLabel, bizRef, succeededAt, createdAt, null, null, null);
+        }
     }
 
     record BizRef(String kind, String no) {
@@ -95,8 +110,13 @@ public interface MerchantPaymentQueryService {
     record Failure(String code, String message) {
     }
 
+    /** @param pendingReason 处理中的子原因：{@code MANUAL_CONFIRM} 待人工确认；@param failCode 失败时渠道给的原因码 */
     record RefundItem(String payRefundNo, long amountMinor, String reason, String requestedBy, String status,
-                      Long createdAt, Long succeededAt) {
+                      Long createdAt, Long succeededAt, String pendingReason, String failCode) {
+        public RefundItem(String payRefundNo, long amountMinor, String reason, String requestedBy, String status,
+                          Long createdAt, Long succeededAt) {
+            this(payRefundNo, amountMinor, reason, requestedBy, status, createdAt, succeededAt, null, null);
+        }
     }
 
     /** @param kind CREATED / PAID / FAILED / CLOSED / REFUND_REQUESTED / REFUND_SUCCEEDED；文案由端上按码出 */

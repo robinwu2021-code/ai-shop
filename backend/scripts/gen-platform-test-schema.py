@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """平台基础库的 H2 测试建表脚本：已换到新表的平台表按新库设计建（TDD-平台基础库换表 §2 第 2 步）。
 
-来源：backend/shop-app/src/test/resources/db/n_platform/V1__platform_design.sql（新库设计，01-n_platform.sql 的测试副本）
+来源：backend/shop-app/src/test/resources/db/n_base/V1__platform_design.sql（新库设计，01-n_base.sql 的测试副本）
       加 V2__platform_supplement.sql（设计之外、代码需要的补充）。
 产物：backend/shop-app/src/test/resources/schema-platform-test.sql，h2db profile 在 schema-test.sql **之前**执行。
 做法与商品领域相同（见 gen-product-test-schema.py 的说明）：先按新定义 CREATE IF NOT EXISTS，同名旧建表随之跳过；
@@ -21,8 +21,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DESIGN = ROOT / "backend/shop-app/src/test/resources/db/n_platform/V1__platform_design.sql"
-SUPPLEMENT = ROOT / "backend/shop-app/src/test/resources/db/n_platform/V2__platform_supplement.sql"
+DESIGN = ROOT / "backend/shop-app/src/test/resources/db/n_base/V1__platform_design.sql"
+SUPPLEMENT = ROOT / "backend/shop-app/src/test/resources/db/n_base/V2__platform_supplement.sql"
 OUT = ROOT / "backend/shop-app/src/test/resources/schema-platform-test.sql"
 # 挂在旧表上的过渡触发器：旧表由 schema-test.sql 建，所以单独一个文件、在它之后执行
 OUT_AFTER = ROOT / "backend/shop-app/src/test/resources/schema-platform-test-after.sql"
@@ -51,12 +51,15 @@ TABLES = [
     "mch_settlement_designation",  # n_base 四域 WP2：结算指定挂 CHAIN（V2 补表）
     "mch_brand_financial_change",  # G4 储值期间入退（V2 补表，在途门店列代替旧表的占位行）
     "mch_store_end_grant",         # 连锁准入读门店权益时间片（平台库里的那份，由商城交付写入）
+    "commerce_event_inbox",        # 建分店防重（V2 补表）
     "ops_staff",                   # I 运营账号（原 sys_ops_staff，只改表名）
     "mch_operating_entity",        # I 经营主体（Q8：V2 补表，幂等走统一防重）
     "mch_device_binding",          # 设备当前门店（V2 补表，TDD-n_base四域落地 WP5 切店）
     "mch_hq_release", "mch_hq_release_store",  # n_base 四域 WP5 总部下发（挂连锁，V2 补下发内容与范围）
     "mch_chain_franchise",         # n_base 四域 WP6：加盟合约（V2 补表）
     "mch_store_group", "mch_store_group_member",  # n_base 四域 WP6：门店分组（V2 补表）
+    "mch_manager_grant",           # TDD-POS统一登录与角色权限 S-4：店长授权单（V2 补表）
+    "mch_login", "mch_login_credential",  # TDD-商家端独立登录与员工帐号 W1：商家登录人与凭证（V2 补表）
 ]
 
 # 过渡列：同名表里新设计去掉了、平台代码还在用的列（列定义取自旧测试库）。换完对应那一项就从这里删
@@ -199,7 +202,7 @@ def render():
     tables = {t: list(design[t]) for t in TABLES}
     apply_supplement(tables)
     out = ["-- 【自动生成，勿手改】由 backend/scripts/gen-platform-test-schema.py 生成。",
-           "-- 已换到新结构的平台表按新库设计（db/n_platform V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。",
+           "-- 已换到新结构的平台表按新库设计（db/n_base V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。",
            "-- 过渡列（新设计已去掉、平台代码还在用，换完对应那一项即删）：" +
            ("；".join(f"{t}.{c}" for t, cs in TRANSITIONAL.items() for c in cs) or "无"),
            ""]
@@ -222,6 +225,8 @@ def render():
         out.append(",\n".join(body))
         out.append(");")
         out.append("")
+    out.extend(["CREATE TABLE IF NOT EXISTS mch_role_local (", "  tenant_no VARCHAR(32) NOT NULL,",
+                "  entity_no VARCHAR(32) NOT NULL,", "  PRIMARY KEY (tenant_no,entity_no)", ");", ""])
     out.extend(TRIGGERS)
     out.append("")
     return "\n".join(out)

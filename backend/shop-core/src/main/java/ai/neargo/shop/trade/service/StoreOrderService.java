@@ -6,7 +6,7 @@ import java.util.List;
  * 门店零售单（TDD-统一订单与开票资料，ADR-065）：店员在 POS 给散客建单，订单行自带开票品名与课税别。
  *
  * <p><b>为什么另开一条建单路径</b>：C 端结账、行业单都按 SKU 走统一试算，自订行（直接输入金额）进不去；
- * 美业柜台单只收到店核销服务。这里直接落 {@code ord_order / ord_sub_order / ord_item}，一单一子单，
+ * 美业柜台单只收到店核销服务。这里直接落 {@code ord_store_order / ord_item}，不建合并支付单（订单改造 K3），
  * 不经促销引擎 —— POS 的改价、整单优惠由店员录入、按成交价收款。
  *
  * <p>作用域（主体、门店、操作人）与操作人持有的两项附加权限由调用方从 {@code BizContext} 取，请求体不收。
@@ -19,19 +19,49 @@ public interface StoreOrderService {
      */
     StoreSaleView create(Scope scope, CreateCmd cmd);
 
-    StoreSaleView get(Scope scope, String orderNo);
+    /**
+     * 收银机断网时卖的单，联网后补进来（TDD-手持收银机离线同步-第二批）。只记账：不锁也不扣库存（收银机另报线下卖出）、
+     * 不自动开票；按当时的成交价收，货号已不在就记成手输行；停业、停用的店也收（钱已经收了）。同一 {@code clientOrderNo} 回原单。
+     * 餐饮整桌：对得上那桌还没结的帐就回结帐建的门店订单（收款记在它上面，付清后自动关桌），对不上照旧另记一张。
+     */
+    OfflineImportResult importOffline(Scope scope, OfflineImportCmd cmd);
+
+    /** 离线补传的单在 {@code ord_store_order.pay_scene} 上的标记：付清时间取实收时间，不补打小票、不提醒来新单 */
+    String SCENE_OFFLINE = "POS_OFFLINE";
+
+    /** @param staffNo 当时收银的店员；@param orderedAt 当时的下单时间；@param tableCode 餐饮整桌收款的桌号，其余为空 */
+    record OfflineImportCmd(String idempotencyKey, String clientOrderNo, String localNo, String deviceId, String staffNo,
+            java.time.Instant orderedAt, String currency, long totalMinor, String memberNo, boolean quickPay,
+            String tableCode, List<OfflineLine> lines) {}
+
+    record OfflineLine(String skuNo, String name, int quantity, long unitPriceMinor, long discountMinor, boolean gift,
+            String taxType) {}
+
+    record OfflineImportResult(String orderNo, String subOrderNo, String memberNo, boolean duplicate) {}
+
+    /** 挂单先取号并取得门店归属锁，交易事务内由收银流程锁定挂单，再决定是否建单。 */
+    <T> T withHeldSale(Scope scope, CreateCmd cmd,
+            java.util.function.Function<java.util.function.Supplier<StoreSaleView>, T> checkout);
+
+    StoreSaleView get(Scope scope, String storeOrderNo);
+
+    /**
+     * 没付款的快捷支付单自动取消（订单领域 N3）：一分没收、没有进行中的收款、{@code idle} 以来也没再发起收款的。收款码、链接只有
+     * near-pay 确认关闭后才不算进行中；取消前照店员取消的同一套再作废一次，作废不了的这一轮不取消。返回取消张数。
+     */
+    int cancelAbandonedQuickPay(java.time.Duration idle, int limit);
 
     /**
      * 补开票资料：只补空着的行品名、课税别与买受人；已有值的给不同值回 {@code INVOICE_DATA_FROZEN}，
      * 已开票回 {@code INVOICE_DATA_LOCKED}。每补一项写一条稽核；同一幂等键再送返回当前视图。
      */
-    StoreSaleView fillInvoiceData(Scope scope, String orderNo, FillCmd cmd);
+    StoreSaleView fillInvoiceData(Scope scope, String storeOrderNo, FillCmd cmd);
 
     /**
      * 取消未付款的单；已取消的原样返回，已付款或已挂了收款（部分付款）的回 {@code STORE_ORDER_STATE_INVALID}
      * —— 先作废现金记录 / 退收款，再取消。
      */
-    StoreSaleView cancel(Scope scope, String orderNo, String reason);
+    StoreSaleView cancel(Scope scope, String storeOrderNo, String reason);
 
     /**
      * @param mayReprice     操作人有 {@code biz:order:reprice}：SKU 行可按不同于商品价的成交价卖
@@ -43,12 +73,56 @@ public interface StoreOrderService {
      * @param buyer         买受人（可空）：建单同一事务预存
      * @param invoiceTiming 本单开票时机 ON_PAID / MANUAL / LATER（P2）：存在订单上，null = 跟门店开票设定
      */
+    /**
+     * @param replacesStoreOrderNo 22 号 D2：原单刷卡结果不明、收银端「保留原單，另開新單」时带上原门店订单号（OS）。原单须是本店的门店销售单；
+     *                        原单那笔收款之后才付成功时，判为异常收款 {@code DUPLICATE_AFTER_REORDER}，不挂原单，走 B5 退回
+     */
+    /** 订单类型（{@code ord_store_order.order_kind}）：业务订单、快捷支付（只输金额收款）、餐饮后付点菜单 */
+    String KIND_NORMAL = "NORMAL", KIND_QUICK_PAY = "QUICK_PAY", KIND_DINE_BATCH = ai.neargo.shop.trade.entity.OrdSubOrder.DINE_BATCH;
+
+    /**
+     * 订单从哪来、是什么类型；类型由收银端传，不靠后端猜（查不到货号的商品也会当手输金额上传）。
+     *
+     * @param caller      订单改造 V2：行业结帐建的门店订单（{@code FOOD}）；空 = 零售收银（{@code RETAIL}）。行业单的行由行业算好
+     *                    金额（{@link LineCmd#amountMinor}），不锁核心库存（库存归行业自己的生命周期）
+     * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食为 {@code DINE_IN}（P1 同样进 COMPLETED）
+     * @param orderKind   空 = {@link #KIND_NORMAL}；{@link #KIND_QUICK_PAY} 只收手输金额行
+     */
+    record Source(String caller, String fulfillment, String orderKind, Offline offline) {
+        public Source(String caller, String fulfillment, String orderKind) { this(caller, fulfillment, orderKind, null); }
+
+        public static final Source RETAIL = new Source(null, null, null);
+    }
+
+    /** 离线补传：当时的下单时间与店员 */
+    record Offline(java.time.Instant orderedAt, String staffNo) {}
+
+    /** @param memberNo 会员号：有没有选活动都记到订单上（N4） */
     record CreateCmd(String idempotencyKey, String clientOrderNo, String channel, String currency,
             List<LineCmd> lines, List<AdjustmentCmd> adjustments, BuyerCmd buyer, String invoiceTiming,
-            Integer activityFactsVersion, String memberNo) {
+            Integer activityFactsVersion, String memberNo, String replacesStoreOrderNo, Source source,
+            String remark) {
+        public CreateCmd {
+            if (source == null) source = Source.RETAIL;
+        }
+
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo, String replacesStoreOrderNo) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    replacesStoreOrderNo, Source.RETAIL, null);
+        }
+
         public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
                 List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing) {
-            this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null);
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, null, null, null);
+        }
+
+        public CreateCmd(String key, String client, String channel, String currency, List<LineCmd> lines,
+                List<AdjustmentCmd> adjustments, BuyerCmd buyer, String timing, Integer activityFactsVersion,
+                String memberNo) {
+            this(key, client, channel, currency, lines, adjustments, buyer, timing, activityFactsVersion, memberNo,
+                    null);
         }
     }
 
@@ -57,8 +131,17 @@ public interface StoreOrderService {
      *                    {@code biz:invoice:tax-override}；不存在或已停用回 {@code STORE_ORDER_STORE_ITEM_UNAVAILABLE}
      * @param taxType     自订行没填（也没选品项）时取门店默认课税别（{@code STORE_DEFAULT}），门店没设则待补
      */
+    /**
+     * @param sourceBatchNo 订单改造 V2：行业结帐汇总行的来源批次（餐饮 {@code fnb_order_batch.batch_no}），写 {@code ord_item.source_batch_no}
+     * @param amountMinor   行业结帐行的行金额（退菜、优惠后）；空 = 单价 × 件数。只收行业单（{@link Source#caller} 非空）
+     */
     record LineCmd(String kind, String skuNo, int quantity, long unitPriceMinor, String name, String taxType,
-            String storeItemNo) {}
+            String storeItemNo, String sourceBatchNo, Long amountMinor) {
+        public LineCmd(String kind, String skuNo, int quantity, long unitPriceMinor, String name, String taxType,
+                String storeItemNo) {
+            this(kind, skuNo, quantity, unitPriceMinor, name, taxType, storeItemNo, null, null);
+        }
+    }
 
     record AdjustmentCmd(String kind, String name, long amountMinor, String activityNo) {
         public AdjustmentCmd(String kind, String name, long amountMinor) { this(kind, name, amountMinor, null); }
@@ -77,9 +160,19 @@ public interface StoreOrderService {
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
      * {@code totalMinor}（多收，POS 找零）；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
      */
-    record StoreSaleView(String orderNo, String subOrderNo, String clientOrderNo, String status, String currency,
+    record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
-            InvoiceReadinessView invoiceReadiness) {}
+            InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
+
+    /**
+     * 终端退款与它的发票处理（P3 刷卡 T-10）。
+     *
+     * @param kind          VOID 撤销 / REFUND 退款 / RETURN 退回异常收款（P3 review B5，不是本单销售收入，发票处理恒为 NONE）
+     * @param invoiceAction VOIDED 已作废原发票 / ALLOWANCE 已开折让 / NONE 没有可处理的发票 / PENDING 待处理
+     *                      （自动处理关着、在重试、或须人工）
+     */
+    record RefundView(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt,
+            String invoiceAction, String invoiceNo, String allowanceNo) {}
 
     /** @param taxType TAXABLE / ZERO_RATED / EXEMPT；null = 待补 */
     record LineView(int lineNo, String kind, String skuNo, String name, String taxType, int quantity,

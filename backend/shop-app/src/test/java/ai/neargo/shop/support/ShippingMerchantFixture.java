@@ -17,13 +17,10 @@ public final class ShippingMerchantFixture {
     public record Scope(String token, String merchant, String store) { }
 
     public static Scope open(MockMvc mvc, ObjectMapper json, OtpStore otp, String phone) throws Exception {
-        String user = TestLogin.consumer(mvc, json, otp, phone);
-        String body = mvc.perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"一期发货店\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc, json, otp, phone);
+        String body = MerchantApplications.submit(mvc, json, user, "{\"name\":\"一期发货店\",\"subject\":\"INDIVIDUAL_BIZ\","
                         + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\",\"category\":\"食品\","
-                        + "\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString();
+                        + "\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"]}");
         String apply = json.readTree(body).get("data").get("applyNo").asString();
         mvc.perform(post("/ops/merchant/apply/" + apply + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc, json))

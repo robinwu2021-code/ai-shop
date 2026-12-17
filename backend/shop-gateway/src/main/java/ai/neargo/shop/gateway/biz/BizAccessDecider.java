@@ -83,7 +83,10 @@ public class BizAccessDecider extends AbstractAccessDecider {
                 && port.can(user.tenantNo(), actorKey, managementNo, node.scopeType(), resourceNo, node.code());
     }
 
-    /** 资源号：先按地址模式取同名的路径变量，没有再取同名的查询参数。不读请求体。 */
+    /**
+     * 资源号：先按地址模式取同名的路径变量，再取同名的查询参数，最后取请求体顶层同名字段（22 号 D4 §3.4）。
+     * 请求体不在这里读：取的是 {@link NoIdPathAliasFilter} 解析过一次、放在请求属性里的顶层字段。
+     */
     static String scopeValue(HttpServletRequest request, String pattern, String name) {
         if (request == null) {
             return null;
@@ -91,6 +94,10 @@ public class BizAccessDecider extends AbstractAccessDecider {
         String value = pathVariable(request, pattern, name);
         if (value == null) {
             value = request.getParameter(name);
+        }
+        if (value == null && request.getAttribute(NoIdPathAliasFilter.BODY_FIELDS) instanceof java.util.Map<?, ?> fields
+                && fields.get(name) instanceof String field) {
+            value = field;
         }
         return value == null || value.isBlank() ? null : value;
     }

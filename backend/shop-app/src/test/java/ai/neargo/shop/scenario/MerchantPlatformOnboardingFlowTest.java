@@ -79,7 +79,7 @@ class MerchantPlatformOnboardingFlowTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity_apply WHERE entity_no=?",Integer.class,s.entity())).isZero();
     }
 
-    /** R5：App 与 C 端的旧入驻申请写口与 S5a 同一开关；按生产缺省（只读）打开验证，不写 mch_entity_apply。 */
+    /** R5：App 的旧入驻申请写口与 S5a 同一开关；按生产缺省（只读）打开验证，不写 mch_entity_apply。 */
     @Test void legacyApplyWritesFollowTheReadOnlySwitch() throws Exception {
         var s=shop();
         var guard=context.getBean(LegacyApplyGuard.class);
@@ -91,13 +91,6 @@ class MerchantPlatformOnboardingFlowTest {
                     .andReturn().getResponse().getContentAsString());
             assertThat(app.path("code").asInt()).as(app.toString()).isEqualTo(10426);
             assertThat(app.path("data").path("reason").asString()).isEqualTo("LEGACY_APPLY_READ_ONLY");
-            String consumer=TestLogin.consumer(mvc(),json,otp,"159"+String.format("%08d",Math.abs(UUID.randomUUID().hashCode()%100000000)));
-            var mp=json.readTree(mvc().perform(post("/mp/merchant/apply").header("Authorization","Bearer "+consumer)
-                    .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getContentAsString());
-            assertThat(mp.path("code").asInt()).as(mp.toString()).isEqualTo(10409);
-            var edit=json.readTree(mvc().perform(post("/mp/merchant/apply/MA-NONE").header("Authorization","Bearer "+consumer)
-                    .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse().getContentAsString());
-            assertThat(edit.path("data").path("reason").asString()).isEqualTo("LEGACY_APPLY_READ_ONLY");
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM mch_entity_apply WHERE entity_no=?",Integer.class,s.entity())).isZero();
         } finally {
             ReflectionTestUtils.setField(guard,"readOnly",false);

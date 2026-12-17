@@ -52,6 +52,12 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     private final PayBizInternalApi pay;
     private final PayBizV2InternalApi payV2;
     private final AuditLogPort auditLogPort;
+    private SandboxSkuSettlement sandboxSku;
+
+    @Autowired(required = false)
+    void setSandboxSku(SandboxSkuSettlement sandboxSku) {
+        this.sandboxSku = sandboxSku;
+    }
 
     @Autowired
     public RemoteBizPaymentAppService(PayBizInternalApi pay, PayBizV2InternalApi payV2, AuditLogPort auditLogPort) {
@@ -101,11 +107,49 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
-    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                               String presentAs) {
+        return collect(storeNo, amountMinor, subject, expireMinutes, bizNo, presentAs, null);
+    }
+
+    @Override
+    public CollectView collect(String storeNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                               String presentAs, String requestKey) {
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.reserve(bizNo, amountMinor);
+        String out = requestKey == null ? null : collectNo(storeNo, requestKey);
         CollectView result = unwrap(() -> pay.collect(storeNo,
-                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo)));
+                new CollectReq(operator(), amountMinor, subject, expireMinutes, bizNo, presentAs, null, out)));
+        if (sandbox != null) sandbox.bind(bizNo, result.payOrderNo());
         auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "代客收款 " + amountMinor);
         return result;
+    }
+
+    /** 「＋收款」收款单号（C9）：{@code BZK} + SHA-256(门店｜请求键) 前 29 位十六进制；与门店订单的 {@code SOC…} 分开 */
+    static String collectNo(String storeNo, String requestKey) {
+        return ai.neargo.shop.paybridge.CollectionNumbers.of(ai.neargo.shop.paybridge.CollectionNumbers.BIZ_COLLECT,
+                storeNo, requestKey);
+    }
+
+    @Override
+    public CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
+                                         Integer expireMinutes, String outOrderNo, String subject) {
+        CollectView result = unwrap(() -> pay.collect(storeNo, new CollectReq(operator(), amountMinor, subject, expireMinutes,
+                storeOrderNo, presentAs, "STORE_ORDER", outOrderNo)));
+        auditLogPort.record("BIZ_PAY_COLLECT", storeNo, "门店订单收款 " + storeOrderNo + " " + amountMinor);
+        return result;
+    }
+
+    @Override
+    public PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref) {
+        return unwrap(() -> pay.standeeStore(ref));
+    }
+
+    @Override
+    public CollectView collectStandee(String storeNo, long amountMinor, String storeOrderNo, PayBizInternalApi.StandeeRef ref,
+                                      String outOrderNo, String subject) {
+        return unwrap(() -> pay.collect(storeNo, new CollectReq(null, amountMinor, subject, null, storeOrderNo, "STANDEE",
+                "STORE_ORDER", outOrderNo, ref)));
     }
 
     @Override
@@ -176,14 +220,16 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
-    public void disableQrCode(String storeNo, String qrCode) {
-        unwrap(() -> pay.disableQrCode(storeNo, qrCode, operator()));
-        auditLogPort.record("BIZ_PAY_QR_DISABLE", storeNo + "/" + qrCode, "停用收款码");
+    public void disableQrCode(String storeNo, String qrCode, boolean voidUnpaid) {
+        unwrap(() -> pay.disableQrCode(storeNo, qrCode, operator(), voidUnpaid));
+        auditLogPort.record("BIZ_PAY_QR_DISABLE", storeNo + "/" + qrCode, voidUnpaid ? "停用收款码并作废未付单" : "停用收款码");
     }
 
     @Override
     public RefundView requestRefund(String storeNo, String payOrderNo, Long amountMinor, String reason, String outRefundNo) {
         RefundView result = unwrap(() -> pay.requestRefund(storeNo, new RefundReq(operator(), payOrderNo, amountMinor, reason, outRefundNo)));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(unwrap(() -> pay.paymentDetail(storeNo, payOrderNo, operator())));
         auditLogPort.record("BIZ_PAY_REFUND", storeNo + "/" + payOrderNo, "原路退款 " + amountMinor, true);
         return result;
     }
@@ -233,6 +279,8 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public Detail paymentDetail(String storeNo, String payOrderNo) {
         Detail result = unwrap(() -> pay.paymentDetail(storeNo, payOrderNo, operator()));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(result);
         auditLogPort.record("BIZ_PAY_VIEW", storeNo + "/" + payOrderNo, "收款详情");
         return result;
     }
@@ -240,8 +288,19 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     @Override
     public Detail paymentRefresh(String storeNo, String payOrderNo) {
         Detail result = unwrap(() -> pay.paymentRefresh(storeNo, payOrderNo, operator()));
+        var sandbox = sandbox(storeNo);
+        if (sandbox != null) sandbox.accept(result);
         auditLogPort.record("BIZ_PAY_QUERY", storeNo + "/" + payOrderNo, "收款查单");
         return result;
+    }
+
+    @Override
+    public boolean sandboxStore(String storeNo) {
+        return sandbox(storeNo) != null;
+    }
+
+    private SandboxSkuSettlement sandbox(String storeNo) {
+        return sandboxSku != null && sandboxSku.appliesTo(storeNo) ? sandboxSku : null;
     }
 
     @Override
@@ -284,7 +343,11 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     public static <T> T unwrap(Supplier<PortResult<T>> call) {
         PortResult<T> r = ServiceCalls.call(ServiceName.PAY, call);
         if (r.errorCode() != null) {
-            throw BizException.of(ErrorCode.valueOf(r.errorCode()), r.args() == null ? new Object[0] : r.args().toArray());
+            ErrorCode code = ErrorCode.valueOf(r.errorCode());
+            ErrorCode reason = ai.neargo.shop.payclient.PayRefusals.of(code, r.args());
+            // 退款拒绝原因（扫码篇 M6b）翻成具体的错误码，原因已在码里，不再带参数
+            if (reason != code) throw BizException.of(reason);
+            throw BizException.of(code, r.args() == null ? new Object[0] : r.args().toArray());
         }
         return r.value();
     }

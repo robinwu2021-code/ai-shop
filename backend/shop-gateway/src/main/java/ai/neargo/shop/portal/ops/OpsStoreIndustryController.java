@@ -33,7 +33,8 @@ public class OpsStoreIndustryController {
     public List<OpsStoreSetupQuery.Choice> choices() {
         String cap=permissions.can(Perms.MERCHANT_APPLY_ONBEHALF)
                 ? Perms.MERCHANT_APPLY_ONBEHALF : Perms.MERCHANT_APPLY_AUDIT;
-        return setup.choices(context.operator(cap));
+        context.operator(cap);
+        return setup.choices();
     }
 
     public OpsStoreIndustryController(StoreIndustryAdminService industries, MallHttpContextPort context, AuditLogPort audit) {

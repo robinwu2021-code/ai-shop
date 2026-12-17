@@ -1,43 +1,43 @@
 database_cn,database,group,table,name_during_cleanup,source_table,name_cn
-平台基础库,n_platform,主体与门店,mch_group,mch_group,mch_management_space,商户集团
-平台基础库,n_platform,主体与门店,mch_entity,mch_entity,mch_entity,经营主体
-平台基础库,n_platform,主体与门店,mch_qualification,mch_qualification,mch_qualification,主体资质
-平台基础库,n_platform,主体与门店,mch_category_license,mch_category_license,,商家的类目授权
-平台基础库,n_platform,主体与门店,mch_store,mch_store,mch_store,门店
-平台基础库,n_platform,主体与门店,mch_store_setting,mch_store_setting,,门店设置
-平台基础库,n_platform,主体与门店,mch_store_device,mch_store_device,fnb_dining_device,门店设备
-平台基础库,n_platform,主体与门店,mch_store_code,mch_store_code,,门店码
-平台基础库,n_platform,主体与门店,mch_store_fulfillment,mch_store_fulfillment,mch_fulfillment_channel,门店履约方式
-平台基础库,n_platform,主体与门店,mch_store_service_area,mch_store_service_area,mch_service_area,门店服务范围
-平台基础库,n_platform,主体与门店,mch_hq_release,mch_hq_release,,总部下发
-平台基础库,n_platform,主体与门店,mch_hq_release_store,mch_hq_release_store,,下发的门店
-平台基础库,n_platform,主体与门店,mch_brand,mch_brand,mch_brand,品牌
-平台基础库,n_platform,主体与门店,mch_brand_store_binding,mch_brand_store_binding,mch_brand_store_binding,品牌与门店的归属
-平台基础库,n_platform,店里的人,mch_personnel,mch_personnel,mch_personnel,业务人员
-平台基础库,n_platform,店里的人,mch_personnel_store,mch_personnel_store,mch_personnel_store,门店任职
-平台基础库,n_platform,店里的人,mch_personnel_position,mch_personnel_position,mch_personnel_position,任职的岗位
-平台基础库,n_platform,店里的人,mch_attendance,mch_attendance,,打卡记录
-平台基础库,n_platform,店里的人,mch_account,mch_account,mch_account,B 端账号
-平台基础库,n_platform,店里的人,mch_pos_staff_pin,mch_pos_staff_pin,mch_pos_staff_pin,收银员 PIN
-平台基础库,n_platform,B 端怎么登录,mch_session,mch_session,mch_session,B 端会话
-平台基础库,n_platform,B 端怎么登录,mch_login_log,mch_login_log,mch_login_log,B 端登录日志
-平台基础库,n_platform,B 端怎么登录,mch_trusted_device,mch_trusted_device,,受信任装置
-平台基础库,n_platform,跨端的一次性票据,auth_ticket,auth_ticket,usr_login_ticket,一次性票据
-平台基础库,n_platform,B 端能做什么：角色与授权,mch_role,mch_role,mch_role,B 端角色
-平台基础库,n_platform,B 端能做什么：角色与授权,mch_role_point,mch_role_point,,B 端角色权限码
-平台基础库,n_platform,B 端能做什么：角色与授权,mch_grant,mch_grant,mch_management_grant,B 端授权
-平台基础库,n_platform,开通了什么：门店开通的端,mch_store_end_grant,mch_store_end_grant,mch_store_end_grant,门店开通的端
-平台基础库,n_platform,同意了什么：协议与同意记录,agr_agreement_version,sys_agreement_version,,协议版本
-平台基础库,n_platform,同意了什么：协议与同意记录,agr_agreement_consent,sys_agreement_consent,,同意记录
-平台基础库,n_platform,C 端用户,usr_person,usr_person,usr_person,平台人档
-平台基础库,n_platform,C 端用户,usr_account,usr_account,usr_account,消费者账号
-平台基础库,n_platform,C 端用户,usr_identity,usr_identity,usr_identity,登录凭证
-平台基础库,n_platform,C 端用户,usr_session,usr_session,usr_session,C 端会话
-平台基础库,n_platform,C 端用户,usr_login_log,usr_login_log,usr_login_log,C 端登录日志
-平台基础库,n_platform,C 端用户,usr_guest_session,guest_session,fnb_guest_session,顾客临时会话
-平台基础库,n_platform,运营端账号,ops_staff,sys_ops_staff,sys_ops_staff,运营账号
-平台基础库,n_platform,运营端账号,ops_session,ops_session,ops_session,运营端会话
-平台基础库,n_platform,运营端账号,ops_login_log,ops_login_log,ops_login_log,运营端登录日志
+平台基础库,n_base,主体与门店,mch_group,mch_group,mch_management_space,商户集团
+平台基础库,n_base,主体与门店,mch_entity,mch_entity,mch_entity,经营主体
+平台基础库,n_base,主体与门店,mch_qualification,mch_qualification,mch_qualification,主体资质
+平台基础库,n_base,主体与门店,mch_category_license,mch_category_license,,商家的类目授权
+平台基础库,n_base,主体与门店,mch_store,mch_store,mch_store,门店
+平台基础库,n_base,主体与门店,mch_store_setting,mch_store_setting,,门店设置
+平台基础库,n_base,主体与门店,mch_store_device,mch_store_device,fnb_dining_device,门店设备
+平台基础库,n_base,主体与门店,mch_store_code,mch_store_code,,门店码
+平台基础库,n_base,主体与门店,mch_store_fulfillment,mch_store_fulfillment,mch_fulfillment_channel,门店履约方式
+平台基础库,n_base,主体与门店,mch_store_service_area,mch_store_service_area,mch_service_area,门店服务范围
+平台基础库,n_base,主体与门店,mch_hq_release,mch_hq_release,,总部下发
+平台基础库,n_base,主体与门店,mch_hq_release_store,mch_hq_release_store,,下发的门店
+平台基础库,n_base,主体与门店,mch_brand,mch_brand,mch_brand,品牌
+平台基础库,n_base,主体与门店,mch_brand_store_binding,mch_brand_store_binding,mch_brand_store_binding,品牌与门店的归属
+平台基础库,n_base,店里的人,mch_personnel,mch_personnel,mch_personnel,业务人员
+平台基础库,n_base,店里的人,mch_personnel_store,mch_personnel_store,mch_personnel_store,门店任职
+平台基础库,n_base,店里的人,mch_personnel_position,mch_personnel_position,mch_personnel_position,任职的岗位
+平台基础库,n_base,店里的人,mch_attendance,mch_attendance,,打卡记录
+平台基础库,n_base,店里的人,mch_account,mch_account,mch_account,B 端账号
+平台基础库,n_base,店里的人,mch_pos_staff_pin,mch_pos_staff_pin,mch_pos_staff_pin,收银员 PIN
+平台基础库,n_base,B 端怎么登录,mch_session,mch_session,mch_session,B 端会话
+平台基础库,n_base,B 端怎么登录,mch_login_log,mch_login_log,mch_login_log,B 端登录日志
+平台基础库,n_base,B 端怎么登录,mch_trusted_device,mch_trusted_device,,受信任装置
+平台基础库,n_base,跨端的一次性票据,auth_ticket,auth_ticket,usr_login_ticket,一次性票据
+平台基础库,n_base,B 端能做什么：角色与授权,mch_role,mch_role,mch_role,B 端角色
+平台基础库,n_base,B 端能做什么：角色与授权,mch_role_point,mch_role_point,,B 端角色权限码
+平台基础库,n_base,B 端能做什么：角色与授权,mch_grant,mch_grant,mch_management_grant,B 端授权
+平台基础库,n_base,开通了什么：门店开通的端,mch_store_end_grant,mch_store_end_grant,mch_store_end_grant,门店开通的端
+平台基础库,n_base,同意了什么：协议与同意记录,agr_agreement_version,sys_agreement_version,,协议版本
+平台基础库,n_base,同意了什么：协议与同意记录,agr_agreement_consent,sys_agreement_consent,,同意记录
+平台基础库,n_base,C 端用户,usr_person,usr_person,usr_person,平台人档
+平台基础库,n_base,C 端用户,usr_account,usr_account,usr_account,消费者账号
+平台基础库,n_base,C 端用户,usr_identity,usr_identity,usr_identity,登录凭证
+平台基础库,n_base,C 端用户,usr_session,usr_session,usr_session,C 端会话
+平台基础库,n_base,C 端用户,usr_login_log,usr_login_log,usr_login_log,C 端登录日志
+平台基础库,n_base,C 端用户,usr_guest_session,guest_session,fnb_guest_session,顾客临时会话
+平台基础库,n_base,运营端账号,ops_staff,sys_ops_staff,sys_ops_staff,运营账号
+平台基础库,n_base,运营端账号,ops_session,ops_session,ops_session,运营端会话
+平台基础库,n_base,运营端账号,ops_login_log,ops_login_log,ops_login_log,运营端登录日志
 基础能力库,n_common,权限（运营端）,sys_role,sys_role,sys_role,运营端角色
 基础能力库,n_common,权限（运营端）,sys_role_point,sys_role_point,sys_role_point,角色功能点
 基础能力库,n_common,权限（运营端）,sys_grant,sys_grant,sys_role_member,授权

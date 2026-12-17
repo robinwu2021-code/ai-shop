@@ -205,8 +205,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
         if (!OrdOrder.WAIT_PAY.equals(order.getStatus()) || order.getPayDeadlineAt() == null
                 || order.getPayDeadlineAt() <= System.currentTimeMillis()
-                || resolutions.view(order.getOrderNo(), identity.buyerNo()) != null) throw conflict();
-        var prior = payment().success(new OrdinaryPaymentPort.OrderReference(order.getOrderNo(), identity.buyerNo()));
+                || resolutions.view(order.getPayGroupNo(), identity.buyerNo()) != null) throw conflict();
+        var prior = payment().success(new OrdinaryPaymentPort.OrderReference(order.getPayGroupNo(), identity.buyerNo()));
         if (prior == null || prior.found()) throw conflict();
         if (!ownerScopes.entityActive(identity.tenantNo(), identity.entityNo())
                 || !ownerScopes.storesOwned(identity.tenantNo(), identity.entityNo(), Set.of(identity.storeNo()))
@@ -240,14 +240,20 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
                 || route.accountVersion() == null || route.accountVersion().isBlank()
                 || route.fundsPath() == null || !Set.of("DIRECT", "AGGREGATED").contains(route.fundsPath())
                 || !PayChannels.FREE.equals(selected) && !selected.equals(route.channel())) throw unsupported();
-        return new SettlePort.PaymentOpen(order.getOrderNo(), identity.buyerNo(), identity.entityNo(), selected,
-                order.getPayAmount(), "订单 " + order.getOrderNo(), order.getCurrency(),
-                List.of(new SettlePort.PaymentStore(bound.sub().getSubOrderNo(), route)));
+        return new SettlePort.PaymentOpen(order.getPayGroupNo(), identity.buyerNo(), identity.entityNo(), selected,
+                order.getPayAmount(), "订单 " + order.getPayGroupNo(), order.getCurrency(),
+                List.of(new SettlePort.PaymentStore(bound.sub().getStoreOrderNo(), route)));
     }
     /** 餐饮结账也先建支付单（TDD-支付服务-I3支付单退款流水 S3）：门店是这张账单所属的门店 */
     private void openPayOrder(Bound bound, SettlePort.PaymentOpen request) {
         PaymentPort port = paymentPorts == null ? null : paymentPorts.getIfAvailable();
         if (port == null || request.stores().isEmpty()) return;
+        if (onlinePayments != null) {
+            // 订单改造 C7：餐饮先付也走线上收款统一入口
+            onlinePayments.open(request.orderNo(), request.stores().get(0).route().storeNo(), true,
+                    request.amountMinor(), request.currency(), request.subject(), null);
+            return;
+        }
         merchants.payStoreOf(request.stores().get(0).route().storeNo()).ifPresent(s -> port.createPayment(
                 new PaymentPort.InternalCreatePaymentCmd(PaymentPort.FOOD_CHECK, request.orderNo(), request.orderNo(),
                         s.storeId(), s.storeName(), s.entityName(), s.market(), request.amountMinor(),
@@ -256,6 +262,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
 
     @Autowired(required = false) private ObjectProvider<PaymentPort> paymentPorts;
+    @Autowired(required = false) private ai.neargo.shop.trade.payment.OnlinePaymentService onlinePayments;
 
     private Bound bound(Identity identity, String orderNo) {
         identity(identity); key(orderNo);
@@ -263,11 +270,11 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!"BOUND".equals(source.getStatus()) || !"PREPAY".equals(source.getOrderMode())
                 || source.getEconomicsHash() == null || source.getSourceSubjectNo() == null) throw conflict();
         var order = DataScopeContext.executeWithoutScope(() -> payments.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo, identity.tenantNo()).eq(OrdOrder::getOrderNo, orderNo)
+                .eq(OrdOrder::getTenantNo, identity.tenantNo()).eq(OrdOrder::getPayGroupNo, orderNo)
                 .eq(OrdOrder::getUserNo, identity.buyerNo()).eq(OrdOrder::getDeleted, 0)));
         var sub = DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, identity.tenantNo()).eq(OrdSubOrder::getSubOrderNo, source.getSubOrderNo())
-                .eq(OrdSubOrder::getOrderNo, orderNo).eq(OrdSubOrder::getEntityNo, identity.entityNo())
+                .eq(OrdSubOrder::getTenantNo, identity.tenantNo()).eq(OrdSubOrder::getStoreOrderNo, source.getSubOrderNo())
+                .eq(OrdSubOrder::getPayGroupNo, orderNo).eq(OrdSubOrder::getEntityNo, identity.entityNo())
                 .eq(OrdSubOrder::getStoreNo, identity.storeNo()).eq(OrdSubOrder::getUserNo, identity.buyerNo())
                 .eq(OrdSubOrder::getDeleted, 0)));
         if (order == null || sub == null || order.getPayAmount() == null || order.getPayAmount() < 0
@@ -288,7 +295,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     private void matched(Bound bound, OrdinaryPaymentPort.Attempt attempt) {
         var source = bound.binding(); var request = frozen(bound);
-        if (attempt == null || !bound.order().getOrderNo().equals(attempt.orderNo())
+        if (attempt == null || !bound.order().getPayGroupNo().equals(attempt.orderNo())
                 || !bound.identity().buyerNo().equals(attempt.userNo()) || attempt.outTradeNo() == null || attempt.outTradeNo().isBlank()
                 || source.getPaymentOutTradeNo() != null && !source.getPaymentOutTradeNo().equals(attempt.outTradeNo())
                 || !Objects.equals(request.entityNo(), attempt.entityNo()) || !request.payChannel().equals(attempt.payChannel())
@@ -306,7 +313,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         }
         boolean ready = receiptSuccess && OrdOrder.PAID.equals(order.getStatus()) && OrdSubOrder.PAID.contains(bound.sub().getStatus())
                 && allocated(bound);
-        return new View(order.getOrderNo(), source.getSubOrderNo(), source.getQuoteNo(), source.getSourceVersion(),
+        return new View(order.getPayGroupNo(), source.getSubOrderNo(), source.getQuoteNo(), source.getSourceVersion(),
                 source.getSourceHash(), source.getEconomicsHash(), source.getConfirmationDigest(), order.getStatus(),
                 order.getCurrency(), order.getPayAmount(), order.getPayDeadlineAt(), channelViews(bound),
                 new PaymentVO(source.getPaymentOutTradeNo(), source.getPaymentChannel(), status, params,
@@ -331,7 +338,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         try {
             var candidates = inventoryProviders.orderedStream().limit(2).toList();
             if (candidates.size() != 1) return false;
-            var scope = new InventoryReservationPort.Scope(bound.identity().tenantNo(), bound.identity().entityNo(), bound.order().getOrderNo());
+            var scope = new InventoryReservationPort.Scope(bound.identity().tenantNo(), bound.identity().entityNo(), bound.order().getPayGroupNo());
             var actual = candidates.getFirst().query(scope);
             if (actual == null || !scope.equals(actual.scope()) || actual.lifecycleVersion() != 2 || !actual.paymentAcknowledged()
                     || !Set.of(InventoryReservationPort.State.ALLOCATED, InventoryReservationPort.State.PARTIALLY_COMMITTED,
@@ -343,13 +350,13 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             }
             var received = new HashMap<String, Integer>();
             for (var line : actual.originalLines()) {
-                if (!bound.sub().getSubOrderNo().equals(line.fulfillmentRef())) return false;
+                if (!bound.sub().getStoreOrderNo().equals(line.fulfillmentRef())) return false;
                 received.merge(line.skuNo(), line.qty(), Math::addExact);
             }
             return !evidence.isEmpty() && !expected.isEmpty() && expected.equals(received);
         } catch (RuntimeException unavailable) { return false; }
     }
-    private View unknown(Bound bound) { state(bound.identity(), bound.order().getOrderNo(), "UNKNOWN"); return view(bound(bound.identity(), bound.order().getOrderNo()), false); }
+    private View unknown(Bound bound) { state(bound.identity(), bound.order().getPayGroupNo(), "UNKNOWN"); return view(bound(bound.identity(), bound.order().getPayGroupNo()), false); }
     private void state(Identity identity, String no, String state) {
         transaction(() -> {
             var source = binding(identity, no, true);
@@ -363,11 +370,11 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     private SettlePort.PaymentOpen frozen(Bound bound) {
         if (bound.binding().getPaymentRequestJson() == null) throw conflict();
         var request = json.readValue(bound.binding().getPaymentRequestJson(), SettlePort.PaymentOpen.class);
-        if (!bound.order().getOrderNo().equals(request.orderNo()) || !bound.identity().buyerNo().equals(request.userNo())
+        if (!bound.order().getPayGroupNo().equals(request.orderNo()) || !bound.identity().buyerNo().equals(request.userNo())
                 || !bound.identity().entityNo().equals(request.entityNo()) || request.amountMinor() != bound.order().getPayAmount()
                 || !bound.order().getCurrency().equals(request.currency())
                 || !Objects.equals(bound.binding().getPaymentChannel(), request.payChannel()) || request.stores().size() != 1
-                || !bound.sub().getSubOrderNo().equals(request.stores().getFirst().subOrderNo())) throw conflict();
+                || !bound.sub().getStoreOrderNo().equals(request.stores().getFirst().subOrderNo())) throw conflict();
         return request;
     }
     private OrdIndustryOrderSource binding(Identity identity, String no, boolean lock) {

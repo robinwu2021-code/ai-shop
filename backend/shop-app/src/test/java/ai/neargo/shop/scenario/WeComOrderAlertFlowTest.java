@@ -64,6 +64,8 @@ class WeComOrderAlertFlowTest {
     @Autowired
     private MchAccountMapper accountMapper;
     @Autowired
+    private ai.neargo.shop.merchant.service.MerchantLoginService logins;
+    @Autowired
     private PushTokenMapper tokenMapper;
     @Autowired
     private MessageMapper messageMapper;
@@ -148,14 +150,16 @@ class WeComOrderAlertFlowTest {
     private record Owner(String userNo, String entityNo) {
     }
 
+    /** 店主是商家全局登录人（与会员分开）：通知按 login_no 投递 */
+    private String ownerLogin(String tag) {
+        String mail = tag + "@owner.test";
+        return logins.findByCredential("*", "EMAIL", mail)
+                .orElseGet(() -> logins.createGlobal("owner", "EMAIL", mail, "SIGNUP", "CN")).getLoginNo();
+    }
+
     /** 小程序里登录过的人开了店，App 也绑了一台设备（与 WxSubscribeMoreFlowTest 同一个形状） */
     private Owner anOwnerWithDevice(String openId, String entityNo, String clientId) throws Exception {
-        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
-                .apply(SecurityMockMvcConfigurers.springSecurity()).build();
-        String token = TestLogin.consumerByWechat(mvc, json, openId);
-        String body = mvc.perform(get("/mp/user/profile").header("Authorization", "Bearer " + token))
-                .andReturn().getResponse().getContentAsString();
-        String userNo = json.readTree(body).get("data").get("cUserNo").asString();
+        String userNo = ownerLogin(openId);
 
         DataScopeContext.executeWithoutScope(() -> accountMapper.delete(
                 Wrappers.<MchAccount>lambdaQuery().eq(MchAccount::getEntityNo, entityNo)));
@@ -163,6 +167,7 @@ class WeComOrderAlertFlowTest {
         a.setMchAccountNo("MA-" + entityNo);
         a.setEntityNo(entityNo);
         a.setUserNo(userNo);
+        a.setLoginNo(userNo);
         a.setIsOwner(true);
         a.setIsPrimary(true);
         a.setStatus(MchAccount.ACTIVE);

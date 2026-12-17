@@ -44,8 +44,8 @@ class WxPushEventServiceTest {
 
     private void oneFulfillingSubOrder() {
         OrdSubOrder sub = new OrdSubOrder();
-        sub.setSubOrderNo("SUB-1");
-        sub.setOrderNo("SO-1");
+        sub.setStoreOrderNo("SUB-1");
+        sub.setPayGroupNo("SO-1");
         sub.setStatus(OrdSubOrder.FULFILLING);
         when(subOrderMapper.selectList(any())).thenReturn(List.of(sub));
     }
@@ -94,7 +94,7 @@ class WxPushEventServiceTest {
     @DisplayName("★★ 只带微信交易号时反查订单号")
     void resolvesByTransactionId() {
         OrdOrder order = new OrdOrder();
-        order.setOrderNo("SO-1");
+        order.setPayGroupNo("SO-1");
         when(orderMapper.selectOne(any())).thenReturn(order);
         oneFulfillingSubOrder();
         String body = """
@@ -138,11 +138,11 @@ class WxPushEventServiceTest {
     @DisplayName("★★ 单张子单被业务规则拒（售后进行中）不影响同单其余")
     void oneRejectedDoesNotBlockOthers(CapturedOutput logs) {
         OrdSubOrder a = new OrdSubOrder();
-        a.setSubOrderNo("SUB-A");
-        a.setOrderNo("SO-1");
+        a.setStoreOrderNo("SUB-A");
+        a.setPayGroupNo("SO-1");
         OrdSubOrder b = new OrdSubOrder();
-        b.setSubOrderNo("SUB-B");
-        b.setOrderNo("SO-1");
+        b.setStoreOrderNo("SUB-B");
+        b.setPayGroupNo("SO-1");
         when(subOrderMapper.selectList(any())).thenReturn(List.of(a, b));
         when(orderService.confirmReceipt(eq("SUB-A"))).thenThrow(new IllegalStateException("exception-message-marker"));
 

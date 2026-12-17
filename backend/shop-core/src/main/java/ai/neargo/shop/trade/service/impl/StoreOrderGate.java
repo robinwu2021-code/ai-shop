@@ -1,0 +1,33 @@
+package ai.neargo.shop.trade.service.impl;
+
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+
+/** 哪些单走门店订单的通用收款、退款（订单改造 V4、订单领域 C3）：收款、入帐、退款、对帐都用这一个条件 */
+public final class StoreOrderGate {
+
+    private StoreOrderGate() {}
+
+    /**
+     * SQL 片段：能走门店订单通用收款（刷卡、出码、付款链接、现金）与统一退款的单（订单改造 V4）—— 门店零售单，以及美业柜台结帐建的门店订单。
+     * 美业只认 {@code pay_stage='NONE'} 的（V4 起建的、合并支付单是 WAIT_PAY）；V4 之前建的美业单合并支付单是 WAIT_OFFLINE_PAY
+     * （投影成 {@code pay_stage='OFFLINE'}），仍走原来的人工确认收款。
+     */
+    public static final String COLLECTABLE = "(admission_kind = 'STORE_SALE' OR (caller = 'BEAUTY'"
+            + " AND admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))";
+
+    /** 美业柜台结帐建的门店订单（付清时记美业收款，见 {@code ManualServiceAdmissionService#admitStoreOrderPaid}） */
+    public static boolean beautyCounter(OrdSubOrder sub) {
+        return "BEAUTY".equals(sub.getCaller()) && "MANUAL_OFFLINE".equals(sub.getAdmissionKind());
+    }
+
+    /** 与 {@link #COLLECTABLE} 同一条件，判断已读到的单 */
+    public static boolean collectable(OrdSubOrder sub) {
+        return StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind())
+                || beautyCounter(sub) && "NONE".equals(sub.getPayStage());
+    }
+
+    /** 退完由结算服务归还库存的只有零售：餐饮的菜没锁核心库存，美业随收款反转按原单归还 */
+    static boolean restoresCoreStock(OrdSubOrder sub) {
+        return !"FOOD".equals(sub.getCaller()) && !beautyCounter(sub);
+    }
+}

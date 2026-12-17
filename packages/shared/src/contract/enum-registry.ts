@@ -72,6 +72,8 @@ export interface EnumEntry {
 }
 
 export const ENUM_REGISTRY: EnumEntry[] = [
+  { decl: "ops-web:TemplateAvailability", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板开放、关闭与归档状态。" },
+  { decl: "ops-web:TemplateAudience", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板向全部商家或名单内主体开放。" },
   { decl: "ops-web:OpsApiKeyAccess", dom: "platform", shape: "CLASS", verdict: "OK",
     note: "员工 API 密钥的只读或管理档位，两档均受路由、角色和数据域约束。" },
   { decl: "ops-web:OpsApiKeyStatus", dom: "platform", shape: "STATUS", verdict: "OK", words: ["EXPIRED", "REVOKED"],
@@ -604,8 +606,6 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "b-app:NotifyChannelCode", dom: "message", shape: "CLASS", verdict: "OK",
     note: "商家能自己开关的四条通道（TDD-来单四渠道与商家通知设置）。与后端 MchNotifyPref.SWITCHABLE 逐字一致。**没有 INAPP**：站内信是事实记录、恒发不可关，想关它的请求在服务层被拒。端上只用它做类型收窄，渲染顺序取后端回的 switches 键序 —— 另列一份名单的后果是「后端加了第五条，页面上少一个开关」且零报错。",
     words: ["WXSUB", "WEBHOOK"] },
-  { decl: "ops-web:PayOrderStatus", dom: "finance", shape: "STATUS", verdict: "OK", words: ["CREATED", "AWAITING_PAYMENT", "SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"],
-    note: "支付单状态（pay_order.status，支付运营端 /pay-ops/v1，TDD-支付服务-I5接入层 S9）。与后端 PayOrderStatus 逐字一致。" },
   { decl: "c-app:InvoiceCarrierType", dom: "finance", shape: "CLASS", verdict: "OK", words: ["3J0002", "CQ0001"],
     note: "买方常用发票载具类别（ivc_user_carrier.carrier_type，/mp/invoice-carrier）。财政部载具代码：手机条码 / 自然人凭证；会员载具不在此存（号码即账号，服务端填）。" },
   { decl: "c-app:InvoiceChoiceKind", dom: "finance", shape: "CLASS", verdict: "OK", words: ["CONSUMER", "MEMBER", "CARRIER", "TAX_ID", "DONATE"],
@@ -963,6 +963,7 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "核款/作废动作结果；ACCEPTED 只是受理、资金端未确认，UNMATCHED 记为 MALL_UNMATCHED 不发权益" },
   { decl: "ops-web:MallEvidencePurpose", dom: "commerce", shape: "CLASS", verdict: "OK", note: "运营凭证用途 PLATFORM_RECEIPT/RECONCILIATION/REFUND_PROOF" },
   // B 端平台商城（商家向平台采购，首期线下银行转账）—— 与运营端同一份 commerce 契约，取值逐字一致
+  { decl: "b-app:MallCollectionMethod", dom: "commerce", shape: "CLASS", verdict: "OK", note: "商城线下收款方式，对应 commerce-api OfflineCollectionTerms.method" },
   { decl: "b-app:MallProductKind", dom: "commerce", shape: "CLASS", verdict: "OK", note: "商城商品种类，对应 commerce-api ProductKind；同 ops-web:MallProductKind" },
   { decl: "b-app:MallComponentKind", dom: "commerce", shape: "CLASS", verdict: "OK", note: "SKU/订单组件种类 PLAN/END_PACKAGE/HARDWARE，对应 commerce-api ComponentKind；有 HARDWARE 才要收货地址" },
   { decl: "b-app:MallOrderStatus", dom: "commerce", shape: "STATUS", verdict: "OK",

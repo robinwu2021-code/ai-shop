@@ -90,7 +90,8 @@ function Requests({ c, verify, credential }: { c: Copy; verify: boolean; credent
     { header: c.reqNo, cell: (r) => r.requestNo },
     { header: c.reqStatus, cell: (r) => <span className={isOpen(r) ? "txt-strong" : "text-muted-foreground"}>{statusLabel(c, r.status)}</span> },
     { header: c.reqEntity, cell: (r) => r.entityNo },
-    { header: c.reqStore, cell: (r) => r.storeNo },
+    { header: c.reqStore, cell: (r) => <>{r.storeNo}{r.relatedStores?.length
+      ? <span className="block txt-caption text-muted-foreground">{c.reqAlsoFrom}：{r.relatedStores.join("、")}</span> : null}</> },
     { header: c.reqChannel, cell: (r) => r.channelCode },
     { header: c.reqContact, cell: (r) => [r.contactName, r.contactPhone].filter(Boolean).join(" · ") || "—" },
     { header: c.reqHandler, cell: (r) => r.handlerNo ?? "—" },

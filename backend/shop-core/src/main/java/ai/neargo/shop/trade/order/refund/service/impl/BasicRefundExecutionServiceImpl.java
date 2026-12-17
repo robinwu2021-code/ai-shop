@@ -133,7 +133,7 @@ public class BasicRefundExecutionServiceImpl implements BasicRefundExecutionServ
      */
     private long goodsPaid(String subOrderNo) {
         OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> children.selectOne(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getSubOrderNo, subOrderNo).last("LIMIT 1")));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         if (sub == null) {
             throw new IllegalStateException("REFUND_EXECUTION_SOURCE_UNKNOWN");
         }

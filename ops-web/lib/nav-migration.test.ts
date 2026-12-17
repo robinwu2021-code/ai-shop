@@ -4,6 +4,9 @@ import { NAV } from './nav';
 import { POINT_CODES } from './point-codes';
 import frozenBefore from './__fixtures__/platform-reporting-before-point-codes.json';
 const read = (name: string) => readFileSync(new URL(`../../backend/shop-app/src/main/resources/db/migration/${name}`, import.meta.url), 'utf8');
+const templateMenu = read('V770__role_catalog_api.sql').match(
+  /SELECT 'MAIN','([^']+)','([^']+)','([^']+)','([^']+)','\/iam\?tab=templates',\s*'iam:template:read','iam:template:read','IMPLEMENTED',1,'P-1.1','MENU','MENU',(\d+),/
+)!;
 const v657 = read('V657__ops_compact_navigation.sql');
 const v658 = read('V658__ops_menu_matrix_consolidation.sql');
 const v668 = read('V668__ops_platform_settings_navigation.sql');
@@ -54,6 +57,7 @@ it('V658 leaves every role grant, permission and gate in place except merging th
 
 it('the database menu after all navigation migrations matches nav.ts point by point', () => {
   const moves = menuMoves(v657, v658, v668, v669, v670, invoiceMenu);
+  moves.set(templateMenu[1], [templateMenu[2], templateMenu[3]]);
   moves.set(v680Menu[1], [v680Menu[2], v680Menu[3]]);
   for (const name of ['V665__ops_admission_entry_consolidation.sql','V667__ops_unified_admission_management.sql']) {
     const sql=read(name);
@@ -103,9 +107,11 @@ it('V668 settings group and sort match every settings leaf', () => {
     if (match) details.set(match[3], { group: match[1], sort: Number(match[2]) });
   }
   details.set(v680Menu[1], { group: v680Menu[4], sort: Number(v680Menu[5]) });
-  for (const [i, leaf] of NAV.find(s => s.key === 'iam')!.children!.entries()) {
+  details.set(templateMenu[1], { group: templateMenu[4], sort: Number(templateMenu[5]) });
+  let rank = 0;
+  for (const leaf of NAV.find(s => s.key === 'iam')!.children!) {
     const point = POINT_CODES[`OPS_IAM\t${leaf.href}`] ?? POINT_CODES[leaf.href];
-    expect(details.get(point), leaf.href).toEqual({ group: leaf.group, sort: (i + 1) * 10 });
+    expect(details.get(point), leaf.href).toEqual({ group: leaf.group, sort: point === templateMenu[1] ? 85 : ++rank * 10 });
   }
 });
 
@@ -150,12 +156,16 @@ it('V670 adds exactly four reporting menus and grants only SUPER_ADMIN without a
 
 it('retains every frozen point identity from the original151 leaves', () => {
   expect(Object.keys(frozenBefore)).toHaveLength(151);
-  // 156 = 156 + 发票模块的「电子发票」（/e-invoices，invoice V10） − 链条画像（V736 撤掉，TDD-进销存独立服务与多业态 §2.36）
-  const retired = new Set(['/merchants?tab=chain']);
-  expect(Object.keys(POINT_CODES)).toHaveLength(156);
+  // 156 = 156 + 发票模块的「电子发票」（/e-invoices，invoice V10） − 链条画像（V736 撤掉，TDD-进销存独立服务与多业态 §2.36）；148 = 再减旧「支付运营」8 页（V761），再加角色模板
+  const payOps = ['orders', 'exceptions', 'refunds', 'notifies', 'request-logs', 'qr-codes', 'apps', 'platform-keys'].map(k => `/pay-ops/${k}`);
+  const retired = new Set(['/merchants?tab=chain', ...payOps]);
+  const v761 = read('V761__retire_pay_ops_menu_points.sql');
+  expect(v761).not.toMatch(/\b(?:DELETE|sys_role)/i);
+  for (const href of payOps) expect(v761).toContain(`'${(frozenBefore as Record<string, string>)[href]}'`);
+  expect(Object.keys(POINT_CODES)).toHaveLength(149);
   for (const [href, code] of Object.entries(frozenBefore)) {
     if (retired.has(href)) expect(POINT_CODES[href], href).toBeUndefined();
     else expect(POINT_CODES[href], href).toBe(code);
   }
-  expect(Object.keys(POINT_CODES).filter(href => !(href in frozenBefore)).sort()).toEqual([...REPORTING_HREFS, API_RESOURCE_HREF, '/e-invoices'].sort());
+  expect(Object.keys(POINT_CODES).filter(href => !(href in frozenBefore)).sort()).toEqual([...REPORTING_HREFS, API_RESOURCE_HREF, '/e-invoices', '/iam?tab=templates'].sort());
 });

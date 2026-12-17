@@ -4,10 +4,12 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import org.springframework.beans.factory.annotation.Value;
 
-import ai.neargo.commerce.api.common.StoreRef;
+import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.commerce.api.subscription.StoreRelinkFacade;
+import ai.neargo.shop.commercebridge.PlatstoreStores;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.invoice.InvoiceStoreFactsPort;
 import ai.neargo.shop.spi.user.StoreRelinkHostFactsPort;
 import ai.neargo.shop.spi.user.StoreRelinkIndustryFactsPort;
 import ai.neargo.shop.merchant.service.MerchantPlanService;
@@ -16,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -25,15 +28,18 @@ public class StoreRelinkLocalPolicy {
     public record Check(Map<String,Object> store, List<String> blockers, int revokedStaff) {}
     private final JdbcTemplate jdbc;
     private final StoreRelinkHostFactsPort history;
-    private final ObjectProvider<StoreRelinkFacade> subscriptions;
+    private final ObjectProvider<PlatstoreStores> mall;
     private final List<StoreRelinkIndustryFactsPort> industries;
     private final MerchantPlanService plans;
+    /** 发票侧事实（发票设置优化 S11）；发票模块没装时为空，不加拦截 */
+    @Autowired(required = false)
+    private ObjectProvider<InvoiceStoreFactsPort> invoices;
     /** 配了独立库存服务（{@code InventoryConsoleSwitch} 按形态折出的属性） */
     @Value("${shop.inventory.console:false}")
     private boolean inventoryService;
     public StoreRelinkLocalPolicy(@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc, StoreRelinkHostFactsPort history,
-            ObjectProvider<StoreRelinkFacade> subscriptions,List<StoreRelinkIndustryFactsPort> industries,MerchantPlanService plans) {
-        this.jdbc=jdbc;this.history=history;this.subscriptions=subscriptions;this.industries=industries;this.plans=plans;
+            ObjectProvider<PlatstoreStores> mall,List<StoreRelinkIndustryFactsPort> industries,MerchantPlanService plans) {
+        this.jdbc=jdbc;this.history=history;this.mall=mall;this.industries=industries;this.plans=plans;
     }
     public Check inspect(String tenant,String user,String source,String store,String target,String ownClaim) {
         var rows=jdbc.queryForList("SELECT * FROM mch_store WHERE tenant_no=? AND store_no=? AND entity_no=? AND deleted=0",tenant,store,source);
@@ -60,6 +66,13 @@ public class StoreRelinkLocalPolicy {
         var facts=history.inspect(tenant,source,store);
         if(facts.hasTrades()) blockers.add("HAS_TRADES");
         if(facts.pendingApply()) blockers.add("APPLY_PENDING");
+        // 发票设置优化 S11：本店还有没上传成功的发票时不能换主体（换了之后旧主体的发票没人补传）
+        // 查不到时按未知拦住，不当成「没有积压」
+        var invoice=invoices==null?null:invoices.getIfAvailable();
+        if(invoice!=null) {
+            try { if(invoice.unsent(tenant,source,store)>0) blockers.add("INVOICE_UNSENT"); }
+            catch(RuntimeException unknown) { blockers.add("INVOICE_HISTORY_UNKNOWN"); }
+        }
         for(var industry:industries) {
             var owned=industry.inspect(tenant,source,store);
             if(!owned.complete()) blockers.add("INDUSTRY_HISTORY_UNKNOWN");
@@ -69,10 +82,11 @@ public class StoreRelinkLocalPolicy {
         if(st.get("business_type_code")==null || !"RETAIL".equals(st.get("business_type_code"))
                 && industries.stream().noneMatch(i->i.businessTypes().contains(st.get("business_type_code"))))
             blockers.add("INDUSTRY_HISTORY_UNKNOWN");
-        var commerce=subscriptions.getIfAvailable();
-        if(commerce==null) blockers.add("SUBSCRIPTION_UNKNOWN");
+        StoreRelinkFacade.Facts sub=null;
+        var plansInMall=mall.getIfAvailable();
+        if(plansInMall!=null) try {sub=plansInMall.facts(store);} catch(MallException unknown) {sub=null;}
+        if(sub==null) blockers.add("SUBSCRIPTION_UNKNOWN");
         else {
-            var sub=commerce.inspect(new StoreRef(tenant,store));
             if(!sub.complete()) blockers.add("SUBSCRIPTION_UNKNOWN");
             if(sub.hasPaidHistory()) blockers.add("PAID_PLAN");
             if(!"LEGACY".equals(st.get("commerce_model")) && st.get("commerce_model")!=null
@@ -93,6 +107,6 @@ public class StoreRelinkLocalPolicy {
         return new Check(st,List.copyOf(blockers),staff);
     }
     public boolean owner(String tenant,String user,String entity) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM mch_account WHERE tenant_no=? AND user_no=? AND entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",Integer.class,tenant,user,entity)>0;
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mch_account WHERE tenant_no=? AND login_no=? AND entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",Integer.class,tenant,user,entity)>0;
     }
 }

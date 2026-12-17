@@ -12,12 +12,25 @@ class StoreAdmissionRoutesTest {
     @Test
     @DisplayName("★★ 只描述 B 端入口；路径变量、通配方法都能匹配")
     void describesMerchantRoutesOnly() {
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-templates")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-template/diff")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/role-template/adopt")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/role-template/apply")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-template/apply")).startsWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("GET", "/ops/auth/me")).isNull();
         assertThat(StoreAdmissionRoutes.describe("GET", "/mp/goods")).isNull();
         assertThat(StoreAdmissionRoutes.describe("GET", null)).isNull();
         // 登录、建店这类账户级入口不要求选门店
         assertThat(StoreAdmissionRoutes.describe("POST", "/biz/merchant/quick-start")).isNotBlank();
         assertThat(StoreAdmissionRoutes.describe("*", "/biz/goods")).isNotBlank();
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/products"))
+                .isEqualTo(StoreAdmissionRoutes.describe("GET", "/biz/goods")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/register/products")).startsWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/holds")).doesNotStartWith("DENY");
+        for (String resource : new String[]{"holds", "hold-claims", "hold-releases", "hold-payments"}) {
+            assertThat(StoreAdmissionRoutes.describe("POST", "/biz/register/" + resource)).doesNotStartWith("DENY");
+        }
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/register/hold-payments")).startsWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("GET", "/biz/stores/{storeNo}/features")).isNotBlank();
     }
 

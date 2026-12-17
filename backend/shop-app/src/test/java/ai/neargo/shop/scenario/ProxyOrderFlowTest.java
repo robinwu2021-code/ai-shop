@@ -160,7 +160,7 @@ class ProxyOrderFlowTest {
 
         var logs = statusLogMapper.selectList(Wrappers.<OrdStatusLog>lambdaQuery()
                 .eq(OrdStatusLog::getSubOrderNo,
-                        subOf(json.readTree(body).get("data").get("orderNo").asString()).getSubOrderNo()));
+                        subOf(json.readTree(body).get("data").get("orderNo").asString()).getStoreOrderNo()));
         assertThat(logs).anySatisfy(l -> {
             assertThat(l.getLabel()).contains("代客下单").contains("腿脚不便");
             assertThat(l.getOperatorType()).isEqualTo(OrdStatusLog.BY_PLATFORM);
@@ -281,8 +281,8 @@ class ProxyOrderFlowTest {
                 .andReturn().getResponse().getContentAsString();
 
         Long deadline = orderMapper.selectOne(Wrappers.<ai.neargo.shop.trade.entity.OrdOrder>lambdaQuery()
-                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getOrderNo,
-                                subOf(json.readTree(body).get("data").get("orderNo").asString()).getOrderNo())
+                        .eq(ai.neargo.shop.trade.entity.OrdOrder::getPayGroupNo,
+                                subOf(json.readTree(body).get("data").get("orderNo").asString()).getPayGroupNo())
                         .last("limit 1"))
                 .getPayDeadlineAt();
         assertThat(deadline).isNotNull();
@@ -414,7 +414,7 @@ class ProxyOrderFlowTest {
 
     private OrdSubOrder subOf(String orderNo) {
         return subOrderMapper.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getOrderNo, orderNo).last("limit 1"));
+                .eq(OrdSubOrder::getPayGroupNo, orderNo).last("limit 1"));
     }
 
     private long orderCount() {

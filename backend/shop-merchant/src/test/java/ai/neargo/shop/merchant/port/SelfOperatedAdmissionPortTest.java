@@ -23,7 +23,7 @@ class SelfOperatedAdmissionPortTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(),""),MchEntity.class);
         var mapper=mock(MchEntityMapper.class);
         var entity=new MchEntity();entity.setEntityNo("M1");entity.setName("Platform");
-        entity.setOwnerUserNo("OWNER");entity.setStatus("ACTIVE");entity.setServiceScope("CITY");
+        entity.setOwnerLoginNo("OWNER");entity.setStatus("ACTIVE");entity.setServiceScope("CITY");
         entity.setCreatedAt(LocalDateTime.of(2026,11,13,10,0));
         when(mapper.selectPage(any(Page.class),any())).thenAnswer(i->{
             Page<MchEntity> p=i.getArgument(0);p.setRecords(List.of(entity));p.setTotal(77);return p;

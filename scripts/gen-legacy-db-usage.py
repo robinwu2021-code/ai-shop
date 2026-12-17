@@ -32,7 +32,7 @@ SNAPSHOT = ROOT / "docs/technical/design/legacy-db/new-db-tables.json"
 APP_YML = ROOT / "backend/shop-app/src/main/resources/application.yml"
 
 HANDLE_TARGET = {
-    "platform": "n_platform", "trade": "n_trade", "industry": "n_industry", "common": "n_common",
+    "platform": "n_base", "trade": "n_trade", "industry": "n_industry", "common": "n_base",
     "product": "n_trade", "invoice": "n_service", "print": "n_service", "payMerchant": "n_pay_merchant", "memberMarketing": "n_member",
 }
 HANDLE_UNBOUND = {"payMerchant": "支付池", "memberMarketing": "支付池"}  # ModuleDataSources.unboundTarget

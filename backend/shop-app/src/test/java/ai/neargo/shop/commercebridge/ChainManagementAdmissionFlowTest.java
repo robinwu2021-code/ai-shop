@@ -30,9 +30,7 @@ import tools.jackson.databind.ObjectMapper;
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
-                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
-                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+            "spring.autoconfigure.exclude=ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
                 + "ai.neargo.common.data.DataAutoConfiguration",
             "spring.datasource.url=jdbc:h2:mem:chain_admission;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
         })
@@ -245,8 +243,9 @@ class ChainManagementAdmissionFlowTest {
         for (String permission : List.of("entity.read", "payment.merchant.read")) grant(owner, management, "ENTITY", entity, permission);
         // Grant explicit read of a different owned subject's store: read authority cannot change entity matching.
         String foreignEntity = jdbc.queryForObject("select entity_no from mch_store where store_no=?", String.class, other[1]);
-        String userNo = jdbc.queryForObject("select user_no from mch_account where entity_no=? and is_owner=1", String.class, entity);
-        jdbc.update("update mch_account set user_no=? where entity_no=? and is_owner=1", userNo, foreignEntity);
+        // 老板身份认 login_no（商家全局登录人）：把另一主体的老板行改挂同一个登录人
+        String userNo = jdbc.queryForObject("select login_no from mch_account where entity_no=? and is_owner=1", String.class, entity);
+        jdbc.update("update mch_account set login_no=? where entity_no=? and is_owner=1", userNo, foreignEntity);
         grant(owner, management, "STORE", other[1], "store.read");
         JsonNode cross = request(owner, "GET", merchants + "&storeNo=" + other[1], null, null);
         assertNotEquals(0, cross.path("code").asInt(), cross.toString());
@@ -275,7 +274,7 @@ class ChainManagementAdmissionFlowTest {
                 Map.of("managementNo", management, "name", "跨店授权连锁", "brandNo", brand, "entityNo", entity), "delegated-chain")
                 .path("chainNo").asText();
         String administratorUser = actor.substring(actor.indexOf(':') + 1);
-        assertEquals(0, jdbc.queryForObject("select count(*) from mch_account where user_no=? and entity_no=?",
+        assertEquals(0, jdbc.queryForObject("select count(*) from mch_account where login_no=? and entity_no=?",
                 Integer.class, administratorUser, entity));
         // The actor belongs to a different entity. Only these exact resource grants authorize target operations.
         for (String[] permission : List.of(

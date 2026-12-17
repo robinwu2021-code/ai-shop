@@ -280,7 +280,7 @@
       },
       "usage": {
         "b-app": 501,
-        "c-app": 109
+        "c-app": 103
       }
     },
     {
@@ -317,8 +317,8 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 489,
-        "c-app": 335
+        "b-app": 496,
+        "c-app": 327
       }
     },
     {
@@ -454,7 +454,7 @@
       },
       "usage": {
         "b-app": 48,
-        "c-app": 58
+        "c-app": 55
       }
     },
     {
@@ -469,8 +469,8 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 101,
-        "c-app": 38
+        "b-app": 103,
+        "c-app": 36
       }
     },
     {
@@ -491,7 +491,7 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 209,
+        "b-app": 213,
         "c-app": 64
       }
     },
@@ -513,7 +513,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 152,
+        "b-app": 158,
         "c-app": 82
       }
     },
@@ -536,7 +536,7 @@
       },
       "usage": {
         "b-app": 148,
-        "c-app": 39
+        "c-app": 38
       }
     },
     {
@@ -635,8 +635,8 @@
         "padding": "var(--sh-pad-card, 16px)"
       },
       "usage": {
-        "b-app": 394,
-        "c-app": 105
+        "b-app": 398,
+        "c-app": 104
       }
     },
     {
@@ -828,7 +828,7 @@
       },
       "usage": {
         "b-app": 373,
-        "c-app": 98
+        "c-app": 93
       }
     },
     {
@@ -904,7 +904,7 @@
       },
       "usage": {
         "b-app": 82,
-        "c-app": 18
+        "c-app": 17
       }
     },
     {
@@ -940,7 +940,7 @@
       },
       "usage": {
         "b-app": 133,
-        "c-app": 12
+        "c-app": 11
       }
     },
     {
@@ -979,8 +979,8 @@
         "font-weight": "400"
       },
       "usage": {
-        "b-app": 95,
-        "c-app": 27
+        "b-app": 96,
+        "c-app": 24
       }
     },
     {
@@ -1159,7 +1159,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 196,
+        "b-app": 197,
         "c-app": 59
       }
     },
@@ -1444,7 +1444,7 @@
       },
       "usage": {
         "b-app": 222,
-        "c-app": 101
+        "c-app": 100
       }
     },
     {
@@ -1479,8 +1479,8 @@
         "gap": "8px"
       },
       "usage": {
-        "b-app": 774,
-        "c-app": 230
+        "b-app": 776,
+        "c-app": 226
       }
     },
     {
@@ -1511,8 +1511,8 @@
         "justify-content": "space-between"
       },
       "usage": {
-        "b-app": 468,
-        "c-app": 120
+        "b-app": 470,
+        "c-app": 116
       }
     },
     {
@@ -1527,7 +1527,7 @@
         "padding": "8px 0"
       },
       "usage": {
-        "b-app": 36,
+        "b-app": 37,
         "c-app": 7
       }
     },
@@ -1699,7 +1699,7 @@
         "margin-top": "10px"
       },
       "usage": {
-        "b-app": 82,
+        "b-app": 81,
         "c-app": 3
       }
     },
@@ -1777,8 +1777,8 @@
         "color": "var(--sh-ink)"
       },
       "usage": {
-        "b-app": 104,
-        "c-app": 31
+        "b-app": 103,
+        "c-app": 26
       }
     },
     {
@@ -1799,7 +1799,7 @@
         "margin-bottom": "6px"
       },
       "usage": {
-        "b-app": 94,
+        "b-app": 93,
         "c-app": 0
       }
     },
@@ -1907,7 +1907,7 @@
         "margin-top": "8px"
       },
       "usage": {
-        "b-app": 147,
+        "b-app": 148,
         "c-app": 3
       }
     },
@@ -1923,7 +1923,7 @@
         "margin-top": "4px"
       },
       "usage": {
-        "b-app": 38,
+        "b-app": 39,
         "c-app": 0
       }
     }
@@ -2026,7 +2026,7 @@
         "disabled?: boolean"
       ],
       "usage": {
-        "b-app": 16,
+        "b-app": 17,
         "c-app": 5,
         "lib": 0
       },
@@ -2187,7 +2187,7 @@
         "failedText?: string"
       ],
       "usage": {
-        "b-app": 102,
+        "b-app": 104,
         "c-app": 45,
         "lib": 1
       },
@@ -2726,7 +2726,7 @@
       ],
       "usage": {
         "b-app": 49,
-        "c-app": 14,
+        "c-app": 11,
         "lib": 1
       },
       "note": "底部弹层",
@@ -3866,7 +3866,7 @@
         "sh-stepper",
         "biz-store-tag"
       ],
-      "libClassHits": 25,
+      "libClassHits": 40,
       "localSelectors": 1,
       "localCssLines": 4,
       "rolled": []
@@ -3877,6 +3877,7 @@
       "key": "b-app/biz-mall-checkout",
       "file": "b-app/src/pages/biz-mall-checkout/index.vue",
       "components": [
+        "sh-check",
         "sh-empty",
         "sh-go",
         "sh-kv",
@@ -3884,7 +3885,7 @@
         "sh-section",
         "biz-store-tag"
       ],
-      "libClassHits": 23,
+      "libClassHits": 28,
       "localSelectors": 0,
       "localCssLines": 0,
       "rolled": []
@@ -3906,6 +3907,19 @@
       "app": "b-app",
       "page": "biz-mall-order",
       "key": "b-app/biz-mall-order",
+      "file": "b-app/src/pages/biz-mall-order/MallOrderRights.vue",
+      "components": [
+        "sh-empty"
+      ],
+      "libClassHits": 11,
+      "localSelectors": 0,
+      "localCssLines": 0,
+      "rolled": []
+    },
+    {
+      "app": "b-app",
+      "page": "biz-mall-order",
+      "key": "b-app/biz-mall-order",
       "file": "b-app/src/pages/biz-mall-order/index.vue",
       "components": [
         "sh-empty",
@@ -3916,7 +3930,7 @@
         "sh-uploader",
         "biz-store-tag"
       ],
-      "libClassHits": 61,
+      "libClassHits": 63,
       "localSelectors": 1,
       "localCssLines": 3,
       "rolled": []
@@ -4972,7 +4986,7 @@
       "components": [
         "sh-scaffold"
       ],
-      "libClassHits": 85,
+      "libClassHits": 81,
       "localSelectors": 5,
       "localCssLines": 2,
       "rolled": []
@@ -6305,12 +6319,11 @@
       "file": "c-app/src/pages/me/index.vue",
       "components": [
         "sh-scaffold",
-        "sh-sheet",
         "sh-theme-sheet"
       ],
-      "libClassHits": 148,
-      "localSelectors": 26,
-      "localCssLines": 108,
+      "libClassHits": 110,
+      "localSelectors": 11,
+      "localCssLines": 54,
       "rolled": []
     },
     {
@@ -6914,17 +6927,6 @@
       "libClassHits": 65,
       "localSelectors": 23,
       "localCssLines": 78,
-      "rolled": []
-    },
-    {
-      "app": "c-app",
-      "page": "biz-app-download",
-      "key": "c-app/biz-app-download",
-      "file": "c-app/src/components/biz/biz-app-download.vue",
-      "components": [],
-      "libClassHits": 7,
-      "localSelectors": 11,
-      "localCssLines": 49,
       "rolled": []
     },
     {

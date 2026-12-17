@@ -90,19 +90,19 @@ public class PaymentLifecycleServiceImpl implements PaymentLifecycleService {
             if (subOrders == null) throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
             long managed = DataScopeContext.executeWithoutScope(() -> subOrders.selectCount(
                     Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, order.getTenantNo())
-                            .eq(OrdSubOrder::getOrderNo, order.getOrderNo())
+                            .eq(OrdSubOrder::getPayGroupNo, order.getPayGroupNo())
                             .eq(OrdSubOrder::getFulfillmentAuthority, OrdSubOrder.SERVICE_EXECUTION)));
             if (managed > 0) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
             return new ConfirmedPayment(channel, tradeNo);
         }
-        return requireConfirmed(order, channel, tradeNo, readConfirmed(order.getOrderNo(), channel, tradeNo));
+        return requireConfirmed(order, channel, tradeNo, readConfirmed(order.getPayGroupNo(), channel, tradeNo));
     }
 
     @Override
     public ConfirmedPayment requireConfirmed(
             OrdOrder order, String channel, String tradeNo, SettlePort.PaymentReceipt receipt) {
         if (receipt == null || !"SUCCESS".equals(receipt.status())
-                || !Objects.equals(order.getOrderNo(), receipt.orderNo())
+                || !Objects.equals(order.getPayGroupNo(), receipt.orderNo())
                 || !Objects.equals(order.getUserNo(), receipt.userNo())
                 || order.getPayAmount() == null || order.getPayAmount() != receipt.amountMinor()
                 || !Objects.equals(order.getCurrency(), receipt.currency())

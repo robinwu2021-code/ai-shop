@@ -44,9 +44,7 @@ import tools.jackson.databind.ObjectMapper;
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
-                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
-                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+            "spring.autoconfigure.exclude=ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
                 + "ai.neargo.common.data.DataAutoConfiguration",
             "spring.datasource.url=jdbc:h2:mem:store_daily;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"
         })
@@ -68,11 +66,13 @@ class StoreScopedDailyRoutesFlowTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired OtpStore otp;
+    /** 与线上同序：别名过滤器（-110）在安全链之前把 D4 新路径改写成旧路径 */
+    @Autowired ai.neargo.shop.gateway.biz.NoIdPathAliasFilter aliases;
     MockMvc mvc;
 
     @BeforeEach
     void setup() {
-        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(aliases).apply(springSecurity()).build();
     }
 
     private String login(String phone) throws Exception {
@@ -126,23 +126,30 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals(0, staff.path("code").asInt(-1), staff.toString());
         String staffPath = "/biz/staff/store";
         String staffNo = staff.path("data").path("mchAccountNo").asText();
-        var clerk = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "CLERK");
-        var manager = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "MANAGER");
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, clerk).path("code").asInt(-1));
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, manager).path("code").asInt(-1));
+        // 用本主体的测试角色验证同一会话撤权。七岗默认不授予退款和开票。
+        String entity = jdbc.queryForObject("select entity_no from mch_store where store_no=?", String.class, store);
+        jdbc.update("""
+                INSERT INTO mch_role(entity_no,role_code,name,perms,created_at,updated_at) VALUES
+                (?,'TEST_ISSUER','开票测试','["biz:invoice:read","biz:invoice:issue"]',now(),now()),
+                (?,'TEST_REFUNDER','退款测试','["mch:pay:cash:refund","mch:pay:refund","biz:invoice:void"]',now(),now())
+                """, entity, entity);
+        var issuer = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "TEST_ISSUER");
+        var refunder = json.createObjectNode().put("mchAccountNo", staffNo).put("storeNo", store).put("role", "TEST_REFUNDER");
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, issuer).path("code").asInt(-1));
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, refunder).path("code").asInt(-1));
         String session = login(staffPhone);
 
         JsonNode initial = call(session, store, featuresPath);
         assertEquals(0, initial.path("code").asInt(-1), initial.toString());
         JsonNode actions = initial.path("data").path("actions");
         assertEquals("AVAILABLE", actions.path("order.refund.cash").asText());
-        assertEquals("NO_PERMISSION", actions.path("order.refund.channel").asText());
+        assertEquals("AVAILABLE", actions.path("order.refund.channel").asText());
         assertEquals("AVAILABLE", actions.path("invoice.void").asText());
         assertEquals("NO_PERMISSION", actions.path("staff.manage").asText());
         assertNotEquals(0, call(session, other[1], "/biz/stores/" + other[1] + "/features").path("code").asInt());
         assertNotEquals(0, call(session, store, "/biz/stores/" + other[1] + "/features").path("code").asInt());
 
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, manager.put("granted", false))
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, refunder.put("granted", false))
                 .path("code").asInt(-1));
         JsonNode after = call(session, store, featuresPath);
         assertEquals(0, after.path("code").asInt(-1), after.toString());
@@ -152,7 +159,7 @@ class StoreScopedDailyRoutesFlowTest {
         assertEquals("AVAILABLE", actions.path("invoice.read").asText());
         assertEquals("AVAILABLE", actions.path("invoice.issue").asText());
 
-        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, clerk.put("granted", false))
+        assertEquals(0, write(HttpMethod.POST, owner[0], store, staffPath, issuer.put("granted", false))
                 .path("code").asInt(-1));
         assertNotEquals(0, call(session, store, featuresPath).path("code").asInt());
     }
@@ -289,7 +296,7 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★★ 新模型门店的店主选了门店：商品、订单、主体、收款这些日常接口按门店成员放行，不再 70006")
     void selectedStoreOpensDailyRoutes() throws Exception {
         String[] o = newModelOwner("15965020101");
-        for (String path : new String[] {"/biz/goods?size=1", "/biz/order?caller=RETAIL", "/biz/entities",
+        for (String path : new String[] {"/biz/register/products?size=1", "/biz/goods?size=1", "/biz/order?caller=RETAIL", "/biz/entities",
                 "/biz/after-sale/worklist", "/biz/merchant/payment?storeNo=" + o[1]}) {
             JsonNode r = call(o[0], o[1], path);
             assertEquals(0, r.path("code").asInt(), path + " → " + r);
@@ -420,7 +427,10 @@ class StoreScopedDailyRoutesFlowTest {
                 {"POST", "/biz/invoice-setup/provider-ranges"},
                 // 台湾发票 IV3 开通代办（I-S14）：12-07 模拟器验收在 .81 上 70006 STORE_ACCESS，即漏登记
                 {"GET", "/biz/invoice-channel-requests"}, {"POST", "/biz/invoice-channel-requests"},
-                {"POST", "/biz/invoice-channel-requests/ICR-MISSING/cancellation"}}) {
+                {"POST", "/biz/invoice-channel-requests/ICR-MISSING/cancellation"},
+                {"POST", "/biz/invoice-channel-accounts/ICB-MISSING/verification"},
+                {"POST", "/biz/invoice-channel-routes/activations"},
+                {"GET", "/biz/invoice-channel-routes/activations/check?accountNo=ICB-MISSING"}}) {
             var request = switch (r[0]) {
                 case "GET" -> get(r[1]);
                 case "PUT" -> put(r[1]);
@@ -456,7 +466,12 @@ class StoreScopedDailyRoutesFlowTest {
         String[] o = newModelOwner("15965020140");
         for (String[] r : new String[][] {
                 {"POST", "/biz/store-orders"}, {"GET", "/biz/store-orders/OD-NO-SUCH"},
-                {"PUT", "/biz/store-orders/OD-NO-SUCH/invoice-data"}, {"POST", "/biz/store-orders/OD-NO-SUCH/cancel"}}) {
+                {"PUT", "/biz/store-orders/OD-NO-SUCH/invoice-data"}, {"POST", "/biz/store-orders/OD-NO-SUCH/cancel"},
+                // 指定终端收款（TDD-门店销售单指定终端收款）
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-payments"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH"},
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH/cancel"}}) {
             var request = switch (r[0]) {
                 case "GET" -> get(r[1]);
                 case "PUT" -> put(r[1]);
@@ -468,6 +483,81 @@ class StoreScopedDailyRoutesFlowTest {
             String body = response.getContentAsString();
             assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
         }
+    }
+
+    @Test
+    @DisplayName("★★★ P3 刷卡退款、退回异常收款、店长授权、离线号段（旧路径与 D4 新路径）：本店成员进得了门店，别家店主进不了")
+    void cardRefundGrantAndSegmentRoutesPassAdmissionForMembersOnly() throws Exception {
+        // 2026-12-14 .81 a352a62cd 上这几条没登记，新模型门店一律 70006
+        String[] o = newModelOwner("15965020150");
+        String[] other = newModelOwner("15965020151");
+        String[][] routes = {
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-refunds", "{}"},
+                {"GET", "/biz/store-orders/OD-NO-SUCH/terminal-refunds/TRA-NO-SUCH", null},
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments/TPA-NO-SUCH/return", "{}"},
+                {"POST", "/biz/auth/manager-grants", "{\"storeNo\":\"%s\"}"},
+                {"POST", "/biz/auth/manager-grants/offline", "{\"storeNo\":\"%s\"}"},
+                {"POST", "/biz/number/segment/allocate", "{}"},
+                // D4 新路径：过滤器改写成上面的旧路径之后再过门店准入
+                {"POST", "/biz/store-order/terminal-refund/create", "{\"storeOrderNo\":\"OS-NO-SUCH\"}"},
+                {"POST", "/biz/store-order/terminal-refund/get", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"refundAttemptNo\":\"TRA-NO-SUCH\"}"},
+                {"POST", "/biz/store-order/terminal-payment/return", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"attemptNo\":\"TPA-NO-SUCH\"}"},
+                // 门店订单出码 / 付款链接（订单改造 C4）
+                {"POST", "/biz/store-orders/collections",
+                        "{\"storeOrderNo\":\"OS-NO-SUCH\",\"presentAs\":\"QR\",\"requestKey\":\"REQ-ROUTE-1\"}"},
+                // 钱包扫码付（06 §7）：同一建单端点多带 method，旧路径与 D4 新路径都要过门店准入
+                {"POST", "/biz/store-orders/OD-NO-SUCH/terminal-payments", "{\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"},
+                {"POST", "/biz/store-order/terminal-payment/create", "{\"storeOrderNo\":\"OS-NO-SUCH\",\"terminalNo\":\"P3-01\",\"method\":\"WALLET_QR\"}"}};
+        for (String[] r : routes) {
+            String member = admissionBody(r, o[0], o[1]);
+            assertFalse(member.contains("STORE_ACCESS"), "成员 " + r[0] + " " + r[1] + " → " + member);
+            assertNotEquals(70006, json.readTree(member).path("code").asInt(), "成员 " + r[0] + " " + r[1] + " → " + member);
+            String stranger = admissionBody(r, other[0], o[1]);
+            assertNotEquals(0, json.readTree(stranger).path("code").asInt(), "非成员 " + r[0] + " " + r[1] + " → " + stranger);
+        }
+    }
+
+    @Test
+    @DisplayName("★★★ 门店订单出码（C4）在新模型门店：有收款权限的成员进得了业务层，没权限的成员和别家店主被拒")
+    void storeOrderCollectionFollowsMembershipAndCollectPermission() throws Exception {
+        String[] owner = newModelOwner("15965020160");
+        String[] other = newModelOwner("15965020161");
+        String clerk = staffWithRole(owner, "15965020162", "CLERK");
+        String picker = staffWithRole(owner, "15965020163", "PICKER");
+        var body = json.createObjectNode().put("storeOrderNo", "OS-NO-SUCH").put("presentAs", "QR")
+                .put("requestKey", "REQ-ROUTE-2");
+        String path = "/biz/store-orders/collections";
+
+        // 走到业务层才会说「单不存在」：准入与权限都已通过
+        JsonNode missing = write(HttpMethod.POST, owner[0], owner[1], path, body);
+        assertEquals(ErrorCode.NOT_FOUND.code(), missing.path("code").asInt(), missing.toString());
+        JsonNode byClerk = write(HttpMethod.POST, clerk, owner[1], path, body);
+        assertEquals(missing.path("code").asInt(), byClerk.path("code").asInt(), byClerk.toString());
+
+        JsonNode byPicker = write(HttpMethod.POST, picker, owner[1], path, body);
+        assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN.code(), byPicker.path("code").asInt(), byPicker.toString());
+        JsonNode byStranger = write(HttpMethod.POST, other[0], owner[1], path, body);
+        assertNotEquals(0, byStranger.path("code").asInt(), byStranger.toString());
+        assertNotEquals(missing.path("code").asInt(), byStranger.path("code").asInt(), byStranger.toString());
+    }
+
+    private String staffWithRole(String[] owner, String phone, String role) throws Exception {
+        JsonNode staff = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff",
+                json.createObjectNode().put("loginPhone", phone));
+        assertEquals(0, staff.path("code").asInt(-1), staff.toString());
+        JsonNode grant = write(HttpMethod.POST, owner[0], owner[1], "/biz/staff/store", json.createObjectNode()
+                .put("mchAccountNo", staff.path("data").path("mchAccountNo").asText())
+                .put("storeNo", owner[1]).put("role", role));
+        assertEquals(0, grant.path("code").asInt(-1), grant.toString());
+        return login(phone);
+    }
+
+    private String admissionBody(String[] r, String token, String store) throws Exception {
+        var request = "GET".equals(r[0]) ? get(r[1]) : post(r[1]).contentType(MediaType.APPLICATION_JSON)
+                .content(r[2] == null ? "{}" : r[2].formatted(store));
+        return mvc.perform(request.header("Authorization", "Bearer " + token).header("X-Store-No", store)
+                        .header("Idempotency-Key", "K-ROUTE"))
+                .andReturn().getResponse().getContentAsString();
     }
 
     @Test
@@ -642,7 +732,8 @@ class StoreScopedDailyRoutesFlowTest {
         jdbc.update("update mch_entity set market='TW' where entity_no=?", entity);
         assertEquals(0, postCode(o, "/biz/staff", staffBody), "台湾主体加员工");
         assertEquals("+886912345678", jdbc.queryForObject(
-                "select login_phone from mch_account where entity_no=? and login_phone like '+886%'", String.class, entity),
+                "select c.cred_value from mch_login_credential c where c.scope_key=? and c.cred_type='PHONE'"
+                        + " and c.cred_value like '+886%'", String.class, entity),
                 "按 App 送来的 E.164 原样存 —— 员工登录按同一个号匹配");
         assertEquals(0, postCode(o, "/biz/members", memberBody), "台湾主体建会员");
         // 明显不是号码的仍然拒

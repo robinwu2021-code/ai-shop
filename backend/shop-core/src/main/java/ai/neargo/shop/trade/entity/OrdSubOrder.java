@@ -4,10 +4,12 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.Fulfillments;
 
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -23,7 +25,7 @@ import java.util.Set;
  */
 @Getter
 @Setter
-@TableName("ord_sub_order")
+@TableName("ord_store_order")
 public class OrdSubOrder extends BaseEntity {
     /** Shared industry business fee, unrelated to platform commission. */
     private Long feeMinor;
@@ -38,6 +40,17 @@ public class OrdSubOrder extends BaseEntity {
     private Long identityRevision;
 
     private String caller;
+
+    /** 餐饮后付点菜单：钱由结账单收，所有成交统计都不算它，否则同一桌算两次 */
+    public static final String DINE_BATCH = "DINE_BATCH";
+
+    /** 订单类型 NORMAL / QUICK_PAY / DINE_BATCH，建单写定；不写时库默认 NORMAL */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String orderKind;
+
+    /** 建单的操作员；顾客自助为空 */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String operatorNo;
 
     public static final String WAIT_PAY = "WAIT_PAY";
     public static final String WAIT_FULFILL = ai.neargo.shop.spi.trade.IndustryOrderPort.WAIT_FULFILL;
@@ -101,8 +114,10 @@ public class OrdSubOrder extends BaseEntity {
     /** Copied from the immutable checkout operation, never a public pay-mode flag. */
     private String admissionKind;
 
-    private String subOrderNo;
-    private String orderNo;
+    @JsonProperty("subOrderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String storeOrderNo;
+    @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
+    private String payGroupNo;
     private String userNo;
     private String entityNo;
 
@@ -214,6 +229,36 @@ public class OrdSubOrder extends BaseEntity {
 
     /** 完成时刻（毫秒，V404）：售后期起算点。由转换门在迁到 COMPLETED 时写 */
     private Long completedAt;
+
+    // ---- 订单改造 D2（TDD-订单改造D2-门店订单加列与双写）：渠道、投影列、从合并支付单抄来的付款字段 ----
+    /** 下单渠道：STORE / ONLINE / PLATFORM，建单时写定（{@code StoreOrderChannel}） */
+    private String orderChannel;
+    /** 付款状态（投影，{@code StoreOrderProjection} 刷新） */
+    private String payState;
+    /** 待付款的子阶段（投影） */
+    private String payStage;
+    /** 履约状态（投影） */
+    private String progress;
+    /** 付款方式摘要（K2 写） */
+    private String paySummary;
+    /** 启动结帐时间 */
+    private LocalDateTime checkoutAt;
+    /** 已备好时间（线上订单） */
+    private LocalDateTime readyAt;
+    private String currency;
+    private Long paidAt;
+    private Long payDeadlineAt;
+    private Long payableSealedAt;
+    private String payScene;
+    private String receiptProvenance;
+    private String offlineConfirmedBy;
+    private Long offlineConfirmedAt;
+    private String clientOrderNo;
+    private String invoiceTiming;
+    private String replacesStoreOrderNo;
+    /** 建单操作号：零售为建单幂等键的摘要（订单改造 K3，从合并支付单搬来） */
+    private String operationNo;
+    private Integer pointsIntegrated;
 
     /** 已退总额（含运费，V404） */
     private Long refundedMinor;

@@ -21,28 +21,16 @@ public final class MchStoreRole {
     private MchStoreRole() {
     }
 
-    /** 店长：除结算与子账号管理外的经营权限。 */
+    /** 店长查看本店订单及班次。 */
     public static final String MANAGER = "MANAGER";
-    /** 店员：站收银台 —— 核销、到货分拣、发货、改库存。不碰价格与售后 */
+    /** 收银员负责建单、现金与本人交班。 */
     public static final String CLERK = "CLERK";
-    /** 理货员：只到货、分拣、报短少。**不核销**（那要面对顾客）、不看金额 */
+    public static final String ORDER_TAKER = "ORDER_TAKER";
+    public static final String TECHNICIAN = "TECHNICIAN";
     public static final String PICKER = "PICKER";
-    /**
-     * 配送员：只自送。看不到金额与核销码 —— 他拿的是
-     * {@code CourierOrderVO}（单号 / 状态 / 履约方式 / 件数 / 下单时间）。
-     *
-     * <p>⚠️ <b>地址还没有</b>：需求要的是「待自送的单 + 地址」，
-     * 而收货地址在 B 端从来没下发过（子单上只有 {@code address_id}），
-     * <b>所有角色都看不到</b>。这一条是能力缺口，不是权限收窄。
-     */
+    /** 仅本人配送任务，不能读取完整订单。 */
     public static final String COURIER = "COURIER";
-    /**
-     * 线上客服：回评价、处理售后、答咨询。不碰货、不碰钱。
-     *
-     * <p>⚠️ 与运营端的 {@code Role.CS} <b>同名不同义</b>：这个是商家自己雇的客服
-     * （只管自己店），那个是平台客服（跨商家、能仲裁）。两端词表本就独立，
-     * 但同名的东西迟早被人当成一回事 —— 所以在这里点名。
-     */
+    /** 商家客服，仅评价。平台客服使用独立体系。 */
     public static final String CS = "CS";
 
     /**
@@ -50,10 +38,10 @@ public final class MchStoreRole {
      *
      * <p>⚠️ <b>V71 起它不再是「可授予角色的全集」</b> —— 商家可以自定义角色，
      * 能不能授由 {@code mch_role} 里有没有这一行决定（见 {@code grantStore}）。
-     * 这个常量现在只用于种子与测试里指代那五个预置角色。
+     * 这个常量现在只用于种子与测试里指代七个预置角色。
      */
     public static final java.util.Set<String> GRANTABLE =
-            java.util.Set.of(MANAGER, CLERK, PICKER, COURIER, CS);
+            java.util.Set.of(MANAGER, CLERK, ORDER_TAKER, PICKER, COURIER, CS, TECHNICIAN);
 
     /** 老板不在这张表里 —— 把它当角色授给别人等于凭空造一个第二老板 */
     public static final String OWNER_CODE = "OWNER";

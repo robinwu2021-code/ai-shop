@@ -76,6 +76,33 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     @Override
+    public List<MyTask> myTasks(String entity, String store, String actor) {
+        var identity = DelegatedIdentityContext.current(actor);
+        var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
+        return db.read(() -> tasks.activeTasks(entity, store).stream()
+                .filter(task -> task.getExecutionSnapshot() != null)
+                .filter(task -> ServiceTaskExecutionServiceImpl.assigned(
+                        db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class),
+                        task, current))
+                .map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
+                        ? steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo()) : List.of()))
+                .toList());
+    }
+
+    static MyTask project(BtyServiceTask task, List<BtyServiceStep> rows) {
+        boolean running = BtyServiceTask.IN_SERVICE.equals(task.getStatus());
+        String active = running ? rows.stream().filter(row -> BtyServiceStep.IN_PROGRESS.equals(row.getStatus()))
+                .map(BtyServiceStep::getStepNo).findFirst().orElse(null) : null;
+        boolean complete = running && rows.stream().allMatch(ServiceTaskWorkflowServiceImpl::finished);
+        return new MyTask(task.getWorkOrderNo(), task.getTaskNo(), task.getStatus(), task.getVersion(),
+                active, complete);
+    }
+
+    private static boolean finished(BtyServiceStep step) {
+        return BtyServiceStep.DONE.equals(step.getStatus()) || "SKIPPED".equals(step.getStatus());
+    }
+
+    @Override
     public WorkOrderDetailVO startTask(String entity, String store, String actor, String workOrder, String task,
             ServiceTaskActionReq request, String requestKey) {
         return taskAction(entity, store, actor, workOrder, task, START, request.expectedTaskRevision(), "", requestKey,
@@ -274,8 +301,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段；工单下任务全部完工或作废时冻结范围、结束资源占用。 */
     private void complete(Locked c) {
         var task = c.task;
-        if (sortedSteps(c).stream().anyMatch(s -> !BtyServiceStep.DONE.equals(s.getStatus())
-                && !"SKIPPED".equals(s.getStatus()))) {
+        if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
             throw BizException.of(ErrorCode.CONFLICT, "STEPS_UNFINISHED");
         }
         BigDecimal remaining = task.getQty().subtract(task.getVoidedQty()).subtract(task.getDoneQty());

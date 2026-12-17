@@ -549,7 +549,7 @@ public class OpsServiceImpl implements OpsService {
              * 覆盖掉第一个主体（两家店变一家，且不报错）。
              */
             String merchantNo = merchantAdminPort.activate(new MerchantAdminPort.ActivateCommand(
-                    apply.getUserNo(), apply.getName(), apply.getLegalForm(),
+                    apply.getApplicantLoginNo(), apply.getName(), apply.getLegalForm(),
                     apply.getServiceScope(), readCommunityNos(apply.getCommunityNos()),
                     null, apply.getIndustry(), apply.getDescription(),
                     apply.getEntityNo(), apply.getMarketCode(), readStoreProfile(apply.getStoreProfile())));
@@ -607,12 +607,6 @@ public class OpsServiceImpl implements OpsService {
                         + "；submittedBy=" + apply.getSubmittedBy() + "；auditor=" + auditor
                         + "；sameActor=" + auditor.equals(apply.getSubmittedBy()));
         return toVO(apply);
-    }
-
-    @Override
-    @Transactional
-    public String createApply(SubmitApplyCommand cmd) {
-        return doCreateApply(cmd, null, merchantAdminPort::pendingLicenseEntityOf);
     }
 
     @Override
@@ -727,7 +721,9 @@ public class OpsServiceImpl implements OpsService {
         apply.setMarketCode(cmd.marketCode());
         if (cmd.storeProfile()!=null) apply.setStoreProfile(json.writeValueAsString(cmd.storeProfile()));
         apply.setApplyNo(BizKey.next(BizKey.MERCHANT_APPLY));
+        // 申请人是商家登录人（老板会话的主体号）；user_no 列名沿用、值相同，查询认 applicant_login_no
         apply.setUserNo(cmd.userNo());
+        apply.setApplicantLoginNo(cmd.userNo());
         apply.setName(cmd.name());
         // 写入用权威码（ADR-010 §4 第 2 步）。认不出来的原样存 —— 兜底会掩盖脏数据
         String canonicalSubject = masterDataService.canonicalSubject(cmd.subject());
@@ -837,7 +833,7 @@ public class OpsServiceImpl implements OpsService {
     private long acceptLatestAgreement(String userNo, java.util.function.Predicate<String> permittedEntity) {
         MchEntityApply apply = DataScopeContext.executeWithoutScope(() ->
                 applyMapper.selectOne(Wrappers.<MchEntityApply>lambdaQuery()
-                        .eq(MchEntityApply::getUserNo, userNo)
+                        .eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .orderByDesc(MchEntityApply::getId).last("limit 1 for update")));
         if (apply == null) {
             // 没申请过不是异常 —— 他可能只是还没走到那一步
@@ -990,56 +986,6 @@ public class OpsServiceImpl implements OpsService {
         }
     }
 
-    @Override
-    @Transactional
-    public void updateApply(String applyNo, String userNo, SubmitApplyCommand cmd) {
-        MchEntityApply apply = DataScopeContext.executeWithoutScope(() ->
-                applyMapper.selectOne(Wrappers.<MchEntityApply>lambdaQuery()
-                        .eq(MchEntityApply::getApplyNo, applyNo).last("limit 1")));
-        /*
-         * 不是本人的单当「不存在」处理，而不是「无权限」——
-         * 后者等于告诉调用方这个单号是有效的。
-         */
-        if (apply == null || !java.util.Objects.equals(apply.getUserNo(), userNo)) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
-        if (!MchEntityApply.PENDING.equals(apply.getStatus())) {
-            throw BizException.of(ErrorCode.APPLY_NOT_EDITABLE);
-        }
-
-        // 与新建同一组闸门 —— 改的时候绕过去，等于给了一条「先提交再改成不合规」的路
-        requireSubjectAllowedByIndustry(cmd.industry(), cmd.subject());
-        masterDataService.assertServiceScopeAllowed(cmd.serviceScope());
-
-        String canonicalSubject = masterDataService.canonicalSubject(cmd.subject());
-        /*
-         * **逐字段 set，不用 updateById。**
-         *
-         * updateById 跳过 null 字段（MyBatis-Plus 的默认策略），于是「把简介删掉」
-         * 「把推荐人清空」那几句 set 根本不会生成 —— 接口返回成功、页面回读还是老值，
-         * 零报错（同一个坑记在 [[mybatis-plus-skips-nulls]]）。
-         * 而改意向单恰恰常常是「删掉一个填错的格子」。
-         */
-        DataScopeContext.executeWithoutScope(() -> applyMapper.update(null,
-                Wrappers.<MchEntityApply>lambdaUpdate()
-                        .set(MchEntityApply::getName, cmd.name())
-                        .set(MchEntityApply::getLegalForm,
-                                canonicalSubject != null ? canonicalSubject : cmd.subject())
-                        .set(MchEntityApply::getContactName, cmd.contactName())
-                        .set(MchEntityApply::getContactPhone, cmd.contactPhone())
-                        .set(MchEntityApply::getReferrerPhone, cmd.referrerPhone())
-                        .set(MchEntityApply::getCategory, cmd.category())
-                        .set(MchEntityApply::getDescription, cmd.description())
-                        .set(MchEntityApply::getIndustry, cmd.industry())
-                        .set(MchEntityApply::getIndustryNote, normalizeIndustryNote(cmd))
-                        // serviceScope 为空时保持原值：端上这一屏不问它，传空不该把它清掉
-                        .set(cmd.serviceScope() != null && !cmd.serviceScope().isBlank(),
-                                MchEntityApply::getServiceScope, cmd.serviceScope())
-                        .eq(MchEntityApply::getId, apply.getId())));
-
-        audit("MERCHANT_APPLY_UPDATE", applyNo, "商家改了自己的入驻意向（待审核中）");
-    }
-
     /**
      * 手填行业的归一化（V360）。
      *
@@ -1060,7 +1006,7 @@ public class OpsServiceImpl implements OpsService {
         // 取最近一份：被驳回后重提会有多份，商家关心的是最新那份的进度
         MchEntityApply apply = DataScopeContext.executeWithoutScope(() ->
                 applyMapper.selectOne(Wrappers.<MchEntityApply>lambdaQuery()
-                        .eq(MchEntityApply::getUserNo, userNo)
+                        .eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .orderByDesc(MchEntityApply::getId).last("limit 1")));
         return apply == null ? null : toVO(apply);
     }
@@ -1069,7 +1015,7 @@ public class OpsServiceImpl implements OpsService {
     public java.util.Map<String, MerchantApplyVO> latestAppliesOf(String userNo, List<String> entityNos) {
         if (entityNos.isEmpty()) return java.util.Map.of();
         var rows = DataScopeContext.executeWithoutScope(() -> applyMapper.selectList(
-                Wrappers.<MchEntityApply>lambdaQuery().eq(MchEntityApply::getUserNo, userNo)
+                Wrappers.<MchEntityApply>lambdaQuery().eq(MchEntityApply::getApplicantLoginNo, userNo)
                         .in(MchEntityApply::getEntityNo, entityNos).orderByDesc(MchEntityApply::getId)));
         var latest = new java.util.LinkedHashMap<String, MerchantApplyVO>();
         for (var row : rows) latest.putIfAbsent(row.getEntityNo(), toVO(row));
@@ -1570,7 +1516,7 @@ public class OpsServiceImpl implements OpsService {
                 readQualItems(a.getQualificationItems()),
                 notBlank(a.getSubmittedBy()),
                 a.getAgreedAt() == null ? 0L : a.getAgreedAt(),
-                a.getReferrerPhone(), a.getUserNo(), a.getMarketCode(), readStoreProfile(a.getStoreProfile()), a.getStoreNo());
+                a.getReferrerPhone(), a.getApplicantLoginNo(), a.getMarketCode(), readStoreProfile(a.getStoreProfile()), a.getStoreNo());
     }
 
     private MerchantAdminPort.InitialStore readStoreProfile(String value) {

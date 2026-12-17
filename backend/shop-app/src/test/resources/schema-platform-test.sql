@@ -1,5 +1,5 @@
 -- 【自动生成，勿手改】由 backend/scripts/gen-platform-test-schema.py 生成。
--- 已换到新结构的平台表按新库设计（db/n_platform V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。
+-- 已换到新结构的平台表按新库设计（db/n_base V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。
 -- 过渡列（新设计已去掉、平台代码还在用，换完对应那一项即删）：mch_role.perms
 
 CREATE TABLE IF NOT EXISTS mch_store_fulfillment (
@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   tier varchar(16) DEFAULT NULL,
   description varchar(512) DEFAULT NULL,
   owner_user_no varchar(64) DEFAULT NULL,
+  owner_login_no varchar(64) DEFAULT NULL,
   legal_subject_no varchar(64) DEFAULT NULL,
   verified tinyint DEFAULT 0,
   breach_count int DEFAULT 0,
@@ -116,12 +117,12 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   pay_approved_revision bigint DEFAULT NULL,
   pay_approved_ref varchar(80) DEFAULT NULL,
   pay_registration_no varchar(8) DEFAULT NULL,
+  pay_merchant_no varchar(64) DEFAULT NULL,
+  invoice_usage varchar(24) DEFAULT NULL,
   pay_observed_request_no varchar(64) DEFAULT NULL,
   pay_observed_actor varchar(64) DEFAULT NULL,
   pay_next_check_at bigint NOT NULL DEFAULT 0,
   pay_synced_at datetime(3) DEFAULT NULL,
-  pay_merchant_no varchar(64) DEFAULT NULL,
-  invoice_usage varchar(24) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -179,6 +180,10 @@ CREATE TABLE IF NOT EXISTS mch_login_log (
   reason varchar(64) DEFAULT NULL,
   client_ip varchar(64) DEFAULT NULL,
   user_agent varchar(255) DEFAULT NULL,
+  login_method varchar(24) DEFAULT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  mch_account_no varchar(64) DEFAULT NULL,
+  device_id varchar(64) DEFAULT NULL,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
   updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -292,6 +297,8 @@ CREATE TABLE IF NOT EXISTS mch_store (
   plan_suspended tinyint DEFAULT 0,
   slug varchar(32) DEFAULT NULL,
   store_code varchar(32) DEFAULT NULL,
+  login_code char(8) DEFAULT NULL,
+  login_code_at datetime(3) DEFAULT NULL,
   acode_base64 mediumtext NULL,
   banner_url varchar(512) DEFAULT NULL,
   announcement varchar(255) DEFAULT NULL,
@@ -350,6 +357,7 @@ CREATE TABLE IF NOT EXISTS mch_store (
   updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
+  CONSTRAINT mch_store__uk_mch_store_login_code UNIQUE (login_code),
   CONSTRAINT mch_store__uk_store_no UNIQUE (store_no),
   CONSTRAINT mch_store__uk_mch_store_code UNIQUE (store_code),
   CONSTRAINT mch_store__uk_mch_store_slug UNIQUE (slug),
@@ -623,6 +631,27 @@ CREATE TABLE IF NOT EXISTS mch_store_end_grant (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS commerce_event_inbox (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL,
+  created_at datetime(3) NOT NULL,
+  updated_at datetime(3) NOT NULL,
+  created_by varchar(64) DEFAULT NULL,
+  updated_by varchar(64) DEFAULT NULL,
+  version bigint NOT NULL,
+  deleted tinyint NOT NULL,
+  source_system varchar(32) NOT NULL,
+  event_id varchar(128) NOT NULL,
+  event_type varchar(64) NOT NULL,
+  aggregate_no varchar(64) NOT NULL,
+  payload_hash varchar(128) NOT NULL,
+  status varchar(16) NOT NULL,
+  received_at bigint NOT NULL,
+  processed_at bigint DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT commerce_event_inbox__uk_0 UNIQUE (tenant_no, source_system, event_id)
+);
+
 CREATE TABLE IF NOT EXISTS ops_staff (
   id bigint NOT NULL AUTO_INCREMENT,
   tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
@@ -678,6 +707,9 @@ CREATE TABLE IF NOT EXISTS mch_device_binding (
   status varchar(16) NOT NULL,
   request_key varchar(128) DEFAULT NULL,
   bound_at datetime(3) DEFAULT NULL,
+  device_secret_hash char(64) DEFAULT NULL,
+  secret_issued_at datetime(3) DEFAULT NULL,
+  secret_issued_by varchar(64) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -792,6 +824,79 @@ CREATE TABLE IF NOT EXISTS mch_store_group_member (
   created_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mch_store_group_member__uk_store_group_member UNIQUE (tenant_no, group_no, store_no)
+);
+
+CREATE TABLE IF NOT EXISTS mch_manager_grant (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  grant_no varchar(64) NOT NULL,
+  entity_no varchar(64) NOT NULL,
+  store_no varchar(64) NOT NULL,
+  perm varchar(64) NOT NULL,
+  requester_no varchar(64) NOT NULL,
+  approver_no varchar(64) NOT NULL,
+  method varchar(16) NOT NULL,
+  grant_local_id varchar(64) DEFAULT NULL,
+  order_no varchar(64) DEFAULT NULL,
+  approver_had_perm tinyint NOT NULL DEFAULT 1,
+  approved_at_ms bigint NOT NULL,
+  expires_at_ms bigint NOT NULL,
+  consumed_at_ms bigint DEFAULT NULL,
+  consumed_by varchar(64) DEFAULT NULL,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_no UNIQUE (grant_no),
+  CONSTRAINT mch_manager_grant__uk_manager_grant_local UNIQUE (tenant_no, entity_no, requester_no, grant_local_id)
+);
+
+CREATE TABLE IF NOT EXISTS mch_login (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_entity_no varchar(64) DEFAULT NULL,
+  display_name varchar(64) DEFAULT NULL,
+  status varchar(10) NOT NULL DEFAULT 'ACTIVE',
+  pwd_change_required tinyint NOT NULL DEFAULT 0,
+  temp_pwd_expires_at datetime(3) DEFAULT NULL,
+  pwd_set_by varchar(32) DEFAULT NULL,
+  pwd_changed_at datetime(3) DEFAULT NULL,
+  last_login_at datetime(3) DEFAULT NULL,
+  origin varchar(16) NOT NULL,
+  market varchar(8) DEFAULT NULL,
+  migrated_from_user_no varchar(64) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login__uk_mch_login_no UNIQUE (login_no)
+);
+
+CREATE TABLE IF NOT EXISTS mch_login_credential (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(64) NOT NULL DEFAULT 'MAIN',
+  login_no varchar(64) NOT NULL,
+  scope_key varchar(32) NOT NULL,
+  cred_type varchar(16) NOT NULL,
+  cred_value varchar(191) NOT NULL,
+  lookup_value varchar(191) GENERATED ALWAYS AS (CASE WHEN cred_type IN ('PHONE','EMAIL') THEN cred_value END),
+  verified_at datetime(3) DEFAULT NULL,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT mch_login_credential__uk_cred_login_type UNIQUE (login_no, cred_type),
+  CONSTRAINT mch_login_credential__uk_cred_lookup UNIQUE (tenant_no, scope_key, cred_type, lookup_value)
+);
+
+CREATE TABLE IF NOT EXISTS mch_role_local (
+  tenant_no VARCHAR(32) NOT NULL,
+  entity_no VARCHAR(32) NOT NULL,
+  PRIMARY KEY (tenant_no,entity_no)
 );
 
 CREATE TRIGGER IF NOT EXISTS mch_role_perms_to_points AFTER INSERT, UPDATE, DELETE ON mch_role FOR EACH ROW CALL "ai.neargo.shop.support.RolePermsToPointsTrigger";

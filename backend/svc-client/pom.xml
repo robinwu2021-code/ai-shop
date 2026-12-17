@@ -12,6 +12,7 @@
     </parent>
 
     <artifactId>svc-client</artifactId>
+    <version>0.1.1-SNAPSHOT</version>
     <packaging>jar</packaging>
     <description>服务间调用的传输零件：@HttpExchange 代理 + RestClient（HTTP/1.1 · 令牌头 · 五种失败分类）</description>
 

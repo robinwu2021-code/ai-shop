@@ -213,6 +213,8 @@ public final class Perms {
     public static final String PAY_TERMINAL_VIEW = "pay:terminal:view";
     public static final String PAY_TERMINAL_MANAGE = "pay:terminal:manage";
     public static final String PAY_TERMINAL_VERIFY = "pay:terminal:verify";
+    /** 刷卡终端登记（制单）：登记、改资料、起草执行配置；启用要另一人用 {@link #PAY_TERMINAL_VERIFY} 核验（near-pay 刷卡终端一期）。 */
+    public static final String PAY_TERMINAL_REGISTER = "pay:terminal:register";
     public static final String PAY_APP_VIEW = "pay:app:view";
     public static final String PAY_APP_APPROVE = "pay:app:approve";
     public static final String PAY_CREDENTIAL_MANAGE = "pay:credential:manage";
@@ -263,7 +265,6 @@ public final class Perms {
     public static final String PAY_REFUND_REVIEW_APPROVE = "pay:refund-review:approve";
     public static final String PAY_REFUND_RULE_VIEW = "pay:refund-rule:view";
     public static final String PAY_REFUND_RULE_MANAGE = "pay:refund-rule:manage";
-    public static final String PAY_TERMINAL_STAFF_MANAGE = "pay:terminal-staff:manage";
     public static final String PAY_OUTBOX_VIEW = "pay:outbox:view";
     public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
     public static final String PAY_MERCHANT_REPAIR = "pay:merchant:repair";
@@ -336,6 +337,9 @@ public final class Perms {
     public static final String IAM_ROLE_READ = "iam:role:read";
 
     /** 改角色与角色的功能点。**能改它的人能给自己提权** —— 与只读员工列表必须分开。 */
+    public static final String TEMPLATE_READ = "iam:template:read";
+    public static final String TEMPLATE_EDIT = "iam:template:edit";
+    public static final String TEMPLATE_PUBLISH = "iam:template:publish";
     public static final String IAM_ROLE_GRANT = "iam:role:grant";
 
     public static final String IAM_AUDIT_READ = "iam:audit:read";

@@ -11,7 +11,6 @@ import java.util.*;
 @ConfigurationProperties("shop.commerce.mall")
 public record ShopMallProperties(
         List<BusinessEndDeploymentOption> acceptedDeployments,
-        Map<String, Set<String>> requiredEnds,
         Map<String, CoordinatedInventoryService.Binding> inventoryMappings,
         HardwareStock hardwareStock) {
     /**
@@ -28,7 +27,6 @@ public record ShopMallProperties(
         hardwareStock = hardwareStock == null ? HardwareStock.UNTRACKED : hardwareStock;
         acceptedDeployments =
                 acceptedDeployments == null ? List.of() : List.copyOf(acceptedDeployments);
-        requiredEnds = requiredEnds == null ? Map.of() : Map.copyOf(requiredEnds);
         inventoryMappings = inventoryMappings == null ? Map.of() : Map.copyOf(inventoryMappings);
     }
 }

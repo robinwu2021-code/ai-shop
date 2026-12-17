@@ -33,10 +33,10 @@ public class OrdFulfillmentUnit extends BaseEntity {
     private String sourceOperationNo;
 
     /** 所属支付单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 来源订单行号 */
     private String sourceLineNo;

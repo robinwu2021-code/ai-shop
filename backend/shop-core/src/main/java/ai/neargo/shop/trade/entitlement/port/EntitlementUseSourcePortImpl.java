@@ -74,11 +74,11 @@ public class EntitlementUseSourcePortImpl implements EntitlementUseSourcePort {
         }
         var sub = DataScopeContext.executeWithoutScope(() -> subs.selectOne(
                 Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, context.tenantNo())
-                        .eq(OrdSubOrder::getSubOrderNo, source.sourceNo())));
+                        .eq(OrdSubOrder::getStoreOrderNo, source.sourceNo())));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         var order = DataScopeContext.executeWithoutScope(() -> orders.selectOne(
                 Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, context.tenantNo())
-                        .eq(OrdOrder::getOrderNo, sub.getOrderNo())));
+                        .eq(OrdOrder::getPayGroupNo, sub.getPayGroupNo())));
         if (order == null || !order.getUserNo().equals(sub.getUserNo())
                 || order.getVersion() == null || order.getVersion() != source.sourceRevision()
                 || !List.of(OrdOrder.WAIT_PAY, OrdOrder.WAIT_OFFLINE_PAY).contains(order.getStatus())
@@ -98,16 +98,16 @@ public class EntitlementUseSourcePortImpl implements EntitlementUseSourcePort {
         if (card == null || !card.active() || !sub.getEntityNo().equals(card.entityNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        if (legacyCoupons.hasActiveBinding(context.tenantNo(), order.getOrderNo())) {
+        if (legacyCoupons.hasActiveBinding(context.tenantNo(), order.getPayGroupNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         var allSubs = DataScopeContext.executeWithoutScope(() -> subs.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, context.tenantNo())
-                        .eq(OrdSubOrder::getOrderNo, order.getOrderNo()).orderByAsc(OrdSubOrder::getId)));
+                        .eq(OrdSubOrder::getPayGroupNo, order.getPayGroupNo()).orderByAsc(OrdSubOrder::getId)));
         var allItems = DataScopeContext.executeWithoutScope(() -> items.selectList(
                 Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getTenantNo, context.tenantNo())
-                        .eq(OrdItem::getOrderNo, order.getOrderNo()).orderByAsc(OrdItem::getId)));
-        var targetItems = allItems.stream().filter(i -> sub.getSubOrderNo().equals(i.getSubOrderNo())).toList();
+                        .eq(OrdItem::getPayGroupNo, order.getPayGroupNo()).orderByAsc(OrdItem::getId)));
+        var targetItems = allItems.stream().filter(i -> sub.getStoreOrderNo().equals(i.getStoreOrderNo())).toList();
         if (targetItems.isEmpty() || targetItems.stream().anyMatch(i -> i.getAmount() == null || i.getAmount() < 0
                 || i.getQty() == null || i.getQty() < 1 || i.getGoodsNo() == null || i.getTitle() == null)) {
             throw BizException.of(ErrorCode.CONFLICT);

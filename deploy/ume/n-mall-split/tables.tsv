@@ -1,0 +1,69 @@
+# 商城从 n_base 搬到 n_mall 的逐表去向。gen.py 由它生成 01–04。
+# move：n_base → n_mall；stay：留在 n_base；archive：n_mall 现有旧表 → n_mall_archive
+table	source	action	note
+mall_category	n_base	move	商品目录与套餐（catalog/V1）
+mall_end_entitlement	n_base	move	商品目录与套餐（catalog/V1）
+sys_industry_plan	n_base	move	商品目录与套餐（catalog/V1）
+sys_plan_version_end	n_base	move	商品目录与套餐（catalog/V1）
+mall_product	n_base	move	商品目录与套餐（catalog/V1）
+mall_sku	n_base	move	商品目录与套餐（catalog/V1）
+mall_sku_version	n_base	move	商品目录与套餐（catalog/V1）
+mall_sku_component	n_base	move	商品目录与套餐（catalog/V1）
+mall_catalog_change	n_base	move	商品目录与套餐（catalog/V1）
+mall_order	n_base	move	订单（order/V1）
+mall_order_item	n_base	move	订单（order/V1）
+mall_order_component	n_base	move	订单（order/V1）
+mall_offline_payment	n_base	move	线下付款（offline/V1）
+mall_offline_evidence	n_base	move	线下付款（offline/V1）
+mall_payment_ref	n_base	move	收款记录与履约（fulfillment/V1）
+mall_fulfillment_task	n_base	move	收款记录与履约（fulfillment/V1）
+mall_shipment	n_base	move	收款记录与履约（fulfillment/V1）
+mall_shipment_item	n_base	move	收款记录与履约（fulfillment/V1）
+mall_refund	n_base	move	退款（refund/V1）
+mall_refund_item	n_base	move	退款（refund/V1）
+mch_subscription_account	n_base	move	订阅（subscription/V1）
+mch_subscription_period	n_base	move	订阅（subscription/V1）
+mch_subscription_reservation	n_base	move	订阅（subscription/V1）
+mch_subscription_conversion	n_base	move	订阅（subscription/V1）
+mch_subscription_conversion_item	n_base	move	订阅（subscription/V1）
+mch_subscription_credit_account	n_base	move	订阅（subscription/V1）
+mch_subscription_credit_lot	n_base	move	订阅（subscription/V1）
+mch_subscription_credit_ledger	n_base	move	订阅（subscription/V1）
+commerce_event_inbox	n_base	move	商城事件，与订单同事务（event/V1）
+commerce_outbox	n_base	move	商城事件，与订单同事务（event/V1）
+mall_recovery_cursor	n_base	stay	ShopMallRecoveryJob 走主库连接读写，.81 主库就是 n_base
+mch_subscription_migration_map	n_base	stay	一次性迁移映射，代码不读
+mch_store_end_grant	n_base	stay	平台的开通结果，V4 的 mch_store_end_grant_revision 同在 n_base
+mch_end_schedule_event	n_base	stay	只在商城与平台同库模式读写
+mch_entity_plan	n_base	stay	主体套餐，平台句柄读写
+sys_merchant_plan_def	n_base	stay	主体套餐定义，平台句柄读写
+mall_category	n_mall	archive	2026-11-26 设计草案表
+mall_fulfillment_task	n_mall	archive	2026-11-26 设计草案表
+mall_offline_evidence	n_mall	archive	2026-11-26 设计草案表
+mall_offline_payment	n_mall	archive	2026-11-26 设计草案表
+mall_order	n_mall	archive	2026-11-26 设计草案表
+mall_order_component	n_mall	archive	2026-11-26 设计草案表
+mall_order_item	n_mall	archive	2026-11-26 设计草案表
+mall_payment_ref	n_mall	archive	2026-11-26 设计草案表
+mall_product	n_mall	archive	2026-11-26 设计草案表
+mall_refund	n_mall	archive	2026-11-26 设计草案表
+mall_refund_item	n_mall	archive	2026-11-26 设计草案表
+mall_shipment	n_mall	archive	2026-11-26 设计草案表
+mall_shipment_item	n_mall	archive	2026-11-26 设计草案表
+mall_sku	n_mall	archive	2026-11-26 设计草案表
+mall_sku_component	n_mall	archive	2026-11-26 设计草案表
+mall_sku_version	n_mall	archive	2026-11-26 设计草案表
+plan_end_entitlement	n_mall	archive	2026-11-26 设计草案表
+plan_industry_plan	n_mall	archive	2026-11-26 设计草案表
+plan_version_end	n_mall	archive	2026-11-26 设计草案表
+sub_account	n_mall	archive	2026-11-26 设计草案表
+sub_conversion	n_mall	archive	2026-11-26 设计草案表
+sub_conversion_item	n_mall	archive	2026-11-26 设计草案表
+sub_credit_account	n_mall	archive	2026-11-26 设计草案表
+sub_credit_ledger	n_mall	archive	2026-11-26 设计草案表
+sub_credit_lot	n_mall	archive	2026-11-26 设计草案表
+sub_period	n_mall	archive	2026-11-26 设计草案表
+sub_reservation	n_mall	archive	2026-11-26 设计草案表
+mall_store_writer	n_mall	archive	2026-12-03 v2-1 UAT 遗留
+mall_store_writer_change	n_mall	archive	2026-12-03 v2-1 UAT 遗留
+mall_store_writer_ticket	n_mall	archive	2026-12-03 v2-1 UAT 遗留

@@ -90,7 +90,7 @@ components:
           description: "默认皮肤（`fresh` / `brand` …）。用户没挑过时按它渲染"
         features:
           "$ref": "#/components/schemas/Record_string_boolean"
-          description: "平台开关。取值见各自的使用点，例如 `merchant.apply.mp-visible`"
+          description: "平台开关。取值见各自的使用点"
         minAppVer:
           type: "string"
           description: "低于它要提示升级"
@@ -4812,11 +4812,36 @@ components:
               - type: "string"
                 const: "OWNER"
           description: "我在**当前门店**持有的角色（可多个）。老板恒为 `[\"OWNER\"]`"
+        staffRoleNames:
+          "$ref": "#/components/schemas/Record_string_string"
+          description: "当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。"
         categoryCodes:
           type: "array"
           items:
             type: "string"
           description: "主体已获批的经营类目码（如 `[\"FRESH_VEG\"]`）。\n\n**与门店货架是两件事**：这是平台批的证（能不能卖这一类）， 货架是商家自己摆的（店里怎么摆）。"
+        userNo:
+          type: "string"
+          description: "登录用户号（手持 POS 统一登录，TDD-POS统一登录与角色权限 S-3）"
+        staffNo:
+          type: "string"
+          description: "员工号 = `mch_account_no`；属主也有。刷卡收款、退款、店长授权里的操作人都是它"
+        displayName:
+          type: "string"
+          description: "显示名：员工姓名，取不到时用手机或邮箱"
+        employeeCode:
+          type:
+            - "string"
+            - "null"
+          description: "工号（商家自定）；没设时为 null"
+        pinEnabled:
+          type: "boolean"
+          description: "本主体是否开了收银 PIN（S-3b）；关着时 PIN 可以设但不用于锁屏"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "当前门店的门店代码（8 位，员工门店代码登录用；19 号方案 A5）"
         switches:
           "$ref": "#/components/schemas/Record_string_boolean"
           description: "平台开关里与商家侧有关的那几个（后端 `/biz/context` 下发）。\n\n<p>`categoryGate`：类目资质校验**是否真的拦人**。\n\n<p>此前这是 `b-app/src/shared/flags.ts` 里的编译期常量，运营改一次开关要重新 打包发版；更糟的是它与后端那份不同步时，症状是「点不动一个其实能按的按钮」 或者「点下去吃一句说不清缘由的报错」—— 两种都难查，因为界面与后端各自看起来都对。\n\n<p>取不到时按 **false（不拦）** 处理：与后端默认值一致，且宁可放行也不要 凭一个拿不到的开关把商家挡在门外。"
@@ -5860,6 +5885,11 @@ components:
         shareUrl:
           type: "string"
           description: "这家店的对外链接（完整地址，V357）。**后端拼好发下来，端上不自己拼** —— 域名写在端上就会有两处真源，而它已经错过一次：此前后端写死 `shop.example.com`， 商家把那个链接印了贴纸才发现指向一个不存在的地方。\n\n**空 = 后端没配域名**，端上据此不显示链接，而不是显示一个点不开的地址。"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "门店代码（8 位，员工门店代码登录用；19 号方案 A11）"
       required:
         - "storeNo"
         - "name"
@@ -5973,6 +6003,21 @@ components:
           items:
             "$ref": "#/components/schemas/StoreRole"
           description: "他在各门店的角色。老板为空 —— 不是\"没授权\"，是\"不需要授权\""
+        accountKind:
+          type: "string"
+          enum:
+            - "CONTACT"
+            - "STORE_ONLY"
+          description: "帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket）"
+        pwdChangeRequired:
+          type: "boolean"
+          description: "拿着临时密码、还没改过（「待改密碼」）"
+        tempPassword:
+          type: "string"
+          description: "只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到"
+        tempPasswordExpiresAt:
+          type: "string"
+          description: "临时密码过期时间（24 小时）"
       required:
         - "mchAccountNo"
         - "loginPhone"
@@ -6039,6 +6084,9 @@ components:
         builtin:
           type: "boolean"
           description: "平台预置：**只读**，要改先「复制为自定义角色」"
+        assignable:
+          type: "boolean"
+          description: "当前门店是否允许新分配。关闭后已授权员工仍可使用。"
         perms:
           type: "array"
           items:
@@ -9522,6 +9570,11 @@ components:
             - "$ref": "#/components/schemas/StoreState"
             - type: "null"
           description: "门店状态三维（只读，09 §0.4）。老后端不发 —— 端上按 status/planSuspended 推"
+        loginCode:
+          type:
+            - "string"
+            - "null"
+          description: "门店代码（8 位，员工门店代码登录用；19 号方案 A11）"
       required:
         - "announcement"
         - "openHours"
@@ -15946,6 +15999,9 @@ components:
     MallQuoteRequest:
       type: "object"
       properties:
+        collectionMethod:
+          "$ref": "#/components/schemas/MallCollectionMethod"
+          description: "此 SKU 提供的线下收款方式；旧调用默认银行转账。"
         lines:
           type: "array"
           items:
@@ -15958,7 +16014,13 @@ components:
         - "lines"
         - "currency"
       additionalProperties: false
-      description: "报价请求"
+      description: "报价请求。"
+    MallCollectionMethod:
+      type: "string"
+      enum:
+        - "BANK_TRANSFER"
+        - "SALES_COLLECTION"
+      description: "线下收款方式。"
     MallQuoteLine:
       type: "object"
       properties:
@@ -15973,6 +16035,34 @@ components:
         - "quantity"
       additionalProperties: false
       description: "报价行"
+    MallUpgradeQuoteRequest:
+      type: "object"
+      properties:
+        collectionMethod:
+          "$ref": "#/components/schemas/MallCollectionMethod"
+          description: "冻结升级报价使用的线下收款方式。"
+        targetPlanVersionNo:
+          type: "string"
+          description: "已选 SKU 的套餐方案版本"
+        targetSkuVersionNo:
+          type: "string"
+          description: "门店选中的已发布 SKU 版本"
+        operationNo:
+          type: "string"
+          description: "本次升级报价请求号"
+        expectedEntitlementVersion:
+          type: "number"
+          description: "门店当前权益版本，用于防止按过期权益折算"
+        currency:
+          type: "string"
+          description: "报价币种"
+      required:
+        - "targetPlanVersionNo"
+        - "targetSkuVersionNo"
+        - "operationNo"
+        - "expectedEntitlementVersion"
+        - "currency"
+      additionalProperties: false
     MallPlaceRequest:
       type: "object"
       properties:
@@ -16329,6 +16419,9 @@ components:
         qrCode:
           type: "string"
           description: "收款码"
+        voidUnpaid:
+          type: "boolean"
+          description: "同时作废这张码还没付的单：已打开的付款页立即不能付"
       required:
         - "qrCode"
       additionalProperties: false
@@ -16426,6 +16519,11 @@ components:
             - "number"
             - "null"
           description: "退成时间（UTC 毫秒）；未退成为空"
+        pendingReason:
+          type:
+            - "string"
+            - "null"
+          description: "退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空"
       required:
         - "payRefundNo"
         - "payOrderId"
@@ -16874,6 +16972,200 @@ components:
         - "blockedReason"
         - "productCodes"
         - "channelCodes"
+      additionalProperties: false
+    MallPlanCatalog:
+      type: "object"
+      properties:
+        businessTypeCode:
+          type: "string"
+          description: "本店所属行业编码。"
+        plans:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/MallPlanCard"
+          description: "适用于该行业的已发布方案。"
+      required:
+        - "businessTypeCode"
+        - "plans"
+      additionalProperties: false
+    MallPlanCard:
+      type: "object"
+      properties:
+        planVersionNo:
+          type: "string"
+          description: "已发布的方案版本号。"
+        displayName:
+          type: "string"
+          description: "向商户展示的方案名称。"
+        summary:
+          type: "string"
+          description: "方案说明。"
+        entitlementCodes:
+          type: "array"
+          items:
+            type: "string"
+          description: "方案交付的门店权益码。"
+        priceOptions:
+          type: "array"
+          items:
+            "$ref": "#/components/schemas/MallPlanOffer"
+          description: "按 SKU 版本及期限区分的可选价格。"
+        purchaseAvailable:
+          type: "boolean"
+          description: "当前门店及账号是否可购买。"
+      required:
+        - "planVersionNo"
+        - "displayName"
+        - "entitlementCodes"
+        - "priceOptions"
+        - "purchaseAvailable"
+      additionalProperties: false
+    MallPlanOffer:
+      type: "object"
+      properties:
+        purchaseAvailable:
+          type: "boolean"
+          description: "当前门店及账号是否可购买。"
+        skuNo:
+          type: "string"
+          description: "商品规格号。"
+        skuVersionNo:
+          type: "string"
+          description: "报价引用的已发布 SKU 版本号。"
+        title:
+          type: "string"
+          description: "此购买选项的展示名称。"
+        price:
+          type: "object"
+          properties:
+            currency:
+              type: "string"
+            minor:
+              type:
+                - "number"
+                - "string"
+          required:
+            - "currency"
+            - "minor"
+          additionalProperties: false
+          description: "售价，minor 为该币种最小单位的金额。"
+        periodDays:
+          type: "number"
+          description: "购买后生效的天数。"
+      required:
+        - "skuNo"
+        - "skuVersionNo"
+        - "title"
+        - "price"
+        - "periodDays"
+      additionalProperties: false
+    MallSubscriptionVersion:
+      type: "object"
+      properties:
+        free:
+          anyOf:
+            - "$ref": "#/components/schemas/MallPlanSource"
+            - type: "null"
+          description: "门店已有的免费方案来源。"
+        currentPlan:
+          anyOf:
+            - "$ref": "#/components/schemas/MallPlanSource"
+            - type: "null"
+          description: "门店当前生效的付费方案来源。"
+        storeNo:
+          type: "string"
+          description: "权益所属门店编号。"
+        entitlementVersion:
+          type:
+            - "number"
+            - "null"
+          description: "升级报价使用的当前权益版本"
+      required:
+        - "storeNo"
+        - "entitlementVersion"
+      additionalProperties: false
+      description: "门店当前订阅的并发校验信息。"
+    MallPlanSource:
+      type: "object"
+      properties:
+        displayName:
+          type: "string"
+          description: "向商户展示的方案名称。"
+        planEndsAt:
+          type:
+            - "number"
+            - "null"
+          description: "方案结束时间（毫秒时间戳），空值表示未指定截止时间。"
+      required:
+        - "displayName"
+        - "planEndsAt"
+      additionalProperties: false
+    MallStoreRights:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "权益所属门店编号。"
+        items:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              entitlementCode:
+                type: "string"
+              slices:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    sourceNo:
+                      type: "string"
+                    startsAt:
+                      type: "number"
+                    endsAt:
+                      type:
+                        - "number"
+                        - "null"
+                  required:
+                    - "sourceNo"
+                    - "startsAt"
+                    - "endsAt"
+                  additionalProperties: false
+            required:
+              - "entitlementCode"
+              - "slices"
+            additionalProperties: false
+          description: "门店权益及按来源划分的有效区间。"
+      required:
+        - "storeNo"
+        - "items"
+      additionalProperties: false
+    MallStoreFeatures:
+      type: "object"
+      properties:
+        storeNo:
+          type: "string"
+          description: "权益所属门店编号。"
+        features:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              featureCode:
+                type: "string"
+              entitlementCode:
+                type: "string"
+              canUse:
+                type: "boolean"
+            required:
+              - "featureCode"
+              - "entitlementCode"
+              - "canUse"
+            additionalProperties: false
+          description: "门店功能可用性列表。"
+      required:
+        - "storeNo"
+        - "features"
       additionalProperties: false
     MallStorefront:
       type: "object"
@@ -17415,6 +17707,11 @@ components:
     MallOfflineClaim:
       type: "object"
       properties:
+        reviewNote:
+          type:
+            - "string"
+            - "null"
+          description: "运营审核付款申报时给出的说明。"
         claimNo:
           type: "string"
           description: "申报号"
@@ -32518,6 +32815,62 @@ paths:
                   - "code"
                   - "msg"
                   - "data"
+  "/biz/store-orders/refunds/preview":
+    post:
+      operationId: "mOrderRefundPreview"
+      summary: "门店订单退款预览"
+      tags:
+        - "store-orders"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/OrderRefundPreview"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/store-orders/refunds":
+    post:
+      operationId: "mOrderRefund"
+      summary: "门店订单退款"
+      tags:
+        - "store-orders"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/OrderRefundResult"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
   "/biz/payment/statement":
     get:
       operationId: "mPayStatement"
@@ -38437,6 +38790,90 @@ paths:
                     type: "string"
                   data:
                     "$ref": "#/components/schemas/{ docNo: string }"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/business-types/{typeCode}/plans":
+    get:
+      operationId: "mMallPlans"
+      summary: "本店行业的门店套餐与价格"
+      tags:
+        - "business-types"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallPlanCatalog"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/stores/{storeNo}/entitlements":
+    get:
+      operationId: "mMallRights"
+      summary: "门店权益及来源时间片"
+      tags:
+        - "stores"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallStoreRights"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+  "/biz/stores/{storeNo}/features":
+    get:
+      operationId: "mMallFeatures"
+      summary: "门店功能的当前可用状态"
+      tags:
+        - "stores"
+      security:
+        - bearerAuth: []
+      parameters: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    "$ref": "#/components/schemas/MallStoreFeatures"
                 required:
                   - "code"
                   - "msg"

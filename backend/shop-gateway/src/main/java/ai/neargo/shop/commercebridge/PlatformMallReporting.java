@@ -18,10 +18,10 @@ import org.springframework.context.annotation.Profile;
 @Profile("ops")
 @ConditionalOnProperty(name={"commerce.enabled","commerce.mall.http.enabled","commerce.mall.enabled","commerce.mall.payment.enabled","commerce.mall.offline.enabled"},havingValue="true")
 public class PlatformMallReporting {
-  private final PurchaseOrderQueryPort stores;
+  private final PlatstoreCalls mall;
   private final EntityPlanPurchaseService entities;
-  public PlatformMallReporting(PurchaseOrderQueryPort stores,EntityPlanPurchaseService entities) {
-    this.stores=stores;this.entities=entities;
+  public PlatformMallReporting(PlatstoreCalls mall,EntityPlanPurchaseService entities) {
+    this.mall=mall;this.entities=entities;
   }
   public record OrderPage(List<Row> items,String nextCursor,Set<Model> includedModels,long queriedAt) {}
   public record CashRow(String paymentNo,String orderNo,String originalPaymentNo,String direction,String currency,String amountMinor,long occurredAt,String classification,Model model,String entityNo,String storeNo) {}
@@ -32,7 +32,7 @@ public class PlatformMallReporting {
     var query=new Query(context.access(),filter,decodeOrder(after),limit+1);
     var rows=new ArrayList<Row>();
     if(context.models().contains(Model.ENTITY)) rows.addAll(entities.searchOperatorOrders(actor(context),query));
-    if(context.models().contains(Model.STORE)) rows.addAll(stores.search(query));
+    if(context.models().contains(Model.STORE)) rows.addAll(List.of(mall.query("orders/search",query,Row[].class)));
     rows.sort(PurchaseReporting.ORDER);
     boolean more=rows.size()>limit;
     var page=List.copyOf(rows.subList(0,Math.min(limit,rows.size())));

@@ -17,9 +17,9 @@ public final class OrderReceiptFixture {
 
     public static String seed(JdbcTemplate jdbc, String buyer) {
         String sub = "RC" + UUID.randomUUID().toString().replace("-", "");
-        jdbc.update("INSERT INTO ord_order (order_no,user_no,status,created_at,updated_at) "
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
                 + "VALUES (?,?,'PAID',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", "O-" + sub, buyer);
-        jdbc.update("INSERT INTO ord_sub_order (sub_order_no,order_no,user_no,entity_no,store_no,fulfillment,"
+        jdbc.update("INSERT INTO ord_store_order (store_order_no,pay_group_no,user_no,entity_no,store_no,fulfillment,"
                 + "status,created_at,updated_at) VALUES (?,?,?,'RC-MERCHANT','RC-STORE','EXPRESS','WAIT_FULFILL',"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, buyer);
         item(jdbc, sub, null);
@@ -32,7 +32,7 @@ public final class OrderReceiptFixture {
     }
 
     public static void item(JdbcTemplate jdbc, String sub, String shipment) {
-        jdbc.update("INSERT INTO ord_item (sub_order_no,order_no,goods_no,sku_no,qty,shipment_no,shipped_qty,"
+        jdbc.update("INSERT INTO ord_item (store_order_no,pay_group_no,goods_no,sku_no,qty,shipment_no,shipped_qty,"
                 + "created_at,updated_at) VALUES (?,?,'RC-GOODS','RC-SKU',1,?,?,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", sub, "O-" + sub, shipment, shipment == null ? 0 : 1);
     }

@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -179,7 +180,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReviewVO create(CreateCommand cmd) {
         String userNo = SecurityUtils.currentUserNo();
         if (cmd.rating() < 1 || cmd.rating() > 5) {
@@ -245,7 +246,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReviewVO toggleLike(String reviewNo) {
         String userNo = SecurityUtils.currentUserNo();
         RvwReview r = DataScopeContext.executeWithoutScope(() ->
@@ -399,7 +400,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReviewVO reply(String merchantNo, String reviewNo, String reply) {
         if (isBlank(reply)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -416,7 +417,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ReviewVO appeal(String merchantNo, String reviewNo, String reason, List<String> images) {
         if (isBlank(reason)) {
             // 没有理由的申诉在裁决台上无法处理，只会变成一条永远待办的单
@@ -509,7 +510,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public OpsReviewVO decide(String reviewNo, boolean pass, String reason, String operatorNo) {
         if (!pass && isBlank(reason)) {
             // 与门店审核同一条规矩：驳回不写理由，被驳的人无从改起，只会反复提交同一份
@@ -540,7 +541,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public OpsAppealVO decideAppeal(String appealNo, boolean uphold, String verdict, String operatorNo) {
         if (isBlank(verdict)) {
             // 无论支持还是驳回都必须写：商家会看到它，「已读不处理」不是一种结果

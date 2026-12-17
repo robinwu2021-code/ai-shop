@@ -128,19 +128,12 @@ public class MpUserController {
     }
 
     /**
-     * 本人资料。**带上经营身份**（`merchantRole`：OWNER / STAFF / null）。
-     *
-     * <p>只有这一个端点填它，别的返回 UserVO 的端点一律留 null —— 判这一项要多查两次
-     * （店主按 user_no、店员按手机号），而需要它的只有「我的」那一页：
-     * 它据此决定给「商家运营」还是「我也想开店」。
-     *
-     * <p>在 controller 里组装而不是在 UserService 里：那边注入 AuthService 会把
-     * 两个 service 绕成环，而这一项本来就是「这一个端点额外多说一句」。
+     * 本人资料。{@code merchantRole} 恒为 null：商家与会员分开后（TDD-商家端独立登录与员工帐号 AC13），
+     * 会员帐号不再对应任何商家身份，商家端用自己的帐号登录。字段保留，旧端照常解析。
      */
     @GetMapping("/profile")
     public UserVO profile() {
-        UserVO me = userService.profile();
-        return me.withMerchantRole(authService.merchantRoleOf(me.userNo()));
+        return userService.profile();
     }
 
     @PostMapping("/community")
@@ -169,26 +162,6 @@ public class MpUserController {
     public void logout(@RequestHeader("Authorization") String authorization) {
         authService.logout(bearer(authorization));
     }
-
-    /**
-     * 免登录「切到商家端」：凭当前 C 端会话(ctk_)换商家令牌(btk_)。
-     *
-     * <p>按 {@code mch_account.user_no == 当前 user_no} 找店主身份：有则返回 btk_
-     * （<b>不撤销 ctk_</b>，用户继续留在 C 端）；不是商家则抛 {@code NOT_A_MERCHANT}，
-     * 前端据此引导去入驻。见 TDD-C端免登录切商家端。
-     */
-    @PostMapping("/switch-to-merchant")
-    public SwitchMerchantResp switchToMerchant() {
-        String userNo = ai.neargo.shop.auth.SecurityUtils.currentUserNo();
-        String token = authService.switchToMerchant(userNo);
-        // 换成功留痕在 MERCHANT 池（与 /biz/auth/login 一致：问「哪个端在被用」）
-        auditor.succeeded(ai.neargo.shop.auth.Realm.MERCHANT, userNo);
-        return new SwitchMerchantResp(token);
-    }
-
-    public record SwitchMerchantResp(String token) {
-    }
-
     @PostMapping("/phone/bind")
     public UserVO bindPhone(@RequestBody @Valid BindPhoneReq req) {
         return userService.bindPhone(req.phone(), req.code());

@@ -12,6 +12,37 @@ public final class OrderEvents {
     public static final String AGG_ORDER = "ORDER";
     public static final String AGG_SUB_ORDER = "SUB_ORDER";
 
+    /** 门店订单聚合（订单改造 K2、K5）：{@code aggregateId} 是门店订单号 */
+    public static final String AGG_STORE_ORDER = "STORE_ORDER";
+
+    /**
+     * 门店订单付清（订单状态机 P1；订单改造 K2）。带 {@code caller}，行业（餐饮、美业）按它认领自己的单（K5）。
+     * 与 {@link SubOrderPaid} 并存，旧消费方不动。
+     */
+    public record StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                 String storeNo, long payAmount, String payChannel) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_PAID"; }
+    }
+
+    /** 门店订单取消（P2、P3、P4、O12）。{@code reason} 为取消原因原文，可空 */
+    public record StoreOrderCancelled(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                      String storeNo, String event, String reason) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_CANCELLED"; }
+    }
+
+    /** 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10） */
+    public record StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
+                                     String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
+                                     boolean full) implements DomainEvent {
+        @Override public String aggregateType() { return AGG_STORE_ORDER; }
+        @Override public String aggregateId() { return storeOrderNo; }
+        @Override public String eventType() { return "STORE_ORDER_REFUNDED"; }
+    }
+
     /** 下单成功。消费方：marketing(核销券) · message(发提醒) · risk(行为画像)。 */
     public record OrderCreated(
             String orderNo, String userNo, List<String> subOrderNos, long payAmount)
@@ -171,6 +202,8 @@ public final class OrderEvents {
      * 子订单支付成功（按商家粒度）。消费方：message（B 端「新订单」提醒，B-N-1）。
      *
      * <p>与 {@link OrderPaid}（主单粒度）并存而不是取代：结算/履约要的是主单事实， 而商家通知天然是子单粒度 —— 跨商家合单支付时，每家只该被自己的那单吵到。
+     *
+     * @param offline 收银机断网时卖的、事后补传的单：报表照样要重算，但不提醒「来新单」
      */
     public record SubOrderPaid(
             String subOrderNo,
@@ -178,8 +211,13 @@ public final class OrderEvents {
             String entityNo,
             String storeNo,
             String userNo,
-            long payAmount)
+            long payAmount,
+            boolean offline)
             implements DomainEvent {
+        public SubOrderPaid(String subOrderNo, String orderNo, String entityNo, String storeNo, String userNo, long payAmount) {
+            this(subOrderNo, orderNo, entityNo, storeNo, userNo, payAmount, false);
+        }
+
         @Override
         public String aggregateType() {
             return AGG_SUB_ORDER;
@@ -193,6 +231,42 @@ public final class OrderEvents {
         @Override
         public String eventType() {
             return "SUB_ORDER_PAID";
+        }
+    }
+
+    /**
+     * 门店销售单在终端上被撤销 / 退款（P3 刷卡任务书 S-8，near-pay {@code REFUND_SUCCEEDED} 回查确认后）。每个退款单号发一次。
+     *
+     * <p>{@code full}：累计退完实收，子单已置 REFUNDED。发票联动（当期作废、跨期折让）<b>尚无消费者</b>：
+     * 发票模块还没有「退款 → 作废 / 折让」的自动处理，这条事件就是待处理记录，接上前由人工按它处理。
+     *
+     * @param kind VOID 请款前撤销 / REFUND 请款后退款（契约 §3.2）
+     */
+    public record SubOrderRefunded(
+            String subOrderNo,
+            String orderNo,
+            String entityNo,
+            String storeNo,
+            String payOrderNo,
+            String refundNo,
+            long refundMinor,
+            long refundedMinorTotal,
+            boolean full,
+            String kind)
+            implements DomainEvent {
+        @Override
+        public String aggregateType() {
+            return AGG_SUB_ORDER;
+        }
+
+        @Override
+        public String aggregateId() {
+            return subOrderNo;
+        }
+
+        @Override
+        public String eventType() {
+            return "SUB_ORDER_REFUNDED";
         }
     }
 

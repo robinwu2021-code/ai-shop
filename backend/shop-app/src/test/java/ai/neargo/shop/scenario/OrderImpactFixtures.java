@@ -37,7 +37,7 @@ final class OrderImpactFixtures {
 
     String payment(String status) {
         String no = "IP-" + UUID.randomUUID();
-        jdbc.update("insert into ord_order (order_no, user_no, status, pay_amount, goods_amount, tenant_no, "
+        jdbc.update("insert into ord_pay_group (pay_group_no, user_no, status, pay_amount, goods_amount, tenant_no, "
                 + "created_at, updated_at) values (?, 'U-IMPACT', ?, 3000, 3000, 'MAIN', now(), now())", no, status);
         child(no, "A", "M0001", "ST-M0001", 1000);
         child(no, "B", "M0002", "ST-M0002", 2000);
@@ -45,7 +45,7 @@ final class OrderImpactFixtures {
     }
 
     private void child(String pay, String suffix, String entity, String store, int amount) {
-        jdbc.update("insert into ord_sub_order (sub_order_no, order_no, user_no, entity_no, store_no, status, "
+        jdbc.update("insert into ord_store_order (store_order_no, pay_group_no, user_no, entity_no, store_no, status, "
                 + "fulfillment, pay_amount, goods_amount, tenant_no, created_at, updated_at) "
                 + "values (?, ?, 'U-IMPACT', ?, ?, 'WAIT_PAY', 'STORE_PICKUP', ?, ?, 'MAIN', now(), now())",
                 pay + suffix, pay, entity, store, amount, amount);

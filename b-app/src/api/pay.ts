@@ -35,6 +35,43 @@ export interface PayCollectResult {
   checkoutUrl: string;
 }
 
+/** 门店订单退款的一笔：从哪笔收款退、怎么退 */
+export interface OrderRefundLeg {
+  /** CASH 退现金 / TERMINAL 到刷卡机退 / ORIGINAL 原路退回 */
+  route: string;
+  /** 原来的付款方式码 */
+  paymentMethod: string | null;
+  /** 金额（最小单位） */
+  amountMinor: number;
+}
+
+export interface OrderRefundPreview {
+  /** 这笔收款属于哪张门店订单；为空＝没有订单，单独退 */
+  storeOrderNo: string | null;
+  currency: string | null;
+  /** 订单还能退多少（最小单位） */
+  refundableMinor: number;
+  /** 所问金额会怎么退 */
+  legs: OrderRefundLeg[];
+}
+
+export interface OrderRefundResultLeg extends OrderRefundLeg {
+  /** CASH_TO_RETURN / TERMINAL_REQUIRED / PROCESSING / SUCCEEDED / FAILED */
+  outcome: string;
+  /** RETURN_CASH / GO_TERMINAL / WAIT / MANUAL_CONFIRM / NONE */
+  nextStep: string;
+  /** 失败原因，后端按语言给好 */
+  failMessage: string | null;
+}
+
+export interface OrderRefundResult {
+  refundNo: string;
+  storeOrderNo: string;
+  amountMinor: number;
+  currency: string;
+  legs: OrderRefundResultLeg[];
+}
+
 export interface PayRefundItem {
   /** 退款单号（PYR…） */
   payRefundNo: string;
@@ -54,6 +91,8 @@ export interface PayRefundItem {
   createdAt: number | null;
   /** 退成时间（UTC 毫秒）；未退成为空 */
   succeededAt: number | null;
+  /** 退款中的子原因：MANUAL_CONFIRM 渠道结果待人工确认（扫码篇 AS-15）；其余为空 */
+  pendingReason?: string | null;
 }
 
 export interface PayStatementItem {
@@ -283,12 +322,16 @@ export interface PayApi {
   mPayServiceStatus(): Promise<PayServiceStatus>;
   mPayCollect(v: { amountMinor: number; subject?: string; expireMinutes?: number }): Promise<PayCollectResult>;
   mPayRefunds(): Promise<PayRefundItem[]>;
-  /** outRefundNo：端上防连点时同一次操作带同一个 */
-  mPayRefund(v: { payOrderNo: string; amountMinor: number; reason?: string; outRefundNo?: string }): Promise<PayRefundItem>;
+  /** outRefundNo：必传（支付服务按它幂等，扫码篇 M6b / Q5）；同一次确认带同一个 */
+  mPayRefund(v: { payOrderNo: string; amountMinor: number; reason?: string; outRefundNo: string }): Promise<PayRefundItem>;
+  /** 门店订单退款预览：`payOrderNo` 查它属于哪张订单；`amountMinor` 不传＝全额 */
+  mOrderRefundPreview(v: { storeOrderNo?: string; payOrderNo?: string; amountMinor?: number }): Promise<OrderRefundPreview>;
+  /** 门店订单退款：分到各笔收款、照原方式退；同一个 `requestKey` 不会退两次 */
+  mOrderRefund(v: { storeOrderNo: string; amountMinor: number; reason: string; requestKey: string }): Promise<OrderRefundResult>;
   mPayStatement(day?: string): Promise<PayDailyStatement>;
   mPayQrCodes(): Promise<PayQrCode[]>;
   mPayCreateQrCode(v: { kind: PayQrKind; tableRef?: string; singleLimitMinor: number; dailyLimitMinor: number }): Promise<PayQrCode>;
-  mPayDisableQrCode(qrCode: string): Promise<void>;
+  mPayDisableQrCode(qrCode: string, voidUnpaid: boolean): Promise<void>;
   mPayAppGrants(): Promise<PayAppGrant[]>;
   mPayGrantApp(v: { appNo: string; actions: PayGrantAction[] }): Promise<PayAppGrant>;
   /** 按应用号撤销（near-pay v2 不再有数字授权 id） */

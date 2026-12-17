@@ -203,6 +203,37 @@ class PaymentCollectionHttpMysqlTest {
         }
     }
 
+    /** 28 号 X1：near-pay 没有门店的数字外部 id 时 storeId 为空，按 storeNo 定位；停用的映射仍然拦得住 */
+    @Test
+    void nullStoreIdIsLocatedByStoreNo() throws Exception {
+        try (var f = new PaymentCollectionMysqlFixture();
+                var host = new PaymentCollectionSandboxHost(f, 0)) {
+            f.properties.setCanonicalCheckoutSources(Set.of("SANDBOX:MAIN:42"));
+            var body = (tools.jackson.databind.node.ObjectNode) f.json.valueToTree(f.fact(803));
+            body.put("schemaVersion", 2).putNull("storeId").put("storeNo", "ST_SSE_SANDBOX").put("tenantNo", "MAIN")
+                    .put("entityNo", "ENT_SSE_SANDBOX").put("sourceType", "CHECKOUT").put("bizType", "CHECKOUT_QR");
+            assertEquals(403, post(host, f.json.writeValueAsString(body.deepCopy().put("storeNo", "ST_NO_SUCH")),
+                    "SANDBOX").statusCode());
+            assertEquals(403, post(host, f.json.writeValueAsString(body.deepCopy().put("entityNo", "ENT_WRONG")),
+                    "SANDBOX").statusCode());
+            f.jdbc.update("INSERT INTO payment_collection_source"
+                    + " (environment,pay_app_id,source_type,source_id,payment_store_id,store_no,entity_no,enabled)"
+                    + " VALUES ('SANDBOX',42,'CHECKOUT',42,101,'ST_SSE_SANDBOX','ENT_SSE_SANDBOX',0)");
+            assertEquals(403, post(host, f.json.writeValueAsString(body), "SANDBOX").statusCode());
+            // 绑定里的数字 id 与本库门店 id 不同也认得出：按门店号查
+            f.jdbc.update("UPDATE payment_collection_source SET payment_store_id=7777 WHERE payment_store_id=101");
+            assertEquals(403, post(host, f.json.writeValueAsString(body), "SANDBOX").statusCode());
+            f.jdbc.update("DELETE FROM payment_collection_source WHERE payment_store_id=7777");
+            var applied = post(host, f.json.writeValueAsString(body), "SANDBOX");
+            assertEquals(200, applied.statusCode(), applied.body());
+            assertEquals("APPLIED", f.json.readTree(applied.body()).path("status").asString());
+            assertEquals("ST_SSE_SANDBOX", f.jdbc.queryForObject("SELECT store_no FROM payment_collection_receipt", String.class));
+            // 两个都不给：无从定位，拒收
+            assertNotEquals(200, post(host, f.json.writeValueAsString(body.deepCopy().putNull("storeNo")),
+                    "SANDBOX").statusCode());
+        }
+    }
+
     /** TDD-沙箱收款消息与SSE 2026-12-04 增量 D3：同一事件经 HTTP、再经 MQ（时间戳已过 5 分钟）到达，只留一张回执。 */
     @Test
     void mqRedeliveryOfAnHttpDeliveredCollectionIsDeduplicated() throws Exception {

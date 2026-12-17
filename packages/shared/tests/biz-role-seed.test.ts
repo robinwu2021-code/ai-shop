@@ -74,13 +74,30 @@ function fromSeed(): Record<string, Set<string>> {
   for (const dir of dirs) for (const file of readdirSync(dir).filter((f) => /^V\d+__.*\.sql$/.test(f))
     .sort((a, b) => Number(a.match(/^V(\d+)/)![1]) - Number(b.match(/^V(\d+)/)![1]))) {
     for (const statement of readFileSync(join(dir, file), "utf8").split(";")) {
-      if (!/UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_ARRAY_APPEND/i.test(statement)) continue;
+      // 追加：JSON_ARRAY_APPEND(perms,'$','码')；移除：JSON_REMOVE(perms,JSON_UNQUOTE(JSON_SEARCH(perms,'one','码')))（V748 店员去 biz:stock）
+      const append = /UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_ARRAY_APPEND/i.test(statement);
+      const remove = /UPDATE\s+mch_role\s+SET\s+perms\s*=\s*JSON_REMOVE/i.test(statement);
+      if (!append && !remove) continue;
       if (!/entity_no\s*=\s*'\*'/.test(statement) || !/builtin\s*=\s*1/.test(statement)) continue;
       const role = statement.match(/role_code\s*=\s*'(\w+)'/i)?.[1];
-      const code = statement.match(/JSON_ARRAY_APPEND\(perms\s*,\s*'\$'\s*,\s*'([^']+)'\)/i)?.[1];
+      const code = append
+        ? statement.match(/JSON_ARRAY_APPEND\(perms\s*,\s*'\$'\s*,\s*'([^']+)'\)/i)?.[1]
+        : statement.match(/JSON_SEARCH\(perms\s*,\s*'one'\s*,\s*'([^']+)'\)/i)?.[1];
       if (!role || !code || !out[role]) throw new Error(`Unparsed role permission update: ${file}`);
-      out[role]!.add(code);
+      if (append) out[role]!.add(code);
+      else out[role]!.delete(code);
     }
+  }
+  // n_base 切换后，18 号脚本替换这七岗的映射。OWNER 仍使用原种子。
+  const p0 = readFileSync(join(ROOT, "deploy/ume/n-base-four-domains/18-role-p0.sql"), "utf8");
+  const roles = p0.match(/INSERT INTO p0_role[^;]+;/)?.[0] ?? "";
+  const points = p0.match(/INSERT INTO p0_point VALUES[^;]+;/)?.[0] ?? "";
+  const managed = new Set([...roles.matchAll(/\('([A-Z_]+)',/g)].map(m => m[1]!));
+  if (managed.size !== 7 || managed.has("OWNER")) throw new Error("Invalid P0 roles");
+  for (const role of managed) out[role] = new Set();
+  for (const [, role, code] of points.matchAll(/\('([A-Z_]+)','([^']+)'\)/g)) {
+    if (!managed.has(role!)) throw new Error("Unknown P0 role: " + role);
+    out[role!]!.add(code!);
   }
   return out;
 }

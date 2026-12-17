@@ -18,9 +18,6 @@ import type {
   OrderPreview,
   CheckoutCapability,
   AfterSaleReason,
-  MasterData,
-  MerchantApplyReq,
-  MerchantApplyStatus,
   CartItem,
   Community,
   LocationContext,
@@ -759,28 +756,4 @@ export interface ShopApi {
    */
   unregisterPushToken(clientId: string): Promise<void>;
 
-
-  // ---- 商家入驻
-  /**
-   * 平台主数据：行业 / 主体类型 / 支付通道。
-   *
-   * 入驻表单要它才能回答「这个行业能不能选小微」—— 选错主体的后果是进件被拒，
-   * 而那时人已经开完店、上完架。
-   */
-  masterData(): Promise<MasterData>;
-  merchantApply(payload: MerchantApplyReq): Promise<MerchantApplyStatus>;
-  /**
-   * 我的入驻申请状态。**此前提交完就查不到了** ——
-   * 商家不知道审到哪一步，只能打电话问运营。
-   */
-  myMerchantApply(): Promise<MerchantApplyStatus | null>;
-
-  /**
-   * 改自己那份**还在等审核**的入驻意向。
-   *
-   * **只有 PENDING 能改**：运营受理后（REVIEWING）锁定，否则他看的与库里存的
-   * 不是同一份；驳回后是重新提交一份新的（后端 REJECTED 是终态）；
-   * 已通过的改意向单也改不到商家档案。三档都返回 `APPLY_NOT_EDITABLE`。
-   */
-  updateMerchantApply(applyNo: string, payload: MerchantApplyReq): Promise<MerchantApplyStatus>;
 }

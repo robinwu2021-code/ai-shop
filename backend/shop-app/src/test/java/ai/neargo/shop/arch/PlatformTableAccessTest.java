@@ -40,6 +40,8 @@ class PlatformTableAccessTest {
             // 运营账号（新库 ops_staff）：platform 包里混着别的库的表，只按文件登记已接平台句柄的两个
             "shop-core/src/main/java/ai/neargo/shop/platform/auth/OpsApiKeyStore.java",
             "shop-core/src/main/java/ai/neargo/shop/platform/entity/SysOpsStaff.java",
+            // 平台商城调用端：读门店所属主体与市场，注入的就是平台句柄（PlatstoreConfiguration）
+            "shop-gateway/src/main/java/ai/neargo/shop/commercebridge/PlatstoreStores.java",
             // 会员码票据（auth_ticket）：Mapper 打平台标记、服务用平台事务管理器（TDD-会员营销库收敛 P6-I）；member 包其余在会员营销库
             "shop-core/src/main/java/ai/neargo/shop/member/entity/MbrIdentityTicket.java");
     /**
@@ -96,6 +98,14 @@ class PlatformTableAccessTest {
             // 会出错的是在非平台事务里经它写平台表或给平台行加锁：换库后那一步不在这个事务里，原子性和锁都没了
             boolean foreignTransaction = (code.contains("@Transactional") || code.contains("TransactionTemplate"))
                     && !code.contains("PLATFORM_TX_MANAGER");
+            // 运营登录日志由唯一的平台 JdbcTemplate 读取。去掉限定符或改用其他事务时仍须报错。
+            if (hit && !foreignTransaction
+                    && path.equals("shop-gateway/src/main/java/ai/neargo/shop/portal/ops/OpsStoreLoginController.java")
+                    && code.contains("@Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate jdbc")
+                    && code.contains("this.jdbc = jdbc;")
+                    && code.split("JdbcTemplate ", -1).length == 3) {
+                continue;
+            }
             if (!hit && foreignTransaction) {
                 hit = writesOrLocksThroughPlatformMapper(code, mappers);
             }
@@ -171,7 +181,7 @@ class PlatformTableAccessTest {
     private static Set<String> platformTables() throws IOException {
         Set<String> tables = new TreeSet<>(OLD_NAMES);
         var create = Pattern.compile("CREATE TABLE `(\\w+)`").matcher(Files.readString(
-                BACKEND.resolve("shop-app/src/test/resources/db/n_platform/V1__platform_design.sql"),
+                BACKEND.resolve("shop-app/src/test/resources/db/n_base/V1__platform_design.sql"),
                 StandardCharsets.UTF_8));
         while (create.find()) {
             tables.add(create.group(1));

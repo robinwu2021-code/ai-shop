@@ -99,7 +99,7 @@ class ConsumerOrderFlowTest {
 
         payCallback(orderNo, "TX-001");
         assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ord_sub_order WHERE order_no=? AND points_granted=1",
+                "SELECT COUNT(*) FROM ord_store_order WHERE pay_group_no=? AND points_granted=1",
                 Long.class, orderNo)).isZero();
         org.mockito.Mockito.verify(legacyPoints, org.mockito.Mockito.never())
                 .grant(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),

@@ -54,12 +54,12 @@ class CheckoutRestartNativeTest {
                             quote.operation().operationNo());
             fixture.jdbc.update("DELETE FROM sys_idempotent WHERE user_no=?", fixture.buyer);
             fixture.jdbc.update(
-                    "UPDATE ord_order SET status='PAID',pay_channel='WECHAT',pay_trade_no=? WHERE"
-                            + " order_no=?",
+                    "UPDATE ord_pay_group SET status='PAID',pay_channel='WECHAT',pay_trade_no=? WHERE"
+                            + " pay_group_no=?",
                     "T-" + fixture.sku,
                     created.orderNo());
             fixture.jdbc.update(
-                    "UPDATE ord_sub_order SET status='FULFILLING' WHERE sub_order_no=?",
+                    "UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?",
                     created.subOrderNo());
         } finally {
             first.close();
@@ -100,7 +100,7 @@ class CheckoutRestartNativeTest {
                     .satisfies(line -> assertThat(line.sourceLineNo()).isEqualTo(sourceLine));
             assertThat(
                             fixture.jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                    "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                     Long.class,
                                     fixture.buyer))
                     .isEqualTo(1);

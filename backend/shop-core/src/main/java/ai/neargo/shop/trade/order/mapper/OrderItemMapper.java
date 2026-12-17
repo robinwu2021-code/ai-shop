@@ -12,7 +12,7 @@ public interface OrderItemMapper extends TradeTableMapper<OrdItem> {
     /** 退款要保留旧库特有的券证据。读取整行也允许定稿库缺少旧字段；缺失仍为未知。 */
     @Select("""
             <script>
-            SELECT * FROM ord_item WHERE sub_order_no = #{subOrderNo} AND deleted = 0 ORDER BY id
+            SELECT * FROM ord_item WHERE store_order_no = #{subOrderNo} AND deleted = 0 ORDER BY id
             <if test="lock">FOR UPDATE</if>
             </script>
             """)

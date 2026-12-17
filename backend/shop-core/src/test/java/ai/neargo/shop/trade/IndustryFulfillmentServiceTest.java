@@ -149,9 +149,9 @@ class IndustryFulfillmentServiceTest {
     }
     private void fixture(boolean absentCode) {
         when(sources.selectOne(any())).thenReturn(source());
-        var root=new OrdOrder(); root.setOrderNo("O"); root.setUserNo("buyer"); root.setStatus("WAIT_PAY");
+        var root=new OrdOrder(); root.setPayGroupNo("O"); root.setUserNo("buyer"); root.setStatus("WAIT_PAY");
         when(orders.selectOne(any())).thenReturn(root);
-        var sub=new OrdSubOrder(); fixtureSub=sub; sub.setSubOrderNo("SUB"); sub.setOrderNo("O"); sub.setEntityNo("E");
+        var sub=new OrdSubOrder(); fixtureSub=sub; sub.setStoreOrderNo("SUB"); sub.setPayGroupNo("O"); sub.setEntityNo("E");
         sub.setStoreNo("S"); sub.setUserNo("buyer"); sub.setFulfillment("STORE_PICKUP");
         sub.setInventoryLifecycleVersion(3); sub.setStatus("WAIT_FULFILL"); sub.setVersion(0L);
         sub.setVerifyCode(absentCode?null:"123456"); when(subs.selectOne(any())).thenReturn(sub);

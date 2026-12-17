@@ -15,6 +15,12 @@ public interface DiningCheckoutService {
     DiningSettlementVO customerFinalize(CartAccess access, String settlementNo);
     DiningSettlementVO customerCancel(CartAccess access, String settlementNo, DiningSettlementVersionReq request);
     DiningSettlementVO staffGet(String entity, String store, String actor, String settlementNo);
+    /**
+     * 订单改造 V2：后付一桌结帐。冻结这桌已受理的后付批次（各批按核心的应收，已扣退菜），建一张门店订单
+     * （{@code caller=FOOD}、{@code fulfillment=DINE_IN}），之后按 {@code storeOrderNo} 走通用收款；付清后结帐单 SETTLED、
+     * 这桌 CLOSED，门店订单取消后结帐单 CANCELLED、这桌照常用餐。同一 {@code key} 重放回同一张结帐单。
+     */
+    DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 }

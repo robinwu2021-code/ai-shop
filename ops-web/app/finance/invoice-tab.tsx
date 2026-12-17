@@ -36,7 +36,7 @@ const useInvoiceStatusMap = (c: FinanceCopy): StatusMap<InvoiceStatus> => ({
   REJECTED: { label: c.ivRejected, tone: "muted" },
 });
 
-export function InvoiceTab({ c, canEdit, canWrite }: { c: FinanceCopy; canEdit: boolean; canWrite: boolean }) {
+export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean }) {
   const qc = useQueryClient();
   const statusMap = useInvoiceStatusMap(c);
   const [keyword, setKeyword] = useState("");
@@ -210,7 +210,8 @@ export function InvoiceTab({ c, canEdit, canWrite }: { c: FinanceCopy; canEdit: 
         desc={current ? statusMap[current.status].label : undefined}
         width="w-[520px]"
         footer={
-          current && canEdit && pending ? (
+          // 开票 / 驳回：后端判 finance:invoice:verify，持 read 码只能看
+          current && canWrite && pending ? (
             <>
               <Button variant="outline" loading={reject.isPending} onClick={() => reject.mutate()}>{c.btnRejectInvoice}</Button>
               <Button loading={issue.isPending} onClick={() => issue.mutate()}>{c.btnIssueInvoice}</Button>

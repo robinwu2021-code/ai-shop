@@ -196,14 +196,14 @@ onShow(load);
         <view class="sh-fill" @tap="openRole(r)">
           <view class="row__top sh-row">
             <text class="txt-strong">{{ r.name }}</text>
-            <text v-if="r.builtin" class="sh-chip">{{ $t("staff.builtin") }}</text>
+            <text class="sh-chip">{{ r.builtin ? $t("staff.builtin") : $t("staff.customRole") }}</text>
           </view>
           <text class="txt-caption row__sub sh-muted">
             {{ permCount(r) }}　{{ $t("staff.roleUsed", { n: r.usedBy }) }}
           </text>
         </view>
         <!-- 预置角色改不了，但可以「以它为起点」建一个自己的 -->
-        <text v-if="r.builtin" class="sh-link" @tap="copyRole(r)">{{ $t("common.copy") }}</text>
+        <text v-if="r.builtin && r.assignable !== false && r.roleCode !== 'OWNER'" class="sh-link" @tap="copyRole(r)">{{ $t("common.copy") }}</text>
         <sh-icon v-else @tap="openRole(r)" name="chevronRight" :size="22" color="var(--sh-sub)"></sh-icon>
       </view>
 

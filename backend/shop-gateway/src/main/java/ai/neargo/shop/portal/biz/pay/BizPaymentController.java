@@ -5,9 +5,13 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.pay.acquiring.service.MerchantCollectLinkQueryService.LinkPage;
 import ai.neargo.shop.pay.acquiring.service.MerchantCollectLinkQueryService.LinkRow;
@@ -22,10 +26,13 @@ import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
 import ai.neargo.shop.pay.biz.PayBizFacade.QrView;
 import ai.neargo.shop.pay.biz.PayBizFacade.RefundView;
 import ai.neargo.shop.pay.openapp.service.AppGrantService.GrantView;
+import ai.neargo.shop.paybridge.StoreOrderCollectionService;
 import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -49,8 +56,10 @@ public class BizPaymentController {
 
     private final BizPaymentAppService app;
     private final PaymentReadRouter reads;
+    private final StoreOrderCollectionService collections;
 
-    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads) {
+    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads, StoreOrderCollectionService collections) {
+        this.collections = collections;
         this.app = app;
         this.reads = reads;
     }
@@ -58,8 +67,17 @@ public class BizPaymentController {
     public record GrantReq(String appNo, Set<String> actions) {
     }
 
-    /** @param bizNo 业务单号（可空）：餐饮结算单、美业工单等，供业务单收款汇总（TDD-业务单收款汇总 AC8） */
-    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    /**
+     * @param bizNo     业务单号（可空）：餐饮结算单、美业工单等，供业务单收款汇总（TDD-业务单收款汇总 AC8）
+     * @param presentAs 怎么给顾客（可空）：QR 显示收款码 / LINK 付款链接；不传按 LINK。其余值 near-pay 回 400
+     * @param requestKey 幂等键（可空，订单改造 C9）：8–64 位 {@code [A-Za-z0-9_.:-]}。同一个键重放回同一张收款单（换发令牌，
+     *                   旧码失效），不会建出第二张；不带照旧每次新建
+     */
+    public record CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs,
+                             String requestKey) {
+        public CollectReq(Long amountMinor, String subject, Integer expireMinutes, String bizNo, String presentAs) {
+            this(amountMinor, subject, expireMinutes, bizNo, presentAs, null);
+        }
     }
 
     public record VoidLinkReq(String reason) {
@@ -79,8 +97,10 @@ public class BizPaymentController {
     public record QrReq(String kind, String tableRef, Long singleLimitMinor, Long dailyLimitMinor) {
     }
 
-    /** @param outRefundNo 可不传（每次点击各算一笔）；传了就按它幂等 —— 端上防连点时带同一个 */
-    public record RefundReq(String payOrderNo, Long amountMinor, String reason, String outRefundNo) {
+    /** @param outRefundNo 必传（扫码篇 M6b / Q5：支付服务按它幂等，原来不传时每次点击各算一笔）；同一次确认带同一个 */
+    public record RefundReq(String payOrderNo, Long amountMinor, String reason,
+                            @NotBlank @Size(max = 64)
+                            String outRefundNo) {
     }
 
     // ---- 授权第三方代本店操作（F44） ----
@@ -106,11 +126,16 @@ public class BizPaymentController {
 
     // ---- 代客收款（F42）：出一张动态收款码（收银台链接，顾客扫了付） ----
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/collection")
-    public CollectView collect(@RequestBody CollectReq req) {
-        return app.collect(BizContext.requireStoreNo(), req.amountMinor(), req.subject(), req.expireMinutes(),
-                req.bizNo());
+    public StoreOrderCollectionService.Collection collect(@RequestBody CollectReq req) {
+        if (req.requestKey() != null && !req.requestKey().matches("[A-Za-z0-9_.:-]{8,64}")) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
+        }
+        return collections.collect(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                new StoreOrderCollectionService.QuickCollect(req.amountMinor(), req.subject(), req.expireMinutes(),
+                        req.bizNo(), req.presentAs(), req.requestKey()));
     }
 
     // ---- 本店静态收款码（F45） ----
@@ -159,23 +184,36 @@ public class BizPaymentController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_QR + "')")
     @PutMapping("/biz/payment/qr-code/disabled")
     public void disableQrCode(@RequestBody @Valid QrRefReq req) {
-        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode());
+        app.disableQrCode(BizContext.requireStoreNo(), req.qrCode(), Boolean.TRUE.equals(req.voidUnpaid()));
     }
 
-    /** 停用收款码：码号在请求体里（09-API设计 §0.6） */
-    public record QrRefReq(@NotBlank String qrCode) {
+    /** 订单领域 N7：属于门店订单的付款只能在订单里退。各端都改用订单退款后再打开，默认关 */
+    @Value("${shop.pay.order-refund-only:false}")
+    private boolean orderRefundOnly;
+
+    @Autowired(required = false)
+    private StoreOrderSettlementService settlements;
+
+    /**
+     * 停用收款码：码号在请求体里（09-API设计 §0.6）。停用后扫不开，已打开的付款页还能付完；要立即停就带
+     * {@code voidUnpaid=true}，同时作废这张码还没付的单
+     */
+    public record QrRefReq(@NotBlank String qrCode, Boolean voidUnpaid) {
     }
 
     // ---- 原路退款（F40）：与开放 API 同一条退款单流程；命中复核时状态是「待平台复核」 ----
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_REFUND + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/refund")
-    public RefundView requestRefund(@RequestBody RefundReq req) {
+    public RefundView requestRefund(@RequestBody @Valid RefundReq req) {
+        if (orderRefundOnly && settlements != null && settlements.orderOfPayment(req.payOrderNo()) != null) {
+            throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.STORE_ORDER_REFUND_REQUIRED);
+        }
         return app.requestRefund(BizContext.requireStoreNo(), req.payOrderNo(), req.amountMinor(), req.reason(),
                 req.outRefundNo());
     }
 
-    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.PAY_REFUND + "','" + BizPerms.PAY_STATEMENT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/refund")
     public List<RefundView> refunds() {
         return app.refunds(BizContext.requireStoreNo());
@@ -191,7 +229,7 @@ public class BizPaymentController {
 
     // ---- 「收款」Tab：本店支付订单（TDD-B端收款订单与商城接口对齐 P1）。日期是门店市场的 yyyy-MM-dd，不传 = 今天 ----
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/orders")
     public PaymentPage paymentOrders(@RequestParam(required = false) String from,
                                      @RequestParam(required = false) String to,
@@ -203,9 +241,12 @@ public class BizPaymentController {
                                      @RequestParam(required = false) String q,
                                      @RequestParam(required = false) String cursor,
                                      @RequestParam(required = false) Integer size,
+                                     @RequestParam(required = false) List<String> payEntryGroup,
+                                     @RequestParam(required = false) List<String> payState,
                                      @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
-        return reads.orders(environment,
-                new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q, cursor, size));
+        // 订单改造 Q2：按收款入口分组（CARD/LINK/ONLINE/SCAN）、付款状态维度代码筛，原样转给 near-pay
+        return reads.orders(environment, new PaymentQuery(from, to, source, channel, status, amountMin, amountMax, q,
+                cursor, size, payEntryGroup, payState));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_STATEMENT + "')")
@@ -217,7 +258,7 @@ public class BizPaymentController {
     }
 
     /** 顾客说「我付了」：传 tradeNoSuffix（≥6 位）按交易号找；否则按 amountMinor + within（10m / 1h / today） */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/orders/lookup")
     public Lookup paymentLookup(@RequestParam(required = false) Long amountMinor,
                                 @RequestParam(required = false) String within,
@@ -227,21 +268,34 @@ public class BizPaymentController {
     }
 
     /** 本店是否已开通收款（有生效的收款商户绑定）及已开通的渠道：「收款」Tab 据此决定给列表还是给开通入口 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/collect-status")
     public CollectStatus collectStatus(@RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
         return reads.status(environment);
     }
 
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/orders/{payOrderNo}")
-    public Detail paymentDetail(@PathVariable String payOrderNo,
+    public Object paymentDetail(@PathVariable String payOrderNo,
             @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
-        return reads.detail(environment, payOrderNo);
+        Detail detail = reads.detail(environment, payOrderNo);
+        if (BizContext.current().can(BizPerms.PAY_ORDER_VIEW)) return detail;
+        return ownStatus(detail, SecurityUtils.currentUserNo(), payOrderNo);
+    }
+
+    public record OwnStatus(String payOrderNo, String status, String currency, long paidMinor) {}
+
+    static OwnStatus ownStatus(Detail detail, String actor, String no) {
+        var row = detail == null ? null : detail.row();
+        if (row == null || actor == null || actor.isBlank() || !actor.equals(row.operatorNo())
+                || !row.payOrderNo().equals(no)) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return new OwnStatus(no, row.status(), row.currency(), row.paidMinor());
     }
 
     /** 待确认的单「立即查询结果」：向渠道查单补账，返回查后的详情 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/orders/{payOrderNo}/query")
     public Detail paymentRefresh(@PathVariable String payOrderNo) {
         return app.paymentRefresh(BizContext.requireStoreNo(), payOrderNo);
@@ -250,7 +304,7 @@ public class BizPaymentController {
     // ---- 门店收银台：付款链接记录、再次分享、作废（TDD-门店收银台与付款链接 L3–L5） ----
 
     /** 本店付款链接，按创建时间倒序；status = PENDING / PAID / EXPIRED / VOIDED，不传 = 全部 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/links")
     public LinkPage paymentLinks(@RequestParam(required = false) String status,
                                  @RequestParam(required = false) String cursor,
@@ -259,14 +313,14 @@ public class BizPaymentController {
     }
 
     /** 再次分享：同一张支付单换发新令牌，旧链接作废；只允许待付款 */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/links/{payOrderNo}/reissue")
     public CollectView reissueLink(@PathVariable String payOrderNo) {
         return app.reissueLink(BizContext.requireStoreNo(), payOrderNo);
     }
 
     /** 作废：先查单再关单；关前查到已付返回 status=PAID（不作废，要退走退款） */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/payment/links/{payOrderNo}/void")
     public LinkRow voidLink(@PathVariable String payOrderNo, @RequestBody(required = false) VoidLinkReq req) {
         return app.voidLink(BizContext.requireStoreNo(), payOrderNo, req == null ? null : req.reason());

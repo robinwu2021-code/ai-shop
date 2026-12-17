@@ -203,7 +203,7 @@ class FoodDishPrimaryDatabaseTest {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
                         // The existing fixture includes two one-column sentinels, not real product/order tables.
-                        for (String table : List.of("prd_goods", "ord_order")) {
+                        for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
                                     + "WHERE table_schema=DATABASE() AND table_name=?", Integer.class, table)).isOne();

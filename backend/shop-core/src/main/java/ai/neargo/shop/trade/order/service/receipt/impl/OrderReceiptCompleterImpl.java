@@ -105,9 +105,9 @@ public class OrderReceiptCompleterImpl implements OrderReceiptCompleter {
             return false;
         }
         Long signed = signedDays > 0
-                ? traces.signedAtOf(List.of(order.getSubOrderNo())).get(order.getSubOrderNo()) : null;
+                ? traces.signedAtOf(List.of(order.getStoreOrderNo())).get(order.getStoreOrderNo()) : null;
         if (signed != null) {
-            Long firstTrace = traces.firstTraceAtOf(List.of(order.getSubOrderNo())).get(order.getSubOrderNo());
+            Long firstTrace = traces.firstTraceAtOf(List.of(order.getStoreOrderNo())).get(order.getStoreOrderNo());
             if (firstTrace == null || shipped == null || firstTrace < shipped - 1_000L) {
                 signed = null;
             }

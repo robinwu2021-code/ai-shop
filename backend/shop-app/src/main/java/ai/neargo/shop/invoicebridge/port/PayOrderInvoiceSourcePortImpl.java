@@ -1,11 +1,13 @@
 package ai.neargo.shop.invoicebridge.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.acquiring.service.MerchantPaymentQueryService.Detail;
 import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -30,9 +32,11 @@ public class PayOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
     private static final Set<String> STORE_COLLECTIONS = Set.of("COLLECT", "QR_CODE", "POS");
 
     private final BizPaymentAppService payments;
+    private final OfflinePaymentMapper records;
 
-    public PayOrderInvoiceSourcePortImpl(BizPaymentAppService payments) {
+    public PayOrderInvoiceSourcePortImpl(BizPaymentAppService payments, OfflinePaymentMapper records) {
         this.payments = payments;
+        this.records = records;
     }
 
     @Override
@@ -42,6 +46,8 @@ public class PayOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
 
     @Override
     public InvoiceSource load(Scope scope, String sourceType, String payOrderNo) {
+        // 挂在门店订单上的收款按订单开票，免得同一笔钱开两张（订单领域 N6）
+        if (DataScopeContext.executeWithoutScope(() -> records.countCollection(payOrderNo)) > 0) throw notReady();
         Detail d;
         try {
             d = payments.paymentDetail(scope.storeNo(), payOrderNo);

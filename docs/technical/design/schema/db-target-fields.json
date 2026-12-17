@@ -19965,7 +19965,7 @@
 [
 "invoice_timing",
 "varchar(16)",
-"开票时机：ON_PAY 付款即开、ON_COMPLETE 完成后开、NONE 不开票",
+"开票时机：ON_PAID 付款即开、MANUAL 手动开、LATER 稍后开；空表示跟门店开票设定",
 "原有"
 ],
 [
@@ -20085,7 +20085,7 @@
 [
 "purpose",
 "varchar(16)",
-"用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账",
+"用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）",
 "并入自 fnb_charge_intent"
 ],
 [
@@ -20217,7 +20217,7 @@
 [
 "refund_no",
 "varchar(64)",
-"异常收款原路退回的退款单号（支付库）",
+"near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）",
 "并入自 ord_payment_resolution"
 ]
 ],
@@ -22060,7 +22060,7 @@
 [
 "order_kind",
 "varchar(16)",
-"订单类型：NORMAL 普通商品单、DINE_BATCH 堂食一次下单（加菜一次一单）、SERVICE_USE 卡项服务核销单",
+"订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）、SERVICE_USE 卡项服务核销单",
 "并入自 fnb_order_batch"
 ],
 [

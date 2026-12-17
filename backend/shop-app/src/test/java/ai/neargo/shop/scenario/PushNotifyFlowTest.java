@@ -283,7 +283,10 @@ class PushNotifyFlowTest {
      * 而「同一个人有两个端的会话」正是 A7 之后的常态。
      */
     private String userNoOfPhone(String phone) throws Exception {
-        return profileUserNo(ai.neargo.shop.support.TestLogin.consumer(mvc(), json, otpStore, phone));
+        // 商家端设备绑在商家全局登录人号上（与同号会员的 user_no 分开）
+        return stockJdbc.queryForObject("SELECT login_no FROM mch_login_credential WHERE scope_key='*' "
+                + "AND cred_type='PHONE' AND cred_value=?", String.class,
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
     }
 
     private String profileUserNo(String token) throws Exception {

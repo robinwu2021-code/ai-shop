@@ -6,7 +6,7 @@ import java.util.stream.Collectors;
 /**
  * {@code usr_account.status} 的「账号可用」口径，全平台唯一定义（#67）。
  *
- * <p>设计口径（n_platform DDL）是 ACTIVE 正常 / DISABLED 停用 / CLOSED 已注销；
+ * <p>设计口径（n_base DDL）是 ACTIVE 正常 / DISABLED 停用 / CLOSED 已注销；
  * 存量数据与现有写入是 NORMAL 正常 / BANNED 封禁 / DEREGISTERED 已注销（另有 RISK_LIMITED）。
  * 两套值并存期间，ACTIVE 与 NORMAL 都算可用，其余一律不可用。
  * 登录准入、会话现读、建店、建主体、账号开通都问这里，不要再写死字符串。

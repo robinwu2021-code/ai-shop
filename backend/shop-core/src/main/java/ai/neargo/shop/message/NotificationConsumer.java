@@ -305,6 +305,8 @@ public class NotificationConsumer implements OutboxConsumer {
             case NotifyScene.GROUP_FAILED -> fanOutToGroup(event, payload, false);
             // ------------------------------------------------------------ B 端
             case NotifyScene.SUB_ORDER_PAID -> {
+                // 断网时卖的单事后补传：货早给了，不提醒「来新单」
+                if (payload.path("offline").asBoolean(false)) return;
                 /*
                  * 深链落到**订单详情页**（通知就是针对这一单），带上 storeNo 与 src=notify：
                  * 详情按当前门店过滤，而点通知的人当前选的店多半不是这单的店 ——

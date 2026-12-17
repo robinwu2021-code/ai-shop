@@ -6,10 +6,10 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.PaymentPort;
 import ai.neargo.shop.store.entity.OrdFulfillmentUnit;
 import ai.neargo.shop.store.entity.OrdItem;
-import ai.neargo.shop.store.entity.OrdOrder;
+import ai.neargo.shop.store.entity.OrdPayGroup;
 import ai.neargo.shop.store.entity.OrdPayment;
 import ai.neargo.shop.store.entity.OrdPriceQuote;
-import ai.neargo.shop.store.entity.OrdSubOrder;
+import ai.neargo.shop.store.entity.OrdStoreOrder;
 import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.PaymentMappers;
@@ -52,14 +52,14 @@ public class PaymentPortImpl implements PaymentPort {
     private static final String OFFLINE_DUE = TradeStates.code(PaymentStatus.WAIT_OFFLINE_PAY);
     private static final String PAID = TradeStates.code(PaymentStatus.PAID);
 
-    private final OrderMappers.OrderMapper orders;
-    private final OrderMappers.SubOrderMapper subOrders;
+    private final OrderMappers.PayGroupMapper orders;
+    private final OrderMappers.StoreOrderMapper subOrders;
     private final OrderMappers.ItemMapper items;
     private final PaymentMappers.PaymentMapper payments;
     private final QuoteMappers.PriceQuoteMapper quotes;
     private final FulfillmentMappers.FulfillmentUnitMapper units;
 
-    public PaymentPortImpl(OrderMappers.OrderMapper orders, OrderMappers.SubOrderMapper subOrders,
+    public PaymentPortImpl(OrderMappers.PayGroupMapper orders, OrderMappers.StoreOrderMapper subOrders,
             OrderMappers.ItemMapper items, PaymentMappers.PaymentMapper payments, QuoteMappers.PriceQuoteMapper quotes,
             FulfillmentMappers.FulfillmentUnitMapper units) {
         this.orders = orders;
@@ -86,7 +86,7 @@ public class PaymentPortImpl implements PaymentPort {
         }
         Scope s = c.scope();
         String orderNo = "PO" + hash30(s.tenantNo() + "|" + s.storeNo() + "|" + c.operationNo());
-        OrdOrder byOperation = order(s, orderNo);
+        OrdPayGroup byOperation = order(s, orderNo);
         if (byOperation != null) {
             if (!c.operationNo().equals(byOperation.getOperationNo()) || !wanted.equals(subNos(byOperation))) {
                 throw conflict();
@@ -94,20 +94,20 @@ public class PaymentPortImpl implements PaymentPort {
             return view(byOperation);
         }
 
-        List<OrdSubOrder> subs = new ArrayList<>();
+        List<OrdStoreOrder> subs = new ArrayList<>();
         Set<String> existing = new HashSet<>();
         int withoutOrder = 0;
         for (String no : c.subOrderNos()) {
-            OrdSubOrder sub = subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                    .eq(OrdSubOrder::getTenantNo, s.tenantNo()).eq(OrdSubOrder::getSubOrderNo, no)
-                    .eq(OrdSubOrder::getEntityNo, s.entityNo()).eq(OrdSubOrder::getStoreNo, s.storeNo()));
+            OrdStoreOrder sub = subOrders.selectOne(Wrappers.<OrdStoreOrder>lambdaQuery()
+                    .eq(OrdStoreOrder::getTenantNo, s.tenantNo()).eq(OrdStoreOrder::getStoreOrderNo, no)
+                    .eq(OrdStoreOrder::getEntityNo, s.entityNo()).eq(OrdStoreOrder::getStoreNo, s.storeNo()));
             if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (!TradeStates.UNPAID.contains(sub.getStatus())) throw conflict();
             subs.add(sub);
-            if (sub.getOrderNo() == null) {
+            if (sub.getPayGroupNo() == null) {
                 withoutOrder++;
             } else {
-                existing.add(sub.getOrderNo());
+                existing.add(sub.getPayGroupNo());
             }
         }
         if (withoutOrder == 0 && existing.size() == 1) {
@@ -118,37 +118,37 @@ public class PaymentPortImpl implements PaymentPort {
     }
 
     private Payable sealExisting(Scope s, Open c, String orderNo, Set<String> wanted) {
-        OrdOrder o = order(s, orderNo);
+        OrdPayGroup o = order(s, orderNo);
         if (o == null || !wanted.equals(subNos(o))) throw conflict();
         boolean offline = OFFLINE_DUE.equals(o.getStatus());
         if (offline != c.offline() || !(offline || TradeStates.UNPAID.contains(o.getStatus()))) throw conflict();
         if (o.getPayableSealedAt() == null) {
-            if (orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
-                    .eq(OrdOrder::getId, o.getId()).eq(OrdOrder::getVersion, o.getVersion())
-                    .set(OrdOrder::getPayableSealedAt, System.currentTimeMillis())
-                    .set(OrdOrder::getUpdatedBy, c.actorNo()).setSql("version = version + 1")) != 1) {
+            if (orders.update(null, Wrappers.<OrdPayGroup>lambdaUpdate()
+                    .eq(OrdPayGroup::getId, o.getId()).eq(OrdPayGroup::getVersion, o.getVersion())
+                    .set(OrdPayGroup::getPayableSealedAt, System.currentTimeMillis())
+                    .set(OrdPayGroup::getUpdatedBy, c.actorNo()).setSql("version = version + 1")) != 1) {
                 throw conflict();
             }
         }
         return view(order(s, orderNo));
     }
 
-    private Payable create(Open c, String orderNo, List<OrdSubOrder> subs) {
+    private Payable create(Open c, String orderNo, List<OrdStoreOrder> subs) {
         Scope s = c.scope();
         long goods = 0, discount = 0, fee = 0, pay = 0;
-        for (OrdSubOrder sub : subs) {
+        for (OrdStoreOrder sub : subs) {
             goods += nz(sub.getGoodsAmount());
             discount += nz(sub.getDiscountAmount());
             fee += nz(sub.getFeeMinor());
             pay += nz(sub.getPayAmount());
         }
-        OrdOrder o = new OrdOrder();
+        OrdPayGroup o = new OrdPayGroup();
         o.setTenantNo(s.tenantNo());
-        o.setOrderNo(orderNo);
+        o.setPayGroupNo(orderNo);
         o.setEntityNo(s.entityNo());
         o.setStoreNo(s.storeNo());
-        o.setUserNo(same(subs, OrdSubOrder::getUserNo));
-        o.setCaller(same(subs, OrdSubOrder::getCaller));
+        o.setUserNo(same(subs, OrdStoreOrder::getUserNo));
+        o.setCaller(same(subs, OrdStoreOrder::getCaller));
         o.setCurrency(currency(subs));
         o.setGoodsAmount(goods);
         o.setDiscountAmount(discount);
@@ -167,20 +167,20 @@ public class PaymentPortImpl implements PaymentPort {
         } catch (DuplicateKeyException race) {
             throw conflict();
         }
-        for (OrdSubOrder sub : subs) {
-            if (subOrders.update(null, Wrappers.<OrdSubOrder>lambdaUpdate()
-                    .eq(OrdSubOrder::getId, sub.getId()).eq(OrdSubOrder::getVersion, sub.getVersion())
-                    .isNull(OrdSubOrder::getOrderNo).in(OrdSubOrder::getStatus, TradeStates.UNPAID)
-                    .set(OrdSubOrder::getOrderNo, orderNo).set(OrdSubOrder::getUpdatedBy, c.actorNo())
+        for (OrdStoreOrder sub : subs) {
+            if (subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()
+                    .eq(OrdStoreOrder::getId, sub.getId()).eq(OrdStoreOrder::getVersion, sub.getVersion())
+                    .isNull(OrdStoreOrder::getPayGroupNo).in(OrdStoreOrder::getStatus, TradeStates.UNPAID)
+                    .set(OrdStoreOrder::getPayGroupNo, orderNo).set(OrdStoreOrder::getUpdatedBy, c.actorNo())
                     .setSql("version = version + 1")) != 1) {
                 throw conflict();
             }
             items.update(null, Wrappers.<OrdItem>lambdaUpdate()
-                    .eq(OrdItem::getSubOrderNo, sub.getSubOrderNo()).set(OrdItem::getOrderNo, orderNo));
+                    .eq(OrdItem::getStoreOrderNo, sub.getStoreOrderNo()).set(OrdItem::getPayGroupNo, orderNo));
             units.update(null, Wrappers.<OrdFulfillmentUnit>lambdaUpdate()
                     .eq(OrdFulfillmentUnit::getTenantNo, s.tenantNo())
-                    .eq(OrdFulfillmentUnit::getSubOrderNo, sub.getSubOrderNo())
-                    .set(OrdFulfillmentUnit::getOrderNo, orderNo));
+                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
+                    .set(OrdFulfillmentUnit::getPayGroupNo, orderNo));
         }
         return view(order(s, orderNo));
     }
@@ -189,7 +189,7 @@ public class PaymentPortImpl implements PaymentPort {
     public Optional<Payable> find(Scope scope, String orderNo) {
         requireScope(scope);
         ref(orderNo, 32);
-        OrdOrder o = order(scope, orderNo);
+        OrdPayGroup o = order(scope, orderNo);
         return o == null ? Optional.empty() : Optional.of(view(o));
     }
 
@@ -204,8 +204,8 @@ public class PaymentPortImpl implements PaymentPort {
         ref(c.source(), 16);
         ref(c.method(), 16);
         if (c.amountMinor() <= 0) throw bad();
-        OrdOrder o = existing(c.scope(), c.orderNo());
-        String recordNo = "PR" + hash30(o.getTenantNo() + "|" + o.getOrderNo() + "|" + c.requestKey());
+        OrdPayGroup o = existing(c.scope(), c.orderNo());
+        String recordNo = "PR" + hash30(o.getTenantNo() + "|" + o.getPayGroupNo() + "|" + c.requestKey());
         String digest = hash64(c.source() + "|" + c.method() + "|" + c.amountMinor() + "|" + c.payOrderNo() + "|"
                 + c.tradeNo());
         OrdPayment prior = payment(o.getTenantNo(), recordNo);
@@ -223,9 +223,9 @@ public class PaymentPortImpl implements PaymentPort {
         p.setAmountMinor(c.amountMinor());
         p.setCurrency(o.getCurrency());
         p.setMethod(c.method());
-        p.setOrderNo(o.getOrderNo());
+        p.setPayGroupNo(o.getPayGroupNo());
         p.setBizType("ORDER");
-        p.setBizNo(o.getOrderNo());
+        p.setBizNo(o.getPayGroupNo());
         p.setSource(c.source());
         p.setPurpose("PAY");
         p.setNote(opt(c.note(), 400));
@@ -245,7 +245,7 @@ public class PaymentPortImpl implements PaymentPort {
             throw conflict();
         }
         bump(o, c.actorNo());
-        return view(order(c.scope(), o.getOrderNo()));
+        return view(order(c.scope(), o.getPayGroupNo()));
     }
 
     @Override
@@ -254,9 +254,9 @@ public class PaymentPortImpl implements PaymentPort {
         requireScope(c.scope());
         ref(c.actorNo(), 32);
         ref(c.recordNo(), 32);
-        OrdOrder o = existing(c.scope(), c.orderNo());
+        OrdPayGroup o = existing(c.scope(), c.orderNo());
         OrdPayment p = payment(o.getTenantNo(), c.recordNo());
-        if (p == null || !o.getOrderNo().equals(p.getOrderNo())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if (p == null || !o.getPayGroupNo().equals(p.getPayGroupNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         if (REVERSED.equals(p.getStatus())) return view(o);
         if (!unpaid(o) || !CONFIRMED.equals(p.getStatus())) throw conflict();
         if (payments.update(null, Wrappers.<OrdPayment>lambdaUpdate()
@@ -267,7 +267,7 @@ public class PaymentPortImpl implements PaymentPort {
             throw conflict();
         }
         bump(o, c.actorNo());
-        return view(order(c.scope(), o.getOrderNo()));
+        return view(order(c.scope(), o.getPayGroupNo()));
     }
 
     // —— 结清 ——
@@ -277,10 +277,10 @@ public class PaymentPortImpl implements PaymentPort {
     public Payable settle(Settle c) {
         requireScope(c.scope());
         ref(c.actorNo(), 32);
-        OrdOrder o = existing(c.scope(), c.orderNo());
+        OrdPayGroup o = existing(c.scope(), c.orderNo());
         if (PAID.equals(o.getStatus())) return view(o);
         if (!unpaid(o) || !Objects.equals(o.getVersion(), c.expectedVersion())) throw conflict();
-        List<OrdSubOrder> subs = subsOf(o);
+        List<OrdStoreOrder> subs = subsOf(o);
         long due = nz(o.getPayAmount());
         if (paid(o) != due || subs.stream().mapToLong(x -> nz(x.getPayAmount())).sum() != due) throw conflict();
 
@@ -294,80 +294,80 @@ public class PaymentPortImpl implements PaymentPort {
         Set<String> methods = new HashSet<>();
         got.forEach(p -> methods.add(p.getMethod()));
         long now = System.currentTimeMillis();
-        var update = Wrappers.<OrdOrder>lambdaUpdate()
-                .eq(OrdOrder::getId, o.getId()).eq(OrdOrder::getVersion, c.expectedVersion())
-                .in(OrdOrder::getStatus, o.getStatus())
-                .set(OrdOrder::getStatus, to).set(OrdOrder::getPaidAt, now)
-                .set(OrdOrder::getPayChannel, methods.size() == 1 ? methods.iterator().next() : "MIXED")
-                .set(OrdOrder::getReceiptProvenance, offline ? "MERCHANT_DECLARED" : "PAY_DOMAIN")
-                .set(OrdOrder::getUpdatedBy, c.actorNo()).setSql("version = version + 1");
+        var update = Wrappers.<OrdPayGroup>lambdaUpdate()
+                .eq(OrdPayGroup::getId, o.getId()).eq(OrdPayGroup::getVersion, c.expectedVersion())
+                .in(OrdPayGroup::getStatus, o.getStatus())
+                .set(OrdPayGroup::getStatus, to).set(OrdPayGroup::getPaidAt, now)
+                .set(OrdPayGroup::getPayChannel, methods.size() == 1 ? methods.iterator().next() : "MIXED")
+                .set(OrdPayGroup::getReceiptProvenance, offline ? "MERCHANT_DECLARED" : "PAY_DOMAIN")
+                .set(OrdPayGroup::getUpdatedBy, c.actorNo()).setSql("version = version + 1");
         if (offline) {
-            update.set(OrdOrder::getOfflineConfirmedBy, c.actorNo()).set(OrdOrder::getOfflineConfirmedAt, now);
+            update.set(OrdPayGroup::getOfflineConfirmedBy, c.actorNo()).set(OrdPayGroup::getOfflineConfirmedAt, now);
         } else if (got.size() == 1) {
-            update.set(OrdOrder::getPayTradeNo, got.get(0).getTradeNo());
+            update.set(OrdPayGroup::getPayTradeNo, got.get(0).getTradeNo());
         }
         if (orders.update(null, update) != 1) throw TradeStates.lost();
-        for (OrdSubOrder sub : subs) {
+        for (OrdStoreOrder sub : subs) {
             boolean service = units.selectCount(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                     .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                    .eq(OrdFulfillmentUnit::getSubOrderNo, sub.getSubOrderNo())) > 0;
+                    .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())) > 0;
             String next = TradeStates.order(sub.getStatus(), OrderEvent.PAY_CONFIRMED, Actor.SYSTEM,
                     OrderContext.authorizedOnly().withServiceClass(service));
-            if (subOrders.update(null, Wrappers.<OrdSubOrder>lambdaUpdate()
-                    .eq(OrdSubOrder::getId, sub.getId()).in(OrdSubOrder::getStatus, TradeStates.UNPAID)
-                    .set(OrdSubOrder::getStatus, next).set(OrdSubOrder::getUpdatedBy, c.actorNo())
+            if (subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()
+                    .eq(OrdStoreOrder::getId, sub.getId()).in(OrdStoreOrder::getStatus, TradeStates.UNPAID)
+                    .set(OrdStoreOrder::getStatus, next).set(OrdStoreOrder::getUpdatedBy, c.actorNo())
                     .setSql("version = version + 1")) != 1) {
                 throw TradeStates.lost();
             }
         }
-        return view(order(c.scope(), o.getOrderNo()));
+        return view(order(c.scope(), o.getPayGroupNo()));
     }
 
     // —— 内部 ——
 
-    private void bump(OrdOrder o, String actorNo) {
-        if (orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
-                .eq(OrdOrder::getId, o.getId()).eq(OrdOrder::getVersion, o.getVersion())
-                .set(OrdOrder::getUpdatedBy, actorNo).setSql("version = version + 1")) != 1) {
+    private void bump(OrdPayGroup o, String actorNo) {
+        if (orders.update(null, Wrappers.<OrdPayGroup>lambdaUpdate()
+                .eq(OrdPayGroup::getId, o.getId()).eq(OrdPayGroup::getVersion, o.getVersion())
+                .set(OrdPayGroup::getUpdatedBy, actorNo).setSql("version = version + 1")) != 1) {
             throw conflict();
         }
     }
 
-    private Payable view(OrdOrder o) {
+    private Payable view(OrdPayGroup o) {
         List<SubOrder> subs = subsOf(o).stream()
-                .map(x -> new SubOrder(x.getSubOrderNo(), x.getStatus(), nz(x.getPayAmount()))).toList();
+                .map(x -> new SubOrder(x.getStoreOrderNo(), x.getStatus(), nz(x.getPayAmount()))).toList();
         List<Receipt> receipts = receipts(o).stream()
                 .map(p -> new Receipt(p.getRecordNo(), p.getSource(), p.getMethod(), nz(p.getAmountMinor()), p.getStatus()))
                 .toList();
-        return new Payable(o.getOrderNo(), o.getStatus(), o.getCurrency(), nz(o.getPayAmount()), paid(o),
+        return new Payable(o.getPayGroupNo(), o.getStatus(), o.getCurrency(), nz(o.getPayAmount()), paid(o),
                 o.getVersion() == null ? 0 : o.getVersion(), subs, receipts);
     }
 
-    private long paid(OrdOrder o) {
+    private long paid(OrdPayGroup o) {
         return receipts(o).stream().filter(p -> CONFIRMED.equals(p.getStatus())).mapToLong(p -> nz(p.getAmountMinor())).sum();
     }
 
-    private List<OrdPayment> receipts(OrdOrder o) {
+    private List<OrdPayment> receipts(OrdPayGroup o) {
         return payments.selectList(Wrappers.<OrdPayment>lambdaQuery()
                 .eq(OrdPayment::getTenantNo, o.getTenantNo()).eq(OrdPayment::getStoreNo, o.getStoreNo())
-                .eq(OrdPayment::getOrderNo, o.getOrderNo()).orderByAsc(OrdPayment::getId));
+                .eq(OrdPayment::getPayGroupNo, o.getPayGroupNo()).orderByAsc(OrdPayment::getId));
     }
 
-    private List<OrdSubOrder> subsOf(OrdOrder o) {
-        return subOrders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, o.getTenantNo()).eq(OrdSubOrder::getOrderNo, o.getOrderNo())
-                .orderByAsc(OrdSubOrder::getId));
+    private List<OrdStoreOrder> subsOf(OrdPayGroup o) {
+        return subOrders.selectList(Wrappers.<OrdStoreOrder>lambdaQuery()
+                .eq(OrdStoreOrder::getTenantNo, o.getTenantNo()).eq(OrdStoreOrder::getPayGroupNo, o.getPayGroupNo())
+                .orderByAsc(OrdStoreOrder::getId));
     }
 
-    private Set<String> subNos(OrdOrder o) {
+    private Set<String> subNos(OrdPayGroup o) {
         Set<String> out = new HashSet<>();
-        subsOf(o).forEach(x -> out.add(x.getSubOrderNo()));
+        subsOf(o).forEach(x -> out.add(x.getStoreOrderNo()));
         return out;
     }
 
-    private String currency(List<OrdSubOrder> subs) {
+    private String currency(List<OrdStoreOrder> subs) {
         Set<String> found = new HashSet<>();
-        for (OrdSubOrder sub : subs) {
+        for (OrdStoreOrder sub : subs) {
             if (sub.getQuoteNo() == null) continue;
             OrdPriceQuote q = quotes.selectOne(Wrappers.<OrdPriceQuote>lambdaQuery()
                     .eq(OrdPriceQuote::getTenantNo, sub.getTenantNo()).eq(OrdPriceQuote::getQuoteNo, sub.getQuoteNo()));
@@ -377,29 +377,29 @@ public class PaymentPortImpl implements PaymentPort {
         return found.isEmpty() ? null : found.iterator().next();
     }
 
-    private static String same(List<OrdSubOrder> subs, Function<OrdSubOrder, String> f) {
+    private static String same(List<OrdStoreOrder> subs, Function<OrdStoreOrder, String> f) {
         String first = f.apply(subs.get(0));
-        for (OrdSubOrder s : subs) {
+        for (OrdStoreOrder s : subs) {
             if (!Objects.equals(first, f.apply(s))) return null;
         }
         return first;
     }
 
-    private boolean unpaid(OrdOrder o) {
+    private boolean unpaid(OrdPayGroup o) {
         return OFFLINE_DUE.equals(o.getStatus()) || TradeStates.UNPAID.contains(o.getStatus());
     }
 
-    private OrdOrder existing(Scope s, String orderNo) {
+    private OrdPayGroup existing(Scope s, String orderNo) {
         ref(orderNo, 32);
-        OrdOrder o = order(s, orderNo);
+        OrdPayGroup o = order(s, orderNo);
         if (o == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return o;
     }
 
-    private OrdOrder order(Scope s, String orderNo) {
-        return orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo, s.tenantNo()).eq(OrdOrder::getOrderNo, orderNo)
-                .eq(OrdOrder::getEntityNo, s.entityNo()).eq(OrdOrder::getStoreNo, s.storeNo()));
+    private OrdPayGroup order(Scope s, String orderNo) {
+        return orders.selectOne(Wrappers.<OrdPayGroup>lambdaQuery()
+                .eq(OrdPayGroup::getTenantNo, s.tenantNo()).eq(OrdPayGroup::getPayGroupNo, orderNo)
+                .eq(OrdPayGroup::getEntityNo, s.entityNo()).eq(OrdPayGroup::getStoreNo, s.storeNo()));
     }
 
     private OrdPayment payment(String tenantNo, String recordNo) {

@@ -8,6 +8,7 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.ExpressPickupMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
@@ -52,16 +53,6 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         this.expressPickupMapper = expressPickupMapper;
     }
 
-    /**
-     * 未闭环的售后状态。<b>列「进行中」而不是列「已结束」</b>：
-     * 将来加一个新状态时，漏登记的后果是「它被当成已闭环」——
-     * 那会让一单争议中的钱照常放出去。反过来漏登记只是多等一轮，
-     * 而多等一轮是安全的。
-     */
-    private static final java.util.Set<String> AFTER_SALE_OPEN = java.util.Set.of(
-            OrdAfterSale.APPLIED, OrdAfterSale.WAIT_RETURN, OrdAfterSale.RETURNING,
-            OrdAfterSale.WAIT_RECEIPT, OrdAfterSale.REFUNDING, OrdAfterSale.ARBITRATING);
-
     @Override
     public List<SettleReadiness> settleReadiness(java.util.Collection<String> subOrderNos) {
         if (subOrderNos == null || subOrderNos.isEmpty()) {
@@ -72,12 +63,12 @@ public class SettleSourcePortImpl implements SettleSourcePort {
                                 () ->
                                         subOrderMapper.selectList(
                                                 Wrappers.<OrdSubOrder>lambdaQuery()
-                                                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)
+                                                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)
                                                         .eq(
                                                                 OrdSubOrder::getAdmissionKind,
                                                                 "LEGACY_FUNDED")))
                         .stream()
-                        .map(OrdSubOrder::getSubOrderNo)
+                        .map(OrdSubOrder::getStoreOrderNo)
                         .collect(Collectors.toSet());
         /*
          * 完成时刻取**状态流水**里进 COMPLETED 那一刻，不取子单的 updated_at ——
@@ -95,10 +86,10 @@ public class SettleSourcePortImpl implements SettleSourcePort {
 
         java.util.Set<String> openAfterSale = DataScopeContext.executeWithoutScope(() ->
                         afterSaleMapper.selectList(Wrappers.<OrdAfterSale>lambdaQuery()
-                                .in(OrdAfterSale::getSubOrderNo, subOrderNos)
-                                .in(OrdAfterSale::getStatus, AFTER_SALE_OPEN)))
+                                .in(OrdAfterSale::getStoreOrderNo, subOrderNos)
+                                .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)))
                 .stream()
-                .map(OrdAfterSale::getSubOrderNo)
+                .map(OrdAfterSale::getStoreOrderNo)
                 .collect(Collectors.toSet());
 
         List<SettleReadiness> out = new java.util.ArrayList<>();
@@ -140,14 +131,14 @@ public class SettleSourcePortImpl implements SettleSourcePort {
             return List.of();
         }
         Map<String, Long> paidAtOf = orders.stream()
-                .collect(Collectors.toMap(OrdOrder::getOrderNo, OrdOrder::getPaidAt, (a, b) -> a));
+                .collect(Collectors.toMap(OrdOrder::getPayGroupNo, OrdOrder::getPaidAt, (a, b) -> a));
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getOrderNo, paidAtOf.keySet())
+                        .in(OrdSubOrder::getPayGroupNo, paidAtOf.keySet())
                         .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED)));
         return subs.stream()
-                .map(x -> new PaidSubOrder(x.getSubOrderNo(), x.getOrderNo(),
-                        paidAtOf.getOrDefault(x.getOrderNo(), 0L)))
+                .map(x -> new PaidSubOrder(x.getStoreOrderNo(), x.getPayGroupNo(),
+                        paidAtOf.getOrDefault(x.getPayGroupNo(), 0L)))
                 .toList();
     }
 
@@ -165,14 +156,14 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         }
         List<OrdSubOrder> found = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)));
+                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
         var manual =
                 found.stream()
                         .filter(row -> "MANUAL_OFFLINE".equals(row.getAdmissionKind()))
-                        .map(OrdSubOrder::getSubOrderNo)
+                        .map(OrdSubOrder::getStoreOrderNo)
                         .collect(Collectors.toSet());
         Map<String, String> statusOf = found.stream()
-                .collect(Collectors.toMap(OrdSubOrder::getSubOrderNo, OrdSubOrder::getStatus,
+                .collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getStatus,
                         (a, b) -> a));
         return subOrderNos.stream()
                 /*
@@ -214,14 +205,14 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         }
         List<OrdOrder> found = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectList(Wrappers.<OrdOrder>lambdaQuery()
-                        .in(OrdOrder::getOrderNo, orderNos)));
+                        .in(OrdOrder::getPayGroupNo, orderNos)));
         var manual =
                 found.stream()
                         .filter(row -> "MANUAL_OFFLINE".equals(row.getAdmissionKind()))
-                        .map(OrdOrder::getOrderNo)
+                        .map(OrdOrder::getPayGroupNo)
                         .collect(Collectors.toSet());
         Map<String, String> statusOf = found.stream()
-                .collect(Collectors.toMap(OrdOrder::getOrderNo, OrdOrder::getStatus, (a, b) -> a));
+                .collect(Collectors.toMap(OrdOrder::getPayGroupNo, OrdOrder::getStatus, (a, b) -> a));
         return orderNos.stream()
                 // 先判 null 再比，理由同 notPaidAmong
                 .filter(
@@ -249,9 +240,9 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         }
         List<OrdSubOrder> found = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getSubOrderNo, subOrderNos)));
+                        .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
         Map<String, String> statusOf = found.stream()
-                .collect(Collectors.toMap(OrdSubOrder::getSubOrderNo, OrdSubOrder::getStatus,
+                .collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getStatus,
                         (a, b) -> a));
         return subOrderNos.stream()
                 .filter(no -> {
@@ -266,7 +257,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
     public List<SettleSource> settleSourcesOf(String orderNo) {
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .eq(OrdSubOrder::getOrderNo, orderNo)));
+                        .eq(OrdSubOrder::getPayGroupNo, orderNo)));
         if (subs.isEmpty()) {
             return List.of();
         }
@@ -280,7 +271,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
          */
         OrdOrder order = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                        .eq(OrdOrder::getOrderNo, orderNo).last("LIMIT 1")));
+                        .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1")));
         if (order != null && "MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
             return List.of();
         }
@@ -292,22 +283,22 @@ public class SettleSourcePortImpl implements SettleSourcePort {
          * 而结算是批量跑的，N+1 在这里会被放大成 N×M。
          * **含赠品**：赠品同样要分拣、要占货架，自提点的工作量不因为它不要钱就变少。
          */
-        List<String> subNos = subs.stream().map(OrdSubOrder::getSubOrderNo).toList();
+        List<String> subNos = subs.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, Integer> qtyBySub = DataScopeContext.executeWithoutScope(() ->
                         itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
-                                .in(OrdItem::getSubOrderNo, subNos))).stream()
-                .collect(Collectors.groupingBy(OrdItem::getSubOrderNo,
+                                .in(OrdItem::getStoreOrderNo, subNos))).stream()
+                .collect(Collectors.groupingBy(OrdItem::getStoreOrderNo,
                         Collectors.summingInt(i -> i.getQty() == null ? 0 : i.getQty())));
 
         Map<String, OrdExpressPickup> pickups = pickupsOf(
-                subs.stream().map(OrdSubOrder::getSubOrderNo).toList());
+                subs.stream().map(OrdSubOrder::getStoreOrderNo).toList());
 
         return subs.stream()
                 .map(s -> {
-                    OrdExpressPickup p = pickups.get(s.getSubOrderNo());
-                    return new SettleSource(s.getSubOrderNo(), s.getEntityNo(), s.getTrafficSource(),
+                    OrdExpressPickup p = pickups.get(s.getStoreOrderNo());
+                    return new SettleSource(s.getStoreOrderNo(), s.getEntityNo(), s.getTrafficSource(),
                             nz(s.getPayAmount()), nz(s.getDiscountPlatform()), nz(s.getDiscountMerchant()),
-                            s.getPickupNo(), qtyBySub.getOrDefault(s.getSubOrderNo(), 0),
+                            s.getPickupNo(), qtyBySub.getOrDefault(s.getStoreOrderNo(), 0),
                             s.getStoreNo(), nz(s.getPointsDeductMinor()), nz(s.getPointsFeeMinor()),
                             payChannel, payScene,
                             nz(s.getFreightAmount()),

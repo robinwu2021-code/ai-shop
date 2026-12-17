@@ -28,6 +28,16 @@ public interface RateLimiter {
     void reset(String key);
 
     /**
+     * 只看不记：此刻这个 key 是否已经满额（19 号方案 §5.1）。
+     *
+     * <p>给「只计失败」的闸用：请求开始先 {@code peek}，满了就拒；失败时才 {@link #tryAcquire} 记一次。
+     * 用 {@code tryAcquire} 做预检的话，成功的登录也会被计数，正常用户一天登录几次就把自己锁住。
+     */
+    default Decision peek(String key, RateRule rule) {
+        return Decision.ok();
+    }
+
+    /**
      * @param allowed    是否放行
      * @param retryAfter 还要等多久才可能放行。allowed 为 true 时是 {@link Duration#ZERO}
      */

@@ -37,8 +37,6 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
   private final String profileNo;
   private final StoreOperationalReviewService reviews;
 
-  private final EntityPlanMallReceipts mallReceipts;
-  private final EntityPlanOfferCatalog catalog;
   private final EntityPlanCheckout checkout;
 
   @org.springframework.beans.factory.annotation.Value("${shop.store.max-per-entity:1}")
@@ -92,25 +90,8 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
       StoreOwnershipWritePort ownership,
       Predicate<String> opsVisible,
       Clock clock,
-      String profileNo, StoreOperationalReviewService reviews, JdbcTemplate mall) {
-    this(db,manager,json,payments,money,media,policies,ownership,opsVisible,clock,profileNo,reviews,mall,null);
-  }
-
-  public EntityPlanPurchaseServiceImpl(
-      JdbcTemplate db,
-      PlatformTransactionManager manager,
-      ObjectMapper json,
-      PlatformPaymentPort payments,
-      OfflineCollectionPort money,
-      PrivateEvidencePort media,
-      MoneyPolicyPort policies,
-      StoreOwnershipWritePort ownership,
-      Predicate<String> opsVisible,
-      Clock clock,
-      String profileNo, StoreOperationalReviewService reviews, JdbcTemplate mall, EntityPlanCheckout checkout) {
+      String profileNo, StoreOperationalReviewService reviews, EntityPlanCheckout checkout) {
     this.checkout = checkout;
-    this.catalog = mall == null ? null : new EntityPlanOfferCatalog(mall);
-    this.mallReceipts = mall == null ? null : new EntityPlanMallReceipts(mall, json);
     this.db = db;
     this.tx = new TransactionTemplate(manager);
     this.outsideMerchant = new TransactionTemplate(manager);
@@ -179,7 +160,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
   private Map<String, Object> ownerMembership(Actor a, boolean lock) {
     String column =
         switch (a.subjectKind()) {
-          case "USR" -> "user_no";
+          case "USR" -> "login_no";   // 老板会话主体号是商家登录人号
           case "MCH" -> "mch_account_no";
           default -> throw denied();
         };
@@ -285,10 +266,10 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
         || c.offerNo() == null
         || !c.offerNo().matches("[A-Za-z0-9_-]{1,64}")) throw bad();
     var skuVersion = c.skuVersionNo();
-    if (catalog == null && skuVersion != null && !skuVersion.isBlank()) throw bad();
+    if (checkout == null && skuVersion != null && !skuVersion.isBlank()) throw bad();
     if (checkout != null && c.enabled() && (skuVersion == null || skuVersion.isBlank())) throw bad();
     var binding = !c.enabled() || skuVersion == null || skuVersion.isBlank() ? null :
-        catalog.resolve(TENANT,skuVersion,c.planCode(),c.price(),c.days(),clock.millis());
+        checkout.resolve(skuVersion,c.planCode(),c.price(),c.days(),clock.millis());
     return write(
         () -> {
           var d =
@@ -471,7 +452,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
     var owners =
         db
             .queryForList(
-                "SELECT mch_account_no,display_name,user_no FROM mch_account WHERE tenant_no=? AND"
+                "SELECT mch_account_no,display_name,login_no AS user_no FROM mch_account WHERE tenant_no=? AND"
                     + " entity_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0 ORDER BY"
                     + " mch_account_no",
                 TENANT,
@@ -509,7 +490,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
         == null) throw denied();
     var owner =
         one(
-            "SELECT mch_account_no,user_no FROM mch_account WHERE tenant_no=? AND entity_no=?"
+            "SELECT mch_account_no,login_no AS user_no FROM mch_account WHERE tenant_no=? AND entity_no=?"
                 + " AND mch_account_no=? AND is_owner=1 AND status='ACTIVE' AND deleted=0",
             TENANT,
             creator.entityNo(),
@@ -583,7 +564,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
     EntityPlanCheckout.Quote quote = null;
     if (checkout != null) {
       var bound = offer.catalog();
-      if (bound == null || !bound.equals(catalog.resolve(TENANT,bound.skuVersionNo(),offer.planCode(),
+      if (bound == null || !bound.equals(checkout.resolve(bound.skuVersionNo(),offer.planCode(),
           offer.price(),offer.days(),clock.millis()))) throw bad();
       quote = checkout.quote(creator,a,offer);
     }
@@ -598,7 +579,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
                   ownerAccount == null
                       ? ownerMembership(a, true)
                       : one(
-                          "SELECT mch_account_no,user_no FROM mch_account WHERE tenant_no=? AND"
+                          "SELECT mch_account_no,login_no AS user_no FROM mch_account WHERE tenant_no=? AND"
                               + " entity_no=? AND mch_account_no=? AND is_owner=1 AND"
                               + " status='ACTIVE' AND deleted=0 FOR UPDATE",
                           TENANT,
@@ -745,7 +726,6 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
           encode(snapshot.issued(payment)),TENANT,intent.orderNo());
       return;
     }
-    if (mallReceipts != null) mallReceipts.prepare(intent);
     var result = payments.create(intent);
     if (result == null
         || result.status() != AsyncStatus.PENDING
@@ -1169,22 +1149,15 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
       var command = new OfflineCollectionPort.ManualPayment(s.intent(), str(action, "operator_no"),
           c.amount(), c.paidAt(), s.intent().platformMerchantNo(), c.bankReference(),
           c.evidenceKey(), false, Instant.ofEpochMilli(accepted));
-      var saved = s.quote() != null || mallReceipts == null ? null : mallReceipts.find(actionNo, command);
-      if (saved != null) {
-        result = saved;
-      } else {
-        try {
-          result = money.confirm(command);
-        } catch (IllegalArgumentException refusal) {
-          reject(no, actionNo, refusal, refusedClaimStatus(order,c), false);
-          return;
-        }
-        if (result == null || result.paymentNo() == null
-            || !Set.of("MATCHED", "LATE", "UNMATCHED").contains(result.disposition()))
-          throw new IllegalStateException("PAYMENT_RESULT_UNKNOWN");
-        if (s.quote() == null && mallReceipts != null && "MATCHED".equals(result.disposition()))
-          mallReceipts.save(actionNo, command, result);
+      try {
+        result = money.confirm(command);
+      } catch (IllegalArgumentException refusal) {
+        reject(no, actionNo, refusal, refusedClaimStatus(order,c), false);
+        return;
       }
+      if (result == null || result.paymentNo() == null
+          || !Set.of("MATCHED", "LATE", "UNMATCHED").contains(result.disposition()))
+        throw new IllegalStateException("PAYMENT_RESULT_UNKNOWN");
       if ("MATCHED".equals(result.disposition())) {
         write(() -> {
           one("SELECT order_no FROM mch_plan_purchase WHERE tenant_no=? AND order_no=? FOR UPDATE", TENANT, no);
@@ -1207,7 +1180,7 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
           // Entity -> subscription -> order, the same ownership barrier as creation/quota writes.
           var identity =
               one(
-                  "SELECT owner_user_no,market,deleted,ownership_change_no FROM mch_entity WHERE"
+                  "SELECT market,deleted,ownership_change_no FROM mch_entity WHERE"
                       + " tenant_no=? AND entity_no=? FOR UPDATE",
                   TENANT,
                   s.entityNo());
@@ -1674,7 +1647,6 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
       s = s.issued(checkout.issue(s.quote(),s.storeNo(),"OPS".equals(s.creatorKind()),false));
       db.update("UPDATE mch_plan_purchase SET snapshot_json=? WHERE tenant_no=? AND order_no=? AND status='CLOSING'",encode(s),TENANT,no);
     }
-    if (s.quote() == null && mallReceipts != null) mallReceipts.prepare(s.intent());
     payments.create(s.intent());
     var already=payments.query(new PaymentQuery(TENANT,no,s.intent().paymentAttemptNo(),s.intent()));
     if(v.returnedFunds() || Boolean.TRUE.equals(v.mallVoid()) && already!=null && already.closureReference().isPresent()){
@@ -1708,7 +1680,6 @@ public final class EntityPlanPurchaseServiceImpl implements EntityPlanPurchaseSe
     }catch(IllegalArgumentException refusal){reject(no,c.actionNo(),refusal,v.previousStatus()==null?"CANCELLATION_REQUESTED":v.previousStatus(),true);return;}
     var closed=payments.query(new PaymentQuery(TENANT,no,s.intent().paymentAttemptNo(),s.intent()));
     if(closed==null||closed.closureReference().isEmpty()||!closed.definitivelyClosed()&&!(v.returnedFunds()&&closed.status()==AsyncStatus.SUCCEEDED))throw new IllegalStateException("PAYMENT_CLOSURE_UNKNOWN");
-    if (s.quote() == null && mallReceipts != null) mallReceipts.close(s.intent(), closed.closureReference().orElseThrow());
     if (s.quote() != null) checkout.refreshPayment(no); // Project the verified payment fence into the mall order.
     finishVoid(no,v);
   }

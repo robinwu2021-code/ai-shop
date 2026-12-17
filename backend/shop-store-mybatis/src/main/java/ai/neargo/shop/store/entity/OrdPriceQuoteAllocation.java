@@ -75,10 +75,10 @@ public class OrdPriceQuoteAllocation extends BaseEntity {
     private String evidenceSnapshot;
 
     /** 下单后对应的支付单号 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 下单后对应的商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 币种 */
     private String currency;

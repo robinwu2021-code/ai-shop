@@ -13,7 +13,6 @@ import ai.neargo.shop.merchant.mapper.MerchantMappers.*;
 import ai.neargo.shop.merchant.paymerchant.mapper.PayMerchantMappers.MchPaymentMapper;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.EntityPlanMapper;
 import ai.neargo.shop.merchant.plan.mapper.PlanMappers.PlanDefMapper;
-import ai.neargo.shop.user.auth.ConsumerIdentityLoader;
 import ai.neargo.shop.user.mapper.UserMappers.UserMapper;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -41,6 +40,8 @@ final class AccessMysqlFixture implements AutoCloseable {
     final SessionDao dao;
     final LoginLogWriter audit;
     final CompositeIdentityLoader<LoginUser> loader;
+    /** 商家登录人（TDD-商家端独立登录与员工帐号）：老板 U 是全局登录人 {@code login_no='U'}，不是会员帐号 */
+    final ai.neargo.shop.merchant.service.MerchantLoginService logins;
     final SqlSessionTemplate mybatis;
     final AuthCache<String, DbTokenStore.CachedSession> sc;
     final AuthCache<String, LoginUser> ic;
@@ -106,20 +107,23 @@ final class AccessMysqlFixture implements AutoCloseable {
             }
             new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
-            // schema-test.sql 的 mch_store 停在旧形状；补上 MchStore 实体已映射的营业状态列（与 schema-platform-test.sql 一致）
-            jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state varchar(8) NOT NULL DEFAULT 'OPEN',"
-                    + " ADD COLUMN pause_reason varchar(16) NULL, ADD COLUMN paused_at datetime(3) NULL,"
-                    + " ADD COLUMN offline_violation_no varchar(64) NULL,"
-                    + " ADD COLUMN accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE'"
-                    + " AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0"
-                    + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
+            businessState(jdbc);
             MysqlStoreRoleFixture.install(jdbc);
+            // The legacy schema snapshot predates the login binding in n_base.
+            if (!ddl.contains("owner_login_no")) {
+                jdbc.execute("ALTER TABLE mch_entity ADD COLUMN owner_login_no VARCHAR(64) DEFAULT NULL");
+            }
             MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
+            MysqlStoreRoleFixture.installTables(jdbc, "mch_login", "mch_login_credential");
+            // 端权益授权（平台商城写入）与建分店防重
+            MysqlStoreRoleFixture.installTables(jdbc, "commerce_event_inbox");
+            grantTables(jdbc);
+            jdbc.update("INSERT INTO mch_login(login_no,origin,status) VALUES ('U','SIGNUP','ACTIVE')");
             jdbc.update(
                     "INSERT INTO usr_account(user_no,created_at,updated_at) VALUES ('U',NOW(),NOW())");
             jdbc.update(
                     "INSERT INTO"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                         + " VALUES ('MA','U','M',1,NOW(),NOW())");
             jdbc.update(
                     "INSERT INTO mch_entity(entity_no,name,created_at,updated_at) VALUES"
@@ -147,6 +151,8 @@ final class AccessMysqlFixture implements AutoCloseable {
                         PickupPointMapper.class,
                         UserMapper.class,
                         MchAccountMapper.class,
+                        MchLoginMapper.class,
+                        MchLoginCredentialMapper.class,
                         MchEntityMapper.class,
                         QualificationMapper.class,
                         MchPaymentMapper.class,
@@ -161,10 +167,12 @@ final class AccessMysqlFixture implements AutoCloseable {
                         ai.neargo.shop.platform.perm.mapper.PermMappers.RolePointMapper.class,
                         ai.neargo.shop.platform.perm.mapper.PermMappers.FunctionPointMapper.class,
                         ai.neargo.shop.platform.perm.mapper.PermMappers.RoleMemberMapper.class)) cfg.addMapper(type);
+        logins = new ai.neargo.shop.merchant.service.impl.MerchantLoginServiceImpl(mybatis.getMapper(MchLoginMapper.class),
+                mybatis.getMapper(MchLoginCredentialMapper.class), new ai.neargo.shop.auth.PasswordHasher());
         loader =
                 new CompositeIdentityLoader<>(
                         new MerchantIdentityLoader(mybatis.getMapper(MchAccountMapper.class)),
-                        new ConsumerIdentityLoader(mybatis.getMapper(UserMapper.class)));
+                        new ai.neargo.shop.merchant.auth.MerchantOwnerIdentityLoader(logins));
         var profile = SessionProfiles.MERCHANT;
         dao = new SessionDao(JdbcClient.create(ds), profile);
         sc =
@@ -179,6 +187,49 @@ final class AccessMysqlFixture implements AutoCloseable {
                         schema + "i", String.class, LoginUser.class, Duration.ofMinutes(10), 100);
         audit = new LoginLogWriter(new LoginLogDao(JdbcClient.create(ds), profile), profile);
         store = new DbTokenStore(Realm.MERCHANT, profile, dao, loader, sc, ic, audit, clock);
+    }
+
+    /** The grant tables as production has them: the design, then both later migrations. */
+    static void grantTables(JdbcTemplate jdbc) throws java.io.IOException {
+        var grants = java.util.regex.Pattern.compile("(?s)CREATE TABLE[^;]*?mch_store_end_grant.*?;").matcher(
+                new ClassPathResource("db/n_base/V1__platform_design.sql")
+                        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        if (!grants.find()) throw new IllegalStateException("Missing design of mch_store_end_grant");
+        jdbc.execute(grants.group());
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new ClassPathResource("db/n_base/V3__mall_end_activation.sql"),
+                new ClassPathResource("db/n_base/V4__store_end_grant_revision.sql")).execute(jdbc.getDataSource());
+    }
+
+    static void businessState(JdbcTemplate jdbc) {
+        // schema-test.sql 的 mch_store 停在旧形状；补上 MchStore 实体已映射的营业状态列（与 schema-platform-test.sql 一致）
+        jdbc.execute("ALTER TABLE mch_store ADD COLUMN business_state varchar(8) NOT NULL DEFAULT 'OPEN',"
+                + " ADD COLUMN pause_reason varchar(16) NULL, ADD COLUMN paused_at datetime(3) NULL,"
+                + " ADD COLUMN offline_violation_no varchar(64) NULL,"
+                + " ADD COLUMN accepting_orders tinyint GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE'"
+                + " AND business_state = 'OPEN' AND offline_violation_no IS NULL AND COALESCE(plan_suspended, 0) = 0"
+                + " AND COALESCE(deleted, 0) = 0 THEN 1 ELSE 0 END)");
+    }
+
+    /** What platstore writes into the host once a right is bought, changed or withdrawn. */
+    void grant(String code, String end, String client, long revision,
+            ai.neargo.commerce.api.subscription.AccessSegment... segments) {
+        var withdrawn = segments.length == 0 ? Set.of("free", "paid") : Set.<String>of();
+        new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore(ds).applyAll(
+                new ai.neargo.commerce.api.common.StoreRef("MAIN", "S"),
+                List.of(new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Task(
+                        code + "-" + revision,
+                        new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore.Change("S", code, end,
+                                client, "op-" + revision, clock.millis(), revision, "U", "TEST", withdrawn,
+                                List.of(segments)))));
+    }
+
+    /** The permanent rights of the free plan. */
+    void grantFree(long revision) {
+        Map.of("END_BIZ_APP", "BIZ_APP", "END_APP_POS", "APP_POS").forEach((code, end) ->
+                grant(code, end, end.equals("BIZ_APP") ? "biz-app" : "pos-app", revision,
+                        new ai.neargo.commerce.api.subscription.AccessSegment("free", code,
+                                Instant.ofEpochMilli(clock.millis()), null)));
     }
 
     public void close() {

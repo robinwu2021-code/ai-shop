@@ -1,6 +1,7 @@
 package ai.neargo.shop.arch;
 
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.merchant.entity.MchStoreRole;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -51,7 +52,7 @@ class BizRoleSeedTest {
             String role = e.getKey();
             assertThat(new TreeSet<>(seeded.get(role)))
                     .as("角色 %s 的权限码：迁移与 BizPerms 不一致。\n"
-                            + "  改了 BizPerms.ROLE_PERMS 就要改 V71 的那行 INSERT ——\n"
+                            + "  改了 BizPerms.ROLE_PERMS 就要核对 n_base 增量 ——\n"
                             + "  漏改的后果是「界面说他能做，实际打不通」，而两边各自看都对", role)
                     .isEqualTo(new TreeSet<>(e.getValue()));
         }
@@ -90,8 +91,11 @@ class BizRoleSeedTest {
 
     @Test
     @DisplayName("★★ 预置角色之外没有别的 builtin —— 自定义角色不许伪装成预置")
-    void onlySixBuiltinRoles() throws IOException {
-        assertThat(parseSeed()).hasSize(6);
+    void onlyEightBuiltinRoles() throws IOException {
+        var seeded = parseSeed();
+        assertThat(seeded).hasSize(8).containsKey(BizPerms.OWNER);
+        seeded.remove(BizPerms.OWNER);
+        assertThat(seeded.keySet()).containsExactlyInAnyOrderElementsOf(MchStoreRole.GRANTABLE);
     }
 
     @Test
@@ -109,8 +113,20 @@ class BizRoleSeedTest {
 
     // ---------------------------------------------------------------- 两侧解析
 
+    /** `UPDATE mch_role SET perms=JSON_REMOVE(perms,JSON_UNQUOTE(JSON_SEARCH(perms,'one','biz:stock')))... role_code='CLERK'...;` */
+    private static final Pattern REMOVE = Pattern.compile(
+            "UPDATE mch_role SET perms=JSON_REMOVE\\(perms,JSON_UNQUOTE\\(JSON_SEARCH\\(perms,'one','([^']+)'\\)\\)\\)[^;]*role_code='([^']+)'[^;]*;");
+
     private static Map<String, List<String>> parseSeed() throws IOException {
-        return parseSeedBefore(Integer.MAX_VALUE);
+        Map<String, List<String>> seeded = parseSeedBefore(Integer.MAX_VALUE);
+        // n_base 的角色点表在历史迁移后由增量脚本重建七个员工模板。
+        String sql = Files.readString(Path.of("../../deploy/ume/n-base-four-domains/18-role-p0.sql"));
+        var roles = Pattern.compile("\\('([A-Z_]+)',").matcher(sql.split("INSERT INTO p0_role")[1].split(";")[0]);
+        while (roles.find()) seeded.put(roles.group(1), new java.util.ArrayList<>());
+        var points = Pattern.compile("\\('([A-Z_]+)','([^']+)'\\)").matcher(
+                sql.split("INSERT INTO p0_point VALUES")[1].split(";")[0]);
+        while (points.find()) seeded.get(points.group(1)).add(points.group(2));
+        return seeded;
     }
 
     /** V71 起，逐个叠加版本号小于 {@code before} 的追加迁移后的预置角色状态 */
@@ -130,11 +146,19 @@ class BizRoleSeedTest {
             for (var file : files.filter(f -> f.getFileName().toString().matches("V[0-9]+__.*[.]sql"))
                     .filter(f -> Integer.parseInt(f.getFileName().toString().split("__")[0].substring(1)) < before)
                     .sorted(java.util.Comparator.comparingInt(f -> Integer.parseInt(f.getFileName().toString().split("__")[0].substring(1)))).toList()) {
-                var updates = append.matcher(Files.readString(file));
+                String body = Files.readString(file);
+                var updates = append.matcher(body);
                 while (updates.find()) {
                     var permissions = new java.util.ArrayList<>(out.getOrDefault(updates.group(2), List.of()));
                     if (!permissions.contains(updates.group(1))) permissions.add(updates.group(1));
                     out.put(updates.group(2), permissions);
+                }
+                // 去掉预置角色的码（V748 起：店员去掉 biz:stock）
+                var removals = REMOVE.matcher(body);
+                while (removals.find()) {
+                    var permissions = new java.util.ArrayList<>(out.getOrDefault(removals.group(2), List.of()));
+                    permissions.remove(removals.group(1));
+                    out.put(removals.group(2), permissions);
                 }
             }
         }

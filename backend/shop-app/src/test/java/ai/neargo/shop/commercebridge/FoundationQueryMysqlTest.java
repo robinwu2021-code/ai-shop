@@ -8,14 +8,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import ai.neargo.commerce.api.common.StoreRef;
-import ai.neargo.commerce.api.port.CommerceIdGenerator;
-import ai.neargo.commerce.core.access.EndScheduleService;
-import ai.neargo.commerce.core.subscription.SubscriptionService;
-import ai.neargo.commerce.persistence.CommerceMigrationRunner;
-import ai.neargo.commerce.persistence.JdbcCatalogRepository;
-import ai.neargo.commerce.persistence.JdbcCommerceEventPersistence;
-import ai.neargo.commerce.persistence.JdbcCommerceUnitOfWork;
-import ai.neargo.commerce.persistence.JdbcSubscriptionRepository;
 import ai.neargo.shop.auth.*;
 import ai.neargo.shop.common.ApiResponseWrapper;
 import ai.neargo.shop.merchant.mapper.MerchantMappers.*;
@@ -41,6 +33,7 @@ import org.springframework.web.context.support.AnnotationConfigWebApplicationCon
 import tools.jackson.databind.*;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 @EnabledIfEnvironmentVariable(
         named = "COMMERCE_MYSQL_URL",
@@ -60,27 +53,56 @@ class FoundationQueryMysqlTest {
         return json.readTree(body).get("data");
     }
 
+    /** Opens a store on demand and answers its context as the mall does: its own plan data on top of the host's member. */
+    private FakePlatstore mall(Set<String> opened) {
+        var mall = new FakePlatstore();
+        mall.on("queries/business-types", call -> data("types"));
+        mall.on("queries/plans", call -> data("plans"));
+        mall.on("queries/store-context", call -> {
+            var member = call.body().get("member");
+            var store = call.body().at("/store/storeNo").asString();
+            if (!opened.contains(store)) throw new FakePlatstore.Refusal(409, "SUBSCRIPTION_MISSING");
+            var answer = (tools.jackson.databind.node.ObjectNode) data("context");
+            answer.put("storeNo", store);
+            answer.set("entityNo", member.at("/store/merchantNo"));
+            for (var field : List.of("storeStatus", "entityStatus", "owner", "roles", "canProcure"))
+                answer.set(field, member.get(field));
+            return answer;
+        });
+        return mall;
+    }
+
+    private void open(FakePlatstore mall, Set<String> opened, String store) {
+        mall.on("stores/" + store + "/provision", call -> {
+            assertEquals("RETAIL", call.body().get("businessTypeCode").asString());
+            assertEquals("CNY", call.body().get("currency").asString());
+            assertEquals(List.of("platstore:store:provision"), call.caller().points());
+            assertEquals(store, call.caller().store());
+            assertNotNull(call.caller().entity());
+            return opened.add(store);
+        });
+    }
+
+    private static JsonNode data(String example) {
+        try {
+            return FoundationHttpExamples.example(example).at("/response/data");
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+
     @Test
-    void ownerCreatesSelectsFilesRecoversAndStaffReadsThePinnedFree() throws Exception {
+    void storeCreatedWhileTheMallIsDownOpensThereOnFirstReadAndKeepsWorkingThroughLaterOutages() throws Exception {
         try (var f = new AccessMysqlFixture(java.time.Clock.systemUTC());
                 var web = new AnnotationConfigWebApplicationContext();
                 var services = new AnnotationConfigApplicationContext()) {
-            new CommerceMigrationRunner(f.ds).migrate();
-            CommerceStoreCreationFlowTest.seedPublishedCatalog(f.jdbc);
+            var opened = new HashSet<String>();
+            var mall = mall(opened);
+            // 新老板 N 是商家全局登录人（会话主体与开店市场都读 mch_login）
             f.jdbc.update(
-                    "insert into usr_account(user_no,market,created_at,updated_at) values"
-                            + " ('N','CN',now(),now())");
-            var authority = new HostStoreCreationAuthority(f.ds, Map.of("CN", "CNY"),org.mockito.Mockito.mock(ai.neargo.shop.auth.PermChecker.class));
-            var facade =
-                    new CommerceStoreCreationConfiguration()
-                            .storeProvisioningFacade(
-                                    f.ds,
-                                    new JdbcCommerceUnitOfWork(f.ds, f.manager),
-                                    new JdbcCommerceEventPersistence(f.ds),
-                                    authority, services.getDefaultListableBeanFactory().getBeanProvider(ai.neargo.commerce.core.catalog.CatalogRepository.class),
-                                    services.getDefaultListableBeanFactory().getBeanProvider(ai.neargo.commerce.core.spi.SubscriptionRepository.class));
-            var creation =
-                    new MerchantStoreCreation(true, Optional.of(authority), Optional.of(facade));
+                    "insert into mch_login(login_no,origin,status,market) values ('N','SIGNUP','ACTIVE','CN')");
+            var authority = new HostStoreCreationAuthority(f.ds, mock(ai.neargo.shop.auth.PermChecker.class));
+            var creation = new MerchantStoreCreation(true, Optional.of(authority), Optional.of(mall.stores(f.ds)));
             var entities = f.mybatis.getMapper(MchEntityMapper.class);
             var stores = f.mybatis.getMapper(MchStoreMapper.class);
             var port =
@@ -148,6 +170,8 @@ class FoundationQueryMysqlTest {
                                     accountMarkets,
                                     MerchantAdminPort.class,
                                     services.getBean(MerchantAdminPort.class),
+                                    FakePlatstore.class,
+                                    mall,
                                     OpsService.class,
                                     services.getBean(OpsService.class),
                                     MerchantService.class,
@@ -157,387 +181,127 @@ class FoundationQueryMysqlTest {
                             + f.store.issue(
                                     TokenStore.SessionData.of(
                                             LoginUser.merchantByUser("N", "new")));
-            assertEquals(
-                    "NONE", ok(mvc, get("/biz/merchant/profile"), bearer).get("status").asText());
-            assertEquals(
-                    FoundationHttpExamples.example("types").at("/response/data"),
-                    ok(mvc, get("/biz/business-types"), bearer));
-            var catalog = ok(mvc, get("/biz/business-types/RETAIL/plans"), bearer);
-            assertEquals(FoundationHttpExamples.example("plans").at("/response/data"), catalog);
-            var create =
-                    post("/biz/merchant/store-openings")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"requestNo\":\"OPEN-HTTP-1\",\"fields\":{\"storeName\":\"Example\",\"businessTypeCode\":\"RETAIL\"}}");
-            var profile = ok(mvc, create, bearer);
-            String store = profile.get("storeNo").asText(),
-                    entity = profile.get("entityNo").asText();
-            assertEquals(store, ok(mvc, create, bearer).get("storeNo").asText());
-            assertEquals(store,ok(mvc,get("/biz/merchant/store-opening").param("requestNo","OPEN-HTTP-1"),bearer).get("storeNo").asText());
-            // 旧路径别名，pocket/ai-shop-bapp 切换后删除（10-pocket接口对照表）
-            assertEquals(store,ok(mvc,get("/biz/merchant/store-openings/OPEN-HTTP-1"),bearer).get("storeNo").asText());
+            // A mall that has not answered since the start does not stop a merchant from opening a store.
+            mall.down = true;
+            assertEquals("RETAIL", ok(mvc, get("/biz/business-types"), bearer).at("/0/businessTypeCode").asText());
+            mall.down = false;
+            assertEquals(data("types"), ok(mvc, get("/biz/business-types"), bearer));
+            assertEquals(data("plans"), ok(mvc, get("/biz/business-types/RETAIL/plans"), bearer));
+
+            // Outage while the merchant is opening the store: types come from memory, the store is created.
+            mall.down = true;
+            assertEquals(data("types"), ok(mvc, get("/biz/business-types"), bearer));
+            unavailable(mvc, get("/biz/business-types/RETAIL/plans"), bearer);
+            Supplier<MockHttpServletRequestBuilder> create = () -> post("/biz/merchant/store-openings").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"requestNo\":\"OPEN-HTTP-1\",\"fields\":{\"storeName\":\"Example\",\"businessTypeCode\":\"RETAIL\"}}");
+            var profile = ok(mvc, create.get(), bearer);
+            String store = profile.get("storeNo").asText(), entity = profile.get("entityNo").asText();
+            assertEquals(store, ok(mvc, create.get(), bearer).get("storeNo").asText());
             var scope = "/biz/stores/" + store;
-            // 旧路径（pocket 切换前的弃用别名，10-pocket接口对照表）；新路径见下面各处 /biz/store/context
-            var ctx = ok(mvc, get(scope + "/context").header("X-Store-No", store), bearer);
-            assertEquals("PENDING_LICENSE", ctx.get("entityStatus").asText());
-            assertEquals("ACTIVE", ctx.get("storeStatus").asText());
-            assertEquals("FREE-v", ctx.at("/subscription/free/planVersionNo").asText());
-            assertEquals("ACTIVE", ctx.at("/entitlements/items/0/commercialStatus").asText());
+            Supplier<MockHttpServletRequestBuilder> context =
+                    () -> get("/biz/store/context").param("storeNo", store).header("X-Store-No", store);
+            var waiting = ok(mvc, context.get(), bearer);
+            assertEquals("ACTIVE", waiting.get("storeStatus").asText());
+            assertTrue(waiting.get("subscription").isNull());
+            assertTrue(waiting.at("/entitlements/items").isEmpty());
+            unavailable(mvc, get(scope + "/subscription").header("X-Store-No", store), bearer);
+
+            // The first read after recovery opens the store in the mall, once.
+            mall.down = false;
+            open(mall, opened, store);
+            var ctx = ok(mvc, context.get(), bearer);
             FoundationHttpExamples.data("context", ctx);
-            // 能力位（台湾 P0 S1a + 发票 P1 S8）：固定结构；本装配未配 shop.capabilities.* → 全关；
-            // 没装发票资格端口、拦截开关默认关 → invoiceUsage 为空、invoiceEligible 为 true（与服务端拦截同一判断）
+            assertEquals("PENDING_LICENSE", ctx.get("entityStatus").asText());
+            assertEquals("FREE-v", ctx.at("/subscription/free/planVersionNo").asText());
+            // 能力位（台湾 P0 S1a + 发票 P1 S8）：固定结构；本装配未配 shop.capabilities.* → 全关
             var caps = ctx.get("capabilities");
             assertEquals(Set.of("onboardingV2", "planConfirmation", "invoiceUsage", "invoiceEligible"),
                     Set.copyOf(caps.propertyNames()));
-            assertTrue(caps.get("onboardingV2").isBoolean());
             assertFalse(caps.get("onboardingV2").asBoolean());
-            assertFalse(caps.get("planConfirmation").asBoolean());
             assertTrue(caps.get("invoiceUsage").isNull());
-            assertTrue(caps.get("invoiceEligible").isBoolean());
             assertTrue(caps.get("invoiceEligible").asBoolean());
-            FoundationHttpExamples.data(
-                    "subscription",
+            // 旧路径（pocket 切换前的弃用别名，10-pocket接口对照表）
+            ok(mvc, get(scope + "/context").header("X-Store-No", store), bearer);
+            FoundationHttpExamples.data("subscription",
                     ok(mvc, get(scope + "/subscription").header("X-Store-No", store), bearer));
-            FoundationHttpExamples.data(
-                    "entitlements",
+            FoundationHttpExamples.data("entitlements",
                     ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), bearer));
-            var application =
-                    post("/biz/merchant/apply")
-                            .header("X-Store-No", store)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(
-                                    "{\"subject\":\"ENTERPRISE\",\"name\":\"Example\",\"contactName\":\"Owner\",\"contactPhone\":\"15965010103\",\"industry\":\"RETAIL\",\"serviceScope\":\"COMMUNITY\",\"communityNos\":[\"CM001\"],\"licenses\":[\"example-license\"]}");
-            ok(mvc, application, bearer);
-            assertEquals(
-                    "Example",
-                    ok(mvc, get("/biz/merchant/apply").header("X-Store-No", store), bearer)
-                            .get("name")
-                            .asText());
-            assertEquals(
-                    store,
-                    ok(mvc, get("/biz/merchant/profile").header("X-Store-No", store), bearer)
-                            .get("currentStoreNo")
-                            .asText());
-            f.jdbc.update(
-                    "insert into"
-                        + " sys_industry_plan_version(tenant_no,created_at,updated_at,version,deleted,plan_version_no,plan_no,revision,display_name,status,policy_version,published_at)"
-                        + " values"
-                        + " ('MAIN',now(),now(),1,0,'FREE-new','FREE',2,'changed','PUBLISHED','policy',234)");
-            f.jdbc.update(
-                    "update sys_industry_plan set current_version_no='FREE-new' where"
-                            + " tier_code='FREE'");
-            assertEquals(
-                    "FREE-new",
-                    ok(mvc, get("/biz/business-types/RETAIL/plans"), bearer)
-                            .at("/plans/0/planVersionNo")
-                            .asText());
-            f.jdbc.update("update sys_business_type set enabled=0");
-            assertTrue(ok(mvc, get("/biz/business-types"), bearer).isEmpty());
-            f.jdbc.update(
-                    "insert into"
-                        + " mch_account(mch_account_no,entity_no,display_name,created_at,updated_at)"
-                        + " values ('worker',?,'worker',now(),now())",
-                    entity);
-            // 门店角色已迁到 mch_grant（不再读 mch_store_role）
+            assertEquals(1, mall.count("stores/" + store + "/provision"));
+
+            // Staff: the host decides who they are, the mall only echoes it.
+            f.jdbc.update("insert into mch_account(mch_account_no,entity_no,display_name,created_at,updated_at)"
+                    + " values ('worker',?,'worker',now(),now())", entity);
             new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).grant(store, "worker", "VIEWER", "test");
-            f.jdbc.update(
-                    "insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
-                            + " values (?,'VIEWER','viewer','[]',now(),now())",
-                    entity);
-            String worker =
-                    "Bearer "
-                            + f.store.issue(
-                                    TokenStore.SessionData.of(
-                                            LoginUser.merchant("worker", "worker")));
-            var selected = get("/biz/store/context").param("storeNo", store).header("X-Store-No", store);
-            var staff = ok(mvc, selected, worker);
+            f.jdbc.update("insert into mch_role(entity_no,role_code,name,perms,created_at,updated_at)"
+                    + " values (?,'VIEWER','viewer','[]',now(),now())", entity);
+            String worker = "Bearer "
+                    + f.store.issue(TokenStore.SessionData.of(LoginUser.merchant("worker", "worker")));
+            var staff = ok(mvc, context.get(), worker);
             assertFalse(staff.get("canProcure").asBoolean());
             assertEquals("VIEWER", staff.at("/roles/0").asText());
-            assertEquals(ctx.at("/subscription/free"), staff.at("/subscription/free"));
-            for (var privateKey :
-                    List.of(
-                            "valuationBasis",
-                            "cash",
-                            "credit",
-                            "policyVersion",
-                            "originNo",
-                            "reason",
-                            "expectedVersion"))
-                assertFalse(staff.toString().contains("\"" + privateKey + "\""));
-            for (var request :
-                    List.of(
-                            get("/biz/store/context").param("storeNo", store),
-                            get(scope + "/subscription").header("X-Store-No", "S"),
-                            get(scope + "/entitlements")
-                                    .header("X-Store-No", store)
-                                    .param("entityNo", "M"),
-                            get("/biz/store/context").header("X-Store-No", "S")))
-                mvc.perform(request.header("Authorization", worker))
-                        .andExpect(status().isForbidden());
-            f.jdbc.update(
-                    """
-INSERT INTO sys_business_end(tenant_no,created_at,updated_at,version,deleted,end_code,entitlement_code,
-  name,scope,allowed_business_types,release_status,sale_enabled,bootstrap_required,enabled,client_id)
-VALUES ('MAIN',NOW(),NOW(),1,0,'EXTRA','EXTRA','extra','STORE','["RETAIL"]','VERIFIED',1,0,1,'test-client')
-""");
-            f.jdbc.update(
-                    "update sys_business_type set enabled=1 where business_type_code='RETAIL'");
-            // A verified registration without publication or store evidence stays private.
-            assertEquals(
-                    1,
-                    ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker)
-                            .get("items")
-                            .size());
-            assertEquals(
-                    1,
-                    ok(mvc, get("/biz/store/context").param("storeNo", store).header("X-Store-No", store), bearer)
-                            .at("/entitlements/items")
-                            .size());
+            long asked = mall.count("queries/store-context");
+            for (var request : List.of(
+                    get("/biz/store/context").param("storeNo", store),
+                    get(scope + "/subscription").header("X-Store-No", "S"),
+                    get(scope + "/entitlements").header("X-Store-No", store).param("entityNo", "M"),
+                    get("/biz/store/context").header("X-Store-No", "S")))
+                mvc.perform(request.header("Authorization", worker)).andExpect(status().isForbidden());
+            assertEquals(asked, mall.count("queries/store-context"), "a refused person never reaches the mall");
 
-            f.jdbc.update(
-                    """
-INSERT INTO sys_business_end(tenant_no,created_at,updated_at,version,deleted,end_code,entitlement_code,
-  name,scope,allowed_business_types,release_status,sale_enabled,bootstrap_required,enabled,client_id)
-VALUES ('MAIN',now(),now(),1,0,'OFFERED','OFFERED','published','STORE','["RETAIL"]','VERIFIED',1,0,1,'test-client')
-""");
-            for (var tier : List.of("PRO", "CHAIN")) {
-                f.jdbc.update(
-                        """
-INSERT INTO sys_industry_plan_version(tenant_no,created_at,updated_at,version,deleted,plan_version_no,
-  plan_no,revision,display_name,status,policy_version,published_at)
-VALUES ('MAIN',now(),now(),1,0,?,?,2,'current offer','PUBLISHED','policy',456)
-""",
-                        tier + "-offer",
-                        tier);
-                for (String code : List.of("BASE", "OFFERED")) {
-                    f.jdbc.update(
-                            """
-INSERT INTO sys_plan_version_end(tenant_no,created_at,updated_at,version,deleted,
-  plan_version_no,end_code,entitlement_code,sort)
-VALUES ('MAIN',now(),now(),1,0,?,?,?,?)
-""",
-                            tier + "-offer",
-                            code.equals("BASE") ? "desk" : code,
-                            code,
-                            code.equals("BASE") ? 1 : 2);
-                }
-                f.jdbc.update(
-                        "update sys_industry_plan set current_version_no=? where plan_no=?",
-                        tier + "-offer",
-                        tier);
-            }
-            var offered =
-                    ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker)
-                            .get("items");
-            assertEquals(2, offered.size());
-            assertEquals("OFFERED", offered.at("/1/entitlementCode").asText());
-            assertEquals("NOT_PURCHASED", offered.at("/1/commercialStatus").asText());
-            assertEquals("CONTACT_OWNER", offered.at("/1/nextAction").asText());
-            assertEquals(
-                    "VIEW_SUBSCRIPTION",
-                    ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), bearer)
-                            .at("/items/1/nextAction")
-                            .asText());
-            f.jdbc.update(
-                    "update sys_business_type set enabled=0 where business_type_code='RETAIL'");
-            assertEquals(
-                    1,
-                    ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker)
-                            .get("items")
-                            .size());
-            // Re-enable with the earlier package: OFFERED exists in history only.
-            f.jdbc.update(
-                    "update sys_industry_plan set current_version_no=concat(tier_code,'-v') where"
-                        + " tier_code in ('PRO','CHAIN')");
-            f.jdbc.update(
-                    "update sys_business_type set enabled=1 where business_type_code='RETAIL'");
-            assertEquals(
-                    1,
-                    ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker)
-                            .get("items")
-                            .size());
-            verifyCommittedGrantFromOlderSnapshot(f, mvc, scope, store, worker);
-            // Seed an inconsistent partial schedule. The read must not return an invented
-            // empty/free fallback.
-            f.jdbc.update(
-                    "update mch_end_schedule_event set after_snapshot='[]' where store_no=?",
-                    store);
-            mvc.perform(
-                            get(scope + "/entitlements")
-                                    .header("X-Store-No", store)
-                                    .header("Authorization", worker))
-                    .andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.msg").value("CHECK_UNAVAILABLE"));
+            // A later outage: rights the mall already activated here still open the store.
+            new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore(f.ds).applyAll(
+                    new StoreRef("MAIN", store), List.of(new ai.neargo.commerce.persistence.platform
+                            .JdbcPlatformEndGrantStore.Task("task", new ai.neargo.commerce.persistence.platform
+                                    .JdbcPlatformEndGrantStore.Change(store, "END_BIZ_APP", "BIZ_APP", "biz-app", "op",
+                                            f.clock.millis(), 1, "U", "TEST", Set.of(),
+                                            List.of(new ai.neargo.commerce.api.subscription.AccessSegment("free",
+                                                    "END_BIZ_APP", f.clock.instant().minusSeconds(1), null))))));
+            mall.down = true;
+            var offline = ok(mvc, context.get(), worker);
+            assertTrue(offline.get("subscription").isNull());
+            assertEquals("ACTIVE", offline.at("/entitlements/items/0/commercialStatus").asText());
+            assertEquals("END_BIZ_APP", offline.at("/entitlements/items/0/entitlementCode").asText());
+            ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker);
+            mall.down = false;
+            // Neither does a mall that answers, but with its own error or with something unreadable.
+            mall.on("queries/store-context", call -> { throw new FakePlatstore.Refusal(409, "MALL_WRITER_CHANGED"); });
+            assertTrue(ok(mvc, context.get(), worker).get("subscription").isNull());
+            mall.on("queries/store-context", call -> List.of("unreadable"));
+            assertTrue(ok(mvc, context.get(), worker).get("subscription").isNull());
+            open(mall, opened, store);
+            ok(mvc, context.get(), worker);
+            var rights = mall.calls.getLast().body().get("grants");
+            assertEquals("BIZ_APP", rights.at("/states/END_BIZ_APP/endCode").asString());
+            assertEquals(1, rights.at("/activated/END_BIZ_APP").size());
+
             new ai.neargo.shop.merchant.service.impl.StoreRoleGrants(f.jdbc).revoke(store, "worker", "VIEWER", "test");
-            mvc.perform(selected.header("Authorization", worker)).andExpect(status().isForbidden());
+            mvc.perform(context.get().header("Authorization", worker)).andExpect(status().isForbidden());
         }
     }
 
-    private void verifyCommittedGrantFromOlderSnapshot(
-            AccessMysqlFixture f, MockMvc mvc, String scope, String store, String worker) {
-        var tx = new TransactionTemplate(f.manager);
-        var ref = new StoreRef("MAIN", store);
-        var uow = new JdbcCommerceUnitOfWork(f.ds, f.manager);
-        var events = new JdbcCommerceEventPersistence(f.ds);
-        CommerceIdGenerator ids = ns -> UUID.randomUUID().toString();
-        var repo = new JdbcSubscriptionRepository(f.ds, ids);
-        var schedule = new EndScheduleService(repo, uow, events, ids, f.clock);
-        var service =
-                new SubscriptionService(
-                        repo, new JdbcCatalogRepository(f.ds), uow, schedule, events, ids, f.clock);
-        tx.executeWithoutResult(
-                txStatus -> {
-                    assertEquals(
-                            1,
-                            f.jdbc.queryForObject(
-                                    "select entitlement_version from mch_subscription_account where"
-                                            + " store_no=?",
-                                    Long.class,
-                                    store));
-                    try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-                        pool.submit(
-                                        () ->
-                                                service.deliver(
-                                                        ref,
-                                                        "deliver",
-                                                        List.of(
-                                                                new SubscriptionService.Delivery(
-                                                                        "fixture-grant",
-                                                                        SubscriptionService.Origin
-                                                                                .GRANT,
-                                                                        null,
-                                                                        "EXTRA",
-                                                                        1,
-                                                                        0,
-                                                                        0,
-                                                                        "CNY",
-                                                                        true))))
-                                .get(5, java.util.concurrent.TimeUnit.SECONDS);
-                        pool.submit(
-                                        () ->
-                                                f.jdbc.update(
-                                                        "update sys_business_end set"
-                                                            + " enabled=0,release_status='RETIRED'"
-                                                            + " where entitlement_code='EXTRA'"))
-                                .get(5, java.util.concurrent.TimeUnit.SECONDS);
-                        Thread.sleep(2); // the test grant lasts one millisecond
-                        // The outer RR read is still old. The HTTP projection must use current
-                        // account,
-                        // parent and accepted grant reads, and return an expired commercial result
-                        // on a live BTK.
-                        assertEquals(
-                                1,
-                                f.jdbc.queryForObject(
-                                        "select entitlement_version from mch_subscription_account"
-                                                + " where store_no=?",
-                                        Long.class,
-                                        store));
-                        var result =
-                                ok(
-                                        mvc,
-                                        get("/biz/store/context").param("storeNo", store).header("X-Store-No", store),
-                                        worker);
-                        assertEquals(2, result.get("entitlementVersion").asLong());
-                        assertEquals(2, result.at("/subscription/sources").size());
-                        assertTrue(result.at("/subscription/sources/1/gift").asBoolean());
-                        assertEquals(
-                                "EXPIRED",
-                                result.at("/entitlements/items/1/commercialStatus").asText());
-                        assertEquals(
-                                "CONTACT_OWNER",
-                                result.at("/entitlements/items/1/nextAction").asText());
-                    } catch (Exception e) {
-                        throw new AssertionError(e);
-                    }
-                });
-        // Represent a frozen source using an accepted empty schedule; raw stale rows alone must
-        // never be reinterpreted as a purchasable missing entitlement.
-        tx.executeWithoutResult(
-                status -> {
-                    var account = repo.lock(ref);
-                    var before = repo.segments(ref, "EXTRA");
-                    repo.revise(
-                            ref,
-                            "EXTRA",
-                            "fixture-freeze",
-                            f.clock.millis(),
-                            3,
-                            before,
-                            List.of(),
-                            List.of(),
-                            "fixture");
-                    f.jdbc.update(
-                            "update mch_store_end_grant set state='FROZEN' where store_no=? and"
-                                    + " entitlement_code='EXTRA'",
-                            store);
-                    f.jdbc.update(
-                            "update mch_subscription_period set state='FROZEN' where store_no=? and"
-                                    + " period_no=?",
-                            store,
-                            before.getFirst().sourceNo());
-                    repo.updateVersion(account, 3, "fixture");
-                });
-        try {
-            var frozen = ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker);
-            assertEquals("REVOKED", frozen.at("/items/1/commercialStatus").asText());
-            assertEquals("CONTACT_ADMIN", frozen.at("/items/1/nextAction").asText());
-        } catch (Exception e) {
-            throw new AssertionError(e);
-        }
+    private static void unavailable(MockMvc mvc, MockHttpServletRequestBuilder request, String bearer) throws Exception {
+        mvc.perform(request.header("Authorization", bearer)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.msg").value("CHECK_UNAVAILABLE"));
     }
 
     @Test
-    void publicCatalogIsPublishedOnlyAndLegacyHasNoSubscription() throws Exception {
-        try (var f = new AccessMysqlFixture();
-                var web = new AnnotationConfigWebApplicationContext()) {
-            new CommerceMigrationRunner(f.ds).migrate();
-            web.register(
-                    ApiResponseWrapper.class,
-                    ai.neargo.shop.portal.biz.BizFoundationController.class);
-            var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
-            var bearer =
-                    "Bearer "
-                            + f.store.issue(
-                                    TokenStore.SessionData.of(
-                                            LoginUser.merchantByUser("U", "owner")));
-            mvc.perform(get("/biz/business-types").header("Authorization", bearer))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(0));
-            CommerceStoreCreationFlowTest.seedPublishedCatalog(f.jdbc);
-            for (var table :
-                    List.of(
-                            "sys_business_type",
-                            "sys_business_end",
-                            "sys_industry_plan",
-                            "sys_industry_plan_version",
-                            "sys_plan_version_end"))
-                f.jdbc.update("update " + table + " set tenant_no='OTHER'");
-            mvc.perform(get("/biz/business-types").header("Authorization", bearer))
-                    .andExpect(jsonPath("$.data.length()").value(0));
-            CommerceStoreCreationFlowTest.seedPublishedCatalog(f.jdbc);
-            mvc.perform(
-                            get("/biz/business-types")
-                                    .header("Authorization", bearer)
-                                    .param("entityNo", "other"))
+    void legacyStoreHasNoSubscriptionAndNeverAsksTheMall() throws Exception {
+        try (var f = new AccessMysqlFixture(); var web = new AnnotationConfigWebApplicationContext()) {
+            var mall = mall(new HashSet<>());
+            web.register(ApiResponseWrapper.class, ai.neargo.shop.portal.biz.BizFoundationController.class);
+            var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true, Map.of(FakePlatstore.class, mall));
+            var bearer = "Bearer "
+                    + f.store.issue(TokenStore.SessionData.of(LoginUser.merchantByUser("U", "owner")));
+            mvc.perform(get("/biz/business-types").header("Authorization", bearer).param("entityNo", "other"))
                     .andExpect(status().isForbidden());
-            mvc.perform(get("/biz/business-types/RETAIL/plans").header("Authorization", bearer))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.plans.length()").value(3))
-                    .andExpect(jsonPath("$.data.plans[0].tier").value("FREE"))
-                    .andExpect(jsonPath("$.data.plans[1].purchaseAvailable").value(false))
-                    .andExpect(jsonPath("$.data.plans[1].priceOptions.length()").value(0))
-                    .andExpect(jsonPath("$.data.plans[2].tier").value("CHAIN"));
-            f.jdbc.update(
-                    "update mch_store set commerce_model='LEGACY',business_type_code=null where"
-                            + " store_no='S'");
-            mvc.perform(
-                            get("/biz/stores/S/subscription")
-                                    .header("Authorization", bearer)
-                                    .header("X-Store-No", "S"))
+            f.jdbc.update("update mch_store set commerce_model='LEGACY',business_type_code=null where store_no='S'");
+            mvc.perform(get("/biz/stores/S/subscription").header("Authorization", bearer).header("X-Store-No", "S"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.commerceModel").value("LEGACY"))
                     .andExpect(jsonPath("$.data.free").doesNotExist());
             mvc.perform(get("/biz/stores/S/subscription").header("Authorization", bearer))
                     .andExpect(status().isForbidden());
+            assertTrue(mall.calls.isEmpty());
         }
     }
 
@@ -545,12 +309,7 @@ VALUES ('MAIN',now(),now(),1,0,?,?,?,?)
     void singleEndUsesItsExistingTimeAndProofWireTypes() throws Exception {
         try (var f = new AccessMysqlFixture();
                 var web = new AnnotationConfigWebApplicationContext()) {
-            new CommerceMigrationRunner(f.ds).migrate();
-            CommerceAccessSecurityFlowTest.seedSubscriptions(
-                    f,
-                    new StoreRef("MAIN", "S"),
-                    new JdbcSubscriptionRepository(f.ds, ns -> UUID.randomUUID().toString()),
-                    new TransactionTemplate(f.manager));
+            f.grantFree(1);
             web.register(ApiResponseWrapper.class);
             var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
             var bearer =

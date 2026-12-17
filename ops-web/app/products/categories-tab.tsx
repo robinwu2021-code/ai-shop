@@ -47,7 +47,11 @@ const EMPTY: Form = { name: "", i18nEn: "", parentNo: "", template: "STANDARD", 
 
 const TEMPLATES = ["STANDARD", "FRESH", "SERVICE", "VOUCHER", "VIRTUAL"] as const;
 
-export function CategoriesTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean }) {
+/**
+ * @param canEditSpec 类目上的「规格」抽屉保存走 POST /ops/category-specs/{no}，后端判 product:spec:update，
+ *   与类目本身的 category:update 分开传，免得「能改类目」的人点进去保存 403、「能改规格」的人反而只读
+ */
+export function CategoriesTab({ c, canEdit, canEditSpec }: { c: ProductsCopy; canEdit: boolean; canEditSpec: boolean }) {
   /*
    * **就地开抽屉，不跳 tab。**从前点这一格会跳到「类目 × 规格」那个 tab ——
    * 而配规格时最需要的参照恰恰是类目树上的东西：父子关系、同级类目配了什么。
@@ -847,7 +851,7 @@ export function CategoriesTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolea
       </Drawer>
 
       {dialog}
-      <CategorySpecDrawer c={c} canEdit={canEdit} categoryNo={specFor}
+      <CategorySpecDrawer c={c} canEdit={canEditSpec} categoryNo={specFor}
         onClose={() => setSpecFor(null)} />
     </>
   );

@@ -57,7 +57,9 @@ import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
@@ -124,11 +126,15 @@ class IndustryOrderServiceTest {
     @Mock CloseRuleService closeRules;
     @Mock PlatformTransactionManager manager;
     @Mock StoreOwnershipWritePort ownershipWrites;
+    @Mock StatusCasMapper statusCas;
     @InjectMocks IndustryOrderServiceImpl service;
 
     @BeforeEach
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
+        service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
+        lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
+        lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
         ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
         lenient().when(intents.updateById(any(OrdCreateIntent.class))).thenReturn(1);
         lenient().when(bindings.updateById(any(OrdIndustryOrderSource.class))).thenReturn(1);
@@ -511,6 +517,9 @@ class IndustryOrderServiceTest {
         assertThat(result.status()).isEqualTo("WAIT_PAY");
         assertThat(result.payAmountMinor()).isEqualTo(due);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
+        // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
+        assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
+        assertThat(writtenSub.get().getCaller()).isEqualTo("FOOD");
         assertThat(intent.get().getRequestHash())
                 .isEqualTo(
                         Fulfillments.DINE_IN.equals(fulfillment)
@@ -1093,14 +1102,14 @@ class IndustryOrderServiceTest {
                         .build()
                         .writeValueAsString(List.of(new StockPort.SkuQty("SKU", 2, "S", "OS", 3))));
         var parent = new OrdOrder();
-        parent.setOrderNo("O");
+        parent.setPayGroupNo("O");
         parent.setUserNo("U");
         parent.setStatus("WAIT_PAY");
         parent.setCurrency("CNY");
         parent.setPayAmount(210L);
         var child = new OrdSubOrder();
-        child.setOrderNo("O");
-        child.setSubOrderNo("OS");
+        child.setPayGroupNo("O");
+        child.setStoreOrderNo("OS");
         child.setInventoryLifecycleVersion(3);
         child.setStatus("WAIT_PAY");
         var inventory = mock(InventoryReservationPort.class);

@@ -105,24 +105,28 @@ class StoreFeatureMatrixTest {
         var clerk = StoreFeatureMatrix.forStore(store, catalog, BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.NOT_ACTIVE).actions();
 
-        assertEquals("AVAILABLE", manager.get("order.refund.cash"));
+        assertEquals("NO_PERMISSION", manager.get("order.refund.cash"));
+        var cash = StoreFeatureMatrix.forStore(store, catalog, Set.of(BizPerms.CASH_REFUND),
+                PayActivation.NOT_ACTIVE).actions();
+        assertEquals("AVAILABLE", cash.get("order.refund.cash"));
+        assertEquals("NO_PERMISSION", cash.get("order.refund.channel"));
         assertEquals("NO_PERMISSION", manager.get("order.refund.channel"));
         assertEquals("NO_PERMISSION", clerk.get("order.refund.cash"));
-        assertEquals("AVAILABLE", clerk.get("invoice.read"));
-        assertEquals("AVAILABLE", clerk.get("invoice.issue"));
+        assertEquals("NO_PERMISSION", clerk.get("invoice.read"));
+        assertEquals("NO_PERMISSION", clerk.get("invoice.issue"));
         assertEquals("NO_PERMISSION", clerk.get("invoice.void"));
-        assertEquals("AVAILABLE", clerk.get("inventory.adjust"));
+        assertEquals("NO_PERMISSION", clerk.get("inventory.adjust"));
         assertEquals("NO_PERMISSION", manager.get("staff.manage"));
     }
 
     @Test
-    @DisplayName("AC1 矩阵：每个功能在三档是否包含、最低档、6 个预置角色的 NONE/USE/MANAGE；未发布的权益码不返回")
+    @DisplayName("AC1 矩阵：每个功能在三档是否包含、最低档、老板和七个岗位的 NONE/USE/MANAGE；未发布的权益码不返回")
     void matrixForBusinessType() {
         var m = StoreFeatureMatrix.forBusinessType(fnbCatalog());
 
         assertEquals("FNB", m.businessTypeCode());
         assertEquals(List.of("FREE", "PRO", "CHAIN"), m.tiers().stream().map(t -> t.tier().name()).toList());
-        assertEquals(List.of("OWNER", "MANAGER", "CLERK", "PICKER", "COURIER", "CS"), m.roles());
+        assertEquals(List.of("OWNER", "MANAGER", "CLERK", "PICKER", "COURIER", "CS", "ORDER_TAKER", "TECHNICIAN"), m.roles());
 
         var f = m.features().stream().collect(Collectors.toMap(StoreFeatureMatrix.MatrixFeature::featureCode,
                 Function.identity()));
@@ -137,14 +141,14 @@ class StoreFeatureMatrixTest {
         assertEquals(Map.of("FREE", true, "PRO", true, "CHAIN", true), collect.tiers());
         assertTrue(collect.requiresPayActivation());
         assertEquals("MANAGE", collect.roles().get("OWNER"));
-        assertEquals("USE", collect.roles().get("CLERK"));
+        assertEquals("NONE", collect.roles().get("CLERK"));
         assertEquals("NONE", collect.roles().get("PICKER"));
 
         var ordering = f.get("FNB_ORDERING");
         assertEquals(PlanTier.PRO, ordering.minTier());
         assertEquals(Map.of("FREE", false, "PRO", true, "CHAIN", true), ordering.tiers());
-        assertEquals("MANAGE", ordering.roles().get("MANAGER"));
-        assertEquals("USE", ordering.roles().get("COURIER"));
+        assertEquals("USE", ordering.roles().get("MANAGER"));
+        assertEquals("NONE", ordering.roles().get("COURIER"));
 
         assertEquals(PlanTier.CHAIN, f.get("HR").minTier());
         assertEquals("NONE", f.get("HR").roles().get("MANAGER"));
@@ -196,7 +200,7 @@ class StoreFeatureMatrixTest {
 
         var clerk = byCode(StoreFeatureMatrix.forStore(freeStore(false), fnbCatalog(),
                 BizPerms.of(Set.of(BizPerms.CLERK)), PayActivation.NOT_ACTIVE).features());
-        assertEquals("NEED_PAY_ACTIVATION", clerk.get("COLLECT").status());
+        assertEquals("NO_PERMISSION", clerk.get("COLLECT").status());
         assertEquals("CONTACT_OWNER", clerk.get("COLLECT").nextAction());
 
         var unknown = byCode(StoreFeatureMatrix.forStore(freeStore(true), fnbCatalog(), OWNER, PayActivation.UNKNOWN)
@@ -218,7 +222,7 @@ class StoreFeatureMatrixTest {
 
         var clerk = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.ACTIVE).features());
-        assertTrue(clerk.get("FNB_ORDERING").canUse());
+        assertFalse(clerk.get("FNB_ORDERING").canUse());
         assertFalse(clerk.get("FNB_ORDERING").canManage());
         assertEquals(9_000L, clerk.get("FNB_ORDERING").effectiveUntil());
 
@@ -276,25 +280,25 @@ class StoreFeatureMatrixTest {
         // 开发计划 B4：与美业 / 共用人员接口的实际判权一致——服务项目、门店政策 biz:store；人员、资源、排班 biz:store:admin
         var catalog = features.stream().filter(x -> x.featureCode().equals("SVC_CATALOG")).findFirst().orElseThrow();
         assertEquals(List.of(BizPerms.STORE), catalog.usePerms());
-        assertEquals("MANAGE", catalog.roles().get("MANAGER"));
+        assertEquals("NONE", catalog.roles().get("MANAGER"));
         var schedule = features.stream().filter(x -> x.featureCode().equals("SVC_SCHEDULE")).findFirst().orElseThrow();
         assertEquals(List.of(BizPerms.STORE_ADMIN), schedule.usePerms());
         assertEquals("MANAGE", schedule.roles().get("OWNER"));
         assertEquals("NONE", schedule.roles().get("MANAGER"), "人员、排班接口只给 biz:store:admin");
         assertEquals(PlanTier.PRO, booking.minTier());
-        assertEquals("MANAGE", booking.roles().get("MANAGER"));
-        assertEquals("USE", booking.roles().get("CLERK"));
+        assertEquals("NONE", booking.roles().get("MANAGER"));
+        assertEquals("NONE", booking.roles().get("CLERK"));
         assertEquals("NONE", booking.roles().get("PICKER"));
         assertEquals("NONE", booking.roles().get("CS"));
     }
 
     @Test
-    @DisplayName("§4-3 餐饮权限码与 /biz/x/food 一致：店员能出品不能作废，叫号入座用 biz:verify")
+    @DisplayName("§4-3 餐饮权限码与 /biz/x/food 一致：现金岗不能出品或作废，叫号入座用 biz:verify")
     void foodPermissionsFollowFoodApis() {
         var pro = freeStore(false, right(FNB, "ACTIVE", null));
         var clerk = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.CLERK)),
                 PayActivation.ACTIVE).features());
-        assertTrue(clerk.get("FNB_KITCHEN").canUse());
+        assertFalse(clerk.get("FNB_KITCHEN").canUse());
         assertFalse(clerk.get("FNB_KITCHEN").canManage(), "作废 / 重做要 biz:aftersale");
         var verifyOnly = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), Set.of(BizPerms.VERIFY),
                 PayActivation.ACTIVE).features());

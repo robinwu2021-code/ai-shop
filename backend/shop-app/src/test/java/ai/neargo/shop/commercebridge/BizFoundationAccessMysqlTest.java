@@ -102,13 +102,7 @@ class BizFoundationAccessMysqlTest {
     void logoutInvalidatesEndProofWithoutRevokingSecondSession() throws Exception {
         try (var f = new AccessMysqlFixture();
                 var web = new AnnotationConfigWebApplicationContext()) {
-            new ai.neargo.commerce.persistence.CommerceMigrationRunner(f.ds).migrate();
-            CommerceAccessSecurityFlowTest.seedSubscriptions(
-                    f,
-                    new ai.neargo.commerce.api.common.StoreRef("MAIN", "S"),
-                    new ai.neargo.commerce.persistence.JdbcSubscriptionRepository(
-                            f.ds, ns -> java.util.UUID.randomUUID().toString()),
-                    new org.springframework.transaction.support.TransactionTemplate(f.manager));
+            f.grantFree(1);
             var mvc = CommerceAccessSecurityFlowTest.merchantMvc(f, web, true);
             var account = TokenStore.SessionData.of(LoginUser.merchantByUser("U", "owner"));
             String token = f.store.issue(account);
@@ -400,19 +394,19 @@ class BizFoundationAccessMysqlTest {
                         + " ('B','other',now(),now())");
             f.jdbc.update(
                     "insert into"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,created_at,updated_at)"
                         + " values ('MB','U','B',1,now(),now())");
             f.jdbc.update(
                     "insert into mch_store(entity_no,store_no,created_at,updated_at) values"
                         + " ('B','SB',now(),now())");
             f.jdbc.update(
                     "insert into"
-                        + " mch_entity_apply(apply_no,user_no,entity_no,name,submitted_by,created_at,updated_at)"
-                        + " values ('earlier','U','M','earlier','OPS',now(),now())");
+                        + " mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,submitted_by,created_at,updated_at)"
+                        + " values ('earlier','U','U','M','earlier','OPS',now(),now())");
             f.jdbc.update(
                     "insert into"
-                        + " mch_entity_apply(apply_no,user_no,entity_no,name,submitted_by,created_at,updated_at)"
-                        + " values ('latest','U','B','other','OPS',now(),now())");
+                        + " mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,submitted_by,created_at,updated_at)"
+                        + " values ('latest','U','U','B','other','OPS',now(),now())");
             registerApplication(f, services, null, mock(OpsAlertPort.class));
             services.refresh();
             var mvc =
@@ -456,9 +450,9 @@ class BizFoundationAccessMysqlTest {
                             Integer.class));
             // A USR session survives losing merchant membership, but a bound application cannot
             // become a personal first application through that loss of scope.
-            f.jdbc.update("update mch_account set status='DISABLED' where user_no='U'");
-            f.jdbc.update("insert into mch_entity_apply(apply_no,user_no,entity_no,name,submitted_by,created_at,updated_at)"
-                    + " values ('revoked','U','B','revoked','OPS',now(),now())");
+            f.jdbc.update("update mch_account set status='DISABLED' where login_no='U'");
+            f.jdbc.update("insert into mch_entity_apply(apply_no,user_no,applicant_login_no,entity_no,name,submitted_by,created_at,updated_at)"
+                    + " values ('revoked','U','U','B','revoked','OPS',now(),now())");
             var revokedProfile = mvc.perform(get("/biz/merchant/profile").header("Authorization", bearer));
             var revokedAccept = mvc.perform(post("/biz/merchant/agreement/accept").header("Authorization", bearer));
             assertAll(
@@ -466,12 +460,11 @@ class BizFoundationAccessMysqlTest {
                     () -> revokedAccept.andExpect(jsonPath("$.code").value(ai.neargo.shop.common.ErrorCode.FORBIDDEN.code())),
                     () -> assertNull(f.jdbc.queryForObject("select agreed_at from mch_entity_apply where apply_no='revoked'", Long.class)));
             f.jdbc.update(
-                    "insert into usr_account(user_no,created_at,updated_at) values"
-                        + " ('new',now(),now())");
+                    "insert into mch_login(login_no,origin,status) values ('new','SIGNUP','ACTIVE')");
             f.jdbc.update(
                     "insert into"
-                        + " mch_entity_apply(apply_no,user_no,name,submitted_by,created_at,updated_at)"
-                        + " values ('first','new','first','OPS',now(),now())");
+                        + " mch_entity_apply(apply_no,user_no,applicant_login_no,name,submitted_by,created_at,updated_at)"
+                        + " values ('first','new','new','first','OPS',now(),now())");
             String first =
                     "Bearer "
                             + f.store.issue(
@@ -547,7 +540,7 @@ class BizFoundationAccessMysqlTest {
                             + " ('B','Pending','PENDING_LICENSE',now(),now())");
             f.jdbc.update(
                     "insert into"
-                        + " mch_account(mch_account_no,user_no,entity_no,is_owner,status,created_at,updated_at)"
+                        + " mch_account(mch_account_no,login_no,entity_no,is_owner,status,created_at,updated_at)"
                         + " values ('AB','U','B',1,'DISABLED',now(),now())");
             f.jdbc.update(
                     "insert into"
@@ -581,7 +574,7 @@ class BizFoundationAccessMysqlTest {
             assertEquals(
                     "B",
                     f.jdbc.queryForObject(
-                            "select entity_no from mch_entity_apply where user_no='U'",
+                            "select entity_no from mch_entity_apply where applicant_login_no='U'",
                             String.class));
         }
     }

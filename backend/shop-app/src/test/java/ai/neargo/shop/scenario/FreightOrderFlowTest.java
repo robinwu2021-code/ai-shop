@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.TestStoreCategory;
 import org.junit.jupiter.api.DisplayName;
@@ -53,11 +54,11 @@ class FreightOrderFlowTest {
         String payOrderNo = created.path("data").path("payOrderNo").asString();
 
         Map<String, Object> sub = jdbc.queryForMap(
-                "select freight_amount, pay_amount, goods_amount from ord_sub_order where order_no=?", payOrderNo);
+                "select freight_amount, pay_amount, goods_amount from ord_store_order where pay_group_no=?", payOrderNo);
         assertThat(((Number) sub.get("freight_amount")).longValue()).as("此前恒 0").isEqualTo(800L);
         assertThat(((Number) sub.get("pay_amount")).longValue())
                 .isEqualTo(((Number) sub.get("goods_amount")).longValue() + 800L);
-        assertThat(jdbc.queryForObject("select freight_amount from ord_order where order_no=?", Long.class, payOrderNo))
+        assertThat(jdbc.queryForObject("select freight_amount from ord_pay_group where pay_group_no=?", Long.class, payOrderNo))
                 .isEqualTo(800L);
     }
 
@@ -161,15 +162,11 @@ class FreightOrderFlowTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = json.readTree(body).get("data").get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))

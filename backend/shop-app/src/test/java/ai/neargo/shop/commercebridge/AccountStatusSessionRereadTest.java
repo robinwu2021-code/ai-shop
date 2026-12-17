@@ -5,7 +5,6 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import ai.neargo.shop.auth.PasswordHasher;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.portal.biz.BizFoundationController;
 import java.util.List;
@@ -40,9 +39,7 @@ import tools.jackson.databind.ObjectMapper;
             "commerce.enabled=true",
             "commerce.access.active-key-id=test",
             "commerce.access.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "spring.autoconfigure.exclude=ai.neargo.commerce.starter.CommercePersistenceAutoConfiguration,"
-                + "ai.neargo.commerce.starter.CommerceStoreRelinkAutoConfiguration,"
-                + "ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
+            "spring.autoconfigure.exclude=ai.neargo.common.security.SecurityAutoConfiguration,ai.neargo.common.security.SessionStoreAutoConfiguration,"
                 + "ai.neargo.common.data.DataAutoConfiguration"
         })
 @ActiveProfiles("test")
@@ -63,6 +60,7 @@ class AccountStatusSessionRereadTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired OtpStore otp;
+    @Autowired ai.neargo.shop.merchant.service.MerchantLoginService logins;
     @MockitoBean BizFoundationController foundation;
     MockMvc mvc;
 
@@ -89,10 +87,11 @@ class AccountStatusSessionRereadTest {
         String store = body(post("/biz/merchant/quick-start").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"storeName\":\"Status shop\"}"))
                 .path("data").path("currentStoreNo").asText();
-        String user = jdbc.queryForObject(
-                "SELECT user_no FROM usr_identity WHERE identity_type='PHONE' AND identity_value=?", String.class, phone);
-        jdbc.update("INSERT INTO usr_identity(user_no,identity_type,identity_value,created_at,updated_at)"
-                + " VALUES(?,'PASSWORD',?,NOW(),NOW())", user, new PasswordHasher().encode(PASSWORD));
+        // 老板是商家全局登录人：密码与状态都在 mch_login 上（不读会员帐号）
+        String user = jdbc.queryForObject("SELECT login_no FROM mch_login_credential WHERE scope_key='*'"
+                + " AND cred_type='PHONE' AND cred_value=?", String.class,
+                ai.neargo.shop.common.PhoneRegions.e164(phone).orElseThrow());
+        logins.setPassword(user, PASSWORD, "TEST", false, null);
         return new String[] {user, store};
     }
 
@@ -107,7 +106,7 @@ class AccountStatusSessionRereadTest {
     }
 
     private void status(String user, String status) {
-        jdbc.update("UPDATE usr_account SET status=? WHERE user_no=?", status, user);
+        jdbc.update("UPDATE mch_login SET status=? WHERE login_no=?", status, user);
     }
 
     @Test
@@ -115,7 +114,8 @@ class AccountStatusSessionRereadTest {
         String phone = "15965067001";
         String[] owner = owner(phone);
         String token = null;
-        for (String normal : List.of("ACTIVE", "NORMAL")) {
+        // mch_login 只有 ACTIVE / DISABLED 两态（会员帐号的 NORMAL、BANNED 等不再适用）
+        for (String normal : List.of("ACTIVE")) {
             status(owner[0], normal);
             JsonNode choice = passwordLogin(phone);
             assertEquals(0, choice.path("code").asInt(-1), normal + " " + choice);
@@ -136,7 +136,7 @@ class AccountStatusSessionRereadTest {
             assertEquals(401, r.getStatus(), path + " " + r.getContentAsString());
         }
 
-        for (String rejected : List.of("DISABLED", "BANNED", "CLOSED", "DEREGISTERED")) {
+        for (String rejected : List.of("DISABLED")) {
             status(owner[0], rejected);
             assertEquals(60001, passwordLogin(phone).path("code").asInt(-1), rejected);
         }

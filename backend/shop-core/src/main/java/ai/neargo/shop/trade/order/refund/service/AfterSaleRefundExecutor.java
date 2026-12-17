@@ -35,7 +35,7 @@ public class AfterSaleRefundExecutor {
         var prior = executions.inspect(as.getAfterSaleNo());
         if (prior != null) {
             long target = as.getApprovedMinor() == null ? as.getRefundMinor() : as.getApprovedMinor();
-            if (!prior.plan().subOrderNo().equals(sub.getSubOrderNo()) || prior.plan().totalMinor() != target) {
+            if (!prior.plan().subOrderNo().equals(sub.getStoreOrderNo()) || prior.plan().totalMinor() != target) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             return;
@@ -57,12 +57,12 @@ public class AfterSaleRefundExecutor {
         long applied = as.getRefundMinor() == null ? 0L : as.getRefundMinor();
         RefundPlan requested = saved.isEmpty()
                 ? planner.plan(view, null, false, null)
-                : new RefundPlan(as.getSubOrderNo(), saved,
+                : new RefundPlan(as.getStoreOrderNo(), saved,
                         Math.max(0L, applied - saved.stream().mapToLong(RefundLine::amountMinor).sum()));
         long target = as.getApprovedMinor() != null ? as.getApprovedMinor() : applied;
         RefundPlan plan = allocator.allocate(requested, target);
         if (saved.isEmpty()) {
-            lines.saveLines(as.getAfterSaleNo(), as.getSubOrderNo(), plan.lines());
+            lines.saveLines(as.getAfterSaleNo(), as.getStoreOrderNo(), plan.lines());
         } else {
             lines.updateAmounts(as.getAfterSaleNo(), plan.lines());
         }

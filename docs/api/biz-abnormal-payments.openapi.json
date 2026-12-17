@@ -1,0 +1,180 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "商户异常款处理",
+    "version": "1.0.0",
+    "description": "门店范围，查询及退回均需 mch:pay:refund。"
+  },
+  "paths": {
+    "/biz/store-orders/abnormal-payments": {
+      "get": {
+        "summary": "本店异常款列表",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "RETURNED"
+              ],
+              "default": "PENDING"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务响应，data 为下列结构",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "storeNo": {
+                            "type": "string"
+                          },
+                          "storeOrderNo": {
+                            "type": "string"
+                          },
+                          "payOrderNo": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "paidMinor": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "returnMinor": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "currency": {
+                            "type": "string"
+                          },
+                          "payChannel": {
+                            "type": "string"
+                          },
+                          "receivedAt": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "refundNo": {
+                            "type": "string"
+                          },
+                          "returnedAt": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "returnedBy": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/store-orders/abnormal-payments/return": {
+      "post": {
+        "summary": "退回异常款",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "payOrderNo"
+                ],
+                "properties": {
+                  "payOrderNo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，data 为下列结构",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "payOrderNo": {
+                          "type": "string"
+                        },
+                        "refundNo": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "returnMinor": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "currency": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

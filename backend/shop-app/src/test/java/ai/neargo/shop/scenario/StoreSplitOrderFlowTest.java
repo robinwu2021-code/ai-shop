@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.support.TestPlan;
@@ -95,14 +96,14 @@ class StoreSplitOrderFlowTest {
         String orderNo = data(body).get("orderNo").asString();
 
         List<OrdSubOrder> subs = DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getOrderNo, orderNo)));
+                Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getPayGroupNo, orderNo)));
         assertThat(subs).hasSize(2);
         assertThat(subs.stream().map(OrdSubOrder::getStoreNo).toList())
                 .as("两件各由各的店发 —— 落到同一家店就是线上那个 70076")
                 .containsExactlyInAnyOrder(storeA, storeB);
         assertThat(subs.stream().map(OrdSubOrder::getEntityNo).distinct().toList())
                 .as("主体不变：结算、分账仍按它").hasSize(1);
-        assertThat(subs.stream().map(OrdSubOrder::getSubOrderNo).distinct().count())
+        assertThat(subs.stream().map(OrdSubOrder::getStoreOrderNo).distinct().count())
                 .as("子单号按主体发会撞 uk_sub_order_no，整单失败").isEqualTo(2);
     }
 
@@ -159,15 +160,11 @@ class StoreSplitOrderFlowTest {
     }
 
     private String merchant(String phone, String name) throws Exception {
-        String user = TestLogin.consumer(mvc(), json, otpStore, phone);
-        String body = mvc().perform(post("/mp/merchant/apply").header("Authorization", "Bearer " + user)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
+        String user = TestLogin.merchantOwner(mvc(), json, otpStore, phone);
+        String body = MerchantApplications.submit(mvc(), json, user, "{\"name\":\"" + name + "\",\"subject\":\"INDIVIDUAL_BIZ\","
                                 + "\"contactName\":\"张三\",\"contactPhone\":\"13900000000\","
                                 + "\"category\":\"食品\",\"serviceScope\":\"COMMUNITY\","
-                                + "\"communityNos\":[\"CM001\"]}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
+                                + "\"communityNos\":[\"CM001\"]}");
         String applyNo = data(body).get("applyNo").asString();
         mvc().perform(post("/ops/merchant/apply/" + applyNo + "/audit")
                 .header("Authorization", "Bearer " + TestLogin.admin(mvc(), json))

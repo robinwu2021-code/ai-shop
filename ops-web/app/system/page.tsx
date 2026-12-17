@@ -237,7 +237,8 @@ function SystemInner() {
             notice={c.textsNotice}
             onSave={() => saveTexts.mutate()}
             saving={saveTexts.isPending}
-            canSave={canParam}
+            // 后端 POST /ops/rule-texts 判 system:theme:update（与皮肤同码），不是 param:update
+            canSave={canTheme}
             updatedAt={texts.data?.updatedAt}
             updatedBy={texts.data?.updatedBy}
           >

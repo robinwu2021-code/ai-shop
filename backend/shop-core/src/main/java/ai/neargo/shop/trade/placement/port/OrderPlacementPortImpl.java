@@ -8,10 +8,10 @@ import ai.neargo.shop.spi.trade.VisitPort;
 import ai.neargo.shop.store.entity.OrdExecution;
 import ai.neargo.shop.store.entity.OrdFulfillmentUnit;
 import ai.neargo.shop.store.entity.OrdItem;
-import ai.neargo.shop.store.entity.OrdOrder;
+import ai.neargo.shop.store.entity.OrdPayGroup;
 import ai.neargo.shop.store.entity.OrdPriceQuote;
 import ai.neargo.shop.store.entity.OrdPriceQuoteLine;
-import ai.neargo.shop.store.entity.OrdSubOrder;
+import ai.neargo.shop.store.entity.OrdStoreOrder;
 import ai.neargo.shop.store.mapper.FulfillmentMappers;
 import ai.neargo.shop.store.mapper.OrderMappers;
 import ai.neargo.shop.store.mapper.QuoteMappers;
@@ -46,6 +46,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * T1 开单（TDD-主干挂接端口 §2.6）。只用交易句柄，单库单事务；不新增表或列（12-04 用户定「只考虑零售部分的需求」）。
@@ -57,13 +59,21 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(name = "shop.store.mappers.trade.enabled", havingValue = "true")
 public class OrderPlacementPortImpl implements OrderPlacementPort {
+
+    /** 订单改造 D2：建单后刷新门店订单的投影列（测试里手工构造时可以没有） */
+    private StoreOrderProjection projection;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjection(StoreOrderProjection projection) {
+        this.projection = projection;
+    }
     static final String WAIT_PAY = "WAIT_PAY";
     static final String CANCELLED = "CANCELLED";
     private static final Set<String> UNPAID = TradeStates.UNPAID;
     private static final ZoneId ZONE = ZoneId.systemDefault();
 
-    private final OrderMappers.OrderMapper orders;
-    private final OrderMappers.SubOrderMapper subOrders;
+    private final OrderMappers.PayGroupMapper orders;
+    private final OrderMappers.StoreOrderMapper subOrders;
     private final OrderMappers.ItemMapper items;
     private final QuoteMappers.PriceQuoteMapper quotes;
     private final QuoteMappers.PriceQuoteLineMapper quoteLines;
@@ -71,7 +81,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     private final FulfillmentMappers.ExecutionMapper executions;
     private final VisitPortImpl visits;
 
-    public OrderPlacementPortImpl(OrderMappers.OrderMapper orders, OrderMappers.SubOrderMapper subOrders,
+    public OrderPlacementPortImpl(OrderMappers.PayGroupMapper orders, OrderMappers.StoreOrderMapper subOrders,
             OrderMappers.ItemMapper items, QuoteMappers.PriceQuoteMapper quotes,
             QuoteMappers.PriceQuoteLineMapper quoteLines, FulfillmentMappers.FulfillmentUnitMapper units,
             FulfillmentMappers.ExecutionMapper executions, VisitPortImpl visits) {
@@ -105,7 +115,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             if (l.quantity() == null || l.quantity().signum() <= 0 || !keys.add(l.lineKey())) throw bad();
         }
         String operationNo = operationNo(id, c.key());
-        OrdSubOrder sub = byOperation(id.tenantNo(), operationNo);
+        OrdStoreOrder sub = byOperation(id.tenantNo(), operationNo);
         if (sub == null) {
             supersedeOlderRevisions(id, c.key());
         } else if (!Objects.equals(sub.getCaller(), c.caller()) || !Objects.equals(sub.getPayMode(), c.mode())
@@ -116,7 +126,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         List<Line> fresh = new ArrayList<>();
         Map<String, OrdItem> placed = new HashMap<>();
         if (sub != null) {
-            for (OrdItem it : itemsOf(sub.getSubOrderNo())) placed.put(it.getClientLineRef(), it);
+            for (OrdItem it : itemsOf(sub.getStoreOrderNo())) placed.put(it.getClientLineRef(), it);
         }
         for (Line l : c.lines()) {
             OrdItem it = placed.get(l.lineKey());
@@ -128,7 +138,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         }
         if (fresh.isEmpty()) return view(sub, true);
         if (sub != null && !UNPAID.contains(sub.getStatus())) throw conflict();
-        if (sub != null && sub.getOrderNo() != null && sealed(sub.getTenantNo(), sub.getOrderNo())) throw conflict();
+        if (sub != null && sub.getPayGroupNo() != null && sealed(sub.getTenantNo(), sub.getPayGroupNo())) throw conflict();
 
         OrdPriceQuote quote = activeQuote(id, c.quoteNo(), c.confirmationDigest());
         Map<String, OrdPriceQuoteLine> priced = quoteLinesOf(quote, fresh);
@@ -146,21 +156,21 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             fee += nz(q.getFeeMinor());
             pay += nz(q.getReceivableMinor());
             if (SERVICE.equals(l.lineKind())) units.insert(newUnit(sub, it, l));
-            toVisit.add(new VisitPort.LineRef(sub.getSubOrderNo(), it.getLineNo(), l.quantity(), l.uom(), null));
+            toVisit.add(new VisitPort.LineRef(sub.getStoreOrderNo(), it.getLineNo(), l.quantity(), l.uom(), null));
         }
-        int n = subOrders.update(null, Wrappers.<OrdSubOrder>lambdaUpdate()
-                .eq(OrdSubOrder::getId, sub.getId()).in(OrdSubOrder::getStatus, UNPAID)
+        int n = subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()
+                .eq(OrdStoreOrder::getId, sub.getId()).in(OrdStoreOrder::getStatus, UNPAID)
                 .setSql("goods_amount = goods_amount + " + goods)
                 .setSql("discount_amount = discount_amount + " + discount)
                 .setSql("fee_minor = fee_minor + " + fee)
                 .setSql("pay_amount = pay_amount + " + pay)
                 .setSql("version = version + 1")
-                .set(OrdSubOrder::getQuoteNo, quote.getQuoteNo())
-                .set(OrdSubOrder::getUpdatedBy, id.actorNo()));
+                .set(OrdStoreOrder::getQuoteNo, quote.getQuoteNo())
+                .set(OrdStoreOrder::getUpdatedBy, id.actorNo()));
         if (n != 1) throw conflict();
-        if (sub.getOrderNo() != null) {
-            orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
-                    .eq(OrdOrder::getOrderNo, sub.getOrderNo())
+        if (sub.getPayGroupNo() != null) {
+            orders.update(null, Wrappers.<OrdPayGroup>lambdaUpdate()
+                    .eq(OrdPayGroup::getPayGroupNo, sub.getPayGroupNo())
                     .setSql("goods_amount = goods_amount + " + goods)
                     .setSql("discount_amount = discount_amount + " + discount)
                     .setSql("fee_minor = fee_minor + " + fee)
@@ -170,7 +180,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         if (quotes.update(null, Wrappers.<OrdPriceQuote>lambdaUpdate()
                 .eq(OrdPriceQuote::getId, quote.getId()).eq(OrdPriceQuote::getStatus, PriceQuoteStatus.ACTIVE)
                 .set(OrdPriceQuote::getStatus, PriceQuoteStatus.CONSUMED)
-                .set(OrdPriceQuote::getRetainedRef, sub.getSubOrderNo())
+                .set(OrdPriceQuote::getRetainedRef, sub.getStoreOrderNo())
                 .setSql("version = version + 1")) != 1) {
             throw conflict();
         }
@@ -185,7 +195,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     public Optional<Placement> findPlacement(Identity id, SourceKey key) {
         requireIdentity(id);
         requireKey(key);
-        OrdSubOrder sub = byOperation(id.tenantNo(), operationNo(id, key));
+        OrdStoreOrder sub = byOperation(id.tenantNo(), operationNo(id, key));
         return sub == null ? Optional.empty() : Optional.of(view(sub, false));
     }
 
@@ -194,7 +204,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     public Placement voidPlacement(Identity id, SourceKey key, String reasonCode) {
         requireIdentity(id);
         requireKey(key);
-        OrdSubOrder sub = byOperation(id.tenantNo(), operationNo(id, key));
+        OrdStoreOrder sub = byOperation(id.tenantNo(), operationNo(id, key));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (CANCELLED.equals(sub.getStatus())) return view(sub, true);
         voidSubOrder(id, sub, reasonCode);
@@ -262,7 +272,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         e.setExecutorNo(opt(s.executorNo(), 32));
         e.setWorkOrderNo(opt(s.workOrderNo(), 32));
         e.setSourceType("ORDER");
-        e.setSourceNo(unit.getSubOrderNo());
+        e.setSourceNo(unit.getStoreOrderNo());
         e.setCreatedBy(s.actorNo());
         e.setUpdatedBy(s.actorNo());
         try {
@@ -286,42 +296,42 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     // —— 内部 ——
 
     private void supersedeOlderRevisions(Identity id, SourceKey key) {
-        List<OrdSubOrder> same = subOrders.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, id.tenantNo()).eq(OrdSubOrder::getStoreNo, id.storeNo())
-                .eq(OrdSubOrder::getSourceSystem, key.sourceType()).eq(OrdSubOrder::getChannelOrderNo, key.sourceNo())
-                .ne(OrdSubOrder::getStatus, CANCELLED));
-        for (OrdSubOrder old : same) {
+        List<OrdStoreOrder> same = subOrders.selectList(Wrappers.<OrdStoreOrder>lambdaQuery()
+                .eq(OrdStoreOrder::getTenantNo, id.tenantNo()).eq(OrdStoreOrder::getStoreNo, id.storeNo())
+                .eq(OrdStoreOrder::getSourceSystem, key.sourceType()).eq(OrdStoreOrder::getChannelOrderNo, key.sourceNo())
+                .ne(OrdStoreOrder::getStatus, CANCELLED));
+        for (OrdStoreOrder old : same) {
             long rev = Long.parseLong(old.getExternalRevision());
             if (rev >= key.sourceRevision() || !UNPAID.contains(old.getStatus())) throw conflict();
             voidSubOrder(id, old, "REVISED");
         }
     }
 
-    private void voidSubOrder(Identity id, OrdSubOrder sub, String reasonCode) {
+    private void voidSubOrder(Identity id, OrdStoreOrder sub, String reasonCode) {
         if (!UNPAID.contains(sub.getStatus())) throw conflict();
         if (units.selectCount(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                .eq(OrdFulfillmentUnit::getSubOrderNo, sub.getSubOrderNo())
+                .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
                 .ne(OrdFulfillmentUnit::getState, "PENDING")) > 0) {
             throw conflict();
         }
         String reason = opt(reasonCode, 100);
         String cancelled = TradeStates.order(sub.getStatus(), OrderEvent.CANCEL, Actor.SYSTEM, OrderContext.authorizedOnly());
-        if (subOrders.update(null, Wrappers.<OrdSubOrder>lambdaUpdate()
-                .eq(OrdSubOrder::getId, sub.getId()).in(OrdSubOrder::getStatus, UNPAID)
-                .set(OrdSubOrder::getStatus, cancelled).set(OrdSubOrder::getCancelReason, reason)
-                .set(OrdSubOrder::getUpdatedBy, id.actorNo()).setSql("version = version + 1")) != 1) {
+        if (subOrders.update(null, Wrappers.<OrdStoreOrder>lambdaUpdate()
+                .eq(OrdStoreOrder::getId, sub.getId()).in(OrdStoreOrder::getStatus, UNPAID)
+                .set(OrdStoreOrder::getStatus, cancelled).set(OrdStoreOrder::getCancelReason, reason)
+                .set(OrdStoreOrder::getUpdatedBy, id.actorNo()).setSql("version = version + 1")) != 1) {
             throw conflict();
         }
-        if (sub.getOrderNo() != null) {
-            OrdOrder order = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                    .eq(OrdOrder::getTenantNo, sub.getTenantNo()).eq(OrdOrder::getOrderNo, sub.getOrderNo()));
+        if (sub.getPayGroupNo() != null) {
+            OrdPayGroup order = orders.selectOne(Wrappers.<OrdPayGroup>lambdaQuery()
+                    .eq(OrdPayGroup::getTenantNo, sub.getTenantNo()).eq(OrdPayGroup::getPayGroupNo, sub.getPayGroupNo()));
             if (order != null && UNPAID.contains(order.getStatus())) {
                 String to = TradeStates.payment(order.getStatus(), PaymentEvent.CANCEL, Actor.PLATFORM,
                         new PaymentContext(false, true, true, false));
-                if (orders.update(null, Wrappers.<OrdOrder>lambdaUpdate()
-                        .eq(OrdOrder::getId, order.getId()).eq(OrdOrder::getVersion, order.getVersion())
-                        .set(OrdOrder::getStatus, to).set(OrdOrder::getCancelReason, reason)
+                if (orders.update(null, Wrappers.<OrdPayGroup>lambdaUpdate()
+                        .eq(OrdPayGroup::getId, order.getId()).eq(OrdPayGroup::getVersion, order.getVersion())
+                        .set(OrdPayGroup::getStatus, to).set(OrdPayGroup::getCancelReason, reason)
                         .setSql("version = version + 1")) != 1) {
                     throw conflict();
                 }
@@ -329,19 +339,19 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         }
         units.update(null, Wrappers.<OrdFulfillmentUnit>lambdaUpdate()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                .eq(OrdFulfillmentUnit::getSubOrderNo, sub.getSubOrderNo())
+                .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo())
                 .set(OrdFulfillmentUnit::getState, "VOIDED").setSql("voided_qty = quantity")
                 .setSql("version = version + 1"));
         if (sub.getVisitNo() != null) {
             visits.detachPlacedBatch(new VisitPort.Scope(id.tenantNo(), sub.getEntityNo(), sub.getStoreNo()),
-                    sub.getVisitNo(), sub.getSubOrderNo(), id.actorNo());
+                    sub.getVisitNo(), sub.getStoreOrderNo(), id.actorNo());
         }
     }
 
     /** T2 {@code open} 封存过应付的支付单不再接受追加行（TDD §2.7）。 */
     private boolean sealed(String tenantNo, String orderNo) {
-        OrdOrder o = orders.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getTenantNo, tenantNo).eq(OrdOrder::getOrderNo, orderNo));
+        OrdPayGroup o = orders.selectOne(Wrappers.<OrdPayGroup>lambdaQuery()
+                .eq(OrdPayGroup::getTenantNo, tenantNo).eq(OrdPayGroup::getPayGroupNo, orderNo));
         return o == null || o.getPayableSealedAt() != null;
     }
 
@@ -377,13 +387,13 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         return out;
     }
 
-    private OrdSubOrder newSubOrder(Place c, String operationNo, OrdPriceQuote quote) {
+    private OrdStoreOrder newSubOrder(Place c, String operationNo, OrdPriceQuote quote) {
         Identity id = c.identity();
         String base = id.tenantNo() + "|" + id.storeNo() + "|" + c.key().sourceType() + "|" + c.key().sourceNo()
                 + "|" + c.key().sourceRevision();
-        OrdSubOrder sub = new OrdSubOrder();
+        OrdStoreOrder sub = new OrdStoreOrder();
         sub.setTenantNo(id.tenantNo());
-        sub.setSubOrderNo("SO" + hash30(base));
+        sub.setStoreOrderNo("SO" + hash30(base));
         sub.setEntityNo(id.entityNo());
         sub.setStoreNo(id.storeNo());
         sub.setUserNo(opt(id.buyerNo(), 32));
@@ -400,9 +410,9 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         sub.setCreatedBy(id.actorNo());
         sub.setUpdatedBy(id.actorNo());
         if (PREPAY.equals(c.mode())) {
-            OrdOrder order = new OrdOrder();
+            OrdPayGroup order = new OrdPayGroup();
             order.setTenantNo(id.tenantNo());
-            order.setOrderNo("PO" + hash30(base));
+            order.setPayGroupNo("PO" + hash30(base));
             order.setEntityNo(id.entityNo());
             order.setStoreNo(id.storeNo());
             order.setUserNo(sub.getUserNo());
@@ -414,18 +424,20 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
             order.setVisitNo(sub.getVisitNo());
             order.setCreatedBy(id.actorNo());
             order.setUpdatedBy(id.actorNo());
-            sub.setOrderNo(order.getOrderNo());
+            sub.setPayGroupNo(order.getPayGroupNo());
             insertOrConflict(() -> orders.insert(order));
         }
+        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         insertOrConflict(() -> subOrders.insert(sub));
+        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         return byOperation(id.tenantNo(), operationNo);
     }
 
-    private OrdItem newItem(OrdSubOrder sub, Line l, OrdPriceQuoteLine q) {
+    private OrdItem newItem(OrdStoreOrder sub, Line l, OrdPriceQuoteLine q) {
         OrdItem it = new OrdItem();
         it.setTenantNo(sub.getTenantNo());
-        it.setSubOrderNo(sub.getSubOrderNo());
-        it.setOrderNo(sub.getOrderNo());
+        it.setStoreOrderNo(sub.getStoreOrderNo());
+        it.setPayGroupNo(sub.getPayGroupNo());
         it.setGoodsNo(q.getGoodsNo());
         it.setSkuNo(l.skuNo());
         it.setPrice(nz(q.getUnitPriceMinor()));
@@ -436,14 +448,14 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         it.setActivityBenefitMinor(nz(q.getActivityDiscountMinor()));
         it.setLineKind(l.lineKind());
         it.setTaxClass(opt(q.getTaxClass(), 16));
-        it.setLineNo("LN" + hash30(sub.getSubOrderNo() + "|" + l.lineKey()));
+        it.setLineNo("LN" + hash30(sub.getStoreOrderNo() + "|" + l.lineKey()));
         it.setClientLineRef(l.lineKey());
         it.setCreatedBy(sub.getUpdatedBy());
         it.setUpdatedBy(sub.getUpdatedBy());
         return it;
     }
 
-    private OrdFulfillmentUnit newUnit(OrdSubOrder sub, OrdItem it, Line l) {
+    private OrdFulfillmentUnit newUnit(OrdStoreOrder sub, OrdItem it, Line l) {
         OrdFulfillmentUnit u = new OrdFulfillmentUnit();
         u.setTenantNo(sub.getTenantNo());
         u.setUnitNo("FU" + hash30(it.getLineNo() + "|1"));
@@ -451,8 +463,8 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         u.setStoreNo(sub.getStoreNo());
         u.setCaller(sub.getCaller());
         u.setSourceOperationNo(sub.getSourceOperationNo());
-        u.setOrderNo(sub.getOrderNo());
-        u.setSubOrderNo(sub.getSubOrderNo());
+        u.setPayGroupNo(sub.getPayGroupNo());
+        u.setStoreOrderNo(sub.getStoreOrderNo());
         u.setSourceLineNo(it.getLineNo());
         u.setOrderItemId(it.getId());
         u.setUnitOrdinal(1);
@@ -468,15 +480,15 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
         return u;
     }
 
-    private Placement view(OrdSubOrder sub, boolean replayed) {
+    private Placement view(OrdStoreOrder sub, boolean replayed) {
         Map<Long, String> unitByItem = new HashMap<>();
         for (OrdFulfillmentUnit u : units.selectList(Wrappers.<OrdFulfillmentUnit>lambdaQuery()
                 .eq(OrdFulfillmentUnit::getTenantNo, sub.getTenantNo())
-                .eq(OrdFulfillmentUnit::getSubOrderNo, sub.getSubOrderNo()))) {
+                .eq(OrdFulfillmentUnit::getStoreOrderNo, sub.getStoreOrderNo()))) {
             unitByItem.put(u.getOrderItemId(), u.getUnitNo());
         }
         List<PlacedLine> lines = new ArrayList<>();
-        for (OrdItem it : itemsOf(sub.getSubOrderNo())) {
+        for (OrdItem it : itemsOf(sub.getStoreOrderNo())) {
             lines.add(new PlacedLine(it.getClientLineRef(), it.getLineNo(), it.getId(), it.getSkuNo(),
                     it.getSaleQuantity(), nz(it.getAmount()), it.getLineKind(), unitByItem.get(it.getId())));
         }
@@ -486,7 +498,7 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
                     .eq(OrdPriceQuote::getTenantNo, sub.getTenantNo()).eq(OrdPriceQuote::getQuoteNo, sub.getQuoteNo()));
             currency = q == null ? null : q.getCurrency();
         }
-        return new Placement(sub.getOrderNo(), sub.getSubOrderNo(), sub.getStatus(), currency, nz(sub.getPayAmount()),
+        return new Placement(sub.getPayGroupNo(), sub.getStoreOrderNo(), sub.getStatus(), currency, nz(sub.getPayAmount()),
                 sub.getVersion() == null ? 0 : sub.getVersion(), replayed, List.copyOf(lines));
     }
 
@@ -496,13 +508,13 @@ public class OrderPlacementPortImpl implements OrderPlacementPort {
     }
 
     private List<OrdItem> itemsOf(String subOrderNo) {
-        return items.selectList(Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getSubOrderNo, subOrderNo)
+        return items.selectList(Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, subOrderNo)
                 .orderByAsc(OrdItem::getId));
     }
 
-    private OrdSubOrder byOperation(String tenantNo, String operationNo) {
-        return subOrders.selectOne(Wrappers.<OrdSubOrder>lambdaQuery()
-                .eq(OrdSubOrder::getTenantNo, tenantNo).eq(OrdSubOrder::getSourceOperationNo, operationNo));
+    private OrdStoreOrder byOperation(String tenantNo, String operationNo) {
+        return subOrders.selectOne(Wrappers.<OrdStoreOrder>lambdaQuery()
+                .eq(OrdStoreOrder::getTenantNo, tenantNo).eq(OrdStoreOrder::getSourceOperationNo, operationNo));
     }
 
     private OrdExecution executionByNo(String tenantNo, String executionNo) {

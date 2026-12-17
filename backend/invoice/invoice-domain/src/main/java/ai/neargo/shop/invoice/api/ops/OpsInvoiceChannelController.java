@@ -130,7 +130,8 @@ public class OpsInvoiceChannelController {
         var scope = scope(command.entityNo());
         var route = channels.submitCredentials(scope, accountNo, new CredentialsCommand(command.user(),
                 command.password(), command.qrAesKeyHex(), command.rangeNo(), command.expectedRouteVersion()));
-        complete(scope, accountNo);
+        // 只核验没设为使用中（S1）时代办不算完成
+        if (accountNo.equals(route.activeAccountNo())) complete(scope, accountNo);
         return route;
     }
 

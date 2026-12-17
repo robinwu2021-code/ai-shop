@@ -46,7 +46,7 @@ public class InvoiceRequestServiceImpl implements InvoiceRequestService {
         String userNo = SecurityUtils.currentUserNo();
         // 属主鉴权放在查询条件里，而不是查出来再判 —— 防 IDOR 的第一层
         OrdOrder order = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
-                .eq(OrdOrder::getOrderNo, cmd.orderNo())
+                .eq(OrdOrder::getPayGroupNo, cmd.orderNo())
                 .eq(OrdOrder::getUserNo, userNo)
                 .last("limit 1"));
         if (order == null) {

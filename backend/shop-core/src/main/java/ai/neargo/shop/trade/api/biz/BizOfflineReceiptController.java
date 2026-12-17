@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -46,7 +45,7 @@ public class BizOfflineReceiptController {
     }
 
     /** Record an already received full offline amount; no third-party charge is initiated. */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.CASH_RECEIVE + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/checkout/{operationNo}/offline-receipts")
     public PaymentAttemptView confirm(
             @PathVariable String operationNo,
@@ -71,7 +70,7 @@ public class BizOfflineReceiptController {
     }
 
     /** Read existing receipt facts by business identity without exposing payment parameters. */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}")
     public PaymentAttemptView find(
             @PathVariable String operationNo, @PathVariable String paymentOperationNo) {
@@ -82,7 +81,7 @@ public class BizOfflineReceiptController {
     }
 
     /** Recover only this current merchant actor's original key, carried outside URL access logs. */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/checkout/{operationNo}/offline-receipts/lookup")
     public PaymentAttemptView lookup(
             @PathVariable String operationNo,

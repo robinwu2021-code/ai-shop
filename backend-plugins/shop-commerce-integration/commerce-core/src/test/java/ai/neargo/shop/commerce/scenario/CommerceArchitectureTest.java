@@ -46,7 +46,7 @@ class CommerceArchitectureTest {
                 Files.readString(
                         root().resolve(
                                         "backend/shop-app/src/main/java/ai/neargo/shop/ShopApplication.java"));
-        assertThat(app).contains("(food|commerce)");
+        assertThat(app).containsPattern("\\([a-z|]*\\bcommerce\\b");
         String pom = Files.readString(root().resolve("backend/shop-app/pom.xml"));
         assertThat(pom.substring(0, pom.indexOf("<profiles>")))
                 .doesNotContain("<artifactId>commerce-");

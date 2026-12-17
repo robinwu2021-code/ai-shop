@@ -40,10 +40,9 @@ public class PrintNotificationRecipientsPortImpl implements PrintNotificationRec
                         roles.add(role.equals("STORE_MANAGER") ? "MANAGER" : role);
                     var receivers = new LinkedHashSet<String>();
                     for (var a : active) {
-                        String receiver =
-                                a.getUserNo() == null || a.getUserNo().isBlank()
-                                        ? a.getMchAccountNo()
-                                        : a.getUserNo();
+                        // 收件人与会话主体号一致：老板是商家登录人号，员工是成员号
+                        String receiver = Boolean.TRUE.equals(a.getIsOwner()) && a.getLoginNo() != null
+                                ? a.getLoginNo() : a.getMchAccountNo();
                         var context = identities.resolve(receiver, scope.storeNo());
                         if (context == null
                                 || !scope.entityNo().equals(context.merchantNo())

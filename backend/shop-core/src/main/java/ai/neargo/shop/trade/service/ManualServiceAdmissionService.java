@@ -51,4 +51,23 @@ public interface ManualServiceAdmissionService {
 
     /** Public observation cannot cross an operation's original common order. */
     ManualSourceFacts sourceForOrder(CheckoutScope scope, String orderNo, SourceLookup request);
+
+    /**
+     * 订单改造 V4：美业柜台结帐建的门店订单经通用收款（刷卡、扫码、付款链接、现金）收齐 —— 在付清的同一事务里记一笔
+     * {@code STORE_ORDER} 收款（声明行 STOCK_PENDING）、合并支付单 WAIT_PAY → PAID、门店订单 WAIT_PAY → FULFILLING。
+     * 调用方已锁门店订单、在事务内；不在事务内抛 {@link IllegalStateException}。
+     */
+    void admitStoreOrderPaid(ai.neargo.shop.trade.entity.OrdSubOrder storeOrder);
+
+    /**
+     * 订单改造 V4：门店订单已付（{@code STORE_ORDER_PAID}）事件到达后立刻推进这张单的库存确认 → ADMITTED，
+     * 美业工单的帐单随即显示已收；没推进成的由 {@code ManualServiceAdmissionRecoveryJob} 兜底。须在事务外调用。
+     */
+    boolean progressStoreOrder(String storeOrderNo);
+
+    /**
+     * 订单领域 E4：门店订单已退完 → 反转那笔美业收款：归还库存、停掉还没做的服务、收款转 CANCELLED。
+     * 没退完、没有这笔收款、已反转过都是空操作。提交后由 {@code STORE_ORDER_REFUNDED} 触发，读来源与补偿任务兜底。须在事务外调用。
+     */
+    boolean reverseRefundedStoreOrder(String storeOrderNo);
 }

@@ -17,10 +17,10 @@ import lombok.Setter;
 public class OrdItem extends BaseEntity {
 
     /** 所属商家订单号 */
-    private String subOrderNo;
+    private String storeOrderNo;
 
     /** 所属支付单号；先吃后付未结账时为空 */
-    private String orderNo;
+    private String payGroupNo;
 
     /** 商品编号 */
     private String goodsNo;
@@ -126,4 +126,10 @@ public class OrdItem extends BaseEntity {
 
     /** 行业扩展：餐饮的座位号、道次、口味/套餐版本；美业的服务时长；卡项的模板版本与权益规则快照等 */
     private String industryExt;
+
+    /** 本行承担的券抵扣（分），下单时写定；没用券或旧单为空 */
+    private Long couponShareMinor;
+
+    /** 来源批次：行业结帐汇总行来自哪一次加菜（餐饮 fnb_order_batch.batch_no，订单改造 V2）；其余为空 */
+    private String sourceBatchNo;
 }

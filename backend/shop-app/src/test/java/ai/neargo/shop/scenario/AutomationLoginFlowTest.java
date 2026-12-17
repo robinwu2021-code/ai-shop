@@ -90,6 +90,10 @@ class AutomationLoginFlowTest {
             jdbc.update("INSERT INTO usr_account (user_no, nickname, created_at, updated_at) "
                     + "SELECT 'U-AUTOTEST', '自动化测试', NOW(), NOW() FROM DUAL "
                     + "WHERE NOT EXISTS (SELECT 1 FROM usr_account WHERE user_no = 'U-AUTOTEST')");
+            // 商家端（B）票据的主体是商家全局登录人号，与会员帐号分开建
+            jdbc.update("INSERT INTO mch_login (login_no, origin, status) "
+                    + "SELECT 'U-AUTOTEST', 'SIGNUP', 'ACTIVE' FROM DUAL "
+                    + "WHERE NOT EXISTS (SELECT 1 FROM mch_login WHERE login_no = 'U-AUTOTEST')");
         }
 
         @DynamicPropertySource

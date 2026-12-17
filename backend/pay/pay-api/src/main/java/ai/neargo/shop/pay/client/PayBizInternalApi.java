@@ -32,12 +32,40 @@ public interface PayBizInternalApi {
     String PREFIX = PaymentInternalPaths.PREFIX + "/biz/stores/{storeNo}";
 
 
+    /** 立牌收款（{@code presentAs=STANDEE}）：哪张码、顾客从哪个域名打开的 */
+    record StandeeRef(String code, String host) {
+    }
+
+    /** 立牌的码属于哪家门店；单笔上限为最小货币单位 */
+    record StandeeStore(String storeNo, String currency, long singleLimitMinor) {
+    }
+
     /**
      * @param bizNo 业务单号（可空，TDD-业务单收款汇总 AC8）。为空时不序列化：请求体与加字段前一字不差，
      *              独立部署、尚未升级的收款服务照常收（166 的 near-pay 是另一个仓库，见 D16）
+     * @param presentAs QR 显示收款码 / LINK 付款链接（可空，同样为空不序列化；订单页 B2，near-pay N02）
+     * @param bizType 可空 = BIZ_COLLECT「＋收款」；门店订单出码 / 付款链接传 STORE_ORDER（near-pay C1，订单改造 C4）
+     * @param outOrderNo 收款单号（可空 = near-pay 随机生成）：给了 near-pay 按它幂等，门店订单还会先作废同单别的待付收款单
+     *                   （near-pay C4）；没升级的 near-pay 忽略这个字段，照旧每次新建
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-    record CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+    record CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                      String presentAs, String bizType, String outOrderNo,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      StandeeRef standee) {
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                          String presentAs, String bizType, String outOrderNo) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, presentAs, bizType, outOrderNo, null);
+        }
+
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, null, null, null);
+        }
+
+        public CollectReq(String operatorNo, Long amountMinor, String subject, Integer expireMinutes, String bizNo,
+                          String presentAs) {
+            this(operatorNo, amountMinor, subject, expireMinutes, bizNo, presentAs, null, null);
+        }
     }
 
     /** 门店付款方式（TDD-门店付款方式-App设置；与 near-pay 同形）。excludedBy：null 开启 / STORE 门店关（可开）/ MERCHANT、CATALOG、STORE_STATE、ENTRY 不可开 */
@@ -84,6 +112,10 @@ public interface PayBizInternalApi {
     record PaymentSearchReq(String operatorNo, PaymentQuery query) {
     }
 
+    /** 立牌的码属于哪家门店（near-pay 订单领域第 4 期）；码不存在、已停用、域名不符 NOT_FOUND */
+    @PostExchange(PaymentInternalPaths.PREFIX + "/biz/standee-codes/resolve")
+    PortResult<StandeeStore> standeeStore(@RequestBody StandeeRef ref);
+
     @PostExchange(PREFIX + "/collections")
     PortResult<CollectView> collect(@PathVariable("storeNo") String storeNo, @RequestBody CollectReq req);
 
@@ -112,7 +144,8 @@ public interface PayBizInternalApi {
 
     @PutExchange(PREFIX + "/qr-codes/{qrCode}/disabled")
     PortResult<Void> disableQrCode(@PathVariable("storeNo") String storeNo, @PathVariable("qrCode") String qrCode,
-                                   @RequestParam("operatorNo") String operatorNo);
+                                   @RequestParam("operatorNo") String operatorNo,
+            @RequestParam("voidUnpaid") boolean voidUnpaid);
 
     @PostExchange(PREFIX + "/refunds")
     PortResult<RefundView> requestRefund(@PathVariable("storeNo") String storeNo, @RequestBody RefundReq req);

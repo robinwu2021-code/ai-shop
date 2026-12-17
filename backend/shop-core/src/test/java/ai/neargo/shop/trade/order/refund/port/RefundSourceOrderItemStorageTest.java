@@ -32,7 +32,7 @@ class RefundSourceOrderItemStorageTest {
         try (var connection = dataSource.getConnection(); var sql = connection.createStatement()) {
             sql.execute("""
                     CREATE TABLE ord_item (
-                        id BIGINT PRIMARY KEY, sub_order_no VARCHAR(32), deleted INT, coupon_share_minor BIGINT
+                        id BIGINT PRIMARY KEY, store_order_no VARCHAR(32), deleted INT, coupon_share_minor BIGINT
                     )
                     """);
             sql.execute("INSERT INTO ord_item VALUES (1, 'SUB1', 0, 31), (2, 'SUB1', 1, 41)");

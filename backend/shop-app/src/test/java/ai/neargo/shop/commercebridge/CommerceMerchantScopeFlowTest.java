@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.commerce.api.common.*;
 import ai.neargo.commerce.api.subscription.AccessSegment;
-import ai.neargo.commerce.core.spi.Period;
 import ai.neargo.commerce.persistence.*;
 import ai.neargo.shop.auth.*;
 import ai.neargo.shop.member.dto.MemberVOs.MemberStatsVO;
@@ -303,6 +302,8 @@ class CommerceMerchantScopeFlowTest {
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             // Owner access retains the entity aggregate even without a staff CUSTOMER grant in S.
             new ai.neargo.shop.merchant.service.impl.RolePointStore(f.jdbc).replace("M", "REGISTER_S", Set.of());
+            assertMemberDenied(mvc, memberStats(token, "S"), true);
+            assertMemberDenied(mvc, memberStats(token, null), true);
             f.jdbc.update("UPDATE mch_account SET is_owner=1 WHERE mch_account_no='MA'");
             mvc.perform(memberStats(token, null)).andExpect(jsonPath("$.newCount").value(9));
             clearInvocations(members);
@@ -447,12 +448,16 @@ class CommerceMerchantScopeFlowTest {
                                     "ACTIVE",
                                     null,
                                     null));
+            // 手机在商家登录人的凭证上：老板 U 是全局登录人，员工 U 行挂本主体的登录人 LU
+            f.jdbc.update("UPDATE mch_account SET display_name='owner-name' WHERE mch_account_no='MA'");
             f.jdbc.update(
-                    "UPDATE mch_account SET display_name='owner-name',login_phone='owner-phone'"
-                        + " WHERE mch_account_no='MA'");
+                    "INSERT INTO mch_login(login_no,scope_entity_no,origin,status) VALUES ('LU','OTHER','STAFF','ACTIVE')");
             f.jdbc.update(
-                    "UPDATE mch_account SET display_name='staff-name',login_phone='staff-phone'"
-                        + " WHERE mch_account_no='U'");
+                    "UPDATE mch_account SET display_name='staff-name',login_no='LU' WHERE mch_account_no='U'");
+            f.jdbc.update(
+                    "INSERT INTO mch_login_credential(login_no,scope_key,cred_type,cred_value,verified_at)"
+                        + " VALUES ('U','*','PHONE','+8613800000001',NOW()),"
+                        + " ('LU','OTHER','PHONE','+8613800000002',NOW())");
             String staffBearer =
                     "Bearer "
                             + f.store.issue(
@@ -478,7 +483,7 @@ class CommerceMerchantScopeFlowTest {
                                     .andExpect(status().isOk())
                                     .andExpect(jsonPath("$.merchantNo").value("M"))
                                     .andExpect(jsonPath("$.displayName").value("owner-name"))
-                                    .andExpect(jsonPath("$.phone").value("owner-phone")),
+                                    .andExpect(jsonPath("$.phone").value("13800000001")),
                     () -> {
                         var userProfiles =
                                 web.getBean(ai.neargo.shop.user.service.UserService.class);
@@ -488,7 +493,7 @@ class CommerceMerchantScopeFlowTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.merchantNo").value("OTHER"))
                                 .andExpect(jsonPath("$.displayName").value("staff-name"))
-                                .andExpect(jsonPath("$.phone").value("staff-phone"));
+                                .andExpect(jsonPath("$.phone").value("13800000002"));
                         verifyNoInteractions(userProfiles, ops);
                     },
                     () -> {
@@ -544,7 +549,6 @@ class CommerceMerchantScopeFlowTest {
             throws Exception {
         try (var f = new AccessMysqlFixture();
                 var web = new AnnotationConfigWebApplicationContext()) {
-            new CommerceMigrationRunner(f.ds).migrate();
             seedCommercialStatus(f, status);
             // The same USR is always an owner on another license. That duty cannot travel to S.
             f.jdbc.update(
@@ -628,61 +632,9 @@ class CommerceMerchantScopeFlowTest {
     }
 
     private static void seedCommercialStatus(AccessMysqlFixture f, String status) {
-        var ref = new StoreRef("MAIN", "S");
-        var repo = new JdbcSubscriptionRepository(f.ds, ns -> UUID.randomUUID().toString());
-        String code = "END_BIZ_APP";
-        f.jdbc.update(
-                """
-INSERT INTO sys_business_end(tenant_no,created_at,updated_at,version,deleted,end_code,entitlement_code,
-name,scope,allowed_business_types,release_status,sale_enabled,bootstrap_required,enabled,client_id)
-VALUES ('MAIN',NOW(),NOW(),1,0,'BIZ_APP','END_BIZ_APP','BIZ_APP','STORE','["RETAIL"]','VERIFIED',0,0,1,'biz-app')
-""");
-        new TransactionTemplate(f.manager)
-                .executeWithoutResult(
-                        t -> {
-                            repo.ensureAccount(
-                                    new StoreSnapshot(
-                                            ref,
-                                            "M",
-                                            "RETAIL",
-                                            StoreStatus.ACTIVE,
-                                            CommerceModel.STORE_V1),
-                                    "fixture");
-                            if (status.equals("EXPIRED")) {
-                                var account = repo.lock(ref);
-                                var end = f.clock.instant();
-                                var start = end.minusSeconds(60);
-                                var period =
-                                        new Period(
-                                                "paid",
-                                                "order",
-                                                "ORDER",
-                                                "plan",
-                                                "v",
-                                                "PAID",
-                                                start.toEpochMilli(),
-                                                start.toEpochMilli(),
-                                                60_000L,
-                                                Map.of(code, "BIZ_APP"),
-                                                100,
-                                                0,
-                                                "CNY",
-                                                "policy",
-                                                false);
-                                repo.insert(account, period, 1, "fixture");
-                                repo.revise(
-                                        ref,
-                                        code,
-                                        "paid",
-                                        start.toEpochMilli(),
-                                        1,
-                                        List.of(),
-                                        List.of(new AccessSegment("paid", code, start, end)),
-                                        List.of(period),
-                                        "fixture");
-                                repo.updateVersion(account, 1, "fixture");
-                            }
-                        });
+        if (status.equals("EXPIRED"))
+            f.grant("END_BIZ_APP", "BIZ_APP", "biz-app", 1, new AccessSegment("paid", "END_BIZ_APP",
+                    f.clock.instant().minusSeconds(60), f.clock.instant()));
     }
 
     private static void commercialDenial(

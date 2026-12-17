@@ -240,7 +240,7 @@ class CheckoutOwnerBoundaryFlowTest extends CheckoutFlowFixture {
                     .isEqualTo("USED");
             assertThat(
                             jdbc.queryForObject(
-                                    "SELECT COUNT(*) FROM ord_order WHERE user_no=?",
+                                    "SELECT COUNT(*) FROM ord_pay_group WHERE user_no=?",
                                     Long.class,
                                     buyer))
                     .isEqualTo(1);

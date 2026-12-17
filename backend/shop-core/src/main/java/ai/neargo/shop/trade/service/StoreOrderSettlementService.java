@@ -20,8 +20,9 @@ public interface StoreOrderSettlementService {
      * 现金记录写进本店、挂在 {@code orderNo} 上之后（调用方事务内、记录已插入）：是门店零售单就校验状态与币别并跑付清判断。
      * 不是门店零售单什么都不做。门店零售单已付清或已取消回 {@code STORE_ORDER_STATE_INVALID}，币别不同回
      * {@code STORE_ORDER_CURRENCY_MISMATCH}（调用方事务随之回滚，记录不落）。
+     * @param receivedAt 实收时间：离线补传的单付清时间取它，其余按现在
      */
-    void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency);
+    void afterOfflineRecorded(String entityNo, String storeNo, String orderNo, String currency, java.time.Instant receivedAt);
 
     /**
      * 作废 / 更正一条挂单现金记录之前（调用方事务内、记录行已锁）：所挂的门店零售单已付清回 {@code STORE_ORDER_PAYMENT_LOCKED}。
@@ -49,4 +50,74 @@ public interface StoreOrderSettlementService {
 
     /** 已挂收款合计（与订单同币别）：现金记录 + 收款码 / 付款链接。 */
     long paidMinor(String entityNo, String storeNo, String subOrderNo, String currency);
+
+    /** 这张子单的终端退款（P3 刷卡 T-10）：按入账顺序，金额为正 */
+    java.util.List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo);
+
+    record TerminalRefundLine(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt) { }
+
+    /**
+     * 终端撤销 / 退款入账（P3 刷卡任务书 S-8）：写一行退款流水（{@code ord_payment} 负数、purpose=REFUND），
+     * {@code full} 时子单置 REFUNDED，发 {@code SUB_ORDER_REFUNDED}。须在调用方的交易库事务内、子单已锁时调用；
+     * 退款单号幂等由调用方先查。
+     */
+    void recordTerminalRefund(TerminalRefund refund);
+
+    /**
+     * 异常收款整笔退回（P3 review B5）：那笔已挂进订单（{@code ord_payment} 有原收款行）时记一行负数流水抵掉，
+     * {@code note=RETURN}；不改子单状态、不发 {@code SUB_ORDER_REFUNDED}（没有对应的销售可折让）。事务与幂等同
+     * {@link #recordTerminalRefund}。
+     */
+    void recordTerminalReturn(TerminalRefund refund);
+
+    /**
+     * 订单改造 C8：记一笔退款（现金或收款单原路退），同一 {@code source} + {@code requestKey} 只记一次。锁门店订单，退款累计不能超过已收；
+     * 退完经 O10 转已退款并归还库存，发 {@code StoreOrderRefunded}。
+     *
+     * @return 这次真的记了（重放回 false）
+     */
+    boolean recordOrderRefund(OrderRefund refund);
+
+    /**
+     * 订单改造 C8：收款单（出码、付款链接）的退款成功结果（near-pay 事件或回查）。找不到那笔收款挂在哪张门店订单上回 false。
+     */
+    boolean recordCollectionRefund(String payOrderNo, String refundNo, long refundMinor, java.time.LocalDateTime refundedAt,
+                                   String operator);
+
+    /** 异常收款（晚到、重复、多收）原路退回了：记一行退回（note RETURN）抵掉，不算订单退款。同一退款单号只记一次 */
+    boolean recordCollectionReturn(String payOrderNo, String refundNo, long refundMinor, java.time.LocalDateTime refundedAt,
+                                   String operator);
+
+    /**
+     * @param source           OFFLINE（现金退款）或 STORE_COLLECT（收款单原路退）
+     * @param requestKey       去重键：现金退款是退款计划给的键，收款单是 near-pay 退款单号
+     * @param correctsRecordNo 退的是哪一行收款
+     */
+    record OrderRefund(String subOrderNo, String source, String method, String payOrderNo, String payChannel,
+                       String requestKey, String correctsRecordNo, long refundMinor, String kind,
+                       java.time.LocalDateTime refundedAt, String operator) { }
+
+    record TerminalRefund(String subOrderNo, String payOrderNo, String payChannel, String refundNo, long refundMinor,
+                          long refundedMinorTotal, boolean full, String kind, java.time.LocalDateTime refundedAt,
+                          String operator) { }
+
+    /**
+     * 订单改造 C7 / G4：线上单（合并支付单）关了之后才付成功。记在第一张门店订单上，异常 LATE，不转状态；
+     * 由 {@code LateCollectionReturnJob} 原路退全额。同一支付单只记一次。
+     *
+     * @return 这次记上了
+     */
+    default boolean recordLateOnline(String payGroupNo, String payOrderNo, String bizType, long paidMinor,
+                                     String currency, String payChannel) {
+        return false;
+    }
+
+    /** 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false */
+    default boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
+                                           java.time.LocalDateTime refundedAt) {
+        return false;
+    }
+
+    /** 这张支付单收在哪张门店订单上；没有为 null。有的话退款要走订单，不能直接退支付单 */
+    String orderOfPayment(String payOrderNo);
 }

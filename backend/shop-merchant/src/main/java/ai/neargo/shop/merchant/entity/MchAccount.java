@@ -50,6 +50,25 @@ public class MchAccount extends BaseEntity {
     /** Verified login user. Separate from the legacy membership link used by the mini app. */
     private String loginUserNo;
 
+    /** 商家登录人（mch_login.login_no）：老板指全局登录人，员工指本主体登录人。登录资料只看它，不再看上面几列。 */
+    private String loginNo;
+
+    /** 帐号类型（19 号方案 §15.1）：{@link #KIND_CONTACT} 有手机或 Email / {@link #KIND_STORE_ONLY} 只能门店代码登录。 */
+    private String accountKind;
+    /** 1 = 下次登录必须先改密码（拿到的是临时密码）。 */
+    private Integer pwdChangeRequired;
+    /** 临时密码过期时间；改过密码后清空。 */
+    private java.time.LocalDateTime tempPwdExpiresAt;
+    /** 临时密码由谁发的（mch_account_no）。 */
+    private String tempPwdIssuedBy;
+
+    public static final String KIND_CONTACT = "CONTACT";
+    public static final String KIND_STORE_ONLY = "STORE_ONLY";
+
+    public boolean storeOnly() {
+        return KIND_STORE_ONLY.equals(accountKind);
+    }
+
     /**
      * 备注名（V71）。老板自己写的，如「小张」「王姐」。
      *

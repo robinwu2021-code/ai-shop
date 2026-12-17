@@ -43,8 +43,8 @@ class SubOrderInvoiceSourcePortImplTest {
 
     @BeforeEach
     void paidRetailOrder() {
-        sub.setSubOrderNo("SUB1");
-        sub.setOrderNo("SO1");
+        sub.setStoreOrderNo("SUB1");
+        sub.setPayGroupNo("SO1");
         sub.setStatus(OrdSubOrder.COMPLETED);
         sub.setFreightAmount(6_000L);
         sub.setDiscountAmount(1_000L);

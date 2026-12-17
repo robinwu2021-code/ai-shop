@@ -45,15 +45,52 @@ class RemoteBizPaymentAppServiceTest {
     @Test
     @DisplayName("★★★ 每个调用带上当前商家账号与当前门店；做成了才留痕")
     void operatorAndStoreAreCarried() {
-        when(api.disableQrCode("S-1", "QR-1", "MCH-A")).thenReturn(PortResult.ok(null));
+        when(api.disableQrCode("S-1", "QR-1", "MCH-A", false)).thenReturn(PortResult.ok(null));
         when(api.refunds("S-1", "MCH-A")).thenReturn(PortResult.ok(List.of()));
 
-        remote.disableQrCode("S-1", "QR-1");
+        remote.disableQrCode("S-1", "QR-1", false);
         remote.refunds("S-1");
 
-        verify(api).disableQrCode("S-1", "QR-1", "MCH-A");
+        verify(api).disableQrCode("S-1", "QR-1", "MCH-A", false);
         verify(api).refunds("S-1", "MCH-A");
         verify(audit).record("BIZ_PAY_QR_DISABLE", "S-1/QR-1", "停用收款码");
+    }
+
+    @Test
+    @DisplayName("订单改造 C4：门店订单收款带 STORE_ORDER、门店订单号与收款单号；「＋收款」请求体不变")
+    void storeOrderCollectionCarriesBizTypeAndOutOrderNo() throws Exception {
+        var view = new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PO1", "tok", 1L, "https://x/c/tok", 10000L, "TWD",
+                "S", "S");
+        when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(PortResult.ok(view));
+
+        remote.collectStoreOrder("S-1", 10000, "OS1", "QR", 15, "SOC0123456789", null);
+        remote.collect("S-1", 500L, "Tea", null, null, null);
+
+        var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);
+        verify(api, org.mockito.Mockito.times(2)).collect(org.mockito.ArgumentMatchers.eq("S-1"), req.capture());
+        assertThat(req.getAllValues().get(0)).isEqualTo(new PayBizInternalApi.CollectReq("MCH-A", 10000L, null, 15, "OS1",
+                "QR", "STORE_ORDER", "SOC0123456789"));
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(req.getAllValues().get(1));
+        assertThat(json).doesNotContain("bizType").doesNotContain("outOrderNo");
+    }
+
+    @Test
+    @DisplayName("订单改造 C9：「＋收款」带幂等键时收款单号由门店与键算出，同键同号")
+    void plainCollectionWithRequestKeyCarriesAStableOutOrderNo() {
+        var view = new ai.neargo.shop.pay.biz.PayBizFacade.CollectView("PO1", "tok", 1L, "https://x/c/tok", 500L, "TWD",
+                "S", "S");
+        when(api.collect(org.mockito.ArgumentMatchers.eq("S-1"), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(PortResult.ok(view));
+        remote.collect("S-1", 500L, "Tea", null, null, "QR", "KEY-00000001");
+        remote.collect("S-1", 500L, "Tea", null, null, "QR", "KEY-00000001");
+        var req = org.mockito.ArgumentCaptor.forClass(PayBizInternalApi.CollectReq.class);
+        verify(api, org.mockito.Mockito.times(2)).collect(org.mockito.ArgumentMatchers.eq("S-1"), req.capture());
+        String out = RemoteBizPaymentAppService.collectNo("S-1", "KEY-00000001");
+        assertThat(req.getAllValues()).extracting(PayBizInternalApi.CollectReq::outOrderNo).containsOnly(out);
+        assertThat(req.getAllValues().get(0).bizType()).as("「＋收款」不带业务类型").isNull();
+        assertThat(out).startsWith("BZK").hasSize(32)
+                .isNotEqualTo(RemoteBizPaymentAppService.collectNo("S-2", "KEY-00000001"));
     }
 
     @Test
