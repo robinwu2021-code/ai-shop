@@ -52,7 +52,7 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
      */
     @Select("""
             <script>
-            SELECT store_order_no, SUBSTRING_INDEX(GROUP_CONCAT(state ORDER BY rnk), ',', 1) AS state FROM (
+            SELECT store_order_no, SUBSTRING(MIN(CONCAT(rnk, state)), 2) AS state FROM (
                 SELECT l.store_order_no,
                     CASE WHEN l.state='FAILED' THEN 'FAILED' WHEN l.error_code='MANUAL_CONFIRM' THEN 'TO_CONFIRM'
                         WHEN l.kind='CARD' THEN 'TERMINAL_REQUIRED' ELSE 'PROCESSING' END AS state,
