@@ -74,4 +74,25 @@ class StandeeOrderControllerTest {
         }
         verify(standees, never()).order(any(), any(), anyLong(), any(), any());
     }
+
+    private ResultActions orderWithCode(String code) throws Exception {
+        return mvc.perform(post("https://pay.example.com/public/standee/order")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"," + BODY.substring(1)));
+    }
+
+    @Test
+    void bodyCodeUsesTheSameHostAndRequestNumber() throws Exception {
+        when(standees.order("CODE1", "pay.example.com", 45600, "qr-00000001", "三號桌"))
+                .thenReturn(new StandeeOrderService.Issued("PO1", "tok", 9L));
+        orderWithCode("CODE1").andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
+    }
+
+    @Test
+    void bodyCodeValidatesAndAppliesTheExistingLimit() throws Exception {
+        orderWithCode("bad/code").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        when(limiter.tryAcquire(startsWith("standee:code:CODE1"), any()))
+                .thenReturn(RateLimiter.Decision.denied(Duration.ofSeconds(5)));
+        orderWithCode("CODE1").andExpect(status().is(429));
+        verify(standees, never()).order(any(), any(), anyLong(), any(), any());
+    }
 }

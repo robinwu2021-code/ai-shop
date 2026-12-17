@@ -48,6 +48,19 @@ public class StandeeOrderController {
                            @Size(max = 100) String note) {
     }
 
+    public record CodeOrderReq(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") String code,
+                               @NotNull Long amountMinor,
+                               @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
+                               @Size(max = 100) String note) {
+    }
+
+    /** 新版 H5 将立牌码放进请求体。两种入口共用相同的限流与幂等范围。 */
+    @PostMapping("/public/standee/order")
+    public ResponseEntity<StandeeOrderService.Issued> orderByCode(@Valid @RequestBody CodeOrderReq req,
+                                                                  HttpServletRequest http) {
+        return order(req.code(), new OrderReq(req.amountMinor(), req.requestNo(), req.note()), http);
+    }
+
     @PostMapping("/public/standee/{code}/orders")
     public ResponseEntity<StandeeOrderService.Issued> order(@PathVariable String code, @Valid @RequestBody OrderReq req,
                                                             HttpServletRequest http) {
