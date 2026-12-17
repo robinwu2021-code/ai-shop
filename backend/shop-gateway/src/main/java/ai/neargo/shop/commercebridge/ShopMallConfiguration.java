@@ -91,8 +91,7 @@ class ShopMallConfiguration {
 
     @Bean
     ShopMallDeploymentRegistry mallDeployments(ShopMallProperties settings) {
-        return new ShopMallDeploymentRegistry(
-                settings.acceptedDeployments(), settings.requiredEnds());
+        return new ShopMallDeploymentRegistry(settings.acceptedDeployments());
     }
 
     @Bean

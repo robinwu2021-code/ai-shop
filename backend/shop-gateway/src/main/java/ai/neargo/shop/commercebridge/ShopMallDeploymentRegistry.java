@@ -9,10 +9,8 @@ import java.util.*;
 /** Deployment-owned acceptance manifest. No catalog/HTTP writer can add an accepted deployment. */
 final class ShopMallDeploymentRegistry implements BusinessEndReadinessPort {
     private final List<BusinessEndDeploymentOption> entries;
-    private final Map<String, Set<String>> required;
 
-    ShopMallDeploymentRegistry(
-            List<BusinessEndDeploymentOption> entries, Map<String, Set<String>> required) {
+    ShopMallDeploymentRegistry(List<BusinessEndDeploymentOption> entries) {
         var ids = new HashSet<String>();
         for (var e : entries) {
             if (e.deploymentNo() == null
@@ -29,9 +27,6 @@ final class ShopMallDeploymentRegistry implements BusinessEndReadinessPort {
                             + " actual acceptance reference");
         }
         this.entries = List.copyOf(entries);
-        var copy = new HashMap<String, Set<String>>();
-        required.forEach((k, v) -> copy.put(k, Set.copyOf(v)));
-        this.required = Map.copyOf(copy);
     }
 
     /**
@@ -69,9 +64,5 @@ final class ShopMallDeploymentRegistry implements BusinessEndReadinessPort {
                                                 && !end.allowedBusinessTypes().isEmpty()
                                                 && e.allowedBusinessTypes()
                                                         .containsAll(end.allowedBusinessTypes()));
-    }
-
-    public Set<String> requiredEntitlementCodes(String tenant, String type) {
-        return "MAIN".equals(tenant) ? required.getOrDefault(type, Set.of()) : Set.of();
     }
 }

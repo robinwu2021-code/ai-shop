@@ -104,13 +104,13 @@ Pocket 與 B App 對空訂閱的處理已讀代碼確認：Pocket 用可空讀�
 
 | 位置 | 鍵 | 說明 |
 |---|---|---|
-| ai-shop | `shop.nacos.enabled`、`shop.nacos.discovery.services.PLATSTORE` | 值填 `platstore`，即它的 `spring.application.name` |
+| ai-shop | `shop.nacos.enabled`、`shop.nacos.discovery.services.PLATSTORE` | 只需開 `enabled`。服務名預設就是 `platstore`（2026-12-17 起寫在 `application.yml`），改名才用環境變量 `SHOP_NACOS_DISCOVERY_SERVICES_PLATSTORE` 覆蓋 |
 | ai-shop | `shop.nacos.group` | **全部服務共用一個分組。** .81 用 `DEFAULT_GROUP`（PAY、INVENTORY、OPSKIT 都在），不能為 platstore 改掉。建議 platstore 登記到 `DEFAULT_GROUP`，不改代碼；備選是讓 ai-shop 支持按服務指定分組（§9 D6） |
 | ai-shop | `shop.commerce.mall.gateway-signing-key` | 與 platstore 的 `platstore.gateway.signing-key` 一致 |
 | ai-shop | `shop.commerce.mall.host-signing-key` | 與 platstore 的 `platstore.trade.host-signing-key` 一致，且不同於上一把 |
 | ai-shop | `shop.services.targets.PLATSTORE` | 不配。Nacos 找不到時會回落到這個地址，配了就繞過 Nacos |
 | ai-shop | 保留 `accepted-deployments` | 登記哪些端的版本可用，platstore 授權時經 `deployment/verified` 回調查詢。它不是端准入（端准入查授權表） |
-| platstore | `platstore.catalog.required-ends`、`platstore.catalog.accepted-deployments` | `required-ends` 只在發布套餐時使用，隨目錄管理移到 platstore，從 ai-shop 刪除 |
+| platstore | `platstore.catalog.required-ends`、`platstore.catalog.accepted-deployments` | `required-ends` 只在發布套餐時使用，隨目錄管理移到 platstore。ai-shop 的 `shop.commerce.mall.required-ends` 已於 2026-12-17 刪除，舊配置留著不影響啟動 |
 | ai-shop | 可刪：`shop.commerce.mall.provider.*`、`shop.commerce.preview.*`、`shop.job.mall-recovery.cron`、`shop.modules.mall.datasource` 及其數據源 | 已沒有代碼讀取。**觀察期內先留著，回退時舊包要用** |
 | ai-shop | 保留 `commerce.store-creation.enabled`、`commerce.catalog.enabled`（運營端「門店行業」頁的開關）、`commerce.access.*` | `commerce.enabled`、`commerce.mall.{enabled,http.enabled,payment.enabled,offline.enabled}` 先保留：留下的路由、主體套餐、審批都以它們為裝配條件 |
 | platstore | `shop.nacos.enabled`、`shop.nacos.server-addr`、`shop.nacos.namespace`、`shop.nacos.group` | 缺一就起不來或不登記 |
