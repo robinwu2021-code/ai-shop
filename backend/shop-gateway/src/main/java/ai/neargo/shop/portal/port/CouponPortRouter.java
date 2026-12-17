@@ -9,6 +9,7 @@ import ai.neargo.shop.paybridge.LegacyCouponWalletProjectionService;
 import ai.neargo.shop.paybridge.impl.LegacyCouponRouteResolver;
 import ai.neargo.shop.promotion.migration.LegacyCouponSourceFenceService;
 import ai.neargo.shop.promotion.service.CouponAllocService;
+import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.OwnerSystem;
 import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.SourceSystem;
@@ -26,19 +27,13 @@ import java.util.List;
 
 
 /**
- * 券在下单时走老模型还是新模型 —— <b>按这张券在哪张表里分流，不按开关</b>（P4）。
+ * 下单用券的入口：<b>按这张券在哪张表里分流，不按开关</b>。
  *
- * <p>两套表要并存到 P9。期间用户手上同时有两种券：存量的在 {@code mkt_user_coupon}，
- * 商家新发的在 {@code pmt_user_coupon}。
+ * <p>商家券在会员营销库（{@code ent_instance}），一律先问它；只有它不认得的券才往下走旧券链。
+ * 旧券链（平台券 {@code mkt_*}、早期商家券 {@code pmt_user_coupon} 与它们的迁移层）随
+ * TDD-券迁移 P4、P5 退场，届时这个类只剩新的一条，由 {@link CouponUseService} 直接接手。
  *
- * <p><b>为什么不用一个全局开关</b>：开关切错的那一刻，用户手上**一整类券会同时失效**，
- * 而失效的表现是「这张券用不了」，与门槛不够、过期长得一模一样 ——
- * 客服问不出、用户也说不清。按数据分流没有这个状态：券在哪张表，就走哪条路。
- *
- * <p><b>为什么放在 app 层而不是某个域里</b>：它要同时认识两个域的实现，
- * 而域之间不许互相依赖（ArchitectureTest 守着）。app 层本来就是接线的地方。
- * P9 老表退场时，这个类连同 {@code marketing.port.CouponPortImpl} 一起删掉，
- * 新实现直接实现 {@link CouponPort} 即可 —— 到那时它是纯粹的多余。
+ * <p>放在 app 层：它要同时认识两个域的实现，而域之间不许互相依赖（ArchitectureTest 守着）。
  */
 @Primary
 @Component
@@ -51,10 +46,12 @@ public class CouponPortRouter implements CouponPort {
     @Autowired private LegacyCouponWalletProjectionService wallet;
     private final CouponPortImpl legacy;
     private final CouponAllocService promo;
+    private final CouponUseService uses;
 
-    public CouponPortRouter(CouponPortImpl legacy, CouponAllocService promo) {
+    public CouponPortRouter(CouponPortImpl legacy, CouponAllocService promo, CouponUseService uses) {
         this.legacy = legacy;
         this.promo = promo;
+        this.uses = uses;
     }
 
     @Autowired private LegacyCouponSourceFenceService ordinaryFences;
@@ -65,6 +62,10 @@ public class CouponPortRouter implements CouponPort {
             String userNo, String userCouponNo, List<MerchantAmount> groups) {
         if (userCouponNo == null) {
             return Allocation.none();
+        }
+        if (uses.owns(userNo, userCouponNo)) {
+            uses.requireOrdinary(userNo, userCouponNo);
+            return uses.quote(userNo, userCouponNo, groups);
         }
         return DataScopeContext.executeWithoutScope(
                 () -> {
@@ -78,6 +79,11 @@ public class CouponPortRouter implements CouponPort {
     @Override
     public void lockOrdinary(String userNo, String userCouponNo) {
         if (userCouponNo == null) {
+            return;
+        }
+        if (uses.owns(userNo, userCouponNo)) {
+            // 规则是发放时冻结的，算价之后不会变；占用在 markUsed 里锁着券行再判一次
+            uses.requireOrdinary(userNo, userCouponNo);
             return;
         }
         DataScopeContext.executeWithoutScope(
@@ -94,6 +100,7 @@ public class CouponPortRouter implements CouponPort {
     @Override
     public Allocation allocate(String userNo, String userCouponNo, List<MerchantAmount> groups) {
         if(userCouponNo==null || userCouponNo.isBlank()) return Allocation.none();
+        if (uses.owns(userNo, userCouponNo)) return uses.quote(userNo, userCouponNo, groups);
         if(ownerRoutes!=null) {
             var ctx=new EntitlementContext("MAIN",SecurityUtils.currentUser().map(u->u.userNo()).orElse("CORE_QUOTE"),"LEGACY_QUOTE","0".repeat(64));
             LegacyCouponRouteResolver.Route route;
@@ -122,7 +129,9 @@ public class CouponPortRouter implements CouponPort {
     @Override
     public void markUsed(String userNo, String userCouponNo, String orderNo,
                          Allocation allocation) {
-        if (promo.owns(userNo, userCouponNo)) {
+        if (uses.owns(userNo, userCouponNo)) {
+            uses.use(userNo, userCouponNo, orderNo, allocation);
+        } else if (promo.owns(userNo, userCouponNo)) {
             promo.markUsed(userNo, userCouponNo, orderNo, allocation);
         } else {
             legacy.markUsed(userNo, userCouponNo, orderNo, allocation);
@@ -131,6 +140,7 @@ public class CouponPortRouter implements CouponPort {
 
     @Override
     public void release(String orderNo) {
+        if (uses.giveBack(orderNo)) return;
         if(checkoutJournal!=null && checkoutJournal.returnCancelledOrder(
                 new EntitlementContext("MAIN",SecurityUtils.currentUser().map(u->u.userNo()).orElse("CORE_LIFECYCLE"),orderNo,"0".repeat(64)),orderNo)) return;
         if(historicalReturns!=null && historicalReturns.cancelled(
@@ -151,6 +161,8 @@ public class CouponPortRouter implements CouponPort {
      */
     @Override
     public String returnedTitleOf(String orderNo) {
+        String title = uses.returnedTitle(orderNo);
+        if (title != null) return title;
         String migrated=checkoutJournal==null?null:checkoutJournal.originalTitle("MAIN",orderNo,true);
         if(migrated!=null) return migrated;
         String historical=historicalReturns==null?null:historicalReturns.returnedTitle("MAIN",orderNo);
@@ -162,17 +174,21 @@ public class CouponPortRouter implements CouponPort {
     /** 同上：不转发就永远是 null（P2c · B 端售后单「会退回哪张券」） */
     @Override
     public String usedTitleOf(String orderNo) {
+        String title = uses.usedTitle(orderNo);
+        if (title != null) return title;
         String migrated=checkoutJournal==null?null:checkoutJournal.originalTitle("MAIN",orderNo,false);
         if(migrated!=null) return migrated;
         String t = legacy.usedTitleOf(orderNo);
         return t != null ? t : promo.usedTitleOf(orderNo);
     }
 
-    /** 两套各自的可用券合在一起（批 2 枚举最省组合用） */
+    /** 新旧各自的可用券合在一起（枚举最省组合用） */
     @Override
     public List<String> heldUsable(String userNo) {
         List<String> all = new java.util.ArrayList<>(legacy.heldUsable(userNo));
         all.addAll(promo.heldUsable(userNo));
-        return wallet==null?all:wallet.usable(userNo,all);
+        List<String> usable = new java.util.ArrayList<>(uses.usable(userNo));
+        usable.addAll(wallet==null?all:wallet.usable(userNo,all));
+        return usable;
     }
 }

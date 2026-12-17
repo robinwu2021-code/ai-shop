@@ -12,7 +12,7 @@ import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtInvite;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper;
-import ai.neargo.shop.marketing.coupon.CouponService;
+import ai.neargo.shop.promotion.service.CouponGrantService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +23,9 @@ import java.util.Set;
 
 /**
  * 见 {@link FissionInviteService}。活动是 {@code pmt_activity} 的 FISSION 行，台账是 {@code pmt_invite}，
- * 都在会员营销库（TDD-会员营销库收敛 P6-F）；奖励仍发旧券（主库）。
+ * 都在会员营销库（TDD-会员营销库收敛 P6-F），奖励券也在那里。
  *
- * <p>记一次邀请跑在编号事务（主库，发券）里，邀请行单写会员营销库。已知取舍：券已发出而邀请行写入失败时，
+ * <p>奖励先发、邀请行后写，各自提交。已知取舍：券已发出而邀请行写入失败时，
  * 同一被邀请人重试会再发 —— 窗口只在写库异常时出现。
  */
 @Service
@@ -46,16 +46,16 @@ public class FissionInviteServiceImpl implements FissionInviteService {
     private final InviteMapper inviteMapper;
     private final ActivityMapper activityMapper;
     private final AttributionRuleMapper ruleMapper;
-    private final CouponService couponService;
+    private final CouponGrantService coupons;
 
     public FissionInviteServiceImpl(InviteMapper inviteMapper,
                                     ActivityMapper activityMapper,
                                     AttributionRuleMapper ruleMapper,
-                                    CouponService couponService) {
+                                    CouponGrantService coupons) {
         this.inviteMapper = inviteMapper;
         this.activityMapper = activityMapper;
         this.ruleMapper = ruleMapper;
-        this.couponService = couponService;
+        this.coupons = coupons;
     }
 
     @Override
@@ -142,12 +142,8 @@ public class FissionInviteServiceImpl implements FissionInviteService {
         try {
             int inviter = nz(campaign.getInviterRewardCount());
             int invitee = nz(campaign.getInviteeRewardCount());
-            for (int i = 0; i < inviter; i++) {
-                couponService.grantTo(row.getInviterUserNo(), campaign.getBenefitRef());
-            }
-            for (int i = 0; i < invitee; i++) {
-                couponService.grantTo(row.getInviteeUserNo(), campaign.getBenefitRef());
-            }
+            coupons.reward(row.getInviterUserNo(), campaign.getBenefitRef(), inviter, campaign.getActivityNo());
+            coupons.reward(row.getInviteeUserNo(), campaign.getBenefitRef(), invitee, campaign.getActivityNo());
             if (inviter + invitee > 0) {
                 row.setStatus(PmtInvite.REWARDED);
                 row.setRewardType(PmtActivity.BENEFIT_COUPON);

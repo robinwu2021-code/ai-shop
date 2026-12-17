@@ -56,4 +56,10 @@ public class EntTemplate extends BaseEntity {
     private String publishedBy;
     private LocalDateTime publishedAt;
     private LocalDateTime archivedAt;
+
+    /** 商家看到的券状态：停发记在单独一列，下架就是结束 */
+    public String couponStatus() {
+        if (DISABLED.equals(status)) return PmtCoupon.ENDED;
+        return Integer.valueOf(1).equals(issuePaused) ? PmtCoupon.PAUSED : PmtCoupon.ACTIVE;
+    }
 }

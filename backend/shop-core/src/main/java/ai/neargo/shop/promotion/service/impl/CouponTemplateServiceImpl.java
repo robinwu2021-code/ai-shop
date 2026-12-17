@@ -11,10 +11,12 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.entity.EntTemplate;
+import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
 import ai.neargo.shop.promotion.entity.PmtActivityScope;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.mapper.EntTemplateMapper;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper;
 import ai.neargo.shop.promotion.mapper.PmtActivityScopeMapper;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
@@ -25,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 商家券模板（TDD-券迁移 P1）。
+ * 券模板，商家与平台同一套（TDD-券迁移 P1、P4）。
  *
  * <p>模板、范围、额度都在会员营销库，写在同一个会员营销事务里；单据号登记与主体锁在主库事务里，包在外层。
  * 同一张券的改动以它的额度行为锁串行。主体由调用方按登录上下文给定、每条查询显式钉住，所以绕开数据域。
@@ -44,26 +47,28 @@ import tools.jackson.databind.ObjectMapper;
 public class CouponTemplateServiceImpl implements CouponTemplateService {
 
     private static final String TENANT = "MAIN";
-    private static final String CURRENCY = "CNY";
-    private static final String SCOPE_OWNER = "ENT_TEMPLATE";
+    static final String CURRENCY = "CNY";
+    static final String SCOPE_OWNER = "ENT_TEMPLATE";
 
     private record Policy(String scopeDesc) { }
 
     private final EntTemplateMapper templates;
     private final PmtActivityBudgetMapper quotas;
     private final PmtActivityScopeMapper scopes;
+    private final EntUsageMapper usages;
     private final CoreMarketingDocumentNumbers documentNumbers;
     private final StoreOwnershipWritePort ownership;
     private final ObjectMapper json;
     private final TransactionTemplate memberTx;
 
     public CouponTemplateServiceImpl(EntTemplateMapper templates, PmtActivityBudgetMapper quotas,
-            PmtActivityScopeMapper scopes, CoreMarketingDocumentNumbers documentNumbers,
+            PmtActivityScopeMapper scopes, EntUsageMapper usages, CoreMarketingDocumentNumbers documentNumbers,
             StoreOwnershipWritePort ownership, ObjectMapper json,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager memberTx) {
         this.templates = templates;
         this.quotas = quotas;
         this.scopes = scopes;
+        this.usages = usages;
         this.documentNumbers = documentNumbers;
         this.ownership = ownership;
         this.json = json;
@@ -85,9 +90,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         CouponSaveCmd rules = CouponSaveRules.normalize(cmd);
         return DataScopeContext.executeWithoutScope(() -> documentNumbers.transaction(
                 Map.of(DocumentType.MARKETING_COUPON_TEMPLATE, 1), () -> {
-                    ownership.lockEntityAndCheck(TENANT, entityNo);
+                    lockOwner(entityNo);
                     return memberTx.execute(tx -> view(rules.couponNo() == null || rules.couponNo().isBlank()
-                            ? create(entityNo, rules, operatorNo) : revise(entityNo, rules, operatorNo)));
+                            ? create(BizKey.next(BizKey.PROMO_COUPON), entityNo, rules, operatorNo, false)
+                            : revise(entityNo, rules, operatorNo)));
                 }));
     }
 
@@ -95,7 +101,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     @Transactional
     public CouponVO setStatus(String entityNo, String couponNo, String status) {
         return DataScopeContext.executeWithoutScope(() -> {
-            ownership.lockEntityAndCheck(TENANT, entityNo);
+            lockOwner(entityNo);
             return memberTx.execute(tx -> {
                 lockedQuota(couponNo);
                 EntTemplate current = require(entityNo, couponNo);
@@ -116,11 +122,95 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         });
     }
 
-    private EntTemplate create(String entityNo, CouponSaveCmd c, String operatorNo) {
+    @Override
+    public List<OwnedCoupon> ofMerchants(String entityNo) {
+        List<EntTemplate> rows = templates.selectList(Wrappers.<EntTemplate>lambdaQuery()
+                .eq(EntTemplate::getTenantNo, TENANT)
+                .in(EntTemplate::getKind, EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE)
+                .ne(EntTemplate::getEntityNo, PmtActivity.PLATFORM_ENTITY)
+                .notLikeRight(EntTemplate::getTemplateNo, CAMPAIGN_PREFIX)
+                .eq(entityNo != null && !entityNo.isBlank(), EntTemplate::getEntityNo, entityNo)
+                .inSql(EntTemplate::getId, EntTemplateMapper.LATEST_IDS)
+                .orderByDesc(EntTemplate::getCreatedAt, EntTemplate::getId));
+        Map<String, String> owner = rows.stream().collect(Collectors.toMap(EntTemplate::getTemplateNo, EntTemplate::getEntityNo));
+        return DataScopeContext.executeWithoutScope(() -> views(rows)).stream()
+                .map(v -> new OwnedCoupon(owner.get(v.couponNo()), v)).toList();
+    }
+
+    @Override
+    public Optional<CouponVO> find(String couponNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                Optional.ofNullable(templates.current(TENANT, couponNo)).map(this::view));
+    }
+
+    @Override
+    @Transactional
+    public CouponVO setBudget(String entityNo, String couponNo, long budgetMinor) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            lockOwner(entityNo);
+            return memberTx.execute(tx -> {
+                PmtActivityBudget quota = lockedQuota(couponNo);
+                // 低于已发出的敞口等于造出一个「已经超支」，而发出去的券收不回来
+                if (budgetMinor < 0 || budgetMinor > 0 && budgetMinor < issuedExposure(quota)) {
+                    throw BizException.of(budgetMinor < 0 ? ErrorCode.BAD_REQUEST : ErrorCode.CONFLICT);
+                }
+                changed(quotas.update(Wrappers.<PmtActivityBudget>lambdaUpdate()
+                        .eq(PmtActivityBudget::getId, quota.getId())
+                        .set(PmtActivityBudget::getBudgetLimitMinor, budgetMinor == 0 ? null : budgetMinor)));
+                return view(require(entityNo, couponNo));
+            });
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setArchived(String entityNo, String couponNo, boolean archived) {
+        DataScopeContext.executeWithoutScope(() -> {
+            lockOwner(entityNo);
+            return memberTx.execute(tx -> {
+                lockedQuota(couponNo);
+                changed(templates.update(Wrappers.<EntTemplate>lambdaUpdate()
+                        .eq(EntTemplate::getId, require(entityNo, couponNo).getId())
+                        .set(EntTemplate::getArchivedAt, archived ? now() : null)));
+                return null;
+            });
+        });
+    }
+
+    @Override
+    public void syncCampaign(String entityNo, CouponSaveCmd cmd, boolean running) {
+        CouponSaveCmd rules = CouponSaveRules.normalize(cmd);
+        DataScopeContext.executeWithoutScope(() -> documentNumbers.transaction(
+                Map.of(DocumentType.MARKETING_COUPON_TEMPLATE, 1), () -> {
+                    lockOwner(entityNo);
+                    return memberTx.execute(tx -> {
+                        EntTemplate current = templates.current(TENANT, rules.couponNo());
+                        if (current == null) {
+                            return create(rules.couponNo(), entityNo, rules, null, !running);
+                        }
+                        if (EntTemplate.DISABLED.equals(current.getStatus())) {
+                            return current;
+                        }
+                        EntTemplate change = change(revise(entityNo, rules, null));
+                        change.setIssuePaused(running ? 0 : 1);
+                        changed(templates.updateById(change));
+                        return change;
+                    });
+                }));
+    }
+
+    /** 平台券没有商家主体可锁 */
+    private void lockOwner(String entityNo) {
+        if (!PmtActivity.PLATFORM_ENTITY.equals(entityNo)) {
+            ownership.lockEntityAndCheck(TENANT, entityNo);
+        }
+    }
+
+    private EntTemplate create(String couponNo, String entityNo, CouponSaveCmd c, String operatorNo, boolean paused) {
         CouponSaveRules.check(c, 0, 0L);
-        EntTemplate row = version(BizKey.next(BizKey.PROMO_COUPON), entityNo, c, operatorNo);
+        EntTemplate row = version(couponNo, entityNo, c, operatorNo);
         row.setStatus(EntTemplate.ACTIVE);
-        row.setIssuePaused(0);
+        row.setIssuePaused(paused ? 1 : 0);
         changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "ent_template", row,
                 row.getTemplateNo(), templates::insert, EntTemplate::setDocumentNo));
         PmtActivityBudget quota = PmtActivityBudget.forTemplate(row.getTemplateNo());
@@ -134,7 +224,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         return row;
     }
 
-    /** 发布新的一版，旧版留着给已发出的券用。暂停、结束的状态随券走，不因改内容而变。 */
+    /** 发布新的一版，旧版留着给已发出的券用。暂停、结束、归档与建券时间随券走，不因改内容而变。 */
     private EntTemplate revise(String entityNo, CouponSaveCmd c, String operatorNo) {
         PmtActivityBudget quota = lockedQuota(c.couponNo());
         EntTemplate current = require(entityNo, c.couponNo());
@@ -143,6 +233,8 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         EntTemplate row = version(current.getTemplateNo(), entityNo, c, operatorNo);
         row.setStatus(current.getStatus());
         row.setIssuePaused(current.getIssuePaused());
+        row.setArchivedAt(current.getArchivedAt());
+        row.setCreatedAt(current.getCreatedAt());
         row.setEffectiveTo(current.getEffectiveTo());
         EntTemplate replaced = change(current);
         replaced.setStatus(EntTemplate.DISABLED);
@@ -170,7 +262,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 ? EntTemplate.STORE_EXCHANGE : EntTemplate.ORDER_COUPON);
         t.setEntityNo(entityNo);
         t.setTitle(c.title());
-        t.setFunder(PmtCoupon.BY_MERCHANT);
+        t.setFunder(PmtActivity.PLATFORM_ENTITY.equals(entityNo) ? PmtCoupon.BY_PLATFORM : PmtCoupon.BY_MERCHANT);
         t.setCurrency(CURRENCY);
         t.setBenefitMode(c.benefitMode());
         t.setBenefitValue(c.benefitValue());
@@ -239,11 +331,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private PmtActivityBudget lockedQuota(String couponNo) {
-        PmtActivityBudget row = quotas.selectOne(Wrappers.<PmtActivityBudget>lambdaQuery()
-                .eq(PmtActivityBudget::getTenantNo, TENANT)
-                .eq(PmtActivityBudget::getTargetType, PmtActivityBudget.TEMPLATE)
-                .eq(PmtActivityBudget::getTargetNo, couponNo)
-                .eq(PmtActivityBudget::getQuotaDimension, "TOTAL").last("FOR UPDATE"));
+        PmtActivityBudget row = quotas.lockTemplate(TENANT, couponNo);
         if (row == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -272,11 +360,14 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                         .in(PmtActivityScope::getVersionNo, rows.stream().map(EntTemplate::getVersionNo).toList())
                         .orderByAsc(PmtActivityScope::getSortNo, PmtActivityScope::getId))
                 .stream().collect(Collectors.groupingBy(PmtActivityScope::getVersionNo));
-        return rows.stream().map(t -> vo(t, quota.get(t.getTemplateNo()), scope.get(t.getVersionNo()))).toList();
+        Map<String, EntUsageMapper.Used> used = usages.byTemplate(TENANT, rows.stream().map(EntTemplate::getEntityNo).distinct().toList(),
+                        rows.stream().map(EntTemplate::getTemplateNo).toList())
+                .stream().collect(Collectors.toMap(EntUsageMapper.Used::no, Function.identity()));
+        return rows.stream().map(t -> vo(t, quota.get(t.getTemplateNo()), scope.get(t.getVersionNo()),
+                used.getOrDefault(t.getTemplateNo(), EntUsageMapper.Used.NONE))).toList();
     }
 
-    /** 已用次数与已支出取自 ent_usage；下单与核销迁过来之前（TDD P3）没有写入方，恒为 0 */
-    private CouponVO vo(EntTemplate t, PmtActivityBudget q, List<PmtActivityScope> scope) {
+    private CouponVO vo(EntTemplate t, PmtActivityBudget q, List<PmtActivityScope> scope, EntUsageMapper.Used used) {
         String scopeType = scope.getFirst().getScopeKind();
         List<String> refs = PmtCoupon.SCOPE_ALL.equals(scopeType) ? List.of()
                 : scope.stream().map(PmtActivityScope::getRefNo).toList();
@@ -289,18 +380,13 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 json.readValue(t.getPolicySnapshot(), Policy.class).scopeDesc(), t.getValidityMode(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), issueMode(t), t.getRedeemMode(),
                 t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitMinor(), exposure,
-                status(t), 0, 0L, t.getDocumentNo());
+                t.couponStatus(), used.times(), used.amountMinor(), t.getDocumentNo());
     }
 
     private String issueMode(EntTemplate t) {
         List<String> modes = List.of(json.readValue(t.getAllowedIssueModes(), String[].class));
         return modes.contains(PmtCoupon.ISSUE_CENTER) ? PmtCoupon.ISSUE_CENTER
                 : modes.contains(PmtCoupon.ISSUE_ACTIVITY) ? PmtCoupon.ISSUE_ACTIVITY : PmtCoupon.ISSUE_TARGETED;
-    }
-
-    private static String status(EntTemplate t) {
-        if (EntTemplate.DISABLED.equals(t.getStatus())) return PmtCoupon.ENDED;
-        return Integer.valueOf(1).equals(t.getIssuePaused()) ? PmtCoupon.PAUSED : PmtCoupon.ACTIVE;
     }
 
     /** 已发与占用中的都算已领：占用中的随时会变成已发 */

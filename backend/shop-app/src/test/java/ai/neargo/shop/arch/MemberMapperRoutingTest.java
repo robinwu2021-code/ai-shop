@@ -39,6 +39,12 @@ class MemberMapperRoutingTest {
             AttributionMappers.AttributionRuleMapper.class,
             // 券模板（TDD-券迁移 P1）
             ai.neargo.shop.promotion.mapper.EntTemplateMapper.class,
+            ai.neargo.shop.promotion.mapper.EntIssueBatchMapper.class,
+            ai.neargo.shop.promotion.mapper.EntGrantMapper.class,
+            ai.neargo.shop.promotion.mapper.EntInstanceMapper.class,
+            ai.neargo.shop.promotion.mapper.EntLedgerMapper.class,
+            ai.neargo.shop.promotion.mapper.EntUseIntentMapper.class,
+            ai.neargo.shop.promotion.mapper.EntUsageMapper.class,
             // 裂变邀请台账（P6-F）；裂变活动本身是 pmt_activity，走 ActivityMapper
             ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class,
             ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);

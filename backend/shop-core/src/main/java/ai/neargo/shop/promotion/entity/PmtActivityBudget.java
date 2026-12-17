@@ -53,4 +53,12 @@ public class PmtActivityBudget extends BaseEntity {
         row.setBudgetUsedMinor(0L);
         return row;
     }
+
+    /** 一个人领这张券的计数；上限看总量行 */
+    public static PmtActivityBudget forTemplateUser(String templateNo, String userNo) {
+        var row = forTemplate(templateNo);
+        row.setQuotaDimension("PER_USER");
+        row.setUserNo(userNo);
+        return row;
+    }
 }

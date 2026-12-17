@@ -9,6 +9,9 @@ import org.apache.ibatis.annotations.Select;
 /** 卡券模板（会员营销库）。 */
 public interface EntTemplateMapper extends MemberMarketingTableMapper<EntTemplate> {
 
+    /** 每张券最新一版的主键，拼在 {@code id IN (…)} 里 */
+    String LATEST_IDS = "SELECT MAX(id) FROM ent_template WHERE deleted = 0 GROUP BY tenant_no, template_no";
+
     /**
      * 一个主体的券，每张取最新一版，按建券先后倒序。次卡、储值卡不在内。
      *
@@ -32,4 +35,9 @@ public interface EntTemplateMapper extends MemberMarketingTableMapper<EntTemplat
             """)
     List<EntTemplate> latest(@Param("tenant") String tenant, @Param("entity") String entity,
                              @Param("templateNo") String templateNo, @Param("includeEnded") boolean includeEnded);
+
+    /** 一张券的最新一版，不限主体；没有返回空 */
+    @Select("SELECT * FROM ent_template WHERE tenant_no = #{tenant} AND template_no = #{templateNo} AND deleted = 0 "
+            + "AND kind IN ('ORDER_COUPON', 'STORE_EXCHANGE') ORDER BY id DESC LIMIT 1")
+    EntTemplate current(@Param("tenant") String tenant, @Param("templateNo") String templateNo);
 }

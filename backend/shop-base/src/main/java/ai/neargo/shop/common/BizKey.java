@@ -93,6 +93,14 @@ public final class BizKey {
     public static final String PROMO_USER_COUPON = "PU";
     /** 发放批次：一次定向发券 */
     public static final String PROMO_ISSUE = "PI";
+    /** 一次发放（{@code ent_grant}） */
+    public static final String PROMO_GRANT = "PG";
+    /** 卡券流水（{@code ent_ledger}） */
+    public static final String PROMO_LEDGER = "ELG";
+    /** 一次用券意图（{@code ent_use_intent}） */
+    public static final String PROMO_USE = "EUI";
+    /** 使用记录（{@code ent_usage}） */
+    public static final String PROMO_USAGE = "EUG";
     /** 优惠发生记录：一单命中了什么、一张券被用了第几次 */
     public static final String PROMO_APPLY = "PA";
     /** 活动（新模型 pmt_activity）。与老 mkt_campaign 的号分开 */

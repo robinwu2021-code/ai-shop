@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.mapper;
 
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
 import ai.neargo.shop.common.config.MemberMarketingTableMapper;
+import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -32,4 +33,25 @@ public interface PmtActivityBudgetMapper extends MemberMarketingTableMapper<PmtA
     int settle(@Param("tenant") String tenant, @Param("activity") String activity,
                @Param("quantity") int quantity, @Param("amount") long amount,
                @Param("usedQuantity") int usedQuantity, @Param("usedAmount") long usedAmount);
+
+    /** 券模板的总量行。发放与改券都先锁它：同一张券的写入在这里排队。 */
+    @Select("SELECT * FROM pmt_quota WHERE tenant_no=#{tenant} AND target_type='TEMPLATE' AND target_no=#{template} "
+            + "AND quota_dimension='TOTAL' AND deleted=0 FOR UPDATE")
+    PmtActivityBudget lockTemplate(@Param("tenant") String tenant, @Param("template") String template);
+
+    /** 每个人领了这张券几张。加锁读：要在总量行锁住之后读到别人刚提交的数 */
+    @Select("""
+            <script>
+            SELECT * FROM pmt_quota WHERE tenant_no=#{tenant} AND target_type='TEMPLATE' AND target_no=#{template}
+            AND quota_dimension='PER_USER' AND deleted=0 AND user_no IN
+            <foreach collection="users" item="user" open="(" separator="," close=")">#{user}</foreach> FOR UPDATE
+            </script>
+            """)
+    List<PmtActivityBudget> lockTemplateUsers(@Param("tenant") String tenant, @Param("template") String template,
+                                              @Param("users") List<String> users);
+
+    /** 记已发数与敞口：总量行与每人行同一句 */
+    @Update("UPDATE pmt_quota SET quota_used=quota_used+#{count},budget_used_minor=budget_used_minor+#{amount},"
+            + "version=version+1,updated_at=CURRENT_TIMESTAMP WHERE id=#{id}")
+    int addUsed(@Param("id") Long id, @Param("count") int count, @Param("amount") long amount);
 }

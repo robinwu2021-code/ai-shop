@@ -3,22 +3,28 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
+import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtApply;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.entity.PmtPeriod;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.MarketingSummaryService;
 import ai.neargo.shop.promotion.service.PeriodService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /** {@link MarketingSummaryService} 的实现。 */
 @Service
@@ -30,7 +36,8 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
 
     private final ApplyMapper applyMapper;
     private final ActivityMapper activityMapper;
-    private final CouponMapper couponMapper;
+    private final CouponTemplateService coupons;
+    private final EntUsageMapper usages;
     private final PeriodService periodService;
 
     /** 可报名的平台活动数（s01「平台活动」那一格）。setter 注入，缺了就是 0 */
@@ -42,10 +49,11 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
     }
 
     public MarketingSummaryServiceImpl(ApplyMapper applyMapper, ActivityMapper activityMapper,
-                                       CouponMapper couponMapper, PeriodService periodService) {
+                                       CouponTemplateService coupons, EntUsageMapper usages, PeriodService periodService) {
         this.applyMapper = applyMapper;
         this.activityMapper = activityMapper;
-        this.couponMapper = couponMapper;
+        this.coupons = coupons;
+        this.usages = usages;
         this.periodService = periodService;
     }
 
@@ -63,19 +71,26 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
                         .eq(PmtApply::getEntityNo, entityNo)
                         .ge(PmtApply::getAppliedAt, monthStart)
                         .isNull(PmtApply::getRevertedAt)));
-        long discount = applies.stream().mapToLong(a -> a.getAmountMinor() == null ? 0L : a.getAmountMinor()).sum();
-        int orders = (int) applies.stream().map(PmtApply::getOrderNo).filter(Objects::nonNull).distinct().count();
+        // 活动减的钱记在 pmt_apply，券减的钱记在 ent_usage；同一单两样都用了只算一单
+        List<EntUsage> used = DataScopeContext.executeWithoutScope(() ->
+                usages.selectList(Wrappers.<EntUsage>lambdaQuery()
+                        .select(EntUsage::getAmountMinor, EntUsage::getSourceOrderNo)
+                        .eq(EntUsage::getTenantNo, "MAIN")
+                        .eq(EntUsage::getEntityNo, entityNo)
+                        .eq(EntUsage::getUsageType, EntUsage.USE)
+                        .eq(EntUsage::getStatus, EntUsage.COMMITTED)
+                        .ge(EntUsage::getOccurredAt, LocalDateTime.ofInstant(Instant.ofEpochMilli(monthStart), ZoneOffset.UTC))));
+        long discount = applies.stream().mapToLong(a -> a.getAmountMinor() == null ? 0L : a.getAmountMinor()).sum()
+                + used.stream().mapToLong(EntUsage::getAmountMinor).sum();
+        int orders = (int) Stream.concat(applies.stream().map(PmtApply::getOrderNo), used.stream().map(EntUsage::getSourceOrderNo))
+                .filter(Objects::nonNull).distinct().count();
 
         int activities = DataScopeContext.executeWithoutScope(() ->
                 activityMapper.selectCount(Wrappers.<PmtActivity>lambdaQuery()
                         .eq(PmtActivity::getEntityNo, entityNo)
                         .eq(PmtActivity::getStatus, PmtActivity.RUNNING)
                         .isNull(PmtActivity::getArchivedAt))).intValue();
-        int coupons = DataScopeContext.executeWithoutScope(() ->
-                couponMapper.selectCount(Wrappers.<PmtCoupon>lambdaQuery()
-                        .eq(PmtCoupon::getEntityNo, entityNo)
-                        .eq(PmtCoupon::getStatus, PmtCoupon.ACTIVE)
-                        .isNull(PmtCoupon::getArchivedAt))).intValue();
+        int issuing = (int) coupons.list(entityNo, false).stream().filter(c -> PmtCoupon.ACTIVE.equals(c.status())).count();
 
         List<PeriodVO> open = periodService.list(entityNo, PmtPeriod.OPEN).stream()
                 .filter(p -> today.toString().equals(p.periodDate())).toList();
@@ -84,7 +99,7 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
         int periodsShort = periodService.list(entityNo, PmtPeriod.SHORT).size();
 
         // 团的两个数（差人的团、待报价）由门户层补：团在 marketing 域，见 SummaryVO#withGroups
-        return new SummaryVO(discount, orders, activities, coupons,
+        return new SummaryVO(discount, orders, activities, issuing,
                 periodQty, cutoff, periodsShort, 0, 0,
                 platformService == null ? 0 : platformService.forMerchant(entityNo, "ENROLLABLE").size());
     }
