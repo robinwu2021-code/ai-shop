@@ -2,6 +2,8 @@ package ai.neargo.shop.merchant.service;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.merchant.dto.StaffVO;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 商家员工账号（B-11.10）。
@@ -14,6 +16,9 @@ import ai.neargo.shop.merchant.dto.StaffVO;
  * 小程序走 C 端账号（{@code user_no}），App 走员工手机号（{@code login_phone}）。
  */
 public interface MerchantStaffService {
+    /** 当前岗位名称只用于显示，鉴权仍按角色编码和权限点。 */
+    Map<String, String> localRoleNames(String entity, List<String> codes);
+
 
     /**
      * 员工登录（App 路径）。手机号 + 验证码，<b>不建 C 端账号</b>。

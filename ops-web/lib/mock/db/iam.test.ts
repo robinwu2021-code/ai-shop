@@ -126,6 +126,6 @@ describe("审计日志（P-1.1.4）", () => {
 
   it("契约里没有删除/修改审计的方法（合规：不可篡改）", () => {
     const keys = Object.keys(iamMock);
-    expect(keys.filter((k) => /audit/i.test(k))).toEqual(["listAuditLogs"]);
+    expect(keys.filter((k) => /audit/i.test(k))).toEqual(["templateAudit", "listAuditLogs"]);
   });
 });

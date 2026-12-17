@@ -71,7 +71,7 @@ class BizRoleSingleSourceFlowTest {
     // ---------------------------------------------------------------- AC2 判权只按库
 
     @Test
-    @DisplayName("AC2 运营改了预置角色的权限码，持有者下一个请求就按库判权（不回落代码里的静态表）")
+    @DisplayName("AC2 旧运营写接口冻结，已授权员工权限不变")
     void builtin_role_points_in_db_decide_access() throws Exception {
         String owner = merchant("18700280001", "单一真源店");
         String store = firstStore(owner);
@@ -82,30 +82,13 @@ class BizRoleSingleSourceFlowTest {
                 .andExpect(jsonPath("$.code").value(0));
 
         String admin = TestLogin.admin(mvc(), json);
-        try {
+        for (String role : List.of("COURIER", "OWNER", "CLERK")) {
             mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roleCode\":\"COURIER\",\"points\":[\"biz:ship\"]}"))
-                    .andExpect(jsonPath("$.code").value(0))
-                    .andExpect(jsonPath("$.data.perms[0]").value("biz:ship"));
-            mvc().perform(get("/biz/order").header("Authorization", "Bearer " + staff))
-                    .andExpect(jsonPath("$.code").value(70006));
-            assertThat(perms(staff)).containsExactly("biz:ship");
-        } finally {
-            mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"roleCode\":\"COURIER\",\"points\":[\"biz:ship\",\"biz:order:view\"]}"))
-                    .andExpect(jsonPath("$.code").value(0));
+                            .content("{\"roleCode\":\"" + role + "\",\"points\":[\"biz:ship\"]}"))
+                    .andExpect(jsonPath("$.code").value(10403));
         }
-        // 老板角色不可改，管人的码授不出去
-        mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleCode\":\"OWNER\",\"points\":[\"biz:ship\"]}"))
-                .andExpect(jsonPath("$.code").value(10403));
-        mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + admin)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleCode\":\"CLERK\",\"points\":[\"biz:store:admin\"]}"))
-                .andExpect(jsonPath("$.code").value(70015));
+        assertThat(perms(staff)).contains("biz:order:view");
         // 商家拿不到这个端点
         mvc().perform(put("/ops/biz-role/points").header("Authorization", "Bearer " + owner)
                         .contentType(MediaType.APPLICATION_JSON)

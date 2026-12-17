@@ -13,7 +13,7 @@ public final class MysqlStoreRoleFixture {
     }
 
     public static void install(JdbcTemplate jdbc) throws IOException {
-        for (String table : List.of("mch_grant", "mch_group", "mch_role_point")) {
+        for (String table : List.of("mch_grant", "mch_group", "mch_role_point", "mch_role_local")) {
             create(jdbc, ddl(), table);
         }
         jdbc.execute("ALTER TABLE mch_entity ADD COLUMN management_no VARCHAR(64)");

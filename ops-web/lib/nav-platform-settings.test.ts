@@ -16,7 +16,7 @@ const REPORTING_HREFS = new Set(["/mall?tab=global-orders", "/mall?tab=global-cl
 // 接口资源（V680，TDD-网关层与统一权限 §2.23）：挂 system:param:read 的新叶子，有这个码的角色各多这一条
 const API_RESOURCE_HREF = "/system?tab=apiResource";
 // 发票模块的「电子发票」（/e-invoices，invoice V10 / V14）与报表、API 资源一样是本次快照之后新增的菜单点
-const ADDED_HREFS = new Set([...REPORTING_HREFS, API_RESOURCE_HREF, "/e-invoices"]);
+const ADDED_HREFS = new Set([...REPORTING_HREFS, API_RESOURCE_HREF, "/e-invoices", "/iam?tab=templates"]);
 const LEGACY_ADMISSION_HREFS = new Set(["/merchants?tab=on-behalf", "/merchants?tab=self-operated"]);
 const canonicalHrefs = (values: string[]) => [...new Set(values.map(href => LEGACY_ADMISSION_HREFS.has(href) ? "/merchants" : href))].sort();
 /** V736（TDD-进销存独立服务与多业态 §2.36）作用后的快照：链条画像整页撤掉，库存页改由 shop.inventory.console 门着 */
@@ -44,8 +44,8 @@ describe("platform settings incremental migration", () => {
       href: l.href, perm: l.perm, ready: l.ready, phase: l.phase, soon: l.soon, gated: l.gated, matrix: l.matrix,
     })).sort((a, b) => a.href.localeCompare(b.href));
     expect(identities(before as NavSection[])).toHaveLength(151);
-    // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
-    expect(identities(NAV)).toHaveLength(154);
+    // 155 = 原 154 + 角色模板 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）
+    expect(identities(NAV)).toHaveLength(155);
     const admission = NAV.flatMap(s => s.children ?? []).find(l => l.href === "/merchants")!;
     expect(admission.legacyHrefs).toEqual([...LEGACY_ADMISSION_HREFS]);
     expect(admission.anyPerms).toEqual(["merchant:apply:audit", "merchant:apply:onbehalf", "merchant:selfop:create"]);
@@ -104,6 +104,7 @@ it("keeps generated ACTION ownership independent of settings display order", () 
   const payCenter = Object.fromEntries(PAY_CENTER_ACTION_CODES.map((c) => [`ACT__PAY_${c}`, "OPS_FINANCE"]));
   expect(owners).toEqual({ ...actionOwnersBefore, ...payCenter, ACT__MERCHANT_SELFOP_CREATE: "OPS_MERCHANT", ACT__MERCHANT_APPLY_ONBEHALF: "OPS_MERCHANT",
     ACT__SYSTEM_API_RESOURCE_UPDATE: "OPS_IAM",
+    ACT__IAM_TEMPLATE_EDIT: "OPS_IAM", ACT__IAM_TEMPLATE_PUBLISH: "OPS_IAM",
     // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
     ACT__FINANCE_INVOICE_CREDENTIAL: "OPS_FINANCE" });
 });

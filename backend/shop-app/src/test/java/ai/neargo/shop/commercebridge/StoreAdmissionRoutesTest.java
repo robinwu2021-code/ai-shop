@@ -12,6 +12,11 @@ class StoreAdmissionRoutesTest {
     @Test
     @DisplayName("★★ 只描述 B 端入口；路径变量、通配方法都能匹配")
     void describesMerchantRoutesOnly() {
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-templates")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-template/diff")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/role-template/adopt")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("POST", "/biz/role-template/apply")).doesNotStartWith("DENY");
+        assertThat(StoreAdmissionRoutes.describe("GET", "/biz/role-template/apply")).startsWith("DENY");
         assertThat(StoreAdmissionRoutes.describe("GET", "/ops/auth/me")).isNull();
         assertThat(StoreAdmissionRoutes.describe("GET", "/mp/goods")).isNull();
         assertThat(StoreAdmissionRoutes.describe("GET", null)).isNull();

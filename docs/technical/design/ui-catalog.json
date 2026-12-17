@@ -2035,7 +2035,7 @@
     {
       "key": "ops-web",
       "label": "运营端",
-      "count": 168,
+      "count": 169,
       "domains": [
         {
           "name": "平台设置",
@@ -2153,6 +2153,19 @@
               "proto": null,
               "protoUrl": null,
               "preview": "http://localhost:3000/iam?tab=roles"
+            },
+            {
+              "app": "ops-web",
+              "route": "/iam?tab=templates",
+              "title": "角色模板",
+              "domain": "平台设置",
+              "group": "权限管理",
+              "matrix": "P-1.1",
+              "tab": false,
+              "status": "已实现",
+              "proto": null,
+              "protoUrl": null,
+              "preview": "http://localhost:3000/iam?tab=templates"
             },
             {
               "app": "ops-web",
@@ -4320,5 +4333,5 @@
       ]
     }
   ],
-  "total": 346
+  "total": 347
 }

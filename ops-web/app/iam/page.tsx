@@ -46,7 +46,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PagedTable } from "@/components/ui/paged-table";
 
 type Copy = (typeof IAM_COPY)["zh"];
-const TAB_KEYS = ["staffs", "roles", "menu", "audit"] as const;
+const TAB_KEYS = ["staffs", "roles", "templates", "menu", "audit"] as const;
 
 const ROLES = Object.keys(ROLE_LABEL) as Role[];
 const isScopedRole = (code: string) => SCOPED_ROLES.some((role) => toBackendRole(role) === toBackendRole(code));
@@ -613,7 +613,7 @@ function IamInner() {
     <div>
       <TabHeader tabs={tabs} value={tab} onChange={setTab} />
 
-      {tab !== "audit" && !canGrant && (
+      {tab !== "audit" && tab !== "templates" && !canGrant && (
         <ReadOnlyNotice what={c.readOnlyWhat} perm="iam:role:grant" note={c.readOnlyNote} className="mb-3" />
       )}
 
@@ -663,7 +663,7 @@ function IamInner() {
         </div>
       )}
 
-      {tab !== "roles" && (
+      {tab !== "roles" && tab !== "templates" && (
         <Toolbar
           search={keyword}
           onSearch={(v) => { setKeyword(v); setPage(1); }}
@@ -706,8 +706,7 @@ function IamInner() {
         />
       )}
 
-      {/* 商家端预置角色（PUT /ops/biz-role/points）：与运营角色同一权限码 iam:role:grant，放在运营角色表下面 */}
-      {tab === "roles" && <BizRolesSection canGrant={canGrant} />}
+      {tab === "templates" && allow("iam:template:read") && <BizRolesSection canEdit={allow("iam:template:edit")} canPublish={allow("iam:template:publish")} />}
 
       {/*
         权限配置改成「表格 + 抽屉」，不用左右分栏 —— 与页面其它主操作

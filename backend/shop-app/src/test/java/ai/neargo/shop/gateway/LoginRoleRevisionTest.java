@@ -32,6 +32,7 @@ class LoginRoleRevisionTest {
         db.update("insert into mch_role values(1,'MAIN','*','R',1,0),(2,'MAIN','E','R',1,0)");
         db.update("insert into mch_role_point values(1,'MAIN','*','R','all'),(2,'MAIN','E','R','cash')");
         db.update("insert into mch_grant values(1,'MAIN','M','MCH:A','STORE','S','ROLE','R','ACTIVE',0,'2020-01-01',null)");
+        db.execute("CREATE TABLE mch_role_local(tenant_no varchar,entity_no varchar)");
         var grants = new StoreRoleGrants(db);
         var first = new RolePointStore(db);
         var second = new RolePointStore(db);
@@ -66,6 +67,10 @@ class LoginRoleRevisionTest {
             assertThat(cache.effectivePoints(List.of(current)).get(key)).containsExactly("view");
         });
         db.update("update mch_grant set valid_to='2021-01-01'");
+        assertThat(grants.loginRoles("A","E")).isEmpty();
+        db.update("insert into mch_role_local values('MAIN','E')");
+        db.update("update mch_grant set valid_to=null");
+        db.update("update mch_role set deleted=1 where entity_no='E'");
         assertThat(grants.loginRoles("A","E")).isEmpty();
         db.update("update mch_grant set valid_to=null,status='REVOKED'");
         assertThat(grants.loginRoles("A","E")).isEmpty();

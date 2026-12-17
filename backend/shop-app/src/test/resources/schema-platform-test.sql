@@ -870,4 +870,10 @@ CREATE TABLE IF NOT EXISTS mch_login_credential (
   CONSTRAINT mch_login_credential__uk_cred_lookup UNIQUE (tenant_no, scope_key, cred_type, lookup_value)
 );
 
+CREATE TABLE IF NOT EXISTS mch_role_local (
+  tenant_no VARCHAR(32) NOT NULL,
+  entity_no VARCHAR(32) NOT NULL,
+  PRIMARY KEY (tenant_no,entity_no)
+);
+
 CREATE TRIGGER IF NOT EXISTS mch_role_perms_to_points AFTER INSERT, UPDATE, DELETE ON mch_role FOR EACH ROW CALL "ai.neargo.shop.support.RolePermsToPointsTrigger";

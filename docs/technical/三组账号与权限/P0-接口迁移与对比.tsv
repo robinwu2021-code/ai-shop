@@ -135,3 +135,7 @@ B1	A1004	GET /biz/order/delivery-tasks	BizCourierController.tasks	STATIC	biz:del
 B1	A1005	POST /biz/order/delivery-completions	BizCourierController.complete	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
 B1	A0331	GET /biz/review	BizReviewController.list	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
 B1	A1007	POST /biz/review/replies	BizReviewController.replyByNumber	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B2a	A1008	GET /biz/role-templates	BizRoleTemplateController.templates	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1009	POST /biz/role-template/adopt	BizRoleTemplateController.adopt	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1010	GET /biz/role-template/diff	BizRoleTemplateController.diff	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
+B2a	A1011	POST /biz/role-template/apply	BizRoleTemplateController.apply	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份

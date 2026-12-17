@@ -116,6 +116,12 @@ export interface IamApi {
    * 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）。
    * 判权只读库里的 `mch_role_point`，改预置角色的码就是在这里改，不发版。
    */
+  templates(): Promise<RoleTemplate[]>;
+  templateAudit(templateCode: string): Promise<{ actor: string; action: string; time: string; reason: string }[]>;
+  templateHistory(templateCode: string): Promise<RoleTemplate[]>;
+  saveTemplate(cmd: TemplateCommand): Promise<void>;
+  publishTemplate(cmd: TemplateCommand): Promise<void>;
+  setAvailability(cmd: TemplateCommand): Promise<void>;
   listBizRoles(): Promise<BizBuiltinRoles>;
   /** 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`）；对所有商家下一个请求就生效 */
   setBizRolePoints(roleCode: string, points: string[]): Promise<BizRole>;
@@ -124,3 +130,11 @@ export interface IamApi {
 /** 一个 B 端角色：码、名、权限码与一一对应的中文说明（说明由后端给，前端不抄） */
 export interface BizRole { roleCode: string; name: string; builtin: boolean; perms: string[]; permLabels: string[]; usedBy: number }
 export interface BizBuiltinRoles { roles: BizRole[]; points: { code: string; label: string }[] }
+
+export interface RoleTemplate {
+  meta: { category: string; description: string; industry: string; tier: string; sortNo: number };
+  templateCode: string; rev: number; name: string; points: string[]; draft: boolean;
+  availability: "OPEN" | "CLOSED" | "ARCHIVED"; audience: "ALL" | "ALLOWLIST";
+  entities: string[]; lockVersion: number; adoptedCount: number; publishedPoints: string[];
+}
+export type TemplateCommand = Partial<RoleTemplate> & { templateCode: string; expectedVersion: number; reason: string };

@@ -42,6 +42,11 @@ class PasswordTargetTest {
         a.setStatus("DISABLED");
         assertThrows(BizException.class, () -> service.passwordTarget("E", "S", "M", "1007"));
         a.setStatus(MchAccount.ACTIVE);
+        a.setEntityNo("E");
+        var localManager = new StoreRoleGrants.StoreRole("A","S","R123");
+        when(grants.ofAccounts(List.of("A"))).thenReturn(List.of(localManager));
+        when(grants.hasManagerOrigin("E", List.of("R123"))).thenReturn(true);
+        assertThrows(BizException.class, () -> service.passwordTarget("E", "S", "M", "1007"));
         when(grants.ofAccounts(List.of("A"))).thenReturn(List.of(clerk, new StoreRoleGrants.StoreRole("A","S2","MANAGER")));
         assertThrows(BizException.class, () -> service.passwordTarget("E", "S", "M", "1007"));
         when(grants.ofAccounts(List.of("A"))).thenReturn(List.of(clerk));

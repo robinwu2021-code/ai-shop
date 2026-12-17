@@ -1,6 +1,8 @@
 package ai.neargo.shop.merchant.api.ops;
 
 import ai.neargo.shop.auth.Perms;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.RoleVO;
 import ai.neargo.shop.merchant.service.MerchantRoleService;
 import jakarta.validation.Valid;
@@ -36,16 +38,16 @@ public class OpsBizRoleController {
 
     /** 预置角色（不含 OWNER）各自的权限码 + 可授的码表，供运营端编辑界面勾选 */
     @GetMapping("/ops/biz-roles")
-    @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
+    @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "') or @perm.can('" + Perms.TEMPLATE_READ + "')")
     public MerchantRoleService.BuiltinRoles builtinRoles() {
         return roleService.builtinRoles();
     }
 
-    /** 整体替换一个预置角色的权限码；对所有商家下一个请求就生效。OWNER 不可改。 */
+    /** 旧版本写入口冻结，避免未迁移主体被批量修改。 */
     @PutMapping("/ops/biz-role/points")
     @PreAuthorize("@perm.can('" + Perms.IAM_ROLE_GRANT + "')")
     public RoleVO replacePoints(@RequestBody @Valid PointsReq req) {
-        return roleService.updateBuiltinPoints(req.roleCode(), req.points());
+        throw BizException.of(ErrorCode.FORBIDDEN);
     }
 
     /**

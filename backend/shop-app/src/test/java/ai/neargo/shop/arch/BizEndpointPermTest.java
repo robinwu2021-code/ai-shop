@@ -798,6 +798,10 @@ class BizEndpointPermTest {
                     // 角色定义（V71 自定义角色）。与员工管理同一档 ——
                     // **能改角色 = 能一次性改掉所有持有者的能力**，比给某个人授权影响更大
                     put("/biz/roles", BizPerms.STORE_ADMIN);
+                    put("/biz/role-templates", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/adopt", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/diff", BizPerms.STORE_ADMIN);
+                    put("/biz/role-template/apply", BizPerms.STORE_ADMIN);
                     put("/biz/role-perms", BizPerms.STORE_ADMIN);
                     put("/biz/role", BizPerms.STORE_ADMIN);
                     put("/biz/role/{roleCode}", BizPerms.STORE_ADMIN); // 旧路径别名，pocket 切换后删除
@@ -1436,7 +1440,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(136);
+        assertThat(ledger).hasSize(140);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

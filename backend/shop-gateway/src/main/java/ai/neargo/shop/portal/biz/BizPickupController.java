@@ -98,6 +98,7 @@ public class BizPickupController {
         return new BizContextVO(ctx.merchantNo(), ctx.currentStoreNo(), ctx.owner(),
                 List.copyOf(ctx.storeNos()), List.copyOf(ctx.pickupNos()),
                 List.copyOf(ctx.groupNos()), List.copyOf(ctx.staffRoles()),
+                ctx.owner() ? Map.of() : staffService.localRoleNames(ctx.merchantNo(), List.copyOf(ctx.staffRoles())),
                 // **与判权同一个来源**（含自定义角色）：这里另算一遍的话，
                 // 只有自定义角色的人会看到一个什么入口都没有的经营台
                 List.copyOf(ctx.effectivePerms()),
@@ -171,7 +172,7 @@ public class BizPickupController {
     public record BizContextVO(String merchantNo, String currentStoreNo, boolean owner,
                                List<String> storeNos, List<String> pickupNos,
                                List<String> groupNos,
-                               List<String> staffRoles, List<String> perms,
+                               List<String> staffRoles, Map<String, String> staffRoleNames, List<String> perms,
                                /**
                                 * 主体已获批的经营类目码（如 {@code ["FRESH_VEG"]}）。
                                 * 与 {@code prd_category.requiredCode} 比对 —— 端上用它

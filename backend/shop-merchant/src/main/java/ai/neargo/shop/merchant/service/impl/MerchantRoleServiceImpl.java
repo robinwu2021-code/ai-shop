@@ -82,13 +82,14 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
          * 所以这条日志要写清楚改成了什么 —— 事后问「他怎么突然能改价了」，
          * 答案就在这一行里。
          */
+        String oldName = r.getName();
         String before = labels(points.of(r.getEntityNo(), roleCode));
         r.setName(clean);
         updateVersion(r);
         points.replaceAfterRoleWrite(r.getEntityNo(), roleCode, sorted(codes));
 
         audit.role(merchantNo, StaffAuditLogger.ROLE_UPDATE, roleCode,
-                "角色「" + clean + "」权限：" + before + " → " + labels(codes));
+                "角色「" + oldName + "」→「" + clean + "」权限：" + before + " → " + labels(codes));
         return toVO(r, codes, usageOf(merchantNo).getOrDefault(roleCode, 0L).intValue());
     }
 
@@ -97,7 +98,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
     public void delete(String merchantNo, String roleCode) {
         MchRole r = requireCustom(merchantNo, roleCode);
         long inUse = usageOf(merchantNo).getOrDefault(roleCode, 0L);
-        if (inUse > 0) {
+        if (inUse > 0 || grantMapper.hasReferences(merchantNo, roleCode)) {
             /*
              * 还有人持有 —— 删掉的后果是那些人的权限凭空消失，
              * 而他们只会看到「昨天还能做的事今天点不动了」。
@@ -121,7 +122,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
         MchRole r = DataScopeContext.executeWithoutScope(() ->
                 roleMapper.selectOne(Wrappers.<MchRole>lambdaQuery()
                         .eq(MchRole::getEntityNo, MchRole.BUILTIN_ENTITY)
-                        .eq(MchRole::getRoleCode, roleCode).last("limit 1")));
+                        .eq(MchRole::getRoleCode, roleCode).last("limit 1 for update")));
         if (r == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -200,7 +201,8 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
 
     private static String requireName(String name) {
         String clean = name == null ? "" : name.trim();
-        if (clean.isEmpty() || clean.length() > 16) {
+        if (clean.isEmpty() || clean.length() > 16 || Set.of("店主", "老板", "老闆").contains(clean)
+                || "OWNER".equalsIgnoreCase(clean)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         return clean;
@@ -218,8 +220,8 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
     private MchRole requireCustom(String merchantNo, String roleCode) {
         MchRole r = DataScopeContext.executeWithoutScope(() ->
                 roleMapper.selectOne(Wrappers.<MchRole>lambdaQuery()
-                        .in(MchRole::getEntityNo, List.of(merchantNo, MchRole.BUILTIN_ENTITY))
-                        .eq(MchRole::getRoleCode, roleCode).last("limit 1")));
+                        .in(MchRole::getEntityNo, grantMapper.roleOwners(merchantNo))
+                        .eq(MchRole::getRoleCode, roleCode).last("limit 1 for update")));
         if (r == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
@@ -236,7 +238,7 @@ public class MerchantRoleServiceImpl implements MerchantRoleService {
     private List<MchRole> rolesOf(String merchantNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 roleMapper.selectList(Wrappers.<MchRole>lambdaQuery()
-                        .in(MchRole::getEntityNo, List.of(merchantNo, MchRole.BUILTIN_ENTITY))
+                        .in(MchRole::getEntityNo, grantMapper.roleOwners(merchantNo))
                         .orderByDesc(MchRole::getBuiltin)
                         .orderByAsc(MchRole::getId)));
     }

@@ -224,6 +224,8 @@ def render():
         out.append(",\n".join(body))
         out.append(");")
         out.append("")
+    out.extend(["CREATE TABLE IF NOT EXISTS mch_role_local (", "  tenant_no VARCHAR(32) NOT NULL,",
+                "  entity_no VARCHAR(32) NOT NULL,", "  PRIMARY KEY (tenant_no,entity_no)", ");", ""])
     out.extend(TRIGGERS)
     out.append("")
     return "\n".join(out)

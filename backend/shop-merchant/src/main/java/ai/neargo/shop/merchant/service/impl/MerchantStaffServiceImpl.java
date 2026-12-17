@@ -503,6 +503,11 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         return requireManageable(require(merchantNo, mchAccountNo), byOwner, actorStoreNo);
     }
 
+    @Override
+    public Map<String, String> localRoleNames(String entity, List<String> codes) {
+        return roleGrants.localNames(entity, codes);
+    }
+
     private MchAccount requireManageable(MchAccount a, boolean byOwner, String actorStoreNo) {
         boolean globalLogin = a.getLoginNo() != null && DataScopeContext.executeWithoutScope(
                 () -> logins.byNo(a.getLoginNo()).map(MchLogin::global).orElse(false));
@@ -512,7 +517,8 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
             var roles = rolesOf(List.of(a));
             boolean inStore = actorStoreNo != null && roles.stream().anyMatch(r -> actorStoreNo.equals(r.storeNo()));
             boolean manager = roles.stream().anyMatch(r -> MchStoreRole.MANAGER.equals(r.role()));
-            if (!inStore || manager) throw notManageable();
+            if (!inStore || manager || roleGrants.hasManagerOrigin(a.getEntityNo(),
+                    roles.stream().map(StoreRoleGrants.StoreRole::role).toList())) throw notManageable();
         }
         return a;
     }
@@ -845,7 +851,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
          * <p>空角色由入参校验挡（{@code GrantReq.role @NotBlank}）；
          * 加员工顺带授权那条路传进来的空角色查不到定义，下面「可用角色」一样拒。
          */
-        if (MchStoreRole.OWNER_CODE.equals(role)) {
+        if (MchStoreRole.OWNER_CODE.equalsIgnoreCase(role)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         // 用 selectList 判有无而不是 exists()：后者生成 SELECT EXISTS(...)，
@@ -853,11 +859,10 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         boolean assignable = !DataScopeContext.executeWithoutScope(() ->
                 roleDefMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchRole>lambdaQuery()
                         .in(ai.neargo.shop.merchant.entity.MchRole::getEntityNo,
-                                List.of(merchantNo,
-                                        ai.neargo.shop.merchant.entity.MchRole.BUILTIN_ENTITY))
+                                roleGrants.roleOwners(merchantNo))
                         .eq(ai.neargo.shop.merchant.entity.MchRole::getRoleCode, role)
-                        .last("limit 1"))).isEmpty();
-        if (!assignable) {
+                        .last("limit 1 for update"))).isEmpty();
+        if (granted && !assignable) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
 
@@ -1036,8 +1041,7 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
                         roleDefMapper.selectList(
                                 Wrappers.<ai.neargo.shop.merchant.entity.MchRole>lambdaQuery()
                                         .in(ai.neargo.shop.merchant.entity.MchRole::getEntityNo,
-                                                List.of(merchantNo,
-                                                        ai.neargo.shop.merchant.entity.MchRole.BUILTIN_ENTITY))
+                                                roleGrants.roleOwners(merchantNo))
                                         .eq(ai.neargo.shop.merchant.entity.MchRole::getRoleCode, role)
                                         .last("limit 1")))
                 .stream().findFirst()

@@ -70,7 +70,9 @@ public final class MerchantMappers {
                       AND EXISTS (SELECT 1 FROM mch_group m WHERE m.tenant_no=g.tenant_no
                         AND CAST(m.management_no AS BINARY(256))=CAST(g.management_no AS BINARY(256)) AND m.status='ACTIVE' AND m.deleted=0)
                       AND (CAST(d.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
-                        OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role custom
+                        OR (d.entity_no='*' AND NOT EXISTS (SELECT 1 FROM mch_role_local ml
+                          WHERE ml.tenant_no=d.tenant_no AND ml.entity_no=e.entity_no)
+                          AND NOT EXISTS (SELECT 1 FROM mch_role custom
                           WHERE custom.tenant_no=d.tenant_no AND custom.deleted=0
                             AND CAST(custom.entity_no AS BINARY(256))=CAST(e.entity_no AS BINARY(256))
                             AND CAST(custom.role_code AS BINARY(256))=CAST(d.role_code AS BINARY(256)))))

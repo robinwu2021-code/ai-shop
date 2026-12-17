@@ -94,6 +94,7 @@ describe("菜单合并（2026-09-09，21 → 13）", () => {
    * （少一条菜单，人只会以为自己没权限，不会报障）。
    */
   const ADDED_SINCE_MERGE = new Set<string>([
+    "/iam?tab=templates",
     // Platform reporting V670: only SUPER_ADMIN receives these new menu points by default.
     "/mall?tab=global-orders", "/mall?tab=global-claims", "/mall?tab=cash-summary", "/mall?tab=cash-details",
     "/system?tab=storeIndustry", // Store industry maintenance, existing commerce catalog authority.
