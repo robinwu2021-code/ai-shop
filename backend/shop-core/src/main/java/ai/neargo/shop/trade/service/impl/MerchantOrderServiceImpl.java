@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -977,7 +978,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         java.time.LocalDate today = BusinessCalendar.current().today();
         java.time.LocalDateTime monthStart = BusinessCalendar.current().dayStartLocal(today.withDayOfMonth(1));
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
-                w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                w -> TransactedOrders.where(w)
                         .ge(OrdSubOrder::getCreatedAt, monthStart));
 
         int todayOrders = 0;
@@ -1024,7 +1025,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // ★ 一次扫完按店分组，不是逐店调 stats()：后者是 N 次全表扫，
         //   而门店数正是这个功能的自变量 —— 店越多越慢
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
-                w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                w -> TransactedOrders.where(w)
                         .ge(OrdSubOrder::getCreatedAt, monthStart));
 
         // [todayOrders, todayGmv, monthOrders, monthGmv, owned, attributed]
@@ -1107,7 +1108,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         java.time.LocalDateTime from =
                 BusinessCalendar.current().dayStartLocal(BusinessCalendar.current().today().minusDays(window - 1L));
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
-                w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                w -> TransactedOrders.where(w)
                         .ge(OrdSubOrder::getCreatedAt, from));
 
         // storeNo → (userNo → 该买家在这家店的单量)
@@ -1169,8 +1170,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
         // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
-                subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
                         .ge(OrdSubOrder::getCreatedAt, fromTs)
                         .lt(OrdSubOrder::getCreatedAt, toTs)));
 
@@ -1291,8 +1291,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
         java.util.Map<String, java.time.LocalDate> firstDay = new java.util.HashMap<>();
         DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(
-                        Wrappers.<OrdSubOrder>lambdaQuery()
-                                .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                        TransactedOrders.where(Wrappers.lambdaQuery())
                                 .in(OrdSubOrder::getUserNo, users)))
                 .forEach(o -> {
                     if (o.getCreatedAt() == null || o.getUserNo() == null) {
@@ -1324,8 +1323,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         java.time.LocalDateTime toTs = BusinessCalendar.current().dayStartLocal(to.plusDays(1));
 
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
-                subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
-                        .in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+                subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
                         .ge(OrdSubOrder::getCreatedAt, fromTs)
                         .lt(OrdSubOrder::getCreatedAt, toTs)));
         if (sold.isEmpty()) {
@@ -1451,7 +1449,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             return List.of();
         }
         List<OrdSubOrder> rows = scan(merchantNo, storeNos,
-                w -> w.in(OrdSubOrder::getStatus, OrdSubOrder.TRANSACTED).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH));
+                w -> TransactedOrders.where(w));
 
         // 按买家聚合。一个人在本店下过几单、花了多少、最后一次是什么时候
         java.util.Map<String, java.util.List<OrdSubOrder>> byUser = rows.stream()

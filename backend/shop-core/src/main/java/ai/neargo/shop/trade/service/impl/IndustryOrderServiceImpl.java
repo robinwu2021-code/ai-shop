@@ -58,11 +58,15 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.IndustryChannelOrderService;
 import ai.neargo.shop.trade.service.IndustryOrderAmendmentService;
@@ -120,6 +124,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     public void setProjection(StoreOrderProjection projection) {
         this.projection = projection;
     }
+    private TradeStatusWriter statusWriter;
+
+    /** 门店订单状态只经状态机改 */
+    @Autowired
+    public void setStatusWriter(TradeStatusWriter statusWriter) {
+        this.statusWriter = statusWriter;
+    }
+
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
@@ -527,26 +539,13 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                             OrdSubOrder.COMPLETED)
                                     .contains(sub.getStatus())) throw conflict();
                     if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
-                        sub.setStatus(OrdSubOrder.WAIT_FULFILL);
+                        statusWriter.order(sub, OrderEvent.ACCEPT_UNPAID, Actor.BUYER, identity.actorNo(),
+                                "已接单，待履约（未收款）", OrderContext.authorizedOnly());
                         sub.setUpdatedBy(identity.actorNo());
                         if (sub.getVerifyCode() == null)
                             sub.setVerifyCode(
                                     OrderServiceImpl.originalOwnerUnusedVerifyCode(subOrders));
                         if (subOrders.updateById(sub) != 1) throw conflict();
-                        var log = new OrdStatusLog();
-                        log.setTenantNo(identity.tenantNo());
-                        log.setSubOrderNo(sub.getStoreOrderNo());
-                        log.setAggregateType("ORDER");
-                        log.setAggregateNo(sub.getStoreOrderNo());
-                        log.setEvent("ACCEPT_UNPAID");
-                        log.setFromStatus(OrdSubOrder.WAIT_PAY);
-                        log.setStatus(OrdSubOrder.WAIT_FULFILL);
-                        log.setLabel("已接单，待履约（未收款）");
-                        log.setOperatorType(OrdStatusLog.BY_USER);
-                        log.setOperatorNo(identity.actorNo());
-                        log.setAt(System.currentTimeMillis());
-                        log.setCreatedAt(LocalDateTime.now());
-                        statusLogs.insert(log);
                     }
                     locked.setStatus("ACCEPTED");
                     locked.setUpdatedAt(LocalDateTime.now());
