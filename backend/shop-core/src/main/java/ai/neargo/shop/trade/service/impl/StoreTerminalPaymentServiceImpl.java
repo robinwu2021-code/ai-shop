@@ -1,5 +1,18 @@
 package ai.neargo.shop.trade.service.impl;
 
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.ACTIVE;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CANCELLED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CLOSING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CREATING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXCEPTION;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXPIRED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.FAILED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.PENDING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.RETURNED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.SUCCEEDED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
+
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -19,6 +32,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -69,15 +83,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private static final Logger log = LoggerFactory.getLogger(StoreTerminalPaymentServiceImpl.class);
     private static final String TENANT = "MAIN";
 
-    static final String CREATING = "CREATING", PENDING = "PENDING", UNKNOWN = "UNKNOWN", CLOSING = "CLOSING",
-            EXCEPTION = "EXCEPTION", SUCCEEDED = "SUCCEEDED", FAILED = "FAILED", EXPIRED = "EXPIRED",
-            CANCELLED = "CANCELLED", RETURNED = "RETURNED",
-            /** 收款码 / 付款链接被换码替下（ADR-071 Q1）：终态，不占子单；near-pay 拒绝换码时改回 PENDING */
-            REPLACED = "REPLACED";
-    /** 占用子单（与 active_key 生成列同一集合） */
-    static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
-    /** 还要向支付服务回查才能定的 */
-    static final Set<String> UNRESOLVED = Set.of(CREATING, PENDING, UNKNOWN, CLOSING);
     /** CREATING 回查不到支付单、超过这么久就当没建成（释放） */
     private static final Duration CREATE_GRACE = Duration.ofMinutes(2);
     private static final Duration RECONCILE_GRACE = Duration.ofSeconds(60);
@@ -678,11 +683,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     /** 条件迁移：当前状态在 {@code from} 里才改；返回是否改到 */
     private boolean transition(OrdTerminalPayment row, Set<String> from, String to, String failCode, String payOrderNo) {
-        var w = new UpdateWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo())
-                .in("status", from).set("status", to).set("updated_at", now()).setSql("version=version+1");
+        var w = CollectionAttemptStatus.move(TENANT, row.getAttemptNo(), from, to, now());
         if (failCode != null) w.set("fail_code", failCode);
         if (payOrderNo != null) w.set("pay_order_no", payOrderNo);
-        if (!ACTIVE.contains(to)) w.set("settled_at", now());
         return unscoped(() -> attempts.update(null, w)) == 1;
     }
 
