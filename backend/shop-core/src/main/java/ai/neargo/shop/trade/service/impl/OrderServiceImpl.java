@@ -341,7 +341,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private final SettlePort settlePort;
     private final OrderStatusLogMapper statusLogMapper;
 
-    /** 自动确认收货要跳过争议中的单（AFTER_SALE_OPEN），判据与结算入批同一份。 */
+    /** 自动确认收货要跳过争议中的单，判据与结算入批同一份。 */
     private final AfterSaleMapper afterSaleMapper;
     private final PickupQueryPort pickupPort;
     /** 自提点匹配的规则在聚落域一处（归属链 + 距离），这里只负责把商家的许可点喂进去 */
@@ -4362,20 +4362,6 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         String d = s.replaceAll("\\D", "");
         return d.length() < 11 ? null : d.substring(d.length() - 11);
     }
-
-    /**
-     * 售后未闭环的状态 —— 与 {@code SettleSourcePortImpl.AFTER_SALE_OPEN} 同一份口径。
-     *
-     * <p>两处各写一遍迟早分岔，而分岔的方向是危险的那一侧：漏登记一个状态，
-     * 争议中的单会被自动确认收货，等于替买家签了字。
-     */
-    private static final java.util.Set<String> AFTER_SALE_OPEN = java.util.Set.of(
-            ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
-            // 退货进行中（V403 拆自 REFUNDING）：漏登记的话，退货途中的单会被自动确认收货 / 结算
-            ai.neargo.shop.trade.entity.OrdAfterSale.WAIT_RETURN,
-            ai.neargo.shop.trade.entity.OrdAfterSale.RETURNING,
-            ai.neargo.shop.trade.entity.OrdAfterSale.REFUNDING,
-            ai.neargo.shop.trade.entity.OrdAfterSale.ARBITRATING);
 
     @Override
     public int autoConfirmReceipt(long now, int shippedDays) {

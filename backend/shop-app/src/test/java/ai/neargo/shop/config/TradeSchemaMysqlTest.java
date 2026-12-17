@@ -31,16 +31,20 @@ class TradeSchemaMysqlTest {
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
-            old.execute("CREATE TABLE ord_payment (id bigint PRIMARY KEY, offline_history json NULL)");
+            old.execute("CREATE TABLE ord_payment (id bigint PRIMARY KEY, tenant_no varchar(32), corrects_record_no varchar(32),"
+                    + " offline_history json NULL)");
             old.execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY, attempt_no varchar(32) NOT NULL,"
                     + " terminal_no varchar(64) NOT NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING')");
             old.execute("CREATE TABLE ord_terminal_refund (id bigint PRIMARY KEY, tenant_no varchar(32), store_order_no varchar(32))");
             old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32))");
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
                     + " order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
-                    + " inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
+                    + " admission_kind varchar(24) NULL, inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
             old.update("INSERT INTO ord_store_order (id, caller, inventory_lifecycle_version) VALUES (1, 'RETAIL', 1),"
                     + " (2, 'FOOD', 3), (3, 'FOOD', 2), (4, 'MEITUAN', 3), (5, NULL, NULL)");
+            // 餐饮的外部渠道单同样写库存口径 3，但它是真实成交
+            old.update("INSERT INTO ord_store_order (id, caller, inventory_lifecycle_version, admission_kind)"
+                    + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
             assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V4").isEqualTo(3);
@@ -54,7 +58,7 @@ class TradeSchemaMysqlTest {
                     + " AND c2.column_name = 'terminal_no'", String.class, existing)).isEqualTo("NO|YES");
             // V4 回填（订单领域 C1）：餐饮后付点菜单 DINE_BATCH，其余 NORMAL；之后必填
             assertThat(old.queryForList("SELECT order_kind FROM ord_store_order ORDER BY id", String.class))
-                    .containsExactly("NORMAL", "DINE_BATCH", "NORMAL", "NORMAL", "NORMAL");
+                    .containsExactly("NORMAL", "DINE_BATCH", "NORMAL", "NORMAL", "NORMAL", "NORMAL", "DINE_BATCH");
             assertThat(root.queryForObject("SELECT is_nullable FROM information_schema.columns WHERE table_schema = ?"
                     + " AND table_name = 'ord_store_order' AND column_name = 'order_kind'", String.class, existing)).isEqualTo("NO");
             assertThat(new JdbcTemplate(oldDs).queryForObject(

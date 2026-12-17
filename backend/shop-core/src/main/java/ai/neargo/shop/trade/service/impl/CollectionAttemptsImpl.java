@@ -102,6 +102,12 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
                 if (!storeOrderNo.equals(same.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
                 return new Begun(attemptNo, true, null, null);
             }
+            // 锁内再核一次：等锁期间可能已收清（记现金）或取消，按旧金额出码会让顾客多付一次
+            if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (!currency.equals(sub.getCurrency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+            long due = sub.getPayAmount() - settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
+            if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
             OrdTerminalPayment active = activeOf(storeOrderNo);
             String replaced = null, replacedStatus = null;
             if (active != null) {
