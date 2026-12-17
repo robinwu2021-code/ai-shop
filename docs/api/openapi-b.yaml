@@ -4812,6 +4812,8 @@ components:
               - type: "string"
                 const: "OWNER"
           description: "我在**当前门店**持有的角色（可多个）。老板恒为 `[\"OWNER\"]`"
+        staffRoleNames:
+          "$ref": "#/components/schemas/Record_string_string"
         categoryCodes:
           type: "array"
           items:
