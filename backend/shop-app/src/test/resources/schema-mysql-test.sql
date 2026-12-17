@@ -25934,6 +25934,11 @@ FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/payment/shift-cash'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
+UPDATE sys_api_resource
+SET handler='ai.neargo.shop.product.api.biz.BizRegisterController#registerProducts'
+WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products'
+  AND handler='ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts'
+$$
 -- ===== schema-platform-test-after.sql
 CREATE PROCEDURE t_store_role_revoke(IN p_account VARCHAR(64), IN p_store VARCHAR(64), IN p_role VARCHAR(64))
 BEGIN

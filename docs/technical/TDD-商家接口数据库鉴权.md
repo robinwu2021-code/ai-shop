@@ -97,3 +97,7 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 ### §2 补充 · 本人现金交班
 
 实测收款成功后收银员缺少全店查单权限，交班少计收入。新增 GET /biz/payment/shift-cash，openedAtMs 是本机开班毫秒时间，要求 pos:shift:own。交易库限定当前身份、主体、门店、币种、有效现金记录和时间，仅返回 count、amountMinor、currencyScale。V765 只补资源和规则，不改员工授权。测试同店两人隔离、时间范围、收银岗交班和七岗拒绝边界。纯现金岗有待同步单或读取失败时阻止不完整结算。其他渠道不使用该现金汇总。
+
+### §2 资源准入修正
+
+推送检查发现收银只读资源与后台商品查询同属控制器。独立 BizRegisterController，保持 GET /biz/register/products、响应、当前门店和权限不变。V766 仅替换 V764 登记的原处理器。先更新冻结清单与架构测试，再运行生成器、接口对账和编译闸门。

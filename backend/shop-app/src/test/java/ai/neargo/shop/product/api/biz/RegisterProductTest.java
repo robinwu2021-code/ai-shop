@@ -17,7 +17,7 @@ class RegisterProductTest {
                 null, 50L, "23456", null, null);
         var item = mock(GoodsVO.class);
         when(item.skus()).thenReturn(List.of(sku, standard));
-        var result = BizGoodsQueryController.RegisterProduct.from(item);
+        var result = BizRegisterController.RegisterProduct.from(item);
         assertThat(result.skus().getFirst().price()).isEqualTo(125L);
         assertThat(result.skus().get(1).price()).isEqualTo(200L);
         assertThat(result.getClass().getRecordComponents()).extracting(java.lang.reflect.RecordComponent::getName)

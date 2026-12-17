@@ -53,7 +53,8 @@ class BizP0PolicyTest {
                 new ClassPathResource("db/migration/V762__biz_action_p0.sql"),
                 new ClassPathResource("db/migration/V763__member_snapshot_all.sql"),
                 new ClassPathResource("db/migration/V764__register_products.sql"),
-                new ClassPathResource("db/migration/V765__own_shift_cash.sql"));
+                new ClassPathResource("db/migration/V765__own_shift_cash.sql"),
+                new ClassPathResource("db/migration/V766__register_handler.sql"));
         migrations.execute(ds);
         migrations.execute(ds);
         guard = new ApiActionGuard(new JdbcResourceStore(ds, mock(GatewayEndRuntimes.class)), List.of());

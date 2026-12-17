@@ -11,7 +11,6 @@ import ai.neargo.shop.product.service.MerchantGoodsService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestHeader;
 import java.util.List;
 
 /**
@@ -38,28 +37,6 @@ public class BizGoodsQueryController {
         this.goodsList = goodsList;
         this.categoryTrees = categoryTrees;
         this.spuStdService = spuStdService;
-    }
-
-    public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock) {}
-
-    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus) {
-        static RegisterProduct from(GoodsVO item) {
-            List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
-                    .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
-                            s.storePrice() == null ? s.price() : s.storePrice(), s.stock()))
-                    .toList();
-            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus);
-        }
-    }
-
-    @PreAuthorize("@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()")
-    @GetMapping("/biz/register/products")
-    public PageData<RegisterProduct> registerProducts(@RequestHeader("X-Store-No") String store,
-            @RequestParam(defaultValue = "1") long page, @RequestParam(defaultValue = "50") long size) {
-        var result = goodsList.list(BizContext.requireMerchantNo(), null, null, "ON_SALE",
-                store, Math.max(1, page), Math.max(1, Math.min(size, 50)));
-        return PageData.of(result.records().stream().map(RegisterProduct::from).toList(),
-                result.total(), result.page(), result.size());
     }
 
     /**
