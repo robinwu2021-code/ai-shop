@@ -290,3 +290,9 @@ it("checks terminal route and open work without issuing a command", async () => 
   expect(call(f,1).url).toBe("/pay/terminals/T%2F2/channel-configs");
   expect(f.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
 });
+
+it("closes a single unsubmitted payment with an audit reason", async () => {
+  const {f, api} = httpApi([]);
+  await api.terminals.closePayment("T/2","P/1","reason");
+  expect(call(f)).toMatchObject({url:"/pay/terminals/T%2F2/open-work/orders/P%2F1/close",method:"POST",body:{reason:"reason"}});
+});

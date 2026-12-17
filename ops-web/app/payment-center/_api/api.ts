@@ -358,7 +358,8 @@ export interface PayCenterApi {
   };
   /** NearPay terminal lifecycle. */
   terminals: {
-    openWork(no: string): Promise<{ kind: string; no: string; status: string }[]>;
+    openWork(no: string): Promise<import("../p3-binding").OpenItem[]>;
+    closePayment(no: string, payOrderNo: string, reason: string): Promise<import("../p3-binding").OpenItem[]>;
     configs(no: string): Promise<{ testMode: boolean; status: string }[]>;
     options(merchantNo: string, storeNo: string): Promise<import("../p3-binding").P3Options>;
     register(body: import("../p3-binding").P3Registration): Promise<TerminalRow>;
@@ -813,6 +814,7 @@ export function createHttpPayCenterApi(c: PayOpsClient, ports: Partial<ShopPorts
     terminals: {
       list: (q) => c.page("/terminals", q),
       detail: (no) => c.get(`/terminals/${e(no)}`),
+      closePayment: (no, order, reason) => c.command(`/terminals/${e(no)}/open-work/orders/${e(order)}/close`, { reason }, { idempotent: false }),
       openWork: no => c.get(`/terminals/${e(no)}/open-work`),
       configs: no => c.get(`/terminals/${e(no)}/channel-configs`),
       options: (merchantNo, storeNo) => c.get("/terminals/options", { merchantNo, storeNo }),

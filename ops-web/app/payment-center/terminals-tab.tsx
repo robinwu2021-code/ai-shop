@@ -12,8 +12,13 @@ import {
   ACTIVATION_STATES, TERMINAL_CONFIG_STATES, TERMINAL_DEVICE_STATUSES, type TerminalRow,
 } from "@/app/payment-center/_api/types";
 import { fmtTime, money } from "@/lib/utils";
-import { DetailLoader, useRun, useTabList, usePc } from "./shared";
+import { usePayCenterApi, DetailLoader, useRun, useTabList, usePc } from "./shared";
 import { TERMINALS_COPY } from "./terminals-copy";
+
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useCan } from "@/lib/use-can";
+import { canClosePayment, type OpenItem } from "./p3-binding";
 
 const NAME = "terminals";
 
@@ -46,7 +51,7 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
                       <div>{m.environment} · <strong>{typeof active?.testMode !== "boolean" ? "—" : active.testMode ? m.test : m.live}</strong></div>
                       <div>{m.work} · {work.length ? m.hold : m.clear}</div>
                       {work.map(w => <div key={w.kind + w.no}>
-                        {w.kind === "ORDER" ? m.payment : w.kind === "REFUND" ? m.refund : w.kind} · {w.no} · {w.status}
+                        {w.kind === "ORDER" ? m.payment : w.kind === "REFUND" ? m.refund : w.kind} · {w.no} · {w.status} <ClosePayment row={r} item={w} />
                       </div>)}
                     </div>;
                   }}
@@ -118,4 +123,26 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
       empty={m.empty}
     />
   );
+}
+
+function ClosePayment({ row, item }: { row: TerminalRow; item: OpenItem }) {
+  const { confirm, dialog } = useConfirm();
+  const m = useCopy(TERMINALS_COPY);
+  const api = usePayCenterApi();
+  const run = useRun(NAME);
+  const allow = useCan();
+  if (!canClosePayment(item)) return <span>{m.noClose}</span>;
+  if (!allow("pay:terminal:manage") || api.source !== "http") return null;
+  return <>
+    <Button size="sm" variant="ghost" onClick={() => void confirm({
+      title: m.closePay, desc: [row.storeNo, row.terminalNo, item.no, m.closeHint].join(" · "),
+      danger: true, requireReason: true, requireText: item.no,
+      action: reason => run(async () => {
+        const latest = await api.terminals.openWork(row.terminalNo);
+        if (!latest.some(w => w.no === item.no && canClosePayment(w))) throw new Error(m.noClose);
+        return api.terminals.closePayment(row.terminalNo, item.no, reason.trim());
+      }),
+    })}>{m.closePay}</Button>
+    {dialog}
+  </>;
 }

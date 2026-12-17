@@ -15,3 +15,8 @@ export function normalizeSn(raw: string) {
   const sn = raw.replace(/\s+/g, "").toUpperCase();
   return sn.length <= 64 ? sn : "";
 }
+
+export interface OpenItem { kind: string; no: string; status: string; closable: boolean }
+export function canClosePayment(w: Omit<OpenItem, "no">) {
+  return w.kind === "ORDER" && w.status === "AWAITING_PAYMENT" && w.closable === true;
+}

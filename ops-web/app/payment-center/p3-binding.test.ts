@@ -16,3 +16,11 @@ it("normalizes the hardware serial without truncation", () => {
   expect(normalizeSn(" ")).toBe("");
   expect(normalizeSn("A".repeat(65))).toBe("");
 });
+
+import { canClosePayment } from "./p3-binding";
+it("never closes a refund or a payment without explicit authorization eligibility", () => {
+  expect(canClosePayment({kind:"ORDER",status:"AWAITING_PAYMENT",closable:true})).toBe(true);
+  expect(canClosePayment({kind:"REFUND",status:"AWAITING_PAYMENT",closable:true})).toBe(false);
+  expect(canClosePayment({kind:"ORDER",status:"PROCESSING",closable:true})).toBe(false);
+  expect(canClosePayment({kind:"ORDER",status:"AWAITING_PAYMENT",closable:false})).toBe(false);
+});
