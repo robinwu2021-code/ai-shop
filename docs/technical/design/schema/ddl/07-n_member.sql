@@ -550,7 +550,8 @@ CREATE TABLE `pmt_quota` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_budget` (`tenant_no`, `activity_no`)
+  KEY `uk_budget` (`tenant_no`, `activity_no`),
+  KEY `ix_quota_target` (`tenant_no`, `target_type`, `target_no`, `quota_dimension`, `user_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='额度：活动或卡券的总量、每人限量、周期限量';
 
 CREATE TABLE `pmt_reservation` (
@@ -849,7 +850,9 @@ CREATE TABLE `ent_use_intent` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `ix_use_pending` (`tenant_no`, `status`, `expires_at`)
+  KEY `ix_use_pending` (`tenant_no`, `status`, `expires_at`),
+  KEY `ix_use_source` (`tenant_no`, `source_type`, `source_no`),
+  KEY `ix_use_operation` (`tenant_no`, `operation_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='使用意向：下单时打算用哪张';
 
 CREATE TABLE `ent_usage` (
