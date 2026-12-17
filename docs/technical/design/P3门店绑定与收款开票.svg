@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" lang="zh">
-<title>P3 门店绑定、收款和开票设计</title><desc>从运营端选择门店到设备激活。刷卡、扫码和固定码独立收款，同店确认后开票打印。解绑保留历史记录。</desc>
+<title>P3 门店绑定、收款和开票设计</title><desc>从运营端选择门店到设备激活。刷卡、扫码和固定码独立收款，扫码到账提示，实体刷卡按模式处理发票。解绑保留历史记录。</desc>
 <defs>
 <style>text{font-family:"PingFang SC","Microsoft YaHei",sans-serif;fill:#16304b;font-size:18px}.h{font-size:29px;font-weight:bold}.b{font-size:21px;font-weight:bold}.s{font-size:16px;fill:#415971}.f{fill:white;stroke:#c7d6e5}.a{stroke:#477490;stroke-width:2;fill:none;marker-end:url(#arr)}</style>
 <marker id="arr" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#477490"/></marker></defs>
@@ -16,9 +16,9 @@
 <text x="450" y="344" class="b">P3 展示动态码</text><text x="450" y="378">Pocket 建收款单，顾客扫码进 H5</text><text x="450" y="411" class="s">纯金额走快捷收银，有商品关联销售单</text>
 <text x="842" y="344" class="b">门店固定立牌码</text><text x="842" y="378">顾客扫立牌，H5 输入金额</text><text x="842" y="411" class="s">/public/standee/order → NearPay</text>
 <g class="a"><path d="M209 442V477"/><path d="M600 442V477"/><path d="M991 442V477"/></g>
-<rect x="40" y="480" width="1120" height="64" rx="10" fill="#16304b"/><text x="600" y="520" text-anchor="middle" class="b" style="fill:white">NearPay 支付成功 → ai-shop 验签与查单 → 同店订单列表、到账通知、开票资格检查</text>
+<rect x="40" y="480" width="1120" height="64" rx="10" fill="#16304b"/><text x="600" y="520" text-anchor="middle" class="b" style="fill:white">NearPay 支付成功 → ai-shop 验签与查单 → 同店订单刷新 → H5 到账卡片与台湾语音，扫码不派印</text>
 <path class="a" d="M600 544V570"/>
-<rect class="f" x="40" y="572" width="1120" height="80" rx="12"/><text x="60" y="605" class="b">符合开票规则 → 取得已开立发票 → 校验纸本资格 → 同店 P3 打印 58 mm 证明联 → 回写结果</text>
+<rect class="f" x="40" y="572" width="1120" height="80" rx="12"/><text x="60" y="605" class="b">实体刷卡 → 默认手动或自动开票 → 校验纸本资格 → 同店 P3 打印 58 mm 证明联 → 回写结果</text>
 <text x="60" y="634" class="s">载具、捐赠或未开票不自动出纸。设备缺纸只重试打印。结果不明先核实，防止重复出纸。</text>
 <rect x="40" y="680" width="1120" height="106" rx="12" fill="#fff0d8"/><text x="60" y="718" class="b">换店　　原店解绑 → 核对未结业务 → 旧终端退役、释放 SN → 新店重新绑定 → P3 重新激活</text>
 <text x="60" y="755">未结业务阻止解绑。历史交易留在原店，原门店固定码不随机器迁移。挂失和重置激活均不释放 SN。</text>

@@ -1425,3 +1425,29 @@ table.spec.hm-cmp{max-width:none}
 table.spec.hm-cmp td.same{color:var(--muted)}
 .card .stats{padding:4px 0}
 .hm-hero .group{padding:0}
+
+/* Pocket handheld receipt overlay */
+.rc-demo{max-width:420px;margin:30px auto;font:15px -apple-system,"PingFang TC",sans-serif;color:#17191b;padding:0 12px}
+.rc-demo header small{font-weight:700;letter-spacing:2px;color:#067654}
+.rc-demo h1{font-size:30px;margin:8px 0}
+.rc-demo header p,.rc-demo figcaption{color:#63676e;font-size:13px;line-height:1.6}
+.rc-demo figure{margin:18px auto;width:min(360px,100%)}
+.rc-demo figcaption{margin-bottom:8px}
+.rc-phone{position:relative;background:#f3f4f7;aspect-ratio:9/20;overflow:hidden;border-radius:22px}
+.rc-nav,.rc-tabs{padding:16px;background:#fff;font-weight:600}
+.rc-nav span{float:right}.rc-cart{padding:14px}.rc-cart>div:first-of-type{margin:14px 0;padding:14px;background:white;color:#818890;border-radius:12px}
+.rc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rc-grid div{background:#fff;border-radius:14px;overflow:hidden;text-align:center;padding-top:35px;background:linear-gradient(#e1edfa 70%,white 70%);color:#365875}.rc-grid div:nth-child(even){background:linear-gradient(#e9e5fb 70%,white 70%);color:#4b419b}
+.rc-grid b{display:block;margin:38px 0 0;padding:9px;text-align:left;color:#17191b}
+.rc-tabs,.rc-pay{position:absolute;bottom:0;width:100%;text-align:center;font-size:13px}.rc-pay{bottom:64px;left:4%;width:92%;border-radius:26px;padding:16px;background:#17191b;color:white}
+.rc-alert{position:absolute;top:12px;left:10px;right:10px;border-radius:20px;background:#142322;color:white;padding:14px 17px 13px;overflow:hidden;font-variant-numeric:tabular-nums}
+.rc-demo button{cursor:pointer;font:inherit;background:transparent;border:none;color:inherit;padding:0}
+.rc-head,.rc-amount,.rc-foot,.rc-method,.rc-controls{display:flex;align-items:center;gap:8px}
+.rc-head{color:#7df0bd;font-weight:600}.rc-head em{font:600 11px sans-serif;background:#493e29;color:#ffda8e;border-radius:5px;padding:2px 6px}
+.rc-head button{margin-left:auto;color:#d8e1df;font:24px/26px sans-serif;width:30px}
+.rc-amount{margin:4px 0 6px;align-items:baseline;gap:5px}.rc-amount span{font-size:18px;font-weight:600}.rc-amount strong{font:700 36px/1.15 -apple-system,sans-serif;letter-spacing:-1px}.rc-amount button{margin-left:auto;color:#8cedc1;font-size:13px;white-space:nowrap}
+.rc-method,.rc-foot{justify-content:space-between;font-size:14px}.rc-method time{color:#d4dedb}
+.rc-foot{border-top:1px solid #374845;margin-top:10px;padding-top:10px;font-size:12px;color:#bdccc8}
+.rc-alert i{position:absolute;bottom:0;left:0;height:3px;width:100%;background:#70eab5;transform-origin:left}
+.rc-controls{margin:12px 0}.rc-controls button,#rc-detail button{background:#142322;color:white;border-radius:24px;padding:12px;flex:1}
+#older:not(:empty){cursor:pointer;padding-top:10px;color:#7df0bd}#rc-detail{margin:auto;border:none;border-radius:18px;padding:24px}#rc-detail p{white-space:pre-line}
+@media(max-height:1000px){.rc-phone{max-height:65vh;min-height:390px}.rc-grid div:nth-child(n+3){display:none}}

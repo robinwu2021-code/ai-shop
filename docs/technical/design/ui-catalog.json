@@ -4227,7 +4227,30 @@
           ]
         }
       ]
+    },
+    {
+      "key": "pocket",
+      "label": "Pocket 手持端",
+      "count": 1,
+      "domains": [
+        {
+          "name": "钱",
+          "pages": [
+            {
+              "app": "pocket",
+              "route": "/pages/payment/receipt-banner",
+              "title": "收款到账通知",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s01",
+              "protoUrl": "../../../prototypes/pocket-receipt.html",
+              "preview": null
+            }
+          ]
+        }
+      ]
     }
   ],
-  "total": 339
+  "total": 340
 }

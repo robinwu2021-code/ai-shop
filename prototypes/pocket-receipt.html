@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-Hant" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket · 到帳通知</title><link rel="stylesheet" href="proto.css">
+<main class="rc-demo">
+<header><small>POCKET　/　P3</small><h1>收款通知</h1><p>點選「模擬到帳」預覽 6 秒通知。連按可測試多筆收款。</p></header>
+<figure id="s01"><figcaption><b>01　收銀頁 · 到帳通知</b></figcaption>
+<div class="rc-phone">
+<div class="rc-nav">收銀 <span>＋　☷　▦</span></div>
+<section class="rc-cart"><b>快速收款　　　商品</b><div>搜尋商品或掃描條碼</div><p>全部　　 美容護膚　　 家居用品</p><div class="rc-grid"><div>潔顏慕斯<b>NT$380</b></div><div>護手霜<b>NT$220</b></div><div>保濕乳液<b>NT$650</b></div><div>化妝棉<b>NT$120</b></div></div></section>
+<div class="rc-pay">收款　NT$0</div><div class="rc-tabs">收銀　　　商品　　　訂單　　　門店</div>
+<aside class="rc-alert" aria-live="polite">
+<div class="rc-head"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M5 10l3 3 7-7" fill="none" stroke="#142322" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>收款成功 <em>測試</em><button id="exit" aria-label="關閉">×</button></div>
+<div class="rc-amount"><span>NT$</span><strong>1,280</strong><button id="more">查看明細　›</button></div>
+<div class="rc-method">固定碼 · 信用卡 <time>14:18:35</time></div>
+<div class="rc-foot"><span>Oscar Retail QA 1121</span><span id="suffix">#000602</span></div>
+<div id="older"></div><i></i></aside>
+<dialog id="rc-detail"><h3>付款明細 · 示意</h3><p></p><button>返回收銀</button></dialog>
+</div>
+<div class="rc-controls"><button id="replay">模擬到帳</button><button id="large">大額收款</button></div>
+</figure></main>
+<script>
+const q=s=>document.querySelector(s), card=q('.rc-alert'), dlg=q('#rc-detail')
+let batch=[],left=6000,start=0,held=false
+function hide(){card.hidden=true;batch=[];held=false;start=0}
+function show(amount){
+ const now=new Date().toTimeString().slice(0,8), n=String(603+batch.length).padStart(6,'0')
+ batch.unshift(now+'　NT$'+amount+'　#'+n)
+ q('.rc-alert strong').textContent=amount;q('time').textContent=now;q('#suffix').textContent='#'+n
+ q('#older').textContent=batch.length>1?'另有 '+(batch.length-1)+' 筆 · 查看明細':'';card.hidden=false;left=6000;start=performance.now()
+}
+function tick(t){if(start){if(!held)left-=Math.max(0,t-start);start=t;q('.rc-alert i').style.transform='scaleX('+Math.max(0,left/6000)+')';if(left<=0)hide()}requestAnimationFrame(tick)}
+q('#exit').onclick=hide;q('#replay').onclick=()=>show('1,280');q('#large').onclick=()=>show('128,000')
+card.onpointerdown=()=>held=true;window.onpointerup=window.onpointercancel=()=>held=false
+q('#more').onclick=q('#older').onclick=()=>{q('#rc-detail p').textContent=batch.join('\n')||'14:18:35　NT$1,280　#000602';hide();dlg.showModal()}
+q('#rc-detail button').onclick=()=>dlg.close();requestAnimationFrame(tick)
+</script></html>
