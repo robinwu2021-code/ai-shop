@@ -359,6 +359,25 @@ class MerchantCouponTemplateFlowTest {
     }
 
     @Test
+    @DisplayName("领取后 N 天有效在发放那一刻定下：改成 1 天只影响之后发的，两次发放都留在这张券的记录里")
+    void relativeValidityIsFrozenAtIssue() {
+        String no = coupon("TARGETED", "ORDER", 1, 10, 1, null);
+        audience(1, "U1");
+        String before = issue(no, "k1").issueNo();
+
+        controller.save(new CouponSaveCmd(no, "减十元", "CASH", 1_000L, null, null, 5_000L, null, "ALL", null,
+                null, "RELATIVE", null, null, 1, "TARGETED", "ORDER", 1, 10, 1, null));
+        audience(1, "U2");
+        String after = issue(no, "k2").issueNo();
+
+        HeldCoupon old = wallet.held("U1").getFirst();
+        HeldCoupon fresh = wallet.held("U2").getFirst();
+        assertThat(old.expireAt() - old.receivedAt()).isEqualTo(30 * 86_400_000L);
+        assertThat(fresh.expireAt() - fresh.receivedAt()).isEqualTo(86_400_000L);
+        assertThat(controller.issues(no)).extracting(CouponIssueVO::issueNo).containsExactly(after, before);
+    }
+
+    @Test
     @DisplayName("超出预算整批拒绝，一张都不发")
     void budgetRejectsTheWholeBatch() {
         String no = coupon("TARGETED", "ORDER", 1, 2, 1, 2_000L);

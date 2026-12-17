@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
+import ai.neargo.shop.payclient.LegacyCouponIssueAppService;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.util.List;
 
@@ -44,6 +46,10 @@ class CouponIssueFlowTest {
 
     @Autowired
     private PersonService personService;
+
+    /** 发放记录会并上支付侧的迁移券批次；测试里没有 near-pay，这里让它答「没有」 */
+    @MockitoBean
+    private LegacyCouponIssueAppService payIssues;
 
     private static int seq = 4000;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
