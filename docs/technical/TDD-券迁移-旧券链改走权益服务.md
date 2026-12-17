@@ -236,7 +236,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | 动作 | 文件 | 说明 |
 |---|---|---|
 | 新增 | `V800__drop_legacy_ent_template.sql`、`V801__coupon_template_on_member_model.sql` | 删旧 `ent_template`、`ent_template_version`，重建 `ent_template` 为每版一行；`pmt_quota` 放行 `TEMPLATE` |
-| 新增 | `deploy/ume/v2-166-release/60-member-coupon-precheck.sql` | .61 三张表的只读核对，**未执行** |
+| 新增 | `deploy/ume/v2-166-release/60-member-coupon-precheck.sql` | .61 三张表的只读核对；2026-12-17 已跑，无缺口 |
 | 新增 | `promotion/entity/EntTemplate`、`promotion/mapper/EntTemplateMapper` | 会员营销句柄 |
 | 新增 | `promotion/service/CouponTemplateService`、`impl/CouponTemplateServiceImpl` | 列表、详情、保存、改状态 |
 | 新增 | `promotion/service/impl/CouponSaveRules` | 建券校验，从 `PmtCouponServiceImpl` 移出，新旧共用一份 |
@@ -248,7 +248,7 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 ### 偏差说明
 
 - **P0 只做 P1 用到的表。** `ent_grant`、`ent_instance` 等随用到它们的那一期改，避免改了结构却没有代码验证。
-- **.61 先核对，再决定要不要补齐脚本。** 仓库里没有 .61 这几张表的实际列，原计划的 `NN-member-entitlement-expand.sql` 等核对结果出来再写。
+- **.61 不用补列，原计划的 `NN-member-entitlement-expand.sql` 取消。** 2026-12-17 只读核对 `n_member`：`60-member-coupon-precheck.sql` 三段均无输出；列、可空性、自增、CHECK 都满足 P1，`ent_template`、`pmt_quota` 0 行。库级读写权限只有 .81 的零售账号（`@192.168.3.81`）有，换到别的机器上线要先授权。
 - **类放在 `promotion` 包**，不新建 `entitlement` 包：Mapper 扫描、范围表、额度表都已在这里。
 - **不另建 `CouponStatusMapping`**：状态映射只有模板这一处用到，是 `CouponTemplateServiceImpl#status` 三行。
 - **已用次数、已支出恒为 0**：`ent_usage` 要到 P3 才有写入方。
@@ -264,3 +264,4 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | 2026-12-04 | 用户：会员营销模块不存在调用 near-pay —— 定为边界，加守卫 AC12；调 near-pay 的权益端点并入 P5 删除 |
 | 2026-12-04 | pay-v2 核对 near-pay 代码：near-pay 未建 ent_* 表、不连 n_member、不调 core 旧券端点；储值在 near-pay，次卡模板无对端 |
 | 2026-12-17 | 用户：「现在做券迁移」。按 §2.0 建议值实施 P0（部分）+ P1；7 个决定没有逐条答复，涉及删除的（决定 5、7）未动手 |
+| 2026-12-17 | 用户：「可以，只读核对」。.61 核对通过，P1 不需要改线上表 |
