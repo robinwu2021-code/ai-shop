@@ -11,11 +11,14 @@ import java.util.Map;
  */
 public interface OrderPageQueryService {
 
+    /** 订单列表的默认条件：堂食一桌只列结帐单，不列每次点菜；单独收过款的点菜单不进结帐单，照列。外带、外送的没有结帐单，也照列 */
+    String WITHOUT_DINE_BATCHES = "(order_kind <> 'DINE_BATCH' OR COALESCE(fulfillment,'') <> 'DINE_IN' OR paid_at IS NOT NULL)";
+
     /**
      * @param orderChannels 必填：STORE，或 ONLINE / PLATFORM（可同时给）
      * @param payStates     门店订单标签：UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID
      * @param progresses    线上订单标签：NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED
-     * @param orderKinds    订单类型：NORMAL、QUICK_PAY、DINE_BATCH；空 = 除快捷支付以外的都给（旧端的订单列表里不混进快捷支付）
+     * @param orderKinds    订单类型：NORMAL、QUICK_PAY、DINE_BATCH；空 = 不给快捷支付和堂食点菜单（{@link #WITHOUT_DINE_BATCHES}）
      * @param entries       收款入口：尝试表的 entry（{@link CollectionEntry}），或 CASH 现金
      * @param q             搜索：订单号（可只输后几位）、本地单号、支付单号、卡号末四码、应付金额
      * @param caller        行业：RETAIL（连同空值的存量单）、FOOD、BEAUTY；空 = 不分

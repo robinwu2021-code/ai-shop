@@ -1,12 +1,16 @@
 package ai.neargo.shop.trade.order.projection;
 
 import ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper;
+import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.OrderPageQueryService;
+import ai.neargo.shop.trade.service.OrderPageQueryService.Query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,6 +30,8 @@ class StoreOrderProjectionTest {
     @Autowired private StoreOrderProjection projection;
     @Autowired private StoreOrderProjectionMapper mapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private OrderPageQueryService pages;
+    @Autowired private MerchantOrderService merchantOrders;
 
     @Test
     @DisplayName("★★★ 线上自提单待付款：抄合并支付单的付款字段，未付、新订单")
@@ -117,6 +123,27 @@ class StoreOrderProjectionTest {
         assertThat(row(unpaid).get("PAY_STATE")).isEqualTo("UNPAID");
         assertThat(row(own).get("PAY_STATE")).isEqualTo("PAID");
         assertThat(row(billed).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("★★★ 订单列表与计数默认只列堂食结帐单；单独收过款的点菜单照列；指定类型时照给")
+    void listsShowTheBillNotItsBatches() {
+        String batch = batch("B7-" + UUID.randomUUID().toString().substring(0, 8));
+        String own = batch("B8-" + UUID.randomUUID().toString().substring(0, 8));
+        String bill = bill(batch, "WAIT_PAY");
+        jdbc.update("UPDATE ord_store_order SET store_no=?, paid_at=777 WHERE store_order_no=?", "ST" + batch, own);
+        jdbc.update("UPDATE ord_store_order SET checkout_at=CURRENT_TIMESTAMP WHERE store_no=?", "ST" + batch);
+        var stores = List.of("ST" + batch);
+
+        assertThat(pages.page("MERCHANT", stores, storeTab(null)).items()).extracting("storeOrderNo")
+                .containsExactlyInAnyOrder(bill, own);
+        assertThat(pages.summary("MERCHANT", stores, storeTab(null)).values().stream().mapToLong(n -> n).sum()).isEqualTo(2);
+        assertThat(pages.page("MERCHANT", stores, storeTab(List.of("NORMAL", "DINE_BATCH"))).items()).hasSize(3);
+        assertThat(merchantOrders.list("MERCHANT", stores, null, null, null, null, null, 1, 10).total()).isEqualTo(2);
+    }
+
+    private static Query storeTab(List<String> kinds) {
+        return new Query(List.of("STORE"), null, null, null, null, null, null, 20, kinds, null, null);
     }
 
     @Test
