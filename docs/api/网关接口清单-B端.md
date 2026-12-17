@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1269** 个入口：支付 237、零售 678、餐饮 229、服务业 38、库存 45、平台与通用 42。
+共 **1274** 个入口：支付 237、零售 683、餐饮 229、服务业 38、库存 45、平台与通用 42。
 
 ## 支付（237）
 
@@ -341,9 +341,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（678）
+## 零售（683）
 
-网关判权：能提前判 435、只要求登录 175、留给入口判 68。构建：默认构建 610、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 258。
+网关判权：能提前判 435、只要求登录 175、留给入口判 73。构建：默认构建 615、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 263。
 
 ### activities（6）
 
@@ -1124,10 +1124,15 @@
 | GET | `/biz/regions/search` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizRegionController |
 | GET | `/biz/regions/villages` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizRegionController |
 
-### register（1）
+### register（6）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| POST | `/biz/register/hold-claims` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizHoldController |
+| POST | `/biz/register/hold-payments` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizHoldController |
+| POST | `/biz/register/hold-releases` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizHoldController |
+| GET | `/biz/register/holds` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizHoldController |
+| POST | `/biz/register/holds` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizHoldController |
 | GET | `/biz/register/products` | `@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizRegisterController |
 
 ### report（3）

@@ -349,7 +349,7 @@ apply 的 templateCode 从本地角色来源预读，锁定后再比较，禁止
 |---|---|---|
 | DB1 | [V7](../../backend/shop-app/src/main/resources/db/n_base/V7__role_catalog.sql) 在 n_base 创建五张模板及审计表、一张主体切换表并扩展 mch_role。11 模板，店主仍取 owner。首批开放 MANAGER、CLERK。 | V7 是一次性结构迁移，不能反复执行。生产前需校验名称唯一键、旧数据合法性、数据库权限、部署版本号及备份 |
 | DB2 | [20 号过程](../../deploy/ume/n-base-four-domains/20-role-local.sql)、[前后快照](../../deploy/ume/n-base-four-domains/role-grant-snapshot.sql)、[22 号新主体触发器](../../deploy/ume/n-base-four-domains/22-new-subject-local.sql) | 仅隔离库，历史零人采用缺少凭据、非 STORE 授权、未知码及异常记录需按主体清理 |
-| BE1 | [RoleCatalog 接口](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/RoleCatalog.java) 和 [实现](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/RoleCatalogImpl.java)，OpsRoleTemplateController、BizRoleTemplateController、[V769](../../backend/shop-app/src/main/resources/db/migration/V769__role_catalog_api.sql) | 权限码按 BizPerms.assignableCodes 校验。行业、套餐、数据库功能点实时交集、审批和独立运营读写权限仍待实现，暂不开行业模板 |
+| BE1 | [RoleCatalog 接口](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/RoleCatalog.java) 和 [实现](../../backend/shop-merchant/src/main/java/ai/neargo/shop/merchant/service/impl/RoleCatalogImpl.java)，OpsRoleTemplateController、BizRoleTemplateController、[V770](../../backend/shop-app/src/main/resources/db/migration/V770__role_catalog_api.sql) | 权限码按 BizPerms.assignableCodes 校验。行业、套餐、数据库功能点实时交集、审批和独立运营读写权限仍待实现，暂不开行业模板 |
 | BE2 | 主体标记决定列表、分配、登录及管理权限是否允许共享回退。旧 PUT 入口已拒绝。GET /biz/context 增加 staffRoleNames，名称按本地角色码返回。店长来源保护覆盖采用后的新编码 | 待验证真实商户的旧客户端、跨店、转岗并发与版本撤销。保留未切换主体的共享读取 |
 | OPS | [角色模板页签](../../ops-web/app/iam/biz-roles.tsx) 支持草稿、勾选权限、发布、全量或名单开放、关闭、归档、恢复、历史和采用统计。[21 号脚本](../../deploy/ume/n-base-four-domains/21-role-template-menu.sql) 沿用角色管理受权范围 | 菜单用四字简称“角色模板”。首版复用 iam:role:grant。分类、说明、排序编辑、人工变更原因与审计查询界面待补 |
 | POS | Pocket android/core/common/RoleTemplate.kt → feature/auth/RemoteRolePermsSource → RolePermissions → app/AppRoleTable → feature/staff/RolesController 与 RolesScreen。支持采用、改名、选择性应用差异和员工本地岗位名展示 | 采用与分配分两步。待补一键采用并授权、升级影响人数、独立忽略提醒、离线与多门店真机回归 |
@@ -359,7 +359,7 @@ apply 的 templateCode 从本地角色来源预读，锁定后再比较，禁止
 ### 6.2 迁移操作与停止条件
 
 1. 目标表以实际数据源为准。n_base 检查 mch_role、mch_role_point、mch_grant、mch_store、mch_entity；n_common 检查 sys_api_resource、sys_api_action_rule、sys_function_point、sys_role_point。确认 02-migrate.sql 已将 backend_status 扩至 16 字符。按租户、主体和 TRIM(name) 查重。先将共享与本地角色、权限、授权、门店关系、旧版本及菜单完整备份并验证可恢复。
-2. 执行 n_base V7 一次，安装 20 号过程。对网关配置库应用 V769，核对 4 条业务接口均要求 biz:store:admin。通过已有运营端资源扫描登记五个运营接口，并核对 iam:role:grant。部署兼容服务和客户端之后再执行 21 号菜单授权。切换前禁止旧写。旧模式主体仍显示共享列表且无法采用。
+2. 执行 n_base V7 一次，安装 20 号过程。对网关配置库应用 V770，核对 4 条业务接口均要求 biz:store:admin。通过已有运营端资源扫描登记五个运营接口，并核对 iam:role:grant。部署兼容服务和客户端之后再执行 21 号菜单授权。切换前禁止旧写。旧模式主体仍显示共享列表且无法采用。
 3. 选试点主体，冻结该主体角色与员工授权写入。以同一 UTC 时间设置 @as_of 和 @subject_no，分别在执行 CALL migrate_local_roles('主体编号') 前后运行 role-grant-snapshot.sql，使用相同 MySQL 客户端参数 -BN 将输出保存到受限目录并逐行 diff。普通业务继续按已提交权限运行。过程按主体单事务提交。缺失定义、授权范围未解决、权限异常或键冲突会中止。禁止直接写 mch_role_local 跳过复制。
 4. 快照覆盖 STORE 角色和直授的定义、时间、状态及权限，不是所有业务守卫的替代验证。另查无所属门店的历史记录、非 STORE 直授、零人已采用凭证、跨店切换、其他来源仍有权的员工。数字或明细不符停止下一主体，保留证据按 §4.3 恢复；过程提交后的快照差异不会自动回滚。
 5. 店主在两家试点商户分别采用并改名，验证平台更新、删除和重新开放。登录实际员工执行建单、现金、交班、店长查单及相应业务入口。未通过不得全量。新开户切换独立于存量过程，仅在全节点和客户端已兼容后执行 22 号脚本。若需暂停新开户自动切换，仅停用该触发器，不清空历史标记。

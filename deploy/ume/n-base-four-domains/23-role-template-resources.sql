@@ -20,7 +20,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource r WHERE r.end_code='ops' AND r.
 -- Existing read-only permission directory, also used by the template editor.
 INSERT INTO catalog_ops VALUES ('GET','/ops/biz-roles','builtinRoles','iam:template:read');
 INSERT INTO sys_api_resource_point(resource_id,perm_code,created_by)
-SELECT r.id,c.permission_code,'SYS:V769' FROM catalog_ops c JOIN sys_api_resource r
+SELECT r.id,c.permission_code,'SYS:V770' FROM catalog_ops c JOIN sys_api_resource r
   ON r.end_code='ops' AND r.method=c.verb AND r.pattern=c.route AND r.access='POINT'
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource_point p WHERE p.resource_id=r.id AND p.perm_code=c.permission_code);
 COMMIT;

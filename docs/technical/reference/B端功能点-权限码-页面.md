@@ -11,8 +11,8 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 549 个受控功能点**
-（另有 0 个登录即可、67 个「任一权限即可」）。
+统计：**58 个权限码 × 6 个角色 × 552 个受控功能点**
+（另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
 > 不在这份生成物里 —— 但它们能勾的权限点就是本表第一列（少一个 `biz:store:admin`）。
@@ -41,6 +41,7 @@
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `biz:print:device` | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 5 | ✅ | — | — | ✅ | — | — |
+| `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `pay:sv:account:read` | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:publish` | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read | 4 | ✅ | — | — | — | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 4 | ✅ | — | ✅ | — | — | — |
@@ -53,7 +54,6 @@
 | `biz:print:export` | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
-| `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | — | ✅ | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -711,6 +711,18 @@
 | 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
 | —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
 
+### `pay:cash:receive`　确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替
+
+**可用角色**：老板、店员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/checkout/{}/offline-receipts` | — | — |
+| —（b-app 未接） | — | `/biz/register/hold-claims` | — | — |
+| —（b-app 未接） | — | `/biz/register/hold-releases` | — | — |
+| —（b-app 未接） | — | `/biz/register/hold-payments` | — | — |
+| —（b-app 未接） | — | `/biz/service-orders/{}/manual-receipts` | — | — |
+
 ### `pay:sv:account:read`　查看主体级权益目录，不授予变更能力
 
 **可用角色**：老板
@@ -834,15 +846,6 @@
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/reset` | — | — |
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/upgrade` | — | — |
-
-### `pay:cash:receive`　确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替
-
-**可用角色**：老板、店员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/checkout/{}/offline-receipts` | — | — |
-| —（b-app 未接） | — | `/biz/service-orders/{}/manual-receipts` | — | — |
 
 ### `pay:sv:plan:read`　查看主体级权益目录，不授予变更能力
 
@@ -1203,6 +1206,9 @@
 | `/biz/print/templates/{}/versions/{}/preview` | `biz:print:config` | 老板 |
 | `/biz/print/templates/{}/versions/{}/publish` | `biz:print:config` | 老板 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板 |
+| `/biz/register/hold-claims` | `pay:cash:receive` | 老板、店员 |
+| `/biz/register/hold-payments` | `pay:cash:receive` | 老板、店员 |
+| `/biz/register/hold-releases` | `pay:cash:receive` | 老板、店员 |
 | `/biz/register/products` | `biz:order:create` | 老板、店员 |
 | `/biz/review/appeals` | `biz:review` | 老板、客服 |
 | `/biz/review/replies` | `biz:review` | 老板、客服 |
@@ -1423,6 +1429,7 @@
 - `/biz/merchant/store-openings/{}`　
 - `/biz/merchant/store-setup`　
 - `/biz/pay/v2/channel-catalog`　
+- `/biz/register/holds`　
 - `/biz/store/context`　
 - `/biz/store/plan-status`　
 - `/biz/store/settings`　

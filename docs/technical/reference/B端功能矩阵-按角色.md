@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 599 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 602 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -39,6 +39,7 @@
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
 | `RECEIVE` | 到货登记、分拣单、短少上报 | 5 | ✅ | — | — | ✅ | — | — |
+| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 4 | ✅ | — | ✅ | — | — | — |
@@ -48,7 +49,6 @@
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
-| `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 2 | ✅ | — | ✅ | — | — | — |
 | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -654,6 +654,14 @@
 - `/biz/pickup/{orderNo}/report`
 - `/biz/stores/{storeNo}/pos/access`
 
+### `CASH_RECEIVE`　（OWNER、CLERK）
+
+- `/biz/checkout/{operationNo}/offline-receipts`
+- `/biz/register/hold-claims`
+- `/biz/register/hold-payments`
+- `/biz/register/hold-releases`
+- `/biz/service-orders/{orderNo}/manual-receipts`
+
 ### `SV_CONSUME_CREATE`　（OWNER）
 
 - `/biz/stored-value/consumptions`
@@ -712,11 +720,6 @@
 
 - `/biz/pricing-configs/{no}/reset`
 - `/biz/pricing-configs/{no}/upgrade`
-
-### `CASH_RECEIVE`　（OWNER、CLERK）
-
-- `/biz/checkout/{operationNo}/offline-receipts`
-- `/biz/service-orders/{orderNo}/manual-receipts`
 
 ### `SV_PLAN_READ`　（OWNER）
 

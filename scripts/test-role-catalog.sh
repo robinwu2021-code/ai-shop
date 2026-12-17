@@ -49,7 +49,7 @@ sed -n '/^ALTER TABLE `sys_function_point` MODIFY COLUMN `backend_status`/,/;$/p
 sed -n '/^CREATE TABLE IF NOT EXISTS sys_api_action_rule/,/^);/p' backend/shop-app/src/main/resources/db/migration/V761__api_action_rule.sql | sql
 sql -e "INSERT INTO sys_role_point(tenant_no,role_code,point_code,end_code) VALUES ('MAIN','ADMIN','OPS_IAM__TAB_ROLES','OPS')"
 for round in 1 2; do
-    sql < backend/shop-app/src/main/resources/db/migration/V769__role_catalog_api.sql
+    sql < backend/shop-app/src/main/resources/db/migration/V770__role_catalog_api.sql
     sql < "$dir/21-role-template-menu.sql"
 done
 assert_sql "SELECT COUNT(*) FROM sys_api_action_rule WHERE perm_code='biz:store:admin'" 4

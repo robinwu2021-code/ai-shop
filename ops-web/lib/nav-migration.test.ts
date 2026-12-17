@@ -4,7 +4,7 @@ import { NAV } from './nav';
 import { POINT_CODES } from './point-codes';
 import frozenBefore from './__fixtures__/platform-reporting-before-point-codes.json';
 const read = (name: string) => readFileSync(new URL(`../../backend/shop-app/src/main/resources/db/migration/${name}`, import.meta.url), 'utf8');
-const templateMenu = read('V769__role_catalog_api.sql').match(
+const templateMenu = read('V770__role_catalog_api.sql').match(
   /SELECT 'MAIN','([^']+)','([^']+)','([^']+)','([^']+)','\/iam\?tab=templates',\s*'iam:template:read','iam:template:read','IMPLEMENTED',1,'P-1.1','MENU','MENU',(\d+),/
 )!;
 const v657 = read('V657__ops_compact_navigation.sql');

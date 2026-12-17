@@ -159,7 +159,7 @@ function IamInner() {
   // **员工编辑抽屉也要用到角色列表**（多选按钮的数据源），不能只在 roles tab 下拉取 ——
   // 第一版漏了这个，staffs tab 下点「编辑」，角色多选区一个按钮都没有，
   // 页面看着正常（没有报错），只是选项集合是空的。
-  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: tab === "roles" || tab === "staffs" });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.listRoles(), enabled: canGrant && (tab === "roles" || tab === "staffs") });
   const lookupRoleDef = (code: string) => roles.data?.find((r) => toBackendRole(r.roleCode) === toBackendRole(code));
   // 角色的显示名：与别的角色重名时带上编码 —— 库里有两个都叫「Nearpay integration」的自定义角色，
   // 只显示名字的话，编辑账号时分不出给的是哪一个

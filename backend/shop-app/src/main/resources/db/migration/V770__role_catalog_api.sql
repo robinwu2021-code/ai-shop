@@ -4,7 +4,7 @@ SELECT 'biz','GET','/biz/role-templates','SCAN','LOCAL','POINT','ai.neargo.shop.
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-templates');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V769','SYS:V769'
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
 FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/role-templates'
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
@@ -13,7 +13,7 @@ SELECT 'biz','POST','/biz/role-template/adopt','SCAN','LOCAL','POINT','ai.neargo
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/adopt');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V769','SYS:V769'
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
 FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/role-template/adopt'
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
@@ -23,7 +23,7 @@ SELECT 'biz','GET','/biz/role-template/diff','SCAN','LOCAL','POINT','ai.neargo.s
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-template/diff');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V769','SYS:V769'
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
 FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/role-template/diff'
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
@@ -32,7 +32,7 @@ SELECT 'biz','POST','/biz/role-template/apply','SCAN','LOCAL','POINT','ai.neargo
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/role-template/apply');
 
 INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
-SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V769','SYS:V769'
+SELECT r.id,'STATIC','biz:store:admin','biz:store:admin','SYS:V770','SYS:V770'
 FROM sys_api_resource r WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/role-template/apply'
 AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
 
