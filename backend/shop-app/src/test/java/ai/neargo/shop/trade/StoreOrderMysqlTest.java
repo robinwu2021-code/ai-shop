@@ -178,6 +178,7 @@ class StoreOrderMysqlTest {
     @Autowired InvoiceAutoIssueConsumer autoIssue;
     @Autowired SysOutboxMapper outbox;
     @Autowired FakeStock stock;
+    @Autowired FakeTableBills tableBills;
     @Autowired StoreTerminalPaymentService terminal;
     @Autowired FakeTerminal terminalPay;
     @Autowired StoreTerminalRefundService terminalRefunds;
@@ -201,6 +202,8 @@ class StoreOrderMysqlTest {
         invoices.settings = new InvoicePort.StoreSettings(null, "MANUAL");
         payOrders.byNo.clear();
         stock.calls.clear();
+        tableBills.byTable.clear();
+        tableBills.asked.clear();
         stock.shortSkus.clear();
         stock.locked.clear();
         stock.settled.clear();
@@ -1304,7 +1307,7 @@ class StoreOrderMysqlTest {
     private static StoreOrderService.OfflineImportCmd offline(String no, Instant at, long total,
             StoreOrderService.OfflineLine... lines) {
         return new StoreOrderService.OfflineImportCmd("K-" + no, no, "L-" + no, "DEV-1", "STAFF-9", at, "TWD", total, null,
-                false, List.of(lines));
+                false, null, List.of(lines));
     }
 
     private static StoreOrderService.OfflineLine offlineLine(String sku, String name, int qty, long price, long off) {
@@ -1344,6 +1347,56 @@ class StoreOrderMysqlTest {
         String paid = jdbc.queryForObject("SELECT payload FROM sys_outbox WHERE aggregate_id=? AND event_type='SUB_ORDER_PAID'",
                 String.class, first.subOrderNo());
         assertTrue(paid.contains("\"offline\":true"), "报表照样重算，通知方据此不提醒来新单：" + paid);
+    }
+
+    /** 断网收了整桌的钱：补传认得那桌的结帐单，收款记在它上面，付清事件带 FOOD —— 餐饮据此关桌 */
+    @Test
+    void h1OfflineTablePaymentLandsOnTheTablesOwnBill() {
+        var bill = orders.create(CLERK, new CreateCmd("K-H1-TABLE", "FSET-H1-TABLE", null, "TWD",
+                List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L)), List.of(), null, null, null,
+                null, null, new Source("FOOD", "DINE_IN", null), null));
+        tableBills.byTable.put("A1", bill.storeOrderNo());
+        var at = Instant.now().minus(java.time.Duration.ofHours(5)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        var first = orders.importOffline(CLERK, offlineTable("OFF-H1-T", "A1", at, 1800));
+        assertEquals(List.of(bill.storeOrderNo(), false), List.of(first.subOrderNo(), first.duplicate()));
+        var again = orders.importOffline(CLERK, offlineTable("OFF-H1-T", "A1", at, 1800));
+        assertEquals(List.of(bill.storeOrderNo(), true), List.of(again.subOrderNo(), again.duplicate()));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='OFF-H1-T'"), "不另建单");
+        var asked = tableBills.asked.getFirst();
+        assertEquals(List.of("E1", "S1", "A1", "OFF-H1-T", at, "TWD", 1800L), List.of(asked.entityNo(), asked.storeNo(),
+                asked.tableCode(), asked.clientOrderNo(), asked.orderedAt(), asked.currency(), asked.totalMinor()));
+
+        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1-T", 1800, "TWD", "CASH", first.subOrderNo(),
+                null, "離線 L-OFF-H1-T", at));
+        var row = jdbc.queryForMap("SELECT status,paid_at,operator_no,invoice_timing,remark,checkout_at FROM ord_store_order"
+                + " WHERE store_order_no=?", bill.storeOrderNo());
+        assertEquals(List.of("COMPLETED", at.toEpochMilli(), "STAFF-9", "MANUAL", "離線單 L-OFF-H1-T（機台 DEV-1）",
+                java.time.LocalDateTime.ofInstant(at, ZoneId.systemDefault())), List.of(row.get("status"), row.get("paid_at"),
+                row.get("operator_no"), row.get("invoice_timing"), row.get("remark"), row.get("checkout_at")));
+        String paid = jdbc.queryForObject("SELECT payload FROM sys_outbox WHERE aggregate_id=? AND event_type="
+                + "'STORE_ORDER_PAID'", String.class, bill.storeOrderNo());
+        assertTrue(paid.contains("\"caller\":\"FOOD\""), paid);
+        // 付清、关桌后才重送（收银机没收到回应）：餐饮已经认不出那桌，还是回这张单
+        tableBills.byTable.clear();
+        assertEquals(List.of(bill.storeOrderNo(), true), java.util.Optional.of(orders.importOffline(CLERK,
+                offlineTable("OFF-H1-T", "A1", at, 1800))).map(r -> List.<Object>of(r.subOrderNo(), r.duplicate())).get());
+    }
+
+    /** 对不上那桌的帐（换了客人、金额不同）：钱已经收了，照旧单独记一张 */
+    @Test
+    void h1OfflineTableWithoutAMatchingBillIsStillRecorded() {
+        var result = orders.importOffline(CLERK, offlineTable("OFF-H1-T2", "A2", Instant.now(), 1800));
+        assertFalse(result.duplicate());
+        assertEquals("RETAIL", jdbc.queryForObject("SELECT caller FROM ord_store_order WHERE client_order_no='OFF-H1-T2'", String.class));
+        // 另记过一张的，之后那桌结了帐再重送也回原来那张，不换到结帐单上
+        tableBills.byTable.put("A2", "OS-LATER");
+        assertEquals(List.of(result.subOrderNo(), true), java.util.Optional.of(orders.importOffline(CLERK,
+                offlineTable("OFF-H1-T2", "A2", Instant.now(), 1800))).map(r -> List.<Object>of(r.subOrderNo(), r.duplicate())).get());
+    }
+
+    private static StoreOrderService.OfflineImportCmd offlineTable(String no, String table, Instant at, long total) {
+        return new StoreOrderService.OfflineImportCmd("K-" + no, no, "L-" + no, "DEV-1", "STAFF-9", at, "TWD", total, null,
+                false, table, List.of(offlineLine(null, "牛肉麵", 2, total / 2, 0)));
     }
 
     @Test
@@ -3410,6 +3463,18 @@ class StoreOrderMysqlTest {
     }
 
     /** 发票域替身：预存买受人与有效发票；载具号格式不对按发票域的口径回 26004（真实校验在 TwBuyerRules） */
+    /** 餐饮那边按桌号找到的结帐单 */
+    static final class FakeTableBills implements ai.neargo.shop.spi.trade.OfflineTableBillPort {
+        final Map<String, String> byTable = new ConcurrentHashMap<>();
+        final List<PaidTable> asked = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public java.util.Optional<String> storeOrderOf(PaidTable paid) {
+            asked.add(paid);
+            return java.util.Optional.ofNullable(byTable.get(paid.tableCode()));
+        }
+    }
+
     /** 库存端口替身：记下每次调用（PLATFORM 的真实锁 / 扣 / 放已由商品域测试覆盖，这里只验交易侧何时调） */
     static final class FakeStock implements StockPort {
         final List<String> calls = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -3865,6 +3930,11 @@ class StoreOrderMysqlTest {
                     tools.jackson.databind.json.JsonMapper.builder().build());
             invoices.source = source;
             return source;
+        }
+
+        @Bean
+        FakeTableBills tableBills() {
+            return new FakeTableBills();
         }
 
         @Bean

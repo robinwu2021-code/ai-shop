@@ -59,6 +59,7 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | AC8 | Given 订单已导入 When 用 `POST /biz/payment/offline-records`（`orderNo`=子单号，`receivedAt`=离线收款时间）记满金额 Then 订单转已付，`paid_at` 取该笔收款的 `receivedAt`；**不重印小票、不推送「新订单」** | `StoreOrderSettlementServiceImpl#settle`、`OrderPrintFactRecorder`、`NotificationConsumer` 按渠道跳过 |
 | AC9 | Given 带 `memberNo` Then 订单挂上该会员（只能是本店可挂的正式会员）；会员不存在 → 400，**不**静默丢掉 | 复用 `PosSaleMemberPort#requireUser` |
 | ~~AC10~~ | ~~积分入账~~ —— Q1 审定本批不做，另立一项 | — |
+| AC12 | Given 断网时收了整桌的现金（`trade=DINE`、`sourceRef=T-{桌号}`）When 补传 Then 那桌还没结的帐对得上就结帐并回结帐建的门店订单，收款记在它上面，付清后自动关桌；对不上（换了客人、拼桌、金额或币别不同、已收过一部分、还有没受理完的菜）照旧另记一张，不拒收 | `OfflineTableBillPort`（餐饮实现 `OfflineTableBillPortImpl` → `DiningPostpayCheckout#checkoutPaid`） |
 | AC11 | 下单人、设备、离线时间可查：订单上存 `operator_no`（离线时的店员）、`device_no`、`ordered_at` | 迁移加列 |
 
 ## §1 现状与影响面
@@ -80,7 +81,8 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
     - `lines[]`：`{kind: GOODS|SERVICE|DISH|AMOUNT, name, qty, unitPriceMinor, discountMinor, gift, skuNo?, taxType?}`
     - `entityNo`：若带，必须与当前主体一致，否则 403
     - `source`：只收 `OFFLINE`
-    - `shiftId`、`sourceRef`、`staffName`、`trade`、`originalPriceMinor`、`itemId`：收下不落库（班次表未建；`originalPriceMinor` 只用于将来对账）
+    - `trade`、`sourceRef`：`DINE` 加 `T-{桌号}` 是整桌收款，用来找那桌的帐（AC12）；`PAY` 且没有货号是快捷支付。本身不落库
+    - `shiftId`、`staffName`、`originalPriceMinor`、`itemId`：收下不落库（班次表未建；`originalPriceMinor` 只用于将来对账）
   - 回应：`{orderNo, subOrderNo, memberNo?, duplicate}`。
 - ~~**端点（新增，视 Q1）**~~（Q1 审定不做，以下留档）：`POST /biz/member/points/credit`
   - 请求体：`{memberNo, orderNo, points?, occurredAt?}`
@@ -140,6 +142,8 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 | `h1OfflineOrderImportsAtItsOwnPriceAndSettlesWithTheOriginalTime` | 导入、离线成交价、操作人、机台、原始时间、付清 |
 | `h1OfflineOrderIsRefusedWhenTimeTotalOrLinesAreWrong` | 时间超窗、金额对不上、不能收的行 |
 | `h1OfflineOrderRefundsThroughTheUnifiedRefund` | 离线单退款走统一退款 |
+| `h1OfflineTablePaymentLandsOnTheTablesOwnBill`、`h1OfflineTableWithoutAMatchingBillIsStillRecorded` | AC12 核心侧：记到结帐单、重送、对不上另记 |
+| `DiningPostpayCheckoutTest#cashTakenOffline…`（3 条） | AC12 餐饮侧：认桌、结帐、关桌、对不上不动那桌 |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -152,7 +156,8 @@ pocket 契约真源 `pocket/android/core/backend/.../BackendApis.kt`（`OfflineO
 
 - 断网超过 30 天的单补传会被拒，要人工处理。
 - 补传扣库存要 `biz:stock` 权限，店员可能没有，库存那一步会失败。订单和收款不受影响。
-- 餐饮离线收的现金，联网后不会自动关桌。
+- 餐饮整桌现金补传后自动关桌（AC12）。这些仍要人工结掉那桌：对不上帐的（见 AC12）、分开付的、餐饮独立部署的（没有这个端口）。补传另记了一张单，而下过菜的桌清不了台、只能再结一次帐，所以结掉那桌后要把另记的那张退掉，否则这笔钱记两次。
+- 收银机补传完还会调一次它自己的「回写结帐」，目前固定回不支持，所以那台机器会一直显示「待同步」，要 pocket 端改。
 
 ## §7 确认与完成
 

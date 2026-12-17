@@ -18,11 +18,18 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
-            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate) { }
+            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -69,6 +76,14 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "check_no VARCHAR(32),payment_root_no VARCHAR(32) NOT NULL,store_order_no VARCHAR(32) NOT NULL,"
                     + "allocation_ref VARCHAR(64),due_minor BIGINT NOT NULL,core_version VARCHAR(64) NOT NULL,scope_key VARCHAR(128) NOT NULL,"
                     + "UNIQUE(settlement_no,scope_key))");
+            f.sql().execute("CREATE TABLE fnb_table (" + common + "table_no VARCHAR(32),store_no VARCHAR(32),area_no VARCHAR(32),"
+                    + "code VARCHAR(32),name VARCHAR(64),capacity INT,sort_no INT,resource_no VARCHAR(32),status VARCHAR(16),"
+                    + "turnover_state VARCHAR(10),UNIQUE(store_no,code))");
+            f.sql().execute("CREATE TABLE fnb_table_occupancy (" + common + "occupancy_no VARCHAR(32),table_no VARCHAR(32),"
+                    + "check_no VARCHAR(32),seats INT,started_at DATETIME(3),ended_at DATETIME(3),resource_claim_no VARCHAR(32),"
+                    + "sharing_mode VARCHAR(16))");
+            f.sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code,status) VALUES('E','T1','A','5','ACTIVE')");
+            occupy(f, "T1", "C1", SEATED);
             f.sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C1','A','OPEN','POSTPAY')");
             // B1：两道菜 3000；B2：退后应收 1500（一道 1800、一道全退，差 300 记整单优惠）；B3 已单独付清；C2 是别桌
             batch(f, "B1", "C1", "ACCEPTED", "O1", "S1");
@@ -81,7 +96,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             line(f, "B2", "L4", "SKU4");
             var sql = context.getBean(SqlSessionTemplate.class);
             for (var type : List.of(OrderBatchMapper.class, CoreOrderBindingMapper.class, OrderLineMapper.class,
-                    CheckMapper.class, SettlementMapper.class, SettlementItemMapper.class))
+                    CheckMapper.class, SettlementMapper.class, SettlementItemMapper.class, TableMapper.class,
+                    TableOccupancyMapper.class))
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
 
             var roots = mock(IndustryOrderPort.class);
@@ -119,7 +135,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(CoreOrderBindingMapper.class), sql.getMapper(CheckMapper.class),
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
-            test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate));
+            test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service)));
         });
     }
 
@@ -128,6 +145,18 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 + "VALUES('E',?,'A',?,?,'WAITER','DINE_IN','POSTPAY')", batch, check, status);
         f.sql().update("INSERT INTO fnb_core_order_binding(entity_no,binding_no,batch_no,payment_root_no,store_order_no,status) "
                 + "VALUES('E',?,?,?,?,'BOUND')", "BIND" + batch, batch, root, sub);
+    }
+
+    /** 5 号桌（桌台号 T1）C1 的入座时间 */
+    private static final Instant SEATED = Instant.parse("2026-12-17T04:00:00Z");
+
+    private static void occupy(Fixture f, String table, String check, Instant started) {
+        f.sql().update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no,started_at) VALUES('E',?,?,?,?)",
+                "OCC-" + check, table, check, LocalDateTime.ofInstant(started, ZoneOffset.UTC));
+    }
+
+    private static PaidTable paidTable(String code, Instant at, long total) {
+        return new PaidTable("E", "A", "STAFF", code, "OFF-1", at, "CNY", total);
     }
 
     private static void line(Fixture f, String batch, String ref, String sku) {
@@ -270,6 +299,54 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             c.f().sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
             assertThat(code(() -> c.service().checkout("E", "Z", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.NOT_FOUND);
+        });
+    }
+
+    /** 断网收了 5 号桌的现金：补传时结这桌的帐，付清后关桌；付款前重送回同一张单 */
+    @Test void cashTakenOfflineSettlesTheTableItWasPaidAt() {
+        run(c -> {
+            var at = SEATED.plusSeconds(3600);
+            var order = c.offline().storeOrderOf(paidTable("5", at, 4500)).orElseThrow();
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).contains(order);
+            c.orderStatus().put(order, "PAID");
+            assertThat(c.service().recover(row(c, order.substring(3))).status()).isEqualTo("SETTLED");
+            assertThat(checkStatus(c)).isEqualTo("CLOSED");
+
+            // 桌清了又坐下一桌客人：不会结到他们头上（关桌后的重送由核心按幂等键回原单）
+            c.f().sql().update("UPDATE fnb_table_occupancy SET ended_at=? WHERE check_no='C1'",
+                    LocalDateTime.ofInstant(at.plusSeconds(60), ZoneOffset.UTC));
+            occupy(c.f(), "T1", "C2", at.plusSeconds(120));
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
+            verify(c.storeOrders(), times(1)).create(any());
+        });
+    }
+
+    /** 别的机器已经按过结帐、还没收钱：用那一张；收过一部分的不用，免得多收 */
+    @Test void cashTakenOfflineUsesTheBillAlreadyOpenUnlessItHasMoney() {
+        run(c -> {
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
+            var paid = paidTable("5", SEATED.plusSeconds(3600), 4500);
+            assertThat(c.offline().storeOrderOf(paid)).contains(view.storeOrderNo());
+            when(c.storeOrders().get("E", "A", view.storeOrderNo())).thenReturn(new IndustryStoreOrderPort.View(
+                    view.storeOrderNo(), view.settlementNo(), "AWAITING_PAYMENT", "CNY", 4500, 1000));
+            assertThat(c.offline().storeOrderOf(paid)).isEmpty();
+        });
+    }
+
+    /** 对不上的都不碰这桌：金额、币别不同，收款之后才入座，拼桌分不清是谁，没这张桌，还有没落定的批次 */
+    @Test void cashTakenOfflineLeavesATableItCannotMatchAlone() {
+        run(c -> {
+            var at = SEATED.plusSeconds(3600);
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4400))).isEmpty();
+            assertThat(c.offline().storeOrderOf(new PaidTable("E", "A", "STAFF", "5", "OFF-1", at, "TWD", 4500))).isEmpty();
+            assertThat(c.offline().storeOrderOf(paidTable("5", SEATED.minusSeconds(1), 4500))).isEmpty();
+            assertThat(c.offline().storeOrderOf(paidTable("6", at, 4500))).isEmpty();
+            batch(c.f(), "B5", "C1", "PLACING", "O5", "S5");
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
+            c.f().sql().update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B5'");
+            occupy(c.f(), "T1", "C2", SEATED);
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
+            assertThat(c.settlements().selectCount(null)).isZero();
         });
     }
 }

@@ -13,6 +13,7 @@ import ai.neargo.shop.food.port.LazyGoodsCatalogQueryPortImpl;
 import ai.neargo.shop.food.port.LazyMaterialCatalogQueryPortImpl;
 import ai.neargo.shop.food.port.LazyGoodsMetadataQueryPortImpl;
 import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
@@ -57,6 +58,7 @@ import ai.neargo.shop.food.service.impl.DiningPricingServiceImpl;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.trade.IndustryAfterSalePort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -453,15 +455,30 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper items,
             ChargeIntentMapper intents, SalesQuotaClaimService quotas, ObjectProvider<IndustryCheckoutPort> core,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager, OrderLineMapper lines,
-            CheckMapper checks, ObjectProvider<IndustryOrderPort> roots,
-            ObjectProvider<IndustryStoreOrderPort> storeOrders) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager, DiningPostpayCheckout postpay) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager);
-        // 订单改造 V2：后付一桌结帐建一张门店订单
-        service.setPostpay(new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
-                roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager));
+        service.setPostpay(postpay);
         return service;
+    }
+
+    /** 订单改造 V2：后付一桌结帐建一张门店订单 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    DiningPostpayCheckout diningPostpayCheckout(OrderBatchMapper batches, OrderLineMapper lines,
+            CoreOrderBindingMapper bindings, CheckMapper checks, SettlementMapper settlements,
+            SettlementItemMapper items, ObjectProvider<IndustryOrderPort> roots,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectMapper json,
+            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+        return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
+                roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager);
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    OfflineTableBillPort offlineTableBillPort(TableMapper tables,
+            TableOccupancyMapper occupancies, DiningPostpayCheckout postpay) {
+        return new OfflineTableBillPortImpl(tables, occupancies, postpay);
     }
 
     /** 一桌后付的帐单（只读）；收款走结帐建的门店订单（订单改造 V2） */
