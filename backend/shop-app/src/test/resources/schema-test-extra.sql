@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS ord_payment
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_payment_offline_record_no UNIQUE (tenant_no,record_no),
     CONSTRAINT uk_ord_payment_entity_no_source_request_key UNIQUE (entity_no,source,request_key),
-    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no, store_order_no),
+    CONSTRAINT uk_ord_payment_pay_order_no UNIQUE (pay_order_no,store_order_no),
     CONSTRAINT uk_ord_payment_redemption_n UNIQUE (redemption_no),
     CONSTRAINT uk_ord_payment_reversal_no UNIQUE (reversal_no)
 );
@@ -432,5 +432,10 @@ ALTER TABLE ord_refund_obligation ADD COLUMN deleted tinyint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN version bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN created_by varchar(64) DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN updated_by varchar(64) DEFAULT NULL;
+ALTER TABLE ord_store_order MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL;
+ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
+ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;

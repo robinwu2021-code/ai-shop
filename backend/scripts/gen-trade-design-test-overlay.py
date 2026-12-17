@@ -43,7 +43,7 @@ def test_cols(table):
     m = re.search(r'CREATE TABLE IF NOT EXISTS %s\s*\((.*?)\n\);' % table, test, re.S)
     if not m:
         return None
-    return {mm.group(1) for mm in re.finditer(r'^\s*([a-z_0-9]+)\s+[A-Z]', m.group(1), re.M)}
+    return {mm.group(1) for mm in re.finditer(r'^\s*([a-z_0-9]+)\s+[A-Za-z]', m.group(1), re.M)}
 
 
 def nullable(typ):
@@ -80,6 +80,11 @@ for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote',
     for n, t in cols:
         if n not in have:
             lines.append('ALTER TABLE %s ADD COLUMN %s %s;' % (table, n, nullable(t)))
+# the legacy chain has these NOT NULL / narrower; a single-store sale has no pay group and statuses are 24 wide
+for table in ['ord_store_order', 'ord_item', 'ord_after_sale']:
+    lines.append('ALTER TABLE %s MODIFY COLUMN pay_group_no varchar(64) NULL;' % table)
+for table in ['ord_pay_group', 'ord_store_order']:
+    lines.append("ALTER TABLE %s MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';" % table)
 # the legacy chain made these NOT NULL; the design leaves them out of the quote row
 lines.append('ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;')
 lines.append('ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;')
