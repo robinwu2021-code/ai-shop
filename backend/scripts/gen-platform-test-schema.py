@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """平台基础库的 H2 测试建表脚本：已换到新表的平台表按新库设计建（TDD-平台基础库换表 §2 第 2 步）。
 
-来源：backend/shop-app/src/test/resources/db/n_platform/V1__platform_design.sql（新库设计，01-n_platform.sql 的测试副本）
+来源：backend/shop-app/src/test/resources/db/n_base/V1__platform_design.sql（新库设计，01-n_base.sql 的测试副本）
       加 V2__platform_supplement.sql（设计之外、代码需要的补充）。
 产物：backend/shop-app/src/test/resources/schema-platform-test.sql，h2db profile 在 schema-test.sql **之前**执行。
 做法与商品领域相同（见 gen-product-test-schema.py 的说明）：先按新定义 CREATE IF NOT EXISTS，同名旧建表随之跳过；
@@ -21,8 +21,8 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DESIGN = ROOT / "backend/shop-app/src/test/resources/db/n_platform/V1__platform_design.sql"
-SUPPLEMENT = ROOT / "backend/shop-app/src/test/resources/db/n_platform/V2__platform_supplement.sql"
+DESIGN = ROOT / "backend/shop-app/src/test/resources/db/n_base/V1__platform_design.sql"
+SUPPLEMENT = ROOT / "backend/shop-app/src/test/resources/db/n_base/V2__platform_supplement.sql"
 OUT = ROOT / "backend/shop-app/src/test/resources/schema-platform-test.sql"
 # 挂在旧表上的过渡触发器：旧表由 schema-test.sql 建，所以单独一个文件、在它之后执行
 OUT_AFTER = ROOT / "backend/shop-app/src/test/resources/schema-platform-test-after.sql"
@@ -201,7 +201,7 @@ def render():
     tables = {t: list(design[t]) for t in TABLES}
     apply_supplement(tables)
     out = ["-- 【自动生成，勿手改】由 backend/scripts/gen-platform-test-schema.py 生成。",
-           "-- 已换到新结构的平台表按新库设计（db/n_platform V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。",
+           "-- 已换到新结构的平台表按新库设计（db/n_base V1 + V2）建，在 schema-test.sql 之前执行（同名旧表随之跳过）。",
            "-- 过渡列（新设计已去掉、平台代码还在用，换完对应那一项即删）：" +
            ("；".join(f"{t}.{c}" for t, cs in TRANSITIONAL.items() for c in cs) or "无"),
            ""]

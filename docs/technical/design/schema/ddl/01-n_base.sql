@@ -1,9 +1,9 @@
--- 平台基础库 n_platform：建库建表。由字段数据生成，不要手改。
+-- 平台基础库 n_base：建库建表。由字段数据生成，不要手改。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 门店设备 mch_store_device 已搬到行业库 ind_store_device（TDD-餐饮域迁移新库 §2.8），由 scripts/gen-retail-ddl.py 从基础 DDL 去掉。
 
-CREATE DATABASE IF NOT EXISTS `n_platform` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `n_platform`;
+CREATE DATABASE IF NOT EXISTS `n_base` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE `n_base`;
 
 CREATE TABLE `mch_group` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -63,7 +63,7 @@ CREATE TABLE `mch_entity` (
   `pay_approved_revision` bigint DEFAULT NULL COMMENT '支付侧已核准的主体资料版本号（只读副本）',
   `pay_approved_ref` varchar(80) DEFAULT NULL COMMENT '支付侧已核准资料的引用号（只读副本）',
   `pay_registration_no` varchar(8) DEFAULT NULL COMMENT '支付侧登记号（只读副本）',
-  `invoice_usage` varchar(24) DEFAULT NULL COMMENT '发票使用类型（支付侧核准资料的只读副本）：UNIFORM_INVOICE 核定使用 / EXEMPT_SMALL 核定免用 / NONE_NATURAL_PERSON 未办税籍的个人；NULL=未申报（n_platform V6）',
+  `invoice_usage` varchar(24) DEFAULT NULL COMMENT '发票使用类型（支付侧核准资料的只读副本）：UNIFORM_INVOICE 核定使用 / EXEMPT_SMALL 核定免用 / NONE_NATURAL_PERSON 未办税籍的个人；NULL=未申报（n_base V6）',
   `pay_synced_at` datetime(3) DEFAULT NULL COMMENT '支付侧副本最近一次刷新时间',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',

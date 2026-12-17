@@ -228,11 +228,11 @@ class PlatformEndActivationMysqlTest {
     }
 
     static void platformSchema(MysqlDatabase platform) {
-        var platformDir = Path.of("../../shop-app/src/test/resources/db/n_platform");
+        var platformDir = Path.of("../../shop-app/src/test/resources/db/n_base");
         new ResourceDatabasePopulator(
                 new FileSystemResource(platformDir.resolve("V1__platform_design.sql")),
                 new FileSystemResource(platformDir.resolve("V2__platform_supplement.sql")),
-                new FileSystemResource("../../shop-app/src/main/resources/db/n_platform/V3__mall_end_activation.sql"),
-                new FileSystemResource("../../shop-app/src/main/resources/db/n_platform/V4__store_end_grant_revision.sql")).execute(platform.ds);
+                new FileSystemResource("../../shop-app/src/main/resources/db/n_base/V3__mall_end_activation.sql"),
+                new FileSystemResource("../../shop-app/src/main/resources/db/n_base/V4__store_end_grant_revision.sql")).execute(platform.ds);
     }
 }

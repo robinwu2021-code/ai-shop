@@ -29,6 +29,14 @@
 
 ## §2 实施计划与调用链
 
+### 平台物理库收敛
+先验证资源、基准生成器及对账脚本不再依赖旧库，再将平台资源迁至 db/n_base 并同步 DDL 和检查。既有版本文件保留原始字节。配送列表与锁单 SQL 使用相同的显式租户、主体、店、本人、履约和订单状态条件，防止通用买家范围错误裁剪。验证 QA 指派和无权限对照。
+
+### 本人服务步骤与七岗闭环
+1. 测试 DOING、待处理、全部完成、重复执行及他人任务拒绝。GET /biz/x/beauty/work-order/my-tasks 增加可空 activeStepNo 和可完工标志 canComplete，未就绪时禁止完工。
+2. Pocket 只向现有 POST /biz/x/beauty/work-order/step-completions 发送服务端返回的步骤和任务版本，动作后重新读取本人任务。
+3. 备份 QA 数据，按主体、门店与测试编号隔离配送、评价和工单，核验七岗页面与 API、数据库终态及未授权请求无写入。
+
 ### 三岗入口与回归
 1. 先跑缺口测试。检查配送范围、工单指派、三项菜单权限及撤权，保留原岗位映射。核对 81 的 RFQ 表与待办查询。
 2. GET /biz/order/delivery-tasks 和 POST /biz/order/delivery-completions 按 biz:delivery:self 校验。锁定本店 SELF 自送履约指派后调用订单送达服务。返回订单号、状态，不返回支付、核销、手机号。GET /biz/review 与 POST /biz/review/replies 使用 biz:review。

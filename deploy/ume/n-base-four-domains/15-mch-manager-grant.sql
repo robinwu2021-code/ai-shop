@@ -1,7 +1,7 @@
 -- n_base · 店长授权单表（TDD-POS统一登录与角色权限 S-4；06 号契约 §6.1 manager-grants）
 --
 -- 新表，不动现有表与数据。含 S-4 的 ai-shop 包上线之前先建（新包的 /biz/auth/manager-grants 要写它；没有它只有这两个端点报错）。
--- 与测试建表脚本 backend/shop-app/src/test/resources/db/n_platform/V2__platform_supplement.sql 末尾那段同一份定义。
+-- 与测试建表脚本 backend/shop-app/src/test/resources/db/n_base/V2__platform_supplement.sql 末尾那段同一份定义。
 -- 可重复执行。须用户批准后执行。
 --
 -- 回滚（只在新包撤下后）：DROP TABLE IF EXISTS mch_manager_grant;

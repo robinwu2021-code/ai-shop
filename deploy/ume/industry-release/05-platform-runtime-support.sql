@@ -1,4 +1,4 @@
--- Run against n_platform with application writers paused and a verified backup.
+-- Run against n_base with application writers paused and a verified backup.
 -- The legacy schema is a migration source only. The application never receives its credentials.
 -- Do not use mysql --force. MySQL DDL is committed per statement and must be inspected if interrupted.
 CREATE TEMPORARY TABLE platform_runtime_assertion (

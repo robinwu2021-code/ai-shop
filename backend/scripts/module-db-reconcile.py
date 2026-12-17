@@ -12,13 +12,13 @@ ROOT, DBTSV, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 
 # .81 effective topology (SPRING_APPLICATION_JSON + run.sh, 2026-12-01)
 HANDLE_DB = {
-    'main': ['n_platform'], 'platform': ['n_platform'], 'print': ['n_platform'],
+    'main': ['n_base'], 'platform': ['n_base'], 'print': ['n_base'],
     'trade': ['n_trade_full'], 'product': ['n_trade_full'],
-    'common': ['n_common'], 'invoice': ['n_service'], 'notification': ['n_service'],
+    'common': ['n_base'], 'invoice': ['n_service'], 'notification': ['n_service'],
     'industry': ['n_industry'], 'memberMarketing': ['n_member'],
     'pay': ['nearpay_prod'], 'payMerchant': ['nearpay_prod'],
     'inventory': ['n_inventory'], 'secret': ['n_secret'],
-    'commerce': ['n_platform', 'n_common'],  # mall -> platform, foundation -> common61
+    'commerce': ['n_base'],  # mall -> platform, foundation -> common61
 }
 MARKER_HANDLE = {
     'PlatformTableMapper': 'platform', 'PlatformSqlMapper': 'platform',

@@ -1,5 +1,5 @@
--- 连锁在平台基础库补的表（连锁-交接 §3.1 D3），结构与 .61 n_platform 实际一致（2026-11-29 核对）。
--- 由 scripts/gen-retail-ddl.py 并进 01-n_platform.sql，接在 mch_hq_release_store 之后。
+-- 连锁在平台基础库补的表（连锁-交接 §3.1 D3），结构与 .61 n_base 实际一致（2026-11-29 核对）。
+-- 由 scripts/gen-retail-ddl.py 并进 01-n_base.sql，接在 mch_hq_release_store 之后。
 
 CREATE TABLE `mch_settlement_designation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',

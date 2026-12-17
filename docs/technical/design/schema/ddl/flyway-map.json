@@ -1,7 +1,7 @@
 {
   "_说明": "设计 DDL 与模块 Flyway 序列的对照（2026-12-10 定：建库只认模块 Flyway，设计 DDL 只做目标文档）。scripts/check-ddl-vs-flyway.py 读本文件。sequences 按执行顺序列出，每项是一个独立的 Flyway 位置（各有各的 history）；external 表示迁移在别的仓库，本仓不比对；ddl 为 null 表示该序列的表没有任何设计 DDL 收录。",
   "libs": {
-    "n_platform": {"ddl": "01-n_platform.sql", "sequences": ["backend/shop-app/src/main/resources/db/n_platform"]},
+    "n_base": {"ddl": "01-n_base.sql", "sequences": ["backend/shop-app/src/main/resources/db/n_base"]},
     "n_common":   {"ddl": "02-n_common.sql",   "sequences": []},
     "n_secret":   {"ddl": "03-n_secret.sql",   "sequences": ["backend/secret/secret-store/src/main/resources/db/secret"]},
     "n_mall":     {"ddl": "04-n_mall.sql",     "sequences": [

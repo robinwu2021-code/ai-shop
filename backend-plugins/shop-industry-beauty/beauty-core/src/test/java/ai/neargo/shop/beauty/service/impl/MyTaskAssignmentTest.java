@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentVO;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtyServiceStep;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess.Current;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort.OperatorPersonnelFact;
 import java.util.List;
@@ -28,5 +29,24 @@ class MyTaskAssignmentTest {
         task.setAppointmentItemNo("A");
         when(personnel.personnelNo()).thenReturn("P2");
         assertFalse(ServiceTaskExecutionServiceImpl.assigned(snapshot, task, current));
+    }
+
+    @Test
+    void onlyFinishedStepsAllowCompletion() {
+        var task = new BtyServiceTask();
+        task.setStatus(BtyServiceTask.IN_SERVICE);
+        task.setVersion(3L);
+        var step = new BtyServiceStep();
+        step.setStepNo("S1");
+        step.setStatus(BtyServiceStep.IN_PROGRESS);
+        var active = ServiceTaskWorkflowServiceImpl.project(task, List.of(step));
+        assertTrue("S1".equals(active.activeStepNo()));
+        assertFalse(active.canComplete());
+        step.setStatus(BtyServiceStep.PENDING);
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
+        step.setStatus(BtyServiceStep.DONE);
+        assertTrue(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
+        task.setStatus(BtyServiceTask.PAUSED);
+        assertFalse(ServiceTaskWorkflowServiceImpl.project(task, List.of(step)).canComplete());
     }
 }

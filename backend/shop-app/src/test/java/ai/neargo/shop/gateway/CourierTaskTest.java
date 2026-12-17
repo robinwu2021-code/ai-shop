@@ -11,6 +11,16 @@ import org.junit.jupiter.api.Test;
 
 class CourierTaskTest {
     @Test
+    void missingAssignmentScopeFailsBeforeQuery() {
+        var mapper = mock(CourierTaskMapper.class);
+        var service = new CourierTaskServiceImpl(mapper, mock(MerchantOrderService.class));
+        assertThrows(BizException.class, () -> service.tasks("E", "S", " "));
+        assertThrows(BizException.class, () -> service.complete(null, "S", "A", "O"));
+        assertThrows(BizException.class, () -> service.complete("E", null, "A", "O"));
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
     void onlyLockedCurrentAssignmentCanCompleteOnce() {
         var mapper = mock(CourierTaskMapper.class);
         var orders = mock(MerchantOrderService.class);

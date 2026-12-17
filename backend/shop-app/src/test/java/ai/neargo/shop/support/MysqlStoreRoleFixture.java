@@ -20,7 +20,7 @@ public final class MysqlStoreRoleFixture {
     }
 
     /**
-     * 按新库设计（平台测试建表脚本，即 n_platform V1 + V2）建这些平台表；旧迁移建过的同名表先删掉。
+     * 按新库设计（平台测试建表脚本，即 n_base V1 + V2）建这些平台表；旧迁移建过的同名表先删掉。
      * 平台基础库换表第 2 步之后，平台代码只读写新结构，按旧迁移建库的 MySQL 用例用它把涉及的表换成新结构。
      */
     public static void installTables(JdbcTemplate jdbc, String... tables) throws IOException {
