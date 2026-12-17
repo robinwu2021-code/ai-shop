@@ -1,6 +1,6 @@
 # TDD · 订单改名 D1b：旧实体字段名（2026-12-15）
 
-> 状态：**已实现，待合入**（分支 `claude/order-d1b-java-names`，基于 `v2` `884bb7cfb`）。上一段：`TDD-订单改名D1a-表与列.md`。
+> 状态：**已实现，已合入 main**（分支 `claude/order-d1b-java-names`，基于 `v2` `884bb7cfb`）。上一段：`TDD-订单改名D1a-表与列.md`。
 
 ## 1. 范围（用户 2026-12-15 定：收窄）
 

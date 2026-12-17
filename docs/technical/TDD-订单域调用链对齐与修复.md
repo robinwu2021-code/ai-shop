@@ -1,6 +1,6 @@
 # TDD 订单域 · 调用链对齐与修复
 
-> 状态：草稿（2026-12-17）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五、七未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
 >
 > 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
 > 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
@@ -242,6 +242,28 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 | `/biz/order` 旧查询分支 | 不删 | `pocket-biz-routes.tsv` 登记了 Pocket 在调 `GET /biz/order`，从本仓库看不出它是否总带 `orderChannel`；要看 Pocket 仓库才能定 |
 
 测试：`BizOrderFulfillFlowTest` 17/17（新增 `opsListLeavesOutQuickPayAndDineBatches`）、`ProxyOrderFlowTest` 10/10、`PaymentImpactFlowTest` 6/6、`TradeStatusGateFlowTest` 3/3、`MerchantPaymentResolutionVisibilityFlowTest` 2/2。运营端页面没有改，所以没有跑前端检查。
+
+### 批次八（2026-12-17）
+
+| 编号 | 结论 | 说明 |
+|---|---|---|
+| D3 | 已修 | 18 份订单改造、订单改名 TDD 的状态还写着「待推送」「本地提交」「待合入」。逐个核对了对应分支，都已是 `origin/main` 的祖先，状态改为「已合入 main」（没有改成「已上线」，上线情况以发布交接文档为准）。文档索引 `docs/technical/README.md` 用 `scripts/gen-doc-index.mjs` 重新生成，顺带补进了主分支上漏登记的 4 篇 P3 与扫码刷卡文档 |
+| D2 | 没提交，另起任务 | `docs/technical/API清单` 由 `backend/scripts/gen-api-catalog.py` 生成，现有版本是 12-03 的，比它自己的上游输入（`交易开发清单/60-API到数据库/endpoints.tsv`，12-14）还旧。重新生成会改 34 个文件、端点数从 3271 变 2637，并报出「Pocket 在调、后端没有」134 条（原来 10 条）。这个数字我没有核实是真缺口还是路径对照规则没跟上 D4 改路径，所以没有提交生成结果。另外生成器按 `../pocket` 找 Pocket 仓库，只有在主目录 `ai-shop` 下跑才找得到 |
+| D1 | 不改 | `docs/api/store-order.openapi.json` 是 `TDD-统一订单与开票资料` P1、P2 的定版契约（7 个路径，版本号 `2026-11-24-p2`），不是随代码更新的全量文档。退款、出码收款、终端收款、断网补传这些后来加的端点没有 OpenAPI 文档，只有 `biz-abnormal-payments.openapi.json` 覆盖了异常收款两个。要不要给它们补契约文档，取决于 Pocket 对接是否需要 |
+
+生成文档闸门（`scripts/check-generated-docs.mjs --check`）在这条分支上报 11 份生成物过期。处理如下：
+
+| 生成物 | 处理 | 原因 |
+|---|---|---|
+| `reference/静态常量清单.md`、`中英文对照-实体与字典.md`、`glossary.json` | 重新生成并提交 | 批次二、三加了 `StoreOrderValues`、`CollectionAttemptStatus.settle`；同时带进了主分支上别人没同步的常量（如 `AfterSaleStatus`） |
+| `design/旧库调用清单.md` | 重新生成并提交 | 批次一删了对旧表 `ord_store_collection` 的读取，交易域旧表引用 41 → 40 |
+| `docs/technical/README.md` | 重新生成并提交 | 见 D3 |
+| `docs/api/网关接口清单*.md`、三份权限矩阵 | **没提交** | 差的是 B 端多一个端点 `/biz/payment/terminal-profile`，不是这条分支加的；权限矩阵里它的权限码生成成了 `undefined`，要由加这个端点的人看 |
+| `shop-app/src/test/resources/schema-test.sql` | **没提交** | 重新生成会改一千多行（多出打印域 17 张表、少两张表），是测试用的建表脚本，不是这条分支的改动引起，没跑全量测试前不动 |
+
+所以这条分支推送时，`pre-push` 的生成文档闸门仍会因后两行报红。
+
+顺带核实了「待确认 5、6」里的一件事：Pocket 仓库在本机 `~/work/pocket`。它的线上订单列表在开关 `orderPage` 关闭时仍调 `GET /biz/order` 且不带 `orderChannel`（`RemoteOnlineOrders.kt` 的 `list()`），所以后端的旧查询分支还在用，不能删。
 
 ---
 
