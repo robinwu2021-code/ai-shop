@@ -6274,6 +6274,84 @@ _无字段_
 | `size` | `integer` | 是 | — |
 
 
+#### GET `/ops/biz-role-template/audit`
+
+templateAudit
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### PUT `/ops/biz-role-template/availability`
+
+setAvailability
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### POST `/ops/biz-role-template/draft`
+
+saveTemplate
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/biz-role-template/history`
+
+templateHistory
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
+#### POST `/ops/biz-role-template/publish`
+
+publishTemplate
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：`object`
+
+
+#### GET `/ops/biz-role-templates`
+
+平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）
+
+> 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
+
+**入参**：无
+
+**出参**（`data`）
+
+类型：`object`\[\]
+
+
 #### PUT `/ops/biz-role/points`
 
 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`）
@@ -6289,7 +6367,7 @@ _无字段_
 
 #### GET `/ops/biz-roles`
 
-平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`）
+listBizRoles
 
 > 查询参数见 lib/api/query.ts 中对应的 *Q 类型。
 

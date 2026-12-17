@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1286 个接口**：后端已实现 935（73%）· 前端在调 1099
+**合计 1292 个接口**：后端已实现 941（73%）· 前端在调 1105
 
 ---
 
@@ -1245,7 +1245,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **638** 个接口 ｜ 后端已实现 **406**（64%）｜ 前端在调 **453**
+共 **644** 个接口 ｜ 后端已实现 **412**（64%）｜ 前端在调 **459**
 
 ### aftersale（5）
 
@@ -1561,13 +1561,19 @@
 | POST | `/ops/fission-campaigns` | 邀请有礼（P-9.2.1） | — | `FissionCampaign` | — | ✅ | ✅ |
 | POST | `/ops/fission-campaigns/{no}/enabled` | setFissionEnabled | — | `FissionCampaign` | — | ⬜ | ✅ |
 
-### iam（24）
+### iam（30）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/ops/audit-log` | 审计日志（P-1.1.4） | — | `object` | — | ✅ | ⬜ |
+| GET | `/ops/biz-role-template/audit` | templateAudit | — | `object` | — | ✅ | ✅ |
+| PUT | `/ops/biz-role-template/availability` | setAvailability | — | `object` | — | ✅ | ✅ |
+| POST | `/ops/biz-role-template/draft` | saveTemplate | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-role-template/history` | templateHistory | — | `数组` | — | ✅ | ✅ |
+| POST | `/ops/biz-role-template/publish` | publishTemplate | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-role-templates` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `数组` | — | ✅ | ✅ |
 | PUT | `/ops/biz-role/points` | 整体替换一个预置 B 端角色的权限码（`PUT /ops/biz-role/points`） | — | `object` | — | ✅ | ✅ |
-| GET | `/ops/biz-roles` | 平台预置的 B 端角色（不含 OWNER）与可授的权限码表（`GET /ops/biz-roles`） | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/biz-roles` | listBizRoles | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/perm/function/move` | 菜单调序：同级内上移/下移 | — | `object` | — | ✅ | ✅ |
 | GET | `/ops/perm/functions` | 功能与功能点全集 —— 权限树的数据源 | — | `数组` | — | ✅ | ✅ |
 | POST | `/ops/perm/functions/reorder` | 整段重排（拖动用）：传该父级下的**完整顺序** | — | `object` | — | ✅ | ✅ |
