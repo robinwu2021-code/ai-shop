@@ -19202,6 +19202,12 @@
           "ar": "قائمة العملاء وبيانات الأعمال"
         },
         {
+          "key": "perm.biz:delivery:self",
+          "zh-CN": "本人配送任务",
+          "en": "My delivery tasks",
+          "ar": "مهام التوصيل الخاصة بي"
+        },
+        {
           "key": "perm.biz:finance",
           "zh-CN": "结算账单与收款进件",
           "en": "Settlements and payment onboarding",
@@ -19416,6 +19422,12 @@
           "zh-CN": "建店、停用、挂收款号、管员工",
           "en": "Open stores, suspend, payouts, manage staff",
           "ar": "فتح المتاجر والإيقاف والتحصيل وإدارة الموظفين"
+        },
+        {
+          "key": "perm.biz:sv:refund",
+          "zh-CN": "储值退款",
+          "en": "Stored value refunds",
+          "ar": "استرداد الرصيد المخزن"
         },
         {
           "key": "perm.biz:verify",
