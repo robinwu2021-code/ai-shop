@@ -230,6 +230,19 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 
 测试：`BeautyStoreOrderPaidConsumerTest` 3/3、`StoreOrderMysqlTest` 115/115。`BeautyCounterStoreOrderIT` 没跑成：它要求原生 MySQL 模式（`SHOP_TEST_DB=mysql`），类注释指向的 `application-mysqldb.yml` 在主分支上找不到。
 
+### 批次六（2026-12-17）
+
+档位：0 档。`GET /ops/orders` 的参数和返回结构不变，只是默认少列两类单。
+
+| 编号 | 结论 | 说明 |
+|---|---|---|
+| B4 | 已修 | `/ops/orders` 默认不列快捷支付单和堂食点菜单，条件与商家端旧列表用的是同一个（`WITHOUT_DINE_BATCHES`）。这两类单在「门店订单」页看 |
+| Q1 | 撤回「把 `/ops/orders` 切到新查询」 | 运营端有两个订单页是有意分开的：**门店订单**页做在 near-pay 的运营端，调 `/ops/store-orders`，用的就是 `OrderPageQueryService`，与 Pocket 同一套查询和状态口径（`ops-web/known-orphan-endpoints.txt` 12-17 的登记写明本仓库运营端不再做支付类页面）；本仓库运营端的**订单管理**页管线上订单的干预、代客下单、掉单补偿，用履约状态。两页各看各的单，不是重复 |
+| Q2 | 运营端已有，商家端仍缺 | `/ops/store-order/detail` 已返回收款尝试、收款流水、退款、时间线。商家端订单详情的收款汇总（订单改造 Q4）仍没做，要和 Pocket 一起定 |
+| `/biz/order` 旧查询分支 | 不删 | `pocket-biz-routes.tsv` 登记了 Pocket 在调 `GET /biz/order`，从本仓库看不出它是否总带 `orderChannel`；要看 Pocket 仓库才能定 |
+
+测试：`BizOrderFulfillFlowTest` 17/17（新增 `opsListLeavesOutQuickPayAndDineBatches`）、`ProxyOrderFlowTest` 10/10、`PaymentImpactFlowTest` 6/6、`TradeStatusGateFlowTest` 3/3、`MerchantPaymentResolutionVisibilityFlowTest` 2/2。运营端页面没有改，所以没有跑前端检查。
+
 ---
 
 ## 待确认

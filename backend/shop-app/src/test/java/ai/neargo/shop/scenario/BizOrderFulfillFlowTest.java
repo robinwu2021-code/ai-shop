@@ -455,6 +455,25 @@ class BizOrderFulfillFlowTest {
     }
 
     @Test
+    @DisplayName("平台侧订单列表不列快捷支付单和堂食点菜单，与商家端同一口径")
+    void opsListLeavesOutQuickPayAndDineBatches() throws Exception {
+        Ctx a = prepare("13400135004", "平台订单·类型口径", "13410135004");
+        String ops = opsLogin("support", "support123");
+        for (String sql : java.util.List.of(
+                "update ord_store_order set order_kind='QUICK_PAY' where store_order_no=?",
+                "update ord_store_order set order_kind='DINE_BATCH',fulfillment='DINE_IN',paid_at=null"
+                        + " where store_order_no=?")) {
+            jdbc.update(sql, a.subOrderNo());
+            mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops)
+                            .param("keyword", a.subOrderNo()))
+                    .andExpect(jsonPath("$.data.total").value(0));
+        }
+        jdbc.update("update ord_store_order set order_kind='NORMAL' where store_order_no=?", a.subOrderNo());
+        mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops).param("keyword", a.subOrderNo()))
+                .andExpect(jsonPath("$.data.total").value(1));
+    }
+
+    @Test
     @DisplayName("★ 干预必须写原因 —— 没有原因的改状态事后无法复盘")
     void interveneNeedsRemark() throws Exception {
         Ctx c = prepare("13400135010", "平台订单·干预", "13410135010");

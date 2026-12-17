@@ -1541,6 +1541,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (fulfillType != null && !fulfillType.isBlank()) {
             w.eq(OrdSubOrder::getFulfillment, fulfillType);
         }
+        // 与商家端订单列表同一口径：快捷支付只是一笔收款，堂食一桌只列结帐单。这两类在「门店订单」页（/ops/store-orders）看
+        w.ne(OrdSubOrder::getOrderKind, StoreOrderService.KIND_QUICK_PAY).apply(OrderPageQueryService.WITHOUT_DINE_BATCHES);
         w.orderByDesc(OrdSubOrder::getId);
 
         /*
