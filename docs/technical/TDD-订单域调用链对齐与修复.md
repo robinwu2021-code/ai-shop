@@ -1,6 +1,6 @@
 # TDD 订单域 · 调用链对齐与修复
 
-> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七核实后只剩两件小事未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
 >
 > 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
 > 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
@@ -133,7 +133,7 @@
 | 编号 | 问题 | 严重度 | 核实 |
 |---|---|---|---|
 | M1 | 合并支付单、门店订单、订单行、售后、报价各有两套实体（`SC/entity` 与 `shop-store-mybatis`），新的一套默认关闭 | 低 | 待核实 |
-| M2 | D2 仍在双写：`StoreOrderProjection` 28 处调用加每分钟兜底任务 | 中 | 待核实 |
+| M2 | D2 仍在双写：`StoreOrderProjection` 28 处调用加每分钟兜底任务 | 中 | 已核实：现为 10 处，按设计运行，见 §4 批次七 |
 | M3 | 命名不统一：单号 `orderNo/subOrderNo` 对 `payGroupNo/storeOrderNo`；金额 `*Amount` 对 `*Minor`；类名还是 `OrdOrder/OrdSubOrder`；取值 `SUB_ORDER` 没改 | 低 | 待核实 |
 | M4 | 订单代码还在 `shop-core` 的 `trade.*`，ADR-037 的目标包不存在；ADR-037「不重命名既有表」与 D1a 冲突 | 低 | 待核实 |
 
@@ -290,6 +290,33 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 1. Pocket 把旧现金退款、支付页退款改成只走统一退款；
 2. 之后打开 `shop.pay.order-refund-only`，再删旧现金退款入口；
 3. 沙箱试卖桥什么时候可以删。
+
+### 批次七拆分与核实（2026-12-17）：没有改代码
+
+原定「结束 D2 双写并删投影；两套实体留一套；类名、字段名、取值改到新名；更新 ADR-037」。逐项对照代码和各自的原方案后，四个大项都有主人和既定的先后顺序，不该在这条分支上做；能做的只有两件小事。
+
+**不在这条分支做的**
+
+| 编号 | 核实到的现状 | 结论 |
+|---|---|---|
+| M1 两套实体 | 旧实体仍是主体：`OrdSubOrder` 被 125 个生产文件引用、`OrdOrder` 75 个、`OrdAfterSale` 30 个；生成的新实体 `OrdStoreOrder`、`OrdPayGroup`、`OrdItem` 各只有 2–3 个文件在用，都在开关 `shop.store.mappers.trade.enabled`（默认关）后面的 T1、T2 端口里 | 合一就是把主干切到 T1 端口，那是 `TDD-主干挂接端口` 的工作（状态：实现中），不另起一套 |
+| M2 双写 | 这里的「双写」不是写两张表，是门店订单上的付款状态、履约进度等几列由刷新语句从状态和合并支付单推出来。调用点现在是 10 处（原清单写 28 处，已过时），其中状态写入口 `TradeStatusWriter` 和建单写入点 `StoreOrderWriter` 各管一处，另有每分钟兜底任务 | 按 D2 方案的设计在运行。类注释写明「K2 落帐服务接手后改为同一事务里算」，结束它取决于那一步，不是单独能删的 |
+| M3 命名 | 字段名 D1b 已改完。剩下的三样 D1b 方案明确写了不改及原因：类名与生成实体重名；接口和事件的 JSON 字段名要等所有端切换；取值 `SUB_ORDER` 跟契约一起放到 D7 | 等各端切换，不提前做 |
+| M4 包与 ADR | ADR-037 自己的状态就是「实施中，尚未完成包迁移」，并写明包迁移单独提交。本分支新加的类放在 `trade.order` 下，与现状一致 | 不动 |
+| S4 前半 | `PaymentStatus` 没有 `WAIT_CHANNEL_PAY` 是有意的，枚举注释写明外部渠道单的钱由外部平台收、不经这台状态机 | 撤回 |
+| S1 | 全交易域里，绕过状态机直接改订单状态的只剩这两处，都只作用于 K3 之前旧单的合并支付单。其余的直接写状态要么是建单时的初值，要么写的是别的表（渠道导入、报价、资金来源） | 维持批次三的结论。什么时候能删这条旧分支，要看线上还有多少带合并支付单的待付款门店订单，本机查不到 |
+
+**能做的两件小事**
+
+| 编号 | 内容 | 规模 | 风险 |
+|---|---|---|---|
+| 7a | 受理方式的字面量改引用 `StoreOrderValues.Admission`。Java 代码里 `"MANUAL_OFFLINE"` 59 处、`"LEGACY_FUNDED"` 11 处，抽样看全部是受理方式这一个取值域 | 约 20 个文件，纯替换 | 低，值不变。其中一处参与摘要计算（`OrderServiceImpl` 里的 `CheckoutDigests.hash`），替换后字符串相同，摘要不变 |
+| 7b | 删旧状态图的空壳类 `OrderStateMachine`。它只有 28 行，每个方法都转给 `LegacyOrderStateCompatibility`；调用方 5 处 | 4 个文件 | 低 |
+
+**不建议替换的字面量**
+
+- 行业码 `"BEAUTY"`、`"FOOD"`、`"RETAIL"` 共 73 处，只有 16 处是门店订单的行业列。其余大多是结帐操作的归属（`OperationRef("BEAUTY", …)`、`lockCheckoutOperation("BEAUTY", …)`）和定价的行业码，值相同但不是同一个取值域，不能指到 `StoreOrderValues.Caller`。
+- 注解 SQL 里的取值还有 45 处。改成常量要把文本块拆成字符串拼接，SQL 可读性变差；这类由 `RetailStatusLiteralGuardTest` 的欠账清单管，随各表的改动逐步收。
 
 ### 闸门报红核对（2026-12-17）
 
