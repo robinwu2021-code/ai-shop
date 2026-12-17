@@ -214,6 +214,22 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 
 测试：`StoreOrderMysqlTest` 115/115（本机 MySQL，`store_order_template` 模板库；批次一、二的改动也在这一轮里一并验证了）、`CollectionAttemptStatusTest` 4/4（新增 2 条）、`BizStoreOrderTerminalPaymentControllerTest` 6/6、`StoreOrderCollectionServiceTest` 10/10、`StoreOrderWriteGateTest` 2/2。
 
+### 批次四（2026-12-17）：原定改法撤回
+
+读完两条回写链后，§3 里批次四的三项都不该按原计划做。只做了一处字面量清理。
+
+| 编号 | 原计划 | 读代码后的结论 |
+|---|---|---|
+| S5 | 美业消费者挪进美业插件，核心不留 `beauty` 分支 | **撤回。** 两个行业的回写机制本来就一样：都订阅 `STORE_ORDER_PAID`、按 `caller` 过滤、提交后通知、另有任务兜底。`BeautyStoreOrderPaidConsumer` 放在核心是因为它驱动的 `ManualServiceAdmissionService`（`ord_manual_service_admission`，人工受理的服务单收款）本身是核心交易域的表和服务，不是美业插件的。挪进插件要为它新开一个端口，只换了文件位置。`settle` 里的 `beauty` 分支是四个真实差异：付清时同事务记一笔服务收款、订单转履约中而不是已完成、不确认零售库存、不发零售的 `ORDER_PAID`。这些差异跟着「人工受理的服务单」走，不跟着美业这个行业走 |
+| S6 | 餐饮先付统一走门店订单收款，删 `FOOD_CHECK` 支付单 | **不是代码问题。** 由开关 `shop.order.online-pay.unified` 控制（`OnlinePaymentService`，默认关）。开关打开后三类线上单都按合并支付单收；旧分支要等各环境都开了才能删。这是上线决定 |
+| C7 | 写明点菜单与结帐单哪一张算成交 | **已有口径。** 批次一带入的修复已经定了：列表、计数、销量只算结帐单，点菜单由投影在结帐单付清时一起标已付 |
+
+做了的：`StoreOrderGate`、`BeautyStoreOrderPaidConsumer` 里的行业与受理方式字面量改引用 `StoreOrderValues`。
+
+留下一个要定的设计问题（不在本批）：`settle` 的分支条件现在是「行业 = 美业 且 受理方式 = 人工线下」。如果以后别的行业也有先建单、后服务、柜台收款的单，这个条件要不要改成只看受理方式。交易域里这五个取值的字面量还有约 130 处、分布在 30 个文件，其中一部分是定价的行业码（同值不同域），不能一把替换，归批次七逐域处理。
+
+测试：`BeautyStoreOrderPaidConsumerTest` 3/3、`StoreOrderMysqlTest` 115/115。`BeautyCounterStoreOrderIT` 没跑成：它要求原生 MySQL 模式（`SHOP_TEST_DB=mysql`），类注释指向的 `application-mysqldb.yml` 在主分支上找不到。
+
 ---
 
 ## 待确认
