@@ -109,6 +109,10 @@ final class AccessMysqlFixture implements AutoCloseable {
                     new ClassPathResource("db/migration/V647__store_entity_claim.sql")).execute(ds);
             businessState(jdbc);
             MysqlStoreRoleFixture.install(jdbc);
+            // The legacy schema snapshot predates the login binding in n_base.
+            if (!ddl.contains("owner_login_no")) {
+                jdbc.execute("ALTER TABLE mch_entity ADD COLUMN owner_login_no VARCHAR(64) DEFAULT NULL");
+            }
             MysqlStoreRoleFixture.installTables(jdbc, "ops_staff");   // 运营账号（原 sys_ops_staff，平台换表 I）
             MysqlStoreRoleFixture.installTables(jdbc, "mch_login", "mch_login_credential");
             // 端权益授权（平台商城写入）与建分店防重
