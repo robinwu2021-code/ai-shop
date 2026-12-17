@@ -30,4 +30,8 @@ public class ActivityOrderFactsPortImpl implements ActivityOrderFactsPort {
             return new Fact(sub.getStoreOrderNo(),sub.getUserNo(),sub.getStatus(),sub.getGoodsAmount(),quantity);
         });
     }
+    @Override public boolean placed(String tenantNo, String orderNo) {
+        return DataScopeContext.executeWithoutScope(() -> orders.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getTenantNo, tenantNo).eq(OrdSubOrder::getPayGroupNo, orderNo))) > 0;
+    }
 }

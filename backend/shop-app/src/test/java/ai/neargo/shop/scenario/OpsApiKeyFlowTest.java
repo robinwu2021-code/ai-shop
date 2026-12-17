@@ -138,16 +138,29 @@ class OpsApiKeyFlowTest {
         postAs(lock, key, lockBody).andExpect(jsonPath("$.code").value(10403));
     }
 
+    @Autowired
+    void memberMarketingData(@org.springframework.beans.factory.annotation.Qualifier(
+            ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) javax.sql.DataSource data) {
+        rights = new org.springframework.jdbc.core.JdbcTemplate(data);
+    }
+
+    private org.springframework.jdbc.core.JdbcTemplate rights;
+
     @Test
     void couponIssuesFollowStaffMerchantScope() throws Exception {
         for (String merchant : new String[] {"KEY-TEST-BOUND", "KEY-TEST-OTHER"}) {
-            jdbc.update("""
-                    INSERT INTO mkt_coupon (coupon_no,title,type,entity_no,start_at,end_at,created_at,updated_at)
-                    VALUES (?,?,'CASH',?,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-                    """, merchant, merchant, merchant);
-            jdbc.update("""
-                    INSERT INTO mkt_coupon_issue (issue_no,coupon_no,coupon_name,target,created_at,updated_at)
-                    VALUES (?,?,?,'SINGLE_USER',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            rights.update("""
+                    INSERT INTO ent_template (tenant_no,template_no,version_no,status,effective_from,issue_paused,kind,entity_no,
+                      title,funder,currency,benefit_mode,benefit_value,total_units,validity_mode,valid_from,valid_until,
+                      allowed_issue_modes,redeem_mode,created_at,updated_at)
+                    VALUES ('MAIN',?,?,'ACTIVE',CURRENT_TIMESTAMP,0,'ORDER_COUPON',?,?,'MERCHANT','CNY','CASH',100,1,'ABSOLUTE',
+                      CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'["CENTER"]','ORDER',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                    """, merchant, merchant, merchant, merchant);
+            rights.update("""
+                    INSERT INTO ent_issue_batch (tenant_no,batch_no,entity_no,template_version_no,issue_mode,audience_snapshot,
+                      planned_count,issued_count,max_exposure_minor,status,issued_at,created_at,updated_at)
+                    VALUES ('MAIN',?,?,?,'SINGLE_USER','{"target":"SINGLE_USER"}',1,1,100,'COMPLETED',
+                      CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                     """, merchant, merchant, merchant);
         }
         roles("CAMPAIGN_OPS");

@@ -1,25 +1,24 @@
 package ai.neargo.shop.promotion.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.promotion.entity.EntIssueBatch;
+import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
-import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.entity.PmtCouponIssue;
+import ai.neargo.shop.promotion.mapper.EntIssueBatchMapper;
+import ai.neargo.shop.promotion.mapper.EntTemplateMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.CouponIssueMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper;
 import ai.neargo.shop.promotion.service.impl.MerchantActivityScopes;
 import ai.neargo.shop.spi.marketing.AudienceRefPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -38,15 +37,15 @@ public class AudienceRefPortImpl implements AudienceRefPort {
     /** 商家活动的人群按当前发布版本读，改人群就发布一版（TDD-会员营销库收敛 P6-R2） */
     private final MerchantActivityScopes scopes;
     private final ActivityMapper activityMapper;
-    private final CouponIssueMapper issueMapper;
-    private final CouponMapper couponMapper;
+    private final EntIssueBatchMapper batches;
+    private final EntTemplateMapper templates;
 
     public AudienceRefPortImpl(MerchantActivityScopes scopes, ActivityMapper activityMapper,
-                               CouponIssueMapper issueMapper, CouponMapper couponMapper) {
+                               EntIssueBatchMapper batches, EntTemplateMapper templates) {
         this.scopes = scopes;
         this.activityMapper = activityMapper;
-        this.issueMapper = issueMapper;
-        this.couponMapper = couponMapper;
+        this.batches = batches;
+        this.templates = templates;
     }
 
     @Override
@@ -73,23 +72,23 @@ public class AudienceRefPortImpl implements AudienceRefPort {
     @Override
     public List<AudienceRef> couponIssuesUsing(String entityNo, String segmentNo) {
         return DataScopeContext.executeWithoutScope(() -> {
-            List<PmtCouponIssue> issues = issueMapper.selectList(Wrappers.<PmtCouponIssue>lambdaQuery()
-                    .eq(PmtCouponIssue::getEntityNo, entityNo)
-                    .eq(PmtCouponIssue::getSegmentNo, segmentNo)
-                    .orderByDesc(PmtCouponIssue::getIssuedAt)
+            List<EntIssueBatch> issues = batches.selectList(Wrappers.<EntIssueBatch>lambdaQuery()
+                    .eq(EntIssueBatch::getTenantNo, "MAIN")
+                    .eq(EntIssueBatch::getEntityNo, entityNo)
+                    .eq(EntIssueBatch::getSegmentNo, segmentNo)
+                    .orderByDesc(EntIssueBatch::getIssuedAt)
                     .last("limit " + ISSUE_LIMIT));
             if (issues.isEmpty()) {
                 return List.of();
             }
-            Map<String, String> titles = new HashMap<>();
-            couponMapper.selectList(Wrappers.<PmtCoupon>lambdaQuery()
-                            .eq(PmtCoupon::getEntityNo, entityNo)
-                            .in(PmtCoupon::getCouponNo, issues.stream().map(PmtCouponIssue::getCouponNo)
+            Map<String, String> titles = templates.selectList(Wrappers.<EntTemplate>lambdaQuery()
+                            .eq(EntTemplate::getTenantNo, "MAIN")
+                            .in(EntTemplate::getVersionNo, issues.stream().map(EntIssueBatch::getTemplateVersionNo)
                                     .collect(Collectors.toSet())))
-                    .forEach(c -> titles.putIfAbsent(c.getCouponNo(), c.getTitle()));
-            Function<PmtCouponIssue, AudienceRef> ref = i -> new AudienceRef(AudienceRef.COUPON_ISSUE,
-                    i.getIssueNo(), titles.get(i.getCouponNo()), null, i.getIssuedAt());
-            return issues.stream().map(ref).toList();
+                    .stream().collect(Collectors.toMap(EntTemplate::getVersionNo, EntTemplate::getTitle));
+            return issues.stream().map(i -> new AudienceRef(AudienceRef.COUPON_ISSUE, i.getBatchNo(),
+                    titles.get(i.getTemplateVersionNo()), null,
+                    i.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli())).toList();
         });
     }
 

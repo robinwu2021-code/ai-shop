@@ -7,12 +7,11 @@ import ai.neargo.shop.marketing.campaign.CampaignService;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
 import ai.neargo.shop.marketing.campaign.impl.CampaignServiceImpl;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.numbering.*;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.spi.entitlement.LegacyCouponWriteFencePort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,28 +38,27 @@ class LegacyCampaignNumberingTest {
         });
         return new CoreMarketingDocumentNumbers(coordinator);
     }
-    @Test void legacyCouponCampaignCreatesSeparateActivityAndTemplateNumbersAndEditingKeepsBoth() {
-        var campaigns=mock(CampaignMapper.class);var coupons=mock(CouponMapper.class);
-        when(campaigns.insert(any(MktCampaign.class))).thenReturn(1);when(coupons.insert(any(MktCoupon.class))).thenReturn(1);
-        var service=new CampaignServiceImpl(campaigns,coupons,mock(GoodsQueryPort.class),new ObjectMapper(),mock(LegacyCouponWriteFencePort.class));
+    @Test void couponCampaignHandsItsCouponToTheTemplateServiceAndEditingKeepsBothNumbers() {
+        var campaigns=mock(CampaignMapper.class);var coupons=mock(CouponTemplateService.class);
+        when(campaigns.insert(any(MktCampaign.class))).thenReturn(1);
+        var service=new CampaignServiceImpl(campaigns,coupons,mock(GoodsQueryPort.class),new ObjectMapper());
         service.setDocumentNumbers(numbers());
         var created=service.save("M", command(null,"First"));
         var row=ArgumentCaptor.forClass(MktCampaign.class);verify(campaigns).insert(row.capture());
-        var template=ArgumentCaptor.forClass(MktCoupon.class);verify(coupons).insert(template.capture());
         assertTrue(created.documentNo().startsWith("PT"));
-        assertEquals("CU@"+created.campaignNo(),template.getValue().getCouponNo());
         assertTrue(committed.containsKey(new DocumentSource("MAIN","CORE_LEGACY","MKT_CAMPAIGN",created.campaignNo())));
-        assertTrue(committed.containsKey(new DocumentSource("MAIN","MKT_LEGACY","mkt_coupon",template.getValue().getCouponNo())));
-        when(campaigns.selectOne(any())).thenReturn(row.getValue());when(coupons.selectOne(any())).thenReturn(template.getValue());
+        when(campaigns.selectOne(any())).thenReturn(row.getValue());
         var edited=service.save("M",command(created.campaignNo(),"Edited"));
         assertEquals(created.campaignNo(),edited.campaignNo());assertEquals(created.documentNo(),edited.documentNo());
-        assertEquals(2,committed.size());verify(coordinator,times(2)).bind(any(),any());
+        var synced=ArgumentCaptor.forClass(CouponSaveCmd.class);
+        verify(coupons,times(2)).syncCampaign(eq("M"),synced.capture(),eq(false));
+        assertEquals(List.of("First","Edited"),synced.getAllValues().stream().map(CouponSaveCmd::title).toList());
+        assertEquals(Set.of("CU@"+created.campaignNo()),new HashSet<>(synced.getAllValues().stream().map(CouponSaveCmd::couponNo).toList()));
     }
     @Test void invitationCampaignHasItsOwnSourceNamespaceWithoutNumberingInvitationRows() {
-        var campaigns=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);var coupons=mock(CouponMapper.class);var invites=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class);
-        var coupon=new MktCoupon();coupon.setCouponNo("CO");coupon.setTenantNo("MAIN");
-        when(coupons.selectOne(any())).thenReturn(coupon);when(campaigns.insert(any(ai.neargo.shop.promotion.entity.PmtActivity.class))).thenReturn(1);when(invites.selectCount(any())).thenReturn(0L);
-        var service=new FissionServiceImpl(mock(LegacyCouponWriteFencePort.class),campaigns,coupons,invites);service.setDocumentNumbers(numbers());
+        var campaigns=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper.class);var coupons=mock(CouponTemplateService.class);var invites=mock(ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper.class);
+        when(coupons.find("CO")).thenReturn(Optional.of(mock(ai.neargo.shop.promotion.dto.CouponVOs.CouponVO.class)));when(campaigns.insert(any(ai.neargo.shop.promotion.entity.PmtActivity.class))).thenReturn(1);when(invites.selectCount(any())).thenReturn(0L);
+        var service=new FissionServiceImpl(campaigns,coupons,invites);service.setDocumentNumbers(numbers());
         var created=service.save(new FissionService.SaveCommand(null,"Invite","CO",1,1),"OP");
         assertTrue(created.documentNo().startsWith("PT"));
         // 裂变活动已并入 pmt_activity（P6-F），与平台活动同一个编号来源

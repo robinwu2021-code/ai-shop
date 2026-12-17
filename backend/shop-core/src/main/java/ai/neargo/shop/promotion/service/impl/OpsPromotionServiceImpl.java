@@ -5,13 +5,13 @@ import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsActivityVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponVO;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
-import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -35,16 +35,16 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
     /** 剩余不足这个比例就提醒 */
     private static final double TIGHT = 0.1d;
 
-    private final CouponMapper couponMapper;
+    private final CouponTemplateService coupons;
     private final ActivityMapper activityMapper;
     private final MerchantActivityScopes scopes;
     private final MerchantQueryPort merchantPort;
     private final AuditLogPort auditLogPort;
 
-    public OpsPromotionServiceImpl(CouponMapper couponMapper, ActivityMapper activityMapper,
+    public OpsPromotionServiceImpl(CouponTemplateService coupons, ActivityMapper activityMapper,
                                    MerchantActivityScopes scopes,
                                    MerchantQueryPort merchantPort, AuditLogPort auditLogPort) {
-        this.couponMapper = couponMapper;
+        this.coupons = coupons;
         this.activityMapper = activityMapper;
         this.scopes = scopes;
         this.merchantPort = merchantPort;
@@ -53,23 +53,8 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
 
     @Override
     public List<OpsCouponVO> coupons(String entityNo) {
-        /*
-         * 接数据域（2026-08-29）。
-         *
-         * 此前这里写着「运营会话的维度在 pmt_* 上找不到锚点，不绕就是空列表」——
-         * **那句话已经不成立**：`pmt_coupon` 早已登记了 MERCHANT 锚点（entity_no）。
-         * 留着绕过的后果是「给这个运营配了只看某商家」在这一页上完全不生效，
-         * 而页面上没有任何线索说明这一点。
-         *
-         * COMMUNITY / PICKUP 两个维度确实在这张表上没有锚点（fail-closed → 空列表），
-         * 但没有任何角色同时持有社区/自提点数据域与 marketing:* —— 见
-         * ops-data-scope.test.ts 的 ANCHOR_WAIVED 那段判据。
-         */
-        return documentNumbers.load(ai.neargo.shop.numbering.DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "pmt_coupon", couponMapper.selectList(Wrappers.<PmtCoupon>lambdaQuery()
-                        .eq(entityNo != null && !entityNo.isBlank(),
-                                PmtCoupon::getEntityNo, entityNo)
-                        .orderByDesc(PmtCoupon::getId)), PmtCoupon::getCouponNo, PmtCoupon::setDocumentNo)
-                .stream().map(this::vo).toList();
+        // 带着数据域查：配了「只看某商家」的运营，在这一页也只看到那几家
+        return coupons.ofMerchants(entityNo).stream().map(this::vo).toList();
     }
 
     @Override
@@ -132,13 +117,9 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
         });
     }
 
-    private OpsCouponVO vo(PmtCoupon c) {
-        long per = switch (c.getBenefitMode()) {
-            case PmtCoupon.CASH -> nz(c.getBenefitValue());
-            case PmtCoupon.PERCENT -> nz(c.getBenefitCapMinor());
-            default -> 0L;
-        };
-        Long exposure = c.getTotalCount() == null ? null : c.getTotalCount() * per;
+    private OpsCouponVO vo(CouponTemplateService.OwnedCoupon owned) {
+        CouponVO c = owned.coupon();
+        long per = CouponSaveRules.maxPerCoupon(c.benefitMode(), c.benefitValue(), c.benefitCapMinor(), c.timesTotal());
 
         /*
          * 异常标记：**平台要在出事之前看见**。
@@ -146,23 +127,23 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
          * 「谁家的券可能会失控」—— 商家自己看不出来，他只看得到他那一张。
          */
         List<String> flags = new ArrayList<>();
-        if (nz(c.getBudgetMinor()) <= 0) {
+        if (nz(c.budgetMinor()) <= 0) {
             flags.add("NO_BUDGET");
         }
-        if (c.getTotalCount() == null) {
+        if (c.totalCount() == null) {
             flags.add("UNLIMITED");
         }
         if (per >= HIGH_VALUE_MINOR) {
             flags.add("HIGH_VALUE");
         }
-        if (c.getTotalCount() != null && c.getTotalCount() > 0
-                && (c.getTotalCount() - nz(c.getReceivedCount())) <= c.getTotalCount() * TIGHT) {
+        if (c.totalCount() != null && c.totalCount() > 0
+                && (c.totalCount() - c.receivedCount()) <= c.totalCount() * TIGHT) {
             flags.add("NEARLY_OUT");
         }
-        return new OpsCouponVO(c.getCouponNo(), c.getEntityNo(), entityName(c.getEntityNo()),
-                c.getTitle(), c.getBenefitMode(), nz(c.getBenefitValue()), c.getBenefitCapMinor(),
-                c.getTotalCount(), nz(c.getReceivedCount()), c.getBudgetMinor(),
-                exposure, c.getStatus(), flags).withDocumentNo(c.getDocumentNo());
+        return new OpsCouponVO(c.couponNo(), owned.entityNo(), entityName(owned.entityNo()),
+                c.title(), c.benefitMode(), nz(c.benefitValue()), c.benefitCapMinor(),
+                c.totalCount(), c.receivedCount(), c.budgetMinor(),
+                c.maxExposureMinor(), c.status(), flags).withDocumentNo(c.documentNo());
     }
 
     static final String FLAG_ALWAYS_ON_FREE_CUT = "ALWAYS_ON_FREE_CUT";

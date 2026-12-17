@@ -2,8 +2,6 @@ package ai.neargo.shop.marketing.campaign.impl;
 
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
-import ai.neargo.shop.spi.entitlement.LegacyCouponWriteFencePort;
-import ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.SourceSystem;
 import ai.neargo.shop.spi.product.ProductScopeFactsPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -12,9 +10,10 @@ import ai.neargo.shop.marketing.campaign.CampaignService;
 import ai.neargo.shop.marketing.campaign.dto.CampaignVO;
 import ai.neargo.shop.marketing.campaign.CampaignJson;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
@@ -52,24 +51,16 @@ public class CampaignServiceImpl implements CampaignService {
 
     private static final Set<String> TYPES = Set.of("COUPON", "FULL_CUT", "FLASH", "BUY_GIFT");
 
-    /**
-     * 由活动号推导券号的前缀。`@` 保证它不会与 BizKey 生成的券号撞上，
-     * 也让「这张券是从哪个活动来的」一眼可读。
-     */
-    private static final String COUPON_PREFIX = "CU@";
-
     private final CampaignMapper campaignMapper;
-    private final LegacyCouponWriteFencePort sourceFence;
-    private final CouponMapper couponMapper;
+    private final CouponTemplateService coupons;
     /** 限时特价的多规格校验要知道商品有几个 SKU。marketing → product 走 Port */
     private final ai.neargo.shop.spi.product.GoodsQueryPort goodsPort;
     private final ObjectMapper json;
 
-    public CampaignServiceImpl(CampaignMapper campaignMapper, CouponMapper couponMapper,
-                               ai.neargo.shop.spi.product.GoodsQueryPort goodsPort, ObjectMapper json, LegacyCouponWriteFencePort sourceFence) {
+    public CampaignServiceImpl(CampaignMapper campaignMapper, CouponTemplateService coupons,
+                               ai.neargo.shop.spi.product.GoodsQueryPort goodsPort, ObjectMapper json) {
         this.campaignMapper = campaignMapper;
-        this.sourceFence = sourceFence;
-        this.couponMapper = couponMapper;
+        this.coupons = coupons;
         this.goodsPort = goodsPort;
         this.json = json;
     }
@@ -225,62 +216,20 @@ public class CampaignServiceImpl implements CampaignService {
     }
 
     /**
-     * COUPON 型活动 → 往 {@code mkt_coupon} 落一张**商家券**。
+     * 「店铺券」活动 → 一张商家券，领券中心据此发放。券号由活动号推导，重复保存改的是同一张。
      *
-     * <p><b>这是此前断掉的那半段</b>：商家在 B 端建「店铺券」活动，
-     * `mkt_campaign` 存下来了，而领券中心读的是 `mkt_coupon` ——
-     * 两张表之间没有任何桥接，于是**建了不会生成任何一张券，用户永远领不到**。
-     * `MktCoupon` 本身早就支持商家券（有 {@code entityNo} 与 {@code funder=MERCHANT}），
-     * 缺的只是这一次写入。
-     *
-     * <p><b>券号由活动号推导</b>（{@code CU@} + campaignNo）而不是新生成：
-     * 重复保存要更新同一张券，不能每存一次就多发一张。库里没有
-     * campaign→coupon 的外键列，用可推导的券号是不加迁移就能拿到幂等的做法；
-     * 前缀里的 {@code @} 保证它不会与 {@link BizKey} 生成的券号撞上。
-     *
-     * <p>只处理 COUPON 型：满减走 {@code CampaignPort} 在下单时算，
-     * 限时特价与买赠还没接（见 CampaignPortImpl 的说明）。
+     * <p>活动不在进行中就停发；已领的不受影响。每人限领 1 张：活动表单没有这一项。
      */
     private void syncCoupon(MktCampaign c) {
         if (!MktCampaign.COUPON.equals(c.getType())) {
             return;
         }
-        String couponNo = COUPON_PREFIX + c.getCampaignNo();
-        DataScopeContext.executeWithoutScope(() -> {
-            MktCoupon exist = documentNumbers.loadOne(DocumentType.MARKETING_COUPON_TEMPLATE, "MKT_LEGACY", "mkt_coupon", couponMapper.selectOne(Wrappers.<MktCoupon>lambdaQuery()
-                    .eq(MktCoupon::getCouponNo, couponNo)), MktCoupon::getCouponNo, MktCoupon::setDocumentNo);
-            if (exist != null) sourceFence.requireWritable(exist.getTenantNo(), SourceSystem.MKT_LEGACY,
-                    exist.getCouponNo(), false);
-            MktCoupon coupon = exist == null ? new MktCoupon() : exist;
-            coupon.setCouponNo(couponNo);
-            coupon.setTitle(c.getName());
-            coupon.setType(MktCoupon.FULL_CUT);
-            coupon.setFaceMinor(c.getDiscountMinor());
-            coupon.setThresholdMinor(c.getThresholdMinor());
-            // 商家自己建的券，钱由商家出 —— 这个字段决定 M7 分账扣谁
-            coupon.setFunder(MktCoupon.BY_MERCHANT);
-            coupon.setEntityNo(c.getEntityNo());
-            coupon.setTotalCount(c.getTotalCount());
-            if (exist == null) {
-                coupon.setReceivedCount(0);
-            }
-            // 每人限领 1 张：商家侧还没有这个配置项，先给一个不会被滥用的默认值
-            coupon.setPerUserLimit(1);
-            coupon.setStartAt(c.getStartAt());
-            coupon.setEndAt(c.getEndAt());
-            /*
-             * 活动状态 → 券状态。只有 RUNNING 的活动，券才在领券中心可见
-             * （center() 筛 status=ACTIVE）。商家暂停活动，券立刻停发，
-             * 但**已领的券不受影响** —— 那是用户已经拿到手的东西。
-             */
-            coupon.setStatus(MktCampaign.RUNNING.equals(c.getStatus()) ? "ACTIVE" : "PAUSED");
-            if (exist == null) {
-                documentNumbers.bind(DocumentType.MARKETING_COUPON_TEMPLATE, "MKT_LEGACY", "mkt_coupon", coupon, coupon.getCouponNo(), couponMapper::insert, MktCoupon::setDocumentNo);
-            } else {
-                couponMapper.updateById(coupon);
-            }
-            return null;
-        });
+        coupons.syncCampaign(c.getEntityNo(), new CouponSaveCmd(CouponTemplateService.CAMPAIGN_PREFIX + c.getCampaignNo(),
+                c.getName(), PmtCoupon.CASH, c.getDiscountMinor(), null, null, c.getThresholdMinor(), null,
+                PmtCoupon.SCOPE_ALL, List.of(), null, PmtCoupon.ABSOLUTE, c.getStartAt(), c.getEndAt(), null,
+                PmtCoupon.ISSUE_CENTER, PmtCoupon.REDEEM_ORDER, 1,
+                c.getTotalCount() == null || c.getTotalCount() <= 0 ? null : c.getTotalCount(), 1, null),
+                MktCampaign.RUNNING.equals(c.getStatus()));
     }
 
     @Override
@@ -345,7 +294,7 @@ public class CampaignServiceImpl implements CampaignService {
 
     @Override
     public List<CampaignVO> opsCampaigns(String status, boolean showArchived) {
-        // 不绕过：运营端的全量活动队列，理由同 CouponServiceImpl#opsCoupons
+        // 不绕过：运营端的全量活动队列，理由同 OpsCouponService#list
         return documentNumbers.load(DocumentType.MARKETING_ACTIVITY, "CORE_LEGACY", "MKT_CAMPAIGN", campaignMapper.selectList(Wrappers.<MktCampaign>lambdaQuery()
                         .eq(status != null && !status.isBlank(), MktCampaign::getStatus, status)
                         // 已归档的默认不出现 —— 否则「归档」这个动作在页面上看不出效果

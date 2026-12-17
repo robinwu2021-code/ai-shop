@@ -1,0 +1,29 @@
+package ai.neargo.shop.promotion.service.impl;
+
+import ai.neargo.shop.promotion.entity.EntTemplate;
+import ai.neargo.shop.promotion.entity.PmtActivityScope;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
+import java.util.List;
+
+/** 一张券发出那一刻的规则，存在 {@code ent_instance.rule_snapshot}。模板之后怎么改都不影响已发出的这张。 */
+record CouponRule(String templateNo, String title, String funder, String redeemMode,
+                  String benefitMode, Long benefitValue, Long benefitCapMinor, String benefitRef,
+                  Long minAmountMinor, Integer minQty, String scopeType, List<String> scopeRefs) {
+
+    static CouponRule of(EntTemplate t, List<PmtActivityScope> scope) {
+        String type = scope.getFirst().getScopeKind();
+        return new CouponRule(t.getTemplateNo(), t.getTitle(), t.getFunder(), t.getRedeemMode(), t.getBenefitMode(),
+                t.getBenefitValue(), t.getBenefitCapMinor(), t.getBenefitRef(), t.getMinAmountMinor(), t.getMinQty(), type,
+                PmtCoupon.SCOPE_ALL.equals(type) ? List.of() : scope.stream().map(PmtActivityScope::getRefNo).toList());
+    }
+
+    /** 下单能减钱、C 端的券形状也表达得了的那两种 */
+    static boolean payable(String redeemMode, String benefitMode) {
+        return PmtCoupon.REDEEM_ORDER.equals(redeemMode)
+                && (PmtCoupon.CASH.equals(benefitMode) || PmtCoupon.PERCENT.equals(benefitMode));
+    }
+
+    boolean payable() {
+        return payable(redeemMode, benefitMode);
+    }
+}
