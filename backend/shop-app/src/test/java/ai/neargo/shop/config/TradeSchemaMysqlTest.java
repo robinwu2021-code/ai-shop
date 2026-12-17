@@ -35,6 +35,7 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY, attempt_no varchar(32) NOT NULL,"
                     + " terminal_no varchar(64) NOT NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING')");
             old.execute("CREATE TABLE ord_terminal_refund (id bigint PRIMARY KEY, tenant_no varchar(32), store_order_no varchar(32))");
+            old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32))");
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
                     + " order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
                     + " inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
