@@ -54,7 +54,8 @@ class BizP0PolicyTest {
                 new ClassPathResource("db/migration/V763__member_snapshot_all.sql"),
                 new ClassPathResource("db/migration/V764__register_products.sql"),
                 new ClassPathResource("db/migration/V765__own_shift_cash.sql"),
-                new ClassPathResource("db/migration/V766__register_handler.sql"));
+                new ClassPathResource("db/migration/V766__register_handler.sql"),
+                new ClassPathResource("db/migration/V767__work_inboxes.sql"));
         migrations.execute(ds);
         migrations.execute(ds);
         guard = new ApiActionGuard(new JdbcResourceStore(ds, mock(GatewayEndRuntimes.class)), List.of());
@@ -114,8 +115,8 @@ class BizP0PolicyTest {
 
     @Test
     void compareEveryRouteWithFrozenSpel() throws Exception {
-        assertThat(baseline).hasSize(81);
-        assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(89);
+        assertThat(baseline).hasSize(85);
+        assertThat(jdbc.queryForObject("select count(*) from sys_api_action_rule", Integer.class)).isEqualTo(93);
         int cases = 0;
         for (String line : baseline) {
             var row = line.split("\t");
@@ -139,7 +140,7 @@ class BizP0PolicyTest {
                 cases++;
             }
         }
-        assertThat(cases).isEqualTo(332);
+        assertThat(cases).isEqualTo(348);
         assertThat(guard.mismatches()).isZero();
     }
 

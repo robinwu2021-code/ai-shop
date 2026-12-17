@@ -131,3 +131,7 @@ B2a	A0818	POST /biz/staff/{mchAccountNo}/store	BizStaffController.legacyGrantSto
 B2a	A0950	PUT /biz/auth/pos-pin/policy	BizPosStaffPinController.setPolicy	STATIC	biz:store:admin	@apiActionGuard.check()	BizP0PolicyTest 旧表达式对照	商家身份
 B1	A1002	GET /biz/register/products	BizRegisterController.registerProducts	STATIC + 门店成员	biz:order:create	@perm.memberOfSelectedStore(#store) and @apiActionGuard.check()	BizP0PolicyTest 新增建单契约对照	交易及支付
 B1	A1003	GET /biz/payment/shift-cash	BizOfflineRecordController.ownCash	STATIC	pos:shift:own	@apiActionGuard.check()	BizP0PolicyTest 新增本人汇总契约对照	交易及支付
+B1	A1004	GET /biz/order/delivery-tasks	BizCourierController.tasks	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A1005	POST /biz/order/delivery-completions	BizCourierController.complete	STATIC	biz:delivery:self	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A0331	GET /biz/review	BizReviewController.list	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务
+B1	A1007	POST /biz/review/replies	BizReviewController.replyByNumber	STATIC	biz:review	@apiActionGuard.check()	BizP0PolicyTest 静态规则对照	员工任务

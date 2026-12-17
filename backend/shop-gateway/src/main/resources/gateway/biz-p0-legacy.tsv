@@ -79,3 +79,7 @@ PUT	/biz/auth/pos-pin/policy	ai.neargo.shop.portal.biz.BizPosStaffPinController#
 PUT	/biz/auth/pos-pin/recovery	ai.neargo.shop.portal.biz.BizPosStaffPinController#reset	@perm.canBiz('biz:order:view')
 GET	/biz/register/products	ai.neargo.shop.product.api.biz.BizRegisterController#registerProducts	@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:order:create')
 GET	/biz/payment/shift-cash	ai.neargo.shop.trade.api.biz.BizOfflineRecordController#ownCash	@perm.canBiz('pos:shift:own')
+GET	/biz/order/delivery-tasks	ai.neargo.shop.trade.api.biz.BizCourierController#tasks	@perm.canBiz('biz:delivery:self')
+POST	/biz/order/delivery-completions	ai.neargo.shop.trade.api.biz.BizCourierController#complete	@perm.canBiz('biz:delivery:self')
+GET	/biz/review	ai.neargo.shop.product.api.biz.BizReviewController#list	@perm.canBiz('biz:review')
+POST	/biz/review/replies	ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber	@perm.canBiz('biz:review')

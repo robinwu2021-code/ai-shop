@@ -753,13 +753,15 @@ public final class ServiceTaskExecutionServiceImpl implements ServiceTaskExecuti
             throw BizException.of(
                     ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION, "RESOURCE_PLAN_REQUIRED");
         }
-        if (!"ASSIGNED".equals(snapshot.assignmentState())
-                || snapshot.assignments() == null || snapshot.assignments().isEmpty()
-                || snapshot.assignments().stream().noneMatch(a -> task.getAppointmentItemNo() != null
+        if (!assigned(snapshot, task, current)) throw BizException.of(ErrorCode.FORBIDDEN);
+    }
+
+    static boolean assigned(WorkOrderCoordinator.TaskExecutionSnapshot snapshot, BtyServiceTask task, Current current) {
+        return snapshot != null && snapshot.schemaVersion() == 1 && "ASSIGNED".equals(snapshot.assignmentState())
+                && snapshot.assignments() != null && task.getAppointmentItemNo() != null
+                && snapshot.assignments().stream().anyMatch(a -> a != null
                         && task.getAppointmentItemNo().equals(a.appointmentItemNo())
-                        && current.personnel().personnelNo().equals(a.personnelNo()))) {
-            throw BizException.of(ErrorCode.FORBIDDEN);
-        }
+                        && current.personnel().personnelNo().equals(a.personnelNo()));
     }
 
     private static void requireTask(BtyServiceTask task) {

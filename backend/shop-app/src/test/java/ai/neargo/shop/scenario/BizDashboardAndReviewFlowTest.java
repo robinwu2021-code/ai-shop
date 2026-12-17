@@ -179,10 +179,10 @@ class BizDashboardAndReviewFlowTest {
     void replyOnlyOnce() throws Exception {
         var seeded = seedReview("18600142001", "评价测试·回复", 5);
 
-        mvc().perform(post("/biz/review/" + seeded.reviewNo + "/reply")
+        mvc().perform(post("/biz/review/replies")
                         .header("Authorization", "Bearer " + seeded.token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reply\":\"谢谢支持\"}"))
+                        .content("{\"reviewNo\":\"" + seeded.reviewNo + "\",\"reply\":\"谢谢支持\"}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.reply").value("谢谢支持"));
 

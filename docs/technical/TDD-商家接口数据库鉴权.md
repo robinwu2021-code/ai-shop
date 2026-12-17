@@ -29,6 +29,12 @@
 
 ## §2 实施计划与调用链
 
+### 三岗入口与回归
+1. 先跑缺口测试。检查配送范围、工单指派、三项菜单权限及撤权，保留原岗位映射。核对 81 的 RFQ 表与待办查询。
+2. GET /biz/order/delivery-tasks 和 POST /biz/order/delivery-completions 按 biz:delivery:self 校验。锁定本店 SELF 自送履约指派后调用订单送达服务。返回订单号、状态，不返回支付、核销、手机号。GET /biz/review 与 POST /biz/review/replies 使用 biz:review。
+3. GET /biz/x/beauty/work-order/my-tasks 与工单执行动作使用 biz:service:task:self，读取当前人员快照。Pocket 请求携带门店和登录身份，切换身份、权限上下文时销毁任务页。
+4. 对账资源、动作规则、功能点、客户端清单。备份后在 81 仅增量更新规则和处理器。回归七个角色，分别记录授权、空数据、真实写入与行业前置条件。失败时恢复旧包及本批规则。
+
 ### 2026-12-17 七岗 P0 回归
 
 1. 用权限信号和双权限矩阵复现，验证同版本拒绝不会清空其他入口，跨店、撤权和失效会话仍关闭。
@@ -86,7 +92,7 @@ mvn -pl shop-app -am test -Dsurefire.failIfNoSpecifiedTests=false \
 
 试跑中建单岗位请求库存管理列表返回 70006。新增 GET /biz/register/products，仅限当前门店成员且要求 biz:order:create。分页 page、size 每页上限 50，响应 records、total、page、size。复用本店 ON_SALE 查询，只映射收银所需 SKU 条码、选项、售价与在售库存，不返回成本、草稿、审核数据。Pocket 无库存权限时走此端点，禁止请求后台商品列表、下架商品及库存管理明细。V764 后累计 81 条路由、88 条动作规则。验收应覆盖角色拒绝、门店边界、字段投影和页面可达性。
 
-81 隔离部署时，如七岗对账只缺本人配送功能点，可单独执行 [配送元数据补齐](../../deploy/ume/n-base-four-domains/19-delivery-pending.sql)。保持 PENDING 且无界面入口，禁止借此执行共享预置重写。部署后对比全局岗位映射并重新导出 QA 主体的 11 条映射。
+81 隔离部署顺序为备份、V766、V767、对账、切换服务、复查。V767 补齐配送功能点并启用入口，不执行共享预置重写。核对 86 条路由、93 条规则和独立 QA 的 11 条映射。美业插件继续使用 BookingStoreScope 和 ServiceExecutionAccess 校验行业及员工绑定，未计入静态路由。
 
 收银端请求活动管理列表也受 API 权限限制。仅当前店有 biz:campaign 时加载管理数据，未授权时不发请求。收银提示不假设某个岗位必定有收款权限。门店准入只登记 GET，拒绝同路径其他方法。
 

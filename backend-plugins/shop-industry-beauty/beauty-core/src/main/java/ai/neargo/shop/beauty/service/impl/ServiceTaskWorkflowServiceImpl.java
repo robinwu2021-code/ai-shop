@@ -76,6 +76,19 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     @Override
+    public List<MyTask> myTasks(String entity, String store, String actor) {
+        var identity = DelegatedIdentityContext.current(actor);
+        var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
+        return db.read(() -> tasks.activeTasks(entity, store).stream()
+                .filter(task -> task.getExecutionSnapshot() != null)
+                .filter(task -> ServiceTaskExecutionServiceImpl.assigned(
+                        db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class),
+                        task, current))
+                .map(task -> new MyTask(task.getWorkOrderNo(), task.getTaskNo(), task.getStatus(), task.getVersion()))
+                .toList());
+    }
+
+    @Override
     public WorkOrderDetailVO startTask(String entity, String store, String actor, String workOrder, String task,
             ServiceTaskActionReq request, String requestKey) {
         return taskAction(entity, store, actor, workOrder, task, START, request.expectedTaskRevision(), "", requestKey,

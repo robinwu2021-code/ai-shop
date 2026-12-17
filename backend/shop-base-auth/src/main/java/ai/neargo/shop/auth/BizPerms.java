@@ -363,7 +363,7 @@ public final class BizPerms {
     public static Set<String> assignableCodes() {
         return LABELS.keySet().stream()
                 .filter(c -> !STORE_ADMIN.equals(c) && !PRICING_TAX_UPDATE.equals(c) && !INVOICE_SETUP.equals(c)
-                        && !STAFF_PWD_RESET.equals(c) && !DELIVERY_SELF.equals(c) && !SV_REFUND.equals(c))
+                        && !STAFF_PWD_RESET.equals(c) && !SV_REFUND.equals(c))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -375,7 +375,7 @@ public final class BizPerms {
      * App 接入对应功能后，从这里删掉那一行即可（TDD-B端角色页收起未接入App的权限码）。
      */
     private static final Set<String> NO_APP_ENTRY = Set.of(
-            SERVICE_TASK_SELF, SERVICE_TASK_VIEW, SERVICE_TASK_COORDINATE, SERVICE_TASK_APPROVE, SERVICE_TASK_CLOSE,
+            SERVICE_TASK_VIEW, SERVICE_TASK_COORDINATE, SERVICE_TASK_APPROVE, SERVICE_TASK_CLOSE,
             PRICING_CONFIG_READ, PRICING_CONFIG_UPDATE, PRICING_CONFIG_PUBLISH, PRICING_TAX_READ, PRICING_TAX_UPDATE,
             PAY_ORDER_VIEW, PAY_OFFLINE_MANAGE,
             ENT_USE, ENT_ISSUE, ENT_READ, ENT_TEMPLATE_READ, ENT_TEMPLATE_WRITE, ENT_TEMPLATE_PUBLISH, ENT_ISSUE_MANAGE,

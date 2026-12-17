@@ -1,6 +1,6 @@
 {
   "repository": "https://codeup.aliyun.com/67221143cff8dd759318ddd9/p2027/pocket.git",
-  "commit": "b303ea57ee72829a152dbab7abd3fe9777e5eb99",
+  "commit": "2937a3b99112f16cd0e7ccd64a2d1a790d88aa04",
   "calls": [
     {
       "source": "android/feature/orders/src/main/kotlin/ai/neargo/pos/feature/orders/RemoteOnlineOrders.kt",
@@ -57,6 +57,43 @@
         [
           "GET",
           "/biz/payment/shift-cash"
+        ]
+      ]
+    },
+    {
+      "source": "android/feature/staff/src/main/kotlin/ai/neargo/pos/feature/staff/WorkInbox.kt",
+      "endpoints": [
+        [
+          "GET",
+          "/biz/order/delivery-tasks"
+        ],
+        [
+          "GET",
+          "/biz/review"
+        ],
+        [
+          "GET",
+          "/biz/x/beauty/work-order/my-tasks"
+        ],
+        [
+          "POST",
+          "/biz/order/delivery-completions"
+        ],
+        [
+          "POST",
+          "/biz/review/replies"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-starts"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-pauses"
+        ],
+        [
+          "POST",
+          "/biz/x/beauty/work-order/task-completions"
         ]
       ]
     }

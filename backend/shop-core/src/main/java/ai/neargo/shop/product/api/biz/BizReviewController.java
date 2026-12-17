@@ -1,6 +1,8 @@
 package ai.neargo.shop.product.api.biz;
 
 import ai.neargo.shop.auth.BizPerms;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.product.review.ReviewService;
@@ -36,7 +38,7 @@ public class BizReviewController {
     /**
      * 本主体可见评价，按页读取。评价评分仍归原订单门店；本列表不代表单店评分。
      */
-    @PreAuthorize("@perm.canBiz('" + BizPerms.REVIEW + "')")
+    @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/review")
     public List<ReviewVO> list(@RequestParam(defaultValue = "1") int page,
                                @RequestParam(defaultValue = "50") int size) {
@@ -69,6 +71,14 @@ public class BizReviewController {
     public ReviewVO appeal(@PathVariable String reviewNo, @RequestBody AppealReq req) {
         return reviewService.appeal(BizContext.requireMerchantNo(), reviewNo,
                 req.reason(), req.images());
+    }
+
+    public record NumberedReply(@NotBlank String reviewNo, @NotBlank String reply) {}
+
+    @PreAuthorize("@apiActionGuard.check()")
+    @PostMapping("/biz/review/replies")
+    public ReviewVO replyByNumber(@Valid @RequestBody NumberedReply body) {
+        return reviewService.reply(BizContext.requireMerchantNo(), body.reviewNo(), body.reply());
     }
 
     public record ReplyReq(String reply) {
