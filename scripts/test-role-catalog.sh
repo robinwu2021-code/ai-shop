@@ -58,3 +58,28 @@ sql < "$dir/22-new-subject-local.sql"
 sql -e "INSERT INTO mch_entity VALUES('MAIN','C','G3',0)"
 assert_sql "SELECT GROUP_CONCAT(entity_no ORDER BY entity_no) FROM mch_role_local" A,C
 echo 'PASS: API rules, operations menu, new subject opt-in'
+core="$dir/24-new-subject-core.sql"
+sql < "$core"
+sql -e "INSERT INTO mch_entity VALUES ('MAIN','D','G4',0)"
+assert_sql "SELECT GROUP_CONCAT(name ORDER BY template_code) FROM mch_role WHERE entity_no='D' AND origin_kind='ADOPTED' AND builtin=0 AND adopted_rev=1 AND reviewed_rev=1" 收银员,店长
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='D'" 5
+assert_sql "SELECT COUNT(*) FROM mch_role_change_log WHERE entity_no='D'" 2
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='C'" 0
+sql -e "UPDATE mch_role SET name='自定店长' WHERE entity_no='D' AND template_code='MANAGER';
+UPDATE mch_role SET deleted=1 WHERE entity_no='D' AND template_code='CLERK';"
+sql < "$core"
+sql -e "INSERT INTO mch_store VALUES ('MAIN','D','D1',0),('MAIN','D','D2',0)"
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+assert_sql "SELECT COUNT(*) FROM mch_grant" 3
+sql -e "START TRANSACTION; INSERT INTO mch_entity VALUES ('MAIN','E','G5',0); ROLLBACK;"
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='E'" 0
+sql -e "UPDATE mch_role_template SET availability='CLOSED' WHERE template_code='CLERK';
+UPDATE mch_role_template SET audience='ALLOWLIST' WHERE template_code='MANAGER';
+INSERT INTO mch_entity VALUES ('MAIN','F','G6',0),('OTHER','G','G7',0),('MAIN','H','G8',1)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no IN ('F','G','H')" 0
+sql -e "UPDATE mch_role_template SET availability='OPEN',audience='ALL' WHERE template_code IN ('MANAGER','CLERK');
+UPDATE mch_role_template_rev SET applicability=JSON_OBJECT('tier','PRO') WHERE template_code='MANAGER';
+INSERT INTO mch_role_template_point VALUES ('MAIN','CLERK',1,'biz:review');
+INSERT INTO mch_entity VALUES ('MAIN','I','G9',0)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='I'" 0
+echo 'PASS: core roles, transactional snapshots, store isolation, no grants, no resurrection, scope'
