@@ -188,13 +188,13 @@ final class AccessMysqlFixture implements AutoCloseable {
     /** The grant tables as production has them: the design, then both later migrations. */
     static void grantTables(JdbcTemplate jdbc) throws java.io.IOException {
         var grants = java.util.regex.Pattern.compile("(?s)CREATE TABLE[^;]*?mch_store_end_grant.*?;").matcher(
-                new ClassPathResource("db/n_platform/V1__platform_design.sql")
+                new ClassPathResource("db/n_base/V1__platform_design.sql")
                         .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
         if (!grants.find()) throw new IllegalStateException("Missing design of mch_store_end_grant");
         jdbc.execute(grants.group());
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
-                new ClassPathResource("db/n_platform/V3__mall_end_activation.sql"),
-                new ClassPathResource("db/n_platform/V4__store_end_grant_revision.sql")).execute(jdbc.getDataSource());
+                new ClassPathResource("db/n_base/V3__mall_end_activation.sql"),
+                new ClassPathResource("db/n_base/V4__store_end_grant_revision.sql")).execute(jdbc.getDataSource());
     }
 
     static void businessState(JdbcTemplate jdbc) {

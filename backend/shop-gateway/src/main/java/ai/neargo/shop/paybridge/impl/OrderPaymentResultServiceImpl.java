@@ -2,6 +2,7 @@ package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.paybridge.OrderPaymentResultService;
+import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
@@ -14,6 +15,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -165,7 +167,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
      */
     private boolean terminalResult(JsonNode fact, String orderNo) {
         if (terminalPayments == null || !STORE_ORDER.equals(fact.path("bizType").asString())) return false;
-        var entry = attempts == null ? java.util.Optional.<String>empty() : attempts.entryOf(orderNo);
+        var entry = attempts == null ? Optional.<String>empty() : attempts.entryOf(orderNo);
         return entry.map(ai.neargo.shop.trade.service.CollectionEntry.TERMINAL::contains)
                 .orElseGet(() -> orderNo.startsWith(StoreTerminalPaymentResultPort.ATTEMPT_PREFIX));
     }
@@ -267,7 +269,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         if (collections == null || settlements == null) {
             return ignored(eventId, sha, bizNo, "store order collections not wired");
         }
-        java.util.Optional<ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection> confirmed;
+        Optional<PaidCollectionPort.PaidCollection> confirmed;
         try {
             confirmed = collections.paid(storeNo, payOrderNo, STORE_ORDER);
         } catch (RuntimeException unavailable) {

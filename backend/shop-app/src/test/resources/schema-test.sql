@@ -484,7 +484,7 @@ CREATE TABLE IF NOT EXISTS ord_after_sale
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     after_sale_no VARCHAR(64) NOT NULL,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NOT NULL,
     entity_no VARCHAR(64) NOT NULL,
     type VARCHAR(16) NOT NULL,
@@ -532,7 +532,7 @@ CREATE TABLE IF NOT EXISTS ord_item
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     goods_no VARCHAR(64) NOT NULL,
     sku_no VARCHAR(64) NOT NULL,
     title VARCHAR(255) DEFAULT NULL,
@@ -571,7 +571,6 @@ CREATE TABLE IF NOT EXISTS ord_item
     invoice_name VARCHAR(256) NULL,
     invoice_data_source VARCHAR(16) NULL,
     coupon_share_minor BIGINT NULL,
-    source_batch_no varchar(32)  DEFAULT NULL,
     PRIMARY KEY (id)
 );
 
@@ -586,7 +585,7 @@ CREATE TABLE IF NOT EXISTS ord_pay_group
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     currency VARCHAR(8) NOT NULL DEFAULT 'CNY',
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
     pay_channel VARCHAR(16) DEFAULT NULL,
     pay_trade_no VARCHAR(64) DEFAULT NULL,
     paid_at BIGINT(20) DEFAULT NULL,
@@ -647,7 +646,7 @@ CREATE TABLE IF NOT EXISTS ord_pay_group
         AND operation_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
         AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND (CASE caller WHEN 'POS' THEN TRUE WHEN 'RETAIL' THEN TRUE ELSE CASE WHEN caller IS NULL THEN NULL ELSE FALSE END END)
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND operation_no IS NOT NULL
             AND client_order_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND CHAR_LENGTH(TRIM(operation_no))>0
@@ -676,7 +675,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     store_order_no VARCHAR(64) NOT NULL,
-    pay_group_no VARCHAR(64) NOT NULL,
+    pay_group_no VARCHAR(64) DEFAULT NULL,
     user_no VARCHAR(64) NULL,
     entity_no VARCHAR(64) NOT NULL,
     entity_name VARCHAR(128) DEFAULT NULL,
@@ -688,7 +687,26 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     freight_amount BIGINT(20) NOT NULL DEFAULT 0,
     discount_amount BIGINT(20) NOT NULL DEFAULT 0,
     pay_amount BIGINT(20) NOT NULL DEFAULT 0,
-    status VARCHAR(16) NOT NULL DEFAULT 'WAIT_PAY',
+    status VARCHAR(24) NOT NULL DEFAULT 'WAIT_PAY',
+    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
+    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
+    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
+    progress varchar(20) NOT NULL DEFAULT 'NONE',
+    pay_summary varchar(64) DEFAULT NULL,
+    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    currency varchar(8) NOT NULL DEFAULT 'TWD',
+    paid_at bigint DEFAULT NULL,
+    pay_deadline_at bigint DEFAULT NULL,
+    payable_sealed_at bigint DEFAULT NULL,
+    pay_scene varchar(16) DEFAULT NULL,
+    receipt_provenance varchar(24) DEFAULT NULL,
+    offline_confirmed_by varchar(32) DEFAULT NULL,
+    offline_confirmed_at bigint DEFAULT NULL,
+    client_order_no varchar(64) DEFAULT NULL,
+    invoice_timing varchar(16) DEFAULT NULL,
+    replaces_store_order_no varchar(32) DEFAULT NULL,
+    points_integrated tinyint NOT NULL DEFAULT 0,
+    operation_no varchar(64) DEFAULT NULL,
     verify_code VARCHAR(16) DEFAULT NULL,
     remark VARCHAR(255) DEFAULT NULL,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
@@ -730,6 +748,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     express_company VARCHAR(32) DEFAULT NULL,
     prepared_at BIGINT NULL,
     completed_at    BIGINT(20) DEFAULT NULL,
+    ready_at datetime(3) DEFAULT NULL,
     refunded_minor  BIGINT(20) NOT NULL DEFAULT 0,
     refund_progress VARCHAR(8) NOT NULL DEFAULT 'NONE',
     open_after_sale_no VARCHAR(40) DEFAULT NULL,
@@ -743,30 +762,10 @@ CREATE TABLE IF NOT EXISTS ord_store_order
     guest_no VARCHAR(32)  NULL,
     identity_revision BIGINT NULL DEFAULT 1,
     caller VARCHAR(16)  NULL,
-    order_channel varchar(16) NOT NULL DEFAULT 'STORE',
-    pay_state varchar(20) NOT NULL DEFAULT 'UNPAID',
-    pay_stage varchar(16) NOT NULL DEFAULT 'NONE',
-    progress varchar(20) NOT NULL DEFAULT 'NONE',
-    pay_summary varchar(64) DEFAULT NULL,
-    checkout_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    currency varchar(8) NOT NULL DEFAULT 'TWD',
-    paid_at bigint DEFAULT NULL,
-    pay_deadline_at bigint DEFAULT NULL,
-    payable_sealed_at bigint DEFAULT NULL,
-    pay_scene varchar(16) DEFAULT NULL,
-    receipt_provenance varchar(24) DEFAULT NULL,
-    offline_confirmed_by varchar(32) DEFAULT NULL,
-    offline_confirmed_at bigint DEFAULT NULL,
-    client_order_no varchar(64)  DEFAULT NULL,
-    invoice_timing varchar(16) DEFAULT NULL,
-    replaces_store_order_no varchar(32)  DEFAULT NULL,
-    points_integrated tinyint NOT NULL DEFAULT 0,
-    ready_at datetime(3) DEFAULT NULL,
-    operation_no varchar(64)  DEFAULT NULL,
-    CONSTRAINT uk_store_client_no UNIQUE (tenant_no, store_no, client_order_no),
     CONSTRAINT uk_sub_checkout_operation UNIQUE (tenant_no,source_operation_no),
     PRIMARY KEY (id),
     CONSTRAINT uk_sub_order_no UNIQUE (store_order_no),
+    CONSTRAINT uk_store_client_no UNIQUE (tenant_no,store_no,client_order_no),
     CONSTRAINT uk_verify_code UNIQUE (verify_code),
     CONSTRAINT ck_sub_checkout_authority CHECK (
         (fulfillment_authority IS NULL AND source_operation_no IS NULL)
@@ -799,7 +798,7 @@ CREATE TABLE IF NOT EXISTS ord_store_order
         AND CHAR_LENGTH(TRIM(entity_no))>0 AND CHAR_LENGTH(TRIM(store_no))>0
         AND fulfillment_authority IS NULL AND source_operation_no IS NULL)
         OR (customer_kind='WALK_IN' AND admission_kind='STORE_SALE' AND user_no IS NULL
-            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND (CASE caller WHEN 'POS' THEN TRUE WHEN 'RETAIL' THEN TRUE ELSE CASE WHEN caller IS NULL THEN NULL ELSE FALSE END END)
+            AND guest_no IS NULL AND identity_revision IS NULL AND caller IS NOT NULL AND caller IN ('POS','RETAIL')
             AND entity_no IS NOT NULL AND store_no IS NOT NULL AND CHAR_LENGTH(TRIM(entity_no))>0
             AND CHAR_LENGTH(TRIM(store_no))>0 AND fulfillment_authority IS NULL AND source_operation_no IS NULL))
 );
@@ -1526,6 +1525,7 @@ CREATE TABLE IF NOT EXISTS mch_entity
     tier VARCHAR(16) DEFAULT NULL,
     description VARCHAR(512) DEFAULT NULL,
     owner_user_no VARCHAR(64) DEFAULT NULL,
+    owner_login_no VARCHAR(64) DEFAULT NULL,
     rating INT(11) NOT NULL DEFAULT 50,
     rating_count INT(11) NOT NULL DEFAULT 0,
     sales_count INT(11) NOT NULL DEFAULT 0,
@@ -1813,6 +1813,7 @@ CREATE TABLE IF NOT EXISTS usr_account
 (
     id BIGINT(20) NOT NULL AUTO_INCREMENT,
     user_no VARCHAR(64) NOT NULL,
+    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     nickname VARCHAR(64) DEFAULT NULL,
     avatar VARCHAR(512) DEFAULT NULL,
     phone VARCHAR(32) DEFAULT NULL,
@@ -1838,7 +1839,6 @@ CREATE TABLE IF NOT EXISTS usr_account
     last_community_no VARCHAR(64) DEFAULT NULL,
     last_located_at DATETIME DEFAULT NULL,
     market VARCHAR(8) NULL,
-    account_origin VARCHAR(12) NOT NULL DEFAULT 'USER',
     PRIMARY KEY (id),
     CONSTRAINT uk_user_no UNIQUE (user_no),
     CONSTRAINT uk_openid UNIQUE (openid),
@@ -9758,213 +9758,129 @@ CREATE TABLE IF NOT EXISTS pmt_sv_approval
     CONSTRAINT ck_sv_approval_status CHECK ((CASE status WHEN 'PENDING' THEN TRUE WHEN 'APPROVED' THEN TRUE WHEN 'RETURNED' THEN TRUE WHEN 'STALE' THEN TRUE WHEN 'BLOCKED_POLICY' THEN TRUE ELSE CASE WHEN status IS NULL THEN NULL ELSE FALSE END END))
 );
 
-CREATE TABLE IF NOT EXISTS prn_device
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    device_no VARCHAR(32) NOT NULL,
-    vendor VARCHAR(32) NOT NULL,
-    connection_type VARCHAR(16) NOT NULL,
-    credential_ref VARCHAR(64) NOT NULL,
-    bridge_actor_no VARCHAR(32) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    capabilities LONGTEXT NOT NULL,
-    last_seen_at DATETIME(3) NULL,
-    online TINYINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NULL,
-    updated_by VARCHAR(64) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    authorization_version BIGINT NOT NULL DEFAULT 0,
-    revoke_reason VARCHAR(255) NULL,
-    revoked_by VARCHAR(64)  NULL,
-    revoke_key VARCHAR(128)  NULL,
-    revocation_history MEDIUMTEXT NULL,
-    active_job_no VARCHAR(32) NULL,
-    active_attempt_no VARCHAR(32) NULL,
-    active_fence_epoch BIGINT NOT NULL DEFAULT 0,
-    physical_key VARCHAR(192) NULL,
-    execution_resolution_history MEDIUMTEXT NULL,
-    CONSTRAINT uk_prn_device_no UNIQUE (device_no),
-    CONSTRAINT ck_prn_device_caps CHECK ((capabilities IS JSON)),
-    CONSTRAINT uk_prn_device_physical UNIQUE (physical_key)
-);
-
-CREATE TABLE IF NOT EXISTS prn_template
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    template_code VARCHAR(32) NOT NULL,
-    revision INT NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    content TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NULL,
-    updated_by VARCHAR(64) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    CONSTRAINT prn_template_uk_prn_template_no UNIQUE (template_no),
-    CONSTRAINT uk_prn_template_revision UNIQUE (tenant_no, entity_no, store_no, template_code, revision),
-    CONSTRAINT ck_prn_template_revision CHECK (revision > 0)
-);
-
-CREATE TABLE IF NOT EXISTS prn_route
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    route_no VARCHAR(32) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    station_no VARCHAR(32) NOT NULL DEFAULT '',
-    device_no VARCHAR(32) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    copies INT NOT NULL,
-    match_rule LONGTEXT NOT NULL,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NULL,
-    updated_by VARCHAR(64) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    CONSTRAINT prn_route_uk_prn_route_no UNIQUE (route_no),
-    CONSTRAINT uk_prn_route_target UNIQUE (tenant_no, entity_no, store_no, scene, station_no, device_no),
-    CONSTRAINT ck_prn_route_copies CHECK (copies BETWEEN 1 AND 10),
-    CONSTRAINT ck_prn_route_rule CHECK ((match_rule IS JSON))
-);
-
 CREATE TABLE IF NOT EXISTS prn_job
 (
+    -- 设计：n_service.prn_job（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
     job_no VARCHAR(32) NOT NULL,
-    source_event_no VARCHAR(64) NOT NULL,
+    request_no VARCHAR(32) DEFAULT NULL,
+    batch_no VARCHAR(32) DEFAULT NULL,
+    job_kind VARCHAR(16) DEFAULT NULL,
     scene VARCHAR(32) NOT NULL,
+    printer_no VARCHAR(32) DEFAULT NULL,
     device_no VARCHAR(32) NOT NULL,
     part_no VARCHAR(32) NOT NULL,
     copy_index INT NOT NULL,
+    document_key VARCHAR(64) DEFAULT NULL,
+    route_rule_key VARCHAR(64) DEFAULT NULL,
+    target_key VARCHAR(32) DEFAULT NULL,
+    required TINYINT NOT NULL,
     template_no VARCHAR(32) NOT NULL,
+    template_version_no VARCHAR(32) DEFAULT NULL,
+    renderer_version VARCHAR(32) DEFAULT NULL,
     document_snapshot LONGTEXT NOT NULL,
+    rich_document_snapshot MEDIUMTEXT NULL,
     rendered_content LONGTEXT NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    original_job_no VARCHAR(32) NULL,
-    dedup_key CHAR(64) NOT NULL,
-    request_hash CHAR(64) NOT NULL,
-    event_root_key CHAR(64) NULL,
-    reprint_reason VARCHAR(256) NULL,
-    requested_by VARCHAR(64) NOT NULL,
-    lease_until DATETIME(3) NULL,
-    current_attempt_no VARCHAR(32) NULL,
-    lease_token VARCHAR(64) NULL,
-    attempt_count INT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NULL,
-    updated_by VARCHAR(64) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    request_no VARCHAR(32) NULL,
-    batch_no VARCHAR(32) NULL,
-    document_key VARCHAR(64) NULL,
-    route_rule_key VARCHAR(64) NULL,
-    target_key VARCHAR(32) NULL,
-    required TINYINT NOT NULL DEFAULT 1,
-    printer_no VARCHAR(32) NULL,
-    template_version_no VARCHAR(32) NULL,
-    renderer_version VARCHAR(32) NULL,
     layout_profile_snapshot TEXT NULL,
     layout_snapshot TEXT NULL,
     template_resolution_snapshot TEXT NULL,
     payload_snapshot TEXT NULL,
-    document_hash VARCHAR(64) NULL,
+    document_hash VARCHAR(64) DEFAULT NULL,
     route_snapshot TEXT NULL,
-    priority INT NOT NULL DEFAULT 0,
-    printer_sequence BIGINT NULL,
-    retry_count INT NOT NULL DEFAULT 0,
-    max_retry_count INT NULL,
-    next_retry_at DATETIME(3) NULL,
-    deadline_at DATETIME(3) NULL,
-    result_evidence VARCHAR(24) NULL,
-    confirmed_at DATETIME(3) NULL,
-    last_error_code VARCHAR(64) NULL,
-    last_error_summary VARCHAR(255) NULL,
-    parent_job_no VARCHAR(32) NULL,
-    root_job_no VARCHAR(32) NULL,
-    job_kind VARCHAR(16) NULL,
-    resolution_status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
-    replacement_job_no VARCHAR(32) NULL,
-    cancel_requested_at DATETIME(3) NULL,
-    finished_at DATETIME(3) NULL,
-    rich_document_snapshot MEDIUMTEXT NULL,
-    delivery_stage VARCHAR(24) NULL,
-    execution_released_at DATETIME(3) NULL,
-    CONSTRAINT uk_prn_printer_sequence UNIQUE (tenant_no, printer_no, printer_sequence),
+    priority INT NOT NULL,
+    printer_sequence BIGINT DEFAULT NULL,
+    status VARCHAR(10) NOT NULL,
+    delivery_stage VARCHAR(24) DEFAULT NULL,
+    current_attempt_no VARCHAR(32) DEFAULT NULL,
+    attempt_count INT NOT NULL,
+    retry_count INT NOT NULL,
+    max_retry_count INT DEFAULT NULL,
+    next_retry_at DATETIME(3) DEFAULT NULL,
+    deadline_at DATETIME(3) DEFAULT NULL,
+    result_evidence VARCHAR(24) DEFAULT NULL,
+    confirmed_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    last_error_summary VARCHAR(255) DEFAULT NULL,
+    original_job_no VARCHAR(32) DEFAULT NULL,
+    parent_job_no VARCHAR(32) DEFAULT NULL,
+    root_job_no VARCHAR(32) DEFAULT NULL,
+    resolution_status VARCHAR(10) NOT NULL,
+    replacement_job_no VARCHAR(32) DEFAULT NULL,
+    reprint_reason VARCHAR(256) DEFAULT NULL,
+    requested_by VARCHAR(32) NOT NULL,
+    cancel_requested_at DATETIME(3) DEFAULT NULL,
+    execution_released_at DATETIME(3) DEFAULT NULL,
+    finished_at DATETIME(3) DEFAULT NULL,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_job_copy UNIQUE (tenant_no, batch_no, document_key, route_rule_key, target_key, copy_index),
     CONSTRAINT uk_prn_job_no UNIQUE (job_no),
-    CONSTRAINT uk_prn_job_dedup UNIQUE (dedup_key),
-    CONSTRAINT uk_prn_event_root UNIQUE (event_root_key),
-    CONSTRAINT ck_prn_job_document CHECK ((document_snapshot IS JSON))
+    CONSTRAINT uk_prn_printer_sequence UNIQUE (tenant_no, printer_no, printer_sequence)
 );
 
 CREATE TABLE IF NOT EXISTS prn_attempt
 (
+    -- 设计：n_service.prn_attempt（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    attempt_no VARCHAR(32) NOT NULL,
-    job_no VARCHAR(32) NOT NULL,
-    sequence_no INT NOT NULL,
-    channel_job_no VARCHAR(64) NULL,
-    status VARCHAR(24) NOT NULL,
-    response_code VARCHAR(64) NULL,
-    started_at DATETIME(3) NOT NULL,
-    finished_at DATETIME(3) NULL,
-    lease_token VARCHAR(64) NOT NULL,
-    bridge_actor_no VARCHAR(32) NOT NULL,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NULL,
-    updated_by VARCHAR(64) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    printer_no VARCHAR(32) NULL,
-    attempt_index INT NULL,
-    dispatch_key VARCHAR(64) NULL,
-    agent_no VARCHAR(32) NULL,
-    agent_session_epoch BIGINT NULL,
-    fence_epoch BIGINT NULL,
-    connection_revision BIGINT NULL,
-    credential_ref VARCHAR(32) NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    attempt_no VARCHAR(32) DEFAULT NULL,
+    attempt_kind VARCHAR(16) DEFAULT NULL,
+    job_no VARCHAR(32) DEFAULT NULL,
+    send_attempt_no VARCHAR(32) DEFAULT NULL,
+    sequence_no INT DEFAULT NULL,
+    attempt_index INT DEFAULT NULL,
+    printer_no VARCHAR(32) DEFAULT NULL,
+    agent_no VARCHAR(32) DEFAULT NULL,
+    bridge_actor_no VARCHAR(32) DEFAULT NULL,
+    connection_revision BIGINT DEFAULT NULL,
+    credential_ref VARCHAR(32) DEFAULT NULL,
     connection_snapshot TEXT NULL,
-    adapter_version VARCHAR(32) NULL,
-    provider_scope VARCHAR(64) NULL,
-    provider_job_id VARCHAR(128) NULL,
-    provider_reference_hash VARCHAR(64) NULL,
-    request_hash VARCHAR(64) NULL,
-    transport_hash VARCHAR(64) NULL,
-    submitted_at DATETIME(3) NULL,
-    accepted_at DATETIME(3) NULL,
-    result_observed_at DATETIME(3) NULL,
-    next_query_at DATETIME(3) NULL,
-    last_error_code VARCHAR(64) NULL,
+    adapter_version VARCHAR(32) DEFAULT NULL,
+    channel_job_no VARCHAR(64) DEFAULT NULL,
+    provider_scope VARCHAR(64) DEFAULT NULL,
+    provider_job_id VARCHAR(128) DEFAULT NULL,
+    provider_reference_hash VARCHAR(64) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    response_code VARCHAR(32) DEFAULT NULL,
+    source_type VARCHAR(16) DEFAULT NULL,
+    source_scope VARCHAR(32) DEFAULT NULL,
+    source_receipt_key VARCHAR(64) DEFAULT NULL,
+    reported_status VARCHAR(10) DEFAULT NULL,
+    evidence_level VARCHAR(24) DEFAULT NULL,
+    source_sequence BIGINT DEFAULT NULL,
+    source_occurred_at DATETIME(3) DEFAULT NULL,
+    received_at DATETIME(3) DEFAULT NULL,
+    payload_hash VARCHAR(64) DEFAULT NULL,
+    sanitized_payload TEXT NULL,
+    process_error VARCHAR(64) DEFAULT NULL,
+    processed_at DATETIME(3) DEFAULT NULL,
+    started_at DATETIME(3) DEFAULT NULL,
+    submitted_at DATETIME(3) DEFAULT NULL,
+    accepted_at DATETIME(3) DEFAULT NULL,
+    result_observed_at DATETIME(3) DEFAULT NULL,
+    next_query_at DATETIME(3) DEFAULT NULL,
+    finished_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
     result_summary TEXT NULL,
-    authorization_epoch BIGINT NULL,
-    CONSTRAINT uk_prn_attempt_provider UNIQUE (tenant_no, provider_reference_hash),
-    CONSTRAINT uk_prn_attempt_dispatch UNIQUE (tenant_no, dispatch_key),
+    deleted TINYINT NOT NULL DEFAULT 0,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_attempt_index UNIQUE (tenant_no, job_no, attempt_index),
     CONSTRAINT uk_prn_attempt_no UNIQUE (attempt_no),
+    CONSTRAINT uk_prn_attempt_provider UNIQUE (tenant_no, provider_reference_hash),
+    CONSTRAINT uk_prn_attempt_receipt UNIQUE (tenant_no, source_type, source_scope, source_receipt_key),
     CONSTRAINT uk_prn_attempt_sequence UNIQUE (tenant_no, job_no, sequence_no)
 );
 
@@ -10564,582 +10480,289 @@ CREATE TABLE IF NOT EXISTS ord_pricing_fee_reconciliation
 
 CREATE TABLE IF NOT EXISTS prn_agent
 (
+    -- 设计：n_service.prn_agent（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    agent_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    name VARCHAR(64) NOT NULL,
-    platform VARCHAR(24) NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    enrollment_hash VARCHAR(64) NULL,
-    enrollment_expires_at DATETIME(3) NULL,
-    credential_hash VARCHAR(64) NULL,
-    credential_version INT NOT NULL DEFAULT 0,
-    session_epoch BIGINT NOT NULL DEFAULT 0,
-    software_version VARCHAR(32) NULL,
+    agent_no VARCHAR(32) DEFAULT NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    name VARCHAR(64) DEFAULT NULL,
+    platform VARCHAR(24) DEFAULT NULL,
+    software_version VARCHAR(32) DEFAULT NULL,
     capabilities TEXT NULL,
-    last_seen_at DATETIME(3) NULL,
-    revoked_at DATETIME(3) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    enrollment_hash VARCHAR(64) DEFAULT NULL,
+    enrollment_expires_at DATETIME(3) DEFAULT NULL,
+    credential_hash VARCHAR(64) DEFAULT NULL,
+    credential_version INT DEFAULT NULL,
+    session_epoch BIGINT DEFAULT NULL,
+    last_seen_at DATETIME(3) DEFAULT NULL,
+    revoked_at DATETIME(3) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_agent_no UNIQUE (tenant_no, agent_no)
 );
 
 CREATE TABLE IF NOT EXISTS prn_printer
 (
+    -- 设计：n_service.prn_printer（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    printer_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    name VARCHAR(64) NOT NULL,
-    physical_key VARCHAR(128) NOT NULL,
-    connection_type VARCHAR(16) NOT NULL,
-    adapter_code VARCHAR(32) NOT NULL,
-    vendor_account_ref VARCHAR(64) NULL,
-    device_sn VARCHAR(128) NULL,
-    agent_no VARCHAR(32) NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    printer_no VARCHAR(32) DEFAULT NULL,
+    name VARCHAR(64) DEFAULT NULL,
+    physical_key VARCHAR(128) DEFAULT NULL,
+    connection_type VARCHAR(16) DEFAULT NULL,
+    adapter_code VARCHAR(32) DEFAULT NULL,
+    vendor_account_ref VARCHAR(64) DEFAULT NULL,
+    device_sn VARCHAR(128) DEFAULT NULL,
+    agent_no VARCHAR(32) DEFAULT NULL,
     connection_config TEXT NULL,
-    credential_ref VARCHAR(32) NULL,
-    paper_width_mm SMALLINT NOT NULL,
-    capabilities TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    health_status VARCHAR(24) NOT NULL DEFAULT 'UNKNOWN',
-    health_reason VARCHAR(64) NULL,
-    health_observed_at DATETIME(3) NULL,
-    connection_revision BIGINT NOT NULL DEFAULT 1,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_printer_no UNIQUE (tenant_no, printer_no),
-    CONSTRAINT uk_prn_physical UNIQUE (tenant_no, physical_key)
+    credential_ref VARCHAR(32) DEFAULT NULL,
+    connection_revision BIGINT DEFAULT NULL,
+    paper_width_mm SMALLINT DEFAULT NULL,
+    capabilities TEXT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    revoke_reason VARCHAR(255) DEFAULT NULL,
+    discovery_source VARCHAR(16) DEFAULT NULL,
+    discovered_at DATETIME(3) DEFAULT NULL,
+    health_status VARCHAR(10) DEFAULT NULL,
+    health_reason VARCHAR(64) DEFAULT NULL,
+    health_observed_at DATETIME(3) DEFAULT NULL,
+    last_seen_at DATETIME(3) DEFAULT NULL,
+    active_job_no VARCHAR(32) DEFAULT NULL,
+    active_attempt_no VARCHAR(32) DEFAULT NULL,
+    lease_owner VARCHAR(32) DEFAULT NULL,
+    lease_until DATETIME(3) DEFAULT NULL,
+    blocked_reason VARCHAR(64) DEFAULT NULL,
+    last_dispatch_at DATETIME(3) DEFAULT NULL,
+    last_sequence BIGINT DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_physical UNIQUE (tenant_no, physical_key),
+    CONSTRAINT uk_prn_printer_no UNIQUE (tenant_no, printer_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_credential_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    credential_ref VARCHAR(32) NOT NULL,
-    printer_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    credential_ciphertext TEXT NOT NULL,
-    encryption_key_version VARCHAR(32) NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    retired_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_credential_ref UNIQUE (tenant_no, credential_ref),
-    CONSTRAINT uk_prn_credential_version UNIQUE (tenant_no, printer_no, version_number)
-);
 
-CREATE TABLE IF NOT EXISTS prn_printer_runtime
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    printer_no VARCHAR(32) NOT NULL,
-    active_job_no VARCHAR(32) NULL,
-    active_attempt_no VARCHAR(32) NULL,
-    lease_owner VARCHAR(64) NULL,
-    lease_token_hash VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    fence_epoch BIGINT NOT NULL DEFAULT 0,
-    blocked_reason VARCHAR(64) NULL,
-    last_dispatch_at DATETIME(3) NULL,
-    last_sequence BIGINT NOT NULL DEFAULT 0,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_runtime UNIQUE (tenant_no, printer_no)
-);
 
 CREATE TABLE IF NOT EXISTS prn_template_catalog
 (
+    -- 设计：n_service.prn_template_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    scope_key VARCHAR(80) NOT NULL,
-    store_no VARCHAR(64) NULL,
-    scene VARCHAR(32) NOT NULL,
-    variant_code VARCHAR(32) NOT NULL,
-    name VARCHAR(64) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    status VARCHAR(16) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT prn_template_catalog_uk_prn_template_no UNIQUE (tenant_no, template_no),
-    CONSTRAINT uk_prn_template_scope UNIQUE (tenant_no, entity_no, scope_key, scene, variant_code)
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    template_no VARCHAR(32) DEFAULT NULL,
+    template_code VARCHAR(32) DEFAULT NULL,
+    scope_key VARCHAR(80) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    variant_code VARCHAR(32) DEFAULT NULL,
+    name VARCHAR(64) DEFAULT NULL,
+    version_no INT DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    effective_from DATETIME(3) DEFAULT NULL,
+    effective_to DATETIME(3) DEFAULT NULL,
+    published_at DATETIME(3) DEFAULT NULL,
+    format VARCHAR(24) DEFAULT NULL,
+    schema_version INT DEFAULT NULL,
+    payload_schema_version INT DEFAULT NULL,
+    paper_width_mm SMALLINT DEFAULT NULL,
+    content MEDIUMTEXT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    compatible_capabilities TEXT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_template_no UNIQUE (tenant_no, template_no, version_no),
+    CONSTRAINT uk_prn_template_scope UNIQUE (tenant_no, entity_no, scope_key, scene, variant_code, version_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_template_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    template_version_no VARCHAR(32) NOT NULL,
-    template_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    format VARCHAR(24) NOT NULL,
-    schema_version INT NOT NULL,
-    payload_schema_version INT NOT NULL,
-    paper_width_mm SMALLINT NOT NULL,
-    content MEDIUMTEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    compatible_capabilities TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    published_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_tpl_version_no UNIQUE (tenant_no, template_version_no),
-    CONSTRAINT uk_prn_tpl_version UNIQUE (tenant_no, template_no, version_number)
-);
 
 CREATE TABLE IF NOT EXISTS prn_route_catalog
 (
+    -- 设计：n_service.prn_route_catalog（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    route_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    status VARCHAR(16) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT prn_route_catalog_uk_prn_route_no UNIQUE (tenant_no, route_no),
-    CONSTRAINT uk_prn_route_scene UNIQUE (tenant_no, entity_no, store_no, scene)
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    route_no VARCHAR(32) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    version_no INT DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    effective_from DATETIME(3) DEFAULT NULL,
+    effective_to DATETIME(3) DEFAULT NULL,
+    published_at DATETIME(3) DEFAULT NULL,
+    rules TEXT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_route_no UNIQUE (tenant_no, route_no, version_no),
+    CONSTRAINT uk_prn_route_scene UNIQUE (tenant_no, entity_no, store_no, scene, version_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_route_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    route_version_no VARCHAR(32) NOT NULL,
-    route_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    rules TEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    published_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_route_version_no UNIQUE (tenant_no, route_version_no),
-    CONSTRAINT uk_prn_route_version UNIQUE (tenant_no, route_no, version_number)
-);
 
 CREATE TABLE IF NOT EXISTS prn_scene_policy
 (
+    -- 设计：n_service.prn_scene_policy（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    policy_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    current_version_no VARCHAR(32) NULL,
-    enabled TINYINT NOT NULL DEFAULT 0,
-    critical TINYINT NOT NULL DEFAULT 0,
-    trigger_types TEXT NOT NULL,
-    fallback_printer_no VARCHAR(32) NULL,
-    submit_timeout_seconds INT NOT NULL DEFAULT 15,
-    result_timeout_seconds INT NOT NULL DEFAULT 120,
-    max_retry_count INT NOT NULL DEFAULT 5,
-    backlog_alert_seconds INT NOT NULL DEFAULT 60,
-    stale_after_seconds INT NOT NULL DEFAULT 600,
-    notification_policy TEXT NOT NULL,
-    output_options TEXT NOT NULL,
-    policy_snapshot_hash VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    policy_no VARCHAR(32) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    enabled TINYINT DEFAULT NULL,
+    critical TINYINT DEFAULT NULL,
+    trigger_types TEXT NULL,
+    fallback_printer_no VARCHAR(32) DEFAULT NULL,
+    submit_timeout_seconds INT DEFAULT NULL,
+    result_timeout_seconds INT DEFAULT NULL,
+    max_retry_count INT DEFAULT NULL,
+    backlog_alert_seconds INT DEFAULT NULL,
+    stale_after_seconds INT DEFAULT NULL,
+    notification_policy TEXT NULL,
+    output_options TEXT NULL,
+    policy_snapshot_hash VARCHAR(64) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_policy_no UNIQUE (tenant_no, policy_no),
     CONSTRAINT uk_prn_policy_scene UNIQUE (tenant_no, entity_no, store_no, scene)
 );
 
-CREATE TABLE IF NOT EXISTS prn_policy_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    policy_version_no VARCHAR(32) NOT NULL,
-    policy_no VARCHAR(32) NOT NULL,
-    version_number INT NOT NULL,
-    effective_from DATETIME(3) NOT NULL,
-    policy_snapshot TEXT NOT NULL,
-    content_hash VARCHAR(64) NOT NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_policy_version_no UNIQUE (tenant_no, policy_version_no),
-    CONSTRAINT uk_prn_policy_version UNIQUE (tenant_no, policy_no, version_number),
-    CONSTRAINT uk_prn_policy_effective UNIQUE (tenant_no, policy_no, effective_from)
-);
 
 CREATE TABLE IF NOT EXISTS prn_request
 (
+    -- 设计：n_service.prn_request（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    request_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    order_no VARCHAR(64) NULL,
-    sub_order_no VARCHAR(64) NULL,
-    biz_type VARCHAR(32) NOT NULL,
-    biz_no VARCHAR(64) NOT NULL,
-    biz_revision VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    trigger_type VARCHAR(32) NOT NULL,
-    source_event_no VARCHAR(64) NULL,
-    source_ref TEXT NOT NULL,
-    trigger_key VARCHAR(64) NOT NULL,
-    source_occurred_at DATETIME(3) NOT NULL,
-    policy_version_no VARCHAR(32) NOT NULL,
-    policy_snapshot TEXT NOT NULL,
-    output_options TEXT NOT NULL,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    request_no VARCHAR(32) DEFAULT NULL,
+    request_type VARCHAR(16) DEFAULT NULL,
+    operation_no VARCHAR(32) DEFAULT NULL,
+    order_no VARCHAR(32) DEFAULT NULL,
+    sub_order_no VARCHAR(32) DEFAULT NULL,
+    biz_type VARCHAR(32) DEFAULT NULL,
+    biz_no VARCHAR(32) DEFAULT NULL,
+    biz_revision VARCHAR(32) DEFAULT NULL,
+    scene VARCHAR(32) DEFAULT NULL,
+    trigger_type VARCHAR(32) DEFAULT NULL,
+    source_ref TEXT NULL,
+    trigger_key VARCHAR(64) DEFAULT NULL,
+    source_occurred_at DATETIME(3) DEFAULT NULL,
+    policy_version_no VARCHAR(32) DEFAULT NULL,
+    policy_snapshot TEXT NULL,
+    output_options TEXT NULL,
     source_snapshot TEXT NULL,
-    source_snapshot_hash VARCHAR(64) NULL,
-    status VARCHAR(24) NOT NULL,
-    block_code VARCHAR(64) NULL,
-    next_check_at DATETIME(3) NULL,
-    deadline_at DATETIME(3) NULL,
-    cancelled_at DATETIME(3) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
+    source_snapshot_hash VARCHAR(64) DEFAULT NULL,
+    fixture_code VARCHAR(32) DEFAULT NULL,
+    fixture_version VARCHAR(32) DEFAULT NULL,
+    template_resolution_snapshot TEXT NULL,
+    document_snapshots TEXT NULL,
+    expected_results TEXT NULL,
+    actual_results TEXT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    block_code VARCHAR(32) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    next_check_at DATETIME(3) DEFAULT NULL,
+    deadline_at DATETIME(3) DEFAULT NULL,
+    cancelled_at DATETIME(3) DEFAULT NULL,
+    finished_at DATETIME(3) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
     CONSTRAINT uk_prn_request_no UNIQUE (tenant_no, request_no),
     CONSTRAINT uk_prn_request_trigger UNIQUE (tenant_no, entity_no, store_no, trigger_key)
 );
 
 CREATE TABLE IF NOT EXISTS prn_batch
 (
+    -- 设计：n_service.prn_batch（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
     batch_no VARCHAR(32) NOT NULL,
     request_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
     batch_kind VARCHAR(16) NOT NULL,
     generation_key VARCHAR(64) NOT NULL,
-    parent_batch_no VARCHAR(32) NULL,
-    route_version_no VARCHAR(32) NULL,
-    status VARCHAR(24) NOT NULL,
+    parent_batch_no VARCHAR(32) DEFAULT NULL,
+    route_version_no VARCHAR(32) DEFAULT NULL,
+    requested_by VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) NOT NULL,
     expected_count INT NOT NULL,
-    confirmed_count INT NOT NULL DEFAULT 0,
-    failed_count INT NOT NULL DEFAULT 0,
-    unknown_count INT NOT NULL DEFAULT 0,
-    cancelled_count INT NOT NULL DEFAULT 0,
-    resolved_count INT NOT NULL DEFAULT 0,
-    resolved_status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
-    completed_at DATETIME(3) NULL,
-    resolved_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_batch_no UNIQUE (tenant_no, batch_no),
-    CONSTRAINT uk_prn_batch_generation UNIQUE (tenant_no, request_no, generation_key)
+    confirmed_count INT NOT NULL,
+    failed_count INT NOT NULL,
+    unknown_count INT NOT NULL,
+    cancelled_count INT NOT NULL,
+    resolved_count INT NOT NULL,
+    resolved_status VARCHAR(10) NOT NULL,
+    completed_at DATETIME(3) DEFAULT NULL,
+    resolved_at DATETIME(3) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_batch_generation UNIQUE (tenant_no, request_no, generation_key),
+    CONSTRAINT uk_prn_batch_no UNIQUE (tenant_no, batch_no)
 );
 
-CREATE TABLE IF NOT EXISTS prn_receipt
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    receipt_no VARCHAR(32) NOT NULL,
-    attempt_no VARCHAR(32) NULL,
-    source_type VARCHAR(16) NOT NULL,
-    source_scope VARCHAR(64) NOT NULL,
-    source_receipt_key VARCHAR(64) NOT NULL,
-    reported_status VARCHAR(32) NOT NULL,
-    evidence_level VARCHAR(24) NOT NULL,
-    source_sequence BIGINT NULL,
-    source_occurred_at DATETIME(3) NULL,
-    received_at DATETIME(3) NOT NULL,
-    payload_hash VARCHAR(64) NOT NULL,
-    sanitized_payload TEXT NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    process_error VARCHAR(64) NULL,
-    processed_at DATETIME(3) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_receipt_no UNIQUE (tenant_no, receipt_no),
-    CONSTRAINT uk_prn_receipt_source UNIQUE (tenant_no, source_scope, source_receipt_key)
-);
 
-CREATE TABLE IF NOT EXISTS prn_operation
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_type VARCHAR(32) NOT NULL,
-    actor_type VARCHAR(16) NOT NULL,
-    actor_no VARCHAR(64) NOT NULL,
-    idempotency_key VARCHAR(64) NOT NULL,
-    request_hash VARCHAR(64) NOT NULL,
-    target_type VARCHAR(32) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    command_payload TEXT NOT NULL,
-    status VARCHAR(24) NOT NULL,
-    result_ref TEXT NULL,
-    error_code VARCHAR(64) NULL,
-    reason VARCHAR(255) NULL,
-    next_check_at DATETIME(3) NULL,
-    finished_at DATETIME(3) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_operation_no UNIQUE (tenant_no, operation_no),
-    CONSTRAINT uk_prn_operation_key UNIQUE (tenant_no, entity_no, actor_type, actor_no, idempotency_key)
-);
 
-CREATE TABLE IF NOT EXISTS prn_incident
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    incident_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    incident_type VARCHAR(32) NOT NULL,
-    target_type VARCHAR(16) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    incident_key VARCHAR(64) NOT NULL,
-    severity VARCHAR(16) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    occurrence_count INT NOT NULL DEFAULT 1,
-    first_seen_at DATETIME(3) NOT NULL,
-    last_seen_at DATETIME(3) NOT NULL,
-    acknowledged_by VARCHAR(64) NULL,
-    acknowledged_at DATETIME(3) NULL,
-    resolved_at DATETIME(3) NULL,
-    resolution_code VARCHAR(64) NULL,
-    details TEXT NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_incident_no UNIQUE (tenant_no, incident_no),
-    CONSTRAINT uk_prn_incident_key UNIQUE (tenant_no, incident_key)
-);
-
-CREATE TABLE IF NOT EXISTS prn_store_stream
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    last_sequence BIGINT NOT NULL DEFAULT 0,
-    retained_from_sequence BIGINT NOT NULL DEFAULT 1,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_store_stream UNIQUE (tenant_no, entity_no, store_no)
-);
-
-CREATE TABLE IF NOT EXISTS prn_action_log
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    log_no VARCHAR(32) NOT NULL,
-    store_sequence BIGINT NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NULL,
-    target_type VARCHAR(32) NOT NULL,
-    target_no VARCHAR(64) NOT NULL,
-    action VARCHAR(32) NOT NULL,
-    actor_type VARCHAR(16) NOT NULL,
-    actor_no VARCHAR(64) NOT NULL,
-    before_revision BIGINT NULL,
-    after_revision BIGINT NULL,
-    before_status VARCHAR(32) NULL,
-    after_status VARCHAR(32) NULL,
-    reason VARCHAR(255) NULL,
-    safe_details TEXT NULL,
-    trace_no VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_log_no UNIQUE (tenant_no, log_no),
-    CONSTRAINT uk_prn_log_sequence UNIQUE (tenant_no, entity_no, store_no, store_sequence)
-);
-
-CREATE TABLE IF NOT EXISTS prn_reconcile_cursor
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    cursor_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    source_kind VARCHAR(32) NOT NULL,
-    watermark_at DATETIME(3) NOT NULL,
-    watermark_no VARCHAR(64) NOT NULL,
-    overlap_seconds INT NOT NULL DEFAULT 300,
-    last_full_scan_at DATETIME(3) NULL,
-    lease_owner VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    last_success_at DATETIME(3) NULL,
-    last_error_code VARCHAR(64) NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_cursor_no UNIQUE (tenant_no, cursor_no),
-    CONSTRAINT uk_prn_cursor_source UNIQUE (tenant_no, entity_no, store_no, source_kind)
-);
-
-CREATE TABLE IF NOT EXISTS prn_simulation_run
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    simulation_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    source_type VARCHAR(16) NOT NULL,
-    source_ref TEXT NOT NULL,
-    fixture_code VARCHAR(32) NOT NULL,
-    fixture_version VARCHAR(32) NOT NULL,
-    input_snapshot TEXT NOT NULL,
-    template_resolution_snapshot TEXT NOT NULL,
-    document_snapshots TEXT NOT NULL,
-    input_hash VARCHAR(64) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    expected_results TEXT NOT NULL,
-    actual_results TEXT NULL,
-    event_journal TEXT NULL,
-    claim_token_hash VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    next_run_at DATETIME(3) NULL,
-    last_error_code VARCHAR(64) NULL,
-    finished_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_prn_simulation_no UNIQUE (tenant_no, simulation_no),
-    CONSTRAINT uk_prn_simulation_operation UNIQUE (tenant_no, operation_no)
-);
-
-CREATE TABLE IF NOT EXISTS prn_export_task
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    export_no VARCHAR(32) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    operation_no VARCHAR(32) NOT NULL,
-    export_key VARCHAR(64) NOT NULL,
-    source_type VARCHAR(16) NOT NULL,
-    source_no VARCHAR(32) NOT NULL,
-    source_revision BIGINT NOT NULL,
-    source_snapshot TEXT NOT NULL,
-    output_profile VARCHAR(24) NOT NULL,
-    artifact_kind VARCHAR(24) NOT NULL,
-    document_hash VARCHAR(64) NOT NULL,
-    renderer_version VARCHAR(32) NOT NULL,
-    font_bundle_version VARCHAR(32) NOT NULL,
-    required_data_scopes TEXT NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    object_key VARCHAR(512) NOT NULL,
-    content_hash VARCHAR(64) NULL,
-    content_type VARCHAR(64) NOT NULL DEFAULT 'application/pdf',
-    file_size BIGINT NULL,
-    page_count INT NULL,
-    claim_token_hash VARCHAR(64) NULL,
-    lease_until DATETIME(3) NULL,
-    next_retry_at DATETIME(3) NULL,
-    retry_count INT NOT NULL DEFAULT 0,
-    generation_epoch BIGINT NOT NULL DEFAULT 0,
-    last_error_code VARCHAR(64) NULL,
-    ready_at DATETIME(3) NULL,
-    expires_at DATETIME(3) NOT NULL,
-    object_deleted_at DATETIME(3) NULL,
-    created_by VARCHAR(64) NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    storage_provider_code VARCHAR(16) NULL,
-    storage_location_ref VARCHAR(64) NULL,
-    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no),
-    CONSTRAINT uk_prn_export_operation UNIQUE (tenant_no, operation_no),
-    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key)
-);
-
-CREATE TABLE IF NOT EXISTS ord_print_fact
-(
-    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
-    print_fact_no VARCHAR(32) NOT NULL,
-    order_no VARCHAR(64) NOT NULL,
-    sub_order_no VARCHAR(64) NOT NULL,
-    source_fact_key VARCHAR(64) NOT NULL,
-    receipt_intent_key VARCHAR(64) NULL,
-    biz_revision VARCHAR(64) NOT NULL,
-    scene VARCHAR(32) NOT NULL,
-    trigger_type VARCHAR(32) NOT NULL,
-    payload_schema_version INT NOT NULL,
-    source_occurred_at DATETIME(3) NOT NULL,
-    snapshot TEXT NOT NULL,
-    snapshot_hash VARCHAR(64) NOT NULL,
-    printability VARCHAR(16) NOT NULL,
-    block_code VARCHAR(64) NULL,
-    diagnostics TEXT NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    CONSTRAINT uk_ord_print_fact_no UNIQUE (tenant_no, print_fact_no),
-    CONSTRAINT uk_ord_print_fact_source UNIQUE (tenant_no, entity_no, store_no, source_fact_key),
-    CONSTRAINT uk_ord_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
-);
 
 CREATE TABLE IF NOT EXISTS biz_print_fact
 (
+    -- 设计：门店交易库 n_trade_full.biz_print_fact（retail-ddl/print-fact-tables.sql）；原 ord_print_fact 同构并入，以 source_type 区分
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    store_no VARCHAR(64) NOT NULL,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
     print_fact_no VARCHAR(32) NOT NULL,
-    pay_group_no VARCHAR(64) NULL,
-    store_order_no VARCHAR(64) NULL,
+    pay_group_no VARCHAR(32) NULL,
+    store_order_no VARCHAR(32) NULL,
     source_type VARCHAR(32) NOT NULL,
-    source_no VARCHAR(64) NOT NULL,
-    owner_event_hash VARCHAR(64) NOT NULL,
+    source_no VARCHAR(32) NOT NULL,
     source_fact_key VARCHAR(64) NOT NULL,
     receipt_intent_key VARCHAR(64) NULL,
-    biz_revision VARCHAR(64) NOT NULL,
+    biz_revision VARCHAR(32) NULL,
     scene VARCHAR(32) NOT NULL,
-    trigger_type VARCHAR(32) NOT NULL,
+    trigger_type VARCHAR(32) NULL,
     payload_schema_version INT NOT NULL,
     source_occurred_at DATETIME(3) NOT NULL,
     snapshot TEXT NOT NULL,
-    snapshot_hash VARCHAR(64) NOT NULL,
+    snapshot_hash CHAR(64) NOT NULL,
     printability VARCHAR(16) NOT NULL,
-    block_code VARCHAR(64) NULL,
-    diagnostics TEXT NOT NULL,
-    revision BIGINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
+    block_code VARCHAR(32) NULL,
+    diagnostics TEXT NULL,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    version BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by VARCHAR(64) NULL,
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by VARCHAR(64) NULL,
     CONSTRAINT uk_biz_print_fact_no UNIQUE (tenant_no, print_fact_no),
     CONSTRAINT uk_biz_print_fact_source UNIQUE (tenant_no, entity_no, store_no, source_fact_key),
     CONSTRAINT uk_biz_print_receipt_intent UNIQUE (tenant_no, entity_no, store_no, receipt_intent_key)
 );
+
+
 
 CREATE TABLE IF NOT EXISTS mch_personnel
 (
@@ -11900,6 +11523,8 @@ CREATE TABLE IF NOT EXISTS ord_checkout_confirmation
     CONSTRAINT ck_checkout_confirm_money CHECK (
         amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
         (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
+            AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')
+            OR (CHAR_LENGTH(currency) = 3 AND amount_minor > 0
             AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON'))
     )
 );
@@ -12117,7 +11742,8 @@ CREATE TABLE IF NOT EXISTS ord_manual_service_admission
     CONSTRAINT ck_manual_money CHECK (
         declared_minor > 0 AND receipt_provenance = 'MANUAL_DECLARATION' AND
         ((currency = 'CNY' AND (CASE method WHEN 'CASH' THEN TRUE WHEN 'OFFLINE_TRANSFER' THEN TRUE ELSE CASE WHEN method IS NULL THEN NULL ELSE FALSE END END)) OR
-            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0))
+            (currency = 'TWD' AND method = 'CASH' AND MOD(declared_minor, 100) = 0) OR
+            (method = 'STORE_ORDER' AND CHAR_LENGTH(currency) = 3))
     )
 );
 
@@ -13358,7 +12984,6 @@ CREATE TABLE IF NOT EXISTS mch_pos_staff_pin
     offline_hash VARCHAR(64) NULL,
     offline_salt VARCHAR(32) NULL,
     offline_iterations INT NULL,
-    CONSTRAINT uk_pos_staff_pin_actor UNIQUE (tenant_no, entity_no, store_no, subject_kind, actor_no),
     PRIMARY KEY (tenant_no, entity_no, store_no, subject_kind, actor_no)
 );
 
@@ -14163,15 +13788,14 @@ CREATE TABLE IF NOT EXISTS ivc_store_setting
     store_no VARCHAR(64) NOT NULL,
     default_tax_type VARCHAR(16) NULL,
     invoice_timing VARCHAR(16) NOT NULL DEFAULT 'MANUAL',
+    no_buyer_action VARCHAR(16) NULL,
+    donate_code VARCHAR(16) NULL,
     updated_by VARCHAR(64) NULL,
     created_at DATETIME(3) NOT NULL,
     updated_at DATETIME(3) NOT NULL,
-    no_buyer_action VARCHAR(16) NULL,
-    donate_code VARCHAR(16) NULL,
     CONSTRAINT uk_ivc_store_setting UNIQUE (tenant_no, entity_no, store_no),
     CONSTRAINT ck_ivc_store_setting CHECK ((default_tax_type IS NULL OR (CASE default_tax_type WHEN 'TAXABLE' THEN TRUE WHEN 'ZERO_RATED' THEN TRUE WHEN 'EXEMPT' THEN TRUE ELSE CASE WHEN default_tax_type IS NULL THEN NULL ELSE FALSE END END))
-    AND (CASE invoice_timing WHEN 'ON_PAID' THEN TRUE WHEN 'MANUAL' THEN TRUE WHEN 'LATER' THEN TRUE ELSE CASE WHEN invoice_timing IS NULL THEN NULL ELSE FALSE END END)),
-    CONSTRAINT ck_ivc_store_setting_no_buyer CHECK (no_buyer_action IS NULL OR (CASE no_buyer_action WHEN 'PRINT' THEN TRUE WHEN 'DONATE' THEN TRUE WHEN 'ASK' THEN TRUE ELSE CASE WHEN no_buyer_action IS NULL THEN NULL ELSE FALSE END END))
+    AND (CASE invoice_timing WHEN 'ON_PAID' THEN TRUE WHEN 'MANUAL' THEN TRUE WHEN 'LATER' THEN TRUE ELSE CASE WHEN invoice_timing IS NULL THEN NULL ELSE FALSE END END))
 );
 
 CREATE TABLE IF NOT EXISTS ivc_store_item
@@ -21040,8 +20664,6 @@ INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,h
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_VIEW' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_REFUND_RULE_MANAGE','OPS_FINANCE','退款复核规则：管理','支付中心',NULL,'pay:refund-rule:manage','pay:refund-rule:manage','IMPLEMENTED',1,NULL,'ACTION',676,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:refund-rule:manage' OR point_code='ACT__PAY_REFUND_RULE_MANAGE');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_REFUND_RULE_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_REFUND_RULE_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_REFUND_RULE_MANAGE' AND end_code='OPS');
-INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_STAFF_MANAGE','OPS_FINANCE','终端员工密码：管理','支付中心',NULL,'pay:terminal-staff:manage','pay:terminal-staff:manage','IMPLEMENTED',1,NULL,'ACTION',677,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal-staff:manage' OR point_code='ACT__PAY_TERMINAL_STAFF_MANAGE');
-INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_STAFF_MANAGE','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_STAFF_MANAGE') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_STAFF_MANAGE' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_VIEW','OPS_FINANCE','结果推送：查看','支付中心',NULL,'pay:outbox:view','pay:outbox:view','IMPLEMENTED',1,NULL,'ACTION',678,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:view' OR point_code='ACT__PAY_OUTBOX_VIEW');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_OUTBOX_VIEW','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_OUTBOX_VIEW') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_OUTBOX_VIEW' AND end_code='OPS');
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_OUTBOX_RETRY','OPS_FINANCE','结果推送：重投','支付中心',NULL,'pay:outbox:retry','pay:outbox:retry','IMPLEMENTED',1,NULL,'ACTION',679,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:outbox:retry' OR point_code='ACT__PAY_OUTBOX_RETRY');
@@ -21068,8 +20690,105 @@ INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updat
 UPDATE sys_function_point SET name='主体审核',updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_MERCHANT_CHANGES' AND name<>'主体审核';
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__FINANCE_INVOICE_CREDENTIAL','OPS_FINANCE','电子发票：代录开票厂商凭据','应付发票',NULL,'finance:invoice:credential','finance:invoice:credential','IMPLEMENTED',1,'P-12.2','ACTION',106,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='finance:invoice:credential' OR point_code='ACT__FINANCE_INVOICE_CREDENTIAL');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__FINANCE_INVOICE_CREDENTIAL','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__FINANCE_INVOICE_CREDENTIAL') AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__FINANCE_INVOICE_CREDENTIAL' AND end_code='OPS');
-UPDATE ord_price_quote SET status = 'CONSUMED' WHERE status = 'READY' AND retained_ref IS NOT NULL;
-UPDATE ord_price_quote SET status = 'ACTIVE' WHERE status = 'READY';
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:setup"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:setup"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
+UPDATE ivc_transmission SET deadline_level = 2 WHERE status = 'SENT';
+INSERT IGNORE INTO sys_function_point
+    (point_code, function_code, name, group_name, href, ui_perm_code, perm_code,
+     backend_status, ui_ready, matrix_code, point_type, sort, created_at, updated_at)
+SELECT 'OPS_FINANCE__E_INVOICES', 'OPS_FINANCE', '电子发票', '应付与发票',
+       '/e-invoices', 'finance:invoice:read', 'finance:invoice:read',
+       'IMPLEMENTED', 1, 'P-12.2', 'MENU', 58, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code = 'OPS_FINANCE__E_INVOICES');
+INSERT IGNORE INTO sys_role_point (role_code, point_code, end_code, created_at, updated_at)
+SELECT 'SUPER_ADMIN', 'OPS_FINANCE__E_INVOICES', 'OPS', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'SUPER_ADMIN'
+                  AND point_code = 'OPS_FINANCE__E_INVOICES' AND end_code = 'OPS');
+INSERT IGNORE INTO sys_role_point (role_code, point_code, end_code, created_at, updated_at)
+SELECT 'FINANCE', 'OPS_FINANCE__E_INVOICES', 'OPS', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'FINANCE'
+                  AND point_code = 'OPS_FINANCE__E_INVOICES' AND end_code = 'OPS');
+UPDATE ivc_regime_profile SET gateway_code = NULL WHERE gateway_code = 'STUB';
+UPDATE ivc_invoice SET active_fiscal_key = fiscal_number;
+UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU';
+
+CREATE TABLE IF NOT EXISTS file_export
+(
+    -- 设计：n_service.file_export（12-n_service.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    export_no VARCHAR(32) DEFAULT NULL,
+    module VARCHAR(16) DEFAULT NULL,
+    actor_no VARCHAR(32) DEFAULT NULL,
+    operation_no VARCHAR(32) DEFAULT NULL,
+    export_key VARCHAR(64) DEFAULT NULL,
+    source_type VARCHAR(16) DEFAULT NULL,
+    source_no VARCHAR(32) DEFAULT NULL,
+    source_revision BIGINT DEFAULT NULL,
+    source_snapshot TEXT NULL,
+    query_snapshot TEXT NULL,
+    authorized_store_nos TEXT NULL,
+    required_data_scopes TEXT NULL,
+    format VARCHAR(16) DEFAULT NULL,
+    output_profile VARCHAR(24) DEFAULT NULL,
+    artifact_kind VARCHAR(24) DEFAULT NULL,
+    document_hash VARCHAR(64) DEFAULT NULL,
+    renderer_version VARCHAR(32) DEFAULT NULL,
+    font_bundle_version VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    storage_provider_code VARCHAR(16) DEFAULT NULL,
+    storage_location_ref VARCHAR(64) DEFAULT NULL,
+    object_key VARCHAR(512) DEFAULT NULL,
+    content_hash VARCHAR(64) DEFAULT NULL,
+    content_type VARCHAR(32) DEFAULT NULL,
+    file_size BIGINT DEFAULT NULL,
+    page_count INT DEFAULT NULL,
+    row_count BIGINT DEFAULT NULL,
+    retry_count INT DEFAULT NULL,
+    next_retry_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    ready_at DATETIME(3) DEFAULT NULL,
+    expires_at DATETIME(3) DEFAULT NULL,
+    object_deleted_at DATETIME(3) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_prn_export_key UNIQUE (tenant_no, export_key),
+    CONSTRAINT uk_prn_export_no UNIQUE (tenant_no, export_no)
+);
+
+CREATE TABLE IF NOT EXISTS job_cursor
+(
+    -- 设计：n_job.job_cursor（14-n_job.sql），由 backend/scripts/sync-print-test-schema.py 生成
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) DEFAULT NULL,
+    job_name VARCHAR(64) DEFAULT NULL,
+    scope_type VARCHAR(16) DEFAULT NULL,
+    scope_no VARCHAR(128) DEFAULT NULL,
+    entity_no VARCHAR(32) DEFAULT NULL,
+    store_no VARCHAR(32) DEFAULT NULL,
+    watermark_seq BIGINT DEFAULT NULL,
+    watermark_at DATETIME(3) DEFAULT NULL,
+    watermark_no VARCHAR(200) DEFAULT NULL,
+    overlap_seconds INT DEFAULT NULL,
+    last_full_scan_at DATETIME(3) DEFAULT NULL,
+    last_success_at DATETIME(3) DEFAULT NULL,
+    last_error_code VARCHAR(32) DEFAULT NULL,
+    status VARCHAR(10) DEFAULT NULL,
+    version INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by VARCHAR(32) DEFAULT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(32) DEFAULT NULL,
+    CONSTRAINT uk_job_cursor_scope UNIQUE (tenant_no,job_name,scope_type,scope_no)
+);
 INSERT IGNORE INTO sys_function_point(point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,point_type,sort,created_at,updated_at) SELECT 'ACT__PAY_TERMINAL_REGISTER','OPS_FINANCE','终端：登记','支付中心',NULL,'pay:terminal:register','pay:terminal:register','IMPLEMENTED',1,NULL,'ACTION',690,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE NOT EXISTS(SELECT 1 FROM sys_function_point WHERE perm_code='pay:terminal:register' OR point_code='ACT__PAY_TERMINAL_REGISTER');
 INSERT IGNORE INTO sys_role_point(role_code,point_code,end_code,created_at,updated_at) SELECT 'SUPER_ADMIN','ACT__PAY_TERMINAL_REGISTER','OPS',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP FROM DUAL WHERE EXISTS(SELECT 1 FROM sys_function_point WHERE point_code='ACT__PAY_TERMINAL_REGISTER') AND EXISTS(SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0) AND NOT EXISTS(SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='ACT__PAY_TERMINAL_REGISTER' AND end_code='OPS');
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:refund"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"mch:pay:refund"',perms)=0;
@@ -21087,21 +20806,15 @@ UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CA
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:terminal:activate"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:terminal:activate"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:device:update"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:device:update"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0;
+UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0;
+INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0);
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pay:cash:receive"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pay:cash:receive"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"mch:pay:collect"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"mch:pay:collect"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:shift:own"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"pos:shift:own"',perms)=0;
 UPDATE mch_role SET perms=REPLACE(REPLACE(REPLACE(perms,'"biz:stock",',''),',"biz:stock"',''),'"biz:stock"',''),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:stock"',perms)>0;
-DELETE FROM sys_role_point WHERE point_code = 'ACT__PAY_TERMINAL_STAFF_MANAGE';
-DELETE FROM sys_function_point WHERE point_code = 'ACT__PAY_TERMINAL_STAFF_MANAGE';
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"pos:offline:large"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"pos:offline:large"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:report:export"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:report:export"',perms)=0;
-INSERT IGNORE INTO sys_sequence (seq_name, next_value) VALUES ('store_login_code', 0);
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:staff:pwd-reset"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:staff:pwd-reset"',perms)=0;
-UPDATE ord_pay_group SET caller = 'RETAIL', updated_at = updated_at WHERE caller = 'POS';
-UPDATE ord_store_order SET caller = 'RETAIL', updated_at = updated_at WHERE caller = 'POS';
-UPDATE ord_store_order SET order_channel = CASE WHEN admission_kind = 'CHANNEL' THEN 'PLATFORM' WHEN admission_kind IN ('STORE_SALE','MANUAL_OFFLINE') THEN 'STORE' WHEN fulfillment IS NULL OR fulfillment IN ('DINE_IN','APPOINTMENT') THEN 'STORE' ELSE 'ONLINE' END, checkout_at = created_at, updated_at = updated_at;
-UPDATE ord_pay_group SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_OFF_PAY' THEN 'WAIT_OFFLINE_PAY' WHEN 'TO_POINTS' THEN 'POINTS_PENDING' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_OFF_PAY','TO_POINTS');
-UPDATE ord_store_order SET status = CASE status WHEN 'TO_PAY' THEN 'WAIT_PAY' WHEN 'TO_FULFILL' THEN 'WAIT_FULFILL' END, updated_at = updated_at WHERE status IN ('TO_PAY','TO_FULFILL');
+
 INSERT IGNORE INTO sys_function (function_code,name,end_code,sort,enabled,tenant_no,created_at,updated_at)
 SELECT 'BIZ_ROLE_PERMS','商家权限','BIZ',0,1,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function WHERE end_code='BIZ' AND function_code='BIZ_ROLE_PERMS');
@@ -21318,91 +21031,130 @@ JOIN (
 WHERE r.end_code IN ('biz') AND r.source='SCAN' AND r.location='LOCAL'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
                   AND a.selector=v.mode_key AND a.match_value=v.code);
-INSERT IGNORE INTO sys_function_point
+
+-- 门店范围仍由网关检查。保留禁用状态，仅转换既有建单规则。
+INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:customer','BIZ_ROLE_PERMS','会员管理','biz:customer','IMPLEMENTED',0,'NONE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:customer');
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+-- 全量重放 V762 时可能再次补入原单码种子。只清理未经编辑的重复种子。
+DELETE FROM sys_api_action_rule
+WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
+  AND created_by='SYS:V762' AND updated_by='SYS:V762' AND version=0 AND status='ENABLED'
+  AND resource_id IN (SELECT resource_id FROM (
+      SELECT DISTINCT a.resource_id FROM sys_api_action_rule a JOIN sys_api_resource r ON r.id=a.resource_id
+      WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/store/snapshots/members'
+        AND r.handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot'
+        AND a.selector='ALL' AND a.match_value='biz:order:create' AND a.perm_code='biz:order:create'
+  ) converted);
+
+UPDATE sys_api_action_rule SET selector='ALL',version=version+1,updated_by='V763',updated_at=CURRENT_TIMESTAMP
+WHERE selector='STATIC' AND match_value='biz:order:create' AND perm_code='biz:order:create'
+AND resource_id IN (SELECT id FROM sys_api_resource WHERE end_code='biz' AND method='GET'
+    AND pattern='/biz/store/snapshots/members' AND handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot');
+
+INSERT INTO sys_api_action_rule(resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'ALL','biz:customer','biz:customer','V763','V763' FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/store/snapshots/members'
+  AND r.handler='ai.neargo.shop.portal.biz.BizStoreSyncController#snapshot'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id
+      AND a.selector='ALL' AND a.match_value='biz:customer');
+
+-- 收银员只读本店在售商品，不授予库存管理权限。
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/register/products','SCAN','LOCAL','DEFER',
        'ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products');
-INSERT IGNORE INTO sys_function_point
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:order:create','biz:order:create','SYS:V764','SYS:V764'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/register/products'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+
+-- 只补本人交班能力，不扩大全店订单与支付流水的授权。
+INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'pos:shift:own','BIZ_ROLE_PERMS','开班和交自己的班','pos:shift:own','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='pos:shift:own');
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/payment/shift-cash','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizOfflineRecordController#ownCash','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/payment/shift-cash');
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','pos:shift:own','pos:shift:own','SYS:V765','SYS:V765'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/payment/shift-cash'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+
 UPDATE sys_api_resource
 SET handler='ai.neargo.shop.product.api.biz.BizRegisterController#registerProducts'
 WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/products'
   AND handler='ai.neargo.shop.product.api.biz.BizGoodsQueryController#registerProducts';
-INSERT IGNORE INTO sys_function_point
+
+INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:delivery:self','BIZ_ROLE_PERMS','本人配送任务','biz:delivery:self','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:delivery:self');
-INSERT IGNORE INTO sys_function_point
+
+INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:review','BIZ_ROLE_PERMS','商户评价','biz:review','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:review');
-INSERT IGNORE INTO sys_function_point
+
+INSERT INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:service:task:self','BIZ_ROLE_PERMS','本人服务任务','biz:service:task:self','IMPLEMENTED',1,'INLINE','ACTION',900,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:service:task:self');
+
 UPDATE sys_function_point SET backend_status='IMPLEMENTED',ui_ready=1,ui_kind='INLINE',updated_at=CURRENT_TIMESTAMP
 WHERE tenant_no='MAIN' AND deleted=0 AND point_code=perm_code AND
  ((perm_code='biz:delivery:self' AND backend_status='PENDING') OR
   (perm_code IN ('biz:service:task:self','biz:review') AND backend_status='IMPLEMENTED'));
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/order/delivery-tasks','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizCourierController#tasks','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-tasks');
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V767','SYS:V767'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-tasks'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/order/delivery-completions','SCAN','LOCAL','POINT',
        'ai.neargo.shop.trade.api.biz.BizCourierController#complete','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-completions');
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V767','SYS:V767'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-completions'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/review','SCAN','LOCAL','POINT',
        'ai.neargo.shop.product.api.biz.BizReviewController#list','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/review');
-INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V767','SYS:V767'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/review'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+
+INSERT INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','POST','/biz/review/replies','SCAN','LOCAL','POINT',
        'ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/review/replies');
-UPDATE sys_function_point SET point_type='ACTION', href=NULL, group_name='页面内操作', updated_at=NOW()
- WHERE point_code IN (
-   'OPS_FINANCE__PAY_ORDERS',
-   'OPS_FINANCE__PAY_EXCEPTIONS',
-   'OPS_FINANCE__PAY_REFUNDS',
-   'OPS_FINANCE__PAY_NOTIFIES',
-   'OPS_FINANCE__PAY_REQUEST_LOGS',
-   'OPS_FINANCE__PAY_QR_CODES',
-   'OPS_FINANCE__PAY_APPS',
-   'OPS_FINANCE__PAY_PLATFORM_KEYS',
-  'OPS_PAY_01','OPS_PAY_02','OPS_PAY_03','OPS_PAY_04','OPS_PAY_05','OPS_PAY_06','OPS_PAY_07','OPS_PAY_08');
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:setup"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:setup"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
-UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='CLERK' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
-UPDATE ivc_transmission SET deadline_level = 2 WHERE status = 'SENT';
-INSERT IGNORE INTO sys_function_point
-    (point_code, function_code, name, group_name, href, ui_perm_code, perm_code,
-     backend_status, ui_ready, matrix_code, point_type, sort, created_at, updated_at)
-SELECT 'OPS_FINANCE__E_INVOICES', 'OPS_FINANCE', '电子发票', '应付与发票',
-       '/e-invoices', 'finance:invoice:read', 'finance:invoice:read',
-       'IMPLEMENTED', 1, 'P-12.2', 'MENU', 58, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code = 'OPS_FINANCE__E_INVOICES');
-INSERT IGNORE INTO sys_role_point (role_code, point_code, end_code, created_at, updated_at)
-SELECT 'SUPER_ADMIN', 'OPS_FINANCE__E_INVOICES', 'OPS', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'SUPER_ADMIN'
-                  AND point_code = 'OPS_FINANCE__E_INVOICES' AND end_code = 'OPS');
-INSERT IGNORE INTO sys_role_point (role_code, point_code, end_code, created_at, updated_at)
-SELECT 'FINANCE', 'OPS_FINANCE__E_INVOICES', 'OPS', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code = 'FINANCE'
-                  AND point_code = 'OPS_FINANCE__E_INVOICES' AND end_code = 'OPS');
-UPDATE ivc_regime_profile SET gateway_code = NULL WHERE gateway_code = 'STUB';
-UPDATE ivc_invoice SET active_fiscal_key = fiscal_number;
-UPDATE sys_function_point SET function_code='OPS_FINANCE',name='电子发票',group_name='应付发票',sort=105,updated_at=NOW() WHERE point_code='OPS_FINANCE__E_INVOICES' AND point_type='MENU';
+
+INSERT INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:review','biz:review','SYS:V767','SYS:V767'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/review/replies'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);

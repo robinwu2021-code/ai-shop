@@ -36,7 +36,7 @@ public class OrdTerminalPayment extends BaseEntity {
     /** near-pay 终端号（宽度同 acq_pay_order.terminal_no）；收款码、付款链接为空（ADR-071） */
     private String terminalNo;
 
-    /** 收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_STANDEE 门店立牌 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071） */
+    /** 收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071） */
     private String entry;
 
     /** 出示形式：QR / LINK；终端读取型为空（ADR-071） */

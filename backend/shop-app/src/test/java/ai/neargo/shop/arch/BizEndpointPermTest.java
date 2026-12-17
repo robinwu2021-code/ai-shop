@@ -1455,7 +1455,9 @@ class BizEndpointPermTest {
             assertThat(entry[3]).isEqualTo(row[5]);
             assertThat(entry[5]).isEqualTo(row[7]);
             if ("A0822".equals(row[2])) {
-                assertThat(actual).noneMatch(item -> item.startsWith(row[4] + " "));
+                // 离线补传已有正式入口（订单领域 H1）：按建单权限放行，不借收款或别的入口兜底
+                assertThat(actual.stream().filter(item -> item.startsWith(row[4] + " ")).toList())
+                        .containsExactly(row[4] + " BizStoreOrderController.importOffline @perm.canBiz('biz:order:create')");
                 continue;
             }
             String key = row[4] + " " + row[5];
