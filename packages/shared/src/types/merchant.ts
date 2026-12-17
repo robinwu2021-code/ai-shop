@@ -394,6 +394,7 @@ export interface BizScope {
   groupNos: string[];
   /** 我在**当前门店**持有的角色（可多个）。老板恒为 `["OWNER"]` */
   staffRoles: (StaffRole | "OWNER")[];
+  /** 当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。 */
   staffRoleNames?: Record<string, string>;
   /**
    * 主体已获批的经营类目码（如 `["FRESH_VEG"]`）。

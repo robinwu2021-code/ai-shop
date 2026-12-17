@@ -4814,6 +4814,7 @@ components:
           description: "我在**当前门店**持有的角色（可多个）。老板恒为 `[\"OWNER\"]`"
         staffRoleNames:
           "$ref": "#/components/schemas/Record_string_string"
+          description: "当前门店角色码对应的商家自定义名称，仅供展示，鉴权使用 perms。"
         categoryCodes:
           type: "array"
           items:
