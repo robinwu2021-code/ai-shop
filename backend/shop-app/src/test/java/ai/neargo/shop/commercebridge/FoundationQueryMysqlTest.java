@@ -181,6 +181,10 @@ class FoundationQueryMysqlTest {
                             + f.store.issue(
                                     TokenStore.SessionData.of(
                                             LoginUser.merchantByUser("N", "new")));
+            // A mall that has not answered since the start does not stop a merchant from opening a store.
+            mall.down = true;
+            assertEquals("RETAIL", ok(mvc, get("/biz/business-types"), bearer).at("/0/businessTypeCode").asText());
+            mall.down = false;
             assertEquals(data("types"), ok(mvc, get("/biz/business-types"), bearer));
             assertEquals(data("plans"), ok(mvc, get("/biz/business-types/RETAIL/plans"), bearer));
 
@@ -259,6 +263,12 @@ class FoundationQueryMysqlTest {
             assertEquals("END_BIZ_APP", offline.at("/entitlements/items/0/entitlementCode").asText());
             ok(mvc, get(scope + "/entitlements").header("X-Store-No", store), worker);
             mall.down = false;
+            // Neither does a mall that answers, but with its own error or with something unreadable.
+            mall.on("queries/store-context", call -> { throw new FakePlatstore.Refusal(409, "MALL_WRITER_CHANGED"); });
+            assertTrue(ok(mvc, context.get(), worker).get("subscription").isNull());
+            mall.on("queries/store-context", call -> List.of("unreadable"));
+            assertTrue(ok(mvc, context.get(), worker).get("subscription").isNull());
+            open(mall, opened, store);
             ok(mvc, context.get(), worker);
             var rights = mall.calls.getLast().body().get("grants");
             assertEquals("BIZ_APP", rights.at("/states/END_BIZ_APP/endCode").asString());

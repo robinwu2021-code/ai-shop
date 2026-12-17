@@ -3,6 +3,7 @@ package ai.neargo.shop.commercebridge;
 import ai.neargo.commerce.api.foundation.*;
 import ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.svc.ServiceLocator;
 
@@ -42,9 +43,11 @@ class PlatstoreConfiguration {
     @Profile("api")
     FoundationQueryFacade platstoreFoundation(PlatstoreCalls calls, PlatstoreStores stores,
             @Qualifier(ModuleDataSources.PLATFORM_DATA_SOURCE) DataSource platform, FoundationAuthorityPort authority,
-            ObjectProvider<FoundationPurchaseAvailabilityPort> purchase, ObjectProvider<Clock> clocks) {
+            ObjectProvider<FoundationPurchaseAvailabilityPort> purchase, ObjectProvider<Clock> clocks,
+            ObjectProvider<DictionaryPort> dictionary) {
         return new PlatstoreFoundation(calls, stores, new JdbcPlatformEndGrantStore(platform), authority,
-                purchase.getIfAvailable(() -> (actor, catalog) -> Set.of()), clocks.getIfAvailable(Clock::systemUTC));
+                purchase.getIfAvailable(() -> (actor, catalog) -> Set.of()), clocks.getIfAvailable(Clock::systemUTC),
+                () -> OpsStoreSetupQuery.localTypes(dictionary.getObject().storeIndustries()));
     }
 
     @Bean

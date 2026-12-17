@@ -44,6 +44,7 @@ final class PlatstoreMallClient {
                     .version(HttpClient.Version.HTTP_1_1)
                     .connectTimeout(Duration.ofSeconds(3))
                     .build();
+    private final PlatstoreGuard guard = new PlatstoreGuard(System::nanoTime);
     private final JsonMapper json = JsonMapper.builder().build();
 
     PlatstoreMallClient(ServiceLocator locator, String key) {
@@ -91,10 +92,10 @@ final class PlatstoreMallClient {
         if (contentType != null) request.header("Content-Type", contentType);
         try {
             var response =
-                    http.send(
+                    guard.call(() -> http.send(
                             request.method(method, HttpRequest.BodyPublishers.ofByteArray(body))
                                     .build(),
-                            HttpResponse.BodyHandlers.ofByteArray());
+                            HttpResponse.BodyHandlers.ofByteArray()));
             var result = json.readTree(response.body());
             if (result == null || !result.isObject() || response.statusCode() / 100 == 3)
                 throw new MallException("CHECK_UNAVAILABLE");
