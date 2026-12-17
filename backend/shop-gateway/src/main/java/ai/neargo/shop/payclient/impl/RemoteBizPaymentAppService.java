@@ -36,6 +36,9 @@ import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.CallOutcome;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
+import ai.neargo.shop.pay.client.P3Proof;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -64,6 +67,31 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
         this.pay = pay;
         this.payV2 = payV2;
         this.auditLogPort = auditLogPort;
+    }
+
+    private String terminalEndpoint = "";
+    private String activationKey = "";
+
+    @Autowired
+    void configureTerminal(@Value("${p3.terminal.url:}") String url, @Value("${p3.activation.key:}") String key) {
+        if (!url.isBlank() && !url.matches("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[-A-Za-z0-9_./]*)?")) {
+            throw new IllegalArgumentException("Invalid p3.terminal.url");
+        }
+        terminalEndpoint = url;
+        activationKey = key;
+    }
+
+    @Override
+    public TerminalProfile terminalProfile(String storeNo, String sn) {
+        if (terminalEndpoint.isBlank() || activationKey.isBlank() || activationKey.length() < 32) {
+            throw BizException.of(ErrorCode.PAY_CHANNEL_UNAVAILABLE);
+        }
+        var binding = unwrap(() -> pay.terminalProfile(storeNo, new PayBizInternalApi.TerminalLookup(operator(), sn)));
+        if (binding == null || !storeNo.equals(binding.storeNo()) || !sn.equals(binding.sn())) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return new TerminalProfile(sn, binding.terminalNo(), binding.merchantNo(), storeNo, binding.readerKit(),
+                terminalEndpoint, P3Proof.issue(activationKey, binding, Instant.now().getEpochSecond()));
     }
 
     /** 本店授权走 v2 内部查询口（含已撤销，按 status 区分） */

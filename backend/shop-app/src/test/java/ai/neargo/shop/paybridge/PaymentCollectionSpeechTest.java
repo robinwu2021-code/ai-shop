@@ -33,6 +33,17 @@ class PaymentCollectionSpeechTest {
     }
 
     @Test
+    void methodMatchesPocketAndNeverGuessesFromAnEntryOrAcquirer() {
+        assertEquals("信用卡", PaymentCollectionStream.methodLabel("CARD_WEB", "NEWEBPAY"));
+        assertEquals("Apple Pay", PaymentCollectionStream.methodLabel("APPLE_PAY", "NEWEBPAY"));
+        assertEquals("街口支付", PaymentCollectionStream.methodLabel("JKO_WALLET", null));
+        assertEquals("LINE Pay", PaymentCollectionStream.methodLabel("WALLET", "LINEPAY"));
+        assertNull(PaymentCollectionStream.methodLabel("STATIC_QR", "NEWEBPAY"));
+        assertNull(PaymentCollectionStream.methodLabel(null, "NEWEBPAY_TEST"));
+        assertNull(PaymentCollectionStream.methodLabel("unknown", "LINEPAY"));
+    }
+
+    @Test
     void marketsAndCurrenciesWithoutAnEntryHaveNoSpeech() {
         assertNull(defaults.forPayment("CN", "CNY", 100));
         assertNull(defaults.forPayment("TW", "USD", 100));

@@ -1,5 +1,7 @@
 package ai.neargo.shop.portal.biz.pay;
 
+import jakarta.validation.constraints.Pattern;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
@@ -122,6 +124,16 @@ public class BizPaymentController {
     @DeleteMapping("/biz/payment/app-grant/{appNo}")
     public void revokeGrant(@PathVariable String appNo) {
         app.revokeGrant(BizContext.requireStoreNo(), appNo);
+    }
+
+    public record ProfileRequest(@NotBlank @Pattern(regexp = "[A-Z0-9._-]{1,64}") String sn) {}
+
+    @PreAuthorize("@perm.canBiz('" + BizPerms.PAY_COLLECT + "')")
+    @PostMapping("/biz/payment/terminal-profile")
+    public BizPaymentAppService.TerminalProfile terminalProfile(@RequestBody @Valid ProfileRequest request,
+                                                                HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return app.terminalProfile(BizContext.requireStoreNo(), request.sn());
     }
 
     // ---- 代客收款（F42）：出一张动态收款码（收银台链接，顾客扫了付） ----
