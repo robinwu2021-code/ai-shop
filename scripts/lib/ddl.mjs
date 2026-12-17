@@ -116,7 +116,11 @@ export function readSchema(root, dirs = [MIGRATION_DIR]) {
   }
 
   // 删表要跟着走，否则已废除的表会一直出现在产物里
-  for (const m of sql.matchAll(/DROP TABLE(?: IF EXISTS)?\s+(\w+)/gi)) tables.delete(m[1]);
+  // 删掉之后又建的是重建，留新结构
+  for (const m of sql.matchAll(/DROP TABLE(?: IF EXISTS)?\s+(\w+)/gi)) {
+    const recreated = new RegExp(`CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?\`?${m[1]}\\b`, "i");
+    if (!recreated.test(sql.slice(m.index))) tables.delete(m[1]);
+  }
 
   // 表改名要先于列级 ALTER 重放：同一份迁移常常是「先改名，再往新名上加列」。
   // 不认它的话，新表名在 tables 里不存在，后续 ALTER 被 `if (!t) continue` 静默丢掉，

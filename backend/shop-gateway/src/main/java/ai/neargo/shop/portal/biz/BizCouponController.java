@@ -10,6 +10,7 @@ import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,10 +38,15 @@ import java.util.List;
 @RestController
 public class BizCouponController {
 
+    /** 建、改、停、看：会员营销库 ent_template（TDD-券迁移 P1） */
+    private final CouponTemplateService templates;
+    /** 发放与发放记录：仍是旧券链，P4 迁走 */
     private final CouponService couponService;
     private final CouponRedeemService redeemService;
 
-    public BizCouponController(CouponService couponService, CouponRedeemService redeemService) {
+    public BizCouponController(CouponTemplateService templates, CouponService couponService,
+                               CouponRedeemService redeemService) {
+        this.templates = templates;
         this.couponService = couponService;
         this.redeemService = redeemService;
     }
@@ -48,13 +54,13 @@ public class BizCouponController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/coupons")
     public List<CouponVO> coupons(@RequestParam(defaultValue = "false") boolean includeEnded) {
-        return couponService.list(BizContext.requireMerchantNo(), includeEnded);
+        return templates.list(BizContext.requireMerchantNo(), includeEnded);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/coupons/{couponNo}")
     public CouponVO coupon(@PathVariable String couponNo) {
-        return couponService.detail(BizContext.requireMerchantNo(), couponNo);
+        return templates.detail(BizContext.requireMerchantNo(), couponNo);
     }
 
     /**
@@ -63,8 +69,8 @@ public class BizCouponController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/coupons")
-    public CouponVO save(@RequestBody CouponSaveCmd cmd) {
-        return couponService.save(BizContext.requireMerchantNo(), cmd,
+    public CouponVO save(@RequestBody @Valid CouponSaveCmd cmd) {
+        return templates.save(BizContext.requireMerchantNo(), cmd,
                 SecurityUtils.currentUserNo());
     }
 
@@ -72,7 +78,7 @@ public class BizCouponController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PutMapping("/biz/coupons/{couponNo}/status")
     public CouponVO setStatus(@PathVariable String couponNo, @RequestBody @Valid StatusReq req) {
-        return couponService.setStatus(BizContext.requireMerchantNo(), couponNo, req.status());
+        return templates.setStatus(BizContext.requireMerchantNo(), couponNo, req.status());
     }
 
     /**

@@ -1,8 +1,8 @@
 # TDD-券迁移：旧券链改到会员营销库 ent_*
 
-状态：草稿（待用户确认 §2.0 的决定）
+状态：实施中（P0 中模板与额度部分、P1 已实现，未上线；P2 起未做）
 档位：2 · 依据：[会员营销库字段设计 ent_*](./design/数据库设计/字段/07-会员营销库.md)、[db-split-manifest](./design/schema/db-split-manifest.csv)、[TDD-会员营销库收敛](./TDD-会员营销库收敛.md)；用户 2026-12-04「旧的直接清理」「基于设计的原则，不做临时方案」「near-pay 不包含券，券目前在会员营销部分」
-创建：2026-12-04 · 最后更新：2026-12-04
+创建：2026-12-04 · 最后更新：2026-12-17
 
 ## 背景
 
@@ -214,9 +214,9 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 
 | AC | 测试方法（计划） | 跑过 | 消融验证 |
 |---|---|---|---|
-| AC1 | `MerchantCouponFlowTest#listWorksWithoutLegacyTables` | | |
-| AC2 | `MerchantCouponFlowTest#publishFreezesVersionScopeAndQuota` | | |
-| AC3 | `MerchantCouponFlowTest#pauseStopsIssuingButKeepsHeld` | | |
+| AC1 | `MerchantCouponTemplateFlowTest#listWorksWithoutLegacyTables` | 12-17 H2、MySQL（设计 DDL）各一遍 | 改前报 `Table "pmt_coupon" not found` |
+| AC2 | `MerchantCouponTemplateFlowTest#publishFreezesVersionScopeAndQuota` | 12-17 H2、MySQL（设计 DDL）各一遍 |  |
+| AC3 | `MerchantCouponTemplateFlowTest#pauseResumeEnd`（「已发的仍可用」属 P3） | 12-17 H2、MySQL（设计 DDL）各一遍 |  |
 | AC4 | `MerchantCouponFlowTest#targetedIssueReportsSkips` | | |
 | AC5 | `ConsumerCouponFlowTest#claimAppearsInMineAndRespectsPerUserLimit` | | |
 | AC6 | `CouponOrderFlowTest#holdCommitOnPlaceAndReleaseOnCancel` | | |
@@ -231,9 +231,29 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 
 （每期提交后贴 `git show --stat`，与 §2 模块设计逐行比。）
 
+### P0（部分）+ P1 · 2026-12-17
+
+| 动作 | 文件 | 说明 |
+|---|---|---|
+| 新增 | `V800__drop_legacy_ent_template.sql`、`V801__coupon_template_on_member_model.sql` | 删旧 `ent_template`、`ent_template_version`，重建 `ent_template` 为每版一行；`pmt_quota` 放行 `TEMPLATE` |
+| 新增 | `deploy/ume/v2-166-release/60-member-coupon-precheck.sql` | .61 三张表的只读核对，**未执行** |
+| 新增 | `promotion/entity/EntTemplate`、`promotion/mapper/EntTemplateMapper` | 会员营销句柄 |
+| 新增 | `promotion/service/CouponTemplateService`、`impl/CouponTemplateServiceImpl` | 列表、详情、保存、改状态 |
+| 新增 | `promotion/service/impl/CouponSaveRules` | 建券校验，从 `PmtCouponServiceImpl` 移出，新旧共用一份 |
+| 修改 | `BizCouponController`、`CouponVOs.CouponSaveCmd`、`PmtActivityBudget`、`PmtCouponServiceImpl` | 四个端点换实现；枚举取值由框架校验，填错回 400 |
+| 修改 | `gen-test-schema.py` 与两份生成的测试库结构 | 认 V723 那条无名约束 |
+| 修改 | `scripts/lib/ddl.mjs` | 删掉又重建的表不再从表清单里消失 |
+| 测试 | `MerchantCouponTemplateFlowTest`、`MemberMapperRoutingTest` | |
+
 ### 偏差说明
 
-（实现时填。）
+- **P0 只做 P1 用到的表。** `ent_grant`、`ent_instance` 等随用到它们的那一期改，避免改了结构却没有代码验证。
+- **.61 先核对，再决定要不要补齐脚本。** 仓库里没有 .61 这几张表的实际列，原计划的 `NN-member-entitlement-expand.sql` 等核对结果出来再写。
+- **类放在 `promotion` 包**，不新建 `entitlement` 包：Mapper 扫描、范围表、额度表都已在这里。
+- **不另建 `CouponStatusMapping`**：状态映射只有模板这一处用到，是 `CouponTemplateServiceImpl#status` 三行。
+- **已用次数、已支出恒为 0**：`ent_usage` 要到 P3 才有写入方。
+- **币种固定 `CNY`**，与订单、活动现状一致。
+- **每期结束端点完整可用，P1 没有做到**：新券在 `ent_template`，而定向发券、发放记录、领券中心、下单、核销仍读旧表，所以 **P1 建的券还发不出去**。旧表不存在的环境里这些端点本来就报错，P1 不改变它们。单独上线 P1，商家会遇到「建得了、发不了」，建议与发放（P4 的 `CouponIssueService`）、领取（P2）一起上线。
 
 ## §7 确认与完成
 
@@ -243,3 +263,4 @@ interface CouponGrantService {   // 领取、定向、活动发放共用
 | 2026-12-04 | 用户更正：near-pay 不包含券，券在会员营销；方案改为本仓库实现 ent_*，删除 near-pay 券客户端 |
 | 2026-12-04 | 用户：会员营销模块不存在调用 near-pay —— 定为边界，加守卫 AC12；调 near-pay 的权益端点并入 P5 删除 |
 | 2026-12-04 | pay-v2 核对 near-pay 代码：near-pay 未建 ent_* 表、不连 n_member、不调 core 旧券端点；储值在 near-pay，次卡模板无对端 |
+| 2026-12-17 | 用户：「现在做券迁移」。按 §2.0 建议值实施 P0（部分）+ P1；7 个决定没有逐条答复，涉及删除的（决定 5、7）未动手 |

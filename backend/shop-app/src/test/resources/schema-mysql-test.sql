@@ -8030,71 +8030,6 @@ CREATE TABLE IF NOT EXISTS ord_refund_obligation
     CONSTRAINT uk_refund_obligation_source UNIQUE (execution_no, kind, source_no)
 )
 $$
-CREATE TABLE IF NOT EXISTS ent_template
-(
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    tenant_no VARCHAR(32) NOT NULL,
-    template_no VARCHAR(64) NOT NULL,
-    entity_no VARCHAR(64) NOT NULL,
-    title VARCHAR(100) NOT NULL,
-    kind VARCHAR(24) NOT NULL,
-    funder VARCHAR(16) NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    current_version_no VARCHAR(64) NULL,
-    draft_snapshot TEXT NOT NULL,
-    archived_at DATETIME(3) NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NOT NULL,
-    updated_by VARCHAR(64) NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_template UNIQUE (tenant_no,template_no)
-)
-$$
-CREATE TABLE IF NOT EXISTS ent_template_version
-(
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    tenant_no VARCHAR(32) NOT NULL,
-    version_no VARCHAR(64) NOT NULL,
-    template_no VARCHAR(64) NOT NULL,
-    version_index INT NOT NULL,
-    currency VARCHAR(8) NOT NULL,
-    benefit_mode VARCHAR(24) NOT NULL,
-    benefit_value BIGINT NULL,
-    benefit_cap_minor BIGINT NULL,
-    min_amount_minor BIGINT NULL,
-    usage_model VARCHAR(24) NOT NULL,
-    total_units INT NULL,
-    daily_units INT NULL,
-    validity_mode VARCHAR(16) NOT NULL,
-    valid_from DATETIME(3) NULL,
-    valid_until DATETIME(3) NULL,
-    valid_days INT NULL,
-    start_basis VARCHAR(16) NOT NULL,
-    period_basis VARCHAR(24) NOT NULL,
-    market_zone VARCHAR(64) NOT NULL,
-    redemption_scope TEXT NOT NULL,
-    allowed_issue_modes TEXT NOT NULL,
-    policy_snapshot TEXT NOT NULL,
-    snapshot_hash CHAR(64) NOT NULL,
-    published_by VARCHAR(64) NOT NULL,
-    published_at DATETIME(3) NOT NULL,
-    version BIGINT NOT NULL DEFAULT 0,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL,
-    updated_at DATETIME(3) NOT NULL,
-    created_by VARCHAR(64) NOT NULL,
-    updated_by VARCHAR(64) NOT NULL,
-    PRIMARY KEY (id),
-    CONSTRAINT uk_ent_version UNIQUE (tenant_no,version_no),
-    CONSTRAINT uk_ent_version_seq UNIQUE (tenant_no,template_no,version_index),
-    CHECK (total_units IS NULL OR total_units>0),
-    CHECK (daily_units IS NULL OR daily_units>0),
-    CHECK (benefit_cap_minor IS NULL OR benefit_cap_minor>=0)
-)
-$$
 CREATE TABLE IF NOT EXISTS pay_ent_command_dedup
 (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -15068,7 +15003,7 @@ CREATE TABLE IF NOT EXISTS pmt_quota
     target_no VARCHAR(64) NOT NULL,
     quota_dimension VARCHAR(16) NOT NULL,
     user_no VARCHAR(64) NOT NULL DEFAULT '',
-    activity_no VARCHAR(64) NOT NULL,
+    activity_no VARCHAR(64) NULL,
     currency VARCHAR(8) NULL,
     quota_limit BIGINT NULL,
     quota_held BIGINT NOT NULL DEFAULT 0,
@@ -15086,13 +15021,14 @@ CREATE TABLE IF NOT EXISTS pmt_quota
     PRIMARY KEY (id),
     CONSTRAINT uk_pmt_quota_no UNIQUE (tenant_no,quota_no),
     CONSTRAINT uk_pmt_quota_dimension UNIQUE (tenant_no,target_type,target_no,quota_dimension,user_no),
-    CHECK (target_type='ACTIVITY' AND activity_no=target_no),
     CHECK ((quota_dimension='TOTAL' AND user_no='' AND per_user_limit IS NOT NULL AND currency IS NOT NULL)
         OR (quota_dimension='PER_USER' AND user_no<>'')),
     CHECK (quota_held>=0 AND quota_used>=0 AND budget_held_minor>=0 AND budget_used_minor>=0),
     CHECK (quota_limit IS NULL OR quota_held+quota_used<=quota_limit),
     CHECK (budget_limit_minor IS NULL OR budget_held_minor+budget_used_minor<=budget_limit_minor),
-    CHECK (per_user_limit>0)
+    CHECK (per_user_limit>0),
+    CONSTRAINT ck_quota_target CHECK ((target_type='ACTIVITY' AND activity_no IS NOT NULL AND activity_no=target_no)
+        OR (target_type='TEMPLATE' AND activity_no IS NULL))
 )
 $$
 CREATE TABLE IF NOT EXISTS pmt_reservation
@@ -15263,6 +15199,66 @@ CREATE TABLE IF NOT EXISTS sys_api_action_rule
     updated_by VARCHAR(32) NOT NULL,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_api_action UNIQUE (resource_id, selector, match_value)
+)
+$$
+CREATE TABLE IF NOT EXISTS ent_template
+(
+    id                   BIGINT       NOT NULL AUTO_INCREMENT,
+    tenant_no            VARCHAR(32)  NOT NULL,
+    template_no          VARCHAR(64)  NOT NULL,
+    version_no           VARCHAR(64)  NOT NULL,
+    status               VARCHAR(16)  NOT NULL,
+    effective_from       DATETIME(3)  NULL,
+    effective_to         DATETIME(3)  NULL,
+    issue_paused         TINYINT      NOT NULL DEFAULT 0,
+    kind                 VARCHAR(24)  NOT NULL,
+    entity_no            VARCHAR(64)  NOT NULL,
+    store_no             VARCHAR(64)  NULL,
+    issuer_no            VARCHAR(64)  NULL,
+    activity_no          VARCHAR(64)  NULL,
+    management_no        VARCHAR(64)  NULL,
+    brand_no             VARCHAR(64)  NULL,
+    cost_rule_version_no VARCHAR(64)  NULL,
+    title                VARCHAR(100) NOT NULL,
+    funder               VARCHAR(16)  NOT NULL,
+    cost_bearing         VARCHAR(16)  NULL,
+    cost_ratio_bp        INT          NULL,
+    currency             VARCHAR(8)   NOT NULL,
+    benefit_mode         VARCHAR(24)  NOT NULL,
+    benefit_value        BIGINT       NULL,
+    benefit_cap_minor    BIGINT       NULL,
+    benefit_ref          VARCHAR(64)  NULL,
+    min_amount_minor     BIGINT       NULL,
+    min_qty              INT          NULL,
+    paid_amount_minor    BIGINT       NULL,
+    bonus_amount_minor   BIGINT       NULL,
+    usage_model          VARCHAR(24)  NULL,
+    total_units          INT          NULL,
+    daily_units          INT          NULL,
+    validity_mode        VARCHAR(16)  NOT NULL,
+    valid_from           DATETIME(3)  NULL,
+    valid_until          DATETIME(3)  NULL,
+    valid_days           INT          NULL,
+    start_basis          VARCHAR(16)  NULL,
+    period_basis         VARCHAR(24)  NULL,
+    market_zone          VARCHAR(64)  NULL,
+    redemption_scope     TEXT         NULL,
+    allowed_issue_modes  TEXT         NULL,
+    redeem_mode          VARCHAR(16)  NULL,
+    policy_snapshot      TEXT         NULL,
+    review_no            VARCHAR(64)  NULL,
+    review_status        VARCHAR(16)  NULL,
+    published_by         VARCHAR(64)  NULL,
+    published_at         DATETIME(3)  NULL,
+    archived_at          DATETIME(3)  NULL,
+    version              BIGINT       NOT NULL DEFAULT 0,
+    deleted              TINYINT      NOT NULL DEFAULT 0,
+    created_at           DATETIME(3)  NOT NULL,
+    updated_at           DATETIME(3)  NOT NULL,
+    created_by           VARCHAR(64)  NULL,
+    updated_by           VARCHAR(64)  NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ent_template_version UNIQUE (tenant_no, version_no)
 )
 $$
 CREATE TABLE IF NOT EXISTS sec_master_key
