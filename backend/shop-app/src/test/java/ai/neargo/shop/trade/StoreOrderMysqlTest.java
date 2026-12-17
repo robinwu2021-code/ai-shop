@@ -3352,7 +3352,7 @@ class StoreOrderMysqlTest {
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
-                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log");
+                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log", "ord_create_intent");
         static DataSource ds;
         static DataSource platform;
         static boolean created;

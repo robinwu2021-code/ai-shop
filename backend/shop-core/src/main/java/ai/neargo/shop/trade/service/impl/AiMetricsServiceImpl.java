@@ -272,9 +272,9 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         if (storeNos != null && storeNos.isEmpty()) {
             return List.of();
         }
-        // 已支付且未退款（PAID 不含 REFUNDED/CANCELLED）：退掉的货不算卖出去
+        // 已支付且未退款（PAID 不含 REFUNDED/CANCELLED）：退掉的货不算卖出去；堂食只算结帐单，点菜单再算就是两遍
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
-                .in(OrdSubOrder::getStatus, OrdSubOrder.PAID)
+                .in(OrdSubOrder::getStatus, OrdSubOrder.PAID).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
                 .ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from))
                 .lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         if (storeNos != null) {

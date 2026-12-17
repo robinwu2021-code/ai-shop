@@ -19,6 +19,7 @@
 | `47-merchant-login-rollback.sql` | `n_base` | 撤销 47，供回退旧包用；不还原补的员工编号，切换后在新包改的密码与联络方式会丢 | 是 | 只在新包回退时用，新包已停 |
 | `49-trade-item-source-batch.sql` | `n_trade_full` | `ord_item` 加 `source_batch_no`：餐饮后付一桌结帐合成一张门店订单，行记来源批次（订单改造 V2，TDD-订单改造V2V3-餐饮结帐与先付）；I11 已在 44 | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于第一次餐饮后付结帐 |
 | `51-trade-after-sale-missing-columns.sql` | `n_trade_full` | `ord_after_sale` 补 `source_request_key`、`source_request_hash` 与唯一键，`ord_item` 补 `coupon_share_minor`：旧库有、新库漏建，缺了售后单读取报错；补完售后仍缺表（[审查单](../../../docs/technical/审查单-交易库-售后与订单行补列-2026-12-16.md)） | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于新包，与 39 先后都行 |
+| `52-trade-dine-batch-pay-state.sql` | `n_trade_full` | 堂食后付点菜单没收钱也记成已付款的，改回未付款（只改数据；TDD-订单改造V2V3-餐饮结帐与先付） | 是 | **未执行，要用户批准**；新包起来、旧包停掉之后 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
