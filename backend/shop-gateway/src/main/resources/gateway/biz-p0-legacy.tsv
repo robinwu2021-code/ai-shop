@@ -87,3 +87,8 @@ GET	/biz/role-templates	ai.neargo.shop.portal.biz.BizRoleTemplateController#temp
 POST	/biz/role-template/adopt	ai.neargo.shop.portal.biz.BizRoleTemplateController#adopt	@perm.canBiz('biz:store:admin')
 GET	/biz/role-template/diff	ai.neargo.shop.portal.biz.BizRoleTemplateController#diff	@perm.canBiz('biz:store:admin')
 POST	/biz/role-template/apply	ai.neargo.shop.portal.biz.BizRoleTemplateController#apply	@perm.canBiz('biz:store:admin')
+POST	/biz/register/holds	ai.neargo.shop.trade.api.biz.BizHoldController#park	@perm.canBiz('biz:order:create')
+GET	/biz/register/holds	ai.neargo.shop.trade.api.biz.BizHoldController#list	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-claims	ai.neargo.shop.trade.api.biz.BizHoldController#claim	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-releases	ai.neargo.shop.trade.api.biz.BizHoldController#release	@perm.canBiz('pay:cash:receive')
+POST	/biz/register/hold-payments	ai.neargo.shop.trade.api.biz.BizHoldController#pay	@perm.canBiz('pay:cash:receive')

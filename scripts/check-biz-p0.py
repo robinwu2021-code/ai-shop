@@ -56,7 +56,7 @@ seed = (root / "deploy/ume/n-base-four-domains/18-role-p0.sql").read_text()
 pairs = re.findall(r"\('([A-Z_]+)','([^']+)'\)", seed.split("INSERT INTO p0_point VALUES")[1].split(";")[0])
 for role, code in pairs:
     expected["ROLE", role, code, "IMPLEMENTED"] += 1
-if len(managed) != 90 or sum(expected.values()) != 108 or len(pairs) != 11:
+if len(managed) != 95 or sum(expected.values()) != 113 or len(pairs) != 11:
     parser.error("P0 基线异常，请核对冻结策略和岗位脚本")
 actual = Counter()
 for line in sys.stdin:
@@ -68,4 +68,4 @@ if actual != expected:
         for row, count in diff.items():
             print(label, count, *row, file=sys.stderr)
     sys.exit(1)
-print("P0 对账通过，90 条路由、97 条动作规则、7 岗 11 项映射。")
+print("P0 对账通过，95 条路由、102 条动作规则、7 岗 11 项映射。")

@@ -21371,6 +21371,26 @@ SELECT 'biz','POST','/biz/review/replies','SCAN','LOCAL','POINT',
        'ai.neargo.shop.product.api.biz.BizReviewController#replyByNumber','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/review/replies');
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/holds','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#park','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/holds');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/register/holds','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#list','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/register/holds');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-claims','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#claim','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-claims');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-releases','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#release','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-releases');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/register/hold-payments','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizHoldController#pay','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/register/hold-payments');
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
 SELECT 'biz','GET','/biz/role-templates','SCAN','LOCAL','POINT','ai.neargo.shop.portal.biz.BizRoleTemplateController#templates','ENABLED',0
 WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/role-templates');
 INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)

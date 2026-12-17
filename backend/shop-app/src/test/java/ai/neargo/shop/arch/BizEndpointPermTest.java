@@ -516,6 +516,9 @@ class BizEndpointPermTest {
                     // ---- 商品：改库存与改价是两件事 ----
                     put("/biz/goods", BizPerms.STOCK);
                     put("/biz/payment/shift-cash", BizPerms.POS_SHIFT_OWN);
+                    put("/biz/register/hold-claims", BizPerms.CASH_RECEIVE);
+                    put("/biz/register/hold-releases", BizPerms.CASH_RECEIVE);
+                    put("/biz/register/hold-payments", BizPerms.CASH_RECEIVE);
                     put("/biz/register/products", BizPerms.ORDER_CREATE);
                     put("/biz/goods/{goodsNo}", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/stock", BizPerms.STOCK);
@@ -1121,7 +1124,7 @@ class BizEndpointPermTest {
      * <p>{@code /biz/express/companies} 是另一类「任一」：发货页（{@code biz:ship}）与发货设置页（{@code biz:store}）
      * 都要读这份快递公司清单（TDD-商户App快递公司 E6）。
      */
-    private static final Set<String> ANY_OF = Set.of("/biz/dashboard/todo", "/biz/express/companies");
+    private static final Set<String> ANY_OF = Set.of("/biz/register/holds", "/biz/dashboard/todo", "/biz/express/companies");
 
     /*
      * 注册开店与商城（commerce）。三类判权都不进 REQUIRED，因为它们不是一个固定的 BizPerms 码：
@@ -1440,7 +1443,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(140);
+        assertThat(ledger).hasSize(145);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

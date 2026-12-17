@@ -1,0 +1,25 @@
+-- Run separately on the trade database before deploying the hold endpoints.
+CREATE TABLE IF NOT EXISTS ord_pos_hold (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_no VARCHAR(32) NOT NULL,
+    entity_no VARCHAR(32) NOT NULL,
+    store_no VARCHAR(32) NOT NULL,
+    hold_no VARCHAR(40) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    currency CHAR(3) NOT NULL,
+    amount_minor BIGINT NOT NULL,
+    items JSON NOT NULL,
+    status VARCHAR(12) NOT NULL,
+    expires_at DATETIME(3) NOT NULL,
+    cashier_no VARCHAR(64),
+    claim_hash CHAR(64),
+    lease_end DATETIME(3),
+    store_order_no VARCHAR(64),
+    record_no VARCHAR(64),
+    created_by VARCHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hold (tenant_no,entity_no,store_no,hold_no),
+    KEY idx_store_queue (tenant_no,entity_no,store_no,status,expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
