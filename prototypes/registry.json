@@ -2,6 +2,64 @@
  "_readme": "界面原型登记表（真源，手工维护）。每份原型一条；screens[].client/route 让界面清单（gen-ui-catalog.py）能从页面跳到那一屏，路由还不存在的屏会在清单里列成「原型」行；同一路由被多份登记时，排在前面的赢。status: 在建 | 已落地 | 参考 | 作废（作废要写 supersededBy）。生成总览：python3 scripts/gen-proto-index.py；screens[].pageTitle 是清单里那一行的页名（屏名与页名不同时才写）",
  "prototypes": [
   {
+   "slug": "payment-routing",
+   "file": "payment-routing.html",
+   "localPreview": "../../../prototypes/payment-routing.html",
+   "title": "门店收款方式、渠道环境与平台设备",
+   "kind": "pages",
+   "clients": [
+    "ops-web",
+    "pocket"
+   ],
+   "status": "在建",
+   "date": "2026-12-17",
+   "summary": "运营配置与 Pocket 联动预览。切换渠道或环境，设备保持激活。",
+   "docs": [
+    {
+     "label": "收款方式与渠道绑定",
+     "path": "docs/technical/TDD-门店收款方式与渠道绑定.md"
+    }
+   ],
+   "screens": [
+    {
+     "id": "s01",
+     "title": "收款方式与指定渠道",
+     "client": "ops-web",
+     "route": "ops/stores/payment-methods"
+    },
+    {
+     "id": "s02",
+     "title": "渠道账户与环境",
+     "client": "ops-web",
+     "route": "ops/stores/channel-environments"
+    },
+    {
+     "id": "s03",
+     "title": "平台设备与激活",
+     "client": "ops-web",
+     "route": "ops/terminals/platform-binding"
+    },
+    {
+     "id": "s04",
+     "title": "快速收款与环境确认",
+     "client": "pocket",
+     "route": "pages/payment/quick-collect"
+    },
+    {
+     "id": "s05",
+     "title": "设备与可用收款方式",
+     "client": "pocket",
+     "route": "pages/payment/terminal-status"
+    },
+    {
+     "id": "s06",
+     "title": "收款预览与交易快照",
+     "client": "pocket",
+     "route": "pages/payment/route-preview"
+    }
+   ]
+  },
+  {
    "slug": "brand-stored-value-b",
    "file": "brand-stored-value-b.html",
    "title": "B端品牌与门店双线储值：管理空间、管控及结算",

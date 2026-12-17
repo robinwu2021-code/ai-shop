@@ -36,7 +36,8 @@ DOMAINS = [
                     "platform-activities", "platform-activity-apply"]),
     ("团购与求团", ["groups", "quotes", "requests", "group", "request", "request-create", "group-host",
                     "group-open"]),
-    ("钱", ["settle", "payment", "plan", "wallet", "points", "points-records",
+    ("钱", ["ops/stores/payment-methods", "ops/stores/channel-environments", "ops/terminals/platform-binding",
+            "settle", "payment", "plan", "wallet", "points", "points-records",
             "income", "invoice",
             # 销售发票（ADR-063）：B 端列表 / 详情 / 开票 / 设置，C 端我的发票 / 载具 / 开法
             "sales-invoices", "sales-invoice", "sales-invoice-issue", "invoice-setup", "invoice-carriers", "invoice-choice",
@@ -236,7 +237,8 @@ PROTO_BY_ROUTE: dict = {}  # app → 路由 → (锚点 | None, 地址)
 #: 登记了路由的屏：(app, 路由, 屏名)。路由还不存在的会在清单里列成「原型」行
 PROTO_SCREENS: list = []
 for _p in REGISTRY:
-    if _p["status"] == "作废" or not _p.get("artifact"):
+    _url = _p.get("artifact") or _p.get("localPreview")
+    if _p["status"] == "作废" or not _url:
         continue
     for _s in _p.get("screens", []):
         if not (_s.get("client") and _s.get("route")):
@@ -245,7 +247,7 @@ for _p in REGISTRY:
         _mine = PROTO_BY_ROUTE.setdefault(_s["client"], {})
         if _route in _mine:
             continue
-        _mine[_route] = (_s["id"] or None, _p["artifact"])
+        _mine[_route] = (_s["id"] or None, _url)
         # 清单里那一行叫页面的名字（pageTitle），没写就用屏名
         PROTO_SCREENS.append((_s["client"], _route, _s.get("pageTitle") or re.sub(r"^s\d+\s+", "", _s["title"])))
 
@@ -279,7 +281,7 @@ def main() -> None:
               "proto": proto_of(a, r)[0], "protoUrl": proto_of(a, r)[1], "preview": None}
              for a, r, t in PROTO_SCREENS if (a, "/" + r) not in have]
 
-    apps = {"b-app": "商家 App", "c-app": "买家小程序", "ops-web": "运营端", "checkout-h5": "收银台 H5"}
+    apps = {"b-app": "商家 App", "c-app": "买家小程序", "ops-web": "运营端", "checkout-h5": "收银台 H5", "pocket": "Pocket 手持端"}
     catalog: dict = {"apps": [], "total": len(rows)}
     for app, app_label in apps.items():
         mine = [r for r in rows if r["app"] == app]

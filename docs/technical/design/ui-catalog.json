@@ -2035,7 +2035,7 @@
     {
       "key": "ops-web",
       "label": "运营端",
-      "count": 161,
+      "count": 164,
       "domains": [
         {
           "name": "平台设置",
@@ -4144,6 +4144,44 @@
           ]
         },
         {
+          "name": "钱",
+          "pages": [
+            {
+              "app": "ops-web",
+              "route": "/ops/stores/payment-methods",
+              "title": "收款方式与指定渠道",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s01",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            },
+            {
+              "app": "ops-web",
+              "route": "/ops/stores/channel-environments",
+              "title": "渠道账户与环境",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s02",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            },
+            {
+              "app": "ops-web",
+              "route": "/ops/terminals/platform-binding",
+              "title": "平台设备与激活",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s03",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            }
+          ]
+        },
+        {
           "name": "账号与设置",
           "pages": [
             {
@@ -4227,7 +4265,52 @@
           ]
         }
       ]
+    },
+    {
+      "key": "pocket",
+      "label": "Pocket 手持端",
+      "count": 3,
+      "domains": [
+        {
+          "name": "钱",
+          "pages": [
+            {
+              "app": "pocket",
+              "route": "/pages/payment/quick-collect",
+              "title": "快速收款与环境确认",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s04",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            },
+            {
+              "app": "pocket",
+              "route": "/pages/payment/terminal-status",
+              "title": "设备与可用收款方式",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s05",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            },
+            {
+              "app": "pocket",
+              "route": "/pages/payment/route-preview",
+              "title": "收款预览与交易快照",
+              "domain": "钱",
+              "tab": false,
+              "status": "原型",
+              "proto": "s06",
+              "protoUrl": "../../../prototypes/payment-routing.html",
+              "preview": null
+            }
+          ]
+        }
+      ]
     }
   ],
-  "total": 339
+  "total": 345
 }
