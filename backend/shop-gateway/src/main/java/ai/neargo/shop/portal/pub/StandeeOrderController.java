@@ -43,27 +43,28 @@ public class StandeeOrderController {
         this.limiter = limiter;
     }
 
-    /** @param requestNo 付款页生成，同一次付款重试不变 */
-    public record OrderReq(@NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
+    /**
+     * @param code      立牌码
+     * @param requestNo 付款页生成，同一次付款重试不变
+     */
+    public record OrderReq(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,64}") String code, @NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
                            @Size(max = 100) String note) {
     }
 
-    public record CodeOrderReq(@NotNull @Pattern(regexp = "[A-Za-z0-9_-]{1,128}") String code,
-                               @NotNull Long amountMinor,
-                               @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
-                               @Size(max = 100) String note) {
+    public record LegacyOrderReq(@NotNull Long amountMinor, @NotNull @Pattern(regexp = "[A-Za-z0-9_-]{8,64}") String requestNo,
+                                 @Size(max = 100) String note) {
     }
 
-    /** 新版 H5 将立牌码放进请求体。两种入口共用相同的限流与幂等范围。 */
-    @PostMapping("/public/standee/order")
-    public ResponseEntity<StandeeOrderService.Issued> orderByCode(@Valid @RequestBody CodeOrderReq req,
-                                                                  HttpServletRequest http) {
-        return order(req.code(), new OrderReq(req.amountMinor(), req.requestNo(), req.note()), http);
-    }
-
+    /** 兼容尚未刷新的付款页，共用原来的限流、域名和请求号校验。 */
     @PostMapping("/public/standee/{code}/orders")
-    public ResponseEntity<StandeeOrderService.Issued> order(@PathVariable String code, @Valid @RequestBody OrderReq req,
-                                                            HttpServletRequest http) {
+    public ResponseEntity<StandeeOrderService.Issued> legacyOrder(@PathVariable String code,
+            @Valid @RequestBody LegacyOrderReq req, HttpServletRequest http) {
+        return order(new OrderReq(code, req.amountMinor(), req.requestNo(), req.note()), http);
+    }
+
+    @PostMapping("/public/standee/order")
+    public ResponseEntity<StandeeOrderService.Issued> order(@Valid @RequestBody OrderReq req, HttpServletRequest http) {
+        String code = req.code();
         var meta = RequestMetaContext.current();
         String ip = meta == null ? http.getRemoteAddr() : meta.ip();
         if (!limiter.tryAcquire("standee:ip:" + ip, PER_IP).allowed()

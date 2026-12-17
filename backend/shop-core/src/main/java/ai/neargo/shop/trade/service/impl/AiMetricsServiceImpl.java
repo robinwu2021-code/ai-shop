@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
@@ -194,10 +195,7 @@ public class AiMetricsServiceImpl implements AiMetricsService {
         if (storeNos != null && storeNos.isEmpty()) {
             return out;
         }
-        Set<String> statuses = new java.util.HashSet<>(OrdSubOrder.TRANSACTED);
-        statuses.add(OrdSubOrder.CANCELLED);
-        var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo)
-                .in(OrdSubOrder::getStatus, statuses).ne(OrdSubOrder::getOrderKind, OrdSubOrder.DINE_BATCH)
+        var w = TransactedOrders.whereOrCancelled(Wrappers.lambdaQuery()).eq(OrdSubOrder::getEntityNo, merchantNo)
                 .ge(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(from))
                 .lt(OrdSubOrder::getCreatedAt, BusinessCalendar.current().dayStartLocal(to.plusDays(1)));
         if (storeNos != null) {

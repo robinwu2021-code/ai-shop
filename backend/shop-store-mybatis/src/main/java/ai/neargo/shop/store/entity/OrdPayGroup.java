@@ -39,7 +39,7 @@ public class OrdPayGroup extends BaseEntity {
     /** 币种，ISO 4217 代码 */
     private String currency;
 
-    /** 合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY，TO_CH_PAY 预留未写 */
+    /** 合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）、WAIT_CHANNEL_PAY 外部渠道单（钱由外部平台收，不进支付状态机）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY */
     private String status;
 
     /** 成功付款所用渠道，如 WECHAT 微信、ALIPAY 支付宝、CASH 现金、OFFLINE 线下 */

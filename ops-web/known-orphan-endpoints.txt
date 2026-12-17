@@ -77,7 +77,7 @@ GET /ops/terminal-payments
 GET /ops/abnormal-payments
 POST /ops/abnormal-payments/return
 GET /ops/store-orders
-GET /ops/store-orders/{storeOrderNo}
+POST /ops/store-order/detail
 # ── 2026-12-17 追加 21 条：旧支付运营转发（同上，G2）──
 # 下游 near-pay /internal/pay/v1/ops/* 一律回「旧收单链路已下线」，页面已删；后端转发与其审批回写一起删时，这一段整段去掉。
 GET /ops/payments/apps

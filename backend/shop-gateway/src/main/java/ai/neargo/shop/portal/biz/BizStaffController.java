@@ -17,6 +17,7 @@ import ai.neargo.shop.merchant.service.MerchantStaffService;
 import ai.neargo.shop.platform.perm.PermConfigService;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -106,7 +107,7 @@ public class BizStaffController {
      */
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/staff")
-    @org.springframework.transaction.annotation.Transactional(
+    @Transactional(
             transactionManager = ai.neargo.shop.common.config.ModuleDataSources.PLATFORM_TX_MANAGER)
     public StaffVO addStaff(@RequestBody @jakarta.validation.Valid StaffReq req) {
         var adoption = req.adoption();

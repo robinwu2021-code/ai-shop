@@ -1,7 +1,7 @@
 -- 门店交易库 · 指定终端收款尝试（用户 2026-12-10 批准，审查单-交易库-ord_terminal_payment-2026-12-10.md；TDD-门店销售单指定终端收款）。
 -- 由 scripts/gen-retail-ddl.py 原样并进 05-n_trade.sql（接在 ord_payment 之后），列与约束不经通用列规则改写。
 -- 一次尝试对应一张 near-pay 支付单：attempt_no = outOrderNo，store_order_no = bizNo。钱到账仍记 ord_payment，本表只记发起到有结果的过程。
--- active_key：未决或待人工（CREATING/PENDING/UNKNOWN/CLOSING/EXCEPTION）时等于门店订单号，保证一张门店订单同时只有一笔占用。
+-- active_key：未决（CREATING/PENDING/UNKNOWN/CLOSING）时等于门店订单号，保证一张门店订单同时只有一笔在收；EXCEPTION 不占（晚到的付款要记得下来，n_trade V5）。
 CREATE TABLE `ord_terminal_payment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号',
@@ -12,13 +12,13 @@ CREATE TABLE `ord_terminal_payment` (
   `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '销售子单号；即发给 near-pay 的 bizNo',
   `terminal_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 终端号（宽度同 acq_pay_order.terminal_no）；收款码、付款链接为空（ADR-071）',
   `entry` varchar(24) NOT NULL COMMENT '收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071）',
-  `present_as` varchar(8) DEFAULT NULL COMMENT '出示形式：QR / LINK；终端读取型为空（ADR-071）',
+  `present_as` varchar(8) DEFAULT NULL COMMENT '出示形式：QR 收款码 / LINK 付款链接 / STANDEE 立牌；终端读取型为空（ADR-071）',
   `pay_order_no` varchar(100) COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'near-pay 支付单号（宽度同 acq_pay_order.pay_order_no）；CREATING 时为空',
   `amount_minor` bigint NOT NULL COMMENT '本次应收（最小货币单位）',
   `currency` char(3) NOT NULL COMMENT '币别',
   `product_code` varchar(32) DEFAULT NULL COMMENT '停写（ADR-071：由 entry 取代，M6d 删列）；旧行：空 = CARD，WALLET_QR = 钱包扫码',
   `status` varchar(12) NOT NULL COMMENT '状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单、REPLACED 已换码（被新的一笔取代）',
-  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN `store_order_no` END) STORED COMMENT '未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用',
+  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN `store_order_no` END) STORED COMMENT '未决时 = 门店订单号，其余为空；配合唯一键保证一张门店订单同时只有一笔在收。异常收款（EXCEPTION）可与在收的并存，有异常时由代码在订单锁内挡住新的收款',
   `idem_key` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求的 Idempotency-Key',
   `request_sha256` char(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求体摘要，判定同 key 不同请求',
   `expire_at` datetime(3) NOT NULL COMMENT 'near-pay 支付单过期时间',

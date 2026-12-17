@@ -32,6 +32,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
@@ -299,8 +300,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .eq("order_kind", KIND_QUICK_PAY).eq("status", OrdSubOrder.WAIT_PAY).eq("pay_state", "UNPAID")
                 .lt("created_at", cutoff)
                 .notExists("SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'"
-                        + " AND t.store_order_no=ord_store_order.store_order_no AND (t.status IN"
-                        + " ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') OR t.updated_at >= {0})", cutoff)
+                        + " AND t.store_order_no=ord_store_order.store_order_no AND (t.status IN "
+                        + CollectionAttemptStatus.ACTIVE_SQL + " OR t.updated_at >= {0})", cutoff)
                 // 收过一部分钱的不自动取消，留给店员退款或补收
                 .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
                         + " AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0")

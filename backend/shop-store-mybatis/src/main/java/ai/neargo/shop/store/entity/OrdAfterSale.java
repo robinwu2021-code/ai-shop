@@ -33,7 +33,7 @@ public class OrdAfterSale extends BaseEntity {
     /** 售后类型：REFUND_ONLY 仅退款、RETURN_REFUND 退货退款、EXCHANGE 换货、AMEND 修改订单（加减项、改量）、RETURN_DISH 退菜、SHORTAGE 缺件上报 */
     private String type;
 
-    /** 状态：APPLIED 已申请、APPROVED 已同意、REJECTED 已驳回、RETURNING 退货中、REFUNDING 退款中、COMPLETED 已完成、CANCELLED 已撤销、DISPUTED 平台介入 */
+    /** 状态：APPLIED 已申请、NEGOTIATING 协商中、WAIT_RETURN 等买家寄回、RETURNING 已寄回、WAIT_RECEIPT 待商家收货确认、REFUNDING 退款中、WAIT_OFFLINE_REFUND 待商家线下退款、OFFLINE_REFUNDED 商家已线下退待买家确认、REFUNDED 已退款、REJECTED 已驳回、ARBITRATING 平台介入、CLOSED 已关闭（撤销或超时） */
     private String status;
 
     /** 申请原因 */

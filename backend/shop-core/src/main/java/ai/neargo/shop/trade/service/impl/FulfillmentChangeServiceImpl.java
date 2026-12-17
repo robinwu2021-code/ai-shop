@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.ExpressPickupMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
@@ -209,8 +210,7 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
     private boolean openAfterSale(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
-                        .notIn(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED,
-                                OrdAfterSale.REJECTED, OrdAfterSale.CLOSED))) > 0;
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED))) > 0;
     }
 
     private Long targetFee(OrdSubOrder sub, String target, List<OrdItem> lines,

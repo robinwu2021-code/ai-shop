@@ -117,6 +117,8 @@ CREATE TABLE IF NOT EXISTS mch_entity (
   pay_approved_revision bigint DEFAULT NULL,
   pay_approved_ref varchar(80) DEFAULT NULL,
   pay_registration_no varchar(8) DEFAULT NULL,
+  pay_merchant_no varchar(64) DEFAULT NULL,
+  invoice_usage varchar(24) DEFAULT NULL,
   pay_observed_request_no varchar(64) DEFAULT NULL,
   pay_observed_actor varchar(64) DEFAULT NULL,
   pay_next_check_at bigint NOT NULL DEFAULT 0,

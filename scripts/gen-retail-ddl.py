@@ -242,7 +242,9 @@ REPLACE_COLUMNS = {
     # 订单改造 D3（2026-12-15）：状态列放宽到 24，只写长名（WAIT_FULFILL、WAIT_OFFLINE_PAY、POINTS_PENDING）；注释见 COMMENT_OVERRIDES
     ('ord_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
     # 订单领域 C1（2026-12-16）：订单类型必填；旧单由 n_trade V4 回填
-    ('ord_sub_order', 'order_kind'): "`order_kind` varchar(16) NOT NULL DEFAULT 'NORMAL' COMMENT '订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）、SERVICE_USE 卡项服务核销单'",
+    ('ord_sub_order', 'order_kind'): "`order_kind` varchar(16) NOT NULL DEFAULT 'NORMAL' COMMENT '订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）；SERVICE_USE 预留给卡项服务核销单，暂无写入'",
+    # 订单领域 R4（2026-12-17，n_trade V5）：代码最长写 19 位
+    ('ord_after_sale', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'APPLIED' COMMENT ''",
     ('ord_sub_order', 'status'): "`status` varchar(24) NOT NULL DEFAULT 'WAIT_PAY' COMMENT ''",
     # 订单改造 K3：单店门店订单没有合并支付单，终端收款、退款尝试只在多店时记合并支付单号
     ('ord_terminal_payment', 'pay_group_no'): "`pay_group_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '合并支付单号；单店门店订单为空（订单改造 K3）'",
@@ -353,12 +355,16 @@ def col_name(line):
 # 状态 / 用途列注释跟上代码（27 号文档 §11.1 第 3 项，2026-12-14；.61 由 37-trade-status-comments.sql 同步）。
 # 已是短值，换值表不再改它们；基础 DDL 的旧注释整条换掉。终端收款 / 退款两张表的注释在 retail-ddl/terminal-payment-tables.sql。
 COMMENT_OVERRIDES = {
+    # 订单领域 R4（2026-12-17，n_trade V5）：按代码实际写入的值
+    ('ord_after_sale', 'status'): '状态：APPLIED 已申请、NEGOTIATING 协商中、WAIT_RETURN 等买家寄回、RETURNING 已寄回、WAIT_RECEIPT 待商家收货确认、REFUNDING 退款中、WAIT_OFFLINE_REFUND 待商家线下退款、OFFLINE_REFUNDED 商家已线下退待买家确认、REFUNDED 已退款、REJECTED 已驳回、ARBITRATING 平台介入、CLOSED 已关闭（撤销或超时）',
+    ('ord_refund_obligation', 'kind'): '义务类型：CASH 退现金、CARD 原路退刷卡、COLLECT 原路退收款码或付款链接、COUPON 退券、POINTS 退还/扣回积分、STORED_VALUE 退储值、ENTITLEMENT 退卡项权益、STOCK 回补库存',
+    ('ord_sub_order', 'fulfillment'): '履约方式：EXPRESS 快递、MERCHANT_DELIVERY 商家自送、STORE_PICKUP 到店自提、NEIGHBOR_PICKUP 邻里自提、DINE_IN 堂食、CHANNEL_DELIVERY 外部平台配送、STORE_VERIFY 到店核销服务',
     # Q5（订单改造 2026-12-15）：受理方式、顾客类型按代码实际写入的值
     ('ord_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
     ('ord_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
     ('ord_sub_order', 'admission_kind'): '受理方式：LEGACY_FUNDED 顾客自助下单、经平台收款（默认）；MANUAL_OFFLINE 商家代客录入（美业柜台等），线下收款；STORE_SALE 门店销售单（Pocket 收银台）；CHANNEL 外部渠道导入',
     ('ord_sub_order', 'customer_kind'): '顾客类型：USER 平台用户（默认）、GUEST 非会员顾客（代客录入时留了联系方式）、WALK_IN 门店散客（门店销售单）、CHANNEL 外部渠道的顾客',
-    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY，TO_CH_PAY 预留未写',
+    ('ord_order', 'status'): '合并支付单状态：WAIT_PAY 待付款、POINTS_PENDING 待积分确认、WAIT_OFFLINE_PAY 待线下付款、PAID 已付款、CANCELLED 已取消、CLOSED 已关闭（超时或关单）、WAIT_CHANNEL_PAY 外部渠道单（钱由外部平台收，不进支付状态机）；旧行可能是同义的短写 TO_PAY、TO_POINTS、TO_OFF_PAY',
     ('ord_sub_order', 'status'): '门店订单状态：WAIT_PAY 待付款、WAIT_FULFILL 已付款待履约、FULFILLING 履约中、COMPLETED 已完成（门店销售单付清即完成）、CANCELLED 已取消、CLOSED 售后关闭（旧值，暂无写入）、REFUNDED 已全额退款；旧行可能是同义的短写 TO_PAY、TO_FULFILL',
     ('ord_payment', 'purpose'): '用途：PAY 付款、DEPOSIT 订金、DEPOSIT_APPLY 订金抵扣、AR_TRANSFER 转挂账、REFUND 门店终端退款（负数金额；note 记 VOID 撤销 / REFUND 退款 / RETURN 退回异常收款）',
     ('ord_payment', 'refund_no'): 'near-pay 退款单号（purpose=REFUND 的行；与 request_key 相同，超过 32 位时只写 request_key）',

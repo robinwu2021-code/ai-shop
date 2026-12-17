@@ -35,17 +35,21 @@ final class PlatstoreFoundation implements FoundationQueryFacade {
     private final FoundationAuthorityPort authority;
     private final FoundationPurchaseAvailabilityPort purchase;
     private final Clock clock;
+    /** The host's own business types, for when platstore has not answered since this process started. */
+    private final Supplier<List<BusinessType>> localTypes;
     /** Lets a merchant still create a store while platstore is down. */
     private volatile List<BusinessType> lastTypes;
 
     PlatstoreFoundation(PlatstoreCalls calls, PlatstoreStores stores, JdbcPlatformEndGrantStore grants,
-            FoundationAuthorityPort authority, FoundationPurchaseAvailabilityPort purchase, Clock clock) {
+            FoundationAuthorityPort authority, FoundationPurchaseAvailabilityPort purchase, Clock clock,
+            Supplier<List<BusinessType>> localTypes) {
         this.calls = calls;
         this.stores = stores;
         this.grants = grants;
         this.authority = authority;
         this.purchase = purchase;
         this.clock = clock;
+        this.localTypes = localTypes;
     }
 
     /** Business refusals of a read carry no detail for merchants, so every failure reads as "check unavailable". */
@@ -76,8 +80,8 @@ final class PlatstoreFoundation implements FoundationQueryFacade {
             try {
                 return lastTypes = List.of(calls.query("business-types", Map.of(), BusinessType[].class));
             } catch (MallException failure) {
-                if (lastTypes == null || !PlatstoreCalls.unavailable(failure)) throw failure;
-                return lastTypes;
+                if (!PlatstoreCalls.unavailable(failure)) throw failure;
+                return lastTypes != null ? lastTypes : localTypes.get();
             }
         });
     }
@@ -135,8 +139,9 @@ final class PlatstoreFoundation implements FoundationQueryFacade {
             try {
                 result = remote(store, member, sent);
             } catch (MallException failure) {
-                if (!degrade || !PlatstoreCalls.unavailable(failure)) throw failure;
-                log.warn("平台商城不可用，门店 {} 只返回本地已授权的功能：{}", store.storeNo(), failure.code());
+                // A refusal of the person arrives as AccessDenied; whatever else the mall answers is its own trouble.
+                if (!degrade) throw failure;
+                log.warn("平台商城没有给出结果，门店 {} 只返回本地已授权的功能：{}", store.storeNo(), failure.code());
                 result = local(member, sent);
             }
             // The remote read may have taken a while; a role withdrawn meanwhile must not be answered.

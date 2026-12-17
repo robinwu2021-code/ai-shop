@@ -14,6 +14,11 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.common.data.scope.DataScopeHandler;
+import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.common.data.scope.DataScopeTableRegistry;
+import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
@@ -31,6 +36,7 @@ import ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentNumberGenerator;
 import ai.neargo.shop.numbering.DocumentOwner;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.ZoneId;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
@@ -633,6 +639,65 @@ class StoreOrderMysqlTest {
         assertEquals(List.of(), abnormal("S1", false, view));
         assertEquals(List.of("PYO-OD6-D|DUPLICATE|1000"), abnormal("S1", true, view));
         assertEquals("COMPLETED|0", orderState(view));
+    }
+
+    /** 渠道明确失败后再确认：换一个退款号重新退，失败的那笔留痕；处理中仍是同一个号 */
+    @Test
+    void od6AFailedReturnCanBeTriedAgainWithANewRefundNumber() {
+        var view = sale("POS-OD6-RETRY");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-R1", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-R2", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.calls.clear();
+        collectionRefunds.status = "PROCESSING";
+        abnormalPayments.confirm("E1", "S1", "PYO-OD6-R2", "U1");
+        collectionRefunds.status = "FAILED";
+        var failed = abnormalPayments.confirm("E1", "S1", "PYO-OD6-R2", "U1");
+        assertEquals("FAILED", failed.status());
+        assertEquals(List.of("PYO-OD6-R2|DUPLICATE|1000"), abnormal("S1", false, view), "失败了仍在待办里");
+        assertEquals(failed.refundNo() + "|U1", jdbc.queryForObject("SELECT CONCAT(JSON_UNQUOTE(JSON_EXTRACT(offline_history,"
+                + "'$[0].refundNo')),'|',JSON_UNQUOTE(JSON_EXTRACT(offline_history,'$[0].operatorNo'))) FROM ord_payment"
+                + " WHERE pay_order_no='PYO-OD6-R2'", String.class));
+        collectionRefunds.status = "SUCCEEDED";
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-OD6-R2", "U1");
+        assertEquals("SUCCEEDED", done.status());
+        assertNotEquals(failed.refundNo(), done.refundNo());
+        assertEquals(collectionRefunds.calls.get(0), collectionRefunds.calls.get(1), "处理中再点是同一个号");
+        assertNotEquals(collectionRefunds.calls.get(1), collectionRefunds.calls.get(2), "失败后换号");
+        assertEquals(List.of(), abnormal("S1", false, view));
+    }
+
+    /** 运营端的重复款待办按登录人的数据域给：只管别家商户的看不到，也退不了 */
+    @Test
+    void od6OperatorsOnlySeeAndReturnDuplicatesInTheirOwnScope() {
+        var view = sale("POS-OD6-SCOPE");
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-S1", "S1", view.storeOrderNo(), "TWD", 1000)));
+        assertTrue(settlements.attachCollection(collection("PYO-OD6-S2", "S1", view.storeOrderNo(), "TWD", 1000)));
+        collectionRefunds.status = "SUCCEEDED";
+        try {
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E-OTHER")));
+            assertEquals(List.of(), abnormalPayments.list(null, null, false, 200));
+            assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm(null, null, "PYO-OD6-S2", "OPS1"));
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E1")));
+            assertTrue(abnormalPayments.list(null, null, false, 200).stream().anyMatch(i -> "PYO-OD6-S2".equals(i.payOrderNo())));
+            assertEquals("SUCCEEDED", abnormalPayments.confirm(null, null, "PYO-OD6-S2", "OPS1").status());
+        } finally {
+            DataScopeContext.clear();
+        }
+    }
+
+    /** 等锁期间订单已收清、已取消，或应收变了：不再按旧金额出码 */
+    @Test
+    void aCollectionIsNotIssuedForAnOrderThatWasPaidCancelledOrPartlyPaidMeanwhile() {
+        var paid = sale("POS-M3-PAID");
+        pay(paid, 1000);
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> collect(paid, "M3-PAID", "QR"));
+        var cancelled = sale("POS-M3-CANCEL");
+        orders.cancel(CLERK, cancelled.storeOrderNo(), "不要了");
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> collect(cancelled, "M3-CANCEL", "QR"));
+        var part = sale("POS-M3-PART");
+        pay(part, 400);
+        assertCode(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> collect(part, "M3-PART", "QR"));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_terminal_payment WHERE attempt_no LIKE 'M3-%'"));
     }
 
     /** 清单 A4：多收只退超出部分；剩下属于订单的照常能退，两种退款的结果不会记混 */
@@ -1296,7 +1361,7 @@ class StoreOrderMysqlTest {
     @Test
     void h1OfflineOrderRefundsThroughTheUnifiedRefund() {
         var order = orders.importOffline(CLERK, offline("OFF-H1R", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
-        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1R", 1000, "TWD", "EXTERNAL_POS",
+        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1R", 1000, "TWD", "CASH",
                 order.subOrderNo(), null, null, null));
         var scope = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true);
         refunds.refund(scope, new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(order.subOrderNo(), 500L,
@@ -1305,6 +1370,12 @@ class StoreOrderMysqlTest {
                 "退一件", "OFFREF-0001"));
         assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo()), "部分退，重送不多退");
+        // 外部刷卡等非现金的线下收款，钱不在系统里也不在钱箱里：退款先拒绝（岗位权限规则）
+        var external = orders.importOffline(CLERK, offline("OFF-H1X", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
+        cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1X", 1000, "TWD", "EXTERNAL_POS",
+                external.subOrderNo(), null, null, null));
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refunds.refund(scope,
+                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件", "OFFREF-0002")));
     }
 
     // ------------------------------------------------------------------ 订单领域第 2 期：订单类型（TDD-统一订单-订单类型与快捷支付）
@@ -1963,6 +2034,64 @@ class StoreOrderMysqlTest {
         assertTrue(terminalPay.refreshed.contains(a.attemptNo()), "补偿对账让支付服务先补查渠道（AS-5）");
         assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
         assertFalse(terminal.hasActive(view.storeOrderNo()));
+    }
+
+    private String expired(StoreSaleView view, String key) {
+        var a = charge(view, key, null);
+        age(a.attemptNo());
+        terminalPay.expire(a.attemptNo());
+        terminal.reconcile(50);
+        assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
+        return a.attemptNo();
+    }
+
+    /** M6：过期的那笔晚到账且金额不符，同单正有新的一笔在收 —— 记成异常，两笔互不影响；异常没处理完不许再发起 */
+    @Test
+    void latePaymentOnAnExpiredAttemptIsRecordedWhileAnotherIsWaiting() {
+        var view = sale("POS-M6-A");
+        String late = expired(view, "M6-A1");
+        var waiting = charge(view, "M6-A2", null);
+        terminalPay.pay(late, 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-M6-A"));
+        assertEquals("EXCEPTION|AMOUNT_MISMATCH", attemptStatus(late));
+        assertEquals(900L, jdbc.queryForObject("SELECT paid_minor FROM ord_terminal_payment WHERE attempt_no=?", Long.class, late));
+        assertEquals("PENDING|", attemptStatus(waiting.attemptNo()), "正在收的那笔不受影响");
+        assertTrue(terminalRefunds.exceptions(null, 200).stream().anyMatch(e -> e.attemptNo().equals(late)), "运营端看得到");
+
+        terminalPay.pay(waiting.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(waiting.attemptNo(), "EV-M6-B"));
+        assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
+    }
+
+    /** M6：两笔过期的都晚到账（第三笔已付清）—— 各记一笔异常，都能退 */
+    @Test
+    void twoLatePaymentsOnTheSameOrderAreBothRecorded() {
+        var view = sale("POS-M6-B");
+        String first = expired(view, "M6-B1"), second = expired(view, "M6-B2");
+        var third = charge(view, "M6-B3", null);
+        terminalPay.pay(third.attemptNo(), 1000);
+        terminal.apply(third.attemptNo(), "EV-M6-3");
+        for (String late : List.of(first, second)) {
+            terminalPay.pay(late, 1000);
+            assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-" + late));
+            assertEquals("EXCEPTION|OVERPAID", attemptStatus(late));
+        }
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE store_order_no=? AND amount_minor>0",
+                Integer.class, view.storeOrderNo()));
+    }
+
+    /** M6：有异常收款没处理完，刷卡、出码都不许再发起；在收的还能作废 */
+    @Test
+    void anOpenExceptionStillBlocksNewCollections() {
+        var view = sale("POS-M6-C");
+        String late = expired(view, "M6-C1");
+        assertFalse(collect(view, "SOCM6C00000000000000000000000001", "QR").replayed());
+        collected("SOCM6C00000000000000000000000001");
+        terminalPay.pay(late, 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-M6-C"));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> collect(view, "SOCM6C00000000000000000000000002", "QR"));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "M6-C2", null));
+        assertEquals("PENDING|", attemptStatus("SOCM6C00000000000000000000000001"));
     }
 
     // ------------------------------------------------------------------ ADR-071 收款码 / 付款链接进收款尝试表（M6a）
@@ -3705,6 +3834,10 @@ class StoreOrderMysqlTest {
             factory.setGlobalConfig(global);
             // 与生产 PrimaryPersistenceConfiguration 同一个乐观锁插件：现金记录作废 / 更正靠 @Version
             var interceptor = new MybatisPlusInterceptor();
+            // 数据域也与生产同一个插件：没有登录人就不过滤
+            var scopes = new DataScopeTableRegistry();
+            scopes.register("ord_store_order", Map.of(ScopeDim.MERCHANT, "entity_no"));
+            interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataScopeHandler(scopes)));
             interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
             factory.setPlugins(interceptor);
             return factory.getObject();

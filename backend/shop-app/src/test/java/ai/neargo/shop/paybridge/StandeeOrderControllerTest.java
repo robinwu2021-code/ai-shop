@@ -39,11 +39,11 @@ class StandeeOrderControllerTest {
     }
 
     private ResultActions order(String body) throws Exception {
-        return mvc.perform(post("https://pay.example.com/public/standee/CODE1/orders").contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(post("https://pay.example.com/public/standee/order").contentType(MediaType.APPLICATION_JSON)
                 .content(body));
     }
 
-    private static final String BODY = "{\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}";
+    private static final String BODY = "{\"code\":\"CODE1\",\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}";
 
     @Test
     void takesTheHostFromTheRequestAndReturnsTheSession() throws Exception {
@@ -62,7 +62,7 @@ class StandeeOrderControllerTest {
             when(standees.order(any(), any(), anyLong(), any(), any())).thenThrow(BizException.of(e.getKey()));
             order(BODY).andExpect(status().is(e.getValue())).andExpect(jsonPath("$.code").value(e.getKey().code()));
         }
-        order("{\"amountMinor\":45600,\"requestNo\":\"x\"}").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        order("{\"code\":\"CODE1\",\"amountMinor\":45600,\"requestNo\":\"x\"}").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
     }
 
     @Test
@@ -75,24 +75,27 @@ class StandeeOrderControllerTest {
         verify(standees, never()).order(any(), any(), anyLong(), any(), any());
     }
 
-    private ResultActions orderWithCode(String code) throws Exception {
-        return mvc.perform(post("https://pay.example.com/public/standee/order")
-                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"," + BODY.substring(1)));
+    private ResultActions legacyOrder() throws Exception {
+        return mvc.perform(post("https://pay.example.com/public/standee/CODE1/orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amountMinor\":45600,\"requestNo\":\"qr-00000001\",\"note\":\"三號桌\"}"));
     }
 
     @Test
-    void bodyCodeUsesTheSameHostAndRequestNumber() throws Exception {
+    void legacyAndBodyCodeUseTheSameHostAndRequestNumber() throws Exception {
         when(standees.order("CODE1", "pay.example.com", 45600, "qr-00000001", "三號桌"))
                 .thenReturn(new StandeeOrderService.Issued("PO1", "tok", 9L));
-        orderWithCode("CODE1").andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
+        legacyOrder().andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
+        order(BODY).andExpect(status().isOk()).andExpect(jsonPath("$.data.payOrderNo").value("PO1"));
     }
 
     @Test
-    void bodyCodeValidatesAndAppliesTheExistingLimit() throws Exception {
-        orderWithCode("bad/code").andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+    void bothEntriesApplyTheSameCodeLimit() throws Exception {
+        order(BODY.replace("CODE1", "bad/code")).andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
         when(limiter.tryAcquire(startsWith("standee:code:CODE1"), any()))
                 .thenReturn(RateLimiter.Decision.denied(Duration.ofSeconds(5)));
-        orderWithCode("CODE1").andExpect(status().is(429));
+        legacyOrder().andExpect(status().is(429));
+        order(BODY).andExpect(status().is(429));
         verify(standees, never()).order(any(), any(), anyLong(), any(), any());
     }
 }

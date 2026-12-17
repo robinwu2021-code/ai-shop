@@ -1,16 +1,16 @@
 package ai.neargo.shop.trade.service.impl;
 
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.ACTIVE;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.CANCELLED;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.CLOSING;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.CREATING;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.EXPIRED;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.FAILED;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.PENDING;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.REPLACED;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.SUCCEEDED;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.UNKNOWN;
-import static ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl.UNRESOLVED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.ACTIVE;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CANCELLED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CLOSING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CREATING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXPIRED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.FAILED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.PENDING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.REPLACED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.SUCCEEDED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -21,6 +21,7 @@ import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -102,6 +103,12 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
                 if (!storeOrderNo.equals(same.getStoreOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
                 return new Begun(attemptNo, true, null, null);
             }
+            // 锁内再核一次：等锁期间可能已收清（记现金）或取消，按旧金额出码会让顾客多付一次
+            if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (!currency.equals(sub.getCurrency())) throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
+            long due = sub.getPayAmount() - settlements.paidMinor(entityNo, storeNo, storeOrderNo, currency);
+            if (due <= 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            if (amountMinor != due) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
             OrdTerminalPayment active = activeOf(storeOrderNo);
             String replaced = null, replacedStatus = null;
             if (active != null) {
@@ -257,9 +264,11 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
 
     // ------------------------------------------------------------------ helpers
 
+    /** 占着订单的那笔；异常收款与在收的并存时先给异常的 —— 它没处理完就不许换码 */
     private OrdTerminalPayment activeOf(String storeOrderNo) {
         return attempts.selectOne(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
-                .eq("store_order_no", storeOrderNo).in("status", ACTIVE).last("LIMIT 1"));
+                .eq("store_order_no", storeOrderNo).in("status", ACTIVE)
+                .last("ORDER BY (status='EXCEPTION') DESC, id LIMIT 1"));
     }
 
     private OrdTerminalPayment byAttempt(String attemptNo) {
@@ -268,10 +277,7 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
     }
 
     private UpdateWrapper<OrdTerminalPayment> update(String attemptNo, Set<String> from, String to) {
-        var w = new UpdateWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("attempt_no", attemptNo)
-                .in("status", from).set("status", to).set("updated_at", now()).setSql("version=version+1");
-        w.set("settled_at", ACTIVE.contains(to) ? null : now());
-        return w;
+        return CollectionAttemptStatus.move(TENANT, attemptNo, from, to, now());
     }
 
     private boolean transition(String attemptNo, Set<String> from, String to, String failCode) {

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.trade.order.command.OrderActor;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundExecutionService;
@@ -681,8 +682,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .eq(OrdAfterSale::getEntityNo, merchantNo)
-                        .notIn(OrdAfterSale::getStatus, OrdAfterSale.REFUNDED,
-                                OrdAfterSale.REJECTED, OrdAfterSale.CLOSED)
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
                         .orderByDesc(OrdAfterSale::getId).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
         return as == null ? null : detailOf(as);
     }
@@ -1153,8 +1153,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                         .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
-                        .notIn(OrdAfterSale::getStatus,
-                                List.of(OrdAfterSale.CLOSED, OrdAfterSale.REJECTED, OrdAfterSale.REFUNDED))
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
                         .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
     }
 

@@ -47,6 +47,7 @@ class MachineTablesTest {
                 .row(List.of(E), "PLACE", List.of("BUYER", "MERCHANT", "SYSTEM"), "WAIT_PAY")
                 .row(List.of(E), "CHANNEL_IMPORTED", List.of("CHANNEL", "SYSTEM"), "WAIT_FULFILL")
                 .row(List.of("WAIT_PAY"), "PAID", List.of("SYSTEM"), "COMPLETED", "FULFILLING", "WAIT_FULFILL")
+                .row(List.of("WAIT_PAY"), "ACCEPT_UNPAID", List.of("BUYER"), "WAIT_FULFILL")
                 .row(List.of("WAIT_PAY"), "PAY_TIMEOUT", List.of("SYSTEM"), "CANCELLED")
                 .row(List.of("WAIT_PAY"), "GROUP_CANCELLED", List.of("SYSTEM"), "CANCELLED")
                 .row(List.of("WAIT_PAY"), "GROUP_CLOSED", List.of("SYSTEM"), "CANCELLED")

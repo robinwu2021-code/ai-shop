@@ -5,6 +5,7 @@ import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -43,7 +44,7 @@ public interface StatusCasMapper extends TradeSqlMapper {
      * 占位上线之前开出的售后只有行没有占位，只看占位会把它们当成「没有售后」。
      */
     @Select("SELECT COUNT(*) FROM ord_after_sale WHERE store_order_no = #{no} AND deleted = 0 "
-            + "AND status NOT IN ('REFUNDED', 'REJECTED', 'CLOSED')")
+            + "AND status NOT IN " + AfterSaleStatus.ENDED_SQL)
     long countOpenAfterSales(@Param("no") String no);
 
     /** 备货是原地事实：条件成功的一方才有资格记事件，不忽略0行。 */

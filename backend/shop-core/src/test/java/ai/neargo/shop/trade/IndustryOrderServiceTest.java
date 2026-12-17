@@ -57,7 +57,9 @@ import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.CloseRuleService;
 import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
@@ -124,11 +126,15 @@ class IndustryOrderServiceTest {
     @Mock CloseRuleService closeRules;
     @Mock PlatformTransactionManager manager;
     @Mock StoreOwnershipWritePort ownershipWrites;
+    @Mock StatusCasMapper statusCas;
     @InjectMocks IndustryOrderServiceImpl service;
 
     @BeforeEach
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
+        service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
+        lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
+        lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
         ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
         lenient().when(intents.updateById(any(OrdCreateIntent.class))).thenReturn(1);
         lenient().when(bindings.updateById(any(OrdIndustryOrderSource.class))).thenReturn(1);

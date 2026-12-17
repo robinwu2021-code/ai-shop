@@ -32,7 +32,7 @@ public class OrdStoreOrder extends BaseEntity {
     /** 商家名称快照 */
     private String entityName;
 
-    /** 履约方式：EXPRESS 快递、SELF_DELIVERY 商家自送、PICKUP 到店自提、GROUP_PICKUP 邻里自提、DINE_IN 堂食、APPOINTMENT 预约到店服务 */
+    /** 履约方式：EXPRESS 快递、MERCHANT_DELIVERY 商家自送、STORE_PICKUP 到店自提、NEIGHBOR_PICKUP 邻里自提、DINE_IN 堂食、CHANNEL_DELIVERY 外部平台配送、STORE_VERIFY 到店核销服务 */
     private String fulfillment;
 
     /** 自提点编号（自提类履约） */
@@ -260,7 +260,7 @@ public class OrdStoreOrder extends BaseEntity {
     /** 所属行业：RETAIL 零售、FOOD 餐饮、BEAUTY 美业 */
     private String caller;
 
-    /** 订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）、SERVICE_USE 卡项服务核销单 */
+    /** 订单类型：NORMAL 业务订单（有商品、服务或结账单）、QUICK_PAY 快捷支付（只输金额收款）、DINE_BATCH 堂食一次下单（加菜一次一单，钱由结账单收）；SERVICE_USE 预留给卡项服务核销单，暂无写入 */
     private String orderKind;
 
     /** 订单来源：SELF 自有、MEITUAN、ELEME、DOUYIN 等外部渠道 */

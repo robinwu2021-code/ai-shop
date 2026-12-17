@@ -86,8 +86,6 @@ class PlatstoreJointFlowTest {
     void newStoreBuysTheFreePlanThroughPlatstoreAndKeepsItsRightsAfterPlatstoreStops() throws Exception {
         jdbc.execute("DROP TABLE mch_store_end_grant");
         AccessMysqlFixture.grantTables(jdbc);
-        // Later platform migrations that the shared test schema does not carry yet.
-        jdbc.execute("ALTER TABLE mch_entity ADD COLUMN invoice_usage VARCHAR(24) NULL");
 
         String phone = "15965020202";
         post("/biz/auth/otp/send", null, null, Map.of("phone", phone));

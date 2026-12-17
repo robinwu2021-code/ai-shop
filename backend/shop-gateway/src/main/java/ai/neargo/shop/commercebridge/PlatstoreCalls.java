@@ -6,6 +6,7 @@ import ai.neargo.commerce.api.mall.MallException;
 
 import org.springframework.web.util.UriUtils;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -76,7 +77,11 @@ public final class PlatstoreCalls {
     }
 
     <T> T read(JsonNode value, Class<T> type) {
-        return value == null || value.isNull() ? null : json.treeToValue(value, type);
+        try {
+            return value == null || value.isNull() ? null : json.treeToValue(value, type);
+        } catch (JacksonException unreadable) {
+            throw new MallException("CHECK_UNAVAILABLE");
+        }
     }
 
     static String segment(String value) {

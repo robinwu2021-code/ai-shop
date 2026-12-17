@@ -20,6 +20,7 @@ import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -468,12 +469,12 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
 
     // ------------------------------------------------------------------ 运营端只读
 
-    private static final Set<String> CASE_STATUSES = Set.of(StoreTerminalPaymentServiceImpl.EXCEPTION,
-            StoreTerminalPaymentServiceImpl.RETURNED);
+    private static final Set<String> CASE_STATUSES = Set.of(CollectionAttemptStatus.EXCEPTION,
+            CollectionAttemptStatus.RETURNED);
 
     @Override
     public List<ExceptionCase> exceptions(String status, int limit) {
-        String wanted = status == null || status.isBlank() ? StoreTerminalPaymentServiceImpl.EXCEPTION : status;
+        String wanted = status == null || status.isBlank() ? CollectionAttemptStatus.EXCEPTION : status;
         if (!CASE_STATUSES.contains(wanted)) throw BizException.of(ErrorCode.BAD_REQUEST);
         int size = Math.min(Math.max(1, limit), 200);
         // 集合很小（只有核对不过的收款），按状态走 idx_otp_reconcile(status, created_at)
@@ -552,7 +553,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!StoreTerminalPaymentServiceImpl.SUCCEEDED.equals(row.getStatus()) || row.getPaidMinor() == null) {
+        if (!CollectionAttemptStatus.SUCCEEDED.equals(row.getStatus()) || row.getPaidMinor() == null) {
             throw BizException.of(ErrorCode.PAY_ORDER_STATE, row.getStatus());
         }
         return row;
@@ -565,7 +566,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         if (lock) q.last("FOR UPDATE");
         OrdTerminalPayment row = payments.selectOne(q);
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        if (!StoreTerminalPaymentServiceImpl.EXCEPTION.equals(row.getStatus()) || row.getPaidMinor() == null
+        if (!CollectionAttemptStatus.EXCEPTION.equals(row.getStatus()) || row.getPaidMinor() == null
                 || row.getPaidMinor() <= 0 || row.getPayOrderNo() == null) {
             throw BizException.of(ErrorCode.PAY_ORDER_STATE, row.getStatus());
         }

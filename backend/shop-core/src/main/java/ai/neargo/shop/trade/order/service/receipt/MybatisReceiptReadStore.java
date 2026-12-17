@@ -6,8 +6,8 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.aftersale.AfterSaleSlots;
 import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
@@ -133,7 +133,7 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
     public boolean openAfterSale(OrdSubOrder order) {
         List<OrdAfterSale> tickets = DataScopeContext.executeWithoutScope(() -> afterSales.selectList(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())));
-        boolean disputed = tickets.stream().anyMatch(as -> !AfterSaleSlots.RELEASING.contains(as.getStatus())
+        boolean disputed = tickets.stream().anyMatch(as -> !AfterSaleStatus.ENDED.contains(as.getStatus())
                 && !OrdAfterSale.WAIT_RECEIPT.equals(as.getStatus()));
         String slot = DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getStoreOrderNo()));
         boolean receiptSlot = tickets.stream().anyMatch(as -> OrdAfterSale.WAIT_RECEIPT.equals(as.getStatus())

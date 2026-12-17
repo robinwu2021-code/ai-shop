@@ -56,6 +56,9 @@ public final class OrderMachine {
                     .from(WAIT_PAY).on(PAID).by(SYSTEM).when(PAID_IN_FULL)
                     .toOneOf(Set.of(COMPLETED, FULFILLING, WAIT_FULFILL), OrderMachine::paidTarget)
                     .emit("StoreOrderPaid").add()
+                    // 后付点菜单接单：库存已按「未收款」扣下，钱由结账单收（餐饮堂食、外带先吃后付）
+                    .from(WAIT_PAY).on(ACCEPT_UNPAID).by(BUYER).when(AUTHORIZED).to(WAIT_FULFILL)
+                    .emit("StoreOrderAcceptedUnpaid").add()
                     // P3 逾期：只有设了截止时间的线上单
                     .from(WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CANCELLED)
                     .emit("StoreOrderCancelled").add()

@@ -1,7 +1,10 @@
 package ai.neargo.shop.commercebridge;
 
+import ai.neargo.commerce.api.foundation.FoundationQueryFacade.BusinessType;
+import ai.neargo.commerce.api.mall.MallException;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.dict.DictionaryPort.IndustryRow;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -22,7 +25,22 @@ public class OpsStoreSetupQuery {
                          boolean enabled, boolean available) {}
 
     public List<Choice> choices() {
-        return choices(dictionary.storeIndustries(),mall.setupTypes());
+        var rows=dictionary.storeIndustries();
+        Set<String> published;
+        try {
+            published=mall.setupTypes();
+        } catch (MallException failure) {
+            if (!PlatstoreCalls.unavailable(failure)) throw failure;
+            // As when a merchant opens a store: the type is checked again when the mall opens it.
+            published=localTypes(rows).stream().map(BusinessType::businessTypeCode).collect(Collectors.toSet());
+        }
+        return choices(rows,published);
+    }
+
+    static List<BusinessType> localTypes(List<IndustryRow> rows) {
+        return rows.stream().filter(r->r.enabled() && r.subIndustryCode()==null)
+                .sorted(Comparator.comparingInt(IndustryRow::sort))
+                .map(r->new BusinessType(r.businessTypeCode(),r.nameZh(),0)).toList();
     }
 
     static List<Choice> choices(List<IndustryRow> rows, Set<String> published) {

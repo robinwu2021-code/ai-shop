@@ -8,6 +8,7 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.ExpressPickupMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
@@ -52,16 +53,6 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         this.expressPickupMapper = expressPickupMapper;
     }
 
-    /**
-     * 未闭环的售后状态。<b>列「进行中」而不是列「已结束」</b>：
-     * 将来加一个新状态时，漏登记的后果是「它被当成已闭环」——
-     * 那会让一单争议中的钱照常放出去。反过来漏登记只是多等一轮，
-     * 而多等一轮是安全的。
-     */
-    private static final java.util.Set<String> AFTER_SALE_OPEN = java.util.Set.of(
-            OrdAfterSale.APPLIED, OrdAfterSale.WAIT_RETURN, OrdAfterSale.RETURNING,
-            OrdAfterSale.WAIT_RECEIPT, OrdAfterSale.REFUNDING, OrdAfterSale.ARBITRATING);
-
     @Override
     public List<SettleReadiness> settleReadiness(java.util.Collection<String> subOrderNos) {
         if (subOrderNos == null || subOrderNos.isEmpty()) {
@@ -96,7 +87,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         java.util.Set<String> openAfterSale = DataScopeContext.executeWithoutScope(() ->
                         afterSaleMapper.selectList(Wrappers.<OrdAfterSale>lambdaQuery()
                                 .in(OrdAfterSale::getStoreOrderNo, subOrderNos)
-                                .in(OrdAfterSale::getStatus, AFTER_SALE_OPEN)))
+                                .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)))
                 .stream()
                 .map(OrdAfterSale::getStoreOrderNo)
                 .collect(Collectors.toSet());

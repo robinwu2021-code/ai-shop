@@ -588,7 +588,9 @@ class CommerceAccessSecurityFlowTest {
                             PlatstoreFoundation.class, () -> new PlatstoreFoundation(mall.calls(), mall.stores(f.ds),
                                     new ai.neargo.commerce.persistence.platform.JdbcPlatformEndGrantStore(f.ds),
                                     web.getBean(ai.neargo.commerce.api.foundation.FoundationAuthorityPort.class),
-                                    (actor, catalog) -> Set.of(), f.clock))));
+                                    (actor, catalog) -> Set.of(), f.clock,
+                                    () -> List.of(new ai.neargo.commerce.api.foundation.FoundationQueryFacade.BusinessType(
+                                            "RETAIL", "零售", 0))))));
         web.register(
                 Web.class,
                 GatewaySecurityConfiguration.class,
@@ -641,6 +643,7 @@ class CommerceAccessSecurityFlowTest {
                         b.registerSingleton("entities", entities);
                         b.registerSingleton("entityCreations", mock(ai.neargo.shop.merchant.service.EntityCreationService.class));
                         b.registerSingleton("review", review);
+                        b.registerSingleton("collectingAccounts", mock(ai.neargo.shop.spi.pay.CollectingAccountPort.class));
                     });
             web.register(
                     Web.class,

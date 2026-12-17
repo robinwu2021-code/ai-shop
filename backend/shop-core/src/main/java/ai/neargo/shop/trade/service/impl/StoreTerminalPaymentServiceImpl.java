@@ -1,5 +1,18 @@
 package ai.neargo.shop.trade.service.impl;
 
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.ACTIVE;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CANCELLED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CLOSING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.CREATING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXCEPTION;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.EXPIRED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.FAILED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.PENDING;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.RETURNED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.SUCCEEDED;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNKNOWN;
+import static ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus.UNRESOLVED;
+
 import ai.neargo.shop.numbering.SequenceNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -19,6 +32,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -57,7 +71,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><b>先落库再调支付服务</b>：CREATING 行先提交，再按尝试号建单（near-pay 按 outOrderNo 幂等），进程在两者之间崩溃时
  * 重放或补偿任务用同一尝试号重建 / 回查，不会出现两张支付单。建单超时置 UNKNOWN，只有明确拒绝才置 FAILED。
  *
- * <p><b>占用</b>：CREATING / PENDING / UNKNOWN / CLOSING / EXCEPTION 由生成列 {@code active_key} + 唯一键挡住第二笔；
+ * <p><b>占用</b>：有 CREATING / PENDING / UNKNOWN / CLOSING / EXCEPTION 的行就不再发起（子单行锁内查，前四种另有
+ * 生成列 {@code active_key} + 唯一键兜底；EXCEPTION 不进唯一键，晚到的付款才记得下来）；
  * 只有支付服务确认已关单 / 过期未付才释放，已付但核对不过（EXCEPTION）留给人工：整笔退回成功后置 RETURNED 才释放
  * （P3 review B5，经 {@code StoreTerminalRefundService#returnException}）。
  *
@@ -69,15 +84,6 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     private static final Logger log = LoggerFactory.getLogger(StoreTerminalPaymentServiceImpl.class);
     private static final String TENANT = "MAIN";
 
-    static final String CREATING = "CREATING", PENDING = "PENDING", UNKNOWN = "UNKNOWN", CLOSING = "CLOSING",
-            EXCEPTION = "EXCEPTION", SUCCEEDED = "SUCCEEDED", FAILED = "FAILED", EXPIRED = "EXPIRED",
-            CANCELLED = "CANCELLED", RETURNED = "RETURNED",
-            /** 收款码 / 付款链接被换码替下（ADR-071 Q1）：终态，不占子单；near-pay 拒绝换码时改回 PENDING */
-            REPLACED = "REPLACED";
-    /** 占用子单（与 active_key 生成列同一集合） */
-    static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
-    /** 还要向支付服务回查才能定的 */
-    static final Set<String> UNRESOLVED = Set.of(CREATING, PENDING, UNKNOWN, CLOSING);
     /** CREATING 回查不到支付单、超过这么久就当没建成（释放） */
     private static final Duration CREATE_GRACE = Duration.ofMinutes(2);
     private static final Duration RECONCILE_GRACE = Duration.ofSeconds(60);
@@ -446,6 +452,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId, CardFacts card) {
         unscoped(() -> writes.execute(tx -> {
+            // 先锁子单（锁序与发起一致）：发起时在这把锁内查有没有异常收款，唯一键不管异常
+            subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                    .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
             if (!SUCCEEDED.equals(locked.getStatus()) && !RETURNED.equals(locked.getStatus())) {
@@ -678,11 +687,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     /** 条件迁移：当前状态在 {@code from} 里才改；返回是否改到 */
     private boolean transition(OrdTerminalPayment row, Set<String> from, String to, String failCode, String payOrderNo) {
-        var w = new UpdateWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo())
-                .in("status", from).set("status", to).set("updated_at", now()).setSql("version=version+1");
+        var w = CollectionAttemptStatus.move(TENANT, row.getAttemptNo(), from, to, now());
         if (failCode != null) w.set("fail_code", failCode);
         if (payOrderNo != null) w.set("pay_order_no", payOrderNo);
-        if (!ACTIVE.contains(to)) w.set("settled_at", now());
         return unscoped(() -> attempts.update(null, w)) == 1;
     }
 

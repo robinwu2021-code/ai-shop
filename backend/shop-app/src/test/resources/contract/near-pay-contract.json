@@ -1,0 +1,308 @@
+{
+  "note": "ai-shop 与 nearpay 各存一份，内容必须逐字相同：先改这里，再改两边代码。request = ai-shop 发的字段，response = ai-shop 读的字段",
+  "bizTypes": [
+    "STORE_ORDER",
+    "PAY_GROUP",
+    "BIZ_COLLECT",
+    "MALL_ORDER",
+    "FOOD_CHECK"
+  ],
+  "presentAs": {
+    "QR": "SHOW_QR",
+    "LINK": "PAY_LINK",
+    "STANDEE": "STATIC_QR"
+  },
+  "terminalMethods": [
+    "CARD",
+    "WALLET_QR"
+  ],
+  "routingKeys": [
+    "STORE_ORDER.PAYMENT_SUCCEEDED",
+    "STORE_ORDER.PAYMENT_CLOSED",
+    "STORE_ORDER.REFUND_SUCCEEDED",
+    "MALL.PAYMENT_SUCCEEDED",
+    "MALL.PAYMENT_CLOSED",
+    "MALL.REFUND_SUCCEEDED",
+    "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"
+  ],
+  "eventFields": {
+    "PAYMENT_SUCCEEDED": [
+      "eventId",
+      "eventType",
+      "payOrderNo",
+      "outOrderNo",
+      "bizType",
+      "bizNo",
+      "storeNo",
+      "paidMinor",
+      "currency",
+      "succeededAt",
+      "channelTradeNo",
+      "terminalNo",
+      "paymentMethod",
+      "payEntry",
+      "authCode",
+      "card"
+    ],
+    "PAYMENT_CLOSED": [
+      "eventId",
+      "eventType",
+      "payOrderNo",
+      "outOrderNo",
+      "bizType"
+    ],
+    "REFUND_SUCCEEDED": [
+      "eventId",
+      "eventType",
+      "payOrderNo",
+      "outOrderNo",
+      "bizType",
+      "refundNo",
+      "refundMinor",
+      "refundedMinorTotal",
+      "currency",
+      "kind",
+      "refundedAt",
+      "operator"
+    ]
+  },
+  "rejectCodes": {
+    "PAY_CHANNEL_UNAVAILABLE": 70045,
+    "PAY_ORDER_NOT_FOUND": 70083,
+    "PAY_ORDER_CONFLICT": 70084,
+    "PAY_ORDER_STATE": 70085,
+    "PAY_REFUND_EXCEEDS": 70086,
+    "PAY_APP_REFUND_LIMIT": 70092
+  },
+  "refundReasons": [
+    "PARTIAL_BEFORE_CAPTURE",
+    "CAPTURE_IN_PROGRESS",
+    "ACCOUNT_DISABLED",
+    "REFUND_NOT_SUPPORTED",
+    "FULL_ONLY",
+    "REFUND_WINDOW",
+    "REFUND_COUNT",
+    "REFUND_INTERVAL"
+  ],
+  "endpoints": {
+    "POST /internal/pay/v2/payments": {
+      "request": [
+        "bizType",
+        "bizNo",
+        "outOrderNo",
+        "owner",
+        "amountMinor",
+        "currency",
+        "subject",
+        "expireAt",
+        "terminalNo",
+        "operatorNo",
+        "terminalMethod"
+      ],
+      "response": [
+        "payOrderNo",
+        "bizType",
+        "bizNo",
+        "outOrderNo",
+        "owner",
+        "status",
+        "amountMinor",
+        "currency",
+        "paidMinor",
+        "attempts",
+        "platformProduct",
+        "authCode",
+        "card",
+        "paidAt",
+        "refundedMinor",
+        "channelTradeNo",
+        "terminalNo",
+        "paymentMethod",
+        "terminalMethod"
+      ]
+    },
+    "POST /internal/pay/v2/payments/start": {
+      "request": [
+        "bizType",
+        "payOrderNo",
+        "owner",
+        "platformProduct"
+      ],
+      "response": [
+        "order",
+        "attempt",
+        "dispatchStatus",
+        "payParams"
+      ]
+    },
+    "POST /internal/pay/v2/payments/query": {
+      "request": [
+        "bizType",
+        "payOrderNo",
+        "outOrderNo",
+        "owner",
+        "refresh"
+      ],
+      "response": [
+        "payOrderNo",
+        "bizType",
+        "bizNo",
+        "outOrderNo",
+        "owner",
+        "status",
+        "amountMinor",
+        "currency",
+        "paidMinor",
+        "attempts",
+        "platformProduct",
+        "authCode",
+        "card",
+        "paidAt",
+        "refundedMinor",
+        "channelTradeNo",
+        "terminalNo",
+        "paymentMethod",
+        "terminalMethod"
+      ]
+    },
+    "POST /internal/pay/v2/payments/close": {
+      "request": [
+        "bizType",
+        "payOrderNo",
+        "outOrderNo",
+        "owner"
+      ],
+      "response": [
+        "payOrderNo",
+        "bizType",
+        "bizNo",
+        "outOrderNo",
+        "owner",
+        "status",
+        "amountMinor",
+        "currency",
+        "paidMinor",
+        "attempts",
+        "platformProduct",
+        "authCode",
+        "card",
+        "paidAt",
+        "refundedMinor",
+        "channelTradeNo",
+        "terminalNo",
+        "paymentMethod",
+        "terminalMethod"
+      ]
+    },
+    "POST /internal/pay/v1/refunds": {
+      "request": [
+        "bizType",
+        "payOrderNo",
+        "outRefundNo",
+        "bizRefundNo",
+        "amountMinor",
+        "reason",
+        "operatorNo"
+      ],
+      "response": [
+        "payRefundNo",
+        "status",
+        "errorCode"
+      ]
+    },
+    "POST /internal/pay/v1/refunds/prepare": {
+      "request": [
+        "payOrderNo",
+        "amountMinor",
+        "kind",
+        "reason",
+        "operatorNo",
+        "approverNo",
+        "outRefundNo"
+      ],
+      "response": [
+        "refundNo",
+        "requestNo",
+        "kind",
+        "needCard",
+        "amountMinor",
+        "expireAt"
+      ]
+    },
+    "POST /internal/pay/v1/refunds/query": {
+      "request": [
+        "refundNo",
+        "outRefundNo"
+      ],
+      "response": [
+        "refundNo",
+        "payOrderNo",
+        "kind",
+        "status",
+        "amountMinor",
+        "currency",
+        "needCard",
+        "expireAt",
+        "operator",
+        "approver",
+        "executedBy",
+        "executedAt",
+        "failCode",
+        "pendingReason"
+      ]
+    },
+    "POST /internal/pay/v1/biz/stores/{storeNo}/collections": {
+      "request": [
+        "operatorNo",
+        "amountMinor",
+        "subject",
+        "expireMinutes",
+        "bizNo",
+        "presentAs",
+        "bizType",
+        "outOrderNo",
+        "standee"
+      ],
+      "response": [
+        "payOrderNo",
+        "token",
+        "expireAt",
+        "checkoutUrl",
+        "amountMinor",
+        "currency",
+        "subject",
+        "storeName"
+      ]
+    },
+    "POST /internal/pay/v1/biz/standee-codes/resolve": {
+      "request": [
+        "code",
+        "host"
+      ],
+      "response": [
+        "storeNo",
+        "currency",
+        "singleLimitMinor"
+      ]
+    },
+    "POST /internal/pay/v1/biz/stores/{storeNo}/payment-links/{payOrderNo}/void": {
+      "request": [
+        "operatorNo",
+        "reason"
+      ],
+      "response": [
+        "payOrderNo",
+        "amountMinor",
+        "currency",
+        "subject",
+        "status",
+        "createdAt",
+        "expireAt",
+        "paidAt",
+        "channel",
+        "operatorNo",
+        "voidedBy"
+      ]
+    }
+  }
+}

@@ -35,7 +35,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     record AbnormalPayment(String entityNo, String storeNo, String storeOrderNo, String recordNo, String payOrderNo, String reason,
             Long paidMinor, Long returnMinor, String currency, String payChannel, LocalDateTime receivedAt,
-            String refundNo, LocalDateTime returnedAt, String returnedBy) { }
+            String refundNo, LocalDateTime returnedAt, String returnedBy, int failedReturns) { }
 
     /** 异常收款待办。{@code done} 为假 = 还没退回，最早的在前；为真 = 已退回，最近的在前 */
     @Select("""
@@ -43,8 +43,10 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             SELECT p.entity_no, p.store_no, p.store_order_no, p.record_no, p.pay_order_no, p.exception_reason AS reason,
                 p.amount_minor AS paid_minor, """ + RETURN_DUE + """
              AS return_minor, p.currency, p.pay_channel, p.received_at,
-                r.request_key AS refund_no, r.received_at AS returned_at, r.recorded_by AS returned_by
-            FROM ord_payment p LEFT JOIN ord_payment r ON r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
+                r.request_key AS refund_no, r.received_at AS returned_at, r.recorded_by AS returned_by,
+                COALESCE(JSON_LENGTH(p.offline_history),0) AS failed_returns
+            FROM ord_payment p JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=p.store_order_no
+                LEFT JOIN ord_payment r ON r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                 AND r.purpose='REFUND' AND r.note='RETURN' AND r.deleted=0
             WHERE
             """ + ABNORMAL + """
@@ -58,6 +60,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     List<AbnormalPayment> abnormalPayments(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
             @Param("payOrderNo") String payOrderNo, @Param("done") Boolean done, @Param("limit") int limit);
+
+    /** 记一次退回失败（留痕，次数也用来给下一次换退款号）；次数对不上说明别人已经记过，不重复记 */
+    @Update("""
+            UPDATE ord_payment SET offline_history=JSON_ARRAY_APPEND(COALESCE(offline_history,JSON_ARRAY()),'$',
+                JSON_OBJECT('action','RETURN_FAILED','refundNo',#{refundNo},'failCode',#{failCode},'operatorNo',#{operatorNo},'at',#{at}))
+            WHERE tenant_no='MAIN' AND record_no=#{recordNo} AND COALESCE(JSON_LENGTH(offline_history),0)=#{failed}
+            """)
+    int recordFailedReturn(@Param("recordNo") String recordNo, @Param("failed") int failed, @Param("refundNo") String refundNo,
+            @Param("failCode") String failCode, @Param("operatorNo") String operatorNo, @Param("at") String at);
 
     /** 一张门店订单上该退回的异常收款合计（退没退都算）：不属于这张订单的钱，判断「退完」时要扣掉 */
     @Select("""

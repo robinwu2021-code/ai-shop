@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" font-family="PingFang SC, sans-serif" role="img" aria-label="扫码与刷卡建单路径对照"><rect width="1280" height="780" fill="#f4f7fa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="780" viewBox="0 0 1280 780" font-family="PingFang SC, sans-serif" role="img" aria-label="扫码与刷卡建单路径对照"><title>扫码与刷卡建单路径对照</title><desc>切换前台卡直接创建支付单，主分支经门店快捷单收款。下方比较刷卡、店员扫码及钱包码。</desc>
+<rect width="1280" height="780" fill="#f4f7fa"/>
 <text x="32" y="49" text-anchor="start" font-size="31" font-weight="700" fill="#14304b">收款从哪里建单</text>
 <text x="1246" y="47" text-anchor="end" font-size="18" font-weight="500" fill="#14304b">166 部署核对   /   2026-12-17</text>
 <text x="174" y="100" text-anchor="middle" font-size="19" font-weight="600" fill="#496077">入口</text>

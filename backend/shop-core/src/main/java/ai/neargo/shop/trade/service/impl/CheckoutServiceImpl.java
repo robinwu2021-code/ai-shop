@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -1560,7 +1561,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                         || afterSales.stream()
                                 .anyMatch(
                                         a ->
-                                                !Set.of("CLOSED", "REJECTED", "REFUNDED")
+                                                !AfterSaleStatus.ENDED
                                                         .contains(a.getStatus()))
                         || refundWork.stream()
                                 .anyMatch(

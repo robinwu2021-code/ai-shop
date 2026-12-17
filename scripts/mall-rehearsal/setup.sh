@@ -12,14 +12,14 @@ docker run -d --name "$name" -e MYSQL_ROOT_PASSWORD="$(cat db.pass)" -p 127.0.0.
   --innodb-flush-log-at-trx-commit=2 --max-connections=400 --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci >/dev/null
 my() { docker exec -i -e MYSQL_PWD="$(cat db.pass)" "$name" mysql -uroot --default-character-set=utf8mb4 "$@"; }
 until my -h127.0.0.1 -e 'select 1' >/dev/null 2>&1; do sleep 1; done
-res=$root/backend/shop-app/src/test/resources; plat=$root/backend/shop-app/src/main/resources/db/n_platform
+res=$root/backend/shop-app/src/test/resources; plat=$root/backend/shop-app/src/main/resources/db/n_base
 my -e 'CREATE DATABASE n_base; CREATE DATABASE n_service'
 { echo 'DELIMITER $$'; cat "$res/schema-mysql-test.sql"; echo; } | my n_base
 { echo 'DELIMITER $$'; cat "$res/schema-service-mysql-test.sql"; echo; } | my n_service
 # The shared test schema lags behind the platform design for these.
 python3 - "$res" <<'PY' | my n_base
 import re, sys
-design = open(sys.argv[1] + '/db/n_platform/V1__platform_design.sql', encoding='utf-8').read()
+design = open(sys.argv[1] + '/db/n_base/V1__platform_design.sql', encoding='utf-8').read()
 print('DROP TABLE mch_store_end_grant, commerce_event_inbox; ALTER TABLE sys_dict_item MODIFY attrs json NULL;')
 print(re.search(r'(?s)CREATE TABLE[^;]*?mch_store_end_grant.*?;', design).group())
 PY

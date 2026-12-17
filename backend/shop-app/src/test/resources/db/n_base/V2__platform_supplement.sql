@@ -528,3 +528,9 @@ CREATE TABLE `commerce_event_inbox` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_0` (`tenant_no`, `source_system`, `event_id`)
 ) COMMENT='外部事件收件箱；主应用只用来给建分店防重';
+
+-- 发票使用类型（正式迁移 db/n_base/V6__mch_entity_invoice_usage.sql）
+ALTER TABLE `mch_entity` ADD COLUMN `invoice_usage` varchar(24) DEFAULT NULL COMMENT 'UNIFORM_INVOICE / EXEMPT_SMALL / NONE_NATURAL_PERSON；NULL=未申报' AFTER `pay_registration_no`;
+
+-- 主体审核后的支付商户号（正式迁移 db/n_base/V5__mch_entity_pay_merchant_no.sql）
+ALTER TABLE `mch_entity` ADD COLUMN `pay_merchant_no` varchar(64) DEFAULT NULL COMMENT 'near-pay 商户号' AFTER `pay_registration_no`;

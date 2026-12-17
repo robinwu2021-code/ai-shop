@@ -5,10 +5,13 @@ import ai.neargo.shop.support.OrderReceiptFixture;
 import ai.neargo.shop.spi.trade.SettleSourcePort;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.job.OrderAutoReceiptJob;
+import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.service.OrderShippingService;
 import ai.neargo.shop.trade.service.OrderService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -67,6 +70,20 @@ class OrderAutoReceiptTransactionFlowTest {
                 .satisfies(readiness -> assertThat(readiness.afterSaleOpen())
                         .as("在途仅退款待确认时，不得把订单视为可结算")
                         .isTrue());
+    }
+
+    /** 只有已退款、已驳回、已关闭才算售后结束；其余状态（含协商中、待线下退款）结算都要等 */
+    @ParameterizedTest
+    @EnumSource(AfterSaleStatus.class)
+    void settlementWaitsForEveryAfterSaleThatHasNotEnded(AfterSaleStatus status) {
+        String no = insertDueOrder();
+        new OrderAutoReceiptJob(orders, jobs, 15, 0).run(null);
+        jdbc.update("insert into ord_after_sale (after_sale_no, store_order_no, pay_group_no, user_no, entity_no, "
+                + "type, status, reason, refund_minor, tenant_no, created_at, updated_at) "
+                + "values (?, ?, ?, 'U-AUTO', 'M0001', 'REFUND_ONLY', ?, 'NOT_WANTED', 1000, 'MAIN', now(), now())",
+                "AS-" + UUID.randomUUID(), no, "P-" + no, status.name());
+        assertThat(settleSource.settleReadiness(java.util.List.of(no))).singleElement()
+                .satisfies(r -> assertThat(r.afterSaleOpen()).isEqualTo(!AfterSaleStatus.ENDED.contains(status.name())));
     }
 
     @Test

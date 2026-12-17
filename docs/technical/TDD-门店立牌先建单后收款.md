@@ -20,7 +20,7 @@ POST /public/standee/{code}/orders   { amountMinor, requestNo, note? }
 
 ### 2026-12-17 与 NearPay H5 e81cb9dd 兼容
 
-1. 新增 POST /public/standee/order，JSON 体在原字段上增加必填 code（1 到 128 位字母、数字、下划线或短横线）。保留原路径接口。
+1. 新增 POST /public/standee/order，JSON 体在原字段上增加必填 code（主分支约束为 1 到 64 位，12 月 17 日现场兼容包允许 1 到 128 位，字符为字母、数字、下划线或短横线）。保留原路径接口。
 2. 两者共享域名、IP 与码限流、请求号幂等、错误映射和返回结构。不改表、不改权限。先验证新旧接口，再切代理和付款页。
 3. 验收覆盖相同输入、非法码、限流、旧路径回归。回退先撤付款页，保留旧静态资源和原接口。
 
