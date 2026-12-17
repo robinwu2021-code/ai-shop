@@ -489,7 +489,7 @@ describe("对账血缘", () => {
     ["ent_migration_asset", "import_no", "ent_migration_import", "import_no"],
     ["ent_migration_return", "return_no", "pmt_migration_return", "return_no"],
     ["ent_legacy_coupon_issue", "target_template_no", "ent_template", "template_no"],
-    ["ent_grant", "template_version_no", "ent_template_version", "version_no"],
+    ["ent_grant", "template_version_no", "ent_template", "version_no"],
     ["sv_recharge", "activity_version_no", "pmt_activity_version", "version_no"],
   ])("真实普通/角色引用 %s.%s → %s.%s", (from, col, to, toCol) => {
     expect(resolveReference(tables, from, col)).toEqual(ref(from, col, to, toCol));
