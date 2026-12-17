@@ -90,7 +90,7 @@ public class RoleCatalogImpl implements RoleCatalog {
         boolean ops = entity == null;
         String adopted = ops ? null : db.queryForObject("SELECT MAX(role_code) FROM mch_role" + KEY
                 + " AND entity_no=? AND deleted=0", String.class, h.code(), entity);
-        int count = ops ? db.queryForObject("SELECT COUNT(DISTINCT entity_no) FROM mch_role" + KEY
+        int count = ops ? db.queryForObject("SELECT COUNT(DISTINCT NULLIF(entity_no,'@SYSTEM')) FROM mch_role" + KEY
                 + " AND deleted=0", Integer.class, h.code()) : 0;
         return new Template(h.code(), name, rev, points(h.code(), rev), h.state(), ops ? h.audience() : "",
                 ops ? scope(h.code()) : List.of(), ops ? h.version() : 0, rev == h.draft(), adopted, count,
@@ -131,6 +131,29 @@ public class RoleCatalogImpl implements RoleCatalog {
         return headers("AND availability='OPEN' ORDER BY sort_no,template_code").stream()
                 .filter(h -> visible(h, entity)).map(h -> view(h, h.live(), entity))
                 .filter(t -> policy.accepts(t.meta(), t.points())).toList();
+    }
+
+    @Override
+    public Set<String> assignableRoles(Policy policy, String entity) {
+        Set<String> codes = new TreeSet<>();
+        for (Template t : available(policy, entity)) codes.add(t.templateCode());
+        Set<String> result = new TreeSet<>();
+        db.query("SELECT role_code,template_code FROM mch_role WHERE tenant_no='MAIN'"
+                + " AND entity_no='@SYSTEM' AND builtin=1 AND deleted=0", rs -> {
+            if (codes.contains(rs.getString(2))) result.add(rs.getString(1));
+        });
+        return result;
+    }
+
+    @Override
+    public void requireAssignable(Policy policy, String entity, String role) {
+        var codes = db.queryForList("SELECT template_code FROM mch_role WHERE tenant_no='MAIN'"
+                + " AND entity_no='@SYSTEM' AND role_code=? AND builtin=1 AND deleted=0", String.class, role);
+        if (codes.size() != 1) throw BizException.of(ErrorCode.FORBIDDEN);
+        Header h = lock(codes.getFirst());
+        if (!visible(h, entity) || !policy.accepts(metadata(h.code(), h.live()), points(h.code(), h.live()))) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
     }
 
     private void record(String reason, String actor, String code, String action, Object before, Object after) {

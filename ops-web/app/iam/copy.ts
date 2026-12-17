@@ -3,10 +3,10 @@ import type { PageCopy } from "@/lib/use-copy";
 
 const zh = {
   templateTitle: "商家角色模板",
-  templateInfo: "店主是商家主体身份。平台模板只供商家添加，改名、发布或关闭均不影响已添加的角色。",
+  templateInfo: "系统内置角色由适用门店共用，商家只能查看或复制。发布会同步更新内置名称和权限。关闭后停止新分配，已有授权继续生效，商家自定义角色独立维护。",
   addTemplate: "新增模板",
   revision: "版本",
-  adopters: "已采用商家",
+  adopters: "保留本地副本的商家",
   draft: "草稿",
   OPEN: "已开放",
   CLOSED: "已关闭",
@@ -248,10 +248,10 @@ const zh = {
 
 const en: typeof zh = {
   templateTitle: "Merchant role templates",
-  templateInfo: "Owners are bound to the business. Changes to recommendations never alter adopted roles.",
+  templateInfo: "Eligible stores share read-only system roles. Publishing changes their names and permissions. Closing stops new assignments and preserves existing grants. Merchant copies stay independent.",
   addTemplate: "New template",
   revision: "Version",
-  adopters: "Businesses",
+  adopters: "Businesses with local copies",
   draft: "Draft",
   OPEN: "Open",
   CLOSED: "Closed",

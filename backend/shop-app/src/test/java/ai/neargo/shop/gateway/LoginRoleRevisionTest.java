@@ -72,6 +72,9 @@ class LoginRoleRevisionTest {
         db.update("update mch_grant set valid_to=null");
         db.update("update mch_role set deleted=1 where entity_no='E'");
         assertThat(grants.loginRoles("A","E")).isEmpty();
+        db.update("insert into mch_role values(3,'MAIN','@SYSTEM','SYS_CLERK',1,0)");
+        db.update("update mch_grant set role_code='SYS_CLERK'");
+        assertThat(grants.loginRoles("A","E")).extracting(StoreRoleGrants.LoginRole::role).containsExactly("SYS_CLERK");
         db.update("update mch_grant set valid_to=null,status='REVOKED'");
         assertThat(grants.loginRoles("A","E")).isEmpty();
     }

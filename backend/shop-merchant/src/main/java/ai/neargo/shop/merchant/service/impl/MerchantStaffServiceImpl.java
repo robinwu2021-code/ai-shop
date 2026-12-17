@@ -8,6 +8,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.merchant.dto.StaffVO;
+import ai.neargo.shop.merchant.service.RoleCatalog;
+import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.merchant.entity.MchAccount;
 import ai.neargo.shop.merchant.entity.MchLogin;
 import ai.neargo.shop.merchant.entity.MchLoginCredential;
@@ -32,6 +34,14 @@ import java.util.stream.Collectors;
 public class MerchantStaffServiceImpl implements MerchantStaffService {
 
     private final MchAccountMapper staffMapper;
+    private RoleCatalog catalog;
+    private RoleCatalog.StorePolicy storePolicy;
+
+    @Autowired(required = false)
+    public void setSharedRoles(RoleCatalog catalog, RoleCatalog.StorePolicy policy) {
+        this.catalog = catalog;
+        this.storePolicy = policy;
+    }
 
     /**
      * 踢会话用。
@@ -856,13 +866,13 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         }
         // 用 selectList 判有无而不是 exists()：后者生成 SELECT EXISTS(...)，
         // 数据域拦截器改写它时会翻车（表现是 10500，而不是一句「角色不存在」）
-        boolean assignable = !DataScopeContext.executeWithoutScope(() ->
+        var definitions = DataScopeContext.executeWithoutScope(() ->
                 roleDefMapper.selectList(Wrappers.<ai.neargo.shop.merchant.entity.MchRole>lambdaQuery()
                         .in(ai.neargo.shop.merchant.entity.MchRole::getEntityNo,
                                 roleGrants.roleOwners(merchantNo))
                         .eq(ai.neargo.shop.merchant.entity.MchRole::getRoleCode, role)
-                        .last("limit 1 for update"))).isEmpty();
-        if (granted && !assignable) {
+                        .last("limit 1 for update")));
+        if (granted && definitions.isEmpty()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
 
@@ -893,6 +903,13 @@ public class MerchantStaffServiceImpl implements MerchantStaffService {
         }
         // 已经有了就什么都不做 —— 重复授予是幂等的；撤过的同一行重新生效，不长第二行（唯一键）
         if (!held) {
+            var definition = definitions.getFirst();
+            if ("@SYSTEM".equals(definition.getEntityNo())) {
+                if (catalog == null || !definition.getRoleCode().equals(role)) {
+                    throw BizException.of(ErrorCode.FORBIDDEN);
+                }
+                catalog.requireAssignable(storePolicy.forStore(storeNo), merchantNo, role);
+            }
             roleGrants.grant(storeNo, mchAccountNo, role, actor);
             log(merchantNo, mchAccountNo, StaffAuditLogger.ROLE_GRANT, storeNo, role,
                     "授予 " + storeNames(merchantNo).get(storeNo) + " 的 "

@@ -9366,6 +9366,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -9429,6 +9430,7 @@ App 外收款合计　🔒
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |
@@ -16319,6 +16321,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `roleCode` | `string` | 是 | 角色码。预置是 `OWNER`/`MANAGER`… ，自定义是生成的业务键 —— **别拿它给店主看** |
 | `name` | `string` | 是 | 显示名。预置角色也有 —— 别拿 `MANAGER` 直接给店主看 |
 | `builtin` | `boolean` | 是 | 平台预置：**只读**，要改先「复制为自定义角色」 |
+| `assignable` | `boolean` | 否 | 当前门店是否允许新分配。关闭后已授权员工仍可使用。 |
 | `perms` | `string`\[\] | 是 | 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 |
 | `permLabels` | `string`\[\] | 是 | 与 `perms` 一一对应的中文短说明 |
 | `usedBy` | `number` | 是 | 几个人在用。删除按钮据此禁用，并且要显示出来 |

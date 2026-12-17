@@ -11,7 +11,7 @@ JOIN mch_entity e ON e.tenant_no=s.tenant_no AND e.entity_no=s.entity_no
     AND e.management_no=g.management_no AND e.deleted=0
 LEFT JOIN mch_role_local ml ON ml.tenant_no=s.tenant_no AND ml.entity_no=s.entity_no
 LEFT JOIN mch_role r ON r.tenant_no=g.tenant_no AND r.role_code=g.role_code AND g.grant_kind='ROLE'
-    AND r.deleted=0 AND (r.entity_no=e.entity_no OR (ml.entity_no IS NULL AND r.entity_no='*'
+    AND r.deleted=0 AND (r.entity_no=e.entity_no OR r.entity_no='@SYSTEM' OR (ml.entity_no IS NULL AND r.entity_no='*'
         AND NOT EXISTS (SELECT 1 FROM mch_role l WHERE l.tenant_no=e.tenant_no AND l.entity_no=e.entity_no
             AND l.role_code=g.role_code AND l.deleted=0)))
 LEFT JOIN mch_role_point p ON p.tenant_no=r.tenant_no AND p.entity_no=r.entity_no AND p.role_code=r.role_code

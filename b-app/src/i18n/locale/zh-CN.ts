@@ -1661,7 +1661,8 @@ export default {
     disableHint: "停用后他登录不进来；门店授权保留，回来直接启用即可",
     enableHint: "启用后他立刻能用原来的授权",
     roleTip: "角色决定「权限范围」。平台预置六个改不了，可以复制一份改成自己的。",
-    builtin: "平台预置",
+    customRole: "商家自定义",
+    builtin: "系统内置",
     builtinHint: "平台预置角色不可修改，可使用「复制为自定义角色」创建副本",
 
     copyOf: "{name}（副本）",

@@ -26,7 +26,7 @@ const busy = ref(false);
 const nameOf = (s: MerchantStaff) => s.displayName || s.loginPhone || s.loginEmail || s.employeeCode || t("staff.owner");
 
 /** 可授予的角色：**OWNER 不在其中** —— 授出去等于凭空造第二个老板 */
-const grantable = computed(() => roles.value.filter((r) => r.roleCode !== "OWNER"));
+const grantable = computed(() => roles.value.filter((r) => r.roleCode !== "OWNER" && r.assignable !== false));
 
 const hasRole = (storeNo: string, role: string) =>
   !!staff.value?.roles.some((r) => r.storeNo === storeNo && r.role === role);

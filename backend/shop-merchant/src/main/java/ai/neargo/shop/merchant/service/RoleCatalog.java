@@ -1,9 +1,17 @@
 package ai.neargo.shop.merchant.service;
 
 import java.util.List;
+import java.util.Set;
 
-/** Templates describe a recommendation. Only an explicit adoption creates a local role. */
+/** Published system roles are shared. Local copies are independent. */
 public interface RoleCatalog {
+    interface StorePolicy {
+        Policy forStore(String store);
+    }
+
+    Set<String> assignableRoles(Policy policy, String entity);
+    void requireAssignable(Policy policy, String entity, String role);
+
     record Meta(String category, int sortNo, String description, String industry, String tier) {}
     record Policy(String industry, String tier, java.util.Set<String> points) {
         public boolean accepts(Meta m, List<String> required) {

@@ -58,7 +58,7 @@ public class StoreRoleGrants {
     public List<String> roleOwners(String entity) {
         var local = jdbc.queryForList("SELECT entity_no FROM mch_role_local"
                 + " WHERE tenant_no='MAIN' AND entity_no=:entity", Map.of("entity", entity), String.class);
-        return local.isEmpty() ? List.of(entity, MchRole.BUILTIN_ENTITY) : List.of(entity);
+        return local.isEmpty() ? List.of(entity, MchRole.BUILTIN_ENTITY) : List.of(entity, "@SYSTEM");
     }
 
     /** Include future and suspended grants that can become live again. Lock after locking the role. */
@@ -77,17 +77,17 @@ public class StoreRoleGrants {
 
     /** Keep manager reset protection after adoption gives a role a new, opaque code. */
     public boolean hasManagerOrigin(String entity, List<String> codes) {
-        if (entity == null || codes.isEmpty() || roleOwners(entity).size() != 1) return false;
-        return !jdbc.queryForList("SELECT role_code FROM mch_role WHERE tenant_no='MAIN' AND entity_no=:entity"
-                + " AND role_code IN (:codes) AND deleted=0 AND template_code='MANAGER'",
+        if (entity == null || codes.isEmpty() || !roleOwners(entity).contains("@SYSTEM")) return false;
+        return !jdbc.queryForList("SELECT role_code FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
+                + "AND role_code IN (:codes) AND deleted=0 AND template_code='MANAGER'",
                 Map.of("entity", entity, "codes", codes), String.class).isEmpty();
     }
 
     /** Return names only for this employee's current local assignments. */
     public Map<String, String> localNames(String entity, List<String> codes) {
         if (codes.isEmpty()) return Map.of();
-        return jdbc.query("SELECT role_code,name FROM mch_role WHERE tenant_no='MAIN' AND entity_no=:entity"
-                        + " AND deleted=0 AND builtin=0 AND role_code IN (:codes)",
+        return jdbc.query("SELECT role_code,name FROM mch_role WHERE tenant_no='MAIN' AND entity_no IN (:entity,'@SYSTEM')"
+                        + " AND deleted=0 AND role_code IN (:codes)",
                 Map.of("entity", entity, "codes", codes), (rs, i) -> Map.entry(rs.getString(1), rs.getString(2)))
                 .stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
@@ -108,7 +108,7 @@ public class StoreRoleGrants {
                   JOIN mch_store shop ON shop.tenant_no=g.tenant_no AND shop.store_no=g.resource_no
                        AND shop.deleted=0 AND shop.entity_no=:entity
                   JOIN mch_role r ON r.tenant_no=g.tenant_no AND r.role_code=g.role_code AND r.deleted=0
-                       AND (r.entity_no=:entity OR (r.entity_no='*'
+                       AND (r.entity_no=:entity OR r.entity_no='@SYSTEM' OR (r.entity_no='*'
                        AND NOT EXISTS (SELECT 1 FROM mch_role_local mode
                            WHERE mode.tenant_no=g.tenant_no AND mode.entity_no=:entity)
                        AND NOT EXISTS (

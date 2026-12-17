@@ -1256,6 +1256,8 @@ export interface MerchantRole {
   name: string;
   /** 平台预置：**只读**，要改先「复制为自定义角色」 */
   builtin: boolean;
+  /** 当前门店是否允许新分配。关闭后已授权员工仍可使用。 */
+  assignable?: boolean;
   /** 这个角色带的权限码。老板那行是 `["*"]`（全部），别按长度当权限数 */
   perms: string[];
   /** 与 `perms` 一一对应的中文短说明 */

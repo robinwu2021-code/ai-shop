@@ -83,3 +83,31 @@ INSERT INTO mch_role_template_point VALUES ('MAIN','CLERK',1,'biz:review');
 INSERT INTO mch_entity VALUES ('MAIN','I','G9',0)"
 assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='I'" 0
 echo 'PASS: core roles, transactional snapshots, store isolation, no grants, no resurrection, scope'
+sql -e "DELETE FROM mch_role_template_point WHERE template_code='CLERK' AND perm_code='biz:review';
+UPDATE mch_role_template_rev SET applicability=JSON_OBJECT() WHERE template_code='MANAGER';
+INSERT INTO mch_entity VALUES('MAIN','J','G10',0);
+INSERT INTO mch_store VALUES('MAIN','J','SJ',0);
+INSERT INTO mch_grant(tenant_no,management_no,actor_no,resource_type,resource_no,grant_kind,role_code,status,valid_from,deleted)
+SELECT 'MAIN','G10','MCH:10','STORE','SJ','ROLE',role_code,'ACTIVE',NOW(),0 FROM mch_role WHERE entity_no='J' AND template_code='CLERK'"
+for script in "$dir"/{25-shared-roles,26-merge-role-copies}.sql; do
+    sql < "$script"
+done
+sql -e "INSERT INTO mch_entity VALUES('MAIN','K','G11',0)"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='K'" 0
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND builtin=1 AND template_code IN ('MANAGER','CLERK')" 2
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='J' AND deleted=0" 0
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+assert_sql "SELECT role_code FROM mch_grant WHERE management_no='G10'" SYS_CLERK
+sql -e "UPDATE mch_role_template SET availability='CLOSED' WHERE template_code='CLERK'"
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
+echo 'PASS: shared definitions, retained local edits, grants and closure'
+sql -e "INSERT INTO mch_role_template_rev SELECT tenant_no,template_code,2,'前台',description,applicability,NOW(3),created_by FROM mch_role_template_rev WHERE template_code='CLERK' AND rev=1;
+INSERT INTO mch_role_template_point SELECT tenant_no,template_code,2,perm_code FROM mch_role_template_point WHERE template_code='CLERK' AND rev=1;
+UPDATE mch_role_template SET published_rev=2 WHERE template_code='CLERK'"
+assert_sql "SELECT name FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 前台
+assert_sql "SELECT name FROM mch_role WHERE entity_no='D' AND deleted=0" 自定店长
+sql < "$dir/25-shared-roles.sql"
+sql < "$dir/26-merge-role-copies.sql"
+assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 1
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
+echo 'PASS: atomic publish, rename and repeatable deployment'

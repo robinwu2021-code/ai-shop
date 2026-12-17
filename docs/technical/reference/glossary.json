@@ -24855,9 +24855,9 @@
         },
         {
           "key": "staff.builtin",
-          "zh-CN": "平台预置",
-          "en": "Built-in",
-          "ar": "مدمج"
+          "zh-CN": "系统内置",
+          "en": "System built-in",
+          "ar": "مدمج في النظام"
         },
         {
           "key": "staff.builtinHint",
@@ -24870,6 +24870,12 @@
           "zh-CN": "{name}（副本）",
           "en": "{name} (copy)",
           "ar": "{name} (نسخة)"
+        },
+        {
+          "key": "staff.customRole",
+          "zh-CN": "商家自定义",
+          "en": "Merchant custom",
+          "ar": "مخصص للتاجر"
         },
         {
           "key": "staff.dangerTitle",

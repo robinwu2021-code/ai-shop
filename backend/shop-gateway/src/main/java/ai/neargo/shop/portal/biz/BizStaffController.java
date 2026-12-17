@@ -412,7 +412,13 @@ public class BizStaffController {
     @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/roles")
     public List<RoleVO> roles() {
-        return roleService.list(BizContext.requireMerchantNo());
+        String entity = BizContext.requireMerchantNo();
+        var roles = roleService.list(entity);
+        if (roles.stream().noneMatch(r -> r.builtin() && r.roleCode().startsWith("SYS_"))) return roles;
+        var open = catalog.assignableRoles(templatePolicy.current(), entity);
+        return roles.stream().map(r -> r.builtin() && r.roleCode().startsWith("SYS_")
+                        && !open.contains(r.roleCode()) ? r.retained() : r)
+                .filter(r -> r.assignable() || r.usedBy() > 0).toList();
     }
 
     /**

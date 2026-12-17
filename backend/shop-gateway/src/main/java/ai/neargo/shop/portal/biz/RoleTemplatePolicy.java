@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 /** Read the same store snapshot as the feature page. Shared points need one eligible feature. */
 @Component
 @Profile("api")
-public class RoleTemplatePolicy {
+public class RoleTemplatePolicy implements RoleCatalog.StorePolicy {
     private final PermConfigService config;
     private final FunctionRegistry registry;
     private final ObjectProvider<BizStoreFeatureController> stores;
@@ -30,6 +30,14 @@ public class RoleTemplatePolicy {
     }
 
     public RoleCatalog.Policy current() {
+        return forStore(BizContext.requireStoreNo());
+    }
+
+    @Override
+    public RoleCatalog.Policy forStore(String storeNo) {
+        if (!BizContext.requireStoreNo().equals(storeNo)) {
+            return new RoleCatalog.Policy(null, null, Set.of());
+        }
         Set<String> points = new HashSet<>();
         config.functions("BIZ").stream().flatMap(f -> f.points().stream())
                 .filter(p -> "DONE".equals(p.backendStatus()) || "IMPLEMENTED".equals(p.backendStatus()))
@@ -37,7 +45,7 @@ public class RoleTemplatePolicy {
                         && registry.registered(Realm.MERCHANT, p)).forEach(points::add);
         var provider = stores.getIfAvailable();
         if (provider == null) return new RoleCatalog.Policy(null, null, points);
-        var store = provider.features(BizContext.requireStoreNo());
+        var store = provider.features(storeNo);
         var allowed = store.features().stream().filter(StoreFeatureMatrix.FeatureState::canUse)
                 .map(StoreFeatureMatrix.FeatureState::featureCode).toList();
         Set<String> mapped = new HashSet<>();
