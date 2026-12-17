@@ -40374,6 +40374,20 @@
         "module": "shop-base-auth"
       },
       {
+        "host": "BizPerms",
+        "name": "ORDER_TAKER",
+        "value": "ORDER_TAKER",
+        "zh": "",
+        "module": "shop-base-auth"
+      },
+      {
+        "host": "BizPerms",
+        "name": "TECHNICIAN",
+        "value": "TECHNICIAN",
+        "zh": "",
+        "module": "shop-base-auth"
+      },
+      {
         "host": "ScopeDim",
         "name": "SELF",
         "value": "SELF",
@@ -45242,35 +45256,49 @@
         "host": "MchStoreRole",
         "name": "MANAGER",
         "value": "MANAGER",
-        "zh": "店长：除结算与子账号管理外的经营权限。",
+        "zh": "店长查看本店订单及班次。",
         "module": "shop-merchant"
       },
       {
         "host": "MchStoreRole",
         "name": "CLERK",
         "value": "CLERK",
-        "zh": "店员：站收银台 —— 核销、到货分拣、发货、改库存。",
+        "zh": "收银员负责建单、现金与本人交班。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchStoreRole",
+        "name": "ORDER_TAKER",
+        "value": "ORDER_TAKER",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchStoreRole",
+        "name": "TECHNICIAN",
+        "value": "TECHNICIAN",
+        "zh": "",
         "module": "shop-merchant"
       },
       {
         "host": "MchStoreRole",
         "name": "PICKER",
         "value": "PICKER",
-        "zh": "理货员：只到货、分拣、报短少。",
+        "zh": "",
         "module": "shop-merchant"
       },
       {
         "host": "MchStoreRole",
         "name": "COURIER",
         "value": "COURIER",
-        "zh": "配送员：只自送。",
+        "zh": "仅本人配送任务，不能读取完整订单。",
         "module": "shop-merchant"
       },
       {
         "host": "MchStoreRole",
         "name": "CS",
         "value": "CS",
-        "zh": "线上客服：回评价、处理售后、答咨询。",
+        "zh": "商家客服，仅评价。",
         "module": "shop-merchant"
       },
       {
@@ -48725,6 +48753,16 @@
         ],
         "zh": "",
         "module": "commerce"
+      },
+      {
+        "name": "RemoteRefundOutcome",
+        "values": [
+          "SUCCEEDED",
+          "FAILED",
+          "PROCESSING"
+        ],
+        "zh": "near-pay 退款单状态在 ai-shop 这一侧的三种结论（TDD-扫码付款与退款统一 AS-3）。",
+        "module": "pay/pay-api"
       },
       {
         "name": "ReportMode",
@@ -56421,7 +56459,7 @@
       "name": "BOOKING_VIEW",
       "type": "String",
       "value": "\"biz:booking:view\"",
-      "zh": "Cross-industry appointment reading; grants no management capability。",
+      "zh": "Cross-industry appointment reading; grants no management capability.",
       "module": "shop-base-auth"
     },
     {
@@ -56429,7 +56467,7 @@
       "name": "BOOKING_MANAGE",
       "type": "String",
       "value": "\"biz:booking:manage\"",
-      "zh": "Explicit appointment management, independently assignable from fulfillment permissions。",
+      "zh": "Explicit appointment management, independently assignable from fulfillment permissions.",
       "module": "shop-base-auth"
     },
     {
@@ -56437,7 +56475,7 @@
       "name": "SERVICE_TASK_SELF",
       "type": "String",
       "value": "\"biz:service:task:self\"",
-      "zh": "Independently assignable service action; no seeded role grant.",
+      "zh": "本人服务任务，预置给技师。",
       "module": "shop-base-auth"
     },
     {
@@ -56477,7 +56515,7 @@
       "name": "PAY_COLLECT",
       "type": "String",
       "value": "\"mch:pay:collect\"",
-      "zh": "门店收银台：生成、再次分享、作废付款链接（TDD-门店收银台与付款链接 L7）。",
+      "zh": "电子收款、付款链接。",
       "module": "shop-base-auth"
     },
     {
@@ -56525,7 +56563,7 @@
       "name": "PAY_ORDER_VIEW",
       "type": "String",
       "value": "\"mch:pay:order:view\"",
-      "zh": "看本店「收款」Tab 的支付订单列表与详情（TDD-B端收款订单与商城接口对齐 P1）。",
+      "zh": "本店支付列表与完整详情。",
       "module": "shop-base-auth"
     },
     {
@@ -56533,7 +56571,7 @@
       "name": "PAY_OFFLINE_RECORD",
       "type": "String",
       "value": "\"mch:pay:offline:record\"",
-      "zh": "记一笔 App 外收款（TDD-商户App外部记账）：现金、外部刷卡机、银行转账在 App 里留痕。",
+      "zh": "银行转账、外部刷卡机及其他外部登记。",
       "module": "shop-base-auth"
     },
     {
@@ -56541,7 +56579,7 @@
       "name": "PAY_OFFLINE_MANAGE",
       "type": "String",
       "value": "\"mch:pay:offline:manage\"",
-      "zh": "更正与作废 App 外收款记录（原因必填、留痕）。",
+      "zh": "外部收款更正与作废，不含退款。",
       "module": "shop-base-auth"
     },
     {
@@ -56653,7 +56691,7 @@
       "name": "INVOICE_TAX_OVERRIDE",
       "type": "String",
       "value": "\"biz:invoice:tax-override\"",
-      "zh": "自订行（直接输入金额）选零税率或免税：会少报税，与改价同级，默认只给店长。",
+      "zh": "自订行（直接输入金额）选零税率或免税：会少报税，与改价同级，需单独授权。",
       "module": "shop-base-auth"
     },
     {
@@ -56770,9 +56808,33 @@
     },
     {
       "host": "BizPerms",
+      "name": "DELIVERY_SELF",
+      "type": "String",
+      "value": "\"biz:delivery:self\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "BizPerms",
+      "name": "CASH_REFUND",
+      "type": "String",
+      "value": "\"mch:pay:cash:refund\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "BizPerms",
+      "name": "SV_REFUND",
+      "type": "String",
+      "value": "\"biz:sv:refund\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "BizPerms",
       "name": "LABELS",
       "type": "Map<String, String>",
-      "value": "Map.ofEntries( Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重设本店员工密码与登录资料\"))",
+      "value": "Map.ofEntries( Map.entry(DELIVERY_SELF, \"本人配送任务\"), Map.entry(CASH_REFUND, \"原现金单退款\"), Map.entry(SV_REFUND, \"储值退款\"), Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重发本店员工临时密码\"))",
       "zh": "权限码 → 给店主看的一句话（V71）。",
       "module": "shop-base-auth"
     },
@@ -57906,10 +57968,34 @@
     },
     {
       "host": "Perms",
+      "name": "TEMPLATE_READ",
+      "type": "String",
+      "value": "\"iam:template:read\"",
+      "zh": "改角色与角色的功能点。",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "TEMPLATE_EDIT",
+      "type": "String",
+      "value": "\"iam:template:edit\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "TEMPLATE_PUBLISH",
+      "type": "String",
+      "value": "\"iam:template:publish\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
       "name": "IAM_ROLE_GRANT",
       "type": "String",
       "value": "\"iam:role:grant\"",
-      "zh": "改角色与角色的功能点。",
+      "zh": "",
       "module": "shop-base-auth"
     },
     {
@@ -59964,7 +60050,7 @@
       "host": "MchStoreRole",
       "name": "GRANTABLE",
       "type": "java.util.Set<String>",
-      "value": "java.util.Set.of(MANAGER, CLERK, PICKER, COURIER, CS)",
+      "value": "java.util.Set.of(MANAGER, CLERK, ORDER_TAKER, PICKER, COURIER, CS, TECHNICIAN)",
       "zh": "预置的可授予角色。",
       "module": "shop-merchant"
     },
