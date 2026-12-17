@@ -26312,7 +26312,7 @@ CREATE TABLE IF NOT EXISTS ord_terminal_payment
     currency char(3) NOT NULL,
     product_code varchar(32) DEFAULT NULL,
     status varchar(12) NOT NULL,
-    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN store_order_no END),
+    active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN store_order_no END),
     idem_key varchar(64) NOT NULL,
     request_sha256 char(64) NOT NULL,
     expire_at datetime(3) NOT NULL,

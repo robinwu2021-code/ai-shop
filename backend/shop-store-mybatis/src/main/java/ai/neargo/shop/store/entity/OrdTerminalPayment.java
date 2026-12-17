@@ -57,7 +57,7 @@ public class OrdTerminalPayment extends BaseEntity {
     /** 状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单、REPLACED 已换码（被新的一笔取代） */
     private String status;
 
-    /** 未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用（生成列，只读） */
+    /** 未决时 = 门店订单号，其余为空；配合唯一键保证一张门店订单同时只有一笔在收。异常收款（EXCEPTION）可与在收的并存，有异常时由代码在订单锁内挡住新的收款（生成列，只读） */
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
     private String activeKey;
 

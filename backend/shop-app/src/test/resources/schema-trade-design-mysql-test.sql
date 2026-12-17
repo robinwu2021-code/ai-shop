@@ -1422,7 +1422,7 @@ CREATE TABLE `ord_terminal_payment` (
   `currency` char(3) NOT NULL COMMENT '币别',
   `product_code` varchar(32) DEFAULT NULL COMMENT '停写（ADR-071：由 entry 取代，M6d 删列）；旧行：空 = CARD，WALLET_QR = 钱包扫码',
   `status` varchar(12) NOT NULL COMMENT '状态：CREATING 建单中、PENDING 待刷卡、UNKNOWN 结果待查、CLOSING 撤回中（等 near-pay 确认关单）、EXCEPTION 已付但核对不过（待人工）、RETURNED 异常收款已整笔退回（子单已释放）、SUCCEEDED 已入账、FAILED 建单被明确拒绝、EXPIRED near-pay 确认过期未付、CANCELLED near-pay 确认已关单、REPLACED 已换码（被新的一笔取代）',
-  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION') THEN `store_order_no` END) STORED COMMENT '未决或待人工时 = 子单号，终态为空；配合唯一键保证一张子单同时只有一笔占用',
+  `active_key` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` IN ('CREATING','PENDING','UNKNOWN','CLOSING') THEN `store_order_no` END) STORED COMMENT '未决时 = 门店订单号，其余为空；配合唯一键保证一张门店订单同时只有一笔在收。异常收款（EXCEPTION）可与在收的并存，有异常时由代码在订单锁内挡住新的收款',
   `idem_key` varchar(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求的 Idempotency-Key',
   `request_sha256` char(64) COLLATE utf8mb4_bin NOT NULL COMMENT '发起请求体摘要，判定同 key 不同请求',
   `expire_at` datetime(3) NOT NULL COMMENT 'near-pay 支付单过期时间',

@@ -71,7 +71,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p><b>先落库再调支付服务</b>：CREATING 行先提交，再按尝试号建单（near-pay 按 outOrderNo 幂等），进程在两者之间崩溃时
  * 重放或补偿任务用同一尝试号重建 / 回查，不会出现两张支付单。建单超时置 UNKNOWN，只有明确拒绝才置 FAILED。
  *
- * <p><b>占用</b>：CREATING / PENDING / UNKNOWN / CLOSING / EXCEPTION 由生成列 {@code active_key} + 唯一键挡住第二笔；
+ * <p><b>占用</b>：有 CREATING / PENDING / UNKNOWN / CLOSING / EXCEPTION 的行就不再发起（子单行锁内查，前四种另有
+ * 生成列 {@code active_key} + 唯一键兜底；EXCEPTION 不进唯一键，晚到的付款才记得下来）；
  * 只有支付服务确认已关单 / 过期未付才释放，已付但核对不过（EXCEPTION）留给人工：整笔退回成功后置 RETURNED 才释放
  * （P3 review B5，经 {@code StoreTerminalRefundService#returnException}）。
  *
@@ -451,6 +452,9 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
 
     private void markException(OrdTerminalPayment row, Payment p, String reason, String eventId, CardFacts card) {
         unscoped(() -> writes.execute(tx -> {
+            // 先锁子单（锁序与发起一致）：发起时在这把锁内查有没有异常收款，唯一键不管异常
+            subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                    .eq("store_order_no", row.getStoreOrderNo()).last("LIMIT 1 FOR UPDATE"));
             OrdTerminalPayment locked = attempts.selectOne(new QueryWrapper<OrdTerminalPayment>()
                     .eq("tenant_no", TENANT).eq("attempt_no", row.getAttemptNo()).last("LIMIT 1 FOR UPDATE"));
             if (!SUCCEEDED.equals(locked.getStatus()) && !RETURNED.equals(locked.getStatus())) {

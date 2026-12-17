@@ -264,9 +264,11 @@ public class CollectionAttemptsImpl implements CollectionAttempts {
 
     // ------------------------------------------------------------------ helpers
 
+    /** 占着订单的那笔；异常收款与在收的并存时先给异常的 —— 它没处理完就不许换码 */
     private OrdTerminalPayment activeOf(String storeOrderNo) {
         return attempts.selectOne(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
-                .eq("store_order_no", storeOrderNo).in("status", ACTIVE).last("LIMIT 1"));
+                .eq("store_order_no", storeOrderNo).in("status", ACTIVE)
+                .last("ORDER BY (status='EXCEPTION') DESC, id LIMIT 1"));
     }
 
     private OrdTerminalPayment byAttempt(String attemptNo) {

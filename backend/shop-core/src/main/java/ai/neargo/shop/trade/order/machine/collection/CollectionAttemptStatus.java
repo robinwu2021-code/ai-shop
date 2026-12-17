@@ -19,9 +19,9 @@ public final class CollectionAttemptStatus {
             /** 收款码 / 付款链接被换码替下（ADR-071 Q1）：不占子单；near-pay 拒绝换码时改回 PENDING */
             REPLACED = "REPLACED";
 
-    /** 占用子单（与 active_key 生成列同一集合） */
+    /** 占着门店订单：有这些状态的行就不许再发起、不许取消（代码在订单行锁内查） */
     public static final Set<String> ACTIVE = Set.of(CREATING, PENDING, UNKNOWN, CLOSING, EXCEPTION);
-    /** 还要向支付服务回查才能定的 */
+    /** 还要向支付服务回查才能定的；与生成列 active_key 同一集合，唯一键保证一单只有一笔。异常收款不在内，可与在收的并存 */
     public static final Set<String> UNRESOLVED = Set.of(CREATING, PENDING, UNKNOWN, CLOSING);
     /** {@link #ACTIVE} 的 SQL 写法 */
     public static final String ACTIVE_SQL = "('CREATING','PENDING','UNKNOWN','CLOSING','EXCEPTION')";

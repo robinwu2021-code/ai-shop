@@ -2036,6 +2036,64 @@ class StoreOrderMysqlTest {
         assertFalse(terminal.hasActive(view.storeOrderNo()));
     }
 
+    private String expired(StoreSaleView view, String key) {
+        var a = charge(view, key, null);
+        age(a.attemptNo());
+        terminalPay.expire(a.attemptNo());
+        terminal.reconcile(50);
+        assertEquals("EXPIRED|", attemptStatus(a.attemptNo()));
+        return a.attemptNo();
+    }
+
+    /** M6：过期的那笔晚到账且金额不符，同单正有新的一笔在收 —— 记成异常，两笔互不影响；异常没处理完不许再发起 */
+    @Test
+    void latePaymentOnAnExpiredAttemptIsRecordedWhileAnotherIsWaiting() {
+        var view = sale("POS-M6-A");
+        String late = expired(view, "M6-A1");
+        var waiting = charge(view, "M6-A2", null);
+        terminalPay.pay(late, 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-M6-A"));
+        assertEquals("EXCEPTION|AMOUNT_MISMATCH", attemptStatus(late));
+        assertEquals(900L, jdbc.queryForObject("SELECT paid_minor FROM ord_terminal_payment WHERE attempt_no=?", Long.class, late));
+        assertEquals("PENDING|", attemptStatus(waiting.attemptNo()), "正在收的那笔不受影响");
+        assertTrue(terminalRefunds.exceptions(null, 200).stream().anyMatch(e -> e.attemptNo().equals(late)), "运营端看得到");
+
+        terminalPay.pay(waiting.attemptNo(), 1000);
+        assertEquals(Outcome.APPLIED, terminal.apply(waiting.attemptNo(), "EV-M6-B"));
+        assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
+    }
+
+    /** M6：两笔过期的都晚到账（第三笔已付清）—— 各记一笔异常，都能退 */
+    @Test
+    void twoLatePaymentsOnTheSameOrderAreBothRecorded() {
+        var view = sale("POS-M6-B");
+        String first = expired(view, "M6-B1"), second = expired(view, "M6-B2");
+        var third = charge(view, "M6-B3", null);
+        terminalPay.pay(third.attemptNo(), 1000);
+        terminal.apply(third.attemptNo(), "EV-M6-3");
+        for (String late : List.of(first, second)) {
+            terminalPay.pay(late, 1000);
+            assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-" + late));
+            assertEquals("EXCEPTION|OVERPAID", attemptStatus(late));
+        }
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE store_order_no=? AND amount_minor>0",
+                Integer.class, view.storeOrderNo()));
+    }
+
+    /** M6：有异常收款没处理完，刷卡、出码都不许再发起；在收的还能作废 */
+    @Test
+    void anOpenExceptionStillBlocksNewCollections() {
+        var view = sale("POS-M6-C");
+        String late = expired(view, "M6-C1");
+        assertFalse(collect(view, "SOCM6C00000000000000000000000001", "QR").replayed());
+        collected("SOCM6C00000000000000000000000001");
+        terminalPay.pay(late, 900);
+        assertEquals(Outcome.EXCEPTION, terminal.apply(late, "EV-M6-C"));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> collect(view, "SOCM6C00000000000000000000000002", "QR"));
+        assertCode(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS, () -> charge(view, "M6-C2", null));
+        assertEquals("PENDING|", attemptStatus("SOCM6C00000000000000000000000001"));
+    }
+
     // ------------------------------------------------------------------ ADR-071 收款码 / 付款链接进收款尝试表（M6a）
 
     private ai.neargo.shop.trade.service.CollectionAttempts.Begun collect(StoreSaleView view, String no, String presentAs) {

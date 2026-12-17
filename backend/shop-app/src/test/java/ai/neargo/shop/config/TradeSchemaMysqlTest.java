@@ -34,7 +34,9 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_payment (id bigint PRIMARY KEY, tenant_no varchar(32), corrects_record_no varchar(32),"
                     + " offline_history json NULL)");
             old.execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY, attempt_no varchar(32) NOT NULL,"
-                    + " terminal_no varchar(64) NOT NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING')");
+                    + " terminal_no varchar(64) NOT NULL, store_order_no varchar(32) NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING',"
+                    + " active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('PENDING','EXCEPTION') THEN store_order_no END) STORED,"
+                    + " UNIQUE KEY uk_otp_active (active_key))");
             old.execute("CREATE TABLE ord_terminal_refund (id bigint PRIMARY KEY, tenant_no varchar(32), store_order_no varchar(32))");
             old.execute("CREATE TABLE ord_refund_obligation (id bigint PRIMARY KEY, store_order_no varchar(32), kind varchar(24))");
             old.execute("CREATE TABLE ord_after_sale (id bigint PRIMARY KEY, status varchar(10) NOT NULL DEFAULT 'APPLIED')");
@@ -63,6 +65,13 @@ class TradeSchemaMysqlTest {
                     .containsExactly("NORMAL", "DINE_BATCH", "NORMAL", "NORMAL", "NORMAL", "NORMAL", "DINE_BATCH");
             assertThat(root.queryForObject("SELECT is_nullable FROM information_schema.columns WHERE table_schema = ?"
                     + " AND table_name = 'ord_store_order' AND column_name = 'order_kind'", String.class, existing)).isEqualTo("NO");
+            // V5（M6）：异常收款不占唯一键，同单可以再有一笔异常、一笔在收；两笔在收仍挡住
+            old.update("INSERT INTO ord_terminal_payment (id, attempt_no, entry, store_order_no, status) VALUES"
+                    + " (3, 'TPA3', 'TERMINAL_READER', 'SO1', 'EXCEPTION'), (4, 'TPA4', 'TERMINAL_READER', 'SO1', 'EXCEPTION'),"
+                    + " (5, 'TPA5', 'TERMINAL_READER', 'SO1', 'PENDING')");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> old.update("INSERT INTO ord_terminal_payment"
+                    + " (id, attempt_no, entry, store_order_no, status) VALUES (6, 'TPA6', 'TERMINAL_READER', 'SO1', 'CREATING')"))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
             // V5（R4）：售后状态最长 19 位，原来 10 位放不下
             old.update("INSERT INTO ord_after_sale (id, status) VALUES (1, 'WAIT_OFFLINE_REFUND')");
             assertThat(new JdbcTemplate(oldDs).queryForObject(

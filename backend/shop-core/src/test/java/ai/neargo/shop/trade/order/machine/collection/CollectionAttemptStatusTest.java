@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 
 class CollectionAttemptStatusTest {
 
-    /** 占用名单与库里生成列 active_key 的名单一致：改一边不改另一边，唯一键就挡不住第二笔收款 */
+    /** 在收的名单与库里生成列 active_key 的名单一致：改一边不改另一边，唯一键就挡不住第二笔收款 */
     @Test
     void activeListEqualsTheGeneratedColumn() throws IOException {
-        String ddl = Files.readString(Path.of("src/main/resources/db/n_trade/V1__trade_baseline.sql"));
+        String ddl = Files.readString(Path.of("src/main/resources/db/n_trade/V5__trade_alignment_and_active_key.sql"));
         var m = Pattern.compile("`active_key`.*?`status` IN (\\([^)]*\\)) THEN `store_order_no`").matcher(ddl);
         assertThat(m.find()).isTrue();
-        assertThat(list(m.group(1))).isEqualTo(CollectionAttemptStatus.ACTIVE);
+        assertThat(list(m.group(1))).isEqualTo(CollectionAttemptStatus.UNRESOLVED);
         assertThat(list(CollectionAttemptStatus.ACTIVE_SQL)).isEqualTo(CollectionAttemptStatus.ACTIVE);
     }
 
