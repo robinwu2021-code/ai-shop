@@ -512,11 +512,15 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
     }
 
     private void update(OrdTerminalPayment locked, String status, String failCode, Payment p, String eventId) {
-        attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId())
-                .set("status", status).set("fail_code", failCode).set("pay_order_no", p.payOrderNo())
+        // 行已在锁内，当前状态就是 locked 的。同状态重送（异常原因更新）只改回执资料，不算一次状态变化
+        var w = status.equals(locked.getStatus())
+                ? new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId()).set("settled_at", now())
+                        .set("updated_at", now()).setSql("version=version+1")
+                : CollectionAttemptStatus.settle(TENANT, locked.getAttemptNo(), Set.of(locked.getStatus()), status,
+                        now());
+        attempts.update(null, w.set("fail_code", failCode).set("pay_order_no", p.payOrderNo())
                 .set("paid_minor", p.paidMinor()).set("pay_channel", p.payChannel())
-                .set("channel_trade_no", p.channelTradeNo()).set("last_event_id", eventId)
-                .set("settled_at", now()).set("updated_at", now()).setSql("version=version+1"));
+                .set("channel_trade_no", p.channelTradeNo()).set("last_event_id", eventId));
     }
 
     // ------------------------------------------------------------------ 关单 / 退款推送（契约 §3.2）
@@ -637,9 +641,8 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                         f.operator()));
             }
             // fail_code 保留原异常原因，运营端已退回列表据此对账
-            attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", locked.getId())
-                    .set("status", RETURNED).set("refunded_minor", paid).set("last_event_id", eventId)
-                    .set("settled_at", now()).set("updated_at", now()).setSql("version=version+1"));
+            attempts.update(null, CollectionAttemptStatus.move(TENANT, locked.getAttemptNo(), Set.of(EXCEPTION),
+                    RETURNED, now()).set("refunded_minor", paid).set("last_event_id", eventId));
             log.info("[terminal-payment] 异常收款已整笔退回 attempt={} refund={} reason={}", locked.getAttemptNo(),
                     f.refundNo(), locked.getFailCode());
             return Outcome.APPLIED;

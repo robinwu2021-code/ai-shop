@@ -34,6 +34,39 @@ class CollectionAttemptStatusTest {
                 LocalDateTime.now())).isInstanceOf(IllegalArgumentException.class);
     }
 
+    /** 落定与迁移用同一张允许表；落定一律记收尾时间，迁移到占用状态时清掉 */
+    @Test
+    void settleFollowsTheSameRulesAndAlwaysStampsTheSettledTime() {
+        var now = LocalDateTime.now();
+        assertThatThrownBy(() -> CollectionAttemptStatus.settle("MAIN", "A", Set.of("SUCCEEDED"), "EXCEPTION", now))
+                .isInstanceOf(IllegalArgumentException.class);
+        var settled = CollectionAttemptStatus.settle("MAIN", "A", Set.of("PENDING"), "EXCEPTION", now);
+        var moved = CollectionAttemptStatus.move("MAIN", "A", Set.of("PENDING"), "EXCEPTION", now);
+        assertThat(settled.getSqlSet()).contains("status=").contains("settled_at=");
+        settled.getSqlSet();
+        moved.getSqlSet();
+        assertThat(settled.getParamNameValuePairs().values()).doesNotContainNull().contains(now);
+        assertThat(moved.getParamNameValuePairs().values()).containsNull();
+    }
+
+    /** 生产代码里只有本类写收款尝试的 status 列 */
+    @Test
+    void onlyThisClassWritesTheStatusColumnOfAnAttempt() throws IOException {
+        var direct = Pattern.compile("UpdateWrapper<OrdTerminalPayment>\\(\\)[^;]*?\\.set\\(\"status\"", Pattern.DOTALL);
+        try (var files = Files.walk(Path.of("..")) ) {
+            var hits = files.filter(f -> f.toString().contains("/src/main/java/") && f.toString().endsWith(".java"))
+                    .filter(f -> !f.getFileName().toString().equals("CollectionAttemptStatus.java"))
+                    .filter(f -> {
+                        try {
+                            return direct.matcher(Files.readString(f)).find();
+                        } catch (IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    }).map(f -> f.getFileName().toString()).sorted().toList();
+            assertThat(hits).as("绕过 CollectionAttemptStatus 直接写 status 的生产类").isEmpty();
+        }
+    }
+
     private static Set<String> list(String sql) {
         return Set.copyOf(Arrays.asList(sql.replaceAll("[()' ]", "").split(",")));
     }

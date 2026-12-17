@@ -199,6 +199,21 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 
 测试：`StoreOrderWriteGateTest`（新增，2 条：唯一写入点扫描、默认值与取值校验）及四个入口的现有场景测试，结果见提交说明。
 
+### 批次三（2026-12-17）
+
+档位：0 档。不动契约，状态取值与允许的变化都不变。
+
+| 编号 | 结论 | 说明 |
+|---|---|---|
+| S3 | 已修 | `StoreTerminalPaymentServiceImpl.update` 与异常收款整笔退回改走 `CollectionAttemptStatus`。新增 `settle`：允许表与 `move` 相同，收尾时间一律记上，保持终端回执原有的写法（异常收款也留到帐时刻）。同状态重送只更新回执资料，不算状态变化。新增测试守住「只有该类写 `status` 列」 |
+| S1 | 不改 | 两处写的是 K3 之前旧单的 1:1 合并支付单，都带 `status=WAIT_PAY` 条件。`PaymentMachine` 没有为门店场景建模：`PAY_SUCCEEDED` 只许通道触发，现金收齐不是通道；`CANCEL` 只许买家或平台，店员取消不在内。硬套要么谎报执行者，要么为一条将被淘汰的分支改状态机。K3 之后的门店订单没有合并支付单，这条分支随批次七一起消失 |
+| S2 | 不改，留待补测试 | `SandboxSkuSettlement.completeRefund` 用原生 SQL 把已完成改成已退款，带 `status='COMPLETED'` 条件。沙箱试卖整条链没有任何自动化测试，改写入方式无从验证；先补测试再改，归到批次五（退款统一） |
+| S4 | 不改 | `PaymentStatus` 缺 `WAIT_CHANNEL_PAY`、旧图 `OrderStateMachine` 并存，属于模型收敛，归批次七 |
+
+行为变化：终端回执遇到允许表以外的变化（例如已被换码替下的尝试收到刷卡成功）现在抛错重试，以前会直接写进去。终端尝试不会进入被替下状态，现有 115 条集成测试没有触发这种情况。
+
+测试：`StoreOrderMysqlTest` 115/115（本机 MySQL，`store_order_template` 模板库；批次一、二的改动也在这一轮里一并验证了）、`CollectionAttemptStatusTest` 4/4（新增 2 条）、`BizStoreOrderTerminalPaymentControllerTest` 6/6、`StoreOrderCollectionServiceTest` 10/10、`StoreOrderWriteGateTest` 2/2。
+
 ---
 
 ## 待确认
