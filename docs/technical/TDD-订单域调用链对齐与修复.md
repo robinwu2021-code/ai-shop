@@ -1,6 +1,6 @@
 # TDD 订单域 · 调用链对齐与修复
 
-> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五、七未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七未做，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
 >
 > 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
 > 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
@@ -119,7 +119,7 @@
 
 | 编号 | 问题 | 严重度 | 核实 |
 |---|---|---|---|
-| R1 | 六条退款路径并行（§1.5），金额校验、状态回写、库存回补各有各的实现 | 中 | 待核实 |
+| R1 | 六条退款路径并行（§1.5），金额校验、状态回写、库存回补各有各的实现 | 中 | **已撤回**：落帐只有一处，见 §4 批次五 |
 
 ### 2.5 读侧
 
@@ -264,6 +264,32 @@ B2 的「待确认 1」因此关闭：不需要查线上库，设计对账表已
 所以这条分支推送时，`pre-push` 的生成文档闸门仍会因后两行报红。
 
 顺带核实了「待确认 5、6」里的一件事：Pocket 仓库在本机 `~/work/pocket`。它的线上订单列表在开关 `orderPage` 关闭时仍调 `GET /biz/order` 且不带 `orderChannel`（`RemoteOnlineOrders.kt` 的 `list()`），所以后端的旧查询分支还在用，不能删。
+
+### 批次五（2026-12-17）：原定改法撤回，没有改代码
+
+原定「以 `StoreOrderRefundServiceImpl.refund` 为唯一执行点，其余五条路径改成调它的薄入口」。逐条读了代码，这件事的服务端部分在订单改造 C8 里已经做完，剩下的入口各有留着的原因。
+
+**R1 核实结果**：执行可以有多个入口，落帐只有一处。门店订单的退款最后都进 `StoreOrderSettlementServiceImpl`，其中部分退、原路退、终端退共用私有方法 `applyRefund`（改已退金额、退完经状态机转已退款、归还库存、发事件）。
+
+| 入口 | 现状 | 能不能并 |
+|---|---|---|
+| 统一退款 `/biz/store-orders/refunds` | 定计划、逐笔执行，现金记负数流水，刷卡交终端退款服务，其余调 near-pay 原路退 | 本身就是目标 |
+| 终端退款 `/biz/store-orders/{no}/terminal-refunds` | 统一退款的刷卡那一笔就是调它；单独的入口留给「凭店长授权单退刷卡」（统一退款要求操作人自己有退款权限）。落帐走 `recordTerminalRefund` → `applyRefund` | 不并。Pocket 在调 |
+| 旧现金退款 `/biz/payment/offline-record/refund` | 只许整单、单笔现金、未退过；自己写已退金额并经状态机转已退款，原收款行改为已冲回并记一行负数。读收款流水的查询两种写法都认（`MoneySummaryMapper`、`OrderPageQueryServiceImpl` 都取 `CONFIRMED` 与 `REVERSED`） | C8 文档写明等 Pocket 改用新入口后删。Pocket 现在还有 3 处在调 |
+| 支付页退款 `/biz/payment/refund` | 直接调 near-pay；退款结果经回执入口进 `recordCollectionRefund`，同样落帐。已有开关 `shop.pay.order-refund-only`（默认关），打开后属于门店订单的收款只能走统一退款 | 不用改代码，是开关何时打开的问题。12-17 的部署交接写明保持关闭 |
+| 异常收款退回 | 收了但核对不过的钱整笔退回，进 `recordCollectionReturn` / `recordTerminalReturn`，不算订单退款 | 不并，语义不同 |
+| 商城售后 `AfterSaleServiceImpl` | 线上订单的售后单 + `ord_refund_execution`，经 `RefundFinancialOwnerService` 找原支付退。有申请、审核、退货的流程 | 不并。和门店订单的即时退款是两种业务 |
+| 运营端掉单处理 `/ops/order-payment-resolutions` | 运营人工核对线上合并支付单的原支付并退 | 不并 |
+
+所以没有「六套各自的金额校验和回写」：门店订单一侧只有旧现金退款没走 `applyRefund`，它的前置条件很严（整单、单笔现金、未退过），和统一退款不会重复退。
+
+**S2 不改**。`SandboxSkuSettlement` 是 Oscar 候选环境的试卖桥：类注释写明只做测试用，开关 `shop.pay.sandbox-sku.enabled` 默认关，只认一家门店、一个商品、固定金额 100，它的表 `sandbox_sku_sale` 不在迁移里（手工装，脚本在 `deploy/ume/qa/oscar-sandbox-sku.sql`）。它退款时用自己的幂等键归还库存，事后还有一条查询专门核对这次归还；改成调统一落帐会归还两次库存。给它补自动化测试要先在测试库里手工建这张表，投入和它的用途不相称。建议等 Oscar 验收结束后整块删掉，而不是改造。
+
+**这一块真正剩下的事**，都不在本仓库的代码里：
+
+1. Pocket 把旧现金退款、支付页退款改成只走统一退款；
+2. 之后打开 `shop.pay.order-refund-only`，再删旧现金退款入口；
+3. 沙箱试卖桥什么时候可以删。
 
 ### 闸门报红核对（2026-12-17）
 
