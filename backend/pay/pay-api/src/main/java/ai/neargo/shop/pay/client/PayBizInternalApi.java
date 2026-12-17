@@ -116,6 +116,13 @@ public interface PayBizInternalApi {
     @PostExchange(PaymentInternalPaths.PREFIX + "/biz/standee-codes/resolve")
     PortResult<StandeeStore> standeeStore(@RequestBody StandeeRef ref);
 
+    record TerminalLookup(String operatorNo, String sn) {}
+    record TerminalBinding(String sn, String terminalNo, String merchantNo, String storeNo,
+                           String revision, String readerKit) {}
+
+    @PostExchange(PREFIX + "/terminal-profile")
+    PortResult<TerminalBinding> terminalProfile(@PathVariable("storeNo") String storeNo, @RequestBody TerminalLookup req);
+
     @PostExchange(PREFIX + "/collections")
     PortResult<CollectView> collect(@PathVariable("storeNo") String storeNo, @RequestBody CollectReq req);
 

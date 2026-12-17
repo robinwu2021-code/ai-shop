@@ -254,6 +254,7 @@ POST	/biz/my-spec-dims/{dimNo}/archive	/biz/my-spec-dims/${op.dimNo}/archive
 POST	/biz/my-spec-dims/{dimNo}/rename	/biz/my-spec-dim/rename
 POST	/biz/my-spec-dims/{dimNo}/rename	/biz/my-spec-dims/${op.dimNo}/rename
 POST	/biz/pay/v2/onboardings/{no}/draft/confirm	/biz/pay/v2/onboardings/$no/draft$tail
+POST	/biz/payment/terminal-profile	/biz/payment/terminal-profile
 POST	/biz/payment/collection	/biz/payment/collection
 POST	/biz/payment/links/{payOrderNo}/void	/biz/payment/link/void
 POST	/biz/payment/links/{payOrderNo}/void	/biz/payment/links/$no/void

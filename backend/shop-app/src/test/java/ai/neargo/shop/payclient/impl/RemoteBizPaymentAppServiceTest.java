@@ -31,6 +31,18 @@ class RemoteBizPaymentAppServiceTest {
     private final AuditLogPort audit = mock(AuditLogPort.class);
     private final RemoteBizPaymentAppService remote = new RemoteBizPaymentAppService(api, apiV2, audit);
 
+    @Test
+    void terminalProfileRefusesForeignStoreAndSignsOnlyMatchingSn() {
+        remote.configureTerminal("https://example.test", "0123456789abcdef0123456789abcdef");
+        var terminal = new PayBizInternalApi.TerminalBinding("SN-1", "T-POS-1", "PM-1", "ST-POS-1", "AE", "pocket-native-v1");
+        when(api.terminalProfile(any(), any())).thenReturn(PortResult.ok(terminal));
+        assertThatThrownBy(() -> remote.terminalProfile("OTHER", "SN-1")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> remote.terminalProfile("ST-POS-1", "SN-2")).isInstanceOf(BizException.class);
+        var profile = remote.terminalProfile("ST-POS-1", "SN-1");
+        assertThat(profile.activationProof()).isNotBlank();
+        assertThat(profile.terminalNo()).isEqualTo("T-POS-1");
+    }
+
     @BeforeEach
     void loginAsMerchant() {
         LoginUser m = LoginUser.merchant("MCH-A", "店主甲");

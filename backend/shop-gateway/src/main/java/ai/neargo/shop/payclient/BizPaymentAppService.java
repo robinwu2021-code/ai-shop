@@ -25,6 +25,13 @@ import java.util.Set;
  */
 public interface BizPaymentAppService {
 
+    record TerminalProfile(String sn, String terminalNo, String merchantNo, String storeNo,
+                           String readerKit, String endpoint, String activationProof) {
+        @Override public String toString() { return "TerminalProfile[redacted]"; }
+    }
+
+    TerminalProfile terminalProfile(String storeNo, String sn);
+
     List<GrantView> grants(String storeNo);
 
     GrantView grant(String storeNo, String appNo, Set<String> actions);
