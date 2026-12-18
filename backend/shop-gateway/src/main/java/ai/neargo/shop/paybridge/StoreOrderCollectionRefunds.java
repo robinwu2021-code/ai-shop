@@ -47,7 +47,8 @@ public class StoreOrderCollectionRefunds implements CollectionRefundPort {
         return result(online.getObject().refundLate(bizType, payOrderNo, amountMinor, outRefundNo, operatorNo, reason));
     }
 
-    private static Result result(PaymentPort.RefundHandle handle) {
+    /** 没装支付服务时没有回执：什么都没发出去，报依赖不可用，不能当成退款失败 */
+    static Result result(PaymentPort.RefundHandle handle) {
         if (handle == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
         return new Result(handle.payRefundNo(), status(handle.status()), null, handle.errorCode(), null);
     }
