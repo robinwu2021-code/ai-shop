@@ -1,6 +1,6 @@
 # TDD 订单域 · 调用链对齐与修复
 
-> 状态：**实施中**（2026-12-17；批次一、二、三、四、六、八已提交，五核实后撤回，七核实后只做了两件小清理，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
+> 状态：**已合入 main**（2026-12-18，交接见 [docs/handoff/order-domain-align-2026-12-18](../handoff/order-domain-align-2026-12-18/README.md)；批次一、二、三、四、六、八已提交，五核实后撤回，七核实后只做了两件小清理，见 §4）· 代码基线：`origin/main` @ `325106d34` · 分支：`claude/order-domain-align`
 >
 > 本篇三部分：§1 调用链（现状）、§2 待修复问题清单、§3 修复方案（对照 §1 的环节与 §2 的编号）。
 > 路径缩写：`SC` = `backend/shop-core/src/main/java/ai/neargo/shop/trade`，`GW` = `backend/shop-gateway/src/main/java/ai/neargo/shop`。
