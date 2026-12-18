@@ -1663,6 +1663,9 @@ class StoreOrderMysqlTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_payment WHERE store_order_no=? AND entry='COLLECT_LINK'"
                 + " AND status='PENDING' AND pay_order_no='PYO-OD5'", Integer.class, r.storeOrderNo()));
         settlements.attachCollection(collection("PYO-OD5", "S1", r.storeOrderNo(), "TWD", 45600));
+        var detail = salePayments(r.storeOrderNo()).getFirst();
+        assertEquals("COLLECT_LINK", detail.payEntry());
+        assertEquals("ORIGINAL", detail.refundRoute());
         assertEquals("READY", orders.get(CLERK, r.storeOrderNo()).invoiceReadiness().state());
         assertEquals("PAID", jdbc.queryForObject("SELECT pay_state FROM ord_store_order WHERE store_order_no=?", String.class, r.storeOrderNo()));
     }
@@ -2165,6 +2168,19 @@ class StoreOrderMysqlTest {
         collectionAttempts.created(no, "PYO-" + no, Instant.now().plusSeconds(300));
         collectionStatuses.byPayOrder.put("PYO-" + no,
                 new ai.neargo.shop.spi.pay.CollectionStatusPort.Status("PENDING", null));
+    }
+
+    @Test
+    void h5CardUsesOriginalRefundRoute() {
+        var web = sale("POS-WEB-CARD");
+        String id = "SOCWEBCARD0000000000000000000001";
+        collect(web, id, "QR");
+        collected(id);
+        assertTrue(settlements.attachCollection(new PaidCollection("PYO-" + id, "S1", web.storeOrderNo(),
+                "TWD", 1000, "NEWEBPAY", "CARD", "SHOW_QR")));
+        var online = salePayments(web.storeOrderNo()).getFirst();
+        assertEquals(List.of("CARD", "COLLECT_QR", "ORIGINAL"),
+                List.of(online.paymentMethod(), online.payEntry(), online.refundRoute()));
     }
 
     /** AC14、AC16：收款码记进同一张表、与终端收款双向互斥；终端发起时自动作废待付的收款码（Q2） */
@@ -2921,9 +2937,17 @@ class StoreOrderMysqlTest {
                 List.of(paid.getFirst().kind(), paid.getFirst().channel(), paid.getFirst().amountMinor(),
                         paid.getFirst().paymentMethod(), paid.getFirst().payDocumentNo()));
 
+        assertEquals("TERMINAL_WALLET_QR", paid.getFirst().payEntry());
+        assertEquals("TERMINAL", paid.getFirst().refundRoute());
         var cash = sale("POS-AS3-CASH");
         pay(cash, 1000);
         var offline = salePayments(cash.storeOrderNo());
+        assertEquals("CASH", offline.getFirst().refundRoute());
+        jdbc.update("UPDATE ord_store_order SET pay_summary=NULL WHERE store_order_no=?", cash.storeOrderNo());
+        var cashRow = queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                List.of("STORE"), null, null, null, null, null, null, 5, null, null, cash.storeOrderNo())).items().getFirst();
+        assertEquals("CASH", cashRow.entry());
+        assertEquals("CASH", cashRow.paySummary());
         assertEquals(List.of("OFFLINE|OFFLINE|1000"), offline.stream()
                 .map(p -> p.kind() + "|" + p.channel() + "|" + p.amountMinor()).toList());
 
@@ -3003,6 +3027,7 @@ class StoreOrderMysqlTest {
                 .PaidFacts(null, null, null, null, null, null, null, "LINE_PAY", "SCAN_CUSTOMER")));
         var paid = terminal.get(TILL, view.storeOrderNo(), a.attemptNo(), false);
         assertEquals("LINE_PAY", paid.paymentMethod());
+        assertEquals("SCAN_CUSTOMER", salePayments(view.storeOrderNo()).getFirst().payEntry());
         assertEquals(List.of("LINE_PAY|SCAN_CUSTOMER"), jdbc.queryForList("SELECT CONCAT_WS('|',method,pay_entry) "
                 + "FROM ord_payment WHERE pay_order_no=? AND purpose='PAY'", String.class, paid.payOrderNo()));
 

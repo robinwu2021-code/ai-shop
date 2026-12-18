@@ -404,11 +404,15 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /** 门店销售单已入账的一笔收款（订单详情的付款明细）；终端收款连尝试表取实际付款方式与渠道交易号 */
     record SalePayment(String payOrderNo, String payChannel, long amountMinor, LocalDateTime atTime, String actor,
-            String paymentMethod, String channelTradeNo) {}
+            String paymentMethod, String channelTradeNo, String payEntry, String refundRoute) {}
 
     @Select("""
             SELECT p.pay_order_no, p.pay_channel, p.amount_minor, COALESCE(t.paid_at, p.received_at, p.created_at) AS at_time,
-                   p.recorded_by AS actor, t.payment_method, t.channel_trade_no
+                   p.recorded_by AS actor, COALESCE(t.payment_method, p.method) AS payment_method, t.channel_trade_no,
+                   CASE WHEN p.pay_entry='SCAN_CUSTOMER' THEN p.pay_entry
+                        ELSE COALESCE(t.entry, p.pay_entry) END AS pay_entry,
+                   CASE WHEN p.pay_order_no IS NULL THEN 'CASH'
+                        WHEN t.terminal_no IS NOT NULL THEN 'TERMINAL' ELSE 'ORIGINAL' END AS refund_route
               FROM ord_payment p
               LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no
              WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}
