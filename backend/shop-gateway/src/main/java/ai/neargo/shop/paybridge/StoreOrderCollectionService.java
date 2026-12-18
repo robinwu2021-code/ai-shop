@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
@@ -112,10 +113,19 @@ public class StoreOrderCollectionService {
                 new Create(storeOrderNo, presentAs, key, c.amountMinor(), c.expireMinutes()), c.subject());
     }
 
+    /** 商户会话的 SELF 是店员，非订单买家。与 StoreOrderServiceImpl.get 一样，仅按已授权主体和门店查本单。 */
+    private OrdSubOrder collectableOrder(String merchantNo, String storeNo, String orderNo) {
+        if (merchantNo == null || merchantNo.isBlank() || storeNo == null || storeNo.isBlank()
+                || orderNo == null || orderNo.isBlank()) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
+                .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.COLLECTABLE)));
+    }
+
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
-        OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
-                .eq("store_order_no", bizNo));
+        OrdSubOrder sub = collectableOrder(merchantNo, storeNo, bizNo);
         return sub == null ? null : sub.getStoreOrderNo();
     }
 
@@ -164,9 +174,7 @@ public class StoreOrderCollectionService {
     }
 
     Collection attempt(String merchantNo, String storeNo, String operatorNo, Create c, PayCall call) {
-        OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
-                .eq("store_order_no", c.storeOrderNo()));
+        OrdSubOrder sub = collectableOrder(merchantNo, storeNo, c.storeOrderNo());
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         long due = sub.getPayAmount() - settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
