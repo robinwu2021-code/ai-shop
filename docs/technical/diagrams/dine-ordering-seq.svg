@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1444 1406" width="1444" height="1406" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>堂食点餐流程：临时点菜单的对象与表</title>
+<desc>以表为泳道的点餐时序：开台写账单与占台；每轮开购物车点菜；送厨时重验报价、写批次与批次行（冻结行应收）并关闭购物车，受理事件建出品单；加菜重复上述步骤；已送厨的减菜写退菜单与退菜行并通知厨房处置；合并把乙账单的批次改挂甲账单；结帐冻结后建唯一正式订单收款，付清后账单关闭、释放占台。</desc>
+<defs>
+<marker id="h1b1f27" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker>
+<marker id="h0b4f8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b4f8a"/></marker>
+<marker id="hc1121f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c1121f"/></marker>
+</defs>
+<rect width="1444" height="1406" fill="#ffffff"/>
+<rect x="14" y="116" width="1416" height="138" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="133" font-size="12.5" font-weight="700" fill="#0b4f8a">① 开台</text>
+<rect x="14" y="270" width="1416" height="90" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="287" font-size="12.5" font-weight="700" fill="#0b4f8a">② 点菜（每轮一个购物车，未送厨可随意改）</text>
+<rect x="14" y="376" width="1416" height="240" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="393" font-size="12.5" font-weight="700" fill="#0b4f8a">③ 送厨（一次 = 一个批次，之后不改写）</text>
+<rect x="14" y="632" width="1416" height="42" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="649" font-size="12.5" font-weight="700" fill="#0b4f8a">④ 加菜 = 重复 ②③；未送厨的减菜只改购物车</text>
+<rect x="14" y="690" width="1416" height="186" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="707" font-size="12.5" font-weight="700" fill="#0b4f8a">⑤ 已送厨的减菜 / 换菜 / 缺菜退回</text>
+<rect x="14" y="892" width="1416" height="138" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="909" font-size="12.5" font-weight="700" fill="#0b4f8a">⑥ 换台 / 合并（账单不变 / 批次改挂）</text>
+<rect x="14" y="1046" width="1416" height="282" rx="8" fill="#eef3f9" stroke="#c9ced6"/>
+<text x="24" y="1063" font-size="12.5" font-weight="700" fill="#0b4f8a">⑦ 结帐（唯一一张正式订单）</text>
+<line x1="90" y1="72" x2="90" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="12" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="90" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">前台 / 顾客</text>
+<line x1="248" y1="72" x2="248" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="170" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="248" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">账单（根）</text>
+<text x="248" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_check</text>
+<line x1="406" y1="72" x2="406" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="328" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="406" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">占台</text>
+<text x="406" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_table_occupancy</text>
+<line x1="564" y1="72" x2="564" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="486" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="564" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">购物车</text>
+<text x="564" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_check_cart / _item</text>
+<line x1="722" y1="72" x2="722" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="644" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="722" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">批次 + 批次行</text>
+<text x="722" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_order_batch / _line</text>
+<line x1="880" y1="72" x2="880" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="802" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="880" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">退菜</text>
+<text x="880" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_return / _item</text>
+<line x1="1038" y1="72" x2="1038" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="960" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="1038" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">厨房</text>
+<text x="1038" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_kitchen_*</text>
+<line x1="1196" y1="72" x2="1196" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="1118" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="1196" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">结帐单</text>
+<text x="1196" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">fnb_settlement</text>
+<line x1="1354" y1="72" x2="1354" y2="1360" stroke="#c9ced6" stroke-width="1.5"/>
+<rect x="1276" y="14" width="156" height="58" rx="6" fill="#ffffff" stroke="#1b1f27"/>
+<text x="1354" y="36" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">正式订单</text>
+<text x="1354" y="54" text-anchor="middle" font-size="10.5" fill="#5a6070" font-family="Menlo,monospace">ord_store_order</text>
+<line x1="90" y1="166" x2="245" y2="166" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="169.0" y="159" text-anchor="middle" font-size="12.5" fill="#1b1f27">开台</text>
+<text x="169.0" y="181" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">status = OPEN</text>
+<line x1="248" y1="214" x2="403" y2="214" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="327.0" y="207" text-anchor="middle" font-size="12.5" fill="#1b1f27">占桌</text>
+<text x="327.0" y="229" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">check_no</text>
+<line x1="90" y1="320" x2="561" y2="320" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="327.0" y="313" text-anchor="middle" font-size="12.5" fill="#1b1f27">开购物车 / 加减改行</text>
+<text x="327.0" y="335" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">check_no · cart_version</text>
+<line x1="90" y1="426" x2="719" y2="426" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="406.0" y="419" text-anchor="middle" font-size="12.5" fill="#1b1f27">提交</text>
+<text x="406.0" y="441" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">按 cart_version 防并发</text>
+<path d="M722 474 h34 v18 h-30" fill="none" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="764" y="480" font-size="12.5" fill="#1b1f27">重验报价 + 取库存需求计划</text>
+<text x="764" y="496" font-size="11" fill="#5a6070" font-family="Menlo,monospace">frozen_request · 行应收（新增列）</text>
+<line x1="722" y1="528" x2="567" y2="528" stroke="#1b1f27" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#h1b1f27)"/>
+<text x="643.0" y="521" text-anchor="middle" font-size="12.5" fill="#1b1f27">关闭购物车</text>
+<line x1="722" y1="576" x2="1035" y2="576" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="880.0" y="569" text-anchor="middle" font-size="12.5" fill="#1b1f27">DINING_ORDER_ACCEPTED</text>
+<text x="880.0" y="591" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">出品单 + 工位任务 · 送厨单打印（待接）</text>
+<line x1="90" y1="740" x2="877" y2="740" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="485.0" y="733" text-anchor="middle" font-size="12.5" fill="#1b1f27">退菜（原因 + 操作人）</text>
+<text x="485.0" y="755" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">food_line_no · qty · 扣减额（新增列）</text>
+<line x1="880" y1="788" x2="1035" y2="788" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="959.0" y="781" text-anchor="middle" font-size="12.5" fill="#1b1f27">DINING_ORDER_CHANGED</text>
+<text x="959.0" y="803" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">停做 / 损耗 · 退菜单打印（待接）</text>
+<line x1="1038" y1="836" x2="883" y2="836" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#hc1121f)"/>
+<text x="959.0" y="829" text-anchor="middle" font-size="12.5" fill="#c1121f">缺菜退回 → 生成退菜行</text>
+<text x="959.0" y="851" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">待做</text>
+<line x1="90" y1="942" x2="403" y2="942" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="248.0" y="935" text-anchor="middle" font-size="12.5" fill="#1b1f27">换台、加桌</text>
+<text x="248.0" y="957" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">fnb_table_operation</text>
+<line x1="90" y1="990" x2="719" y2="990" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#hc1121f)"/>
+<text x="406.0" y="983" text-anchor="middle" font-size="12.5" fill="#c1121f">合并：乙账单的批次与购物车改挂甲</text>
+<text x="406.0" y="1005" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">check_no 改写 · 待做</text>
+<line x1="90" y1="1096" x2="1193" y2="1096" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="643.0" y="1089" text-anchor="middle" font-size="12.5" fill="#1b1f27">发起：冻结 Σ行应收 − Σ扣减</text>
+<text x="643.0" y="1111" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">FROZEN · 账单锁住送厨</text>
+<line x1="1196" y1="1144" x2="1351" y2="1144" stroke="#1b1f27" stroke-width="1.4" marker-end="url(#h1b1f27)"/>
+<text x="1275.0" y="1137" text-anchor="middle" font-size="12.5" fill="#1b1f27">建单 → 收款</text>
+<text x="1275.0" y="1159" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">ord_item.source_batch_no · ord_payment</text>
+<line x1="1354" y1="1192" x2="1199" y2="1192" stroke="#1b1f27" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#h1b1f27)"/>
+<text x="1275.0" y="1185" text-anchor="middle" font-size="12.5" fill="#1b1f27">付清 → SETTLED</text>
+<text x="1275.0" y="1207" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">STORE_ORDER_PAID</text>
+<line x1="1196" y1="1240" x2="251" y2="1240" stroke="#1b1f27" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#h1b1f27)"/>
+<text x="722.0" y="1233" text-anchor="middle" font-size="12.5" fill="#1b1f27">账单 CLOSED</text>
+<text x="722.0" y="1255" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">取消结帐则回 OPEN</text>
+<line x1="248" y1="1288" x2="403" y2="1288" stroke="#1b1f27" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#h1b1f27)"/>
+<text x="327.0" y="1281" text-anchor="middle" font-size="12.5" fill="#1b1f27">释放占台</text>
+<text x="327.0" y="1303" text-anchor="middle" font-size="11" fill="#5a6070" font-family="Menlo,monospace">清台</text>
+<text x="20" y="1388" font-size="13" font-weight="700" fill="#1b1f27">红色 = 待做。临时点菜单 = 账单 + 购物车行 + 批次行 − 退菜行；不另建表。</text>
+</svg>

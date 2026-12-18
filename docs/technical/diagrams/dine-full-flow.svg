@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1630 900" width="1630" height="900" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>餐饮堂食全量流程：临时点菜单从开台到售后</title>
+<desc>五条泳道（前台、临时点菜单、厨房、打印、订单与收款）乘七个阶段（开台、点菜、送厨、制作出品、用餐中变更、结账、售后）。临时点菜单 = 账单加其下全部送厨批次，结账前在 POS 订单列表以未结账一行显示；加菜追加新批次再送厨，减菜追加退菜单并扣应收，厨房缺料可退回前台；结账时冻结并建一桌唯一一张正式订单收款，付清后列为已结账；结账后退菜走门店订单退款。红色虚线为待做或未接，蓝色为本方案新增的展示。</desc>
+<defs>
+<marker id="f1b1f27" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker>
+<marker id="f0b4f8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0b4f8a"/></marker>
+<marker id="fc1121f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c1121f"/></marker>
+</defs>
+<rect width="1630" height="900" fill="#ffffff"/>
+<rect x="0" y="50" width="1630" height="150" fill="#f4f5f7"/>
+<line x1="0" y1="200" x2="1630" y2="200" stroke="#c9ced6"/>
+<text x="14" y="130.0" font-size="13" font-weight="700" fill="#1b1f27">前台 POS / 顾客</text>
+<rect x="0" y="200" width="1630" height="200" fill="#ffffff"/>
+<line x1="0" y1="400" x2="1630" y2="400" stroke="#c9ced6"/>
+<text x="14" y="296.0" font-size="13" font-weight="700" fill="#1b1f27">临时点菜单</text>
+<text x="14" y="314.0" font-size="13" font-weight="700" fill="#1b1f27">（账单 + 送厨批次）</text>
+<rect x="0" y="400" width="1630" height="145" fill="#f4f5f7"/>
+<line x1="0" y1="545" x2="1630" y2="545" stroke="#c9ced6"/>
+<text x="14" y="477.5" font-size="13" font-weight="700" fill="#1b1f27">厨房 / KDS</text>
+<rect x="0" y="545" width="1630" height="105" fill="#ffffff"/>
+<line x1="0" y1="650" x2="1630" y2="650" stroke="#c9ced6"/>
+<text x="14" y="602.5" font-size="13" font-weight="700" fill="#1b1f27">打印</text>
+<rect x="0" y="650" width="1630" height="150" fill="#f4f5f7"/>
+<line x1="0" y1="800" x2="1630" y2="800" stroke="#c9ced6"/>
+<text x="14" y="730.0" font-size="13" font-weight="700" fill="#1b1f27">订单与收款</text>
+<line x1="0" y1="50" x2="1630" y2="50" stroke="#c9ced6"/>
+<line x1="140" y1="0" x2="140" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="235.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">开台</text>
+<line x1="330" y1="0" x2="330" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="425.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">点菜</text>
+<line x1="520" y1="0" x2="520" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="615.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">送厨</text>
+<line x1="710" y1="0" x2="710" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="805.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">制作出品</text>
+<line x1="900" y1="0" x2="900" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="1025.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">用餐中变更</text>
+<line x1="1150" y1="0" x2="1150" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="1275.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">结账</text>
+<line x1="1400" y1="0" x2="1400" y2="800" stroke="#c9ced6" stroke-dasharray="2 4"/>
+<text x="1510.0" y="32" text-anchor="middle" font-size="14" font-weight="700" fill="#1b1f27">售后</text>
+<path d="M235 135 V256" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="241" y="200" text-anchor="start" font-size="12" fill="#1b1f27">建单</text>
+<path d="M235 334 V670" fill="none" stroke="#0b4f8a" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#f0b4f8a)"/>
+<text x="241" y="600" text-anchor="start" font-size="12" fill="#0b4f8a">列表显示</text>
+<path d="M425 135 V266" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="431" y="200" text-anchor="start" font-size="12" fill="#1b1f27">暂存</text>
+<path d="M510 110 H528" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<path d="M615 135 V256" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="621" y="200" text-anchor="start" font-size="12" fill="#1b1f27">提交</text>
+<path d="M615 334 V438" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="621" y="395" text-anchor="start" font-size="12" fill="#1b1f27">受理事件</text>
+<path d="M615 500 V570" fill="none" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fc1121f)"/>
+<text x="621" y="540" text-anchor="start" font-size="12" fill="#c1121f">打印</text>
+<path d="M700 470 H718" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<path d="M910 90 H890 V238 H908" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="886" y="165" text-anchor="end" font-size="12" fill="#1b1f27">变更</text>
+<path d="M910 156 H900 V366 H908" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<path d="M910 228 H712 V452 H702" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="760" y="222" text-anchor="start" font-size="12" fill="#1b1f27">新批次再送厨</text>
+<path d="M1140 238 H1150 V502 H1142" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1156" y="420" text-anchor="start" font-size="12" fill="#1b1f27">处置</text>
+<path d="M910 440 H880 V302 H908" fill="none" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fc1121f)"/>
+<text x="876" y="380" text-anchor="end" font-size="12" fill="#c1121f">缺菜退回</text>
+<path d="M1025 526 V570" fill="none" stroke="#c1121f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fc1121f)"/>
+<text x="1031" y="552" text-anchor="start" font-size="12" fill="#c1121f">打印</text>
+<path d="M1275 135 V256" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1281" y="200" text-anchor="start" font-size="12" fill="#1b1f27">发起</text>
+<path d="M1275 334 V670" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1281" y="400" text-anchor="start" font-size="12" fill="#1b1f27">建正式订单、收款</text>
+<path d="M1336 672 V624" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1342" y="652" text-anchor="start" font-size="12" fill="#1b1f27">打印</text>
+<path d="M1275 724 V736" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<path d="M1390 686 H1404 V296 H1408" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1398" y="500" text-anchor="end" font-size="12" fill="#1b1f27">付清</text>
+<path d="M1600 110 H1612 V698 H1602" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1608" y="460" text-anchor="end" font-size="12" fill="#1b1f27">退款</text>
+<path d="M1505 672 V624" fill="none" stroke="#1b1f27" stroke-width="1.5" marker-end="url(#f1b1f27)"/>
+<text x="1511" y="652" text-anchor="start" font-size="12" fill="#1b1f27">打印</text>
+<rect x="150" y="85" width="170" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="235.0" y="104.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">开台 / 扫桌码</text>
+<text x="235.0" y="121.0" text-anchor="middle" font-size="11" fill="#5a6070">选桌、人数、授权点菜</text>
+<rect x="340" y="85" width="170" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="425.0" y="104.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">点菜</text>
+<text x="425.0" y="121.0" text-anchor="middle" font-size="11" fill="#5a6070">加减、选配、多人同点</text>
+<rect x="530" y="85" width="170" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="615.0" y="104.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">送厨（提交）</text>
+<text x="615.0" y="121.0" text-anchor="middle" font-size="11" fill="#5a6070">一次提交 = 一批</text>
+<rect x="910" y="66" width="230" height="48" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1025.0" y="84.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">加菜 / 减菜 / 换菜 / 催菜</text>
+<text x="1025.0" y="101.0" text-anchor="middle" font-size="11" fill="#5a6070">结账前随时可做</text>
+<rect x="910" y="132" width="230" height="48" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1025.0" y="150.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">合并 / 换台 / 加桌</text>
+<text x="1025.0" y="167.0" text-anchor="middle" font-size="11" fill="#5a6070">合并两张单：待做</text>
+<rect x="1160" y="85" width="230" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1275.0" y="104.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">结账</text>
+<text x="1275.0" y="121.0" text-anchor="middle" font-size="11" fill="#5a6070">现金 / 刷卡 / 扫码 / 付款码 / 链接 / 分次</text>
+<rect x="1410" y="85" width="190" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1505.0" y="104.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">退菜 / 退款</text>
+<text x="1505.0" y="121.0" text-anchor="middle" font-size="11" fill="#5a6070">原因 + 操作人</text>
+<rect x="150" y="258" width="170" height="76" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="2.6"/>
+<text x="235.0" y="282.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">临时点菜单 OPEN</text>
+<text x="235.0" y="299.0" text-anchor="middle" font-size="11" fill="#5a6070">账单 fnb_check</text>
+<text x="235.0" y="314.0" text-anchor="middle" font-size="11" fill="#5a6070">占台 fnb_table_occupancy</text>
+<rect x="340" y="268" width="170" height="56" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="425.0" y="282.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">未送厨的行</text>
+<text x="425.0" y="299.0" text-anchor="middle" font-size="11" fill="#5a6070">购物车 fnb_check_cart</text>
+<text x="425.0" y="314.0" text-anchor="middle" font-size="11" fill="#5a6070">可随意改</text>
+<rect x="530" y="258" width="170" height="76" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="2.6"/>
+<text x="615.0" y="282.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">送厨批次 #n</text>
+<text x="615.0" y="299.0" text-anchor="middle" font-size="11" fill="#5a6070">fnb_order_batch ACCEPTED</text>
+<text x="615.0" y="314.0" text-anchor="middle" font-size="11" fill="#5a6070">冻结价 · 不建核心单*</text>
+<rect x="910" y="212" width="230" height="52" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1025.0" y="232.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">加菜 = 新批次；减菜 = 退菜单</text>
+<text x="1025.0" y="249.0" text-anchor="middle" font-size="11" fill="#5a6070">fnb_return，扣应收</text>
+<rect x="910" y="276" width="230" height="52" rx="7" fill="#ffffff" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1025.0" y="296.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">缺菜退回：扣应收、通知换菜</text>
+<text x="1025.0" y="313.0" text-anchor="middle" font-size="11" fill="#5a6070">推送前台 · 待做</text>
+<rect x="910" y="340" width="230" height="52" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1025.0" y="360.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">合并临时单 / 改占台</text>
+<text x="1025.0" y="377.0" text-anchor="middle" font-size="11" fill="#5a6070">fnb_table_operation</text>
+<rect x="1160" y="258" width="230" height="76" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1275.0" y="282.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">冻结 → 收款中</text>
+<text x="1275.0" y="299.0" text-anchor="middle" font-size="11" fill="#5a6070">fnb_settlement FROZEN → COLLECTING</text>
+<text x="1275.0" y="314.0" text-anchor="middle" font-size="11" fill="#5a6070">此时不能加菜</text>
+<rect x="1410" y="258" width="190" height="76" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1505.0" y="282.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">已结账（只读）</text>
+<text x="1505.0" y="299.0" text-anchor="middle" font-size="11" fill="#5a6070">SETTLED · 账单关闭</text>
+<text x="1505.0" y="314.0" text-anchor="middle" font-size="11" fill="#5a6070">清台</text>
+<rect x="530" y="440" width="170" height="60" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="615.0" y="464.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">出品单 + 工位任务</text>
+<text x="615.0" y="481.0" text-anchor="middle" font-size="11" fill="#5a6070">fnb_kitchen_ticket / _task</text>
+<rect x="714" y="440" width="160" height="60" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="794.0" y="464.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">制作 → 出品 → 划菜</text>
+<text x="794.0" y="481.0" text-anchor="middle" font-size="11" fill="#5a6070">QUEUED / READY / SERVED</text>
+<rect x="910" y="416" width="230" height="48" rx="7" fill="#ffffff" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1025.0" y="434.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">缺料 / 沽清 → 退回前台</text>
+<text x="1025.0" y="451.0" text-anchor="middle" font-size="11" fill="#5a6070">VOID + 原因；自动退回待做</text>
+<rect x="910" y="478" width="230" height="48" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1025.0" y="496.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">退菜处置：停做 / 损耗</text>
+<text x="1025.0" y="513.0" text-anchor="middle" font-size="11" fill="#5a6070">RETURN_DISPOSE / LOSS</text>
+<rect x="530" y="572" width="170" height="50" rx="7" fill="#ffffff" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="615.0" y="591.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">送厨单（按工位）</text>
+<text x="615.0" y="608.0" text-anchor="middle" font-size="11" fill="#5a6070">KITCHEN · 未接</text>
+<rect x="910" y="572" width="230" height="50" rx="7" fill="#ffffff" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1025.0" y="591.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">退菜单 / 催菜单 / 换台单</text>
+<text x="1025.0" y="608.0" text-anchor="middle" font-size="11" fill="#5a6070">KITCHEN_VOID / URGE · 未接</text>
+<rect x="1160" y="572" width="108" height="50" rx="7" fill="#ffffff" stroke="#c1121f" stroke-width="1.4" stroke-dasharray="6 4"/>
+<text x="1214.0" y="591.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">预结单</text>
+<text x="1214.0" y="608.0" text-anchor="middle" font-size="11" fill="#5a6070">待确认</text>
+<rect x="1282" y="572" width="108" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1336.0" y="591.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">结账小票</text>
+<text x="1336.0" y="608.0" text-anchor="middle" font-size="11" fill="#5a6070">CASHIER_RECEIPT</text>
+<rect x="1410" y="572" width="190" height="50" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1505.0" y="591.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">退款小票</text>
+<text x="1505.0" y="608.0" text-anchor="middle" font-size="11" fill="#5a6070">REFUND_RECEIPT</text>
+<rect x="150" y="672" width="720" height="52" rx="7" fill="#e6eef8" stroke="#0b4f8a" stroke-width="1.4"/>
+<text x="510.0" y="692.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">POS 订单列表 · 未结账：临时点菜单一桌一行</text>
+<text x="510.0" y="709.0" text-anchor="middle" font-size="11" fill="#5a6070">金额 = 各批应收 − 退菜；随加减菜刷新（方案 A · 待做）</text>
+<rect x="1160" y="672" width="230" height="52" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1275.0" y="692.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">正式订单（一桌一张）</text>
+<text x="1275.0" y="709.0" text-anchor="middle" font-size="11" fill="#5a6070">ord_store_order NORMAL · ord_payment</text>
+<rect x="1160" y="738" width="230" height="48" rx="7" fill="#e6eef8" stroke="#0b4f8a" stroke-width="1.4"/>
+<text x="1275.0" y="756.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">POS 列表 · 已结账（含扫码付）</text>
+<text x="1275.0" y="773.0" text-anchor="middle" font-size="11" fill="#5a6070">PAID · 链到正式订单</text>
+<rect x="1410" y="672" width="190" height="52" rx="7" fill="#ffffff" stroke="#1b1f27" stroke-width="1.4"/>
+<text x="1505.0" y="692.0" text-anchor="middle" font-size="13" font-weight="700" fill="#1b1f27">门店订单退款 C8</text>
+<text x="1505.0" y="709.0" text-anchor="middle" font-size="11" fill="#5a6070">已退款 / 部分退款</text>
+<text x="345" y="476" font-size="12" fill="#0b4f8a">KDS 推送刷新（只带工位）→</text>
+<text x="14" y="830" font-size="12.5" fill="#1b1f27">实线框 = 已有；红色虚线 = 待做 / 未接；蓝色 = 本方案新增的展示。* 不建核心单见「V2 第二步」草稿，现状仍每批建一张核心点菜单。</text>
+<text x="14" y="854" font-size="12.5" fill="#5a6070">先付后吃：送厨前先建订单并付款，付清后才进厨房，其余同上。结账后退菜退到正式订单（C8）为待做，现状仍退在每批核心单上。</text>
+</svg>
