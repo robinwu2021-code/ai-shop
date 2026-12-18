@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>门店收款配置 · NearPay × Pocket</title>
+<link rel="stylesheet" href="proto.css">
+<body class="pr">
+<header><strong><i> N </i> NearPay <span> / </span> Pocket</strong><small>交互原型　·　仅本地演示，无真实交易</small><button id="reset">重置演示</button></header>
+<main>
+<div class="pr-intro"><div><small>PAYMENTS　 /　 01–06</small><h1>门店收款配置</h1></div><p>在运营端切换渠道或环境，对照 Pocket 的变化。<br>设备已激活，同店切换保留终端号和设备密钥。</p></div>
+<div class="pr-layout">
+<div><div class="pr-label">运营端 <small>NEARPAY　/　门店管理</small></div>
+<div class="pr-ops">
+<div class="pr-line"><div><small>门店 / 收款设置</small><h2>Oscar Retail QA 1121</h2></div><span class="pr-ok" id="rev"></span></div>
+<nav id="opsnav"><a href="#s01">收款方式</a><a href="#s02">渠道环境</a><a href="#s03">平台设备</a></nav>
+<figure id="s01"><figcaption><b>01 收款方式与指定渠道</b></figcaption><div id="methods"></div></figure>
+<figure id="s02"><figcaption><b>02 渠道账户与环境</b></figcaption><div id="envs"></div></figure>
+<figure id="s03"><figcaption><b>03 平台设备与激活</b></figcaption><div id="device"></div></figure>
+<div id="notice" role="status"></div>
+</div>
+<div class="pr-guide"><b>试一试</b><button data-do="guide">管理蓝新 POS 环境 ↗</button><button data-do="switch">只切刷卡渠道 ↗</button><button data-do="online">查看线上 Apple Pay ↗</button></div>
+</div>
+<div><div class="pr-label">Pocket <small>P3　/　实时预览</small></div>
+<div class="pr-phone" lang="zh-Hant"><div class="pr-line"><b>17:49</b><small>● 已連線　▰</small></div>
+<div class="pr-line"><b>Oscar Retail QA 1121</b><small id="synced"></small></div>
+<figure id="s04"><figcaption><b>04 快速收款與環境確認</b></figcaption><div id="checkout"></div></figure>
+<figure id="s05"><figcaption><b>05 設備與可用收款方式</b></figcaption><div id="status"></div></figure>
+<figure id="s06"><figcaption><b>06 收款預覽與交易快照</b></figcaption><div id="receipt"></div></figure>
+<nav id="mobile"><a href="#s04">收銀</a><a href="#s05">設備</a><a href="#s06">交易預覽</a></nav></div></div>
+</div>
+<footer>示例门店 · 账户仅显示尾号 · 备选收单机构为虚构示例 · 此页面不连接支付服务</footer>
+</main>
+<dialog id="edit"><div id="form"></div></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const methods=[
+ ['实体刷卡','實體刷卡','POS','CARD_PRESENT','NEWEBPAY_POS_CARD_ONETIME','感應、插卡或刷卡'],
+ ['Apple Pay','Apple Pay','POS','WALLET_TOKEN','NEWEBPAY_APPLEPAY_WEB','顧客掃碼後在網頁授權'],
+ ['网页信用卡','網頁信用卡','POS','FORM_POST','NEWEBPAY_CARD_ONETIME','顧客掃碼後在網頁填卡'],
+ ['Apple Pay','Apple Pay','ONLINE','WALLET_TOKEN','NEWEBPAY_APPLEPAY_WEB','商城或普通付款連結'],
+ ['网页信用卡','網頁信用卡','ONLINE','FORM_POST','NEWEBPAY_CARD_ONETIME','商城或普通付款連結'],
+ ['店员扫码','掃付款碼','POS','MERCHANT_SCAN','—','尚未開通掃碼產品']]
+let ops=1,phone=4,selected=0,rev=1,alt=false,bound=false,env,snap=null,msg='',changed=false
+const fresh=()=>({POS:false,ONLINE:false,ALT:false})
+env=fresh()
+const key=i=>i===0&&alt?'ALT':methods[i][2]
+const label=k=>k==='ALT'?'备选收单（演示）':'蓝新'
+const account=(k,test)=>k==='ALT'?(test?'TS02':'PR02'):(test?'SB01':'PR01')
+const title=i=>methods[i][0]+(i===1||i===2?' · 收款码':'')
+function route(i){
+ const k=key(i),test=env[k],off=i===5||((i===1||i===3)&&test)
+ return {i,k,test,off,name:k==='ALT'?'備選收單（示例）':'藍新',product:k==='ALT'?'DEMO_POS_CARD':methods[i][4],account:account(k,test),rev}
+}
+const badge=t=>'<span class="'+(t?'pr-sand':'pr-live')+'">'+(t?'沙箱':'正式')+'</span>'
+const row=(a,b)=>'<div class="pr-row"><small>'+a+'</small><b>'+b+'</b></div>'
+const signed='TF8D6801FFB184EB615729A54'
+function show(n){if(n<4)ops=n;else phone=n;draw()}
+function draw(){
+ for(let i=1;i<=6;i++)$('s0'+i).hidden=i!==ops&&i!==phone
+ document.querySelectorAll('.pr nav a').forEach(a=>a.classList.toggle('pr-active',[ops,phone].includes(+a.hash.slice(2))))
+ $('rev').textContent='已发布 · v'+rev
+ $('synced').textContent='已同步 v'+rev
+ $('notice').textContent=msg
+ $('methods').innerHTML=['POS','ONLINE'].map(k=>'<h3>'+(k==='POS'?'门店现场 · POS':'线上收银 · ONLINE')+'</h3>'+methods.map((m,i)=>{
+ if(m[2]!==k)return ''
+ let r=route(i)
+ return '<div class="pr-method"><div><b>'+title(i)+'</b><small>'+m[3]+'</small></div><div>'+(i===5?'待配置':label(r.k))+'<small>'+r.product+'</small></div><div>'+(i===5?'—':badge(r.test))+'<small>'+(r.off?'未开通':'可用 · '+r.account)+'</small></div><button data-do="m'+i+'">'+(i===0?'换渠道':'详情')+'</button></div>'
+ }).join('')).join('')+'<p>手机贴近 P3 感应走实体刷卡。网页 Apple Pay 使用钱包令牌，两项独立配置。</p>'
+ $('envs').innerHTML='<p>每个渠道按场景独立生效。沙箱与正式账户分别管理，设备无需重新激活。</p>'+['POS','ONLINE','ALT'].map(k=>{
+ const ids=methods.map((m,i)=>i).filter(i=>i!==5&&key(i)===k)
+ return '<div class="pr-group"><div class="pr-line"><b>'+label(k)+' · '+(k==='ONLINE'?'ONLINE':'POS')+'</b>'+badge(env[k])+'</div><p>'+(ids.map(title).join(' / ')||'暂无收款方式使用')+'</p>'+row('正式账户','•••• '+account(k,false)+'　已验证')+row('沙箱账户',k==='POS'&&!bound?'<button data-do="bind">模拟绑定沙箱账户</button>':'•••• '+account(k,true)+(k==='ALT'?'　示例':'　Apple Pay 未开通'))+'<button class="pr-action" data-do="e'+k+'">切换到'+(env[k]?'正式':'沙箱')+'</button></div>'
+ }).join('')
+ $('device').innerHTML='<h3>平台终端</h3><div class="pr-group"><div class="pr-line"><b>SUNMI P3 · 0375</b><span class="pr-ok">已激活</span></div>'+row('序列号','P365258VJ0375')+row('终端号',signed)+row('所属门店','Oscar Retail QA 1121')+row('设备签名密钥','v1 · 有效')+row('激活时间','2026-12-17 17:32')+'</div><p>设备登记只关联平台和门店。更换门店才需要换绑。切换收款账户和环境不会删除密钥。</p><button data-do="register">查看设备登记表单</button> <button data-do="guide">管理渠道环境</button>'
+ const r=route(selected)
+ $('checkout').innerHTML='<h2>快速收款</h2><div class="pr-amount"><small>收款金額</small>NT$ 1</div>'+[0,1,2,5].map(i=>{
+ const x=route(i)
+ return '<button class="pr-choice '+(selected===i?'picked':'')+'" data-do="p'+i+'"><span>'+methods[i][1]+'<small>'+(i===5?'尚未開通':x.name+' · '+methods[i][5])+'</small></span>'+(x.off?'<small>暫停</small>':badge(x.test))+'</button>'
+ }).join('')+'<div class="pr-tip '+(r.test?'testing':'')+'">'+(r.off?'此方式未開通，請聯絡營運或改用其他方式。':(changed?'設定已變更，請重新確認。':'')+(r.test?'沙箱測試 · 不扣款，僅用測試資料':'正式環境 · 實際收款前請核對金額'))+'</div><button class="pr-main" data-do="pay" '+(r.off?'disabled':'')+'>'+(r.off?'此方式不可用':changed?'重新確認收款設定':'預覽收款 NT$1')+'</button>'
+ $('status').innerHTML='<h2>設備與收款</h2><div class="pr-tile"><span class="pr-ok">平台已啟用</span>'+row('本機序號','P365258VJ0375')+row('終端號',signed)+row('金鑰版本','v1')+'</div><h3>門店收款方式</h3><div class="pr-tile">'+[0,1,2,5].map(i=>{let x=route(i);return row(methods[i][1],x.off?'未開通':x.name+' '+badge(x.test))}).join('')+'</div><p>收款設定由營運管理。切換渠道不需重新啟用。</p><button class="pr-main" data-do="refresh">重新檢查</button>'
+ const z=snap||r
+ $('receipt').innerHTML='<h2>'+(snap?'交易快照':'收款路徑預覽')+'</h2><div class="pr-tile"><small>僅示意 · 未發起付款</small><h2>NT$ 1</h2>'+row('方式',methods[z.i][1])+row('渠道',z.i===5?'未設定':z.name)+row('環境',z.i===5?'—':badge(z.test))+row('收款帳戶',z.i===5?'—':'•••• '+z.account)+row('產品',z.product)+row('設定版本','v'+z.rev)+'</div><p>'+(snap?'後續查詢和退款沿用本筆設定。切換環境後，本頁保留原快照。':'選擇可用方式後，按「預覽收款」保存模擬快照。')+'</p><button class="pr-main" data-do="back">返回收銀</button>'
+}
+</script>
+<script>
+function popup(heading,html,commit,warning=false){
+ $('form').innerHTML='<h2>'+heading+'</h2>'+html+(commit?'<label>变更原因<input id="why" placeholder="填写原因后模拟发布" maxlength="100"></label>'+(warning?'<label><input id="agree" type="checkbox"> 已确认影响范围及正式扣款风险</label>':''):'')+'<div class="pr-end"><button id="cancel">返回</button>'+(commit?'<button class="pr-action" id="apply" disabled>模拟发布</button>':'')+'</div>'
+ $('edit').showModal()
+ $('cancel').onclick=()=>$('edit').close()
+ if(commit){
+ const valid=()=>$('why').value.trim()&&(!warning||$('agree').checked)
+ $('form').oninput=()=>$('apply').disabled=!valid()
+ $('apply').onclick=()=>{if(!valid())return;const before=route(selected);commit();rev++;const after=route(selected);changed=changed||before.k!==after.k||before.test!==after.test;msg='v'+rev+' 已发布 · 仅影响新交易 · 终端和密钥保持不变';$('edit').close();draw()}
+ }else $('form').oninput=null
+}
+function switchEnv(k){
+ let to=!env[k]
+ if(k==='POS'&&to&&!bound){popup('缺少蓝新 POS 沙箱账户','<p>请先为此门店模拟绑定已验证的沙箱账户。当前环境保持正式，系统不会自动改用其他账户。</p><button data-do="bind">模拟绑定账户</button>');return}
+ let affected=[0,1,2,3,4].filter(i=>key(i)===k)
+ popup('切换到'+(to?'沙箱':'正式')+'环境',row('渠道及场景',label(k)+' · '+(k==='ONLINE'?'ONLINE':'POS'))+row('账户',account(k,!to)+' → '+account(k,to))+affected.map(i=>row(title(i),to&&(i===1||i===3)?'暂停 · 未开通':to?'沙箱 · 仅供测试':'正式 · 真实扣款')).join('')+'<p>影响本店该场景的新交易。其他渠道、历史交易和设备激活状态保持不变。</p>',()=>env[k]=to,!to||affected.some(i=>i===1||i===3))
+}
+function changeCard(){
+ let dest=alt?'POS':'ALT'
+ popup('更换实体刷卡渠道',row('门店','Oscar Retail QA 1121')+row('渠道',label(key(0))+' → '+label(dest))+row('目标账户',account(dest,env[dest])+' '+badge(env[dest]))+row('产品',alt?'NEWEBPAY_POS_CARD_ONETIME':'DEMO_POS_CARD')+'<p>仅变更实体刷卡。Apple Pay 和网页信用卡仍走蓝新。备选机构为原型示例，未连接真实账户。</p>',()=>alt=!alt,!env[dest])
+}
+function go(n){show(n);location.hash='s0'+n}
+window.onhashchange=()=>{const n=Number(location.hash.slice(2));if(n>=1&&n<=6){show(n);if(innerWidth<940)$('s0'+n).scrollIntoView({block:'center'})}}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-do]');if(!b)return;let a=b.dataset.do
+ if(a==='bind'){$('edit').close();popup('模拟绑定沙箱账户',row('门店','Oscar Retail QA 1121')+row('渠道','蓝新 · POS · 沙箱')+row('可选账户','•••• SB01 · 已验证')+'<p>本例只有一个候选账户。绑定后仍使用正式环境，切换需另行发布。</p>',()=>bound=true);return}
+ if(a==='guide'){go(2);$('s02').scrollIntoView({block:'nearest'});return}
+ if(a.startsWith('e')){switchEnv(a.slice(1));return}
+ if(a==='switch'||a==='m0'){changeCard();return}
+ if(a==='online'||a.startsWith('m')){
+ let i=a==='online'?3:+a[1],r=route(i)
+ popup(title(i),row('场景',methods[i][2])+row('形态',methods[i][3])+row('渠道',i===5?'未配置':'蓝新')+row('产品',r.product)+(i===5?'<p>缺少支持店员扫码的产品。仅开通线上产品无法使用此入口。</p>':row('环境',badge(r.test))+row('状态',r.off?'未开通':'可用')+'<p>没有其他兼容渠道。可在渠道环境页检查账户与环境。</p>'));return}
+ if(a==='register'){popup('登记平台设备','<p>Oscar Retail QA 1121</p><label>设备序列号<input placeholder="扫描设备 SN"></label><label>设备名称（选填）<input placeholder="例如 前台 01"></label><p>登记后在 Pocket 登录本店并启用。此处无需选择收款渠道或账户。</p>');return}
+ if(/^p[0-9]$/.test(a)){selected=+a[1];changed=false;draw();return}
+ if(a==='pay'){if(route(selected).off)return;if(changed){changed=false;draw();return}snap=route(selected);go(6);return}
+ if(a==='refresh'){b.textContent='已同步 v'+rev;setTimeout(()=>{b.textContent='重新檢查'},1500);msg='已同步 v'+rev+' · 设备仍已激活';$('notice').textContent=msg;return}
+ if(a==='back')go(4)
+})
+$('reset').onclick=()=>{env=fresh();alt=bound=changed=false;rev=1;snap=null;selected=0;msg='';phone=4;go(1)}
+draw();window.onhashchange()
+</script>
+</body></html>

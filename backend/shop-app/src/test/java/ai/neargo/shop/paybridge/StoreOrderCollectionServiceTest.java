@@ -158,7 +158,8 @@ class StoreOrderCollectionServiceTest {
         verify(orders, org.mockito.Mockito.times(2)).create(any(), cmd.capture());
         var c = cmd.getValue();
         assertThat(c.source().orderKind()).isEqualTo("QUICK_PAY");
-        assertThat(c.invoiceTiming()).isEqualTo("MANUAL");
+        assertThat(c.invoiceTiming()).isNull();
+        assertThat(c.lines().get(0).name()).isNull();
         assertThat(c.remark()).isEqualTo("午餐");
         assertThat(c.currency()).isEqualTo("TWD");
         assertThat(c.lines()).singleElement().satisfies(l -> assertThat(l.unitPriceMinor()).isEqualTo(10000));

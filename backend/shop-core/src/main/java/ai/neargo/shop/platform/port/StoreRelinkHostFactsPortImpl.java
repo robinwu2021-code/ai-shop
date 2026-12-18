@@ -1,8 +1,11 @@
 package ai.neargo.shop.platform.port;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreRelinkHostFactsPort;
 import java.util.Map;
 import java.util.List;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -12,9 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
     private final NamedParameterJdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate member;
 
-    public StoreRelinkHostFactsPortImpl(JdbcTemplate jdbc) {
+    public StoreRelinkHostFactsPortImpl(JdbcTemplate jdbc,
+            @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource member) {
         this.jdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.member = new NamedParameterJdbcTemplate(member);
     }
 
     // History includes cancelled/voided and archived rows. A source-entity row without
@@ -80,6 +86,9 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
             trades |= Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table
                     + " WHERE tenant_no=:tenant AND entity_no=:entity)", scope, Boolean.class));
         }
+        // 券在会员营销库。发放、持有、使用都要先有模板，所以只看模板
+        trades |= Boolean.TRUE.equals(member.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM ent_template WHERE tenant_no=:tenant AND entity_no=:entity)", scope, Boolean.class));
         // Product data is not moved by N1. Even drafts, deleted goods and zero stock
         // retain the old entity owner; a sibling's entity-wide catalog also blocks retirement.
         for (String table : List.of("prd_goods", "prd_store_sku", "prd_catalog_item")) {

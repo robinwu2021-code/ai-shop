@@ -20,6 +20,8 @@
 | `49-trade-item-source-batch.sql` | `n_trade_full` | `ord_item` 加 `source_batch_no`：餐饮后付一桌结帐合成一张门店订单，行记来源批次（订单改造 V2，TDD-订单改造V2V3-餐饮结帐与先付）；I11 已在 44 | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于第一次餐饮后付结帐 |
 | `51-trade-after-sale-missing-columns.sql` | `n_trade_full` | `ord_after_sale` 补 `source_request_key`、`source_request_hash` 与唯一键，`ord_item` 补 `coupon_share_minor`：旧库有、新库漏建，缺了售后单读取报错；补完售后仍缺表（[审查单](../../../docs/technical/审查单-交易库-售后与订单行补列-2026-12-16.md)） | 是 | **.61 已执行，不要重跑**（12-16 04:29Z，见上线清单 §9）；先于新包，与 39 先后都行 |
 | `52-trade-dine-batch-pay-state.sql` | `n_trade_full` | 堂食后付点菜单没收钱也记成已付款的，改回未付款（只改数据；TDD-订单改造V2V3-餐饮结帐与先付） | 是 | **未执行，要用户批准**；新包起来、旧包停掉之后 |
+| `61-member-coupon-grant-precheck.sql` | `n_member` | 券迁移上线前核对六张 `ent_*` 表与额度表索引（只读） | 是 | 12-17 已在 .61 跑过，62 之后四段都没有输出 |
+| `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
@@ -387,6 +389,15 @@
 - 依据：用户 12-11 在本会话批准「执行脚本 31」。执行人：本会话，neargo 账号（`166:~/work/env/db61-admin.env`）经 166 上 `mysql:8.0.36` 客户端容器；脚本 sha256 `02ad0c0006ddfe5f…`，上传后一致。
 - 备份：`166:~/v2deploy/backup/n_base-perms-before-31-20261211-200407.sql`（`sys_function_point`、`sys_role_point` 一致性快照，212 KB）。
 - 结果：功能点 `ACT__PAY_TERMINAL_REGISTER`（终端：登记 / 支付中心 / MENU / DONE / 690）已建；授权 SUPER_ADMIN 的 register、verify（共 2 行）。重跑一次无新增。.81 未重启。
+
+### .61 n_member · 2026-12-17 09:08:39Z（UTC，北京时间 17:08）· 62（券迁移补列与索引）
+
+- 依据：用户 2026-12-17 在「优惠券缺表」会话里「可以，执行 62」。执行人：该会话，经 `~/deploy/v2-166-release-91ce0a3a6/mysqlw`（root），不加 `--force`；脚本取自提交 `2d8beb8aa`，上传后 sha256 与本地一致（`0bed2fea…c79a`）。
+- 执行前只读复核（09:07:55Z～09:08:08Z）：可写、无复制来源；`ent_use_intent`、`pmt_quota` 都是 0 行；七列、三个索引均不存在；没有连着 `n_member` 的会话，也没有其他未结束的事务。
+- 备份：`.61:~/backup/v2-166-release-20261217T090833Z/`——两张表执行前结构（`before-62.sql`，`Dump completed`）、所执行脚本、`SHA256SUMS`。
+- 结果：成功（EXIT=0，用时不足 1 秒）。重跑 61，四段都没有输出；两张表仍是 0 行。
+- 影响：现行包不读写这七列，不用重启。含券迁移的包还没发。
+- 回退：先确认没有新的用券记录，再删三个索引和七列（见脚本头）。
 
 ## 上线前置：试运行终端当日退款额度（P3 刷卡 review B6，2026-12-13 补记，未执行）
 

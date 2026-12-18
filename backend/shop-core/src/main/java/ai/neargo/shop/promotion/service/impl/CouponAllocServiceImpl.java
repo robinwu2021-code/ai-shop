@@ -237,7 +237,7 @@ public class CouponAllocServiceImpl implements CouponAllocService {
         int before = nz(uc.getTimesUsed());
         int used = before + 1;
         /*
-         * **带条件的 UPDATE 才是这里的锁**（与 CouponRedeemServiceImpl 同一手法）：已用次数必须还等于我读到的值、
+         * **带条件的 UPDATE 才是这里的锁**：已用次数必须还等于我读到的值、
          * 且仍是 UNUSED。此前是 updateById —— 并发两单都读到同一个次数，一单被乐观锁拒成 0 行却不报错，
          * 结果两单都用了券、次数只加一次。0 行即拒，下单事务整体回滚。
          */

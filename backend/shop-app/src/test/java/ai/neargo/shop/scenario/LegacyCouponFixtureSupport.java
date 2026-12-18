@@ -35,10 +35,10 @@ final class LegacyCouponFixtureSupport {
         var rule=new ai.neargo.shop.spi.entitlement.EntitlementDefinition("Old coupon","ORDER_COUPON","MERCHANT","CNY","CASH",100L,null,null,0L,null,
                 "COUNT",units,null,new ai.neargo.shop.spi.entitlement.EntitlementDefinition.Validity("ABSOLUTE",from,until,null,"GRANTED","ROLLING_DAYS","Asia/Shanghai"),
                 new ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope("ALL",List.of()),List.of("TARGETED"));
-        jdbc.update("INSERT INTO ent_instance(instance_no,template_version_no,grant_no,source_unit_key,user_no,entity_no,kind,status,rule_snapshot,unit_index,total_units,remaining_units,reserved_units,asset_seq,effective_from,effective_until,tenant_no,created_at,updated_at,created_by,updated_by) "
-                +"VALUES(?,?,?,?,?,'M0001','ORDER_COUPON','ACTIVE',?,1,?,?,0,1,?,?,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",
-                asset,"EV"+id,"G"+id,"K"+id,user,json.writeValueAsString(rule),units,units,java.time.LocalDateTime.ofInstant(from,java.time.ZoneOffset.UTC),java.time.LocalDateTime.ofInstant(until,java.time.ZoneOffset.UTC));
-        jdbc.update("INSERT INTO ent_ledger(entry_no,instance_no,asset_seq,biz_type,biz_key,units_delta,reserved_delta,after_units,after_reserved,occurred_at,tenant_no,created_at,updated_at,created_by,updated_by) "
+        jdbc.update("INSERT INTO ent_instance(instance_no,template_version_no,grant_no,user_no,entity_no,kind,status,rule_snapshot,unit_index,total_units,remaining_units,reserved_units,asset_seq,effective_from,effective_until,tenant_no,created_at,updated_at,created_by,updated_by) "
+                +"VALUES(?,?,?,?,'M0001','ORDER_COUPON','ACTIVE',?,1,?,?,0,1,?,?,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",
+                asset,"EV"+id,"G"+id,user,json.writeValueAsString(rule),units,units,java.time.LocalDateTime.ofInstant(from,java.time.ZoneOffset.UTC),java.time.LocalDateTime.ofInstant(until,java.time.ZoneOffset.UTC));
+        jdbc.update("INSERT INTO ent_ledger(entry_no,instance_no,asset_seq,biz_type,biz_no,units_delta,reserved_delta,after_units,after_reserved,occurred_at,tenant_no,created_at,updated_at,created_by,updated_by) "
                 +"VALUES(?,?,1,'GRANT',?,?,0,?,0,CURRENT_TIMESTAMP,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')","EL"+id,asset,"G"+id,units,units);
         return asset;
     }

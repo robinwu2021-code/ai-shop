@@ -2,7 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.service.CouponService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,8 +27,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * 商家建的券，顾客真的领得到、用得上（优惠券全链路梳理 批 1）。
  *
- * <p><b>此前这条链是断的</b>：B 端建券写新模型 {@code pmt_coupon}，C 端领券中心、领券、
- * 我的券、最优券试算只读老模型 {@code mkt_coupon} —— 商家建了券，顾客一张都看不到。
+ * <p><b>此前这条链是断的</b>：B 端建券写一套表，C 端领券中心、领券、
+ * 我的券、最优券试算读另一套 —— 商家建了券，顾客一张都看不到。
  * 这里从「商家建」一路走到「用它下单真的减了钱」，中间任何一环断了都会红。
  */
 @SpringBootTest
@@ -45,9 +45,14 @@ class CouponCenterFlowTest {
     @Autowired
     private ObjectMapper json;
     @Autowired
-    private CouponService couponService;
+    private CouponTemplateService couponService;
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
+    private ai.neargo.shop.spi.marketing.CouponPort couponPort;
+    @Autowired
+    private ai.neargo.shop.promotion.service.MarketingSummaryService summary;
 
     /** 本类建的券用完即停：进行中的「顾客领取」券会出现在别的用例的领券中心里 */
     private final List<String> created = new ArrayList<>();
@@ -83,9 +88,10 @@ class CouponCenterFlowTest {
         String userCouponNo = got.get("data").get("userCouponNo").asString();
 
         assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM pmt_user_coupon u JOIN pmt_coupon c ON c.coupon_no=u.coupon_no
-                WHERE u.user_coupon_no=? AND u.template_version_no=c.template_version_no
-                  AND c.issued_exposure_minor=500 AND u.issue_no IS NULL
+                SELECT COUNT(*) FROM ent_instance i JOIN ent_template t ON t.version_no=i.template_version_no
+                JOIN pmt_quota q ON q.target_no=t.template_no AND q.quota_dimension='TOTAL'
+                JOIN ent_grant g ON g.grant_no=i.grant_no
+                WHERE i.instance_no=? AND q.budget_used_minor=500 AND g.source_type='CLAIM' AND g.batch_no IS NULL
                 """, Integer.class, userCouponNo)).isEqualTo(1);
 
         assertThat(find(doGet("/mp/coupon", token).get("data"), "couponNo", couponNo).get("received").asBoolean())
@@ -108,6 +114,20 @@ class CouponCenterFlowTest {
         JsonNode lines = preview.get("data").get("discountLines");
         assertThat(find(lines, "kind", "COUPON")).as("减了却说不出是哪张券").isNotNull();
         assertThat(find(lines, "kind", "COUPON").get("amountMinor").asLong()).isEqualTo(500L);
+
+        long before = summary.summary(MERCHANT).monthDiscountMinor();
+        assertThat(summary.summary(MERCHANT).couponIssuing()).as("营销首页要数得到这张在发的券").isPositive();
+
+        JsonNode order = doPost("/mp/order", token,
+                "{\"fulfillment\":\"STORE_PICKUP\",\"pickupNo\":\"PP0001\",\"couponNo\":\"" + userCouponNo + "\"}");
+        assertThat(order.get("code").asInt()).as(order.toString()).isZero();
+        assertThat(status(token, userCouponNo)).as("下单成了，券就该用掉").isEqualTo("USED");
+        assertThat(summary.summary(MERCHANT).monthDiscountMinor() - before).as("券减的钱算进本月优惠").isEqualTo(500L);
+        String payNo = order.get("data").get("payOrderNo").asString();
+        // 取消端点眼下卡在打印记录表（biz_print_fact 测试结构缺列），这里走它调用的退券入口
+        couponPort.release(payNo);
+        assertThat(status(token, userCouponNo)).as("取消订单，券要回到券包").isEqualTo("UNUSED");
+        assertThat(summary.summary(MERCHANT).monthDiscountMinor()).as("退回的券不再算优惠").isEqualTo(before);
     }
 
     @Test
@@ -137,6 +157,10 @@ class CouponCenterFlowTest {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private String status(String token, String userCouponNo) throws Exception {
+        return find(doGet("/mp/coupon/mine", token).get("data"), "userCouponNo", userCouponNo).get("status").asString();
+    }
 
     private String save(String title, String issueMode) {
         return save(title, issueMode, 1_000L);

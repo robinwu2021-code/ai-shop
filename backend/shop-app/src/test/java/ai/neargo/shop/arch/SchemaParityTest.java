@@ -1,6 +1,7 @@
 package ai.neargo.shop.arch;
 
 import ai.neargo.shop.infra.H2FixtureProjection;
+import ai.neargo.shop.infra.PrintSchemaOverlay;
 import ai.neargo.shop.infra.SchemaDdl;
 
 import org.junit.jupiter.api.DisplayName;
@@ -81,6 +82,7 @@ class SchemaParityTest {
         }
         var projection = H2FixtureProjection.load(repository, migrations);
         projection.applyTables(migrated);
+        PrintSchemaOverlay.load(repository).applyTables(migrated);
         projection.verifyCommonFixture(Files.readString(testSchema));
         Set<String> inTest = new LinkedHashSet<>();
         collect(Files.readString(testSchema, StandardCharsets.UTF_8), inTest);

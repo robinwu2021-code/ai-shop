@@ -7,13 +7,15 @@ import ai.neargo.shop.member.service.MemberSegmentService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
-import ai.neargo.shop.promotion.entity.PmtApply;
+import ai.neargo.shop.promotion.entity.EntInstance;
+import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
-import ai.neargo.shop.promotion.entity.PmtUserCoupon;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.ApplyMapper;
-import ai.neargo.shop.promotion.mapper.PromotionMappers.UserCouponMapper;
+import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
+import ai.neargo.shop.promotion.mapper.EntUsageMapper;
+import ai.neargo.shop.promotion.service.CouponGrantService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.promotion.service.CouponWalletService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
-import ai.neargo.shop.promotion.service.CouponService;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.user.service.PersonService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -23,6 +25,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +46,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class StoreCodeRedeemTest {
 
     @Autowired
-    private CouponService couponService;
+    private CouponTemplateService couponService;
+
+    @Autowired
+    private CouponGrantService grants;
+
+    @Autowired
+    private CouponWalletService wallet;
 
     @Autowired
     private CouponRedeemService redeemService;
@@ -60,10 +70,10 @@ class StoreCodeRedeemTest {
     private PersonService personService;
 
     @Autowired
-    private UserCouponMapper userCouponMapper;
+    private EntInstanceMapper instances;
 
     @Autowired
-    private ApplyMapper applyMapper;
+    private EntUsageMapper usages;
 
     private static int seq = 6100;
 
@@ -88,13 +98,24 @@ class StoreCodeRedeemTest {
                 PmtCoupon.RELATIVE, null, null, 30,
                 PmtCoupon.ISSUE_TARGETED, PmtCoupon.REDEEM_STORE_CODE, timesTotal,
                 50, 1, null), "OP");
-        couponService.issue(e, c.couponNo(), seg, "OP");
+        grants.issue(e, c.couponNo(), seg, null, "OP", null, false);
 
-        PmtUserCoupon uc = userCouponMapper.selectOne(Wrappers.<PmtUserCoupon>lambdaQuery()
-                .eq(PmtUserCoupon::getCouponNo, c.couponNo()).last("limit 1"));
-        assertThat(uc.getRedeemCode()).as("到店核销的券必须有码 —— 没码买家出示不了任何东西")
+        var held = wallet.all(userNo).getFirst();
+        assertThat(held.couponNo()).isEqualTo(c.couponNo());
+        assertThat(held.redeemCode()).as("到店核销的券必须有码 —— 没码买家出示不了任何东西")
                 .isNotBlank();
-        return new String[]{e, uc.getRedeemCode(), uc.getUserCouponNo(), uc.getUserNo()};
+        return new String[]{e, held.redeemCode(), held.userCouponNo(), userNo};
+    }
+
+    private List<EntUsage> usagesOf(String userCouponNo) {
+        return usages.selectList(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getInstanceNo, userCouponNo));
+    }
+
+    /** 越过 3 秒连点窗口：把上一次的使用时刻往前挪 */
+    private void passRepeatWindow(String userCouponNo) {
+        instances.update(Wrappers.<EntInstance>lambdaUpdate().eq(EntInstance::getInstanceNo, userCouponNo)
+                .isNotNull(EntInstance::getUsedAt)
+                .set(EntInstance::getUsedAt, LocalDateTime.now(ZoneOffset.UTC).minusSeconds(10)));
     }
 
     @Test
@@ -123,8 +144,7 @@ class StoreCodeRedeemTest {
         assertThat(r.remaining()).isZero();
         assertThat(r.duplicated()).isFalse();
 
-        PmtApply row = applyMapper.selectOne(Wrappers.<PmtApply>lambdaQuery()
-                .eq(PmtApply::getPromoNo, g[2]).last("limit 1"));
+        EntUsage row = usagesOf(g[2]).getFirst();
         assertThat(row.getStoreNo()).as("对账要知道货从哪家店出").isEqualTo(store(g[0]));
         assertThat(row.getOperatorNo()).as("不可逆动作必须记名").isEqualTo("STAFF-1");
         assertThat(row.getRevertedAt()).as("线下核销不可撤销，这一列恒为空").isNull();
@@ -141,8 +161,7 @@ class StoreCodeRedeemTest {
         assertThat(again.timesUsed()).as("没有扣第二次").isEqualTo(1);
 
         // 只留一行核销记录：连点不该在对账里变成两次
-        assertThat(applyMapper.selectList(Wrappers.<PmtApply>lambdaQuery()
-                .eq(PmtApply::getPromoNo, g[2]))).hasSize(1);
+        assertThat(usagesOf(g[2])).hasSize(1);
     }
 
     @Test
@@ -151,23 +170,16 @@ class StoreCodeRedeemTest {
         String[] g = giveStoreCodeCoupon(3);
 
         for (int i = 1; i <= 3; i++) {
-            // 每次之间要越过 3 秒幂等窗口 —— 这里直接把上一行的时间往前挪
-            applyMapper.update(null, Wrappers.<PmtApply>lambdaUpdate()
-                    .eq(PmtApply::getPromoNo, g[2])
-                    .set(PmtApply::getAppliedAt, System.currentTimeMillis() - 10_000));
+            passRepeatWindow(g[2]);
             CouponRedeemService.RedeemResult r = redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1");
             assertThat(r.timesUsed()).isEqualTo(i);
             assertThat(r.usedUp()).as("第 %d 次", i).isEqualTo(i == 3);
         }
 
-        PmtUserCoupon uc = userCouponMapper.selectOne(Wrappers.<PmtUserCoupon>lambdaQuery()
-                .eq(PmtUserCoupon::getUserCouponNo, g[2]).last("limit 1"));
-        assertThat(uc.getStatus()).isEqualTo(PmtUserCoupon.USED);
+        assertThat(wallet.all(g[3]).getFirst().status()).isEqualTo("USED");
 
         // 用完之后再来一次：明确拒绝
-        applyMapper.update(null, Wrappers.<PmtApply>lambdaUpdate()
-                .eq(PmtApply::getPromoNo, g[2])
-                .set(PmtApply::getAppliedAt, System.currentTimeMillis() - 10_000));
+        passRepeatWindow(g[2]);
         assertThatThrownBy(() -> redeemService.redeem(g[0], g[1], store(g[0]), "STAFF-1"))
                 .isInstanceOf(BizException.class);
     }
@@ -201,12 +213,12 @@ class StoreCodeRedeemTest {
                 PmtCoupon.ISSUE_TARGETED, PmtCoupon.REDEEM_ORDER, 1,
                 50, 1, null), "OP");
 
-        var batch = couponService.issue(e, c.couponNo(), "@ALL", "OP");
+        var batch = grants.issue(e, c.couponNo(), "@ALL", null, "OP", null, false);
         org.assertj.core.api.Assertions.assertThat(batch.issued())
                 .as("★ 全部会员里那一个人应当收到").isEqualTo(1);
-        org.assertj.core.api.Assertions.assertThat(couponService.issue(e, c.couponNo(), "@SLEEPING", "OP").planned())
+        org.assertj.core.api.Assertions.assertThat(grants.issue(e, c.couponNo(), "@SLEEPING", null, "OP", null, false).planned())
                 .as("刚下过单的人不是沉睡会员").isZero();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> couponService.issue(e, c.couponNo(), "@NOPE", "OP"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> grants.issue(e, c.couponNo(), "@NOPE", null, "OP", null, false))
                 .isInstanceOf(ai.neargo.shop.common.BizException.class);
     }
 
@@ -221,7 +233,7 @@ class StoreCodeRedeemTest {
                 + " VALUES (?,?,?,'ACTIVE','MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", store(entityNo), entityNo, entityNo);
     }
 
-    /** 核销要核对门店属于这个主体（CouponRedeemServiceImpl → lockAndCheck），每个主体一家自己的店 */
+    /** 核销要核对门店属于这个主体（CouponUseServiceImpl → lockAndCheck），每个主体一家自己的店 */
     private static String store(String entityNo) {
         return "ST9-" + entityNo;
     }

@@ -5,7 +5,7 @@ import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.ActivityService;
-import ai.neargo.shop.promotion.service.CouponService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,7 +55,7 @@ class CheckoutOffersFlowTest {
     @Autowired
     private ActivityService activityService;
     @Autowired
-    private CouponService couponService;
+    private CouponTemplateService couponService;
 
     private String cut5;
     private String cut8;

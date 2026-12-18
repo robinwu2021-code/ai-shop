@@ -36282,6 +36282,55 @@
       "package": "ai.neargo.shop.content.entity"
     },
     {
+      "table": "ent_grant",
+      "class": "EntGrant",
+      "zh": "一次发放：发给了谁、因为什么（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_instance",
+      "class": "EntInstance",
+      "zh": "顾客手里的一张券（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_issue_batch",
+      "class": "EntIssueBatch",
+      "zh": "一次批量发放（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_ledger",
+      "class": "EntLedger",
+      "zh": "卡券流水：每次增减一行，按 assetSeq 排序（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_template",
+      "class": "EntTemplate",
+      "zh": "卡券模板的一版（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_usage",
+      "class": "EntUsage",
+      "zh": "使用记录：用了哪张券、抵了多少。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_use_intent",
+      "class": "EntUseIntent",
+      "zh": "一次用券：先占住，订单成了再算用掉，没成就放开（会员营销库）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
       "table": "file_export",
       "class": "FileExport",
       "zh": "导出文件：各模块共用。",
@@ -37684,7 +37733,7 @@
     {
       "table": "pmt_quota",
       "class": "PmtActivityBudget",
-      "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
+      "zh": "额度的总量行（每个活动或券模板一行）：数量上限与已用、预算与已用、每人限量。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -39054,6 +39103,34 @@
         "name": "PROMO_ISSUE",
         "value": "PI",
         "zh": "发放批次：一次定向发券",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_GRANT",
+        "value": "PG",
+        "zh": "一次发放（ent_grant）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_LEDGER",
+        "value": "ELG",
+        "zh": "卡券流水（ent_ledger）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_USE",
+        "value": "EUI",
+        "zh": "一次用券意图（ent_use_intent）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "PROMO_USAGE",
+        "value": "EUG",
+        "zh": "使用记录（ent_usage）",
         "module": "shop-base"
       },
       {
@@ -43068,6 +43145,230 @@
         "module": "shop-core"
       },
       {
+        "host": "EntGrant",
+        "name": "ISSUE",
+        "value": "ISSUE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "CLAIM",
+        "value": "CLAIM",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "BATCH",
+        "value": "BATCH",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntInstance",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntInstance",
+        "name": "EXHAUSTED",
+        "value": "EXHAUSTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntInstance",
+        "name": "EXPIRED",
+        "value": "EXPIRED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntInstance",
+        "name": "REVOKED",
+        "value": "REVOKED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntInstance",
+        "name": "STORE_CODE_PREFIX",
+        "value": "SC",
+        "zh": "到店券的券号 = 前缀 + 8 位核销码",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntIssueBatch",
+        "name": "COMPLETED",
+        "value": "COMPLETED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntIssueBatch",
+        "name": "SINGLE_USER",
+        "value": "SINGLE_USER",
+        "zh": "平台发给指定的一个人。",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntLedger",
+        "name": "GRANT",
+        "value": "GRANT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntLedger",
+        "name": "HOLD",
+        "value": "HOLD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntLedger",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntLedger",
+        "name": "RELEASE",
+        "value": "RELEASE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntLedger",
+        "name": "REVERSE",
+        "value": "REVERSE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "ORDER_COUPON",
+        "value": "ORDER_COUPON",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntTemplate",
+        "name": "STORE_EXCHANGE",
+        "value": "STORE_EXCHANGE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "REVERSAL",
+        "value": "REVERSAL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "ENTITLEMENT",
+        "value": "ENTITLEMENT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "STANDARD",
+        "value": "STANDARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUsage",
+        "name": "REVERTED",
+        "value": "REVERTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "ORDER",
+        "value": "ORDER",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "HELD",
+        "value": "HELD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntUseIntent",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "PmtActivity",
         "name": "TRIGGER_NONE",
         "value": "NONE",
@@ -43289,6 +43590,13 @@
         "name": "NON_MEMBER",
         "value": "NON_MEMBER",
         "zh": "非本店会员 —— 拉新活动要的正是「还不是我的会员的人」",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityBudget",
+        "name": "TEMPLATE",
+        "value": "TEMPLATE",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -51995,7 +52303,9 @@
           "MERCHANT",
           "CATALOG",
           "STORE_STATE",
-          "ENTRY"
+          "BINDING",
+          "ACCOUNT",
+          "PRODUCT"
         ],
         "zh": "门店付款方式的不可开原因：null 开启。"
       },
@@ -52007,6 +52317,16 @@
           "OVERRIDE"
         ],
         "zh": "门店付款方式模式：INHERIT 跟随商户。"
+      },
+      {
+        "name": "PayStoreMethodScene",
+        "client": "b-app",
+        "values": [
+          "CARD_READER",
+          "POS_SCAN",
+          "ONLINE"
+        ],
+        "zh": "在哪里收：CARD_READER 刷卡机。"
       },
       {
         "name": "PaymentApplyStatus",
@@ -59345,6 +59665,14 @@
       "type": "String",
       "value": "\"\"",
       "zh": "主体池（不分店的那一档库存）在 prd_store_sku.store_no 上存空串：MySQL 上唯一键也不为空",
+      "module": "shop-core"
+    },
+    {
+      "host": "Used",
+      "name": "NONE",
+      "type": "Used",
+      "value": "new Used(null, 0, 0L)",
+      "zh": "",
       "module": "shop-core"
     },
     {

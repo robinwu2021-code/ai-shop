@@ -1648,15 +1648,22 @@ class StoreOrderMysqlTest {
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
         var req = new ai.neargo.shop.paybridge.StoreOrderCollectionService.QuickCollect(45600L, "午餐", 30, null, null, "REQ-OD5-00001");
+        invoices.items.put("DEFAULT", new InvoicePort.StoreItem("DEFAULT", "鮮乳", "EXEMPT", true));
         var r = service.collect("E1", "S1", "U1", req);
+        invoices.items.put("DEFAULT", new InvoicePort.StoreItem("DEFAULT", "飲料", "TAXABLE", true));
         assertEquals(r.storeOrderNo(), service.collect("E1", "S1", "U1", req).storeOrderNo());
         var row = jdbc.queryForMap("SELECT order_kind,remark,operator_no,invoice_timing,pay_amount FROM ord_store_order WHERE store_order_no=?",
                 r.storeOrderNo());
-        assertEquals(List.of("QUICK_PAY", "午餐", "U1", "MANUAL", 45600L), List.of(row.get("order_kind"), row.get("remark"),
-                row.get("operator_no"), row.get("invoice_timing"), row.get("pay_amount")));
+        assertEquals(List.of("QUICK_PAY", "午餐", "U1", 45600L), List.of(row.get("order_kind"), row.get("remark"),
+                row.get("operator_no"), row.get("pay_amount")));
+        assertNull(row.get("invoice_timing"), "沿用门店开票时机");
+        assertEquals("鮮乳|EXEMPT|STORE_ITEM", jdbc.queryForObject(
+                "SELECT CONCAT_WS('|',invoice_name,tax_class,invoice_data_source) FROM ord_item WHERE store_order_no=?",
+                String.class, r.storeOrderNo()), "备注独立，重放不随默认品项改变");
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM ord_terminal_payment WHERE store_order_no=? AND entry='COLLECT_LINK'"
                 + " AND status='PENDING' AND pay_order_no='PYO-OD5'", Integer.class, r.storeOrderNo()));
         settlements.attachCollection(collection("PYO-OD5", "S1", r.storeOrderNo(), "TWD", 45600));
+        assertEquals("READY", orders.get(CLERK, r.storeOrderNo()).invoiceReadiness().state());
         assertEquals("PAID", jdbc.queryForObject("SELECT pay_state FROM ord_store_order WHERE store_order_no=?", String.class, r.storeOrderNo()));
     }
 
@@ -3544,6 +3551,11 @@ class StoreOrderMysqlTest {
         @Override
         public StoreSettings storeSettings(Scope scope) {
             return settings;
+        }
+
+        @Override
+        public Optional<StoreItem> defaultStoreItem(Scope scope) {
+            return Optional.ofNullable(items.get("DEFAULT"));
         }
 
         @Override

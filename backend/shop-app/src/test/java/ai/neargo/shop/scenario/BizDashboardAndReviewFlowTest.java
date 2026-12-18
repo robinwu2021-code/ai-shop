@@ -482,7 +482,9 @@ class BizDashboardAndReviewFlowTest {
         String body = mvc().perform(post("/biz/campaign").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"" + type + "\",\"name\":\"" + name + "\",\"startAt\":" + now
-                                + ",\"endAt\":" + (now + 86400000L) + ",\"goodsNos\":[]}"))
+                                + ",\"endAt\":" + (now + 86400000L) + ",\"goodsNos\":[]"
+                                // 店铺券会同时建一张券，面额与发行量必填
+                                + ("COUPON".equals(type) ? ",\"discountMinor\":500,\"totalCount\":10" : "") + "}"))
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("data").get("campaignNo").asString();

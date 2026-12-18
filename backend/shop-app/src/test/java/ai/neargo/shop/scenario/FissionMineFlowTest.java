@@ -48,6 +48,9 @@ class FissionMineFlowTest {
         mm = new JdbcTemplate(data);
     }
 
+    @Autowired
+    private ai.neargo.shop.promotion.service.CouponTemplateService coupons;
+
     /** 活动与台账都是**共享种子**：不还原的话，后面的用例会读到我造的活动 */
     private String fissionNo;
     private String couponNo;
@@ -60,7 +63,7 @@ class FissionMineFlowTest {
             fissionNo = null;
         }
         if (couponNo != null) {
-            jdbc.update("DELETE FROM mkt_coupon WHERE coupon_no = ?", couponNo);
+            coupons.setStatus(CouponFixture.PLATFORM, couponNo, "ENDED");
             couponNo = null;
         }
     }
@@ -128,15 +131,8 @@ class FissionMineFlowTest {
 
     private void seedCampaign(long faceMinor, long thresholdMinor) {
         long now = System.nanoTime() % 1_000_000;
-        couponNo = "CP-FS-" + now;
+        couponNo = new CouponFixture(coupons).cash(CouponFixture.PLATFORM, "满 60 减 8", faceMinor, thresholdMinor, 200, 1);
         fissionNo = "FS-T-" + now;
-        jdbc.update("INSERT INTO mkt_coupon (coupon_no, title, type, face_minor, threshold_minor, "
-                        + "funder, total_count, received_count, per_user_limit, start_at, end_at, "
-                        + "status, tenant_no, created_at, updated_at, deleted) "
-                        + "VALUES (?, ?, 'FULL_CUT', ?, ?, 'PLATFORM', 200, 0, 1, ?, ?, 'ACTIVE', "
-                        + "'MAIN', NOW(), NOW(), 0)",
-                couponNo, "满 60 减 8", faceMinor, thresholdMinor,
-                System.currentTimeMillis() - 86_400_000L, System.currentTimeMillis() + 86_400_000L);
         mm.update("INSERT INTO pmt_activity (activity_no, entity_no, owner, name, trigger_type, benefit_type, "
                         + "benefit_ref, schedule_type, status, inviter_reward_count, invitee_reward_count, "
                         + "tenant_no, created_at, updated_at, deleted) "
