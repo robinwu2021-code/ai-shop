@@ -295,6 +295,14 @@ class PrintDatabaseAcceptanceTest {
                 } finally {
                     Files.write(diskFile, original);
                 }
+                if (type == ExportSourceType.INVOICE_PROOF) {
+                    new JdbcTemplate(context.getBean(DataSource.class)).update(
+                            "UPDATE file_export SET renderer_version = '1' WHERE export_no = ?", result.targetNo());
+                    var refreshed = facade.create(command, proofAction(actor, "refresh-proof"));
+                    assertNotEquals(result.targetNo(), refreshed.targetNo());
+                    assertEquals(refreshed.targetNo(), facade.create(command, proofAction(actor, "reuse-proof")).targetNo());
+                    assertArrayEquals(original, facade.readVerified(result.targetNo(), actor));
+                }
             }
             assertEquals(initialJobs, jobs.selectCount(null));
         } finally {
