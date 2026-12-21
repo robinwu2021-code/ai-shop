@@ -39,6 +39,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.KitchenQuantityPolicy;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
@@ -46,6 +47,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -112,6 +114,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
+    private final OrderBatchLock batchLock;
 
     public BusinessReturnServiceImpl(
             OrderBatchMapper batches,
@@ -139,6 +142,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        batchLock = new OrderBatchLock(batches, manager);
     }
 
     @Override
@@ -173,7 +178,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             replay(prior, actor, batchNo, requestHash);
             return get(entity, store, prior.getReturnNo());
         }
-        var initial = read(() -> batch(entity, store, batchNo, false));
+        var initial = read(() -> batch(entity, store, batchNo));
         eligible(initial);
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
         // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：这时没有零售的证据可取，退掉的数量只记在退菜单上，
@@ -194,11 +199,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         FnbReturn created;
         try {
             created =
-                    transaction(
-                            () -> {
-                                if (checkGuard != null)
-                                    checkGuard.lockBatchChecks(entity, store, batchNo);
-                                var batch = batch(entity, store, batchNo, true);
+                    underBatchLock(
+                            entity,
+                            store,
+                            batchNo,
+                            batch -> {
                                 var existing = byKey(entity, store, requestKey);
                                 if (existing != null) {
                                     replay(existing, actor, batchNo, requestHash);
@@ -338,11 +343,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         actor,
                         number,
                         json.writeValueAsString(request));
-        return transaction(
-                () -> {
-                    var initial = head(entity, store, number, false);
-                    BusinessReturnDocuments.read(initial, json);
-                    batch(entity, store, initial.getBatchNo(), true);
+        var initial = read(() -> head(entity, store, number, false));
+        BusinessReturnDocuments.read(initial, json);
+        return underBatchLock(
+                entity,
+                store,
+                initial.getBatchNo(),
+                ignored -> {
                     var row = head(entity, store, number, true);
                     BusinessReturnDocuments.read(row, json);
                     var previous =
@@ -706,15 +713,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 frozen);
     }
 
-    private FnbOrderBatch batch(String entity, String store, String number, boolean lock) {
+    private FnbOrderBatch batch(String entity, String store, String number) {
         var row =
                 batches.selectOne(
                         Wrappers.<FnbOrderBatch>lambdaQuery()
                                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                                 .eq(FnbOrderBatch::getEntityNo, entity)
                                 .eq(FnbOrderBatch::getStoreNo, store)
-                                .eq(FnbOrderBatch::getBatchNo, number)
-                                .last(lock ? "FOR UPDATE" : ""));
+                                .eq(FnbOrderBatch::getBatchNo, number));
         if (row == null) throw missing();
         return row;
     }
@@ -835,9 +841,20 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 request.reason());
     }
 
-    private <T> T transaction(Supplier<T> body) {
+    /** 先锁预点单、再锁批次（下单模块的锁），在锁里开退菜自己的事务写。 */
+    private <T> T underBatchLock(
+            String entity, String store, String batchNo, Function<FnbOrderBatch, T> body) {
+        Runnable checksFirst =
+                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(entity, store, batchNo);
         try {
-            return read(() -> write.execute(status -> body.get()));
+            return read(
+                    () ->
+                            batchLock.hold(
+                                    entity,
+                                    store,
+                                    batchNo,
+                                    checksFirst,
+                                    batch -> write.execute(status -> body.apply(batch))));
         } catch (ConcurrencyFailureException failure) {
             throw conflict();
         }

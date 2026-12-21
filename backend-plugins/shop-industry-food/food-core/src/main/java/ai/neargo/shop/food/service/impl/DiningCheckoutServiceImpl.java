@@ -7,7 +7,6 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
-import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -28,7 +27,8 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
-import ai.neargo.shop.spi.food.DiningOrderAccepted;
+import ai.neargo.shop.food.service.support.OrderBatchLock;
+import ai.neargo.shop.food.service.support.PrepaidBatchAcceptance;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PaymentVO;
@@ -78,7 +78,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 owner.getForStore(
                         new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()),
                         "SYSTEM",
-                        binding(batch, false).getPaymentRootNo());
+                        binding(batch).getPaymentRootNo());
         if (current.amendmentSourceHash() != null
                 || current.receivableAdjustmentMinor() != null
                         && current.receivableAdjustmentMinor() != 0) throw conflict();
@@ -117,6 +117,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
+    private final OrderBatchLock batchLock;
+    private final PrepaidBatchAcceptance acceptance;
 
     public DiningCheckoutServiceImpl(
             CheckCartService carts,
@@ -144,6 +146,9 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         this.clock = clock;
         this.write = new TransactionTemplate(manager);
         this.write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        this.batchLock = new OrderBatchLock(batches, manager);
+        this.acceptance = new PrepaidBatchAcceptance(batches, bindings, settlements, quotas, publisher, clock, manager);
     }
 
     private record Frozen(
@@ -173,7 +178,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         if (request == null) throw bad();
         hash(request.confirmationDigest());
         var batch = customerBatch(access, batchNo);
-        var binding = sql(() -> binding(batch, false));
+        var binding = sql(() -> binding(batch));
         String requestKey =
                 PricingSnapshotHash.of(List.of("FOOD_SETTLEMENT_KEY_V1", access.buyerNo(), key));
         String requestHash =
@@ -210,15 +215,16 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                         actual.currency(),
                         actual.amountMinor(),
                         actual.payDeadlineAt());
+        // 同一批次的冻结排队：先锁预点单、再由下单模块锁批次（订单对应只在锁批次时改），锁里开结帐自己的事务
+        Runnable checksFirst =
+                businessGuard == null
+                        ? null
+                        : () -> businessGuard.lockBatchChecks(
+                                batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());
         var saved =
-                transaction(
-                        () -> {
-                            if (businessGuard != null)
-                                businessGuard.lockBatchChecks(
-                                        batch.getEntityNo(),
-                                        batch.getStoreNo(),
-                                        batch.getBatchNo());
-                            var lockedBinding = binding(batch, true);
+                sql(() -> batchLock.hold(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), checksFirst,
+                        ignored -> write.execute(status -> {
+                            var lockedBinding = binding(batch);
                             if (!binding.getPaymentRootNo()
                                     .equals(lockedBinding.getPaymentRootNo())) throw conflict();
                             var existing = byKey(batch, requestKey);
@@ -267,7 +273,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             item.setScopeKey(scope);
                             items.insert(item);
                             return settlement;
-                        });
+                        })));
         return view(saved, batch, actual, false);
     }
 
@@ -416,48 +422,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         financial(source, batch, actual);
         if (!actual.readyToAccept() || !cashSuccess(actual))
             return view(reload(source), batch, actual, false);
-        var accepted =
-                transaction(
-                        () -> {
-                            binding(batch, true);
-                            var locked =
-                                    batch(
-                                            batch.getEntityNo(),
-                                            batch.getStoreNo(),
-                                            batch.getBatchNo(),
-                                            true);
-                            var settled =
-                                    settlement(
-                                            source.getEntityNo(),
-                                            source.getStoreNo(),
-                                            number,
-                                            access.buyerNo(),
-                                            true);
-                            if (!"SETTLED".equals(settled.getStatus())) throw conflict();
-                            if ("ACCEPTED".equals(locked.getStatus())) return locked;
-                            if (!"BOUND".equals(locked.getStatus())
-                                    || settlements.localReturnCount(
-                                                    locked.getEntityNo(), locked.getBatchNo())
-                                            != 0) throw conflict();
-                            quotas.consume(
-                                    locked.getEntityNo(), locked.getStoreNo(), locked.getBatchNo());
-                            locked.setStatus("ACCEPTED");
-                            locked.setAcceptedAt(now());
-                            if (batches.updateById(locked) != 1) throw conflict();
-                            publisher.publish(
-                                    new DiningOrderAccepted(
-                                            locked.getBatchNo(),
-                                            locked.getEntityNo(),
-                                            locked.getStoreNo(),
-                                            locked.getCheckNo(),
-                                            actual.orderNo(),
-                                            actual.subOrderNo(),
-                                            locked.getBusinessDate(),
-                                            locked.getFulfillment(),
-                                            locked.getAcceptedAt().toInstant(ZoneOffset.UTC)),
-                                    new PublishOptions("FOOD:BATCH:" + locked.getBatchNo(), 1));
-                            return locked;
-                        });
+        // 结帐单「已结清」是终态（只有已冻结的能取消）：锁外确认，受理交给下单模块
+        var settled = sql(() -> settlement(source.getEntityNo(), source.getStoreNo(), number, access.buyerNo(), false));
+        if (!"SETTLED".equals(settled.getStatus())) throw conflict();
+        var accepted = sql(() -> acceptance.accept(batch, actual.orderNo(), actual.subOrderNo()));
         return view(reload(source), accepted, actual, true);
     }
 
@@ -509,7 +477,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
             if (postpay == null) throw unsupported();
             return postpay.get(source);
         }
-        var batch = sql(() -> batch(entity, store, frozen(source).batchNo(), false));
+        var batch = sql(() -> batch(entity, store, frozen(source).batchNo()));
         return view(
                 source, batch, null,
                 false); // Staff read never receives a consumer's gateway credentials.
@@ -642,27 +610,25 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         return source;
     }
 
-    private FnbOrderBatch batch(String entity, String store, String number, boolean lock) {
+    private FnbOrderBatch batch(String entity, String store, String number) {
         var query =
                 Wrappers.<FnbOrderBatch>lambdaQuery()
                         .eq(FnbOrderBatch::getTenantNo, "MAIN")
                         .eq(FnbOrderBatch::getEntityNo, entity)
                         .eq(FnbOrderBatch::getStoreNo, store)
                         .eq(FnbOrderBatch::getBatchNo, number);
-        if (lock) query.last("FOR UPDATE");
         var row = batches.selectOne(query);
         if (row == null) throw missing();
         return row;
     }
 
-    private FnbCoreOrderBinding binding(FnbOrderBatch batch, boolean lock) {
+    private FnbCoreOrderBinding binding(FnbOrderBatch batch) {
         var query =
                 Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                         .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
                         .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
                         .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
                         .eq(FnbCoreOrderBinding::getStatus, "BOUND");
-        if (lock) query.last("FOR UPDATE");
         var row = bindings.selectOne(query);
         if (row == null) throw conflict();
         return row;

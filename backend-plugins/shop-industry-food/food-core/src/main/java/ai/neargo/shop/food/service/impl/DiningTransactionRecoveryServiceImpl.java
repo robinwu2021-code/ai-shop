@@ -19,6 +19,7 @@ import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 
+import ai.neargo.shop.food.service.support.OrderRecoveryLease;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Duration;
@@ -61,6 +62,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private final DiningReturnService afterSales;
     private final Clock clock;
     private final TransactionTemplate write;
+    private final OrderRecoveryLease orderLease;
 
     public DiningTransactionRecoveryServiceImpl(
             OrderBatchMapper batches,
@@ -79,6 +81,8 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         this.afterSales = afterSales;
         this.clock = clock;
         write = new TransactionTemplate(manager);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        orderLease = new OrderRecoveryLease(batches, manager);
     }
 
     private enum Kind {
@@ -373,33 +377,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         // step.
         return switch (row.kind()) {
             case ORDER ->
-                    batches.update(
-                                    null,
-                                    Wrappers.<FnbOrderBatch>lambdaUpdate()
-                                            .eq(FnbOrderBatch::getTenantNo, "MAIN")
-                                            .eq(FnbOrderBatch::getId, row.id())
-                                            .eq(FnbOrderBatch::getEntityNo, row.entity())
-                                            .eq(FnbOrderBatch::getStoreNo, row.store())
-                                            .isNull(
-                                                    row.due() == null,
-                                                    FnbOrderBatch::getNextRecoveryAt)
-                                            .eq(
-                                                    row.due() != null,
-                                                    FnbOrderBatch::getNextRecoveryAt,
-                                                    row.due())
-                                            .in(FnbOrderBatch::getStatus, ORDER_PENDING)
-                                            .and(
-                                                    q ->
-                                                            q.isNull(
-                                                                            FnbOrderBatch
-                                                                                    ::getNextRecoveryAt)
-                                                                    .or()
-                                                                    .le(
-                                                                            FnbOrderBatch
-                                                                                    ::getNextRecoveryAt,
-                                                                            now))
-                                            .set(FnbOrderBatch::getNextRecoveryAt, lease))
-                            == 1;
+                    orderLease.claim(row.id(), row.entity(), row.store(), row.due(), ORDER_PENDING, now, lease);
             case CHECKOUT ->
                     settlements.update(
                                     null,
@@ -493,17 +471,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         // a later claimant.
         // Retiring the lease is bookkeeping, so it leaves the business version alone.
         return switch (row.kind()) {
-            case ORDER ->
-                    batches.update(
-                                    null,
-                                    Wrappers.<FnbOrderBatch>lambdaUpdate()
-                                            .eq(FnbOrderBatch::getId, row.id())
-                                            .eq(FnbOrderBatch::getEntityNo, row.entity())
-                                            .eq(FnbOrderBatch::getTenantNo, "MAIN")
-                                            .eq(FnbOrderBatch::getStoreNo, row.store())
-                                            .eq(FnbOrderBatch::getNextRecoveryAt, lease)
-                                            .set(FnbOrderBatch::getNextRecoveryAt, FINISHED))
-                            == 1;
+            case ORDER -> orderLease.finish(row.id(), row.entity(), row.store(), lease, FINISHED);
             case CHECKOUT ->
                     settlements.update(
                                     null,

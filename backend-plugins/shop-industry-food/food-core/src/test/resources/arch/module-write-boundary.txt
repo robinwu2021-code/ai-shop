@@ -1,32 +1,21 @@
 # 餐饮点餐主链：现在一个类写（或锁）了不止一个模块的表。只准变少。
 # 每行「类名 模块」；一个类至少两行。做完一个模块，删掉对应的行；FoodModuleWriteBoundaryTest 会指出哪些行已经不成立。
 # 模块：TABLE 桌台 · CHECK 预点单 · ENTRY 入桌 · CART 购物车 · ORDER 下单 · KITCHEN 出品 · RETURN 改单 · CHECKOUT 结帐 · QUOTA 限量
-BusinessReturnApprovalServiceImpl ORDER
-BusinessReturnApprovalServiceImpl RETURN
-BusinessReturnServiceImpl ORDER
-BusinessReturnServiceImpl RETURN
 CheckCollaborationServiceImpl CART
 CheckCollaborationServiceImpl CHECK
 CheckCollaborationServiceImpl ORDER
 CheckCollaborationServiceImpl TABLE
 DiningChannelSourceStore CART
 DiningChannelSourceStore ORDER
-DiningCheckoutServiceImpl CHECKOUT
-DiningCheckoutServiceImpl ORDER
-DiningReturnServiceImpl ORDER
-DiningReturnServiceImpl RETURN
 DiningSessionServiceImpl ENTRY
 DiningSessionServiceImpl TABLE
 DiningTransactionRecoveryServiceImpl CHECKOUT
-DiningTransactionRecoveryServiceImpl ORDER
 DiningTransactionRecoveryServiceImpl RETURN
 FoodBusinessOperationsMapper CART
 FoodBusinessOperationsMapper CHECK
 FoodBusinessOperationsMapper ORDER
 FoodIndustryOperationsMapper KITCHEN
 FoodIndustryOperationsMapper TABLE
-KitchenReturnServiceImpl ORDER
-KitchenReturnServiceImpl RETURN
 KitchenTaskServiceImpl KITCHEN
 KitchenTaskServiceImpl ORDER
 ProductionConsumptionServiceImpl KITCHEN
