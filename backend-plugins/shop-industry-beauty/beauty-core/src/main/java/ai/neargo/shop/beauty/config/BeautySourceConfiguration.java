@@ -27,11 +27,16 @@ import ai.neargo.shop.beauty.service.impl.ServiceSourceBinding;
 import ai.neargo.shop.beauty.service.impl.ServiceSourceObservation;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -212,6 +217,28 @@ public class BeautySourceConfiguration {
                 db, query, observations, guards, orders, tasks, submissions, bindings, clock, executionFences);
     }
 
+    /**
+     * 送审即建零售门店销售单（TDD-美业结账改走零售门店订单 S3）。零售门店订单、商品门店价、主体市场都是宿主的端口：
+     * 嵌入部署直接用宿主的 bean；独立部署的远程门店订单客户端可后补（TDD 模块设计「可后补」一行）。
+     */
+    @Bean
+    StoreSaleCheckout storeSaleCheckout(
+            AppointmentPersistence db,
+            ServiceSubmissionQuery query,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.SourceAllocationGuardMapper guards,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<ServiceProductFactsPort> products,
+            ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MarketPort> markets,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, products,
+                merchants, markets, clock);
+    }
+
     @Bean
     ServiceSubmissionServiceImpl serviceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -226,7 +253,8 @@ public class BeautySourceConfiguration {
             ServiceSourceObservation observations,
             ServiceSourceBinding binding,
             WorkOrderPreparation preparation,
-            BeautyMappers.TradeBindingMapper bindings) {
+            BeautyMappers.TradeBindingMapper bindings,
+            StoreSaleCheckout storeSaleCheckout) {
         return new ServiceSubmissionServiceImpl(
                 db,
                 access,
@@ -240,7 +268,8 @@ public class BeautySourceConfiguration {
                 observations,
                 binding,
                 preparation,
-                manual);
+                manual,
+                storeSaleCheckout);
     }
 
     @Bean

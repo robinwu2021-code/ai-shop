@@ -93,7 +93,10 @@ public record SubmitServicesReq(
         }
     }
 
-    /** PREPARE is merchant quote preparation; EXISTING refers to one original owner operation. */
+    /**
+     * PREPARE is merchant quote preparation; EXISTING refers to one original owner operation;
+     * {@link #STORE_SALE} places one retail store order for the selection (TDD-美业结账改走零售门店订单 AC1).
+     */
     public record SourceSelection(
             String mode,
             String customerRef,
@@ -107,6 +110,9 @@ public record SubmitServicesReq(
             String sourceHash,
             List<ExistingLineSelection> lines,
             @JsonInclude(JsonInclude.Include.NON_NULL) CounterCustomerRef counterCustomer) {
+        /** 送审即建零售门店销售单（一次送审 = 一张门店订单）。 */
+        public static final String STORE_SALE = "STORE_SALE";
+
         public SourceSelection {
             require(activityChoices != null && lines != null);
             activityChoices = Map.copyOf(activityChoices);
@@ -138,6 +144,20 @@ public record SubmitServicesReq(
                             reference(key, 64);
                             reference(value, 64);
                         });
+            } else if (STORE_SALE.equals(mode)) {
+                // 送审即建零售门店销售单：只带顾客（会员或临客），价格、付款方式、券都归零售
+                require(
+                        counterCustomer != null
+                                && customerRef == null
+                                && payMode == null
+                                && couponNo == null
+                                && activityChoices.isEmpty()
+                                && remark == null
+                                && checkoutOperationNo == null
+                                && subOrderNo == null
+                                && sourceRevision == null
+                                && sourceHash == null
+                                && lines.isEmpty());
             } else {
                 require(
                         ("EXISTING".equals(mode) || "MANUAL_EXISTING".equals(mode))

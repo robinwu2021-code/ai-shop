@@ -48,7 +48,16 @@ public interface IndustryStoreOrderPort {
      * @param status       AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED（门店销售单的对外状态）
      */
     record View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
-            long paidMinor) { }
+            long paidMinor) {
+        /** 对外状态：已建单、未付清。 */
+        public static final String AWAITING_PAYMENT = "AWAITING_PAYMENT";
+        /** 对外状态：已付清。 */
+        public static final String PAID = "PAID";
+        /** 对外状态：已取消。 */
+        public static final String CANCELLED = "CANCELLED";
+        /** 对外状态：已全额退款。 */
+        public static final String REFUNDED = "REFUNDED";
+    }
 
     View create(CreateCommand command);
 
