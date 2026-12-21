@@ -25,6 +25,17 @@ import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort.CounterCustomerRef;
+import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
+import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.ChangeAppointmentReq;
+import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
+import ai.neargo.shop.beauty.dto.MyAppointmentVO;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
+import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.junit.jupiter.api.Test;
@@ -57,11 +68,21 @@ class StoreSaleCheckoutIT extends SourceFixture {
     boolean loseResponse;
     /** 零售拒绝取消（收款尝试进行中，R10）。 */
     boolean refuseCancel;
+    /** 零售付款链接：同一 requestKey 回同一条。 */
+    final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
+    final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
 
     @Override
     ApplicationContextRunner business() {
         return super.business()
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
+                .withBean(StoreOrderCollectionPort.class, () -> command -> {
+                    outside();
+                    linkCalls.add(command);
+                    return links.computeIfAbsent(command.requestKey(), key -> new StoreOrderCollectionPort.Link(
+                            command.storeOrderNo(), "PO" + (links.size() + 1), "https://pay.example/c/" + links.size(),
+                            java.time.OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(command.expireMinutes())));
+                })
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) -> {
                     outside();
                     return new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L);
@@ -514,6 +535,392 @@ class StoreSaleCheckoutIT extends SourceFixture {
             runRecoveryJob(context);
             assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
             assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_paid_minor=1000")).isOne();
+        });
+    }
+
+    // ------------------------------------------------------------------ H5 预约线上付（S10、S11）
+
+    /** 顾客 USR1 在 H5 预约 {@code qty} 项，选付款时点。 */
+    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key) {
+        return book(context, qty, payTiming, key, start);
+    }
+
+    /** 最近一次建约的请求（同键重放用）。 */
+    CreateMyAppointmentReq lastBooking;
+
+    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
+            java.time.OffsetDateTime at) {
+        login(LoginUser.consumer("USR1", "customer"));
+        var service = context.getBean(AppointmentService.class);
+        var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
+                List.of(new AppointmentItemReq("SKU", qty)), at, "P1"));
+        lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
+        return service.createMyAppointment("USR1", lastBooking, key);
+    }
+
+    /** 前台签到并按预约开单（开单提交后到店绑定）。 */
+    WorkOrderVO arrive(ApplicationContext context, String appointmentNo) {
+        login(LoginUser.merchant("A", "operator"));
+        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
+                appointmentNo);
+        var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A", request(appointmentNo, revision),
+                "ARRIVE-" + appointmentNo);
+        return context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A", appointmentNo,
+                new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN-" + appointmentNo);
+    }
+
+    long appointmentRevision(String appointmentNo) {
+        return sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
+                appointmentNo);
+    }
+
+    String appointmentStatus(String appointmentNo) {
+        return sql.queryForObject("SELECT status FROM bty_appointment WHERE appointment_no=?", String.class,
+                appointmentNo);
+    }
+
+    static void conflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, String detail) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, failure -> {
+            assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(failure.args()).containsExactly(detail);
+        });
+    }
+
+    @Test
+    void onlineAppointmentCreatesStoreOrderForBuyer() {
+        business().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            assertThat(booked.status()).isEqualTo("CONFIRMED");
+
+            // 一项一行（不按 SKU 合并），门店价；买家是顾客本人，没有店员
+            assertThat(creates).singleElement().satisfies(command -> {
+                assertThat(command.caller()).isEqualTo("BEAUTY");
+                assertThat(command.fulfillment()).isEqualTo("STORE_VERIFY");
+                assertThat(command.operatorNo()).isEqualTo("SYSTEM");
+                assertThat(command.buyerUserNo()).isEqualTo("USR1");
+                assertThat(command.memberNo()).isNull();
+                assertThat(command.currency()).isEqualTo("TWD");
+                assertThat(command.lines()).hasSize(2).allSatisfy(line -> {
+                    assertThat(line.sourceBatchNo()).startsWith("BTAP").hasSizeLessThanOrEqualTo(32);
+                    assertThat(line.skuNo()).isEqualTo("SKU");
+                    assertThat(line.quantity()).isOne();
+                    assertThat(line.amountMinor()).isEqualTo(1000);
+                });
+                assertThat(command.lines()).extracting(IndustryStoreOrderPort.Line::sourceBatchNo)
+                        .doesNotHaveDuplicates();
+            });
+            String submission = creates.getFirst().clientOrderNo();
+            assertThat(booked.payment()).isEqualTo(new AppointmentPaymentVO("SO1", TradeState.AWAITING_PAYMENT, "TWD",
+                    2000L, 0L));
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE submission_no=?"
+                    + " AND action='APPOINTMENT_PREPAY' AND appointment_no=? AND work_order_no IS NULL"
+                    + " AND status='BOUND' AND trade_state='AWAITING_PAYMENT' AND store_order_no='SO1'"
+                    + " AND next_retry_at IS NULL", submission, booked.appointmentNo())).isOne();
+            // 订单每一行都有仲裁行（账单「已付未用」按它算），还没分配
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE source_no='SO1'"
+                    + " AND admission_kind='STORE_SALE' AND source_qty=1 AND allocated_qty=0")).isEqualTo(2);
+
+            // H5 详情、列表与 Pocket 预约详情都带 payment（只读，不写库）
+            long version = sql.queryForObject("SELECT version FROM bty_service_submission", Long.class);
+            var service = context.getBean(AppointmentService.class);
+            assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment())
+                    .isEqualTo(booked.payment());
+            assertThat(service.listMyAppointments("USR1", new MyAppointmentQuery(null, null, null, 1, 20)).records())
+                    .singleElement().extracting(MyAppointmentVO::payment).isEqualTo(booked.payment());
+            login(LoginUser.merchant("A", "operator"));
+            assertThat(service.getAppointment("E", "S", "A", booked.appointmentNo()).payment())
+                    .isEqualTo(booked.payment());
+            assertThat(sql.queryForObject("SELECT version FROM bty_service_submission", Long.class)).isEqualTo(version);
+
+            // 同键重放建约：不再建单
+            login(LoginUser.consumer("USR1", "customer"));
+            var replay = service.createMyAppointment("USR1", lastBooking, "BOOK");
+            assertThat(replay.appointmentNo()).isEqualTo(booked.appointmentNo());
+            assertThat(creates).hasSize(1);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission")).isOne();
+        });
+    }
+
+    @Test
+    void atStoreAppointmentHasNoStoreOrder() {
+        business().run(context -> {
+            var booked = book(context, 1, null, "BOOK");
+            assertThat(booked.payment()).isNull();
+            assertThat(creates).isEmpty();
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo())
+                    .payment()).isNull();
+        });
+    }
+
+    @Test
+    void placementFailureKeepsAppointment() {
+        business().run(context -> {
+            loseResponse = true;
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            assertThat(booked.status()).isEqualTo("CONFIRMED");
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CONFIRMED");
+            assertThat(booked.payment().tradeState()).isEqualTo(TradeState.UNKNOWN);
+            assertThat(booked.payment().storeOrderNo()).isNull();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_state='UNKNOWN'"
+                    + " AND action='APPOINTMENT_PREPAY'")).isOne();
+
+            // 零售确定性拒绝：记 REJECTED，预约照样在；去付款时按新一代再建
+            loseResponse = false;
+            rejectWith = BizException.of(ErrorCode.PRICE_CHANGED);
+            var rejected = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK-2", start.plusHours(3));
+            assertThat(rejected.status()).isEqualTo("CONFIRMED");
+            assertThat(rejected.payment().tradeState()).isEqualTo(TradeState.REJECTED);
+            rejectWith = null;
+            login(LoginUser.consumer("USR1", "customer"));
+            var link = context.getBean(AppointmentService.class).payMyAppointment("USR1", rejected.appointmentNo(),
+                    "PAY");
+            assertThat(link.storeOrderNo()).isNotNull();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE appointment_no=?",
+                    rejected.appointmentNo())).isEqualTo(2);
+        });
+    }
+
+    @Test
+    void recoveryPlacesUnknownPrepay() {
+        business().run(context -> {
+            loseResponse = true;
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            loseResponse = false;
+            String submission = creates.getFirst().clientOrderNo();
+            observedAgo(submission, java.time.Duration.ofSeconds(31));
+            runRecoveryJob(context);
+            // 同一 clientOrderNo 再调，零售送回原单
+            assertThat(creates).hasSize(2).extracting(IndustryStoreOrderPort.CreateCommand::clientOrderNo)
+                    .containsOnly(submission);
+            assertThat(retail).hasSize(1);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE source_no='SO1'")).isOne();
+            login(LoginUser.consumer("USR1", "customer"));
+            assertThat(context.getBean(AppointmentService.class).getMyAppointment("USR1", booked.appointmentNo())
+                    .payment().storeOrderNo()).isEqualTo("SO1");
+        });
+    }
+
+    @Test
+    void paymentLinkReplaysSameKey() {
+        business().run(context -> {
+            // 到店付的预约也能去付款：没建单先建
+            var booked = book(context, 1, null, "BOOK");
+            assertThat(creates).isEmpty();
+            var service = context.getBean(AppointmentService.class);
+            var first = service.payMyAppointment("USR1", booked.appointmentNo(), "PAY-1");
+            assertThat(creates).hasSize(1);
+            assertThat(first.storeOrderNo()).isEqualTo("SO1");
+            assertThat(first.payUrl()).startsWith("https://pay.example/");
+            var replay = service.payMyAppointment("USR1", booked.appointmentNo(), "PAY-1");
+            assertThat(replay).isEqualTo(first);
+            assertThat(creates).hasSize(1);
+            assertThat(linkCalls).hasSize(2).allSatisfy(call -> {
+                assertThat(call.storeOrderNo()).isEqualTo("SO1");
+                assertThat(call.expireMinutes()).isEqualTo(30);
+                assertThat(call.entityNo()).isEqualTo("E");
+                assertThat(call.storeNo()).isEqualTo("S");
+            });
+            assertThat(linkCalls.get(0).requestKey()).isEqualTo(linkCalls.get(1).requestKey());
+            // 新键换一条
+            var other = service.payMyAppointment("USR1", booked.appointmentNo(), "PAY-2");
+            assertThat(linkCalls.get(2).requestKey()).isNotEqualTo(linkCalls.get(0).requestKey());
+            assertThat(other.payUrl()).isNotEqualTo(first.payUrl());
+            // 别人的预约不能代付
+            login(LoginUser.consumer("USR2", "other"));
+            assertThatThrownBy(() -> service.payMyAppointment("USR2", booked.appointmentNo(), "PAY-3"))
+                    .isInstanceOf(BizException.class);
+            assertThat(linkCalls).hasSize(3);
+        });
+    }
+
+    @Test
+    void paidMarksAppointmentSubmissionPaid() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.consumer("USR1", "customer"));
+            assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment())
+                    .isEqualTo(new AppointmentPaymentVO("SO1", TradeState.PAID, "TWD", 1000L, 1000L));
+            conflict(() -> service.payMyAppointment("USR1", booked.appointmentNo(), "PAY"),
+                    StoreSaleCheckout.ALREADY_PAID);
+            assertThat(linkCalls).isEmpty();
+        });
+    }
+
+    @Test
+    void arrivalBindsTasksToAppointmentOrder() {
+        business().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String submission = creates.getFirst().clientOrderNo();
+            var opened = arrive(context, booked.appointmentNo());
+
+            assertThat(opened.taskNos()).hasSize(2);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE submission_no=? AND source_no='SO1'"
+                    + " AND admission_kind='STORE_SALE' AND binding_revision=1", submission)).isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=1")).isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE submission_no=? AND work_order_no=?",
+                    submission, opened.workOrderNo())).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE source_no='SO1'"
+                    + " AND allocated_qty=1")).isEqualTo(2);
+            // 绑定行按预约项号对上订单行
+            assertThat(sql.queryForList("SELECT b.source_line_ref FROM bty_trade_binding b JOIN bty_service_task t"
+                    + " ON t.task_no=b.task_no ORDER BY t.task_no", String.class))
+                    .containsExactlyElementsOf(sql.queryForList("SELECT appointment_item_no FROM bty_service_task"
+                            + " ORDER BY task_no", String.class).stream()
+                            .map(item -> "BTAP" + ai.neargo.shop.idem.IdempotencyScope.requestHash("BTAP", item)
+                                    .substring(0, 28)).toList());
+
+            // 重调只补缺的：不重复绑、不重复分配
+            long versions = sql.queryForObject("SELECT SUM(version) FROM bty_service_task", Long.class);
+            context.getBean(StoreSaleCheckout.class).bindAppointmentOrder("E", "S", opened.workOrderNo());
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isEqualTo(2);
+            assertThat(sql.queryForObject("SELECT SUM(version) FROM bty_service_task", Long.class)).isEqualTo(versions);
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE allocated_qty=1")).isEqualTo(2);
+
+            // 已绑定的任务柜台不能再送审（不会双收）
+            assertThatThrownBy(() -> resubmit(context, opened.workOrderNo(), "SALE", opened.taskNos()))
+                    .isInstanceOf(BizException.class);
+            assertThat(creates).hasSize(1);
+        });
+    }
+
+    @Test
+    void arrivalBindsOnlyMatchingItems() {
+        business().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            // 预约里有一项与到店实际做的对不上（订单那一行是别的项目、别的预约项）
+            sql.update("UPDATE bty_service_submission SET frozen_command=JSON_SET(frozen_command,"
+                    + " '$.tasks[1].skuNo', 'OTHER', '$.tasks[1].selectionRef', 'GONE')");
+            var opened = arrive(context, booked.appointmentNo());
+
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=0")).isOne();
+            // 对不上的行：仲裁行在、没分配（账单「已付未用」）
+            assertThat(count("SELECT COUNT(*) FROM bty_source_allocation_guard WHERE source_no='SO1'"
+                    + " AND source_qty - allocated_qty > 0")).isOne();
+            // 没对上的任务走柜台送审，另建一张单
+            String unbound = sql.queryForObject("SELECT task_no FROM bty_service_task WHERE binding_revision=0",
+                    String.class);
+            var counter = resubmit(context, opened.workOrderNo(), "SALE", List.of(unbound));
+            assertThat(counter.storeOrder().storeOrderNo()).isEqualTo("SO2");
+        });
+    }
+
+    @Test
+    void paidTimeChangeKeepsOrderAndStillBindsAtArrival() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            login(LoginUser.consumer("USR1", "customer"));
+            var service = context.getBean(AppointmentService.class);
+            // 已付：只改时间照常（预约项号会换），门店订单不动
+            var shifted = service.previewMyAppointmentChange("USR1", booked.appointmentNo(),
+                    new PreviewMyAppointmentChangeReq(booked.revision(), start.plusHours(2),
+                            List.of(new AppointmentItemReq("SKU", 1)), "P1"));
+            var changed = service.changeMyAppointment("USR1", booked.appointmentNo(),
+                    new ChangeAppointmentReq(shifted.previewNo(), booked.revision(), "later", null), "SHIFT");
+            assertThat(changed.status()).isEqualTo("CONFIRMED");
+            assertThat(cancels).isEmpty();
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
+
+            arrive(context, booked.appointmentNo());
+            // 预约项号换了，同 SKU 仍对上那一行
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE source_no='SO1'")).isOne();
+        });
+    }
+
+    @Test
+    void unpaidAppointmentCancelCancelsOrder() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            var service = context.getBean(AppointmentService.class);
+            var cancelled = service.cancelMyAppointment("USR1", booked.appointmentNo(),
+                    new CancelAppointmentReq(booked.revision(), "busy"), "CANCEL");
+            assertThat(cancelled.status()).isEqualTo("CANCELLED");
+            assertThat(cancels).containsExactly(StoreSaleCheckout.APPOINTMENT_CANCELLED);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+            assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment().tradeState())
+                    .isEqualTo(TradeState.CANCELLED);
+        });
+    }
+
+    @Test
+    void unpaidItemChangeReplacesOrder() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            var service = context.getBean(AppointmentService.class);
+            var preview = service.previewMyAppointmentChange("USR1", booked.appointmentNo(),
+                    new PreviewMyAppointmentChangeReq(booked.revision(), start,
+                            List.of(new AppointmentItemReq("SKU", 2)), "P1"));
+            var changed = service.changeMyAppointment("USR1", booked.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), booked.revision(), "more", null), "CHANGE");
+            assertThat(changed.status()).isEqualTo("CONFIRMED");
+            // 旧单取消，按新项目建新一代（请求键带代次，不撞唯一键）
+            assertThat(cancels).containsExactly(StoreSaleCheckout.APPOINTMENT_CHANGED);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+            assertThat(creates).hasSize(2);
+            assertThat(creates.getLast().lines()).hasSize(2);
+            assertThat(tradeState("SO2")).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(service.getMyAppointment("USR1", booked.appointmentNo()).payment().storeOrderNo())
+                    .isEqualTo("SO2");
+        });
+    }
+
+    @Test
+    void cancelDuringCollectionReturnsPaymentInProgress() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            var service = context.getBean(AppointmentService.class);
+            refuseCancel = true;
+            conflict(() -> service.cancelMyAppointment("USR1", booked.appointmentNo(),
+                    new CancelAppointmentReq(booked.revision(), "busy"), "CANCEL"),
+                    StoreSaleCheckout.PAYMENT_IN_PROGRESS);
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CONFIRMED");
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.AWAITING_PAYMENT);
+
+            // 爽约照常落定；零售正在收：记取消中，恢复任务下一轮再取消
+            sql.update("UPDATE bty_appointment SET start_at=? WHERE appointment_no=?",
+                    LocalDateTime.now(ZoneOffset.UTC).minusHours(2), booked.appointmentNo());
+            login(LoginUser.merchant("A", "operator"));
+            var noShow = service.recordNoShow("E", "S", "A", booked.appointmentNo(),
+                    new RecordNoShowReq(appointmentRevision(booked.appointmentNo()), "not arrived", "EVIDENCE"),
+                    "NO_SHOW");
+            assertThat(noShow.status()).isEqualTo("NO_SHOW");
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLING);
+
+            refuseCancel = false;
+            observedAgo(creates.getFirst().clientOrderNo(), java.time.Duration.ofMinutes(1));
+            runRecoveryJob(context);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+        });
+    }
+
+    @Test
+    void paidAppointmentCancelRejected() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.consumer("USR1", "customer"));
+            conflict(() -> service.cancelMyAppointment("USR1", booked.appointmentNo(),
+                    new CancelAppointmentReq(booked.revision(), "busy"), "CANCEL"),
+                    StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
+            var preview = service.previewMyAppointmentChange("USR1", booked.appointmentNo(),
+                    new PreviewMyAppointmentChangeReq(booked.revision(), start,
+                            List.of(new AppointmentItemReq("SKU", 2)), "P1"));
+            conflict(() -> service.changeMyAppointment("USR1", booked.appointmentNo(),
+                    new ChangeAppointmentReq(preview.previewNo(), booked.revision(), "more", null), "CHANGE"),
+                    StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CONFIRMED");
+            assertThat(cancels).isEmpty();
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
+
+            // 门店退款、还没到店：取消预约、释放占用（规则 12）
+            refundedInFull(context, "SO1", 1000);
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CANCELLED");
         });
     }
 }

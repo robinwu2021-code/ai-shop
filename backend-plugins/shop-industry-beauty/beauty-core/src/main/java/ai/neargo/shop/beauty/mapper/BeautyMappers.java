@@ -1242,6 +1242,40 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
                 @Param("storeNo") String storeNo,
                 @Param("appointmentNo") String appointmentNo);
 
+        /** 预约的全部线上付送审行（任何交易进度），最早的在前：最后一行是「当前」付款状态；行数 + 1 是下一代的代次（R7）。 */
+        @Select(
+                """
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_no=#{storeNo} AND appointment_no=#{appointmentNo} AND deleted=0
+                AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                ORDER BY id
+                """)
+        List<BtyServiceSubmission> selectPrepayHistory(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo);
+
+        /**
+         * 到店开单后把预约线上付送审行挂到工单上（规则 11）：只补一次（{@code work_order_no} 为空才写），已挂同一工单的
+         * 返回 0 由调用者核对。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET work_order_no=#{workOrderNo}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                AND submission_no=#{submissionNo} AND deleted=0 AND work_order_no IS NULL
+                AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+                """)
+        int attachWorkOrder(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /**
          * 交易进度只前进（{@code TradeState.canAdvance}）：不是允许的前进直接返回 0（重复或过期的事件即幂等）。
          * 门店订单号一经写上不再改；{@code paidMinor} 为空时保留原值；{@code REJECTED} 必须带 {@code failureCode}。

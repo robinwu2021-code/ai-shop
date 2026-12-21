@@ -3301,6 +3301,14 @@
       "purpose": "Task59 explicit increment; W; original key replays original challenge including historical expiry",
       "request": "Idempotency-Key + current trusted B store",
       "response": "ArrivalChallengeVO; authorized code issuance exception only"
+    },
+    {
+      "method": "POST",
+      "path": "/mp/x/beauty/appointments/{appointmentNo}/payments",
+      "owner": "ai.neargo.shop.beauty.api.mp.MpAppointmentController",
+      "purpose": "TDD-美业结账改走零售门店订单 S10（BTY-I02）：本人预约去付款；没建门店订单先建（幂等），再要near-pay付款链接；已付409 ALREADY_PAID",
+      "request": "Idempotency-Key + 当前顾客（只本人预约）",
+      "response": "AppointmentPaymentLinkVO{storeOrderNo,payUrl,expireAt}；同键回同一条，有效期30分钟"
     }
   ],
   "bm04Protocol": {

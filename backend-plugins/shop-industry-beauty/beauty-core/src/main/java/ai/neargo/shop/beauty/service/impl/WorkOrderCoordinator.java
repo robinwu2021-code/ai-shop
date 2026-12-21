@@ -91,20 +91,39 @@ public final class WorkOrderCoordinator {
         this.contexts = contexts; this.tasks = tasks; this.submissions = submissions;
         this.clock = clock;
     }
+    /** 到店绑定预约线上付的门店订单（TDD-美业结账改走零售门店订单 规则 11、R12）；零售门店订单不可用时没有。 */
+    private StoreSaleCheckout storeSales;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStoreSales(StoreSaleCheckout storeSales) { this.storeSales = storeSales; }
+
     public WorkOrderVO openFromAppointment(String entity, String store, String actor, String number,
             OpenAppointmentWorkOrderReq req, String key, String endpoint) {
         authorize(entity, store, actor);
         if (req == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        return openAppointment(entity, store, actor, number, req, key, endpoint,
-                fingerprint(endpoint, entity, store, number, req), null);
+        return bindPrepaid(entity, store, openAppointment(entity, store, actor, number, req, key, endpoint,
+                fingerprint(endpoint, entity, store, number, req), null));
+    }
+    /**
+     * 开单事务已提交：预约挂着线上付的门店订单就把新任务绑到它（规则 11），事务外。绑定失败不影响开单：同键重放开单、
+     * 恢复任务都会再绑，只补还没绑的。
+     */
+    private WorkOrderVO bindPrepaid(String entity, String store, WorkOrderVO opened) {
+        if (storeSales == null || opened == null || opened.workOrderNo() == null) { return opened; }
+        try {
+            storeSales.bindAppointmentOrder(entity, store, opened.workOrderNo());
+        } catch (RuntimeException failure) {
+            LOG.warn("[beauty-store-sale] 工单 {} 到店绑定预约门店订单失败，等重放或恢复：{}", opened.workOrderNo(),
+                    failure.toString());
+        }
+        return opened;
     }
     public WorkOrderVO open(String entity, String store, String actor, OpenWorkOrderReq req, String key) {
         authorize(entity, store, actor);
         if (req == null || !store.equals(req.storeNo())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
         if (req.appointmentNo() == null) { return openUnassignedAuthorized(entity, store, actor, req, key); }
-        return openAppointment(entity, store, actor, req.appointmentNo(),
+        return bindPrepaid(entity, store, openAppointment(entity, store, actor, req.appointmentNo(),
                 new OpenAppointmentWorkOrderReq(req.expectedRevision(), req.assignments(), req.startAt()), key,
-                "BAPI-054", fingerprint("BAPI-054", entity, store, req.appointmentNo(), req), req);
+                "BAPI-054", fingerprint("BAPI-054", entity, store, req.appointmentNo(), req), req));
     }
     private WorkOrderVO openUnassignedAuthorized(String entity, String store, String actor, OpenWorkOrderReq req,
             String key) {

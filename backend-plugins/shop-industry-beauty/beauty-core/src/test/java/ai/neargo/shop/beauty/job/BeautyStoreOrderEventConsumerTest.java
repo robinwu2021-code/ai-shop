@@ -52,7 +52,7 @@ class BeautyStoreOrderEventConsumerTest {
                 mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class));
         return new StoreSaleCheckout(db, mock(ServiceSubmissionQuery.class), orders, tasks, submissions(), bindings,
                 mock(BeautyMappers.SourceAllocationGuardMapper.class), retail, mock(ObjectProvider.class),
-                mock(ObjectProvider.class), mock(ObjectProvider.class),
+                mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
                 Clock.fixed(Instant.parse("2026-12-21T02:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -125,6 +125,18 @@ class BeautyStoreOrderEventConsumerTest {
                 "STORE_ORDER_REFUNDED");
         assertThat(consumer.supports("STORE_ORDER_PAID")).isTrue();
         assertThat(consumer.supports("SUB_ORDER_PAID")).isFalse();
+    }
+
+    @Test
+    void paidMarksAppointmentSubmissionPaid() {
+        // H5 预约线上付的送审行（AC14）：还没到店，没有工单；按门店订单号找到的就是它
+        var row = row("SO9", TradeState.AWAITING_PAYMENT);
+        row.setAction(Action.APPOINTMENT_PREPAY);
+        row.setAppointmentNo("BTAP1");
+        consumer.consume(paid("BEAUTY", "SO9"));
+        assertThat(row.getTradeState()).isEqualTo(TradeState.PAID);
+        assertThat(row.getTradePaidMinor()).isEqualTo(2000);
+        verifyNoInteractions(tasks, bindings, orders, retail);
     }
 
     @Test

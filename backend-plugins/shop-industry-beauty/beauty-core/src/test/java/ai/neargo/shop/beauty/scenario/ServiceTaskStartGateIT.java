@@ -174,6 +174,40 @@ class ServiceTaskStartGateIT extends SourceFixture {
     }
 
     @Test
+    void paidAppointmentOrderStartsWithoutCounterCheckout() {
+        business().run(context -> {
+            // H5 预约线上付（AC12、AC15）：预约即建单，顾客在链接上付清
+            login(LoginUser.consumer("USR1", "customer"));
+            var appointments = context.getBean(ai.neargo.shop.beauty.service.AppointmentService.class);
+            var preview = appointments.previewMyAppointment("USR1", preview(1));
+            var booked = appointments.createMyAppointment("USR1", new ai.neargo.shop.beauty.dto.CreateMyAppointmentReq(
+                    preview.previewNo(), List.of(), null, ai.neargo.shop.beauty.dto.CreateMyAppointmentReq.ONLINE),
+                    "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paidAtRetail();
+            context.getBean(ai.neargo.shop.beauty.service.impl.StoreSaleCheckout.class).onPaid("E", order, 1000);
+
+            // 到店开单：任务直接绑到这张已付的单，不经柜台送审
+            login(LoginUser.merchant("A", "operator"));
+            var arrival = context.getBean(ai.neargo.shop.beauty.service.ReceptionService.class).checkIn("E", "S", "A",
+                    request(booked.appointmentNo(), booked.revision()), "ARRIVE");
+            var opened = appointments.openWorkOrderFromAppointment("E", "S", "A", booked.appointmentNo(),
+                    new ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN");
+            String task = opened.taskNos().getFirst();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isZero();
+            gets.set(0);
+            // 资源占用到预约时间才能开始（引擎按门店时钟）
+            clockAt = start.toInstant().plusSeconds(60);
+
+            start(context, task, "K-START");
+
+            assertThat(gets).hasValue(0);
+            assertThat(status(task)).isEqualTo("IN_SERVICE");
+            assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
+        });
+    }
+
+    @Test
     void paidStoreSaleStartsWithoutPreparation() {
         business().run(context -> {
             String task = storeSaleTask(context);

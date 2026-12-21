@@ -191,4 +191,11 @@ public final class RemoteAppointmentService implements AppointmentService {
                 BeautyBookingInternalApi.CancelMyAppointment(userNo, appointmentNo, req, idempotencyKey,
                 DelegatedIdentityContext.current(userNo))))), appointmentNo);
     }
+
+    /** 独立部署的预约付款链接随远程门店订单客户端后补（TDD 模块设计「可后补」一行）；现在只有嵌入部署提供。 */
+    @Override
+    public ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO payMyAppointment(String userNo, String appointmentNo,
+            String idempotencyKey) {
+        throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+    }
 }

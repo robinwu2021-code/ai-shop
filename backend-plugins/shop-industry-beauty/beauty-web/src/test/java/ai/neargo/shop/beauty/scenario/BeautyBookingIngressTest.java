@@ -69,6 +69,38 @@ class BeautyBookingIngressTest {
             return null;
         });
     }
+    @Test void appointmentPaymentRequiresConsumerAndKeyAndUsesOnlyCurrentUser() throws Exception {
+        var beans = new DefaultListableBeanFactory();
+        var appointments = mock(AppointmentService.class);
+        beans.registerSingleton("appointments", appointments);
+        when(appointments.payMyAppointment(anyString(), anyString(), anyString())).thenAnswer(i -> {
+            assertThat((String) i.getArgument(0)).isEqualTo("C");
+            assertThat((String) i.getArgument(1)).isEqualTo("BTAP1");
+            assertThat((String) i.getArgument(2)).isEqualTo("K1");
+            return new ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO("SO1", "https://pay/x", null);
+        });
+        var mvc = MockMvcBuilders.standaloneSetup(new MpAppointmentController(
+                beans.getBeanProvider(AppointmentService.class))).setControllerAdvice(new
+                        GlobalExceptionHandler()).build();
+        String path = "/mp/x/beauty/appointments/BTAP1/payments";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                .header("Idempotency-Key", "K1")).andExpect(status().isUnauthorized());
+        DelegatedIdentityContext.call(identity(LoginUser.merchant("M", "m")), () -> {
+            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .header("Idempotency-Key", "K1")).andExpect(jsonPath("$.code").value(10403)); }
+            catch (Exception e) { throw new RuntimeException(e); }
+            return null;
+        });
+        verifyNoInteractions(appointments);
+        DelegatedIdentityContext.call(identity(LoginUser.consumer("C", "c")), () -> {
+            try { mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
+                    .header("Idempotency-Key", "K1")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.storeOrderNo").value("SO1"))
+                    .andExpect(jsonPath("$.payUrl").value("https://pay/x")); }
+            catch (Exception e) { throw new RuntimeException(e); }
+            return null;
+        });
+    }
     @Test void publicAvailabilityRemainsAnonymous() throws Exception {
         var beans = new DefaultListableBeanFactory();
         var availability = mock(AppointmentAvailabilityService.class);
