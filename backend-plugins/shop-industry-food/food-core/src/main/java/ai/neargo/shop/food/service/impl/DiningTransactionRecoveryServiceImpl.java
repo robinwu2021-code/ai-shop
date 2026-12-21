@@ -12,6 +12,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
@@ -21,6 +22,7 @@ import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Duration;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -126,6 +128,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         }
         settleCarts();
         settleQuotas();
+        dispatchMissingTickets(now);
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -139,6 +142,35 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     public DiningTransactionRecoveryServiceImpl withCartSettlement(CheckCartService carts) {
         this.carts = carts;
         return this;
+    }
+
+    private KitchenTaskService kitchen;
+
+    /** 装上后，每轮恢复顺带给「受理了却没有出品单」的批次补建出品单；出品按批次防重，和受理事件撞上也只建一张。 */
+    public DiningTransactionRecoveryServiceImpl withKitchenDispatch(KitchenTaskService kitchen) {
+        this.kitchen = kitchen;
+        return this;
+    }
+
+    private void dispatchMissingTickets(LocalDateTime now) {
+        if (kitchen == null) return;
+        try {
+            // 只看受理后 5 分钟到 1 小时的：更早的交给受理事件自己的重试，更晚的要人看。
+            var recent = batches.acceptedBetween(now.minusHours(1),
+                    now.minus(CART_SUBMISSION_TIMEOUT), 200);
+            var byEntity = recent.stream().collect(Collectors.groupingBy(FnbOrderBatch::getEntityNo));
+            for (var group : byEntity.entrySet()) {
+                var missing = kitchen.withoutMakeTicket(group.getKey(),
+                        group.getValue().stream().map(FnbOrderBatch::getBatchNo).toList());
+                for (var batch : group.getValue()) {
+                    if (!missing.contains(batch.getBatchNo())) continue;
+                    kitchen.accepted(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
+                            "RECOVER:" + batch.getBatchNo());
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD kitchen ticket recovery skipped: {}", unavailable.toString());
+        }
     }
 
     private SalesQuotaClaimService quotas;

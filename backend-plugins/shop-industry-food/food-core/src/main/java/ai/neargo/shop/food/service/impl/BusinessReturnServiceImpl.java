@@ -176,16 +176,21 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         var initial = read(() -> batch(entity, store, batchNo, false));
         eligible(initial);
         if (!normalized.batchVersion().equals(initial.getVersion())) throw conflict();
-        var originalBinding = read(() -> binding(entity, batchNo));
-        var owner = orders.get();
-        if (owner == null) throw unsupported();
-        var proof =
-                owner.getForStore(
-                        new Scope("MAIN", entity, store),
-                        actor,
-                        originalBinding.getPaymentRootNo());
-        unpaid(initial, originalBinding, proof);
-        var evidence = new OwnerRead(clock.instant().toString(), proof);
+        // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：这时没有零售的证据可取，退掉的数量只记在退菜单上，
+        // 结帐按「批次行 − 已核准的退菜」算应收（DiningPostpayCheckout）。
+        final boolean unbilled = read(() -> unbilled(entity, initial));
+        final FnbCoreOrderBinding originalBinding = unbilled ? null : read(() -> binding(entity, batchNo));
+        final Result proof;
+        if (unbilled) {
+            proof = null;
+        } else {
+            var owner = orders.get();
+            if (owner == null) throw unsupported();
+            proof = owner.getForStore(
+                    new Scope("MAIN", entity, store), actor, originalBinding.getPaymentRootNo());
+            unpaid(initial, originalBinding, proof);
+        }
+        var evidence = proof == null ? null : new OwnerRead(clock.instant().toString(), proof);
         FnbReturn created;
         try {
             created =
@@ -204,14 +209,16 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                         || !Objects.equals(
                                                 initial.getFrozenRequest(),
                                                 batch.getFrozenRequest())) throw conflict();
-                                var currentBinding = binding(entity, batchNo);
-                                if (!Objects.equals(
-                                                originalBinding.getVersion(),
-                                                currentBinding.getVersion())
-                                        || !Objects.equals(
-                                                originalBinding.getBindingNo(),
-                                                currentBinding.getBindingNo())) throw conflict();
-                                unpaid(batch, currentBinding, proof);
+                                if (unbilled != unbilled(entity, batch)) throw conflict();
+                                var currentBinding = unbilled ? null : binding(entity, batchNo);
+                                if (!unbilled
+                                        && (!Objects.equals(
+                                                        originalBinding.getVersion(),
+                                                        currentBinding.getVersion())
+                                                || !Objects.equals(
+                                                        originalBinding.getBindingNo(),
+                                                        currentBinding.getBindingNo()))) throw conflict();
+                                if (!unbilled) unpaid(batch, currentBinding, proof);
                                 var source = sourceItems(entity, batch, normalized, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
                                 String sourceHash =
@@ -230,8 +237,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                                 batch.getVersion(),
                                                 batch.getCartNo(),
                                                 batch.getCartVersion(),
-                                                currentBinding.getBindingNo(),
-                                                currentBinding.getVersion(),
+                                                unbilled ? null : currentBinding.getBindingNo(),
+                                                unbilled ? null : currentBinding.getVersion(),
                                                 batch.getBuyerNo(),
                                                 actor,
                                                 normalized.reason(),
@@ -439,8 +446,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                     .computeIfAbsent(unit.sourceLineNo(), ignored -> new ArrayList<>())
                     .add(unit);
         }
+        final boolean unbilled = proof == null;
         var proofUnits = new HashMap<String, IndustryOrderPort.Allocation>();
-        for (var unit : proof.allocations())
+        for (var unit : unbilled ? List.<IndustryOrderPort.Allocation>of() : proof.allocations())
             if (proofUnits.put(unit.sourceLineNo() + ":" + unit.componentRef(), unit) != null) {
                 throw conflict();
             }
@@ -481,7 +489,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                     .eq(FnbOrderComponent::getTenantNo, "MAIN")
                                     .eq(FnbOrderComponent::getEntityNo, entity)
                                     .eq(FnbOrderComponent::getFoodLineNo, line.getFoodLineNo()));
-            if (original.size() != units.size() || units.size() > 1 && parts.size() != units.size())
+            if (!unbilled && original.size() != units.size()
+                    || units.size() > 1 && parts.size() != units.size())
                 throw conflict();
             var partByRef = new HashMap<String, FnbOrderComponent>();
             for (var part : parts) {
@@ -519,9 +528,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             var seen = new HashSet<String>();
             for (var unit : units) {
                 if (!seen.add(unit.componentRef())) throw conflict();
-                var allocation = byRef.get(unit.componentRef());
+                var allocation = unbilled ? unbilledAllocation(unit) : byRef.get(unit.componentRef());
                 var core = proofUnits.get(line.getSourceLineRef() + ":" + unit.componentRef());
-                if (allocation == null
+                if (!unbilled && (allocation == null
                         || core == null
                         || allocation.getQty() == null
                         || allocation.getVersion() == null
@@ -533,7 +542,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         || !Objects.equals(allocation.getCoreSnapshotHash(), core.hash())
                         || allocation.getCoreSnapshotHash() == null
                         || !allocation.getCoreSnapshotHash().matches("[0-9a-f]{64}")
-                        || !Objects.equals(allocation.getCurrency(), proof.currency()))
+                        || !Objects.equals(allocation.getCurrency(), proof.currency())))
                     throw conflict();
                 var part = partByRef.get(unit.componentRef());
                 if (!parts.isEmpty()
@@ -745,6 +754,24 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         .eq(FnbReturn::getEntityNo, entity)
                         .eq(FnbReturn::getStoreNo, store)
                         .eq(FnbReturn::getRequestKey, key));
+    }
+
+    /** 没有零售订单时，用冻结的单位充当「原始分配」：数量照抄，零售的编号与摘要都为空。 */
+    private static FnbCoreLineAllocation unbilledAllocation(Unit unit) {
+        var row = new FnbCoreLineAllocation();
+        row.setQty(unit.quantity());
+        row.setUnit("EA");
+        return row;
+    }
+
+    /** 先吃后付、堂食、挂在预点单上，而且从来没有过零售订单的对应关系。 */
+    private boolean unbilled(String entity, FnbOrderBatch batch) {
+        return "POSTPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment())
+                && batch.getCheckNo() != null
+                && bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                        .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                        .eq(FnbCoreOrderBinding::getEntityNo, entity)
+                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())) == 0;
     }
 
     private static void eligible(FnbOrderBatch row) {

@@ -69,6 +69,7 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -256,6 +257,17 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         if (found.stream().noneMatch(r -> r.skuNo().equals(sku))) throw conflict();
                     return new FrozenRoutes(found);
                 });
+    }
+
+    @Override
+    public List<String> withoutMakeTicket(String entity, List<String> batchNos) {
+        if (batchNos.isEmpty()) return List.of();
+        var have = tickets.selectList(Wrappers.<FnbKitchenTicket>lambdaQuery()
+                        .eq(FnbKitchenTicket::getEntityNo, entity)
+                        .in(FnbKitchenTicket::getBatchNo, batchNos)
+                        .eq(FnbKitchenTicket::getKind, "MAKE"))
+                .stream().map(FnbKitchenTicket::getBatchNo).collect(Collectors.toSet());
+        return batchNos.stream().filter(no -> !have.contains(no)).toList();
     }
 
     @Override
@@ -1120,6 +1132,15 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 });
     }
 
+    /** 先吃后付、堂食、挂在预点单上，而且这个批次从来没有过零售订单的对应关系。 */
+    private boolean unbilledDineIn(FnbOrderBatch batch) {
+        return "POSTPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment())
+                && batch.getCheckNo() != null
+                && bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                        .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
+                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())) == 0;
+    }
+
     private CustodyReceiptVO recordCustody(
             String entity,
             String store,
@@ -1142,7 +1163,9 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 .eq(FnbCoreOrderBinding::getEntityNo, entity)
                                 .eq(FnbCoreOrderBinding::getBatchNo, batchNo)
                                 .eq(FnbCoreOrderBinding::getStatus, "BOUND"));
-        if (binding == null) throw conflict();
+        // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：没有对应关系时凭据里的订单号、行分配都是空的，
+        // 也不需要事后向零售回报履约。其余批次没有对应关系仍然是错。
+        if (binding == null && !unbilledDineIn(batch)) throw conflict();
         var original =
                 tickets.selectOne(
                         Wrappers.<FnbKitchenTicket>lambdaQuery()
@@ -1245,7 +1268,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                     .eq(
                                             FnbCoreLineAllocation::getFoodLineNo,
                                             line.getFoodLineNo()));
-            if (allocationRows.isEmpty()) throw conflict();
+            if (allocationRows.isEmpty() && binding != null) throw conflict();
             sources.add(
                     new CustodySourceLine(
                             line.getFoodLineNo(),
@@ -1282,10 +1305,10 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         entity,
                         store,
                         batchNo,
-                        binding.getPaymentRootNo(),
-                        binding.getStoreOrderNo(),
-                        binding.getBindingNo(),
-                        binding.getVersion(),
+                        binding == null ? null : binding.getPaymentRootNo(),
+                        binding == null ? null : binding.getStoreOrderNo(),
+                        binding == null ? null : binding.getBindingNo(),
+                        binding == null ? null : binding.getVersion(),
                         batch.getVersion(),
                         FoodCommandFingerprint.hash("custody-source:v1", batch.getFrozenRequest()),
                         action,
@@ -1297,7 +1320,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         actor,
                         Instant.now().toString(),
                         complete,
-                        true);
+                        binding != null);
         String snapshot = json.writeValueAsString(receipt);
         for (var line : requested) {
             var event =

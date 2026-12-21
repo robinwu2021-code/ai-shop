@@ -241,8 +241,9 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                                                         ? line.getQty()
                                                         : returnedComponent.getQty();
                                         KitchenQuantityPolicy.positive(item.getQty());
-                                        var allocation =
-                                                allocations.selectOne(
+                                        // 未付的后付堂食没有零售订单，退菜行上就没有行分配的引用：这时只按批次行（或组件）的数量核对。
+                                            var allocation = item.getCoreLineAllocationRef() == null ? null :
+                                                    allocations.selectOne(
                                                         Wrappers
                                                                 .<FnbCoreLineAllocation>
                                                                         lambdaQuery()
@@ -259,16 +260,17 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                                                                         FnbCoreLineAllocation
                                                                                 ::getFoodLineNo,
                                                                         item.getFoodLineNo()));
-                                        if (allocation == null
-                                                || item.getQty().compareTo(allocation.getQty()) > 0
-                                                || allocation.getQty().compareTo(originalQty) != 0
-                                                || selectedComponent != null
-                                                        && !selectedComponent
-                                                                .getSourceComponentRef()
-                                                                .equals(
-                                                                        allocation
-                                                                                .getSourceComponentRef()))
-                                            throw conflict();
+                                        if (item.getCoreLineAllocationRef() == null
+                                                    ? item.getQty().compareTo(originalQty) > 0
+                                                    : allocation == null
+                                                            || item.getQty().compareTo(allocation.getQty()) > 0
+                                                            || allocation.getQty().compareTo(originalQty) != 0
+                                                            || selectedComponent != null
+                                                                    && !selectedComponent
+                                                                            .getSourceComponentRef()
+                                                                            .equals(allocation
+                                                                                    .getSourceComponentRef()))
+                                                throw conflict();
                                         var targets =
                                                 queue.stream()
                                                         .filter(

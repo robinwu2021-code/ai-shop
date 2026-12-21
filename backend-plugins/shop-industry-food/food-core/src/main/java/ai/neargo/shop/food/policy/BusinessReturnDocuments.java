@@ -35,8 +35,9 @@ public final class BusinessReturnDocuments {
                     || !Objects.equals(row.getReason(), frozen.reason())
                     || frozen.sourceHash() == null
                     || !frozen.sourceHash().matches("[0-9a-f]{64}")
-                    || frozen.ownerRead() == null
-                    || frozen.ownerRead().original() == null
+                    // 没有零售订单的后付堂食批次（bindingNo 为空）没有零售的证据可存
+                    || frozen.bindingNo() != null
+                            && (frozen.ownerRead() == null || frozen.ownerRead().original() == null)
                     || frozen.items().isEmpty()
                     || frozen.items().size() > 256
                     || !Set.of(
@@ -53,8 +54,8 @@ public final class BusinessReturnDocuments {
                 if (item == null
                         || item.foodLineNo() == null
                         || !seen.add(item.foodLineNo())
-                        || item.mainAllocationNo() == null
-                        || item.mainOrderItemId() == null
+                        || frozen.bindingNo() != null
+                                && (item.mainAllocationNo() == null || item.mainOrderItemId() == null)
                         || item.components().isEmpty()) {
                     throw conflict();
                 }

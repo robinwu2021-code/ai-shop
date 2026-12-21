@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,11 +12,15 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -27,7 +32,10 @@ import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +60,7 @@ import tools.jackson.databind.ObjectMapper;
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
             SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline,
-            CheckMapper checks) { }
+            CheckMapper checks, SqlSessionTemplate sql) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -142,7 +150,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
                     new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
-                    sql.getMapper(CheckMapper.class)));
+                    sql.getMapper(CheckMapper.class), sql));
         });
     }
 
@@ -227,6 +235,73 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isEqualTo(1);
             assertThat(c.settlements().activeCheckoutCount("E", "C2")).isZero();
         });
+    }
+
+    @Test void batchWithoutARetailOrderIsBilledFromItsLinesLessApprovedReturns() {
+        run(c -> {
+            var db = c.f().sql();
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            create(c.f(), FnbReturn.class);
+            create(c.f(), FnbReturnItem.class);
+            c.service().withReturns(sql.getMapper(ReturnMapper.class), sql.getMapper(ReturnItemMapper.class));
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C3','A','OPEN','POSTPAY')");
+            // 开关打开时送厨的批次：没有零售订单的对应关系；两道菜 L5×2=2000、L6×1=500，冻结的试算合计 2500
+            var quote = new PricingCheckoutPort.QuoteVO("Q", "ISSUED", null, 1, "h", "CNY", List.of(
+                    new PricingCheckoutPort.LineVO("L5", "c5", null, "MAIN", "G5", "SKU5", null, null, 2000, 2000, 0, 2000, null),
+                    new PricingCheckoutPort.LineVO("L6", "c6", null, "MAIN", "G6", "SKU6", null, null, 500, 500, 0, 500, null)),
+                    new PricingCheckoutPort.TotalsVO(2500, 0, 2500, 0, 2500, 2500), "d".repeat(64));
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) VALUES('E','U1','A','C3','ACCEPTED','WAITER','DINE_IN','POSTPAY',1,?)",
+                    new ObjectMapper().writeValueAsString(Map.of("quote", quote)));
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL5','U1','SKU5',2,'L5'),('E','FL6','U1','SKU6',1,'L6')");
+            // 退了一份 L5 并已核准；另有一张撤回的不算
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','U1','APPROVED'),('E','R2','A','U1','CANCELLED')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL5',1),('E','RI2','R2','FL6',1)");
+
+            var view = c.service().checkout("E", "A", "STAFF", "C3", "k-u1");
+            assertThat(view.dueMinor()).isEqualTo(1500);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().lines())
+                    .extracting(l -> l.sourceBatchNo() + ":" + l.skuNo() + ":" + l.quantity() + ":" + l.amountMinor())
+                    .containsExactly("U1:SKU5:1:1000", "U1:SKU6:1:500");
+            // 没有零售根单，明细记成这次结帐建的门店订单
+            assertThat(db.queryForObject("SELECT payment_root_no FROM fnb_settlement_item WHERE settlement_no=?",
+                    String.class, view.settlementNo())).isEqualTo(view.storeOrderNo());
+
+            // 退菜还没定案时不能结帐
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C4','A','OPEN','POSTPAY')");
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) SELECT entity_no,'U2',store_no,'C4',status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request FROM fnb_order_batch WHERE batch_no='U1'");
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL7','U2','SKU5',2,'L5'),('E','FL8','U2','SKU6',1,'L6')");
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R3','A','U2','BUSINESS_REQUESTED')");
+            assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C4", "k-u2"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
+    private static void create(Fixture f, Class<?> entity) {
+        var table = TableInfoHelper.getTableInfo(entity);
+        var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
+        for (var field : table.getFieldList()) {
+            Class<?> type = field.getPropertyType();
+            String sqlType = type == Long.class || type == Integer.class ? "BIGINT"
+                    : type == BigDecimal.class ? "DECIMAL(18,6)"
+                    : type == LocalDateTime.class ? "DATETIME(3)" : "VARCHAR(255)";
+            String column = field.getColumn();
+            String fallback = "tenant_no".equals(column) ? " DEFAULT 'MAIN'"
+                    : "deleted".equals(column) || "version".equals(column) ? " DEFAULT 0" : "";
+            columns.append(',').append(column).append(' ').append(sqlType).append(fallback);
+        }
+        f.sql().execute("CREATE TABLE " + table.getTableName() + " (" + columns + ")");
     }
 
     @Test void paidStoreOrderSettlesAndClosesCheck() {

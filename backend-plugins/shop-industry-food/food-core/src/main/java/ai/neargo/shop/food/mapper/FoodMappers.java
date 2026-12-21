@@ -127,6 +127,12 @@ public final class FoodMappers {
     public interface ChargeIntentMapper extends TradeTableMapper<FnbChargeIntent> { }
 
     public interface OrderBatchMapper extends TradeTableMapper<FnbOrderBatch> {
+        /** 这段时间里受理、不是定时出品的批次（补建出品单的候选）。 */
+        @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='ACCEPTED' AND deleted=0 "
+                + "AND scheduled_at IS NULL AND accepted_at>=#{from} AND accepted_at<#{to} ORDER BY id LIMIT #{limit}")
+        List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                @Param("limit") int limit);
+
         /** 批次所在门店与状态：出品在行业库，按批次号回交易库取门店与接单状态（不联表）。 */
         record BatchState(String batchNo, String storeNo, String status, LocalDateTime acceptedAt) {}
 

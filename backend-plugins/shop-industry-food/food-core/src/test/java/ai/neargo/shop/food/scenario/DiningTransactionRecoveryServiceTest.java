@@ -3,7 +3,11 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
@@ -20,6 +24,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
+import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -381,6 +386,26 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                     assertThat(s.service.recoverDue(5).claimed()).isZero();
                     verifyNoInteractions(s.orders, s.checkout, s.returns);
                 });
+    }
+
+    @Test
+    void acceptedBatchWithoutAMakeTicketIsDispatchedAgain() {
+        run(s -> {
+            var kitchen = mock(KitchenTaskService.class);
+            s.service.withKitchenDispatch(kitchen);
+            // CLOCK 之前 10 分钟受理的两个批次、1 分钟前受理的一个、定时出品的一个
+            for (String[] row : new String[][] {{"B1", "10", "0"}, {"B2", "10", "0"}, {"B3", "1", "0"}, {"B4", "10", "1"}}) {
+                var accepted = LocalDateTime.ofInstant(CLOCK.instant(), ZoneOffset.UTC)
+                        .minusMinutes(Long.parseLong(row[1]));
+                s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,deleted,accepted_at,"
+                        + "scheduled_at) VALUES('E','A',?,'ACCEPTED',0,?,?)", row[0], accepted,
+                        "1".equals(row[2]) ? accepted : null);
+            }
+            when(kitchen.withoutMakeTicket("E", List.of("B1", "B2"))).thenReturn(List.of("B2"));
+            s.service.recoverDue(1);
+            verify(kitchen).accepted("E", "A", "B2", "RECOVER:B2");
+            verify(kitchen, never()).accepted(anyString(), anyString(), eq("B1"), anyString());
+        });
     }
 
     @Test

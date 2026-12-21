@@ -295,6 +295,24 @@ class BusinessReturnServiceTest {
     }
 
     @Test
+    void dineInBatchWithoutARetailOrderReturnsWithoutAskingRetail() {
+        // 「后付不建零售订单」时送厨的批次：堂食、挂在预点单上、没有订单对应与行分配
+        batch.setFulfillment("DINE_IN");
+        when(bindings.selectOne(any())).thenReturn(null);
+        when(bindings.selectCount(any())).thenReturn(0L);
+        when(allocations.selectList(any())).thenReturn(List.of());
+        var result = create("1", "unbilled");
+        assertThat(result.status()).isEqualTo("BUSINESS_REQUESTED");
+        assertThat(result.source().ownerRead()).isNull();
+        assertThat(result.source().bindingNo()).isNull();
+        assertThat(details).singleElement()
+                .satisfies(item -> assertThat(item.getCoreLineAllocationRef()).isNull());
+        verify(orders, never()).getForStore(any(), any(), any());
+        // 同一张退菜单回放仍读得出来
+        assertThat(create("1", "unbilled").returnNo()).isEqualTo(result.returnNo());
+    }
+
+    @Test
     void paidPrepayAndUnacceptedSourcesCannotCreateBusinessRequests() {
         when(orders.getForStore(any(), anyString(), anyString())).thenReturn(proof("PAID", false));
         assertThatThrownBy(() -> create("1", "paid-key")).isInstanceOf(BizException.class);

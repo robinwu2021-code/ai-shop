@@ -204,7 +204,25 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                                             FnbCoreOrderBinding::getBatchNo,
                                                             row.getBatchNo())
                                                     .eq(FnbCoreOrderBinding::getStatus, "BOUND")));
-            if (binding == null) throw conflict();
+            if (binding == null) {
+                // 没有零售订单的后付堂食批次：不调零售改单，直接核准；应收到结帐时按核准的退菜扣。
+                if (!unbilled(e, batch)) throw conflict();
+                return view(write(() -> {
+                    var current = intent(e, s, number, true);
+                    if ("CONFIRMED".equals(current.getStatus())) return current;
+                    current.setStatus("CONFIRMED");
+                    current.setUpdatedBy(initial.getActorNo());
+                    if (intents.updateById(current) != 1) throw conflict();
+                    var original = head(e, s, number, true);
+                    original.setStatus("APPROVED");
+                    original.setUpdatedBy(initial.getActorNo());
+                    if (returns.updateById(original) != 1) throw conflict();
+                    if (checkGuard != null)
+                        checkGuard.invalidateBatchShares(e, s, row.getBatchNo(), initial.getActorNo(),
+                                "RETURN_CONFIRMED");
+                    return current;
+                }));
+            }
             var ref =
                     new Reference(
                             new Scope("MAIN", e, s),
@@ -451,6 +469,14 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                 .last(lock ? "FOR UPDATE" : ""));
         if (row == null) throw missing();
         return row;
+    }
+
+    private boolean unbilled(String e, FnbOrderBatch batch) {
+        return "POSTPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment())
+                && batch.getCheckNo() != null
+                && read(() -> bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                        .eq(FnbCoreOrderBinding::getEntityNo, e)
+                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo()))) == 0;
     }
 
     private IndustryOrderAmendmentPort provider() {
