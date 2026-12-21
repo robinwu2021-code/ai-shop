@@ -5,7 +5,6 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.broker.MessageBroker;
 import ai.neargo.shop.food.service.support.BrokerFoodDeviceRefresh;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
-import ai.neargo.shop.food.spi.InProcessFoodDeviceRefresh;
 import org.springframework.beans.factory.ObjectProvider;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
 import ai.neargo.shop.food.mapper.FoodStationRuntimeMapper;
@@ -16,6 +15,7 @@ import ai.neargo.shop.food.service.impl.FoodStationRuntimeServiceImpl;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -38,14 +38,16 @@ public class FoodKdsAutoConfiguration {
         return new FoodStationRuntimeMapper(new JdbcTemplate(source));
     }
 
-    /** 设备刷新信号（TDD §2.8 D-3）：配了消息中间件就广播到每个实例，否则只在本进程内传递。 */
+    /**
+     * 设备刷新信号（TDD §2.8 D-3）：配了消息中间件就广播到每个实例。没配时用接请求那一侧
+     * （{@code FoodKdsWebAutoConfiguration}）唯一的一处本进程刷新器；两边都没有（独立餐饮进程不连屏）时，
+     * 服务自带的本进程刷新器兜底。
+     */
     @Bean
+    @ConditionalOnBean(MessageBroker.class)
     @ConditionalOnMissingBean(FoodDeviceRefresh.class)
-    FoodDeviceRefresh foodDeviceRefresh(ObjectProvider<MessageBroker> broker, ObjectMapper json) {
-        MessageBroker available = broker.getIfAvailable();
-        return available == null
-                ? new InProcessFoodDeviceRefresh()
-                : new BrokerFoodDeviceRefresh(available, json);
+    FoodDeviceRefresh foodDeviceRefresh(MessageBroker broker, ObjectMapper json) {
+        return new BrokerFoodDeviceRefresh(broker, json);
     }
 
     @Bean
@@ -55,10 +57,10 @@ public class FoodKdsAutoConfiguration {
             FoodKdsService kds,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ObjectMapper json,
-            FoodDeviceRefresh refresh) {
+            ObjectProvider<FoodDeviceRefresh> refresh) {
         var service = new FoodStationRuntimeServiceImpl(
                 mapper, kdsMapper, kds, manager, Clock.systemUTC(), json);
-        service.setDeviceRefresh(refresh);
+        refresh.ifAvailable(service::setDeviceRefresh);
         return service;
     }
 

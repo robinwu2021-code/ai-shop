@@ -14,7 +14,9 @@ import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.food.event.DiningKdsEventConsumer;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh.Signal;
+import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.food.spi.InProcessFoodDeviceRefresh;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 
@@ -66,13 +68,32 @@ class DiningKdsEventConsumerTest {
 
     @Test
     void stationRuntimeEventsNoLongerComeThroughTheOutbox() {
+        // 工位开停与语音指令直接发刷新信号，不经发件箱（TDD-Outbox收缩与直接调用 E2）；发件箱里的旧记录拒收
         var consumer = new DiningKdsEventConsumer(new InProcessFoodDeviceRefresh(), json);
-        var source = new ai.neargo.shop.spi.food.DiningStationRuntimeChanged("E", "S", "ST", "CMD", "PAUSE", 3,
-                "PAUSED", "hold", Instant.parse("2026-10-30T00:00:00Z"));
-        assertThat(consumer.supports(source.eventType())).isFalse();
-        var envelope = new OutboxEnvelope("OLD", "PLATFORM", "OLD", "FOOD_STATION_RUNTIME", "ST", source.eventType(), 1,
-                "FOOD_STATION:ST", 7, json.writeValueAsString(source), source.occurredAt());
+        assertThat(consumer.supports("DINING_STATION_RUNTIME_CHANGED")).isFalse();
+        var envelope = new OutboxEnvelope("OLD", "PLATFORM", "OLD", "FOOD_STATION_RUNTIME", "ST",
+                "DINING_STATION_RUNTIME_CHANGED", 1, "FOOD_STATION:ST", 7, "{}", Instant.parse("2026-10-30T00:00:00Z"));
         assertThatThrownBy(() -> consumer.handle(envelope)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void orderAndCheckEventsRefreshEveryKitchenScreenOfTheStore() {
+        var refresh = new InProcessFoodDeviceRefresh();
+        var signals = recording(refresh);
+        var consumer = new DiningKdsEventConsumer(refresh, json);
+        var at = Instant.parse("2026-10-24T00:00:00Z");
+        var accepted = new DiningOrderAccepted("BATCH", "E", "S", "CHECK", "ORDER", "SUB",
+                LocalDate.of(2026, 10, 24), "PICKUP", at);
+        var changed = new DiningOrderChanged("E", "S", "CHECK", "BATCH", "CHG", "RETURN_APPROVED", 4, List.of("L"));
+        var check = new CheckChanged("E", "S", "CHECK", "SET_GUESTS", 5, "OP", null, null, null, null, null);
+        consumer.handle(new OutboxEnvelope("A", "PLATFORM", "A", "FOOD_BATCH", "BATCH", accepted.eventType(), 1,
+                "BATCH:BATCH", 1, json.writeValueAsString(accepted), at));
+        consumer.handle(new OutboxEnvelope("B", "PLATFORM", "B", "FOOD_BATCH", "BATCH", changed.eventType(), 1,
+                "BATCH:BATCH", 2, json.writeValueAsString(changed), at));
+        consumer.handle(new OutboxEnvelope("C", "PLATFORM", "C", "FOOD_CHECK", "CHECK", check.eventType(), 1,
+                "FOOD_CHECK:CHECK", 1, json.writeValueAsString(check), at));
+        var storeWide = new Signal("E", "S", FoodDeviceRefresh.KITCHEN, List.of());
+        assertThat(signals).containsExactly(storeWide, storeWide, storeWide);
     }
 
     @Test

@@ -69,11 +69,24 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 - 只有工位手动叫号：`POST /biz/x/food/stations/{stationNo}/runtime`（CALL）、`/devices/{deviceNo}/voice:claim`（30 秒租约）、
   `:acknowledge`，表 `fnb_kds_voice_command`。通知模块的领取、确认照它做。
 
-### 顺带发现（不在本文修）
+### 顺带发现（不在 M10 主线修，12-21 在独立工作树处理完）
 
-- `DiningKdsEventConsumer` 组了一个 `draft` 却没有存也没有发，只有刷新信号起作用；
-- `DiningStationRuntimeChanged` 定义了没有任何地方发。
-- `FoodKdsWebAutoConfiguration` 与 `FoodKdsAutoConfiguration` 各定义了一个进程内刷新器，多实例时要确认用的是广播那个。
+- ~~`DiningKdsEventConsumer` 组了一个 `draft` 却没有存也没有发，只有刷新信号起作用~~ → **删**。
+  本意是给事件打印定格单据，但厨显事件表已退役，打印改由 P2 的 `food-print-v1` 经 `PrintSourceFactsPort` 出，
+  草稿与组装它的 body 再无去处。消费者只读事件里的门店与工位、照旧核对信封聚合；
+  `FoodKdsContracts.EventDraft` 也再无引用，一并删掉。测试补了接单、改单、账单三种「全店厨显刷新」的分支。
+- ~~`DiningStationRuntimeChanged` 定义了没有任何地方发~~ → **删**。工位开停与语音指令按
+  TDD-Outbox收缩与直接调用 E2 已改为工位服务直接发刷新信号，路由里刻意没有这一类（`FoodServerProducerOutboxTest`
+  断言 `DELIVERY_TARGETS` 不含它），补发到发件箱反而倒退。消费者测试改用事件类型字面量继续验证「旧记录拒收」。
+- ~~两个配置各定义一个进程内刷新器~~ → **合成一处**。`FoodKdsAutoConfiguration` 只在有 `MessageBroker`
+  时建广播刷新器（`@ConditionalOnBean`；中间件配置随主程序扫描注册，早于自动配置）；本进程刷新器只在
+  `FoodKdsWebAutoConfiguration` 定义一次。工位服务改为可选注入：嵌入部署无中间件时拿到 web 侧那一个，
+  独立餐饮进程（不连屏）沿用服务自带的兜底。多实例且配了中间件时用的必定是广播那个。
+  新增 `FoodDeviceRefreshWiringTest` 三条（有中间件 → 广播且注入工位服务；无中间件 → 核心不建；有接请求侧的 → 注入它）。
+- 生成类文档（方法清单、DTO 字段字典等）里仍有这两个类型的条目：重跑生成器差异过大（既有漂移），本次不顺带刷新。
+- 验证：餐饮整套（food-core / food-web / food-server，`-Dtest='ai.neargo.shop.food.**'`）与基线一致——
+  food-core 862 条仅原有 2 个 `FoodSchemaValidatorTest` 失败；food-web 全过；food-server 70 条仍是原有 9F+2E
+  （部署契约、打包 IT、`DiningPostpayCheckout` 架构规则，均与本次无关）。
 
 ### 会改到 / 不受影响
 
