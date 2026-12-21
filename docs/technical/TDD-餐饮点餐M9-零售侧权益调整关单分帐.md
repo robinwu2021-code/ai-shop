@@ -137,7 +137,7 @@
 | AC1 | `PricingManualPlanCompilerTest#manualAdjustmentAdmitsCheckSourceButNotArbitrarySources`（CART、CHECK 能评估人工调整，`ORDER` 拒绝）；`FoodPricingSourcesTest#fundingSourceAdmitsCartAndCheckQuotesOnly` | 前者先红（`Manual concession requires complete current owner evidence`）后绿；后者改后跑绿 |
 
 步骤 1 回归：`PricingManualPlanCompilerTest` 7、`PricingManualAuthorityTest` 9、`PricingManualJsonBoundaryTest` 5、`PricingCheckoutServiceTest` 10、`FoodPricingSourcesTest` 1 全过；
-`PricingQuotePersistenceTest` 31 个在本机全部跳过（环境条件不满足），没有跑到。
+`PricingQuotePersistenceTest` 31 个要设 `PRICING_TEST_DISPOSABLE=true` 才跑，本机没设，全部跳过，没有跑到。
 
 步骤 5 回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
