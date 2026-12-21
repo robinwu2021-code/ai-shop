@@ -4,6 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
@@ -39,6 +41,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
@@ -259,6 +262,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                         } else result0.set("WAITING_STAFF");
                     }
                     sessions.insert(session);
+                    sessionChanged(session,session.getCheckNo(),"JOINED");
                     String op=sessionEvent(session,actor,"START_DINING_SESSION",key);
                     raw.set(access);expiry.set(end);
                     return new OperationResultVO(new OperationVO(op,"SUCCEEDED",0L,session.getSessionNo()));
@@ -309,6 +313,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                 .set(FnbGuestSession::getUpdatedAt,now()));
         if(changed!=1) throw BizException.of(ErrorCode.CONFLICT);
         audit(entity,store,"GUEST_SESSION",req.sessionNo(),actor,"GRANT_CART",null,key);
+        sessionChanged(guest,checkNo,"JOINED");
         return new CartSessionGrantVO(req.sessionNo(),checkNo,req.version()+1);
     }
     @Override public CartSessionGrantVO openCheck(String session,String access,String buyer,int partySize,String key) {
@@ -340,15 +345,19 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         var scope=new ArrayList<String>();
         JSON.readTree(row.getScope()).forEach(node -> scope.add(node.asText()));
         if(!scope.contains("CHECK_CART")) scope.add("CHECK_CART");
-        int changed=sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate()
-                .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getSessionNo,session)
-                .eq(FnbGuestSession::getVersion,row.getVersion()).isNull(FnbGuestSession::getRevokedAt)
-                .isNull(FnbGuestSession::getCheckNo)
-                .set(FnbGuestSession::getCheckNo,checkNo).set(FnbGuestSession::getScope,JSON.writeValueAsString(scope))
-                .set(FnbGuestSession::getVersion,row.getVersion()+1).set(FnbGuestSession::getUpdatedBy,actor)
-                .set(FnbGuestSession::getUpdatedAt,now()));
-        if(changed!=1) throw BizException.of(ErrorCode.CONFLICT);
-        audit(entity,store,"GUEST_SESSION",session,actor,"GUEST_OPEN_CHECK",null,key);
+        tx.executeWithoutResult(status -> {
+            int changed=sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate()
+                    .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getSessionNo,session)
+                    .eq(FnbGuestSession::getVersion,row.getVersion()).isNull(FnbGuestSession::getRevokedAt)
+                    .isNull(FnbGuestSession::getCheckNo)
+                    .set(FnbGuestSession::getCheckNo,checkNo)
+                    .set(FnbGuestSession::getScope,JSON.writeValueAsString(scope))
+                    .set(FnbGuestSession::getVersion,row.getVersion()+1).set(FnbGuestSession::getUpdatedBy,actor)
+                    .set(FnbGuestSession::getUpdatedAt,now()));
+            if(changed!=1) throw BizException.of(ErrorCode.CONFLICT);
+            audit(entity,store,"GUEST_SESSION",session,actor,"GUEST_OPEN_CHECK",null,key);
+            sessionChanged(row,checkNo,"JOINED");
+        });
         return new CartSessionGrantVO(session,checkNo,row.getVersion()+1);
     }
     @Override public String startBuyerSession(String entity,String store,String buyer,String key) {
@@ -369,7 +378,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     /** 桌空出来（清台、换台后）：还没挂到预点单的会话不能再留着等下一桌客人用。 */
     @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {
         id(entity);id(store);id(tableNo);
-        return DataScopeContext.executeWithoutScope(() -> sessions.update(null,
+        return revoked(entity,store,null,tableNo,() -> sessions.update(null,
                 Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
                         .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getTableNo,tableNo)
                         .isNull(FnbGuestSession::getCheckNo).isNull(FnbGuestSession::getRevokedAt)
@@ -380,7 +389,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     /** 一条带条件的更新，只动还没撤的；重复投递的事件再来一次也只是撤到零条。 */
     @Override public int revokeCheckSessions(String entity,String store,String checkNo,String actor) {
         id(entity);id(store);id(checkNo);
-        return DataScopeContext.executeWithoutScope(() -> sessions.update(null,
+        return revoked(entity,store,checkNo,null,() -> sessions.update(null,
                 Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
                         .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getCheckNo,checkNo)
                         .isNull(FnbGuestSession::getRevokedAt).set(FnbGuestSession::getRevokedAt,now())
@@ -405,6 +414,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                         row.setRevokedAt(now());
                         if(sessions.updateById(row)!=1) throw BizException.of(ErrorCode.CONFLICT);
                     }
+                    sessionChanged(row,row.getCheckNo(),"LEFT");
                     String op=sessionEvent(row,actor,"END_DINING_SESSION",key);
                     return new OperationResultVO(new OperationVO(op,"SUCCEEDED",row.getVersion(),session));
                 });
@@ -443,6 +453,32 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private String tableEvent(FnbTable row,String actor,String action,String reason,TableVO before,String key) {
         String op=audit(row.getEntityNo(),row.getStoreNo(),"TABLE",row.getTableNo(),actor,action,reason,key);
         return op;
+    }
+    private OutboxPublisher events;
+    /** 装上后，入桌、离桌、撤会话发「入桌变了」（{@link FoodSessionChanged}），给同步推送用；没装配时不发。 */
+    @Autowired(required=false)
+    public void setSessionEvents(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
+        events=publisher;
+    }
+    /** 在调用方的事务里发；有预点单的按预点单排序，没有的按桌。 */
+    private void sessionChanged(FnbGuestSession row,String checkNo,String action) {
+        publishSession(row.getEntityNo(),row.getStoreNo(),checkNo,row.getTableNo(),row.getSessionNo(),action);
+    }
+    private void publishSession(String entity,String store,String checkNo,String tableNo,String session,String action) {
+        if(events==null) return;
+        events.publish(new FoodSessionChanged(entity,store,checkNo,tableNo,session,action),
+                new PublishOptions(checkNo!=null ? "FOOD_CHECK:"+checkNo : "FOOD_TABLE:"+tableNo,1));
+    }
+    /** 批量撤会话：撤到了才发一条 {@code REVOKED}（不带会话号），和撤销同一个事务。 */
+    private int revoked(String entity,String store,String checkNo,String tableNo,Supplier<Integer> update) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            if(events==null) return update.get();
+            return Objects.requireNonNull(tx.execute(status -> {
+                int count=update.get();
+                if(count>0) publishSession(entity,store,checkNo,tableNo,null,"REVOKED");
+                return count;
+            }));
+        });
     }
     private String sessionEvent(FnbGuestSession row,String actor,String action,String key) {
         String op=audit(row.getEntityNo(),row.getStoreNo(),"GUEST_SESSION",row.getSessionNo(),actor,action,null,key);

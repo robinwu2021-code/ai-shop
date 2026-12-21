@@ -30,6 +30,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -329,8 +330,14 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     @Test void paidStoreOrderSettlesAndClosesCheck() {
         run(c -> {
             var published = new ArrayList<CheckChanged>();
+            var trail = new ArrayList<String>();
             c.service().withEvents((event, options) -> {
-                published.add((CheckChanged) event);
+                trail.add(event.eventType() + ":" + switch (event) {
+                    case CheckChanged changed -> changed.action();
+                    case DiningSettlementChanged changed -> changed.action();
+                    default -> "?";
+                });
+                if (event instanceof CheckChanged changed && "CLOSE".equals(changed.action())) published.add(changed);
                 return null;
             });
             var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
@@ -345,6 +352,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             // 再收到一次事件：幂等
             assertThat(c.service().recover(row(c, view.settlementNo())).status()).isEqualTo("SETTLED");
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            // M10 P1：预点单转结帐中、开始收款、付清、关单各发一次，同一桌按这个顺序
+            assertThat(trail).containsExactly("FOOD_CHECK_CHANGED:SETTLING", "DINING_SETTLEMENT_CHANGED:STARTED",
+                    "DINING_SETTLEMENT_CHANGED:SETTLED", "FOOD_CHECK_CHANGED:CLOSE");
             // 关单只发一次「预点单变更」，入桌一侧据此撤这张预点单的顾客会话
             assertThat(published).singleElement().satisfies(event -> {
                 assertThat(event.checkNo()).isEqualTo("C1");
@@ -380,9 +390,18 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     /** 门店订单刚取消、取消事件还没处理到：直接再结帐，不会回那张已取消的单 */
     @Test void checkoutRightAfterCancelOpensANewOne() {
         run(c -> {
+            var trail = new ArrayList<String>();
+            c.service().withEvents((event, options) -> {
+                if (event instanceof CheckChanged changed) trail.add("CHECK:" + changed.action());
+                if (event instanceof DiningSettlementChanged changed) trail.add("SETTLEMENT:" + changed.action());
+                return null;
+            });
             var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
             c.orderStatus().put(view.storeOrderNo(), "CANCELLED");
             var again = c.service().checkout("E", "A", "STAFF", "C1", "k2");
+            // 取消：结帐单取消、预点单退回开着，再结一次重新转结帐中
+            assertThat(trail).containsExactly("CHECK:SETTLING", "SETTLEMENT:STARTED", "SETTLEMENT:CANCELLED",
+                    "CHECK:REOPEN", "CHECK:SETTLING", "SETTLEMENT:STARTED");
             assertThat(again.storeOrderNo()).isNotEqualTo(view.storeOrderNo());
             assertThat(again.status()).isEqualTo("COLLECTING");
             assertThat(row(c, view.settlementNo()).getStatus()).isEqualTo("CANCELLED");

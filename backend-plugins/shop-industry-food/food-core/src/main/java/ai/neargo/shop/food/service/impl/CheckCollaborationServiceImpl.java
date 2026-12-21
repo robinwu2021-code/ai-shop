@@ -1,8 +1,10 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
@@ -30,6 +32,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCollaborationService;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -41,6 +44,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -89,6 +93,17 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private UnbilledBatchReceivable unbilled;
+    private CheckSettlementState checkEvents;
+
+    /** 装上后，挪批次、挪行、冻结、解冻在同一个事务里发「预点单变了」；不装时不发。 */
+    @Autowired(required = false)
+    public void setCheckEvents(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher, CheckMapper checks) {
+        checkEvents = new CheckSettlementState(checks).withEvents(publisher, tx.getTransactionManager());
+    }
+
+    private void changed(String entity, String store, String check, String action, String operation) {
+        if (checkEvents != null) checkEvents.publish(entity, store, check, action, operation, null);
+    }
     private OrderBatchMapper batches;
     private CoreOrderBindingMapper bindings;
 
@@ -463,6 +478,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             req.reason(),
                                             key,
                                             json.writeValueAsString(result));
+                                    for (var c : ordered) changed(entity, store, c.checkNo(), "MOVE_BATCH", op);
                                     return result;
                                 }));
     }
@@ -573,6 +589,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             req.reason(),
                                             key,
                                             json.writeValueAsString(result));
+                                    changed(e, store, req.source().checkNo(), "MOVE_LINES", op);
+                                    changed(e, store, req.target().checkNo(), "MOVE_LINES", op);
                                     return result;
                                 }));
     }
@@ -618,6 +636,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                             req.reason(),
                                             key,
                                             req.sourceHash());
+                                    changed(entity, store, check, "FREEZE", no);
                                     return new FreezeVO(no, check, req.sourceHash(), "ACTIVE", 0);
                                 }));
     }
@@ -659,6 +678,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                     entity, check, store)
                                             > 0) conflict();
                                     mapper.checkCollaborationUpdateCheckFreeze(actor, no, entity);
+                                    changed(entity, store, check, "UNFREEZE", no);
                                     audit(
                                             entity,
                                             store,

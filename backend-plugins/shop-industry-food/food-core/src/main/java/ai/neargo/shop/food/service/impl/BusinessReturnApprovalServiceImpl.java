@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ReplacementReq;
@@ -24,6 +25,7 @@ import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
+import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
@@ -35,6 +37,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -61,6 +64,13 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
     private final IndustryAmendmentSourcePort sources;
     private final ObjectProvider<IndustryOrderAmendmentPort> owner;
     private final ObjectMapper json;
+    private OutboxPublisher outbox;
+
+    /** 审批通过发「批次变了」（{@link OrderChangeEvents}）；没装配时不发。 */
+    @Autowired(required = false)
+    public void orderChangePublisher(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
+        outbox = publisher;
+    }
     private final TransactionTemplate tx;
     private final OrderBatchLock batchLock;
     @Autowired private CheckBusinessGuardService checkGuard;
@@ -221,6 +231,8 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                     original.setStatus("APPROVED");
                     original.setUpdatedBy(initial.getActorNo());
                     if (returns.updateById(original) != 1) throw conflict();
+                    OrderChangeEvents.publish(outbox, original, "RETURN_APPROVED", number,
+                            Objects.requireNonNullElse(original.getVersion(), 0L), List.of());
                     if (checkGuard != null)
                         checkGuard.invalidateBatchShares(e, s, row.getBatchNo(), initial.getActorNo(),
                                 "RETURN_CONFIRMED");
@@ -298,6 +310,9 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                         confirmed.pending() ? FnbReturn.APPROVAL_UNKNOWN : "APPROVED");
                                 original.setUpdatedBy(initial.getActorNo());
                                 if (returns.updateById(original) != 1) throw conflict();
+                                if (!confirmed.pending())
+                                    OrderChangeEvents.publish(outbox, original, "RETURN_APPROVED", number,
+                                            Objects.requireNonNullElse(original.getVersion(), 0L), List.of());
                                 if (checkGuard != null)
                                     checkGuard.invalidateBatchShares(
                                             e,

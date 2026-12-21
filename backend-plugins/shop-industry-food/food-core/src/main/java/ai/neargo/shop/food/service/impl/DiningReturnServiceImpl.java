@@ -6,6 +6,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
 import ai.neargo.shop.food.dto.DiningReturnApplyReq;
@@ -26,12 +27,15 @@ import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
+import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.trade.IndustryAfterSalePort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -68,6 +72,13 @@ public class DiningReturnServiceImpl implements DiningReturnService {
     private final ReturnItemMapper items;
     private final Supplier<IndustryAfterSalePort> authority;
     private final ObjectMapper json;
+    private OutboxPublisher outbox;
+
+    /** 顾客申请退菜发「批次变了」（{@link OrderChangeEvents}）；没装配时不发。 */
+    @Autowired(required = false)
+    public void orderChangePublisher(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
+        outbox = publisher;
+    }
     private final Clock clock;
     private final TransactionTemplate write;
     private final OrderBatchLock batchLock;
@@ -438,6 +449,9 @@ public class DiningReturnServiceImpl implements DiningReturnService {
             item.setCoreLineAllocationRef(originalItem.allocationNo());
             items.insert(item);
         }
+        OrderChangeEvents.publish(outbox, row, "RETURN_REQUEST", row.getReturnNo(),
+                Objects.requireNonNullElse(row.getVersion(), 0L),
+                originals.stream().map(SourceItem::foodLineNo).toList());
         return row;
     }
 

@@ -125,7 +125,7 @@ public class CheckServiceImpl implements CheckService {
      */
     public int recoverSettling(java.time.Duration olderThan, int limit) {
         if (settlements == null) return 0;
-        return new CheckSettlementState(checks)
+        return new CheckSettlementState(checks).withEvents(publisher, tx.getTransactionManager())
                 .reopenStale(olderThan, limit, (entity, number) -> settlements.activeCheckoutCount(entity, number) > 0);
     }
 

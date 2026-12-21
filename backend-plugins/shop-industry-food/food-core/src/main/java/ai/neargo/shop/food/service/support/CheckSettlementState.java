@@ -1,14 +1,21 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.spi.food.CheckChanged;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiPredicate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 预点单在「开着」与「结帐中」「已关」之间的转换，给整桌结帐用。
@@ -23,9 +30,23 @@ public final class CheckSettlementState {
     private static final List<String> LIVE = List.of(OPEN, SETTLING);
 
     private final CheckMapper checks;
+    private OutboxPublisher events;
+    private TransactionTemplate tx;
 
     public CheckSettlementState(CheckMapper checks) {
         this.checks = checks;
+    }
+
+    /**
+     * 装上后，转成结帐中、退回开着时在同一个事务里发「预点单变了」（{@code SETTLING}、{@code REOPEN}），
+     * 给打印、同步推送、通知用。{@code manager} 是预点单表的事务管理器（发件箱要在它的事务里写）。
+     */
+    public CheckSettlementState withEvents(OutboxPublisher publisher, PlatformTransactionManager manager) {
+        if (publisher != null && manager != null) {
+            events = publisher;
+            tx = new TransactionTemplate(manager);
+        }
+        return this;
     }
 
     /** 客人还在桌上：开着，或者正在结帐。占台、会话、出品、计费都按这个判断；能不能改单另看是不是开着。 */
@@ -42,12 +63,12 @@ public final class CheckSettlementState {
 
     /** 开着 → 结帐中。返回假：这张预点单不是开着（已关，或已在结帐中）。 */
     public boolean begin(String entity, String store, String checkNo, String actor) {
-        return move(entity, store, checkNo, actor, OPEN, SETTLING);
+        return moved(entity, store, checkNo, actor, OPEN, SETTLING, "SETTLING");
     }
 
     /** 结帐中 → 开着（取消结帐、结帐没做成）。不是结帐中就什么都不做。 */
     public boolean reopen(String entity, String store, String checkNo, String actor) {
-        return move(entity, store, checkNo, actor, SETTLING, OPEN);
+        return moved(entity, store, checkNo, actor, SETTLING, OPEN, "REOPEN");
     }
 
     /** 付清 → 已关。上线前发起、还停在开着的结帐也照样关。清台由预点单关闭的补做扫描去做。 */
@@ -81,6 +102,29 @@ public final class CheckSettlementState {
             if (reopen(row.getEntityNo(), row.getStoreNo(), row.getCheckNo(), "SYSTEM")) done++;
         }
         return done;
+    }
+
+    private boolean moved(String entity, String store, String checkNo, String actor, String from, String to,
+            String action) {
+        if (events == null) return move(entity, store, checkNo, actor, from, to);
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            if (!move(entity, store, checkNo, actor, from, to)) return false;
+            publish(entity, store, checkNo, action, null, null);
+            return true;
+        }));
+    }
+
+    /** 在调用方的事务里发「预点单变了」；只带改完的状态与版本。没装配时不发。 */
+    public void publish(String entity, String store, String checkNo, String action, String operation,
+            String reason) {
+        if (events == null) return;
+        var row = find(entity, store, checkNo);
+        if (row == null) return;
+        long version = Objects.requireNonNullElse(row.getVersion(), 0L);
+        events.publish(new CheckChanged(entity, store, checkNo, action, version, operation, null,
+                new CheckVO(checkNo, store, row.getBusinessDate(), row.getStatus(), row.getPayMode(),
+                        Objects.requireNonNullElse(row.getPartySize(), 0), null, version),
+                reason, List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 
     private boolean move(String entity, String store, String checkNo, String actor, String from, String to) {

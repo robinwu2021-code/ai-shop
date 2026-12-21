@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -41,10 +42,12 @@ import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
+import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -149,6 +152,10 @@ class DiningSessionTest extends FoodWriteGuardFixture {
     @Test void checkThatLeftTheTableLosesOnlyItsOwnSessionsAndRepeatIsHarmless() {
         run(c -> {
             var f=fixture(c);var t=table(c);var s=c.getBean(DiningSessionService.class);
+            var events=new ArrayList<FoodSessionChanged>();
+            ((DiningSessionServiceImpl)s).setSessionEvents((event,options) -> {
+                events.add((FoodSessionChanged)event);return null;
+            });
             var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
             var seated=s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"one");
             var other=s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"two");
@@ -159,6 +166,10 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(s.revokeCheckSessions("E","A","C1","SYSTEM")).isZero();
             assertThat(f.sql().queryForList("SELECT session_no FROM fnb_guest_session WHERE revoked_at IS NULL",
                     String.class)).containsExactly(other.sessionNo());
+            // M10 P1：两人扫码入桌各一条（还没有预点单，按桌归集）；撤到了才发一条，重投撤到零条不再发
+            assertThat(events).extracting(FoodSessionChanged::action,FoodSessionChanged::checkNo,
+                    FoodSessionChanged::aggregateId).containsExactly(tuple("JOINED",null,t.tableNo()),
+                    tuple("JOINED",null,t.tableNo()),tuple("REVOKED","C1","C1"));
         });
     }
     /** 给入桌服务接上只读的预点单、占台，以及门店设定与预点单服务的替身。 */

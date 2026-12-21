@@ -4,6 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
 import ai.neargo.shop.food.dto.CartVO;
@@ -41,13 +43,16 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -1042,7 +1047,22 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         row.setStatus(status);
     }
 
+    private OutboxPublisher events;
+
+    /** 装上后，改行、删行、关车在同一个事务里发「购物车变了」（{@link FoodCartChanged}），给同步推送用；没装配时不发。 */
+    @Autowired(required = false)
+    public void setCartEvents(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
+        events = publisher;
+    }
+
+    private static final Map<String, String> CART_EVENTS = Map.of(
+            "REPLACE_CART_LINE", "LINE_CHANGED", "ARCHIVE_CART_LINE", "LINE_REMOVED", "CLOSE_CART", "CLEARED");
+
     private String record(FnbCheckCart row, String actor, String key, String operation) {
+        String changed = CART_EVENTS.get(operation);
+        if (events != null && changed != null)
+            events.publish(new FoodCartChanged(row.getEntityNo(), row.getStoreNo(), row.getCheckNo(), row.getCartNo(),
+                    changed, row.getVersion()), new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
         var log = new FnbActionLog();
         log.setEntityNo(row.getEntityNo());
         log.setStoreNo(row.getStoreNo());

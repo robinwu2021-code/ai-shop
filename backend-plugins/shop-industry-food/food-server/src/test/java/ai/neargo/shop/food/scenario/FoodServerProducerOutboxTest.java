@@ -84,7 +84,8 @@ class FoodServerProducerOutboxTest {
     @Test void actualProducerPersistsFactAndRemainingDeliveryDeclarations() {
         runner().run(context -> {
             FoodServerProducerAssertions.verify(context);
-            assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(6);
+            // M10 P1 加了结帐、入桌、购物车三种，消费者做出来前只归档
+            assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(9);
             assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(5)
                     .doesNotContainKey("DINING_STATION_RUNTIME_CHANGED");
             var facade=context.getBean(UnifiedOutboxFacade.class);
@@ -99,9 +100,9 @@ class FoodServerProducerOutboxTest {
                 }
             });
             var jdbc=new JdbcTemplate(context.getBean(DataSource.class));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(11);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(14);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE status='ARCHIVED'",Long.class))
-                    .isEqualTo(6);
+                    .isEqualTo(9);
             for(String fact:FoodOutboxRouting.ARCHIVE_ONLY) {
                 String type=fact.substring("PLATFORM:".length());
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,type))

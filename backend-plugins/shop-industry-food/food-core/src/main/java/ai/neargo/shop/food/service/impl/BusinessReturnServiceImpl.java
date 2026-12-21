@@ -6,7 +6,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
-import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.BusinessReturnContracts;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CancelReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ComponentSource;
@@ -40,7 +39,7 @@ import ai.neargo.shop.food.policy.KitchenQuantityPolicy;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
-import ai.neargo.shop.food.spi.DiningOrderChanged;
+import ai.neargo.shop.food.service.support.OrderChangeEvents;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -88,18 +87,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
 
     private void changed(
             FnbReturn source, String action, String change, long version, List<String> foodLines) {
-        if (outbox == null) return;
-        outbox.publish(
-                new DiningOrderChanged(
-                        source.getEntityNo(),
-                        source.getStoreNo(),
-                        source.getCheckNo(),
-                        source.getBatchNo(),
-                        change,
-                        action,
-                        version,
-                        foodLines),
-                new PublishOptions("FOOD:BATCH:" + source.getBatchNo(), 1));
+        OrderChangeEvents.publish(outbox, source, action, change, version, foodLines);
     }
 
     private final OrderBatchMapper batches;

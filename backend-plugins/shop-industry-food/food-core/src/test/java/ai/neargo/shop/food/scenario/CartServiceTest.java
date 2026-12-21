@@ -3,7 +3,9 @@ package ai.neargo.shop.food.scenario;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
+import ai.neargo.shop.food.spi.FoodCartChanged;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.TimeoutException;
@@ -25,6 +27,7 @@ import ai.neargo.shop.common.BizException;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -369,6 +372,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     new CreateCartReq("CHECK",null,null,"WAITER", "DINE_IN",null),
                     "second-create");
             assertThat(second.cart().cartNo()).isEqualTo(cart);
+            var events=new ArrayList<FoodCartChanged>();
+            t.service.setCartEvents((event,options) -> { events.add((FoodCartChanged) event); return null; });
             var first=t.service.replaceLine("E","A",cart,"L1","staff",new ReplaceCartLineReq(line("L1"),0L),"line1");
             t.service.replaceLine("E","A",cart,"L2","other",new ReplaceCartLineReq(line("L2"),1L),"line2");
             assertThat(t.service.getCart("E","A",cart).cart().lines()).extracting(OrderLineInput::sourceLineRef)
@@ -377,6 +382,10 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(t.service.replaceLine("E","A",cart,"L1","staff",new ReplaceCartLineReq(line("L1"),0L),"line1"))
                     .isEqualTo(first);
             assertThat(t.f.sql().queryForObject("SELECT COUNT(*) FROM fnb_check_cart",Integer.class)).isEqualTo(1);
+            // M10 P1：每次改行发一条「购物车变了」，带改完的版本；回放不再发
+            assertThat(events).extracting(FoodCartChanged::cartNo,FoodCartChanged::action,FoodCartChanged::version)
+                    .containsExactly(tuple(cart,"LINE_CHANGED",1L),
+                            tuple(cart,"LINE_CHANGED",2L));
         });
     }
     @Test void rejectsForeignStaleAndSubmittingWritesWithoutChangingDraft() {

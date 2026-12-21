@@ -9,7 +9,6 @@ import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
-import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -28,7 +27,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
-import ai.neargo.shop.spi.food.CheckChanged;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -254,6 +253,7 @@ public class DiningPostpayCheckout {
             if ("COLLECTING".equals(locked.getStatus())) {
                 locked.setStatus(paid ? "SETTLED" : "CANCELLED");
                 update(locked);
+                settlementChanged(locked, frozen.checkNo(), locked.getStatus());
             }
             return locked;
         });
@@ -369,6 +369,7 @@ public class DiningPostpayCheckout {
             locked.setCoreCashierRef(created.storeOrderNo());
             locked.setStatus("COLLECTING");
             update(locked);
+            settlementChanged(locked, frozen.checkNo(), "STARTED");
             for (var part : frozen.parts()) {
                 var item = new FnbSettlementItem();
                 stamp(item, frozen.actor());
@@ -403,21 +404,28 @@ public class DiningPostpayCheckout {
         }
         // 关闭和「预点单变更」事件在同一个事务里：入桌一侧收到后撤这张预点单的顾客会话。
         transaction(() -> {
-            if (!checks.close(entity, store, checkNo, actor) || events == null) return null;
-            var closed = checks.find(entity, store, checkNo);
-            events.publish(new CheckChanged(entity, store, checkNo, "CLOSE", closed.getVersion(),
-                    settlement.getSettlementNo(), null,
-                    new CheckVO(checkNo, store, closed.getBusinessDate(), closed.getStatus(), closed.getPayMode(),
-                            Objects.requireNonNullElse(closed.getPartySize(), 0), null, closed.getVersion()),
-                    "PAID", List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
+            if (checks.close(entity, store, checkNo, actor))
+                checks.publish(entity, store, checkNo, "CLOSE", settlement.getSettlementNo(), "PAID");
             return null;
         });
     }
 
-    /** 付清关单时发「预点单变更」事件用；没装配时只关不发（会话靠每次使用时的状态校验失效）。 */
+    /**
+     * 装上后发事件：预点单转结帐中、退回开着、付清关单发「预点单变更」（入桌一侧收到关单后撤会话）；
+     * 结帐开始收款、取消、付清发「结帐变了」。没装配时不发（会话靠每次使用时的状态校验失效）。
+     */
     public DiningPostpayCheckout withEvents(OutboxPublisher publisher) {
         this.events = publisher;
+        checks.withEvents(publisher, write.getTransactionManager());
         return this;
+    }
+
+    /** 在调用方的事务里发「结帐变了」。 */
+    private void settlementChanged(FnbSettlement row, String checkNo, String action) {
+        if (events == null) return;
+        events.publish(new DiningSettlementChanged(row.getEntityNo(), row.getStoreNo(), checkNo,
+                row.getSettlementNo(), row.getCoreCashierRef(), action),
+                new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 
     private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding) { }

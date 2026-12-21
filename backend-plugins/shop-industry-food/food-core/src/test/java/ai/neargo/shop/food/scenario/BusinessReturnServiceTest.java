@@ -37,6 +37,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
+import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
@@ -265,9 +266,19 @@ class BusinessReturnServiceTest {
     void returnInvalidatesCurrentOwnerSharesBeforeLaterFreeze() {
         var guard = mock(CheckBusinessGuardService.class);
         ReflectionTestUtils.setField(service, "checkGuard", guard);
+        var events = new ArrayList<DiningOrderChanged>();
+        service.orderChangePublisher((event, options) -> {
+            events.add((DiningOrderChanged) event);
+            return null;
+        });
         create("1", "changed");
         verify(guard).lockBatchChecks("E", "S", "B");
         verify(guard).invalidateBatchShares("E", "S", "B", "A", "RETURN_REQUEST");
+        // 员工申请退菜在同一个事务里发「批次变了」
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.batchNo()).isEqualTo("B");
+            assertThat(event.action()).isEqualTo("RETURN_REQUEST");
+        });
     }
 
     @Test
