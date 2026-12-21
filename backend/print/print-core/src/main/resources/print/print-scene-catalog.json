@@ -1360,6 +1360,97 @@
       ]
     },
     {
+      "scene": "TABLE_TRANSFER",
+      "group": "FOOD",
+      "name": "换台单",
+      "title": "换台单 · 未出菜品改送新桌",
+      "purpose": "告知档口本桌未出菜品改送新桌",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "FOOD_TABLE_TRANSFER"
+      ],
+      "sourceContract": "food.table-transfer-snapshot",
+      "triggers": [
+        "FOOD_TABLE_TRANSFERRED"
+      ],
+      "autoTrigger": true,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": false,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "换台单 · 未出菜品改送新桌",
+      "lineMode": "KITCHEN",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "variant",
+        "quantity",
+        "unit",
+        "preparationNote"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.transferNo",
+          "label": "换台单号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.fromTableLabel",
+          "label": "原桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.toTableLabel",
+          "label": "新桌号",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.stationName",
+          "label": "制作档口",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<KITCHEN>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
+        "fields.transferNo",
+        "fields.fromTableLabel",
+        "fields.toTableLabel",
+        "fields.stationName",
+        "lines"
+      ]
+    },
+    {
       "scene": "PRE_BILL",
       "group": "FOOD",
       "name": "预结单",

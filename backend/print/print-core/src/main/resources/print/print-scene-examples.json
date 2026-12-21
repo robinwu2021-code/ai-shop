@@ -611,6 +611,44 @@
       ]
     },
     {
+      "scene": "TABLE_TRANSFER",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "FOOD_TABLE_TRANSFER",
+        "no": "SRC-TABLE_TRANSFER",
+        "factNo": "FACT-TABLE_TRANSFER",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "transferNo": "TT001",
+        "fromTableLabel": "A08",
+        "toTableLabel": "B02",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-TABLE_TRANSFER",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
       "scene": "PRE_BILL",
       "payloadSchemaVersion": 1,
       "store": {

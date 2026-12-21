@@ -11,6 +11,7 @@ import ai.neargo.shop.print.api.dto.PrintConfigDtos.*;
 import ai.neargo.shop.print.api.dto.PrintJobDtos.*;
 import ai.neargo.shop.printing.center.layout.*;
 import ai.neargo.shop.printing.center.operation.PrintOperationService;
+import ai.neargo.shop.printing.center.service.OriginalTicketStateResolver;
 import ai.neargo.shop.print.core.persistence.entity.PrnJob;
 import ai.neargo.shop.print.core.persistence.entity.*;
 import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
@@ -47,6 +48,7 @@ public class DefaultPrintFacade
     private final PrintExportFacade exports;
 
     private final ai.neargo.shop.printing.center.monitor.PrintAlertNotifier alerts;
+    private final OriginalTicketStateResolver originals;
 
     public DefaultPrintFacade(
             PrintSourceRegistry s,
@@ -66,8 +68,10 @@ public class DefaultPrintFacade
             LayoutProfileRegistry profiles,
             PrintQueryService q,
             PrintExportFacade exports,
-            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n) {
+            ai.neargo.shop.printing.center.monitor.PrintAlertNotifier n,
+            OriginalTicketStateResolver originals) {
         alerts = n;
+        this.originals = originals;
         sources = s;
         scenes = c;
         json = j;
@@ -294,16 +298,21 @@ public class DefaultPrintFacade
                     job.setTemplateNo(template.templateNo());
                     job.setTemplateVersionNo(
                             template.templateVersion() == null ? null : String.valueOf(template.templateVersion()));
+                    var original =
+                            originals.resolve(
+                                    scope, ref.scene(), json.tree(fact.immutablePayload()), printer.getPrinterNo());
                     var slots =
                             new SystemPrintSlots(
                                     job.getJobNo(),
                                     PrintJobKind.INITIAL,
                                     copy,
                                     Instant.now(),
+                                    original == null ? null : original.jobNo(),
                                     null,
-                                    null,
-                                    Set.of(),
-                                    null);
+                                    original != null && original.status() == PrintJobStatus.UNKNOWN
+                                            ? Set.of("原票结果待核实")
+                                            : Set.of(),
+                                    original);
                     var document = compiler.compile(fact, template, slots);
                     access(scope, actor, automatic ? Set.of() : document.requiredDataScopes());
                     var frozenLayout = layout.layout(document, profile);

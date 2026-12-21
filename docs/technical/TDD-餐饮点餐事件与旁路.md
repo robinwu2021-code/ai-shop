@@ -279,6 +279,59 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 整套餐饮测试：api 51、渠道 42、接口 265 全过（多 1 条预结单端点）；核心 858（多 6 条）只有原来 `FoodSchemaValidatorTest` 的 2 个失败；
 服务端只有原来的 9 失败 + 2 错误（`FoodDeploymentContractTest` 7、`FoodMigrationPackagingIT` 3、`FoodArchitectureTest` 1，后者指的是 `DiningPostpayCheckout` 的命名）。
 
+## P2b 打印中心侧（12-21，用户确认「全部照建议」）
+
+打印中心归平台，另开会话改；餐饮侧（退菜、催菜、换台的事实与独立部署）由餐饮会话接。
+
+### 实现记录（K1、K3）
+
+| 动作 | 路径（`backend/print/print-core` 除特别注明） | 说明 |
+|---|---|---|
+| 新增 | `printing/center/service/OriginalTicketStateResolver` | K1：场景必填字段里有 `system.originalTicketState`（`KITCHEN_VOID`、`URGE`）才查；按快照 `fields.originalTicketNo` 找同门店 `biz_no` 等于它、场景 `KITCHEN`/`KITCHEN_ADD` 的请求，取同一打印机上最新的任务（按 id，含补打），没有取任一打印机上最新的；状态取任务的投递阶段，版本取任务版本，观测时间取当下。找不到（没开自动、被跳过、还没生成、快照没填）**不拦**，记 `UNKNOWN`、`jobNo` 为空 |
+| 修改 | `service/impl/DefaultPrintFacade` | 生成每张任务时按目标打印机调上面的类，填 `originalTicketState`、`originalTicketNo`（原任务号）；`UNKNOWN` 时加「原票结果待核实」警示（与示例单的做法一致） |
+| 修改 | `resources/print/print-scene-catalog.json`、`print-template-definitions.json`、`print-scene-examples.json` | K3：场景 `TABLE_TRANSFER`，模板 `STANDARD_58/80`，示例一份 |
+| 修改 | `b-app/src/i18n/locale/{zh-CN,en,ar}.ts` 的 `scene` | 换台单 / Table transfer slip / قسيمة نقل الطاولة |
+| 修改 | `docs/technical/design/打印中心-场景与小票模板设计.md` | 场景表加一行；原票号约定改成下面的写法 |
+
+`TABLE_TRANSFER`：
+
+| 项 | 值 |
+|---|---|
+| 来源类型 / 触发 | `FOOD_TABLE_TRANSFER` / `FOOD_TABLE_TRANSFERRED`（自动出单，`EXISTING_FACT_ONLY`） |
+| 一张单 | 一次换台 × 一个工位，只列这个工位还没出完的菜；没有剩菜的工位不出单 |
+| 必填 | `fields.transferNo`、`fields.fromTableLabel`、`fields.toTableLabel`、`fields.stationName`、`lines`（KITCHEN 行，1–500） |
+| 其他 | 执行单据、非关键单；`fields.stationNo` 照出品单带上，给路由分机 |
+
+**与原设计的出入**：《打印中心-场景与小票模板设计》原写「`fields.originalTicketNo` 必须与原任务号一致」。来源方拿不到打印中心的任务号，
+改成来源方填**原出品单的打印事实号**，任务号由打印中心查出后放在 `system.originalTicketState.jobNo` 与 `system.originalTicketNo`。
+
+**餐饮侧要配合的约定**：
+
+- 退菜单（`KITCHEN_VOID`）、催菜单（`URGE`）的快照 `fields.originalTicketNo` 填原出品那张的 `fnb_print_fact.print_fact_no`（同一批次 × 同一工位的 `KITCHEN`/`KITCHEN_ADD` 事实）；
+  其余必填照场景目录（`voidNo`/`urgeNo`、`originalReleaseNo`、`stationName`、退菜另有 `voidReason`、`lines`）。
+- 换台单照上表；来源类型在 `PrintSourceFactsPort.sourceTypes()`、场景在 `scenes()` 里登记。
+
+没有测到的：真打印机上的退菜单出纸（只测了查原票与渲染）；`docs/technical/design/schema/` 下三份 JSON 早已与代码版本不一致，本次没有同步。
+
+测试：`OriginalTicketStateResolverTest` 5 条（同机、异机回退、补打取最新、找不到、快照没填）；
+打印模块全部 90 条通过（含按场景逐个渲染的 `ReceiptSoftwareAcceptanceTest`，`TABLE_TRANSFER` 两种纸宽在内；`PrintDatabaseAcceptanceTest` 17 条）。
+
+### K2 独立部署：方案（待餐饮会话实现）
+
+**结论：打印中心不用改。** `PrintSourceRegistry` 只收集同进程的 `PrintSourceFactsPort`，不管实现是查本地表还是走远程；
+独立部署时 shop-app 里有打印中心与 `food-web`，照报表事实那套（`FoodReportFactsAutoConfiguration` + `InternalHttp`）在 `food-web` 放一个远程实现即可，
+即「打印中心收到就绪事件后经内部接口回拉餐饮的快照」。
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `food-api/.../spi/FoodPrintFactsInternalApi` | 四个操作对应端口：解析引用、取快照、扫描（游标 + 条数）、执行前校验；请求体带主体、门店 |
+| 新增 | `food-server` 内部控制器 | 委托现有 `FoodPrintSourceFactsPortImpl`（只读 `fnb_print_fact`） |
+| 新增 | `food-web/.../port/RemoteFoodPrintSourceFactsPort` | 实现 `PrintSourceFactsPort`，`sourceTypes()`/`scenes()` 写死与本地实现一致；条件：`shop.food.deployment=standalone`、`shop.print.enabled=true`、有 `InternalHttp` |
+| 修改 | `FoodPrintAutoConfiguration` | 写事实的一半（`FoodPrintServiceImpl`、消费者 `food-print-v1`）在 food-server 也装配；来源端口的一半仍只在嵌入部署装配 |
+| 修改 | `FoodOutboxRouting` | 独立部署时 `BUSINESS_PRINT_FACT_READY` 投给 `print-fact-ready`，`DINING_ORDER_ACCEPTED`、`DINING_SETTLEMENT_CHANGED` 加 `food-print-v1`；嵌入部署仍按已注册消费者自动路由（避免 P2a 记下的「无消费者」积压） |
+
+前提：跨进程投递依赖 `shop.events.transport=rabbitmq`（E-1）；就绪事件丢了，打印中心的对账扫描经远程 `scan` 照样补上。
+
 ## P3 同步推送：细化方案（12-21，用户确认照建议做）
 
 ### 核对结果
