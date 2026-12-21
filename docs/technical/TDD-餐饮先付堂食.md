@@ -1,6 +1,6 @@
 # TDD-餐饮先付堂食（M11）
 
-状态：已确认（12-21）；第 1、2、3a、4 步已实现；3b、5、6 依赖 M9，暂不做
+状态：已确认（12-21）；第 1–6 步都已实现（3b、5、6 在 M9 合进 v2 之后做，12-21）；第 6 步的整条链在本机以跨模块测试跑通，宿主级原生测试在 v2 上起不来（见 §2.15）
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §6 M11、待定 P-1；[模块清单与流程](design/餐饮点餐-模块清单与流程.md) §1、§6「先付后吃」、待定 P-1～P-4；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) 任务 16、17、18
 上游 TDD：[主链](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（M3 入桌、M4 购物车、M5 下单、M8 结帐）、[事件与旁路](TDD-餐饮点餐事件与旁路.md)（`DINING_ORDER_PLACED` 归本文）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -219,7 +219,8 @@
 
 与 §2 的偏差与缺口：
 - §2.6 先付结帐单的 `DINING_SETTLEMENT_CHANGED`：本步没发，12-21 补上（见 §2.12）。
-- 零售的取消事件 `StoreOrderCancelled` 在订单域分支 `claude/focused-solomon-a16c38`（cb9fbe062），还没进 v2；没进之前只靠轮询，最慢约「零售到期 + 两分钟」。
+- 零售的取消事件 `StoreOrderCancelled`：随 M9 进了 v2（a60aad41f）。
+- 3b、5 之后改名：`closedUnpaidPrepay` → `unpaidPrepay`（回零售状态，已付也要用）、`expirePrepaid` 多一个动作参数、`expireCancelled` → `reconcileStoreOrder`（见 §2.13、§2.14）。
 - 零售订单一直不关的 BOUND 批次会每轮被问一次；超过 50 个会挤掉后面的。零售按支付截止自动关单，正常不会积压。
 - `EXPIRED` 事件在单测里没有断言载荷（先付的测试装配没有发件箱替身）；表面同步按动作不分，已有 `FoodTableSyncTest` 覆盖 `DINING_ORDER_PLACED`。
 
@@ -245,6 +246,40 @@
 | 桌面同步收到没有预点单的结帐事件，按批次冻结的桌号刷新；打印只打后付结帐单（原有判断），通知按批次号取模板字段（原有逻辑，先付桌的 `tableLabel` 为空） | `FoodTableSyncConsumer` |
 | 先付用餐时长做成门店设定：能力清单写 `PREPAY_DINING_MINUTES:<分钟>`（1–1440），不写或写错按 90。和 `PREPAY_DINE_IN` 一样不经商家端接口（入座两项以外的能力仍拒），由后台写库；不加栏位、不动库表 | `StoreTradingOptions#prepayDiningMinutes`、`FoodTableViewServiceImpl#withPolicies` |
 
+### 2.13 第 3b 步：实际做法（12-21，M9 合进 v2 之后）
+
+| 改了什么 | 落点 |
+|---|---|
+| 顾客撤自己没付的先付堂食单：新端点 `POST /mp/x/food/batch/cancel`，请求体只有 `batchNo`；买家只取自登录（没登录 403），按买家找批次（员工代下的不在其中） | `MpOrderBatchController#cancel`、`BatchCommands.CustomerCancel`、`DiningOrderService#customerCancel` |
+| 先调零售 `IndustryOrderPort#cancelUnpaid`（按下单时的身份，原因 `FOOD_CUSTOMER_CANCEL`）；回来的状态不是 `CANCELLED`/`CLOSED`（已付）就拒，批次照旧 BOUND | `DiningOrderServiceImpl#cancelUnpaidPrepay` |
+| 零售关了再收尾：结帐模块取消这张零售订单名下的结帐单（同 3a 的 `cancelClosedUnpaid`），下单模块作废批次、发 `DINING_ORDER_PLACED(CANCELLED)`、放限量、解锁车（同 3a，动作参数分 `EXPIRED`/`CANCELLED`）。已撤的重试原样返回，不再去零售 | `withSettlements`（装配时按需取结帐服务，避免互相依赖）、`expirePrepaid(…, action)` |
+| 员工撤先付单：原端点 `POST /biz/x/food/batch/cancel` 遇到不挂预点单的先付堂食批次，走同一段（员工口径，原因 `FOOD_STAFF_CANCEL`，版本照样核对） | `DiningOrderServiceImpl#staffCancel` |
+| 零售关单发回的 `STORE_ORDER_CANCELLED` 带着原因；消费方按原因把事件记成撤单还是超时（撤单走到这里批次已作废，什么都不动；进程在零售关单后断掉的，由这一步补上并记 `CANCELLED`） | `DiningPaidEventConsumer`、`DiningTransactionRecoveryServiceImpl#reconcileStoreOrder` |
+
+与 §2 的偏差：
+- §2.7 写「顾客取消的入参不变」：原来没有顾客撤批次的端点（只有撤结帐单），所以新加一个端点，固定路径、参数在请求体，同餐饮接口规矩。三端与 Pocket 还没接。
+- 顾客撤单要求登录买家；匿名桌客（只凭桌码会话）的先付单撤不了，只能等到期。
+
+### 2.14 第 5 步：实际做法（12-21，M9 合进 v2 之后）
+
+| 改了什么 | 落点 |
+|---|---|
+| `staffPlace` 收 `PREPAY`：只收不挂预点单的堂食车（挂预点单的先付仍拒、自提外送仍只收后付）；门店设定开了 `PREPAY_DINE_IN` 才往下走。请求体多一个可选 `tableNo`（只有先付收，后付带了是错的入参），须是本店在用的桌，冻结进批次 | `CreateStaffDiningOrderReq#tableNo`、`CheckCartService#activeTable`、`DiningOrderServiceImpl#staffPlace` |
+| 零售建单用 `placeForService(…, DINE_IN, staff=true)`、模式 `PREPAY`（M9 7a 放开）；回来是已提交的先付单就绑定（BOUND、发 `PLACED`、车留在提交中），不要求后付的「待收款」 | 同上 |
+| 收款走零售的门店收款（M9 7c：出码、付款链接、终端、现金；付清时合并支付单置已付、发 `StoreOrderPaid(caller=FOOD)`）。餐饮不另做收款入口 | 零售既有端点 |
+| 零售已付、批次还待付：门店订单已付事件或每轮轮询（同 3a 的扫描）读一次零售——员工代下的按门店口径 `getForStore`，顾客下的按原身份 `get`——已付就交结帐模块：顾客还没付钱的结帐单取消（发 `CANCELLED`）、受理批次（同顾客线上付的受理：转消耗限量、发 `DINING_ORDER_ACCEPTED`）、关车。顾客线上付着的结帐单不动 | `DiningOrderService#unpaidPrepay`、`DiningCheckoutService#acceptPaidPrepay`、`reconcileStoreOrder` |
+
+与 §2 的偏差与缺口：
+- §2.5「顾客扫码付时谁付都行、结帐单改成持有付款码」：没做。员工代下的单让顾客扫零售出的码（M9 7c 的出码），不经餐饮的结帐单；顾客自己扫桌码下的单仍走结帐单。
+- 员工代下要选顾客（`buyerNo` 或 `partyNo` 二选一，原有规矩），无买家的先付走零售的匿名方（M9 7a）。
+- 员工端界面（b-app、Pocket）还没接，本步只到接口。
+
+### 2.15 第 6 步：本机跑通（12-21）
+
+- 开关：门店设定能力清单写 `PREPAY_DINE_IN`（可再写 `PREPAY_DINING_MINUTES:<分钟>`）。不经商家端接口，由后台写库。验收环境要不要开、哪家店开由用户定，本步不碰验收环境。
+- 本机整条链：`DiningOrderServiceTest#chainStaffPrepayDineIn…`、`#chainCustomerPrepayDineIn…`。真实的下单、结帐、恢复作业三个实现接在同一个本机 MySQL 上，零售用有状态的替身（建单、按门店口径读、当面收齐改已付、关单）：员工代下待付 → 零售事件先到没收钱不动 → 当面收齐 → 同一事件取消没付的结帐单、受理、转消耗限量、关车 → 轮询再扫不动；顾客撤单 → 零售关单 → 作废、放限量、解锁车 → 零售回的取消事件不动。
+- 宿主级原生测试（起整个应用、真零售）在 v2 上起不来，与本分支无关：`src/food-embedded-test` 还引用已迁到独立仓库的进销存内部类，编不过；跳过这组源码后，宿主启动时餐饮的 `FoodSchemaValidator` 报「food V1 immutable checksum mismatch」（与 food-core 原有的 2 个 `FoodSchemaValidatorTest` 失败同源）。零售那半段由 M9 自己的测试覆盖（`FoodPrepayCounterCollectionTest`、`IndustryOrderServiceTest`）。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 | 结果 |
@@ -255,7 +290,9 @@
 | AC3（车） | `CartServiceTest#staleSubmissionIsSettledByWhatHappenedToItsBatch`（补：先付堂食 BOUND 不关不解锁） | ✅ |
 | AC4 | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance`、`#prepaidDineInOnACheckIsNotACustomerSettlement`；`#cashSuccessSettles…`（补：自提受理后不关车） | ✅ |
 | AC5 | `FoodPrintServiceTest#prepaidDineInBatchPrintsItsFrozenTable`；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable` | ✅ |
-| AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailCancelledEventExpiresTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
+| AC6 | `DiningOrderServiceTest#customerCancelsOwnUnpaidPrepayDineInThroughRetailThenVoidsTheBatch`、`#customerCancelIsRefusedOnceRetailIsPaidAndTheBatchStaysBound`、`#staffCancelsAnUnpaidStaffPrepayThroughRetailAsTheStore`、`#chainCustomerPrepayDineIn…`；`MpOrderBatchCancelApiTest`；`DiningTransactionRecoveryServiceTest#retailStoreOrderEventsReconcileTheBoundPrepaidBatchImmediately`（原因分撤单与超时） | ✅ |
+| AC10 | `DiningOrderServiceTest#staffPrepayDineInBindsUnpaidWithTheChosenTableAndReadsRetailAsTheStore`、`#staffPrepayNeedsTheSwitchAndADineInCartWithoutACheckAndPostpayTakesNoTable`、`#chainStaffPrepayDineIn…`；`DiningCheckoutServiceTest#retailPaidAtTheCounterAcceptsTheBatchCancelsUntouchedSettlementsAndClosesTheCart`、`#retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst`；`DiningTransactionRecoveryServiceTest#retailPaidWithoutASettlementIsAcceptedByCheckoutNotExpired`；`DiningPaidEventConsumerTest#storeOrderPaidOnlyForFoodOrders`；`TradingHttpAcceptanceTest`（`PREPAY` 已是合法入参） | ✅ |
+| AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailStoreOrderEventsReconcileTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
 | AC8（结帐） | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccess…`、`#retailClosedUnpaidCancelsOpenSettlements…`（补：`STARTED`/`SETTLED`/`CANCELLED` 与流键）；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable`（补：结帐事件） | ✅ |
 | AC9 | `CartServiceTest#prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions`（补：门店设定时长）；`TableConfigurationApiTest#prepayDiningIsMarkedOnlyOnTheNewListPath` | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
@@ -268,13 +305,22 @@ food-web 全过。改的过程中修了两处测试夹具：`CartServiceTest` �
 另：H2 把 JSON 列读回成带引号的字符串，`tableCartSessions` 解析时多解一层；购物车的 `hasScope` 没有这样做，
 所以在 H2 上入桌服务建出来的 `TABLE_CART` 会话购物车认不出（MySQL 上没有这个问题，购物车测试是直接用 SQL 写的会话）。
 
-没有测试覆盖的：`DINING_ORDER_PLACED` 在绑定事务里真的发出（下单测试的先付夹具不配发布器）；真实的购物车服务与下单服务接在一起送厨（下单测试里购物车仍是替身）。
+没有测试覆盖的：真实的购物车服务与下单服务接在一起送厨（下单测试里购物车仍是替身）；宿主级起整个应用的原生测试（见 §2.15）。员工代下的测试装配起配发布器后，`DINING_ORDER_PLACED` 在绑定事务里发出有走到（夹具按事件类型分流）。
+
+3b、5、6 整套（12-21 变基到 v2 a60aad41f 之后，同上命令）：结果见 §7。
 
 每步实现时填。测试命令与基线同主链 TDD：`food-core` 原有 2 个 `FoodSchemaValidatorTest` 失败，`food-server` 原有 9 失败 2 错误。
 
 ## §6 对账二 · 设计 → 实现
 
-实现完填。
+| 设计 | 实现 | 偏差 |
+|---|---|---|
+| §2.1 桌号放冻结请求 | 顾客与员工两条路都冻结 `tableNo`，不加列 | 无 |
+| §2.2 状态加补偿 | 一个事务只写一个模块：零售（关单、置已付）→ 结帐单（结帐模块）→ 批次与发事件（下单模块）→ 限量（限量模块）→ 购物车（购物车模块）；每步失败由事件或轮询从零售状态重来 | 无 |
+| §2.5 员工代客先付 | §2.14 | 不做「持有付款码」的结帐单，员工代下的单让顾客扫零售的码 |
+| §2.6 事件 | `PLACED`/`CANCELLED`/`EXPIRED`、受理、先付结帐单事件都发 | 无 |
+| §2.7 第 3b 步「入参不变」 | 新端点 `/mp/x/food/batch/cancel` | 原来没有顾客撤批次的端点 |
+| §2.7 第 6 步「在验收环境打开开关」 | 本机跑通，验收环境不碰 | 由用户定何时、哪家店开 |
 
 ## §7 确认与完成
 
@@ -282,3 +328,4 @@ food-web 全过。改的过程中修了两处测试夹具：`CartServiceTest` �
 |---|---|
 | 2026-12-21 | 用户定 P-1：做完整的先付堂食 |
 | 2026-12-21 | 用户确认 §2.3、§2.4、§2.1、§2.7 四项照建议；从第 1 步开工，3b、5、6 先不做 |
+| 2026-12-21 | M9 合进 v2；用户定全程自动：变基后做 3b、5、6（第 6 步本机跑通，不碰验收环境） |
