@@ -218,7 +218,7 @@
 一步没做成不挡别的批次：结帐单没取消成就不作废，下一轮从头再来（零售状态是终态，重问无害）。
 
 与 §2 的偏差与缺口：
-- §2.6 写了先付结帐单的 `DINING_SETTLEMENT_CHANGED(CANCELLED)`：没发。这个事件按预点单号分区、消费方按预点单找桌，先付没有预点单；而且先付结帐单建与已结现在也没发。等第 4 步定桌台做法时一起补（分区键改批次、消费方按批次桌号）。
+- §2.6 先付结帐单的 `DINING_SETTLEMENT_CHANGED`：本步没发，12-21 补上（见 §2.12）。
 - 零售的取消事件 `StoreOrderCancelled` 在订单域分支 `claude/focused-solomon-a16c38`（cb9fbe062），还没进 v2；没进之前只靠轮询，最慢约「零售到期 + 两分钟」。
 - 零售订单一直不关的 BOUND 批次会每轮被问一次；超过 50 个会挤掉后面的。零售按支付截止自动关单，正常不会积压。
 - `EXPIRED` 事件在单测里没有断言载荷（先付的测试装配没有发件箱替身）；表面同步按动作不分，已有 `FoodTableSyncTest` 覆盖 `DINING_ORDER_PLACED`。
@@ -231,11 +231,19 @@
 | 桌台列表新路径 `POST /biz/x/food/table/list` 每张桌多一个 `prepayDining`（true/false）；旧路径 `GET /biz/x/food/stores/{storeNo}/tables` 与 `table/get` 为空、不出现在响应里，Pocket 看到的形状不变 | `TableVO#prepayDining`（`@JsonInclude(NON_NULL)`）、`BizTableController#listTables` |
 
 与 §2 的偏差与缺口：
-- 「N 分钟（门店设定，预设 90）」：没加门店设定，先用固定 90 分钟（`FoodTableViewServiceImpl#PREPAY_DINING_WINDOW`）。加设定要动门店设定的契约，等有门店要调再加。
+- 「N 分钟（门店设定，预设 90）」：本步先用固定值，12-21 补成门店设定（见 §2.12）。
 - `PocketContractShapeTest` 的形状快照按记录栏位比，`TableVO` 多了 `prepayDining`，已按测试说明重新生成（只加不减；旧路径 JSON 里为空不输出）。
 - 后付门店也会在新路径上拿到 `prepayDining=false`（推算只找先付批次与 `TABLE_CART` 会话，后付门店恒为 false）。
 - 三端前端还没用这个栏位；b-app 不调 `table/list`，Pocket 走旧路径，要显示得各自改。
 - 先付桌车变动（`FoodCartChanged`）不给桌发同步信号、顾客桌面摘要 `customerView` 的车只列自己会话的车：同桌第二个人看不到共用车的变动推送，要自己拉。留给后续（不在本步范围）。
+
+### 2.12 补做（12-21，不依赖 M9）
+
+| 改了什么 | 落点 |
+|---|---|
+| 先付堂食结帐单发 `DINING_SETTLEMENT_CHANGED`：建结帐单 `STARTED`、顾客取消与超时取消 `CANCELLED`、付清 `SETTLED`，都在写结帐单的事务里；事件多一个 `batchNo`，没有预点单时聚合与流键按批次（`FOOD:BATCH:{batchNo}`）。自提、外送的先付结帐单不发（没有桌，也不让门店给后付结帐配的通知规则意外命中） | `DiningSettlementChanged#batchNo`、`DiningCheckoutServiceImpl#settlementChanged` |
+| 桌面同步收到没有预点单的结帐事件，按批次冻结的桌号刷新；打印只打后付结帐单（原有判断），通知按批次号取模板字段（原有逻辑，先付桌的 `tableLabel` 为空） | `FoodTableSyncConsumer` |
+| 先付用餐时长做成门店设定：能力清单写 `PREPAY_DINING_MINUTES:<分钟>`（1–1440），不写或写错按 90。和 `PREPAY_DINE_IN` 一样不经商家端接口（入座两项以外的能力仍拒），由后台写库；不加栏位、不动库表 | `StoreTradingOptions#prepayDiningMinutes`、`FoodTableViewServiceImpl#withPolicies` |
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -248,7 +256,8 @@
 | AC4 | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance`、`#prepaidDineInOnACheckIsNotACustomerSettlement`；`#cashSuccessSettles…`（补：自提受理后不关车） | ✅ |
 | AC5 | `FoodPrintServiceTest#prepaidDineInBatchPrintsItsFrozenTable`；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable` | ✅ |
 | AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailCancelledEventExpiresTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
-| AC9 | `CartServiceTest#prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions`；`TableConfigurationApiTest#prepayDiningIsMarkedOnlyOnTheNewListPath` | ✅ |
+| AC8（结帐） | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccess…`、`#retailClosedUnpaidCancelsOpenSettlements…`（补：`STARTED`/`SETTLED`/`CANCELLED` 与流键）；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable`（补：结帐事件） | ✅ |
+| AC9 | `CartServiceTest#prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions`（补：门店设定时长）；`TableConfigurationApiTest#prepayDiningIsMarkedOnlyOnTheNewListPath` | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
 
 整套（12-21，`SHOP_TEST_DB=mysql`，backend 聚合 `-Pfood-embedded`）：food-core 872 条只有原有 2 个 `FoodSchemaValidatorTest` 失败；

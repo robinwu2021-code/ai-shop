@@ -4,6 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.GetPolicyQuery;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.dto.TableContracts.BatchRef;
 import ai.neargo.shop.food.dto.TableContracts.CartRef;
 import ai.neargo.shop.food.dto.TableContracts.SettlementRef;
@@ -24,6 +26,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.service.FoodTableViewService;
+import ai.neargo.shop.food.service.StoreOperationService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -103,13 +106,31 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         });
     }
 
-    /** 先付桌受理后多久内还算「有人在用餐」（§2.3 甲；门店设定没加，先用固定值）。 */
-    static final Duration PREPAY_DINING_WINDOW = Duration.ofMinutes(90);
+    private StoreOperationService policies;
+
+    /** 装上后先付用餐时长按门店设定（{@link StoreTradingOptions#PREPAY_DINING_MINUTES}）；不装或读不到按预设值。 */
+    public FoodTableViewServiceImpl withPolicies(StoreOperationService policies) {
+        this.policies = policies;
+        return this;
+    }
+
+    private Duration prepayDiningWindow(String entity, String store) {
+        List<String> capabilities = null;
+        if (policies != null) {
+            try {
+                capabilities = policies.getPolicy(entity, store, new GetPolicyQuery(null)).capabilities();
+            } catch (RuntimeException missingOrInvalid) {
+                // 门店没有设定或设定坏了：桌台图照样出，用预设时长
+            }
+        }
+        return Duration.ofMinutes(StoreTradingOptions.prepayDiningMinutes(capabilities));
+    }
 
     @Override
     public Set<String> prepayDiningTables(String entity, String store) {
         if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var window = prepayDiningWindow(entity, store);
         return DataScopeContext.executeWithoutScope(() -> {
             Set<String> result = new HashSet<>();
             batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
@@ -121,7 +142,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
                             .isNull(FnbOrderBatch::getCheckNo)
                             .and(w -> w.eq(FnbOrderBatch::getStatus, "BOUND")
                                     .or(x -> x.eq(FnbOrderBatch::getStatus, "ACCEPTED")
-                                            .ge(FnbOrderBatch::getAcceptedAt, now.minus(PREPAY_DINING_WINDOW)))))
+                                            .ge(FnbOrderBatch::getAcceptedAt, now.minus(window)))))
                     .forEach(b -> {
                         var table = frozenTable(b.getFrozenRequest());
                         if (table != null) result.add(table);

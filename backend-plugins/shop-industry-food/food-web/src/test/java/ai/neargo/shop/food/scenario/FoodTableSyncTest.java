@@ -222,7 +222,12 @@ class FoodTableSyncTest {
         consumer.handle(new OutboxEnvelope("P2", "PLATFORM", "P2", "X", "X", "DINING_SERVICE_EVENT", 1, "S", 0,
                 json.writeValueAsString(new DiningServiceEvent("EV7", "E", "A", "B7", null, null, null, null, "HOT",
                         "MAKE", 1, "READY", BigDecimal.ONE, null, null, Instant.EPOCH)), Instant.EPOCH));
-        assertThat(seen).extracting(Signal::refs).containsExactly(List.of("TABLE:T7"), List.of("TABLE:T7"));
+        // 先付堂食的结帐单也没有预点单，带批次号：同样按批次冻结的桌号刷新
+        consumer.handle(new OutboxEnvelope("P3", "PLATFORM", "P3", "X", "X", DiningSettlementChanged.TYPE, 1, "S", 0,
+                json.writeValueAsString(new DiningSettlementChanged("E", "A", null, "S7", "SO7", "SETTLED", "B7")),
+                Instant.EPOCH));
+        assertThat(seen).extracting(Signal::refs)
+                .containsExactly(List.of("TABLE:T7"), List.of("TABLE:T7"), List.of("TABLE:T7"));
     }
 
     /** 广播时信号经 JSON 过一遍：新加的 refs 要带过去；旧实例发来的没有 refs，读进来是空。 */

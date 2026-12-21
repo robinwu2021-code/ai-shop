@@ -25,6 +25,8 @@ import ai.neargo.shop.common.ErrorCode;
 
 import ai.neargo.shop.common.BizException;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -55,6 +57,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
+import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
@@ -437,6 +442,15 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
             assertThat(views.prepayDiningTables("E", "A")).containsExactlyInAnyOrder("T_PENDING", "T_RECENT");
             assertThat(views.prepayDiningTables("E", "OTHER_STORE")).isEmpty();
+            // 门店设定把时长拉到 150 分钟：两小时前受理的也算；写错的设定按预设 90 分钟
+            var policies = mock(StoreOperationService.class);
+            when(policies.getPolicy(eq("E"), eq("A"), any())).thenReturn(new StoreOperationPolicyResultVO("P", "UTC",
+                    240, "PREPAY", List.of(StoreTradingOptions.PREPAY_DINE_IN, "PREPAY_DINING_MINUTES:150"), 0));
+            views.withPolicies(policies);
+            assertThat(views.prepayDiningTables("E", "A")).containsExactlyInAnyOrder("T_PENDING", "T_RECENT", "T_OLD");
+            assertThat(StoreTradingOptions.prepayDiningMinutes(List.of("PREPAY_DINING_MINUTES:x"))).isEqualTo(90);
+            assertThat(StoreTradingOptions.prepayDiningMinutes(List.of("PREPAY_DINING_MINUTES:0"))).isEqualTo(90);
+            assertThat(StoreTradingOptions.prepayDiningMinutes(null)).isEqualTo(90);
         });
     }
     /** 桌面同步（TDD-餐饮点餐事件与旁路 P3）：会话核验同看车；摘要只给自己看得到的车、这张单的批次与结帐单。 */

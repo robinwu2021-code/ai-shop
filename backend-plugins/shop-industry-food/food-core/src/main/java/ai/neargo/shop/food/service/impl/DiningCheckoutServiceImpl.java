@@ -7,6 +7,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -29,6 +30,7 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.PrepaidBatchAcceptance;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PaymentVO;
@@ -275,6 +277,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             item.setCoreVersion(actual.economicsHash());
                             item.setScopeKey(scope);
                             items.insert(item);
+                            settlementChanged(settlement, batch, actual.subOrderNo(), "STARTED");
                             return settlement;
                         })));
         return view(saved, batch, actual, false);
@@ -473,6 +476,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                     || chargeCount(locked) != 0) throw conflict();
                             locked.setStatus("CANCELLED");
                             update(locked);
+                            settlementChanged(locked, batch, actual.subOrderNo(), "CANCELLED");
                             return locked;
                         });
         return view(cancelled, batch, actual, false);
@@ -504,6 +508,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                         .eq(FnbChargeIntent::getStatus, "CONFIRMED")) != 0) throw conflict();
                 row.setStatus("CANCELLED");
                 update(row);
+                var frozen = frozen(row);
+                settlementChanged(row, batch(entity, store, frozen.batchNo()), frozen.sub(), "CANCELLED");
                 cancelled++;
             }
             return cancelled;
@@ -574,6 +580,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                         if (!"SETTLED".equals(locked.getStatus())) {
                             locked.setStatus("SETTLED");
                             update(locked);
+                            settlementChanged(locked, batch, actual.subOrderNo(), "SETTLED");
                         }
                         for (var charge : charges) {
                             if (charge.getCoreReference() != null
@@ -879,6 +886,17 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var value = core.get();
         if (value == null) throw unsupported();
         return value;
+    }
+
+    /**
+     * 先付堂食结帐单的「结帐变了」，在写结帐单的事务里发，按批次分流（TDD-餐饮先付堂食 §2.6）。
+     * 自提、外送的先付结帐单不发：没有桌，也不让门店配给后付结帐的通知规则意外命中。
+     */
+    private void settlementChanged(FnbSettlement row, FnbOrderBatch batch, String storeOrderNo, String action) {
+        if (publisher == null || !prepaidDineIn(batch) || batch.getCheckNo() != null) return;
+        publisher.publish(new DiningSettlementChanged(row.getEntityNo(), row.getStoreNo(), null, row.getSettlementNo(),
+                        storeOrderNo, action, batch.getBatchNo()),
+                new PublishOptions("FOOD:BATCH:" + batch.getBatchNo(), 1));
     }
 
     private static boolean prepaidDineIn(FnbOrderBatch batch) {

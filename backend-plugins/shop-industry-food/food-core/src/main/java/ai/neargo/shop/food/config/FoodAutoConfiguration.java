@@ -572,11 +572,11 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(FoodTableViewService.class)
     FoodTableViewService foodTableViewService(CheckCartService carts, CheckMapper checks, TableMapper tables,
             GuestSessionMapper sessions, CheckCartMapper cartRows, OrderBatchMapper batches, OrderLineMapper lines,
-            SettlementMapper settlements) {
+            SettlementMapper settlements, ObjectProvider<StoreOperationService> policies) {
         if (!(carts instanceof CheckCartServiceImpl local))
             throw new IllegalStateException("Table view requires the local cart service");
         return new FoodTableViewServiceImpl(local, checks, tables, sessions, cartRows, batches, lines, settlements,
-                Clock.systemUTC());
+                Clock.systemUTC()).withPolicies(policies.getIfAvailable());
     }
 
     @Bean

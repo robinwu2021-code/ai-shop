@@ -104,7 +104,9 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case DiningSettlementChanged.TYPE -> {
                 var e = json.readValue(payload, DiningSettlementChanged.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                // 先付堂食的结帐单没有预点单：按批次冻结的桌号刷新
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(),
+                        e.checkNo() == null && e.batchNo() != null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case FoodCartChanged.TYPE -> {
                 var e = json.readValue(payload, FoodCartChanged.class);
