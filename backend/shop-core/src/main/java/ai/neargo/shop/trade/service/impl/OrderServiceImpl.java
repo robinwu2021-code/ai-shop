@@ -4241,6 +4241,9 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             }
             statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, null, reason + "，订单关闭",
                     OrderContext.authorizedOnly());
+            // 餐饮点餐 M9 步骤 5：超时取消也发取消事件（同一事务进发件箱），行业靠它收尾；店员取消发的是 CANCEL
+            eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
+                    sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "TIMEOUT", reason));
         }
         // 幂等：release 只作用于 LOCKED 的锁定行，重复跑不会把库存加两遍
         stockPort.release(order.getPayGroupNo());

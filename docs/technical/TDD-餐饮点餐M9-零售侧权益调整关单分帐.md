@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：草稿（待用户确认 §2 的待定项与分步；未改代码）
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5 已实现，其余未开工
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -88,7 +88,7 @@
 - 有效期：从写死 120 秒改成门店配置（`manualOperations` 里加 `ttlSeconds`，缺省仍 120，上限跟试算到期）——**这是配置契约，档位 1**。
 - 抹零：S-1 未定，先不做，`ROUNDING` 仍拒绝。
 
-### 步骤 5：超时关单发取消事件（小）
+### 步骤 5：超时关单发取消事件（已实现，12-21）
 - `closeOne` 里对每张被取消的 WAIT_PAY 子单，同一事务发 `OrderEvents.StoreOrderCancelled(storeOrderNo, payGroupNo, caller, entityNo, storeNo, "TIMEOUT", reason)`。
   零售子单也发（现在没有零售消费者认 `TIMEOUT`，`DiningPaidEventConsumer` 只看 `caller=FOOD`）。
 - 不修 `SignalPublisher.NONE`（改了会让状态机所有 emit 上总线，范围太大）；另列跟进。
@@ -113,17 +113,32 @@
 | D-1 | 分帐进行中订单状态 | 不加状态，仍 WAIT_PAY |
 | S-1 | 抹零 | 维持不做 |
 
+### 步骤 7：M11 先付堂食要订单域做的事（12-21 接到，清单待 food-m11 会话发来后细化）
+
+1. 放开先付 + 堂食建单（现在零售行业建单拒绝先付堂食）。
+2. 行业订单端口加「取消未付订单」。
+3. 员工收零售建的餐饮单的款。
+4. 超时关单发取消事件 —— **已由步骤 5 做完**，不重复。
+
+前三项排在步骤 3 之后、6 之前；清单到了再写进本节并单独确认。
+
 ### 建议顺序
 5 → 1 → 4 → 2 → 3 → 6。前三步小、互不依赖、立刻能给 M11 和 M8+ 用；2、3 是主体；6 等 D-1、W-3 定了再开。
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-待实现后填。
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC5 | `CloseRaceReleaseTest#timeoutClosePublishesStoreOrderCancelled`（关单后每张门店订单有一条 `StoreOrderCancelled`，`event=TIMEOUT`、原因原文）；`#closeLosesToPayment` 加断言：关单输给付款时不发 | 先红（`Argument(s) are different`，现状不发）后绿 |
+
+回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
 ## §6 对账二 · 设计 → 实现
 
-待实现后填。
+**步骤 5**：`OrderServiceImpl.closeOne` 在逐个取消 WAIT_PAY 子单处发事件（与状态机取消同一事务进发件箱）；测试 `CloseRaceReleaseTest`。与 §2 一致。
+发事件是在状态机取消之后、无论该子单 `caller` 是什么都发；零售子单现在没有消费者认 `TIMEOUT`，消费者 `DiningPaidEventConsumer` 只处理 `caller=FOOD`。
 
 ## §7 确认与完成
 
 - 2026-12-21：草稿交用户确认 §2 待定 W-1、W-2、W-3、D-1 与顺序。
+- 2026-12-21：用户「全部照建议」：W-1 试算＋按试算建单；W-2 储值当付款方式；D-1 不加状态；W-3 加 `store_order_no` 列，但交易库 DDL 仍先列审查单、独立审查、用户批准，批准前不改。按 5→1→4→2→3→6 开工。
