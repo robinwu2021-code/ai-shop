@@ -64,6 +64,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     private final ServiceSourceObservation observations;
     private final ServiceSourceBinding bindingService;
     private final WorkOrderPreparation preparation;
+    private final StoreSaleCheckout storeSaleCheckout;
 
     public ServiceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -78,8 +79,10 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             ServiceSourceObservation observations,
             ServiceSourceBinding bindingService,
             WorkOrderPreparation preparation,
-            ObjectProvider<ManualServiceAdmissionPort> manual) {
+            ObjectProvider<ManualServiceAdmissionPort> manual,
+            StoreSaleCheckout storeSaleCheckout) {
         this.manual = manual;
+        this.storeSaleCheckout = storeSaleCheckout;
         this.db = db;
         this.access = access;
         this.query = query;
@@ -234,15 +237,21 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             SubmitServicesReq req,
             String key) {
         // 请求体与幂等键的形状已在接入边界校验（公开端点注解、内部协议记录），这里不再重复
-        var user = access.authorize(entity, store, actor, true, preparing(req.source().mode()));
+        // 送审即建零售门店销售单（TDD-美业结账改走零售门店订单 AC1）：选定与锁定同下面，建单与绑定交给 StoreSaleCheckout
+        boolean storeSale = storeSale(req.source().mode());
+        var user =
+                access.authorize(
+                        entity, store, actor, true, preparing(req.source().mode()) || storeSale);
         var root = query.root(entity, store, workOrder);
         String action = req.additions().isEmpty() ? "SUBMIT_SOURCE" : "ADD_SOURCE";
         String keyHash = IdempotencyScope.requestHash(key);
         String namespace =
                 IdempotencyScope.requestHash(
-                        manual(req.source().mode())
-                                ? "BEAUTY_MANUAL_SUBMISSION_V1"
-                                : "BEAUTY_SUBMISSION_V1",
+                        storeSale
+                                ? "BEAUTY_STORE_SALE_SUBMISSION_V1"
+                                : manual(req.source().mode())
+                                        ? "BEAUTY_MANUAL_SUBMISSION_V1"
+                                        : "BEAUTY_SUBMISSION_V1",
                         BeautyTenant.NO,
                         entity,
                         store,
@@ -256,7 +265,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         var previous = acceptedSubmission(entity, store, namespace, payloadHash, workOrder);
         if (previous != null) {
             AppointmentPersistence.require(payloadHash.equals(previous.getPayloadHash()));
-            return resume(previous, command(previous), actor, req);
+            return storeSale(previous)
+                    ? storeSaleCheckout.place(previous, actor)
+                    : resume(previous, command(previous), actor, req);
         }
         ManualSourceFacts sourceFacts = null;
         if ("MANUAL_EXISTING".equals(req.source().mode())) {
@@ -290,10 +301,13 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                 sourceFacts == null
                         ? "MERCHANT_RECORDED_IN_PERSON"
                         : sourceFacts.purchaseAuthority();
+        // 门店订单的买家由零售按柜台顾客（会员号）认定，这里不取
         var buyer =
-                selectedParty == null
-                        ? access.buyer(root.context(), req.source().customerRef())
-                        : access.manualBuyer(root.context(), selectedParty);
+                storeSale
+                        ? null
+                        : selectedParty == null
+                                ? access.buyer(root.context(), req.source().customerRef())
+                                : access.manualBuyer(root.context(), selectedParty);
         var preparedScope =
                 req.additions().isEmpty()
                         ? null
@@ -346,12 +360,15 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                 for (var active :
                                         submissions.selectActiveForWorkOrder(
                                                 entity, store, workOrder)) {
-                                    var old = command(active);
-                                    boolean overlap = overlaps(old, req);
+                                    // 交易进度仍有效的零售门店订单送审行也占着它的任务（R7）：重叠一律拒绝
+                                    boolean trade = storeSale(active);
+                                    boolean overlap = overlaps(frozenTaskNos(active), req);
                                     AppointmentPersistence.require(
                                             !overlap
-                                                    || existing(req.source().mode())
-                                                            && old.operationNo()
+                                                    || !trade
+                                                            && existing(req.source().mode())
+                                                            && command(active)
+                                                                    .operationNo()
                                                                     .equals(
                                                                             req.source()
                                                                                     .checkoutOperationNo()));
@@ -470,6 +487,24 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                             ref, sku, count));
                                         });
                                 var source = req.source();
+                                if (storeSale) {
+                                    return storeSaleCheckout.accept(
+                                            new StoreSaleCheckout.SubmissionContext(
+                                                    entity,
+                                                    store,
+                                                    workOrder,
+                                                    number,
+                                                    actor,
+                                                    user.realm().name(),
+                                                    user.subjectKind().name(),
+                                                    namespace,
+                                                    keyHash,
+                                                    payloadHash,
+                                                    current.original().originalScopeRevision(),
+                                                    locked.getScopeRevision()),
+                                            frozen,
+                                            source.counterCustomer());
+                                }
                                 var command =
                                         new Command(
                                                 selectedParty == null ? 2 : 3,
@@ -536,7 +571,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                 throw BizException.of(ErrorCode.CONFLICT);
             }
         }
-        return resume(accepted, command(accepted), actor, req);
+        return storeSale(accepted)
+                ? storeSaleCheckout.place(accepted, actor)
+                : resume(accepted, command(accepted), actor, req);
     }
 
     /**
@@ -557,10 +594,17 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         return row;
     }
 
-    private boolean overlaps(Command original, SubmitServicesReq request) {
-        var selected =
-                request.tasks().stream().map(SubmitServicesReq.TaskSelection::taskNo).toList();
-        return original.tasks().stream().anyMatch(task -> selected.contains(task.taskNo()));
+    private boolean overlaps(List<String> taskNos, SubmitServicesReq request) {
+        return request.tasks().stream()
+                .map(SubmitServicesReq.TaskSelection::taskNo)
+                .anyMatch(taskNos::contains);
+    }
+
+    /** 送审行冻结时选定的任务；零售门店订单送审（冻结命令第 4 版）与旧送审各读各的。 */
+    private List<String> frozenTaskNos(BtyServiceSubmission row) {
+        return BtyServiceSubmission.Action.TRADE.contains(row.getAction())
+                ? storeSaleCheckout.frozen(row).taskNos()
+                : command(row).tasks().stream().map(FrozenTask::taskNo).toList();
     }
 
     private String selectedLine(SubmitServicesReq request, String selectionRef) {
@@ -635,6 +679,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String entity, String store, String actor, String number) {
         access.authorize(entity, store, actor, false, false);
         var row = query.submission(entity, store, number);
+        if (storeSale(row)) {
+            return storeSaleCheckout.view(row);
+        }
         var command = command(row);
         if (command.schemaVersion() == 3) {
             return readManual(row, command, actor);
@@ -687,9 +734,11 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         var submission = query.submission(entity, store, number);
-        var command = command(submission);
-        if (command.schemaVersion() == 3) verifyManualCurrent(submission, command, actor);
-        else verifyBuyer(submission, command, null);
+        if (!storeSale(submission)) {
+            var command = command(submission);
+            if (command.schemaVersion() == 3) verifyManualCurrent(submission, command, actor);
+            else verifyBuyer(submission, command, null);
+        }
         String namespace =
                 IdempotencyScope.requestHash(
                         "BEAUTY_RECOVERY_V1",
@@ -777,7 +826,9 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String entity, String store, String actor, String number) {
         access.authorize(entity, store, actor, true, false);
         var row = query.submission(entity, store, number);
-        return resume(row, command(row), actor, null);
+        return storeSale(row)
+                ? storeSaleCheckout.place(row, actor)
+                : resume(row, command(row), actor, null);
     }
 
     private ServiceSubmissionVO resume(
@@ -1040,6 +1091,14 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
 
     static boolean existing(String mode) {
         return "EXISTING".equals(mode) || "MANUAL_EXISTING".equals(mode);
+    }
+
+    static boolean storeSale(String mode) {
+        return SubmitServicesReq.SourceSelection.STORE_SALE.equals(mode);
+    }
+
+    private static boolean storeSale(BtyServiceSubmission row) {
+        return BtyServiceSubmission.Action.STORE_SALE.equals(row.getAction());
     }
 
     static boolean preparing(String mode) {

@@ -21,6 +21,8 @@ public class BtyServiceSubmission extends BaseEntity {
     public static final String STATUS_ACCEPTED = "ACCEPTED";
     /** 状态：已绑定。零售门店订单送审（{@link Action#STORE_SALE}、{@link Action#APPOINTMENT_PREPAY}）插入即是它，交易进度只看 {@link #tradeState}。 */
     public static final String STATUS_BOUND = "BOUND";
+    /** 状态：被拒（终态）。零售门店订单送审的行不写它，只在投影里由交易进度 {@link TradeState#REJECTED} 得出。 */
+    public static final String STATUS_REJECTED = "REJECTED";
 
     /**
      * 走零售门店订单的送审动作（TDD-美业结账改走零售门店订单 R7）。旧的恢复扫描（{@code selectDueForUpdate}）不收这两种，
