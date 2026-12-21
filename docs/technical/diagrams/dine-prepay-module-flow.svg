@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 770" width="960" height="770" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>先付后吃：模块流转（没有预点单，下单即订单）</title>
+<desc>收银 POS、服务员 POS 直接进购物车，顾客扫桌台码先经入桌带上桌号；下单直接生成订单，批次待付；支付付清后批次生效才进厨房出品；退菜即退款；加菜是回到购物车再下一张订单。没有开台、预点单和整桌结帐。左侧是各节点可设定的打印场景，右侧是可设定的通知与同步推送。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="960" height="770" fill="#ffffff"/>
+<rect x="30" y="336" width="200" height="274" rx="8" fill="none" stroke="#888780" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="42" y="354" text-anchor="start" font-size="12" font-weight="600" fill="#5F5E5A">打印 · 按门店设定</text>
+<rect x="730" y="182" width="200" height="428" rx="8" fill="none" stroke="#888780" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="742" y="200" text-anchor="start" font-size="12" font-weight="600" fill="#5F5E5A">通知与同步 · 按门店设定</text>
+<rect x="270" y="40" width="130" height="44" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="335.0" y="67.0" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">收银 POS</text>
+<rect x="415" y="40" width="130" height="44" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="480.0" y="67.0" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">服务员 POS</text>
+<rect x="560" y="40" width="130" height="44" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="625.0" y="67.0" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">顾客扫桌台码</text>
+<path d="M335 84 L335 208" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M480 84 L480 208" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M625 84 L625 126" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="560" y="130" width="130" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="625.0" y="153" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">入桌</text>
+<text x="625.0" y="173" text-anchor="middle" font-size="12" fill="#0F6E56">开会话，带桌号</text>
+<path d="M625 186 L625 208" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="212" width="420" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="480.0" y="235" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">购物车</text>
+<text x="480.0" y="255" text-anchor="middle" font-size="12" fill="#0F6E56">购物车.addItem · 挂在桌号下，多人共用、互相可见</text>
+<path d="M480 268 L480 290" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="294" width="420" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="480.0" y="317" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">下单：直接生成订单</text>
+<text x="480.0" y="337" text-anchor="middle" font-size="12" fill="#0F6E56">下单.submit → 订单收款.place · 批次待付，还不进厨房</text>
+<path d="M480 350 L480 372" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="376" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="399" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">支付</text>
+<text x="480.0" y="419" text-anchor="middle" font-size="12" fill="#993C1D">订单收款.collect · 超时未付则撤单，购物车解锁</text>
+<path d="M480 432 L480 454" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="458" width="420" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="480.0" y="481" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">出品：付清才进厨房</text>
+<text x="480.0" y="501" text-anchor="middle" font-size="12" fill="#0F6E56">下单.accept → 出品.dispatch、ready、serve</text>
+<path d="M480 514 L480 536" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="540" width="420" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="480.0" y="563" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">改单：退菜即退款</text>
+<text x="480.0" y="583" text-anchor="middle" font-size="12" fill="#0F6E56">改单.request、approve → 订单收款.refund</text>
+<path d="M480 596 L480 618" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="622" width="420" height="56" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="480.0" y="645" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">订单完成</text>
+<text x="480.0" y="665" text-anchor="middle" font-size="12" fill="#5F5E5A">加菜 = 回到购物车，再下一张订单</text>
+<line x1="690" y1="240" x2="740" y2="240" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="212" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="235" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">购物车变化</text>
+<text x="830.0" y="255" text-anchor="middle" font-size="12" fill="#5F5E5A">推送 · 同桌顾客</text>
+<line x1="690" y1="322" x2="740" y2="322" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="294" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="317" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">等某人付款</text>
+<text x="830.0" y="337" text-anchor="middle" font-size="12" fill="#5F5E5A">推送 · 同桌顾客</text>
+<line x1="270" y1="404" x2="220" y2="404" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="376" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="399" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">收银小票</text>
+<text x="130.0" y="419" text-anchor="middle" font-size="12" fill="#5F5E5A">CASHIER_RECEIPT</text>
+<line x1="690" y1="404" x2="740" y2="404" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="376" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="399" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">收款到帐</text>
+<text x="830.0" y="419" text-anchor="middle" font-size="12" fill="#5F5E5A">语音 · 收银台</text>
+<line x1="270" y1="486" x2="220" y2="486" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="458" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="481" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">送厨单</text>
+<text x="130.0" y="501" text-anchor="middle" font-size="12" fill="#5F5E5A">KITCHEN</text>
+<line x1="690" y1="486" x2="740" y2="486" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="458" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="481" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">新单、取餐叫号</text>
+<text x="830.0" y="501" text-anchor="middle" font-size="12" fill="#5F5E5A">语音 · 厨房与顾客</text>
+<line x1="270" y1="568" x2="220" y2="568" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="540" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="563" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">退菜单、退款小票</text>
+<text x="130.0" y="583" text-anchor="middle" font-size="12" fill="#5F5E5A">KITCHEN_VOID 等</text>
+<line x1="690" y1="568" x2="740" y2="568" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="540" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="563" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">退菜、退款</text>
+<text x="830.0" y="583" text-anchor="middle" font-size="12" fill="#5F5E5A">语音 · 厨房</text>
+<rect x="270" y="712" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text x="292" y="723" text-anchor="start" font-size="12" fill="#5F5E5A">餐饮库</text>
+<rect x="354" y="712" width="14" height="14" rx="3" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="376" y="723" text-anchor="start" font-size="12" fill="#5F5E5A">交易库</text>
+<rect x="438" y="712" width="14" height="14" rx="3" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="460" y="723" text-anchor="start" font-size="12" fill="#5F5E5A">打印、通知（旁路）</text>
+<text x="270" y="748" text-anchor="start" font-size="12" fill="#5F5E5A">没有开台、预点单和整桌结帐：下单即订单，付清才出品。组件与先吃后付相同，只是用到的少、顺序不同。</text>
+</svg>
