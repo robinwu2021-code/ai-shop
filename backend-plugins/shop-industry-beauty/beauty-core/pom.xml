@@ -42,16 +42,15 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-context</artifactId>
         </dependency>
-        <!-- 美业私有迁移已退役：Flyway 只剩测试用 -->
+        <!-- 美业 Flyway（db/industry/beauty，历史表 bty_flyway_history）：本地对象，不装配 Spring 的 Flyway bean -->
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-core</artifactId>
-            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-mysql</artifactId>
-            <scope>test</scope>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>

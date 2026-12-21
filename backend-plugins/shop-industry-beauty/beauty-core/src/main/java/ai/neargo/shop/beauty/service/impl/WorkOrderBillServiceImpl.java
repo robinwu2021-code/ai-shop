@@ -171,7 +171,8 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             if (!unchanged) {
                 blockers.add("LOCAL_SNAPSHOT_CHANGED");
             }
-            if (manifest.root().tasks().stream().anyMatch(task -> task.getBindingRevision() == 0)) {
+            if (manifest.root().tasks().stream()
+                    .anyMatch(task -> TaskBindingState.unbound(task, manifest.bindings()))) {
                 blockers.add("UNBOUND_TASKS");
             }
             if (sources.isEmpty()) {

@@ -14,6 +14,15 @@ import java.math.BigDecimal;
 @Setter
 @TableName("bty_trade_binding")
 public class BtyTradeBinding extends BaseEntity {
+    /**
+     * 准入类型：零售门店订单送审（TDD-美业结账改走零售门店订单 R1）。绑定与仲裁行共用这一取值；
+     * 来源版本、摘要、手工来源与顾客字段都为空（库表约束 {@code ck_bty_trade_binding_manual_domain}、
+     * {@code ck_bty_source_allocation_guard_manual_domain} 的 STORE_SALE 一支）。
+     */
+    public static final String ADMISSION_STORE_SALE = "STORE_SALE";
+    /** 来源类型：零售门店订单（STORE_SALE 绑定只用它）。 */
+    public static final String SOURCE_STORE_ORDER = "STORE_ORDER";
+
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 绑定号。 */

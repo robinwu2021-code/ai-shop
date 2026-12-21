@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.neargo.shop.beauty.config.BeautyProperties;
+import ai.neargo.shop.beauty.config.BeautySchemaCheck;
 import ai.neargo.shop.beauty.policy.ServiceExecutionSchemaVerifier;
 import com.mysql.cj.jdbc.MysqlDataSource;
 
@@ -217,6 +219,102 @@ class BeautySchemaMigrationIT {
                     + " AND table_name LIKE 'bty\\_%'"));
         assertEquals(0, count("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"
                 + " AND table_name IN ('bty_flyway_history','flyway_schema_history','ord_appointment')"));
+    }
+
+    /** 行业库里不归美业序列的表（餐饮、行业共用 ind_*），按设计脚本建；美业表留给美业 Flyway。 */
+    void industryTablesWithoutBeauty() {
+        try (var connection = industrySource.getConnection(); var statement = connection.createStatement()) {
+            for (String sql : BeautyIndustryDatabaseIT.statements("db/n_industry/V1__industry_design.sql"))
+                if (!sql.startsWith("CREATE TABLE `bty_") && !sql.startsWith("CREATE TABLE `rsv_")) statement.execute(sql);
+        } catch (java.io.IOException | SQLException ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    /** 美业序列的 Flyway，停在 {@code target}（模拟只到某一版的库）。 */
+    Flyway beautyFlyway(String target) {
+        return Flyway.configure().dataSource(industrySource).locations(BeautySchemaCheck.LOCATION)
+                .table(BeautySchemaCheck.HISTORY).baselineOnMigrate(true).baselineVersion("0")
+                .placeholderReplacement(false).target(target).load();
+    }
+
+    private java.util.List<String> history() {
+        return new JdbcTemplate(industrySource).queryForList("SELECT CONCAT(version,':',type,':',success) FROM "
+                + BeautySchemaCheck.HISTORY + " WHERE version IS NOT NULL ORDER BY installed_rank", String.class);
+    }
+
+    /** 美业表（bty_*、rsv_*）的列、索引、约束、触发器，用来比对两个库是不是同一个形态。 */
+    static java.util.Map<String, java.util.List<String>> beautyShape(DataSource source) {
+        var sql = new JdbcTemplate(source);
+        String beauty = " AND (table_name LIKE 'bty\\_%' OR table_name LIKE 'rsv\\_%') AND table_name<>'"
+                + BeautySchemaCheck.HISTORY + "'";
+        var shape = new java.util.LinkedHashMap<String, java.util.List<String>>();
+        shape.put("columns", sql.queryForList("SELECT CONCAT_WS('|',table_name,ordinal_position,column_name,column_type,"
+                + "is_nullable,IFNULL(column_default,'~'),IFNULL(collation_name,'~'),column_comment) FROM information_schema.columns "
+                + "WHERE table_schema=DATABASE()" + beauty + " ORDER BY table_name,ordinal_position", String.class));
+        shape.put("indexes", sql.queryForList("SELECT CONCAT_WS('|',table_name,index_name,non_unique,seq_in_index,column_name) "
+                + "FROM information_schema.statistics WHERE table_schema=DATABASE()" + beauty
+                + " ORDER BY table_name,index_name,seq_in_index", String.class));
+        shape.put("checks", sql.queryForList("SELECT CONCAT_WS('|',t.table_name,c.constraint_name,REPLACE(REPLACE("
+                + "c.check_clause,'_latin1',''),'_utf8mb4','')) FROM information_schema.check_constraints c "
+                + "JOIN information_schema.table_constraints t ON t.constraint_schema=c.constraint_schema "
+                + "AND t.constraint_name=c.constraint_name WHERE c.constraint_schema=DATABASE()"
+                + beauty.replace("table_name", "t.table_name") + " ORDER BY 1", String.class));
+        shape.put("triggers", sql.queryForList("SELECT CONCAT_WS('|',trigger_name,event_object_table,action_timing,"
+                + "event_manipulation) FROM information_schema.triggers WHERE trigger_schema=DATABASE() ORDER BY 1",
+                String.class));
+        return shape;
+    }
+
+    @Test
+    void beautyFlywayBuildsTheDesignShapeOnAnIndustryDatabaseWithoutBeautyTables() throws SQLException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "美业序列建在独立的行业库上");
+        industryTablesWithoutBeauty();
+        var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
+        assertEquals(BeautySchemaCheck.LATEST, ready.version());
+        assertEquals(java.util.List.of("0:BASELINE:1", "1:SQL:1", "2:SQL:1"), history());
+        // 再跑一次是空操作；只核对也通过
+        BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
+        assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
+        assertEquals(3, history().size());
+        // 与按设计 DDL（测试夹具 V1 + 触发器补充）建的库同一形态：设计 DDL 只是目标文档，形态以迁移为准、两者不许漂移
+        var flywayShape = beautyShape(industrySource);
+        isolatedDatabase();
+        industryDatabase();
+        var designShape = beautyShape(industrySource);
+        for (var part : flywayShape.keySet())
+            assertEquals(designShape.get(part), flywayShape.get(part), part + " drift between beauty Flyway and design DDL");
+        assertTrue(flywayShape.get("triggers").size() == 5 && flywayShape.get("columns").size() > 500);
+    }
+
+    @Test
+    void existingUntrackedBeautyTablesAreAdoptedAtBaselineOne() throws SQLException {
+        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "美业序列建在独立的行业库上");
+        industryTablesWithoutBeauty();
+        beautyFlyway("1").migrate();
+        new JdbcTemplate(industrySource).execute("DROP TABLE " + BeautySchemaCheck.HISTORY); // .61 的样子：表在、没有历史
+        // 只核对：没有历史表时按实体列核对，缺本期新列就拒绝启动
+        var refused = assertThrows(IllegalStateException.class, () -> BeautySchemaCheck.verify(industrySource));
+        assertTrue(refused.getMessage().contains("bty_service_submission"), refused.getMessage());
+        var ready = BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
+        assertEquals(BeautySchemaCheck.LATEST, ready.version());
+        assertEquals(java.util.List.of("1:BASELINE:1", "2:SQL:1"), history());
+        assertEquals(1, count(industrySource, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
+                + " AND table_name='bty_service_submission' AND column_name='trade_state'"));
+    }
+
+    @Test
+    void validateRefusesAPendingBeautyMigration() {
+        org.junit.jupiter.api.Assumptions.assumeTrue(SEPARATE_INDUSTRY, "美业序列建在独立的行业库上");
+        industryTablesWithoutBeauty();
+        beautyFlyway("1").migrate();
+        assertThrows(RuntimeException.class, () -> BeautySchemaCheck.verify(industrySource));
+        BeautySchemaCheck.initialize(industrySource, BeautyProperties.MigrationMode.MIGRATE);
+        assertEquals(BeautySchemaCheck.LATEST, BeautySchemaCheck.verify(industrySource).version());
+    }
+
+    private static int count(DataSource source, String sql) {
+        return new JdbcTemplate(source).queryForObject(sql, Integer.class);
     }
 
     @Test

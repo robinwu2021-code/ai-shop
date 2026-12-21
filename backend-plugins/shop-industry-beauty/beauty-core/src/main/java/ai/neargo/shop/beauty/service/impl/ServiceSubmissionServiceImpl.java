@@ -1560,7 +1560,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                         && task.getStartedAt() == null
                         && task.getDoneQty().signum() == 0
                         && task.getVoidedQty().signum() == 0
-                        && task.getBindingRevision() == 0
+                        && TaskBindingState.unbound(task, bindings)
                         && "COUNT".equals(task.getUom())
                         && task.getQty().intValueExact() > 0
                         && task.getQty().intValueExact() <= 10);
