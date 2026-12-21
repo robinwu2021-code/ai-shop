@@ -30,3 +30,5 @@ ai.neargo.shop.food.config.DiningKitchenReportFactsConfiguration
 
 
 ai.neargo.shop.food.config.FoodMaterialSourceConfiguration
+
+ai.neargo.shop.food.config.FoodPrintAutoConfiguration

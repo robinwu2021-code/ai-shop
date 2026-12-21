@@ -1,0 +1,122 @@
+package ai.neargo.shop.food.event;
+
+import ai.neargo.shop.event.outbox.DeliveryResult;
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
+import ai.neargo.shop.event.outbox.OutboxHandler;
+import ai.neargo.shop.food.service.FoodTableViewService;
+import ai.neargo.shop.food.spi.DiningOrderChanged;
+import ai.neargo.shop.food.spi.DiningSettlementChanged;
+import ai.neargo.shop.food.spi.FoodCartChanged;
+import ai.neargo.shop.food.spi.FoodDeviceRefresh;
+import ai.neargo.shop.food.spi.FoodSessionChanged;
+import ai.neargo.shop.spi.food.CheckChanged;
+import ai.neargo.shop.spi.food.DiningOrderAccepted;
+import ai.neargo.shop.spi.food.DiningServiceEvent;
+import ai.neargo.shop.spi.food.FoodOutboxRouting;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 桌面同步（TDD-餐饮点餐事件与旁路 P3）：事件 → 受影响的预点单或桌 → 发桌面刷新信号，顾客与 POS 的推送连接各自认领。
+ *
+ * <p>只发信号、不写库，也从不交回重试：信号丢了，连接每 30 秒的兜底刷新会补上；为一个提示让发件箱反复投递不划算。
+ * 出品进度事件只带批次，要查一次批次拿预点单；查不到（自取、外送，或餐饮核心暂时不通）就不发。
+ */
+public class FoodTableSyncConsumer implements OutboxHandler {
+    private static final Logger log = LoggerFactory.getLogger(FoodTableSyncConsumer.class);
+    static final Set<String> TYPES = Set.of(
+            "FOOD_CHECK_CHANGED",
+            "DINING_ORDER_CHANGED",
+            "DINING_ORDER_ACCEPTED",
+            "DINING_SERVICE_EVENT",
+            DiningSettlementChanged.TYPE,
+            FoodCartChanged.TYPE,
+            FoodSessionChanged.TYPE);
+
+    private final FoodDeviceRefresh refresh;
+    private final FoodTableViewService views;
+    private final ObjectMapper json;
+
+    public FoodTableSyncConsumer(FoodDeviceRefresh refresh, FoodTableViewService views, ObjectMapper json) {
+        this.refresh = refresh;
+        this.views = views;
+        this.json = json;
+    }
+
+    @Override
+    public String handlerId() {
+        return FoodOutboxRouting.TABLE_SYNC_HANDLER;
+    }
+
+    @Override
+    public boolean externalWorkflow() {
+        return true;
+    }
+
+    @Override
+    public boolean supports(String type) {
+        return TYPES.contains(type);
+    }
+
+    @Override
+    public DeliveryResult handle(OutboxEnvelope event) {
+        if (!supports(event.eventType())) throw new IllegalArgumentException("Unexpected table sync event");
+        try {
+            var signal = signal(event.eventType(), event.payload());
+            if (signal != null && !signal.refs().isEmpty()) refresh.signal(signal);
+        } catch (RuntimeException failure) {
+            log.debug("[food] 桌面刷新信号没发出（靠连接的兜底刷新补）：{} {}", event.eventType(), failure.toString());
+        }
+        return DeliveryResult.sent();
+    }
+
+    /** 事件换成信号；拿不到预点单或桌时为空。 */
+    FoodDeviceRefresh.Signal signal(String type, String payload) {
+        return switch (type) {
+            case "FOOD_CHECK_CHANGED" -> {
+                var e = json.readValue(payload, CheckChanged.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+            }
+            case "DINING_ORDER_CHANGED" -> {
+                var e = json.readValue(payload, DiningOrderChanged.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+            }
+            case "DINING_ORDER_ACCEPTED" -> {
+                var e = json.readValue(payload, DiningOrderAccepted.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+            }
+            case "DINING_SERVICE_EVENT" -> {
+                var e = json.readValue(payload, DiningServiceEvent.class);
+                yield table(e.entityNo(), e.storeNo(), views.checkOfBatch(e.entityNo(), e.batchNo()), null);
+            }
+            case DiningSettlementChanged.TYPE -> {
+                var e = json.readValue(payload, DiningSettlementChanged.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+            }
+            case FoodCartChanged.TYPE -> {
+                var e = json.readValue(payload, FoodCartChanged.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+            }
+            case FoodSessionChanged.TYPE -> {
+                var e = json.readValue(payload, FoodSessionChanged.class);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), e.tableNo());
+            }
+            default -> null;
+        };
+    }
+
+    private static FoodDeviceRefresh.Signal table(String entity, String store, String checkNo, String tableNo) {
+        if (entity == null || store == null) return null;
+        List<String> refs = new ArrayList<>();
+        if (checkNo != null) refs.add("CHECK:" + checkNo);
+        if (tableNo != null) refs.add("TABLE:" + tableNo);
+        return FoodDeviceRefresh.Signal.table(entity, store, refs);
+    }
+}

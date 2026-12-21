@@ -19,13 +19,30 @@ public interface FoodDeviceRefresh {
     String QUEUE = "QUEUE";
     /** 工位：开停、语音指令。 */
     String STATION = "STATION";
+    /**
+     * 桌面（TDD-餐饮点餐事件与旁路 P3）：预点单、批次、结帐、入桌、购物车变化。厨显不收这一种，
+     * 由顾客与 POS 的推送连接按 {@link Signal#refs()} 认领。
+     */
+    String TABLE = "TABLE";
 
     /**
      * @param stationNos 变化涉及的工位；空表示整店
+     * @param refs 桌面信号涉及的预点单与桌（{@code CHECK:<checkNo>}、{@code TABLE:<tableNo>}）；别的种类为空。
+     *     后加的一栏：旧实例发来的信号没有它，读进来就是空
      */
-    record Signal(String entityNo, String storeNo, String kind, List<String> stationNos) {
+    record Signal(String entityNo, String storeNo, String kind, List<String> stationNos, List<String> refs) {
         public Signal {
             stationNos = stationNos == null ? List.of() : List.copyOf(stationNos);
+            refs = refs == null ? List.of() : List.copyOf(refs);
+        }
+
+        public Signal(String entityNo, String storeNo, String kind, List<String> stationNos) {
+            this(entityNo, storeNo, kind, stationNos, List.of());
+        }
+
+        /** 桌面信号：涉及的预点单与桌。 */
+        public static Signal table(String entityNo, String storeNo, List<String> refs) {
+            return new Signal(entityNo, storeNo, TABLE, List.of(), refs);
         }
 
         /** 这台屏（看 {@code watched} 这些工位）要不要刷新。 */

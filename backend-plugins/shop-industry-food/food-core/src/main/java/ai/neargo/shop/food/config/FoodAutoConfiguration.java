@@ -53,6 +53,7 @@ import ai.neargo.shop.food.service.impl.BusinessShareServiceImpl;
 import ai.neargo.shop.food.mapper.BusinessSharePlanMapper;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.impl.DiningPricingServiceImpl;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -89,6 +90,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.impl.DiningPricingFactsServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
+import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.service.ConfigRevisionService;
@@ -561,6 +563,19 @@ public class FoodAutoConfiguration {
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new CheckCartServiceImpl(carts,items,checks,sessions,seats,occupancies,areas,tables,actions,idem,
                 catalog,numbers -> stores.getObject().cards(numbers),json,manager,Clock.systemUTC());
+    }
+
+    /** 桌面同步（TDD-餐饮点餐事件与旁路 P3）；会话核验借本进程的购物车服务，换成别的实现就不装。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(FoodTableViewService.class)
+    FoodTableViewService foodTableViewService(CheckCartService carts, CheckMapper checks, TableMapper tables,
+            GuestSessionMapper sessions, CheckCartMapper cartRows, OrderBatchMapper batches, OrderLineMapper lines,
+            SettlementMapper settlements) {
+        if (!(carts instanceof CheckCartServiceImpl local))
+            throw new IllegalStateException("Table view requires the local cart service");
+        return new FoodTableViewServiceImpl(local, checks, tables, sessions, cartRows, batches, lines, settlements,
+                Clock.systemUTC());
     }
 
     @Bean

@@ -1,0 +1,488 @@
+package ai.neargo.shop.food.service.impl;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.dto.PrintFactVO;
+import ai.neargo.shop.food.entity.FnbKitchenTask;
+import ai.neargo.shop.food.entity.FnbKitchenTicket;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbPrintFact;
+import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbStation;
+import ai.neargo.shop.food.entity.FnbTable;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.PrintFactMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.print.api.BusinessPrintFactReady;
+import ai.neargo.shop.print.api.PrintFactRef;
+import ai.neargo.shop.print.api.PrintHashes;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.user.StoreCardQueryPort;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Currency;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.function.Supplier;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 餐饮接打印中心（TDD-餐饮点餐事件与旁路 P2a）：把出品单、加菜单、结帐单、预结单冻结成打印文档，存行业库
+ * {@code fnb_print_fact}，再发「打印事实已就绪」让打印中心按门店策略与路由出纸。
+ *
+ * <p>只读出品、点单、结帐的表，只写打印事实这一张：存打印事实在行业事务里，发就绪事件在主库事务里，
+ * 两步各是各的（模块间用状态加补偿）。发事件丢了，打印中心的对账扫描（{@code scan}）照样能找到这张单。
+ * 同一来源同一工位只冻结一次（唯一键），重复投递读回原来那几张、再发一次就绪事件（打印中心按事实去重）。
+ */
+public class FoodPrintServiceImpl implements FoodPrintService {
+    public static final String KITCHEN_RELEASE = "KITCHEN_RELEASE";
+    public static final String KITCHEN_ADDITION = "KITCHEN_ADDITION";
+    public static final String FOOD_SETTLEMENT = "FOOD_SETTLEMENT";
+    public static final String FOOD_BILL = "FOOD_BILL";
+    /** 来源类型 → 打印场景（打印中心的场景目录一对一）。 */
+    public static final Map<String, String> SCENE_OF = Map.of(KITCHEN_RELEASE, "KITCHEN", KITCHEN_ADDITION,
+            "KITCHEN_ADD", FOOD_SETTLEMENT, "CHECKOUT", FOOD_BILL, "PRE_BILL");
+    /** 来源类型 → 触发类型。 */
+    public static final Map<String, String> TRIGGER_OF = Map.of(KITCHEN_RELEASE, "KITCHEN_RELEASED",
+            KITCHEN_ADDITION, "KITCHEN_ADDITION_RELEASED", FOOD_SETTLEMENT, "FOOD_SETTLEMENT_CONFIRMED",
+            FOOD_BILL, "MANUAL_PRE_BILL");
+    private static final String MAIN = "MAIN";
+    private static final String CHECK_PREFIX = "CHECK:";
+
+    /** 出品单还没建好（出品与打印同时收到受理事件）：消费者据此稍后重试。 */
+    public static final class NotReady extends RuntimeException {
+        NotReady(String batchNo) {
+            super("Kitchen ticket not ready: " + batchNo);
+        }
+    }
+
+    /** 出品一侧的表（行业库，只读）。 */
+    public record Kitchen(KitchenTicketMapper tickets, KitchenTaskMapper tasks, StationMapper stations) { }
+
+    /** 点单一侧的表（交易库，只读）。 */
+    public record Orders(OrderBatchMapper batches, OrderLineMapper lines, SettlementMapper settlements) { }
+
+    /** 桌台与门店策略（行业库，只读）：桌号、时区。 */
+    public record Places(TableOccupancyMapper occupancies, TableMapper tables, StorePolicyMapper policies) { }
+
+    private final PrintFactMapper facts;
+    private final Kitchen kitchen;
+    private final Orders orders;
+    private final Places places;
+    private final Supplier<StoreCardQueryPort> stores;
+    private final Supplier<GoodsCatalogQueryPort> goods;
+    private final ObjectMapper json;
+    private final TransactionTemplate industry;
+    private final TransactionTemplate main;
+    private final OutboxPublisher events;
+
+    public FoodPrintServiceImpl(PrintFactMapper facts, Kitchen kitchen, Orders orders, Places places,
+            Supplier<StoreCardQueryPort> stores, Supplier<GoodsCatalogQueryPort> goods, ObjectMapper json,
+            PlatformTransactionManager industry, PlatformTransactionManager main, OutboxPublisher events) {
+        this.facts = facts;
+        this.kitchen = kitchen;
+        this.orders = orders;
+        this.places = places;
+        this.stores = stores;
+        this.goods = goods;
+        this.json = json;
+        this.industry = new TransactionTemplate(industry);
+        this.main = new TransactionTemplate(main);
+        this.events = events;
+    }
+
+    /** 打印中心认的事实身份；发就绪事件和打印来源端口都用它。 */
+    public static PrintFactRef ref(FnbPrintFact row) {
+        return new PrintFactRef(Objects.requireNonNullElse(row.getTenantNo(), MAIN), row.getEntityNo(),
+                row.getStoreNo(), row.getSourceType(), row.getPrintFactNo(), row.getBizRevision(), row.getScene(),
+                row.getSnapshotHash());
+    }
+
+    /**
+     * 受理的一批：按工位各冻结一张出品单。这桌的第一批是制作单（KITCHEN），之后的是加菜单（KITCHEN_ADD）。
+     * 定时出品还没到点（没有出品单或出品单还是 SCHEDULED）不打；出品单还没建好抛 {@link NotReady}。
+     */
+    public List<PrintFactRef> kitchen(String entity, String store, String batchNo) {
+        var existing = saved(entity, List.of(KITCHEN_RELEASE, KITCHEN_ADDITION), batchNo);
+        if (!existing.isEmpty()) return announce(existing);
+        var batch = batch(entity, store, batchNo);
+        if (batch == null || !"ACCEPTED".equals(batch.getStatus())) return List.of();
+        var head = makeTicket(entity, batchNo);
+        if (head == null) {
+            if (batch.getScheduledAt() != null) return List.of();
+            throw new NotReady(batchNo);
+        }
+        if ("SCHEDULED".equals(head.getStatus())) return List.of();
+        var made = kitchen.tasks().selectList(Wrappers.<FnbKitchenTask>lambdaQuery()
+                .eq(FnbKitchenTask::getEntityNo, entity)
+                .eq(FnbKitchenTask::getTicketNo, head.getTicketNo())
+                .eq(FnbKitchenTask::getTaskRole, "MAKE")
+                .orderByAsc(FnbKitchenTask::getId));
+        if (made.isEmpty()) return List.of();
+        String original = originalRelease(entity, store, batch);
+        var lines = new HashMap<String, FnbOrderLine>();
+        orderLines(entity, List.of(batchNo)).forEach(line -> lines.put(line.getFoodLineNo(), line));
+        var titles = titles(entity, store, lines.values().stream().map(FnbOrderLine::getGoodsNo).toList());
+        var stationNames = stationNames(entity, made.stream().map(FnbKitchenTask::getStationNo).toList());
+        var byStation = new TreeMap<String, List<FnbKitchenTask>>();
+        made.forEach(task -> byStation.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
+        String table = tableLabel(entity, batch.getCheckNo(), batch.getFulfillment());
+        Instant at = utc(batch.getAcceptedAt());
+        var rows = new ArrayList<FnbPrintFact>();
+        byStation.forEach((station, tasks) -> {
+            var fields = new TreeMap<String, Object>();
+            fields.put("tableLabel", table);
+            fields.put("stationNo", station);
+            fields.put("stationName", stationNames.getOrDefault(station, station));
+            fields.put("fulfillment", Objects.requireNonNullElse(batch.getFulfillment(), ""));
+            if (original == null) {
+                fields.put("releaseNo", head.getTicketNo());
+                fields.put("diningMode", diningMode(batch.getFulfillment()));
+            } else {
+                fields.put("additionNo", head.getTicketNo());
+                fields.put("originalReleaseNo", original);
+            }
+            var printed = new ArrayList<Map<String, Object>>();
+            for (var task : tasks) {
+                var line = lines.get(task.getFoodLineNo());
+                var item = new TreeMap<String, Object>();
+                item.put("lineRef", task.getTaskNo());
+                item.put("title", title(line, titles));
+                item.put("quantity", quantity(task.getQty()));
+                item.put("unit", unit(line));
+                printed.add(item);
+            }
+            rows.add(fact(entity, store, original == null ? KITCHEN_RELEASE : KITCHEN_ADDITION, batchNo, station,
+                    at, fields, Map.of("lines", printed)));
+        });
+        return announce(save(entity, rows));
+    }
+
+    /** 付清的后付结帐单：冻结一张结帐单（CHECKOUT）。不是后付一桌结帐、还没付清的不打。 */
+    public List<PrintFactRef> checkout(String entity, String store, String settlementNo) {
+        var existing = saved(entity, List.of(FOOD_SETTLEMENT), settlementNo);
+        if (!existing.isEmpty()) return announce(existing);
+        var settlement = orders.settlements().selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, MAIN)
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .eq(FnbSettlement::getSettlementNo, settlementNo));
+        if (settlement == null || !"SETTLED".equals(settlement.getStatus()) || !postpay(settlement)) return List.of();
+        var bill = bill(settlement);
+        var due = money(settlement.getDueMinor(), settlement.getCurrency());
+        bill.fields().put("settlementNo", settlementNo);
+        bill.fields().put("paidAmount", due);
+        var payment = new TreeMap<String, Object>();
+        payment.put("paymentNo", Objects.requireNonNullElse(settlement.getCoreCashierRef(), settlementNo));
+        payment.put("methodLabel", "门店订单");
+        payment.put("receivedAmount", due);
+        bill.rest().put("payments", List.of(payment));
+        // 结帐单没有记付清时刻的 UTC 栏位（更新时间按审计填充的本地时间），按收到付清事件的时刻记
+        return announce(save(entity, List.of(fact(entity, store, FOOD_SETTLEMENT, settlementNo, "", Instant.now(),
+                bill.fields(), bill.rest()))));
+    }
+
+    /**
+     * 预结单只冻结，不发就绪事件：打印中心的预结单不自动出纸，由店员按回来的单据号经打印中心的打印请求出纸。
+     * 结帐单冻结后内容不再变，同一张结帐单只冻结一次。
+     */
+    @Override
+    public PrintFactVO preBill(String entity, String store, String checkNo) {
+        var settlement = orders.settlements().selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, MAIN)
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .eq(FnbSettlement::getQuoteRef, CHECK_PREFIX + checkNo)
+                .eq(FnbSettlement::getStatus, "COLLECTING"));
+        if (settlement == null || settlement.getRequestSnapshot() == null) throw BizException.of(ErrorCode.CONFLICT);
+        var existing = saved(entity, List.of(FOOD_BILL), settlement.getSettlementNo());
+        if (existing.isEmpty()) {
+            var bill = bill(settlement);
+            bill.fields().put("billRevision", settlement.getSettlementNo());
+            existing = save(entity, List.of(fact(entity, store, FOOD_BILL, settlement.getSettlementNo(), "",
+                    Instant.now(), bill.fields(), bill.rest())));
+        }
+        var row = existing.getFirst();
+        return new PrintFactVO(row.getPrintFactNo(), row.getSourceType(), row.getSourceNo(), row.getScene(),
+                row.getBizRevision());
+    }
+
+    /** 结帐单与预结单共用的部分：桌号、应收、币种、明细行（取自结帐时冻结的门店订单行）。 */
+    private record Bill(Map<String, Object> fields, Map<String, Object> rest) { }
+
+    private Bill bill(FnbSettlement settlement) {
+        JsonNode frozen = json.readTree(settlement.getRequestSnapshot());
+        String checkNo = frozen.path("checkNo").asString(null);
+        String currency = settlement.getCurrency();
+        var sold = new ArrayList<IndustryStoreOrderPort.Line>();
+        for (var node : frozen.path("lines")) sold.add(json.treeToValue(node, IndustryStoreOrderPort.Line.class));
+        var sources = new HashMap<String, FnbOrderLine>();
+        for (var line : orderLines(settlement.getEntityNo(),
+                sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo).distinct().toList()))
+            sources.putIfAbsent(line.getBatchNo() + "|" + line.getSkuNo(), line);
+        var titles = titles(settlement.getEntityNo(), settlement.getStoreNo(),
+                sources.values().stream().map(FnbOrderLine::getGoodsNo).toList());
+        var printed = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < sold.size(); i++) {
+            var line = sold.get(i);
+            var source = sources.get(line.sourceBatchNo() + "|" + line.skuNo());
+            var item = new TreeMap<String, Object>();
+            item.put("lineRef", line.sourceBatchNo() + ":" + (i + 1));
+            item.put("title", line.name() != null && !line.name().isBlank() ? line.name() : title(source, titles));
+            item.put("quantity", String.valueOf(line.quantity()));
+            item.put("unit", unit(source));
+            item.put("lineAmount", money(line.amountMinor(), currency));
+            printed.add(item);
+        }
+        var fields = new TreeMap<String, Object>();
+        fields.put("tableLabel", tableLabel(settlement.getEntityNo(), checkNo, Fulfillments.DINE_IN));
+        fields.put("receivableAmount", money(settlement.getDueMinor(), currency));
+        var rest = new TreeMap<String, Object>();
+        rest.put("currency", currency);
+        rest.put("lines", printed);
+        return new Bill(fields, rest);
+    }
+
+    /** 冻结一张：先定单据号，文档里的 {@code source.factNo} 就是它。 */
+    private FnbPrintFact fact(String entity, String store, String type, String sourceNo, String station, Instant at,
+            Map<String, Object> fields, Map<String, Object> rest) {
+        String factNo = BizKey.next("FPRT");
+        var storeBlock = new TreeMap<String, Object>();
+        storeBlock.put("name", storeName(store));
+        storeBlock.put("timezone", timezone(entity, store));
+        var source = new TreeMap<String, Object>();
+        source.put("type", type);
+        source.put("no", sourceNo);
+        source.put("factNo", factNo);
+        source.put("revision", "1");
+        source.put("occurredAt", at.truncatedTo(ChronoUnit.SECONDS).toString());
+        var document = new TreeMap<String, Object>(rest);
+        document.put("scene", SCENE_OF.get(type));
+        document.put("payloadSchemaVersion", 1);
+        document.put("store", storeBlock);
+        document.put("source", source);
+        document.put("fields", fields);
+        String snapshot = json.writeValueAsString(document);
+        var row = new FnbPrintFact();
+        row.setTenantNo(MAIN);
+        row.setEntityNo(entity);
+        row.setPrintFactNo(factNo);
+        row.setStoreNo(store);
+        row.setSourceType(type);
+        row.setSourceNo(sourceNo);
+        row.setStationNo(station);
+        row.setScene(SCENE_OF.get(type));
+        row.setTriggerType(TRIGGER_OF.get(type));
+        row.setBizRevision("1");
+        row.setSnapshot(snapshot);
+        row.setSnapshotHash(PrintHashes.sha256(snapshot));
+        row.setOccurredAt(LocalDateTime.ofInstant(at, ZoneOffset.UTC));
+        return row;
+    }
+
+    /** 存在行业事务里；另一次投递先存了（唯一键冲突）就以它为准，读回已存的。 */
+    private List<FnbPrintFact> save(String entity, List<FnbPrintFact> rows) {
+        if (rows.isEmpty()) return List.of();
+        try {
+            industry.executeWithoutResult(status -> rows.forEach(facts::insert));
+        } catch (DuplicateKeyException raced) {
+            // 并发的另一次投递已冻结同一来源同一工位：下面读回它存的那几张
+        }
+        var first = rows.getFirst();
+        return saved(entity, List.of(first.getSourceType()), first.getSourceNo());
+    }
+
+    /** 在主库事务里发「打印事实已就绪」；没装发件箱时不发（打印中心靠对账扫描补）。 */
+    private List<PrintFactRef> announce(List<FnbPrintFact> rows) {
+        var refs = rows.stream().map(FoodPrintServiceImpl::ref).toList();
+        if (events == null || refs.isEmpty()) return refs;
+        main.executeWithoutResult(status -> rows.forEach(row -> events.publish(
+                new BusinessPrintFactReady(row.getSourceNo(), ref(row)),
+                new PublishOptions("FOOD:PRINT:" + row.getSourceNo(), 1))));
+        return refs;
+    }
+
+    private List<FnbPrintFact> saved(String entity, Collection<String> types, String sourceNo) {
+        return facts.selectList(Wrappers.<FnbPrintFact>lambdaQuery()
+                .eq(FnbPrintFact::getTenantNo, MAIN)
+                .eq(FnbPrintFact::getEntityNo, entity)
+                .in(FnbPrintFact::getSourceType, types)
+                .eq(FnbPrintFact::getSourceNo, sourceNo)
+                .orderByAsc(FnbPrintFact::getStationNo, FnbPrintFact::getPrintFactNo));
+    }
+
+    private FnbOrderBatch batch(String entity, String store, String batchNo) {
+        return orders.batches().selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, MAIN)
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getBatchNo, batchNo));
+    }
+
+    private FnbKitchenTicket makeTicket(String entity, String batchNo) {
+        var heads = kitchen.tickets().selectList(Wrappers.<FnbKitchenTicket>lambdaQuery()
+                .eq(FnbKitchenTicket::getEntityNo, entity)
+                .eq(FnbKitchenTicket::getBatchNo, batchNo)
+                .eq(FnbKitchenTicket::getKind, "MAKE")
+                .orderByAsc(FnbKitchenTicket::getId));
+        return heads.isEmpty() ? null : heads.getFirst();
+    }
+
+    /**
+     * 这桌第一批的出品单号；这一批就是第一批（或没有桌）时为 null。第一批按受理时间定，
+     * 与这一批晚到还是早到的投递无关；第一批还没建出品单时记它的批次号。
+     */
+    private String originalRelease(String entity, String store, FnbOrderBatch batch) {
+        if (batch.getCheckNo() == null) return null;
+        var firsts = orders.batches().selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, MAIN)
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getCheckNo, batch.getCheckNo())
+                .isNotNull(FnbOrderBatch::getAcceptedAt)
+                .orderByAsc(FnbOrderBatch::getAcceptedAt, FnbOrderBatch::getId)
+                .last("LIMIT 1"));
+        if (firsts.isEmpty() || firsts.getFirst().getBatchNo().equals(batch.getBatchNo())) return null;
+        var head = makeTicket(entity, firsts.getFirst().getBatchNo());
+        return head == null ? firsts.getFirst().getBatchNo() : head.getTicketNo();
+    }
+
+    private List<FnbOrderLine> orderLines(String entity, List<String> batchNos) {
+        if (batchNos.isEmpty()) return List.of();
+        return orders.lines().selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getEntityNo, entity)
+                .in(FnbOrderLine::getBatchNo, batchNos)
+                .orderByAsc(FnbOrderLine::getFoodLineNo));
+    }
+
+    /** 商品名取商品目录；目录不可用时退回商品号（出品单照打，不因名称卡住后厨）。 */
+    private Map<String, String> titles(String entity, String store, List<String> goodsNos) {
+        var wanted = goodsNos.stream().filter(Objects::nonNull).distinct().toList();
+        var catalog = goods.get();
+        if (wanted.isEmpty() || catalog == null) return Map.of();
+        var result = new HashMap<String, String>();
+        catalog.getGoodsBatch(entity, store, wanted).forEach(g -> result.put(g.goodsNo(), g.title()));
+        return result;
+    }
+
+    private static String title(FnbOrderLine line, Map<String, String> titles) {
+        if (line == null) return "餐饮";
+        String title = line.getGoodsNo() == null ? null : titles.get(line.getGoodsNo());
+        if (title != null && !title.isBlank()) return title;
+        return Objects.requireNonNullElse(line.getGoodsNo(), Objects.requireNonNullElse(line.getSkuNo(), "餐饮"));
+    }
+
+    private static String unit(FnbOrderLine line) {
+        return line == null || line.getUnit() == null || line.getUnit().isBlank() ? "份" : line.getUnit();
+    }
+
+    private Map<String, String> stationNames(String entity, List<String> stationNos) {
+        var wanted = stationNos.stream().filter(Objects::nonNull).distinct().toList();
+        if (wanted.isEmpty()) return Map.of();
+        var result = new HashMap<String, String>();
+        kitchen.stations().selectList(Wrappers.<FnbStation>lambdaQuery()
+                .eq(FnbStation::getEntityNo, entity)
+                .in(FnbStation::getStationNo, wanted))
+                .forEach(station -> result.put(station.getStationNo(), station.getName()));
+        return result;
+    }
+
+    /** 这桌坐的桌号（并台用 + 连起来）；没有桌（外带、自取）时写用餐方式。 */
+    private String tableLabel(String entity, String checkNo, String fulfillment) {
+        if (checkNo != null) {
+            var seated = places.occupancies().selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                    .eq(FnbTableOccupancy::getEntityNo, entity)
+                    .eq(FnbTableOccupancy::getCheckNo, checkNo)
+                    .orderByAsc(FnbTableOccupancy::getStartedAt, FnbTableOccupancy::getId));
+            var live = seated.stream().filter(o -> o.getEndedAt() == null).toList();
+            var tableNos = (live.isEmpty() ? seated : live).stream().map(FnbTableOccupancy::getTableNo).distinct()
+                    .toList();
+            if (!tableNos.isEmpty()) {
+                var codes = new LinkedHashMap<String, String>();
+                tableNos.forEach(no -> codes.put(no, no));
+                places.tables().selectList(Wrappers.<FnbTable>lambdaQuery()
+                        .eq(FnbTable::getEntityNo, entity)
+                        .in(FnbTable::getTableNo, tableNos))
+                        .forEach(t -> codes.put(t.getTableNo(), t.getCode() != null ? t.getCode()
+                                : Objects.requireNonNullElse(t.getName(), t.getTableNo())));
+                return String.join("+", codes.values());
+            }
+        }
+        return diningMode(fulfillment);
+    }
+
+    private static String diningMode(String fulfillment) {
+        if (fulfillment == null || Fulfillments.DINE_IN.equals(fulfillment)) return "堂食";
+        if (fulfillment.endsWith("PICKUP") || "TAKEAWAY".equals(fulfillment)) return "自取";
+        if (fulfillment.endsWith("DELIVERY")) return "外送";
+        return fulfillment;
+    }
+
+    private String storeName(String store) {
+        var cards = stores.get();
+        var card = cards == null ? null : cards.cards(List.of(store)).get(store);
+        return card == null || card.storeName() == null || card.storeName().isBlank() ? store : card.storeName();
+    }
+
+    /** 门店时区取门店策略；没配或配错时用 UTC（打印中心按它格式化时间，非法时区会让整张单出不来）。 */
+    private String timezone(String entity, String store) {
+        var policy = places.policies().current(entity, store);
+        String zone = policy == null ? null : policy.getTimezone();
+        try {
+            return zone == null ? "UTC" : ZoneId.of(zone).getId();
+        } catch (RuntimeException invalid) {
+            return "UTC";
+        }
+    }
+
+    private static boolean postpay(FnbSettlement settlement) {
+        return settlement.getQuoteRef() != null && settlement.getQuoteRef().startsWith(CHECK_PREFIX)
+                && settlement.getRequestSnapshot() != null;
+    }
+
+    private static Map<String, Object> money(Long minor, String currency) {
+        var money = new TreeMap<String, Object>();
+        money.put("currency", currency);
+        money.put("minor", String.valueOf(minor == null ? 0L : minor));
+        money.put("scale", Currency.getInstance(currency).getDefaultFractionDigits());
+        return money;
+    }
+
+    private static String quantity(BigDecimal qty) {
+        return qty == null ? "0" : qty.stripTrailingZeros().toPlainString();
+    }
+
+    private static Instant utc(LocalDateTime at) {
+        return at == null ? Instant.now() : at.toInstant(ZoneOffset.UTC);
+    }
+}

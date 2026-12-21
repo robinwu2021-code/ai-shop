@@ -1,6 +1,6 @@
 # TDD-餐饮点餐事件与旁路（M10）
 
-状态：草稿（P1 已实现，未提交；P2–P4 未开工）
+状态：草稿（P1 已提交；P2a、P3 已实现，未提交；P2b、P4 未开工）
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §M10；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) §1、§2.10–2.12、任务 01、03、09、13
 上游 TDD：[TDD-餐饮点餐主链-迁行业库与状态加补偿](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（主链 M0–M8）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -184,6 +184,145 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 先付结帐（`DiningCheckoutServiceImpl`）的结帐事件 | 一起发 | 没加 | 先付属 M11 |
 | 桌码轮换、作废时撤会话 | — | 没发 | 那是员工换码，桌上本来就没人用旧码；要的话 P3 再加 |
 
+## P2 打印：接入核对与细化方案（12-21，用户定先做 P2a）
+
+### 打印中心怎么接（核对结果）
+
+- 来源方实现一个 `PrintSourceFactsPort`（`print-api`，放在 `..port..` 包）：`sourceTypes()`、`scenes()`、`resolveReference`、
+  `snapshot`（返回冻结的单据 JSON 与哈希）、`scan`（对帐补漏）、`executionGuard`（出纸前再问一次能不能打）。
+  打印中心按 `sourceTypes()` 收集所有实现，同一类型两家会启动失败。
+- 来源方把单据**冻结成事实**存在自己的表里（发票就是这样，不用交易库的 `biz_print_fact`），同一事务发
+  `BUSINESS_PRINT_FACT_READY`；打印中心的消费者 `print-fact-ready` 收到后调 `onFact`。同一事实重投不会出两张。
+- 门店设定（打不打、哪些触发、打到哪台）由打印中心自己判断，来源方不查。按工位分单靠单据里的 `fields.stationNo` 走路由。
+- 员工手动打、重打打印中心已有端点：`POST /biz/print/requests`（`biz:print:submit`）、`/biz/print/reprints`（`biz:print:reprint`），
+  只能打**已冻结的事实**。
+- 场景表里餐饮的六个场景都在，来源类型与必填栏位已定：
+
+| 场景 | 来源类型 | 触发 | 一张单是什么 |
+|---|---|---|---|
+| `KITCHEN` | `KITCHEN_RELEASE` | `KITCHEN_RELEASED` | 本桌第一批 × 一个工位 |
+| `KITCHEN_ADD` | `KITCHEN_ADDITION` | `KITCHEN_ADDITION_RELEASED` | 之后的批次 × 一个工位 |
+| `KITCHEN_VOID` | `KITCHEN_VOID` | `KITCHEN_VOID_CONFIRMED` | 退菜通过 × 一个工位 |
+| `URGE` | `KITCHEN_URGE` | `KITCHEN_URGED` | 催菜 × 一个工位 |
+| `PRE_BILL` | `FOOD_BILL` | `MANUAL_PRE_BILL` | 一桌当前应收（员工按了才打） |
+| `CHECKOUT` | `FOOD_SETTLEMENT` | `FOOD_SETTLEMENT_CONFIRMED` | 一张已付清的结帐单 |
+
+### 三个卡点
+
+| # | 卡点 | 影响 |
+|---|---|---|
+| K1 | 打印中心自动出单时不给「原单状态」，编译器对 `KITCHEN_VOID`、`URGE` 一律报 `print.originalTicketEvidenceRequired` | 退菜单、催菜单自动打不出来，要改打印中心（`DefaultPrintFacade.generate` 与编译器），属打印中心的模块 |
+| K2 | 打印中心没有远程入口，`snapshot` 在 shop-app 里调；餐饮独立部署时 shop-app 只有 `food-web` | 独立部署要多一条内部接口（food-server 提供、food-web 的远程适配器调），照报表事实那套做 |
+| K3 | 换台单没有场景，要在打印中心加场景、模板、示例 | 属打印中心的模块 |
+
+### 建议的做法
+
+- **表**：行业库新表 `fnb_print_fact`：`print_fact_no`、`entity_no`、`store_no`、`source_type`、`source_no`（批次号、结帐单号、预点单号）、
+  `station_no`、`scene`、`trigger_type`、`biz_revision`、`snapshot`（JSON）、`snapshot_hash`、`occurred_at`；
+  唯一键（`source_type`, `source_no`, `station_no`, `biz_revision`）。
+- **谁写事实**：消费者 `food-print-v1` 收 `DINING_ORDER_ACCEPTED`（按工位拆成厨打单或加菜单）与 `DINING_SETTLEMENT_CHANGED:SETTLED`（结帐单），
+  在一个事务里写事实、发 `BUSINESS_PRINT_FACT_READY`。预结单由手动端点 `POST /biz/x/food/check/print` 现场冻结后同样发。
+- **分两步**：
+  - **P2a（不动别的模块）**：`KITCHEN`、`KITCHEN_ADD`、`CHECKOUT`、`PRE_BILL`，嵌入部署。
+  - **P2b（要打印中心配合）**：K1 退菜单、催菜单；K3 换台单；K2 独立部署的远程入口。
+- **权限码**：手动预结单用现有 `biz:print:submit`，不新增。
+
+## P2a 实现记录（12-21）
+
+做法（只读出品、点单、结帐的表，只写新表 `fnb_print_fact`）：
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | 行业库表 `fnb_print_fact`（测试建表 `db/n_industry/V2` 第七节、设计稿 `06-n_industry.sql` 末尾、部署脚本 `deploy/ume/food-print-fact/`） | 冻结的打印文档按文本存（JSON 列会重排键，摘要就对不上）；唯一键（主体、来源类型、来源单号、工位、版本）兜住重复冻结 |
+| 新增 | `entity/FnbPrintFact`、`FoodMappers.PrintFactMapper`（行业句柄）、`FoodIndustryTables` 登记 | |
+| 新增 | `service/impl/FoodPrintServiceImpl`（实现 `food-api` 新接口 `FoodPrintService`） | `kitchen`：受理的一批按工位各冻结一张，这桌第一批（按受理时间）是 `KITCHEN`，之后是 `KITCHEN_ADD`（`originalReleaseNo` 记第一批的出品单号）；`checkout`：付清的后付结帐单冻结 `CHECKOUT`，付款一条（门店订单号、「门店订单」、应收）；`preBill`：这桌正在收款的结帐单冻结 `PRE_BILL` |
+| 新增 | `port/FoodPrintSourceFactsPortImpl` | 照发票：只读冻结的文档；`scan` 按创建时间加单据号水位；守卫一律「历史单据照出」 |
+| 新增 | `service/support/FoodPrintConsumer`（`food-print-v1`） | 收 `DINING_ORDER_ACCEPTED`、`DINING_SETTLEMENT_CHANGED:SETTLED`；出品单还没建好抛可重试 |
+| 新增 | `config/FoodPrintAutoConfiguration` | 只在嵌入部署且 `shop.print.enabled=true` 时装配 |
+| 新增 | `food-web/.../BizCheckPrintController`（`FoodWebAutoConfiguration` 里登记）：`POST /biz/x/food/check/print`（`biz:print:submit`），请求体 `{checkNo}` | 回 `PrintFactVO`；没有实现（打印中心没开、独立部署）时回「打印不可用」 |
+| 修改 | `food-core/pom.xml` 加 `print-api` | 只依赖打印中心的契约包，不碰 `ai.neargo.shop.printing..` |
+
+文档：`scene`、`payloadSchemaVersion`、`store{name,timezone}`、`source{type,no,factNo,revision,occurredAt}`、`fields`，
+整单类另有 `currency`、`lines`（`lineAmount`）、结帐单有 `payments`；按键排序再算 SHA-256。门店名取门店卡片，时区取门店策略（没有或非法用 UTC），
+桌号取这桌在坐的桌（并台用 `+` 连），没有桌写用餐方式；菜名取商品目录，取不到写商品号。出品单的 `fields` 多带 `stationNo`、`fulfillment` 给打印中心的路由用。
+
+与方案的出入：
+
+| 项 | 方案 | 实际 | 原因 |
+|---|---|---|---|
+| 写事实与发就绪事件 | 一个事务 | 行业事务存事实，之后另开主库事务发事件 | 事实在行业库、发件箱在主库，一个事务只写一个模块（一个库）；发丢了打印中心的对账扫描照样找得到 |
+| 路由登记 | `DINING_SETTLEMENT_CHANGED` 从只归档移到 `DELIVERY_TARGETS`，`food-print-v1` 加进受理事件、`BUSINESS_PRINT_FACT_READY` 加 `print-fact-ready` | `FoodOutboxRouting` 不动 | 嵌入部署按已注册的消费者自动路由，只归档名单只在没有消费者时才跳过；独立部署没有 `food-print-v1`，登记进去事件会积成「无消费者」 |
+| 预结单 | 冻结后同样发就绪事件 | 只冻结、回单据号，不发 | 场景目录里 `PRE_BILL` 不自动出纸（`autoTrigger=false`、`CURRENT_VERSION`）：前端拿单据号调 `POST /biz/print/requests`（场景 `PRE_BILL`、来源 `FOOD_BILL`、`factNo`）出纸 |
+| 预结单的时机 | 发起结帐时 | 要先有正在收款的结帐单，否则冲突 | 方案定的：应收与明细取结帐时冻结的门店订单行；结帐前要打的「暂结单」另议 |
+| 定时出品 | 一并出单 | 没到点（无出品单或出品单为 SCHEDULED）不打 | 到点派单没有事件，留到 P2b 跟「出品单下达」事件一起做 |
+| 启动校验 | — | 校验器不查 `fnb_print_fact` | 嵌入部署不开打印中心时这张表用不上；缺表只会让打印消费者重试、预结单报错，不挡启动 |
+| 接口清单 | 更新 `API清单` | 没改 | 那一目录有别的会话未提交的改动，没有可单独跑的生成器；留给提交时一并补 |
+
+**部署前提**：.61 的 `n_industry` 先执行 `deploy/ume/food-print-fact/01-create.sql`，再部署含本改动的包。
+
+没有测到的：真打印中心收到就绪事件后的出纸、路由按 `stationNo` 分机（打印中心的事，配好路由才看得到）；
+`MySQL` 上的建表脚本（只在 H2 上按清洗后的脚本建表跑过）；独立部署（不装配）。
+
+整套餐饮测试：api 51、渠道 42、接口 265 全过（多 1 条预结单端点）；核心 858（多 6 条）只有原来 `FoodSchemaValidatorTest` 的 2 个失败；
+服务端只有原来的 9 失败 + 2 错误（`FoodDeploymentContractTest` 7、`FoodMigrationPackagingIT` 3、`FoodArchitectureTest` 1，后者指的是 `DiningPostpayCheckout` 的命名）。
+
+## P3 同步推送：细化方案（12-21，用户确认照建议做）
+
+### 核对结果
+
+- 厨显的推送（`FoodKdsStreamTransportImpl`）：连上先推一次全量刷新，之后收信号就推，每 30 秒重新核验身份并兜底推一次；
+  信号走 `FoodDeviceRefresh`（配了中间件就广播到每个实例，没配只在本进程）。信号只带门店、种类、工位，不带业务数据。
+- 前端两端都还没用过 SSE。顾客端要带 `X-Food-Session` 头，浏览器的 `EventSource` 带不了头，
+  所以两端都得用 `fetch` 流（H5）或分块请求（小程序）来接；这两种都能发 POST。
+- 顾客会话的核验在 `CheckCartServiceImpl`（令牌哈希、会话没撤没过期、挂了预点单就要求预点单还在桌上）。
+- 现有事件里能定位到桌的：`FOOD_CHECK_CHANGED`、`DINING_ORDER_CHANGED`、`DINING_ORDER_ACCEPTED`、`DINING_SETTLEMENT_CHANGED`、
+  `FOOD_CART_CHANGED` 都带 `checkNo`；`FOOD_SESSION_CHANGED` 带 `checkNo`，没开单时带 `tableNo`；
+  出品进度 `DINING_SERVICE_EVENT` 只带 `batchNo`，要查一次批次拿 `checkNo`。
+
+### 建议的做法
+
+| 项 | 做法 | 和原稿不同处 |
+|---|---|---|
+| 信号 | `FoodDeviceRefresh` 加一种 `TABLE`；`Signal` 加一栏 `refs`（`CHECK:<no>`、`TABLE:<no>`），旧的四栏构造照留 | 不另起一条广播 |
+| 消费者 | `food-table-sync-v1`：上面六种事件 → 算出 `refs` → 发 `TABLE` 信号。只发信号不写库，失败不重试（丢了靠 30 秒兜底） | — |
+| 顾客推送 | `POST /mp/x/food/table/stream`，body `{sessionNo}`，头 `X-Food-Session`。按会话认出桌和预点单，只推这张单（或这张桌）的信号；每 30 秒重新核验会话，撤了、过期了就断开 | 原稿是 GET；改 POST 合餐饮约定，前端本来就得用 fetch 流 |
+| POS 推送 | `POST /biz/x/food/check/stream`，门店取自登录上下文，推本店所有 `TABLE` 信号（带 `refs`，POS 自己决定刷哪张桌）；权限 `biz:order:view` | 同上，改 POST |
+| 桌面视图 | `POST /mp/x/food/table/view`，body `{sessionNo}`：桌号、预点单号与状态、版本；同桌会话人数；看得到的购物车（一人一码只看自己的）的编号与版本；已下批次的编号、状态、行数；正在收款或已付清的结帐单号与状态 | 只给摘要，明细照旧走现有的 `/cart/get`、`/batch/get`、`/settlements/...`，不重复一份 |
+| 部署 | 推送连接只能连在服务所在的进程：嵌入部署直接用；独立部署照厨显的做法，消费者在餐饮服务里发信号，经中间件广播 | 多实例仍要先切 MQ（E-1） |
+
+不加表、不加权限码、不加配置项。i18n 只有错误码沿用现有的。
+
+## P3 实现记录（12-21）
+
+**做了什么**
+
+| 项 | 落点 |
+|---|---|
+| 信号 | `FoodDeviceRefresh` 加种类 `TABLE`；`Signal` 加第五栏 `refs`，原四栏构造照留，空值读成空表；`Signal.table(...)` 建桌面信号。厨显只认 `KITCHEN`/`STATION`/`QUEUE`，不受影响 |
+| 消费者 | `food-web/.../event/FoodTableSyncConsumer`（`food-table-sync-v1`）：七种事件（预点单变更、改单、受理、出品进度、结帐、购物车、入桌）→ `CHECK:`/`TABLE:` → 发信号。出品进度经 `FoodTableViewService.checkOfBatch` 查批次拿预点单；查不到（自取、外送）或查失败都不发、不重试 |
+| 路由 | `FoodOutboxRouting.DELIVERY_TARGETS` 七种事件加 `food-table-sync-v1`；结帐、入桌、购物车三种从 `ARCHIVE_ONLY` 移到 `DELIVERY_TARGETS`（只归档 9 → 6，有投递的 5 → 8） |
+| 会话核验 | `CheckCartServiceImpl.authenticatedSession`：和看车、改车同一套核验（凭证、没撤没过期、挂了预点单就要求单还在桌上），只读 |
+| 服务 | `food-api` 新 `FoodTableViewService`（`customerAccess`、`customerView`、`checkOfBatch`）与 `TableContracts`；实现 `FoodTableViewServiceImpl`；独立部署走 `FoodTableViewInternalApi` → `food-server` 的 `InternalFoodTableViewController`，网关侧 `RemoteFoodTableViewService` |
+| 推送 | `FoodTableStreamTransportImpl`：连上推一次 `ALL`；收本店 `TABLE` 信号，顾客只收 `refs` 含自己单或桌的，POS 收全店；每 30 秒兜底推 `ALL`，顾客连接这时重新核验会话（撤了断开；后来挂上了预点单就从这时起也收这张单）。推的内容 `{kind, refs}` |
+| 端点 | `POST /mp/x/food/table/stream`、`POST /mp/x/food/table/view`（`MpTableController`，body `{sessionNo}`，头 `X-Food-Session`，查询串一律拒绝）；`POST /biz/x/food/check/stream`（`BizCheckStreamController`，`biz:order:view`，门店取自登录上下文）。装配在 `FoodTableSyncWebAutoConfiguration`（`api` 档） |
+
+**和方案不一样的地方**
+
+1. 方案写「独立部署时消费者在餐饮服务里发信号，经中间件广播」不准确。厨显的消费者实际在网关侧（`food-web`，由平台的发件箱投递），
+   独立部署的 `food-server` 不跑消费者。桌面同步照厨显：消费者与推送连接都在网关进程，信号在本进程内传递；要查的两件事经内部接口问餐饮核心。
+   所以多个网关实例时，一个实例收到的事件只推给连在它上面的连接，别的实例靠 30 秒兜底——上多实例前仍要切 MQ（E-1），
+   且那时网关侧也要用中间件广播的刷新（现在网关侧是 `InProcessFoodDeviceRefresh`，厨显同样如此）。
+2. 购物车只挂在自己会话上（没挂预点单）的车改了，事件里没有会话号，不发信号；改车的就是这个人自己，不需要推给别人。
+3. 桌面摘要里「看得到的车」照看车的规则：有共用车授权的会话看这张单的车，加上只挂自己会话的车；没入桌的会话只看自己的。
+
+**没测的**：多实例广播（单进程内传递已测）；真实前端的 fetch 流与小程序分块请求接法；MySQL 上的桌面摘要查询（H2 上跑过）。
+**API 清单**：`docs/technical/API清单` 有别的会话未提交的改动，这次没动，三个新端点待补。
+
+**测试**：`FoodTableSyncTest` 7 条（顾客流只推本单本桌、撤了会话兜底时断开、会话不对不建流、查询串拒绝、桌面摘要、POS 流按门店与权限、
+消费者七种事件的映射与查不到不发、信号 JSON 往返含旧格式、路由）；`CartServiceTest#tableViewFollowsTheCartRulesAndSummarisesTheCheck`
+（共用车可见性、同桌人数、批次行数、结帐单、凭证错与撤会话认不出）。`FoodServerProducerOutboxTest` 数目随路由改。
+整套餐饮测试：api 51、渠道 42、接口 272 全过；核心 859 只有原来 `FoodSchemaValidatorTest` 的 2 个失败；服务端回到原来的 9 失败 + 2 错误。
+
 ## §5 对账三 · 实现 → 需求
 
 | AC | 测试方法 | 跑过 |
@@ -194,8 +333,10 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 P1 没有单独测试的：审批通过、顾客申请退菜、协作的挪动与冻结（现有测试照跑通过，事件没断言）。
 `FoodServerProducerOutboxTest` 把只归档的数量从 6 改成 9。整套餐饮测试：接口 264、渠道 42、api 51 全过；核心 852 只有原来的 2 个失败；
 服务端只有原来的 9 失败 + 2 错误。
-| AC3–AC5 | `FoodPrintConsumerTest`（受理第一批 → `KITCHEN`、之后 → `KITCHEN_ADD`；退菜通过、结帐、换台；同一事件只提交一次）；手动打印端点测试 | |
-| AC6 | `FoodTableSyncConsumerTest`（事件 → 正确的桌收到信号）；桌面视图一人一码过滤 | |
+| AC3 | `FoodPrintServiceTest#firstBatchPrintsOneKitchenTicketPerStationAndReplaysTheSame`（两个工位两张、内容与摘要、重放不多出）、`#laterBatchOfTheSameCheckIsAnAddition`、`#ticketNotBuiltYetIsRetriedAndScheduledBatchWaits`（消费者交回重试、定时出品不打） | ✅ `FoodPrintServiceTest` 6 条全过 |
+| AC4 | 结帐单 `FoodPrintServiceTest#settledCheckoutPrintsTheBillWithItsPayment`；预结单 `#preBillNeedsACollectingCheckoutAndIsFrozenOnce`；退菜单、催菜单、换台单留 P2b | ✅ 结帐、预结；P2b 未做 |
+| AC5 | `CheckApiTest#preBillUsesPrintSubmitAndFailsCleanlyWithoutPrintCenter`（权限、没有打印实现时的回复、请求体取单号）；来源端口 `FoodPrintServiceTest#sourcePortScansPagesAndRefusesAmbiguousReferences`（分页扫描、按单据号找回、只给批次号时拒绝、别的门店读不到）；重打走打印中心现有补印 | ✅ |
+| AC6 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`（事件 → 正确的单或桌）、`#customerStreamPushesOnlyItsCheckAndTableAndClosesWhenTheSessionIsRevoked`、`#posStreamPushesEveryTableSignalOfItsStoreAndNeedsOrderView`；桌面视图 `CartServiceTest#tableViewFollowsTheCartRulesAndSummarisesTheCheck`（只看得到自己的车） | ✅ 7 条、20 条全过；多实例未测 |
 | AC7–AC8 | `FoodNoticeServiceTest`（规则命中生成待播；同一事件同一目标只一条；领取租约、确认、过期） | |
 
 ## §6 对账二 · 设计 → 实现（实现后填）

@@ -529,6 +529,26 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 });
     }
 
+    /**
+     * 桌面同步认顾客会话（TDD-餐饮点餐事件与旁路 P3）：和看车、改车同一套核验，推送连接与桌面视图不另写一份。
+     * 只读，不开事务；会话号必须给，因为桌面不像购物车那样能从车反查会话。
+     */
+    public FnbGuestSession authenticatedSession(CartAccess access) {
+        accessInput(access);
+        if (access.sessionNo() == null) bad();
+        return scoped(
+                () -> {
+                    var guest = rawSession(access.sessionNo());
+                    authenticate(guest, access);
+                    return guest;
+                });
+    }
+
+    /** 这个会话看得到的车：挂在同一张预点单上的共用车（要有共用车的授权），加上只挂在自己会话上的车。 */
+    public boolean sharesCheckCart(FnbGuestSession guest) {
+        return guest.getCheckNo() != null && hasScope(guest, "CHECK_CART");
+    }
+
     @Override
     public CartResultVO customerGetCart(String number, CartAccess access) {
         CartInputPolicy.key(number);

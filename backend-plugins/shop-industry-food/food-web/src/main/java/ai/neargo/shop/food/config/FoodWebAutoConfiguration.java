@@ -10,6 +10,7 @@ import ai.neargo.shop.food.api.biz.BizBusinessShareController;
 import ai.neargo.shop.food.api.biz.BizCartController;
 import ai.neargo.shop.food.api.biz.BizCatalogController;
 import ai.neargo.shop.food.api.biz.BizCheckActionController;
+import ai.neargo.shop.food.api.biz.BizCheckPrintController;
 import ai.neargo.shop.food.api.biz.BizCheckController;
 import ai.neargo.shop.food.api.biz.BizCheckSeatController;
 import ai.neargo.shop.food.api.biz.BizConfigRevisionController;
@@ -66,6 +67,7 @@ import ai.neargo.shop.food.service.BusinessShareService;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -700,6 +702,17 @@ public class FoodWebAutoConfiguration {
     BizCheckActionController bizCheckActionController(
             CheckService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
         return new BizCheckActionController(service, stores, scope);
+    }
+
+    /** 预结单（TDD-餐饮点餐事件与旁路 P2a）：打印实现只在嵌入部署、开了打印中心时有，没有时端点回打印不可用。 */
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(StoreDirectoryPort.class)
+    @ConditionalOnMissingBean(BizCheckPrintController.class)
+    BizCheckPrintController bizCheckPrintController(
+            ObjectProvider<FoodPrintService> prints, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+        return new BizCheckPrintController(prints, stores, scope);
     }
 
     @Bean

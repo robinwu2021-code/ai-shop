@@ -12,6 +12,7 @@ import ai.neargo.shop.food.entity.FnbCloseAdjustment;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
+import ai.neargo.shop.food.entity.FnbPrintFact;
 import ai.neargo.shop.food.entity.FnbCourse;
 
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -526,6 +527,9 @@ public final class FoodMappers {
                 + "</script>")
         List<String> eventNosForLines(@Param("entity") String entity, @Param("lines") Collection<String> lines);
     }
+
+    /** 餐饮打印事实在行业库（TDD-餐饮点餐事件与旁路 P2a），与出品单同库。 */
+    public interface PrintFactMapper extends IndustryTableMapper<FnbPrintFact> { }
 
     public interface BusinessDayMapper extends TradeTableMapper<FnbBusinessDay> { }
     public interface CloseRunMapper extends BaseMapper<FnbCloseRun> { }

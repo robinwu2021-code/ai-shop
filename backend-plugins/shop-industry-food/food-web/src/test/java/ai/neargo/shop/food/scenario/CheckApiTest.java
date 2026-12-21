@@ -28,7 +28,9 @@ import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
+import ai.neargo.shop.food.dto.PrintFactVO;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.FoodPrintService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -153,6 +155,26 @@ class CheckApiTest {
                     .andExpect(jsonPath("$.code").value(70006));
         });
     }
+    /** 预结单（TDD-餐饮点餐事件与旁路 P2a）：权限用打印中心的「提交打印」；没装打印实现时回打印不可用。 */
+    @Test void preBillUsesPrintSubmitAndFailsCleanlyWithoutPrintCenter() {
+        String body="{\"checkNo\":\"C1\"}";
+        runner.run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/check/print").header("Authorization",auth(c,"staff"))
+                    .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/check/print").header("Authorization",auth(c,"cashier"))
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(ErrorCode.PRINT_UNAVAILABLE.code()));
+        });
+        FoodPrintService prints=(entity,store,checkNo) -> {
+            assertThat(List.of(entity,store,checkNo)).containsExactly("E","A","C1");
+            return new PrintFactVO("FPRT1","FOOD_BILL","FS1","PRE_BILL","1");
+        };
+        runner.withBean(FoodPrintService.class,() -> prints).run(c -> mvc(c).perform(post("/biz/x/food/check/print")
+                .header("Authorization",auth(c,"cashier")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.data.factNo").value("FPRT1"))
+                .andExpect(jsonPath("$.data.scene").value("PRE_BILL")));
+    }
     @Test void offAndOpsHaveNoCheckRoutes() {
         for(String setting:List.of("shop.food.migration.mode=off","spring.profiles.active=ops"))
             runner.withPropertyValues(setting).run(c -> mvc(c).perform(get("/biz/x/food/checks/C1")
@@ -216,6 +238,7 @@ class CheckApiTest {
                     Map.of(),Map.of("A", switch (actor) {
                         case "denied" -> Set.<String>of();
                         case "clerk" -> BizPerms.of(Set.of(BizPerms.CLERK));
+                        case "cashier" -> Set.of(BizPerms.PRINT_SUBMIT);
                         default -> waiter;
                     }, "B", waiter)));
             return http.csrf(x -> x.disable()).authorizeHttpRequests(x -> x.anyRequest().authenticated())

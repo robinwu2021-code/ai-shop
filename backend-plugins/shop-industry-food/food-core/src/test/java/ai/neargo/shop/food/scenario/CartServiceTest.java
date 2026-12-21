@@ -48,6 +48,13 @@ import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.ReplaceCartLineReq;
 import ai.neargo.shop.food.entity.FnbCheck;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
@@ -97,7 +104,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
     static final Instant NOW = Instant.parse("2026-10-22T04:00:00Z");
     /** {@code seating}：店员确认入桌已归入桌服务，这里用真的入桌服务把会话挂到预点单上。 */
     record State(Fixture f, CheckCartServiceImpl service, AtomicBoolean outage, AtomicBoolean fail,
-            DiningSessionServiceImpl seating) { }
+            DiningSessionServiceImpl seating, SqlSessionTemplate template) { }
     void run(Consumer<State> test) {
         runner()
                 // 按「无订阅者」语义验证（866e3870f）：这里登记自己的仅归档路由，不用共享夹具的测试订阅者
@@ -165,7 +172,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             @SuppressWarnings("unchecked") var seatingProvider=(ObjectProvider<DiningSessionService>)mock(ObjectProvider.class);
             when(seatingProvider.getIfAvailable()).thenReturn(seating);
             service.setSessionService(seatingProvider);
-            test.accept(new State(f,service,outage,fail,seating));
+            test.accept(new State(f,service,outage,fail,seating,template));
         });
     }
     @Test void diningRoomAuthorityRequiresLiveOriginalPostpayCheckAndJoinsOwningTransaction() {
@@ -353,6 +360,56 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 "create").cart().cartNo();
     }
     private static CartAccess guest(String session) { return new CartAccess(session,"secret-"+session,null); }
+    /** 桌面同步（TDD-餐饮点餐事件与旁路 P3）：会话核验同看车；摘要只给自己看得到的车、这张单的批次与结帐单。 */
+    @Test void tableViewFollowsTheCartRulesAndSummarisesTheCheck() {
+        run(t -> {
+            var template = t.template();
+            for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class))
+                template.getConfiguration().addMapper(type);
+            t.f.sql().execute("DROP TABLE fnb_order_batch");
+            for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
+                create(t.f.sql(), type);
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,version,deleted) "
+                    + "VALUES('E','A','CHECK','B1','ACCEPTED',0,0)");
+            for (String no : List.of("L1", "L2"))
+                t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
+                        + "VALUES('E','B1',?,1,0,0)", no);
+            t.f.sql().update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,quote_ref,status,version,"
+                    + "deleted) VALUES('E','A','S1','CHECK:CHECK','COLLECTING',0,0)");
+            String cart = cart(t);
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant1");
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G2",0L),"grant2");
+            var views = new FoodTableViewServiceImpl(t.service, template.getMapper(CheckMapper.class),
+                    template.getMapper(TableMapper.class), template.getMapper(GuestSessionMapper.class),
+                    template.getMapper(CheckCartMapper.class), template.getMapper(OrderBatchMapper.class),
+                    template.getMapper(OrderLineMapper.class), template.getMapper(SettlementMapper.class),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            var seated = views.customerView(guest("G1"));
+            assertThat(seated.checkNo()).isEqualTo("CHECK");
+            assertThat(seated.tableNo()).isEqualTo("TABLE");
+            assertThat(seated.checkStatus()).isEqualTo("OPEN");
+            assertThat(seated.sessionCount()).isEqualTo(2);
+            assertThat(seated.carts()).extracting(c -> c.cartNo()).containsExactly(cart);
+            assertThat(seated.batches()).singleElement()
+                    .satisfies(b -> assertThat(b.batchNo() + b.status() + b.lineCount()).isEqualTo("B1ACCEPTED2"));
+            assertThat(seated.settlement().settlementNo()).isEqualTo("S1");
+            assertThat(views.customerAccess(guest("G1")).checkNo()).isEqualTo("CHECK");
+            // 还没入桌的会话：看不到桌上的共用车，也没有批次与结帐单；同桌没挂单的只有它自己
+            var waiting = views.customerView(guest("G3"));
+            assertThat(waiting.checkNo()).isNull();
+            assertThat(waiting.carts()).isEmpty();
+            assertThat(waiting.batches()).isEmpty();
+            assertThat(waiting.sessionCount()).isEqualTo(1);
+            assertThat(views.checkOfBatch("E", "B1")).isEqualTo("CHECK");
+            assertThat(views.checkOfBatch("E", "NONE")).isNull();
+            // 凭证不对、会话撤了都认不出
+            assertThatThrownBy(() -> views.customerAccess(new CartAccess("G1", "wrong", null)))
+                    .isInstanceOf(BizException.class);
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            assertThatThrownBy(() -> views.customerAccess(guest("G1"))).isInstanceOf(BizException.class);
+            assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
+        });
+    }
     @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {
         run(t -> {
             cart(t);

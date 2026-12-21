@@ -27,6 +27,12 @@
             <artifactId>shop-store-mybatis</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 餐饮打印（TDD-餐饮点餐事件与旁路 P2a）：出品单、结帐单、预结单经打印中心的 PrintSourceFactsPort 交出事实 -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>print-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot</artifactId>
