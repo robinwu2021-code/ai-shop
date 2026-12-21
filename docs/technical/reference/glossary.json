@@ -21386,6 +21386,12 @@
           "ar": "أمر تنفيذ الخدمة"
         },
         {
+          "key": "printCenter.scene.TABLE_TRANSFER",
+          "zh-CN": "换台单",
+          "en": "Table transfer slip",
+          "ar": "قسيمة نقل الطاولة"
+        },
+        {
           "key": "printCenter.scene.TAKEOUT_PACKING",
           "zh-CN": "外卖打包单",
           "en": "Takeout packing slip",
