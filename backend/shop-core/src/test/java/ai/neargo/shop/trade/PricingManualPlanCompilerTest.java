@@ -39,11 +39,15 @@ class PricingManualPlanCompilerTest {
     static final PricingSourceRef SOURCE=new PricingSourceRef("FOOD","CART","C",4,null,null);
 
     static Prepared prepared() throws Exception {
+        return prepared(SOURCE);
+    }
+
+    static Prepared prepared(PricingSourceRef source) throws Exception {
         var first=new PricingUnit("L1",null,"G1","S1","R","I",BigDecimal.ZERO,BigDecimal.ONE,
                 new MoneyMinor("CNY",300),new MoneyMinor("CNY",300));
         var second=new PricingUnit("L2",null,"G2","S2","R","I",BigDecimal.ZERO,BigDecimal.ONE,
                 new MoneyMinor("CNY",700),new MoneyMinor("CNY",700));
-        var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",SOURCE,"POS","a".repeat(64),
+        var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",source,"POS","a".repeat(64),
                 List.of(new Component(Kind.MAIN,first),new Component(Kind.MAIN,second)));
         var rows=PricingRuntimeFixture.rows();
         var config=PricingRuntimeConfigPolicy.verify(rows.revision(),rows.template(),PricingRuntimeFixture.CAPS);
@@ -129,5 +133,17 @@ class PricingManualPlanCompilerTest {
         assertThatThrownBy(() -> new PricingManualPlanCompiler().assess(prepared,"STAFF",ManualKind.AMOUNT,
                 1001L,null,"PRICE_CORRECTION","MANUAL",NOW))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+    /** 餐饮点餐 M9 步骤 1：人工调整的来源认预点单（CHECK），购物车照旧，其余来源仍拒绝。 */
+    @Test void manualAdjustmentAdmitsCheckSourceButNotArbitrarySources() throws Exception {
+        var compiler=new PricingManualPlanCompiler();
+        for (var type : List.of("CART","CHECK")) {
+            var prepared=prepared(new PricingSourceRef("FOOD",type,"C",4,null,null));
+            assertThat(compiler.assess(prepared,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
+                    "MANUAL",NOW)).as(type).isNotNull();
+        }
+        var other=prepared(new PricingSourceRef("FOOD","ORDER","C",4,null,null));
+        assertThatThrownBy(() -> compiler.assess(other,"STAFF",ManualKind.AMOUNT,101L,null,"PRICE_CORRECTION",
+                "MANUAL",NOW)).isInstanceOf(IllegalArgumentException.class);
     }
 }

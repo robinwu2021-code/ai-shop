@@ -83,7 +83,7 @@ public final class PricingManualPlanCompiler {
         var manual = definition.manualOperations();
         require(
                 "FOOD".equals(source.source().sourceSystem())
-                        && "CART".equals(source.source().sourceType())
+                        && FoodPricingSources.PRICING.contains(source.source().sourceType())
                         && "FOOD".equals(prepared.rules().industry())
                         && source.prices().units().size() <= 64
                         && !source.prices().units().isEmpty()

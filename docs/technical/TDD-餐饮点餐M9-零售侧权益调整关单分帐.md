@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5 已实现，其余未开工
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1 已实现，其余未开工
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -59,8 +59,8 @@
 
 ## §2 方案（分六步，每步单独确认、单独提交）
 
-### 步骤 1：试算来源加预点单（小）
-- 核心认的来源类型从写死 `CART` 改为常量白名单 `{CART, CHECK}`（放在 `PricingSourceRef` 旁），只改 `PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 两处；
+### 步骤 1：试算来源加预点单（已实现，12-21）
+- 核心认的来源类型从写死 `CART` 改为常量白名单 `{CART, CHECK}`（实际放在 `trade.policy.FoodPricingSources`，不放 shop-base 的 `PricingSourceRef`：那是跨行业的通用引用，不该带餐饮语义），只改 `PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 两处；
   先付建单、改单、履约三处不动（预点单不走先付建单）。
 - 核心不解释来源内容，价格事实仍由行业的 `PricingSourceFactsPort` 给。**餐饮要在 `DiningPricingSourcePolicy`/`DiningPricingFactsService` 提供 `CHECK` 的事实
   （价格取批次冻结单价、扣已核准退菜）——这是 M8+ 餐饮侧的事，本会话不改插件**。
@@ -134,9 +134,17 @@
 |---|---|---|
 | AC5 | `CloseRaceReleaseTest#timeoutClosePublishesStoreOrderCancelled`（关单后每张门店订单有一条 `StoreOrderCancelled`，`event=TIMEOUT`、原因原文）；`#closeLosesToPayment` 加断言：关单输给付款时不发 | 先红（`Argument(s) are different`，现状不发）后绿 |
 
-回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
+| AC1 | `PricingManualPlanCompilerTest#manualAdjustmentAdmitsCheckSourceButNotArbitrarySources`（CART、CHECK 能评估人工调整，`ORDER` 拒绝）；`FoodPricingSourcesTest#fundingSourceAdmitsCartAndCheckQuotesOnly` | 前者先红（`Manual concession requires complete current owner evidence`）后绿；后者改后跑绿 |
+
+步骤 1 回归：`PricingManualPlanCompilerTest` 7、`PricingManualAuthorityTest` 9、`PricingManualJsonBoundaryTest` 5、`PricingCheckoutServiceTest` 10、`FoodPricingSourcesTest` 1 全过；
+`PricingQuotePersistenceTest` 31 个在本机全部跳过（环境条件不满足），没有跑到。
+
+步骤 5 回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
 ## §6 对账二 · 设计 → 实现
+
+**步骤 1**：新增 `FoodPricingSources`；`PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 各改一处；测试 `PricingManualPlanCompilerTest`（加一条）、新增 `FoodPricingSourcesTest`。
+偏差：白名单放 shop-core 而不是 §2 写的 `PricingSourceRef` 旁（理由见步骤 1）。`PricingConfigEvidenceServiceImpl:107` 用 `CART` 作资金能力查询的作用域，没改：那是步骤 2 接权益时一起定。
 
 **步骤 5**：`OrderServiceImpl.closeOne` 在逐个取消 WAIT_PAY 子单处发事件（与状态机取消同一事务进发件箱）；测试 `CloseRaceReleaseTest`。与 §2 一致。
 发事件是在状态机取消之后、无论该子单 `caller` 是什么都发；零售子单现在没有消费者认 `TIMEOUT`，消费者 `DiningPaidEventConsumer` 只处理 `caller=FOOD`。
