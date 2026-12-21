@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -778,7 +779,7 @@ public final class ServiceExecutionServiceImpl implements ServiceExecutionServic
         require(op != null && "MAIN".equals(op.getTenantNo()) && Integer.valueOf(0).equals(op.getDeleted())
                 && b.scope().entityNo().equals(op.getEntityNo()) && b.scope().storeNo().equals(op.getStoreNo())
                 && b.orderNo().equals(op.getOrderNo()) && b.subOrderNo().equals(op.getSubOrderNo())
-                && "BEAUTY".equals(op.getCaller()) && "MANUAL_OFFLINE".equals(op.getAdmissionKind()));
+                && "BEAUTY".equals(op.getCaller()) && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind()));
     }
 
     private static void requireOriginal(OrdServiceExecution row, ExecutionBinding b) {

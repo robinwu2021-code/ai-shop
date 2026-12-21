@@ -1,5 +1,12 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -9,23 +16,34 @@ import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodDataScopeRegistration;
+import ai.neargo.shop.food.dto.CheckResultVO;
+import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.DiningSessionVO;
+import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
+import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
+import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
@@ -35,8 +53,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.mapper.MapperFactoryBean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ContextConsumer;
@@ -124,6 +144,133 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT revoked_at FROM fnb_guest_session",Object.class)).isNotNull();
             for(String value:f.sql().queryForList("SELECT result_json FROM sys_idempotent",String.class))
                 assertThat(value).doesNotContain(session.accessToken()).doesNotContain(token.token());
+        });
+    }
+    @Test void checkThatLeftTheTableLosesOnlyItsOwnSessionsAndRepeatIsHarmless() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=c.getBean(DiningSessionService.class);
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var seated=s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"one");
+            var other=s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"two");
+            f.sql().update("UPDATE fnb_guest_session SET check_no='C1' WHERE session_no=?",seated.sessionNo());
+            f.sql().update("UPDATE fnb_guest_session SET check_no='C2' WHERE session_no=?",other.sessionNo());
+            assertThat(s.revokeCheckSessions("E","A","C1","SYSTEM")).isOne();
+            // 同一个事件再投一次：已撤的不再动
+            assertThat(s.revokeCheckSessions("E","A","C1","SYSTEM")).isZero();
+            assertThat(f.sql().queryForList("SELECT session_no FROM fnb_guest_session WHERE revoked_at IS NULL",
+                    String.class)).containsExactly(other.sessionNo());
+        });
+    }
+    /** 给入桌服务接上只读的预点单、占台，以及门店设定与预点单服务的替身。 */
+    private Seated seated(AssertableApplicationContext c,Fixture f,String payPolicy,String... options) {
+        f.sql().execute("ALTER TABLE fnb_table_occupancy ADD COLUMN check_no VARCHAR(32)");
+        var template=c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class);
+        for(var type:List.of(CheckMapper.class,TableOccupancyMapper.class))
+            if(!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
+        // 建表要用实体的表信息，得先登记 Mapper
+        DiningChannelNativeSourceTest.create(f,FnbCheck.class);
+        var service=(DiningSessionServiceImpl)c.getBean(DiningSessionService.class);
+        service.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
+        var policies=mock(StoreOperationService.class);var checks=mock(CheckService.class);
+        when(policies.getPolicy(eq("E"),eq("A"),any())).thenReturn(
+                new StoreOperationPolicyResultVO("P","UTC",0,payPolicy,List.of(options),1L));
+        @SuppressWarnings("unchecked") var policyProvider=(ObjectProvider<StoreOperationService>)mock(ObjectProvider.class);
+        @SuppressWarnings("unchecked") var checkProvider=(ObjectProvider<CheckService>)mock(ObjectProvider.class);
+        when(policyProvider.getIfAvailable()).thenReturn(policies);when(checkProvider.getIfAvailable()).thenReturn(checks);
+        service.setSeating(policyProvider,checkProvider);
+        return new Seated(service,policies,checks);
+    }
+    private record Seated(DiningSessionServiceImpl service,StoreOperationService policies,CheckService checks) { }
+    private static void openCheckAt(Fixture f,String table,String check) {
+        f.sql().update("INSERT INTO fnb_check(entity_no,store_no,check_no,status,version,deleted) VALUES('E','A',?,'OPEN',0,0)",check);
+        f.sql().update("INSERT INTO fnb_table_occupancy(entity_no,table_no,occupancy_no,check_no) VALUES('E',?,?,?)",
+                table,"O-"+check,check);
+    }
+    @Test void scanTellsTheGuestWhetherTheyJoinedMustWaitOrFoundAnEmptyTable() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY");
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var req=new StartDiningSessionReq(token.token(),null);
+            var empty=s.service().startSession("E","A",null,req,"empty");
+            assertThat(empty.scene()).isEqualTo("POSTPAY");assertThat(empty.joinResult()).isEqualTo("NO_CHECK");
+            assertThat(empty.canOpenCheck()).isFalse();assertThat(empty.checkNo()).isNull();
+            // 桌上有预点单、门店没开自动加入：等店员确认（原来的行为）
+            openCheckAt(f,t.tableNo(),"C1");
+            var waiting=s.service().startSession("E","A",null,req,"waiting");
+            assertThat(waiting.joinResult()).isEqualTo("WAITING_STAFF");assertThat(waiting.checkNo()).isNull();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_guest_session WHERE check_no IS NOT NULL",
+                    Integer.class)).isZero();
+        });
+    }
+    @Test void autoJoinSeatsTheGuestOnTheOnlyOpenCheckButNotOnASharedTable() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY",StoreSeatingOptions.GUEST_AUTO_JOIN);
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var req=new StartDiningSessionReq(token.token(),null);
+            openCheckAt(f,t.tableNo(),"C1");
+            var joined=s.service().startSession("E","A",null,req,"joined");
+            assertThat(joined.joinResult()).isEqualTo("JOINED");assertThat(joined.checkNo()).isEqualTo("C1");
+            assertThat(f.sql().queryForObject("SELECT scope FROM fnb_guest_session WHERE session_no=?",String.class,
+                    joined.sessionNo())).contains("CHECK_CART");
+            // 预点单没有被动过：入桌只读它
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_check WHERE check_no='C1'",Long.class)).isZero();
+            // 已关的预点单不算；拼桌有两张开着的预点单时没法替顾客选
+            f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            assertThat(s.service().startSession("E","A",null,req,"closed").joinResult()).isEqualTo("NO_CHECK");
+            f.sql().update("UPDATE fnb_check SET status='OPEN' WHERE check_no='C1'");
+            openCheckAt(f,t.tableNo(),"C2");
+            var shared=s.service().startSession("E","A",null,req,"shared");
+            assertThat(shared.joinResult()).isEqualTo("WAITING_STAFF");assertThat(shared.checkNo()).isNull();
+        });
+    }
+    @Test void prepayStoreDoesNotLookForACheck() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"PREPAY",StoreSeatingOptions.GUEST_AUTO_JOIN);
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            openCheckAt(f,t.tableNo(),"C1");
+            var session=s.service().startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"prepay");
+            assertThat(session.scene()).isEqualTo("PREPAY");assertThat(session.joinResult()).isNull();
+            assertThat(session.checkNo()).isNull();assertThat(session.canOpenCheck()).isFalse();
+        });
+    }
+    @Test void firstGuestOpensTheCheckOnlyWhenTheStoreAllowsIt() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY");
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var session=s.service().startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"start");
+            assertThat(session.canOpenCheck()).isFalse();
+            code(() -> s.service().openCheck(session.sessionNo(),session.accessToken(),null,2,"open"),ErrorCode.FORBIDDEN);
+            verifyNoInteractions(s.checks());
+        });
+    }
+    @Test void firstGuestOpenCheckIsTwoRetryableStepsAndLeavesNoHalfSeatedSession() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY",StoreSeatingOptions.GUEST_OPEN_CHECK);
+            var token=s.service().rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var session=s.service().startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"start");
+            assertThat(session.joinResult()).isEqualTo("NO_CHECK");assertThat(session.canOpenCheck()).isTrue();
+            code(() -> s.service().openCheck(session.sessionNo(),"wrong-token",null,2,"open"),ErrorCode.NOT_FOUND);
+            // 开台那一步失败（比如桌刚被别人占了）：会话原样不动，可以重新扫码
+            when(s.checks().openCheck(eq("E"),eq("A"),eq(session.sessionNo()),any(),eq("open")))
+                    .thenThrow(BizException.of(ErrorCode.CONFLICT))
+                    .thenReturn(new CheckResultVO(new CheckVO("C9","A",LocalDate.now(),"OPEN","POSTPAY",2,
+                            List.of(t.tableNo()),0L)));
+            code(() -> s.service().openCheck(session.sessionNo(),session.accessToken(),null,2,"open"),ErrorCode.CONFLICT);
+            assertThat(f.sql().queryForObject("SELECT check_no FROM fnb_guest_session WHERE session_no=?",String.class,
+                    session.sessionNo())).isNull();
+            var opened=s.service().openCheck(session.sessionNo(),session.accessToken(),null,2,"open");
+            assertThat(opened.checkNo()).isEqualTo("C9");
+            var request=ArgumentCaptor.forClass(OpenCheckReq.class);
+            verify(s.checks(),times(2)).openCheck(eq("E"),eq("A"),eq(session.sessionNo()),request.capture(),eq("open"));
+            assertThat(request.getValue().tableNos()).containsExactly(t.tableNo());
+            assertThat(request.getValue().payMode()).isEqualTo("POSTPAY");
+            assertThat(request.getValue().partySize()).isEqualTo(2);
+            assertThat(f.sql().queryForObject("SELECT scope FROM fnb_guest_session WHERE session_no=?",String.class,
+                    session.sessionNo())).contains("CHECK_CART");
+            // 已经入桌的会话再调一次：直接返回，不再开台
+            assertThat(s.service().openCheck(session.sessionNo(),session.accessToken(),null,2,"again").checkNo())
+                    .isEqualTo("C9");
+            verify(s.checks(),times(2)).openCheck(any(),any(),any(),any(),any());
         });
     }
     @Test void rotationRevokesOldCodesAndSessionsAtomically() {

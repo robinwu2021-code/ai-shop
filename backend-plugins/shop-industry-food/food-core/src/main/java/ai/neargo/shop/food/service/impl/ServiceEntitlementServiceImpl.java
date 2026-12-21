@@ -258,7 +258,7 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
         var form = one(forms.form(e, s, formNo, false));
         activeBuffet(form);
         require("IN".equals(attendee(e, s, formNo, before.text("attendee_no"), false).text("status")));
-        open(one(forms.check(e, s, form.text("check_no"), false)));
+        open(one(forms.check(e, s, form.text("check_no"))));
         var line = one(forms.line(e, s, req.batchNo(), req.foodLineNo()));
         require(
                 "ACCEPTED".equals(line.text("batch_status"))
@@ -780,7 +780,7 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
             FoodBusinessOperationRow form,
             QuoteEvidence evidence,
             boolean lock) {
-        var check = one(forms.check(e, s, form.text("check_no"), lock));
+        var check = one(forms.check(e, s, form.text("check_no")));
         open(check);
         require(
                 check.number("party_size") == form.number("actual_persons")
@@ -794,7 +794,7 @@ public final class ServiceEntitlementServiceImpl implements ServiceEntitlementSe
 
     private FoodBusinessOperationRow lockedForm(String e, String s, String no) {
         var before = one(forms.form(e, s, no, false));
-        if (before.text("check_no") != null) one(forms.check(e, s, before.text("check_no"), true));
+        if (before.text("check_no") != null) one(forms.check(e, s, before.text("check_no")));
         var current = one(forms.form(e, s, no, true));
         require(Objects.equals(before.text("check_no"), current.text("check_no")));
         return current;

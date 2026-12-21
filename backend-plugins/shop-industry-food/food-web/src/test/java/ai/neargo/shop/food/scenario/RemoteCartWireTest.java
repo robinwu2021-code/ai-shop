@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CreateCartReq;
@@ -36,7 +35,7 @@ class RemoteCartWireTest {
                 + "\"version\":0,\"lines\":[]}}";
         for (String path : List.of(CartInternalApi.CREATE_PATH, CartInternalApi.GET_PATH,
                 CartInternalApi.REPLACE_PATH, CartInternalApi.ARCHIVE_LINE_PATH, CartInternalApi.ARCHIVE_PATH,
-                CartInternalApi.AUTHORIZE_PATH, CartInternalApi.CUSTOMER_CREATE_PATH, CartInternalApi.CUSTOMER_GET_PATH,
+                CartInternalApi.CUSTOMER_CREATE_PATH, CartInternalApi.CUSTOMER_GET_PATH,
                 CartInternalApi.CUSTOMER_REPLACE_PATH, CartInternalApi.CUSTOMER_ARCHIVE_LINE_PATH)) {
             server.createContext(path, ex -> {
                 calls.add(path + new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -46,7 +45,6 @@ class RemoteCartWireTest {
                             CartInternalApi.CUSTOMER_CREATE_PATH, CartInternalApi.CUSTOMER_GET_PATH -> cart;
                     case CartInternalApi.ARCHIVE_PATH -> "{\"operation\":{\"operationNo\":\"OP\","
                             + "\"status\":\"SUCCEEDED\",\"version\":1,\"resultRef\":\"C\"}}";
-                    case CartInternalApi.AUTHORIZE_PATH -> "{\"sessionNo\":\"G\",\"checkNo\":\"CHECK\",\"version\":1}";
                     default -> "{\"cartNo\":\"C\",\"version\":1}";
                 };
                 byte[] body = response.getBytes(StandardCharsets.UTF_8);
@@ -71,7 +69,6 @@ class RemoteCartWireTest {
             service.replaceLine("E", "A", "C", "L", "staff", line, "original");
             service.archiveLine("E", "A", "C", "L", "staff", version, "original");
             service.archiveCart("E", "A", "C", "staff", version, "original");
-            service.authorizeSession("E", "A", "CHECK", "staff", new AuthorizeCartSessionReq("G", 0L), "original");
             service.customerCreateCart("A", access, new CreateCustomerCartReq("CHECK", "G", "DINE_IN", null),
                     "original");
             service.customerGetCart("C", access);
@@ -81,7 +78,7 @@ class RemoteCartWireTest {
             assertThatThrownBy(() -> service.customerArchiveLine("C", "L", access, version, "original"))
                     .isInstanceOfSatisfying(BizException.class,
                             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            assertThat(calls).hasSize(11);
+            assertThat(calls).hasSize(10);
             assertThat(calls.getFirst()).contains("\"actorNo\":\"staff\"", "\"idempotencyKey\":\"original\"");
             assertThat(calls.get(8)).contains("\"sourceLineRef\":\"L\"", "\"buyerNo\":\"BUYER\"",
                     "\"accessToken\":\"secret\"", "\"version\":0");

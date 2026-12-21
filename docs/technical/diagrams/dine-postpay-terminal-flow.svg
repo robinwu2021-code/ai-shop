@@ -1,0 +1,385 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1208" width="1280" height="1208" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748B"/></marker></defs>
+<rect width="1280" height="1208" fill="#fff"/>
+<text x="16.0" y="30.0" font-size="17" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">先吃后付：三个端的流程 · 模块接口 · MQ 事件</text>
+<text x="16.0" y="52.0" font-size="11.5" fill="#5B6876" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">每行一步。左三列是各端在这一步做什么（空着 = 该端不做）；模块每步只画一次；事件经 MQ，订阅方各自处理，不挡主链。</text>
+<rect x="112" y="70" width="148" height="1104" fill="#E8F1FF" opacity="0.35"/>
+<rect x="260" y="70" width="148" height="1104" fill="#E6F6EC" opacity="0.35"/>
+<rect x="408" y="70" width="148" height="1104" fill="#FFF3DC" opacity="0.35"/>
+<rect x="846" y="70" width="204" height="1104" fill="#FDECEC" opacity="0.45"/>
+<rect x="16.0" y="70.0" width="92.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="62.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">步骤</text>
+<rect x="112.0" y="70.0" width="148.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="186.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">收银 POS</text>
+<rect x="260.0" y="70.0" width="148.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="334.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">服务员 POS</text>
+<rect x="408.0" y="70.0" width="148.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="482.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">顾客扫码 H5</text>
+<rect x="572.0" y="70.0" width="262.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="703.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">模块 · 接口</text>
+<rect x="852.0" y="70.0" width="192.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="948.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">MQ 事件（shop.events）</text>
+<rect x="1062.0" y="70.0" width="202.0" height="30.0" rx="4" fill="#EEF2F7" stroke="#D5DCE5" stroke-width="1"/>
+<text x="1163.0" y="90.0" font-size="12.5" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">谁在收，做什么</text>
+<circle cx="27" cy="144.0" r="10" fill="#334155"/>
+<text x="27.0" y="148.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">1</text>
+<text x="42.0" y="148.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">开台</text>
+<line x1="186.0" y1="152.0" x2="570.0" y2="152.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="133.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="133.5" width="140" height="37" rx="18.5" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="156.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">选桌开台</text>
+<rect x="264.0" y="133.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="133.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="156.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">选桌开台</text>
+<rect x="412.0" y="126.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2" stroke-dasharray="5 3"/>
+<rect x="412" y="126.0" width="140" height="52" rx="12" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="148.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">扫桌台码</text>
+<text x="482.0" y="163.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">首位开台</text>
+<rect x="535.0" y="120.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="544.0" y="131.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<rect x="572.0" y="119.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="136.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">桌台 + 预点单</text>
+<text x="582.0" y="152.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /stores/{s}/checks</text>
+<text x="582.0" y="166.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /mp/sessions/{n}:open-check（新）</text>
+<text x="582.0" y="180.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">占用桌台，建预点单</text>
+<line x1="834.0" y1="152.0" x2="850.0" y2="152.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="135.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="149.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">FOOD_CHECK_CHANGED</text>
+<text x="948.0" y="163.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">开台</text>
+<line x1="1044.0" y1="152.0" x2="1060.0" y2="152.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="137.5" width="202.0" height="29.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="156.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：桌台图变占用</text>
+<line x1="16.0" y1="196.0" x2="1264.0" y2="196.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="232.0" r="10" fill="#334155"/>
+<text x="27.0" y="236.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">2</text>
+<text x="42.0" y="236.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">入桌</text>
+<line x1="334.0" y1="240.0" x2="570.0" y2="240.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="264.0" y="214.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="214.0" width="140" height="52" rx="12" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="236.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">确认入桌</text>
+<text x="334.0" y="251.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店可设免确认</text>
+<rect x="412.0" y="221.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="221.5" width="140" height="37" rx="18.5" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="244.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">扫桌台码</text>
+<line x1="703.0" y1="185.0" x2="703.0" y2="205.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="207.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="224.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">入桌</text>
+<text x="826.0" y="223.0" font-size="10.5" fill="#B4530A" text-anchor="end" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="582.0" y="240.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /mp/sessions</text>
+<text x="582.0" y="254.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /checks/{c}/cart-sessions</text>
+<text x="582.0" y="268.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">自动加入或店员确认</text>
+<line x1="834.0" y1="240.0" x2="850.0" y2="240.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="223.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="948.0" y="237.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">FOOD_SESSION_CHANGED</text>
+<text x="948.0" y="251.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">入桌</text>
+<rect x="1029.0" y="217.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="1038.0" y="228.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="1044.0" y1="240.0" x2="1060.0" y2="240.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="225.5" width="202.0" height="29.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="244.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：同桌看到新成员</text>
+<line x1="16.0" y1="284.0" x2="1264.0" y2="284.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="320.0" r="10" fill="#334155"/>
+<text x="27.0" y="324.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">3</text>
+<text x="42.0" y="324.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">点菜</text>
+<text x="18.0" y="344.0" font-size="10.5" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">可反复</text>
+<line x1="186.0" y1="328.0" x2="570.0" y2="328.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="309.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="309.5" width="140" height="37" rx="18.5" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="332.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">代客点菜</text>
+<rect x="264.0" y="309.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="309.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="332.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">代客点菜</text>
+<rect x="412.0" y="302.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="302.0" width="140" height="52" rx="12" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="324.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">自己点</text>
+<text x="482.0" y="339.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同桌互相可见</text>
+<line x1="703.0" y1="273.0" x2="703.0" y2="293.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="295.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="312.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">购物车</text>
+<text x="826.0" y="311.0" font-size="10.5" fill="#B4530A" text-anchor="end" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="582.0" y="328.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">PUT /carts/{c}/lines/{l}</text>
+<text x="582.0" y="342.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /carts/{c}/lines/{l}:archive</text>
+<text x="582.0" y="356.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">每行带版本，改同一行才冲突</text>
+<line x1="834.0" y1="328.0" x2="850.0" y2="328.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="311.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="948.0" y="325.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">FOOD_CART_CHANGED</text>
+<text x="948.0" y="339.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">购物车变了</text>
+<rect x="1029.0" y="305.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="1038.0" y="316.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="1044.0" y1="328.0" x2="1060.0" y2="328.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="313.5" width="202.0" height="29.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="332.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：同桌购物车刷新</text>
+<line x1="16.0" y1="372.0" x2="1264.0" y2="372.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="408.0" r="10" fill="#334155"/>
+<text x="27.0" y="412.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">4</text>
+<text x="42.0" y="412.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">送厨</text>
+<text x="18.0" y="432.0" font-size="10.5" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">加菜同此步</text>
+<line x1="186.0" y1="416.0" x2="570.0" y2="416.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="397.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="397.5" width="140" height="37" rx="18.5" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="420.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">送厨</text>
+<rect x="264.0" y="397.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="397.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="420.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">送厨</text>
+<rect x="412.0" y="397.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="397.5" width="140" height="37" rx="18.5" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="420.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">提交</text>
+<line x1="703.0" y1="361.0" x2="703.0" y2="381.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="383.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="400.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">下单</text>
+<text x="826.0" y="399.0" font-size="10.5" fill="#B4530A" text-anchor="end" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="582.0" y="416.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /stores/{s}/batches</text>
+<text x="582.0" y="430.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">生成批次，行上记单价</text>
+<text x="582.0" y="444.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">不建核心订单</text>
+<line x1="834.0" y1="416.0" x2="850.0" y2="416.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="399.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="413.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_ORDER_ACCEPTED</text>
+<text x="948.0" y="427.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">批次受理</text>
+<line x1="1044.0" y1="416.0" x2="1060.0" y2="416.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="379.0" width="202.0" height="74.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="398.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">出品：按工位派工</text>
+<text x="1071.0" y="413.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印：厨打单 / 加菜单</text>
+<text x="1071.0" y="428.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">通知：新单提醒</text>
+<text x="1071.0" y="443.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：已下的菜</text>
+<line x1="16.0" y1="460.0" x2="1264.0" y2="460.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="496.0" r="10" fill="#334155"/>
+<text x="27.0" y="500.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">5</text>
+<text x="42.0" y="500.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">出品</text>
+<line x1="334.0" y1="504.0" x2="570.0" y2="504.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="264.0" y="485.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="485.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="508.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">上菜确认</text>
+<rect x="412.0" y="485.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="485.5" width="140" height="37" rx="18.5" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="508.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">看进度</text>
+<line x1="703.0" y1="449.0" x2="703.0" y2="469.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="471.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="488.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">出品（厨显操作）</text>
+<text x="582.0" y="504.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /tasks/{t}:start</text>
+<text x="582.0" y="518.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /tasks/{t}:ready · :serve</text>
+<text x="582.0" y="532.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">待做 → 制作中 → 已出 → 已上桌</text>
+<line x1="834.0" y1="504.0" x2="850.0" y2="504.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="487.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="501.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_SERVICE_EVENT</text>
+<text x="948.0" y="515.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">开做 / 出餐 / 上桌</text>
+<line x1="1044.0" y1="504.0" x2="1060.0" y2="504.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="482.0" width="202.0" height="44.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="501.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">通知：出餐叫服务员</text>
+<text x="1071.0" y="516.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：进度</text>
+<line x1="16.0" y1="548.0" x2="1264.0" y2="548.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="584.0" r="10" fill="#334155"/>
+<text x="27.0" y="588.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">6</text>
+<text x="42.0" y="588.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">退菜</text>
+<text x="18.0" y="608.0" font-size="10.5" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">催菜同此步</text>
+<line x1="186.0" y1="592.0" x2="570.0" y2="592.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="566.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="566.0" width="140" height="52" rx="12" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="588.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">退菜审批</text>
+<text x="186.0" y="603.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">催菜</text>
+<rect x="264.0" y="566.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="566.0" width="140" height="52" rx="12" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="588.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">退菜申请</text>
+<text x="334.0" y="603.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">催菜</text>
+<rect x="412.0" y="566.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="566.0" width="140" height="52" rx="12" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="588.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">退菜申请</text>
+<text x="482.0" y="603.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">催菜（新）</text>
+<line x1="703.0" y1="537.0" x2="703.0" y2="557.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="559.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="576.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改单</text>
+<text x="826.0" y="575.0" font-size="10.5" fill="#B4530A" text-anchor="end" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="582.0" y="592.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /batches/{b}/business-returns</text>
+<text x="582.0" y="606.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /business-returns/{r}:approve</text>
+<text x="582.0" y="620.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /tasks/{t}:urge</text>
+<line x1="834.0" y1="592.0" x2="850.0" y2="592.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="555.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="569.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_ORDER_CHANGED</text>
+<text x="948.0" y="583.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">退菜申请 / 通过 / 驳回</text>
+<rect x="852.0" y="595.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="609.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_SERVICE_EVENT</text>
+<text x="948.0" y="623.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">催菜</text>
+<line x1="1044.0" y1="592.0" x2="1060.0" y2="592.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="555.0" width="202.0" height="74.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="574.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">出品：作废对应任务</text>
+<text x="1071.0" y="589.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印：退菜单 / 催菜单</text>
+<text x="1071.0" y="604.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">通知：待审批、催菜</text>
+<text x="1071.0" y="619.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送</text>
+<line x1="16.0" y1="636.0" x2="1264.0" y2="636.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="672.0" r="10" fill="#334155"/>
+<text x="27.0" y="676.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">7</text>
+<text x="42.0" y="676.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">换台</text>
+<text x="18.0" y="696.0" font-size="10.5" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">并桌同此步</text>
+<line x1="186.0" y1="680.0" x2="570.0" y2="680.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="661.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="661.5" width="140" height="37" rx="18.5" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="684.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">换台 / 并桌</text>
+<rect x="264.0" y="661.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="661.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="684.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">换台 / 并桌</text>
+<line x1="703.0" y1="625.0" x2="703.0" y2="645.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="647.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="664.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">桌台 + 预点单</text>
+<text x="582.0" y="680.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /checks/{c}:transfer</text>
+<text x="582.0" y="694.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /checks/{c}:combine-tables</text>
+<text x="582.0" y="708.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">预点单号不变</text>
+<line x1="834.0" y1="680.0" x2="850.0" y2="680.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="663.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="677.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">FOOD_CHECK_CHANGED</text>
+<text x="948.0" y="691.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">换台 / 并桌</text>
+<line x1="1044.0" y1="680.0" x2="1060.0" y2="680.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="658.0" width="202.0" height="44.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="677.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印：换台单（新场景）</text>
+<text x="1071.0" y="692.0" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：桌台图</text>
+<line x1="16.0" y1="724.0" x2="1264.0" y2="724.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="760.0" r="10" fill="#334155"/>
+<text x="27.0" y="764.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">8</text>
+<text x="42.0" y="764.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">试算</text>
+<line x1="186.0" y1="768.0" x2="570.0" y2="768.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="742.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="742.0" width="140" height="52" rx="12" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="764.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">选券、积分</text>
+<text x="186.0" y="779.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">抹零</text>
+<rect x="264.0" y="749.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="749.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="772.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">选券、积分</text>
+<rect x="412.0" y="742.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2" stroke-dasharray="5 3"/>
+<rect x="412" y="742.0" width="140" height="52" rx="12" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="764.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">用自己的</text>
+<text x="482.0" y="779.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">券、积分</text>
+<rect x="535.0" y="736.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="544.0" y="747.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="703.0" y1="713.0" x2="703.0" y2="733.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="735.0" width="262.0" height="66.0" rx="7" fill="#F3EEFF" stroke="#7C5CD6" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="582.0" y="752.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">订单 · 试算与权益占用</text>
+<text x="582.0" y="768.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /checks/{c}/quotes</text>
+<text x="582.0" y="782.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">来源：预点单的有效行</text>
+<text x="582.0" y="796.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">活动→券→储值→积分→抹零</text>
+<rect x="819.0" y="729.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="828.0" y="740.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<text x="948.0" y="772.0" font-size="11" fill="#8A94A0" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-style="italic">同步返回，不发事件</text>
+<line x1="16.0" y1="812.0" x2="1264.0" y2="812.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="848.0" r="10" fill="#334155"/>
+<text x="27.0" y="852.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">9</text>
+<text x="42.0" y="852.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">发起结帐</text>
+<line x1="186.0" y1="856.0" x2="570.0" y2="856.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="837.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="837.5" width="140" height="37" rx="18.5" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="860.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">发起结帐</text>
+<rect x="264.0" y="837.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="837.5" width="140" height="37" rx="18.5" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="860.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">发起结帐</text>
+<rect x="412.0" y="830.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2" stroke-dasharray="5 3"/>
+<rect x="412" y="830.0" width="140" height="52" rx="12" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="852.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">请求结帐</text>
+<text x="482.0" y="867.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">或自助结帐</text>
+<rect x="535.0" y="824.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="544.0" y="835.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="703.0" y1="801.0" x2="703.0" y2="821.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="823.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="840.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">结帐</text>
+<text x="826.0" y="839.0" font-size="10.5" fill="#B4530A" text-anchor="end" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="582.0" y="856.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /checks/checkout（带试算号）</text>
+<text x="582.0" y="870.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /mp/checks/{c}/settlements（新）</text>
+<text x="582.0" y="884.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">冻结预点单，建一张订单</text>
+<line x1="834.0" y1="856.0" x2="850.0" y2="856.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="839.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="948.0" y="853.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_SETTLEMENT_CHANGED</text>
+<text x="948.0" y="867.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">发起结帐</text>
+<rect x="1029.0" y="833.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="1038.0" y="844.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="1044.0" y1="856.0" x2="1060.0" y2="856.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="826.5" width="202.0" height="59.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="845.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印：预结单</text>
+<text x="1071.0" y="860.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">通知：有桌要结帐</text>
+<text x="1071.0" y="875.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：锁定点菜</text>
+<line x1="16.0" y1="900.0" x2="1264.0" y2="900.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="936.0" r="10" fill="#334155"/>
+<text x="27.0" y="940.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">10</text>
+<text x="42.0" y="940.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">分帐</text>
+<text x="18.0" y="960.0" font-size="10.5" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">可选</text>
+<line x1="186.0" y1="944.0" x2="570.0" y2="944.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="918.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="918.0" width="140" height="52" rx="12" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="940.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">按人 / 金额</text>
+<text x="186.0" y="955.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">/ 按菜分</text>
+<rect x="412.0" y="925.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2" stroke-dasharray="5 3"/>
+<rect x="412" y="925.5" width="140" height="37" rx="18.5" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="948.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">各付各的</text>
+<rect x="535.0" y="919.5" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="544.0" y="930.7" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<line x1="703.0" y1="889.0" x2="703.0" y2="909.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="911.0" width="262.0" height="66.0" rx="7" fill="#F3EEFF" stroke="#7C5CD6" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="582.0" y="928.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">订单 · 分帐</text>
+<text x="582.0" y="944.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /settlements/{n}/split-plans</text>
+<text x="582.0" y="958.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">各份合计 = 应收</text>
+<text x="582.0" y="972.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">最后一份承接尾差</text>
+<rect x="819.0" y="905.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="828.0" y="916.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<text x="948.0" y="948.0" font-size="11" fill="#8A94A0" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-style="italic">同步返回，不发事件</text>
+<line x1="16.0" y1="988.0" x2="1264.0" y2="988.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="1024.0" r="10" fill="#334155"/>
+<text x="27.0" y="1028.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">11</text>
+<text x="42.0" y="1028.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">收款</text>
+<line x1="186.0" y1="1032.0" x2="570.0" y2="1032.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="116.0" y="1006.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#4F7FD9" stroke-width="1.2"/>
+<rect x="116" y="1006.0" width="140" height="52" rx="12" fill="#E8F1FF" opacity="0.8"/>
+<text x="186.0" y="1028.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">现金 / 扫码</text>
+<text x="186.0" y="1043.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">/ 刷卡</text>
+<rect x="264.0" y="1006.0" width="140.0" height="52.0" rx="12" fill="#FFFFFF" stroke="#3A9A62" stroke-width="1.2"/>
+<rect x="264" y="1006.0" width="140" height="52" rx="12" fill="#E6F6EC" opacity="0.8"/>
+<text x="334.0" y="1028.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">扫码收款</text>
+<text x="334.0" y="1043.5" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">（待定）</text>
+<rect x="412.0" y="1013.5" width="140.0" height="37.0" rx="18.5" fill="#FFFFFF" stroke="#D2962A" stroke-width="1.2"/>
+<rect x="412" y="1013.5" width="140" height="37" rx="18.5" fill="#FFF3DC" opacity="0.8"/>
+<text x="482.0" y="1036.0" font-size="12" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">线上支付</text>
+<line x1="703.0" y1="977.0" x2="703.0" y2="997.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="999.0" width="262.0" height="66.0" rx="7" fill="#F3EEFF" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="582.0" y="1016.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">订单 · 收款</text>
+<text x="582.0" y="1032.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /biz/store-orders/collections</text>
+<text x="582.0" y="1046.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">…/terminal-payments</text>
+<text x="582.0" y="1060.0" font-size="10" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">POST /mp/settlements/{n}:pay</text>
+<line x1="834.0" y1="1032.0" x2="850.0" y2="1032.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="1015.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="1029.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">STORE_ORDER_PAID</text>
+<text x="948.0" y="1043.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">订单付清</text>
+<line x1="1044.0" y1="1032.0" x2="1060.0" y2="1032.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="1017.5" width="202.0" height="29.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="1036.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">结帐：付清收尾（下一步）</text>
+<line x1="16.0" y1="1076.0" x2="1264.0" y2="1076.0" stroke="#E3E8EE" stroke-width="1"/>
+<circle cx="27" cy="1112.0" r="10" fill="#334155"/>
+<text x="27.0" y="1116.0" font-size="11" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">12</text>
+<text x="42.0" y="1116.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">付清收尾</text>
+<text x="334.0" y="1124.0" font-size="11.5" fill="#6B7785" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-style="italic">收到付清事件后自动做，没有人操作</text>
+<line x1="703.0" y1="1065.0" x2="703.0" y2="1085.0" stroke="#94A3B8" stroke-width="1.1" marker-end="url(#ah)"/>
+<rect x="572.0" y="1087.0" width="262.0" height="66.0" rx="7" fill="#FFFFFF" stroke="#334155" stroke-width="1.4"/>
+<text x="582.0" y="1104.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">结帐 → 预点单 → 桌台</text>
+<text x="582.0" y="1120.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">结帐单已付</text>
+<text x="582.0" y="1134.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">关预点单，释放桌台</text>
+<text x="582.0" y="1148.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同一个事务；轮询作业兜底</text>
+<line x1="834.0" y1="1120.0" x2="850.0" y2="1120.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="852.0" y="1083.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="948.0" y="1097.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">DINING_SETTLEMENT_CHANGED</text>
+<text x="948.0" y="1111.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">付清</text>
+<rect x="1029.0" y="1077.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="1038.0" y="1088.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<rect x="852.0" y="1123.0" width="192.0" height="34.0" rx="8" fill="#FFFFFF" stroke="#D9534F" stroke-width="1.2"/>
+<text x="948.0" y="1137.0" font-size="9.6" fill="#9B2C2C" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-weight="600">FOOD_CHECK_CHANGED</text>
+<text x="948.0" y="1151.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">清台</text>
+<line x1="1044.0" y1="1120.0" x2="1060.0" y2="1120.0" stroke="#64748B" stroke-width="1.3" marker-end="url(#ah)"/>
+<rect x="1062.0" y="1090.5" width="202.0" height="59.0" rx="6" fill="#F7F8FA" stroke="#9AA5B1" stroke-width="1"/>
+<text x="1071.0" y="1109.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印：结帐单</text>
+<text x="1071.0" y="1124.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">通知：收款播报</text>
+<text x="1071.0" y="1139.5" font-size="11.2" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">同步推送：桌台变空闲</text>
+<rect x="16.0" y="1179.0" width="26.0" height="14.0" rx="4" fill="#fff" stroke="#334155" stroke-width="1.2"/>
+<text x="48.0" y="1190.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">已有</text>
+<rect x="88.0" y="1179.0" width="26.0" height="14.0" rx="4" fill="#fff" stroke="#334155" stroke-width="1.2" stroke-dasharray="5 3"/>
+<rect x="105.0" y="1173.0" width="18" height="15" rx="7.5" fill="#D9534F"/>
+<text x="114.0" y="1184.2" font-size="10" fill="#fff" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">新</text>
+<text x="130.0" y="1190.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">要新增</text>
+<text x="190.0" y="1190.0" font-size="11" fill="#B4530A" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改</text>
+<text x="206.0" y="1190.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">已有，要调整</text>
+<rect x="300.0" y="1179.0" width="26.0" height="14.0" rx="4" fill="#F3EEFF" stroke="#7C5CD6" stroke-width="1.2"/>
+<text x="332.0" y="1190.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">订单模块（核心，不在餐饮插件）</text>
+<rect x="540.0" y="1179.0" width="26.0" height="14.0" rx="5" fill="#fff" stroke="#D9534F" stroke-width="1.2"/>
+<text x="572.0" y="1190.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">经 MQ 的事件；每个订阅方一条自己的队列，互不影响</text>
+</svg>

@@ -9,9 +9,9 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
-import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
+import ai.neargo.shop.food.dto.PolicyCommands;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -49,22 +49,38 @@ public class BizStoreOperationPolicyController {
     }
 
     /** Returns configuration even while closed; reading policy is not acceptance of a dining order. */
+    @PostMapping("/biz/x/food/store-policy/get")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    public StoreOperationPolicyResultVO getPolicy(@Valid @RequestBody PolicyCommands.Get req,
+            HttpServletRequest request) {
+        String storeNo = store(req.storeNo());
+        BizContext context = requireStore(storeNo, request);
+        return service.getPolicy(context.merchantNo(), storeNo, new GetPolicyQuery(null));
+    }
+
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @GetMapping("/biz/x/food/stores/{storeNo}/policy")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public StoreOperationPolicyResultVO getPolicy(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
+    public StoreOperationPolicyResultVO getPolicyByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute GetPolicyQuery query, HttpServletRequest request) {
         BizContext context = requireStore(storeNo, request);
         return service.getPolicy(context.merchantNo(), storeNo, query);
     }
 
     /** Publishes under the platform actor and original client key; no caller-defined identity is accepted. */
-    @PostMapping("/biz/x/food/stores/{storeNo}/policies")
+    @PostMapping("/biz/x/food/store-policy/create")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public OperationVO createPolicy(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
-            @Valid @RequestBody CreatePolicyReq req,
+    public OperationVO createPolicy(@Valid @RequestBody PolicyCommands.Create req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        String storeNo = store(req.storeNo());
         BizContext context = requireStore(storeNo, request);
-        return service.createPolicy(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
+        return service.createPolicy(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req.policy(), key);
+    }
+
+    /** 请求体没带门店就是当前门店。 */
+    private static String store(String storeNo) {
+        return storeNo == null || storeNo.isBlank() ? BizContext.current().currentStoreNo() : storeNo;
     }
 
     private BizContext requireStore(String storeNo, HttpServletRequest request) {

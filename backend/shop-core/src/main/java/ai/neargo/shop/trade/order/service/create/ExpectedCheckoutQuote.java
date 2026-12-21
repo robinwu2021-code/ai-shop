@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import java.time.Instant;
 
 /**
@@ -30,6 +31,6 @@ public record ExpectedCheckoutQuote(
                 confirmationNo,
                 scopeHash,
                 expiresAt,
-                "LEGACY_FUNDED");
+                StoreOrderValues.Admission.LEGACY_FUNDED);
     }
 }

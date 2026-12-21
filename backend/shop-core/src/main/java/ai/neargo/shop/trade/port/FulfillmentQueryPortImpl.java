@@ -4,7 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
-import ai.neargo.shop.trade.service.OrderStateMachine;
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 
 import ai.neargo.shop.spi.trade.FulfillmentQueryPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
@@ -152,7 +152,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         // 经状态机：核销一个已退款的单必须被拦下
-        if (!OrderStateMachine.canTransit(OrderStateMachine.subOrderGraph(),
+        if (!LegacyOrderStateCompatibility.canTransit(LegacyOrderStateCompatibility.subOrderGraph(),
                 sub.getStatus(), OrdSubOrder.COMPLETED)) {
             return false;
         }

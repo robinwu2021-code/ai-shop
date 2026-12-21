@@ -78,9 +78,10 @@ public class OpsOrderController {
             @RequestParam(required = false) String merchantNo,
             @RequestParam(required = false) String storeNo,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String fulfillType,
             @RequestParam(defaultValue = "1") long page,
             @RequestParam(defaultValue = "20") long size) {
-        return orderService.opsList(status, merchantNo, storeNo, keyword, page, Math.min(size, 100));
+        return orderService.opsList(status, merchantNo, storeNo, keyword, fulfillType, page, Math.min(size, 100));
     }
 
     @GetMapping("/ops/orders/{orderNo}")

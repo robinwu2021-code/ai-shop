@@ -51,8 +51,18 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
 
     @Override
     public void assertMutable(String entity, String store, String check) {
+        mutable(entity, store, check, true);
+    }
+
+    @Override
+    public void assertMutableNow(String entity, String store, String check) {
+        mutable(entity, store, check, false);
+    }
+
+    private void mutable(String entity, String store, String check, boolean lock) {
         if (check == null) return;
-        var rows = mapper.checkBusinessGuardSelectCheck(entity, store, check);
+        var rows = lock ? mapper.checkBusinessGuardSelectCheck(entity, store, check)
+                : mapper.checkBusinessGuardReadCheck(entity, store, check);
         if (rows.size() != 1) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!"OPEN".equals(rows.getFirst().text("status"))
                 || !"OPEN".equals(rows.getFirst().get("service_state"))) conflict();
@@ -72,6 +82,21 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
                 entity,
                 store,
                 check);
+    }
+
+    @Override
+    @Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRES_NEW)
+    public void admitPlacement(String entity, String store, String check) {
+        mutable(entity, store, check, true);
+    }
+
+    @Override
+    @Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRES_NEW)
+    public void invalidateSharesAfterAcceptance(String entity, String store, String check, String actor) {
+        if (check == null) return;
+        // 只为排队：等正在建立或确认方案的事务提交，下面的作废才看得到它。
+        mapper.checkBusinessGuardSelectCheck(entity, store, check);
+        invalidateShares(entity, store, check, actor, "ORDER_ACCEPTED");
     }
 
     private static void conflict() {

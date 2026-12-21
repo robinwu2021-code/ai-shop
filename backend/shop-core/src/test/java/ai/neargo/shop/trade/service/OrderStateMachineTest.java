@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -17,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 /**
  * 状态机的单元测试（U1/U2）—— **本模块的第一个测试**。
  *
- * <p>此前 {@code OrderStateMachine} 被 0 个测试类直接引用：它的迁移规则只有
+ * <p>此前 {@code LegacyOrderStateCompatibility} 被 0 个测试类直接引用：它的迁移规则只有
  * 被业务链路顺带走到的那几条是验过的，而它是「什么能变成什么」的唯一真源。
  * 漏一条的后果是「已取消的单被支付回调改回已支付」这类问题，
  * 而那要到对账日才看得出来。
@@ -42,18 +43,18 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("★ 同状态迁移放行 —— 重复发货因此不会被状态机拦")
         void sameStateIsAllowed() {
-            assertThat(OrderStateMachine.canTransit(
-                    OrderStateMachine.subOrderGraph(),
+            assertThat(LegacyOrderStateCompatibility.canTransit(
+                    LegacyOrderStateCompatibility.subOrderGraph(),
                     OrdSubOrder.FULFILLING, OrdSubOrder.FULFILLING)).isTrue();
 
-            assertThatCode(() -> OrderStateMachine.assertSubOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertSubOrderTransit(
                     OrdSubOrder.COMPLETED, OrdSubOrder.COMPLETED)).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("终态自迁移也放行（回调重推终态是常态）")
         void terminalSelfTransitAllowed() {
-            assertThatCode(() -> OrderStateMachine.assertOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertOrderTransit(
                     OrdOrder.CANCELLED, OrdOrder.CANCELLED)).doesNotThrowAnyException();
         }
     }
@@ -66,7 +67,7 @@ class OrderStateMachineTest {
         @DisplayName("WAIT_PAY 可以走向支付/取消/关闭")
         void fromWaitPay() {
             for (String to : Set.of(OrdOrder.PAID, OrdOrder.CANCELLED, OrdOrder.CLOSED)) {
-                assertThatCode(() -> OrderStateMachine.assertOrderTransit(OrdOrder.WAIT_PAY, to))
+                assertThatCode(() -> LegacyOrderStateCompatibility.assertOrderTransit(OrdOrder.WAIT_PAY, to))
                         .as("WAIT_PAY → %s", to)
                         .doesNotThrowAnyException();
             }
@@ -80,7 +81,7 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("★ 已取消不能回到已支付 —— 回调只推进不回退")
         void cancelledCannotGoBackToPaid() {
-            assertThatThrownBy(() -> OrderStateMachine.assertOrderTransit(
+            assertThatThrownBy(() -> LegacyOrderStateCompatibility.assertOrderTransit(
                     OrdOrder.CANCELLED, OrdOrder.PAID))
                     .isInstanceOf(BizException.class);
         }
@@ -88,7 +89,7 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("已支付没有主单级去向（后续变化都在子单上）")
         void paidIsTerminalAtOrderLevel() {
-            assertThat(OrderStateMachine.orderGraph().get(OrdOrder.PAID)).isEmpty();
+            assertThat(LegacyOrderStateCompatibility.orderGraph().get(OrdOrder.PAID)).isEmpty();
         }
     }
 
@@ -100,9 +101,9 @@ class OrderStateMachineTest {
         @DisplayName("正路：待付 → 待履约 → 履约中 → 完成")
         void happyPath() {
             assertThatCode(() -> {
-                OrderStateMachine.assertSubOrderTransit(OrdSubOrder.WAIT_PAY, OrdSubOrder.WAIT_FULFILL);
-                OrderStateMachine.assertSubOrderTransit(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING);
-                OrderStateMachine.assertSubOrderTransit(OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED);
+                LegacyOrderStateCompatibility.assertSubOrderTransit(OrdSubOrder.WAIT_PAY, OrdSubOrder.WAIT_FULFILL);
+                LegacyOrderStateCompatibility.assertSubOrderTransit(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING);
+                LegacyOrderStateCompatibility.assertSubOrderTransit(OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED);
             }).doesNotThrowAnyException();
         }
 
@@ -118,11 +119,11 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("★ 商家不能把未支付的单推进履约 —— 货先出去了，钱还没收")
         void cannotFulfillBeforePaid() {
-            assertThatThrownBy(() -> OrderStateMachine.assertMerchantSubOrderTransit(
+            assertThatThrownBy(() -> LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(
                     OrdSubOrder.WAIT_PAY, OrdSubOrder.FULFILLING))
                     .isInstanceOf(BizException.class);
             // 「标记送达」同理：未付款的单一步跳到已完成，钱就永远收不回来了
-            assertThatThrownBy(() -> OrderStateMachine.assertMerchantSubOrderTransit(
+            assertThatThrownBy(() -> LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(
                     OrdSubOrder.WAIT_PAY, OrdSubOrder.COMPLETED))
                     .isInstanceOf(BizException.class);
         }
@@ -135,7 +136,7 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("★ 但支付回调可以：服务类履约付款即出码，直接进履约中")
         void paymentCallbackMayFulfillDirectly() {
-            assertThatCode(() -> OrderStateMachine.assertSubOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertSubOrderTransit(
                     OrdSubOrder.WAIT_PAY, OrdSubOrder.FULFILLING)).doesNotThrowAnyException();
         }
 
@@ -143,23 +144,23 @@ class OrderStateMachineTest {
         @Test
         @DisplayName("商家闸对 from == to 仍然放行（重复点击是空操作）")
         void merchantGateStaysIdempotent() {
-            assertThatCode(() -> OrderStateMachine.assertMerchantSubOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(
                     OrdSubOrder.WAIT_PAY, OrdSubOrder.WAIT_PAY)).doesNotThrowAnyException();
-            assertThatCode(() -> OrderStateMachine.assertMerchantSubOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(
                     OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING)).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("★ 售后可以发生在完成之后 —— 完成不是资金终态")
         void refundAfterCompleted() {
-            assertThatCode(() -> OrderStateMachine.assertSubOrderTransit(
+            assertThatCode(() -> LegacyOrderStateCompatibility.assertSubOrderTransit(
                     OrdSubOrder.COMPLETED, OrdSubOrder.REFUNDED)).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("已取消/已退款是终态，去不了任何别的状态")
         void terminalsHaveNoExit() {
-            var graph = OrderStateMachine.subOrderGraph();
+            var graph = LegacyOrderStateCompatibility.subOrderGraph();
             assertThat(graph.get(OrdSubOrder.CANCELLED)).isEmpty();
             assertThat(graph.get(OrdSubOrder.REFUNDED)).isEmpty();
         }
@@ -173,16 +174,16 @@ class OrderStateMachineTest {
         @DisplayName("驳回之后可以申诉，申诉可能退也可能关闭")
         void rejectedCanBeAppealed() {
             assertThatCode(() -> {
-                OrderStateMachine.assertAfterSaleTransit("REJECTED", "ARBITRATING");
+                LegacyOrderStateCompatibility.assertAfterSaleTransit("REJECTED", "ARBITRATING");
                 // 裁决退款先进「退款执行中」，钱到账才 REFUNDED（售后图由新状态机导出，不再有直达边）
-                OrderStateMachine.assertAfterSaleTransit("ARBITRATING", "REFUNDING");
+                LegacyOrderStateCompatibility.assertAfterSaleTransit("ARBITRATING", "REFUNDING");
             }).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("★ 已退款不能被改成驳回 —— 钱退出去了就不能反悔")
         void refundedIsFinal() {
-            assertThatThrownBy(() -> OrderStateMachine.assertAfterSaleTransit("REFUNDED", "REJECTED"))
+            assertThatThrownBy(() -> LegacyOrderStateCompatibility.assertAfterSaleTransit("REFUNDED", "REJECTED"))
                     .isInstanceOf(BizException.class);
         }
     }
@@ -200,9 +201,9 @@ class OrderStateMachineTest {
         @DisplayName("★ 没有黑洞状态：每个可达状态都在图里有自己的条目")
         void everyTargetIsAKey() {
             for (var graph : Map.of(
-                    "order", OrderStateMachine.orderGraph(),
-                    "subOrder", OrderStateMachine.subOrderGraph(),
-                    "afterSale", OrderStateMachine.afterSaleGraph()).entrySet()) {
+                    "order", LegacyOrderStateCompatibility.orderGraph(),
+                    "subOrder", LegacyOrderStateCompatibility.subOrderGraph(),
+                    "afterSale", LegacyOrderStateCompatibility.afterSaleGraph()).entrySet()) {
                 for (var entry : graph.getValue().entrySet()) {
                     for (String to : entry.getValue()) {
                         assertThat(graph.getValue())

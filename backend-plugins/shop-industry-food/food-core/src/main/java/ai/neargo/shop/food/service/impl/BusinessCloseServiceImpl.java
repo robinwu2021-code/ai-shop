@@ -892,17 +892,12 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                                     .eq(FnbOrderBatch::getStoreNo, store)
                                                     .eq(FnbOrderBatch::getBusinessDate, req.businessDate()));
                             for (var batch : dayBatches)
-                                for (var binding :
+                                for (var item : checkoutItems(entity, batch.getBatchNo(),
                                         bindings.selectList(
                                                 Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                                                         .eq(FnbCoreOrderBinding::getEntityNo, entity)
                                                         .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
-                                                        .eq(FnbCoreOrderBinding::getStatus, "BOUND")))
-                                    for (var item :
-                                            settlementItems.selectList(
-                                                    Wrappers.<FnbSettlementItem>lambdaQuery()
-                                                            .eq(FnbSettlementItem::getEntityNo, entity)
-                                                            .eq(FnbSettlementItem::getPaymentRootNo, binding.getPaymentRootNo())))
+                                                        .eq(FnbCoreOrderBinding::getStatus, "BOUND"))))
                                         for (var row :
                                                 settlements.selectList(
                                                         Wrappers.<FnbSettlement>lambdaQuery()
@@ -932,6 +927,29 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                     && order.totalMinor() == row.getDueMinor()) paid.add(row.getSettlementNo());
         }
         return Set.copyOf(paid);
+    }
+
+    /**
+     * 一个批次在后付一桌结帐里的明细：有订单对应的按对应的根单号找；没有的（后付不建零售订单的批次）按
+     * {@code scope_key = CHECK:<预点单>:<批次>} 找。
+     */
+    private List<FnbSettlementItem> checkoutItems(
+            String entity, String batchNo, List<FnbCoreOrderBinding> bound) {
+        if (bound.isEmpty())
+            return settlementItems.selectList(
+                    Wrappers.<FnbSettlementItem>lambdaQuery()
+                            .eq(FnbSettlementItem::getEntityNo, entity)
+                            .likeRight(FnbSettlementItem::getScopeKey, DiningPostpayCheckout.QUOTE_PREFIX)
+                            .likeLeft(FnbSettlementItem::getScopeKey, ":" + batchNo)
+                            .orderByAsc(FnbSettlementItem::getScopeNo));
+        var result = new ArrayList<FnbSettlementItem>();
+        for (var binding : bound)
+            result.addAll(
+                    settlementItems.selectList(
+                            Wrappers.<FnbSettlementItem>lambdaQuery()
+                                    .eq(FnbSettlementItem::getEntityNo, entity)
+                                    .eq(FnbSettlementItem::getPaymentRootNo, binding.getPaymentRootNo())));
+        return result;
     }
 
     private ReportVO collect(
@@ -1030,6 +1048,21 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                     .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
                                     .orderByAsc(FnbCoreOrderBinding::getBindingNo));
             bindingRows.addAll(batchBindings);
+            // 后付不建零售订单的批次没有订单对应：一桌结帐的明细按 scope_key 找（见 checkoutItems）
+            var unbilledItems =
+                    batchBindings.isEmpty()
+                            ? checkoutItems(entity, batch.getBatchNo(), List.of())
+                            : List.<FnbSettlementItem>of();
+            itemRows.addAll(unbilledItems);
+            for (var item : unbilledItems)
+                for (var row :
+                        settlements.selectList(
+                                Wrappers.<FnbSettlement>lambdaQuery()
+                                        .eq(FnbSettlement::getEntityNo, entity)
+                                        .eq(FnbSettlement::getStoreNo, store)
+                                        .eq(FnbSettlement::getCurrency, req.currency())
+                                        .eq(FnbSettlement::getSettlementNo, item.getSettlementNo())))
+                    settlementRows.put(row.getSettlementNo(), row);
             for (var binding : batchBindings) {
                 var items =
                         settlementItems.selectList(
@@ -1069,7 +1102,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                 .anyMatch(binding -> "BOUND".equals(binding.getStatus())))
                     conflict();
                 boolean collectedAtCheckout =
-                        batchBindings.stream()
+                        unbilledItems.stream().anyMatch(item -> paidCheckouts.contains(item.getSettlementNo()))
+                                || batchBindings.stream()
                                 .filter(binding -> "BOUND".equals(binding.getStatus()))
                                 .anyMatch(
                                         binding ->

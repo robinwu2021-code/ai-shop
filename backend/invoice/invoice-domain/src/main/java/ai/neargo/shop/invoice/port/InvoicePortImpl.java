@@ -61,6 +61,12 @@ public class InvoicePortImpl implements InvoicePort {
     }
 
     @Override
+    public Optional<StoreItem> defaultStoreItem(Scope scope) {
+        return stores.items(scope).stream().filter(item -> item.enabled()).findFirst()
+                .map(item -> new StoreItem(item.storeItemNo(), item.name(), item.taxType(), true));
+    }
+
+    @Override
     public Optional<StoreItem> storeItem(Scope scope, String storeItemNo) {
         return Optional.ofNullable(stores.item(scope, storeItemNo))
                 .map(i -> new StoreItem(i.storeItemNo(), i.name(), i.taxType(), i.enabled()));

@@ -1,21 +1,16 @@
 package ai.neargo.shop.food.api.biz;
 
-import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
-import ai.neargo.shop.food.dto.ArchiveTableReq;
 import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.ListTablesQuery;
 import ai.neargo.shop.food.dto.OperationResultVO;
-import ai.neargo.shop.food.dto.SaveTableReq;
-import ai.neargo.shop.food.dto.SetStatusTableReq;
+import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.TableService;
@@ -24,7 +19,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,12 +27,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Table configuration shares the platform store scope, trusted actor and original permission. */
+/**
+ * 桌台配置。新格式（09-API设计 §0.6）：一律 POST，路径不放编号，编号在请求体里；
+ * 门店不传就是当前门店。归属一律取自登录身份，请求体里的门店只用来选店并照常校验。
+ */
 @RestController
 @Profile("api")
 @ConditionalOnFoodWebEnabled
@@ -46,84 +42,91 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizTableController {
     private final TableService service;
-    private final StoreDirectoryPort stores;
-    private final FoodRequestScopeValidator scope;
-    public BizTableController(TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
-        this.service=service;
-        this.stores=stores;
-        this.scope=scope;
+    private final FoodBizStoreScope scope;
+
+    public BizTableController(TableService service, StoreDirectoryPort stores, FoodRequestScopeValidator validator) {
+        this.service = service;
+        this.scope = new FoodBizStoreScope(stores, validator);
     }
 
     /** Pagination and filters cannot select another owner's table data. */
-    @GetMapping("/biz/x/food/stores/{storeNo}/tables")
+    @PostMapping("/biz/x/food/table/list")
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
-    public PageData<TableVO> listTables(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
-            @Valid @ModelAttribute ListTablesQuery query, HttpServletRequest request) {
-        var context=requireStore(storeNo,request);
-        return service.listTables(context.merchantNo(),storeNo,query);
+    public PageData<TableVO> listTables(@Valid @RequestBody TableCommands.TableList req, HttpServletRequest request) {
+        var context = scope.body(req.storeNo(), request);
+        return service.listTables(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()), req.query());
     }
 
     /** Object lookup remains bound to the user's current store. */
-    @GetMapping("/biz/x/food/tables/{tableNo}")
+    @PostMapping("/biz/x/food/table/get")
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
-    public TableResultVO getTable(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            HttpServletRequest request) {
-        var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.getTable(context.merchantNo(),context.currentStoreNo(),tableNo);
+    public TableResultVO getTable(@Valid @RequestBody TableCommands.TableGet req, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.getTable(context.merchantNo(), context.currentStoreNo(), req.tableNo());
     }
 
     /** Creation cannot accept client-owned identity or occupancy state. */
+    @PostMapping("/biz/x/food/table/create")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    public TableResultVO createTable(@Valid @RequestBody TableCommands.TableCreate req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.body(req.storeNo(), request);
+        return service.createTable(context.merchantNo(), store(req.storeNo(), context.currentStoreNo()),
+                SecurityUtils.currentUserNo(), req.table(), key);
+    }
+
+    /** The authoritative core checks version and occupancy before changing configuration. */
+    @PostMapping("/biz/x/food/table/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    public TableResultVO saveTable(@Valid @RequestBody TableCommands.TableUpdate req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.saveTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
+                SecurityUtils.currentUserNo(), req.table(), key);
+    }
+
+    /** The authoritative core checks version and occupancy before changing configuration. */
+    @PostMapping("/biz/x/food/table/set-status")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    public TableResultVO setStatusTable(@Valid @RequestBody TableCommands.TableSetStatus req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.setStatusTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
+                SecurityUtils.currentUserNo(), req.change(), key);
+    }
+
+    /** The authoritative core checks version and occupancy before changing configuration. */
+    @PostMapping("/biz/x/food/table/archive")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
+    public OperationResultVO archiveTable(@Valid @RequestBody TableCommands.TableArchive req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.archiveTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
+                SecurityUtils.currentUserNo(), req.change(), key);
+    }
+
+    /** 旧路径：Pocket 还在调，换完后删（PocketContractShapeTest 的名单同步删）。 */
+    @Deprecated
+    @GetMapping("/biz/x/food/stores/{storeNo}/tables")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.STORE + "','" + BizPerms.ORDER_VIEW + "')")
+    public PageData<TableVO> listTablesByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
+            @Valid @ModelAttribute ListTablesQuery query, HttpServletRequest request) {
+        var context = scope.path(storeNo, request);
+        return service.listTables(context.merchantNo(), storeNo, query);
+    }
+
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @PostMapping("/biz/x/food/stores/{storeNo}/tables")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public TableResultVO createTable(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
+    public TableResultVO createTableByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @RequestBody CreateTableReq req,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
-        var context=requireStore(storeNo,request);
-        return service.createTable(context.merchantNo(),storeNo,SecurityUtils.currentUserNo(),req,key);
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.path(storeNo, request);
+        return service.createTable(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
     }
 
-    /** The authoritative core checks version and occupancy before changing configuration. */
-    @PutMapping("/biz/x/food/tables/{tableNo}")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public TableResultVO saveTable(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            @Valid @RequestBody SaveTableReq req,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
-        var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.saveTable(context.merchantNo(),context.currentStoreNo(),tableNo,
-                SecurityUtils.currentUserNo(),req,key);
-    }
-
-    /** The authoritative core checks version and occupancy before changing configuration. */
-    @PostMapping("/biz/x/food/tables/{tableNo}:set-status")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public TableResultVO setStatusTable(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            @Valid @RequestBody SetStatusTableReq req,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
-        var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.setStatusTable(context.merchantNo(),context.currentStoreNo(),tableNo,
-                SecurityUtils.currentUserNo(),req,key);
-    }
-
-    /** The authoritative core checks version and occupancy before changing configuration. */
-    @PostMapping("/biz/x/food/tables/{tableNo}:archive")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public OperationResultVO archiveTable(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            @Valid @RequestBody ArchiveTableReq req,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
-        var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.archiveTable(context.merchantNo(),context.currentStoreNo(),tableNo,
-                SecurityUtils.currentUserNo(),req,key);
-    }
-
-    private BizContext requireStore(String storeNo, HttpServletRequest request) {
-        BizContext context = BizContext.current();
-        // Check path/header before directory lookup as well as against the directory's actual owner.
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), context.merchantNo(), storeNo,
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        var card = stores.cards(List.of(storeNo)).get(storeNo);
-        if (card == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), card.entityNo(), card.storeNo(),
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        return context;
+    private static String store(String requested, String current) {
+        return requested == null || requested.isBlank() ? current : requested;
     }
 }

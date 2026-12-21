@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -363,7 +364,7 @@ public class OfflineReceiptServiceImpl implements OfflineReceiptService {
     }
 
     private static void requireScope(CheckoutScope scope, OrdCheckoutOperation op) {
-        if (op != null && "MANUAL_OFFLINE".equals(op.getAdmissionKind())) {
+        if (op != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())) {
             throw conflict();
         }
         if (op == null

@@ -1,6 +1,6 @@
 # TDD · 订单改造 C4：门店订单出码与付款链接（2026-12-15）
 
-> 状态：**已实现，待推送**。ai-shop 分支 `claude/order-c4`（基于 `v2` `79c87b2ac`），near-pay 分支 `claude/order-c4` `ba4ccd55d`（基于 `main` `c6fb9d23a`）。
+> 状态：**已实现，已合入 main**。ai-shop 分支 `claude/order-c4`（基于 `v2` `79c87b2ac`），near-pay 分支 `claude/order-c4` `ba4ccd55d`（基于 `main` `c6fb9d23a`）。
 > 依据：Pocket 仓 `docs/订单开发任务-2026-12-15.md` C4；`订单调用链与查询方案-2026-12-15.md` §3.2、§3.4。前提：near-pay C1（`STORE_ORDER` 收款单、事件目的地），ai-shop C2（接收结果、对帐补漏）。
 
 ## 1. 新接口（ai-shop）

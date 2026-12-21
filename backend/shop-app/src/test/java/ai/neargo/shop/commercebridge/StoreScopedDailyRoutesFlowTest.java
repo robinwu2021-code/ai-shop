@@ -539,6 +539,19 @@ class StoreScopedDailyRoutesFlowTest {
         JsonNode byStranger = write(HttpMethod.POST, other[0], owner[1], path, body);
         assertNotEquals(0, byStranger.path("code").asInt(), byStranger.toString());
         assertNotEquals(missing.path("code").asInt(), byStranger.path("code").asInt(), byStranger.toString());
+
+        // 门店散客单没有买家 user_no；用不等于应收的金额验证查得到本单，且不会向收单侧建单。
+        jdbc.update("""
+                insert into ord_store_order(store_order_no,pay_group_no,entity_no,store_no,admission_kind,
+                    customer_kind,caller,pay_amount,identity_revision,created_at,updated_at)
+                select 'OSQR1218','OSQR1218',entity_no,store_no,'STORE_SALE','WALK_IN','POS',100,null,now(),now()
+                  from mch_store where store_no=?
+                """, owner[1]);
+        body.put("storeOrderNo", "OSQR1218").put("amountMinor", 200);
+        JsonNode ownOrder = write(HttpMethod.POST, clerk, owner[1], path, body);
+        assertEquals(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE.code(), ownOrder.path("code").asInt(), ownOrder.toString());
+        JsonNode foreignOrder = write(HttpMethod.POST, other[0], other[1], path, body);
+        assertEquals(ErrorCode.NOT_FOUND.code(), foreignOrder.path("code").asInt(), foreignOrder.toString());
     }
 
     private String staffWithRole(String[] owner, String phone, String role) throws Exception {

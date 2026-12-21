@@ -44,7 +44,7 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.StoreOrderService;
-import ai.neargo.shop.trade.service.OrderStateMachine;
+import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 import ai.neargo.shop.trade.service.OrderStatusView;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -409,7 +409,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (hasOpenAfterSale(sub.getStoreOrderNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        OrderStateMachine.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
+        LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
             statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,
@@ -1524,7 +1524,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     @Override
     public PageData<OpsOrderVO> opsList(String status, String merchantNo, String storeNo,
-                                        String keyword, long page, long size) {
+                                        String keyword, String fulfillType, long page, long size) {
         var w = Wrappers.<OrdSubOrder>lambdaQuery();
         // 门店筛选（P-11.2.1f）：ord_sub_order.store_no 是履约键（ADR-011 双写），直接等值
         if (storeNo != null && !storeNo.isBlank()) {
@@ -1538,6 +1538,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             w.and(x -> x.like(OrdSubOrder::getStoreOrderNo, keyword)
                     .or().like(OrdSubOrder::getPayGroupNo, keyword));
         }
+        if (fulfillType != null && !fulfillType.isBlank()) {
+            w.eq(OrdSubOrder::getFulfillment, fulfillType);
+        }
+        // 与商家端订单列表同一口径：快捷支付只是一笔收款，堂食一桌只列结帐单。这两类在「门店订单」页（/ops/store-orders）看
+        w.ne(OrdSubOrder::getOrderKind, StoreOrderService.KIND_QUICK_PAY).apply(OrderPageQueryService.WITHOUT_DINE_BATCHES);
         w.orderByDesc(OrdSubOrder::getId);
 
         /*

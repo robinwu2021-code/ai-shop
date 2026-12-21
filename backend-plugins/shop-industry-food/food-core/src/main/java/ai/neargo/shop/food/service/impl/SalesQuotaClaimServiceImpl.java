@@ -19,6 +19,7 @@ import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -40,7 +41,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Sales admission only. The caller freezes the batch and these references in this same FOOD transaction.
  * Ordered restriction locks serialize every quota counter; the industry store policy is read, not locked (TDD §8-Q3 A).
  */
-@Transactional(transactionManager = "transactionManager", propagation = Propagation.MANDATORY)
+// 有事务就加入（结帐、渠道订单仍在自己的事务里调），没有就自己开一个（下单、补做在事务外调）。
+@Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRED)
 public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     private final SalesRestrictionMapper restrictions;
     private final StorePolicyMapper policies;
@@ -118,6 +120,20 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     }
     @Override public List<SalesQuotaClaimVO> consume(String entity, String store, String batch) {
         return transition(entity, store, batch, "CONSUMED");
+    }
+
+    @Override
+    public int settleStale(Instant before, int limit) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            int settled = 0;
+            for (var batch : claims.settledBatchesWithReservedClaims(
+                    LocalDateTime.ofInstant(before, ZoneOffset.UTC), Math.max(1, Math.min(limit, 200)))) {
+                transition(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
+                        "ACCEPTED".equals(batch.getStatus()) ? "CONSUMED" : "RELEASED");
+                settled++;
+            }
+            return settled;
+        });
     }
 
     private List<SalesQuotaClaimVO> transition(String entity, String store, String batch, String target) {

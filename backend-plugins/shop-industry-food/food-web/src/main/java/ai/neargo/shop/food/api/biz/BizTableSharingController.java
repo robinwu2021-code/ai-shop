@@ -7,7 +7,7 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CheckResultVO;
-import ai.neargo.shop.food.dto.OpenSharedCheckReq;
+import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -36,12 +35,13 @@ public class BizTableSharingController {
     public BizTableSharingController(CheckService service,StoreDirectoryPort stores,FoodRequestScopeValidator validator) {
         this.service=service;this.scope=new FoodBizStoreScope(stores,validator);
     }
-    @PostMapping("/biz/x/food/tables/{tableNo}:share")
+    /** 拼桌开台。新格式：桌号在请求体里（09-API设计 §0.6）。 */
+    @PostMapping("/biz/x/food/table/share")
     @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
-    public CheckResultVO openSharedCheck(@PathVariable("tableNo") @NotBlank @Size(max=32) String table,
-            @Valid @RequestBody OpenSharedCheckReq req,
+    public CheckResultVO openSharedCheck(@Valid @RequestBody TableCommands.TableShare req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var context=scope.current(request);
-        return service.openSharedCheck(context.merchantNo(),context.currentStoreNo(),table,SecurityUtils.currentUserNo(),req,key);
+        return service.openSharedCheck(context.merchantNo(),context.currentStoreNo(),req.tableNo(),
+                SecurityUtils.currentUserNo(),req.check(),key);
     }
 }

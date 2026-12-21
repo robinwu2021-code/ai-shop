@@ -53,7 +53,8 @@ public class FoodBusinessOperationsMapper {
                                 + " store_no=? AND "
                                 + column
                                 + "=?"
-                                + (lock ? " FOR UPDATE" : ""),
+                                // 预点单不属于调用方：只读它，不锁（开发方案 §3.1）。
+                                + (lock && !"CHECK".equals(kind) ? " FOR UPDATE" : ""),
                         entity,
                         store,
                         sourceNo));
@@ -125,6 +126,18 @@ public class FoodBusinessOperationsMapper {
                         check));
     }
 
+    /** 同上一条，不加行锁。 */
+    public List<FoodBusinessOperationRow> checkBusinessGuardReadCheck(
+            String entity, String store, String check) {
+        return rows(
+                db.queryForList(
+                        "SELECT status,service_state FROM fnb_check WHERE tenant_no='MAIN' AND"
+                            + " deleted=0 AND entity_no=? AND store_no=? AND check_no=?",
+                        entity,
+                        store,
+                        check));
+    }
+
     public Long checkBusinessGuardCountCheckFreeze(String entity, String store, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_check_freeze WHERE entity_no=? AND store_no=? AND"
@@ -138,10 +151,11 @@ public class FoodBusinessOperationsMapper {
     public Long checkBusinessGuardCountSettlementItem(
             String entity, String store, String check, String check2) {
         return db.queryForObject(
+                // 后付不建零售订单的批次没有订单对应：LEFT JOIN，靠结帐明细自己的 check_no 命中
                 "SELECT COUNT(*) FROM fnb_settlement_item i JOIN fnb_settlement s ON"
-                    + " s.entity_no=i.entity_no AND s.settlement_no=i.settlement_no JOIN"
+                    + " s.entity_no=i.entity_no AND s.settlement_no=i.settlement_no LEFT JOIN"
                     + " fnb_core_order_binding k ON k.entity_no=i.entity_no AND"
-                    + " k.payment_root_no=i.payment_root_no JOIN fnb_order_batch b ON"
+                    + " k.payment_root_no=i.payment_root_no LEFT JOIN fnb_order_batch b ON"
                     + " b.entity_no=k.entity_no AND b.batch_no=k.batch_no LEFT JOIN fnb_order_line"
                     + " l ON l.entity_no=b.entity_no AND l.batch_no=b.batch_no LEFT JOIN"
                     + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
@@ -248,30 +262,6 @@ public class FoodBusinessOperationsMapper {
                 Long.class,
                 e,
                 line);
-    }
-
-    public int checkCollaborationUpdateGuestSession(
-            String actor, String e, String store, String check) {
-        return db.update(
-                "UPDATE fnb_guest_session SET"
-                    + " revoked_at=UTC_TIMESTAMP(3),version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                    + " WHERE entity_no=? AND store_no=? AND check_no=? AND revoked_at IS NULL",
-                actor,
-                e,
-                store,
-                check);
-    }
-
-    public int checkCollaborationUpdateCheckCart(
-            String actor, String e, String store, String check) {
-        return db.update(
-                "UPDATE fnb_check_cart SET"
-                    + " status='CLOSED',version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                    + " WHERE entity_no=? AND store_no=? AND check_no=? AND status='OPEN'",
-                actor,
-                e,
-                store,
-                check);
     }
 
     public int checkCollaborationUpdateCheck(String actor, String e, String store, String check) {
@@ -431,13 +421,16 @@ public class FoodBusinessOperationsMapper {
 
     public Long checkCollaborationCountSettlementItem(String e, String batchNo) {
         return db.queryForObject(
+                // 后付不建零售订单的批次没有订单对应：一桌结帐的明细 scope_key 是 CHECK:<预点单>:<批次>
                 "SELECT COUNT(*) FROM fnb_settlement_item i JOIN fnb_settlement s ON"
-                    + " s.entity_no=i.entity_no AND s.settlement_no=i.settlement_no JOIN"
+                    + " s.entity_no=i.entity_no AND s.settlement_no=i.settlement_no LEFT JOIN"
                     + " fnb_core_order_binding b ON b.entity_no=i.entity_no AND"
-                    + " b.payment_root_no=i.payment_root_no WHERE b.entity_no=? AND b.batch_no=?"
+                    + " b.payment_root_no=i.payment_root_no WHERE i.entity_no=? AND (b.batch_no=?"
+                    + " OR i.scope_key LIKE CONCAT('CHECK:%:', ?))"
                     + " AND s.status IN ('FROZEN','COLLECTING') AND s.deleted=0",
                 Long.class,
                 e,
+                batchNo,
                 batchNo);
     }
 
@@ -1158,7 +1151,8 @@ public class FoodBusinessOperationsMapper {
         return rows(
                 db.queryForList(
                         "SELECT party_size FROM fnb_check WHERE entity_no=? AND store_no=? AND"
-                                + " check_no=? AND deleted=0 AND status='OPEN' AND"
+                                // 结帐中也要取得到人数：整桌结帐先把预点单置为结帐中，再试算服务费。
+                                + " check_no=? AND deleted=0 AND status IN ('OPEN','SETTLING') AND"
                                 + " service_state='OPEN'",
                         e,
                         store,

@@ -14,6 +14,7 @@ import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbServiceCalendar;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
@@ -252,7 +253,10 @@ public class StoreOperationServiceImpl implements StoreOperationService {
         } catch (DateTimeException invalid) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (!req.capabilities().isEmpty() || !blank(req.approvalRef())) throw BizException.of(ErrorCode.FORBIDDEN);
+        // 能力清单里只放行入桌的两项门店设定；其余能力仍要走审批，这里没有审批入口，一律拒绝。
+        if (!StoreSeatingOptions.ALL.containsAll(req.capabilities()) || !blank(req.approvalRef())) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
         // 不支持未来生效（TDD §2.5，用户 2026-11-27 定）：策略改了立即生效，未来时间拒绝。
         if (req.effectiveFrom().isAfter(clock.instant())) throw BizException.of(ErrorCode.BAD_REQUEST);
     }

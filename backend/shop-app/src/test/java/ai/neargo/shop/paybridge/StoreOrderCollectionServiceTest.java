@@ -10,6 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.biz.PayBizFacade.CollectView;
@@ -58,6 +60,25 @@ class StoreOrderCollectionServiceTest {
 
     private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {
         assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void merchantLookupUsesExplicitOwnershipAndRestoresCallerScope() {
+        DataScopeContext.set(LoginUser.merchantByUser("U-CASHIER", "店員").dataScope());
+        try {
+            when(subOrders.selectOne(any())).thenAnswer(call -> {
+                var query = (com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<?>) call.getArgument(0);
+                assertThat(query.getSqlSegment()).contains("tenant_no", "entity_no", "store_no", "store_order_no", "admission_kind");
+                assertThat(query.getParamNameValuePairs().values()).contains("MAIN", "M1", "ST1", "OS1");
+                return DataScopeContext.isSkipped() ? sub : null;
+            });
+            service.create("M1", "ST1", req("REQ-00000001", 7000L));
+            assertThat(DataScopeContext.isSkipped()).isFalse();
+            assertCode(() -> service.create("M1", "ST1", req("REQ-00000002", 9000L)),
+                    ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+        } finally {
+            DataScopeContext.clear();
+        }
     }
 
     @Test
@@ -158,7 +179,8 @@ class StoreOrderCollectionServiceTest {
         verify(orders, org.mockito.Mockito.times(2)).create(any(), cmd.capture());
         var c = cmd.getValue();
         assertThat(c.source().orderKind()).isEqualTo("QUICK_PAY");
-        assertThat(c.invoiceTiming()).isEqualTo("MANUAL");
+        assertThat(c.invoiceTiming()).isNull();
+        assertThat(c.lines().get(0).name()).isNull();
         assertThat(c.remark()).isEqualTo("午餐");
         assertThat(c.currency()).isEqualTo("TWD");
         assertThat(c.lines()).singleElement().satisfies(l -> assertThat(l.unitPriceMinor()).isEqualTo(10000));

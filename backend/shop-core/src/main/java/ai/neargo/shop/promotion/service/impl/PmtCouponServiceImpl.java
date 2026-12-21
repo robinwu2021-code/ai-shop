@@ -446,8 +446,9 @@ public class PmtCouponServiceImpl implements CouponService {
             c.setStatus(PmtCoupon.ACTIVE);
         }
 
-        apply(c, cmd);
-        assertSane(c, nz(c.getReceivedCount()));
+        CouponSaveCmd rules = CouponSaveRules.normalize(cmd);
+        apply(c, rules);
+        CouponSaveRules.check(rules, nz(c.getReceivedCount()), c.getIssuedExposureMinor());
 
         if (create) {
             documentNumbers.bind(DocumentType.MARKETING_COUPON_TEMPLATE, "PMT", "pmt_coupon", c, c.getCouponNo(), couponMapper::insert, PmtCoupon::setDocumentNo);
@@ -477,131 +478,35 @@ public class PmtCouponServiceImpl implements CouponService {
         return versionPublisher.publishLocked(locked);
     }
 
+    /** @param cmd 已补好缺省值 */
     private void apply(PmtCoupon c, CouponSaveCmd cmd) {
-        c.setTitle(trim(cmd.title()));
-        c.setBenefitMode(blank(cmd.benefitMode()) ? PmtCoupon.CASH : cmd.benefitMode());
-        c.setBenefitValue(cmd.benefitValue() == null ? 0L : cmd.benefitValue());
+        c.setTitle(cmd.title());
+        c.setBenefitMode(cmd.benefitMode());
+        c.setBenefitValue(cmd.benefitValue());
         c.setBenefitCapMinor(cmd.benefitCapMinor());
         c.setBenefitRef(cmd.benefitRef());
         c.setMinAmountMinor(cmd.minAmountMinor());
         c.setMinQty(cmd.minQty());
-        c.setScopeType(blank(cmd.scopeType()) ? PmtCoupon.SCOPE_ALL : cmd.scopeType());
+        c.setScopeType(cmd.scopeType());
         c.setScopeDesc(cmd.scopeDesc());
-        c.setValidityMode(blank(cmd.validityMode()) ? PmtCoupon.ABSOLUTE : cmd.validityMode());
+        c.setValidityMode(cmd.validityMode());
         c.setStartAt(cmd.startAt());
         c.setEndAt(cmd.endAt());
         c.setValidDays(cmd.validDays());
-        c.setIssueMode(blank(cmd.issueMode()) ? PmtCoupon.ISSUE_TARGETED : cmd.issueMode());
-        c.setRedeemMode(blank(cmd.redeemMode()) ? PmtCoupon.REDEEM_ORDER : cmd.redeemMode());
-        c.setTimesTotal(cmd.timesTotal() == null || cmd.timesTotal() < 1 ? 1 : cmd.timesTotal());
+        c.setIssueMode(cmd.issueMode());
+        c.setRedeemMode(cmd.redeemMode());
+        c.setTimesTotal(cmd.timesTotal());
         c.setTotalCount(cmd.totalCount());
-        c.setPerUserLimit(cmd.perUserLimit() == null || cmd.perUserLimit() < 1
-                ? 1 : cmd.perUserLimit());
+        c.setPerUserLimit(cmd.perUserLimit());
         c.setBudgetMinor(cmd.budgetMinor());
     }
 
-    /**
-     * 建券时的全部硬校验。<b>每一条都堵的是「运行时才发现就晚了」的事</b>。
-     *
-     * @param received 已领张数。改券时发行量不能改到低于它 ——
-     *                 那等于「已经超发了」这个状态被人为造出来，而没有任何补救动作
-     */
-    private void assertSane(PmtCoupon c, int received) {
-        if (blank(c.getTitle())) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        switch (c.getBenefitMode()) {
-            case PmtCoupon.PERCENT -> {
-                long rate = nz(c.getBenefitValue());
-                /*
-                 * 万分比：8500 = 八五折（顾客付 85%）。
-                 *
-                 * **下界卡在 1000（一折）而不是 0**：商家想写「88 折」时很容易填成 88，
-                 * 而 88 在这个口径里是「顾客付 0.88%」—— 等于白送。两个数看着都像对的，
-                 * 差 100 倍。真心想打一折以下的券几乎不存在，误填却很常见，
-                 * 所以这里宁可错拒：被拒的商家会来问一句，白送出去的货追不回来。
-                 */
-                if (rate < 1_000 || rate >= 10_000) {
-                    throw BizException.of(ErrorCode.COUPON_RATE_INVALID);
-                }
-                // 不封顶的折扣券，敞口随订单金额无限放大 —— 只能在核销那一刻去追预算
-                if (nz(c.getBenefitCapMinor()) <= 0) {
-                    throw BizException.of(ErrorCode.COUPON_DISCOUNT_CAP_REQUIRED);
-                }
-            }
-            case PmtCoupon.CASH -> {
-                if (nz(c.getBenefitValue()) <= 0) {
-                    throw BizException.of(ErrorCode.BAD_REQUEST);
-                }
-            }
-            case PmtCoupon.GIFT -> {
-                if (blank(c.getBenefitRef())) {
-                    throw BizException.of(ErrorCode.BAD_REQUEST);
-                }
-            }
-            default -> { /* FREE_SHIP 没有额外参数 */ }
-        }
-
-        if (PmtCoupon.RELATIVE.equals(c.getValidityMode())) {
-            if (c.getValidDays() == null || c.getValidDays() <= 0) {
-                throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
-        } else if (nz(c.getStartAt()) <= 0 || nz(c.getEndAt()) <= nz(c.getStartAt())) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-
-        /*
-         * **下单抵扣的券，范围只能是全店或指定门店。**
-         *
-         * 类目券、商品券要在算价时判「这一单里有没有这类商品」，而算价拿到的
-         * 只有「哪个商家、多少钱」，没有商品明细（CouponPort.allocate 的签名）。
-         * 放行的话，写着「仅限粮油」的券买猫粮照样能用 —— 这正是老模型
-         * scope_desc 只是文案带来的那个问题，换个地方重演一遍。
-         *
-         * 到店核销的券不走算价，所以不受这条限制。
-         */
-        boolean itemScoped = PmtCoupon.SCOPE_CATEGORY.equals(c.getScopeType())
-                || PmtCoupon.SCOPE_GOODS.equals(c.getScopeType());
-        if (itemScoped && PmtCoupon.REDEEM_ORDER.equals(c.getRedeemMode())) {
-            throw BizException.of(ErrorCode.COUPON_SCOPE_UNSUPPORTED);
-        }
-
-        Integer total = c.getTotalCount();
-        if (total != null && total < received) {
-            throw BizException.of(ErrorCode.COUPON_TOTAL_BELOW_ISSUED);
-        }
-        // 发行量留空只有定向发放允许：领券中心的券不限量，等于把敞口交给运气
-        if (total == null && !PmtCoupon.ISSUE_TARGETED.equals(c.getIssueMode())) {
-            throw BizException.of(ErrorCode.COUPON_TOTAL_COUNT_REQUIRED);
-        }
-
-        long budget = nz(c.getBudgetMinor());
-        long exposure = projectedExposure(c);
-        if (budget > 0 && budget < exposure) {
-            /*
-             * 文案是「预算不能低于最大敞口（{0} 分）」—— 必须把敞口传进去。
-             * 不传的话运营看到的是字面的 `{0}`，而这条错误的全部价值就在那个数：
-             * 它告诉运营该把预算提到多少。没有它，这句话等于「不行，我不告诉你为什么」。
-             */
-            throw BizException.of(ErrorCode.COUPON_BUDGET_BELOW_EXPOSURE, exposure);
-        }
-    }
-
     private long projectedExposure(PmtCoupon c) {
-        Long issued = c.getIssuedExposureMinor();
-        int total = nz(c.getTotalCount());
-        if (issued == null) return Math.multiplyExact((long) total, maxPerCoupon(c));
-        long remaining = c.getTotalCount() == null ? 0L : total - nz(c.getReceivedCount());
-        return Math.addExact(issued, Math.multiplyExact(remaining, maxPerCoupon(c)));
+        return CouponSaveRules.exposure(c.getTotalCount(), nz(c.getReceivedCount()), c.getIssuedExposureMinor(), maxPerCoupon(c));
     }
 
-    /** 单张最大优惠：现金看面额、折扣看封顶、兑换与免运费在这一步算 0 */
     private long maxPerCoupon(PmtCoupon c) {
-        return switch (c.getBenefitMode()) {
-            case PmtCoupon.CASH -> nz(c.getBenefitValue());
-            case PmtCoupon.PERCENT -> nz(c.getBenefitCapMinor());
-            default -> 0L;
-        } * c.timesTotalOrOne();
+        return CouponSaveRules.maxPerCoupon(c.getBenefitMode(), c.getBenefitValue(), c.getBenefitCapMinor(), c.getTimesTotal());
     }
 
     /** 范围整批换掉：改券时不做增量 —— 增量在「删掉一个类目」上一定会漏 */
@@ -1050,10 +955,6 @@ public class PmtCouponServiceImpl implements CouponService {
 
     private static boolean blank(String s) {
         return s == null || s.isBlank();
-    }
-
-    private static String trim(String s) {
-        return s == null ? null : s.trim();
     }
 
     private static long nz(Long v) {

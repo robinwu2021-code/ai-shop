@@ -10,8 +10,6 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,9 +68,6 @@ class CampaignDiscountFlowTest {
 
     @Autowired
     private CampaignMapper campaignMapper;
-
-    @Autowired
-    private CouponMapper couponMapper;
 
     /**
      * 每条用例开始前和结束后清掉本测试自己造的活动。
@@ -312,22 +307,6 @@ class CampaignDiscountFlowTest {
         campaignMapper.insert(c);
     }
 
-    private String platformCoupon(String title, long face, long threshold) {
-        MktCoupon c = new MktCoupon();
-        c.setCouponNo("CU" + System.nanoTime());
-        c.setTitle(title);
-        c.setType(MktCoupon.FULL_CUT);
-        c.setFaceMinor(face);
-        c.setThresholdMinor(threshold);
-        c.setFunder(MktCoupon.BY_PLATFORM);
-        c.setPerUserLimit(1);
-        c.setStartAt(System.currentTimeMillis() - 1000L);
-        c.setEndAt(System.currentTimeMillis() + Duration.ofDays(7).toMillis());
-        c.setStatus("ACTIVE");
-        couponMapper.insert(c);
-        return c.getCouponNo();
-    }
-
     private String receive(String token, String couponNo) throws Exception {
         String body = mvc().perform(post("/mp/coupon/" + couponNo + "/receive")
                         .header("Authorization", "Bearer " + token))
@@ -433,7 +412,7 @@ class CampaignDiscountFlowTest {
                         .content("{\"type\":\"COUPON\",\"name\":\"" + name + "\",\"startAt\":"
                                 + (now - 1000L) + ",\"endAt\":" + (now + Duration.ofDays(7).toMillis())
                                 + ",\"thresholdMinor\":" + threshold + ",\"discountMinor\":" + off
-                                + ",\"goodsNos\":[]" + no + "}"))
+                                + ",\"totalCount\":100,\"goodsNos\":[]" + no + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andReturn().getResponse().getContentAsString();

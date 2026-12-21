@@ -79,7 +79,7 @@ for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote',
     cols, _ = design_cols(table)
     for n, t in cols:
         if n not in have:
-            lines.append('ALTER TABLE %s ADD COLUMN %s %s;' % (table, n, nullable(t)))
+            lines.append('ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s;' % (table, n, nullable(t)))
 # the legacy chain has these NOT NULL / narrower; a single-store sale has no pay group and statuses are 24 wide
 for table in ['ord_store_order', 'ord_item', 'ord_after_sale']:
     lines.append('ALTER TABLE %s MODIFY COLUMN pay_group_no varchar(64) NULL;' % table)

@@ -3,7 +3,7 @@ package ai.neargo.shop.food.api.biz;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.CancelDiningOrderReq;
+import ai.neargo.shop.food.dto.BatchCommands;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
@@ -42,9 +42,21 @@ public class BizOrderBatchController {
         this.service = service; this.scope = new FoodBizStoreScope(stores, validator);
     }
     /** Staff scope comes from the current authenticated store; the body cannot choose an employee. */
+    @PostMapping("/biz/x/food/batch/place")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public DiningOrderBatchVO place(@Valid @RequestBody BatchCommands.Place body,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
+            HttpServletRequest request) {
+        var context = scope.body(body.storeNo(), request);
+        return service.staffPlace(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                body.order(), key);
+    }
+
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @PostMapping("/biz/x/food/stores/{storeNo}/batches")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
-    public DiningOrderBatchVO place(@PathVariable @NotBlank @Size(max = 32) String storeNo,
+    public DiningOrderBatchVO placeByPath(@PathVariable @NotBlank @Size(max = 32) String storeNo,
             @Valid @RequestBody CreateStaffDiningOrderReq body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
@@ -52,20 +64,28 @@ public class BizOrderBatchController {
         return service.staffPlace(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), body, key);
     }
     /** The server records staff intent and preserves unknown results until the original owner resolves them. */
-    @PostMapping("/biz/x/food/batches/{batchNo}:cancel")
+    @PostMapping("/biz/x/food/batch/cancel")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
-    public DiningOrderBatchVO cancel(@PathVariable @NotBlank @Size(max = 32) String batchNo,
-            @Valid @RequestBody CancelDiningOrderReq body,
+    public DiningOrderBatchVO cancel(@Valid @RequestBody BatchCommands.Cancel body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
         if (!request.getParameterMap().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var context = scope.current(request);
         return service.staffCancel(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
-                batchNo, body, key);
+                body.batchNo(), body.change(), key);
     }
+
+    @PostMapping("/biz/x/food/batch/get")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    public DiningOrderBatchVO get(@Valid @RequestBody BatchCommands.Get body, HttpServletRequest request) {
+        return getByPath(body.batchNo(), request);
+    }
+
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @GetMapping("/biz/x/food/batches/{batchNo}")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
-    public DiningOrderBatchVO get(@PathVariable @NotBlank @Size(max = 32) String batchNo,
+    public DiningOrderBatchVO getByPath(@PathVariable @NotBlank @Size(max = 32) String batchNo,
             HttpServletRequest request) {
         var context = scope.current(request);
         return service.staffGet(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(), batchNo);

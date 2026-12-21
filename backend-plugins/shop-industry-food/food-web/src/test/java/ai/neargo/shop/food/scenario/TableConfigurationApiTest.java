@@ -3,7 +3,6 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -51,22 +50,35 @@ class TableConfigurationApiTest {
     @Test void allSixRoutesUseTrustedContextAndOriginalEnvelope() {
         runner.run(c -> {
             var mvc=mvc(c);String auth=token(c,"staff");
+            // 新格式：门店不传取当前门店，传了以传的为准。
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"A\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
+                    .andExpect(jsonPath("$.data.table.tableNo").value("T1"));
+            mvc.perform(post("/biz/x/food/table/create").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}"))
+                    .andExpect(jsonPath("$.data.table.capacity").value(4));
+            mvc.perform(post("/biz/x/food/table/update").header("Authorization",auth)
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"areaNo\":\"AREA1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0,\"version\":0}"))
+                    .andExpect(jsonPath("$.data.table.tableNo").value("T1"));
+            // 旧路径：Pocket 还在调的两条照常。
             mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
-            mvc.perform(get("/biz/x/food/tables/T1").header("Authorization",auth))
-                    .andExpect(jsonPath("$.data.table.tableNo").value("T1"));
             mvc.perform(post("/biz/x/food/stores/A/tables").header("Authorization",auth)
                             .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}"))
                     .andExpect(jsonPath("$.data.table.capacity").value(4));
-            mvc.perform(put("/biz/x/food/tables/T1").header("Authorization",auth)
-                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"areaNo\":\"AREA1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0,\"version\":0}"))
-                    .andExpect(jsonPath("$.data.table.tableNo").value("T1"));
             for(String action:List.of("set-status","archive")) {
-                String body=action.equals("archive")?"{\"version\":0,\"reason\":\"调整\"}"
-                        :"{\"status\":\"DISABLED\",\"version\":0,\"reason\":\"调整\"}";
-                mvc.perform(post("/biz/x/food/tables/T1:"+action).header("Authorization",auth)
+                String body=action.equals("archive")?"{\"tableNo\":\"T1\",\"version\":0,\"reason\":\"调整\"}"
+                        :"{\"tableNo\":\"T1\",\"status\":\"DISABLED\",\"version\":0,\"reason\":\"调整\"}";
+                mvc.perform(post("/biz/x/food/table/"+action).header("Authorization",auth)
                                 .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON).content(body))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
             }
@@ -75,21 +87,25 @@ class TableConfigurationApiTest {
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {
         runner.run(c -> {
             var mvc=mvc(c);String auth=token(c,"staff");
-            mvc.perform(get("/biz/x/food/tables/T1").header("Authorization",token(c,"cashier")))
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",token(c,"cashier"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
                     .andExpect(jsonPath("$.code").value(70006));
-            mvc.perform(get("/biz/x/food/tables/T1").header("Authorization",auth)
-                            .header(BizContextFilter.STORE_HEADER,"OTHER"))
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
+                            .header(BizContextFilter.STORE_HEADER,"OTHER")
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
                     .andExpect(jsonPath("$.code").value(10403));
-            mvc.perform(get("/biz/x/food/tables/FOREIGN").header("Authorization",auth))
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"FOREIGN\"}"))
                     .andExpect(jsonPath("$.code").value(10404));
-            mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth).param("size","101"))
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"size\":101}"))
                     .andExpect(jsonPath("$.code").value(10400));
             String body="{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}";
-            mvc.perform(post("/biz/x/food/stores/A/tables").header("Authorization",auth)
+            mvc.perform(post("/biz/x/food/table/create").header("Authorization",auth)
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(jsonPath("$.code").value(10400));
             for(String field:List.of("actorNo","entityNo","turnoverState")) {
-                mvc.perform(post("/biz/x/food/stores/A/tables").header("Authorization",auth)
+                mvc.perform(post("/biz/x/food/table/create").header("Authorization",auth)
                                 .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                                 .content(body.replace("{","{\""+field+"\":\"forged\",")))
                         .andExpect(jsonPath("$.code").value(10400));

@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,25 +12,38 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.entity.FnbOrderComponent;
+import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,7 +61,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
-            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline) { }
+            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline,
+            CheckMapper checks, SqlSessionTemplate sql) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -136,7 +151,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
-                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service)));
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
+                    sql.getMapper(CheckMapper.class), sql));
         });
     }
 
@@ -223,12 +239,104 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test void batchWithoutARetailOrderIsBilledFromItsLinesLessApprovedReturns() {
+        run(c -> {
+            var db = c.f().sql();
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            create(c.f(), FnbReturn.class);
+            create(c.f(), FnbReturnItem.class);
+            create(c.f(), FnbOrderComponent.class);
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class));
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C3','A','OPEN','POSTPAY')");
+            // 开关打开时送厨的批次：没有零售订单的对应关系；两道菜 L5×2=2000、L6×1=500，冻结的试算合计 2500
+            var quote = new PricingCheckoutPort.QuoteVO("Q", "ISSUED", null, 1, "h", "CNY", List.of(
+                    new PricingCheckoutPort.LineVO("L5", "c5", null, "MAIN", "G5", "SKU5", null, null, 2000, 2000, 0, 2000, null),
+                    new PricingCheckoutPort.LineVO("L6", "c6", null, "MAIN", "G6", "SKU6", null, null, 500, 500, 0, 500, null)),
+                    new PricingCheckoutPort.TotalsVO(2500, 0, 2500, 0, 2500, 2500), "d".repeat(64));
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) VALUES('E','U1','A','C3','ACCEPTED','WAITER','DINE_IN','POSTPAY',1,?)",
+                    new ObjectMapper().writeValueAsString(Map.of("quote", quote)));
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL5','U1','SKU5',2,'L5'),('E','FL6','U1','SKU6',1,'L6')");
+            // 退了一份 L5 并已核准；另有一张撤回的不算
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','U1','APPROVED'),('E','R2','A','U1','CANCELLED')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL5',1),('E','RI2','R2','FL6',1)");
+
+            var view = c.service().checkout("E", "A", "STAFF", "C3", "k-u1");
+            assertThat(view.dueMinor()).isEqualTo(1500);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().lines())
+                    .extracting(l -> l.sourceBatchNo() + ":" + l.skuNo() + ":" + l.quantity() + ":" + l.amountMinor())
+                    .containsExactly("U1:SKU5:1:1000", "U1:SKU6:1:500");
+            // 没有零售根单，明细记成这次结帐建的门店订单
+            assertThat(db.queryForObject("SELECT payment_root_no FROM fnb_settlement_item WHERE settlement_no=?",
+                    String.class, view.settlementNo())).isEqualTo(view.storeOrderNo());
+
+            // 退菜还没定案时不能结帐
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C4','A','OPEN','POSTPAY')");
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) SELECT entity_no,'U2',store_no,'C4',status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request FROM fnb_order_batch WHERE batch_no='U1'");
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL7','U2','SKU5',2,'L5'),('E','FL8','U2','SKU6',1,'L6')");
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R3','A','U2','BUSINESS_REQUESTED')");
+            assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C4", "k-u2"))
+                    .isInstanceOf(BizException.class);
+
+            // 退加料：L7 两份主菜 1000 加两份加料 200；核准退掉一份加料，只扣 200 × 1/2 = 100
+            var withAddon = new PricingCheckoutPort.QuoteVO("Q7", "ISSUED", null, 1, "h", "CNY", List.of(
+                    new PricingCheckoutPort.LineVO("L7", "m7", null, "MAIN", "G7", "SKU7", null, null, 1000, 1000, 0, 1000, null),
+                    new PricingCheckoutPort.LineVO("L7", "a7", null, "ADDON", "G8", "SKU8", null, null, 200, 200, 0, 200, null)),
+                    new PricingCheckoutPort.TotalsVO(1200, 0, 1200, 0, 1200, 1200), "d".repeat(64));
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C5','A','OPEN','POSTPAY')");
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) VALUES('E','U3','A','C5','ACCEPTED','WAITER','DINE_IN','POSTPAY',1,?)",
+                    new ObjectMapper().writeValueAsString(Map.of("quote", withAddon)));
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL9','U3','SKU7',2,'L7')");
+            db.update("INSERT INTO fnb_order_component(entity_no,component_no,food_line_no,source_component_ref,qty) "
+                    + "VALUES('E','FC1','FL9','a7',2)");
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) VALUES('E','R4','A','U3','APPROVED')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,component_no,qty) "
+                    + "VALUES('E','RI4','R4','FL9','FC1',1)");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C5", "k-u3").dueMinor()).isEqualTo(1100);
+        });
+    }
+
+    private static void create(Fixture f, Class<?> entity) {
+        var table = TableInfoHelper.getTableInfo(entity);
+        var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
+        for (var field : table.getFieldList()) {
+            Class<?> type = field.getPropertyType();
+            String sqlType = type == Long.class || type == Integer.class ? "BIGINT"
+                    : type == BigDecimal.class ? "DECIMAL(18,6)"
+                    : type == LocalDateTime.class ? "DATETIME(3)" : "VARCHAR(255)";
+            String column = field.getColumn();
+            String fallback = "tenant_no".equals(column) ? " DEFAULT 'MAIN'"
+                    : "deleted".equals(column) || "version".equals(column) ? " DEFAULT 0" : "";
+            columns.append(',').append(column).append(' ').append(sqlType).append(fallback);
+        }
+        f.sql().execute("CREATE TABLE " + table.getTableName() + " (" + columns + ")");
+    }
+
     @Test void paidStoreOrderSettlesAndClosesCheck() {
         run(c -> {
+            var published = new ArrayList<CheckChanged>();
+            c.service().withEvents((event, options) -> {
+                published.add((CheckChanged) event);
+                return null;
+            });
             var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
-            // 还没付：不动
+            // 还没付：结帐单不动，预点单停在结帐中
             assertThat(c.service().recover(row(c, view.settlementNo())).status()).isEqualTo("COLLECTING");
-            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
             c.orderStatus().put(view.storeOrderNo(), "PAID");
             var settled = c.service().recover(row(c, view.settlementNo()));
             assertThat(settled.status()).isEqualTo("SETTLED");
@@ -237,6 +345,12 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             // 再收到一次事件：幂等
             assertThat(c.service().recover(row(c, view.settlementNo())).status()).isEqualTo("SETTLED");
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            // 关单只发一次「预点单变更」，入桌一侧据此撤这张预点单的顾客会话
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.checkNo()).isEqualTo("C1");
+                assertThat(event.action()).isEqualTo("CLOSE");
+                assertThat(event.after().status()).isEqualTo("CLOSED");
+            });
         });
     }
 
@@ -282,8 +396,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
             var frozen = c.settlements().selectOne(Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "CHECK:C1"));
             assertThat(frozen.getStatus()).isEqualTo("FROZEN");
-            // 冻结中同样挡加菜
+            // 冻结中同样挡加菜；结帐单已经落下，预点单留在结帐中等轮询接着做
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isEqualTo(1);
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
             c.failCreate().set(false);
             var recovered = c.service().recover(frozen);
             assertThat(recovered.status()).isEqualTo("COLLECTING");
@@ -291,10 +406,35 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 不锁预点单：同一张预点单同时只有一个请求能把它从开着改成结帐中（开发方案 §3.3）。 */
+    @Test void onlyOneCheckoutCanMoveTheCheckToSettling() {
+        run(c -> {
+            // 另一个结帐请求刚把预点单置为结帐中、结帐单还没落下
+            c.f().sql().update("UPDATE fnb_check SET status='SETTLING',updated_at=? WHERE check_no='C1'",
+                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now()));
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+            assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            var state = new CheckSettlementState(c.checks());
+            // 还没超时：不动
+            assertThat(state.reopenStale(Duration.ofMinutes(10), 10, (e, n) -> false)).isZero();
+            // 有进行中的结帐单：不动
+            assertThat(state.reopenStale(Duration.ofSeconds(-5), 10, (e, n) -> true)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+            // 超时又没有结帐单（发起后进程中断）：退回开着，可以再结
+            assertThat(state.reopenStale(Duration.ofSeconds(-5), 10, (e, n) -> false)).isOne();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1").status()).isEqualTo("COLLECTING");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+        });
+    }
+
     @Test void pendingBatchOrClosedCheckRefusesCheckout() {
         run(c -> {
             batch(c.f(), "B5", "C1", "PLACING", "O5", "S5");
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
+            // 没结成：预点单退回开着，这桌照常营业
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
             c.f().sql().update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B5'");
             c.f().sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);

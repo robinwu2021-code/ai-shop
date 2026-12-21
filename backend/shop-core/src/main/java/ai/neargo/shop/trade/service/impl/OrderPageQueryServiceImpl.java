@@ -294,14 +294,23 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         }
         Map<String, String> refundStates = new HashMap<>();
         for (var r : unscoped(() -> refunds.states(nos))) refundStates.put(r.storeOrderNo(), r.state());
+        var missing = subs.stream().filter(s -> s.getPaySummary() == null || s.getPaySummary().isBlank())
+                .map(OrdSubOrder::getStoreOrderNo).toList();
+        Map<String, String> summaries = new HashMap<>();
+        if (!missing.isEmpty()) {
+            for (var row : unscoped(() -> details.paymentSummaries(missing))) {
+                summaries.put(row.storeOrderNo(), row.methods());
+            }
+        }
         var out = new ArrayList<Row>(subs.size());
         for (OrdSubOrder s : subs) {
             OrdTerminalPayment a = shown.get(s.getStoreOrderNo());
-            boolean cash = (a == null || !"SUCCEEDED".equals(a.getStatus())) && s.getPaySummary() != null
-                    && s.getPaySummary().contains(CASH);
+            String summary = summaries.getOrDefault(s.getStoreOrderNo(), s.getPaySummary());
+            boolean cash = (a == null || !"SUCCEEDED".equals(a.getStatus())) && summary != null
+                    && summary.contains(CASH);
             out.add(new Row(s.getStoreOrderNo(), s.getStoreOrderNo(), s.getPayGroupNo(), s.getStoreNo(),
                     s.getOrderChannel(), s.getCaller(), s.getStatus(), s.getPayState(), s.getProgress(),
-                    s.getPaySummary(), s.getFulfillment(), nz(s.getPayAmount()), nz(s.getRefundedMinor()),
+                    summary, s.getFulfillment(), nz(s.getPayAmount()), nz(s.getRefundedMinor()),
                     s.getCurrency(), firstTitle.get(s.getStoreOrderNo()), count.getOrDefault(s.getStoreOrderNo(), 0),
                     last4.get(s.getStoreOrderNo()), millis(s.getCheckoutAt()), nz(millis(s.getCreatedAt())),
                     s.getPaidAt(), s.getOrderKind(), s.getRemark(), s.getOperatorNo(),

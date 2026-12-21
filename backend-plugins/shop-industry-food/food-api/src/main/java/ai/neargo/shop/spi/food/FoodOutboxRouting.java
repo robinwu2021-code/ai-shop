@@ -13,6 +13,8 @@ public final class FoodOutboxRouting {
     public static final String STOCK_SYNC_HANDLER = "food-stock-sync-v1";
     public static final String KITCHEN_ACCEPTED_HANDLER = "food-kitchen-accepted-v1";
     public static final String PRODUCTION_HANDLER = "food-production-consumption-v1";
+    /** 入桌一侧：预点单不在桌上了（已关、作废、合并）就撤它的顾客会话。 */
+    public static final String CHECK_SESSIONS_HANDLER = "food-check-closed-sessions-v1";
     public static final Map<String, Map<String, Boolean>> DELIVERY_TARGETS =
             Map.of(
                     "DINING_ORDER_ACCEPTED",
@@ -24,7 +26,8 @@ public final class FoodOutboxRouting {
                     "DINING_SERVICE_EVENT",
                             Map.of("food-kds-business-events-v1", true),
                     "DINING_CUSTODY_HANDOVER", Map.of("food-kds-business-events-v1", true),
-                    "FOOD_CHECK_CHANGED", Map.of("food-kds-business-events-v1", true),
+                    "FOOD_CHECK_CHANGED",
+                            Map.of("food-kds-business-events-v1", true, CHECK_SESSIONS_HANDLER, true),
                     "DINING_ORDER_CHANGED", Map.of("food-kds-business-events-v1", true));
     public static final Set<String> ARCHIVE_ONLY =
             Set.of(

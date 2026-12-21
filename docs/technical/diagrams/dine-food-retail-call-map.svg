@@ -1,0 +1,304 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1382" width="1320" height="1382" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#D9534F"/></marker><marker id="ahp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7C5CD6"/></marker></defs>
+<rect width="1320" height="1382" fill="#fff"/>
+<text x="16.0" y="30.0" font-size="17" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">餐饮点餐：谁调谁（目标形态，2026-12-21）</text>
+<text x="16.0" y="52.0" font-size="11.5" fill="#5B6876" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">零售是底层，提供共用的接口；餐饮用自己的服务与自己的库（行业库），要商品、试算、订单、收款、退款时调零售的接口。</text>
+<rect x="12.0" y="68.0" width="142.0" height="44.0" rx="8" fill="#F1F3F5" stroke="#7B8794" stroke-width="1.4"/>
+<text x="83.0" y="87.0" font-size="13" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">端</text>
+<text x="83.0" y="104.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银、服务员、顾客、厨显</text>
+<rect x="190.0" y="68.0" width="400.0" height="44.0" rx="8" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="390.0" y="87.0" font-size="13" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">餐饮：自用服务 + 自己的库</text>
+<text x="390.0" y="104.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">shop-industry-food 插件 · 行业库 n_industry</text>
+<rect x="634.0" y="68.0" width="318.0" height="44.0" rx="8" fill="#F3EEFF" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="793.0" y="87.0" font-size="13" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">零售共用接口</text>
+<text x="793.0" y="104.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">shop-base spi.* · 嵌入直调，独立部署走 /internal/*</text>
+<rect x="996.0" y="68.0" width="312.0" height="44.0" rx="8" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1152.0" y="87.0" font-size="13" fill="#1F2933" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">零售：服务 + 底层记录</text>
+<text x="1152.0" y="104.0" font-size="10.5" fill="#5B6876" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">shop-core 等 · 门店交易库 n_trade</text>
+<rect x="12.0" y="124.0" width="142.0" height="120.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="143.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">菜单（配置）</text>
+<text x="22.0" y="162.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS</text>
+<text x="22.0" y="178.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">运营后台</text>
+<rect x="190.0" y="124.0" width="400.0" height="120.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="143.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DishService · BundleService · ModifierService</text>
+<text x="202.0" y="159.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">OptionGroupService · MenuService · CatalogService</text>
+<text x="202.0" y="175.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">只留餐饮语义：菜品类型、发布前校验、菜单视图</text>
+<rect x="196.0" y="214.0" width="388.0" height="24.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="230.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ind_config_revision（餐饮的发布修订记录）</text>
+<rect x="634.0" y="124.0" width="318.0" height="120.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="145.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="145.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryGoodsPort</text>
+<text x="770.0" y="145.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">菜品、加料建档（新）</text>
+<text x="644.0" y="161.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="161.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">OptionSpecPort</text>
+<text x="751.7" y="161.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">选配（新）</text>
+<text x="644.0" y="177.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="177.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">BundlePort</text>
+<text x="727.2" y="177.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">套餐（新）</text>
+<text x="644.0" y="193.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="193.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">StoreCatalogPort</text>
+<text x="763.9" y="193.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">菜单与发布（新）</text>
+<text x="644.0" y="209.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="209.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">GoodsCatalogQueryPort</text>
+<text x="794.5" y="209.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">等查询接口（已有）</text>
+<rect x="996.0" y="124.0" width="312.0" height="120.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="143.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">商品服务（要补写接口）</text>
+<rect x="1002.0" y="182.0" width="300.0" height="56.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="198.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_goods · prd_sku · prd_spec_*</text>
+<text x="1010.0" y="214.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_bundle_* · prd_store_catalog</text>
+<text x="1010.0" y="230.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_catalog_item · prd_catalog_schedule</text>
+<path d="M154.0 184.0 L187.0 184.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 184.0 L631.0 184.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 184.0 L993.0 184.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="254.0" width="142.0" height="104.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="273.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">桌台 · 预点单</text>
+<text x="22.0" y="292.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS</text>
+<text x="22.0" y="308.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">服务员 POS</text>
+<rect x="190.0" y="254.0" width="400.0" height="104.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="273.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">TableService · CheckService</text>
+<text x="202.0" y="289.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">CheckCollaborationService（冻结、挪批次、并单）</text>
+<rect x="196.0" y="312.0" width="388.0" height="40.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="328.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_table · fnb_table_occupancy · fnb_table_operation</text>
+<text x="204.0" y="344.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_check · fnb_seat · 冻结、归属、并单关系</text>
+<rect x="634.0" y="254.0" width="318.0" height="104.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="275.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="275.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">StoreCardQueryPort</text>
+<text x="776.2" y="275.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店信息</text>
+<text x="644.0" y="291.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="291.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">RequestIdempotencyPort</text>
+<text x="800.6" y="291.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">请求防重</text>
+<rect x="996.0" y="254.0" width="312.0" height="104.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="273.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店 · 防重（平台）</text>
+<rect x="1002.0" y="328.0" width="300.0" height="24.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="344.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">不涉及订单的表</text>
+<path d="M154.0 306.0 L187.0 306.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 306.0 L631.0 306.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 306.0 L993.0 306.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="368.0" width="142.0" height="88.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="387.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">入桌</text>
+<text x="22.0" y="406.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">顾客扫码 H5</text>
+<text x="22.0" y="422.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">服务员 POS</text>
+<rect x="190.0" y="368.0" width="400.0" height="88.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="387.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningSessionService · 桌台码 · 个人码</text>
+<rect x="196.0" y="410.0" width="388.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="204.0" y="426.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_table_token · fnb_guest_session · 个人码</text>
+<text x="204.0" y="442.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">留主数据源，这次不搬；ind_store_policy 在行业库</text>
+<rect x="634.0" y="368.0" width="318.0" height="88.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="389.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="389.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">StoreCardQueryPort</text>
+<text x="776.2" y="389.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店信息</text>
+<text x="644.0" y="405.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="405.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">RequestIdempotencyPort</text>
+<text x="800.6" y="405.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">请求防重</text>
+<rect x="996.0" y="368.0" width="312.0" height="88.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="387.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店 · 防重（平台）</text>
+<rect x="1002.0" y="426.0" width="300.0" height="24.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="442.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">不涉及订单的表</text>
+<path d="M154.0 412.0 L187.0 412.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 412.0 L631.0 412.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 412.0 L993.0 412.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="466.0" width="142.0" height="88.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="485.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">购物车</text>
+<text x="22.0" y="504.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">三端都点菜</text>
+<rect x="190.0" y="466.0" width="400.0" height="88.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="485.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">CheckCartService</text>
+<text x="202.0" y="501.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">CatalogService（点菜时查菜单）</text>
+<rect x="196.0" y="524.0" width="388.0" height="24.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="540.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_check_cart · fnb_check_cart_item</text>
+<rect x="634.0" y="466.0" width="318.0" height="88.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="487.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="487.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">DishOfferQueryPort</text>
+<text x="776.2" y="487.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">可售与售价</text>
+<text x="644.0" y="503.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="503.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">GoodsCatalogQueryPort</text>
+<text x="794.5" y="503.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">查商品</text>
+<text x="644.0" y="519.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="519.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">StoreCardQueryPort</text>
+<text x="776.2" y="519.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">门店信息</text>
+<rect x="996.0" y="466.0" width="312.0" height="88.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="485.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">商品服务</text>
+<rect x="1002.0" y="508.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="524.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_store_catalog · prd_catalog_item（菜单）</text>
+<text x="1010.0" y="540.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">零售购物车 ord_cart_item 餐饮不用</text>
+<path d="M154.0 510.0 L187.0 510.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 510.0 L631.0 510.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 510.0 L993.0 510.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="564.0" width="142.0" height="120.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="583.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">下单</text>
+<text x="22.0" y="602.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">三端都下单</text>
+<rect x="190.0" y="564.0" width="400.0" height="120.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="583.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningOrderService</text>
+<text x="202.0" y="599.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningOrderAuthorityService</text>
+<rect x="196.0" y="638.0" width="388.0" height="40.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="654.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_order_batch · fnb_order_line</text>
+<text x="204.0" y="670.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">加料、套餐组件 · 批次与订单的对应</text>
+<rect x="634.0" y="564.0" width="318.0" height="120.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="585.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="585.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">PricingCheckoutPort</text>
+<text x="782.3" y="585.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">取已确认的试算</text>
+<text x="644.0" y="601.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="601.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryOrderPort</text>
+<text x="770.0" y="601.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">先付建单、取消</text>
+<text x="644.0" y="617.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="617.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">SalesQuotaPort</text>
+<text x="751.7" y="617.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">占限量、沽清（新）</text>
+<text x="644.0" y="633.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="633.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">InventoryReservationPort</text>
+<text x="812.9" y="633.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">库存预留</text>
+<text x="644.0" y="649.0" font-size="12" fill="#B4530A" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">←</text>
+<text x="660.0" y="649.0" font-size="10.2" fill="#B4530A" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">PricingSourceFactsPort</text>
+<text x="800.6" y="649.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">回头取来源行与单价</text>
+<rect x="996.0" y="564.0" width="312.0" height="120.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="583.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">订单服务 · 商品服务 · 进销存（独立服务）</text>
+<rect x="1002.0" y="638.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="654.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_store_order · ord_item</text>
+<text x="1010.0" y="670.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_sales_quota · prd_stock_lock</text>
+<path d="M154.0 624.0 L187.0 624.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 624.0 L631.0 624.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 624.0 L993.0 624.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="694.0" width="142.0" height="104.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="713.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">出品</text>
+<text x="22.0" y="732.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">厨房 KDS</text>
+<text x="22.0" y="748.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">服务员 POS</text>
+<rect x="190.0" y="694.0" width="400.0" height="104.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="713.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">KitchenTaskService · 厨显 · 工位运行</text>
+<rect x="196.0" y="752.0" width="388.0" height="40.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="768.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_kitchen_ticket · fnb_kitchen_task</text>
+<text x="204.0" y="784.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_kitchen_event · fnb_station · fnb_course</text>
+<rect x="634.0" y="694.0" width="318.0" height="104.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="715.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="715.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryFulfillmentPort</text>
+<text x="806.8" y="715.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">记履约、取餐核销</text>
+<text x="644.0" y="731.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="731.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">FulfillmentRequirementPort</text>
+<text x="825.1" y="731.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">读工位路由（新）</text>
+<text x="644.0" y="747.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="747.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">InventoryDemandPlanPort</text>
+<text x="806.8" y="747.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">用料计划</text>
+<text x="644.0" y="763.0" font-size="12" fill="#D9534F" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="763.0" font-size="10.2" fill="#D9534F" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">DINING_SERVICE_EVENT</text>
+<text x="788.4" y="763.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">出品进度</text>
+<rect x="996.0" y="694.0" width="312.0" height="104.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="713.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">履约服务 · 进销存（独立服务）</text>
+<rect x="1002.0" y="752.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="768.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_fulfillment · ord_fulfillment_unit</text>
+<text x="1010.0" y="784.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">prd_fulfillment_requirement</text>
+<path d="M154.0 746.0 L187.0 746.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 746.0 L631.0 746.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 746.0 L993.0 746.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="808.0" width="142.0" height="104.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="827.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">改单</text>
+<text x="22.0" y="846.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">三端申请</text>
+<text x="22.0" y="862.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS 审批</text>
+<rect x="190.0" y="808.0" width="400.0" height="104.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="827.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">BusinessReturnService · BusinessReturnApprovalService</text>
+<text x="202.0" y="843.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningReturnService（已付的退菜）</text>
+<rect x="196.0" y="866.0" width="388.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="204.0" y="882.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_return · fnb_return_item · fnb_return_amendment</text>
+<text x="204.0" y="898.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">餐饮的表，这次不搬（现挂主数据源）</text>
+<rect x="634.0" y="808.0" width="318.0" height="104.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="829.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="829.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryOrderAmendmentPort</text>
+<text x="825.1" y="829.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">未付的改数量</text>
+<text x="644.0" y="845.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="845.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryAfterSalePort</text>
+<text x="794.5" y="845.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">已付的退款</text>
+<text x="644.0" y="861.0" font-size="12" fill="#B4530A" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">←</text>
+<text x="660.0" y="861.0" font-size="10.2" fill="#B4530A" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryAmendmentSourcePort</text>
+<text x="831.2" y="861.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">回头取退菜事实</text>
+<rect x="996.0" y="808.0" width="312.0" height="104.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="827.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">改单服务 · 售后服务</text>
+<rect x="1002.0" y="866.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="882.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_after_sale · ord_after_sale_item</text>
+<text x="1010.0" y="898.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_refund_obligation</text>
+<path d="M154.0 860.0 L187.0 860.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 860.0 L631.0 860.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 860.0 L993.0 860.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="922.0" width="142.0" height="104.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="941.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">结帐</text>
+<text x="22.0" y="960.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS</text>
+<text x="22.0" y="976.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">顾客扫码 H5</text>
+<rect x="190.0" y="922.0" width="400.0" height="104.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="941.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningPricingService · DiningPostpayCheckout（后付）</text>
+<text x="202.0" y="957.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">DiningCheckoutService（先付）· DiningTenderService</text>
+<rect x="196.0" y="980.0" width="388.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="204.0" y="996.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_settlement · fnb_settlement_item · fnb_charge_intent</text>
+<text x="204.0" y="1012.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">餐饮的表，这次不搬（现挂主数据源）</text>
+<rect x="634.0" y="922.0" width="318.0" height="104.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="943.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="943.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">PricingCheckoutPort</text>
+<text x="782.3" y="943.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">试算：券、积分、储值</text>
+<text x="644.0" y="959.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="959.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryStoreOrderPort</text>
+<text x="800.6" y="959.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">后付建门店订单</text>
+<text x="644.0" y="975.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="975.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryCheckoutPort</text>
+<text x="788.4" y="975.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">先付收款</text>
+<text x="644.0" y="991.0" font-size="12" fill="#D9534F" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">←</text>
+<text x="660.0" y="991.0" font-size="10.2" fill="#D9534F" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">STORE_ORDER_PAID / _CANCELLED</text>
+<text x="843.5" y="991.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">付清、取消</text>
+<rect x="996.0" y="922.0" width="312.0" height="104.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="941.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">试算服务 · 订单服务 · 收款服务</text>
+<rect x="1002.0" y="980.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="996.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_price_quote* · ord_pay_group</text>
+<text x="1010.0" y="1012.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_store_order · ord_item · ord_payment</text>
+<path d="M154.0 974.0 L187.0 974.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 974.0 L631.0 974.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 974.0 L993.0 974.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="1036.0" width="142.0" height="88.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="1055.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">收款（后付）</text>
+<text x="22.0" y="1074.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS</text>
+<text x="22.0" y="1090.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">顾客扫码 H5</text>
+<rect x="190.0" y="1036.0" width="400.0" height="88.0" rx="7" fill="#fff" stroke="#B6BEC8" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="390.0" y="1084.0" font-size="11" fill="#6B7785" text-anchor="middle" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">不经餐饮：端上拿着门店订单号直接调零售</text>
+<rect x="634.0" y="1036.0" width="318.0" height="88.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="1057.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="1057.0" font-size="10.2" fill="#3B4754" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">/biz/store-orders/{号}/terminal-payments</text>
+<text x="646.0" y="1073.0" font-size="10.2" fill="#5B6876" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">刷卡、扫码、付款链接、现金；通用端点，不经餐饮</text>
+<rect x="996.0" y="1036.0" width="312.0" height="88.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="1055.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收款服务 → 支付服务 near-pay</text>
+<rect x="1002.0" y="1078.0" width="300.0" height="40.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="1094.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_payment · ord_terminal_payment</text>
+<text x="1010.0" y="1110.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_split_plan · ord_split_share</text>
+<path d="M154.0 1058.0 L631.0 1058.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 1080.0 L993.0 1080.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="1134.0" width="142.0" height="88.0" rx="7" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="22.0" y="1153.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">日结 · 报表 · 打印</text>
+<text x="22.0" y="1172.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">收银 POS</text>
+<text x="22.0" y="1188.0" font-size="10.5" fill="#4B5563" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">运营后台</text>
+<rect x="190.0" y="1134.0" width="400.0" height="88.0" rx="7" fill="#fff" stroke="#3A9A62" stroke-width="1.4"/>
+<text x="202.0" y="1153.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">BusinessCloseService · DiningReportService</text>
+<text x="202.0" y="1169.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">打印消费者（新）· 通知（新）</text>
+<rect x="196.0" y="1192.0" width="388.0" height="24.0" rx="5" fill="#E6F6EC" stroke="#3A9A62" stroke-width="1"/>
+<text x="204.0" y="1208.0" font-size="10.2" fill="#236B43" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">fnb_notice_*（新）· 日结的表（去向未定）</text>
+<rect x="634.0" y="1134.0" width="318.0" height="88.0" rx="7" fill="#fff" stroke="#7C5CD6" stroke-width="1.4"/>
+<text x="644.0" y="1155.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="1155.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">IndustryStoreOrderPort</text>
+<text x="800.6" y="1155.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">日结对帐</text>
+<text x="644.0" y="1171.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="1171.0" font-size="10.2" fill="#1F2933" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">Report*Port</text>
+<text x="733.3" y="1171.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">报表事实与导出</text>
+<text x="644.0" y="1187.0" font-size="12" fill="#D9534F" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="660.0" y="1187.0" font-size="10.2" fill="#D9534F" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">BUSINESS_PRINT_FACT_READY</text>
+<text x="819.0" y="1187.0" font-size="10" fill="#6B7785" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">提交打印</text>
+<rect x="996.0" y="1134.0" width="312.0" height="88.0" rx="7" fill="#fff" stroke="#4F7FD9" stroke-width="1.4"/>
+<text x="1008.0" y="1153.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">订单服务 · 报表 · 打印中心</text>
+<rect x="1002.0" y="1192.0" width="300.0" height="24.0" rx="5" fill="#E8F1FF" stroke="#4F7FD9" stroke-width="1"/>
+<text x="1010.0" y="1208.0" font-size="10.2" fill="#2F56A6" text-anchor="start" font-family="ui-monospace,Menlo,Consolas,monospace">ord_store_order · ord_payment（只读）</text>
+<path d="M154.0 1178.0 L187.0 1178.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M590.0 1178.0 L631.0 1178.0" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M952.0 1178.0 L993.0 1178.0" fill="none" stroke="#7C5CD6" stroke-width="1.6" marker-end="url(#ahp)"/>
+<rect x="12.0" y="1236.0" width="1296.0" height="126.0" rx="8" fill="#FAFAFA" stroke="#B6BEC8" stroke-width="1.2"/>
+<text x="26.0" y="1258.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">怎么读</text>
+<text x="26.0" y="1280.0" font-size="12" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→</text>
+<text x="64.0" y="1280.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">餐饮调零售的接口（同步；按同一个键重放返回原结果）</text>
+<text x="26.0" y="1299.0" font-size="12" fill="#B4530A" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">←</text>
+<text x="64.0" y="1299.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">零售回头调餐饮实现的接口，取餐饮这边的事实（来源行与单价、退菜事实）</text>
+<text x="26.0" y="1318.0" font-size="12" fill="#D9534F" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">→ ←</text>
+<text x="64.0" y="1318.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">红色是 MQ 事件：餐饮发出品进度与打印；零售发付清、取消</text>
+<text x="26.0" y="1344.0" font-size="11" fill="#3B4754" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">绿底是行业库的表；右列蓝底是零售的表，只有零售写；餐饮一列里蓝色虚线框是餐饮自己、这次不搬的表。标「新」的接口要补。两个库之间没有跨库事务，也不联表。</text>
+<text x="660.0" y="1258.0" font-size="12.5" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" font-weight="600">规矩</text>
+<text x="660.0" y="1280.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">· 餐饮不直接读写零售的表（ord_*、prd_*）；零售不读写 fnb_*。</text>
+<text x="660.0" y="1299.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">· 零售不认行业：来源类型、caller 是餐饮传过去的数据。</text>
+<text x="660.0" y="1318.0" font-size="11" fill="#1F2933" text-anchor="start" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">· 后付收款由端上直接调零售的通用端点，餐饮只等付清事件。</text>
+</svg>

@@ -12,6 +12,8 @@ import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
+import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -46,36 +48,41 @@ class DiningSessionApiTest {
     @Test void merchantRoutesUseTrustedStoreActorAndOriginalKey() {
         runner.run(c -> {
             var mvc=mvc(c);var auth=token(c,"staff");
-            mvc.perform(post("/biz/x/food/tables/T1:rotate-token").header("Authorization",auth)
+            mvc.perform(post("/biz/x/food/table-token/rotate").header("Authorization",auth)
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
+                    .content("{\"tableNo\":\"T1\",\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.token").value("only-response"));
-            mvc.perform(post("/biz/x/food/tables/T1:revoke-token").header("Authorization",auth)
+            mvc.perform(post("/biz/x/food/table-token/revoke").header("Authorization",auth)
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"version\":0,\"reason\":\"撤销\"}"))
+                    .content("{\"tableNo\":\"T1\",\"version\":0,\"reason\":\"撤销\"}"))
                     .andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
-            mvc.perform(post("/biz/x/food/tables/T1:rotate-token").header("Authorization",token(c,"cashier"))
+            // 确认入桌要核销权限：这个夹具里的账号只有门店权限，所以这里只验路由在、权限在拦
+            mvc.perform(post("/biz/x/food/session/authorize").header("Authorization",auth)
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
+                    .content("{\"checkNo\":\"C1\",\"sessionNo\":\"S1\",\"version\":2}"))
                     .andExpect(jsonPath("$.code").value(70006));
-            mvc.perform(post("/biz/x/food/tables/T1:revoke-token").header("Authorization",auth)
+            mvc.perform(post("/biz/x/food/table-token/rotate").header("Authorization",token(c,"cashier"))
+                    .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"tableNo\":\"T1\",\"version\":0,\"expiresAt\":\"2026-12-01T00:00:00Z\"}"))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/table-token/revoke").header("Authorization",auth)
                     .header("X-Store-No","OTHER").header("Idempotency-Key","original")
-                    .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0,\"reason\":\"撤销\"}"))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\",\"version\":0,\"reason\":\"撤销\"}"))
                     .andExpect(jsonPath("$.code").value(10403));
         });
     }
     @Test void anonymousBootstrapResolvesTokenBeforeDirectoryAndCannotForgeOwner() {
         runner.run(c -> {
             var mvc=mvc(c);
-            mvc.perform(post("/mp/x/food/sessions").header("Idempotency-Key","original")
+            mvc.perform(post("/mp/x/food/session/start").header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"tableToken\":\"valid\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.sessionNo").value("S1"))
                     .andExpect(jsonPath("$.data.accessToken").value("short"));
             assertThat(c.getBean(Calls.class).starts.get()).isOne();
-            mvc.perform(post("/mp/x/food/sessions").header("Idempotency-Key","original")
+            mvc.perform(post("/mp/x/food/session/start").header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"tableToken\":\"foreign\"}"))
                     .andExpect(jsonPath("$.code").value(10404));
-            mvc.perform(post("/mp/x/food/sessions").header("Idempotency-Key","original")
+            mvc.perform(post("/mp/x/food/session/start").header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON).content("{\"tableToken\":\"valid\",\"entityNo\":\"E\"}"))
                     .andExpect(jsonPath("$.code").value(10400));
             assertThat(c.getBean(Calls.class).starts.get()).isOne();
@@ -84,16 +91,26 @@ class DiningSessionApiTest {
     @Test void endRequiresDiningBearerAndDoesNotAcceptPlatformTokenAsSession() {
         runner.run(c -> {
             var mvc=mvc(c);
-            mvc.perform(post("/mp/x/food/sessions/S1:end").header("Idempotency-Key","original"))
+            mvc.perform(post("/mp/x/food/session/open-check").header("X-Food-Session","short")
+                    .header("Idempotency-Key","open").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"sessionNo\":\"S1\",\"partySize\":2}"))
+                    .andExpect(jsonPath("$.data.checkNo").value("C9"));
+            mvc.perform(post("/mp/x/food/session/open-check").header("X-Food-Session","short")
+                    .header("Idempotency-Key","open").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"sessionNo\":\"S1\",\"partySize\":0}"))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(post("/mp/x/food/sessions/S1:end").header("X-Food-Session","short")
-                    .header("Idempotency-Key","original"))
+            mvc.perform(post("/mp/x/food/session/end").header("Idempotency-Key","original")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"sessionNo\":\"S1\"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+            mvc.perform(post("/mp/x/food/session/end").header("X-Food-Session","short")
+                    .header("Idempotency-Key","original")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"sessionNo\":\"S1\"}"))
                     .andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
         });
     }
     @Test void offAndOpsDoNotExposeBusinessRoutes() {
         for(String property:new String[]{"shop.food.migration.mode=off","spring.profiles.active=ops"}) {
-            runner.withPropertyValues(property).run(c -> mvc(c).perform(post("/mp/x/food/sessions")
+            runner.withPropertyValues(property).run(c -> mvc(c).perform(post("/mp/x/food/session/start")
                     .contentType(MediaType.APPLICATION_JSON).content("{}")) .andExpect(status().isNotFound()));
         }
     }
@@ -119,6 +136,17 @@ class DiningSessionApiTest {
         @Bean Calls sessionCalls() { return new Calls(); }
         @Bean DiningSessionService diningSessionService(Calls calls) {
             return new DiningSessionService() {
+                @Override public int revokeCheckSessions(String e,String s,String check,String actor) { return 0; }
+                @Override public int revokeUnseatedSessions(String e,String s,String table,String actor) { return 0; }
+                @Override public CartSessionGrantVO openCheck(String session,String access,String buyer,int party,String k) {
+                    assertThat(session).isEqualTo("S1");assertThat(access).isEqualTo("short");assertThat(party).isEqualTo(2);
+                    return new CartSessionGrantVO(session,"C9",1L);
+                }
+                @Override public CartSessionGrantVO authorizeSession(String e,String s,String check,String actor,
+                        AuthorizeCartSessionReq req,String key) {
+                    assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");assertThat(actor).isEqualTo("staff");
+                    return new CartSessionGrantVO(req.sessionNo(),check,req.version()+1);
+                }
                 private void trusted(String e,String s,String a,String k) {
                     assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");
                     assertThat(a).isEqualTo("staff");assertThat(k).isEqualTo("original");

@@ -88,11 +88,17 @@ public final class FoodMappers {
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN "
                 + "('PREPARED','PLACING','UNKNOWN','BOUND','ACCEPTED','" + FnbReturn.CANCEL_PENDING + "')")
         long activePlacementCount(@Param("entity") String entity, @Param("cart") String cart);
-        @Select("SELECT COUNT(*) FROM fnb_order_batch b JOIN fnb_core_order_binding o "
-                + "ON o.tenant_no=b.tenant_no AND o.entity_no=b.entity_no AND o.batch_no=b.batch_no "
+        /** 这辆车名下已经绑定或受理的批次数：有的话车该是关着的。 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND cart_no=#{cart} AND deleted=0 AND status IN ('BOUND','ACCEPTED')")
+        long acceptedPlacementCount(@Param("entity") String entity, @Param("cart") String cart);
+        /** 后付不建零售订单的批次受理后没有订单对应，也算已送出。 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch b LEFT JOIN fnb_core_order_binding o "
+                + "ON o.tenant_no=b.tenant_no AND o.entity_no=b.entity_no AND o.batch_no=b.batch_no AND o.deleted=0 "
                 + "WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND b.store_no=#{store} "
-                + "AND b.cart_no=#{cart} AND b.buyer_no=#{buyer} AND b.deleted=0 AND o.deleted=0 "
-                + "AND b.status IN ('BOUND','ACCEPTED') AND o.status='BOUND'")
+                + "AND b.cart_no=#{cart} AND b.buyer_no=#{buyer} AND b.deleted=0 "
+                + "AND (b.status IN ('BOUND','ACCEPTED') AND o.status='BOUND' "
+                + "OR b.status='ACCEPTED' AND o.batch_no IS NULL)")
         long submittedBuyerBindingCount(@Param("entity") String entity, @Param("store") String store,
                 @Param("cart") String cart, @Param("buyer") String buyer);
     }
@@ -123,6 +129,12 @@ public final class FoodMappers {
     public interface ChargeIntentMapper extends TradeTableMapper<FnbChargeIntent> { }
 
     public interface OrderBatchMapper extends TradeTableMapper<FnbOrderBatch> {
+        /** 这段时间里受理、不是定时出品的批次（补建出品单的候选）。 */
+        @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='ACCEPTED' AND deleted=0 "
+                + "AND scheduled_at IS NULL AND accepted_at>=#{from} AND accepted_at<#{to} ORDER BY id LIMIT #{limit}")
+        List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                @Param("limit") int limit);
+
         /** 批次所在门店与状态：出品在行业库，按批次号回交易库取门店与接单状态（不联表）。 */
         record BatchState(String batchNo, String storeNo, String status, LocalDateTime acceptedAt) {}
 
@@ -446,7 +458,15 @@ public final class FoodMappers {
     }
 
     public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
-    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> { }
+    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> {
+        /** 只读批次表：已经有结果（受理、取消、失败）而名下还有「已占」占用的批次。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.status FROM fnb_order_batch b "
+                + "WHERE b.status IN ('ACCEPTED','CANCELLED','FAILED') AND EXISTS (SELECT 1 FROM "
+                + "fnb_sales_quota_claim c WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no "
+                + "AND c.status='RESERVED' AND c.created_at<#{before}) ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> settledBatchesWithReservedClaims(@Param("before") LocalDateTime before,
+                @Param("limit") int limit);
+    }
     public interface ReturnMapper extends TradeTableMapper<FnbReturn> { }
     public interface ReturnItemMapper extends TradeTableMapper<FnbReturnItem> {
         /** 已由厨房确认取消的主菜数量（原在出品单 Mapper 上；退菜是交易的事实，不在行业库）。 */

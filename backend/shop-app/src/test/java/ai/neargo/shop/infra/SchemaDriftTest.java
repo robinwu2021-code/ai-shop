@@ -78,9 +78,9 @@ class SchemaDriftTest {
             "ALTER TABLE\\s+(\\w+)\\s+RENAME TO\\s+(\\w+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern DROP_TABLE = Pattern.compile(
             "DROP TABLE\\s+(?:IF EXISTS\\s+)?(\\w+)", Pattern.CASE_INSENSITIVE);
+    /** 一条 ALTER 可以删多列，所以同加列一样先抓整条语句（{@link #ALTER_STMT}）再逐个抽 */
     private static final Pattern DROP_COLUMN = Pattern.compile(
-            "ALTER TABLE\\s+(\\w+)\\s+DROP COLUMN\\s+(?:IF\\s+EXISTS\\s+)?(\\w+)",
-            Pattern.CASE_INSENSITIVE);
+            "\\bDROP COLUMN\\s+(?:IF\\s+EXISTS\\s+)?(\\w+)", Pattern.CASE_INSENSITIVE);
 
     /**
      * <b>版本号不能撞。</b>Flyway 遇到两个同号迁移是<b>启动即失败</b>（"Found more than one
@@ -149,6 +149,7 @@ class SchemaDriftTest {
                         Files.readString(root.resolve("src/test/resources/schema-test.sql")));
         H2FixtureProjection.load(H2FixtureProjection.repositoryRoot(root),
                 root.resolve("src/main/resources/db/migration")).applyTo(migration);
+        PrintSchemaOverlay.load(H2FixtureProjection.repositoryRoot(root)).applyTo(migration);
         Map<String, Set<String>> test = parse(root.resolve("src/test/resources/schema-test.sql"));
 
         assertThat(test.keySet())
@@ -176,6 +177,14 @@ class SchemaDriftTest {
                 + "ADD COLUMN IF NOT EXISTS actor_no VARCHAR(64), ADD UNIQUE KEY uk_ticket (customer_no), "
                 + "ADD CONSTRAINT ck_ticket CHECK (id >= 0);", tables);
         assertThat(tables.get("ticket")).containsExactlyInAnyOrder("id", "customer_no", "actor_no");
+    }
+
+    @Test
+    void oneAlterCanDropSeveralColumns() {
+        Map<String, Set<String>> tables = new LinkedHashMap<>();
+        replay("CREATE TABLE ticket (\n  id BIGINT, a INT, b INT, c INT\n);", tables);
+        replay("ALTER TABLE ticket\n  DROP COLUMN a,\n  DROP COLUMN IF EXISTS b;", tables);
+        assertThat(tables.get("ticket")).containsExactlyInAnyOrder("id", "c");
     }
 
     @Test
@@ -264,10 +273,10 @@ class SchemaDriftTest {
         }
         // DROP COLUMN 同理：gen-test-schema.py 早就支持了，这边一直没有 ——
         // 两个重放器必须同口径，否则每次有人删列就会莫名其妙红一次
-        for (Matcher m = DROP_COLUMN.matcher(sql); m.find(); ) {
-            Set<String> cols = tables.get(m.group(1));
-            if (cols != null) {
-                cols.remove(m.group(2));
+        for (Matcher stmt = ALTER_STMT.matcher(sql); stmt.find(); ) {
+            Set<String> cols = tables.get(stmt.group(1));
+            for (Matcher m = DROP_COLUMN.matcher(stmt.group(2)); cols != null && m.find(); ) {
+                cols.remove(m.group(1));
             }
         }
         for (Matcher stmt = ALTER_STMT.matcher(sql); stmt.find(); ) {

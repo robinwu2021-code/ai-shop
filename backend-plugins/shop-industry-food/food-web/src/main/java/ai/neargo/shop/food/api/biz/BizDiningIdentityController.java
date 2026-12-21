@@ -12,7 +12,7 @@ import ai.neargo.shop.food.dto.DiningIdentityContracts.PartyVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.RegisterDeviceReq;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.SessionCredentialVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
-import ai.neargo.shop.food.dto.DiningIdentityContracts.VersionReq;
+import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
@@ -25,8 +25,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -53,7 +51,7 @@ public class BizDiningIdentityController {
         this.scope = new FoodBizStoreScope(stores, validator);
     }
 
-    @PostMapping("/biz/x/food/dining-devices")
+    @PostMapping("/biz/x/food/dining-device/register")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public DeviceCredentialVO register(
             @Valid @RequestBody RegisterDeviceReq req,
@@ -64,19 +62,18 @@ public class BizDiningIdentityController {
                 c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req, key);
     }
 
-    @GetMapping("/biz/x/food/dining-devices/{deviceNo}")
+    @PostMapping("/biz/x/food/dining-device/get")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public DeviceVO device(
-            @PathVariable @NotBlank @Size(max = 32) String deviceNo, HttpServletRequest request) {
+            @Valid @RequestBody SessionCommands.DeviceGet req, HttpServletRequest request) {
         var c = scope.current(request);
-        return service.device(c.merchantNo(), c.currentStoreNo(), deviceNo);
+        return service.device(c.merchantNo(), c.currentStoreNo(), req.deviceNo());
     }
 
-    @PostMapping("/biz/x/food/dining-devices/{deviceNo}:revoke")
+    @PostMapping("/biz/x/food/dining-device/revoke")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public DeviceVO revokeDevice(
-            @PathVariable @NotBlank @Size(max = 32) String deviceNo,
-            @Valid @RequestBody VersionReq req,
+            @Valid @RequestBody SessionCommands.DeviceRevoke req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
         var c = scope.current(request);
@@ -84,12 +81,12 @@ public class BizDiningIdentityController {
                 c.merchantNo(),
                 c.currentStoreNo(),
                 SecurityUtils.currentUserNo(),
-                deviceNo,
-                req,
+                req.deviceNo(),
+                req.change(),
                 key);
     }
 
-    @PostMapping("/biz/x/food/parties")
+    @PostMapping("/biz/x/food/party/create")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     public SessionCredentialVO createParty(
             @Valid @RequestBody StaffPartyReq req,
@@ -100,19 +97,18 @@ public class BizDiningIdentityController {
                 c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req, key);
     }
 
-    @GetMapping("/biz/x/food/parties/{sessionNo}")
+    @PostMapping("/biz/x/food/party/get")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
     public PartyVO party(
-            @PathVariable @NotBlank @Size(max = 32) String sessionNo, HttpServletRequest request) {
+            @Valid @RequestBody SessionCommands.PartyGet req, HttpServletRequest request) {
         var c = scope.current(request);
-        return service.party(c.merchantNo(), c.currentStoreNo(), sessionNo);
+        return service.party(c.merchantNo(), c.currentStoreNo(), req.sessionNo());
     }
 
-    @PostMapping("/biz/x/food/parties/{sessionNo}:revoke")
+    @PostMapping("/biz/x/food/party/revoke")
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     public PartyVO revokeParty(
-            @PathVariable @NotBlank @Size(max = 32) String sessionNo,
-            @Valid @RequestBody VersionReq req,
+            @Valid @RequestBody SessionCommands.PartyRevoke req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
         var c = scope.current(request);
@@ -120,8 +116,8 @@ public class BizDiningIdentityController {
                 c.merchantNo(),
                 c.currentStoreNo(),
                 SecurityUtils.currentUserNo(),
-                sessionNo,
-                req,
+                req.sessionNo(),
+                req.change(),
                 key);
     }
 }

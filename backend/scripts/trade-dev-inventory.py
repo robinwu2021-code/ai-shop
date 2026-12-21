@@ -72,7 +72,6 @@ CLASS_PLAN = {
     'StoreOrderServiceImpl': ('T1', '走统一开单与订单行组装'),
     'IndustryOrderServiceImpl': ('T1,T5,T7,T8', '走统一开单；去 PricingSourceFactsPort 回调；删 acceptUnpaid 旁路写（F3）'),
     'IndustryChannelOrderCommitter': ('T1,R6', '走统一开单（来源=渠道单）'),
-    'OrderStateMachine': ('T7', '旧入口只转发引擎'),
     'LegacyOrderStateCompatibility': ('T7', '状态图只由 OrderMachine 导出'),
     'AppointmentPostpaidOrderStore': ('T1,T7', '删除：手写 SQL 建单，改走统一开单'),
     'OrderCreationRecoveryServiceImpl': ('T1', '按报价与下单意图恢复，不读操作/确认表'),

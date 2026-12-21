@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.dto;
 
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 
 /** 券的 B 端视图与入参（P4）。 */
@@ -16,12 +17,16 @@ public final class CouponVOs {
      * @param totalCount 发行量。<b>只有定向发放允许留空</b>（不限）——
      *                   领券中心的券不限量等于把敞口交给运气
      */
-    public record CouponSaveCmd(String couponNo, String title, String benefitMode,
+    public record CouponSaveCmd(String couponNo, String title,
+                                @Pattern(regexp = "|CASH|PERCENT|GIFT|FREE_SHIP") String benefitMode,
                                 Long benefitValue, Long benefitCapMinor, String benefitRef,
                                 Long minAmountMinor, Integer minQty,
-                                String scopeType, List<String> scopeRefs, String scopeDesc,
-                                String validityMode, Long startAt, Long endAt, Integer validDays,
-                                String issueMode, String redeemMode, Integer timesTotal,
+                                @Pattern(regexp = "|ALL|STORE|CATEGORY|GOODS") String scopeType,
+                                List<String> scopeRefs, String scopeDesc,
+                                @Pattern(regexp = "|ABSOLUTE|RELATIVE") String validityMode,
+                                Long startAt, Long endAt, Integer validDays,
+                                @Pattern(regexp = "|CENTER|TARGETED|ACTIVITY") String issueMode,
+                                @Pattern(regexp = "|ORDER|STORE_CODE") String redeemMode, Integer timesTotal,
                                 Integer totalCount, Integer perUserLimit, Long budgetMinor) {
     }
 

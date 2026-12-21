@@ -25,6 +25,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningReturnService;
+import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.trade.IndustryAfterSalePort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
@@ -69,6 +70,7 @@ public class DiningReturnServiceImpl implements DiningReturnService {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
+    private final OrderBatchLock batchLock;
 
     public DiningReturnServiceImpl(
             CheckCartService carts,
@@ -94,6 +96,8 @@ public class DiningReturnServiceImpl implements DiningReturnService {
         this.clock = clock;
         write = new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        batchLock = new OrderBatchLock(batches, manager);
     }
 
     private record SourceItem(
@@ -125,14 +129,20 @@ public class DiningReturnServiceImpl implements DiningReturnService {
             row =
                     sql(
                             () ->
-                                    write.execute(
-                                            tx ->
-                                                    prepare(
-                                                            batch,
-                                                            normalized,
-                                                            replayKey,
-                                                            hash,
-                                                            access.buyerNo())));
+                                    batchLock.hold(
+                                            batch.getEntityNo(),
+                                            batch.getStoreNo(),
+                                            batch.getBatchNo(),
+                                            null,
+                                            locked ->
+                                                    write.execute(
+                                                            tx ->
+                                                                    prepare(
+                                                                            locked,
+                                                                            normalized,
+                                                                            replayKey,
+                                                                            hash,
+                                                                            access.buyerNo()))));
         } catch (DuplicateKeyException concurrent) {
             row = sql(() -> byKey(batch.getEntityNo(), store, replayKey));
             if (row == null) throw conflict();
@@ -250,22 +260,14 @@ public class DiningReturnServiceImpl implements DiningReturnService {
         return refresh(original, FnbReturn.CANCEL_PENDING.equals(original.getStatus()));
     }
 
+    /** {@code batch} 是下单模块已经锁住的批次行（{@link OrderBatchLock}）。 */
     private FnbReturn prepare(
-            FnbOrderBatch original,
+            FnbOrderBatch batch,
             DiningReturnApplyReq req,
             String key,
             String hash,
             String actor) {
-        FnbOrderBatch batch =
-                batches.selectOne(
-                        Wrappers.<FnbOrderBatch>lambdaQuery()
-                                .eq(FnbOrderBatch::getTenantNo, "MAIN")
-                                .eq(FnbOrderBatch::getEntityNo, original.getEntityNo())
-                                .eq(FnbOrderBatch::getStoreNo, original.getStoreNo())
-                                .eq(FnbOrderBatch::getBatchNo, original.getBatchNo())
-                                .eq(FnbOrderBatch::getBuyerNo, actor)
-                                .last("FOR UPDATE"));
-        if (batch == null) throw missing();
+        if (!actor.equals(batch.getBuyerNo())) throw missing();
         FnbReturn prior = byKey(batch.getEntityNo(), batch.getStoreNo(), key);
         if (prior != null) {
             replay(prior, hash, actor, batch.getBatchNo());

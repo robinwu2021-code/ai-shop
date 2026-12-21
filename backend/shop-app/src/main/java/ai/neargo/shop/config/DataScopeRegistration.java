@@ -604,6 +604,9 @@ public class DataScopeRegistration implements DataScopeRegistrar {
                 ScopeDim.SELF, "user_no",
                 ScopeDim.MERCHANT, "entity_no"));
         registry.register("pmt_coupon_issue", Map.of(ScopeDim.MERCHANT, "entity_no"));
+        // 运营端的券与发放记录按商家裁（OpsCouponServiceImpl）；其余读写都钉死主体或用户，显式绕开
+        registry.register("ent_template", Map.of(ScopeDim.MERCHANT, "entity_no"));
+        registry.register("ent_issue_batch", Map.of(ScopeDim.MERCHANT, "entity_no"));
         // Pricing services authorize trusted owner contexts before their explicit scoped bypasses.
         registry.register("ord_manual_price_adjustment", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ord_manual_price_policy", Map.of(ScopeDim.MERCHANT, "entity_no"));

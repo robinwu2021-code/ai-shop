@@ -8,16 +8,15 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.IsoTime;
 import ai.neargo.shop.marketing.attribution.FissionService;
-import ai.neargo.shop.marketing.coupon.entity.MktCoupon;
-import ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper;
 import ai.neargo.shop.promotion.entity.PmtActivity;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.entity.PmtInvite;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.InviteMapper;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
@@ -25,8 +24,7 @@ import java.util.List;
  *
  * <p>裂变活动是会员营销库 {@code pmt_activity} 的一行（TDD-会员营销库收敛 P6-F）：平台发起、
  * 触发类型 {@link PmtActivity#TRIGGER_FISSION}、优惠发券、长期有效；启用 = RUNNING，停用 = PAUSED，
- * 新建未启用 = DRAFT。对外仍叫 fissionNo，值就是活动号。奖励券仍是旧券模板（{@code mkt_coupon}），
- * 等旧券链迁移时再换。
+ * 新建未启用 = DRAFT。对外仍叫 fissionNo，值就是活动号。奖励券是同一个库的平台券模板。
  */
 @Service
 public class FissionServiceImpl implements FissionService {
@@ -36,17 +34,14 @@ public class FissionServiceImpl implements FissionService {
         this.documentNumbers = documentNumbers;
     }
 
-    private final ai.neargo.shop.spi.entitlement.LegacyCouponWriteFencePort sourceFence;
     private final ActivityMapper activityMapper;
-    private final CouponMapper couponMapper;
+    private final CouponTemplateService coupons;
     private final InviteMapper inviteMapper;
 
     public FissionServiceImpl(
-            ai.neargo.shop.spi.entitlement.LegacyCouponWriteFencePort sourceFence,
-            ActivityMapper activityMapper, CouponMapper couponMapper, InviteMapper inviteMapper) {
-        this.sourceFence = sourceFence;
+            ActivityMapper activityMapper, CouponTemplateService coupons, InviteMapper inviteMapper) {
         this.activityMapper = activityMapper;
-        this.couponMapper = couponMapper;
+        this.coupons = coupons;
         this.inviteMapper = inviteMapper;
     }
 
@@ -81,13 +76,9 @@ public class FissionServiceImpl implements FissionService {
          * 不校验的后果不是保存失败，是**发奖那一刻才失败** —— 而那时用户
          * 已经被邀请进来了，平台既发不出奖也解释不清。
          */
-        MktCoupon coupon = DataScopeContext.executeWithoutScope(() ->
-                couponMapper.selectOne(Wrappers.<MktCoupon>lambdaQuery()
-                        .eq(MktCoupon::getCouponNo, cmd.couponNo()).last("limit 1")));
-        if (coupon == null) {
+        if (coupons.find(cmd.couponNo()).isEmpty()) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        sourceFence.requireWritable(coupon.getTenantNo(),ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.SourceSystem.MKT_LEGACY,coupon.getCouponNo(),false);
         int inviter = nz(cmd.inviterCount());
         int invitee = nz(cmd.inviteeCount());
         // 两边都是 0 = 一张券都不发，那这个活动存在的意义是什么
@@ -122,12 +113,7 @@ public class FissionServiceImpl implements FissionService {
         return toVO(row);
     }
 
-    /**
-     * 主库事务：旧券围栏 {@code requireWritable} 要求在主库事务里（MANDATORY，它锁的是主库旧券行）。
-     * 活动行在会员营销库，单行更新，不在这个事务里 —— 围栏通过后才写，写失败不会留下半套状态。
-     */
     @Override
-    @Transactional
     public CampaignVO setEnabled(String fissionNo, boolean enabled, String operatorNo) {
         PmtActivity row = require(fissionNo);
         if (enabled) {
@@ -135,13 +121,9 @@ public class FissionServiceImpl implements FissionService {
              * 启用时再查一次券：建活动到启用之间券可能已被停用或结束。
              * 指向一个停用券的活动会在发奖那一刻失败 —— 用户被邀请来了却拿不到东西。
              */
-            MktCoupon coupon = DataScopeContext.executeWithoutScope(() ->
-                    couponMapper.selectOne(Wrappers.<MktCoupon>lambdaQuery()
-                            .eq(MktCoupon::getCouponNo, row.getBenefitRef()).last("limit 1")));
-            if (coupon == null || !MktCoupon.ACTIVE.equals(coupon.getStatus())) {
+            if (coupons.find(row.getBenefitRef()).filter(c -> PmtCoupon.ACTIVE.equals(c.status())).isEmpty()) {
                 throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
             }
-            sourceFence.requireWritable(row.getTenantNo(),ai.neargo.shop.spi.entitlement.EntitlementOwnerRegistryPort.SourceSystem.MKT_LEGACY,row.getBenefitRef(),false);
         }
         row.setStatus(enabled ? PmtActivity.RUNNING : PmtActivity.PAUSED);
         DataScopeContext.executeWithoutScope(() -> activityMapper.updateById(row));
@@ -185,23 +167,16 @@ public class FissionServiceImpl implements FissionService {
             return java.util.Optional.empty();
         }
         CampaignVO c = enabled.get(0);
-        /*
-         * 券模板的名字与面值**要说出来**：页面上写「各得 1 张券」等于没说。
-         * **不带数据域**：`mkt_coupon` 是带域表，而调用方是 C 端用户（SELF 维度）——
-         * 带上的话这条 SELECT 恒为空集，症状是「活动在、奖励说不出来」。
-         */
-        var coupon = DataScopeContext.executeWithoutScope(() ->
-                couponMapper.selectOne(Wrappers.<MktCoupon>lambdaQuery()
-                        .eq(MktCoupon::getCouponNo, c.couponNo())
-                        .last("limit 1")));
+        // 券的名字与面值要说出来：页面上写「各得 1 张券」等于没说
+        var coupon = coupons.find(c.couponNo()).orElse(null);
 
         long mine = countMine(c.fissionNo(), userNo, false);
         long mineConverted = countMine(c.fissionNo(), userNo, true);
         return java.util.Optional.of(new MyFissionVO(
                 c.fissionNo(), c.name(), c.inviterCount(), c.inviteeCount(),
-                coupon == null ? "" : coupon.getTitle(),
-                coupon == null || coupon.getFaceMinor() == null ? 0L : coupon.getFaceMinor(),
-                coupon == null || coupon.getThresholdMinor() == null ? 0L : coupon.getThresholdMinor(),
+                coupon == null ? "" : coupon.title(),
+                coupon == null || !PmtCoupon.CASH.equals(coupon.benefitMode()) ? 0L : coupon.benefitValue(),
+                coupon == null || coupon.minAmountMinor() == null ? 0L : coupon.minAmountMinor(),
                 (int) mine, (int) mineConverted).withDocumentNo(c.documentNo()));
     }
 

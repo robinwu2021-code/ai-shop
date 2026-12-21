@@ -100,6 +100,9 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                     var layouts = new ArrayList<PrintLayout>();
                     var required = new HashSet<String>();
                     var source = c.source();
+                    // 证明联左码自版本 2 起至少为 QR V6。保留旧文件供历史下载，新请求只复用同版证明联。
+                    boolean invoiceProof = source.type() == ExportSourceType.INVOICE_PROOF;
+                    String rendererVersion = invoiceProof ? "2" : "1";
                     String no = no("EX");
                     var createdAt = Instant.now();
                     PdfRenderInput.InvoiceDocumentProvenance invoiceDocument = null;
@@ -119,6 +122,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                         var existing = exports.selectOne(PrintSupport.<FileExport>scoped(scope(a)).eq("module", "PRINT")
                                 .eq("source_type", source.type().name()).eq("source_no", source.no())
                                 .eq("source_revision", source.expectedRevision())
+                                .eq(invoiceProof, "renderer_version", rendererVersion)
                                 .in("status", "PENDING", "GENERATING", "READY")
                                 .gt("expires_at", now()).isNull("object_deleted_at")
                                 .orderByDesc("id").last("LIMIT 1"));
@@ -221,7 +225,7 @@ public class DefaultPrintExportFacade implements PrintExportFacade {
                     row.setOutputProfile(c.profile().name());
                     row.setArtifactKind(kind.name());
                     row.setDocumentHash(json.freeze(layouts).sha256());
-                    row.setRendererVersion("1");
+                    row.setRendererVersion(rendererVersion);
                     row.setFontBundleVersion(input.fontBundleVersion());
                     row.setRequiredDataScopes(json.write(required));
                     row.setStatus("PENDING");

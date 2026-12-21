@@ -9,9 +9,7 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.api.biz.BizCartController;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
@@ -36,7 +34,7 @@ class CartTransportTest {
             }
         }
         assertThat(BizCartController.class.getDeclaredMethods()).filteredOn(m ->
-                m.getAnnotation(PreAuthorize.class) != null).hasSize(6);
+                m.getAnnotation(PreAuthorize.class) != null).hasSize(8); // 新路径 5 个，加 Pocket 在用的旧路径 3 个
     }
 
     @Test void remoteRejectsForeignCartAndSkippedCasButAcceptsOriginalReplay() {
@@ -63,11 +61,6 @@ class CartTransportTest {
                 .thenReturn(new CartResultVO(new CartVO("C", "FOREIGN", "CHECK", null, null,
                         "OPEN", "POS", "DINE_IN", null, 0L, List.of())));
         assertThatThrownBy(() -> service.getCart("E", "S", "C")).isInstanceOf(IllegalStateException.class);
-        var grant = new AuthorizeCartSessionReq("G", 3L);
-        when(api.authorize(new CartInternalApi.AuthorizeCommand("E", "S", "CHECK", "A", "K", grant)))
-                .thenReturn(new CartSessionGrantVO("FOREIGN", "CHECK", 4L));
-        assertThatThrownBy(() -> service.authorizeSession("E", "S", "CHECK", "A", grant, "K"))
-                .isInstanceOf(IllegalStateException.class);
         var req = new CartVersionReq(3L);
         when(api.archive(new CartInternalApi.ArchiveCommand("E", "S", "C", "A", "K", req)))
                 .thenReturn(new OperationResultVO(new OperationVO("OP", "SUCCEEDED", 4L, "FOREIGN")));

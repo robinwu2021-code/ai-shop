@@ -7,11 +7,12 @@ import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.CheckCommands;
 import ai.neargo.shop.food.dto.CheckDetailVO;
+import ai.neargo.shop.food.dto.CheckLinesVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.ClearCheckReq;
-import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.ListChecksQuery;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -52,17 +53,30 @@ public class BizCheckController {
     public PageData<CheckVO> listChecks(@PathVariable("storeNo") @NotBlank @Size(max=32) String store,
             @Valid @ModelAttribute ListChecksQuery query,HttpServletRequest request) {
         var context=scope.path(store,request);
-        return service.listChecks(context.merchantNo(),store,query);
+        // 旧路径（Pocket 在用）不认识「结帐中」：查开着的连结帐中的一起给，状态仍显示为开着，免得结帐中的桌变成空桌。
+        var asked=query!=null&&"OPEN".equals(query.status())
+                ?new ListChecksQuery(query.page(),query.size(),"LIVE",query.businessDate()):query;
+        var page=service.listChecks(context.merchantNo(),store,asked);
+        return PageData.of(page.records().stream().map(BizCheckController::legacy).toList(),
+                page.total(),page.page(),page.size());
     }
     @GetMapping("/biz/x/food/checks/{checkNo}")
     @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
     public CheckDetailVO getCheck(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,HttpServletRequest request) {
-        var context=scope.current(request);return service.getCheck(context.merchantNo(),context.currentStoreNo(),check);
+        var context=scope.current(request);
+        var detail=service.getCheck(context.merchantNo(),context.currentStoreNo(),check);
+        return new CheckDetailVO(legacy(detail.check()),detail.seats(),detail.occupancies());
+    }
+    /** 旧路径的状态口径：结帐中显示为开着（新格式的接口返回真实状态）。 */
+    private static CheckVO legacy(CheckVO check) {
+        return check==null||!"SETTLING".equals(check.status())?check
+                :new CheckVO(check.checkNo(),check.storeNo(),check.businessDate(),"OPEN",check.payMode(),
+                        check.partySize(),check.tableNos(),check.version());
     }
     /** 帐单菜品行（G-1）：当前归属的每一行，带菜名与出品状态。 */
     @GetMapping("/biz/x/food/checks/{checkNo}/lines")
     @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
-    public ai.neargo.shop.food.dto.CheckLinesVO listLines(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,
+    public CheckLinesVO listLines(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,
             HttpServletRequest request) {
         var context=scope.current(request);return service.listLines(context.merchantNo(),context.currentStoreNo(),check);
     }
@@ -90,12 +104,58 @@ public class BizCheckController {
         var context=scope.current(request);
         return service.transferCheck(context.merchantNo(),context.currentStoreNo(),check,SecurityUtils.currentUserNo(),req,key);
     }
-    @PostMapping("/biz/x/food/checks/{checkNo}:combine-tables")
+    // ---- 新格式（09-API设计 §0.6）：一律 POST，编号在请求体里。上面带编号的旧路径是 Pocket 还在调的，换完后删。
+    @PostMapping("/biz/x/food/check/list")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public PageData<CheckVO> listChecksByBody(@Valid @RequestBody CheckCommands.ListAll req,HttpServletRequest request) {
+        var context=scope.body(req.storeNo(),request);
+        return service.listChecks(context.merchantNo(),store(req.storeNo(),context.currentStoreNo()),req.query());
+    }
+    @PostMapping("/biz/x/food/check/get")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public CheckDetailVO getCheckByBody(@Valid @RequestBody CheckCommands.Get req,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.getCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo());
+    }
+    @PostMapping("/biz/x/food/check/line/list")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
+    public CheckLinesVO listLinesByBody(@Valid @RequestBody CheckCommands.Get req,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.listLines(context.merchantNo(),context.currentStoreNo(),req.checkNo());
+    }
+    @PostMapping("/biz/x/food/check/open")
     @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
-    public OperationResultVO combineTables(@PathVariable("checkNo") @NotBlank @Size(max=32) String check,
-            @Valid @RequestBody CombineTablesReq req,
+    public CheckResultVO openCheckByBody(@Valid @RequestBody CheckCommands.Open req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var context=scope.body(req.storeNo(),request);
+        return service.openCheck(context.merchantNo(),store(req.storeNo(),context.currentStoreNo()),
+                SecurityUtils.currentUserNo(),req.check(),key);
+    }
+    @PostMapping("/biz/x/food/check/clear")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
+    public OperationVO clearCheckByBody(@Valid @RequestBody CheckCommands.Clear req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var context=scope.current(request);
-        return service.combineTables(context.merchantNo(),context.currentStoreNo(),check,SecurityUtils.currentUserNo(),req,key);
+        return service.clearCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+    @PostMapping("/biz/x/food/check/transfer")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
+    public OperationResultVO transferCheckByBody(@Valid @RequestBody CheckCommands.Transfer req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.transferCheck(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+    @PostMapping("/biz/x/food/check/combine-tables")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
+    public OperationResultVO combineTables(@Valid @RequestBody CheckCommands.CombineTables req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var context=scope.current(request);
+        return service.combineTables(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+    private static String store(String requested,String current) {
+        return requested==null||requested.isBlank()?current:requested;
     }
 }

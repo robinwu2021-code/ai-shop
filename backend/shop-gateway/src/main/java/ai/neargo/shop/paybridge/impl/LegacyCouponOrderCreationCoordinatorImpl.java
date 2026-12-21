@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge.impl;
 
+import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -26,11 +27,14 @@ public class LegacyCouponOrderCreationCoordinatorImpl implements LegacyCouponOrd
     private final LegacyCouponBoundOrderService core;
     private final LegacyCouponUsePort pay;
     private final ObjectMapper json;
+    private final CouponUseService coupons;
     public LegacyCouponOrderCreationCoordinatorImpl(LegacyCouponRouteResolver routes,LegacyCouponCheckoutJournal journal,
-            LegacyCouponOrderPricingService pricing,LegacyCouponBoundOrderService core,LegacyCouponUsePort pay,ObjectMapper json) {
-        this.routes=routes;this.journal=journal;this.pricing=pricing;this.core=core;this.pay=pay;this.json=json;
+            LegacyCouponOrderPricingService pricing,LegacyCouponBoundOrderService core,LegacyCouponUsePort pay,ObjectMapper json,CouponUseService coupons) {
+        this.routes=routes;this.journal=journal;this.pricing=pricing;this.core=core;this.pay=pay;this.json=json;this.coupons=coupons;
     }
     @Override public OrderVO createFor(String user,OrderService.CreateOrderCommand command,String key,Integer payMinutes) {
+        // 会员营销库的券不归旧券迁移层管，直接走普通下单
+        if(coupons.owns(user,command.couponNo())) return core.createCoreFor(user,command,key,payMinutes);
         String actor=SecurityUtils.currentUserNo();
         String request=hash(json.writer().with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsString(command));
         String identity=hash("MAIN|"+user+"|"+key+"|"+request),checkout="LC"+identity.substring(0,62);

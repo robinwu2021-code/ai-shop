@@ -1,9 +1,10 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,36 +54,41 @@ class TableAreaApiTest {
         runner.run(c -> {
             var mvc = mvc(c);
             String token = token(c, "staff");
-            mvc.perform(get("/biz/x/food/stores/A/table-areas").header("Authorization", token))
+            mvc.perform(post("/biz/x/food/table-area/list").header("Authorization", token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
-                    .andExpect(jsonPath("$.data.records[0].areaNo").value("AREA1"));
-            mvc.perform(post("/biz/x/food/stores/A/table-areas").header("Authorization", token)
+                    .andExpect(jsonPath("$.data.records[0].areaNo").value("AREA1"))
+                    .andExpect(header().string("Cache-Control", containsString("no-store")));
+            // 旧路径：Pocket 还在调的这一条照常。
+            mvc.perform(get("/biz/x/food/stores/A/table-areas").header("Authorization", token))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/table-area/create").header("Authorization", token)
                             .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON)
                             .content(CREATE)).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.area.code").value("HALL"));
-            mvc.perform(put("/biz/x/food/table-areas/AREA1").header("Authorization", token)
+            mvc.perform(post("/biz/x/food/table-area/update").header("Authorization", token)
                             .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\":\"包间\",\"sortNo\":1,\"version\":0}"))
+                            .content("{\"areaNo\":\"AREA1\",\"name\":\"包间\",\"sortNo\":1,\"version\":0}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.area.name").value("包间"));
-            mvc.perform(post("/biz/x/food/table-areas/AREA1:set-status").header("Authorization", token)
+            mvc.perform(post("/biz/x/food/table-area/set-status").header("Authorization", token)
                             .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"status\":\"DISABLED\",\"version\":1,\"reason\":\"停用\"}"))
+                            .content("{\"areaNo\":\"AREA1\",\"status\":\"DISABLED\",\"version\":1,\"reason\":\"停用\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.area.status").value("DISABLED"));
-            assertThat(c.getBean(Calls.class).count).hasValue(4);
+            assertThat(c.getBean(Calls.class).count).hasValue(5);
         });
     }
     @Test void deniesForeignHeaderStorePermissionAndDirectoryMismatchBeforeCallingService() {
         runner.run(c -> {
-            mvc(c).perform(post("/biz/x/food/stores/A/table-areas").header("Authorization",token(c,"staff"))
+            mvc(c).perform(post("/biz/x/food/table-area/create").header("Authorization",token(c,"staff"))
                             .header(BizContextFilter.STORE_HEADER,"OTHER").header("Idempotency-Key","original")
-                            .contentType(MediaType.APPLICATION_JSON).content(CREATE))
+                            .contentType(MediaType.APPLICATION_JSON).content(CREATE.replace("{","{\"storeNo\":\"A\",")))
                     .andExpect(jsonPath("$.code").value(10403));
             mvc(c).perform(get("/biz/x/food/stores/A/table-areas").header("Authorization",token(c,"cashier")))
                     .andExpect(jsonPath("$.code").value(70006));
             c.getBean(FoodPolicyApiTest.Calls.class).owner.set("OTHER");
-            mvc(c).perform(put("/biz/x/food/table-areas/AREA1").header("Authorization",token(c,"staff"))
+            mvc(c).perform(post("/biz/x/food/table-area/update").header("Authorization",token(c,"staff"))
                             .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\":\"大厅\",\"sortNo\":0,\"version\":0}"))
+                            .content("{\"areaNo\":\"AREA1\",\"name\":\"大厅\",\"sortNo\":0,\"version\":0}"))
                     .andExpect(jsonPath("$.code").value(10403));
             assertThat(c.getBean(Calls.class).count).hasValue(0);
         });
@@ -91,14 +97,15 @@ class TableAreaApiTest {
         runner.run(c -> {
             var mvc = mvc(c);
             String token = token(c,"staff");
-            mvc.perform(post("/biz/x/food/stores/A/table-areas").header("Authorization",token)
+            mvc.perform(post("/biz/x/food/table-area/create").header("Authorization",token)
                             .contentType(MediaType.APPLICATION_JSON).content(CREATE))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(post("/biz/x/food/stores/A/table-areas").header("Authorization",token)
+            mvc.perform(post("/biz/x/food/table-area/create").header("Authorization",token)
                             .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                             .content(CREATE.replace("{","{\"actorNo\":\"forged\",")))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(get("/biz/x/food/stores/A/table-areas").header("Authorization",token).param("size","101"))
+            mvc.perform(post("/biz/x/food/table-area/list").header("Authorization",token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"size\":101}"))
                     .andExpect(jsonPath("$.code").value(10400));
             assertThat(c.getBean(Calls.class).count).hasValue(0);
         });

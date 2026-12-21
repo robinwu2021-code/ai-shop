@@ -29,6 +29,7 @@ import ai.neargo.shop.food.policy.KitchenQuantityPolicy;
 import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 
+import ai.neargo.shop.food.service.support.OrderBatchLock;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,6 +62,7 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
     private final OrderComponentMapper components;
     private final ObjectMapper json;
     private final TransactionTemplate write;
+    private final OrderBatchLock batchLock;
 
     public KitchenReturnServiceImpl(
             ReturnMapper returns,
@@ -85,6 +87,8 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
         this.components = components;
         this.json = json;
         write = new TransactionTemplate(manager);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        batchLock = new OrderBatchLock(batches, manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
@@ -152,21 +156,12 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                         req.version().toString(),
                         req.reason(),
                         json.writeValueAsString(new TreeMap<>(desired)));
+        // 退菜单的批次号不会变：锁外先读出来，由下单模块锁批次，锁里开退菜自己的事务
+        var initial = DataScopeContext.executeWithoutScope(() -> head(entity, store, number, false));
         return DataScopeContext.executeWithoutScope(
-                () ->
+                () -> batchLock.hold(entity, store, initial.getBatchNo(), null, batch ->
                         write.execute(
                                 tx -> {
-                                    var initial = head(entity, store, number, false);
-                                    var batch =
-                                            batches.selectOne(
-                                                    Wrappers.<FnbOrderBatch>lambdaQuery()
-                                                            .eq(FnbOrderBatch::getEntityNo, entity)
-                                                            .eq(FnbOrderBatch::getStoreNo, store)
-                                                            .eq(
-                                                                    FnbOrderBatch::getBatchNo,
-                                                                    initial.getBatchNo())
-                                                            .last("FOR UPDATE"));
-                                    if (batch == null) throw missing();
                                     var row = head(entity, store, number, true);
                                     var prior =
                                             actions.selectList(
@@ -241,8 +236,9 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                                                         ? line.getQty()
                                                         : returnedComponent.getQty();
                                         KitchenQuantityPolicy.positive(item.getQty());
-                                        var allocation =
-                                                allocations.selectOne(
+                                        // 未付的后付堂食没有零售订单，退菜行上就没有行分配的引用：这时只按批次行（或组件）的数量核对。
+                                            var allocation = item.getCoreLineAllocationRef() == null ? null :
+                                                    allocations.selectOne(
                                                         Wrappers
                                                                 .<FnbCoreLineAllocation>
                                                                         lambdaQuery()
@@ -259,16 +255,17 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                                                                         FnbCoreLineAllocation
                                                                                 ::getFoodLineNo,
                                                                         item.getFoodLineNo()));
-                                        if (allocation == null
-                                                || item.getQty().compareTo(allocation.getQty()) > 0
-                                                || allocation.getQty().compareTo(originalQty) != 0
-                                                || selectedComponent != null
-                                                        && !selectedComponent
-                                                                .getSourceComponentRef()
-                                                                .equals(
-                                                                        allocation
-                                                                                .getSourceComponentRef()))
-                                            throw conflict();
+                                        if (item.getCoreLineAllocationRef() == null
+                                                    ? item.getQty().compareTo(originalQty) > 0
+                                                    : allocation == null
+                                                            || item.getQty().compareTo(allocation.getQty()) > 0
+                                                            || allocation.getQty().compareTo(originalQty) != 0
+                                                            || selectedComponent != null
+                                                                    && !selectedComponent
+                                                                            .getSourceComponentRef()
+                                                                            .equals(allocation
+                                                                                    .getSourceComponentRef()))
+                                                throw conflict();
                                         var targets =
                                                 queue.stream()
                                                         .filter(
@@ -426,7 +423,7 @@ public class KitchenReturnServiceImpl implements KitchenReturnService {
                                     audit.setDeleted(0);
                                     actions.insert(audit);
                                     return new HandledVO(audit.getActionNo(), number, "HANDLED");
-                                }));
+                                })));
     }
 
     public static BigDecimal quantity(BigDecimal returning, BigDecimal target, BigDecimal line) {

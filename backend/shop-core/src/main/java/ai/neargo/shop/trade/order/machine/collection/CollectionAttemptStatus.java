@@ -9,7 +9,8 @@ import java.util.Set;
 
 /**
  * 收款尝试（{@code ord_terminal_payment}：刷卡、收款码、付款链接）的状态、分组和允许的变化，只写在这里。
- * 刷卡和收款码两个服务都用 {@link #move} 改状态。
+ * 刷卡和收款码两个服务都用 {@link #move} 或 {@link #settle} 改状态，别处不直接写 {@code status} 列
+ * （{@code CollectionAttemptStatusGateTest}）。
  */
 public final class CollectionAttemptStatus {
 
@@ -48,12 +49,27 @@ public final class CollectionAttemptStatus {
     /** 当前状态在 {@code from} 里才改成 {@code to}；占用中的清掉收尾时间，不占用的记上 */
     public static UpdateWrapper<OrdTerminalPayment> move(String tenantNo, String attemptNo, Set<String> from, String to,
                                                          LocalDateTime now) {
+        return checked(tenantNo, attemptNo, from, to).set("settled_at", ACTIVE.contains(to) ? null : now)
+                .set("updated_at", now).setSql("version=version+1");
+    }
+
+    /**
+     * 支付结果落定（已收、判为异常）：规则同 {@link #move}，收尾时间一律记上 —— 异常收款虽然还占着订单，
+     * 钱已经到帐，到帐时刻要留给对帐与退回。
+     */
+    public static UpdateWrapper<OrdTerminalPayment> settle(String tenantNo, String attemptNo, Set<String> from,
+                                                           String to, LocalDateTime now) {
+        return checked(tenantNo, attemptNo, from, to).set("settled_at", now).set("updated_at", now)
+                .setSql("version=version+1");
+    }
+
+    private static UpdateWrapper<OrdTerminalPayment> checked(String tenantNo, String attemptNo, Set<String> from,
+                                                             String to) {
         for (String f : from) {
             if (!NEXT.get(f).contains(to)) throw new IllegalArgumentException("收款尝试不能从 " + f + " 改到 " + to);
         }
         return new UpdateWrapper<OrdTerminalPayment>().eq("tenant_no", tenantNo).eq("attempt_no", attemptNo)
-                .in("status", from).set("status", to).set("settled_at", ACTIVE.contains(to) ? null : now)
-                .set("updated_at", now).setSql("version=version+1");
+                .in("status", from).set("status", to);
     }
 
     private static Set<String> with(Set<String> base, String... more) {

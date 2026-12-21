@@ -30,13 +30,15 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人
-     * @param paymentMethod 终端收款的实际付款方式（CARD / APPLE_PAY / GOOGLE_PAY / CARD_WEB），其余为空
+     * @param paymentMethod 实际付款工具，CARD 本身不能区分实体刷卡和线上信用卡
+     * @param payEntry 原始受理入口，旧单可空
+     * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */
     public record Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
-                          String payDocumentNo, String confirmedBy, String paymentMethod) {
+                          String payDocumentNo, String confirmedBy, String paymentMethod, String payEntry, String refundRoute) {
         public Payment(String kind, String channel, long amountMinor, Long at, String channelTradeNo,
                        String payDocumentNo, String confirmedBy) {
-            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null);
+            this(kind, channel, amountMinor, at, channelTradeNo, payDocumentNo, confirmedBy, null, null, null);
         }
     }
 

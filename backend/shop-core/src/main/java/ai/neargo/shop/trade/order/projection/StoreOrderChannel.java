@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.projection;
 
 import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
 
 /**
  * 门店订单的下单渠道 {@code order_channel}（建单时写定）：外部平台导入 → PLATFORM；门店收银、代客录入，
@@ -15,8 +16,8 @@ public final class StoreOrderChannel {
     private StoreOrderChannel() {}
 
     public static String of(String admissionKind, String fulfillment) {
-        if ("CHANNEL".equals(admissionKind)) return PLATFORM;
-        if ("STORE_SALE".equals(admissionKind) || "MANUAL_OFFLINE".equals(admissionKind)) return STORE;
+        if (Admission.CHANNEL.equals(admissionKind)) return PLATFORM;
+        if (Admission.STORE_SALE.equals(admissionKind) || Admission.MANUAL_OFFLINE.equals(admissionKind)) return STORE;
         if (fulfillment == null || Fulfillments.DINE_IN.equals(fulfillment)
                 || Fulfillments.APPOINTMENT.equals(fulfillment)) return STORE;
         return ONLINE;

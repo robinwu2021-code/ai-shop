@@ -8,8 +8,9 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
+import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
-import ai.neargo.shop.promotion.service.CouponService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,24 +38,30 @@ import java.util.List;
 @RestController
 public class BizCouponController {
 
-    private final CouponService couponService;
+    /** 建、改、停、看：会员营销库 ent_template（TDD-券迁移 P1） */
+    private final CouponTemplateService templates;
+    /** 发放与发放记录：会员营销库 ent_issue_batch / ent_grant / ent_instance */
+    private final CouponGrantService grants;
+    /** 到店核销：仍是旧券链，P3 迁走 */
     private final CouponRedeemService redeemService;
 
-    public BizCouponController(CouponService couponService, CouponRedeemService redeemService) {
-        this.couponService = couponService;
+    public BizCouponController(CouponTemplateService templates, CouponGrantService grants,
+                               CouponRedeemService redeemService) {
+        this.templates = templates;
+        this.grants = grants;
         this.redeemService = redeemService;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/coupons")
     public List<CouponVO> coupons(@RequestParam(defaultValue = "false") boolean includeEnded) {
-        return couponService.list(BizContext.requireMerchantNo(), includeEnded);
+        return templates.list(BizContext.requireMerchantNo(), includeEnded);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/coupons/{couponNo}")
     public CouponVO coupon(@PathVariable String couponNo) {
-        return couponService.detail(BizContext.requireMerchantNo(), couponNo);
+        return templates.detail(BizContext.requireMerchantNo(), couponNo);
     }
 
     /**
@@ -63,8 +70,8 @@ public class BizCouponController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PostMapping("/biz/coupons")
-    public CouponVO save(@RequestBody CouponSaveCmd cmd) {
-        return couponService.save(BizContext.requireMerchantNo(), cmd,
+    public CouponVO save(@RequestBody @Valid CouponSaveCmd cmd) {
+        return templates.save(BizContext.requireMerchantNo(), cmd,
                 SecurityUtils.currentUserNo());
     }
 
@@ -72,7 +79,7 @@ public class BizCouponController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @PutMapping("/biz/coupons/{couponNo}/status")
     public CouponVO setStatus(@PathVariable String couponNo, @RequestBody @Valid StatusReq req) {
-        return couponService.setStatus(BizContext.requireMerchantNo(), couponNo, req.status());
+        return templates.setStatus(BizContext.requireMerchantNo(), couponNo, req.status());
     }
 
     /**
@@ -87,7 +94,7 @@ public class BizCouponController {
     public CouponIssueVO issue(@PathVariable String couponNo, @RequestBody IssueReq req,
             @RequestHeader(value = "Idempotency-Key", required = false)
             @Pattern(regexp = "\\S(?:.{0,62}\\S)?") String requestKey) {
-        return couponService.issue(BizContext.requireMerchantNo(), couponNo, req.segmentNo(),
+        return grants.issue(BizContext.requireMerchantNo(), couponNo, req.segmentNo(),
                 req.audiences(), SecurityUtils.currentUserNo(), requestKey, Boolean.TRUE.equals(req.reachableOnly()));
     }
 
@@ -95,7 +102,7 @@ public class BizCouponController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
     @GetMapping("/biz/coupon-issues")
     public List<CouponIssueVO> issues(@RequestParam(required = false) String couponNo) {
-        return couponService.issues(BizContext.requireMerchantNo(), couponNo);
+        return grants.issues(BizContext.requireMerchantNo(), couponNo);
     }
 
     // ------------------------------------------------------------------ 到店核销（P6）

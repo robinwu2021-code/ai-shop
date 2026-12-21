@@ -256,8 +256,7 @@ public class DiningIdentityServiceImpl implements DiningIdentityService {
                                                             .eq(FnbCheck::getEntityNo, e)
                                                             .eq(FnbCheck::getStoreNo, s)
                                                             .eq(FnbCheck::getCheckNo, req.checkNo())
-                                                            .eq(FnbCheck::getStatus, "OPEN")
-                                                            .last("FOR UPDATE"))
+                                                            .eq(FnbCheck::getStatus, "OPEN"))
                                             == null) {
                                 forbidden();
                             }

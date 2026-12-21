@@ -278,8 +278,28 @@ export const KEY_OWNERS = {
     ]
   },
   "template_version_no": {
-    "table": "ent_template_version",
+    "table": "ent_template",
     "col": "version_no",
+    "scope": [
+      {
+        "from": "tenant_no",
+        "to": "tenant_no"
+      }
+    ]
+  },
+  "cost_rule_version_no": {
+    "table": "pmt_brand_cost_rule",
+    "col": "rule_version_no",
+    "scope": [
+      {
+        "from": "tenant_no",
+        "to": "tenant_no"
+      }
+    ]
+  },
+  "quota_reservation_no": {
+    "table": "pmt_reservation",
+    "col": "reservation_no",
     "scope": [
       {
         "from": "tenant_no",
@@ -499,7 +519,7 @@ export const NAME_COLLISIONS = {
   "current_version_no": "pmt_activity指活动版本，ent_template指权益模板版本，须按所属表限定。",
   "biz_no": "通道消息、储值凭证和权益异常各自按biz_type解释的多态业务号。 外部记账保留来源业务值、通知按biz_type保存业务引用，两者均不构成通用业务主表。",
   "account_no": "mch_payout_account为银行出款账户；sv_account为储值账户。",
-  "version_no": "活动版本和权益模板版本各自发号；活动子表指pmt_activity_version，ent_template_version自持权益版本。",
+  "version_no": "活动版本和权益模板版本各自发号；活动子表指pmt_activity_version，ent_template每行一版、自持权益版本。",
   "resource_no": "共用人员或物理资源在mch_resource；幂等结果与对账差异按各自资源类型解释，不可仅按同名字段关联。；统一扩展：幂等结果和对账差异按对应资源类型解释，不是同一实体。 实际资源段/桶引用tenant/entity内的mch_resource；品牌受众和费用快照保存营销资源与版本，须按其资源类型解释，不能连到人员或物理资源。",
   "actor_no": "审计操作人可为商家账号、运营或系统，必须结合actor_type解释。mch_pay_service_application按actor_realm区分OPERATOR/MERCHANT，不是任何账号族的通用外键。 零售选品、外部记账、品牌受众及营销命令保存原授权上下文中的操作人审计值，不因同名字段就归入统一账号族。 POS 员工 PIN 和恢复挑战按 subject_kind 及 tenant/entity/store 解释 actor_no。",
   "decision_no": "Core订单源决定与旧券迁移永久源决定分别发号。 渠道售后ord_channel_after_sale是另一决定族，仅同族明细按tenant/entity/store/admission限定引用。",
@@ -903,7 +923,8 @@ export const COLLISION_MEMBERS = {
     "pay_ent_exception",
     "prn_request",
     "ord_offline_record",
-    "notify_message"
+    "notify_message",
+    "ent_ledger"
   ],
   "account_no": [
     "mch_payout_account",
@@ -917,7 +938,7 @@ export const COLLISION_MEMBERS = {
     "ord_manual_service_admission"
   ],
   "version_no": [
-    "ent_template_version",
+    "ent_template",
     "pmt_activity_version",
     "pmt_activity_scope",
     "pmt_recharge_tier",
@@ -1169,14 +1190,14 @@ export const COLLISION_MEMBERS = {
     "sv_recharge",
     "pmt_recharge_intent",
     "mch_plan_purchase_action",
-    "ord_invoice_data_fill"
+    "ord_invoice_data_fill",
+    "ent_grant"
   ],
   "template_no": [
     "prd_spec_template",
     "sys_notify_log",
     "ful_freight_template",
     "ent_template",
-    "ent_template_version",
     "ent_issue_policy",
     "ent_issue_recipient",
     "ent_sale_reservation",
@@ -1216,7 +1237,9 @@ export const COLLISION_MEMBERS = {
     "pmt_brand_coupon_command",
     "pmt_brand_cost_source",
     "pmt_brand_cost_fact",
-    "pmt_reservation"
+    "pmt_reservation",
+    "ent_grant",
+    "ent_use_intent"
   ],
   "log_no": [
     "mch_staff_log",

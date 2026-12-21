@@ -1,0 +1,54 @@
+package ai.neargo.shop.food.dto;
+
+import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
+import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
+import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+/**
+ * 下单（批次）接口新格式的请求体（09-API设计 §0.6：一律 POST，路径不放编号）。
+ *
+ * <p>写法同 {@link CheckCommands}：原来在路径里的编号加原来的请求体，平铺在同一层，原请求对象不动。
+ * 商家端不传 {@code storeNo} 就是当前门店；顾客端下单必须给门店，原来在查询参数里的 {@code sessionNo} 挪进请求体。
+ */
+public final class BatchCommands {
+    private BatchCommands() {
+    }
+
+    public record Place(@Size(max = 32) String storeNo, @JsonUnwrapped @Valid @NotNull CreateStaffDiningOrderReq order) {
+    }
+
+    public record Get(@NotBlank @Size(max = 32) String batchNo) {
+    }
+
+    public record ListAll(@Size(max = 32) String storeNo, @JsonUnwrapped @Valid ListDiningBatchesQuery query) {
+    }
+
+    public record Cancel(
+            @NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull CancelDiningOrderReq change) {
+    }
+
+    public record Handover(@NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull HandoverReq handover) {
+    }
+
+    public record ConfirmPacking(
+            @NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull PackingReq packing) {
+    }
+
+    public record VerifyPickup(
+            @NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull VerifyPickupReq pickup) {
+    }
+
+    public record CustomerPlace(
+            @NotBlank @Size(max = 32) String storeNo,
+            @Size(max = 32) String sessionNo,
+            @JsonUnwrapped @Valid @NotNull CreateDiningOrderReq order) {
+    }
+
+    public record CustomerGet(@NotBlank @Size(max = 32) String batchNo, @Size(max = 32) String sessionNo) {
+    }
+}

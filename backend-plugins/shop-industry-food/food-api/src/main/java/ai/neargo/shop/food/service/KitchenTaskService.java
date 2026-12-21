@@ -19,6 +19,14 @@ import java.util.List;
 public interface KitchenTaskService {
     FrozenRoutes freezeRoutes(String entity, String store, List<String> skus);
     TicketVO accepted(String entity, String store, String batch, String dispatchKey);
+
+    /**
+     * 给出的批次里，哪些还没有制作出品单（定时出品已登记的算有）。补做用：受理了却没进厨房的批次由调用方再调
+     * {@link #accepted} 补建。只有本地实现提供。
+     */
+    default List<String> withoutMakeTicket(String entity, List<String> batches) {
+        throw new UnsupportedOperationException();
+    }
     List<TaskVO> queue(String entity, String store, String station, String batch);
     EventVO act(String entity, String store, String actor, String task, TaskActionReq req, String key);
     TicketVO remake(String entity, String store, String actor, String task, RemakeReq req, String key);

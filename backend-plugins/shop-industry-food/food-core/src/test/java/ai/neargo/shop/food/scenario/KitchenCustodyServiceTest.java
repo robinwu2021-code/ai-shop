@@ -163,6 +163,25 @@ class KitchenCustodyServiceTest {
                 .isInstanceOf(BizException.class);
     }
 
+    @Test void postpayDineInWithoutARetailOrderHandsOverWithEmptyOrderScope() {
+        var batch=new FnbOrderBatch(); batch.setEntityNo("E"); batch.setStoreNo("S"); batch.setBatchNo("B");
+        batch.setStatus("ACCEPTED"); batch.setFulfillment("DINE_IN"); batch.setPayMode("POSTPAY");
+        batch.setCheckNo("CHECK"); batch.setFrozenRequest("{}");
+        when(batches.selectOne(any())).thenReturn(batch);
+        when(bindings.selectOne(any())).thenReturn(null); when(bindings.selectCount(any())).thenReturn(0L);
+        when(allocations.selectList(any())).thenReturn(List.of());
+        serve("serve-1");
+        var receipt=service.custodyReceipts("E","S","B").getFirst();
+        assertThat(receipt.orderNo()).isNull(); assertThat(receipt.bindingNo()).isNull();
+        assertThat(receipt.sources().getFirst().originalLines()).isEmpty();
+        // 没有零售订单，就没有要回报给零售的履约
+        assertThat(receipt.coreDeliveryPending()).isFalse();
+        assertThat(task.getServedQty()).isEqualByComparingTo("1");
+        // 曾经有过对应关系（哪怕已不是绑定状态）的批次不算
+        when(bindings.selectCount(any())).thenReturn(1L);
+        assertThatThrownBy(() -> serve("serve-2")).isInstanceOf(BizException.class);
+    }
+
     @Test void deniesUnboundOriginalScopeAndUnownedBatch() {
         when(bindings.selectOne(any())).thenReturn(null);
         assertThatThrownBy(() -> pack("1","pack-1")).isInstanceOf(BizException.class);
@@ -195,6 +214,10 @@ class KitchenCustodyServiceTest {
     private CustodyReceiptVO pack(String qty,String key) {
         return service.confirmPacking("E","S","A","B",new PackingReq(
                 List.of(new HandoverLine("L",new BigDecimal(qty))),"checked"),key);
+    }
+    private HandoverVO serve(String key) {
+        return service.handover("E","S","A","B",new HandoverReq("DINE_IN",
+                List.of(new HandoverLine("L",new BigDecimal("1"))),"handover",null,null),key);
     }
     private HandoverVO handover(String qty,String key) {
         return service.handover("E","S","A","B",new HandoverReq("DELIVERY",

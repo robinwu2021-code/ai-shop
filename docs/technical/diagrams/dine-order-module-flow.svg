@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 842" width="960" height="842" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
+<title>订单模块流程：试算、确认、占用、建单、分帐、收款、付清、退款</title>
+<desc>要算的行来自预点单的批次行（后付）或购物车行（先付）。订单模块依次试算（按固定顺序：活动、券、人工促销、费用与税、储值、积分、抹零）、确认重算（不一致回到试算）、占用权益（锁券、预占积分与储值）、建单、可选分帐、收款（一笔或多笔，现金找零）、付清后核销权益并发订单已付事件；取消或超时释放权益并取消订单；退款按行的分摊结果计算。左侧是券、积分、储值等外部模块在各步的参与，右侧是各步写的交易库表。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
+<rect width="960" height="842" fill="#ffffff"/>
+<rect x="30" y="80" width="200" height="690" rx="8" fill="none" stroke="#888780" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="42" y="100" text-anchor="start" font-size="12" font-weight="600" fill="#5F5E5A">外部模块 · 各管各的账</text>
+<rect x="730" y="80" width="200" height="690" rx="8" fill="none" stroke="#888780" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="742" y="100" text-anchor="start" font-size="12" font-weight="600" fill="#5F5E5A">订单模块写的表 · 交易库</text>
+<rect x="270" y="40" width="420" height="56" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="480.0" y="63" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">要算的行</text>
+<text x="480.0" y="83" text-anchor="middle" font-size="12" fill="#5F5E5A">后付：预点单的批次行 · 先付：购物车行</text>
+<path d="M480 96 L480 118" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="122" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="145" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">试算</text>
+<text x="480.0" y="165" text-anchor="middle" font-size="12" fill="#993C1D">报价.quote · 活动→券→人工促销→费用与税→储值→积分→抹零</text>
+<path d="M480 178 L480 200" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="204" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="227" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">确认</text>
+<text x="480.0" y="247" text-anchor="middle" font-size="12" fill="#993C1D">报价.confirm · 同一算法重算；不一致则回到试算</text>
+<path d="M270 222 L252 222 L252 166 L266 166" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M480 260 L480 282" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="286" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="309" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">占用权益</text>
+<text x="480.0" y="329" text-anchor="middle" font-size="12" fill="#993C1D">权益.reserve · 锁券、预占积分与储值</text>
+<path d="M480 342 L480 364" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="368" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">建单</text>
+<text x="480.0" y="411" text-anchor="middle" font-size="12" fill="#993C1D">订单.place · 订单待付款，报价标为已用</text>
+<path d="M480 424 L480 446" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="450" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="473" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">分帐（可选）</text>
+<text x="480.0" y="493" text-anchor="middle" font-size="12" fill="#993C1D">分帐.split · 按人、按金额或按菜生成每人份额</text>
+<path d="M480 506 L480 528" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="532" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="555" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">收款</text>
+<text x="480.0" y="575" text-anchor="middle" font-size="12" fill="#993C1D">收款.collect · 一笔或多笔；现金算找零</text>
+<path d="M480 588 L480 610" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="614" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="637" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">付清</text>
+<text x="480.0" y="657" text-anchor="middle" font-size="12" fill="#993C1D">权益.commit → 订单已付 → 发「订单已付」事件</text>
+<path d="M480 670 L480 692" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="270" y="696" width="420" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="480.0" y="719" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">退款（退菜或售后）</text>
+<text x="480.0" y="739" text-anchor="middle" font-size="12" fill="#993C1D">退款.refund · 按行的分摊结果算可退金额</text>
+<line x1="270" y1="150" x2="220" y2="150" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="122" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="145" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">券、积分、储值</text>
+<text x="130.0" y="165" text-anchor="middle" font-size="12" fill="#5F5E5A">查可用范围与可抵金额</text>
+<line x1="690" y1="150" x2="740" y2="150" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="122" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="145" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">报价、报价行、分摊</text>
+<text x="830.0" y="165" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_price_quote*</text>
+<line x1="270" y1="314" x2="220" y2="314" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="286" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="309" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">券、积分、储值</text>
+<text x="130.0" y="329" text-anchor="middle" font-size="12" fill="#5F5E5A">锁券、预占，不真正扣</text>
+<line x1="690" y1="314" x2="740" y2="314" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="286" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="309" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">权益授权</text>
+<text x="830.0" y="329" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_price_quote_allocation</text>
+<line x1="690" y1="396" x2="740" y2="396" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="368" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="391" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">订单、订单行</text>
+<text x="830.0" y="411" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_store_order、ord_item</text>
+<line x1="690" y1="478" x2="740" y2="478" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="450" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="473" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">分帐方案、份额</text>
+<text x="830.0" y="493" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_split_plan、_share</text>
+<line x1="690" y1="560" x2="740" y2="560" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="532" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="555" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">付款记录</text>
+<text x="830.0" y="575" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_payment、ord_pay_group</text>
+<path d="M270 560 L224 560" fill="none" stroke="#1b1f27" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="40" y="532" width="180" height="56" rx="8" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="555" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">取消或超时</text>
+<text x="130.0" y="575" text-anchor="middle" font-size="12" fill="#5F5E5A">释放券与积分，订单取消</text>
+<line x1="270" y1="642" x2="220" y2="642" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="614" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="637" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">券、积分、储值</text>
+<text x="130.0" y="657" text-anchor="middle" font-size="12" fill="#5F5E5A">核销、真正扣减</text>
+<line x1="270" y1="724" x2="220" y2="724" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="40" y="696" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="130.0" y="719" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">券、积分、储值</text>
+<text x="130.0" y="739" text-anchor="middle" font-size="12" fill="#5F5E5A">退不退见待定 O-7</text>
+<line x1="690" y1="724" x2="740" y2="724" stroke="#888780" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="740" y="696" width="180" height="56" rx="8" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="830.0" y="719" text-anchor="middle" font-size="14" font-weight="600" fill="#1b1f27">售后、退款</text>
+<text x="830.0" y="739" text-anchor="middle" font-size="12" fill="#5F5E5A">ord_after_sale 等</text>
+<rect x="270" y="784" width="14" height="14" rx="3" fill="#FAECE7" stroke="#993C1D" stroke-width="1"/>
+<text x="292" y="795" text-anchor="start" font-size="12" fill="#5F5E5A">订单模块（交易库）</text>
+<rect x="426" y="784" width="14" height="14" rx="3" fill="#ffffff" stroke="#888780" stroke-width="1"/>
+<text x="448" y="795" text-anchor="start" font-size="12" fill="#5F5E5A">外部模块 / 表</text>
+<rect x="570" y="784" width="14" height="14" rx="3" fill="#F4F5F7" stroke="#888780" stroke-width="1"/>
+<text x="592" y="795" text-anchor="start" font-size="12" fill="#5F5E5A">入口与分支</text>
+<text x="270" y="820" text-anchor="start" font-size="12" fill="#5F5E5A">两个场景共用这一条：后付由结帐模块在发起结帐时调用，先付由下单模块在下单时调用。</text>
+</svg>

@@ -4,10 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
@@ -42,11 +40,13 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
+import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -64,7 +64,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -77,6 +76,14 @@ import java.util.function.Supplier;
 public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.food.port.OfflineCartReplayPort {
     private DiningIdentityService diningIdentity;
     private ServiceSlotLifecycle serviceSlots;
+
+    @Autowired(required = false)
+    public void setSessionService(ObjectProvider<DiningSessionService> sessionService) {
+        this.sessionService = sessionService::getIfAvailable;
+    }
+
+    /** 无桌的车要先有一条买家会话；会话表归入桌，这里只经它的服务去建。 */
+    private Supplier<DiningSessionService> sessionService = () -> null;
 
     @Autowired(required = false)
     public void setDiningIdentity(DiningIdentityService identity) {
@@ -203,6 +210,100 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     @Override
+    public int closeCheckCarts(String entity, String store, String check, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(check);
+        return scoped(
+                () ->
+                        carts.update(
+                                null,
+                                Wrappers.<FnbCheckCart>lambdaUpdate()
+                                        .eq(FnbCheckCart::getEntityNo, entity)
+                                        .eq(FnbCheckCart::getStoreNo, store)
+                                        .eq(FnbCheckCart::getCheckNo, check)
+                                        .eq(FnbCheckCart::getStatus, "OPEN")
+                                        .setSql("version=version+1")
+                                        .set(FnbCheckCart::getStatus, "CLOSED")
+                                        .set(FnbCheckCart::getUpdatedBy, actor)
+                                        .set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
+    public void lockForPlacement(String entity, String store, String number, long version, String actor, String key) {
+        context(entity, store, actor, key);
+        CartInputPolicy.key(number);
+        scoped(() -> command("LOCK_CART", entity, store, actor, key, List.of(number, version),
+                OperationResultVO.class, () -> {
+                    if (submitting(entity, store, number, version, actor) != 1) conflict();
+                    var row = head(entity, store, number, false);
+                    return new OperationResultVO(new OperationVO(record(row, actor, key, "LOCK_CART"),
+                            "SUCCEEDED", row.getVersion(), number));
+                }));
+        // 同键重试拿到的是上次的回执。那次锁车之后如果超时被退回了「开着」，这里再锁一次；
+        // 车已经不是这个版本、或者已经关了，就是冲突。
+        scoped(() -> {
+            submitting(entity, store, number, version, actor);
+            var row = head(entity, store, number, false);
+            if (!"SUBMITTING".equals(row.getStatus()) || row.getVersion() != version) conflict();
+            return null;
+        });
+    }
+
+    private int submitting(String entity, String store, String number, long version, String actor) {
+        return carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getVersion, version)
+                .eq(FnbCheckCart::getStatus, "OPEN")
+                .set(FnbCheckCart::getStatus, "SUBMITTING")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now()));
+    }
+
+    @Override
+    public int closePlaced(String entity, String store, String number, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).in(FnbCheckCart::getStatus, "SUBMITTING", "OPEN")
+                .setSql("version=version+1").set(FnbCheckCart::getStatus, "CLOSED")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
+    public int unlockPlacement(String entity, String store, String number, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
+                .set(FnbCheckCart::getStatus, "OPEN")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
+    public int settleStaleSubmissions(Instant before, int limit) {
+        return scoped(() -> {
+            int settled = 0;
+            var stale = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
+                    .eq(FnbCheckCart::getStatus, "SUBMITTING")
+                    .lt(FnbCheckCart::getUpdatedAt, LocalDateTime.ofInstant(before, ZoneOffset.UTC))
+                    .orderByAsc(FnbCheckCart::getId).last("LIMIT " + Math.max(1, Math.min(limit, 500))));
+            for (var cart : stale) {
+                // 只读批次表：这辆车名下的批次走到哪了，决定车怎么收尾。
+                if (carts.acceptedPlacementCount(cart.getEntityNo(), cart.getCartNo()) != 0) {
+                    settled += closePlaced(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), "SYSTEM");
+                } else if (carts.activePlacementCount(cart.getEntityNo(), cart.getCartNo()) == 0) {
+                    settled += unlockPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), "SYSTEM");
+                }
+            }
+            return settled;
+        });
+    }
+
+    @Override
     public void requireDiningRoomCart(String entity, String store, String number) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -218,7 +319,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     if (!"OPEN".equals(owner.getServiceState())
                                             || !"POSTPAY".equals(owner.getPayMode())) conflict();
                                     var current = head(entity, store, number, true);
-                                    if (!"OPEN".equals(current.getStatus())
+                                    // 送厨进行中车是「提交中」（下单先锁了车才进到这里）
+                                    if (!List.of("OPEN", "SUBMITTING").contains(current.getStatus())
                                             || !"DINE_IN".equals(current.getFulfillment())
                                             || !snapshot.getCheckNo().equals(current.getCheckNo())
                                             || !snapshot.getVersion().equals(current.getVersion()))
@@ -297,102 +399,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     @Override
-    public CartSessionGrantVO authorizeSession(
-            String entity,
-            String store,
-            String check,
-            String actor,
-            AuthorizeCartSessionReq req,
-            String key) {
-        context(entity, store, actor, key);
-        CartInputPolicy.key(check);
-        if (req == null) bad();
-        CartInputPolicy.key(req.sessionNo());
-        CartInputPolicy.version(req.version());
-        return scoped(
-                () ->
-                        command(
-                                "GRANT_CART",
-                                entity,
-                                store,
-                                actor,
-                                key,
-                                List.of(check, req),
-                                CartSessionGrantVO.class,
-                                () -> {
-                                    var snapshot = session(entity, store, req.sessionNo(), false);
-                                    if (snapshot.getTableNo() == null) missing();
-                                    resources.lock(
-                                            entity,
-                                            store,
-                                            List.of(snapshot.getTableNo()),
-                                            null,
-                                            true);
-                                    check(entity, store, check, true);
-                                    var guest = session(entity, store, req.sessionNo(), true);
-                                    live(guest);
-                                    if (!Objects.equals(snapshot.getTableNo(), guest.getTableNo())
-                                            || guest.getCheckNo() != null
-                                                    && !check.equals(guest.getCheckNo())
-                                            || !Objects.equals(guest.getVersion(), req.version())
-                                            || occupancies.activeForCheck(entity, check).stream()
-                                                    .noneMatch(
-                                                            o ->
-                                                                    guest.getTableNo()
-                                                                            .equals(
-                                                                                    o
-                                                                                            .getTableNo())))
-                                        conflict();
-                                    var scope = json.readTree(guest.getScope());
-                                    if (!scope.isArray() || !hasScope(guest, "TABLE_MENU"))
-                                        missing();
-                                    var next = new ArrayList<String>();
-                                    scope.forEach(n -> next.add(n.asText()));
-                                    if (!next.contains("CHECK_CART")) next.add("CHECK_CART");
-                                    int changed =
-                                            sessions.update(
-                                                    null,
-                                                    Wrappers.<FnbGuestSession>lambdaUpdate()
-                                                            .eq(
-                                                                    FnbGuestSession::getEntityNo,
-                                                                    entity)
-                                                            .eq(FnbGuestSession::getStoreNo, store)
-                                                            .eq(
-                                                                    FnbGuestSession::getSessionNo,
-                                                                    req.sessionNo())
-                                                            .eq(
-                                                                    FnbGuestSession::getVersion,
-                                                                    req.version())
-                                                            .set(FnbGuestSession::getCheckNo, check)
-                                                            .set(
-                                                                    FnbGuestSession::getScope,
-                                                                    json.writeValueAsString(next))
-                                                            .set(
-                                                                    FnbGuestSession::getVersion,
-                                                                    req.version() + 1)
-                                                            .set(
-                                                                    FnbGuestSession::getUpdatedBy,
-                                                                    actor)
-                                                            .set(
-                                                                    FnbGuestSession::getUpdatedAt,
-                                                                    now()));
-                                    if (changed != 1) conflict();
-                                    var audit = new FnbActionLog();
-                                    audit.setEntityNo(entity);
-                                    audit.setStoreNo(store);
-                                    audit.setActionNo(BizKey.next("FACT"));
-                                    audit.setObjectType("GUEST_SESSION");
-                                    audit.setObjectNo(req.sessionNo());
-                                    audit.setAction("GRANT_CART");
-                                    audit.setOperatorNo(actor);
-                                    audit.setRequestNo(FoodCommandFingerprint.hash(key));
-                                    actions.insert(audit);
-                                    return new CartSessionGrantVO(
-                                            req.sessionNo(), check, req.version() + 1);
-                                }));
-    }
-
-    @Override
     public CartResultVO customerCreateCart(
             String store, CartAccess access, CreateCustomerCartReq req, String key) {
         outer();
@@ -428,6 +434,9 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 missing();
             String entity = card.entityNo();
             CartInputPolicy.key(entity);
+            // 两步、中间不包事务：先由入桌建会话（按键防重），再在自己的事务里建车。
+            // 建车失败时留下一条 30 分钟后过期的会话，不用回退；同键重试拿回同一条。
+            String session = scoped(() -> sessionService.get().startBuyerSession(entity, store, access.buyerNo(), key));
             return scoped(
                     () ->
                             command(
@@ -439,15 +448,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     req,
                                     CartResultVO.class,
                                     () -> {
-                                        var guest = new FnbGuestSession();
-                                        guest.setEntityNo(entity);
-                                        guest.setStoreNo(store);
-                                        guest.setSessionNo(BizKey.next("FGST"));
-                                        guest.setBuyerNo(access.buyerNo());
-                                        guest.setTokenHash(digest(BizKey.next("FSEC")));
-                                        guest.setScope("[\"CART_H5\"]");
-                                        guest.setExpiresAt(now().plusMinutes(30));
-                                        sessions.insert(guest);
                                         return new CartResultVO(
                                                 view(
                                                         scheduled(
@@ -456,7 +456,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                         store,
                                                                         access.buyerNo(),
                                                                         null,
-                                                                        guest.getSessionNo(),
+                                                                        session,
                                                                         access.buyerNo(),
                                                                         "H5",
                                                                         req.fulfillment(),
@@ -840,17 +840,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     private FnbCheckCart locked(String entity, String store, String number, CartAccess access) {
-        var snapshot = head(entity, store, number, false);
-        owner(
-                entity,
-                store,
-                snapshot.getCheckNo(),
-                snapshot.getCheckNo() == null ? snapshot.getSessionNo() : null,
-                true);
-        if (access != null) customer(snapshot, access, true);
+        // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
+        // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
-        if (!Objects.equals(snapshot.getCheckNo(), row.getCheckNo())
-                || !Objects.equals(snapshot.getSessionNo(), row.getSessionNo())) conflict();
+        owner(entity, store, row.getCheckNo(), row.getCheckNo() == null ? row.getSessionNo() : null, false);
+        if (row.getCheckNo() != null && businessGuard != null) {
+            businessGuard.assertMutableNow(entity, store, row.getCheckNo());
+        }
+        if (access != null) customer(row, access, false);
         return row;
     }
 
@@ -950,7 +947,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     .eq(FnbCheck::getEntityNo, guest.getEntityNo())
                                     .eq(FnbCheck::getStoreNo, guest.getStoreNo())
                                     .eq(FnbCheck::getCheckNo, guest.getCheckNo())
-                                    .eq(FnbCheck::getStatus, "OPEN"));
+                                    // 结帐中客人还在桌上：会话照样有效（看车、付款）；改车另由写命令拒掉。
+                                    .in(FnbCheck::getStatus, "OPEN", "SETTLING"));
             if (current == null) missing();
         }
         if (hasScope(guest, "CART_H5")) {

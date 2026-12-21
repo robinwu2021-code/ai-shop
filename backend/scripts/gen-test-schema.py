@@ -19,6 +19,7 @@
 表也不在 ai_shop 里，所以要单独生成一份 H2 schema，而不是并进平台那一份 ——
 并进去的话平台的 SchemaDriftTest 会把 17 张 inv_ 表当成平台表来比对。
 """
+import importlib.util
 import pathlib
 import re
 import sys
@@ -385,6 +386,14 @@ def project_migration(path, policies):
     return kept
 
 
+def _print_schema():
+    path = pathlib.Path(__file__).with_name("sync-print-test-schema.py")
+    spec = importlib.util.spec_from_file_location("sync_print_test_schema", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def main():
     # 可选的输出路径：**先生成到别处比对、确认无误再覆盖**。
     # 这个口子是有来由的：这份产物一度与生成器分叉了很久（生成器根本跑不通，
@@ -484,12 +493,18 @@ def main():
             stmt = re.sub(r"^INSERT\s+INTO\b", "INSERT IGNORE INTO", stmt, count=1, flags=re.I)
             fixed.append(_trim_sql_line_ends(stmt))
         out.append("-- 种子数据\n" + "\n".join(fixed) + "\n")
-    out_path.write_text("\n".join(out))
+    sql = "\n".join(out)
+    if len(sys.argv) <= 2:
+        # 打印表以设计 DDL 为准，不是迁移重放的旧结构。放在生成器里做：曾经是要人记得再跑一步，
+        # 漏跑就把旧打印表写回来、丢掉 file_export / job_cursor，已付款订单的用例全红。
+        sql = _print_schema().apply(sql)
+    out_path.write_text(sql)
     try:
         shown = out_path.relative_to(ROOT)
     except ValueError:
         shown = out_path
-    print(f"wrote {shown}: {len(order)} tables, {len(seeds)} seeds")
+    count = len(re.findall(r"^CREATE TABLE IF NOT EXISTS ", sql, re.M))
+    print(f"wrote {shown}: {count} tables, {len(seeds)} seeds")
     return 0
 
 
@@ -872,6 +887,10 @@ def replay_statements(statements, tables, order, seeds, renames, altered):
               and "updated_by='v764'" in low and "pattern='/biz/store/snapshots/members'" in low):
             # V764 把 V763 的会员快照规则改为组合鉴权。子查询只读取已生成的资源种子。
             seeds.append((None, [], stmt))
+        elif (low.startswith("delete from sys_api_action_rule")
+              and "created_by='sys:v763'" in low and "pattern='/biz/store/snapshots/members'" in low):
+            # 与上一条成对：重放时 V763 会把单码规则再补一遍，先清掉它，V764 的改写才不撞唯一键。
+            seeds.append((None, [], stmt))
         elif (permission_seed := _h2_permission_seed(stmt)) is not None:
             seeds.append((None, [], permission_seed))
         elif low.startswith("update ") or low.startswith("delete from"):
@@ -1162,6 +1181,9 @@ def _apply_action(table, action, cols):
         if table == "ord_price_quote" and name == "ord_price_quote_chk_1" and len(cols) == before:
             # V558's first, unnamed CHECK (status values) gets this MySQL name; V746 replaces it.
             cols[:] = [c for c in cols if not re.match(r"^\s*CHECK \(\(CASE status WHEN 'READY'", c)]
+        if table == "pmt_quota" and name == "pmt_quota_chk_1" and len(cols) == before:
+            # V723's first, unnamed CHECK (activity-only target) gets this MySQL name; V773 widens it.
+            cols.remove("    CHECK (target_type='ACTIVITY' AND activity_no=target_no)")
         if len(cols) == before:
             raise SystemExit(f"✗ DROP CHECK {table}.{name}：约束不存在")
         return

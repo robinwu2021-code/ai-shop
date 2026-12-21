@@ -821,6 +821,7 @@ class BizEndpointPermTest {
                     // 提现（V288 新增）：与结算同一把权限 —— 能看账的才能提钱
                     // 商家端支付（TDD-支付服务-I5接入层 S8）：默认只有主体属主；店长也不碰钱
                     // M5a.5：同一组能力改走业务服务 /biz/payment（旧 /biz/pay 过渡一个版本后删），码逐个对应
+                    put("/biz/payment/terminal-profile", BizPerms.PAY_COLLECT);
                     put("/biz/payment/collection", BizPerms.PAY_COLLECT);
                     put("/biz/payment/refund", BizPerms.PAY_REFUND);
                     put("/biz/payment/statement", BizPerms.PAY_STATEMENT);

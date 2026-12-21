@@ -49,7 +49,7 @@ public class ContentServiceImpl implements ContentService {
     /**
      * 允许的状态流转。<b>与前端的 {@code POST_TRANSITIONS} 是两份，且都要有</b>：
      * 前端那份为了不显示无效按钮，这一份为了防止真的发生。
-     * 与 {@code OrderStateMachine} 同一口径。
+     * 与 {@code LegacyOrderStateCompatibility} 同一口径。
      */
     private static final Map<String, List<String>> TRANSITIONS = Map.of(
             CntPost.PENDING, List.of(CntPost.PASSED, CntPost.REJECTED),

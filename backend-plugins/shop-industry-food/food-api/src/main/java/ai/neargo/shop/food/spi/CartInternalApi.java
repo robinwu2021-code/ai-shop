@@ -1,9 +1,7 @@
 package ai.neargo.shop.food.spi;
 
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
 import ai.neargo.shop.food.dto.CreateCartReq;
@@ -37,9 +35,6 @@ public interface CartInternalApi {
     String ARCHIVE_PATH = "/internal/food/carts/archive";
     @PostExchange(ARCHIVE_PATH)
     OperationResultVO archive(@RequestBody ArchiveCommand command);
-    String AUTHORIZE_PATH = "/internal/food/carts/authorize-session";
-    @PostExchange(AUTHORIZE_PATH)
-    CartSessionGrantVO authorize(@RequestBody AuthorizeCommand command);
     String CUSTOMER_CREATE_PATH = "/internal/food/carts/customer-create";
     @PostExchange(CUSTOMER_CREATE_PATH)
     CartResultVO customerCreate(@RequestBody CustomerCreateCommand command);
@@ -134,24 +129,6 @@ public interface CartInternalApi {
             @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
             @NotBlank @Size(max = 128) String idempotencyKey,
             @Valid @NotNull CartVersionReq request) {
-        @JsonAnySetter
-        public void rejectUnknown(String name, Object value) {
-            throw new IllegalArgumentException("Unknown cart command field");
-        }
-    }
-
-    record AuthorizeCommand(
-            @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
-            @NotBlank @Size(max = 32) String entityNo,
-            @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
-            @NotBlank @Size(max = 32) String storeNo,
-            @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
-            @NotBlank @Size(max = 32) String checkNo,
-            @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
-            @NotBlank @Size(max = 32) String actorNo,
-            @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
-            @NotBlank @Size(max = 128) String idempotencyKey,
-            @Valid @NotNull AuthorizeCartSessionReq request) {
         @JsonAnySetter
         public void rejectUnknown(String name, Object value) {
             throw new IllegalArgumentException("Unknown cart command field");

@@ -1,0 +1,37 @@
+{
+  "_": "测试库里以设计 DDL 为准的表（打印模块及其共用表，Pocket《05-打印模块需求与设计》M2、R6、D4）。sync-print-test-schema.py 按它改写，gen-test-schema.py 生成时自动套用，SchemaDriftTest / SchemaParityTest 按它对账。每迁一个聚合加进 design；设计里已并掉的旧表放 retired，不留过渡表（旧三表随旧入口删；运行态并进打印机表、回执并进投递记录、凭据改存密钥库；ord_print_fact 并进 biz_print_fact）。",
+  "ddlDir": "docs/technical/design/schema/ddl",
+  "design": {
+    "prn_agent": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_template_catalog": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_route_catalog": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_scene_policy": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_request": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "file_export": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "job_cursor": {"ddl": "14-n_job.sql", "db": "n_job"},
+    "prn_printer": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_batch": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_job": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "prn_attempt": {"ddl": "12-n_service.sql", "db": "n_service"},
+    "biz_print_fact": {"ddl": "05-n_trade.sql", "db": "n_trade"}
+  },
+  "retired": [
+    "prn_template_version",
+    "prn_route_version",
+    "prn_policy_version",
+    "prn_simulation_run",
+    "prn_export_task",
+    "prn_operation",
+    "prn_action_log",
+    "prn_store_stream",
+    "prn_incident",
+    "prn_reconcile_cursor",
+    "prn_device",
+    "prn_template",
+    "prn_route",
+    "prn_printer_runtime",
+    "prn_receipt",
+    "prn_credential_version",
+    "ord_print_fact"
+  ]
+}

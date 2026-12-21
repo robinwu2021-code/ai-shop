@@ -80,6 +80,8 @@ class MediaRefCoverageTest {
         NOT_MEDIA.put("sv_voucher.biz_no","储值凭证关联的业务号，注释中的意图是业务意图，不是图片");
         NOT_MEDIA.put("ent_use_allocation.operation_no","核销操作编号，关联使用意图，不是图片地址");
         NOT_MEDIA.put("ent_usage.operation_no","核销操作编号，关联使用意图，不是图片地址");
+        NOT_MEDIA.put("ent_use_intent.operation_no","使用意图号（预占引用），不是图片地址");
+        NOT_MEDIA.put("ent_ledger.biz_no","卡券流水关联的业务号（发放号、使用意图号），注释中的意图是业务意图，不是图片");
         NOT_MEDIA.put("pmt_recharge_intent.intent_no","充值业务意图号，不存上传资产");
         NOT_MEDIA.put("pmt_benefit_intent.intent_no","活动权益业务意图号，不存上传资产");
         NOT_MEDIA.put("sv_hold_allocation.operation_no","储值预占操作号，关联核销意图，不是图片");

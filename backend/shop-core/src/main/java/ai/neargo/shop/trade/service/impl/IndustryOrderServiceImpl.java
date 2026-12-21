@@ -108,7 +108,6 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * Frozen industry quote placement into the original order tables. Source/stock calls never run
@@ -850,9 +849,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : StoreOrderService.KIND_NORMAL);
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
-        subOrders.insert(sub);
-        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.query;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -70,7 +71,7 @@ public class OrderCustomerAccess {
             }
             if ("GUEST".equals(order.getCustomerKind())
                     && order.getUserNo() == null
-                    && "MANUAL_OFFLINE".equals(order.getAdmissionKind())
+                    && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())
                     && order.getIdentityRevision() != null
                     && order.getIdentityRevision() > 0
                     && order.getEntityNo() != null

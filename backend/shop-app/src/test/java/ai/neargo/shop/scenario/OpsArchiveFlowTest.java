@@ -49,7 +49,7 @@ class OpsArchiveFlowTest {
     private ObjectMapper json;
 
     @Autowired
-    private ai.neargo.shop.marketing.coupon.mapper.CouponMappers.CouponMapper couponMapper;
+    private ai.neargo.shop.promotion.service.CouponTemplateService coupons;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -214,26 +214,8 @@ class OpsArchiveFlowTest {
                 .findFirst().orElseThrow();
     }
 
-    /** 直接插一张券 —— 建券没有运营端端点（那是商家侧的事），这里只需要一条能归档的数据 */
     private String seedCoupon(String title) {
-        var c = new ai.neargo.shop.marketing.coupon.entity.MktCoupon();
-        c.setCouponNo("CP-ARC-" + java.util.UUID.randomUUID().toString().substring(0, 8));
-        c.setTitle(title);
-        c.setType(ai.neargo.shop.marketing.coupon.entity.MktCoupon.FULL_CUT);
-        c.setFaceMinor(500L);
-        c.setDiscountRate(0);
-        c.setThresholdMinor(1000L);
-        c.setMaxDiscountMinor(0L);
-        c.setFunder("PLATFORM");
-        c.setTotalCount(100);
-        c.setReceivedCount(0);
-        c.setPerUserLimit(1);
-        long now = System.currentTimeMillis();
-        c.setStartAt(now - 86_400_000L);
-        c.setEndAt(now + 86_400_000L);
-        c.setStatus("ACTIVE");
-        couponMapper.insert(c);
-        return c.getCouponNo();
+        return new CouponFixture(coupons).cash(CouponFixture.PLATFORM, title, 500L, 1000L, 100, 1);
     }
 
     private String opsLogin() throws Exception {

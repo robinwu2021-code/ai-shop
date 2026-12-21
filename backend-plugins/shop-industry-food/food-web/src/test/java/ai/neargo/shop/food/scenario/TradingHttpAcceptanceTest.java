@@ -89,9 +89,9 @@ class TradingHttpAcceptanceTest {
             when(orders.staffCancel("E","A","staff","B1",new CancelDiningOrderReq(8L,"withdraw pending"),"cancel-key")).thenReturn(batch("CANCEL_PENDING",9));
             mvc(c).perform(command(c,"/biz/x/food/stores/A/quotes","{\"cartNo\":\"CART1\",\"version\":7}","quote-key"))
                     .andExpect(jsonPath("$.data.quoteNo").value("Q1")).andExpect(jsonPath("$.data.confirmationDigest").value(HASH));
-            mvc(c).perform(command(c,"/biz/x/food/stores/A/batches",staffOrderBody(),"place-key"))
+            mvc(c).perform(command(c,"/biz/x/food/batch/place",staffOrderBody(),"place-key"))
                     .andExpect(jsonPath("$.data.status").value("UNKNOWN")).andExpect(jsonPath("$.data.orderNo").doesNotExist()).andExpect(jsonPath("$.data.version").value(8));
-            mvc(c).perform(command(c,"/biz/x/food/batches/B1:cancel","{\"version\":8,\"reason\":\"withdraw pending\"}","cancel-key"))
+            mvc(c).perform(command(c,"/biz/x/food/batch/cancel","{\"batchNo\":\"B1\",\"version\":8,\"reason\":\"withdraw pending\"}","cancel-key"))
                     .andExpect(jsonPath("$.data.status").value("CANCEL_PENDING")).andExpect(jsonPath("$.data.version").value(9));
             verify(pricing).staffQuote("E","A","staff",new DiningQuoteReq("CART1",7,null),"quote-key");
             verify(orders).staffPlace("E","A","staff",place,"place-key");
@@ -101,11 +101,11 @@ class TradingHttpAcceptanceTest {
 
     @Test void staffTradingRejectsPrepayForgedActorMissingVersionForeignStoreAndRole() {
         runner.run(c -> {
-            mvc(c).perform(command(c,"/biz/x/food/stores/A/batches",staffOrderBody().replace("POSTPAY","PREPAY"),"key"))
+            mvc(c).perform(command(c,"/biz/x/food/batch/place",staffOrderBody().replace("POSTPAY","PREPAY"),"key"))
                     .andExpect(jsonPath("$.code").value(10400));
             mvc(c).perform(command(c,"/biz/x/food/stores/A/batches",staffOrderBody().replace("{","{\"actorNo\":\"forged\", "),"key"))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc(c).perform(command(c,"/biz/x/food/batches/B1:cancel","{\"reason\":\"withdraw\"}","key"))
+            mvc(c).perform(command(c,"/biz/x/food/batch/cancel","{\"batchNo\":\"B1\",\"reason\":\"withdraw\"}","key"))
                     .andExpect(jsonPath("$.code").value(10400));
             mvc(c).perform(command(c,"/biz/x/food/stores/B/quotes","{\"cartNo\":\"CART1\",\"version\":7}","key"))
                     .andExpect(jsonPath("$.code").value(10403));

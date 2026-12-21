@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
@@ -144,7 +145,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * 交易主干实现。下单链路严格按 TDD-backend §7.1 的八步走。
@@ -1000,7 +1000,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 || OrdSubOrder.REFUNDED.equals(sub.getStatus()))) {
             return null;
         }
-        if ("MANUAL_OFFLINE".equals(sub.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(sub.getAdmissionKind())) {
             return null;
         }
         String title = couponPort.returnedTitleOf(sub.getPayGroupNo());
@@ -2136,7 +2136,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                                             catalog.snapshotHash()),
                                     money));
         } else if (scope.manual()) {
-            hash = CheckoutDigests.hash(legacyCheckoutJson, List.of("MANUAL_OFFLINE", hash));
+            hash = CheckoutDigests.hash(legacyCheckoutJson, List.of(StoreOrderValues.Admission.MANUAL_OFFLINE, hash));
         }
         return new CheckoutEconomicSnapshot(
                 hash,
@@ -2386,7 +2386,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         order.setIdentityRevision(1L);
         order.setPayGroupNo(orderNo);
         order.setAdmissionKind(
-                checkoutScope == null ? "LEGACY_FUNDED" : checkoutScope.admissionKind());
+                checkoutScope == null ? ai.neargo.shop.trade.order.StoreOrderValues.Admission.LEGACY_FUNDED : checkoutScope.admissionKind());
         order.setUserNo(userNo);
         if (counter) {
             order.setCustomerKind(counterPlan.party().kind());
@@ -2394,7 +2394,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             order.setIdentityRevision(counterPlan.party().identityRevision());
             order.setEntityNo(checkoutScope.entityNo());
             order.setStoreNo(checkoutScope.storeNo());
-            order.setCaller("BEAUTY");
+            order.setCaller(ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY);
             order.setOperationNo(counterPlan.operationNo());
         }
         // 积分抵扣计入实付，但**不计入 discountAmount** —— 那一列是营销优惠，
@@ -2577,7 +2577,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 sub.setCustomerKind(counterPlan.party().kind());
                 sub.setGuestNo(counterPlan.party().guestNo());
                 sub.setIdentityRevision(counterPlan.party().identityRevision());
-                sub.setCaller("BEAUTY");
+                sub.setCaller(ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY);
             }
             sub.setEntityNo(g.merchantNo);
             /*
@@ -2686,10 +2686,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
             }
-            sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
             if (checkoutScope != null) sub.setCurrency(order.getCurrency());
-            subOrderMapper.insert(sub);
-            if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+            ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrderMapper, projection, sub);
             bindOrderDocument(DocumentType.TRADE_SUBORDER,
                     new DocumentSource(sub.getTenantNo() == null ? "MAIN" : sub.getTenantNo(),
                             "CORE", "TRADE_SUBORDER", subOrderNo), subDocuments.get(g.key()));
@@ -3011,7 +3009,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
          * 下游一律用解析出来的主单号，别再用入参。
          */
         OrdOrder order = resolveReadableOrder(orderNo, customerAccess.currentReadScope());
-        if ("MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return new OrderPayMethodVO(
                     order.getCurrency(),
                     true,
@@ -3239,8 +3237,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                                     Wrappers.<OrdOrder>lambdaQuery()
                                             .eq(OrdOrder::getTenantNo, "MAIN")
                                             .eq(OrdOrder::getPayGroupNo, orderNo));
-                    if (op != null && "MANUAL_OFFLINE".equals(op.getAdmissionKind())
-                            || order != null && "MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+                    if (op != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
+                            || order != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
                         throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
                     }
                     if (op == null
@@ -3868,7 +3866,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                         ? null : periodPort.openUntil(sub.getPeriodNo(), System.currentTimeMillis());
                 vo = vo.withBatch(sub.getArriveDate(), until);
             }
-            if (!"MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+            if (!StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
                 vo = vo.withPaymentResolution(paymentResolutions.view(order.getPayGroupNo(), userNo));
             }
             return vo.withLogisticsSync(logisticsSyncOf(sub.getStoreOrderNo()));
@@ -3898,7 +3896,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         if (subs.size() == 1) {
             vo = vo.withTrace(traceOf(subs.get(0), surface));
         }
-        if (!"MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (!StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             vo = vo.withPaymentResolution(paymentResolutions.view(order.getPayGroupNo(), userNo));
         }
         return vo.withLogisticsSync(
@@ -4033,7 +4031,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                         readScope, new StoreOrderQuery(status, fulfillments), page, size);
         List<String> payNos =
                 result.records().stream()
-                        .filter(m -> !"MANUAL_OFFLINE".equals(m.payment().getAdmissionKind()))
+                        .filter(m -> !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(m.payment().getAdmissionKind()))
                         .map(m -> m.payment().getPayGroupNo())
                         .distinct()
                         .toList();
@@ -4099,7 +4097,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private void cancelPayment(OrdOrder order, String reason, Actor actor, String operatorNo, String label) {
         if(subOrders(order.getPayGroupNo()).stream().anyMatch(sub -> Integer.valueOf(3)
                 .equals(sub.getInventoryLifecycleVersion()))) throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-        if ("MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             var current = manualAdmissions.lockParent(order.getPayGroupNo());
             manualAdmissions.lockChildren(order.getPayGroupNo());
             if (current == null
@@ -4207,7 +4205,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     boolean closeOne(OrdOrder order, String reason) {
         if(subOrders(order.getPayGroupNo()).stream().anyMatch(sub -> Integer.valueOf(3)
                 .equals(sub.getInventoryLifecycleVersion()))) return false;
-        if ("MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return false;
         }
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
@@ -5140,8 +5138,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
 
     private OrderVO.ManualReceiptSummary manualSummary(OrdSubOrder child, OrdOrder parent) {
         if (parent == null
-                || !"MANUAL_OFFLINE".equals(parent.getAdmissionKind())
-                || !"MANUAL_OFFLINE".equals(child.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(parent.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind())
                 || manualAdmissions == null) return null;
         var row =
                 manualAdmissions.selectOne(
@@ -5154,7 +5152,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                                         OrdManualServiceAdmission::getSubOrderNo,
                                         child.getStoreOrderNo()));
         if (row == null
-                || !"MANUAL_OFFLINE".equals(row.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(row.getAdmissionKind())
                 || !"MANUAL_DECLARATION".equals(row.getReceiptProvenance())
                 || row.getDeclarationNo() == null
                 || row.getDeclaredMinor() == null
@@ -5365,7 +5363,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     }
 
     private static void requireFunded(OrdOrder order) {
-        if ("MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
         }
     }

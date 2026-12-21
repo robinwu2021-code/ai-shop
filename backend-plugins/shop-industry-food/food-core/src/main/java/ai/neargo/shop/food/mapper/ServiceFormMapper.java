@@ -53,12 +53,12 @@ public class ServiceFormMapper {
                         no));
     }
 
-    public List<FoodBusinessOperationRow> check(String e, String store, String no, boolean lock) {
+    /** 只读预点单，不锁它那一行（开发方案 §3.1）；改它的版本用带旧版本条件的更新（{@link #advanceCheck}）。 */
+    public List<FoodBusinessOperationRow> check(String e, String store, String no) {
         return rows(
                 db.queryForList(
                         "SELECT * FROM fnb_check WHERE entity_no=? AND store_no=? AND check_no=?"
-                                + " AND deleted=0"
-                                + (lock ? " FOR UPDATE" : ""),
+                                + " AND deleted=0",
                         e,
                         store,
                         no));

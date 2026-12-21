@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.entity;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -32,7 +33,7 @@ public class OrdCreateIntent extends BaseEntity {
     private String operationNo;
 
     @TableField(updateStrategy = FieldStrategy.NEVER)
-    private String admissionKind = "LEGACY_FUNDED";
+    private String admissionKind = StoreOrderValues.Admission.LEGACY_FUNDED;
 
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private String creationKind = "LEGACY";

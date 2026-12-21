@@ -1425,3 +1425,46 @@ table.spec.hm-cmp{max-width:none}
 table.spec.hm-cmp td.same{color:var(--muted)}
 .card .stats{padding:4px 0}
 .hm-hero .group{padding:0}
+
+/* 门店收款配置 · 运营与 Pocket 双端联动 */
+.pr{--accent:#006b58;--deep:#102d2c;--paper:#f1f4f3;background:var(--paper);color:#192828;font-size:14px;line-height:1.5}
+.pr header,.pr .pr-line,.pr .pr-label,.pr .pr-row,.pr .pr-intro,.pr .pr-choice,.pr .pr-end,.pr .pr-guide{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pr header{padding:14px max(4vw,20px);background:var(--deep);color:white;flex-wrap:wrap}
+.pr header strong{font-size:18px;letter-spacing:-.4px}.pr header i{display:inline-block;text-align:center;background:#a7f0cd;color:var(--deep);width:28px;border-radius:8px;margin-right:7px}
+.pr header span{margin:0 8px;color:#96b8af}.pr header small{color:#c7ded9;margin-left:auto}
+.pr main{width:min(1230px,94%);margin:auto;padding:30px 0}.pr h1{font-size:32px;letter-spacing:-1px}
+.pr p{margin:12px 0;color:#536767;line-height:1.65}.pr small{display:block;color:#627776;font-size:12px;font-weight:400}
+.pr .pr-intro small,.pr .pr-label small{font:11px ui-monospace,monospace;letter-spacing:1px}
+.pr h2{margin:5px 0 12px;font-size:20px;letter-spacing:-.35px}.pr h3{font-size:13px;color:var(--accent);margin:20px 0 6px}
+.pr .pr-layout{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:32px;align-items:start}
+.pr .pr-label{padding:16px 3px 10px;font-weight:650}.pr .pr-ops{background:white;padding:24px 28px;border-radius:18px}
+.pr figure{margin:0;width:auto;scroll-margin-top:100px}.pr figure[hidden]{display:none}.pr figcaption{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.pr nav{display:flex;gap:24px;border-bottom:1px solid #e4ecea}
+.pr nav a{text-decoration:none;color:#596967;padding:10px 0;border-bottom:3px solid transparent;font-size:14px}
+.pr nav a.pr-active{color:var(--accent);font-weight:700;border-color:currentColor}
+.pr button,.pr input{font:inherit;color:inherit}
+.pr button{border:0;background:#edf3f2;color:#125d52;font-weight:600;cursor:pointer;padding:8px 13px;border-radius:9px}
+.pr button:hover{filter:brightness(.94)}.pr button:disabled{opacity:.45;cursor:not-allowed}
+.pr .pr-method{display:grid;grid-template-columns:1fr 1.55fr .72fr 76px;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #e6ebea}
+.pr .pr-method small{font:11px/1.65 ui-monospace,monospace;margin-top:4px;overflow-wrap:anywhere}
+.pr .pr-live,.pr .pr-sand,.pr .pr-ok{display:inline-block;white-space:nowrap;padding:3px 9px;border-radius:20px;font-size:12px;font-weight:600}
+.pr .pr-live,.pr .pr-ok{color:#06624c;background:#dff6eb}.pr .pr-sand,.pr .testing{color:#875000;background:#fff0cc}
+.pr .pr-guide{justify-content:start;flex-wrap:wrap;padding:14px 0}.pr .pr-guide button{font-size:13px;background:white}
+.pr .pr-phone{background:#f6f7f9;border:7px solid #1b2426;border-radius:32px;padding:12px 14px 7px;min-height:618px;display:flex;flex-direction:column;gap:10px}
+.pr .pr-phone nav{justify-content:space-around;margin-top:auto;border:0}.pr .pr-phone h2{font-size:19px}
+.pr .pr-amount,.pr .pr-tile,.pr .pr-group{padding:14px;border-radius:14px;background:white;margin-bottom:10px}
+.pr .pr-amount{text-align:right;font-size:32px;font-weight:700}.pr .pr-amount small{text-align:left}
+.pr .pr-choice{background:white;color:#141e21;width:100%;text-align:left;margin-bottom:6px;padding:11px 12px}
+.pr .pr-choice.picked{outline:2px solid var(--accent);background:#edfbf4}
+.pr .pr-tip{padding:10px 6px;font-size:13px;margin:8px 0;border-radius:8px}
+.pr .pr-main{width:100%;background:#17191d;color:white;padding:14px;border-radius:26px}
+.pr .pr-row{padding:9px 0;border-bottom:1px solid #e7ecec;font-size:13px}.pr .pr-row b{text-align:right;overflow-wrap:anywhere;max-width:75%}
+.pr .pr-phone .pr-row b{font-size:12px;max-width:70%}.pr .pr-group{background:var(--paper);padding:18px}.pr .pr-group button{background:white}
+.pr button.pr-action{background:var(--accent);color:white;margin-top:12px}
+.pr dialog{margin:auto;border:0;border-radius:18px;padding:24px;width:min(440px,94%);color:inherit}
+.pr dialog::backdrop{background:#0d272a75}.pr label{display:block;margin:16px 0;font-size:13px}
+.pr input:not([type=checkbox]){padding:12px;display:block;width:100%;background:var(--paper);border:0;border-radius:9px;margin-top:6px}
+.pr .pr-end{justify-content:flex-end}.pr .pr-end button{margin:0}.pr #notice{color:var(--accent);font-size:13px}
+.pr footer{text-align:center;padding:28px 0;color:#5b7171;font-size:12px}
+@media(max-width:1050px){.pr .pr-layout{gap:15px;grid-template-columns:minmax(0,1fr) 322px}.pr .pr-ops{padding:18px}.pr .pr-method{grid-template-columns:1fr 1.2fr .8fr 72px}}
+@media(max-width:940px){.pr .pr-layout{display:block}.pr .pr-layout>div+div{max-width:360px;margin:0 auto}.pr .pr-intro{display:block}.pr header small{order:3;margin:0}.pr .pr-method{grid-template-columns:1fr 1fr}.pr .pr-method button{justify-self:end}.pr nav{gap:14px}.pr .pr-ops{padding:14px}.pr .pr-ops h2{font-size:17px}}

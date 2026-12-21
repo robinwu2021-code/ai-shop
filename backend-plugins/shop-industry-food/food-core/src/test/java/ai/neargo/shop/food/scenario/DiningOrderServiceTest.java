@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +37,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
@@ -54,6 +58,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
 import ai.neargo.shop.food.policy.DiningPricingSourcePolicy;
+import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
@@ -61,6 +66,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.SalesQuotaClaimServiceImpl;
+import ai.neargo.shop.food.service.support.FrozenQuoteLines;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
@@ -113,6 +119,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     private static final String DIGEST = "d".repeat(64);
     private static final Clock CLOCK =
             Clock.fixed(Instant.parse("2026-10-23T12:00:00Z"), ZoneOffset.UTC);
+
+    /** 门店设定替身返回的能力清单；要测开关的用例在 run 之前改它。 */
+    private List<String> capabilities = List.of();
 
     private record Context(
             Fixture fixture,
@@ -257,6 +266,29 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     1010, 0, 918, 92, 1010, 1010),
                                             DIGEST);
                             CheckCartService carts = mock(CheckCartService.class);
+                            // 购物车的锁车、关车、解锁照真实实现的效果落到库里（带条件的更新），别的方法仍是替身
+                            doAnswer(call -> {
+                                String cart = call.getArgument(2);
+                                Long version = call.getArgument(3);
+                                if (f.sql().update("UPDATE fnb_check_cart SET status='SUBMITTING' WHERE cart_no=? "
+                                        + "AND status IN ('OPEN','SUBMITTING') AND version=?", cart, version) != 1) {
+                                    throw BizException.of(ErrorCode.CONFLICT);
+                                }
+                                return null;
+                            }).when(carts).lockForPlacement(anyString(), anyString(), anyString(),
+                                    anyLong(), anyString(), anyString());
+                            doAnswer(call -> {
+                                String cart = call.getArgument(2);
+                                return f.sql().update("UPDATE fnb_check_cart SET status='CLOSED',"
+                                        + "version=version+1 WHERE cart_no=? AND status IN ('OPEN','SUBMITTING')", cart);
+                            })
+                                    .when(carts).closePlaced(anyString(), anyString(), anyString(), anyString());
+                            doAnswer(call -> {
+                                String cart = call.getArgument(2);
+                                return f.sql().update("UPDATE fnb_check_cart SET status='OPEN' "
+                                        + "WHERE cart_no=? AND status='SUBMITTING'", cart);
+                            })
+                                    .when(carts).unlockPlacement(anyString(), anyString(), anyString(), anyString());
                             CartVO publicCart =
                                     new CartVO(
                                             "C",
@@ -277,11 +309,12 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                             var diningAuthority = new AtomicInteger();
                             doAnswer(
                                             call -> {
-                                                if (diningAuthority.incrementAndGet() == 2)
-                                                    assertThat(
-                                                                    TransactionSynchronizationManager
-                                                                            .isActualTransactionActive())
-                                                            .isTrue();
+                                                // 堂食授权只在写批次之前问一次，而且不在下单的事务里（下单不再拿预点单的锁）
+                                                diningAuthority.incrementAndGet();
+                                                assertThat(
+                                                                TransactionSynchronizationManager
+                                                                        .isActualTransactionActive())
+                                                        .isFalse();
                                                 assertThat(dineIn).isTrue();
                                                 return null;
                                             })
@@ -324,7 +357,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                         "UTC",
                                                         240,
                                                         postpay ? "POSTPAY" : "PREPAY",
-                                                        List.of(),
+                                                        capabilities,
                                                         0);
                                             });
                             var quotas =
@@ -424,7 +457,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     .thenAnswer(
                                             call -> {
                                                 assertThat(dineIn).isTrue();
-                                                assertThat(diningAuthority).hasValue(2);
+                                                assertThat(diningAuthority).hasValue(1);
                                                 assertThat(
                                                                 f.sql()
                                                                         .queryForObject(
@@ -448,7 +481,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     .thenAnswer(
                                             call -> {
                                                 if (dineIn) {
-                                                    assertThat(diningAuthority).hasValue(2);
+                                                    assertThat(diningAuthority).hasValue(1);
                                                     assertThat(call.getArgument(2, String.class))
                                                             .isEqualTo("DINE_IN");
                                                 }
@@ -1089,8 +1122,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             when(c.facts.staff("E", "A", "C2", 0)).thenAnswer(call -> { outside(); return secondFacts; });
             var secondAuthority = new AtomicInteger();
             doAnswer(call -> {
-                if (secondAuthority.incrementAndGet() == 2)
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+                secondAuthority.incrementAndGet();
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
                 return null;
             }).when(c.carts).requireDiningRoomCart("E", "A", "C2");
             // Only this new round uses the local authoritative quote; original retries use receipts.
@@ -1106,7 +1139,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                     "POSTPAY", "WAIT_FULFILL", true);
             doAnswer(call -> {
                 outside();
-                assertThat(secondAuthority).hasValue(2);
+                assertThat(secondAuthority).hasValue(1);
                 IndustryOrderPort.Command command = call.getArgument(0);
                 String batch = call.getArgument(1);
                 assertThat(command.identity()).isEqualTo(new IndustryOrderPort.Identity("MAIN", "E", "A", "BUYER", "STAFF"));
@@ -1149,6 +1182,101 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForList("SELECT * FROM fnb_order_line WHERE batch_no=? ORDER BY id", first.batchNo())).isEqualTo(firstLines);
             assertThat(db.queryForList("SELECT a.* FROM fnb_core_line_allocation a JOIN fnb_order_line l ON l.entity_no=a.entity_no AND l.food_line_no=a.food_line_no WHERE l.batch_no=? ORDER BY a.id", first.batchNo())).isEqualTo(firstAllocations);
             assertThat(db.queryForMap("SELECT * FROM fnb_core_order_binding WHERE batch_no=?", first.batchNo())).isEqualTo(firstBinding);
+        });
+    }
+
+    @Test
+    void deferredPostpayDineInIsAcceptedWithoutARetailOrder() {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        run(true, true, true, c -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "DEFERRED-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            assertThat(placed.orderNo()).isNull();
+            var db = c.fixture.sql();
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class)).isPositive();
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_order_binding", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_line_allocation", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
+            assertThat(db.queryForList("SELECT status FROM fnb_sales_quota_claim", String.class))
+                    .containsOnly("CONSUMED");
+            // 行金额不落库：从冻结的试算结果算，各行相加等于批次应收
+            var lines = FrozenQuoteLines.receivableBySourceLine(new ObjectMapper(),
+                    db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
+            assertThat(lines.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(1010L);
+            // 同键重试、恢复作业都不去找零售
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffRequest(), "DEFERRED-1").batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.service.recoverOriginal("E", "A", placed.batchNo()).status()).isEqualTo("ACCEPTED");
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class))
+                    .isEqualTo((long) lines.size());
+        });
+    }
+
+    @Test
+    void theSwitchOnlyCoversDineInOnACheck() {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        // 先吃后付的自提：照旧建零售订单
+        run(true, true, false, c -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "PICKUP-1");
+            assertThat(placed.orderNo()).isNotNull();
+            assertThat(c.coreCalls).hasValue(1);
+        });
+    }
+
+    @Test
+    void quotaRefusedAfterTheBatchIsStagedVoidsItAndReopensTheCart() {
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            // 售前检查都过了，锁车之后额度才被别的单占完：占限量是批次提交之后的事
+            doAnswer(call -> {
+                db.update("UPDATE fnb_check_cart SET status='SUBMITTING'");
+                db.update("UPDATE fnb_sales_restriction SET quota_qty=0");
+                return null;
+            }).when(c.carts).lockForPlacement(anyString(), anyString(), anyString(), anyLong(), anyString(),
+                    anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "SOLD-OUT-1"))
+                    .isInstanceOf(BizException.class);
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            assertThat(c.coreCalls).hasValue(0);
+        });
+    }
+
+    @Test
+    void checkThatNoLongerTakesOrdersVoidsTheStagedBatchAndReopensTheCart() {
+        run(true, true, true, c -> {
+            var guard = mock(CheckBusinessGuardService.class);
+            // 批次写好之后预点单才被关掉或冻结：预点单那边的短事务读到「不收了」
+            doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).admitPlacement("E", "A", "CHECK");
+            ((DiningOrderServiceImpl) c.service).businessLifecycles(guard, null);
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "REFUSED-1"))
+                    .isInstanceOf(BizException.class);
+            var db = c.fixture.sql();
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            assertThat(c.coreCalls).hasValue(0);
+            verify(guard, never()).invalidateSharesAfterAcceptance(anyString(), anyString(), anyString(), anyString());
+        });
+    }
+
+    @Test
+    void acceptedPlacementAsksTheCheckOnceAndInvalidatesSharesAfterCommit() {
+        run(true, true, true, c -> {
+            var guard = mock(CheckBusinessGuardService.class);
+            ((DiningOrderServiceImpl) c.service).businessLifecycles(guard, null);
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "ADMITTED-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            // 同键重试：批次已受理，不重问、也不再作废一次方案
+            c.service.staffPlace("E", "A", "STAFF", staffRequest(), "ADMITTED-1");
+            verify(guard, times(1)).admitPlacement("E", "A", "CHECK");
+            verify(guard, times(1)).invalidateSharesAfterAcceptance("E", "A", "CHECK", "STAFF");
+            // 下单的事务里不再拿预点单的锁
+            verify(guard, never()).assertMutable(anyString(), anyString(), anyString());
         });
     }
 
@@ -1257,7 +1385,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .queryForObject(
                                                     "SELECT status FROM fnb_check_cart",
                                                     String.class))
-                            .isEqualTo("OPEN");
+                            .isEqualTo("SUBMITTING"); // 批次还在途：车锁着，不能改也不会再送一次
                     assertThat(
                                     c.fixture
                                             .sql()
@@ -1723,7 +1851,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .queryForObject(
                                                     "SELECT status FROM fnb_check_cart",
                                                     String.class))
-                            .isEqualTo("OPEN");
+                            .isEqualTo("SUBMITTING"); // 批次还在途：车锁着，不能改也不会再送一次
                     var replay = c.restart.get().customerPlace("A", BUYER, request(), "KEY");
                     assertThat(replay.batchNo()).isEqualTo(batch);
                     assertThat(replay.orderNo()).isEqualTo("ORDER");
@@ -1797,7 +1925,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                 .queryForObject(
                                                         "SELECT status FROM fnb_check_cart",
                                                         String.class))
-                                .isEqualTo("OPEN");
+                                .isEqualTo("SUBMITTING"); // 批次还在途：车锁着，不能改也不会再送一次
                     });
         }
     }

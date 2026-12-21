@@ -23,6 +23,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
+import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
@@ -61,6 +62,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
     private final ObjectProvider<IndustryOrderAmendmentPort> owner;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
+    private final OrderBatchLock batchLock;
     @Autowired private CheckBusinessGuardService checkGuard;
 
     public BusinessReturnApprovalServiceImpl(
@@ -83,6 +85,8 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         this.json = json;
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
+        batchLock = new OrderBatchLock(batches, manager);
     }
 
     @Override
@@ -110,11 +114,11 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             return execute(previous);
         }
         var origin = read(() -> head(e, s, number, false));
+        Runnable checksFirst =
+                checkGuard == null ? null : () -> checkGuard.lockBatchChecks(e, s, origin.getBatchNo());
         var row =
-                write(
-                        () -> {
-                            if (checkGuard != null)
-                                checkGuard.lockBatchChecks(e, s, origin.getBatchNo());
+                read(() -> batchLock.hold(e, s, origin.getBatchNo(), checksFirst, batch -> tx.execute(
+                        status -> {
                             var current = head(e, s, number, true);
                             var frozen = BusinessReturnDocuments.read(current, json);
                             var prior = intent(e, s, number, false);
@@ -126,7 +130,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                             if (!req.version().equals(current.getVersion())
                                     || !FnbReturn.BUSINESS_REQUESTED.equals(current.getStatus()))
                                 throw conflict();
-                            var batch = batch(e, s, current.getBatchNo(), true);
+                            if (!batch.getBatchNo().equals(current.getBatchNo())) throw conflict();
                             if (req.replacementCartNo() != null) {
                                 var cart =
                                         carts.selectOne(
@@ -163,7 +167,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                             current.setUpdatedBy(actor);
                             if (returns.updateById(current) != 1) throw conflict();
                             return created;
-                        });
+                        })));
         return execute(row);
     }
 
@@ -193,7 +197,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                     "RETURN_APPROVAL");
                             return null;
                         });
-            var batch = read(() -> batch(e, s, row.getBatchNo(), false));
+            var batch = read(() -> batch(e, s, row.getBatchNo()));
             var binding =
                     read(
                             () ->
@@ -204,7 +208,25 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                                             FnbCoreOrderBinding::getBatchNo,
                                                             row.getBatchNo())
                                                     .eq(FnbCoreOrderBinding::getStatus, "BOUND")));
-            if (binding == null) throw conflict();
+            if (binding == null) {
+                // 没有零售订单的后付堂食批次：不调零售改单，直接核准；应收到结帐时按核准的退菜扣。
+                if (!unbilled(e, batch)) throw conflict();
+                return view(write(() -> {
+                    var current = intent(e, s, number, true);
+                    if ("CONFIRMED".equals(current.getStatus())) return current;
+                    current.setStatus("CONFIRMED");
+                    current.setUpdatedBy(initial.getActorNo());
+                    if (intents.updateById(current) != 1) throw conflict();
+                    var original = head(e, s, number, true);
+                    original.setStatus("APPROVED");
+                    original.setUpdatedBy(initial.getActorNo());
+                    if (returns.updateById(original) != 1) throw conflict();
+                    if (checkGuard != null)
+                        checkGuard.invalidateBatchShares(e, s, row.getBatchNo(), initial.getActorNo(),
+                                "RETURN_CONFIRMED");
+                    return current;
+                }));
+            }
             var ref =
                     new Reference(
                             new Scope("MAIN", e, s),
@@ -319,8 +341,10 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                 hash =
                         FoodCommandFingerprint.hash(
                                 "return-replace:v1", actor, number, json.writeValueAsString(req));
-        return write(
-                () -> {
+        // 退菜单的批次号不会变：锁外先读出来，按「原批次、新批次」的顺序锁，再开审批自己的事务
+        var originalBatchNo = read(() -> head(e, s, number, false)).getBatchNo();
+        return read(() -> batchLock.hold(e, s, originalBatchNo, null, old -> batchLock.hold(e, s,
+                req.replacementBatchNo(), null, replacement -> tx.execute(status -> {
                     var intent = intent(e, s, number, true);
                     if (intent.getReplacementKey() != null) {
                         if (!operation.equals(intent.getReplacementKey())
@@ -330,8 +354,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                     if (!"CONFIRMED".equals(intent.getStatus())
                             || !req.version().equals(intent.getVersion())) throw conflict();
                     var original = head(e, s, number, true);
-                    var old = batch(e, s, original.getBatchNo(), true);
-                    var replacement = batch(e, s, req.replacementBatchNo(), true);
+                    if (!old.getBatchNo().equals(original.getBatchNo())) throw conflict();
                     if (old.getBatchNo().equals(replacement.getBatchNo())
                             || !Objects.equals(old.getCheckNo(), replacement.getCheckNo())
                             || !"ACCEPTED".equals(replacement.getStatus())
@@ -355,7 +378,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                     intent.setUpdatedBy(actor);
                     if (intents.updateById(intent) != 1) throw conflict();
                     return view(intent);
-                });
+                }))));
     }
 
     @Override
@@ -441,16 +464,23 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         return row;
     }
 
-    private FnbOrderBatch batch(String e, String s, String n, boolean lock) {
+    private FnbOrderBatch batch(String e, String s, String n) {
         var row =
                 batches.selectOne(
                         Wrappers.<FnbOrderBatch>lambdaQuery()
                                 .eq(FnbOrderBatch::getEntityNo, e)
                                 .eq(FnbOrderBatch::getStoreNo, s)
-                                .eq(FnbOrderBatch::getBatchNo, n)
-                                .last(lock ? "FOR UPDATE" : ""));
+                                .eq(FnbOrderBatch::getBatchNo, n));
         if (row == null) throw missing();
         return row;
+    }
+
+    private boolean unbilled(String e, FnbOrderBatch batch) {
+        return "POSTPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment())
+                && batch.getCheckNo() != null
+                && read(() -> bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                        .eq(FnbCoreOrderBinding::getEntityNo, e)
+                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo()))) == 0;
     }
 
     private IndustryOrderAmendmentPort provider() {

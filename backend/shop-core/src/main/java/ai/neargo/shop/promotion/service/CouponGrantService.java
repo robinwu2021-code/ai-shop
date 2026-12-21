@@ -1,0 +1,43 @@
+package ai.neargo.shop.promotion.service;
+
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
+import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
+import java.util.List;
+
+/** 把券发到人手上：顾客自领、商家定向发放、平台发给指定的人、活动奖励（会员营销库 {@code ent_grant} / {@code ent_instance}）。 */
+public interface CouponGrantService {
+
+    /**
+     * 顾客领一张。
+     *
+     * @param requestKey 同一个键重复提交，返回第一次领到的那张；可空
+     * @return 领到的券号，用 {@link CouponWalletService} 取内容
+     */
+    String claim(String userNo, String couponNo, String requestKey);
+
+    /**
+     * 按人群定向发券。跳过的人数与原因写进批次并返回；超出预算整批拒绝，不发一半。
+     *
+     * @param segmentNo  旧入参：一个人群号或预设键；给了 {@code audiences} 就以后者为准
+     * @param requestKey 同一个键重复提交，返回第一次那一批；换了发放对象则拒绝。可空
+     */
+    CouponIssueVO issue(String entityNo, String couponNo, String segmentNo, List<AudienceItem> audiences,
+                        String operatorNo, String requestKey, boolean reachableOnly);
+
+    /**
+     * 平台发给指定的一个人，记一条发放记录。限领、库存、预算与自领同一套，不满足整批拒绝。
+     *
+     * @param target 发放对象的类型与说明，原样留在记录里
+     * @return 批次号
+     */
+    String issueTo(String couponNo, String userNo, int count, DirectTarget target, String operatorNo);
+
+    record DirectTarget(String target, String targetDesc) {
+    }
+
+    /** 活动奖励：给一个人发 {@code count} 张，要么都发要么都不发 */
+    void reward(String userNo, String couponNo, int count, String activityNo);
+
+    /** 商家定向发放的记录，新的在前。{@code couponNo} 为空取全部 */
+    List<CouponIssueVO> issues(String entityNo, String couponNo);
+}

@@ -74,6 +74,11 @@ public interface InvoicePort {
      */
     StoreSettings storeSettings(Scope scope);
 
+    /** 快捷收款默认项按门店品项顺序取首个启用项，未配置时不推断税别。 */
+    default Optional<StoreItem> defaultStoreItem(Scope scope) {
+        return Optional.empty();
+    }
+
     /** 本店的一个常用品项（含已停用的，调用方按 {@code enabled} 判）；不存在或别店的为空。 */
     Optional<StoreItem> storeItem(Scope scope, String storeItemNo);
 

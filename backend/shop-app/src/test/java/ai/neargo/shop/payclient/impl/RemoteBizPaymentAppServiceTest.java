@@ -31,6 +31,18 @@ class RemoteBizPaymentAppServiceTest {
     private final AuditLogPort audit = mock(AuditLogPort.class);
     private final RemoteBizPaymentAppService remote = new RemoteBizPaymentAppService(api, apiV2, audit);
 
+    @Test
+    void terminalProfileRefusesForeignStoreAndSignsOnlyMatchingSn() {
+        remote.configureTerminal("https://example.test", "0123456789abcdef0123456789abcdef");
+        var terminal = new PayBizInternalApi.TerminalBinding("SN-1", "T-POS-1", "PM-1", "ST-POS-1", "AE", "pocket-native-v1");
+        when(api.terminalProfile(any(), any())).thenReturn(PortResult.ok(terminal));
+        assertThatThrownBy(() -> remote.terminalProfile("OTHER", "SN-1")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> remote.terminalProfile("ST-POS-1", "SN-2")).isInstanceOf(BizException.class);
+        var profile = remote.terminalProfile("ST-POS-1", "SN-1");
+        assertThat(profile.activationProof()).isNotBlank();
+        assertThat(profile.terminalNo()).isEqualTo("T-POS-1");
+    }
+
     @BeforeEach
     void loginAsMerchant() {
         LoginUser m = LoginUser.merchant("MCH-A", "店主甲");
@@ -118,7 +130,7 @@ class RemoteBizPaymentAppServiceTest {
     @DisplayName("★★★ 门店付款方式读写带当前商家账号与当前门店；保存成功才留痕，版本冲突还原成同一个错误码（TDD-门店付款方式-App设置）")
     void storeMethodsCarryOperatorAndStore() {
         var view = new PayBizInternalApi.StoreMethods("S-1", "OVERRIDE", 3, List.of(
-                new PayBizInternalApi.StoreMethodItem("LINEPAY_ONLINE", "LINEPAY", "LINE_PAY", false, true, true, null, true)));
+                new PayBizInternalApi.StoreMethodItem("LINEPAY_ONLINE", "LINE Pay 线上", "LINEPAY", "LINE Pay", "LINE_PAY", "ONLINE", false, true, true, null, true)));
         when(api.storeMethods("S-1", "MCH-A")).thenReturn(PortResult.ok(view));
         var req = new PayBizInternalApi.StoreMethodsReq("MCH-A", "R1", 3L, List.of("LINEPAY_ONLINE"));
         when(api.saveStoreMethods("S-1", req)).thenReturn(PortResult.ok(view));

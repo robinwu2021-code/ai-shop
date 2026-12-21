@@ -17,7 +17,8 @@ public final class StoreOrderGate {
 
     /** 美业柜台结帐建的门店订单（付清时记美业收款，见 {@code ManualServiceAdmissionService#admitStoreOrderPaid}） */
     public static boolean beautyCounter(OrdSubOrder sub) {
-        return "BEAUTY".equals(sub.getCaller()) && "MANUAL_OFFLINE".equals(sub.getAdmissionKind());
+        return ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY.equals(sub.getCaller())
+                && ai.neargo.shop.trade.order.StoreOrderValues.Admission.MANUAL_OFFLINE.equals(sub.getAdmissionKind());
     }
 
     /** 与 {@link #COLLECTABLE} 同一条件，判断已读到的单 */
@@ -28,6 +29,6 @@ public final class StoreOrderGate {
 
     /** 退完由结算服务归还库存的只有零售：餐饮的菜没锁核心库存，美业随收款反转按原单归还 */
     static boolean restoresCoreStock(OrdSubOrder sub) {
-        return !"FOOD".equals(sub.getCaller()) && !beautyCounter(sub);
+        return !ai.neargo.shop.trade.order.StoreOrderValues.Caller.FOOD.equals(sub.getCaller()) && !beautyCounter(sub);
     }
 }
