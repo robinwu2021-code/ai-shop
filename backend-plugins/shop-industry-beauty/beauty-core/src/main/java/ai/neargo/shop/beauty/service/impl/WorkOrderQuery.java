@@ -215,6 +215,10 @@ public final class WorkOrderQuery {
             if (!"STORE_ORDER".equals(binding.getSourceKind())) {
                 return "UNKNOWN";
             }
+            if (BtyTradeBinding.ADMISSION_STORE_SALE.equals(binding.getAdmissionKind())) {
+                // 零售门店订单：没有观察行，绑定即已结；付没付由开工闸门与账单向零售看（工单详情只读本地）
+                continue;
+            }
             var observation =
                     observations.selectCanonical(
                             root.getEntityNo(), root.getStoreNo(), binding.getSourceNo());

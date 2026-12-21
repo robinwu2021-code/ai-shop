@@ -285,7 +285,10 @@ public class BeautySourceConfiguration {
             ObjectProvider<ManualServiceAdmissionPort> manual,
             ServiceSourceObservation observations,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier("beautyReceptionClock") Clock clock) {
+            @Qualifier("beautyReceptionClock") Clock clock,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            BeautyMappers.SourceAllocationGuardMapper guards,
+            StoreSaleCheckout storeSaleCheckout) {
         return new WorkOrderBillServiceImpl(
                 db,
                 access,
@@ -298,7 +301,10 @@ public class BeautySourceConfiguration {
                 observations,
                 manager,
                 clock,
-                manual);
+                manual,
+                storeOrders,
+                guards,
+                storeSaleCheckout);
     }
 
     @Bean(name = "beautyServiceExecutionRecoveryJob")

@@ -8,9 +8,13 @@ import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
 import ai.neargo.shop.beauty.dto.SourceObservationVO;
 import ai.neargo.shop.beauty.dto.SubmissionTaskVO;
+import ai.neargo.shop.beauty.dto.UnusedLineVO;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.Action;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.beauty.entity.BtySourceAllocationGuard;
 import ai.neargo.shop.beauty.entity.BtyTradeBinding;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.ServiceSourceFacts;
@@ -20,6 +24,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.trade.CheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -34,15 +39,27 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * Reads a local RR manifest, then one current owner response per source outside all local locks.
  */
 public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
+    /** 零售门店订单来源还没付清（含还在建单）：账单不完整（TDD-美业结账改走零售门店订单 AC8）。 */
+    static final String SOURCE_UNPAID = "SOURCE_UNPAID";
+    /** 来源的所有者读不到（零售不可用、查无此单）：金额未知，不当作零。 */
+    static final String SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE";
+    /** 零售门店订单来源的金额口径：钱的真相在零售那张门店订单。 */
+    static final String RETAIL_STORE_ORDER = "RETAIL_STORE_ORDER";
+    /** 零售读不到时按「暂不可用」显示、不打断整张账单的错误码；其余照常抛出。 */
+    private static final Set<ErrorCode> RETAIL_UNAVAILABLE = Set.of(ErrorCode.NOT_FOUND,
+            ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE, ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+
     private final AppointmentPersistence db;
     private final ServiceSubmissionAccess access;
     private final ServiceSubmissionQuery query;
@@ -54,6 +71,9 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
     private final ServiceSourceObservation observations;
     private final TransactionTemplate reads;
     private ObjectProvider<ManualServiceAdmissionPort> manual;
+    private ObjectProvider<IndustryStoreOrderPort> storeOrders;
+    private BeautyMappers.SourceAllocationGuardMapper guards;
+    private StoreSaleCheckout storeSales;
     private final Clock clock;
 
     public WorkOrderBillServiceImpl(
@@ -112,13 +132,50 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
         this.manual = manual;
     }
 
-    private record Manifest(
+    /** 加零售门店订单来源（S6）：读零售 {@code get}、仲裁行（「已付未用」）、送审行投影（追踪）。 */
+    public WorkOrderBillServiceImpl(
+            AppointmentPersistence db,
+            ServiceSubmissionAccess access,
+            ServiceSubmissionQuery query,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.TradeBindingMapper bindings,
+            ObjectProvider<CheckoutPort> checkout,
+            ServiceSourceObservation observations,
+            PlatformTransactionManager manager,
+            Clock clock,
+            ObjectProvider<ManualServiceAdmissionPort> manual,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            BeautyMappers.SourceAllocationGuardMapper guards,
+            StoreSaleCheckout storeSales) {
+        this(
+                db,
+                access,
+                query,
+                orders,
+                tasks,
+                submissions,
+                bindings,
+                checkout,
+                observations,
+                manager,
+                clock,
+                manual);
+        this.storeOrders = storeOrders;
+        this.guards = guards;
+        this.storeSales = storeSales;
+    }
+
+    /** {@code guards}：清单里零售门店订单（{@link Action#TRADE}）各行的仲裁行，只用来算「已付未用」。 */
+    record Manifest(
             ServiceSubmissionQuery.Root root,
             List<BtyServiceSubmission> submissions,
             List<BtyTradeBinding> bindings,
+            List<BtySourceAllocationGuard> guards,
             String hash) {}
 
-    private record ReadSource(SourceBillVO view, List<String> receiptKeys) {}
+    record ReadSource(SourceBillVO view, List<String> receiptKeys) {}
 
     @Override
     public WorkOrderBillVO getBill(String entity, String store, String actor, String workOrder) {
@@ -127,7 +184,16 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             var manifest = snapshot(entity, store, workOrder);
 
             var groups = new TreeMap<String, List<BtyServiceSubmission>>();
+            var storeSaleRows = new ArrayList<BtyServiceSubmission>();
             for (var submission : manifest.submissions()) {
+                if (Action.TRADE.contains(submission.getAction())) {
+                    // 零售门店订单送审：一行一张单，不是旧冻结命令；被拒、已取消的是历史（任务已回到未结）
+                    if (!TradeState.REJECTED.equals(submission.getTradeState())
+                            && !TradeState.CANCELLED.equals(submission.getTradeState())) {
+                        storeSaleRows.add(submission);
+                    }
+                    continue;
+                }
                 var command = command(submission);
                 if (command.schemaVersion() == 2) {
                     var buyer = access.buyer(manifest.root().context(), null);
@@ -142,9 +208,11 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                         .add(submission);
             }
             var sourceReads =
-                    groups.values().stream()
-                            .map(rows -> source(entity, store, actor, manifest, rows))
-                            .toList();
+                    new ArrayList<>(
+                            groups.values().stream()
+                                    .map(rows -> source(entity, store, actor, manifest, rows))
+                                    .toList());
+            storeSaleRows.forEach(row -> sourceReads.add(storeSaleSource(entity, store, manifest, row)));
             var sources = new ArrayList<>(sourceReads.stream().map(ReadSource::view).toList());
             var receipts = new HashMap<String, Integer>();
             for (int index = 0; index < sourceReads.size(); index++) {
@@ -185,6 +253,10 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             if (sources.stream().anyMatch(source -> !source.complete())) {
                 blockers.add("SOURCE_INCOMPLETE");
             }
+            if (sources.stream()
+                    .anyMatch(source -> source.blockingReasons().contains(SOURCE_UNPAID))) {
+                blockers.add(SOURCE_UNPAID);
+            }
             var totals = currencies(sources, unchanged && !blockers.contains("UNBOUND_TASKS"));
             if (totals.stream().anyMatch(total -> !total.complete())) {
                 complete = false;
@@ -224,6 +296,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                     var currentBindings =
                                             bindings.selectCurrentForWorkOrder(
                                                     entity, store, workOrder);
+                                    var lineGuards = storeSaleGuards(entity, rows);
                                     String hash =
                                             IdempotencyScope.requestHash(
                                                     "BEAUTY_BILL_MANIFEST_V1",
@@ -248,8 +321,35 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                             root,
                                             List.copyOf(rows),
                                             List.copyOf(currentBindings),
+                                            List.copyOf(lineGuards),
                                             hash);
                                 }));
+    }
+
+    /** 清单里零售门店订单的仲裁行（同一只读 RR 事务内）。 */
+    private List<BtySourceAllocationGuard> storeSaleGuards(
+            String entity, List<BtyServiceSubmission> rows) {
+        var storeOrderNos =
+                rows.stream()
+                        .filter(row -> Action.TRADE.contains(row.getAction()))
+                        .map(BtyServiceSubmission::getStoreOrderNo)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList();
+        if (guards == null || storeOrderNos.isEmpty()) {
+            return List.of();
+        }
+        return guards.selectList(
+                Wrappers.<BtySourceAllocationGuard>lambdaQuery()
+                        .eq(BtySourceAllocationGuard::getTenantNo, BeautyTenant.NO)
+                        .eq(BtySourceAllocationGuard::getEntityNo, entity)
+                        .eq(
+                                BtySourceAllocationGuard::getSourceKind,
+                                BtyTradeBinding.SOURCE_STORE_ORDER)
+                        .eq(
+                                BtySourceAllocationGuard::getAdmissionKind,
+                                BtyTradeBinding.ADMISSION_STORE_SALE)
+                        .in(BtySourceAllocationGuard::getSourceNo, storeOrderNos));
     }
 
     private String taskWatermark(List<BtyServiceTask> rows) {
@@ -496,6 +596,107 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
         }
     }
 
+    /**
+     * 零售门店订单来源（TDD-美业结账改走零售门店订单 S6、AC8、AC17）：只调零售 {@code get} 读那张单的现状；不刷新送审行、
+     * 不写观察表（GET 不写库）。应收 = 订单总额，实收 = 零售已收；零售 {@code PAID} 才算完整（已全额退款的两边都清楚，也算完整）。
+     * 已付时把仲裁行上没绑到任务的数量列为「已付未用」（{@code unusedLines}），由前台在零售那张单上退款。
+     * 来源的任务是当前绑在这张送审上的；还在建单的送审没有绑定、也没有订单号，显示为未付。
+     */
+    ReadSource storeSaleSource(
+            String entity, String store, Manifest manifest, BtyServiceSubmission row) {
+        String storeOrderNo = row.getStoreOrderNo();
+        var linked =
+                manifest.bindings().stream()
+                        .filter(binding -> row.getSubmissionNo().equals(binding.getSubmissionNo()))
+                        .map(BtyTradeBinding::getTaskNo)
+                        .distinct()
+                        .toList();
+        var projected =
+                manifest.root().tasks().stream()
+                        .filter(task -> linked.contains(task.getTaskNo()))
+                        .map(task -> taskView(task, manifest.bindings()))
+                        .toList();
+        IndustryStoreOrderPort.View order = null;
+        String unavailable = null;
+        if (storeOrderNo != null) {
+            try {
+                var owner = storeOrders == null ? null : storeOrders.getIfAvailable();
+                if (owner == null) {
+                    throw BizException.of(ErrorCode.CHECKOUT_DEPENDENCY_UNAVAILABLE);
+                }
+                order = owner.get(entity, store, storeOrderNo);
+                AppointmentPersistence.require(
+                        order != null && storeOrderNo.equals(order.storeOrderNo()));
+            } catch (UncheckedIOException transport) {
+                unavailable = SOURCE_UNAVAILABLE;
+            } catch (BizException failed) {
+                if (!RETAIL_UNAVAILABLE.contains(failed.errorCode())) {
+                    throw failed;
+                }
+                unavailable = SOURCE_UNAVAILABLE;
+            }
+        }
+        String status = order == null ? null : order.status();
+        boolean paid = IndustryStoreOrderPort.View.PAID.equals(status);
+        boolean refunded = IndustryStoreOrderPort.View.REFUNDED.equals(status);
+        boolean complete = paid || refunded;
+        List<String> reasons =
+                unavailable != null
+                        ? List.of(unavailable)
+                        : complete ? List.of() : List.of(SOURCE_UNPAID);
+        Long due = null, received = null, refundedMinor = null, net = null, outstanding = null;
+        if (order != null) {
+            due = order.totalMinor();
+            // 全额退款：收的全数退回（零售已收可能已扣掉退款，按订单总额记）
+            received = refunded ? order.totalMinor() : order.paidMinor();
+            refundedMinor = refunded ? order.totalMinor() : 0L;
+            net = refunded ? 0L : order.paidMinor();
+            outstanding = refunded ? 0L : Math.max(0L, order.totalMinor() - order.paidMinor());
+        }
+        return new ReadSource(
+                new SourceBillVO(
+                        row.getSubmissionNo(),
+                        storeOrderNo,
+                        storeOrderNo,
+                        order == null ? null : order.currency(),
+                        due,
+                        received,
+                        refundedMinor,
+                        net,
+                        outstanding,
+                        "WHOLE_SOURCE",
+                        List.of(),
+                        projected,
+                        null,
+                        complete,
+                        reasons,
+                        BtyTradeBinding.ADMISSION_STORE_SALE,
+                        RETAIL_STORE_ORDER,
+                        null,
+                        null,
+                        SourceBillVO.KIND_STORE_SALE,
+                        storeOrderNo,
+                        status,
+                        order == null ? null : order.paidMinor(),
+                        row.getTradeState(),
+                        paid ? unused(manifest, storeOrderNo) : List.of()),
+                List.of());
+    }
+
+    /** 「已付未用」：这张单各行的仲裁行上，行数量多于当前已绑数量的部分（AC17）。 */
+    private static List<UnusedLineVO> unused(Manifest manifest, String storeOrderNo) {
+        return manifest.guards().stream()
+                .filter(guard -> storeOrderNo.equals(guard.getSourceNo()))
+                .filter(guard -> guard.getSourceQty().compareTo(guard.getAllocatedQty()) > 0)
+                .sorted(Comparator.comparing(BtySourceAllocationGuard::getSourceLineRef))
+                .map(
+                        guard ->
+                                new UnusedLineVO(
+                                        guard.getSourceLineRef(),
+                                        guard.getSourceQty().subtract(guard.getAllocatedQty())))
+                .toList();
+    }
+
     /** Cash declarations are a separate display subtotal; no Pay or funded quote is read here. */
     private ReadSource manualSource(
             String entity,
@@ -733,6 +934,10 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                 false);
     }
 
+    /**
+     * 按币别汇总。零售门店订单来源（{@code STORE_SALE}）读到了订单就算金额已知（未付也有应收、待收），与资金来源同一组
+     * 应收、实收、退款、净实收、待收；人工声明单列。金额未知的来源让该币别不完整、各项为空，不当作零。
+     */
     private List<CurrencyBillVO> currencies(List<SourceBillVO> sources, boolean localComplete) {
         var groups = new TreeMap<String, List<SourceBillVO>>();
         for (var source : sources)
@@ -751,7 +956,7 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             boolean complete =
                                     localComplete
                                             && entry.getValue().stream()
-                                                    .allMatch(SourceBillVO::complete);
+                                                    .allMatch(WorkOrderBillServiceImpl::amountKnown);
                             boolean hasManual =
                                     entry.getValue().stream()
                                             .anyMatch(
@@ -762,6 +967,13 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                     entry.getValue().stream()
                                             .anyMatch(
                                                     x -> "LEGACY_FUNDED".equals(x.admissionKind()));
+                            boolean hasStoreSale =
+                                    entry.getValue().stream()
+                                            .anyMatch(
+                                                    x ->
+                                                            SourceBillVO.KIND_STORE_SALE.equals(
+                                                                    x.kind()));
+                            boolean hasPaid = hasFunded || hasStoreSale;
                             if (complete)
                                 try {
                                     for (var source : entry.getValue()) {
@@ -791,17 +1003,25 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                                 }
                             return new CurrencyBillVO(
                                     entry.getKey(),
-                                    complete && hasFunded ? due : null,
-                                    complete && hasFunded ? received : null,
-                                    complete && hasFunded ? refunded : null,
-                                    complete && hasFunded ? net : null,
-                                    complete && hasFunded ? outstanding : null,
+                                    complete && hasPaid ? due : null,
+                                    complete && hasPaid ? received : null,
+                                    complete && hasPaid ? refunded : null,
+                                    complete && hasPaid ? net : null,
+                                    complete && hasPaid ? outstanding : null,
                                     complete,
                                     complete && hasManual ? declared : null,
                                     complete && hasManual ? manualRefunded : null,
-                                    hasManual ? "NOT_APPLICABLE_MANUAL" : "VERIFIED_PAYMENT");
+                                    hasManual
+                                            ? "NOT_APPLICABLE_MANUAL"
+                                            : hasFunded ? "VERIFIED_PAYMENT" : RETAIL_STORE_ORDER);
                         })
                 .toList();
+    }
+
+    /** 来源的金额能不能进币别汇总：完整的；或读到了订单的零售门店订单来源（未付也知道应收与待收）。 */
+    private static boolean amountKnown(SourceBillVO source) {
+        return source.complete()
+                || SourceBillVO.KIND_STORE_SALE.equals(source.kind()) && source.dueMinor() != null;
     }
 
     private SubmissionTaskVO taskView(BtyServiceTask task, List<BtyTradeBinding> bindings) {
@@ -843,9 +1063,18 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             var submission =
                                     submissions.selectSubmission(entity, store, businessNo);
                             if (submission != null
-                                    && List.of("SUBMIT_SOURCE", "ADD_SOURCE")
-                                            .contains(submission.getAction())) {
+                                    && submission.getWorkOrderNo() != null
+                                    && (List.of("SUBMIT_SOURCE", "ADD_SOURCE")
+                                                    .contains(submission.getAction())
+                                            || Action.TRADE.contains(submission.getAction()))) {
                                 return submission.getWorkOrderNo();
+                            }
+                            // 门店订单号（N62：预约 → 工单 → 门店订单 → 收款）
+                            var sale = submissions.selectByStoreOrder(entity, businessNo);
+                            if (sale != null
+                                    && store.equals(sale.getStoreNo())
+                                    && sale.getWorkOrderNo() != null) {
+                                return sale.getWorkOrderNo();
                             }
                             var task =
                                     tasks.selectOne(
@@ -867,6 +1096,10 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                 manifest.submissions().stream()
                         .map(
                                 row -> {
+                                    if (Action.TRADE.contains(row.getAction())) {
+                                        // 零售门店订单送审：与送审查询同一投影（只读零售）
+                                        return storeSales.view(row);
+                                    }
                                     var command = command(row);
                                     var source =
                                             bill.sources().stream()
