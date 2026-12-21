@@ -475,10 +475,10 @@ public class FoodAutoConfiguration {
             ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
-            ReturnMapper returns, ReturnItemMapper returnItems) {
+            OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems) {
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
-                .withEvents(publisher.getIfAvailable()).withReturns(returns, returnItems);
+                .withEvents(publisher.getIfAvailable()).withReturns(components, returns, returnItems);
     }
 
     @Bean

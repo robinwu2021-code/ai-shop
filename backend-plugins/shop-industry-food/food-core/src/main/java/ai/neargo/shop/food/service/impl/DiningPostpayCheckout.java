@@ -14,13 +14,12 @@ import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbReturn;
-import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
@@ -28,7 +27,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
-import ai.neargo.shop.food.service.support.FrozenQuoteLines;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -36,9 +35,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.HashMap;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -100,13 +97,12 @@ public class DiningPostpayCheckout {
     private final Clock clock;
     private final TransactionTemplate write;
     private OutboxPublisher events;
-    private ReturnMapper returns;
-    private ReturnItemMapper returnItems;
+    private UnbilledBatchReceivable unbilled;
 
     /** 装上后，没有零售订单的后付堂食批次也能结帐（应收从批次行算，扣已核准的退菜）。不装时遇到这种批次就拒绝。 */
-    public DiningPostpayCheckout withReturns(ReturnMapper returns, ReturnItemMapper returnItems) {
-        this.returns = returns;
-        this.returnItems = returnItems;
+    public DiningPostpayCheckout withReturns(OrderComponentMapper components, ReturnMapper returns,
+            ReturnItemMapper returnItems) {
+        this.unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
         return this;
     }
 
@@ -466,49 +462,18 @@ public class DiningPostpayCheckout {
 
     private record Unbilled(String currency, List<IndustryStoreOrderPort.Line> lines) { }
 
-    /**
-     * 没有零售订单的一批：每行的应收取冻结的试算结果（{@link FrozenQuoteLines}），按「行数量 − 已核准的退菜」折算。
-     * 退菜还没定案（申请中、审批中）的批次不能结帐；退加料、退套餐组件这一步还不支持，遇到就拒绝。
-     */
+    /** 没有零售订单的一批：逐行应收见 {@link UnbilledBatchReceivable}；退菜还没定案的批次不能结帐，全退的行不列。 */
     private Unbilled unbilledLines(FnbOrderBatch batch) {
-        if (returns == null || returnItems == null) throw conflict();
-        return sql(() -> {
-            var amounts = FrozenQuoteLines.receivableBySourceLine(json, batch.getFrozenRequest());
-            String currency = json.readTree(batch.getFrozenRequest()).path("quote").path("currency").asString(null);
-            if (currency == null) throw conflict();
-            var heads = returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
-                    .eq(FnbReturn::getTenantNo, "MAIN")
-                    .eq(FnbReturn::getEntityNo, batch.getEntityNo())
-                    .eq(FnbReturn::getBatchNo, batch.getBatchNo()));
-            var returned = new HashMap<String, BigDecimal>();
-            for (var head : heads) {
-                if (List.of("CANCELLED", "REJECTED").contains(head.getStatus())) continue;
-                if (!"APPROVED".equals(head.getStatus())) throw conflict();
-                for (var item : returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
-                        .eq(FnbReturnItem::getEntityNo, batch.getEntityNo())
-                        .eq(FnbReturnItem::getReturnNo, head.getReturnNo()))) {
-                    if (item.getComponentNo() != null) throw conflict();
-                    returned.merge(item.getFoodLineNo(), item.getQty(), BigDecimal::add);
-                }
-            }
-            var result = new ArrayList<IndustryStoreOrderPort.Line>();
-            for (var line : lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
-                    .eq(FnbOrderLine::getTenantNo, "MAIN")
-                    .eq(FnbOrderLine::getEntityNo, batch.getEntityNo())
-                    .eq(FnbOrderLine::getBatchNo, batch.getBatchNo())
-                    .orderByAsc(FnbOrderLine::getId))) {
-                Long amount = amounts.get(line.getSourceLineRef());
-                if (amount == null || line.getQty() == null || line.getQty().signum() <= 0) throw conflict();
-                var kept = line.getQty().subtract(returned.getOrDefault(line.getFoodLineNo(), BigDecimal.ZERO));
-                if (kept.signum() < 0) throw conflict();
-                if (kept.signum() == 0) continue;
-                long due = BigDecimal.valueOf(amount).multiply(kept)
-                        .divide(line.getQty(), 0, RoundingMode.HALF_UP).longValueExact();
-                result.add(new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.getSkuNo(), null,
-                        kept.setScale(0, RoundingMode.CEILING).intValueExact(), due));
-            }
-            return new Unbilled(currency, result);
-        });
+        if (unbilled == null) throw conflict();
+        var read = sql(() -> unbilled.read(batch));
+        if (read.returnsPending()) throw conflict();
+        var result = new ArrayList<IndustryStoreOrderPort.Line>();
+        for (var line : read.lines()) {
+            if (line.keptQty().signum() == 0) continue;
+            result.add(new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.skuNo(), null,
+                    line.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), line.effectiveMinor()));
+        }
+        return new Unbilled(read.currency(), result);
     }
 
     private static boolean sameRoots(Postpay frozen, List<Root> now) {

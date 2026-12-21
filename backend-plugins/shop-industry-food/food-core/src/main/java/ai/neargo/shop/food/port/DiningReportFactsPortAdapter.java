@@ -180,7 +180,10 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
             if (linked.size()>1) throw new IllegalStateException("REPORT_DUPLICATE_CORE_BINDING");
             boolean bound="BOUND".equals(batch.getStatus())||"ACCEPTED".equals(batch.getStatus());
             boolean cancelled="CANCELLED".equals(batch.getStatus());
-            if ((!bound&&!cancelled) || bound&&linked.size()!=1 || cancelled&&!linked.isEmpty()
+            // 后付不建零售订单：受理了的后付堂食批次本来就没有订单对应，钱在结帐时建的门店订单上
+            boolean unbilled="ACCEPTED".equals(batch.getStatus())&&"POSTPAY".equals(batch.getPayMode())
+                    &&"DINE_IN".equals(batch.getFulfillment())&&batch.getCheckNo()!=null&&linked.isEmpty();
+            if ((!bound&&!cancelled) || bound&&linked.size()!=1&&!unbilled || cancelled&&!linked.isEmpty()
                     || "ACCEPTED".equals(batch.getStatus())&&batch.getAcceptedAt()==null) unresolved=true;
             scanned+=linked.size();
             for (var link:linked) {

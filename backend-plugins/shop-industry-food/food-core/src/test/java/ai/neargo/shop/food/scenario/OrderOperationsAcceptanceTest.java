@@ -173,7 +173,7 @@ public class OrderOperationsAcceptanceTest {
         var f = new Collaboration();
         var req = new LineMoveReq(new CheckVersion("C1",0),new CheckVersion("C2",0),List.of("L1"),"split");
         f.db.update("INSERT INTO fnb_settlement VALUES ('E','SET','COLLECTING',0)");
-        f.db.update("INSERT INTO fnb_settlement_item VALUES ('E','SET','CORE1')");
+        f.db.update("INSERT INTO fnb_settlement_item VALUES ('E','SET','CORE1','CORE1:FULL')");
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",req,"settlement")).isInstanceOf(BizException.class);
         f.db.update("DELETE FROM fnb_settlement_item");
         f.db.update("INSERT INTO fnb_return VALUES ('E','S','R','BUSINESS_REQUESTED',0)");
@@ -485,7 +485,7 @@ public class OrderOperationsAcceptanceTest {
             db.execute("CREATE TABLE fnb_return_item (entity_no VARCHAR(32),return_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT)");
             db.execute("CREATE TABLE fnb_core_order_binding (entity_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32))");
             db.execute("CREATE TABLE fnb_settlement (entity_no VARCHAR(32),settlement_no VARCHAR(32),status VARCHAR(32),deleted INT)");
-            db.execute("CREATE TABLE fnb_settlement_item (entity_no VARCHAR(32),settlement_no VARCHAR(32),payment_root_no VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_settlement_item (entity_no VARCHAR(32),settlement_no VARCHAR(32),payment_root_no VARCHAR(32),scope_key VARCHAR(128))");
             db.execute("CREATE TABLE fnb_business_command (scope_hash VARCHAR(64),request_key_hash VARCHAR(64),actor_no VARCHAR(32),request_hash VARCHAR(64),result_json VARCHAR(10000),created_at TIMESTAMP,PRIMARY KEY(scope_hash,request_key_hash))");
             db.execute("CREATE TABLE fnb_action_log ("+common+",store_no VARCHAR(32),action_no VARCHAR(32),object_type VARCHAR(32),object_no VARCHAR(32),action VARCHAR(64),operator_no VARCHAR(32),reason VARCHAR(255),request_no VARCHAR(64),after_ref VARCHAR(64))");
             for (String check : List.of("C1","C2")) {

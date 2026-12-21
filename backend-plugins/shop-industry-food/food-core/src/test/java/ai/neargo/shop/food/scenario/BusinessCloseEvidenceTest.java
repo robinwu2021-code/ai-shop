@@ -114,6 +114,27 @@ class BusinessCloseEvidenceTest {
         assertThat(report.issues()).contains(new Issue("PAY_UNKNOWN","SET"),new Issue("AR",batch.getBatchNo()));
     }
 
+    /** 后付不建零售订单的批次没有订单对应：结帐前报 AR；一桌结帐付清后按 scope_key 找到结帐，不再报 AR、PAY_UNKNOWN */
+    @Test void unbilledBatchPaidAtCheckoutClearsAr() {
+        var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED");
+        when(f.bindings.selectList(any())).thenReturn(List.of());
+        var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("OS1"); item.setStoreOrderNo("OS1");
+        item.setScopeKey("CHECK:CHECK:B");
+        when(f.items.selectList(any())).thenReturn(List.of(item));
+        var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
+        settlement.setDueMinor(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
+        when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
+        assertThat(f.service.report("E","S","A",f.query).issues()).contains(new Issue("AR","B"));
+        var port=mock(IndustryStoreOrderPort.class);
+        when(port.get("E","S","OS1")).thenReturn(new IndustryStoreOrderPort.View("OS1","SET","PAID","CNY",1200L,1200L));
+        @SuppressWarnings("unchecked") ObjectProvider<IndustryStoreOrderPort> providers=mock(ObjectProvider.class);
+        when(providers.getIfUnique()).thenReturn(port);
+        f.service.checkoutOrderProvider(providers);
+        var report=f.service.report("E","S","A",f.query);
+        assertThat(report.issues()).doesNotContain(new Issue("AR","B"),new Issue("PAY_UNKNOWN","SET"));
+        assertThat(report.requestedDueMinor()).isEqualTo(1200);
+    }
+
     /** 订单改造 V2：后付结帐的门店订单核对已付清 → 它覆盖的批次不报 AR、结帐不报 PAY_UNKNOWN；没付足照旧报 */
     @Test void postpayCheckoutPaidOnTheStoreOrderClearsArAndPayUnknown() {
         for (long paidMinor : new long[] {1200L, 1000L}) {

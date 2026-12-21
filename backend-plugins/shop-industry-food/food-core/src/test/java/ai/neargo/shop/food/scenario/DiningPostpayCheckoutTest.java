@@ -12,12 +12,14 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
@@ -241,11 +243,13 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         run(c -> {
             var db = c.f().sql();
             var sql = c.sql();
-            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class))
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             create(c.f(), FnbReturn.class);
             create(c.f(), FnbReturnItem.class);
-            c.service().withReturns(sql.getMapper(ReturnMapper.class), sql.getMapper(ReturnItemMapper.class));
+            create(c.f(), FnbOrderComponent.class);
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class));
             db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C3','A','OPEN','POSTPAY')");
             // 开关打开时送厨的批次：没有零售订单的对应关系；两道菜 L5×2=2000、L6×1=500，冻结的试算合计 2500
             var quote = new PricingCheckoutPort.QuoteVO("Q", "ISSUED", null, 1, "h", "CNY", List.of(
@@ -285,6 +289,24 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "VALUES('E','R3','A','U2','BUSINESS_REQUESTED')");
             assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C4", "k-u2"))
                     .isInstanceOf(BizException.class);
+
+            // 退加料：L7 两份主菜 1000 加两份加料 200；核准退掉一份加料，只扣 200 × 1/2 = 100
+            var withAddon = new PricingCheckoutPort.QuoteVO("Q7", "ISSUED", null, 1, "h", "CNY", List.of(
+                    new PricingCheckoutPort.LineVO("L7", "m7", null, "MAIN", "G7", "SKU7", null, null, 1000, 1000, 0, 1000, null),
+                    new PricingCheckoutPort.LineVO("L7", "a7", null, "ADDON", "G8", "SKU8", null, null, 200, 200, 0, 200, null)),
+                    new PricingCheckoutPort.TotalsVO(1200, 0, 1200, 0, 1200, 1200), "d".repeat(64));
+            db.update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C5','A','OPEN','POSTPAY')");
+            db.update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,check_no,status,source,fulfillment,pay_mode,"
+                    + "cart_version,frozen_request) VALUES('E','U3','A','C5','ACCEPTED','WAITER','DINE_IN','POSTPAY',1,?)",
+                    new ObjectMapper().writeValueAsString(Map.of("quote", withAddon)));
+            db.update("INSERT INTO fnb_order_line(entity_no,food_line_no,batch_no,sku_no,qty,source_line_ref) "
+                    + "VALUES('E','FL9','U3','SKU7',2,'L7')");
+            db.update("INSERT INTO fnb_order_component(entity_no,component_no,food_line_no,source_component_ref,qty) "
+                    + "VALUES('E','FC1','FL9','a7',2)");
+            db.update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) VALUES('E','R4','A','U3','APPROVED')");
+            db.update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,component_no,qty) "
+                    + "VALUES('E','RI4','R4','FL9','FC1',1)");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C5", "k-u3").dueMinor()).isEqualTo(1100);
         });
     }
 

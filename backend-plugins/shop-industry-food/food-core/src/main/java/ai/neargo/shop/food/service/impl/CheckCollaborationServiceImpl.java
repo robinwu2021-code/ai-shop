@@ -1,5 +1,14 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
@@ -21,12 +30,15 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCollaborationService;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -76,6 +88,18 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     private final CheckBusinessGuardService guard;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
+    private UnbilledBatchReceivable unbilled;
+    private OrderBatchMapper batches;
+    private CoreOrderBindingMapper bindings;
+
+    /** 装上后，一桌应收预览、冻结、来源哈希把后付不建零售订单的批次也算进去；不装时这种批次不计（旧行为）。 */
+    @Autowired(required = false)
+    public void setUnbilledSources(OrderBatchMapper batches, CoreOrderBindingMapper bindings, OrderLineMapper lines,
+            OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems) {
+        this.batches = batches;
+        this.bindings = bindings;
+        this.unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
+    }
 
     public CheckCollaborationServiceImpl(
             FoodBusinessOperationsMapper mapper,
@@ -111,7 +135,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                         t -> {
                             var owned = mapper.checkCollaborationSelectOrderLine(e, store, check);
                             var rows = new ArrayList<ReceivableBatch>();
-                            sources.forEach(
+                            sources.core().forEach(
                                     (batch, result) -> {
                                         var refs =
                                                 owned.stream()
@@ -151,6 +175,23 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                         Math.subtractExact(effective, original),
                                                         result.amendmentSourceHash()));
                                     });
+                            // 没有零售订单的批次：本桌拥有的那些行，原始应收与扣掉已核准退菜后的应收
+                            sources.unbilled().forEach(
+                                    (batch, read) -> {
+                                        var mine =
+                                                owned.stream()
+                                                        .filter(row -> batch.equals(row.text("batch_no")))
+                                                        .map(row -> row.text("food_line_no"))
+                                                        .collect(Collectors.toSet());
+                                        long original = 0, effective = 0;
+                                        for (var line : read.lines())
+                                            if (mine.contains(line.foodLineNo())) {
+                                                original = Math.addExact(original, line.originalMinor());
+                                                effective = Math.addExact(effective, line.effectiveMinor());
+                                            }
+                                        rows.add(new ReceivableBatch(batch, null, null, read.currency(), original,
+                                                effective, Math.subtractExact(effective, original), null));
+                                    });
                             returnPreview.set(rows);
                             return localSourceHash(e, store, check, economicHash(sources));
                         });
@@ -160,7 +201,38 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         return new ReceivablePreview(check, rows, hash, false);
     }
 
-    private Map<String, Result> coreSources(String e, String store, String check) {
+    /** 一桌的应收来源：有零售订单的批次读零售；后付不建零售订单的批次读 {@link UnbilledBatchReceivable}。 */
+    private record Sources(Map<String, Result> core, Map<String, UnbilledBatchReceivable.Batch> unbilled) { }
+
+    private Sources coreSources(String e, String store, String check) {
+        return new Sources(retailSources(e, store, check), unbilledSources(e, store, check));
+    }
+
+    private Map<String, UnbilledBatchReceivable.Batch> unbilledSources(String e, String store, String check) {
+        if (unbilled == null) return Map.of();
+        return DataScopeContext.executeWithoutScope(() -> {
+            var result = new TreeMap<String, UnbilledBatchReceivable.Batch>();
+            var accepted = mapper.checkCollaborationSelectOrderLine(e, store, check).stream()
+                    .filter(row -> "ACCEPTED".equals(row.text("status")))
+                    .map(row -> row.text("batch_no"))
+                    .collect(Collectors.toCollection(TreeSet::new));
+            for (var number : accepted) {
+                if (bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                        .eq(FnbCoreOrderBinding::getEntityNo, e)
+                        .eq(FnbCoreOrderBinding::getBatchNo, number)) > 0) continue;
+                var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                        .eq(FnbOrderBatch::getEntityNo, e)
+                        .eq(FnbOrderBatch::getStoreNo, store)
+                        .eq(FnbOrderBatch::getBatchNo, number));
+                if (batch == null || !"POSTPAY".equals(batch.getPayMode())
+                        || !"DINE_IN".equals(batch.getFulfillment())) continue;
+                result.put(number, unbilled.read(batch));
+            }
+            return result;
+        });
+    }
+
+    private Map<String, Result> retailSources(String e, String store, String check) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Business source owner calls must not hold FOOD locks");
         if (orderSources == null) return Map.of();
@@ -177,9 +249,12 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
         return result;
     }
 
-    private String economicHash(Map<String, Result> sources) {
+    private String economicHash(Sources sources) {
         var rows = new TreeMap<String, Object>();
-        sources.forEach(
+        sources.unbilled().forEach(
+                (batch, read) ->
+                        rows.put(batch, Arrays.asList("UNBILLED", read.currency(), read.lines())));
+        sources.core().forEach(
                 (batch, result) ->
                         rows.put(
                                 batch,

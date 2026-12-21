@@ -36,4 +36,23 @@ public final class FrozenQuoteLines {
         if (sum != quote.totals().receivableMinor()) throw BizException.of(ErrorCode.CONFLICT);
         return lines;
     }
+
+    /** 键是「来源行号:组件引用」，值是这个组件（主菜、加料或套餐组件）自己的应收；退加料、退组件时按它扣。 */
+    public static Map<String, Long> receivableByComponent(ObjectMapper json, String frozenRequest) {
+        receivableBySourceLine(json, frozenRequest);
+        QuoteVO quote = json.treeToValue(json.readTree(frozenRequest).path("quote"), QuoteVO.class);
+        Map<String, Long> components = new LinkedHashMap<>();
+        for (var line : quote.lines())
+            if (line.componentRef() != null)
+                components.merge(
+                        line.sourceLineNo() + ":" + line.componentRef(), line.receivableMinor(), Math::addExact);
+        return components;
+    }
+
+    /** 冻结试算的币种。 */
+    public static String currency(ObjectMapper json, String frozenRequest) {
+        String currency = json.readTree(frozenRequest).path("quote").path("currency").asString(null);
+        if (currency == null) throw BizException.of(ErrorCode.CONFLICT);
+        return currency;
+    }
 }

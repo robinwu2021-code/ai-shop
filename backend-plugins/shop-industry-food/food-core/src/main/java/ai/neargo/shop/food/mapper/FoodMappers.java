@@ -92,11 +92,13 @@ public final class FoodMappers {
         @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN ('BOUND','ACCEPTED')")
         long acceptedPlacementCount(@Param("entity") String entity, @Param("cart") String cart);
-        @Select("SELECT COUNT(*) FROM fnb_order_batch b JOIN fnb_core_order_binding o "
-                + "ON o.tenant_no=b.tenant_no AND o.entity_no=b.entity_no AND o.batch_no=b.batch_no "
+        /** 后付不建零售订单的批次受理后没有订单对应，也算已送出。 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch b LEFT JOIN fnb_core_order_binding o "
+                + "ON o.tenant_no=b.tenant_no AND o.entity_no=b.entity_no AND o.batch_no=b.batch_no AND o.deleted=0 "
                 + "WHERE b.tenant_no='MAIN' AND b.entity_no=#{entity} AND b.store_no=#{store} "
-                + "AND b.cart_no=#{cart} AND b.buyer_no=#{buyer} AND b.deleted=0 AND o.deleted=0 "
-                + "AND b.status IN ('BOUND','ACCEPTED') AND o.status='BOUND'")
+                + "AND b.cart_no=#{cart} AND b.buyer_no=#{buyer} AND b.deleted=0 "
+                + "AND (b.status IN ('BOUND','ACCEPTED') AND o.status='BOUND' "
+                + "OR b.status='ACCEPTED' AND o.batch_no IS NULL)")
         long submittedBuyerBindingCount(@Param("entity") String entity, @Param("store") String store,
                 @Param("cart") String cart, @Param("buyer") String buyer);
     }
