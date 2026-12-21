@@ -37,6 +37,11 @@ import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.SourceBillVO;
+import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
+import ai.neargo.shop.beauty.service.WorkOrderBillService;
+import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -45,6 +50,7 @@ import org.springframework.context.ApplicationContext;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
@@ -921,6 +927,128 @@ class StoreSaleCheckoutIT extends SourceFixture {
             // 门店退款、还没到店：取消预约、释放占用（规则 12）
             refundedInFull(context, "SO1", 1000);
             assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("CANCELLED");
+        });
+    }
+
+    // ------------------------------------------------------------------ 组合：预约线上付 × 账单与追踪 × 开工闸门
+
+    /** 开工要的本人关联（技师 P1），与 {@code ServiceTaskStartGateIT} 同一受控夹具；只给组合用例加。 */
+    ApplicationContextRunner withTechnician() {
+        return business().withBean(PersonnelOperatorFactsPort.class, () -> query ->
+                new PersonnelOperatorFactsPort.Observation(PersonnelOperatorFactsPort.LinkState.LINKED,
+                        Instant.parse("2026-01-01T00:00:00Z"), new PersonnelOperatorFactsPort.OperatorPersonnelFact(
+                                "P1", "AP1", 1, 1, 1, Instant.parse("2020-01-01T00:00:00Z"), null)));
+    }
+
+    /** H5 线上付预约 2 项，到店只有 1 项对得上（另一项订单行是别的项目），到店绑定只绑 1 个任务。 */
+    WorkOrderVO arriveWithOneOfTwo(ApplicationContext context, MyAppointmentVO booked) {
+        sql.update("UPDATE bty_service_submission SET frozen_command=JSON_SET(frozen_command,"
+                + " '$.tasks[1].skuNo', 'OTHER', '$.tasks[1].selectionRef', 'GONE')");
+        return arrive(context, booked.appointmentNo());
+    }
+
+    @Test
+    void prepaidAppointmentArrivalShowsInBillWithUnusedLines() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            assertThat(tradeState(order)).isEqualTo(TradeState.PAID);
+
+            var opened = arriveWithOneOfTwo(context, booked);
+            String bound = sql.queryForObject("SELECT task_no FROM bty_service_task WHERE binding_revision=1",
+                    String.class);
+            String boundLine = sql.queryForObject("SELECT source_line_ref FROM bty_trade_binding WHERE task_no=?",
+                    String.class, bound);
+            String unusedLine = creates.getFirst().lines().stream().map(IndustryStoreOrderPort.Line::sourceBatchNo)
+                    .filter(line -> !line.equals(boundLine)).findFirst().orElseThrow();
+
+            login(LoginUser.merchant("A", "operator"));
+            var bill = context.getBean(WorkOrderBillService.class).getBill("E", "S", "A", opened.workOrderNo());
+            assertThat(bill.sources()).singleElement().satisfies(source -> {
+                assertThat(source.kind()).isEqualTo(SourceBillVO.KIND_STORE_SALE);
+                assertThat(source.storeOrderNo()).isEqualTo(order);
+                assertThat(source.status()).isEqualTo(View.PAID);
+                assertThat(source.tradeState()).isEqualTo(TradeState.PAID);
+                assertThat(source.dueMinor()).isEqualTo(2000);
+                assertThat(source.paidMinor()).isEqualTo(2000);
+                // 来源只列当前绑在这张单上的任务；已付即完整
+                assertThat(source.tasks()).singleElement().satisfies(task -> {
+                    assertThat(task.taskNo()).isEqualTo(bound);
+                    assertThat(task.sourceState()).isEqualTo("BOUND_OBSERVED");
+                });
+                assertThat(source.complete()).isTrue();
+                assertThat(source.blockingReasons()).isEmpty();
+                // 没做的那一项：已付未用，由前台在零售那张单上退
+                assertThat(source.unusedLines()).singleElement().satisfies(line -> {
+                    assertThat(line.sourceLineNo()).isEqualTo(unusedLine).startsWith("BTAP");
+                    assertThat(line.qty()).isEqualByComparingTo(java.math.BigDecimal.ONE);
+                });
+            });
+            // 另一个任务没绑：整张账单还不完整，但不是未付
+            assertThat(bill.blockingReasons()).contains("UNBOUND_TASKS").doesNotContain("SOURCE_UNPAID");
+            assertThat(bill.complete()).isFalse();
+
+            // 追踪：按预约那张门店订单号找回工单
+            var trace = context.getBean(WorkOrderBillService.class).getTrace("E", "S", "A", order);
+            assertThat(trace.workOrderNo()).isEqualTo(opened.workOrderNo());
+            assertThat(trace.submissions()).singleElement().satisfies(s -> {
+                assertThat(s.action()).isEqualTo("APPOINTMENT_PREPAY");
+                assertThat(s.storeOrder().storeOrderNo()).isEqualTo(order);
+                assertThat(s.storeOrder().status()).isEqualTo(View.PAID);
+            });
+
+            // 开工闸门：已绑的任务凭预约那张已付单过闸，不经柜台送审，也不要执行准备。
+            // 走到最后一道（资源占用开始）才被拦：引擎要求「此刻」落在冻结计划的每一段里，而两项是同一技师的
+            // 先后两段（09:57–10:21、10:27–10:51），多项预约整体开工任何时刻都过不了 —— 那是占用引擎的既有限制，
+            // 与账单/预约付款的组合无关，另行报告；单项预约的真开工见 ServiceTaskStartGateIT。
+            // 对照 unpaidPrepaidAppointmentBillShowsSourceUnpaid：同一步未付时停在交易闸门（TRADE_ORDER_UNPAID）。
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isZero();
+            conflict(() -> startBound(context, opened.workOrderNo(), bound), "ACTUAL_OUTSIDE_BOOKING");
+            assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
+            assertThat(creates).hasSize(1);
+        });
+    }
+
+    /** 预约开始后一分钟开工这一个任务（资源占用到预约时间才能开始，引擎按门店时钟）。 */
+    void startBound(ApplicationContext context, String workOrderNo, String task) {
+        login(LoginUser.merchant("A", "operator"));
+        clockAt = start.toInstant().plusSeconds(60);
+        context.getBean(ServiceTaskWorkflowService.class).startTask("E", "S", "A", workOrderNo, task,
+                new ServiceTaskActionReq(sql.queryForObject("SELECT version FROM bty_service_task WHERE task_no=?",
+                        Long.class, task)), "K-START");
+    }
+
+    @Test
+    void unpaidPrepaidAppointmentBillShowsSourceUnpaid() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            var opened = arrive(context, booked.appointmentNo());
+
+            var bill = context.getBean(WorkOrderBillService.class).getBill("E", "S", "A", opened.workOrderNo());
+            // 到店未付：来源是预约那张单，未付；Pocket 收款就收 sources[].storeOrderNo
+            assertThat(bill.sources()).singleElement().satisfies(source -> {
+                assertThat(source.kind()).isEqualTo(SourceBillVO.KIND_STORE_SALE);
+                assertThat(source.storeOrderNo()).isEqualTo(order);
+                assertThat(source.status()).isEqualTo(View.AWAITING_PAYMENT);
+                assertThat(source.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+                assertThat(source.outstandingMinor()).isEqualTo(2000);
+                assertThat(source.tasks()).hasSize(2);
+                assertThat(source.complete()).isFalse();
+                assertThat(source.blockingReasons()).containsExactly("SOURCE_UNPAID");
+                // 未付不列已付未用
+                assertThat(source.unusedLines()).isEmpty();
+            });
+            assertThat(bill.blockingReasons()).contains("SOURCE_UNPAID").doesNotContain("UNBOUND_TASKS");
+            assertThat(bill.complete()).isFalse();
+
+            // 开工闸门：到店绑定的任务按这张未付单拦下（向零售查过仍未付），任务不动
+            String task = opened.taskNos().getFirst();
+            conflict(() -> startBound(context, opened.workOrderNo(), task), "TRADE_ORDER_UNPAID");
+            assertThat(sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no=?", String.class, task))
+                    .isEqualTo("PENDING");
+            assertThat(tradeState(order)).isEqualTo(TradeState.AWAITING_PAYMENT);
         });
     }
 }
