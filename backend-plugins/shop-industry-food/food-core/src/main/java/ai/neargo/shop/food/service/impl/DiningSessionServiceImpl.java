@@ -351,6 +351,21 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         audit(entity,store,"GUEST_SESSION",session,actor,"GUEST_OPEN_CHECK",null,key);
         return new CartSessionGrantVO(session,checkNo,row.getVersion()+1);
     }
+    @Override public String startBuyerSession(String entity,String store,String buyer,String key) {
+        id(buyer);
+        return DataScopeContext.executeWithoutScope(() -> command("START_BUYER_SESSION",entity,store,buyer,key,
+                FoodCommandFingerprint.hash(buyer), () -> {
+                    var session=new FnbGuestSession();session.setEntityNo(entity);session.setStoreNo(store);
+                    session.setSessionNo(BizKey.next("FGST"));session.setBuyerNo(buyer);
+                    // 凭证是随机数的摘要、原文不外发：这条会话只认登录买家，凭证这一栏只是不留空。
+                    session.setTokenHash(hash(randomToken("fs_")));session.setScope("[\"CART_H5\"]");
+                    session.setExpiresAt(now().plusMinutes(30));
+                    session.setVersion(0L);
+                    sessions.insert(session);
+                    String op=sessionEvent(session,buyer,"START_BUYER_SESSION",key);
+                    return new OperationResultVO(new OperationVO(op,"SUCCEEDED",0L,session.getSessionNo()));
+                }).operation().resultRef());
+    }
     /** 桌空出来（清台、换台后）：还没挂到预点单的会话不能再留着等下一桌客人用。 */
     @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {
         id(entity);id(store);id(tableNo);

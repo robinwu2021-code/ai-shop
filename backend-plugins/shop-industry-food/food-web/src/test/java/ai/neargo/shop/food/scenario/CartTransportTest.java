@@ -34,7 +34,7 @@ class CartTransportTest {
             }
         }
         assertThat(BizCartController.class.getDeclaredMethods()).filteredOn(m ->
-                m.getAnnotation(PreAuthorize.class) != null).hasSize(5);
+                m.getAnnotation(PreAuthorize.class) != null).hasSize(8); // 新路径 5 个，加 Pocket 在用的旧路径 3 个
     }
 
     @Test void remoteRejectsForeignCartAndSkippedCasButAcceptsOriginalReplay() {

@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
+import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
 import java.io.IOException;
 import java.util.concurrent.Future;
@@ -9,6 +10,7 @@ import java.util.concurrent.TimeoutException;
 
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 
 import java.util.concurrent.TimeUnit;
@@ -21,6 +23,8 @@ import ai.neargo.shop.common.ErrorCode;
 
 import ai.neargo.shop.common.BizException;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -155,6 +159,9 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     template.getMapper(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean(PlatformTransactionManager.class));
             seating.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
+            @SuppressWarnings("unchecked") var seatingProvider=(ObjectProvider<DiningSessionService>)mock(ObjectProvider.class);
+            when(seatingProvider.getIfAvailable()).thenReturn(seating);
+            service.setSessionService(seatingProvider);
             test.accept(new State(f,service,outage,fail,seating));
         });
     }
@@ -198,6 +205,46 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 try { assertThat(pending.get().get(2,TimeUnit.SECONDS)).isOne(); }
                 catch(Exception failure) { throw new IllegalStateException(failure); }
             }
+        });
+    }
+    @Test void lineWritesLockOnlyTheCartAndStillRefuseAFrozenCheck() {
+        run(t -> {
+            String cart=cart(t);
+            try(var writer=Executors.newSingleThreadExecutor()) {
+                // 别的事务正拿着预点单那一行的锁（比如结帐、清台）：改车不排队，照常写完
+                var done=t.f.tx().execute(tx -> {
+                    t.f.sql().queryForList("SELECT check_no FROM fnb_check WHERE check_no='CHECK' FOR UPDATE");
+                    var pending=writer.submit(() -> t.service.replaceLine("E","A",cart,"L1","staff",
+                            new ReplaceCartLineReq(line("L1"),0L),"while-locked"));
+                    try { return pending.get(5,TimeUnit.SECONDS); }
+                    catch(Exception failure) { throw new IllegalStateException(failure); }
+                });
+                assertThat(done.version()).isEqualTo(1L);
+            }
+            // 预点单不再开着：改车被拒，车没有动
+            t.f.sql().update("UPDATE fnb_check SET status='SETTLING' WHERE check_no='CHECK'");
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,"L2","staff",
+                    new ReplaceCartLineReq(line("L2"),1L),"while-settling")).isInstanceOf(BizException.class);
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart WHERE cart_no=?",Long.class,cart))
+                    .isEqualTo(1L);
+        });
+    }
+    @Test void cartWithoutATableAsksSeatingForItsSessionAndARetryKeepsOne() {
+        run(t -> {
+            var owner=new CartAccess(null,null,"BUYER");
+            var req=new CreateCustomerCartReq(null,null,"PICKUP",null);
+            var first=t.service.customerCreateCart("A",owner,req,"online");
+            assertThat(t.service.customerCreateCart("A",owner,req,"online").cart().cartNo())
+                    .isEqualTo(first.cart().cartNo());
+            assertThat(t.f.sql().queryForObject(
+                    "SELECT COUNT(*) FROM fnb_guest_session WHERE buyer_no='BUYER' AND scope LIKE '%CART_H5%'",
+                    Integer.class)).isOne();
+            assertThat(t.f.sql().queryForObject("SELECT session_no FROM fnb_check_cart WHERE cart_no=?",String.class,
+                    first.cart().cartNo())).isEqualTo(t.f.sql().queryForObject(
+                    "SELECT session_no FROM fnb_guest_session WHERE buyer_no='BUYER'",String.class));
+            // 建会话记在入桌名下
+            assertThat(t.f.sql().queryForObject(
+                    "SELECT COUNT(*) FROM fnb_action_log WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
         });
     }
     private static void create(JdbcTemplate sql,Class<?> type) {

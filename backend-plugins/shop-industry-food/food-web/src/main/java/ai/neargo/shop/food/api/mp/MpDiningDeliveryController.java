@@ -4,8 +4,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.CartCommands;
 import ai.neargo.shop.food.dto.DiningDeliveryContracts.DeliverySnapshot;
-import ai.neargo.shop.food.dto.DiningDeliveryContracts.SaveReq;
 import ai.neargo.shop.food.service.DiningDeliveryService;
 
 import jakarta.validation.Valid;
@@ -15,12 +15,9 @@ import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -39,24 +36,17 @@ public class MpDiningDeliveryController {
         this.service = service;
     }
 
-    @GetMapping("/mp/x/food/carts/{cartNo}/delivery")
-    public DeliverySnapshot get(
-            @PathVariable @NotBlank @Size(max = 32) String cartNo,
-            @RequestParam(value = "sessionNo", required = false) @Size(max = 32) String session,
-            @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128)
-                    String token) {
-        return service.getCustomer(cartNo, access(session, token));
+    @PostMapping("/mp/x/food/cart-delivery/get")
+    public DeliverySnapshot get(@Valid @RequestBody CartCommands.CustomerGet req,
+            @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128) String token) {
+        return service.getCustomer(req.cartNo(), access(req.sessionNo(), token));
     }
 
-    @PutMapping("/mp/x/food/carts/{cartNo}/delivery")
-    public DeliverySnapshot save(
-            @PathVariable @NotBlank @Size(max = 32) String cartNo,
-            @RequestParam(value = "sessionNo", required = false) @Size(max = 32) String session,
-            @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128)
-                    String token,
-            @Valid @RequestBody SaveReq req,
+    @PostMapping("/mp/x/food/cart-delivery/save")
+    public DeliverySnapshot save(@Valid @RequestBody CartCommands.CustomerDeliverySave req,
+            @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128) String token,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key) {
-        return service.saveCustomer(cartNo, access(session, token), req, key);
+        return service.saveCustomer(req.cartNo(), access(req.sessionNo(), token), req.delivery(), key);
     }
 
     private CartAccess access(String session, String token) {

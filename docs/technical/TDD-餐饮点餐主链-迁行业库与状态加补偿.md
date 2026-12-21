@@ -1,6 +1,6 @@
 # TDD-餐饮点餐主链：迁行业库与状态加补偿
 
-状态：草稿（M0、M1、M2（代码部分）、M3（后端）已实现）
+状态：草稿（M0、M1、M2（代码部分）、M3（后端）、M4（代码部分）已实现；M5 进行中）
 关联需求：[餐饮系统-完整需求文档](../requirements/餐饮系统-完整需求文档.md)；本次是技术改造，验收标准见 §0
 关联决策：[ADR-068 修订四](./ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md)
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -13,7 +13,7 @@
 
 | AC | 需求（一句话） | 落点 |
 |---|---|---|
-| AC1 | 预点单、购物车、批次，连同外送地址与渠道来源，共 17 张表在行业库 | M2（5 张）、M5（12 张） |
+| AC1 | 预点单、购物车、批次，连同外送地址与渠道来源，共 17 张表在行业库 | M8 之后一次换库（12-21 改期，原定 M5） |
 | AC2 | 除资金外，模块之间不用跨模块事务：一个类只写一个模块的表，中间状态有补做 | 每个模块；守卫 `FoodModuleWriteBoundaryTest` 的基线清空（渠道导入、外送地址两处登记为例外） |
 | AC3 | 接口一律 POST 加固定路径，路径不放任何编号，参数放 body | 每个模块换自己的接口；闸门基线 `known-id-paths.txt` 里餐饮的行清空（Pocket 还在用的除外） |
 | AC4 | Pocket 在调的接口，改造前后入参与返回不变；旧路径留到 Pocket 换完 | 守卫 `PocketContractShapeTest` |
@@ -274,6 +274,118 @@ M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次�
 - 顾客端页面没有做（c-app 目前也没有调用扫码建会话）。
 - `FOOD_SESSION_CHANGED` 事件没有发。
 - 首位开台没有限制人数上限以外的条件（如营业时间、桌台状态），这些由预点单服务开台时原有的校验负责。
+
+### M4 购物车（代码部分已实现，12-21 用户确认）
+
+用户确认三项：建车的唯一性留到 M5（和建表一起加唯一键）；匿名会话搬到入桌服务；结帐中顾客可读车。
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| 1 | 13 个购物车接口改成 POST 加固定路径 | 已实现 |
+| 2 | 无桌的车（自取、外送）要用的买家会话改由入桌服务建 | 已实现 |
+| 3 | 改行、归档行、归档整车不再锁预点单与会话，只锁自己的车行 | 已实现 |
+| 4 | 「一张预点单只有一辆开着的车」加唯一键 | 留到 M5 |
+
+**接口**（请求体 `CartCommands`，写法同 `CheckCommands`）
+
+| 新路径 | 原路径 |
+|---|---|
+| `POST /biz/x/food/cart/get` | `GET /biz/x/food/carts/{cartNo}`（删） |
+| `POST /biz/x/food/cart/create` | `POST /biz/x/food/stores/{storeNo}/carts`（Pocket 在用，保留） |
+| `POST /biz/x/food/cart/replace-line` | `PUT /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}`（Pocket 在用，保留） |
+| `POST /biz/x/food/cart/archive-line` | `POST …/lines/{sourceLineRef}:archive`（删） |
+| `POST /biz/x/food/cart/archive` | `POST /biz/x/food/carts/{cartNo}:archive`（Pocket 在用，保留） |
+| `POST /biz/x/food/cart-delivery/get`、`/save` | `GET`、`PUT /biz/x/food/carts/{cartNo}/delivery`（删） |
+| `POST /mp/x/food/cart/get`、`/create`、`/replace-line`、`/archive-line` | 顾客端原四个（删） |
+| `POST /mp/x/food/cart-delivery/get`、`/save` | 顾客端原两个（删） |
+
+- 顾客端原来放在查询参数里的 `sessionNo` 挪进请求体；查询串里带任何参数一律 400（原来只放行 `sessionNo`）。
+- 顾客端建车的 `storeNo` 必填（顾客没有「当前门店」）。
+- 删掉的 10 个旧路径三端与 Pocket 都没有调用。路径基线 903 → 895。
+
+**买家会话搬到入桌**
+
+- 入桌服务新增 `startBuyerSession(entity, store, buyer, key)`：建一条不带桌、权限为 `CART_H5`、30 分钟过期的会话，按键防重，
+  记一条 `START_BUYER_SESSION` 动作日志（原来购物车自己建时没有日志）。只在同进程内调，没有走内部通道。
+- 购物车建无桌的车变成两步、中间不包事务：先调上面的方法，再在自己的事务里建车。
+  建车失败会留下一条 30 分钟后过期的会话，不回退；同键重试拿回同一条会话。
+- 购物车服务不再往会话表插入。
+
+**改车只锁自己的车行**
+
+- 改行、归档行、归档整车：先锁车行，再读预点单状态、会话状态，都不加锁。
+- 「结帐或日结冻结中不可改」照查：业务守卫新增 `assertMutableNow`（同 `assertMutable`，读预点单时不带 `FOR UPDATE`）。
+- 空窗：读完状态后预点单才被关或冻结，这一次改车会写成功。兜底是下单时仍带锁检查预点单，放台、关单会把车关掉。
+- **仍然带锁的两处**：建车（靠预点单行、会话行的锁保证只建一辆，等 M5 的唯一键）；
+  `requireDiningRoomCart`（下单事务里挡住预点单被关，替代做法是 M5 的内容）。
+
+**结帐中顾客可读车**：核对代码后发现已经是这样——顾客会话校验认「开着」和「结帐中」两种预点单，写车另由预点单状态检查拒掉。这次没有改，补了一条测试。
+
+**守卫基线**：`CheckCartServiceImpl CART`、`CheckCartServiceImpl ENTRY` 两行都消失（购物车服务不再直接写会话表，只写购物车一个模块）。
+注意这个守卫统计的是对 Mapper 的直接写和它认得的带锁查询；建车时用 `filter.last("FOR UPDATE")` 给预点单行、会话行加的锁它不认，
+所以「基线里没有了」不等于「建车已经不锁别的模块的表」——那两把锁还在，见上。
+
+**测试**：`CartServiceTest` 新增两条（别的事务拿着预点单行锁时改车照常写完、预点单结帐中改车被拒；
+无桌建车经入桌建会话、同键重试只有一条会话）。`CartApiTest` 改用新路径；`SessionCommandsJsonTest` 加购物车请求体。
+餐饮接口 263 个全过，核心 839 个（失败仍是 `FoodSchemaValidatorTest` 2 个），服务端与改动前相同。
+
+**没有做的**
+- 别的服务写车表的三处（下单时关车、渠道订单建车、挪批次时归档车）没有动，属于 M5 与之后。
+- 外送地址服务（`DiningDeliveryService`）内部怎么读写、锁什么，这次没有看，只换了路径。
+- shop-app 的整合测试没有跑；独立部署下「购物车调入桌建会话」靠两者同在餐饮服务进程里，没有单独的测试。
+- 顾客端页面。
+
+### M5 下单（进行中，12-21 用户确认分四步）
+
+#### 换库挪到 M8 之后（12-21 用户确认）
+
+原定 17 张表在 M5 一次换到行业库。核对守卫基线后改期，理由：
+
+- 换库后批次表在行业库，退菜单、结帐单留在主数据源，是两个数据源，不能同事务。
+- 现在有六个类同时写批次表和这些留下的表：`DiningReturnServiceImpl`、`BusinessReturnServiceImpl`、
+  `BusinessReturnApprovalServiceImpl`、`KitchenReturnServiceImpl`（M7 改单）、`DiningCheckoutServiceImpl`、
+  `DiningTransactionRecoveryServiceImpl`（M8 结帐）。M5 就换库，这六处会变成两个各自提交的事务。
+- 守卫按类统计、不按事务统计；这六处是否真在同一个事务里，到 M7、M8 开工时逐个读。
+
+**所以 M5 到 M8 都只改代码，表不动；六个类拆完后一次换库。** 跟着顺延的：行业库建 17 张表、迁数据、
+建车的唯一键、动作日志的防重表、批次行的单价与行应收两栏。§0 的 AC1 落点相应改为「M8 之后」。
+
+「后付不建零售订单」开关放门店设定的能力清单（同 M3 的两项），不改表。
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| 1 | 下单接口改 POST 加固定路径 | 已实现 |
+| 2 | 送厨拆成七步（开发方案 §3.3） | 待确认后开工 |
+| 3 | 限量服务自己开事务、按批次号可重放；两个补做 | 待确认后开工 |
+| 4 | 「后付不建零售订单」开关（预设关） | 待确认后开工 |
+
+#### 第一步：接口路径（已实现）
+
+请求体 `BatchCommands`，写法同 `CheckCommands`。
+
+| 新路径 | 原路径 |
+|---|---|
+| `POST /biz/x/food/batch/place` | `POST /biz/x/food/stores/{storeNo}/batches`（Pocket 在用，保留） |
+| `POST /biz/x/food/batch/get` | `GET /biz/x/food/batches/{batchNo}`（Pocket 在用，保留） |
+| `POST /biz/x/food/batch/list` | `GET /biz/x/food/stores/{storeNo}/batches`（Pocket 在用，保留） |
+| `POST /biz/x/food/batch/cancel` | `POST /biz/x/food/batches/{batchNo}:cancel`（删） |
+| `POST /biz/x/food/batch/handover` | `POST …:handover`（Pocket 在用，保留） |
+| `POST /biz/x/food/batch/confirm-packing` | `POST …:confirm-packing`（删） |
+| `POST /biz/x/food/batch/custody-receipt/list` | `GET …/custody-receipts`（Pocket 在用，保留） |
+| `POST /biz/x/food/batch/pickup-verification/get`、`/batch/verify-pickup` | `GET …/pickup-verification`、`POST …:verify-pickup`（删） |
+| `POST /mp/x/food/batch/place`、`/mp/x/food/batch/get` | 顾客端原两个（删） |
+
+- 只换路径，服务层一行没动；返回不变。
+- 顾客端的 `sessionNo` 从查询参数挪进请求体，查询串带任何参数一律 400；下单的 `storeNo` 必填。
+- 删掉的 6 个旧路径三端与 Pocket 都没有调用。路径基线 895 → 889。
+- 两个带 `batches` 的接口不在这一步：`POST /biz/x/food/batches/{batchNo}/business-returns`（改单，M7）、
+  `POST /mp/x/food/batches/{batchNo}/settlements`（结帐，M8）。
+
+**测试**：`TradingHttpAcceptanceTest` 的下单、取消改走新路径（旧的下单路径仍有两条用例在测）；
+`DiningBatchQueryApiTest` 加新路径的列表、越权、参数越界；`SessionCommandsJsonTest` 加批次请求体。
+餐饮接口 264 个全过，核心 839 个（失败仍是 `FoodSchemaValidatorTest` 2 个），服务端与改动前相同。
+
+**没有做的**：交接、确认打包、取餐核验、顾客端下单与查询这几个新路径没有接口测试（原来也没有），只有请求体解析的测试。
 
 **「结帐中」状态（2026-12-21 确认，已实现）**
 

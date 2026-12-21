@@ -1,7 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
@@ -45,9 +44,11 @@ class CartApiTest {
             var tokens = c.getBean(MemoryTokenStore.class);
             String staff = "Bearer " + tokens.issue(TokenStore.SessionData.of(LoginUser.merchant("staff", "Staff")));
             String denied = "Bearer " + tokens.issue(TokenStore.SessionData.of(LoginUser.merchant("denied", "Denied")));
-            mvc.perform(get("/biz/x/food/carts/C").header("Authorization", staff))
+            mvc.perform(post("/biz/x/food/cart/get").header("Authorization", staff)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"cartNo\":\"C\"}"))
                     .andExpect(jsonPath("$.data.cart.storeNo").value("A"));
-            mvc.perform(get("/biz/x/food/carts/C").header("Authorization", denied))
+            mvc.perform(post("/biz/x/food/cart/get").header("Authorization", denied)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"cartNo\":\"C\"}"))
                     .andExpect(jsonPath("$.code").value(70006));
             assertThat(c.getBean(AtomicInteger.class)).hasValue(1);
         });
@@ -58,19 +59,21 @@ class CartApiTest {
             var mvc = MockMvcBuilders.webAppContextSetup(c).addFilters(c.getBean(FilterChainProxy.class)).build();
             String buyer = "Bearer " + c.getBean(MemoryTokenStore.class)
                     .issue(TokenStore.SessionData.of(LoginUser.consumer("BUYER", "Buyer")));
-            mvc.perform(post("/mp/x/food/stores/A/carts").header("Authorization", buyer)
+            mvc.perform(post("/mp/x/food/cart/create").header("Authorization", buyer)
                     .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"fulfillment\":\"PICKUP\"}"))
+                    .content("{\"storeNo\":\"A\",\"fulfillment\":\"PICKUP\"}"))
                     .andExpect(jsonPath("$.data.cart.cartNo").value("C"));
-            mvc.perform(get("/mp/x/food/carts/C").header("Authorization", buyer)
-                    .header("X-Food-Session", "secret").param("sessionNo", "G"))
+            mvc.perform(post("/mp/x/food/cart/get").header("Authorization", buyer)
+                    .header("X-Food-Session", "secret").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"cartNo\":\"C\",\"sessionNo\":\"G\"}"))
                     .andExpect(jsonPath("$.data.cart.cartNo").value("C"));
             for (String field : List.of("buyerNo", "orderSource")) {
-                mvc.perform(post("/mp/x/food/stores/A/carts").header("Authorization", buyer)
+                mvc.perform(post("/mp/x/food/cart/create").header("Authorization", buyer)
                         .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fulfillment\":\"PICKUP\",\"" + field + "\":\"FORGED\"}"))
+                        .content("{\"storeNo\":\"A\",\"fulfillment\":\"PICKUP\",\"" + field + "\":\"FORGED\"}"))
                         .andExpect(jsonPath("$.code").value(10400));
-                mvc.perform(get("/mp/x/food/carts/C").header("Authorization", buyer).param(field, "FORGED"))
+                mvc.perform(post("/mp/x/food/cart/get").header("Authorization", buyer).param(field, "FORGED")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"cartNo\":\"C\"}"))
                         .andExpect(jsonPath("$.code").value(10400));
             }
             assertThat(c.getBean(AtomicInteger.class)).hasValue(2);

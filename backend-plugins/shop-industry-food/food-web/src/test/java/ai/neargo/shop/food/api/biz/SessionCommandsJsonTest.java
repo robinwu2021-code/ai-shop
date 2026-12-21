@@ -3,6 +3,8 @@ package ai.neargo.shop.food.api.biz;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.food.dto.BatchCommands;
+import ai.neargo.shop.food.dto.CartCommands;
 import ai.neargo.shop.food.dto.PolicyCommands;
 import ai.neargo.shop.food.dto.SessionCommands;
 import org.junit.jupiter.api.Test;
@@ -41,5 +43,43 @@ class SessionCommandsJsonTest {
         assertThat(json.readValue("{" + policy, PolicyCommands.Create.class).storeNo()).isNull();
         assertThatThrownBy(() -> json.readValue("{\"actorNo\":\"forged\"," + policy, PolicyCommands.Create.class))
                 .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void cartBodiesCarryNumbersBesideTheOriginalRequestAndStillRejectForgedFields() {
+        var line = json.readValue("{\"cartNo\":\"C\",\"sourceLineRef\":\"L1\",\"sessionNo\":\"G\",\"version\":3}",
+                CartCommands.CustomerArchiveLine.class);
+        assertThat(line.cartNo()).isEqualTo("C");
+        assertThat(line.sessionNo()).isEqualTo("G");
+        assertThat(line.change().version()).isEqualTo(3L);
+        var create = json.readValue("{\"storeNo\":\"A\",\"sessionNo\":\"G\",\"fulfillment\":\"PICKUP\"}",
+                CartCommands.CustomerCreate.class);
+        assertThat(create.storeNo()).isEqualTo("A");
+        assertThat(create.cart().sessionNo()).isEqualTo("G");
+        var delivery = json.readValue("{\"cartNo\":\"C\",\"cartVersion\":1,\"receiverName\":\"N\","
+                + "\"receiverPhone\":\"1\",\"address\":\"X\"}", CartCommands.DeliverySave.class);
+        assertThat(delivery.cartNo()).isEqualTo("C");
+        assertThat(delivery.delivery().address()).isEqualTo("X");
+        assertThatThrownBy(() -> json.readValue("{\"cartNo\":\"C\",\"buyerNo\":\"forged\",\"version\":3}",
+                CartCommands.Archive.class)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void batchBodiesCarryNumbersBesideTheOriginalRequest() {
+        var cancel = json.readValue("{\"batchNo\":\"B1\",\"version\":8,\"reason\":\"withdraw\"}",
+                BatchCommands.Cancel.class);
+        assertThat(cancel.batchNo()).isEqualTo("B1");
+        assertThat(cancel.change().version()).isEqualTo(8L);
+        var place = json.readValue("{\"storeNo\":\"A\",\"sessionNo\":\"G\",\"cartNo\":\"C\",\"version\":7,\"quoteNo\":\"Q\","
+                + "\"confirmationDigest\":\"d\",\"payMode\":\"POSTPAY\"}", BatchCommands.CustomerPlace.class);
+        assertThat(place.storeNo()).isEqualTo("A");
+        assertThat(place.sessionNo()).isEqualTo("G");
+        assertThat(place.order().cartNo()).isEqualTo("C");
+        assertThat(place.order().version()).isEqualTo(7L);
+        var list = json.readValue("{\"checkNo\":\"CURRENT\",\"businessDate\":\"2026-10-24\"}",
+                BatchCommands.ListAll.class);
+        assertThat(list.storeNo()).isNull();
+        assertThat(list.query().checkNo()).isEqualTo("CURRENT");
+        assertThat(list.query().businessDate()).hasToString("2026-10-24");
     }
 }

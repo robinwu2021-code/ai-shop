@@ -35,6 +35,14 @@ public interface DiningSessionService {
      * 分两步、各自可重试：开台走预点单服务原有的防重，挂会话是带条件的更新。
      */
     CartSessionGrantVO openCheck(String session, String accessToken, String buyer, int partySize, String key);
+    /**
+     * 给登录买家建一条不带桌的会话（自取、外送建车用），返回会话号；同一个键重复调用返回同一条。
+     * 这条会话没有访问凭证可用，认的是登录买家本人；30 分钟过期。
+     * 只有购物车服务在同一个进程里调，所以不走内部通道，远程实现不提供。
+     */
+    default String startBuyerSession(String entity, String store, String buyer, String key) {
+        throw new UnsupportedOperationException("startBuyerSession is local to the food service");
+    }
     /** 桌空出来后，撤掉这张桌上还没挂到预点单的会话，返回撤了几条；可以重复调用。 */
     int revokeUnseatedSessions(String entity, String store, String tableNo, String actor);
 }

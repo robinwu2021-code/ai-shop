@@ -74,7 +74,7 @@
 
 ### 1.3 入桌（M3）
 
-> 2026-12-21：下表的改路径已全部实现（旧路径删除，三端与 Pocket 均无调用）。`/mp/session/open-check` 与扫码返回的三个字段、`/store-policy/get`、`/store-policy/create` 也已实现（M3 第三步）。
+> 2026-12-21：下表的改路径已全部实现（旧路径删除，三端与 Pocket 均无调用）。`/mp/session/open-check` 与扫码返回的三个字段、`/store-policy/get`、`/store-policy/create` 也已实现（M3 第三步）。购物车 13 个接口已改到 `/cart/*`、`/cart-delivery/*`（M4，对照表见 TDD）。下单 11 个接口已改到 `/batch/*`（M5 第一步）。**换库改到 M8 之后**（12-21 定），本文里写「M5 搬库」的地方以 TDD 为准。
 
 | 新路径（POST） | body 里的编号 | 现在 | Pocket | 状态 |
 |---|---|---|:-:|---|

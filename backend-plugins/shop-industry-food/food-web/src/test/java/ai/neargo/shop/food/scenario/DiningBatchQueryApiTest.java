@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +36,19 @@ class DiningBatchQueryApiTest {
             mvc.perform(get("/biz/x/food/stores/A/batches").header("Authorization",auth).header("X-Store-No","B"))
                     .andExpect(jsonPath("$.code").value(10403));
             mvc.perform(get("/biz/x/food/stores/A/batches").header("Authorization",auth).param("size","101"))
+                    .andExpect(jsonPath("$.code").value(10400));
+            // 新路径：门店与筛选条件都在请求体里，不传门店就是当前门店
+            String filters="\"originalCheckNo\":\"OLD\",\"checkNo\":\"CURRENT\",\"businessDate\":\"2026-10-24\","
+                    +"\"status\":\"BOUND\",\"orderSource\":\"POS\"}";
+            for(String body:List.of("{"+filters,"{\"storeNo\":\"A\","+filters))
+                mvc.perform(post("/biz/x/food/batch/list").header("Authorization",auth)
+                        .contentType("application/json").content(body))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
+            mvc.perform(post("/biz/x/food/batch/list").header("Authorization",auth)
+                    .contentType("application/json").content("{\"storeNo\":\"B\"}"))
+                    .andExpect(jsonPath("$.code").value(10403));
+            mvc.perform(post("/biz/x/food/batch/list").header("Authorization",auth)
+                    .contentType("application/json").content("{\"size\":101}"))
                     .andExpect(jsonPath("$.code").value(10400));
         });
     }

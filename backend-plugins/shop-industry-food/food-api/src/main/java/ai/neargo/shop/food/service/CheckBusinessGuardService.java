@@ -13,5 +13,11 @@ public interface CheckBusinessGuardService {
 
     void assertMutable(String entity, String store, String check);
 
+    /**
+     * 同 {@link #assertMutable}，但只读不锁预点单行：给不写预点单的模块（购物车改行）用。
+     * 读完后预点单才被冻结或关闭的那一下拦不住，由下单时带锁的那次检查兜底。
+     */
+    void assertMutableNow(String entity, String store, String check);
+
     void invalidateShares(String entity, String store, String check, String actor, String reason);
 }

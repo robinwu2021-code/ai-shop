@@ -431,11 +431,7 @@
 /biz/x/food/batches/{batchNo}
 /biz/x/food/batches/{batchNo}/business-returns
 /biz/x/food/batches/{batchNo}/custody-receipts
-/biz/x/food/batches/{batchNo}/pickup-verification
-/biz/x/food/batches/{batchNo}:cancel
-/biz/x/food/batches/{batchNo}:confirm-packing
 /biz/x/food/batches/{batchNo}:handover
-/biz/x/food/batches/{batchNo}:verify-pickup
 /biz/x/food/bottle-custody/{custodyNo}
 /biz/x/food/bottle-custody/{custodyNo}/movements
 /biz/x/food/bottle-custody/{custodyNo}/withdrawals
@@ -446,10 +442,7 @@
 /biz/x/food/business-returns/{returnNo}:approve
 /biz/x/food/business-returns/{returnNo}:cancel
 /biz/x/food/business-returns/{returnNo}:link-replacement
-/biz/x/food/carts/{cartNo}
-/biz/x/food/carts/{cartNo}/delivery
 /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}
-/biz/x/food/carts/{cartNo}/lines/{sourceLineRef}:archive
 /biz/x/food/carts/{cartNo}:archive
 /biz/x/food/checks/{checkNo}
 /biz/x/food/checks/{checkNo}/business-share-plans
@@ -632,12 +625,7 @@
 /mp/topics/{topicNo}/goods
 /mp/x/beauty/services/{skuNo}
 /mp/x/beauty/stores/{storeNo}
-/mp/x/food/batches/{batchNo}
 /mp/x/food/batches/{batchNo}/settlements
-/mp/x/food/carts/{cartNo}
-/mp/x/food/carts/{cartNo}/delivery
-/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}
-/mp/x/food/carts/{cartNo}/lines/{sourceLineRef}:archive
 /mp/x/food/quotes/{quoteNo}
 /mp/x/food/quotes/{quoteNo}:confirm
 /mp/x/food/returns/{returnNo}
@@ -646,8 +634,6 @@
 /mp/x/food/settlements/{settlementNo}:cancel
 /mp/x/food/settlements/{settlementNo}:finalize
 /mp/x/food/settlements/{settlementNo}:pay
-/mp/x/food/stores/{storeNo}/batches
-/mp/x/food/stores/{storeNo}/carts
 /mp/x/food/stores/{storeNo}/offline-drafts
 /mp/x/food/stores/{storeNo}/quotes
 /mp/x/food/stores/{storeNo}/returns

@@ -51,8 +51,18 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
 
     @Override
     public void assertMutable(String entity, String store, String check) {
+        mutable(entity, store, check, true);
+    }
+
+    @Override
+    public void assertMutableNow(String entity, String store, String check) {
+        mutable(entity, store, check, false);
+    }
+
+    private void mutable(String entity, String store, String check, boolean lock) {
         if (check == null) return;
-        var rows = mapper.checkBusinessGuardSelectCheck(entity, store, check);
+        var rows = lock ? mapper.checkBusinessGuardSelectCheck(entity, store, check)
+                : mapper.checkBusinessGuardReadCheck(entity, store, check);
         if (rows.size() != 1) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!"OPEN".equals(rows.getFirst().text("status"))
                 || !"OPEN".equals(rows.getFirst().get("service_state"))) conflict();

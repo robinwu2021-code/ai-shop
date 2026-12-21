@@ -126,6 +126,18 @@ public class FoodBusinessOperationsMapper {
                         check));
     }
 
+    /** 同上一条，不加行锁。 */
+    public List<FoodBusinessOperationRow> checkBusinessGuardReadCheck(
+            String entity, String store, String check) {
+        return rows(
+                db.queryForList(
+                        "SELECT status,service_state FROM fnb_check WHERE tenant_no='MAIN' AND"
+                            + " deleted=0 AND entity_no=? AND store_no=? AND check_no=?",
+                        entity,
+                        store,
+                        check));
+    }
+
     public Long checkBusinessGuardCountCheckFreeze(String entity, String store, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_check_freeze WHERE entity_no=? AND store_no=? AND"

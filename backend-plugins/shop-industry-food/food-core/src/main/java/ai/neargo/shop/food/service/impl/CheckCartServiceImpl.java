@@ -40,11 +40,13 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
+import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -74,6 +76,14 @@ import java.util.function.Supplier;
 public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.food.port.OfflineCartReplayPort {
     private DiningIdentityService diningIdentity;
     private ServiceSlotLifecycle serviceSlots;
+
+    @Autowired(required = false)
+    public void setSessionService(ObjectProvider<DiningSessionService> sessionService) {
+        this.sessionService = sessionService::getIfAvailable;
+    }
+
+    /** 无桌的车要先有一条买家会话；会话表归入桌，这里只经它的服务去建。 */
+    private Supplier<DiningSessionService> sessionService = () -> null;
 
     @Autowired(required = false)
     public void setDiningIdentity(DiningIdentityService identity) {
@@ -349,6 +359,9 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 missing();
             String entity = card.entityNo();
             CartInputPolicy.key(entity);
+            // 两步、中间不包事务：先由入桌建会话（按键防重），再在自己的事务里建车。
+            // 建车失败时留下一条 30 分钟后过期的会话，不用回退；同键重试拿回同一条。
+            String session = scoped(() -> sessionService.get().startBuyerSession(entity, store, access.buyerNo(), key));
             return scoped(
                     () ->
                             command(
@@ -360,15 +373,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     req,
                                     CartResultVO.class,
                                     () -> {
-                                        var guest = new FnbGuestSession();
-                                        guest.setEntityNo(entity);
-                                        guest.setStoreNo(store);
-                                        guest.setSessionNo(BizKey.next("FGST"));
-                                        guest.setBuyerNo(access.buyerNo());
-                                        guest.setTokenHash(digest(BizKey.next("FSEC")));
-                                        guest.setScope("[\"CART_H5\"]");
-                                        guest.setExpiresAt(now().plusMinutes(30));
-                                        sessions.insert(guest);
                                         return new CartResultVO(
                                                 view(
                                                         scheduled(
@@ -377,7 +381,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                                         store,
                                                                         access.buyerNo(),
                                                                         null,
-                                                                        guest.getSessionNo(),
+                                                                        session,
                                                                         access.buyerNo(),
                                                                         "H5",
                                                                         req.fulfillment(),
@@ -761,17 +765,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     private FnbCheckCart locked(String entity, String store, String number, CartAccess access) {
-        var snapshot = head(entity, store, number, false);
-        owner(
-                entity,
-                store,
-                snapshot.getCheckNo(),
-                snapshot.getCheckNo() == null ? snapshot.getSessionNo() : null,
-                true);
-        if (access != null) customer(snapshot, access, true);
+        // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
+        // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
-        if (!Objects.equals(snapshot.getCheckNo(), row.getCheckNo())
-                || !Objects.equals(snapshot.getSessionNo(), row.getSessionNo())) conflict();
+        owner(entity, store, row.getCheckNo(), row.getCheckNo() == null ? row.getSessionNo() : null, false);
+        if (row.getCheckNo() != null && businessGuard != null) {
+            businessGuard.assertMutableNow(entity, store, row.getCheckNo());
+        }
+        if (access != null) customer(row, access, false);
         return row;
     }
 

@@ -9,9 +9,9 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.BatchCommands;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.HandoverVO;
-import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CustodyReceiptVO;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -45,25 +45,40 @@ public class BizDiningHandoverController {
     public BizDiningHandoverController(KitchenTaskService service,StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) { this.service=service; this.stores=stores; this.scope=scope; }
 
+    @PostMapping("/biz/x/food/batch/handover")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
+    public HandoverVO handover(@Valid @RequestBody BatchCommands.Handover req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        return handoverByPath(req.batchNo(),req.handover(),key,request);
+    }
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @PostMapping("/biz/x/food/batches/{batchNo}:handover")
     @PreAuthorize("@perm.canBiz('"+BizPerms.VERIFY+"')")
-    public HandoverVO handover(@PathVariable @NotBlank @Size(max=32) String batchNo,
+    public HandoverVO handoverByPath(@PathVariable @NotBlank @Size(max=32) String batchNo,
             @Valid @RequestBody HandoverReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var c=BizContext.current(); requireStore(c.currentStoreNo(),request,Set.of());
         return service.handover(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),batchNo,req,key);
     }
-    @PostMapping("/biz/x/food/batches/{batchNo}:confirm-packing")
+    @PostMapping("/biz/x/food/batch/confirm-packing")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
-    public CustodyReceiptVO confirmPacking(@PathVariable @NotBlank @Size(max=32) String batchNo,
-            @Valid @RequestBody PackingReq req,
+    public CustodyReceiptVO confirmPacking(@Valid @RequestBody BatchCommands.ConfirmPacking req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
         var c=BizContext.current(); requireStore(c.currentStoreNo(),request,Set.of());
-        return service.confirmPacking(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),batchNo,req,key);
+        return service.confirmPacking(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),req.batchNo(),
+                req.packing(),key);
     }
+    @PostMapping("/biz/x/food/batch/custody-receipt/list")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
+    public List<CustodyReceiptVO> custodyReceipts(@Valid @RequestBody BatchCommands.Get req,HttpServletRequest request) {
+        return custodyReceiptsByPath(req.batchNo(),request);
+    }
+    /** 旧路径：Pocket 还在调，换完后删。 */
+    @Deprecated
     @GetMapping("/biz/x/food/batches/{batchNo}/custody-receipts")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
-    public List<CustodyReceiptVO> custodyReceipts(@PathVariable @NotBlank @Size(max=32) String batchNo,
+    public List<CustodyReceiptVO> custodyReceiptsByPath(@PathVariable @NotBlank @Size(max=32) String batchNo,
             HttpServletRequest request) {
         var c=BizContext.current(); requireStore(c.currentStoreNo(),request,Set.of());
         return service.custodyReceipts(c.merchantNo(),c.currentStoreNo(),batchNo);
