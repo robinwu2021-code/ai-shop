@@ -110,7 +110,7 @@
 - 不修 `SignalPublisher.NONE`（改了会让状态机所有 emit 上总线，范围太大）；另列跟进。
 - 测试：关单测试断言事件；对账关单（`closeUnpaid`）走同一段，自动覆盖。
 
-### 步骤 6：分帐（大，先定 D-1、W-3 再动）
+### 步骤 6：分帐（**等用户批准 DDL**：[审查单](./审查单-分帐方案挂门店订单号-2026-12-21.md)，独立审查有条件通过、意见已改进单里）
 - 新服务 `StoreOrderSplitService`：建方案（按人数/按金额/按行）、取消方案、查询；份额合计必须等于门店订单应付。
 - 收款端点（`/biz/store-orders/collections`、现金记录）加可选 `splitShareNo`：带了就按份收，金额 = 该份剩余；写 `ord_payment.split_share_no`，
   份额 `paid_minor`/状态随收款结果更新；整单仍按 `paidMinor ≥ pay_amount` 付清（现有逻辑不变）。
