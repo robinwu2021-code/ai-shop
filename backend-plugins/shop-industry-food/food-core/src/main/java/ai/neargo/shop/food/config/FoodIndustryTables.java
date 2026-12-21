@@ -46,7 +46,10 @@ public final class FoodIndustryTables {
                     "fnb_custody",
                     "fnb_custody_movement",
                     // 餐饮打印事实（TDD-餐饮点餐事件与旁路 P2a）
-                    "fnb_print_fact");
+                    "fnb_print_fact",
+                    // 餐饮门店通知（TDD-餐饮点餐事件与旁路 P4）
+                    "fnb_notice_rule",
+                    "fnb_notice_delivery");
 
     /** 已改名的旧表 → 行业库新表。主库里可能还留着旧表（私有迁移建的），校验器不再要求、也不当作未知表。 */
     public static final java.util.Map<String, String> RENAMED =

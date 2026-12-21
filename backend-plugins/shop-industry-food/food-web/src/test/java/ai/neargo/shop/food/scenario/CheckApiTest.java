@@ -31,6 +31,11 @@ import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.PrintFactVO;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.FoodNoticeService;
+import ai.neargo.shop.food.dto.NoticeContracts.AckReq;
+import ai.neargo.shop.food.dto.NoticeContracts.NoticeVO;
+import ai.neargo.shop.food.dto.NoticeContracts.RuleReq;
+import ai.neargo.shop.food.dto.NoticeContracts.RuleVO;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -175,6 +180,61 @@ class CheckApiTest {
                 .andExpect(jsonPath("$.data.factNo").value("FPRT1"))
                 .andExpect(jsonPath("$.data.scene").value("PRE_BILL")));
     }
+    /**
+     * 门店通知（TDD-餐饮点餐事件与旁路 P4）：规则读写要「门店管理」，领取、确认要「接单」；门店取自登录上下文；
+     * 没有通知实现（独立部署）时回依赖不可用。
+     */
+    @Test void noticeRoutesUseStoreAdminAndReceive() {
+        String rule="{\"eventType\":\"DINING_SETTLEMENT_CHANGED\",\"action\":\"SETTLED\",\"targetKind\":\"CASHIER\","
+                +"\"template\":\"{tableLabel} 桌已结帐\",\"voice\":true,\"enabled\":true,\"version\":0}";
+        runner.run(c -> mvc(c).perform(post("/biz/x/food/notice-rule/get").header("Authorization",auth(c,"manager")))
+                .andExpect(jsonPath("$.code").value(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE.code())));
+        var notice=new NoticeVO("FNTC1","CASHIER","","5 桌已结帐",true,"CLAIMED","L1","2026-12-21T04:00:30Z",
+                "2026-12-21T04:10:00Z");
+        FoodNoticeService notices=new FoodNoticeService() {
+            @Override public List<RuleVO> rules(String e,String s) {
+                assertThat(List.of(e,s)).containsExactly("E","A");
+                return List.of();
+            }
+            @Override public RuleVO saveRule(String e,String s,String actor,RuleReq req) {
+                assertThat(List.of(e,s,actor,req.targetKind())).containsExactly("E","A","manager","CASHIER");
+                return new RuleVO(req.eventType(),req.action(),req.targetKind(),"",req.template(),true,true,0);
+            }
+            @Override public List<NoticeVO> claim(String e,String s,String actor,String device) {
+                assertThat(List.of(e,s,actor,device)).containsExactly("E","A","screen","POS1");
+                return List.of(notice);
+            }
+            @Override public NoticeVO acknowledge(String e,String s,String actor,AckReq req) {
+                assertThat(List.of(e,s,req.deliveryNo(),req.leaseToken(),req.result()))
+                        .containsExactly("E","A","FNTC1","L1","PLAYED");
+                return notice;
+            }
+        };
+        runner.withBean(FoodNoticeService.class,() -> notices).run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/notice-rule/save").header("Authorization",auth(c,"screen"))
+                    .contentType(MediaType.APPLICATION_JSON).content(rule)).andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/notice-rule/save").header("Authorization",auth(c,"manager"))
+                    .contentType(MediaType.APPLICATION_JSON).content(rule))
+                    .andExpect(jsonPath("$.data.template").value("{tableLabel} 桌已结帐"));
+            mvc.perform(post("/biz/x/food/notice-rule/get").header("Authorization",auth(c,"manager")))
+                    .andExpect(jsonPath("$.code").value(0));
+            mvc.perform(post("/biz/x/food/notice/claim").header("Authorization",auth(c,"staff"))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"deviceNo\":\"POS1\"}"))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/notice/claim").header("Authorization",auth(c,"screen"))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"deviceNo\":\"POS1\"}"))
+                    .andExpect(jsonPath("$.data[0].leaseToken").value("L1"));
+            mvc.perform(post("/biz/x/food/notice/acknowledge").header("Authorization",auth(c,"screen"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"deliveryNo\":\"FNTC1\",\"leaseToken\":\"L1\",\"result\":\"PLAYED\"}"))
+                    .andExpect(jsonPath("$.data.deliveryNo").value("FNTC1"));
+            mvc.perform(post("/biz/x/food/notice/acknowledge").header("Authorization",auth(c,"screen"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"deliveryNo\":\"FNTC1\",\"leaseToken\":\"L1\",\"result\":\"MAYBE\"}"))
+                    .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+        });
+    }
     @Test void offAndOpsHaveNoCheckRoutes() {
         for(String setting:List.of("shop.food.migration.mode=off","spring.profiles.active=ops"))
             runner.withPropertyValues(setting).run(c -> mvc(c).perform(get("/biz/x/food/checks/C1")
@@ -239,6 +299,8 @@ class CheckApiTest {
                         case "denied" -> Set.<String>of();
                         case "clerk" -> BizPerms.of(Set.of(BizPerms.CLERK));
                         case "cashier" -> Set.of(BizPerms.PRINT_SUBMIT);
+                        case "manager" -> Set.of(BizPerms.STORE_ADMIN, BizPerms.RECEIVE);
+                        case "screen" -> Set.of(BizPerms.RECEIVE);
                         default -> waiter;
                     }, "B", waiter)));
             return http.csrf(x -> x.disable()).authorizeHttpRequests(x -> x.anyRequest().authenticated())

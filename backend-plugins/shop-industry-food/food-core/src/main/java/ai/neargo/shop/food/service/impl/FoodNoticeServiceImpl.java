@@ -1,0 +1,385 @@
+package ai.neargo.shop.food.service.impl;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
+import ai.neargo.shop.food.dto.NoticeContracts;
+import ai.neargo.shop.food.dto.NoticeContracts.AckReq;
+import ai.neargo.shop.food.dto.NoticeContracts.NoticeVO;
+import ai.neargo.shop.food.dto.NoticeContracts.RuleReq;
+import ai.neargo.shop.food.dto.NoticeContracts.RuleVO;
+import ai.neargo.shop.food.entity.FnbNoticeDelivery;
+import ai.neargo.shop.food.entity.FnbNoticeRule;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbTable;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.mapper.FoodKdsMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.NoticeDeliveryMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.NoticeRuleMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.service.FoodNoticeService;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 门店通知（TDD-餐饮点餐事件与旁路 P4）。规则、待播都在行业库，写都走行业库事务。
+ *
+ * <ul>
+ *   <li>事件来时按本店启用的规则各生成一条待播；同一事件同一目标只一条（唯一键），发件箱重投不会播两遍；
+ *       事件发生已超过 {@link #TTL} 才投到的不再生成——过时的「请上菜」播出来只会添乱。</li>
+ *   <li>设备领取：先把本店过期的标成过期，再领该它播的；领到的带 {@value #LEASE_SECONDS} 秒租约，
+ *       租约过了没确认（设备掉线）别的设备可以再领。</li>
+ *   <li>谁领什么：工位通知给订了这个工位的厨显；收银、服务员通知指定设备号的给那台，
+ *       没指定的分别给收银机（{@code OFFLINE_POS}）与点单屏（{@code ORDER_SCREEN}）里先来领的一台。</li>
+ * </ul>
+ */
+public class FoodNoticeServiceImpl implements FoodNoticeService {
+    static final Duration TTL = Duration.ofMinutes(10);
+    static final long LEASE_SECONDS = 30;
+    private static final int CLAIM_LIMIT = 10;
+    private static final String MAIN = "MAIN";
+    private static final String ACCEPTED = "DINING_ORDER_ACCEPTED";
+    private static final Pattern FIELD = Pattern.compile("\\{([A-Za-z0-9_]+)}");
+    /** 不指定设备时，收银、服务员通知分别由哪类设备领。 */
+    private static final Map<String, String> ANY_DEVICE = Map.of("CASHIER", "OFFLINE_POS", "WAITER", "ORDER_SCREEN");
+
+    /** 算桌号要读的三张表，只读。 */
+    public record Places(TableOccupancyMapper occupancies, TableMapper tables, OrderBatchMapper batches) {}
+
+    private final NoticeRuleMapper rules;
+    private final NoticeDeliveryMapper deliveries;
+    private final FoodKdsMapper devices;
+    private final Places places;
+    private final ObjectMapper json;
+    private final TransactionTemplate industry;
+    private final Clock clock;
+
+    public FoodNoticeServiceImpl(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries, FoodKdsMapper devices,
+            Places places, ObjectMapper json, PlatformTransactionManager industry, Clock clock) {
+        this.rules = rules;
+        this.deliveries = deliveries;
+        this.devices = devices;
+        this.places = places;
+        this.json = json;
+        this.industry = new TransactionTemplate(industry);
+        this.clock = clock;
+    }
+
+    @Override
+    public List<RuleVO> rules(String entity, String store) {
+        return rules.selectList(Wrappers.<FnbNoticeRule>lambdaQuery()
+                        .eq(FnbNoticeRule::getEntityNo, entity)
+                        .eq(FnbNoticeRule::getStoreNo, store)
+                        .orderByAsc(FnbNoticeRule::getId))
+                .stream().map(FoodNoticeServiceImpl::rule).toList();
+    }
+
+    @Override
+    public RuleVO saveRule(String entity, String store, String actor, RuleReq req) {
+        if (!NoticeContracts.EVENT_TYPES.contains(req.eventType())
+                || !NoticeContracts.TARGET_KINDS.contains(req.targetKind())) bad();
+        String ref = req.targetRef() == null ? "" : req.targetRef().trim();
+        if ("STATION".equals(req.targetKind()) && ref.isEmpty()) bad();
+        return write(() -> {
+            var current = rules.selectOne(Wrappers.<FnbNoticeRule>lambdaQuery()
+                    .eq(FnbNoticeRule::getEntityNo, entity)
+                    .eq(FnbNoticeRule::getStoreNo, store)
+                    .eq(FnbNoticeRule::getEventType, req.eventType())
+                    .eq(FnbNoticeRule::getAction, req.action())
+                    .eq(FnbNoticeRule::getTargetKind, req.targetKind())
+                    .eq(FnbNoticeRule::getTargetRef, ref));
+            if (current == null) {
+                if (req.version() != 0) conflict();
+                var row = new FnbNoticeRule();
+                row.setTenantNo(MAIN);
+                row.setEntityNo(entity);
+                row.setStoreNo(store);
+                row.setEventType(req.eventType());
+                row.setAction(req.action());
+                row.setTargetKind(req.targetKind());
+                row.setTargetRef(ref);
+                row.setTemplate(req.template());
+                row.setVoice(req.voice() ? 1 : 0);
+                row.setEnabled(req.enabled() ? 1 : 0);
+                row.setVersion(0L);
+                row.setDeleted(0);
+                row.setCreatedBy(actor);
+                row.setUpdatedBy(actor);
+                rules.insert(row);
+            } else {
+                if (current.getVersion() != req.version()) conflict();
+                int changed = rules.update(null, Wrappers.<FnbNoticeRule>lambdaUpdate()
+                        .set(FnbNoticeRule::getTemplate, req.template())
+                        .set(FnbNoticeRule::getVoice, req.voice() ? 1 : 0)
+                        .set(FnbNoticeRule::getEnabled, req.enabled() ? 1 : 0)
+                        .set(FnbNoticeRule::getUpdatedBy, actor)
+                        .setSql("version=version+1")
+                        .eq(FnbNoticeRule::getId, current.getId())
+                        .eq(FnbNoticeRule::getVersion, req.version()));
+                if (changed != 1) conflict();
+            }
+            return rule(rules.selectOne(Wrappers.<FnbNoticeRule>lambdaQuery()
+                    .eq(FnbNoticeRule::getEntityNo, entity)
+                    .eq(FnbNoticeRule::getStoreNo, store)
+                    .eq(FnbNoticeRule::getEventType, req.eventType())
+                    .eq(FnbNoticeRule::getAction, req.action())
+                    .eq(FnbNoticeRule::getTargetKind, req.targetKind())
+                    .eq(FnbNoticeRule::getTargetRef, ref)));
+        });
+    }
+
+    /**
+     * 消费者收到一条事件：按本店启用的规则生成待播，返回新生成的条数（重投时已有的不算）。
+     * 每条各自一个事务：一条撞了唯一键（重投）不影响别的目标。
+     */
+    public int ingest(OutboxEnvelope event) {
+        if (!NoticeContracts.EVENT_TYPES.contains(event.eventType()) || event.eventNo() == null) return 0;
+        Instant now = clock.instant();
+        Instant happened = event.occurredAt() == null ? now : event.occurredAt();
+        Instant expires = happened.plus(TTL);
+        if (!expires.isAfter(now)) return 0;
+        JsonNode payload = json.readTree(event.payload());
+        String entity = text(payload, "entityNo"), store = text(payload, "storeNo");
+        if (entity == null || store == null) return 0;
+        String action = ACCEPTED.equals(event.eventType()) ? "ACCEPTED" : text(payload, "action");
+        if (action == null) return 0;
+        var matched = rules.selectList(Wrappers.<FnbNoticeRule>lambdaQuery()
+                .eq(FnbNoticeRule::getEntityNo, entity)
+                .eq(FnbNoticeRule::getStoreNo, store)
+                .eq(FnbNoticeRule::getEventType, event.eventType())
+                .eq(FnbNoticeRule::getAction, action)
+                .eq(FnbNoticeRule::getEnabled, 1)
+                .orderByAsc(FnbNoticeRule::getId));
+        if (matched.isEmpty()) return 0;
+        var fields = fields(entity, payload);
+        int created = 0;
+        for (var rule : matched) {
+            var row = new FnbNoticeDelivery();
+            row.setTenantNo(MAIN);
+            row.setEntityNo(entity);
+            row.setDeliveryNo(BizKey.next("FNTC"));
+            row.setStoreNo(store);
+            row.setSourceEventNo(event.eventNo());
+            row.setTargetKind(rule.getTargetKind());
+            row.setTargetRef(rule.getTargetRef());
+            row.setText(render(rule.getTemplate(), fields));
+            row.setVoice(rule.getVoice());
+            row.setStatus("PENDING");
+            row.setExpiresAt(utc(expires));
+            row.setVersion(0L);
+            row.setDeleted(0);
+            row.setCreatedBy("SYSTEM");
+            row.setUpdatedBy("SYSTEM");
+            try {
+                industry.executeWithoutResult(status -> deliveries.insert(row));
+                created++;
+            } catch (DuplicateKeyException replay) {
+                // 同一事件同一目标已生成过（发件箱重投）：不再多一条
+            }
+        }
+        return created;
+    }
+
+    @Override
+    public List<NoticeVO> claim(String entity, String store, String actor, String deviceNo) {
+        var device = devices.device(entity, store, deviceNo, false);
+        if (device == null || !"ACTIVE".equals(device.status())) forbidden();
+        List<String> stations = new ArrayList<>();
+        if ("KDS".equals(device.deviceType())) {
+            var sub = devices.subscription(entity, store, deviceNo, false);
+            if (sub != null) for (var n : json.readTree(sub.stations())) stations.add(n.asString());
+        }
+        String anyKind = ANY_DEVICE.entrySet().stream()
+                .filter(e -> e.getValue().equals(device.deviceType())).map(Map.Entry::getKey)
+                .findFirst().orElse(null);
+        return write(() -> {
+            LocalDateTime now = utc(clock.instant());
+            deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
+                    .set(FnbNoticeDelivery::getStatus, "EXPIRED")
+                    .setSql("version=version+1")
+                    .eq(FnbNoticeDelivery::getEntityNo, entity)
+                    .eq(FnbNoticeDelivery::getStoreNo, store)
+                    .in(FnbNoticeDelivery::getStatus, "PENDING", "CLAIMED")
+                    .le(FnbNoticeDelivery::getExpiresAt, now));
+            var candidates = deliveries.selectList(Wrappers.<FnbNoticeDelivery>lambdaQuery()
+                    .eq(FnbNoticeDelivery::getEntityNo, entity)
+                    .eq(FnbNoticeDelivery::getStoreNo, store)
+                    .gt(FnbNoticeDelivery::getExpiresAt, now)
+                    .and(w -> w.eq(FnbNoticeDelivery::getStatus, "PENDING")
+                            .or(x -> x.eq(FnbNoticeDelivery::getStatus, "CLAIMED")
+                                    .le(FnbNoticeDelivery::getLeaseUntil, now)))
+                    .and(w -> {
+                        w.in(FnbNoticeDelivery::getTargetKind, ANY_DEVICE.keySet())
+                                .eq(FnbNoticeDelivery::getTargetRef, deviceNo);
+                        if (anyKind != null)
+                            w.or(x -> x.eq(FnbNoticeDelivery::getTargetKind, anyKind)
+                                    .eq(FnbNoticeDelivery::getTargetRef, ""));
+                        if (!stations.isEmpty())
+                            w.or(x -> x.eq(FnbNoticeDelivery::getTargetKind, "STATION")
+                                    .in(FnbNoticeDelivery::getTargetRef, stations));
+                    })
+                    .orderByAsc(FnbNoticeDelivery::getId)
+                    .last("LIMIT " + CLAIM_LIMIT));
+            var claimed = new ArrayList<NoticeVO>();
+            LocalDateTime until = now.plusSeconds(LEASE_SECONDS);
+            for (var row : candidates) {
+                String token = UUID.randomUUID().toString();
+                int changed = deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
+                        .set(FnbNoticeDelivery::getStatus, "CLAIMED")
+                        .set(FnbNoticeDelivery::getLeaseToken, token)
+                        .set(FnbNoticeDelivery::getLeaseUntil, until)
+                        .set(FnbNoticeDelivery::getClaimDeviceNo, deviceNo)
+                        .set(FnbNoticeDelivery::getUpdatedBy, actor)
+                        .setSql("version=version+1")
+                        .eq(FnbNoticeDelivery::getId, row.getId())
+                        .eq(FnbNoticeDelivery::getVersion, row.getVersion()));
+                // 0 行：另一台设备同时领走了，让给它
+                if (changed == 1) claimed.add(notice(deliveries.selectById(row.getId())));
+            }
+            return claimed;
+        });
+    }
+
+    @Override
+    public NoticeVO acknowledge(String entity, String store, String actor, AckReq req) {
+        return write(() -> {
+            var row = deliveries.selectOne(Wrappers.<FnbNoticeDelivery>lambdaQuery()
+                    .eq(FnbNoticeDelivery::getEntityNo, entity)
+                    .eq(FnbNoticeDelivery::getStoreNo, store)
+                    .eq(FnbNoticeDelivery::getDeliveryNo, req.deliveryNo()));
+            if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (!req.leaseToken().equals(row.getLeaseToken())) conflict();
+            if ("DONE".equals(row.getStatus())) {
+                if (!req.result().equals(row.getResult())) conflict();
+                return notice(row);
+            }
+            if (!"CLAIMED".equals(row.getStatus())
+                    || row.getLeaseUntil() == null
+                    || !row.getLeaseUntil().isAfter(utc(clock.instant()))) conflict();
+            int changed = deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
+                    .set(FnbNoticeDelivery::getStatus, "DONE")
+                    .set(FnbNoticeDelivery::getResult, req.result())
+                    .set(FnbNoticeDelivery::getUpdatedBy, actor)
+                    .setSql("version=version+1")
+                    .eq(FnbNoticeDelivery::getId, row.getId())
+                    .eq(FnbNoticeDelivery::getVersion, row.getVersion()));
+            if (changed != 1) conflict();
+            return notice(deliveries.selectById(row.getId()));
+        });
+    }
+
+    /** 模板能用的字段：事件里的各个文本、数字字段，加上桌号 {@code tableLabel}（没有就是空）。 */
+    private Map<String, String> fields(String entity, JsonNode payload) {
+        var out = new HashMap<String, String>();
+        for (var entry : payload.properties()) {
+            var value = entry.getValue();
+            if (value.isString() || value.isNumber() || value.isBoolean()) out.put(entry.getKey(), value.asString());
+        }
+        String check = out.get("checkNo");
+        if (check == null && out.get("batchNo") != null) {
+            var batch = places.batches().selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getBatchNo, out.get("batchNo")));
+            if (batch != null) check = batch.getCheckNo();
+        }
+        out.put("tableLabel", check == null ? "" : tableLabel(entity, check));
+        return out;
+    }
+
+    private String tableLabel(String entity, String check) {
+        var tableNos = places.occupancies().selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                        .eq(FnbTableOccupancy::getEntityNo, entity)
+                        .eq(FnbTableOccupancy::getCheckNo, check)
+                        .isNull(FnbTableOccupancy::getEndedAt)
+                        .orderByAsc(FnbTableOccupancy::getId))
+                .stream().map(FnbTableOccupancy::getTableNo).distinct().toList();
+        if (tableNos.isEmpty()) return "";
+        var codes = new LinkedHashMap<String, String>();
+        tableNos.forEach(no -> codes.put(no, no));
+        places.tables().selectList(Wrappers.<FnbTable>lambdaQuery()
+                        .eq(FnbTable::getEntityNo, entity)
+                        .in(FnbTable::getTableNo, tableNos))
+                .forEach(t -> codes.put(t.getTableNo(),
+                        t.getCode() != null ? t.getCode() : Objects.requireNonNullElse(t.getName(), t.getTableNo())));
+        return String.join("+", codes.values());
+    }
+
+    /** {@code {字段}} 换成值，没有的字段换成空；超长截到表的栏宽。 */
+    static String render(String template, Map<String, String> fields) {
+        Matcher m = FIELD.matcher(template);
+        var out = new StringBuilder();
+        while (m.find()) m.appendReplacement(out, Matcher.quoteReplacement(fields.getOrDefault(m.group(1), "")));
+        m.appendTail(out);
+        return out.length() > 255 ? out.substring(0, 255) : out.toString();
+    }
+
+    private static RuleVO rule(FnbNoticeRule r) {
+        return new RuleVO(r.getEventType(), r.getAction(), r.getTargetKind(), r.getTargetRef(), r.getTemplate(),
+                Integer.valueOf(1).equals(r.getVoice()), Integer.valueOf(1).equals(r.getEnabled()), r.getVersion());
+    }
+
+    private static NoticeVO notice(FnbNoticeDelivery d) {
+        return new NoticeVO(d.getDeliveryNo(), d.getTargetKind(), d.getTargetRef(), d.getText(),
+                Integer.valueOf(1).equals(d.getVoice()), d.getStatus(), d.getLeaseToken(), iso(d.getLeaseUntil()),
+                iso(d.getExpiresAt()));
+    }
+
+    private static String text(JsonNode node, String field) {
+        var value = node.get(field);
+        return value == null || value.isNull() ? null : value.asString();
+    }
+
+    private static LocalDateTime utc(Instant at) {
+        return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    private static String iso(LocalDateTime at) {
+        return at == null ? null : at.toInstant(ZoneOffset.UTC).toString();
+    }
+
+    private <T> T write(Supplier<T> body) {
+        try {
+            return industry.execute(status -> body.get());
+        } catch (DuplicateKeyException race) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    private static void bad() {
+        throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
+    private static void conflict() {
+        throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    private static void forbidden() {
+        throw BizException.of(ErrorCode.FORBIDDEN);
+    }
+}

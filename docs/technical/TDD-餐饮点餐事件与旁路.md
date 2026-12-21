@@ -1,6 +1,6 @@
 # TDD-餐饮点餐事件与旁路（M10）
 
-状态：草稿（P1 已提交；P2a、P3 已实现，未提交；P2b、P4 未开工）
+状态：草稿（P1、P2a、P3 已提交；P4 已实现，未提交；P2b 未开工）
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §M10；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) §1、§2.10–2.12、任务 01、03、09、13
 上游 TDD：[TDD-餐饮点餐主链-迁行业库与状态加补偿](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（主链 M0–M8）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -323,6 +323,55 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 （共用车可见性、同桌人数、批次行数、结帐单、凭证错与撤会话认不出）。`FoodServerProducerOutboxTest` 数目随路由改。
 整套餐饮测试：api 51、渠道 42、接口 272 全过；核心 859 只有原来 `FoodSchemaValidatorTest` 的 2 个失败；服务端回到原来的 9 失败 + 2 错误。
 
+## P4 通知：细化方案（12-21，用户定「继续做 P4」，未另出确认单）
+
+### 核对结果
+
+- 照着做的领取、确认：工位语音指令（`FoodStationRuntimeServiceImpl.claim/acknowledge`）——设备用店员账号登录，
+  先核对设备在册、在用，领到的带 30 秒租约凭证，确认凭凭证；权限都是「接单」`biz:receive`。
+- 设备：行业库 `ind_store_device`，类型 `ORDER_SCREEN`（点单屏）、`KDS`（厨显，按订阅看哪些工位）、`CALL_SCREEN`、`OFFLINE_POS`（收银机）。
+- 门店设定类端点（设备登记、停用）用「门店管理」`biz:store:admin`。
+- 部署：P3 核对过，独立部署时消费者在网关、餐饮服务不跑消费者；通知的两张表在行业库、归餐饮服务。
+  要在独立部署里做，得给「生成待播、规则读写、领取、确认」补一套内部接口。
+
+### 做法
+
+| 项 | 做法 | 和原稿不同处 |
+|---|---|---|
+| 部署 | **只在嵌入部署装配**（与 P2a 打印一样）；独立部署时四个端点回「依赖不可用」，消费者不注册、事件照旧 | 原稿没说；内部接口留到独立部署真要上线时 |
+| 目标 | `CASHIER`、`WAITER`、`STATION` 三种。工位通知给订了这个工位的厨显；收银、服务员通知填了设备号的给那一台，不填的分别给收银机、点单屏里先来领的一台 | 不做 `CUSTOMER`：顾客那头的变化走 P3 桌面同步，不另播 |
+| 事件 | 规则只能挂六种：预点单变更、改单、受理（动作记 `ACCEPTED`）、结帐、入桌、出品进度 | 购物车改行太碎，不给挂 |
+| 文案 | `{字段}` 换成事件里同名的文本或数字字段，另有 `{tableLabel}`（按预点单的在桌占台取桌号，出品进度经批次找预点单）；没有的字段换成空 | 不做多语默认文案：文案是门店自己写的 |
+| 过期 | 待播在事件发生 10 分钟后过期；事件投到时已超过 10 分钟就不生成 | — |
+| 领取 | 一次最多 10 条；先把本店过期的标 `EXPIRED`，再领 `PENDING` 与租约已过的 `CLAIMED` | 表加 `claim_device_no`（谁领的）、`result`（播了没） |
+| 确认 | 凭证对、租约没过才改 `DONE`；同一结果重复确认回原样，换结果冲突 | 请求体不带设备号：凭证就是领取时发给那台设备的 |
+| 规则保存 | （门店, 事件, 动作, 目标种类, 目标）认定一条；新建与修改同一个端点，按读到的版本改（新建传 0） | 不删规则，停用即可 |
+
+不加权限码、不加配置项。
+
+## P4 实现记录（12-21）
+
+**做了什么**
+
+| 项 | 落点 |
+|---|---|
+| 表 | 行业库 `fnb_notice_rule`、`fnb_notice_delivery`：测试建表脚本 `V2__industry_supplement.sql` 第八节、设计稿 `06-n_industry.sql` 末尾、部署脚本 `deploy/ume/food-notice/01-create.sql`（带 README）；`FoodIndustryTables` 已登记；实体 `FnbNoticeRule`、`FnbNoticeDelivery`，行业库映射器 `NoticeRuleMapper`、`NoticeDeliveryMapper` |
+| 契约 | `food-api` 的 `NoticeContracts`（规则、领取、确认的请求与返回，可挂的事件与目标）、`FoodNoticeService` |
+| 服务 | `FoodNoticeServiceImpl`：规则读写、`ingest`（事件 → 待播，每条各自一个行业库事务，撞唯一键即重投、跳过）、领取、确认 |
+| 消费者 | `FoodNoticeConsumer`（`food-notice-v1`），生成失败抛出去由发件箱重试 |
+| 装配 | `FoodNoticeAutoConfiguration`：只在嵌入部署、开了持久化时装配 |
+| 端点 | `BizFoodNoticeController`：`POST /biz/x/food/notice-rule/get`、`/notice-rule/save`（`biz:store:admin`），`/notice/claim`、`/notice/acknowledge`（`biz:receive`）；门店取自登录上下文；没有实现时回 `RESOURCE_DEPENDENCY_UNAVAILABLE` |
+
+**和方案不一样的地方**
+
+1. 路由没改：和 P2a 一样，嵌入部署按已注册的消费者自动投递；独立部署不注册它，登记进 `FoodOutboxRouting` 反而会积出没人收的投递。
+2. 规则新建时传版本 0；若同一条已存在且版本也是 0，按修改处理（不冲突）。并发两人同时新建时，后到的撞唯一键回冲突。
+3. 启动校验不查这两张表：缺表不挡启动，只会让通知消费者重试、四个端点报错。
+
+**没测的**：MySQL 上的领取查询与并发抢领（H2 上测了单线程；抢领靠「按版本改、0 行就让出」）；真实设备的轮询节奏；独立部署。
+**API 清单**：`docs/technical/API清单` 有别的会话未提交的改动，这次没动，四个新端点待补。
+**部署前**：.61 的 `n_industry` 先执行 `deploy/ume/food-notice/01-create.sql`。
+
 ## §5 对账三 · 实现 → 需求
 
 | AC | 测试方法 | 跑过 |
@@ -337,7 +386,8 @@ P1 没有单独测试的：审批通过、顾客申请退菜、协作的挪动�
 | AC4 | 结帐单 `FoodPrintServiceTest#settledCheckoutPrintsTheBillWithItsPayment`；预结单 `#preBillNeedsACollectingCheckoutAndIsFrozenOnce`；退菜单、催菜单、换台单留 P2b | ✅ 结帐、预结；P2b 未做 |
 | AC5 | `CheckApiTest#preBillUsesPrintSubmitAndFailsCleanlyWithoutPrintCenter`（权限、没有打印实现时的回复、请求体取单号）；来源端口 `FoodPrintServiceTest#sourcePortScansPagesAndRefusesAmbiguousReferences`（分页扫描、按单据号找回、只给批次号时拒绝、别的门店读不到）；重打走打印中心现有补印 | ✅ |
 | AC6 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`（事件 → 正确的单或桌）、`#customerStreamPushesOnlyItsCheckAndTableAndClosesWhenTheSessionIsRevoked`、`#posStreamPushesEveryTableSignalOfItsStoreAndNeedsOrderView`；桌面视图 `CartServiceTest#tableViewFollowsTheCartRulesAndSummarisesTheCheck`（只看得到自己的车） | ✅ 7 条、20 条全过；多实例未测 |
-| AC7–AC8 | `FoodNoticeServiceTest`（规则命中生成待播；同一事件同一目标只一条；领取租约、确认、过期） | |
+| AC7 | `FoodNoticeServiceTest#rulesAreSavedByVersionAndConflictWhenStale`（新建、按版本改、旧版本冲突、只能挂规定的事件、工位要填工位号）；端点 `CheckApiTest#noticeRoutesUseStoreAdminAndReceive`（权限、门店取自登录、没有实现时依赖不可用） | ✅ |
+| AC8 | `FoodNoticeServiceTest#eventMakesOneDeliveryPerTargetAndReplayAddsNone`（一个目标一条、重投不多、停用与别的动作不生成、桌号）、`#staleEventAndUnmatchedEventMakeNothing`（过时事件不生成、出品进度经批次找桌）、`#devicesClaimTheirOwnLeaseAndAcknowledge`（收银机、厨显、点单屏各领各的，重复确认）、`#lapsedLeaseIsReclaimedAndTheOldTokenIsRejected`、`#expiredDeliveriesAreNotClaimed` | ✅ 6 条全过 |
 
 ## §6 对账二 · 设计 → 实现（实现后填）
 
