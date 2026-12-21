@@ -1,0 +1,27 @@
+{
+  "_doc": "实时通知登记表：端代码、业务代码、路由矩阵、允许的目标（TDD-实时通知模块SSE §2.3，唯一声明处）",
+  "clients": {
+    "CASHIER_POS":  {"entry": "BIZ", "device": true,  "deviceType": "OFFLINE_POS"},
+    "WAITER_POS":   {"entry": "BIZ", "device": true,  "deviceType": "ORDER_SCREEN"},
+    "KDS":          {"entry": "BIZ", "device": true,  "deviceType": "KDS"},
+    "CALL_SCREEN":  {"entry": "BIZ", "device": true,  "deviceType": "CALL_SCREEN"},
+    "MERCHANT_APP": {"entry": "BIZ", "device": false, "deviceType": null},
+    "CUSTOMER_H5":  {"entry": "MP",  "device": false, "deviceType": null},
+    "CUSTOMER_MP":  {"entry": "MP",  "device": false, "deviceType": null},
+    "PRINT_AGENT":  {"entry": "DEVICE", "device": true, "deviceType": null}
+  },
+  "bizCodes": {
+    "FOOD_KITCHEN":  {"class": "REFRESH", "source": "FOOD",  "clients": ["KDS"], "targets": ["STATION", "STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
+    "FOOD_STATION":  {"class": "REFRESH", "source": "FOOD",  "clients": ["KDS"], "targets": ["STATION", "STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
+    "FOOD_QUEUE":    {"class": "REFRESH", "source": "FOOD",  "clients": ["CALL_SCREEN"], "targets": ["STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
+    "FOOD_TABLE":    {"class": "REFRESH", "source": "FOOD",  "clients": ["CASHIER_POS", "WAITER_POS", "MERCHANT_APP", "CUSTOMER_H5", "CUSTOMER_MP"], "targets": ["REF", "STORE"], "defaultTarget": null, "ttlSeconds": 60},
+    "FOOD_NOTICE":   {"class": "TASK",    "source": "FOOD",  "clients": ["CASHIER_POS", "WAITER_POS", "KDS"], "targets": ["DEVICE", "STATION", "STORE"], "defaultTarget": "STORE", "ttlSeconds": 600},
+    "FOOD_VOICE":    {"class": "TASK",    "source": "FOOD",  "clients": ["KDS"], "targets": ["DEVICE"], "defaultTarget": null, "ttlSeconds": 600},
+    "PRINT_JOB":     {"class": "TASK",    "source": "PRINT", "clients": ["PRINT_AGENT"], "targets": ["DEVICE"], "defaultTarget": null, "ttlSeconds": 600},
+    "STORE_MESSAGE": {"class": "MESSAGE", "source": "*",     "clients": ["CASHIER_POS", "WAITER_POS", "KDS", "CALL_SCREEN", "MERCHANT_APP"], "targets": ["STORE", "STORE_ANY", "DEVICE", "USER"], "defaultTarget": null, "ttlSeconds": 600,
+                      "payload": {"title": {"max": 40, "required": true}, "text": {"max": 200, "required": true}, "voiceText": {"max": 200}, "link": {"max": 200}, "refs": {"list": true, "max": 50}}},
+    "PAY_COLLECTION": {"class": "FEED",  "source": "PAY",   "clients": [], "targets": ["STORE"], "defaultTarget": "STORE", "ttlSeconds": 120, "_note": "保留代码：收款播报本期仍走 /biz/payment/events，不经本模块"},
+    "MSG_UNREAD":    {"class": "REFRESH", "source": "MSG",   "clients": ["MERCHANT_APP"], "targets": ["USER"], "defaultTarget": null, "ttlSeconds": 60}
+  },
+  "targetLimits": {"STORE": 0, "STORE_ANY": 0, "DEVICE": 20, "STATION": 50, "USER": 20, "SESSION": 20, "REF": 50}
+}

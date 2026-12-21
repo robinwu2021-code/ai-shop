@@ -531,6 +531,28 @@ class ArchitectureTest {
     }
 
     @Test
+    @DisplayName("实时通知：业务只依赖发送接口 realtime-api，不碰接收端 realtime.core（TDD-实时通知模块SSE AC8）")
+    void businessSendsThroughRealtimeApiOnly() {
+        noClasses().that().resideInAPackage("ai.neargo.shop..")
+                .and().resideOutsideOfPackage("ai.neargo.shop.realtime.core..")
+                .and().resideOutsideOfPackage("ai.neargo.shop.config..")
+                .should().dependOnClassesThat().resideInAPackage("ai.neargo.shop.realtime.core..")
+                .check(classes);
+    }
+
+    @Test
+    @DisplayName("实时通知：模块本身不懂业务，只依赖鉴权、事件中间件与公共件（TDD-实时通知模块SSE §2.1）")
+    void realtimeDoesNotDependOnBusiness() {
+        noClasses().that().resideInAPackage("ai.neargo.shop.realtime..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "ai.neargo.shop.food..", "ai.neargo.shop.trade..", "ai.neargo.shop.product..",
+                        "ai.neargo.shop.printing..", "ai.neargo.shop.print..", "ai.neargo.shop.pay..",
+                        "ai.neargo.shop.paybridge..", "ai.neargo.shop.merchant..", "ai.neargo.shop.message..",
+                        "ai.neargo.shop.portal..", "ai.neargo.shop.gateway..")
+                .check(classes);
+    }
+
+    @Test
     @DisplayName("打印机凭据只经 PrintCredentialVault 进出密钥库（打印模块 D4 E6）")
     void printerCredentialsGoThroughOneClass() {
         noClasses().that().resideInAnyPackage("ai.neargo.shop.printing..", "ai.neargo.shop.print..")
@@ -881,6 +903,9 @@ class ArchitectureTest {
                 "points",
                 // commercebridge：宿主装配独立 commerce 模块，并提供宿主事务内的建店身份适配。
                 "commercebridge",
+                // realtime：实时通知（TDD-实时通知模块SSE）。推送通道，不是业务域：只有自己的收件箱表，
+                // 不依赖任何业务域、业务域只依赖它的发送接口，由 businessSendsThroughRealtimeApiOnly 等两条规则管
+                "realtime",
                 // payclient：controller 与支付域之间的那一层（app service）。
                 // **不是业务域**：它没有自己的表，做的是「解析数据域 → 校验 → 调支付域 → 拼 VO」。
                 // 支付域拆分后 controller 只做 HTTP 的事，业务动作落在这里；

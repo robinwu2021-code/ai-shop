@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">
   <title>实时通知模块（SSE）架构</title>
-  <desc>业务域（餐饮、打印、支付、通用消息）在事务提交后经统一发送接口 RealtimeNotifier 投递（MQ 首选，也可内部 HTTP 或本进程 service），三种都落到主程序内置模块的统一接收接口 RealtimeReceiver，按业务代码 × 端代码路由，MESSAGE 类先落收件箱，再经 MessageBroker 广播扇出到每个模块实例。每个实例的连接中枢持有本实例上的 SSE 连接，按主题与范围过滤，经每连接有界队列写出。客户端收到 refresh 拉视图，收到 task 走原有 claim/acknowledge 租约，收到 feed 按游标续传。三端：收银与服务员 POS（Pocket 安卓、b-app）、顾客 H5 与小程序（c-app）、打印代理。</desc>
+  <desc>业务域（餐饮、打印、支付、通用消息）在事务提交后经统一发送接口 RealtimeNotifier 投递，本期只走 MQ：事件 REALTIME_NOTICE_REQUESTED 经 MessageBroker 广播订阅 realtime-fanout 到每个主程序实例，各实例的统一接收 RealtimeIngest 校验登记表、按 noticeId 去重，按业务代码 × 端代码 × 目标路由，MESSAGE 类先落收件箱 rt_inbox（唯一键幂等、租约抢推）。每个实例的连接中枢持有本实例上的 SSE 连接，按主题与范围过滤，经每连接有界队列写出。客户端收到 refresh 拉视图，收到 task 走原有 claim/acknowledge 租约，收到 feed 按游标续传。三端：收银与服务员 POS（Pocket 安卓、b-app）、顾客 H5 与小程序（c-app）、打印代理。</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
   </defs>
@@ -19,14 +19,14 @@
 
   <!-- publisher -->
   <rect x="20" y="130" width="920" height="44" rx="6" fill="#f6f6f6" stroke="#888"/>
-  <text x="34" y="157">RealtimeNotifier.send(RealtimeNotice) — ①MQ 首选 · ②POST /internal/realtime/v1/notices · ③本进程 service</text>
+  <text x="34" y="157">RealtimeNotifier.send(RealtimeNotice) — 校验 → 提交后发 MQ（REALTIME_NOTICE_REQUESTED）→ 从不抛；本期只走 MQ</text>
   <line x1="120" y1="96" x2="120" y2="130" stroke="#555" marker-end="url(#a)"/>
   <line x1="340" y1="96" x2="340" y2="130" stroke="#555" marker-end="url(#a)"/>
   <line x1="560" y1="96" x2="560" y2="130" stroke="#555" marker-end="url(#a)"/>
 
   <!-- broker -->
   <rect x="300" y="200" width="360" height="44" rx="6" fill="#fff6e5" stroke="#d09a2a"/>
-  <text x="314" y="227">RealtimeReceiver（幂等·路由）→ 广播 realtime-fanout</text>
+  <text x="314" y="227">MessageBroker 广播订阅 realtime-fanout（每实例一份）</text>
   <line x1="480" y1="174" x2="480" y2="200" stroke="#555" marker-end="url(#a)"/>
 
   <!-- instances -->
@@ -39,7 +39,8 @@
   <rect x="500" y="276" width="440" height="130" rx="8" fill="#eefaf0" stroke="#3a9a55"/>
   <text x="514" y="298" font-weight="bold">主程序实例 B · 内置 notify-realtime</text>
   <text x="514" y="322">无需粘性：重连到任一实例都先收 ready + 全量</text>
-  <text x="514" y="344">MESSAGE 收件箱 rt_inbox：租约 + ack</text>
+  <text x="514" y="344">RealtimeIngest：校验登记表 · noticeId 去重</text>
+  <text x="514" y="366">MESSAGE 收件箱 rt_inbox：唯一键 + 租约 CAS + ack</text>
   <line x1="400" y1="244" x2="260" y2="276" stroke="#555" marker-end="url(#a)"/>
   <line x1="560" y1="244" x2="700" y2="276" stroke="#555" marker-end="url(#a)"/>
 

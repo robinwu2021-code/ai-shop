@@ -295,6 +295,7 @@ n_service	设计独有表	risk_blacklist	设计 DDL 有，迁移没有建	待定
 n_service	设计独有表	risk_event	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	risk_rule	设计 DDL 有，迁移没有建	待定	
 n_service	设计独有表	risk_signal_hit	设计 DDL 有，迁移没有建	待定	
+n_service	设计独有表	rt_inbox	设计 DDL 有，迁移没有建	尚未实施	实时通知收件箱；与 notify_* 一样物理上先落主序列 V776，n_service 序列建好后迁入（TDD-实时通知模块SSE §2.5）
 n_service	迁移独有表	ivc_channel_account_revision	迁移建了，设计 DDL 没有	待定	
 n_service	迁移独有表	ivc_channel_application	迁移建了，设计 DDL 没有	待定	
 n_service	迁移独有表	ivc_channel_application_event	迁移建了，设计 DDL 没有	待定	

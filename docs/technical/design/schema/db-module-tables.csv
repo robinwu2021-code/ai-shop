@@ -541,6 +541,7 @@ module,usage,database_cn,database,table,name_cn
 通知,主用,平台服务库,n_service,notify_delivery,发送记录
 通知,主用,平台服务库,n_service,notify_push_task,批量推送任务
 通知,主用,平台服务库,n_service,notify_push_token,推送令牌
+通知,主用,平台服务库,n_service,rt_inbox,实时通知收件箱
 通知,主用,平台服务库,n_service,notify_subscribe,微信订阅消息授权
 通知,主用,平台服务库,n_service,notify_faq,常见问题
 通知,还用到,平台基础库,n_base,mch_account,B 端账号

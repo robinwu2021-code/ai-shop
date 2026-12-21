@@ -13349,6 +13349,40 @@ CREATE TABLE IF NOT EXISTS ent_usage
     CONSTRAINT uk_ent_usage UNIQUE (tenant_no, usage_no)
 );
 
+CREATE TABLE IF NOT EXISTS rt_inbox
+(
+    id bigint unsigned NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+    inbox_no varchar(32) NOT NULL,
+    notice_id varchar(64) NOT NULL,
+    target_key varchar(80) NOT NULL,
+    biz_code varchar(32) NOT NULL,
+    entity_no varchar(32) NOT NULL,
+    store_no varchar(32) NOT NULL,
+    target_kind varchar(16) NOT NULL,
+    target_ref varchar(64) DEFAULT NULL,
+    client_codes varchar(200) NOT NULL DEFAULT '',
+    payload TEXT NOT NULL,
+    level varchar(8) NOT NULL DEFAULT 'NORMAL',
+    occurred_at datetime(3) NOT NULL,
+    status varchar(16) NOT NULL,
+    delivered_to varchar(64) DEFAULT NULL,
+    lease_until datetime(3) DEFAULT NULL,
+    attempts int NOT NULL DEFAULT 0,
+    result varchar(16) DEFAULT NULL,
+    acked_at datetime(3) DEFAULT NULL,
+    expires_at datetime(3) NOT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version int NOT NULL DEFAULT 0,
+    created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by varchar(32) DEFAULT NULL,
+    updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    updated_by varchar(32) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_rt_inbox_no UNIQUE (inbox_no),
+    CONSTRAINT uk_rt_inbox_target UNIQUE (notice_id, target_key)
+);
+
 CREATE TABLE IF NOT EXISTS sec_master_key
 (
     id BIGINT NOT NULL AUTO_INCREMENT,

@@ -1,8 +1,8 @@
 # TDD-实时通知模块（SSE 服务端推送）
 
-状态：草稿（待用户确认 §8 待定项）
+状态：第一步（模块本身，只走 MQ）已实现并提交本地；第二步（点餐接入）待确认
 档位：2 · 依据：用户口头需求（12-21，经 M10 会话转来）；同日两次补充：①「独立模块、按业务代码 × 端路由、整理端代码与业务代码」；
-②「**先基于目前的 SSE 扩展，作为独立的内置模块；不考虑独立部署（将来另行规划）；只考虑经 MQ 接收消息，再经 SSE 推到 App**」；③「**保留基于 HTTP 和 service 的调用，统一封装发送接口与接收消息接口**」。AC 见 §0 ·
+②「**先基于目前的 SSE 扩展，作为独立的内置模块；不考虑独立部署（将来另行规划）；只考虑经 MQ 接收消息，再经 SSE 推到 App**」；③「**保留基于 HTTP 和 service 的调用，统一封装发送接口与接收消息接口**」；④「默认 MQ 发送与接收，按门店所有设备 / 特定设备等粒度，整理目标代码与发送信息格式」；⑤（实现中）「**先简化，目前只支持基于 MQ 的方式**」，模块收成两个子模块。AC 见 §0 ·
 产出：本文；确认后补 `docs/technical/ADR/ADR-实时通知统一SSE.md`
 关联：`TDD-餐饮点餐事件与旁路.md`（P3 同步推送、P4 通知、E-1 多实例切 MQ）、`TDD-沙箱收款消息与SSE.md`（收款播报流）、
 `基础能力库对齐-异步与通知清单.md` §〇（异步统一走 MQ 的分工）、ADR-067（`MessageBroker`）、`backend/shop-notify`（触达中台通道适配）、
@@ -11,9 +11,9 @@ Pocket《05-打印模块需求与设计》10.3（打印设备协议）
 
 > **L1 定位**：现在仓库里有四套各写各的 SSE（厨显、同桌/POS、收款播报、运营端）和三套靠设备轮询的「待办」（门店通知、工位语音、打印代理）。
 > 本文提议一个**内置的实时通知模块 `notify-realtime`**：以现有 SSE 实现（收款播报的连接写出、餐饮的信号与兜底）为底子抽出来扩展，
-> 作为主程序里一个独立的 Maven 模块装配；业务方经**统一发送接口**把通知交给它（MQ 首选，也支持内部 HTTP 与本进程 service），模块经**统一接收接口**收下，它按 **业务代码 × 端代码** 路由，
+> 作为主程序里一个独立的 Maven 模块装配；业务方经**统一发送接口**把通知交给它（**本期只经 MQ**，12-21 用户定「先简化」），模块从 MQ 收下，按 **业务代码 × 端代码** 路由，
 > 再用一条 SSE 连接推给收银 POS、服务员 POS（Pocket App）、顾客 H5 / 小程序、厨显与打印代理，范围含刷新、语音播报、打印唤醒与通知消息。
-> 不引入 WebSocket / MQTT；**不做独立部署**（将来另行规划）。推送负责「快」，「不丢」由持久收件箱或业务租约负责。**本文只出方案，不动代码。**
+> 不引入 WebSocket / MQTT；**不做独立部署**（将来另行规划）。推送负责「快」，「不丢」由持久收件箱或业务租约负责。第一步（模块本身）已实现，见 §5、§6。
 
 ---
 
@@ -22,34 +22,31 @@ Pocket《05-打印模块需求与设计》10.3（打印设备协议）
 ![实时通知模块架构](./diagrams/realtime-notify-architecture.svg)
 
 ```
-业务域（只依赖 realtime-api）── RealtimeNotifier.send（统一发送接口；提交后发、从不抛）
-        │ ①MQ 首选：REALTIME_NOTICE_REQUESTED      │ ②HTTP：POST /internal/realtime/v1/notices      │ ③service：本进程直接调
-        ▼                                          ▼                                               ▼
-  RealtimeMqConsumer（普通订阅 realtime-ingest）   RealtimeInternalController               LocalRealtimeNotifier
-        └───────────────────────────────┬──────────────────────────────────────────────────────┘
-                                        ▼
-                 RealtimeReceiver.receive（统一接收接口）：校验登记表 → 幂等 → 路由（业务代码 × 端代码）→ MESSAGE 落收件箱
-                                        │
-                                        ▼
-                 扇出：有 MQ 走广播订阅 realtime-fanout（每实例一份）；没 MQ 退为进程内（只支持单实例）
-                                        │
-                                        ▼
-                 每个实例的连接中枢（现有 SSE 写出抽出来的：有界队列、心跳、重核验）
-                                        │
-          收银 POS · 服务员 POS · 厨显 · 叫号屏 · 顾客 H5 · 小程序 · 商家 App · 打印代理（端上统一接收接口 RealtimeListener）
+业务域（只依赖 realtime-api）── RealtimeNotifier.send（统一发送接口；校验 → 提交后发 → 从不抛）
+        │  MQ：事件 REALTIME_NOTICE_REQUESTED（aggregateType REALTIME_STORE，aggregateId = storeNo）
+        ▼
+  每个实例一条广播订阅 realtime-fanout → RealtimeMqReceiver → RealtimeIngest（统一接收：校验登记表 → noticeId 去重）
+        │
+        ▼
+  RealtimeHub（本实例连接表）：REFRESH / TASK 直接入匹配连接的队列；MESSAGE 先落收件箱 rt_inbox（唯一键幂等），抢租约后推
+        │
+        ▼
+  RealtimeConnection（有界队列 + 虚拟线程写出 + 写超时 + 心跳 + 重核验，照收款播报的连接写法）
+        │
+  收银 POS · 服务员 POS · 厨显 · 叫号屏 · 商家 App（本步只开 /biz 入口；顾客端、打印代理入口随第二步及以后）
 ```
 
 | 部分 | 职责 | 从哪儿来（基于现有 SSE 扩展） |
 |---|---|---|
-| 统一发送接口 `RealtimeNotifier` | 业务方唯一依赖；MQ / HTTP / service 三种实现共用一个基类，按配置选 | 餐饮 `FoodDeviceRefresh` / `InProcessFoodDeviceRefresh` 的「提交后发、从不抛」写法 |
-| 统一接收接口 `RealtimeReceiver` | 三种投递的适配器都落到它；校验登记表、按 `noticeId` 幂等、交路由 | 新增（形状同 `FoodNoticeConsumer`：唯一键防重投） |
-| 路由 Router | 业务代码 × 端代码 → 哪些连接；`MESSAGE` 类先落收件箱 | 现在写死在两个餐饮 Transport 的过滤里，抽成登记表驱动 |
-| 实例扇出 | 有 MQ：广播订阅，每实例一份；没 MQ：进程内 | `BrokerFoodDeviceRefresh` 的广播订阅做法 |
+| 统一发送接口 `RealtimeNotifier` | 业务方唯一依赖；唯一实现 `MqRealtimeNotifier` | 餐饮 `BrokerFoodDeviceRefresh` 的发 MQ 写法 + `AfterCommit` 的「提交后发、从不抛」 |
+| 统一接收 `RealtimeIngest` | MQ 收到后校验登记表、按 `noticeId` 去重、交 Hub | 新增 |
+| 路由 `RealtimeRouter` | 业务代码 × 端代码 × 目标 → 哪些连接、什么帧 | 现在写死在两个餐饮 Transport 的过滤里，抽成登记表驱动 |
+| 实例扇出 | 广播订阅，每实例一份，各投各的本地连接 | `BrokerFoodDeviceRefresh` 的广播订阅做法 |
 | 连接中枢 Hub | 本实例连接表；鉴权、过滤、合并、每连接有界队列写出、心跳、兜底、重核验、限流 | `PaymentCollectionStream.Connection`（有界队列 + 虚拟线程写 + 写超时 + 心跳 + `access_revoked`）+ 餐饮 Transport 的「连上全量、30 秒兜底」 |
 | 登记表 Registry | 端代码、业务代码、路由矩阵的唯一声明处（§2.3） | 新增 |
 | 端上 SDK | 帧解析、重连、心跳看门狗、游标、去重、ack | Pocket `EventStream.kt` / `PaymentEventsFeed` 的规则；ops-web `lib/stream.ts` |
 
-一句话的取舍：**一个内置模块、一个发送接口（三种投递）、一个接收接口、一条 SSE 连接多种业务代码；刷新与任务只推信号，消息与流水才推内容；至少一次靠持久收件箱 / 业务租约 + 端上 ack。**
+一句话的取舍：**一个内置模块、一个发送接口（只走 MQ）、一个接收入口、一条 SSE 连接多种业务代码；刷新与任务只推信号，消息与流水才推内容；至少一次靠持久收件箱 / 业务租约 + 端上 ack。**
 
 ---
 
@@ -64,9 +61,9 @@ Pocket《05-打印模块需求与设计》10.3（打印设备协议）
 | AC3 | Given 设备断网 1 分钟后重连，When 连上，Then 先收 `ready`、每个 REFRESH 业务一帧全量、每个 TASK 业务一帧提醒、未确认的 MESSAGE 重发；断线期间未过期的待播 / 消息一条不少；同一业务键只播一次 | 连上即补齐；TASK 真源在业务表、MESSAGE 真源在收件箱；端上按业务键去重 |
 | AC4 | Given 顾客在 H5 或微信小程序扫码入桌，When 同桌他人加菜 / 下单 / 结帐，Then 本人页面自动刷新；会话被撤销后 30 秒内收到 `access_revoked` 并断开 | `FOOD_TABLE` × `CUSTOMER_H5`/`CUSTOMER_MP`；`POST /mp/realtime/stream`，头 `X-Food-Session` |
 | AC5 | Given 打印中心为某代理生成可领的 attempt，When 代理连着，Then 2 秒内收到 `task{biz:PRINT_JOB}` 立即 claim；断开时仍按原 15 秒节奏轮询 | `PRINT_JOB` × `PRINT_AGENT`；`POST /device/realtime/v1/stream` |
-| AC6 | Given 两个主程序实例，When 通知在实例 A 被接收而 POS 连在实例 B，Then POS 照样 2 秒内收到 | 接收订阅（持久、竞争消费）+ 扇出广播订阅（每实例一份） |
-| AC7 | Given 同一条通知分别经 MQ、HTTP、service 投递，When 端连着，Then 三种都送达、行为一致；同一 `noticeId` 重投只送一次；When 投递失败（MQ 不可用、HTTP 超时），Then 业务提交不受影响，只记日志与指标 | `RealtimeNotifier` 三种实现共用基类；都落到 `RealtimeReceiver`；幂等 |
-| AC8 | Given 模块是主程序里的独立 Maven 模块，When 业务域要发实时通知，Then 只依赖 `realtime-api`（发送）与配置选的 `realtime-client`，换投递方式只改配置；架构测试守住依赖方向 | `ArchitectureTest` 新增两条（§2.1）；`shop.realtime.client.transport` |
+| AC6 | Given 两个主程序实例，When 通知经 MQ 发出而 POS 连在实例 B，Then POS 照样 2 秒内收到；「任一台」只有一个实例推出 | 每实例一条广播订阅；收件箱唯一键 + 租约 CAS |
+| AC7 | Given 业务经统一发送接口发通知，When 端连着，Then 经 MQ 送达；同一 `noticeId` 重投只送一次；When 投递失败（MQ 不可用、没配 MQ），Then 业务提交不受影响，只记日志 | `MqRealtimeNotifier`（提交后发、从不抛）→ 广播 → `RealtimeIngest`（去重） |
+| AC8 | Given 模块是主程序里的独立 Maven 模块，When 业务域要发实时通知，Then 只依赖 `realtime-api`；架构测试守住依赖方向 | `ArchitectureTest` 新增两条（§2.1） |
 | AC9 | Given 一台 POS 网络很慢不读数据，When 本店通知持续产生，Then 它的写队列满或写超时 5 秒即被断开，不拖慢别的连接与 MQ 消费 | 每连接有界队列 + 独立写线程 + 写超时（沿用收款播报做法） |
 | AC10 | Given 一条 MESSAGE 类通知（如「外卖新单」文本 + 语音）发给本店收银机，When 收银机收到后 ack，Then 不再重发；未 ack 时 30 秒后重发，10 分钟后过期 | 收件箱 `rt_inbox` + `POST /biz/realtime/ack` |
 | AC11 | Given 旧客户端（Pocket 收款播报、P3/厨显旧流）不升级，When 新模块上线，Then 它们的端点、帧格式、行为不变 | 旧端点保留或改适配器（§2.11） |
@@ -139,89 +136,59 @@ Pocket《05-打印模块需求与设计》10.3（打印设备协议）
 
 | 子模块 | 内容 | 谁依赖它 |
 |---|---|---|
-| `backend/notify-realtime/realtime-api` | **统一发送接口** `RealtimeNotifier`、**统一接收接口** `RealtimeReceiver`、`RealtimeNotice`、`ReceiveResult`、`DeliveryClass`、端代码 / 业务代码常量与 `realtime-registry.json`、授权 SPI `RealtimeAuthorizer`、内部端点路径常量。只依赖 `shop-base`，不依赖任何业务域、不依赖 Spring Web | 所有要发实时通知的业务域；`realtime-client`；`realtime-core` |
-| `realtime-client` | `RealtimeNotifier` 的 MQ、HTTP 两种实现与自动配置（本进程实现在 `realtime-core`，见 §2.2） | 要发通知的进程：主程序、`food-server` 等 |
-| `realtime-core` | `RealtimeReceiver` 的实现（Ingest）与三个接入适配器（MQ 消费者、内部 HTTP 端点、本进程 Notifier）、Router、收件箱、扇出、Hub、连接（由 `PaymentCollectionStream.Connection` 抽出）、ticker、端点 Controller、配置 `shop.realtime.*` | 只有主程序 `shop-app` |
+| `backend/notify-realtime/realtime-api` | **统一发送接口** `RealtimeNotifier` 及其唯一实现 `MqRealtimeNotifier`（发送工具）；消息格式 `RealtimeNotice` / `RealtimeTarget`；端代码、目标代码、业务代码常量与登记表 `realtime-registry.json`（`RealtimeRegistry`）；发送与接收共用的校验 `RealtimeNoticeRules`；SPI `RealtimeAuthorizer`、`RealtimeDeviceVerifier`。依赖 `shop-base`、`shop-store-mybatis`（`MessageBroker`），不依赖任何业务域、不依赖 Spring Web | 所有要发实时通知的业务域；`realtime-core` |
+| `realtime-core` | MQ 接收 `RealtimeMqReceiver`、统一接收 `RealtimeIngest`、路由 `RealtimeRouter`、连接中枢 `RealtimeHub`、连接 `RealtimeConnection`、收件箱 `RealtimeInbox`（`rt_inbox`）、鉴权 `RealtimeAccess`、端点 `BizRealtimeController`、配置 `RealtimeProperties` | 只有主程序 `shop-app` |
 
-- **只有内置这一种形态**：主程序（shop-app 的 api 档）引入 `realtime-core`，与现在的收款播报、餐饮流同一个进程、同一条过滤链、同一个 `TokenStore`。不做独立部署（将来另行规划）。
-- **为什么仍拆成独立模块**：边界清楚——业务方只认 `realtime-api` 的两个接口与消息格式，换投递方式只改配置。
-- 依赖方向：`realtime-api` ← 业务域、`realtime-client`、`realtime-core`；`realtime-core` 不依赖任何业务域（业务相关的授权都经 `RealtimeAuthorizer` SPI 由各域注册 bean）。
-  ArchitectureTest 补两条：业务域不得依赖 `realtime-core`；`realtime-core` 不得依赖业务域包。
+- **只有内置这一种形态**：主程序引入 `realtime-core`，与现在的收款播报、餐饮流同一个进程、同一条过滤链、同一个 `TokenStore`。不做独立部署（将来另行规划）。
+- **为什么是两个子模块、不是一个发送工具**（12-21 用户问「是否只需要一个发送工具」）：业务方确实只拿一个发送工具（`realtime-api` 里的 `RealtimeNotifier`）；
+  接收、路由、连接与收件箱要依赖鉴权、Web 与表，放进 `realtime-core` 只给主程序用，业务域拿不到，边界由架构测试守住。原方案的 `realtime-client`（让别的进程不带 core 也能发）本期用不到，已取消。
+- 依赖方向：`realtime-api` ← 业务域、`realtime-core`；`realtime-core` 不依赖任何业务域（业务授权经 `RealtimeAuthorizer` SPI 由各域注册 bean）。
+  ArchitectureTest 两条：业务代码不得依赖 `realtime.core`；`realtime` 包不得依赖业务域包。
 
 ### 2.2 统一的发送接口与接收接口；三种投递
 
-两个接口都在 `realtime-api`，是业务方与模块之间仅有的两处契约：
+业务方与模块之间只有一处契约：`realtime-api` 的发送接口与消息格式。
 
 ```java
-/** 发送：业务方只认这一个。提交后发出（没有事务立即发）；从不抛异常，失败记日志与指标。 */
+/** 发送：业务方只认这一个。校验 → 提交后发出（没有事务立即发）→ 从不抛异常。 */
 public interface RealtimeNotifier {
     void send(RealtimeNotice notice);
-    default void sendAll(List<RealtimeNotice> notices) { notices.forEach(this::send); }
+    default void sendAll(Collection<RealtimeNotice> notices) { notices.forEach(this::send); }
 }
 
-/** 接收：模块只认这一个。三种投递最终都落到它；幂等（同一 noticeId 第二次回 DUPLICATE）、校验登记表。 */
-public interface RealtimeReceiver {
-    ReceiveResult receive(RealtimeNotice notice);                 // ACCEPTED / DUPLICATE / REJECTED(reason)
-    default List<ReceiveResult> receiveAll(List<RealtimeNotice> notices) { return notices.stream().map(this::receive).toList(); }
+/** 一条通知 = MQ 载荷（§2.3.5）。 */
+public record RealtimeNotice(int v, String noticeId, String bizCode, String source, String entityNo, String storeNo,
+                             RealtimeTarget target, Map<String, Object> payload,
+                             Instant occurredAt, Integer ttlSeconds, String level) { … }
+
+public record RealtimeTarget(String kind, List<String> values, List<String> clientCodes) {
+    static RealtimeTarget store(String... clientCodes); storeAny(…); devices(…); stations(…); users(…); refs(…);
 }
-
-/** 一条通知。字段同 MQ 载荷、HTTP 请求体，三种投递同一个结构。 */
-public record RealtimeNotice(
-        String noticeId,          // 幂等键，必填，≤ 64
-        String bizCode,           // 业务代码，必须在登记表里
-        String entityNo, String storeNo,
-        String source,            // 发送方域代码，须与登记表里的归属域一致
-        Target target,            // 目标代码 + values + 可选 clientCodes（§2.3.4）
-        JsonNode payload,         // 只 MESSAGE 类允许，≤ 4 KB（§2.3.5）
-        Instant occurredAt, Integer ttlSeconds, String level) {}
-
-public record Target(String kind, List<String> values, List<String> clientCodes) {}
 ```
 
-业务方写法（三种投递一样）：
+业务方写法：
 
 ```java
-realtime.send(RealtimeNotice.builder("FOOD_TABLE", "FOOD")
-        .noticeId(eventNo + ":FOOD_TABLE")
-        .scope(entityNo, storeNo)
-        .toRefs("CHECK:" + checkNo, "TABLE:" + tableNo)          // 目标 REF
-        .build());
+realtime.send(RealtimeNotice.signal(eventNo + ":FOOD_TABLE", RealtimeBiz.FOOD_TABLE, "FOOD", entityNo, storeNo,
+        RealtimeTarget.refs(List.of("CHECK:" + checkNo, "TABLE:" + tableNo))));          // 业务对象
 
-realtime.send(RealtimeNotice.builder("STORE_MESSAGE", "FOOD")
-        .noticeId(orderNo + ":NEW_DELIVERY")
-        .scope(entityNo, storeNo)
-        .toStoreAny("CASHIER_POS")                               // 门店任一台收银机
-        .payload(Map.of("title", "外卖新单", "text", "美团 #18", "voiceText", "美团新订单十八号"))
-        .level("RING")
-        .build());
+realtime.send(RealtimeNotice.message(orderNo + ":NEW_DELIVERY", RealtimeBiz.STORE_MESSAGE, "FOOD", entityNo, storeNo,
+        RealtimeTarget.storeAny(RealtimeClients.CASHIER_POS),                             // 门店任一台收银机
+        Map.of("title", "外卖新单", "text", "美团 #18", "voiceText", "美团新订单十八号"), RealtimeNotice.LEVEL_RING));
 ```
 
-**三种投递**（发送端的实现 → 接收端的适配器 → 同一个 `RealtimeReceiver`）：
+**只走 MQ**（12-21 用户定「先简化」；原方案的 HTTP、本进程 service 两种投递与 `realtime-client` 取消，需要时再加）：
 
-| 顺序 | 投递 | 发送端实现 | 接收端适配器 | 何时用 | 可靠性 |
-|---|---|---|---|---|---|
-| ① 首选 | **MQ** | `MqRealtimeNotifier`：`MessageBroker.publish`，事件类型 `REALTIME_NOTICE_REQUESTED`，`aggregateId = storeNo` | `RealtimeMqConsumer`：普通订阅 `realtime-ingest`（仲裁队列、竞争消费、至少一次）→ `receive` | 配了 RabbitMQ 的环境；别的进程（`food-server` 等）发通知 | 发出后由 MQ 保证可达；`receive` 抛异常（库不可用）由 MQ 重投；REJECTED 记日志后确认，不重投 |
-| ② | **HTTP** | `HttpRealtimeNotifier`：`POST /internal/realtime/v1/notices`，批量 ≤ 100，头带 `shop.services.internal-token`；失败按 1/2/4 秒重试 3 次后记日志 | `RealtimeInternalController` → `receiveAll`，逐条回 `ReceiveResult` | 没有 MQ 的进程或环境；联调排障；外部系统 | 调用方重试 + `noticeId` 幂等 |
-| ③ | **service** | `LocalRealtimeNotifier`（在 `realtime-core`）：提交后直接调本进程 `RealtimeReceiver` | 无（直接调） | 主程序内的业务域，且没配 MQ 时 | 进程内；进程挂了就丢，靠兜底 |
-
-**统一的发送行为**（三种实现共用一个抽象基类 `AbstractRealtimeNotifier`，各自只实现「把一批通知交出去」）：
-1. 发前校验（业务代码已登记、必填齐、载荷大小、`clientCodes` 在矩阵内），不过的记日志与指标、丢弃；
-2. 有事务则 `afterCommit` 再发，同一事务内的多条合成一批；没有事务立即发；
-3. 交出失败只记日志与指标，**从不抛进业务**（照 `InProcessFoodDeviceRefresh.signal`）；
-4. 指标：`realtime.notice.sent{transport,biz}`、`realtime.notice.dropped{reason}`。
-
-**统一的接收行为**（`RealtimeReceiver` 的唯一实现 `RealtimeIngest`，三个适配器只负责把各自的输入转成 `RealtimeNotice`）：
-1. 校验登记表 → REJECTED；
-2. 幂等：`noticeId` 进程内短期缓存（10 分钟）+ MESSAGE 类收件箱唯一键 → DUPLICATE；
-3. 路由（§2.3）→ MESSAGE 类落收件箱 → 交扇出（§2.7）；
-4. 返回 ACCEPTED。指标 `realtime.notice.received{source,biz,result}`。
-
-**默认走 MQ 发送与接收**（12-21 用户定）：`shop.realtime.client.transport` 默认 `mq`；`local`、`http` 须显式配置（本机、没配 RabbitMQ 的测试环境配 `local`，别的进程连不上 MQ 时配 `http`）。配了 `mq` 却没有 `MessageBroker` → 启动失败并提示，不静默降级。
-MQ 发不出（broker 抛异常）时，主程序内可退回 local 并记 warn（同现在 `InProcessFoodDeviceRefresh` 的退路），别的进程不退。
+| 环节 | 实现 | 行为 |
+|---|---|---|
+| 发送 | `MqRealtimeNotifier`：`MessageBroker.publish`，事件类型 `REALTIME_NOTICE_REQUESTED`，`aggregateId = storeNo` | ① 补默认目标与有效期后按登记表校验，不合格记 warn 丢弃；② `AfterCommit.run` 提交后发（没有事务立即发）；③ 交出失败只记日志，**从不抛进业务** |
+| 接收 | `RealtimeMqReceiver`：每实例一条**广播订阅** `realtime-fanout` → `RealtimeIngest.receive` | ① 再按登记表校验（不信任 MQ 上的东西），不合格记 warn 后确认；② `noticeId` 10 分钟去重；③ 交 `RealtimeHub`：REFRESH / TASK 投本地匹配连接，MESSAGE 落收件箱后抢租约推；读不懂的载荷记日志后确认，不重投 |
+| 开关与 MQ 来源 | `RealtimeBrokerSource`（发送与接收共用） | `shop.realtime.enabled` **默认关**：不发、不订、建连 404、ticker 不碰库，主程序照常起，部署时按需打开（12-21 M10 会话转用户定）。打开后有 `MessageBroker`（`shop.events.transport=rabbitmq`）走真 MQ；没有则走**进程内 MQ 替身**（同一套发布 / 广播语义，单独虚拟线程投递，只支持单实例；本机与测试用）。替身不注册成 `MessageBroker` bean，免得别的模块误以为有中间件 |
 
 **可靠性分级**（照 §1.3 口径）：REFRESH / TASK 提交后直发即可（丢了有 30 秒兜底与业务租约表）；MESSAGE 若丢了有实际损失，业务方把 MQ 消息放进**自己的发件箱**与业务同一事务落库、由中转发出，消息格式不变。
 
-**为什么接收与扇出是两跳**：接收要一条只处理一次（幂等、落收件箱）；扇出要每实例一份（连接散在各实例）。有 MQ 时各用 ADR-067 的普通订阅与广播订阅；没 MQ 时扇出退为进程内（只支持单实例）。
+**为什么只有一跳广播**：原方案「普通订阅接收一次 → 再广播」两跳，是为了让幂等与落收件箱只做一次。实现时改为每个实例都收广播、都去落收件箱：
+`notice_id + target_key` 唯一，重复插入直接让出；「任一台」靠租约 CAS 只让一个实例推出。少一条订阅、少一次转发，效果相同。
 
 #### 端上的统一接收接口
 
@@ -335,7 +302,7 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `eventType` | `REALTIME_NOTICE_REQUESTED` |
 | `payload` | 下面的 JSON |
 
-**载荷**（MQ 载荷、HTTP 请求体里的一条、service 调用的 `RealtimeNotice` 序列化后完全相同）：
+**载荷**（`RealtimeNotice` 的 JSON）：
 
 ```json
 {
@@ -378,12 +345,9 @@ MESSAGE 类载荷结构（登记表里每个 MESSAGE 业务一份，接收时校
 |---|---|
 | `STORE_MESSAGE` | `{ "title": ≤40, "text": ≤200, "voiceText": ≤200 可选（有则端上播报）, "link": 应用内路径 可选, "refs": [] 可选 }` |
 
-**HTTP**：`POST /internal/realtime/v1/notices`，请求体 `{"notices":[ 上面的载荷 × ≤100 ]}`，头 `X-Internal-Token`（`shop.services.internal-token`）与 `X-Internal-Caller`；
-回 `{"results":[{"noticeId","result":"ACCEPTED|DUPLICATE|REJECTED","reason"}]}`，HTTP 200 表示整批已处理（逐条看结果）。
-
 **接收结果**：`ACCEPTED`；`DUPLICATE`（同 `noticeId` 已收过）；`REJECTED(reason)`，`reason` ∈
-`UNKNOWN_BIZ`、`SOURCE_MISMATCH`、`TARGET_NOT_ALLOWED`、`TARGET_VALUES`、`CLIENT_NOT_ALLOWED`、`PAYLOAD_SHAPE`、`PAYLOAD_TOO_LARGE`、`EXPIRED`、`VERSION`。
-MQ 适配器对 `REJECTED` 记日志后确认（不重投），对异常（库不可用）抛出让 MQ 重投。
+`UNKNOWN_BIZ`、`SOURCE_MISMATCH`、`TARGET_NOT_ALLOWED`、`TARGET_VALUES`、`CLIENT_NOT_ALLOWED`、`PAYLOAD_SHAPE`、`PAYLOAD_TOO_LARGE`、`EXPIRED`、`VERSION`、`FIELDS`（必填缺、`noticeId` 格式、编号超长、`level` 不认识）。
+`source` 写 `*` 的业务（`STORE_MESSAGE`）任一域都可发。接收端对 `REJECTED` 记日志后确认（不重投），对异常（库不可用）抛出交给 MQ。
 
 **到端上的帧**（由载荷换算，端不看 `target`）：REFRESH → `refresh{biz, refs|all}`（`refs` 取 `REF` 目标的 values，`STATION` 目标给 `stationNos`）；
 TASK → `task{biz}`；MESSAGE → `message{biz, inboxNo, noticeId, occurredAt, level, …payload}`。
@@ -451,13 +415,12 @@ fetch / 小程序没有原生 `Last-Event-ID`，由 SDK 记住最后一个 `id`�
 ### 2.7 多实例
 
 - 连接只在被连上的实例内存里，**不需要粘性会话**：任何实例都能服务任何连接，重连到别的实例只是多一次全量。
-- 接收：`realtime-ingest` 普通订阅，多实例竞争消费，一条只被一个实例处理（幂等、落收件箱都在这里做）。
-- 扇出：路由结果（业务代码、范围、目标、MESSAGE 的 `inboxNo` 与载荷）经广播订阅 `realtime-fanout` 发给每个实例，各实例只投给本地匹配的连接。
-  MESSAGE 的「任一台」：各实例把匹配的本地连接报给收件箱抢租约（按版本改、0 行让出，同 P4），抢到的那个实例推。
+- 接收即扇出：每个实例一条广播订阅 `realtime-fanout`，各自校验、去重，只投本地匹配的连接（实现时由原「普通订阅 + 广播」两跳收成一跳，§2.2）。
+  MESSAGE：每个实例都去落收件箱，唯一键挡掉重复；「任一台」各实例抢同一行的租约（条件更新、0 行让出，同 P4），抢到的那个实例推。
 - 广播丢了：REFRESH / TASK 靠 30 秒兜底；MESSAGE 靠收件箱租约到期重推。
 - 量级：每次业务提交 ≤ 1–3 条通知 × 实例数；单店高峰估 10 单/分钟 × 每单约 10 次变化 × 1000 店 ≈ 1700 条/秒 × 实例数，RabbitMQ fanout 足够；
   到瓶颈时改为按门店哈希的 routing key、实例只绑有连接的门店（预留）。
-- 没配 MQ：扇出退为进程内，**只支持单实例**；多实例必须先切 MQ（同 E-1）。启动时若检测到没有 `MessageBroker` 记一条 warn。
+- 没配真 MQ：打开模块后走进程内替身，**只支持单实例**（启动记 warn）；多实例必须先切 `shop.events.transport=rabbitmq`（同 E-1）。
 - 解掉 E-1 的后半句：网关侧不再有自己的进程内刷新器，餐饮信号经统一发送接口走 MQ，所有实例同一条路。
 
 ### 2.8 连接内的处理
@@ -518,13 +481,12 @@ data: {"v":1,"retryAfterMs":3200}
 
 **端点**（全部 `produces = text/event-stream`，参数在 body）：
 
-| 端点 | 端代码 | body |
-|---|---|---|
-| `POST /biz/realtime/stream` | `CASHIER_POS`、`WAITER_POS`、`KDS`、`CALL_SCREEN`、`MERCHANT_APP` | `{clientCode, deviceNo?, bizCodes?[]}` |
-| `POST /mp/realtime/stream` | `CUSTOMER_H5`、`CUSTOMER_MP` | `{clientCode, sessionNo, bizCodes?[]}` |
-| `POST /device/realtime/v1/stream` | `PRINT_AGENT` | `{sessionEpoch}` |
-| `POST /biz/realtime/ack`、`POST /mp/realtime/ack` | 同上 | `{acks:[{inboxNo, result}]}`（≤ 50） |
-| `POST /internal/realtime/v1/notices` | —（业务服务，HTTP 投递） | `{notices:[RealtimeNotice]}`（≤ 100），头 `shop.services.internal-token`；回 `[ReceiveResult]` |
+| 端点 | 端代码 | body | 状态 |
+|---|---|---|---|
+| `POST /biz/realtime/stream` | `CASHIER_POS`、`WAITER_POS`、`KDS`、`CALL_SCREEN`、`MERCHANT_APP` | `{clientCode, deviceNo?, bizCodes?[]}`；门店由 `X-Store-No` 定；`@perm.canBiz(biz:receive)` | 第一步已实现 |
+| `POST /biz/realtime/ack` | 同上 | `{acks:[{inboxNo, result}]}`（≤ 50，`result` ∈ PLAYED/SHOWN/SKIPPED_STALE/FAILED）；回 `{acked}` | 第一步已实现 |
+| `POST /mp/realtime/stream`、`/mp/realtime/ack` | `CUSTOMER_H5`、`CUSTOMER_MP` | `{clientCode, sessionNo, bizCodes?[]}` | 第二步（顾客会话核对由餐饮授权给） |
+| `POST /device/realtime/v1/stream` | `PRINT_AGENT` | `{sessionEpoch}` | 打印接入时 |
 
 **三端接法**：
 
@@ -591,24 +553,23 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 ### 2.13 契约变更
 
-- **端点**：§2.10 表中 6 个（3 个流、2 个 ack、1 个内部 HTTP 投递）。旧端点不变。
-- **MQ**：事件类型 `REALTIME_NOTICE_REQUESTED`（业务 → 模块）；订阅 `realtime-ingest`（普通）、`realtime-fanout`（广播，载荷为路由结果）。
-- **库表**：`rt_inbox`（MESSAGE 类，S5）；`noticeId` 幂等用收件箱唯一键 + 进程内短期缓存，不另建表。不动交易库。
+- **端点**：第一步 2 个（`/biz/realtime/stream`、`/biz/realtime/ack`）；顾客端、打印代理入口随后续步骤。旧端点不变。
+- **MQ**：事件类型 `REALTIME_NOTICE_REQUESTED`（业务 → 模块）；订阅只有 `realtime-fanout`（广播，载荷即通知本身）。
+- **库表**：`rt_inbox`（MESSAGE 类）：设计 DDL 在 `12-n_service.sql`，物理迁移与 `notify_*` 一样先落主序列 `V776__realtime_inbox.sql`（漂移白名单登记「尚未实施」），Mapper 绑通知句柄（服务库）；`noticeId` 幂等用收件箱唯一键 + 进程内短期缓存，不另建表。不动交易库。
 - **权限码**：无新增（复用 `biz:receive`、`biz:order:view`）。**i18n**：无新增（错误码沿用）。
 - **配置项** `shop.realtime.*`：
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `enabled` | `true` | 关掉后模块不装配，`RealtimeNotifier` 变空操作，旧端点不受影响 |
-| `client.transport` | `mq` | `mq` / `http` / `local`（§2.2）；默认 MQ |
-| `client.base-url` | 空 | HTTP 投递时主程序地址（别的进程用） |
-| `client.http-retries` | 3 | HTTP 投递重试次数（1/2/4 秒退避） |
+| `enabled` | `false` | 默认关：发送工具不发、MQ 不订阅、建连 404；`SHOP_REALTIME_ENABLED=true` 打开 |
 | `heartbeat-seconds` | 15 | |
-| `fallback-seconds` | 30 | 兜底 + 重核验 |
-| `max-age-seconds` / `mp-max-age-seconds` | 1800 / 55 | |
-| `queue-capacity` / `write-timeout-ms` / `coalesce-ms` | 64 / 5000 / 200 | |
-| `max-connections` / `max-per-identity` | 5000 / 4 | 超出回 503 + `Retry-After` / 踢掉最老一条 |
-| `message.lease-seconds` / `message.ttl-seconds` | 30 / 600 | MESSAGE 类 |
+| `fallback-seconds` | 30 | 兜底：重核验、REFRESH 全量、TASK 提醒、收件箱重推与过期 |
+| `queue-capacity` / `write-timeout-ms` | 64 / 5000 | 队满或写超时断开 |
+| `max-connections` / `max-per-identity` | 5000 / 4 | 超出回 503 / 踢掉同一身份最早一条 |
+| `message-lease-seconds` | 30 | MESSAGE 推出后等确认的租约；有效期按业务代码取登记表（`STORE_MESSAGE` 600 秒） |
+
+原方案的 `client.transport`、`client.base-url`、`client.http-retries`（多种投递）随「只走 MQ」取消；`max-age-seconds`、`coalesce-ms`（200 ms 时间窗合并）本步未做：
+合并改为「队列里已有同业务的全量刷新 / 任务提醒就不再入队」，按时长强制重连留到前端 SDK 一起做。
 
 ### 2.14 与触达中台的关系（预留，不首批做）
 
@@ -620,9 +581,9 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
-| 新增 | `backend/notify-realtime/{realtime-api,realtime-client,realtime-core}` | §2.1；发送基类与三种实现、接收实现与三个适配器 |
+| 新增 | `backend/notify-realtime/{realtime-api,realtime-core}` | §2.1；MQ 发送工具、MQ 接收、路由、连接、收件箱 |
 | 新增 | `realtime-api/src/main/resources/realtime-registry.json` + `RealtimeRegistryTest` | §2.3 唯一声明处 |
-| 移动 | `shop-gateway/.../paybridge/PaymentCollectionStream` 的 `Connection`、`Frame` → `realtime-core` 的 `RealtimeConnection` | 收款播报改为引用它，行为与帧格式不变（以 `PaymentCollectionStream` 现有测试为基线） |
+| 新增（不移动） | `realtime-core` 的 `RealtimeConnection` 照 `PaymentCollectionStream.Connection` 写 | 收款播报本期不动（§9 第一步）；跑稳后另起一步让它改引用 |
 | 新增 | 餐饮 `food-web/.../realtime/FoodRealtimeAuthorizer` | 授权 `FOOD_*` |
 | 修改 | 餐饮 `FoodDeviceRefresh` 实现 | 改为经 `RealtimeNotifier` 发 MQ |
 | 修改 | `FoodNoticeServiceImpl.ingest`、工位语音生成处 | 生成后发 TASK |
@@ -633,11 +594,11 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 | 阶段 | 内容 | 前置 | 交付判据 |
 |---|---|---|---|
 | **S0 验证**（不改契约） | 小程序真机 `enableChunked` 长连 + 55 秒收尾重连；b-app App 端能否增量读；nginx / 腾讯云 CLB 实测缓冲与空闲超时；用现成 `check/stream` 当被测端点；**核对各环境是否已配 RabbitMQ**（决定各环境默认走哪种投递） | 无 | 一页验证记录 |
-| **S1 骨架** | `realtime-api/client/core`；统一发送 / 接收接口与三种投递；登记表与守卫测试；抽出连接类（收款播报改引用）；接收 → 路由 → 扇出 → Hub；`/biz/realtime/stream`、`/mp/realtime/stream` | S0 | AC7、AC8、AC9、AC12、AC13 |
+| **S1 骨架**（已做，只走 MQ） | `realtime-api` + `realtime-core`；MQ 发送与接收；登记表与守卫测试；接收 → 路由 → Hub → 连接；`/biz/realtime/stream` | — | AC6（回环）、AC7、AC8、AC9、AC13 |
 | **S2 餐饮 REFRESH** | `FOOD_TABLE`、`FOOD_KITCHEN/STATION/QUEUE`；`FoodDeviceRefresh` 改道；压测连接数 | S1 | AC1、AC4 |
 | **S3 TASK 与旧流** | `FOOD_NOTICE`、`FOOD_VOICE`；kitchen-stream 适配器；P3 两条旧流删（按 Q6） | S2 | AC2、AC3、AC11 |
 | **S4 前端与多实例** | `realtime-client.ts`；c-app 同桌页、b-app 接入；Pocket 另开会话接入；两实例联调 | S1 | 三端真机走通 AC1/AC2/AC4；AC6 |
-| **S5 MESSAGE 与打印** | `rt_inbox`、ack 端点、`STORE_MESSAGE`；`/device/realtime/v1/stream` + `PRINT_JOB` | S1 | AC5、AC10 |
+| **S5 MESSAGE 与打印** | `rt_inbox`、ack 端点、`STORE_MESSAGE`（已随 S1 做）；`/device/realtime/v1/stream` + `PRINT_JOB` | S1 | AC10（已做）、AC5 |
 | 可选 | `MSG_UNREAD` 替 b-app 未读轮询；触达中台 `REALTIME` 通道 | S1 | — |
 
 ---
@@ -651,7 +612,7 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 | D. 推送放进 `shop-notify` jar | 少一个模块 | `shop-notify` 定位是无状态通道适配器 | ❌ 作为触达中台的兄弟模块 |
 | E. 统一一张 delivery 表收编 P4 / 语音 / 打印 | 一套 ack | 跨行业库 / 打印库；与已上线租约重复 | ❌ 本期 |
 | F. 业务方直接发广播（一跳） | 少一跳 | 广播不持久、不能竞争消费，做不了幂等与收件箱 | ❌ |
-| G. 只走 MQ | 一条路、测试最少 | 没配 MQ 的环境（本机、部分测试环境）用不了；12-21 用户定保留 HTTP 与 service | ❌ 改为 MQ 首选、三种并存，靠统一接口控制成本 |
+| G. 只走 MQ | 一条路、测试最少 | 没配 MQ 的环境（本机、部分测试环境）收不到推送 | ✅ 12-21 实现中用户定「先简化，只支持 MQ」；HTTP / service 需要时再加 |
 | H. 维持各域各写 SSE | 零改动 | §1.5 的问题要改三遍；连接数随功能线性涨 | ❌ |
 
 不可逆部分（「不引入 WebSocket / MQTT；实时推送统一为 SSE；业务方只经统一发送接口投递」）确认后写入 ADR。
@@ -660,12 +621,11 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| 环境没配 RabbitMQ | 默认 mq 起不来；改配 local 后只能单实例 | 启动即失败并提示（不静默降级）；这些环境显式配 `local`；多实例前先切 MQ |
-| 三种投递行为分叉 | 某种投递下漏校验或不幂等 | 发送共用基类、接收只有一个实现；AC7 用同一组用例跑三种投递 |
+| 环境没配 RabbitMQ | 那个环境收不到任何实时推送 | 启动记 warn；端上照常有连上全量与 30 秒兜底；要实时就先切 MQ（与 E-1 同一件事） |
 | MQ 短时不可用 | 新通知进不来 | 业务提交不受影响；REFRESH 靠 30 秒兜底，TASK 靠业务租约表与端上慢轮询；MESSAGE 若要零丢失由业务方走发件箱 |
 | 小程序分块请求真机不稳 / 总超时 | 顾客端刷新变慢 | S0 先验；55 秒主动收尾；最坏退回前台 10 秒轮询视图 |
 | b-app App 端读不了增量 | b-app 作为 POS 时收不到推送 | S0 先验；Pocket 是主力 POS 不受影响；退回 TASK 慢轮询 |
-| 抽收款播报的连接类时改坏线上播报 | 正式环境收款不出声 | 只搬不改行为；以现有收款流测试与沙箱真机为基线；单独一次提交 |
+| 抽收款播报的连接类时改坏线上播报 | 正式环境收款不出声 | 本期不抽（照写一份）；以后抽时只搬不改行为、以现有收款流测试与沙箱真机为基线、单独一次提交 |
 | 广播丢信号 | 别的实例晚 ≤ 30 秒 | 兜底 + TASK / MESSAGE 真源在表 |
 | 连接风暴（发布、实例重启） | 实例被打满 | `server_closing` 抖动、端退避抖动、单实例上限 + 503 |
 | 双播 / 双打 | 顾客体验、纸张 | 只有租约能领；端上按业务键去重；打印沿用代理本地恢复 |
@@ -673,27 +633,53 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 | 令牌过期但连接还开着 | 越权读信号 | 30 秒重核验 + `maxAge` 强制重连；REFRESH / TASK 不带业务数据 |
 
 ---
-## §5 对账三 · 实现 → 需求（测试计划，实现后填真实输出）
+## §5 对账三 · 实现 → 需求（第一步已跑的填真实输出；其余为后续步骤的测试计划）
 
-| AC | 测试方法（拟） | 跑过 | 有效性说明 |
+| AC | 测试 | 跑过（12-21） | 有效性说明 |
 |---|---|---|---|
-| AC1 | `RealtimeHubTest#storeConnectionReceivesTableRefreshWithRefsAfterCommit` | | 断言提交后才发、回滚不发 |
-| AC2 | `FoodNoticeRealtimeTest#ingestWakesTargetDevicesAndClaimStillLeases` | | |
-| AC3 | `RealtimeHubTest#reconnectGetsReadyAllTaskHintAndUnackedMessages`；`realtime-client.spec.ts#deduplicatesByBusinessKey` | | |
-| AC4 | `MpRealtimeStreamTest#customerSeesOnlyOwnCheckAndIsRevokedWithin30s` | | 用短 fallback 构造 |
-| AC5 | `AgentExecutionLoopTest#taskFrameTriggersImmediateTick` + `PrintRealtimeAuthorizerTest` | | |
-| AC6 | `RealtimeFanoutTest#noticeAcceptedOnAReachesConnectionOnB`（两个 Hub + 内存 broker 桩） | | 真 RabbitMQ 两实例另记证据 |
-| AC7 | `RealtimeTransportsTest`（参数化：mq / http / local 各跑一遍）`#deliversAfterCommitNeverThrowsAndDeduplicates`；`RealtimeIngestTest#rejectsUnregisteredBizCode` | | 同一组断言三种投递 |
-| AC8 | `ArchitectureTest` 新增两条；`RealtimeClientAutoConfigurationTest#defaultsToMqAndFailsFastWithoutBroker` | | |
-| AC9 | `RealtimeConnectionTest#slowReaderIsDroppedWithoutBlockingFanout` | | 断言扇出耗时 < 50 ms |
-| AC10 | `RealtimeInboxTest#unackedMessageIsRedeliveredThenExpires` | | |
-| AC11 | `LegacyKitchenStreamAdapterTest#framesAreIdenticalToV1`；收款流现有测试原样通过 | | 以现有断言为基线 |
-| AC12 | `RealtimeEndpointsTest#queryStringIsRejectedAndTokenOnlyInHeaders` | | |
-| AC13 | `RealtimeRegistryTest#registryJsonMatchesConstantsAndMatrixIsEnforced` | | |
+| AC1 | （第二步）`FOOD_TABLE` 经餐饮发送改道后的场景测试 | — | |
+| AC2 | （第二步）`FoodNoticeRealtimeTest` | — | |
+| AC3 | `RealtimeHubTest#openSendsReadyAndCatchUp`（ready + REFRESH 全量 + TASK 提醒）、`#storeEachGoesToEveryDevice`（有效期内新连上的设备补到 MESSAGE） | ✅ | 断言帧名与载荷逐字段 |
+| AC4 | （第二步）`/mp/realtime/stream` | — | |
+| AC5 | （打印接入时） | — | |
+| AC6 | `RealtimeMqPathTest#endToEnd`：两个 Hub 各订一份广播、共用一个收件箱；两实例上的连接都收到刷新，「任一台」只一个实例推出 | ✅ | 中间件是进程内回环桩，**真 RabbitMQ 两实例未跑**（本机无 RabbitMQ） |
+| AC7 | `RealtimeMqPathTest#inProcessStandIn`（开了没真 MQ 经替身走通；没开不发不收）；`MqRealtimeNotifierTest#publishes`（信封、载荷读回）/`#neverThrows`（不合格丢弃、没 MQ、MQ 抛错、null 都不抛）；`RealtimeMqPathTest#dedupAndReject`（同 `noticeId` 第二次 DUPLICATE、冒发 SOURCE_MISMATCH）/`#unreadablePayload` | ✅ | |
+| AC8 | `ArchitectureTest#businessSendsThroughRealtimeApiOnly`、`#realtimeDoesNotDependOnBusiness`；`topLevelPackagesMustBeRegistered` 登记 `realtime` | 见下 | |
+| AC9 | `RealtimeHubTest#slowConnectionIsDropped`：写出卡住、队满即断开，另一条连接 11 帧照收 | ✅ | |
+| AC10 | `RealtimeHubTest#storeAnyGoesToOne`（确认后不再推）、`#deviceRedeliversAfterLease`（租约到期重推、只推那台） | ✅ | 收件箱用 H2（MySQL 模式）+ 真 MyBatis-Plus Mapper；过期作废只经 `expire()` 的 SQL，未单测 |
+| AC11 | （第二步）旧流保持 | — | |
+| AC12 | 建连与确认只收 POST + body，令牌只在头里（端点签名决定）；`BizEndpointPermTest` 登记 `biz:receive` | 见下 | 未单独写「拒查询串」测试 |
+| AC13 | `RealtimeRegistryTest`（常量 ↔ JSON、矩阵只用登记过的代码、各端那一列）；`RealtimeNoticeRulesTest`（每个拒收原因一条） | ✅ | |
+
+其余：`RealtimeHubTest#targets`（门店 / 设备 / 工位 / 业务对象 / 端代码收窄，别的店与没订的端不推）、`#revoked`（重核不过推 `access_revoked` 后关流）、`#evictsOldestOfSameIdentity`。
+`realtime-api` 9 个、`realtime-core` 12 个测试全绿。
+shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerProfileTest` 2/2 绿；`ArchitectureTest` 新增两条与顶层包登记通过；`MapperSmokeTest` 里 `RtInboxMapper` 在真表上查询通过；主程序上下文在模块默认关时起得来。
+同批 arch 测试另有既有失败（与本模块无关，报告里不含 realtime）：`ArchitectureTest` 的 paybridge Port 包位置、跨域依赖、`OnlinePaymentService` 命名三条；`MapperSmokeTest` 的 `prn_device_log` 缺表与 topic 两列；`DesignTableNameTest`（fnb_notice_* 等）；`BizKeyConventionTest`（ActivityOrderQuota）；`ConditionalBeanWiringTest`（AcquiringRefundPort）；`TableHasProducerTest` 等。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后贴 `git show --stat`，与 §2.15 逐行比。
+与 §9 第一步确认单的出入（均因 12-21 用户「先简化，只支持 MQ」或实现时收窄）：
+
+| 确认单 | 实现 | 原因 |
+|---|---|---|
+| `realtime-api` / `realtime-client` / `realtime-core` 三个子模块 | 两个：`realtime-api`（含 MQ 发送工具）、`realtime-core` | 只走 MQ，`realtime-client` 无用 |
+| `RealtimeReceiver` 接口 + HTTP / service 适配器、`LocalRealtimeNotifier`、`RealtimeInternalController` | 无；接收只有 `RealtimeMqReceiver` → `RealtimeIngest` | 只走 MQ |
+| 订阅 `realtime-ingest`（普通）+ `realtime-fanout`（广播） | 只有 `realtime-fanout` | 一跳即可：收件箱唯一键 + 租约 CAS 保证只落一次、只推一次（§2.2） |
+| 6 个端点 | 2 个：`/biz/realtime/stream`、`/biz/realtime/ack` | `/mp` 入口要顾客会话核对（餐饮授权，第二步）；`/device` 入口要打印凭证（打印接入时）；`/internal` 随 HTTP 投递取消 |
+| `coalesce-ms` 200 ms 时间窗合并、`max-age-seconds` | 队内同键去重（全量刷新、任务提醒）；按时长强制重连未做 | 简化；与前端 SDK 一起做 |
+| 收件箱「每一台」按在线设备展开 | 落一行 `STORE` 模板，设备 / 人连着时展开成自己的 `RECEIVER` 行 | 有效期内后连上的设备也补得到 |
+| 设备核对 | SPI `RealtimeDeviceVerifier`，没有实现时按端上声明接受（同店店员范围内） | 设备台账在餐饮行业库，第二步由餐饮实现 |
+
+文件清单：
+
+| 动作 | 路径 |
+|---|---|
+| 新增 | `backend/notify-realtime/pom.xml`、`realtime-api`（`RealtimeNotifier`、`MqRealtimeNotifier`、`RealtimeNotice`、`RealtimeTarget`、`RealtimeClients`/`RealtimeTargets`/`RealtimeBiz`、`DeliveryClass`、`RejectReason`、`RealtimeMessages`、`RealtimeRegistry` + `realtime-registry.json`、`RealtimeNoticeRules`、`RealtimeSubscriber`、`RealtimeAuthorizer`、`RealtimeDeviceVerifier`；测试 3 个） |
+| 新增 | `realtime-core`（`RealtimeProperties`、`RealtimeAccess`、`RealtimeRouter`、`RealtimeFrame`、`RealtimeConnection`、`RealtimeHub`、`RealtimeIngest`、`RealtimeMqReceiver`、`inbox/RtInbox`、`inbox/RealtimeInbox`、`mapper/RtInboxMapper`、`api/biz/BizRealtimeController`；测试 3 个 + 支撑类） |
+| 新增 | `shop-app/.../db/migration/V776__realtime_inbox.sql` |
+| 修改 | `backend/pom.xml`（模块）、`shop-app/pom.xml`（引 `realtime-core`）、`ModuleMapperScanConfig`（收件箱 Mapper 绑通知句柄）、`MybatisPlusConfig`（全局扫描排除 `realtime`）、`application.yml`（`shop.realtime.*`） |
+| 修改 | 测试 schema `schema-test.sql`、`schema-mysql-test.sql`（生成器重跑）；`ArchitectureTest`（两条规则 + 顶层包登记）、`BizEndpointPermTest`（两个端点 → `biz:receive`） |
+| 修改 | 设计：`12-n_service.sql`、`db-module-tables.csv`、`db-table-naming.csv`、`flyway-drift-allowlist.tsv` |
 
 ## §7 确认与完成
 
@@ -703,15 +689,17 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 | 2026-12-21 | 按用户再次补充收窄：只做内置模块（基于现有 SSE 扩展）、只经 MQ 接收；独立部署、HTTP / 直接调用投递移出本期；未改代码 |
 | 2026-12-21 | 按用户第四次补充：默认 MQ 发送与接收；补目标代码（门店所有设备 / 任一台 / 特定设备 / 工位 / 用户 / 会话 / 业务对象）与发送信息格式 v1；出 §9 实现确认单 |
 | 2026-12-21 | 按用户第三次补充：保留 HTTP 与 service 投递（MQ 首选），统一封装发送接口 `RealtimeNotifier` 与接收接口 `RealtimeReceiver`；端上统一 `RealtimeListener`；未改代码 |
+| 2026-12-21 | M10 会话转用户定「全程自动、不再确认」：§8 十项一律按建议；模块默认关、部署时按需打开；本机与测试用进程内 MQ 替身。第二步待 M9、M11 合进 v2 后变基再做 |
+| 2026-12-21 | 用户「照单做第一步」。实现中用户问「是否只需要一个发送工具」、并定「**先简化，目前只支持基于 MQ 的方式**」：取消 HTTP / service 投递与 `realtime-client`，收成 `realtime-api`（发送工具 + 格式 + 登记表）与 `realtime-core`；接收由两跳收成一条广播订阅（§2.2）。第一步实现并提交本地，见 §5、§6 |
 
 ---
-## §8 待定（要用户定）
+## §8 待定（12-21 用户定：一律按下表建议）
 
 | # | 问题 | 建议 |
 |---|---|---|
 | Q1 | 「收银 POS」「服务员 POS」各由哪个端承载？仓内 b-app、c-app 都没有餐饮页面；Pocket（安卓）已有餐饮管理与收款流 | 两者都是 Pocket；b-app 只作 `MERCHANT_APP`，需要时再兼服务员 POS |
 | Q2 | 模块名与位置：`backend/notify-realtime/`（`realtime-api` + `realtime-core`），触达中台的兄弟模块 | 照建议；不并进 `shop-notify` jar |
-| Q3 | 默认 MQ（已定）；本机与没 MQ 的测试环境配 `local`（只支持单实例）。166 / 正式何时切 MQ | 与 M10 E-1 一并定；切之前那些环境配 `local` |
+| Q3 | 只走 MQ（12-21 已定）。166 / 正式何时切 `shop.events.transport=rabbitmq` | 与 M10 E-1 一并定；切之前那些环境没有实时推送，靠兜底 |
 | Q4 | P4 门店通知是否迁到 MESSAGE 收件箱 | 本期不迁（保持 TASK） |
 | Q5 | 收件箱 `rt_inbox` 放哪个库 | 服务库 `n_service`（与 `notify_push_token` 等触达表同库；不碰交易库） |
 | Q6 | P3 两条桌面流（无调用方）：前端接新端点后直接删，还是保留适配器 | 直接删；厨显流保留适配器到厨显落地 |
@@ -726,7 +714,7 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 按「每一步开发前先确认方案」，分两步各一张单。两步都在本工作树分支上做、只提交本地、不推送。
 
-### 第一步：实时通知模块本身（S1 + S5 的后端部分）
+### 第一步：实时通知模块本身（S1 + S5 的后端部分）—— 已实现（12-21，按「只走 MQ」收窄，与下表的出入见 §6）
 
 | 项 | 内容 |
 |---|---|
