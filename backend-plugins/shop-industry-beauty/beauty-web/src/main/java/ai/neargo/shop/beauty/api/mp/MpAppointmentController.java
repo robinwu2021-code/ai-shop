@@ -4,6 +4,7 @@ import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.AppointmentChangePreviewVO;
+import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
 import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancellationVO;
@@ -97,6 +98,18 @@ public class MpAppointmentController {
         requireConsumer();
         return appointmentService.getObject().cancelMyAppointment(SecurityUtils.currentUserNo(), appointmentNo,
                 req, idempotencyKey);
+    }
+
+    /**
+     * 本人预约去付款（H5 线上付，TDD-美业结账改走零售门店订单 AC13）：没建门店订单先建，再要 near-pay 付款链接；
+     * 同一 Idempotency-Key 回同一条。已付回 10409 {@code ALREADY_PAID}。
+     */
+    @PostMapping("/{appointmentNo}/payments")
+    public AppointmentPaymentLinkVO payMyAppointment(@PathVariable("appointmentNo") String appointmentNo,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        requireConsumer();
+        return appointmentService.getObject().payMyAppointment(SecurityUtils.currentUserNo(), appointmentNo,
+                idempotencyKey);
     }
 
     private void requireConsumer() {

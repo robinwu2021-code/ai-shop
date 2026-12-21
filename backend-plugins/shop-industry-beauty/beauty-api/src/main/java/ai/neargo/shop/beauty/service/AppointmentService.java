@@ -60,4 +60,11 @@ public interface AppointmentService {
             idempotencyKey);
     CancellationVO cancelMyAppointment(String userNo, String appointmentNo, CancelAppointmentReq req, String
             idempotencyKey);
+
+    /**
+     * 本人预约的付款链接（H5 线上付，TDD-美业结账改走零售门店订单 AC13、规则 10）：没建门店订单先建（幂等），再向零售要
+     * near-pay 付款链接；同一请求键回同一条。已付回 10409 {@code ALREADY_PAID}。
+     */
+    ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO payMyAppointment(String userNo, String appointmentNo,
+            String idempotencyKey);
 }
