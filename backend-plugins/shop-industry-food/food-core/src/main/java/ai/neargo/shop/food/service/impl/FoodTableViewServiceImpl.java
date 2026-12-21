@@ -31,6 +31,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 桌面同步（TDD-餐饮点餐事件与旁路 P3）。会话核验交给购物车服务（同一套规则），这里只读、只拼摘要：
@@ -39,6 +40,7 @@ import java.util.List;
 public class FoodTableViewServiceImpl implements FoodTableViewService {
     private static final String CHECK_PREFIX = "CHECK:";
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final CheckCartServiceImpl carts;
     private final CheckMapper checks;
     private final TableMapper tables;
@@ -84,6 +86,19 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, batchNo));
             return batch == null ? null : batch.getCheckNo();
+        });
+    }
+
+    @Override
+    public String tableOfBatch(String entity, String batchNo) {
+        if (entity == null || batchNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return DataScopeContext.executeWithoutScope(() -> {
+            var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getBatchNo, batchNo));
+            if (batch == null || batch.getCheckNo() != null || batch.getFrozenRequest() == null) return null;
+            var node = JSON.readTree(batch.getFrozenRequest()).get("tableNo");
+            return node == null || node.isNull() || node.asString().isBlank() ? null : node.asString();
         });
     }
 

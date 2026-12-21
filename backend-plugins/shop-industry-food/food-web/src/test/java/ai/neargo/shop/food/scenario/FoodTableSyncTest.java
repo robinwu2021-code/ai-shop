@@ -206,6 +206,25 @@ class FoodTableSyncTest {
         assertThat(consumer.supports("DINING_CUSTODY_HANDOVER")).isFalse();
     }
 
+    @Test
+    void prepaidDineInBatchesRefreshTheirFrozenTable() {
+        var json = JsonMapper.builder().build();
+        var views = mock(FoodTableViewService.class);
+        when(views.checkOfBatch("E", "B7")).thenReturn(null);
+        when(views.tableOfBatch("E", "B7")).thenReturn("T7");
+        var refresh = new InProcessFoodDeviceRefresh();
+        var seen = new ArrayList<Signal>();
+        refresh.listen(seen::add);
+        var consumer = new FoodTableSyncConsumer(refresh, views, json);
+        consumer.handle(new OutboxEnvelope("P1", "PLATFORM", "P1", "X", "X", "DINING_ORDER_ACCEPTED", 1, "S", 0,
+                json.writeValueAsString(new DiningOrderAccepted("B7", "E", "A", null, null, null, null, "DINE_IN",
+                        Instant.EPOCH)), Instant.EPOCH));
+        consumer.handle(new OutboxEnvelope("P2", "PLATFORM", "P2", "X", "X", "DINING_SERVICE_EVENT", 1, "S", 0,
+                json.writeValueAsString(new DiningServiceEvent("EV7", "E", "A", "B7", null, null, null, null, "HOT",
+                        "MAKE", 1, "READY", BigDecimal.ONE, null, null, Instant.EPOCH)), Instant.EPOCH));
+        assertThat(seen).extracting(Signal::refs).containsExactly(List.of("TABLE:T7"), List.of("TABLE:T7"));
+    }
+
     /** 广播时信号经 JSON 过一遍：新加的 refs 要带过去；旧实例发来的没有 refs，读进来是空。 */
     @Test
     void signalRoundTripsThroughBrokerJson() {

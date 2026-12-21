@@ -92,11 +92,15 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case "DINING_ORDER_ACCEPTED" -> {
                 var e = json.readValue(payload, DiningOrderAccepted.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                // 先付堂食没有预点单：按批次冻结的桌号刷新
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(),
+                        e.checkNo() == null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case "DINING_SERVICE_EVENT" -> {
                 var e = json.readValue(payload, DiningServiceEvent.class);
-                yield table(e.entityNo(), e.storeNo(), views.checkOfBatch(e.entityNo(), e.batchNo()), null);
+                String check = views.checkOfBatch(e.entityNo(), e.batchNo());
+                yield table(e.entityNo(), e.storeNo(), check,
+                        check == null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case DiningSettlementChanged.TYPE -> {
                 var e = json.readValue(payload, DiningSettlementChanged.class);

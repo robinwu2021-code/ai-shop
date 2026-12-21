@@ -58,11 +58,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * One full original root, one original payment attempt, then separately proved kitchen acceptance.
  */
 public class DiningCheckoutServiceImpl implements DiningCheckoutService {
+    private static final Logger LOG = LoggerFactory.getLogger(DiningCheckoutServiceImpl.class);
     private Supplier<IndustryOrderPort> businessSources;
 
     @Autowired(required = false)
@@ -426,6 +429,16 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var settled = sql(() -> settlement(source.getEntityNo(), source.getStoreNo(), number, access.buyerNo(), false));
         if (!"SETTLED".equals(settled.getStatus())) throw conflict();
         var accepted = sql(() -> acceptance.accept(batch, actual.orderNo(), actual.subOrderNo()));
+        // 先付堂食付清受理后才关车（绑定时没关，见 TDD-餐饮先付堂食 §2.2）。没关成时车停在「提交中」，
+        // 购物车的超时补做看到批次已受理会关掉。
+        if (prepaidDineIn(accepted)) {
+            try {
+                carts.closePlaced(accepted.getEntityNo(), accepted.getStoreNo(), accepted.getCartNo(),
+                        accepted.getBuyerNo());
+            } catch (RuntimeException later) {
+                LOG.warn("[food] 先付堂食受理后关车没成，交给超时补做：{} {}", accepted.getBatchNo(), later.toString());
+            }
+        }
         return view(reload(source), accepted, actual, true);
     }
 
@@ -570,13 +583,19 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                                 .eq(FnbOrderBatch::getBatchNo, number)
                                                 .eq(FnbOrderBatch::getBuyerNo, access.buyerNo())));
         if (batch == null) throw missing();
+        if (!"PREPAY".equals(batch.getPayMode())
+                || !Set.of("BOUND", "ACCEPTED").contains(batch.getStatus())) throw unsupported();
+        if (prepaidDineIn(batch)) {
+            // 先付堂食（TDD-餐饮先付堂食 §2.8 第 2 步）：桌车是同桌共用、凭桌码会话看的，付款人不一定建过车，
+            // 恢复作业也没有会话凭证；批次按提交人（买家）查到就是本人，不再回头核对车。
+            if (batch.getCheckNo() != null) throw unsupported();
+            return batch;
+        }
         var cart = carts.customerGetCart(batch.getCartNo(), access).cart();
         if (cart == null
                 || !batch.getStoreNo().equals(cart.storeNo())
                 || !"H5".equals(batch.getSource())
-                || !"PICKUP".equals(batch.getFulfillment())
-                || !"PREPAY".equals(batch.getPayMode())
-                || !Set.of("BOUND", "ACCEPTED").contains(batch.getStatus())) throw unsupported();
+                || !"PICKUP".equals(batch.getFulfillment())) throw unsupported();
         return batch;
     }
 
@@ -828,6 +847,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var value = core.get();
         if (value == null) throw unsupported();
         return value;
+    }
+
+    private static boolean prepaidDineIn(FnbOrderBatch batch) {
+        return "PREPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment());
     }
 
     private static void buyer(CartAccess access) {

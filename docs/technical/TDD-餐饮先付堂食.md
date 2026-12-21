@@ -1,6 +1,6 @@
 # TDD-餐饮先付堂食（M11）
 
-状态：已确认（12-21）；第 1 步已实现，2、3a、4 未开工；3b、5、6 依赖 M9，暂不做
+状态：已确认（12-21）；第 1、2 步已实现，3a、4 未开工；3b、5、6 依赖 M9，暂不做
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §6 M11、待定 P-1；[模块清单与流程](design/餐饮点餐-模块清单与流程.md) §1、§6「先付后吃」、待定 P-1～P-4；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) 任务 16、17、18
 上游 TDD：[主链](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（M3 入桌、M4 购物车、M5 下单、M8 结帐）、[事件与旁路](TDD-餐饮点餐事件与旁路.md)（`DINING_ORDER_PLACED` 归本文）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -190,6 +190,21 @@
 - 同桌两人同时第一次建车，可能各建一辆；之后都会找到最早那辆，晚的那辆没人再用。换库后车表加 `table_no` 与唯一键再堵。
 - 先付堂食在零售那边仍被拒（M9 第 1 项），所以开关现在不能在验收环境打开；单测里零售建单用的是替身。
 
+### 2.9 第 2 步：实际做法（12-21，已实现）
+
+| 改了什么 | 落点 |
+|---|---|
+| 顾客按批次建结帐单、付款、完成：放开先付堂食批次（`DINE_IN`、不挂预点单）。先付堂食不再回头核对车：桌车凭桌码会话看，付款人不一定建过车，恢复作业也没有会话凭证；批次按提交人（买家）查得到就是本人。挂预点单的堂食批次仍拒 | `DiningCheckoutServiceImpl#customerBatch` |
+| 付清受理后关车（先付堂食才关；自提在绑定时已关）。关车失败只记告警，购物车「提交中」超时补做看到批次已受理会关掉 | `DiningCheckoutServiceImpl#customerFinalize` |
+| 打印送厨单的桌号：没有预点单就取批次冻结的桌号 | `FoodPrintServiceImpl#frozenTable`、`#labels` |
+| 桌面同步：受理事件、出品事件找不到预点单时，按批次冻结的桌号刷新 | `FoodTableViewService#tableOfBatch`（接口默认空、远程实现空）、`FoodTableSyncConsumer` |
+
+与 §2 的偏差：
+- §2.6 原写「`DINING_ORDER_ACCEPTED` 载荷加 `tableNo`」：没加。这个记录有十几处构造调用；消费方要桌号改为按批次号查（`tableOfBatch`）。
+- 独立部署时 `tableOfBatch` 走远程实现返回空：先付堂食的受理、出品不发桌面信号，靠连接的兜底刷新。独立部署现在没有流量（开发方案 §2.1 第 19 条）。
+
+没有覆盖的：出品按受理事件给「堂食但没有预点单」的批次建出品单——读代码看建单不要求预点单（只有课程、后付不建单的判断用到），没有测试走过。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 | 结果 |
@@ -198,6 +213,8 @@
 | AC2 | `CartServiceTest#prepaySessionsAtOneTableShareOneTableCart`、`#sessionWithoutTableCartScopeKeepsItsOwnCart` | ✅ |
 | AC3 | `DiningOrderServiceTest#prepayDineInIsRefusedBeforeAnyWriteUntilTheStoreSwitchIsOn`、`#prepayDineInOnACheckIsRefusedEvenWithTheSwitch`、`#prepayDineInBindsUnpaidKeepsTheCartSubmittingAndFreezesTheTable` | ✅ |
 | AC3（车） | `CartServiceTest#staleSubmissionIsSettledByWhatHappenedToItsBatch`（补：先付堂食 BOUND 不关不解锁） | ✅ |
+| AC4 | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance`、`#prepaidDineInOnACheckIsNotACustomerSettlement`；`#cashSuccessSettles…`（补：自提受理后不关车） | ✅ |
+| AC5 | `FoodPrintServiceTest#prepaidDineInBatchPrintsItsFrozenTable`；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable` | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
 
 整套（12-21，`SHOP_TEST_DB=mysql`，backend 聚合 `-Pfood-embedded`）：food-core 872 条只有原有 2 个 `FoodSchemaValidatorTest` 失败；

@@ -16,4 +16,12 @@ public interface FoodTableViewService {
 
     /** 批次所属的预点单；批次不存在或不属于预点单（自取、外送）时为空。 */
     String checkOfBatch(String entity, String batchNo);
+
+    /**
+     * 先付堂食批次所在的桌（冻结在批次上，TDD-餐饮先付堂食 §2.1）；挂预点单的、自取外送的为空。
+     * 只有同进程实现；独立部署的远程实现返回空（同步推送就靠连接的兜底刷新）。
+     */
+    default String tableOfBatch(String entity, String batchNo) {
+        return null;
+    }
 }

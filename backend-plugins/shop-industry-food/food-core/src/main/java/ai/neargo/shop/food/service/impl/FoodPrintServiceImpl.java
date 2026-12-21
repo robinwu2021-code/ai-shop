@@ -159,7 +159,9 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         var stationNames = stationNames(entity, made.stream().map(FnbKitchenTask::getStationNo).toList());
         var byStation = new TreeMap<String, List<FnbKitchenTask>>();
         made.forEach(task -> byStation.computeIfAbsent(task.getStationNo(), ignored -> new ArrayList<>()).add(task));
-        String table = tableLabel(entity, batch.getCheckNo(), batch.getFulfillment());
+        String table = batch.getCheckNo() == null && frozenTable(batch) != null
+                ? tableLabels(entity, List.of(frozenTable(batch)))
+                : tableLabel(entity, batch.getCheckNo(), batch.getFulfillment());
         Instant at = utc(batch.getAcceptedAt());
         var rows = new ArrayList<FnbPrintFact>();
         byStation.forEach((station, tasks) -> {
@@ -597,6 +599,13 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 .forEach(t -> codes.put(t.getTableNo(), t.getCode() != null ? t.getCode()
                         : Objects.requireNonNullElse(t.getName(), t.getTableNo())));
         return String.join("+", codes.values());
+    }
+
+    /** 先付堂食没有预点单，桌号冻结在批次的冻结请求里（TDD-餐饮先付堂食 §2.1）。 */
+    private String frozenTable(FnbOrderBatch batch) {
+        if (batch.getFrozenRequest() == null) return null;
+        var node = json.readTree(batch.getFrozenRequest()).get("tableNo");
+        return node == null || node.isNull() || node.asString().isBlank() ? null : node.asString();
     }
 
     private static String diningMode(String fulfillment) {
