@@ -474,8 +474,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 OR t.done_qty+t.voided_qty<>t.qty OR (t.status='DONE' AND (t.finished_at IS NULL OR t.done_qty<=0))
                 OR (t.finished_at>bty_work_order.finished_at OR t.finished_at>#{closedAt})
                 OR (t.status='VOIDED' AND (t.done_qty<>0 OR t.voided_qty<>t.qty))
-                OR (t.done_qty>0 AND (t.binding_revision<=0
-                OR (SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
+                OR (t.done_qty>0 AND ((SELECT COALESCE(SUM(b.qty),0) FROM bty_trade_binding b
                 WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no AND b.task_no=t.task_no
                 AND b.binding_revision=t.binding_revision AND b.deleted=0 AND b.uom=t.uom)<>t.qty-t.voided_qty
                 OR EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=t.entity_no
@@ -705,6 +704,66 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("newBindingRevision") long newBindingRevision,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        /**
+         * 把未开工的任务推到一个没有绑定行的新版本（{@code binding_revision+1}），即视为未结、可再送审
+         * （TDD-美业结账改走零售门店订单 规则 6、R6：零售门店订单取消后用）。旧版本的绑定行原样留作历史。
+         * 版本或前态不符、工单已冻结、新版本上已有绑定行都返回 0。
+         */
+        @Update(
+                """
+                UPDATE bty_service_task SET binding_revision=binding_revision+1, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}' AND started_at IS NULL AND done_qty=0
+                AND EXISTS (SELECT 1 FROM bty_work_order w
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
+                AND bty_service_task.scope_revision<=w.scope_revision
+                AND w.status IN ('${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}')
+                AND w.scope_frozen=0)
+                AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b
+                WHERE b.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND b.entity_no=#{entityNo} AND b.task_no=bty_service_task.task_no
+                AND b.binding_revision=#{expectedBindingRevision}+1)
+                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+                """)
+        int advanceToEmptyBinding(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("expectedBindingRevision") long expectedBindingRevision,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /**
+         * 未开工的任务作废：作废数量记满、状态 {@code VOIDED}，绑定版本不动（TDD-美业结账改走零售门店订单 规则 7：零售门店订单
+         * 全额退款后用）。版本、绑定版本或前态不符、已开工、工单已冻结或已结束都返回 0。
+         */
+        @Update(
+                """
+                UPDATE bty_service_task SET status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}', voided_qty=qty,
+                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}' AND started_at IS NULL AND done_qty=0
+                AND EXISTS (SELECT 1 FROM bty_work_order w
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
+                AND bty_service_task.scope_revision<=w.scope_revision
+                AND w.status IN ('${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}')
+                AND w.scope_frozen=0)
+                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+                """)
+        int voidUnstarted(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("expectedBindingRevision") long expectedBindingRevision,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
     }
 
     /** 任务步骤实例；调用者在本域短事务按根→任务→子行锁序操作。 */
@@ -871,14 +930,18 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                     bindingHash, payloadHash, BtyServiceTask.EXECUTION_SUSPENDED, reason, now, now, actor);
         }
 
-        /** Keyset traversal stays inside one read-only RR manifest up to its captured maximum. */
+        /**
+         * Keyset traversal stays inside one read-only RR manifest up to its captured maximum. 账单清单含零售门店订单送审
+         * （{@code Action.TRADE}，TDD-美业结账改走零售门店订单 S6），由账单按动作分支读。
+         */
         @Select(
                 """
                 SELECT COALESCE(MAX(s.id),0) FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
+                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0
+                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                 """)
         long sourceMaximum(
                 @Param("entityNo") String entityNo,
@@ -892,7 +955,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
+                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0
+                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                   AND s.id &gt; #{afterId} AND s.id &lt;= #{maxId}
                 ORDER BY s.id LIMIT 100
                 </script>
@@ -904,12 +968,17 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("afterId") long afterId,
                 @Param("maxId") long maxId);
 
-        /** The root lock serializes pending selection overlap checks before any owner write. */
+        /**
+         * The root lock serializes pending selection overlap checks before any owner write. 零售门店订单送审
+         * （{@code BtyServiceSubmission.Action}）交易进度仍占着任务的（{@code TradeState.ACTIVE}）也算在内（R7）。
+         */
         @Select(
                 """
                 SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                   AND store_no=#{storeNo} AND work_order_no=#{workOrderNo} AND deleted=0
-                  AND action IN ('SUBMIT_SOURCE','ADD_SOURCE') AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING')
+                  AND ((action IN ('SUBMIT_SOURCE','ADD_SOURCE') AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING'))
+                    OR (action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                      AND trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL})))
                 ORDER BY id
                 """)
         List<BtyServiceSubmission> selectActiveForWorkOrder(
@@ -1049,12 +1118,13 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
                 @Param("storeNo") String storeNo,
                 @Param("submissionNo") String submissionNo);
 
-        /** 只读取已授权本地事实；不存在的行不提供创建互斥。 */
+        /** 只读取已授权本地事实；不存在的行不提供创建互斥。旧的恢复扫描：不收零售门店订单送审（R7），它们由交易进度推动。 */
         @Select(
                 """
                 <script>
                 SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
                 AND store_no=#{storeNo} AND deleted=0 AND status IN ('RECEIVED','${@ai.neargo.shop.beauty.entity.BtyServiceTask@SOURCE_PENDING}','RECOVERING')
+                AND action NOT IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                 AND next_retry_at IS NOT NULL AND next_retry_at &lt;= #{now}
                 AND (work_order_no IS NULL OR EXISTS (SELECT 1 FROM bty_work_order w
                 WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo} AND w.deleted=0
@@ -1105,6 +1175,164 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
                 @Param("failureCode") String failureCode,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        // ---- 零售门店订单送审（TDD-美业结账改走零售门店订单 R7、R8）：交易进度只看 trade_state ----
+
+        /** 零售门店订单送审行（{@code Action.TRADE}）按门店订单号；订单号在主体内只对应一行。 */
+        String BY_STORE_ORDER = """
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_order_no=#{storeOrderNo} AND deleted=0
+                AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                """;
+
+        /** 事件消费、开工刷新按门店订单号找送审行；找不到（旧单或别的业态）返回 null。 */
+        @Select(BY_STORE_ORDER)
+        BtyServiceSubmission selectByStoreOrder(
+                @Param("entityNo") String entityNo,
+                @Param("storeOrderNo") String storeOrderNo);
+
+        @Select(BY_STORE_ORDER + " FOR UPDATE")
+        BtyServiceSubmission selectByStoreOrderForUpdate(
+                @Param("entityNo") String entityNo,
+                @Param("storeOrderNo") String storeOrderNo);
+
+        /**
+         * 恢复任务挑到期的零售门店订单送审行（规则 8，全部主体）：建单中、结果不明、取消中的观察时刻早于
+         * {@code placingBefore}，待付的早于{@code awaitingBefore}；最早观察的先来。观察时刻一律 UTC。
+         */
+        @Select(
+                """
+                <script>
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND deleted=0
+                AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND ((trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}',
+                    '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@UNKNOWN}',
+                    '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@CANCELLING}')
+                  AND trade_observed_at &lt;= #{placingBefore})
+                OR (trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@AWAITING_PAYMENT}'
+                  AND trade_observed_at &lt;= #{awaitingBefore}))
+                ORDER BY trade_observed_at, id
+                LIMIT <choose><when test="limit &gt; 0 and limit &lt;= 100">#{limit}</when><otherwise>0</otherwise></choose>
+                </script>
+                """)
+        List<BtyServiceSubmission> selectTradeDue(
+                @Param("placingBefore") LocalDateTime placingBefore,
+                @Param("awaitingBefore") LocalDateTime awaitingBefore,
+                @Param("limit") int limit);
+
+        /** 预约线上付送审行里仍有效的那一行（交易进度在 {@code TradeState.ACTIVE}）；一个预约最多一行。 */
+        String ACTIVE_PREPAY = """
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_no=#{storeNo} AND appointment_no=#{appointmentNo} AND deleted=0
+                AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                AND trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL})
+                ORDER BY id
+                """;
+
+        @Select(ACTIVE_PREPAY)
+        List<BtyServiceSubmission> selectActivePrepay(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo);
+
+        /** 同上并加锁；建预约送审行前先锁预约单，再用它判「已有未取消的」。 */
+        @Select(ACTIVE_PREPAY + " FOR UPDATE")
+        List<BtyServiceSubmission> selectActivePrepayForUpdate(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo);
+
+        /** 预约的全部线上付送审行（任何交易进度），最早的在前：最后一行是「当前」付款状态；行数 + 1 是下一代的代次（R7）。 */
+        @Select(
+                """
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_no=#{storeNo} AND appointment_no=#{appointmentNo} AND deleted=0
+                AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                ORDER BY id
+                """)
+        List<BtyServiceSubmission> selectPrepayHistory(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo);
+
+        /**
+         * 到店开单后把预约线上付送审行挂到工单上（规则 11）：只补一次（{@code work_order_no} 为空才写），已挂同一工单的
+         * 返回 0 由调用者核对。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET work_order_no=#{workOrderNo}, version=version+1,
+                updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                AND submission_no=#{submissionNo} AND deleted=0 AND work_order_no IS NULL
+                AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@APPOINTMENT_PREPAY}'
+                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+                """)
+        int attachWorkOrder(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
+        /**
+         * 交易进度只前进（{@code TradeState.canAdvance}）：不是允许的前进直接返回 0（重复或过期的事件即幂等）。
+         * 门店订单号一经写上不再改；{@code paidMinor} 为空时保留原值；{@code REJECTED} 必须带 {@code failureCode}。
+         */
+        default int advanceTrade(String entityNo, String submissionNo, String expectedState, String targetState,
+                String storeOrderNo, Long paidMinor, String failureCode, LocalDateTime observedAt, String actorNo) {
+            if (!BtyServiceSubmission.TradeState.canAdvance(expectedState, targetState)) return 0;
+            return casTradeState(entityNo, submissionNo, expectedState, targetState, storeOrderNo, paidMinor,
+                    failureCode, observedAt, actorNo);
+        }
+
+        /** 只供 {@link #advanceTrade}：前进规则在 Java 一处，这里只做比较并交换。 */
+        @Update(
+                """
+                UPDATE bty_service_submission SET trade_state=#{targetState},
+                store_order_no=COALESCE(store_order_no,#{storeOrderNo}),
+                trade_paid_minor=COALESCE(#{paidMinor},trade_paid_minor),
+                trade_observed_at=#{observedAt}, failure_code=#{failureCode},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND trade_state=#{expectedState}
+                AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND (#{storeOrderNo} IS NULL OR store_order_no IS NULL OR store_order_no=#{storeOrderNo})
+                AND (#{targetState}<>'${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@REJECTED}'
+                  OR (#{failureCode} IS NOT NULL AND LENGTH(TRIM(#{failureCode}))>0))
+                AND (#{paidMinor} IS NULL OR #{paidMinor}>=0)
+                AND #{observedAt} IS NOT NULL AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0
+                """)
+        int casTradeState(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedState") String expectedState,
+                @Param("targetState") String targetState,
+                @Param("storeOrderNo") String storeOrderNo,
+                @Param("paidMinor") Long paidMinor,
+                @Param("failureCode") String failureCode,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
+
+        /** 进度不变时只记观察值（已收金额、观察时刻），如部分付款或恢复任务的一次查询；进度变了返回 0。 */
+        @Update(
+                """
+                UPDATE bty_service_submission SET trade_paid_minor=COALESCE(#{paidMinor},trade_paid_minor),
+                trade_observed_at=#{observedAt}, version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND trade_state=#{expectedState}
+                AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND (#{paidMinor} IS NULL OR #{paidMinor}>=0)
+                AND #{observedAt} IS NOT NULL AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0
+                """)
+        int observeTrade(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedState") String expectedState,
+                @Param("paidMinor") Long paidMinor,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
     }
 
     /** 不可变来源绑定历史；从双父链确认范围，按版本批读。 */
@@ -1160,10 +1388,82 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
                 @Param("storeNo") String storeNo,
                 @Param("taskNos") List<String> taskNos,
                 @Param("bindingRevision") long bindingRevision);
+
+        /** 任务某个绑定版本上的绑定行数；「未结」只经 {@code TaskBindingState.unbound} 判断，别处不直接用它。 */
+        @Select(
+                """
+                SELECT COUNT(*) FROM bty_trade_binding WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND task_no=#{taskNo} AND binding_revision=#{bindingRevision} AND deleted=0
+                """)
+        long countAtRevision(
+                @Param("entityNo") String entityNo,
+                @Param("taskNo") String taskNo,
+                @Param("bindingRevision") long bindingRevision);
+
+        /**
+         * 零售门店订单送审的绑定行（R1、规则 3）：来源 = 门店订单的一行，准入 {@code STORE_SALE}，来源版本、摘要、
+         * 手工来源与顾客字段都为空。调用者先建或锁仲裁行并记分配，再插这一行，最后把任务推到 {@code bindingRevision}。
+         */
+        default int insertStoreSale(String entityNo, String bindingNo, String submissionNo, String taskNo,
+                long bindingRevision, String storeOrderNo, String sourceLineRef, BigDecimal qty, String uom,
+                String guardNo) {
+            var row = new BtyTradeBinding();
+            row.setEntityNo(entityNo);
+            row.setBindingNo(bindingNo);
+            row.setSubmissionNo(submissionNo);
+            row.setTaskNo(taskNo);
+            row.setBindingRevision(bindingRevision);
+            row.setSourceKind(BtyTradeBinding.SOURCE_STORE_ORDER);
+            row.setSourceNo(storeOrderNo);
+            row.setSourceLineRef(sourceLineRef);
+            row.setQty(qty);
+            row.setUom(uom);
+            row.setGuardNo(guardNo);
+            row.setAdmissionKind(BtyTradeBinding.ADMISSION_STORE_SALE);
+            return insert(row);
+        }
     }
 
     /** 主体内规范来源行仲裁；涉及来源先锁guard，再锁工单与任务。 */
     public interface SourceAllocationGuardMapper extends IndustryTableMapper<BtySourceAllocationGuard> {
+        /**
+         * 零售门店订单一行的仲裁行（R1）：{@code source_qty} = 该行数量，分配从 0 起，由
+         * {@link #allocateStoreSaleQuantity} 逐个任务记。同一行已存在时（唯一键冲突）调用者改用 {@link #selectSourceForUpdate}。
+         */
+        default int insertStoreSale(String entityNo, String guardNo, String storeOrderNo, String sourceLineRef,
+                BigDecimal sourceQty, String uom) {
+            var row = new BtySourceAllocationGuard();
+            row.setEntityNo(entityNo);
+            row.setGuardNo(guardNo);
+            row.setSourceKind(BtyTradeBinding.SOURCE_STORE_ORDER);
+            row.setSourceNo(storeOrderNo);
+            row.setSourceLineRef(sourceLineRef);
+            row.setSourceQty(sourceQty);
+            row.setAllocatedQty(BigDecimal.ZERO);
+            row.setUom(uom);
+            row.setAdmissionKind(BtyTradeBinding.ADMISSION_STORE_SALE);
+            return insert(row);
+        }
+
+        /** STORE_SALE 仲裁行加分配；版本不符或超过来源数量返回 0。 */
+        @Update(
+"""
+UPDATE bty_source_allocation_guard SET allocated_qty=allocated_qty+#{incrementQty},
+version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND guard_no=#{guardNo} AND deleted=0
+AND admission_kind='${@ai.neargo.shop.beauty.entity.BtyTradeBinding@ADMISSION_STORE_SALE}' AND version=#{expectedVersion}
+AND #{incrementQty}>0 AND #{incrementQty}=ROUND(#{incrementQty},6)
+AND allocated_qty+#{incrementQty}<=source_qty
+AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+""")
+        int allocateStoreSaleQuantity(
+                @Param("entityNo") String entityNo,
+                @Param("guardNo") String guardNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("incrementQty") BigDecimal incrementQty,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         @Update(
 """
 UPDATE bty_source_allocation_guard g SET allocated_qty=allocated_qty+#{incrementQty},

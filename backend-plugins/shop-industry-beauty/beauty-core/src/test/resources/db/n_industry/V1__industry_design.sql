@@ -968,12 +968,20 @@ CREATE TABLE `bty_service_submission` (
   `frozen_command` json NOT NULL COMMENT '受控冻结命令',
   `next_retry_at` datetime(3) DEFAULT NULL COMMENT '恢复时刻',
   `failure_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '安全错误码',
+  `store_order_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '零售门店订单号（STORE_SALE、APPOINTMENT_PREPAY 送审）',
+  `trade_state` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '交易进度：PLACING|UNKNOWN|REJECTED|AWAITING_PAYMENT|CANCELLING|PAID|CANCELLED|REFUNDED',
+  `trade_paid_minor` bigint DEFAULT NULL COMMENT '零售已收（观察值，不是资金事实）',
+  `trade_observed_at` datetime(3) DEFAULT NULL COMMENT '最近一次观察零售订单的时刻',
+  `appointment_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预约号（APPOINTMENT_PREPAY 送审，此时 work_order_no 可为空）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_service_submission_1` (`tenant_no`,`entity_no`,`submission_no`),
   UNIQUE KEY `uk_bty_service_submission_2` (`tenant_no`,`entity_no`,`store_no`,`action`,`request_key_hash`),
   KEY `idx_bty_service_submission_1` (`tenant_no`,`entity_no`,`status`,`next_retry_at`),
+  KEY `idx_bty_service_submission_store_order` (`tenant_no`,`entity_no`,`store_order_no`),
+  KEY `idx_bty_service_submission_appointment` (`tenant_no`,`entity_no`,`appointment_no`),
   CONSTRAINT `ck_bty_service_submission_1` CHECK ((`version` >= 0)),
-  CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1)))
+  CONSTRAINT `ck_bty_service_submission_2` CHECK ((`deleted` in (0,1))),
+  CONSTRAINT `ck_bty_service_submission_trade` CHECK (((`trade_state` is null) or (`trade_state` in (_latin1'PLACING',_latin1'UNKNOWN',_latin1'REJECTED',_latin1'AWAITING_PAYMENT',_latin1'CANCELLING',_latin1'PAID',_latin1'CANCELLED',_latin1'REFUNDED'))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='服务提交：工单结账提交与跨域恢复意图';
 
 CREATE TABLE `bty_trade_binding` (
@@ -1014,7 +1022,7 @@ CREATE TABLE `bty_trade_binding` (
   CONSTRAINT `ck_bty_trade_binding_3` CHECK ((`qty` > 0)),
   CONSTRAINT `ck_bty_trade_binding_4` CHECK ((`binding_revision` >= 0)),
   CONSTRAINT `ck_bty_trade_binding_5` CHECK ((`source_revision` >= 0)),
-  CONSTRAINT `ck_bty_trade_binding_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_snapshot_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_snapshot_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64))))
+  CONSTRAINT `ck_bty_trade_binding_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_snapshot_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_snapshot_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64)) or ((`admission_kind` = _latin1'STORE_SALE') and (`source_kind` = _latin1'STORE_ORDER') and (`source_revision` is null) and (`source_snapshot_hash` is null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='交易绑定：服务任务与交易来源行的数量分配';
 
 CREATE TABLE `bty_source_observation` (
@@ -1113,7 +1121,7 @@ CREATE TABLE `bty_source_allocation_guard` (
   CONSTRAINT `ck_bty_source_allocation_guard_4` CHECK ((`allocated_qty` >= 0)),
   CONSTRAINT `ck_bty_source_allocation_guard_5` CHECK ((`source_revision` >= 0)),
   CONSTRAINT `ck_bty_source_allocation_guard_6` CHECK ((`allocated_qty` <= `source_qty`)),
-  CONSTRAINT `ck_bty_source_allocation_guard_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64))))
+  CONSTRAINT `ck_bty_source_allocation_guard_manual_domain` CHECK ((((`admission_kind` = _latin1'LEGACY_FUNDED') and (`source_revision` is not null) and (`source_revision` >= 0) and (`source_hash` is not null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null)) or ((`admission_kind` = _latin1'MANUAL_OFFLINE') and (`customer_kind` is not null) and (((`customer_kind` = _latin1'USER') and (`buyer_no` is not null) and (char_length(`buyer_no`) > 0) and (`guest_no` is null) and ((`identity_revision` is null) or (`identity_revision` > 0))) or ((`customer_kind` = _latin1'GUEST') and (`buyer_no` is null) and (`guest_no` is not null) and (char_length(`guest_no`) > 0) and (`identity_revision` is not null) and (`identity_revision` > 0))) and (`source_revision` is null) and (`source_hash` is null) and (`manual_source_revision` is not null) and (`manual_source_revision` > 0) and (`manual_source_hash` is not null) and (char_length(`manual_source_hash`) = 64)) or ((`admission_kind` = _latin1'STORE_SALE') and (`source_kind` = _latin1'STORE_ORDER') and (`source_revision` is null) and (`source_hash` is null) and (`manual_source_revision` is null) and (`manual_source_hash` is null) and (`customer_kind` is null) and (`buyer_no` is null) and (`guest_no` is null) and (`identity_revision` is null))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin COMMENT='来源分配仲裁：同一来源行的服务分配防超分';
 
 CREATE TABLE `bty_guest_claim_receipt` (

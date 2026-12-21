@@ -575,6 +575,7 @@ P1完成人员/资源统一、单次先付服务、无交易预约、接待工�
 | `POST /internal/trade/checkout/bound/findOperation` | HOST / InternalCheckoutController → actual CheckoutPortImpl<br>Task59 B-only findOperation; current MERCHANT MCH/USR; no delegated C confirm/place/pay or cash | InternalCall<CheckoutInternalApi.BoundOperation> | InternalReply<CheckoutPort.CheckoutResult>; full binding digest and strict typed result |
 | `POST /internal/trade/checkout/bound/source` | HOST / InternalCheckoutController → actual CheckoutPortImpl<br>Task59 B-only source; current MERCHANT MCH/USR; no delegated C confirm/place/pay or cash | InternalCall<CheckoutInternalApi.BoundSource> | InternalReply<CheckoutPort.CheckoutSourceFacts>; full binding digest and strict typed result |
 | `POST /biz/x/beauty/arrival-challenges` | ai.neargo.shop.beauty.api.biz.BizArrivalChallengeController<br>Task59 explicit increment; W; original key replays original challenge including historical expiry | Idempotency-Key + current trusted B store | ArrivalChallengeVO; authorized code issuance exception only |
+| `POST /mp/x/beauty/appointments/{appointmentNo}/payments` | ai.neargo.shop.beauty.api.mp.MpAppointmentController<br>TDD-美业结账改走零售门店订单 S10（BTY-I02）：本人预约去付款；没建门店订单先建（幂等），再要near-pay付款链接；已付409 ALREADY_PAID | Idempotency-Key + 当前顾客（只本人预约） | AppointmentPaymentLinkVO{storeOrderNo,payUrl,expireAt}；同键回同一条，有效期30分钟 |
 
 ## 九、Task59 BM04 实际公开入口与权限
 

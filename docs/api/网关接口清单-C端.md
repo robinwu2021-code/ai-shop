@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **219** 个入口：支付 22、零售 150、餐饮 33、服务业 12、平台与通用 2。
+共 **220** 个入口：支付 22、零售 150、餐饮 33、服务业 13、平台与通用 2。
 
 ## 支付（22）
 
@@ -517,11 +517,11 @@
 | POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 
-## 服务业（12）
+## 服务业（13）
 
-网关判权：网关放行，登录由业务层判 12。构建：插件 shop-industry-beauty 12。生产：未部署 12。
+网关判权：网关放行，登录由业务层判 13。构建：插件 shop-industry-beauty 13。生产：未部署 13。
 
-### x/beauty/appointments（7）
+### x/beauty/appointments（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -532,6 +532,7 @@
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/{appointmentNo}/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 
 ### x/beauty/arrivals（1）
 

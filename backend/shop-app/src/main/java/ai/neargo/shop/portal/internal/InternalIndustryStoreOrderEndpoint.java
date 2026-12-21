@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 订单改造 V2：独立部署的餐饮服务结帐时经这里建门店订单、查付清没有（内部令牌） */
+/** 订单改造 V2：独立部署的行业服务经这里建门店订单、查付清没有、取消未付的单（内部令牌） */
 @RestController
 public class InternalIndustryStoreOrderEndpoint {
     private final IndustryStoreOrderPort orders;
@@ -34,5 +34,12 @@ public class InternalIndustryStoreOrderEndpoint {
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given,
                 () -> orders.get(request.entityNo(), request.storeNo(), request.storeOrderNo()));
+    }
+
+    @PostMapping(IndustryStoreOrderInternalApi.ROOT + "/cancel")
+    public ResponseEntity<?> cancel(@RequestBody IndustryStoreOrderInternalApi.Cancel request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> orders.cancel(request.entityNo(), request.storeNo(),
+                request.operatorNo(), request.storeOrderNo(), request.reason()));
     }
 }

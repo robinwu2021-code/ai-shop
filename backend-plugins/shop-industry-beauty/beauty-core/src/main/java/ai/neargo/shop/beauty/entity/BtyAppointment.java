@@ -20,6 +20,10 @@ public class BtyAppointment extends BaseEntity {
     public static final String IN_SERVICE = "IN_SERVICE";
     /** 工单关单。 */
     public static final String COMPLETED = "COMPLETED";
+    /** 取消（含门店订单全额退款后、工单没有剩余任务时的取消）。 */
+    public static final String CANCELLED = "CANCELLED";
+    /** 爽约。 */
+    public static final String NO_SHOW = "NO_SHOW";
     /** 存在行业库 {@code bty_appointment}（TDD-美业预约收口行业库 §2.1，原交易库 ord_appointment）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointment() {
         setTenantNo(BeautyTenant.NO);

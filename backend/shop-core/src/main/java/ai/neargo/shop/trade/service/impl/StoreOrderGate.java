@@ -50,8 +50,10 @@ public final class StoreOrderGate {
         return collectable(sub) || foodPrepay(sub);
     }
 
-    /** 退完由结算服务归还库存的只有零售：餐饮的菜没锁核心库存，美业随收款反转按原单归还 */
+    /**
+     * 退完由结算服务归还库存的只有零售：行业单（行业策略表里的餐饮、美业）建单时没锁核心库存，旧美业柜台单随收款反转按原单归还
+     */
     static boolean restoresCoreStock(OrdSubOrder sub) {
-        return !ai.neargo.shop.trade.order.StoreOrderValues.Caller.FOOD.equals(sub.getCaller()) && !beautyCounter(sub);
+        return !ai.neargo.shop.trade.order.StoreOrderIndustryPolicy.industry(sub.getCaller());
     }
 }

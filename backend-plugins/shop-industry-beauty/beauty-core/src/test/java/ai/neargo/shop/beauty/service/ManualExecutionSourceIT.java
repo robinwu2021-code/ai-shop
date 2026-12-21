@@ -703,7 +703,10 @@ public class ManualExecutionSourceIT {
             return new ServiceTaskWorkflowServiceImpl(db,
                     new ServiceExecutionAccess(c.getBeanProvider(PersonnelOperatorFactsPort.class), CLOCK), access,
                     orders, tasks, steps, participations, c.getBean(BeautyMappers.ServiceExecutionFenceMapper.class),
-                    query, CLOCK);
+                    query, new ai.neargo.shop.beauty.service.impl.TaskTradeAdmission(db, tasks,
+                            c.getBean(BeautyMappers.TradeBindingMapper.class),
+                            c.getBean(BeautyMappers.ServiceSubmissionMapper.class)),
+                    null, CLOCK); // 这里只有旧准入绑定，开工不向零售查（零售门店订单分支见 ServiceTaskStartGateIT）
         }
 
         private void prepare(Harness h) {

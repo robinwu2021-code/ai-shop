@@ -40715,6 +40715,34 @@
         "module": "shop-base"
       },
       {
+        "host": "View",
+        "name": "AWAITING_PAYMENT",
+        "value": "AWAITING_PAYMENT",
+        "zh": "对外状态：已建单、未付清。",
+        "module": "shop-base"
+      },
+      {
+        "host": "View",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "对外状态：已付清。",
+        "module": "shop-base"
+      },
+      {
+        "host": "View",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "对外状态：已取消。",
+        "module": "shop-base"
+      },
+      {
+        "host": "View",
+        "name": "REFUNDED",
+        "value": "REFUNDED",
+        "zh": "对外状态：已全额退款。",
+        "module": "shop-base"
+      },
+      {
         "host": "OrderEvents",
         "name": "AGG_ORDER",
         "value": "ORDER",
@@ -49297,6 +49325,15 @@
         ],
         "zh": "The source price owns this dimension; a UI display switch cannot change it.",
         "module": "shop-base"
+      },
+      {
+        "name": "Pricing",
+        "values": [
+          "INDUSTRY_QUOTE",
+          "STORE_PRICE"
+        ],
+        "zh": "行价来源",
+        "module": "shop-core"
       },
       {
         "name": "PricingRole",

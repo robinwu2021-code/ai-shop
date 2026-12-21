@@ -13,6 +13,7 @@ import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceStep;
+import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
@@ -57,12 +58,15 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final BeautyMappers.ServiceParticipationMapper participations;
     private final BeautyMappers.ServiceExecutionFenceMapper fences;
     private final WorkOrderQuery query;
+    private final TaskTradeAdmission admission;
+    private final StoreSaleCheckout checkout;
     private final Clock clock;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
             AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
-            BeautyMappers.ServiceExecutionFenceMapper fences, WorkOrderQuery query, Clock clock) {
+            BeautyMappers.ServiceExecutionFenceMapper fences, WorkOrderQuery query, TaskTradeAdmission admission,
+            StoreSaleCheckout checkout, Clock clock) {
         this.db = db;
         this.execution = execution;
         this.access = access;
@@ -72,6 +76,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.participations = participations;
         this.fences = fences;
         this.query = query;
+        this.admission = admission;
+        this.checkout = checkout;
         this.clock = clock;
     }
 
@@ -193,6 +199,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         ServiceTaskExecutionServiceImpl.requireAssigned(db.json, task, current);
         if (!replayed(task.getActionKeyHash(), task.getActionHash(), keyHash, requestHash)) {
             execution.requireSame(new ExecutionScope(identity.tenantNo(), entity, store), current);
+            if (START.equals(action)) refreshUnpaid(store, task);
             db.industryTx(() -> {
                 var appointment = lockAppointment(order);
                 var lockedOrder = requireFound(orders.selectScopedForUpdate(entity, store, workOrder));
@@ -214,7 +221,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         return detail(entity, store, workOrder);
     }
 
-    /** 待开工：围栏须已准备（AC8）；建步骤、记本人参与；工单第一个开工时工单、预约进入服务并开始资源占用。暂停中：恢复。 */
+    /**
+     * 待开工：须可开工（{@link #requireStartable}）；建步骤、记本人参与；工单第一个开工时工单、预约进入服务并开始资源占用。
+     * 暂停中：恢复。
+     */
     private void start(Locked c) {
         var task = c.task;
         if (BtyServiceTask.PAUSED.equals(task.getStatus())) {
@@ -224,7 +234,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             return;
         }
         require(BtyServiceTask.PENDING.equals(task.getStatus()));
-        requirePrepared(c);
+        requireStartable(c);
         require(tasks.changeStatus(c.entity, c.store, task.getTaskNo(), task.getVersion(), task.getBindingRevision(),
                 BtyServiceTask.PENDING, BtyServiceTask.IN_SERVICE, c.now, c.actor, c.now) == 1);
         var snapshot = db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
@@ -265,7 +275,6 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
     }
 
-    /** 开工前准备已落定：围栏意向为「已见准备」、许可为 PREPARED、没有暂停意向，且是当前绑定版本。 */
     /** 顾客在预约项目上指定的就是开工的这个人（ind_assignment.designated，提成依据）。 */
     private boolean designated(BtyServiceTask task, String personnelNo) {
         if (task.getAppointmentItemNo() == null) { return false; }
@@ -277,6 +286,33 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         return item != null && personnelNo.equals(item.getRequestedPersonnelNo());
     }
 
+    /**
+     * 开工闸门在事务外的一半（评审修订 R9）：待开工任务绑在零售门店订单送审上、送审行还没记已付时，先向零售查一次
+     * （付款事件可能丢了，规则 5）。事务内只核送审行，不调零售。
+     */
+    private void refreshUnpaid(String store, BtyServiceTask task) {
+        if (!BtyServiceTask.PENDING.equals(task.getStatus())) return;
+        for (var row : db.read(() -> admission.storeSales(store, task))) {
+            if (!TradeState.PAID.equals(row.getTradeState())) {
+                checkout.refresh(row.getEntityNo(), store, row.getStoreOrderNo());
+            }
+        }
+    }
+
+    /**
+     * 按任务当前绑定的准入类型分流（规则 5、AC10）：零售门店订单送审的，门店订单都已付才放行（AC5）；
+     * 其余（旧 {@code MANUAL_OFFLINE} 等）照旧要求执行准备。
+     */
+    private void requireStartable(Locked c) {
+        var sales = admission.storeSales(c.store, c.task);
+        if (sales.isEmpty()) {
+            requirePrepared(c);
+        } else if (!sales.stream().allMatch(row -> TradeState.PAID.equals(row.getTradeState()))) {
+            throw BizException.of(ErrorCode.CONFLICT, "TRADE_ORDER_UNPAID");
+        }
+    }
+
+    /** 开工前准备已落定：围栏意向为「已见准备」、许可为 PREPARED、没有暂停意向，且是当前绑定版本。 */
     private void requirePrepared(Locked c) {
         var fence = fences.findTask(c.entity, c.store, c.task.getTaskNo());
         if (fence == null || !BtyServiceTask.PREPARED_OBSERVED.equals(fence.getIntentState())

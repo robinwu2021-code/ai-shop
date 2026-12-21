@@ -85,13 +85,19 @@ public interface StoreOrderService {
     /**
      * 订单从哪来、是什么类型；类型由收银端传，不靠后端猜（查不到货号的商品也会当手输金额上传）。
      *
-     * @param caller      订单改造 V2：行业结帐建的门店订单（{@code FOOD}）；空 = 零售收银（{@code RETAIL}）。行业单的行由行业算好
-     *                    金额（{@link LineCmd#amountMinor}），不锁核心库存（库存归行业自己的生命周期）
-     * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食为 {@code DINE_IN}（P1 同样进 COMPLETED）
+     * @param caller      订单改造 V2：行业结帐建的门店订单（{@code FOOD}、{@code BEAUTY}）；空 = 零售收银（{@code RETAIL}）。行业单的行由行业算好
+     *                    金额（{@link LineCmd#amountMinor}），不锁核心库存（库存归行业自己的生命周期）；允许的履约方式与行价规则见
+     *                    {@link ai.neargo.shop.trade.order.StoreOrderIndustryPolicy}
+     * @param fulfillment 履约方式：空 = 零售结帐即交付；餐饮后付堂食 {@code DINE_IN}、美业到店服务 {@code STORE_VERIFY}（P1 同样进 COMPLETED）
      * @param orderKind   空 = {@link #KIND_NORMAL}；{@link #KIND_QUICK_PAY} 只收手输金额行
+     * @param buyerUserNo 行业代顾客自己下的单（美业 H5 预约）：买家 userNo 直接记为订单买家；只收行业单，与 {@link CreateCmd#memberNo} 至多给一个
      */
-    record Source(String caller, String fulfillment, String orderKind, Offline offline) {
+    record Source(String caller, String fulfillment, String orderKind, Offline offline, String buyerUserNo) {
         public Source(String caller, String fulfillment, String orderKind) { this(caller, fulfillment, orderKind, null); }
+
+        public Source(String caller, String fulfillment, String orderKind, Offline offline) {
+            this(caller, fulfillment, orderKind, offline, null);
+        }
 
         public static final Source RETAIL = new Source(null, null, null);
     }

@@ -165,13 +165,18 @@ public final class ServiceSubmissionQuery {
 
     public BtyServiceSubmission submission(String entity, String store, String number) {
         var row = db.read(() -> submissions.selectSubmission(entity, store, number));
-        if (row == null || !List.of("SUBMIT_SOURCE", "ADD_SOURCE").contains(row.getAction())) {
+        if (row == null
+                || !List.of("SUBMIT_SOURCE", "ADD_SOURCE", BtyServiceSubmission.Action.STORE_SALE)
+                        .contains(row.getAction())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        var command =
-                db.json.readValue(
-                        row.getFrozenCommand(), ServiceSubmissionServiceImpl.Command.class);
-        AppointmentPersistence.require(ServiceSubmissionServiceImpl.validCommand(command, row));
+        // 零售门店订单送审的冻结命令是另一版（StoreSaleCheckout.Frozen），由它自己核对
+        if (!BtyServiceSubmission.Action.STORE_SALE.equals(row.getAction())) {
+            var command =
+                    db.json.readValue(
+                            row.getFrozenCommand(), ServiceSubmissionServiceImpl.Command.class);
+            AppointmentPersistence.require(ServiceSubmissionServiceImpl.validCommand(command, row));
+        }
         root(entity, store, row.getWorkOrderNo());
         return row;
     }

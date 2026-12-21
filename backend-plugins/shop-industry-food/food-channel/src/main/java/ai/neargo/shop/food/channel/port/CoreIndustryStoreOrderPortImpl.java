@@ -9,7 +9,7 @@ import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 import java.util.function.Supplier;
 
-/** 订单改造 V2：独立部署的餐饮结帐经核心内部接口建门店订单、查状态；传输不重试，结帐单号就是幂等键 */
+/** 订单改造 V2：独立部署的餐饮结帐经核心内部接口建门店订单、查状态、取消；传输不重试，结帐单号就是幂等键 */
 public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     private final Supplier<IndustryStoreOrderInternalApi> api;
 
@@ -23,6 +23,13 @@ public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
 
     @Override public View get(String entityNo, String storeNo, String storeOrderNo) {
         var view = invoke(() -> api.get().get(new IndustryStoreOrderInternalApi.Reference(entityNo, storeNo, storeOrderNo)));
+        if (!storeOrderNo.equals(view.storeOrderNo())) throw malformed();
+        return view;
+    }
+
+    @Override public View cancel(String entityNo, String storeNo, String operatorNo, String storeOrderNo, String reason) {
+        var view = invoke(() -> api.get().cancel(
+                new IndustryStoreOrderInternalApi.Cancel(entityNo, storeNo, operatorNo, storeOrderNo, reason)));
         if (!storeOrderNo.equals(view.storeOrderNo())) throw malformed();
         return view;
     }

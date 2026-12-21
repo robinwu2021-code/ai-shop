@@ -50,6 +50,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -302,21 +303,29 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return get(scope, orderNo);
     }
 
-    /** 订单改造 V2：行业结帐可建的门店订单（caller → 允许的履约方式）；零售不带 caller */
-    static final Map<String, java.util.Set<String>> INDUSTRY_CALLERS =
-            Map.of("FOOD", java.util.Set.of(ai.neargo.shop.common.Fulfillments.DINE_IN));
-
-    private static boolean industry(CreateCmd cmd) {
+    /**
+     * 订单改造 V2：行业结帐建的门店订单按行业策略表（{@link StoreOrderIndustryPolicy}）收；零售不带 caller，也不带履约方式、买家 userNo。
+     * 买家 userNo（H5）与会员号（柜台）至多给一个。
+     *
+     * @return 行业的策略；零售为空
+     */
+    private static StoreOrderIndustryPolicy policy(CreateCmd cmd) {
         var source = cmd.source();
         if (source.caller() == null) {
-            if (source.fulfillment() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
-            return false;
+            if (source.fulfillment() != null || source.buyerUserNo() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            return null;
         }
-        var allowed = INDUSTRY_CALLERS.get(source.caller());
-        if (allowed == null || source.fulfillment() == null || !allowed.contains(source.fulfillment())
-                || cmd.activityFactsVersion() != null || cmd.replacesStoreOrderNo() != null)
+        var policy = StoreOrderIndustryPolicy.of(source.caller())
+                .filter(p -> source.fulfillment() != null && p.fulfillments().contains(source.fulfillment()))
+                .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));
+        if (cmd.activityFactsVersion() != null || cmd.replacesStoreOrderNo() != null
+                || source.buyerUserNo() != null && cmd.memberNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        return true;
+        return policy;
+    }
+
+    private static boolean industry(CreateCmd cmd) {
+        return policy(cmd) != null;
     }
 
     /** 快捷支付只有手输金额：带货号、活动、改由别的单替代、行业来源都不是快捷支付 */
@@ -364,13 +373,17 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     }
 
     private Plan plan(Scope scope, CreateCmd cmd) {
+        var policy = policy(cmd);
+        boolean industry = policy != null;
+        // 按门店现价的行业（美业）：行与价都按预约报价取 —— 与行业取价的 ServiceProductFactsPort 同源，闪购时两边才一致
+        boolean storePrice = industry && policy.storePrice();
         var skuNos = cmd.lines().stream().filter(l -> OrdItem.LINE_SKU.equals(l.kind())).map(LineCmd::skuNo)
                 .distinct().toList();
         Map<String, SkuSnapshot> snapshots = skuNos.isEmpty() ? Map.of()
+                : storePrice ? bookingSnapshots(scope, skuNos)
                 : goods.snapshot(skuNos, Map.of(scope.entityNo(), scope.storeNo()));
         Map<String, TaxClass> taxClasses = skuNos.isEmpty() ? Map.of()
                 : pricingPolicies.taxClasses(policyScope(scope), skuNos);
-        boolean industry = industry(cmd);
         boolean offline = cmd.source().offline() != null;
         var lines = new ArrayList<OrdItem>();
         long goodsMinor = 0;
@@ -383,7 +396,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             }
         }
         for (var line : cmd.lines()) {
-            if (!industry && (line.amountMinor() != null || line.sourceBatchNo() != null))
+            if (!industry && (line.amountMinor() != null || line.sourceBatchNo() != null)
+                    || storePrice && !OrdItem.LINE_SKU.equals(line.kind()))   // 按门店现价的行业不自定价：只收货号行
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             var item = new OrdItem();
             item.setLineKind(line.kind());
@@ -392,8 +406,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             item.setAmount(line.amountMinor() != null ? line.amountMinor()
                     : Math.multiplyExact(line.unitPriceMinor(), (long) line.quantity()));
             item.setSourceBatchNo(line.sourceBatchNo());
-            if (OrdItem.LINE_SKU.equals(line.kind()) && industry && snapshots.get(line.skuNo()) == null) {
-                // 订单改造 V2：行业单的菜已由行业按当时的菜单卖出，事后下架、改店也照收；品名取行业给的
+            if (OrdItem.LINE_SKU.equals(line.kind()) && industry && !storePrice && snapshots.get(line.skuNo()) == null) {
+                // 订单改造 V2：行业报价的单（餐饮）菜已由行业按当时的菜单卖出，事后下架、改店也照收；品名取行业给的。
+                // 按门店现价的行业查不到货号不在这里收，落到下面回 NOT_FOUND —— 否则就绕过了比价
                 item.setGoodsNo("");
                 item.setSkuNo(line.skuNo());
                 item.setTitle(blankToNull(line.name()));
@@ -409,8 +424,12 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 if (sku == null || !scope.entityNo().equals(sku.merchantNo())
                         || sku.storeNo() != null && !scope.storeNo().equals(sku.storeNo()))
                     throw BizException.of(ErrorCode.NOT_FOUND);
-                // 行业单的成交价由行业报价定（核心报价、退菜后），不按商品现价比
-                if (!industry && sku.price() != line.unitPriceMinor() && !scope.mayReprice())
+                // 行业报价的单（餐饮）成交价由行业定（核心报价、退菜后），不按商品现价比；按门店现价的行业（美业）行金额
+                // 必须等于门店现价 × 件数，对不上（价已变）确定地拒，不看改价权限
+                if (storePrice) {
+                    if (Math.multiplyExact(sku.price(), (long) line.quantity()) != item.getAmount())
+                        throw BizException.of(ErrorCode.PRICE_CHANGED);
+                } else if (!industry && sku.price() != line.unitPriceMinor() && !scope.mayReprice())
                     throw forbidden(BizPerms.ORDER_REPRICE);
                 item.setGoodsNo(sku.goodsNo());
                 item.setSkuNo(sku.skuNo());
@@ -477,6 +496,16 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
 
+    /** 预约报价（{@link GoodsQueryPort#bookingSnapshot}）：查不到的不出现在结果里 */
+    private Map<String, SkuSnapshot> bookingSnapshots(Scope scope, List<String> skuNos) {
+        var result = new java.util.HashMap<String, SkuSnapshot>();
+        for (String skuNo : skuNos) {
+            var quote = goods.bookingSnapshot(scope.entityNo(), scope.storeNo(), skuNo);
+            if (quote != null) result.put(skuNo, quote);
+        }
+        return result;
+    }
+
     private static boolean sellsHere(Scope scope, SkuSnapshot sku) {
         return sku != null && scope.entityNo().equals(sku.merchantNo())
                 && (sku.storeNo() == null || scope.storeNo().equals(sku.storeNo()));
@@ -494,7 +523,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setPayGroupNo(null);   // 订单改造 K3：单店没有合并支付单
         sub.setOperationNo(keyHash);
         sub.setClientOrderNo(cmd.clientOrderNo());
-        sub.setUserNo(memberUser);
+        // 买家：柜台按会员号换 userNo；H5（行业代顾客下单）直接给 userNo。两者至多一个（policy 已判）
+        sub.setUserNo(memberUser != null ? memberUser : cmd.source().buyerUserNo());
         sub.setInvoiceTiming(cmd.invoiceTiming());
         sub.setCurrency(cmd.currency());
         sub.setReplacesStoreOrderNo(replaces);

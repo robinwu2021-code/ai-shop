@@ -6,6 +6,8 @@ import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentChangePreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentDetailVO;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
+import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
+import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
 import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
@@ -43,9 +45,13 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** Public appointment use cases derive scope from live actors and persisted previews, never a client frozen plan. */
 public final class AppointmentServiceImpl implements AppointmentService {
+    private static final Logger LOG = LoggerFactory.getLogger(AppointmentServiceImpl.class);
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final AppointmentMatching matching;
@@ -61,6 +67,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
         this.preparations = preparations; this.coordinator = coordinator; this.receptionAccess = receptionAccess;
         this.workOrders = workOrders;
     }
+    /** 预约线上付（TDD-美业结账改走零售门店订单 S10）：零售门店订单可用时才有；没有时预约只能到店付。 */
+    private StoreSaleCheckout storeSales;
+    @Autowired(required = false)
+    public void setStoreSales(StoreSaleCheckout storeSales) { this.storeSales = storeSales; }
     @Override
     public WorkOrderVO openWorkOrderFromAppointment(String entity, String store, String actor, String appointment,
             OpenAppointmentWorkOrderReq req, String key) {
@@ -100,7 +110,50 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public MyAppointmentVO createMyAppointment(String user, CreateMyAppointmentReq req, String key) {
         access.consumer(user);
-        return mine(create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, db.json.writeValueAsString(req)));
+        if (req.online() && storeSales == null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
+        var created = create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, db.json.writeValueAsString(req));
+        if (!req.online()) { return mine(created); }
+        // 规则 9：建约已提交；事务外建门店订单，失败不回滚预约（送审行留着等恢复，H5「去付款」也会补建）
+        var root = db.root(created.appointmentNo());
+        if (BtyAppointment.CONFIRMED.equals(root.getStatus())) {
+            try {
+                storeSales.placeForAppointment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(), user);
+            } catch (RuntimeException failure) {
+                LOG.warn("[beauty-store-sale] 预约 {} 线上付建单失败，等恢复或去付款时补建：{}", root.getAppointmentNo(),
+                        failure.toString());
+            }
+        }
+        return mine(created).withPayment(payment(root));
+    }
+    @Override
+    public AppointmentPaymentLinkVO payMyAppointment(String user, String number, String key) {
+        access.consumer(user); var root = owned(number, true);
+        if (storeSales == null) { throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE); }
+        return storeSales.link(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(), user, key);
+    }
+    /** 只读：预约挂着的门店订单（最近一代线上付送审行）；没有为 null。 */
+    private AppointmentPaymentVO payment(BtyAppointment root) {
+        return storeSales == null ? null
+                : storeSales.payment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo());
+    }
+    private StoreSaleCheckout.Prepay prepay(BtyAppointment root) {
+        return storeSales == null ? null
+                : storeSales.activePrepay(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo());
+    }
+    /** 改约换没换项目：按项目（SKU 与数量）比当前生效版与新预览，与顺序、时间、技师无关。 */
+    private boolean itemsChanged(BtyAppointment root, BtyAppointmentArrangement preview) {
+        var current = snapshot(root);
+        var next = db.json.readValue(preview.getSnapshot(), AppointmentMatching.Snapshot.class);
+        return current == null || !items(current).equals(items(next));
+    }
+    private static List<String> items(AppointmentMatching.Snapshot snapshot) {
+        return snapshot.items().stream().map(item -> item.skuNo() + ":" + item.qty()).sorted().toList();
+    }
+    /** 已付的预约单：H5 不能取消或改项目（规则 12），门店在 Pocket 退款；门店操作照常（退款由门店办）。 */
+    private static void requireUnpaidForConsumer(StoreSaleCheckout.Prepay prepay) {
+        if (prepay != null && prepay.paid() && SecurityUtils.requireUser().isConsumer()) {
+            throw BizException.of(ErrorCode.CONFLICT, StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
+        }
     }
     private AppointmentVO create(String preview, List<String> refs, String consent, String key, String request) {
         financial(refs, consent);
@@ -152,8 +205,24 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var preview = db.preview(req.previewNo()); preparations.own(preview);
         AppointmentPersistence.require(root.getAppointmentNo().equals(preview.getAppointmentNo())
                 && req.expectedRevision().equals(preview.getBasedOnRevision()));
+        // 规则 12：改项目时，未付的预约单先取消（收款进行中回 PAYMENT_IN_PROGRESS，什么都不改）；改时间、技师照常
+        var prepay = prepay(root);
+        boolean replace = prepay != null && itemsChanged(root, preview);
+        if (replace) { requireUnpaidForConsumer(prepay); }
+        boolean reversed = replace && !prepay.paid() && storeSales.reverseAppointment(root.getEntityNo(),
+                root.getStoreNo(), root.getAppointmentNo(), StoreSaleCheckout.APPOINTMENT_CHANGED, false);
         var op = preparations.prepare(preview, root, req.expectedRevision(), "CHANGE", key, hash,
                 db.json.writeValueAsString(req));
+        if (reversed) {
+            // 按改后的项目再建一张（新代次）；改约被拒时预约仍是原项目，照原项目建
+            try {
+                storeSales.placeForAppointment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
+                        prepay.buyerUserNo());
+            } catch (RuntimeException failure) {
+                LOG.warn("[beauty-store-sale] 预约 {} 改项目后重建门店订单失败，去付款时补建：{}", root.getAppointmentNo(),
+                        failure.toString());
+            }
+        }
         return outcome(op);
     }
     @Override
@@ -193,8 +262,27 @@ public final class AppointmentServiceImpl implements AppointmentService {
                     && AppointmentPersistence.now().isBefore(root.getStartAt()
                         .minusMinutes(current.cancelRule().freeCancelBeforeMinutes())));
         }
+        if (!noShow) {
+            // 规则 12：取消前先取消未付的预约单（收款进行中回 PAYMENT_IN_PROGRESS）；已付的 H5 不能取消
+            var prepay = prepay(root);
+            requireUnpaidForConsumer(prepay);
+            if (prepay != null && !prepay.paid()) {
+                storeSales.reverseAppointment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
+                        StoreSaleCheckout.APPOINTMENT_CANCELLED, false);
+            }
+        }
         var op = preparations.prepare(preview, root, req.expectedRevision(), action, key, hash,
                 fullRequest == null ? db.json.writeValueAsString(req) : fullRequest);
+        if (noShow && op.succeeded() && storeSales != null) {
+            // 爽约照常落定；未付的预约单取消，收款进行中记取消中，恢复任务再取消（R10）
+            try {
+                storeSales.reverseAppointment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
+                        StoreSaleCheckout.APPOINTMENT_NO_SHOW, true);
+            } catch (RuntimeException failure) {
+                LOG.warn("[beauty-store-sale] 预约 {} 爽约后取消门店订单失败：{}", root.getAppointmentNo(),
+                        failure.toString());
+            }
+        }
         return cancellation(outcome(op));
     }
     @Override
@@ -206,13 +294,13 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
         access.consumer(user); var detail = detail(owned(number, false), null);
         return new MyAppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
-                detail.availableActions());
+                detail.availableActions(), detail.payment());
     }
     private AppointmentDetailVO detail(BtyAppointment root, String workOrderNo) {
         var s = snapshot(root);
         return new AppointmentDetailVO(summary(root), s == null ? List.of() : s.items(),
                 s == null ? List.of() : s.assignments(), s != null && "CONFIRMED".equals(root.getStatus())
-                        ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo);
+                        ? List.of("CHANGE", "CANCEL") : List.of(), workOrderNo, payment(root));
     }
     private AppointmentMatching.Snapshot snapshot(BtyAppointment root) {
         var arrangement = db.currentArrangement(root);
@@ -253,7 +341,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 q.page(),
                 q.size());
         return new PageData<>(page.getRecords().stream().map(root -> new MyAppointmentVO(root.getAppointmentNo(),
-                root.getVersion(), root.getStatus(), null, null)).toList(),
+                root.getVersion(), root.getStatus(), null, null, payment(root))).toList(),
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
     private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status) {

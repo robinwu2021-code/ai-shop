@@ -7,6 +7,8 @@ import ai.neargo.shop.beauty.service.impl.ServiceTaskPreparationServiceImpl;
 import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.ServiceExecutionPreparationPort;
+import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
+import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.shop.beauty.job.ServiceExecutionRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,14 +29,22 @@ import ai.neargo.shop.beauty.service.impl.ServiceSourceBinding;
 import ai.neargo.shop.beauty.service.impl.ServiceSourceObservation;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
+import ai.neargo.shop.beauty.service.impl.TaskTradeAdmission;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.CheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.trade.ManualServiceAdmissionPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -146,15 +156,27 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceExecutionFenceMapper fences,
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            TaskTradeAdmission admission,
+            StoreSaleCheckout checkout,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
-                tasks, steps, participations, fences, query, clock);
+                tasks, steps, participations, fences, query, admission, checkout, clock);
+    }
+
+    /** 任务当前绑定的交易准入：开工闸门与开工准备按它分流（TDD-美业结账改走零售门店订单 规则 5）。 */
+    @Bean
+    TaskTradeAdmission taskTradeAdmission(
+            AppointmentPersistence db,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.ServiceSubmissionMapper submissions) {
+        return new TaskTradeAdmission(db, tasks, bindings, submissions);
     }
 
     @Bean
-    ServiceTaskPreparationService beautyTaskPreparationService(
-            ServiceTaskExecutionService quantity, ServiceTaskStockPreparationCoordinator stock) {
-        return new ServiceTaskPreparationServiceImpl(quantity, stock);
+    ServiceTaskPreparationService beautyTaskPreparationService(ServiceTaskExecutionService quantity,
+            ServiceTaskStockPreparationCoordinator stock, TaskTradeAdmission admission) {
+        return new ServiceTaskPreparationServiceImpl(quantity, stock, admission);
     }
 
     @Bean
@@ -212,6 +234,52 @@ public class BeautySourceConfiguration {
                 db, query, observations, guards, orders, tasks, submissions, bindings, clock, executionFences);
     }
 
+    /**
+     * 送审即建零售门店销售单（TDD-美业结账改走零售门店订单 S3）。零售门店订单、商品门店价、主体市场都是宿主的端口：
+     * 嵌入部署直接用宿主的 bean；独立部署的远程门店订单客户端可后补（TDD 模块设计「可后补」一行）。
+     */
+    @Bean
+    StoreSaleCheckout storeSaleCheckout(
+            AppointmentPersistence db,
+            ServiceSubmissionQuery query,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.SourceAllocationGuardMapper guards,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<ServiceProductFactsPort> products,
+            ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MarketPort> markets,
+            ObjectProvider<StoreOrderCollectionPort> collections,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, products,
+                merchants, markets, collections, clock);
+    }
+
+    /** 零售门店订单已付、取消、退款 → 送审行与任务（S4）；提交后通知型，恢复任务兜底。 */
+    @Bean
+    @ConditionalOnMissingBean(BeautyStoreOrderEventConsumer.class)
+    BeautyStoreOrderEventConsumer beautyStoreOrderEventConsumer(StoreSaleCheckout storeSaleCheckout, ObjectMapper json) {
+        return new BeautyStoreOrderEventConsumer(storeSaleCheckout, json);
+    }
+
+    @Bean(name = "beautyStoreSaleRecoveryJob")
+    @Profile("api")
+    @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout) {
+        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout);
+    }
+
+    @Bean(name = "beautyStoreSaleRecoveryDeclaration")
+    @Profile("api")
+    @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+    JobDeclaration beautyStoreSaleRecoveryDeclaration() {
+        return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新", "beauty-core",
+                "*/30 * * * * *", true, 120, 120, true, false);
+    }
+
     @Bean
     ServiceSubmissionServiceImpl serviceSubmissionServiceImpl(
             AppointmentPersistence db,
@@ -226,7 +294,8 @@ public class BeautySourceConfiguration {
             ServiceSourceObservation observations,
             ServiceSourceBinding binding,
             WorkOrderPreparation preparation,
-            BeautyMappers.TradeBindingMapper bindings) {
+            BeautyMappers.TradeBindingMapper bindings,
+            StoreSaleCheckout storeSaleCheckout) {
         return new ServiceSubmissionServiceImpl(
                 db,
                 access,
@@ -240,7 +309,8 @@ public class BeautySourceConfiguration {
                 observations,
                 binding,
                 preparation,
-                manual);
+                manual,
+                storeSaleCheckout);
     }
 
     @Bean
@@ -256,7 +326,10 @@ public class BeautySourceConfiguration {
             ObjectProvider<ManualServiceAdmissionPort> manual,
             ServiceSourceObservation observations,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
-            @Qualifier("beautyReceptionClock") Clock clock) {
+            @Qualifier("beautyReceptionClock") Clock clock,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            BeautyMappers.SourceAllocationGuardMapper guards,
+            StoreSaleCheckout storeSaleCheckout) {
         return new WorkOrderBillServiceImpl(
                 db,
                 access,
@@ -269,7 +342,10 @@ public class BeautySourceConfiguration {
                 observations,
                 manager,
                 clock,
-                manual);
+                manual,
+                storeOrders,
+                guards,
+                storeSaleCheckout);
     }
 
     @Bean(name = "beautyServiceExecutionRecoveryJob")

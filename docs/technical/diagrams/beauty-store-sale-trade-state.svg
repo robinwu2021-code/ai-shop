@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>美业送审行 trade_state：逆向与恢复（阶段一）</title>
+  <desc>送审行的交易状态只前进不后退：PLACING 建单成功到 AWAITING_PAYMENT，调用异常或超时到 UNKNOWN，恢复时用同一 clientOrderNo 重调零售拿回原单；AWAITING_PAYMENT 收到已付到 PAID、收到取消到 CANCELLED；PAID 收到全额退款到 REFUNDED。取消时未开工任务回到未结可再送审；全额退款时未开工任务作废并释放资源。推动者有三个：零售事件、开工时按需查询、恢复任务。旧 V4 单按绑定种类继续走原链路。</desc>
+  <defs>
+    <marker id="a-old" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+    <marker id="a-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="a-ret" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  </defs>
+  <rect width="1120" height="640" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" font-weight="600" fill="#0f172a">送审行 trade_state：逆向与恢复（阶段一）</text>
+  <text x="24" y="54" fill="#64748b">状态只前进不后退；重复事件幂等。箭头上写触发，方框下写行业库做什么。</text>
+  <rect x="30" y="110" width="200" height="54" rx="27" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="130.0" y="133" text-anchor="middle" font-weight="600" fill="#0f172a">PLACING</text>
+  <text x="130.0" y="151" text-anchor="middle" font-size="12" fill="#475569">事务 1 写下，未调零售</text>
+  <rect x="330" y="110" width="220" height="54" rx="27" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="440.0" y="133" text-anchor="middle" font-weight="600" fill="#0f172a">AWAITING_PAYMENT</text>
+  <text x="440.0" y="151" text-anchor="middle" font-size="12" fill="#475569">已建单、已绑定</text>
+  <rect x="640" y="110" width="200" height="54" rx="27" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="740.0" y="133" text-anchor="middle" font-weight="600" fill="#0f172a">PAID</text>
+  <text x="740.0" y="151" text-anchor="middle" font-size="12" fill="#475569">可以开工</text>
+  <rect x="910" y="110" width="180" height="54" rx="27" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="1000.0" y="133" text-anchor="middle" font-weight="600" fill="#0f172a">REFUNDED</text>
+  <text x="1000.0" y="151" text-anchor="middle" font-size="12" fill="#475569">全额退款</text>
+  <rect x="30" y="260" width="200" height="54" rx="27" fill="#fee2e2" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="130.0" y="283" text-anchor="middle" font-weight="600" fill="#0f172a">UNKNOWN</text>
+  <text x="130.0" y="301" text-anchor="middle" font-size="12" fill="#475569">建单结果未知</text>
+  <rect x="420" y="260" width="200" height="54" rx="27" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="520.0" y="283" text-anchor="middle" font-weight="600" fill="#0f172a">CANCELLED</text>
+  <text x="520.0" y="301" text-anchor="middle" font-size="12" fill="#475569">订单被取消</text>
+  <line x1="230" y1="137" x2="328" y2="137" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="279.0" y="116" text-anchor="middle" font-size="12" fill="#0f172a">建单成功</text>
+  <text x="279.0" y="131" text-anchor="middle" font-size="12" fill="#0f172a">事务 2</text>
+  <line x1="550" y1="137" x2="638" y2="137" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="594.0" y="106" text-anchor="middle" font-size="12" fill="#0f172a">STORE_ORDER_PAID</text>
+  <text x="594.0" y="121" text-anchor="middle" font-size="12" fill="#0f172a">或开工时查到已付</text>
+  <line x1="840" y1="137" x2="908" y2="137" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="874.0" y="116" text-anchor="middle" font-size="12" fill="#0f172a">REFUNDED</text>
+  <text x="874.0" y="131" text-anchor="middle" font-size="12" fill="#0f172a">full=true</text>
+  <line x1="130" y1="164" x2="130" y2="258" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="140" y="215" text-anchor="start" font-size="12" fill="#0f172a">调用异常 / 超时</text>
+  <line x1="230" y1="270" x2="400" y2="166" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-new)"/>
+  <text x="248" y="292" text-anchor="start" font-size="12" fill="#0f172a">恢复：同一 clientOrderNo</text>
+  <text x="248" y="307" text-anchor="start" font-size="12" fill="#0f172a">重调，零售送回原单</text>
+  <line x1="520" y1="164" x2="520" y2="258" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="530" y="215" text-anchor="start" font-size="12" fill="#0f172a">STORE_ORDER_CANCELLED</text>
+  <rect x="680" y="250" width="416" height="88" rx="6" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="690" y="272" font-size="13" fill="#0f172a" font-weight="600">另两个状态（评审修订 R8、R10）</text>
+  <text x="690" y="291" font-size="12" fill="#334155">REJECTED：零售确定性拒绝（价格不符、停业）→ 终态</text>
+  <text x="690" y="310" font-size="12" fill="#334155">任务保持未结，改好后重新送审；只有超时 / 5xx 才记 UNKNOWN</text>
+  <text x="690" y="329" font-size="12" fill="#334155">CANCELLING：取消时遇收款进行中 → 恢复任务再取消</text>
+  <text x="24" y="350" font-size="14" font-weight="600" fill="#0f172a">进入状态时，美业在行业库做什么</text>
+  <rect x="24" y="364" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="34" y="386" font-size="13" fill="#0f172a" font-weight="600">CANCELLED</text>
+  <text x="34" y="405" font-size="12" fill="#334155">绑定这张单、未开工的任务：binding_revision</text>
+  <text x="34" y="424" font-size="12" fill="#334155">推到没有绑定行的新版本 → 回到未结</text>
+  <text x="34" y="443" font-size="12" fill="#334155">前台可以重新送审（再建一张新单）</text>
+  <rect x="390" y="364" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="386" font-size="13" fill="#0f172a" font-weight="600">REFUNDED（全额）</text>
+  <text x="400" y="405" font-size="12" fill="#334155">未开工任务作废，释放房间、人员占用</text>
+  <text x="400" y="424" font-size="12" fill="#334155">工单没有剩余任务 → 预约取消（N52）</text>
+  <text x="400" y="443" font-size="12" fill="#334155">已开工的不动，账单标出；售后放第二期</text>
+  <rect x="756" y="364" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="766" y="386" font-size="13" fill="#0f172a" font-weight="600">PAID</text>
+  <text x="766" y="405" font-size="12" fill="#334155">开工放行（requireStartable）</text>
+  <text x="766" y="424" font-size="12" fill="#334155">账单 complete 口径：零售订单已付</text>
+  <text x="766" y="443" font-size="12" fill="#334155">不再写交易库执行授权、人工准入</text>
+  <text x="24" y="486" font-size="14" font-weight="600" fill="#0f172a">谁推动状态前进（任一到达即可，重复无害）</text>
+  <rect x="24" y="500" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="34" y="522" font-size="13" fill="#0f172a" font-weight="600">零售事件（主路径）</text>
+  <text x="34" y="541" font-size="12" fill="#334155">BeautyStoreOrderEventConsumer</text>
+  <text x="34" y="560" font-size="12" fill="#334155">只认 caller=BEAUTY；提交后通知，可能丢</text>
+  <rect x="390" y="500" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="522" font-size="13" fill="#0f172a" font-weight="600">开工时按需查（闸门兜底）</text>
+  <text x="400" y="541" font-size="12" fill="#334155">不是 PAID → IndustryStoreOrderPort.get</text>
+  <text x="400" y="560" font-size="12" fill="#334155">事件丢了也不挡开工</text>
+  <rect x="756" y="500" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="766" y="522" font-size="13" fill="#0f172a" font-weight="600">BeautyStoreSaleRecoveryJob（定时兜底）</text>
+  <text x="766" y="541" font-size="12" fill="#334155">PLACING / UNKNOWN 超 30 秒：同号重调</text>
+  <text x="766" y="560" font-size="12" fill="#334155">AWAITING_PAYMENT 超 5 分钟：get 刷新</text>
+  <rect x="24" y="589" width="1072" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="34" y="611" font-size="13" fill="#0f172a" font-weight="600">旧 V4 单（admission_kind=MANUAL_OFFLINE）不进这张图</text>
+  <text x="34" y="630" font-size="12" fill="#334155">开工仍走 requirePrepared；宿主 BeautyStoreOrderPaidConsumer 只处理有人工准入行的单，新单查不到会跳过。旧单结清后随第二期退役（另开 ADR）</text>
+</svg>

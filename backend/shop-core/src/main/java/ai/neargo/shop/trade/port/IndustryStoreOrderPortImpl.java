@@ -32,8 +32,8 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
                 : List.of(new StoreOrderService.AdjustmentCmd("DISCOUNT", "整单优惠", -c.discountMinor()));
         var view = orders.create(scope(c.entityNo(), c.storeNo(), c.operatorNo()),
                 new StoreOrderService.CreateCmd(c.idempotencyKey(), c.clientOrderNo(), null, c.currency(), lines,
-                        adjustments, null, null, null, null, null,
-                        new StoreOrderService.Source(c.caller(), c.fulfillment(), null), null));
+                        adjustments, null, null, null, c.memberNo(), null,
+                        new StoreOrderService.Source(c.caller(), c.fulfillment(), null, null, c.buyerUserNo()), null));
         return view(view);
     }
 
@@ -42,8 +42,13 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
         return view(orders.get(scope(entityNo, storeNo, "SYSTEM"), storeOrderNo));
     }
 
+    @Override
+    public View cancel(String entityNo, String storeNo, String operatorNo, String storeOrderNo, String reason) {
+        return view(orders.cancel(scope(entityNo, storeNo, operatorNo), storeOrderNo, reason));
+    }
+
     private static StoreOrderService.Scope scope(String entity, String store, String operator) {
-        // 行业单的价格、税别不由店员改：两项附加权限都不给（行业单本来就不按商品现价比）
+        // 行业单的价格、税别不由店员改：两项附加权限都不给（行价按行业策略表：餐饮按行业报价，美业按门店现价比）
         return new StoreOrderService.Scope(entity, store, operator, false, false);
     }
 

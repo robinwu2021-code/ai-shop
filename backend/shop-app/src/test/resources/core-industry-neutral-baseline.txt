@@ -8,6 +8,7 @@ backend/shop-core/src/main/java/ai/neargo/shop/trade/dto/PricingConfigRequests.j
 backend/shop-core/src/main/java/ai/neargo/shop/trade/dto/PricingQuoteCommands.java 2  # 通用化 · 交易域对齐 T0（行业码集合由插件登记）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/mapper/ManualAdmissionMapper.java 2  # 搬插件 · 美业服务执行 TDD
 backend/shop-core/src/main/java/ai/neargo/shop/trade/mapper/ServiceExecutionMapper.java 7  # 搬插件 · 美业服务执行 TDD（通用部分改走 T1 reserveExecution/recordStarted）
+backend/shop-core/src/main/java/ai/neargo/shop/trade/order/StoreOrderIndustryPolicy.java 2  # 行业策略表 · TDD-美业结账改走零售门店订单（门店订单按行业定履约、定价、交付）
 backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/CheckoutQuoteGuard.java 7  # 通用化 · 美业 API 对齐 R2c
 backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/impl/CounterOrderPlacementServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c
 backend/shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/impl/OrderCreationRecoveryServiceImpl.java 3  # 通用化 · 美业 API 对齐 R2c

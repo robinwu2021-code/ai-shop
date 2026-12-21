@@ -169,6 +169,13 @@ public class RemoteBizPaymentAppService implements BizPaymentAppService {
     }
 
     @Override
+    public CollectView collectStoreOrderUnattended(String storeNo, long amountMinor, String storeOrderNo,
+                                                   Integer expireMinutes, String outOrderNo, String subject) {
+        return unwrap(() -> pay.collect(storeNo, new CollectReq(null, amountMinor, subject, expireMinutes, storeOrderNo,
+                ai.neargo.shop.trade.service.CollectionEntry.LINK, "STORE_ORDER", outOrderNo)));
+    }
+
+    @Override
     public PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref) {
         return unwrap(() -> pay.standeeStore(ref));
     }
