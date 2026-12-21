@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1 已实现，其余未开工
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4 已实现，其余进行中
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -83,9 +83,12 @@
 - 复用商城链的做法：新券的 stage/decide 流程（`EntitlementOrderUseServiceImpl`）能直接按门店订单号用就复用，不能就仿照写在门店订单旁，不碰商城链。
 - 不加表、不加列（分摊表已有 `store_order_no`、`status`、`authorization_no`）。
 
-### 步骤 4：人工调整放开（小）
+### 步骤 4：人工调整放开（已实现，12-21）
 - 来源认 `CHECK`（随步骤 1）。
-- 有效期：从写死 120 秒改成门店配置（`manualOperations` 里加 `ttlSeconds`，缺省仍 120，上限跟试算到期）——**这是配置契约，档位 1**。
+- 有效期：从写死 120 秒改成应用配置 `shop.pricing.manual.ttl-seconds`（缺省 120，限 60–1800）——**配置契约，档位 1**。
+  实现时发现光改秒数没用：调整单绑的「准备指纹」含配置证据的到期时间（证据最长 5 分钟就换），证据一刷新指纹就对不上，
+  所以改成绑**内容指纹** `Prepared.contentHash()`（来源、配置版本与内容、税、商品定价策略、费用计划；不含到期时间），
+  有效期也不再被提出时的证据到期截短。审批后出试算时照旧用当时的准备，试算本身的寿命仍 ≤ 120 秒。
 - 抹零：S-1 未定，先不做，`ROUNDING` 仍拒绝。
 
 ### 步骤 5：超时关单发取消事件（已实现，12-21）
@@ -136,6 +139,10 @@
 
 | AC1 | `PricingManualPlanCompilerTest#manualAdjustmentAdmitsCheckSourceButNotArbitrarySources`（CART、CHECK 能评估人工调整，`ORDER` 拒绝）；`FoodPricingSourcesTest#fundingSourceAdmitsCartAndCheckQuotesOnly` | 前者先红（`Manual concession requires complete current owner evidence`）后绿；后者改后跑绿 |
 
+| AC4 | `PricingManualAuthorityTest#configuredLifetimeOutlivesConfigEvidenceRefresh`（配 600 秒：单子到期 = 提出时 + 600；证据刷新、内容不变仍能出试算；超上限拒绝）；`#changedSourcePreparationAndRevokedReviewerInvalidateAnApprovedQuote` 改成「来源内容变了」才作废 | 绿 |
+
+步骤 4 回归：`PricingManualAuthorityTest` 10、`PricingManualPlanCompilerTest` 7、`PricingManualJsonBoundaryTest` 5 全过。
+
 步骤 1 回归：`PricingManualPlanCompilerTest` 7、`PricingManualAuthorityTest` 9、`PricingManualJsonBoundaryTest` 5、`PricingCheckoutServiceTest` 10、`FoodPricingSourcesTest` 1 全过；
 `PricingQuotePersistenceTest` 31 个要设 `PRICING_TEST_DISPOSABLE=true` 才跑，本机没设，全部跳过，没有跑到。
 
@@ -145,6 +152,10 @@
 
 **步骤 1**：新增 `FoodPricingSources`；`PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 各改一处；测试 `PricingManualPlanCompilerTest`（加一条）、新增 `FoodPricingSourcesTest`。
 偏差：白名单放 shop-core 而不是 §2 写的 `PricingSourceRef` 旁（理由见步骤 1）。`PricingConfigEvidenceServiceImpl:107` 用 `CART` 作资金能力查询的作用域，没改：那是步骤 2 接权益时一起定。
+
+**步骤 4**：`PricingPreparation.Prepared.contentHash()`（新增）；`PricingManualAdjustmentServiceImpl` 存、比内容指纹，有效期取配置；测试两个类。
+偏差：§2 写「门店配置 `manualOperations.ttlSeconds`」，实际做成应用配置——加进门店定价配置要改配置模板、编译器与配置指纹，范围大；有门店差异需求时再挪。
+`ord_manual_price_adjustment.preparation_hash` 列的含义从「准备指纹」变成「内容指纹」，不改表；上线时还在途（≤ 120 秒）的旧单会对不上，要重新提出。
 
 **步骤 5**：`OrderServiceImpl.closeOne` 在逐个取消 WAIT_PAY 子单处发事件（与状态机取消同一事务进发件箱）；测试 `CloseRaceReleaseTest`。与 §2 一致。
 发事件是在状态机取消之后、无论该子单 `caller` 是什么都发；零售子单现在没有消费者认 `TIMEOUT`，消费者 `DiningPaidEventConsumer` 只处理 `caller=FOOD`。

@@ -43,8 +43,12 @@ class PricingManualPlanCompilerTest {
     }
 
     static Prepared prepared(PricingSourceRef source) throws Exception {
+        return prepared(source,300);
+    }
+
+    static Prepared prepared(PricingSourceRef source,long firstPrice) throws Exception {
         var first=new PricingUnit("L1",null,"G1","S1","R","I",BigDecimal.ZERO,BigDecimal.ONE,
-                new MoneyMinor("CNY",300),new MoneyMinor("CNY",300));
+                new MoneyMinor("CNY",firstPrice),new MoneyMinor("CNY",firstPrice));
         var second=new PricingUnit("L2",null,"G2","S2","R","I",BigDecimal.ZERO,BigDecimal.ONE,
                 new MoneyMinor("CNY",700),new MoneyMinor("CNY",700));
         var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",source,"POS","a".repeat(64),
