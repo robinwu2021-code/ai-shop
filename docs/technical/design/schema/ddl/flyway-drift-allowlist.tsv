@@ -40,21 +40,6 @@ cim	无设计DDL表	cim_tax_source_notice	迁移建了，没有任何设计 DDL 
 n_common	无迁移序列	*	本仓没有该库的模块 Flyway 序列	待定	
 n_industry	设计独有约束	fnb_kds_subscription.PK(id)	迁移没有同列序的主键/唯一键	待定	
 n_industry	设计独有约束	fnb_kds_subscription.UK(device_no)	迁移没有同列序的主键/唯一键	待定	
-n_industry	设计独有表	bty_appointment	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_appointment_item	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_appointment_revision	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_arrival_challenge	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_guest_claim_receipt	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_reception_operation	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_service_execution_fence	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_service_execution_stock_intent	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_service_step	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_service_submission	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_service_task	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_source_allocation_guard	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_source_observation	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_trade_binding	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	bty_work_order	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	fnb_custody	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	fnb_custody_movement	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	fnb_kitchen_event	设计 DDL 有，迁移没有建	待定	
@@ -63,13 +48,6 @@ n_industry	设计独有表	ind_commission_rule	设计 DDL 有，迁移没有建	
 n_industry	设计独有表	ind_config_revision	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	ind_store_device	设计 DDL 有，迁移没有建	待定	
 n_industry	设计独有表	ind_store_policy	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_booking	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_booking_segment	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_booking_unit	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_personnel_skill	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_resource	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_resource_bucket	设计 DDL 有，迁移没有建	待定	
-n_industry	设计独有表	rsv_schedule_rule	设计 DDL 有，迁移没有建	待定	
 n_industry	迁移独有约束	fnb_kds_subscription.PK(subscription_no)	设计没有同列序的主键/唯一键	待定	
 n_industry	迁移独有约束	fnb_kds_subscription.UK(entity_no,store_no,requested_by,request_key)	设计没有同列序的主键/唯一键	待定	
 n_industry	迁移独有表	fnb_action_log	迁移建了，设计 DDL 没有	待定	

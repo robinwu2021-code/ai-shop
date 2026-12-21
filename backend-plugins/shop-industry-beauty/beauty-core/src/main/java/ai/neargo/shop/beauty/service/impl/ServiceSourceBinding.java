@@ -360,7 +360,7 @@ public final class ServiceSourceBinding {
                                             candidate ->
                                                     candidate.getTaskNo().equals(row.getTaskNo()))
                             && row.getVersion() == task.revision()
-                            && row.getBindingRevision() == 0
+                            && TaskBindingState.unbound(row, bindings)
                             && row.getBindingRevision() == task.bindingRevision()
                             && "PENDING".equals(row.getStatus())
                             && row.getStartedAt() == null
@@ -415,7 +415,9 @@ public final class ServiceSourceBinding {
             binding.setBindingNo(BizKey.next("BTTB"));
             binding.setSubmissionNo(submission.getSubmissionNo());
             binding.setTaskNo(task.getTaskNo());
-            binding.setBindingRevision(1L);
+            // 未结的任务可能停在一个没有绑定行的版本上（零售门店订单取消后，R6）：总是绑到下一个版本
+            long nextRevision = task.getBindingRevision() + 1;
+            binding.setBindingRevision(nextRevision);
             binding.setSourceKind("STORE_ORDER");
             binding.setSourceNo(facts.subOrderNo());
             binding.setSourceLineRef(line.sourceLineNo());
@@ -441,8 +443,8 @@ public final class ServiceSourceBinding {
                                     store,
                                     task.getTaskNo(),
                                     task.getVersion(),
-                                    0,
-                                    1,
+                                    task.getBindingRevision(),
+                                    nextRevision,
                                     actor,
                                     now())
                             == 1,

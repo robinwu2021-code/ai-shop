@@ -6,6 +6,7 @@ import ai.neargo.shop.common.config.IndustryTableMapper;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -37,10 +38,12 @@ public class BeautyPersistenceConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "beautySchemaReady")
     BeautySchemaReady beautySchemaReady(
-            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry) {
-        // 美业私有迁移已退役（TDD-美业域迁移新库第 15 项）：只核对美业在行业库上用到的表
-        BeautySchemaCheck.verify(industry);
-        return new BeautySchemaReady(BeautySchemaReady.DESIGN);
+            @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) DataSource industry,
+            ObjectProvider<BeautyProperties> properties) {
+        // 美业 Flyway 在行业库上（TDD-美业结账改走零售门店订单 R11），再按实体全部列核对
+        var configured = properties.getIfAvailable();
+        return BeautySchemaCheck.initialize(industry,
+                configured == null ? BeautyProperties.MigrationMode.VALIDATE : configured.migration().mode());
     }
     @Bean
     SqlSessionTemplate beautyIndustrySqlSessionTemplate(
