@@ -37488,7 +37488,7 @@
     {
       "table": "ord_split_plan",
       "class": "OrdSplitPlan",
-      "zh": "分摊方案：一张到店单怎么分给几个人付 表 ord_split_plan（门店交易库 n_trade_full）。",
+      "zh": "分帐方案：一张门店订单（或到店单）怎么分开付 表 ord_split_plan（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
     },
@@ -45087,6 +45087,20 @@
         "host": "StoreOrderChannel",
         "name": "PLATFORM",
         "value": "PLATFORM",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "FoodPricingSources",
+        "name": "CART",
+        "value": "CART",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "FoodPricingSources",
+        "name": "CHECK",
+        "value": "CHECK",
         "zh": "",
         "module": "shop-core"
       },
@@ -59972,6 +59986,14 @@
       "module": "shop-core"
     },
     {
+      "host": "FoodPricingSources",
+      "name": "PRICING",
+      "type": "Set<String>",
+      "value": "Set.of(CART, CHECK)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60081,6 +60103,22 @@
       "type": "String",
       "value": "\"[A-Za-z0-9_.:-]{1,64}\"",
       "zh": "业务单号：插件单据号的字符集，与路径变量同一规则",
+      "module": "shop-core"
+    },
+    {
+      "host": "PricingManualAdjustmentServiceImpl",
+      "name": "DEFAULT_TTL_SECONDS",
+      "type": "long",
+      "value": "120",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "PricingManualAdjustmentServiceImpl",
+      "name": "MAX_TTL_SECONDS",
+      "type": "long",
+      "value": "1800",
+      "zh": "",
       "module": "shop-core"
     },
     {

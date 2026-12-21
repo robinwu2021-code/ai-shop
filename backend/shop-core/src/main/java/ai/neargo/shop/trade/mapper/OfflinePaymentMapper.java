@@ -359,6 +359,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     int insertCollection(OrdStoreCollection row, String recordNo, LocalDateTime paidAt);
 
+    /** 餐饮点餐 M9 步骤 6：收款只落在一个分帐份额上时，记下份额编号 */
+    @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET split_share_no = #{shareNo} WHERE tenant_no='MAIN'"
+            + " AND record_no = #{recordNo} AND split_share_no IS NULL")
+    int linkShare(String recordNo, String shareNo);
+
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"
             + " AND pay_order_no = #{no} AND purpose='PAY' AND deleted=0 AND exception_reason IS NULL")

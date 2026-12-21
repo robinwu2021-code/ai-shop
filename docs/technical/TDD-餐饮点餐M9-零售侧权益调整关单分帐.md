@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、7a（顾客部分）、7b 已实现；步骤 2、3、7c 卡在设计（见各节），步骤 6 的 DDL 待审批
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、6、7a（顾客部分）、7b 已实现；步骤 2、3、7c 卡在设计（见各节）
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -110,7 +110,7 @@
 - 不修 `SignalPublisher.NONE`（改了会让状态机所有 emit 上总线，范围太大）；另列跟进。
 - 测试：关单测试断言事件；对账关单（`closeUnpaid`）走同一段，自动覆盖。
 
-### 步骤 6：分帐（**等用户批准 DDL**：[审查单](./审查单-分帐方案挂门店订单号-2026-12-21.md)，独立审查有条件通过、意见已改进单里）
+### 步骤 6：分帐（已实现，12-21；DDL 用户 12-21 批准，见[审查单](./审查单-分帐方案挂门店订单号-2026-12-21.md)）
 - 新服务 `StoreOrderSplitService`：建方案（按人数/按金额/按行）、取消方案、查询；份额合计必须等于门店订单应付。
 - 收款端点（`/biz/store-orders/collections`、现金记录）加可选 `splitShareNo`：带了就按份收，金额 = 该份剩余；写 `ord_payment.split_share_no`，
   份额 `paid_minor`/状态随收款结果更新；整单仍按 `paidMinor ≥ pay_amount` 付清（现有逻辑不变）。
@@ -161,6 +161,15 @@
 | 7a | `IndustryOrderServiceTest#frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote` 加「100,PREPAY,false,0,DINE_IN」 | 先红（`PRICING_OWNER_UNSUPPORTED`）后绿 |
 | 7b | `IndustryOrderServiceTest#cancelUnpaidClosesOnlyWaitingPrepaidOrdersThroughRetailClose`（先付待付 → 调零售关单；已关的不再关；后付拒绝） | 绿 |
 
+| AC6 | `StoreOrderSplitFlowTest#byPersonPaysShareByShare`（1000 分三份 334/333/333；同样分法重送回同一方案、分法不同 CONFLICT；收 333 落第 2 份并记 `split_share_no`；收过钱不能取消；收齐才 COMPLETED） | H2 与 MySQL 都绿 |
+| AC6 | `StoreOrderSplitFlowTest#byAmountCoversTheRemainingDue`（已收 400 后只分剩余 600、合计不对拒；取消后可重分；不等于任何一份的金额按序号往下填、跨份不记份额编号）；`#scopeAndStateAreChecked` | H2 与 MySQL 都绿 |
+| AC6 | `StoreOrderCollectionServiceTest#splitShareCollectsOnlyThatShare`（带份额编号应收 = 该份剩余；没装分帐服务拒） | 绿 |
+| AC6 | `TradeSchemaMysqlTest`（空库 V1–V6、存量库 V2–V6；一单两个已确认方案撞唯一键；两个单号都空撞检查约束） | 本机 MySQL 绿 |
+
+步骤 6 回归：`StoreOrderPaymentK2Test` 2（H2、MySQL）、`StoreOrderCollectionServiceTest` 12、`BizEndpointPermTest` 13、`StoreScopedDailyRoutesFlowTest` 32、
+`PocketRoutesAdmissionTest` 1 全过；`ArchitectureTest` 29 中 3 红，与步骤 5 时同样三条、都是旧的（paybridge 实现类位置、营销依赖促销、`OnlinePaymentService`）。
+`SHOP_TEST_TRADE_DB=separate` 下这类用 `JdbcTemplate` 直接灌单的测试（含原有 K2）都对不上库，不作数。
+
 7a、7b 回归：`IndustryOrderServiceTest` 31 全过。
 
 步骤 4 回归：`PricingManualAuthorityTest` 10、`PricingManualPlanCompilerTest` 7、`PricingManualJsonBoundaryTest` 5 全过。
@@ -171,6 +180,16 @@
 步骤 5 回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
 ## §6 对账二 · 设计 → 实现
+
+**步骤 6**：交易库 `V6__split_plan_store_order.sql` 与三份同表 DDL（设计、MySQL 测试、美业测试）；`OrdSplitPlan` 重生；H2 `schema-test-extra.sql` 加两表并重生
+`schema-mysql-test.sql`；`StoreMapperScanConfig` 默认装两个分帐 Mapper（同终端收款的做法）。新增 `StoreOrderSplitService(Impl)`、`BizStoreOrderSplitController`
+（`/biz/store-orders/split-plans/create|get|cancel`，权限码沿用 `mch:pay:collect`，不加权限码）；`StoreOrderCollectionService` 与
+`/biz/store-orders/collections` 加可选 `splitShareNo`；`StoreOrderSettlementServiceImpl.attachCollection` 入帐后记份额；`OfflinePaymentMapper.linkShare`。
+偏差：① 只做按人、按金额，没做按行（BY_LINE 要行级金额与退款口径，餐饮结帐界面定了再加）。② 份额按**金额**认领，不按「扫的是哪一份的码」：
+先找剩余恰好等于这笔的份额（序号小的优先），没有就按序号往下填；只落在一份上才回写 `split_share_no`。出码时收款单号由请求键算、
+near-pay 回调只带支付单号，要按码认份得再加一列，没加。按人均分时各份等额，认到哪一份不影响结果。
+③ 只有出码 / 付款链接（`attachCollection`）这条入帐路记份额；现金、指定终端收款入帐不记份额，整单照样付够才付清——POS 接分帐时再补。
+④ 方案建在「剩余应付」上（`effective_amount_minor`），已收的钱不再分。Pocket：只加端点与可选字段，`~/work/ai/pocket` 不受影响。
 
 **步骤 7a、7b**：`IndustryOrderServiceImpl`（`placeForService` 放开顾客先付堂食；新增 `cancelUnpaid`，延迟取 `OrderService`）、
 `IndustryOrderService`、`IndustryOrderPort`（缺省方法）、`IndustryOrderPortImpl`；测试 `IndustryOrderServiceTest`（参数表加一行、新增一条）。
@@ -188,4 +207,5 @@
 ## §7 确认与完成
 
 - 2026-12-21：草稿交用户确认 §2 待定 W-1、W-2、W-3、D-1 与顺序。
+- 2026-12-21：用户「批准 DDL」（步骤 6 审查单），已按单落 V6 并实现分帐。
 - 2026-12-21：用户「全部照建议」：W-1 试算＋按试算建单；W-2 储值当付款方式；D-1 不加状态；W-3 加 `store_order_no` 列，但交易库 DDL 仍先列审查单、独立审查、用户批准，批准前不改。按 5→1→4→2→3→6 开工。

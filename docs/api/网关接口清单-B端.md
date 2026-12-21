@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1298** 个入口：支付 241、零售 684、餐饮 248、服务业 38、库存 45、平台与通用 42。
+共 **1303** 个入口：支付 244、零售 684、餐饮 250、服务业 38、库存 45、平台与通用 42。
 
-## 支付（241）
+## 支付（244）
 
-网关判权：能提前判 120、只要求登录 99、留给入口判 22。构建：默认构建 241。生产：已入网关 185、未部署 56。
+网关判权：能提前判 123、只要求登录 99、留给入口判 22。构建：默认构建 244。生产：已入网关 185、未部署 59。
 
 ### checkout（3）
 
@@ -278,12 +278,15 @@
 | POST | `/biz/service-orders/counter-quotes/{operationNo}/orders` | `@perm.canBiz('trade:checkout:prepare') and @perm.canBiz('biz:order:view') and @perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 | POST | `/biz/service-orders/{orderNo}/manual-receipts` | `@perm.canBiz('pay:cash:receive') and @perm.canBiz('trade:manual-service:confirm')` | 能提前判 | 默认构建 | 已入网关 | BizManualServiceAdmissionController |
 
-### store-orders（2）
+### store-orders（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/store-orders/abnormal-payments` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
 | POST | `/biz/store-orders/abnormal-payments/return` | `@perm.canBiz('mch:pay:refund')` | 能提前判 | 默认构建 | 未部署 | BizAbnormalPaymentController |
+| POST | `/biz/store-orders/split-plans/cancel` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
+| POST | `/biz/store-orders/split-plans/create` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
+| POST | `/biz/store-orders/split-plans/get` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 
 ### stored-value（34）
 
@@ -1573,9 +1576,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（248）
+## 餐饮（250）
 
-网关判权：能提前判 248。构建：插件 shop-industry-food 248。生产：未部署 248。
+网关判权：能提前判 250。构建：插件 shop-industry-food 250。生产：未部署 250。
 
 ### x/food/batch（9）
 
@@ -1704,7 +1707,7 @@
 | PUT | `/biz/x/food/carts/{cartNo}/lines/{sourceLineRef}` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 | POST | `/biz/x/food/carts/{cartNo}:archive` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 
-### x/food/check（9）
+### x/food/check（11）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1715,7 +1718,9 @@
 | POST | `/biz/x/food/check/line/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/open` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
+| POST | `/biz/x/food/check/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckPrintController |
 | POST | `/biz/x/food/check/seat/update` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckSeatController |
+| POST | `/biz/x/food/check/stream` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckStreamController |
 | POST | `/biz/x/food/check/transfer` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 
 ### x/food/checks（13）

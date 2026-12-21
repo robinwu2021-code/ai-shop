@@ -167,6 +167,10 @@ b-app POST /biz/store-orders/*/terminal-payments/*/cancel
 b-app POST /biz/store-orders/*/terminal-payments/*/return
 b-app POST /biz/store-orders/*/terminal-refunds
 b-app GET /biz/store-orders/*/terminal-refunds/*
+# 餐饮点餐 M9 步骤 6（2026-12-21）：门店订单分帐，后端先行；POS / 餐饮结帐的分帐界面由餐饮 M11 接
+b-app POST /biz/store-orders/split-plans/cancel
+b-app POST /biz/store-orders/split-plans/create
+b-app POST /biz/store-orders/split-plans/get
 # 2026-12-14：Pocket 离线号段（22 号 D1 §2.6），只有 Pocket 调用；出口同上。
 b-app POST /biz/number/segment/allocate
 b-app POST /biz/auth/verify-password

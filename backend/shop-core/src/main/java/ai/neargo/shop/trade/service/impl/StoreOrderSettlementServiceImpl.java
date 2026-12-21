@@ -42,6 +42,7 @@ import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import org.springframework.dao.DuplicateKeyException;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -73,6 +74,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProjection(StoreOrderProjection projection) {
         this.projection = projection;
+    }
+
+    /** 餐饮点餐 M9 步骤 6：收款挂单后记到分帐份额（分帐服务反过来读本服务的已收合计，所以按需取） */
+    private ObjectProvider<StoreOrderSplitService> splits;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSplits(ObjectProvider<StoreOrderSplitService> splits) {
+        this.splits = splits;
     }
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderSettlementServiceImpl.class);
@@ -214,14 +223,17 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setPayChannel(c.payChannel());
             row.setMethod(ai.neargo.shop.spi.pay.PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
             row.setPayEntry(c.payEntry());
+            String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
             try {
-                offlinePayments.insertCollection(row, BizKey.next(BizKey.OFFLINE_RECORD), c.paidAt() == null ? null
+                offlinePayments.insertCollection(row, recordNo, c.paidAt() == null ? null
                         : java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(c.paidAt()), java.time.ZoneId.systemDefault()));
             } catch (DuplicateKeyException concurrent) {
                 // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
                 return false;
             }
             if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
+                var split = splits == null ? null : splits.getIfAvailable();
+                if (split != null) split.applyPayment(sub.getStoreOrderNo(), recordNo, c.paidMinor());
                 settle(sub);
                 // 付清之后还超出应付：这一笔记为多收（订单改造 K2；退还走 K6 / 人工）
                 if (paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())

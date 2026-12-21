@@ -1,0 +1,57 @@
+package ai.neargo.shop.trade.service;
+
+import java.util.List;
+
+/**
+ * 门店订单分帐（餐饮点餐 M9 步骤 6）：把一张待付的门店订单的剩余应付分成几份，按份收款，付够才付清。
+ *
+ * <p>分帐进行中订单不加状态（D-1），仍是待付款；进度看份额。一张门店订单同时只有一个已确认方案（交易库唯一键兜底）。
+ * 方案确认后订单金额不能再变；有份额收过钱的方案不能取消。
+ */
+public interface StoreOrderSplitService {
+
+    String BY_PERSON = "BY_PERSON";
+    String BY_AMOUNT = "BY_AMOUNT";
+
+    /** @param operatorNo 店员；门店与主体由网关上下文给 */
+    record Scope(String entityNo, String storeNo, String operatorNo) { }
+
+    /**
+     * @param persons  按人均分时的人数（2–20）
+     * @param amounts  按金额时每份金额（分），合计必须等于剩余应付
+     */
+    record CreateCmd(String storeOrderNo, String mode, Integer persons, List<Long> amounts, String reason) {
+        public CreateCmd {
+            amounts = amounts == null ? List.of() : List.copyOf(amounts);
+        }
+    }
+
+    record ShareView(String shareNo, int seq, String payerLabel, long dueMinor, long paidMinor, String status) { }
+
+    record PlanView(String planNo, String storeOrderNo, String status, String mode, String currency,
+            long originalAmountMinor, long effectiveAmountMinor, List<ShareView> shares) {
+        public PlanView {
+            shares = List.copyOf(shares);
+        }
+    }
+
+    /** 同一张单已有同样分法的已确认方案就原样回覆；分法不同回 {@code CONFLICT}（先取消旧方案）。 */
+    PlanView create(Scope scope, CreateCmd cmd);
+
+    /** 当前已确认的方案；没有回 null。 */
+    PlanView current(Scope scope, String storeOrderNo);
+
+    /**
+     * 按份收款前算这一份还要收多少（份额应付减已收）；份额不属于这张单、方案已取消或已收齐回 {@code STORE_ORDER_STATE_INVALID}。
+     */
+    long shareDue(String entityNo, String storeNo, String storeOrderNo, String shareNo);
+
+    /**
+     * 一笔收款挂上门店订单后，记到份额上（调用方已在同一事务里锁住门店订单行）。没有已确认方案就什么都不做。
+     * 先找剩余恰好等于这笔金额的份额（序号小的优先），找不到按序号往下填；只落在一份上时回写收款记录的份额编号。
+     */
+    void applyPayment(String storeOrderNo, String recordNo, long paidMinor);
+
+    /** 取消已确认的方案；有份额收过钱回 {@code STORE_ORDER_STATE_INVALID}。已取消的原样回覆。 */
+    PlanView cancel(Scope scope, String planNo, String reason);
+}
