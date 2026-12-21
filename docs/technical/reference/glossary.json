@@ -38094,6 +38094,13 @@
       "package": "ai.neargo.shop.risk.entity"
     },
     {
+      "table": "rt_inbox",
+      "class": "RtInbox",
+      "zh": "实时通知收件箱（rt_inbox，TDD-实时通知模块SSE §2.5）：MESSAGE 类的至少一次。",
+      "module": "notify-realtime",
+      "package": "ai.neargo.shop.realtime.core.inbox"
+    },
+    {
       "table": "rvw_appeal",
       "class": "RvwAppeal",
       "zh": "商家对差评的申诉。",
@@ -38683,6 +38690,237 @@
         "value": "LGS_WX_FOLLOW_REQUESTED",
         "zh": "",
         "module": "logistics"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_KITCHEN",
+        "value": "FOOD_KITCHEN",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_STATION",
+        "value": "FOOD_STATION",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_QUEUE",
+        "value": "FOOD_QUEUE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_TABLE",
+        "value": "FOOD_TABLE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_NOTICE",
+        "value": "FOOD_NOTICE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_VOICE",
+        "value": "FOOD_VOICE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "PRINT_JOB",
+        "value": "PRINT_JOB",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "STORE_MESSAGE",
+        "value": "STORE_MESSAGE",
+        "zh": "给门店端的通知消息（文本 + 可选语音），任一域都可以发",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "MSG_UNREAD",
+        "value": "MSG_UNREAD",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "PAY_COLLECTION",
+        "value": "PAY_COLLECTION",
+        "zh": "收款播报：只占位，本期不经本模块",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CASHIER_POS",
+        "value": "CASHIER_POS",
+        "zh": "收银 POS（设备类型 OFFLINE_POS）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "WAITER_POS",
+        "value": "WAITER_POS",
+        "zh": "服务员 POS / 点单屏（设备类型 ORDER_SCREEN）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "KDS",
+        "value": "KDS",
+        "zh": "厨显（设备类型 KDS，按订阅工位）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CALL_SCREEN",
+        "value": "CALL_SCREEN",
+        "zh": "叫号屏（设备类型 CALL_SCREEN）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "MERCHANT_APP",
+        "value": "MERCHANT_APP",
+        "zh": "商家 App，不绑设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CUSTOMER_H5",
+        "value": "CUSTOMER_H5",
+        "zh": "顾客 H5",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "CUSTOMER_MP",
+        "value": "CUSTOMER_MP",
+        "zh": "顾客微信小程序",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeClients",
+        "name": "PRINT_AGENT",
+        "value": "PRINT_AGENT",
+        "zh": "打印代理",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeMessages",
+        "name": "EVENT_TYPE",
+        "value": "REALTIME_NOTICE_REQUESTED",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeMessages",
+        "name": "AGGREGATE_TYPE",
+        "value": "REALTIME_STORE",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeNotice",
+        "name": "LEVEL_NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeNotice",
+        "name": "LEVEL_RING",
+        "value": "RING",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeRegistry",
+        "name": "ENTRY_BIZ",
+        "value": "BIZ",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeRegistry",
+        "name": "ENTRY_MP",
+        "value": "MP",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STORE",
+        "value": "STORE",
+        "zh": "门店所有设备（可用 clientCodes 收窄成「本店所有收银机」）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STORE_ANY",
+        "value": "STORE_ANY",
+        "zh": "门店任一台设备：只一台收到（MESSAGE 抢收件箱）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "DEVICE",
+        "value": "DEVICE",
+        "zh": "特定设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "STATION",
+        "value": "STATION",
+        "zh": "订了特定工位的设备",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "USER",
+        "value": "USER",
+        "zh": "特定员工 / 用户",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "SESSION",
+        "value": "SESSION",
+        "zh": "特定顾客会话",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeTargets",
+        "name": "REF",
+        "value": "REF",
+        "zh": "特定业务对象（CHECK:、TABLE:）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "KIND_RECEIVER",
+        "value": "RECEIVER",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "",
+        "module": "notify-realtime"
       },
       {
         "host": "PdfFontBundle",
@@ -47322,6 +47560,17 @@
         "module": "shop-base"
       },
       {
+        "name": "DeliveryClass",
+        "values": [
+          "REFRESH",
+          "TASK",
+          "MESSAGE",
+          "FEED"
+        ],
+        "zh": "投递类（TDD-实时通知模块SSE §2.4）。",
+        "module": "notify-realtime"
+      },
+      {
         "name": "Deployment",
         "values": [
           "EMBEDDED",
@@ -49416,6 +49665,23 @@
         ],
         "zh": "退款进度：与订单状态正交 —— 部分退款不改订单状态，只改它。",
         "module": "shop-core"
+      },
+      {
+        "name": "RejectReason",
+        "values": [
+          "UNKNOWN_BIZ",
+          "SOURCE_MISMATCH",
+          "TARGET_NOT_ALLOWED",
+          "TARGET_VALUES",
+          "CLIENT_NOT_ALLOWED",
+          "PAYLOAD_SHAPE",
+          "PAYLOAD_TOO_LARGE",
+          "EXPIRED",
+          "VERSION",
+          "FIELDS"
+        ],
+        "zh": "接收时拒收的原因（TDD-实时通知模块SSE §2.3.5）。",
+        "module": "notify-realtime"
       },
       {
         "name": "ReleaseStatus",
@@ -54311,6 +54577,38 @@
       "value": "\"wx\"",
       "zh": "",
       "module": "logistics"
+    },
+    {
+      "host": "RealtimeMessages",
+      "name": "SUBSCRIPTION",
+      "type": "String",
+      "value": "\"realtime-fanout\"",
+      "zh": "每个实例一条广播订阅：各自把通知投给连在本实例上的端",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNotice",
+      "name": "VERSION",
+      "type": "int",
+      "value": "1",
+      "zh": "",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNoticeRules",
+      "name": "MAX_TTL_SECONDS",
+      "type": "int",
+      "value": "3600",
+      "zh": "",
+      "module": "notify-realtime"
+    },
+    {
+      "host": "RealtimeNoticeRules",
+      "name": "MAX_PAYLOAD_BYTES",
+      "type": "int",
+      "value": "4096",
+      "zh": "",
+      "module": "notify-realtime"
     },
     {
       "host": "BizOnboardingForwarder",

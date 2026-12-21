@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1307** 个入口：支付 244、零售 684、餐饮 254、服务业 38、库存 45、平台与通用 42。
+共 **1309** 个入口：支付 244、零售 686、餐饮 254、服务业 38、库存 45、平台与通用 42。
 
 ## 支付（244）
 
@@ -358,9 +358,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（684）
+## 零售（686）
 
-网关判权：能提前判 436、只要求登录 175、留给入口判 73。构建：默认构建 616、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 264。
+网关判权：能提前判 438、只要求登录 175、留给入口判 73。构建：默认构建 618、插件 shop-commerce-integration 68。生产：已入网关 420、未部署 266。
 
 ### activities（6）
 
@@ -1130,6 +1130,13 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/quote/{quoteNo}/revise` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 已入网关 | BizQuoteController |
+
+### realtime（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/realtime/ack` | `@perm.canBiz('biz:receive')` | 能提前判 | 默认构建 | 未部署 | BizRealtimeController |
+| POST | `/biz/realtime/stream` | `@perm.canBiz('biz:receive')` | 能提前判 | 默认构建 | 未部署 | BizRealtimeController |
 
 ### regions（5）
 

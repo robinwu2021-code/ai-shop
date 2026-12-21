@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 560 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 562 个受控功能点**
 （另有 0 个登录即可、67 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -37,10 +37,10 @@
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
+| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 7 | ✅ | — | — | — | — | — |
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `biz:print:device` | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
-| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 5 | ✅ | — | — | ✅ | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
 | `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 5 | ✅ | — | ✅ | — | — | — |
 | `pay:sv:account:read` | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
@@ -659,6 +659,20 @@
 | —（b-app 未接） | — | `/biz/print/jobs/{}/retries` | — | — |
 | —（b-app 未接） | — | `/biz/print/jobs/{}/stale-releases` | — | — |
 
+### `biz:receive`　到货登记、分拣单、短少上报
+
+**可用角色**：老板、理货员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 确认线下收款 | POST | `/biz/order/:orderNo/confirm-offline-pay` | `mConfirmOfflinePay` | order |
+| 破损短少上报 | POST | `/biz/pickup/:orderNo/report` | `mReportShortage` | picking |
+| 标记到货 | POST | `/biz/pickup/arrived` | `mMarkArrived` | picking |
+| 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
+| —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
+| —（b-app 未接） | — | `/biz/realtime/stream` | — | — |
+| —（b-app 未接） | — | `/biz/realtime/ack` | — | — |
+
 ### `biz:invoice:issue`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
 **可用角色**：老板
@@ -698,18 +712,6 @@
 | —（b-app 未接） | — | `/biz/print/printers/{}/probes` | — | — |
 | —（b-app 未接） | — | `/biz/print/printers/{}/status-changes` | — | — |
 | —（b-app 未接） | — | `/biz/print/printers/{}/test-jobs` | — | — |
-
-### `biz:receive`　到货登记、分拣单、短少上报
-
-**可用角色**：老板、理货员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 确认线下收款 | POST | `/biz/order/:orderNo/confirm-offline-pay` | `mConfirmOfflinePay` | order |
-| 破损短少上报 | POST | `/biz/pickup/:orderNo/report` | `mReportShortage` | picking |
-| 标记到货 | POST | `/biz/pickup/arrived` | `mMarkArrived` | picking |
-| 分拣单 | GET | `/biz/pickup/picking` | `mPickingList` | picking |
-| —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
 
 ### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
 
@@ -1209,6 +1211,8 @@
 | `/biz/print/templates/{}/versions/{}/preview` | `biz:print:config` | 老板 |
 | `/biz/print/templates/{}/versions/{}/publish` | `biz:print:config` | 老板 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板 |
+| `/biz/realtime/ack` | `biz:receive` | 老板、理货员 |
+| `/biz/realtime/stream` | `biz:receive` | 老板、理货员 |
 | `/biz/register/hold-claims` | `pay:cash:receive` | 老板、店员 |
 | `/biz/register/hold-payments` | `pay:cash:receive` | 老板、店员 |
 | `/biz/register/hold-releases` | `pay:cash:receive` | 老板、店员 |

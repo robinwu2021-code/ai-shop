@@ -1,6 +1,6 @@
 # TDD-实时通知模块（SSE 服务端推送）
 
-状态：第一步（模块本身，只走 MQ）已实现并提交本地；第二步（点餐接入）待确认
+状态：第一步（模块本身，只走 MQ）与第二步（点餐接入）已实现并提交本地
 档位：2 · 依据：用户口头需求（12-21，经 M10 会话转来）；同日两次补充：①「独立模块、按业务代码 × 端路由、整理端代码与业务代码」；
 ②「**先基于目前的 SSE 扩展，作为独立的内置模块；不考虑独立部署（将来另行规划）；只考虑经 MQ 接收消息，再经 SSE 推到 App**」；③「**保留基于 HTTP 和 service 的调用，统一封装发送接口与接收消息接口**」；④「默认 MQ 发送与接收，按门店所有设备 / 特定设备等粒度，整理目标代码与发送信息格式」；⑤（实现中）「**先简化，目前只支持基于 MQ 的方式**」，模块收成两个子模块。AC 见 §0 ·
 产出：本文；确认后补 `docs/technical/ADR/ADR-实时通知统一SSE.md`
@@ -637,17 +637,17 @@ Pocket 是 API 调用方：12-21 在 `~/work/ai/pocket` 搜过 `kitchen-stream`�
 
 | AC | 测试 | 跑过（12-21） | 有效性说明 |
 |---|---|---|---|
-| AC1 | （第二步）`FOOD_TABLE` 经餐饮发送改道后的场景测试 | — | |
-| AC2 | （第二步）`FoodNoticeRealtimeTest` | — | |
+| AC1 | `FoodRealtimeTest#refreshIsMirroredToRealtime`（`TABLE` 信号 → `FOOD_TABLE`、按 refs）；`RealtimeHubTest#targets`（POS 连接收到带 refs 的 refresh） | ✅ | 「2 秒内」未在本机起 shop-app 实测（本机无 RabbitMQ，进程内替身路径由 `RealtimeMqPathTest#inProcessStandIn` 覆盖） |
+| AC2 | `FoodNoticeServiceTest#newDeliveriesWakeTheirTargetsThroughRealtime`（任一收银机 → `STORE`+`CASHIER_POS`；指定点单屏 → `DEVICE`；重投不再唤醒）；`FoodStationRuntimePersistenceTest#voiceCommandWakesTheDeviceThroughRealtime`（`FOOD_VOICE` → 那台厨显） | ✅ | claim / acknowledge 契约未动，原测试照绿 |
 | AC3 | `RealtimeHubTest#openSendsReadyAndCatchUp`（ready + REFRESH 全量 + TASK 提醒）、`#storeEachGoesToEveryDevice`（有效期内新连上的设备补到 MESSAGE） | ✅ | 断言帧名与载荷逐字段 |
-| AC4 | （第二步）`/mp/realtime/stream` | — | |
+| AC4 | `RealtimeHubTest#customerScope`（顾客只收自己 refs；重核给新范围即生效；会话失效 `access_revoked`）；`FoodRealtimeTest#sessionVerifier`、`#authorizer` | ✅ | 端点本身（`MpRealtimeController`）只经 shop-app 装配与 `MpEndpointAuthTest` 登记，未实弹建连 |
 | AC5 | （打印接入时） | — | |
 | AC6 | `RealtimeMqPathTest#endToEnd`：两个 Hub 各订一份广播、共用一个收件箱；两实例上的连接都收到刷新，「任一台」只一个实例推出 | ✅ | 中间件是进程内回环桩，**真 RabbitMQ 两实例未跑**（本机无 RabbitMQ） |
 | AC7 | `RealtimeMqPathTest#inProcessStandIn`（开了没真 MQ 经替身走通；没开不发不收）；`MqRealtimeNotifierTest#publishes`（信封、载荷读回）/`#neverThrows`（不合格丢弃、没 MQ、MQ 抛错、null 都不抛）；`RealtimeMqPathTest#dedupAndReject`（同 `noticeId` 第二次 DUPLICATE、冒发 SOURCE_MISMATCH）/`#unreadablePayload` | ✅ | |
 | AC8 | `ArchitectureTest#businessSendsThroughRealtimeApiOnly`、`#realtimeDoesNotDependOnBusiness`；`topLevelPackagesMustBeRegistered` 登记 `realtime` | 见下 | |
 | AC9 | `RealtimeHubTest#slowConnectionIsDropped`：写出卡住、队满即断开，另一条连接 11 帧照收 | ✅ | |
 | AC10 | `RealtimeHubTest#storeAnyGoesToOne`（确认后不再推）、`#deviceRedeliversAfterLease`（租约到期重推、只推那台） | ✅ | 收件箱用 H2（MySQL 模式）+ 真 MyBatis-Plus Mapper；过期作废只经 `expire()` 的 SQL，未单测 |
-| AC11 | （第二步）旧流保持 | — | |
+| AC11 | `FoodRealtimeTest#disabledModuleChangesNothing`（模块关：不发、原刷新器照收）；厨显流、`FoodTableSyncTest` 等 food-web 原有 283 个照绿 | ✅ | |
 | AC12 | 建连与确认只收 POST + body，令牌只在头里（端点签名决定）；`BizEndpointPermTest` 登记 `biz:receive` | 见下 | 未单独写「拒查询串」测试 |
 | AC13 | `RealtimeRegistryTest`（常量 ↔ JSON、矩阵只用登记过的代码、各端那一列）；`RealtimeNoticeRulesTest`（每个拒收原因一条） | ✅ | |
 
@@ -670,7 +670,29 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | 收件箱「每一台」按在线设备展开 | 落一行 `STORE` 模板，设备 / 人连着时展开成自己的 `RECEIVER` 行 | 有效期内后连上的设备也补得到 |
 | 设备核对 | SPI `RealtimeDeviceVerifier`，没有实现时按端上声明接受（同店店员范围内） | 设备台账在餐饮行业库，第二步由餐饮实现 |
 
-文件清单：
+第二步（12-21，M10 会话转用户「全程自动」）与 §9 第二步确认单的出入：
+
+| 确认单 | 实现 | 原因 |
+|---|---|---|
+| 厨显 `kitchen-stream` 内部改订本模块 | 厨显旧流与 P3 两条桌面流**原样保留**；刷新信号由 `RealtimeFoodDeviceRefresh` 包在原刷新器外面，原路照发、另经本模块发 | M10 会话指定「旧流保留」；包一层最小改动，模块关时行为完全不变 |
+| 授权「复用 `FoodKdsService.authorize`」 | 设备核对用 `FoodKdsService.list`（`FoodRealtimeDeviceVerifier`）按端代码登记的设备类型比对 | `authorize` 只认厨显与叫号屏，收银机、点单屏也要核 |
+| `/mp/realtime/ack` | 不做 | 顾客端只有 `FOOD_TABLE` 刷新，没有要确认的消息 |
+| 本机起 shop-app 用 curl 实测 2 秒内收帧 | 未做 | 本机无 RabbitMQ；路由、替身、两实例回环都有单测 |
+
+第二步新增与修改：
+
+| 动作 | 路径 |
+|---|---|
+| 新增 | `realtime-api`：`RealtimeSessionVerifier`（顾客会话核对 SPI）；`RealtimeSubscriber` 加 `refs`；`RealtimeRegistry.ENTRY_MP` |
+| 修改 | `realtime-core`：`RealtimeRouter`（`REF` 目标对顾客只投认领的）、`RealtimeConnection`/`RealtimeHub`（重核改成函数，可更新身份）、`RealtimeAccess#customer`；新增 `api/mp/MpRealtimeController`（`POST /mp/realtime/stream`） |
+| 新增 | `food-web/.../realtime/`：`FoodRealtimeAuthorizer`、`FoodRealtimeDeviceVerifier`、`FoodRealtimeSessionVerifier`、`RealtimeFoodDeviceRefresh`；`config/FoodRealtimeWebAutoConfiguration`（含包装刷新器的 `BeanPostProcessor`） |
+| 修改 | `food-core`：`FoodNoticeServiceImpl#wake`（`FOOD_NOTICE`）、`FoodStationRuntimeServiceImpl#wakeVoice`（`FOOD_VOICE`）及两处装配；`food-core`/`food-web` 的 pom 引 `realtime-api` |
+| 测试 | `FoodRealtimeTest`（6）、`FoodNoticeServiceTest`/`FoodStationRuntimePersistenceTest` 各加 1、`RealtimeHubTest#customerScope`；`MpEndpointAuthTest` 登记 `POST /mp/realtime/stream` |
+
+独立部署（`shop.food.deployment=standalone`）时：网关侧的刷新改道、授权与两种核对照样生效；P4 只在嵌入部署装配；
+餐饮服务进程里的工位语音不扫描 `realtime-api`，不发 `FOOD_VOICE`（厨显照旧轮询）。
+
+文件清单（第一步）：
 
 | 动作 | 路径 |
 |---|---|
@@ -690,6 +712,7 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | 2026-12-21 | 按用户第四次补充：默认 MQ 发送与接收；补目标代码（门店所有设备 / 任一台 / 特定设备 / 工位 / 用户 / 会话 / 业务对象）与发送信息格式 v1；出 §9 实现确认单 |
 | 2026-12-21 | 按用户第三次补充：保留 HTTP 与 service 投递（MQ 首选），统一封装发送接口 `RealtimeNotifier` 与接收接口 `RealtimeReceiver`；端上统一 `RealtimeListener`；未改代码 |
 | 2026-12-21 | M10 会话转用户定「全程自动、不再确认」：§8 十项一律按建议；模块默认关、部署时按需打开；本机与测试用进程内 MQ 替身。第二步待 M9、M11 合进 v2 后变基再做 |
+| 2026-12-21 | 第二步点餐接入实现（M9、M11 合进 v2 后变基）：餐饮授权与设备 / 会话核对、刷新信号另经本模块发、P4 与工位语音发唤醒、顾客端 `/mp/realtime/stream`；旧流保留。见 §5、§6 |
 | 2026-12-21 | 用户「照单做第一步」。实现中用户问「是否只需要一个发送工具」、并定「**先简化，目前只支持基于 MQ 的方式**」：取消 HTTP / service 投递与 `realtime-client`，收成 `realtime-api`（发送工具 + 格式 + 登记表）与 `realtime-core`；接收由两跳收成一条广播订阅（§2.2）。第一步实现并提交本地，见 §5、§6 |
 
 ---
@@ -728,7 +751,7 @@ shop-app（MySQL 本机测试库）：`BizEndpointPermTest` 13/13、`ControllerP
 | 对 Pocket 的影响 | 无（新端点，旧端点不动） |
 | 完成标准 | 上述测试绿；`shop-app` 起得来；用一个测试用业务代码经三种投递各发一条，`curl -N` 连 `/biz/realtime/stream` 看到帧；TDD §5 §6 回填 |
 
-### 第二步：点餐流程接入（S2 + S3）
+### 第二步：点餐流程接入（S2 + S3）—— 已实现（12-21，与下表的出入见 §6）
 
 | 项 | 内容 |
 |---|---|
