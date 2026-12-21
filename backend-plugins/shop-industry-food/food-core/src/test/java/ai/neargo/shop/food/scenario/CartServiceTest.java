@@ -122,7 +122,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             // Original placement guards and historical buyer reads use these durable source/binding facts.
             f.sql().execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),store_no VARCHAR(32),cart_no VARCHAR(32),batch_no VARCHAR(32),"
-                    + "buyer_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
+                    + "buyer_no VARCHAR(32),status VARCHAR(24),pay_mode VARCHAR(16),fulfillment VARCHAR(16),"
+                    + "deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                     + "entity_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
             f.sql().update("INSERT INTO fnb_check(entity_no,store_no,check_no,status,version,deleted) "
@@ -268,10 +269,56 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     + "VALUES('E','A',?,'B1','UNKNOWN')",cart);
             assertThat(t.service.settleStaleSubmissions(later,50)).isZero();
             assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 先付堂食绑定了、还没付：车留在提交中，不关也不解锁（TDD-餐饮先付堂食 §2.2）
+            t.f.sql().update("UPDATE fnb_order_batch SET status='BOUND',pay_mode='PREPAY',fulfillment='DINE_IN' "
+                    + "WHERE batch_no='B1'");
+            assertThat(t.service.settleStaleSubmissions(later,50)).isZero();
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
             // 批次已受理、关车那一步没做成：补关
             t.f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
             assertThat(t.service.settleStaleSubmissions(later,50)).isOne();
             assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    @Test void prepaySessionsAtOneTableShareOneTableCart() {
+        run(t -> {
+            // 先付门店扫码入桌的会话：不挂预点单，能用桌车；G3 坐另一张桌
+            t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\",\"TABLE_CART\"]'");
+            t.f.sql().update("UPDATE fnb_guest_session SET table_no='OTHER' WHERE session_no='G3'");
+            var first=t.service.customerCreateCart("A",guest("G1"),
+                    new CreateCustomerCartReq(null,"G1","DINE_IN",null),"g1-create").cart();
+            assertThat(first.orderSource()).isEqualTo("QR");
+            assertThat(t.service.prepayTable("E","A",first.cartNo())).isEqualTo("TABLE");
+            // 同桌第二个人建车拿到同一辆，能改、能看
+            assertThat(t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-create").cart().cartNo())
+                    .isEqualTo(first.cartNo());
+            t.service.customerReplaceLine(first.cartNo(),"L1",guest("G2"),
+                    new ReplaceCartLineReq(line("L1"),0L),"g2-add");
+            assertThat(t.service.customerGetCart(first.cartNo(),guest("G1")).cart().lines()).hasSize(1);
+            // 建车的人走了（会话过期），同桌的人照样能改
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
+            t.service.customerReplaceLine(first.cartNo(),"L2",guest("G2"),
+                    new ReplaceCartLineReq(line("L2"),1L),"g2-add-2");
+            // 别桌的人看不到、建车是自己的一辆
+            assertThatThrownBy(() -> t.service.customerGetCart(first.cartNo(),guest("G3")))
+                    .isInstanceOf(BizException.class);
+            assertThat(t.service.customerCreateCart("A",guest("G3"),
+                    new CreateCustomerCartReq(null,"G3","DINE_IN",null),"g3-create").cart().cartNo())
+                    .isNotEqualTo(first.cartNo());
+        });
+    }
+    @Test void sessionWithoutTableCartScopeKeepsItsOwnCart() {
+        run(t -> {
+            // 先吃后付门店还没入单的会话（只有 TABLE_MENU）：原来的行为，车只属于自己
+            var first=t.service.customerCreateCart("A",guest("G1"),
+                    new CreateCustomerCartReq(null,"G1","DINE_IN",null),"g1-own").cart();
+            assertThat(t.service.prepayTable("E","A",first.cartNo())).isNull();
+            assertThat(t.service.customerCreateCart("A",guest("G2"),
+                    new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-own").cart().cartNo())
+                    .isNotEqualTo(first.cartNo());
+            assertThatThrownBy(() -> t.service.customerGetCart(first.cartNo(),guest("G2")))
+                    .isInstanceOf(BizException.class);
         });
     }
     @Test void lineWritesLockOnlyTheCartAndStillRefuseAFrozenCheck() {

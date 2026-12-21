@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -1546,6 +1547,66 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     Integer.class))
                             .isEqualTo(1);
                 });
+    }
+
+    /** 把夹具的先付自提车改成先付桌车（不挂预点单、桌号 T1）。 */
+    private static void prepayTableCart(Context c) {
+        c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',order_source='QR',check_no=NULL");
+        when(c.carts.prepayTable("E", "A", "C")).thenReturn("T1");
+    }
+
+    @Test
+    void prepayDineInIsRefusedBeforeAnyWriteUntilTheStoreSwitchIsOn() {
+        run(c -> {
+            prepayTableCart(c);
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-1"))
+                    .isInstanceOf(BizException.class);
+            var db = c.fixture.sql();
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+        });
+    }
+
+    @Test
+    void prepayDineInOnACheckIsRefusedEvenWithTheSwitch() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            // 先付门店员工开出来的预点单：车挂预点单，不是桌车
+            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',check_no='CHECK'");
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, request(), "PREPAY-CHECK-1"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class))
+                    .isZero();
+        });
+    }
+
+    @Test
+    void prepayDineInBindsUnpaidKeepsTheCartSubmittingAndFreezesTheTable() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var placed = c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-2");
+            assertThat(placed.status()).isEqualTo("BOUND");
+            assertThat(c.coreCalls).hasValue(1);
+            verify(c.core).placeForService(any(), anyString(), eq("DINE_IN"), eq(false));
+            var db = c.fixture.sql();
+            // 没付：车不关，付清受理后才关；超时作废时解锁
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("SUBMITTING");
+            verify(c.carts, never()).closePlaced(anyString(), anyString(), anyString(), anyString());
+            var frozen = new ObjectMapper().readTree(
+                    db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
+            assertThat(frozen.path("tableNo").asText()).isEqualTo("T1");
+            assertThat(db.queryForObject("SELECT check_no FROM fnb_order_batch", String.class)).isNull();
+            // 同键重试拿回同一个批次，不再去零售
+            assertThat(c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-2").batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.coreCalls).hasValue(1);
+        });
     }
 
     @Test

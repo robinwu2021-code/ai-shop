@@ -1,6 +1,6 @@
 # TDD-餐饮先付堂食（M11）
 
-状态：草稿（方案待用户确认，未开工）
+状态：已确认（12-21）；第 1 步已实现，2、3a、4 未开工；3b、5、6 依赖 M9，暂不做
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §6 M11、待定 P-1；[模块清单与流程](design/餐饮点餐-模块清单与流程.md) §1、§6「先付后吃」、待定 P-1～P-4；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) 任务 16、17、18
 上游 TDD：[主链](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（M3 入桌、M4 购物车、M5 下单、M8 结帐）、[事件与旁路](TDD-餐饮点餐事件与旁路.md)（`DINING_ORDER_PLACED` 归本文）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -69,6 +69,10 @@
 2. 端口加「取消未付订单」（包 `closeUnpaid`，按下单键或订单号）。
 3. 行业端口建的先付堂食单能被门店收款端点收（`admission_kind` 或放宽闸门）。
 4. 超时关单发 `STORE_ORDER_CANCELLED`（已在 M9 清单里）。
+
+订单域回覆（12-21）：第 4 项已做（`claude/focused-solomon-a16c38` 的 cb9fbe062，未进 v2）：超时关单在同一事务发 `StoreOrderCancelled`，
+`event="TIMEOUT"`、`caller=FOOD`，餐饮的 `DiningPaidEventConsumer` 收得到。1–3 排在 M9 TDD 步骤 7（7a 放开先付堂食与员工代下、
+7b 端口加取消未付订单、7c 行业单当面收款），在 M9 步骤 3 之后、6 之前，没开工。第 3a 步可以用这个事件做更快的触发，轮询照样兜底。
 
 ### 1.3 影响面
 
@@ -148,7 +152,7 @@
 
 | 步 | 内容 | 依赖 M9 | 契约变化 |
 |---|---|---|---|
-| 1 | 先付桌车与下单入口：先付会话建堂食车、同桌找同一辆车；下单入口校验前移（不合规在写批次之前拒）；批次冻结请求带桌号；绑定后先付不关车，「提交中」补做分先付后付；发 `DINING_ORDER_PLACED(PLACED)` | 否（零售建单那一步用替身测；在零售放开之前，先付堂食在入口就拒，见下） | 顾客建车、查车的返回加 `tableNo`；新事件 |
+| 1 | 先付桌车与下单入口：先付会话建堂食车、同桌找同一辆车；下单入口校验前移（不合规在写批次之前拒）；批次冻结请求带桌号；绑定后先付不关车，「提交中」补做分先付后付；发 `DINING_ORDER_PLACED(PLACED)` | 否（零售建单那一步用替身测；在零售放开之前，先付堂食在入口就拒，见下） | 新事件；会话权限多一个值 `TABLE_CART`；门店设定多一个能力值 |
 | 2 | 付清进厨房：结帐单放开 `QR` / `DINE_IN`；受理事件带桌号；出品、打印取批次的桌号 | 否 | 受理事件载荷加字段 |
 | 3a | 超时：扫 BOUND 的先付批次与它的结帐单，过了支付截止就用 `query` 查零售；查到 `PAY_TIMEOUT`/已取消 → 结帐单取消、批次作废、放限量、解锁车，发 `EXPIRED` 与先付结帐单事件；结帐单不再被反复领取 | 否（零售到期自己关单，餐饮查状态即可） | 新事件动作 |
 | 3b | 顾客主动取消没付的单：先调零售取消，再同 3a 收尾，发 `CANCELLED` | **是**（端口没有取消未付订单，M9 第 2 项）；在那之前顾客取消只能等到期 | 顾客取消的入参不变 |
@@ -158,7 +162,53 @@
 
 **在第 6 步之前**：第 1 步做完后先付堂食仍会在零售被拒；为了不再「先写批次、占限量才被拒」，入口按一个开关（门店设定能力清单加 `PREPAY_DINE_IN`，同 M3 的做法，不改表）判断：没开就在写批次之前拒，开了才往零售走。第 6 步在验收环境把这个开关打开。
 
+### 2.8 第 1 步：实际做法（12-21，已实现）
+
+用户确认的四项（「全部照建议」）：P-1 桌台图按待付批次推算、不写占台；先付门店员工开台这期不拒；桌号换库前放冻结请求；
+门店设定加 `PREPAY_DINE_IN` 入口开关。依赖 M9 的 3b、5、6 先不做。
+
+| 改了什么 | 落点 |
+|---|---|
+| 先付门店扫码入桌的会话权限多一个 `TABLE_CART`（原来只有 `TABLE_MENU`） | `DiningSessionServiceImpl#startCredentialSession` |
+| 入桌模块新增只读查询「这张桌上能用桌车的会话号」（没过期、没撤、不挂预点单） | `DiningSessionService#tableCartSessions`（接口默认抛不支持，只有同进程实现） |
+| 顾客建堂食车：会话有 `TABLE_CART` 时先问上面的查询，再在车表里按会话号找开着或提交中的 `QR` 堂食车，找到就返回那辆（几辆取最早） | `CheckCartServiceImpl#tableCart` |
+| 顾客看车、改车：不挂预点单的车，除了建车的会话，同桌、两边都有 `TABLE_CART` 的会话也认；顾客改这种车不再校验建车会话是否还活着 | `CheckCartServiceImpl#customer`、`#sameTable`、`#locked` |
+| 购物车对外：这辆车是不是先付桌车、在哪张桌 | `CheckCartService#prepayTable` |
+| 下单入口：先付 + 堂食时，车不是桌车（挂了预点单）或门店没开 `PREPAY_DINE_IN` → 拒（`PRICING_OWNER_UNSUPPORTED`），在锁车、写批次、占限量之前 | `DiningOrderServiceImpl#prepayDineIn` |
+| 先付桌车谁提交谁付：提交人要登录，不必是建车的人 | `DiningOrderServiceImpl#customerPlace` |
+| 批次冻结请求加 `tableNo` | `DiningOrderServiceImpl.Frozen` |
+| 先付堂食绑定后停在 BOUND（不要求受理），不做后付堂食那套冻结核对，不关车 | `DiningOrderServiceImpl#bind`、`#prepaidDineIn` |
+| 「提交中」超时补做：先付堂食 BOUND 的批次不算「已送出」，车不关也不解锁 | `CheckCartMapper#acceptedPlacementCount` |
+| 新事件 `DINING_ORDER_PLACED(PLACED)`：先付批次绑定的事务里发（自提的先付也发），路由到桌面同步，按桌号刷新 | `DiningOrderPlaced`、`FoodOutboxRouting`、`FoodTableSyncConsumer` |
+| 入口开关 | `StoreTradingOptions.PREPAY_DINE_IN`（商家端的门店设定接口不收，同 `POSTPAY_DEFER_RETAIL_ORDER`） |
+
+与 §2 的偏差：
+- §2.7 原写「顾客建车、查车的返回加 `tableNo`」：没加。端上要桌号可读桌面视图；省掉一处契约变化。
+- §2.1 的「车挂哪张桌」与设计一致；车上的 `FoodCartChanged` 事件只带预点单号，先付桌车改了行同桌**收不到**刷新信号（要么事件加桌号、要么等换库车上有桌号），留到第 4 步一起处理。
+
+窄缝：
+- 同桌两人同时第一次建车，可能各建一辆；之后都会找到最早那辆，晚的那辆没人再用。换库后车表加 `table_no` 与唯一键再堵。
+- 先付堂食在零售那边仍被拒（M9 第 1 项），所以开关现在不能在验收环境打开；单测里零售建单用的是替身。
+
 ## §5 对账三 · 实现 → 需求（测试）
+
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC1 | `DiningSessionTest#prepayStoreDoesNotLookForACheck`（补：会话有 `TABLE_CART`、同桌查询） | 见下 |
+| AC2 | `CartServiceTest#prepaySessionsAtOneTableShareOneTableCart`、`#sessionWithoutTableCartScopeKeepsItsOwnCart` | ✅ |
+| AC3 | `DiningOrderServiceTest#prepayDineInIsRefusedBeforeAnyWriteUntilTheStoreSwitchIsOn`、`#prepayDineInOnACheckIsRefusedEvenWithTheSwitch`、`#prepayDineInBindsUnpaidKeepsTheCartSubmittingAndFreezesTheTable` | ✅ |
+| AC3（车） | `CartServiceTest#staleSubmissionIsSettledByWhatHappenedToItsBatch`（补：先付堂食 BOUND 不关不解锁） | ✅ |
+| AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
+
+整套（12-21，`SHOP_TEST_DB=mysql`，backend 聚合 `-Pfood-embedded`）：food-core 872 条只有原有 2 个 `FoodSchemaValidatorTest` 失败；
+food-web 全过。改的过程中修了两处测试夹具：`CartServiceTest` 手建的批次表加 `pay_mode`、`fulfillment` 两列，
+`ClosedCartBuyerReadTest` 往这张表插数据改成带列名。food-server 没跑：插件单独构建要从 Nexus 取 backend 快照，离线取不到；
+装到共用的本机仓库会影响别的会话。food-server 没有改动，新加的接口方法都有默认实现。
+
+另：H2 把 JSON 列读回成带引号的字符串，`tableCartSessions` 解析时多解一层；购物车的 `hasScope` 没有这样做，
+所以在 H2 上入桌服务建出来的 `TABLE_CART` 会话购物车认不出（MySQL 上没有这个问题，购物车测试是直接用 SQL 写的会话）。
+
+没有测试覆盖的：`DINING_ORDER_PLACED` 在绑定事务里真的发出（下单测试的先付夹具不配发布器）；真实的购物车服务与下单服务接在一起送厨（下单测试里购物车仍是替身）。
 
 每步实现时填。测试命令与基线同主链 TDD：`food-core` 原有 2 个 `FoodSchemaValidatorTest` 失败，`food-server` 原有 9 失败 2 错误。
 
@@ -171,3 +221,4 @@
 | 日期 | 内容 |
 |---|---|
 | 2026-12-21 | 用户定 P-1：做完整的先付堂食 |
+| 2026-12-21 | 用户确认 §2.3、§2.4、§2.1、§2.7 四项照建议；从第 1 步开工，3b、5、6 先不做 |

@@ -91,9 +91,13 @@ public final class FoodMappers {
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN "
                 + "('PREPARED','PLACING','UNKNOWN','BOUND','ACCEPTED','" + FnbReturn.CANCEL_PENDING + "')")
         long activePlacementCount(@Param("entity") String entity, @Param("cart") String cart);
-        /** 这辆车名下已经绑定或受理的批次数：有的话车该是关着的。 */
+        /**
+         * 这辆车名下已经送出的批次数：有的话车该是关着的。先付堂食的批次绑定后还没付，不算（付清受理才算），
+         * 车留在「提交中」，超时作废时才能解锁（TDD-餐饮先付堂食 §2.2）。
+         */
         @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
-                + "AND cart_no=#{cart} AND deleted=0 AND status IN ('BOUND','ACCEPTED')")
+                + "AND cart_no=#{cart} AND deleted=0 AND (status='ACCEPTED' OR status='BOUND' "
+                + "AND NOT (pay_mode='PREPAY' AND fulfillment='DINE_IN'))")
         long acceptedPlacementCount(@Param("entity") String entity, @Param("cart") String cart);
         /** 后付不建零售订单的批次受理后没有订单对应，也算已送出。 */
         @Select("SELECT COUNT(*) FROM fnb_order_batch b LEFT JOIN fnb_core_order_binding o "

@@ -248,7 +248,7 @@
   也没有并发测试（锁排队靠原来的批次行锁语义，现在没变）。
 
 **换库本身还剩的**（都没做）：行业库建 17 张表（`V1__industry_design.sql`/`V2__industry_supplement.sql`、
-`FoodIndustryTables.NAMES`、`FoodSchemaValidator`、部署脚本）、mapper 换成 `IndustryTableMapper`、
+`FoodIndustryTables.NAMES`、`FoodSchemaValidator`、部署脚本）（另加两栏：批次表、购物车表的 `table_no`，先付堂食用，见 [TDD-餐饮先付堂食](TDD-餐饮先付堂食.md) §2.1）、mapper 换成 `IndustryTableMapper`、
 上面几处与下单服务、预点单、购物车服务改用行业库事务管理器、受理事件的发件箱要和批次同库、
 建车的唯一键与动作日志防重表、批次行单价与行应收两栏；验收环境建表与迁数据；交易库旧表删除要审查。
 代码一换，从 v2 构建的包就要求验收环境先有这 17 张表，所以代码切换和环境迁移要一起排。

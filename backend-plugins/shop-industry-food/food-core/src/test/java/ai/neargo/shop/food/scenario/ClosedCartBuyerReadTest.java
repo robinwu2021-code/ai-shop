@@ -35,7 +35,8 @@ class ClosedCartBuyerReadTest {
                 state.outage().set(true); // Historical reads cannot depend on the current catalog.
                 assertThatThrownBy(() -> state.service().customerGetCart(cart.cartNo(), buyer))
                         .isInstanceOf(BizException.class);
-                state.f().sql().update("INSERT INTO fnb_order_batch VALUES('MAIN','E','A',?,'B','OTHER','BOUND',0)",
+                state.f().sql().update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,cart_no,batch_no,buyer_no,status,deleted) "
+                        + "VALUES('MAIN','E','A',?,'B','OTHER','BOUND',0)",
                         cart.cartNo());
                 state.f().sql().update("INSERT INTO fnb_core_order_binding VALUES('MAIN','E','B','BOUND',0)");
                 assertThatThrownBy(() -> state.service().customerGetCart(cart.cartNo(), buyer))
@@ -85,7 +86,7 @@ class ClosedCartBuyerReadTest {
                         BigDecimal.ONE, null, null, List.of(), List.of());
                 var edited = state.service().customerReplaceLine(cart.cartNo(), "LINE", buyer,
                         new ReplaceCartLineReq(original, cart.version()), "first-line");
-                state.f().sql().update("INSERT INTO fnb_order_batch VALUES('MAIN','E','A',?,'B','BUYER','UNKNOWN',0)",
+                state.f().sql().update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,cart_no,batch_no,buyer_no,status,deleted) VALUES('MAIN','E','A',?,'B','BUYER','UNKNOWN',0)",
                         cart.cartNo());
                 var changed = new OrderLineInput("LINE", "MENU", "ITEM", "REV", "GOODS", "SKU",
                         new BigDecimal("2"), null, null, List.of(), List.of());

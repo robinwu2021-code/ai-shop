@@ -504,6 +504,9 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 if (!Objects.equals(check, guest.getCheckNo())
                                         || check != null && !hasScope(guest, "CHECK_CART"))
                                     missing();
+                                var shared = check == null && "DINE_IN".equals(req.fulfillment())
+                                        && req.scheduledAt() == null ? tableCart(guest) : null;
+                                if (shared != null) return new CartResultVO(view(shared, true));
                                 return new CartResultVO(
                                         view(
                                                 scheduled(
@@ -868,7 +871,9 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
         // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
-        owner(entity, store, row.getCheckNo(), row.getCheckNo() == null ? row.getSessionNo() : null, false);
+        // 顾客改不挂预点单的车：下面 customer 校验的是来访会话本身；先付桌车建车的会话过期了，同桌的人照样能改。
+        if (access == null || row.getCheckNo() != null)
+            owner(entity, store, row.getCheckNo(), row.getCheckNo() == null ? row.getSessionNo() : null, false);
         if (row.getCheckNo() != null && businessGuard != null) {
             businessGuard.assertMutableNow(entity, store, row.getCheckNo());
         }
@@ -951,8 +956,56 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         if (row.getCheckNo() != null) {
             if (!row.getCheckNo().equals(guest.getCheckNo()) || !hasScope(guest, "CHECK_CART"))
                 missing();
-        } else if (!number.equals(row.getSessionNo())) missing();
+        } else if (!number.equals(row.getSessionNo()) && !sameTable(row, guest)) missing();
         return guest;
+    }
+
+    /**
+     * 先付桌车（TDD-餐饮先付堂食 §2.1）：同桌扫码的人找同一辆车。先问入桌模块这张桌上能用桌车的会话，
+     * 再在购物车自己的表里按会话号找开着（或提交中）的堂食车，不跨模块连表。几辆时取最早的那辆。
+     * 并发首次建车可能各建一辆（换库后车上有桌号列，再加唯一键）；之后都会找到最早那辆。
+     */
+    private FnbCheckCart tableCart(FnbGuestSession guest) {
+        var sessionsAtTable = sessionService.get();
+        if (sessionsAtTable == null || guest.getCheckNo() != null || guest.getTableNo() == null
+                || !hasScope(guest, "TABLE_CART")) return null;
+        var numbers = sessionsAtTable.tableCartSessions(guest.getEntityNo(), guest.getStoreNo(), guest.getTableNo());
+        if (numbers.isEmpty()) return null;
+        var found = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
+                .eq(FnbCheckCart::getEntityNo, guest.getEntityNo())
+                .eq(FnbCheckCart::getStoreNo, guest.getStoreNo())
+                .isNull(FnbCheckCart::getCheckNo)
+                .eq(FnbCheckCart::getFulfillment, "DINE_IN")
+                .eq(FnbCheckCart::getOrderSource, "QR")
+                .in(FnbCheckCart::getStatus, "OPEN", "SUBMITTING")
+                .in(FnbCheckCart::getSessionNo, numbers)
+                .orderByAsc(FnbCheckCart::getId)
+                .last("LIMIT 1 FOR UPDATE"));
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /** 来访会话和建这辆车的会话坐同一张桌，而且两边都能用桌车。 */
+    private boolean sameTable(FnbCheckCart row, FnbGuestSession guest) {
+        if (row.getCheckNo() != null || row.getSessionNo() == null || guest.getCheckNo() != null
+                || guest.getTableNo() == null || !hasScope(guest, "TABLE_CART")
+                || !"DINE_IN".equals(row.getFulfillment()) || !"QR".equals(row.getOrderSource())) return false;
+        var creator = session(row.getEntityNo(), row.getStoreNo(), row.getSessionNo(), false);
+        return creator.getCheckNo() == null && hasScope(creator, "TABLE_CART")
+                && guest.getTableNo().equals(creator.getTableNo());
+    }
+
+    @Override
+    public String prepayTable(String entity, String store, String number) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        return scoped(() -> {
+            var row = head(entity, store, number, false);
+            if (row.getCheckNo() != null || row.getSessionNo() == null || !"DINE_IN".equals(row.getFulfillment())
+                    || !"QR".equals(row.getOrderSource())) return null;
+            var creator = session(entity, store, row.getSessionNo(), false);
+            return creator.getCheckNo() == null && hasScope(creator, "TABLE_CART") ? creator.getTableNo() : null;
+        });
     }
 
     private void authenticate(FnbGuestSession guest, CartAccess access) {

@@ -30,7 +30,9 @@ public final class FoodOutboxRouting {
                     // M10 P1 补发的三种原来只归档，P3 起由桌面同步消费
                     "DINING_SETTLEMENT_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
                     "FOOD_SESSION_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
-                    "FOOD_CART_CHANGED", Map.of(TABLE_SYNC_HANDLER, true));
+                    "FOOD_CART_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
+                    // M11 先付：同桌看到「等某人付款」
+                    "DINING_ORDER_PLACED", Map.of(TABLE_SYNC_HANDLER, true));
     public static final Set<String> ARCHIVE_ONLY =
             Set.of(
                     "PLATFORM:FOOD_DISH_CHANGED", "PLATFORM:FOOD_STORE_POLICY_PUBLISHED",
