@@ -61,6 +61,11 @@ public interface CheckCartService {
         return null;
     }
 
+    /** 本店有这张在用（ACTIVE）的桌：员工代客先付堂食选桌时核对（TDD-餐饮先付堂食 第 5 步）。只读。 */
+    default boolean activeTable(String entity, String store, String tableNo) {
+        return false;
+    }
+
     CartVersionVO replaceLine(String entity, String store, String cart, String source, String actor,
             ReplaceCartLineReq req, String key);
     CartVersionVO archiveLine(String entity, String store, String cart, String source, String actor,

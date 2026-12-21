@@ -32,13 +32,34 @@ public interface DiningOrderService {
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningOrderBatchVO recoverOriginal(String entity, String store, String number);
 
-    /** 先付堂食批次还没付、零售订单已经关了（到期或取消）就回零售订单号，否则回 null；只读，不写。 */
-    default String closedUnpaidPrepay(String entity, String store, String batchNo) {
+    /** 待付的先付堂食批次在零售的状态（TDD-餐饮先付堂食 第 3a、5 步）。{@code retailStatus} 是零售订单状态原值。 */
+    record UnpaidPrepay(String retailStatus, String paymentRootNo, String storeOrderNo) {
+        /** 没付就关了：到期自动关单或被取消。 */
+        public boolean closed() {
+            return "CANCELLED".equals(retailStatus) || "CLOSED".equals(retailStatus);
+        }
+
+        /** 已付：顾客线上付、店员当面收都算（零售两条路最后都把订单置已付）。 */
+        public boolean paid() {
+            return "PAID".equals(retailStatus);
+        }
+    }
+
+    /** 先付堂食批次还是待付（BOUND、不挂预点单）就按原身份读一次零售，否则回 null；只读，不写。 */
+    default UnpaidPrepay unpaidPrepay(String entity, String store, String batchNo) {
         return null;
     }
 
-    /** 零售已关的先付堂食批次作废：BOUND → CANCELLED 并发 {@code EXPIRED}，之后放限量、解锁车；回这次是否作废。 */
-    default boolean expirePrepaid(String entity, String store, String batchNo) {
+    /**
+     * 零售已关的先付堂食批次作废：BOUND → CANCELLED 并发 {@code DINING_ORDER_PLACED}（{@code action} 为
+     * {@code EXPIRED} 或 {@code CANCELLED}），之后放限量、解锁车；回这次是否作废。
+     */
+    default boolean expirePrepaid(String entity, String store, String batchNo, String action) {
         return false;
+    }
+
+    /** 顾客撤掉自己没付的先付堂食单（第 3b 步）：先让零售取消，再取消结帐单、作废批次、放限量、解锁车。 */
+    default DiningOrderBatchVO customerCancel(CartAccess access, String batchNo) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 }

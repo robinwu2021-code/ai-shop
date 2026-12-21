@@ -132,7 +132,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                 default -> failed++;
             }
         }
-        expirePrepaid(now);
+        reconcilePrepaid(now);
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
@@ -190,33 +190,39 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
 
     private CoreOrderBindingMapper bindings;
 
-    /** 装上后，零售的「门店订单取消」事件立刻作废对应的先付堂食批次；每轮轮询的超时扫描不靠它。 */
+    /** 装上后，零售的门店订单事件（已付、取消）立刻收尾对应的先付堂食批次；每轮轮询的扫描不靠它。 */
     public DiningTransactionRecoveryServiceImpl withPrepayExpiry(CoreOrderBindingMapper bindings) {
         this.bindings = bindings;
         return this;
     }
 
     /**
-     * 先付堂食超时（TDD-餐饮先付堂食 §2.7 第 3a 步）：绑定后超过五分钟还没付的批次，逐个问零售；零售已关单的，
-     * 先取消结帐单（结帐模块的事务），再作废批次、放限量、解锁车（下单模块）。一个没做成不挡后面的，下一轮重来。
+     * 先付堂食待付批次收尾（TDD-餐饮先付堂食 第 3a、5 步）：绑定后超过五分钟还待付的批次，逐个读零售一次——
+     * 已关单的先取消结帐单（结帐模块），再作废批次、放限量、解锁车（下单模块）；已付的（店员当面收、顾客扫店员出的码，
+     * 没有结帐单走受理）由结帐模块受理、关车。一个没做成不挡后面的，下一轮重来。
      */
-    private void expirePrepaid(LocalDateTime now) {
+    private void reconcilePrepaid(LocalDateTime now) {
         try {
             for (var batch : sql(() -> batches.unpaidPrepaidDineIn(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
-                expire(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());
+                reconcile(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "EXPIRED");
         } catch (RuntimeException unavailable) {
-            LOG.warn("FOOD prepaid dine-in expiry skipped: {}", unavailable.toString());
+            LOG.warn("FOOD prepaid dine-in reconcile skipped: {}", unavailable.toString());
         }
     }
 
-    /** 零售的门店订单取消事件：按门店订单号找到还没付的先付批次，同超时扫描一样收尾；返回作废的批次数。 */
-    public int expireCancelled(String entity, String storeOrderNo) {
+    /**
+     * 零售的门店订单事件（已付、取消）：按门店订单号找到还待付的先付批次，同轮询一样收尾，不等下一轮；返回处理了的批次数。
+     * 取消原因是餐饮撤单给的（{@link DiningOrderServiceImpl#CUSTOMER_CANCEL_REASON} 等），批次事件记 {@code CANCELLED}，否则记超时。
+     */
+    public int reconcileStoreOrder(String entity, String storeOrderNo, String reason) {
         if (bindings == null || entity == null || entity.isBlank() || storeOrderNo == null || storeOrderNo.isBlank())
             return 0;
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
         }
-        int expired = 0;
+        String action = DiningOrderServiceImpl.CUSTOMER_CANCEL_REASON.equals(reason)
+                || DiningOrderServiceImpl.STAFF_CANCEL_REASON.equals(reason) ? "CANCELLED" : "EXPIRED";
+        int done = 0;
         for (var binding : sql(() -> bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                 .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
                 .eq(FnbCoreOrderBinding::getEntityNo, entity)
@@ -226,19 +232,24 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                     .eq(FnbOrderBatch::getTenantNo, "MAIN")
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, binding.getBatchNo())));
-            if (batch != null && expire(entity, batch.getStoreNo(), batch.getBatchNo())) expired++;
+            if (batch != null && reconcile(entity, batch.getStoreNo(), batch.getBatchNo(), action)) done++;
         }
-        return expired;
+        return done;
     }
 
-    private boolean expire(String entity, String store, String batchNo) {
+    private boolean reconcile(String entity, String store, String batchNo, String action) {
         try {
-            var root = orders.closedUnpaidPrepay(entity, store, batchNo);
-            if (root == null) return false;
-            checkout.cancelClosedUnpaid(entity, store, root);
-            return orders.expirePrepaid(entity, store, batchNo);
+            var retail = orders.unpaidPrepay(entity, store, batchNo);
+            if (retail == null) return false;
+            if (retail.paid()) {
+                checkout.acceptPaidPrepay(entity, store, batchNo, retail.paymentRootNo(), retail.storeOrderNo());
+                return true;
+            }
+            if (!retail.closed()) return false;
+            checkout.cancelClosedUnpaid(entity, store, retail.paymentRootNo());
+            return orders.expirePrepaid(entity, store, batchNo, action);
         } catch (RuntimeException later) {
-            LOG.warn("FOOD prepaid dine-in expiry deferred: {} {}", batchNo, later.toString());
+            LOG.warn("FOOD prepaid dine-in reconcile deferred: {} {}", batchNo, later.toString());
             return false;
         }
     }

@@ -516,6 +516,44 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         });
     }
 
+    /**
+     * 先付堂食已在零售付清、不经顾客结帐单（第 5 步：店员当面收，或顾客扫店员出的码）：顾客还没开始付的结帐单取消，
+     * 受理批次（下单模块的受理，在批次库的事务里），再关车。顾客线上付着的结帐单不动，照常由完成付款收尾。
+     */
+    @Override
+    public void acceptPaidPrepay(String entity, String store, String batchNo, String root, String storeOrderNo) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(batchNo);
+        CartInputPolicy.key(root);
+        CartInputPolicy.key(storeOrderNo);
+        var batch = sql(() -> batch(entity, store, batchNo));
+        if (!prepaidDineIn(batch) || batch.getCheckNo() != null) throw conflict();
+        transaction(() -> {
+            for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                    .eq(FnbSettlement::getTenantNo, "MAIN")
+                    .eq(FnbSettlement::getEntityNo, entity)
+                    .eq(FnbSettlement::getStoreNo, store)
+                    .eq(FnbSettlement::getCoreCashierRef, root)
+                    .eq(FnbSettlement::getStatus, "FROZEN")
+                    .last("FOR UPDATE"))) {
+                if (chargeCount(row) != 0) continue;
+                row.setStatus("CANCELLED");
+                update(row);
+                settlementChanged(row, batch, storeOrderNo, "CANCELLED");
+            }
+            return null;
+        });
+        var accepted = sql(() -> acceptance.accept(batch, root, storeOrderNo));
+        try {
+            // 与绑定时关车同一个操作人（下单的人）
+            carts.closePlaced(entity, store, accepted.getCartNo(), accepted.getOperatorNo());
+        } catch (RuntimeException later) {
+            LOG.warn("[food] 先付堂食受理后关车没成，交给超时补做：{} {}", accepted.getBatchNo(), later.toString());
+        }
+    }
+
     @Override
     public DiningSettlementVO staffGet(String entity, String store, String actor, String number) {
         outside();

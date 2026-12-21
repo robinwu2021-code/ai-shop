@@ -25,6 +25,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
+import ai.neargo.shop.food.service.DiningOrderService.UnpaidPrepay;
 import ai.neargo.shop.food.service.DiningReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
@@ -515,6 +516,10 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                 + "'2026-10-23 09:00:00',?)", number, check, updatedAt);
     }
 
+    private static UnpaidPrepay retail(String status) {
+        return new UnpaidPrepay(status, "ROOT", "SO1");
+    }
+
     @Test
     void unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst() {
         run(s -> {
@@ -522,23 +527,40 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
             prepaid(s, "OPEN_RETAIL", null, "2026-10-23 11:40:00");
             prepaid(s, "FRESH", null, "2026-10-23 11:58:00");
             prepaid(s, "ON_CHECK", "CHECK1", "2026-10-23 11:00:00");
-            when(s.orders.closedUnpaidPrepay("E", "A", "STALE")).thenAnswer(call -> {
+            when(s.orders.unpaidPrepay("E", "A", "STALE")).thenAnswer(call -> {
                 outside();
-                return "ROOT";
+                return retail("CANCELLED");
             });
-            when(s.orders.expirePrepaid("E", "A", "STALE")).thenReturn(true);
+            when(s.orders.unpaidPrepay("E", "A", "OPEN_RETAIL")).thenReturn(retail("WAIT_PAY"));
+            when(s.orders.expirePrepaid("E", "A", "STALE", "EXPIRED")).thenReturn(true);
 
             s.service.recoverDue(10);
 
             var order = inOrder(s.orders, s.checkout);
-            order.verify(s.orders).closedUnpaidPrepay("E", "A", "STALE");
+            order.verify(s.orders).unpaidPrepay("E", "A", "STALE");
             order.verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
-            order.verify(s.orders).expirePrepaid("E", "A", "STALE");
+            order.verify(s.orders).expirePrepaid("E", "A", "STALE", "EXPIRED");
             // 零售还没关的只问不动；没过宽限期、挂在预点单上的不问
-            verify(s.orders).closedUnpaidPrepay("E", "A", "OPEN_RETAIL");
-            verify(s.orders, never()).expirePrepaid("E", "A", "OPEN_RETAIL");
-            verify(s.orders, never()).closedUnpaidPrepay(anyString(), anyString(), eq("FRESH"));
-            verify(s.orders, never()).closedUnpaidPrepay(anyString(), anyString(), eq("ON_CHECK"));
+            verify(s.orders).unpaidPrepay("E", "A", "OPEN_RETAIL");
+            verify(s.orders, never()).expirePrepaid(eq("E"), eq("A"), eq("OPEN_RETAIL"), anyString());
+            verify(s.checkout, never()).acceptPaidPrepay(anyString(), anyString(), anyString(), anyString(), anyString());
+            verify(s.orders, never()).unpaidPrepay(anyString(), anyString(), eq("FRESH"));
+            verify(s.orders, never()).unpaidPrepay(anyString(), anyString(), eq("ON_CHECK"));
+        });
+    }
+
+    @Test
+    void retailPaidWithoutASettlementIsAcceptedByCheckoutNotExpired() {
+        run(s -> {
+            // 第 5 步：店员当面收（或顾客扫店员的码）付清，没有结帐单走受理，由轮询或已付事件交给结帐模块受理
+            prepaid(s, "COUNTER", null, "2026-10-23 11:00:00");
+            when(s.orders.unpaidPrepay("E", "A", "COUNTER")).thenReturn(retail("PAID"));
+
+            s.service.recoverDue(10);
+
+            verify(s.checkout).acceptPaidPrepay("E", "A", "COUNTER", "ROOT", "SO1");
+            verify(s.checkout, never()).cancelClosedUnpaid(anyString(), anyString(), anyString());
+            verify(s.orders, never()).expirePrepaid(anyString(), anyString(), anyString(), anyString());
         });
     }
 
@@ -547,30 +569,33 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
         run(s -> {
             prepaid(s, "FIRST", null, "2026-10-23 11:00:00");
             prepaid(s, "SECOND", null, "2026-10-23 11:10:00");
-            when(s.orders.closedUnpaidPrepay(eq("E"), eq("A"), anyString())).thenReturn("ROOT");
+            when(s.orders.unpaidPrepay(eq("E"), eq("A"), anyString())).thenReturn(retail("CLOSED"));
             when(s.checkout.cancelClosedUnpaid("E", "A", "ROOT"))
                     .thenThrow(new IllegalStateException("down")).thenReturn(1);
 
             s.service.recoverDue(10);
 
-            verify(s.orders, never()).expirePrepaid("E", "A", "FIRST");
-            verify(s.orders).expirePrepaid("E", "A", "SECOND");
+            verify(s.orders, never()).expirePrepaid(eq("E"), eq("A"), eq("FIRST"), anyString());
+            verify(s.orders).expirePrepaid("E", "A", "SECOND", "EXPIRED");
         });
     }
 
     @Test
-    void retailCancelledEventExpiresTheBoundPrepaidBatchImmediately() {
+    void retailStoreOrderEventsReconcileTheBoundPrepaidBatchImmediately() {
         run(s -> {
             prepaid(s, "B1", null, "2026-10-23 11:59:00");
             s.f.sql().update("INSERT INTO fnb_core_order_binding(entity_no,binding_no,batch_no,payment_root_no,"
                     + "store_order_no,status) VALUES('E','BIND1','B1','ROOT','SO1','BOUND')");
-            when(s.orders.closedUnpaidPrepay("E", "A", "B1")).thenReturn("ROOT");
-            when(s.orders.expirePrepaid("E", "A", "B1")).thenReturn(true);
+            when(s.orders.unpaidPrepay("E", "A", "B1")).thenReturn(retail("CANCELLED"));
+            when(s.orders.expirePrepaid(eq("E"), eq("A"), eq("B1"), anyString())).thenReturn(true);
 
-            assertThat(s.service.expireCancelled("E", "SO1")).isEqualTo(1);
-            assertThat(s.service.expireCancelled("E", "OTHER")).isZero();
-
-            verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
+            // 餐饮撤单给零售的原因带回来：批次事件记撤单；别的原因（到期关单）记超时
+            assertThat(s.service.reconcileStoreOrder("E", "SO1", "FOOD_CUSTOMER_CANCEL")).isEqualTo(1);
+            verify(s.orders).expirePrepaid("E", "A", "B1", "CANCELLED");
+            assertThat(s.service.reconcileStoreOrder("E", "SO1", "PAY_TIMEOUT")).isEqualTo(1);
+            verify(s.orders).expirePrepaid("E", "A", "B1", "EXPIRED");
+            assertThat(s.service.reconcileStoreOrder("E", "OTHER", null)).isZero();
+            verify(s.checkout, times(2)).cancelClosedUnpaid("E", "A", "ROOT");
         });
     }
 }

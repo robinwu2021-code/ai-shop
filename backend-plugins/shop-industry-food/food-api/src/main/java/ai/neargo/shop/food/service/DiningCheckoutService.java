@@ -28,4 +28,12 @@ public interface DiningCheckoutService {
     default int cancelClosedUnpaid(String entity, String store, String paymentRootNo) {
         return 0;
     }
+
+    /**
+     * 先付堂食已在零售付清（店员当面收、或顾客扫店员出的码；第 5 步）：取消顾客还没开始付的结帐单，受理批次、关车。
+     * 零售已付由调用方读过；已受理的直接返回。
+     */
+    default void acceptPaidPrepay(String entity, String store, String batchNo, String paymentRootNo,
+            String storeOrderNo) {
+    }
 }

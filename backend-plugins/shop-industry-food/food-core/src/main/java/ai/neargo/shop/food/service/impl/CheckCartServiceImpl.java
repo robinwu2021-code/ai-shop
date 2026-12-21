@@ -24,6 +24,7 @@ import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
+import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
@@ -114,6 +115,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private final SeatMapper seats;
     private final TableOccupancyMapper occupancies;
     private final TableResourceLocks resources;
+    private final TableMapper tables;
     private final ActionLogMapper actions;
     private final RequestIdempotencyPort idem;
     private final CatalogService catalog;
@@ -146,6 +148,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         this.seats = seats;
         this.occupancies = occupancies;
         resources = new TableResourceLocks(areas, tables);
+        this.tables = tables;
         this.actions = actions;
         this.idem = idem;
         this.catalog = catalog;
@@ -1006,6 +1009,18 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             var creator = session(entity, store, row.getSessionNo(), false);
             return creator.getCheckNo() == null && hasScope(creator, "TABLE_CART") ? creator.getTableNo() : null;
         });
+    }
+
+    @Override
+    public boolean activeTable(String entity, String store, String tableNo) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(tableNo);
+        return scoped(() -> tables.selectCount(Wrappers.<FnbTable>lambdaQuery()
+                .eq(FnbTable::getEntityNo, entity)
+                .eq(FnbTable::getStoreNo, store)
+                .eq(FnbTable::getTableNo, tableNo)
+                .eq(FnbTable::getStatus, "ACTIVE")) > 0);
     }
 
     private void authenticate(FnbGuestSession guest, CartAccess access) {

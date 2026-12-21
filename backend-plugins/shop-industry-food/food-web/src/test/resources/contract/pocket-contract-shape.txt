@@ -112,7 +112,7 @@ POST /biz/x/food/returns/{returnNo}/kitchen
   -> HandledVO{operationNo:String,returnNo:String,kitchenStatus:String}
 POST /biz/x/food/stores/{storeNo}/batches
   path String
-  body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String}
+  body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String,tableNo:String}
   header Idempotency-Key:String
   -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long}
 POST /biz/x/food/stores/{storeNo}/carts

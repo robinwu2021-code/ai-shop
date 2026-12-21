@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doAnswer;
@@ -234,6 +235,35 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> c.service.cancelClosedUnpaid("E", "A", root)).isInstanceOf(BizException.class);
             assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
                     .isEqualTo("COLLECTING");
+        });
+    }
+    @Test void retailPaidAtTheCounterAcceptsTheBatchCancelsUntouchedSettlementsAndClosesTheCart() {
+        run(c -> {
+            // 第 5 步：员工代下的先付堂食，店员当面收在零售付清，没有结帐单走受理
+            c.db.sql().update("UPDATE fnb_order_batch SET source='POS',fulfillment='DINE_IN',operator_no='STAFF',"
+                    + "actor_realm='MERCHANT'");
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            verify(c.quotas).consume("E", "A", "B");
+            verify(c.carts).closePlaced("E", "A", "C", "STAFF");
+            // 重来（事件与轮询都到）：已受理的原样返回
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            verify(c.quotas, times(1)).consume("E", "A", "B");
+        });
+    }
+    @Test void retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst() {
+        run(c -> {
+            // 顾客扫码建了结帐单但没付，店员当面收：没付钱的结帐单取消，免得再被领取
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            create(c, "COUNTER-CREATE");
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            assertThat(settlementEvents(c)).extracting(DiningSettlementChanged::action)
+                    .containsExactly("STARTED", "CANCELLED");
         });
     }
     @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
