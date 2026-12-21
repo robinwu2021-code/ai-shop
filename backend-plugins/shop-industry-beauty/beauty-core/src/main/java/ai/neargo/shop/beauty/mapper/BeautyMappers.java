@@ -736,6 +736,34 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("expectedBindingRevision") long expectedBindingRevision,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        /**
+         * 未开工的任务作废：作废数量记满、状态 {@code VOIDED}，绑定版本不动（TDD-美业结账改走零售门店订单 规则 7：零售门店订单
+         * 全额退款后用）。版本、绑定版本或前态不符、已开工、工单已冻结或已结束都返回 0。
+         */
+        @Update(
+                """
+                UPDATE bty_service_task SET status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@VOIDED}', voided_qty=qty,
+                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND task_no=#{taskNo} AND deleted=0
+                AND version=#{expectedVersion} AND binding_revision=#{expectedBindingRevision}
+                AND status='${@ai.neargo.shop.beauty.entity.BtyServiceTask@PENDING}' AND started_at IS NULL AND done_qty=0
+                AND EXISTS (SELECT 1 FROM bty_work_order w
+                WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.entity_no=#{entityNo} AND w.store_no=#{storeNo}
+                AND w.work_order_no=bty_service_task.work_order_no AND w.deleted=0
+                AND bty_service_task.scope_revision<=w.scope_revision
+                AND w.status IN ('${@ai.neargo.shop.beauty.entity.BtyWorkOrder@OPEN}','${@ai.neargo.shop.beauty.entity.BtyWorkOrder@IN_SERVICE}')
+                AND w.scope_frozen=0)
+                AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NOT NULL
+                """)
+        int voidUnstarted(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("taskNo") String taskNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("expectedBindingRevision") long expectedBindingRevision,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
     }
 
     /** 任务步骤实例；调用者在本域短事务按根→任务→子行锁序操作。 */
@@ -1162,6 +1190,30 @@ WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{
         BtyServiceSubmission selectByStoreOrderForUpdate(
                 @Param("entityNo") String entityNo,
                 @Param("storeOrderNo") String storeOrderNo);
+
+        /**
+         * 恢复任务挑到期的零售门店订单送审行（规则 8，全部主体）：建单中、结果不明、取消中的观察时刻早于
+         * {@code placingBefore}，待付的早于{@code awaitingBefore}；最早观察的先来。观察时刻一律 UTC。
+         */
+        @Select(
+                """
+                <script>
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND deleted=0
+                AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND ((trade_state IN ('${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}',
+                    '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@UNKNOWN}',
+                    '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@CANCELLING}')
+                  AND trade_observed_at &lt;= #{placingBefore})
+                OR (trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@AWAITING_PAYMENT}'
+                  AND trade_observed_at &lt;= #{awaitingBefore}))
+                ORDER BY trade_observed_at, id
+                LIMIT <choose><when test="limit &gt; 0 and limit &lt;= 100">#{limit}</when><otherwise>0</otherwise></choose>
+                </script>
+                """)
+        List<BtyServiceSubmission> selectTradeDue(
+                @Param("placingBefore") LocalDateTime placingBefore,
+                @Param("awaitingBefore") LocalDateTime awaitingBefore,
+                @Param("limit") int limit);
 
         /** 预约线上付送审行里仍有效的那一行（交易进度在 {@code TradeState.ACTIVE}）；一个预约最多一行。 */
         String ACTIVE_PREPAY = """

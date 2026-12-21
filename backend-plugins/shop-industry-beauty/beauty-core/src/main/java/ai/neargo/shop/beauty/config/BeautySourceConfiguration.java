@@ -7,6 +7,8 @@ import ai.neargo.shop.beauty.service.impl.ServiceTaskPreparationServiceImpl;
 import ai.neargo.shop.beauty.service.ServiceTaskPreparationService;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.ServiceExecutionPreparationPort;
+import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
+import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.shop.beauty.job.ServiceExecutionRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,6 +42,7 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -237,6 +240,29 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new StoreSaleCheckout(db, query, orders, tasks, submissions, bindings, guards, storeOrders, products,
                 merchants, markets, clock);
+    }
+
+    /** 零售门店订单已付、取消、退款 → 送审行与任务（S4）；提交后通知型，恢复任务兜底。 */
+    @Bean
+    @ConditionalOnMissingBean(BeautyStoreOrderEventConsumer.class)
+    BeautyStoreOrderEventConsumer beautyStoreOrderEventConsumer(StoreSaleCheckout storeSaleCheckout, ObjectMapper json) {
+        return new BeautyStoreOrderEventConsumer(storeSaleCheckout, json);
+    }
+
+    @Bean(name = "beautyStoreSaleRecoveryJob")
+    @Profile("api")
+    @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout) {
+        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout);
+    }
+
+    @Bean(name = "beautyStoreSaleRecoveryDeclaration")
+    @Profile("api")
+    @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
+    JobDeclaration beautyStoreSaleRecoveryDeclaration() {
+        return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新", "beauty-core",
+                "*/30 * * * * *", true, 120, 120, true, false);
     }
 
     @Bean
