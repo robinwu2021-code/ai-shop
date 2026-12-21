@@ -37,6 +37,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
 import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
+import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
@@ -65,6 +66,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.SalesQuotaClaimServiceImpl;
+import ai.neargo.shop.food.service.support.FrozenQuoteLines;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuIdentityFact;
@@ -117,6 +119,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     private static final String DIGEST = "d".repeat(64);
     private static final Clock CLOCK =
             Clock.fixed(Instant.parse("2026-10-23T12:00:00Z"), ZoneOffset.UTC);
+
+    /** 门店设定替身返回的能力清单；要测开关的用例在 run 之前改它。 */
+    private List<String> capabilities = List.of();
 
     private record Context(
             Fixture fixture,
@@ -352,7 +357,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                         "UTC",
                                                         240,
                                                         postpay ? "POSTPAY" : "PREPAY",
-                                                        List.of(),
+                                                        capabilities,
                                                         0);
                                             });
                             var quotas =
@@ -1177,6 +1182,46 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForList("SELECT * FROM fnb_order_line WHERE batch_no=? ORDER BY id", first.batchNo())).isEqualTo(firstLines);
             assertThat(db.queryForList("SELECT a.* FROM fnb_core_line_allocation a JOIN fnb_order_line l ON l.entity_no=a.entity_no AND l.food_line_no=a.food_line_no WHERE l.batch_no=? ORDER BY a.id", first.batchNo())).isEqualTo(firstAllocations);
             assertThat(db.queryForMap("SELECT * FROM fnb_core_order_binding WHERE batch_no=?", first.batchNo())).isEqualTo(firstBinding);
+        });
+    }
+
+    @Test
+    void deferredPostpayDineInIsAcceptedWithoutARetailOrder() {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        run(true, true, true, c -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "DEFERRED-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            assertThat(placed.orderNo()).isNull();
+            var db = c.fixture.sql();
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class)).isPositive();
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_order_binding", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_line_allocation", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
+            assertThat(db.queryForList("SELECT status FROM fnb_sales_quota_claim", String.class))
+                    .containsOnly("CONSUMED");
+            // 行金额不落库：从冻结的试算结果算，各行相加等于批次应收
+            var lines = FrozenQuoteLines.receivableBySourceLine(new ObjectMapper(),
+                    db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
+            assertThat(lines.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(1010L);
+            // 同键重试、恢复作业都不去找零售
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffRequest(), "DEFERRED-1").batchNo())
+                    .isEqualTo(placed.batchNo());
+            assertThat(c.service.recoverOriginal("E", "A", placed.batchNo()).status()).isEqualTo("ACCEPTED");
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class))
+                    .isEqualTo((long) lines.size());
+        });
+    }
+
+    @Test
+    void theSwitchOnlyCoversDineInOnACheck() {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        // 先吃后付的自提：照旧建零售订单
+        run(true, true, false, c -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "PICKUP-1");
+            assertThat(placed.orderNo()).isNotNull();
+            assertThat(c.coreCalls).hasValue(1);
         });
     }
 
