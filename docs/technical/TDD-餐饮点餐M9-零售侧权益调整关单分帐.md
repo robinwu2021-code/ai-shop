@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、6、7a（顾客部分）、7b 已实现；步骤 2、3、7c 卡在设计（见各节）
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、6、7a、7b、7c 已实现；步骤 2、3 等支付服务（见各节）
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -135,17 +135,32 @@
 |---|---|---|
 | 7a | `IndustryOrderServiceImpl#placeForService` 放开「先付 + 堂食」，含员工代下、无买家的先付。**登录顾客部分已实现**；员工代下、无买家的先付没做：无买家要走「匿名方」（`placeOriginal:331` 匿名方只收后付），付款人为空的先付单要和 7c 一起定 | `:286-288` 只收 POSTPAY；顾客侧要求登录买家（`:1447-1487`）；SKU 履约要含堂食（`:1055`）；`validateStaff`（`:1413`）只收 POSTPAY |
 | 7b | `IndustryOrderPort` 加「取消未付订单」，按下单键或订单号，包 `OrderService.closeUnpaid`。**已实现**：`cancelUnpaid(identity, orderNo, reason)`，身份按 `get` 核对；按下单键的用 `query` 先取订单号。远程内部接口（`IndustryOrderInternalApi`）没加，独立部署时是缺省的「不支持」 | 现有 `cancel`/`cancelForStore` 对已 BOUND 的拒绝（`:594`） |
-| 7c | 员工能当面收行业端口建的单的款 | 行业单 `admission_kind` 默认 `LEGACY_FUNDED`（`StoreOrderWriter:26`），门店收款两个端点只认 `STORE_SALE`（`StoreOrderGate.COLLECTABLE`） |
+| 7c | 员工能当面收行业端口建的单的款（**12-21 用户定：连支付单标已付**，方案见下） | 行业单 `admission_kind` 默认 `LEGACY_FUNDED`（`StoreOrderWriter:26`），门店收款两个端点只认 `STORE_SALE`（`StoreOrderGate.COLLECTABLE`） |
 | 7d | 超时关单发取消事件 | **已由步骤 5 做完**（`cb9fbe062`，`event=TIMEOUT`） |
 
 7b 走 `closeUnpaid`，取消同样发步骤 5 的事件（`event=TIMEOUT`，原因用调用方给的）。
 
-**7c 卡在设计**：先付行业单有自己的合并支付单（在线支付、`FOOD_CHECK`、有支付截止）。只放开门店收款的话，钱记在门店订单上、
-子单付清，但合并支付单仍是待付——到截止时 `closeOne` 会关它、释放库存与券、关支付单，而顾客已经付了。要么当面收款时连合并支付单一起置付清
-（像美业 V4 对 1:1 合并支付单那样），要么员工代客先付不建合并支付单、直接建门店销售单。要用户定。7c 涉及准入种类与收款闸，可能改状态机写入条件（`StatusCasMapper.casOrder` 只认 `LEGACY_FUNDED`、`STORE_SALE`），开工前单独确认。
-排在步骤 3 之后、6 之前；每项单独确认后做。
+**7c 方案（12-21 用户定：「连支付单标已付」，不另建门店销售单；已实现，12-21）**：
 
-### 建议顺序
+- 收款入口：餐饮先付单（`caller=FOOD`、`admission_kind=LEGACY_FUNDED`、`order_kind=NORMAL`，新条件 `StoreOrderGate.FOOD_PREPAY`）
+  与原来的 `COLLECTABLE` 合成 `COUNTER`（当面收款）。出码 / 付款链接、指定终端收款、现金记录、入帐、收款对帐这几处改用 `COUNTER`；
+  **退款各处不动**（仍是 `COLLECTABLE`）：线上已付的餐饮先付单不能因此走门店退款；当面收过款的餐饮先付单怎么退，另行处理（§6 偏差）。
+- 付清：钱收够时，餐饮先付单不走零售的 P1（结帐即完成），改走与线上付款相同的结果——
+  合并支付单经状态机新边 **P7 `COUNTER_COLLECTED`（WAIT_PAY → PAID，商家）** 置已付，记 `pay_trade_no = COUNTER:<门店订单号>` 作当面收款标记；
+  门店订单经 `PAY_CONFIRMED` 进待履约（与线上付款同一条边，厨房照常做）；发 `OrderPaid`、`SubOrderPaid`、`StoreOrderPaid(caller=FOOD)`（餐饮据此受理）；
+  提交后关掉在线支付单（`FOOD_CHECK`，支付侧关前查单，已付不关）。餐饮菜品不锁核心库存，券要等步骤 3，这两样无可确认。
+- 竞态：
+  - 超时关单 ↔ 当面收齐：两边都先锁合并支付单再锁门店订单（`lockStoreSale` 对餐饮先付单先锁合并支付单），谁先谁赢；
+    关单先赢 → 门店订单已取消，随后到的钱按现有规则记 LATE、自动原路退。
+  - 收款进行中到点：`closeOne` 见到该单有进行中的收款尝试（出码 / 终端，`ord_terminal_payment` 未了结）就这一轮不关，下一轮再看。
+  - 当面收齐后顾客又在线付成功：线上付款结果见合并支付单已付且带当面收款标记，记为晚到（`recordLateOnline`，LATE），自动原路退。
+  - 线上先付后又当面收：收款入口要求门店订单待付款，直接拒；已出的码后付进来按现有规则记 DUPLICATE（人工退）。
+  - 重复收款：同一支付单号只入帐一次（现有唯一键）；同单同时只有一笔在收（现有 `active_key`）。
+- 7a 员工代下、无买家的先付（同一口径）：`placeForService` 员工也可先付堂食；`placeOriginal` 匿名方（无买家）允许先付堂食；
+  这类单只能当面收（没有买家能在线付），超时照常关。
+- 不改库表：状态机加一条边、合并支付单写已有列。
+
+### 建议顺序### 建议顺序
 5 → 1 → 4 → 2 → 3 → 6。前三步小、互不依赖、立刻能给 M11 和 M8+ 用；2、3 是主体；6 等 D-1、W-3 定了再开。
 
 ## §5 对账三 · 实现 → 需求（测试）
@@ -166,6 +181,18 @@
 | AC6 | `StoreOrderCollectionServiceTest#splitShareCollectsOnlyThatShare`（带份额编号应收 = 该份剩余；没装分帐服务拒） | 绿 |
 | AC6 | `TradeSchemaMysqlTest`（空库 V1–V6、存量库 V2–V6；一单两个已确认方案撞唯一键；两个单号都空撞检查约束） | 本机 MySQL 绿 |
 
+| 7c | `FoodPrepayCounterCollectionTest#counterCollectionPaysThePayGroup`（分两笔收齐：合并支付单 PAID、交易号 `COUNTER:<门店订单号>`、门店订单 WAIT_FULFILL、发 `StoreOrderPaid(caller=FOOD)`；随后关单不动它） | 先红（挂不上）后绿，H2 与 MySQL |
+| 7c | `#closeFirstMakesTheCollectionLate`（关单先赢：门店订单已取消，后到的钱记 LATE、不发 `StoreOrderPaid`）；`#openCollectionAttemptHoldsTheClose`（有在收的尝试，这一轮不关）；`#postpayBatchIsNotCounterCollectable` | 先红后绿，H2 与 MySQL |
+| 7c | `OrderPaymentResultServiceTest#onlinePaymentAfterCounterCollectionIsRecordedAsLate`（带当面收款标记的已付单，线上付款记晚到；普通已付单仍回 DUPLICATE） | 绿 |
+| 7c | `MachineTablesTest#payment`（P7 `COUNTER_COLLECTED`：WAIT_PAY → PAID，商家） | 先红后绿 |
+| 7a | `IndustryOrderServiceTest` 参数表加「100,PREPAY,true,0,DINE_IN」（员工代下先付堂食；员工自取入口仍拒先付） | 绿 |
+
+7c、7a 回归：`IndustryOrderServiceTest` 32、`OrderPaymentResultServiceTest` 21、`StoreOrderCollectionServiceTest` 12、`PaymentCollectionAttachTest` 2、
+`StoreOrderCollectionReconcileJobTest` 5、`StoreTerminalPaymentReconcileJobTest` 2、终端收款 / 退款控制器 6 / 5、`BizOfflineRecordFlowTest` 31、
+`OfflinePayFlowTest` 11、`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2、
+`StoreOrderProjectionTest` 11（1 跳过）、`StoreOrderPaymentK2Test` 2、`StoreOrderSplitFlowTest` 3 全过；`ArchitectureTest` 仍是旧的 3 红。
+无买家（匿名方）的先付只放开了判断，单测没覆盖（要整套匿名方替身），留给餐饮侧场景测试。
+
 步骤 6 回归：`StoreOrderPaymentK2Test` 2（H2、MySQL）、`StoreOrderCollectionServiceTest` 12、`BizEndpointPermTest` 13、`StoreScopedDailyRoutesFlowTest` 32、
 `PocketRoutesAdmissionTest` 1 全过；`ArchitectureTest` 29 中 3 红，与步骤 5 时同样三条、都是旧的（paybridge 实现类位置、营销依赖促销、`OnlinePaymentService`）。
 `SHOP_TEST_TRADE_DB=separate` 下这类用 `JdbcTemplate` 直接灌单的测试（含原有 K2）都对不上库，不作数。
@@ -180,6 +207,18 @@
 步骤 5 回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
 ## §6 对账二 · 设计 → 实现
+
+**步骤 7c、7a**：`StoreOrderGate`（新 `FOOD_PREPAY`、`COUNTER`）；出码 / 付款链接（`StoreOrderCollectionService`）、指定终端
+（`StoreTerminalPaymentServiceImpl#requireOrder`）、入帐与现金（`StoreOrderSettlementServiceImpl#attachCollection`、`lockStoreSale`）、收款对帐任务、
+分帐改认 `COUNTER`；退款各处、门店订单详情（`StoreOrderServiceImpl#get`）不动。`PaymentEvent`/`PaymentMachine` 加 P7；
+`StoreOrderSettlementServiceImpl#settle` 餐饮先付分支（`payGroupCollected`、`PAY_CONFIRMED`、提交后关在线支付单）；
+`OrderServiceImpl#closeOne` 加 `counterCollecting`（在收或已收部分款不关）；`OrderPaymentResultServiceImpl` 已付且带标记的线上付款走晚到；
+`IndustryOrderServiceImpl`（`validateStaff` 堂食可先付、`placeForService` 员工先付堂食、匿名方先付堂食）。
+偏差：① 当面收过款的餐饮先付单**怎么退没做**：退款各处仍只认 `COLLECTABLE`，要退得走人工或后续补门店退款口径。
+② 已收部分款的餐饮先付单到点不关，一直待付，要店员收齐或人工处理（不能自动关，关了钱就晾着）。
+③ 线上付款结果推送丢了、只靠对帐补单（`markPaid`）时，已付单直接幂等返回，不会记晚到——第二笔线上钱要人工发现。
+④ 当面收齐后线上先已出过码又付了门店码：按现有规则记 DUPLICATE（人工退），不自动退。
+⑤ 门店订单详情端点没放开，店员端看餐饮先付单仍走餐饮自己的界面。
 
 **步骤 6**：交易库 `V6__split_plan_store_order.sql` 与三份同表 DDL（设计、MySQL 测试、美业测试）；`OrdSplitPlan` 重生；H2 `schema-test-extra.sql` 加两表并重生
 `schema-mysql-test.sql`；`StoreMapperScanConfig` 默认装两个分帐 Mapper（同终端收款的做法）。新增 `StoreOrderSplitService(Impl)`、`BizStoreOrderSplitController`
@@ -207,5 +246,6 @@ near-pay 回调只带支付单号，要按码认份得再加一列，没加。�
 ## §7 确认与完成
 
 - 2026-12-21：草稿交用户确认 §2 待定 W-1、W-2、W-3、D-1 与顺序。
+- 2026-12-21：用户定 7c「连支付单标已付」，7a 员工代下、无买家的先付同一口径；已实现。
 - 2026-12-21：用户「批准 DDL」（步骤 6 审查单），已按单落 V6 并实现分帐。
 - 2026-12-21：用户「全部照建议」：W-1 试算＋按试算建单；W-2 储值当付款方式；D-1 不加状态；W-3 加 `store_order_no` 列，但交易库 DDL 仍先列审查单、独立审查、用户批准，批准前不改。按 5→1→4→2→3→6 开工。

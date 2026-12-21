@@ -136,7 +136,7 @@ public class StoreOrderCollectionService {
         }
         return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
                 .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
-                .eq("store_order_no", orderNo).apply(StoreOrderGate.COLLECTABLE)));
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.COUNTER)));
     }
 
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {

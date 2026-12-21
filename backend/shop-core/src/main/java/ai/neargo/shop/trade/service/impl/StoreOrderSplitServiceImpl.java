@@ -247,7 +247,7 @@ public class StoreOrderSplitServiceImpl implements StoreOrderSplitService {
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
                 .eq("store_order_no", storeOrderNo).last("FOR UPDATE"));
         if (sub == null) throw notFound();
-        if (open && (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !StoreOrderGate.collectable(sub)))
+        if (open && (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || !StoreOrderGate.counter(sub)))
             throw invalid();
         return sub;
     }

@@ -16,6 +16,9 @@ import ai.neargo.shop.trade.entity.OrdOfflineRecord;
  */
 public interface StoreOrderSettlementService {
 
+    /** 餐饮先付单当面收齐时合并支付单的交易号前缀（餐饮点餐 M9 步骤 7c）：后面接门店订单号；线上付款结果见到它就把线上那笔记晚到 */
+    String COUNTER_TRADE_PREFIX = "COUNTER:";
+
     /**
      * 现金记录写进本店、挂在 {@code orderNo} 上之后（调用方事务内、记录已插入）：是门店零售单就校验状态与币别并跑付清判断。
      * 不是门店零售单什么都不做。门店零售单已付清或已取消回 {@code STORE_ORDER_STATE_INVALID}，币别不同回

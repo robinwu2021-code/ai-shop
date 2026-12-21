@@ -4208,6 +4208,10 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return false;
         }
+        if (counterCollecting(order)) {
+            log.info("[close] {} 有当面收款进行中或已收部分款，这一轮不关", order.getPayGroupNo());
+            return false;
+        }
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
         /*
          * 状态先改再释放：**改失败（并发下已被支付）就不该释放**。
@@ -4276,6 +4280,23 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             }
         }
         return true;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
+
+    /**
+     * 餐饮点餐 M9 步骤 7c：餐饮先付单正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点也不关 ——
+     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；下一轮再看。
+     */
+    private boolean counterCollecting(OrdOrder order) {
+        var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::foodPrepay).toList();
+        if (subs.isEmpty()) return false;
+        var attempts = counterAttempts == null ? null : counterAttempts.getIfAvailable();
+        var settled = storeSettlements == null ? null : storeSettlements.getIfAvailable();
+        return subs.stream().anyMatch(sub -> attempts != null && attempts.hasActive(sub.getStoreOrderNo())
+                || settled != null && settled.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                        sub.getCurrency()) > 0);
     }
 
     /** 按单号关一笔待支付的单。已经不是待支付就当没事发生 —— 对账每轮都可能再撞到它 */

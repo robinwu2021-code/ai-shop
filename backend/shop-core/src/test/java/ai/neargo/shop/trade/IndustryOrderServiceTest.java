@@ -323,8 +323,9 @@ class IndustryOrderServiceTest {
         "100,POSTPAY,true,20,STORE_PICKUP",
         "100,POSTPAY,true,20,DINE_IN",
         "0,POSTPAY,true,0,DINE_IN",
-        // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）
-        "100,PREPAY,false,0,DINE_IN"
+        // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
+        "100,PREPAY,false,0,DINE_IN",
+        "100,PREPAY,true,0,DINE_IN"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
             long price, Mode mode, boolean staff, long discount, String fulfillment) {
@@ -566,13 +567,17 @@ class IndustryOrderServiceTest {
                                 : PricingSnapshotHash.of(command));
         verify(admission).requireFulfillmentAllowed("E", fulfillment, null);
         if (Fulfillments.DINE_IN.equals(fulfillment) && staff) {
+            // 员工自取入口只收后付：先付堂食的单拿去重放，先被入口拒（步骤 7a 只放开堂食）
             assertThatThrownBy(() -> service.placeForStore(command, "KEY"))
                     .isInstanceOfSatisfying(
                             BizException.class,
                             failure ->
-                                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            assertThat(service.placeForDiningRoom(command, "KEY").orderNo())
-                    .isEqualTo(result.orderNo());
+                                    assertThat(failure.errorCode()).isEqualTo(mode == Mode.PREPAY
+                                            ? ErrorCode.PRICING_OWNER_UNSUPPORTED : ErrorCode.CONFLICT));
+            // 先付单的重放回查合并支付单，这里的替身没有模拟，只验后付
+            if (mode == Mode.POSTPAY)
+                assertThat(service.placeForDiningRoom(command, "KEY").orderNo())
+                        .isEqualTo(result.orderNo());
         }
         assertThat(writtenOrder.get().getGoodsAmount()).isEqualTo(goodsAmount);
         assertThat(writtenOrder.get().getDiscountAmount()).isEqualTo(discount);
