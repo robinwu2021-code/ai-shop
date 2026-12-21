@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="13">
+  <title>实时通知模块（SSE）架构</title>
+  <desc>业务域（餐饮、打印、支付、通用消息）在事务提交后经 RealtimeNotifier 投递通知：MQ 首选，其次内部 HTTP，嵌入时可直接调本进程服务。模块接收后按业务代码 × 端代码路由，MESSAGE 类先落收件箱，再经 MessageBroker 广播扇出到每个模块实例。每个实例的连接中枢持有本实例上的 SSE 连接，按主题与范围过滤，经每连接有界队列写出。客户端收到 refresh 拉视图，收到 task 走原有 claim/acknowledge 租约，收到 feed 按游标续传。三端：收银与服务员 POS（Pocket 安卓、b-app）、顾客 H5 与小程序（c-app）、打印代理。</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+  </defs>
+  <rect x="0" y="0" width="960" height="560" fill="#fff"/>
+
+  <!-- 业务域 -->
+  <text x="20" y="28" font-weight="bold">① 业务域（只依赖 realtime-api，提交后投递）</text>
+  <rect x="20" y="40" width="200" height="56" rx="6" fill="#eef5ff" stroke="#4a7bd0"/>
+  <text x="32" y="62">餐饮：FoodDeviceRefresh</text><text x="32" y="82" fill="#555">kitchen/station/queue/table</text>
+  <rect x="240" y="40" width="200" height="56" rx="6" fill="#eef5ff" stroke="#4a7bd0"/>
+  <text x="252" y="62">餐饮通知、工位语音</text><text x="252" y="82" fill="#555">fnb_notice_delivery 等（租约）</text>
+  <rect x="460" y="40" width="200" height="56" rx="6" fill="#eef5ff" stroke="#4a7bd0"/>
+  <text x="472" y="62">打印中心</text><text x="472" y="82" fill="#555">attempt 可领（租约）</text>
+  <rect x="680" y="40" width="260" height="56" rx="6" fill="#eef5ff" stroke="#4a7bd0"/>
+  <text x="692" y="62">收款回执 / 站内信未读</text><text x="692" y="82" fill="#555">有序持久日志（游标续传）</text>
+
+  <!-- publisher -->
+  <rect x="20" y="130" width="920" height="44" rx="6" fill="#f6f6f6" stroke="#888"/>
+  <text x="34" y="157">RealtimeNotifier.send(RealtimeNotice{bizCode, noticeId, scope, target})  ①MQ 首选 · ②POST /internal/realtime/v1/notices · ③本进程 service</text>
+  <line x1="120" y1="96" x2="120" y2="130" stroke="#555" marker-end="url(#a)"/>
+  <line x1="340" y1="96" x2="340" y2="130" stroke="#555" marker-end="url(#a)"/>
+  <line x1="560" y1="96" x2="560" y2="130" stroke="#555" marker-end="url(#a)"/>
+
+  <!-- broker -->
+  <rect x="300" y="200" width="360" height="44" rx="6" fill="#fff6e5" stroke="#d09a2a"/>
+  <text x="314" y="227">接收 realtime-ingest（持久）→ 路由 → 广播 realtime-fanout</text>
+  <line x1="480" y1="174" x2="480" y2="200" stroke="#555" marker-end="url(#a)"/>
+
+  <!-- instances -->
+  <rect x="20" y="276" width="440" height="130" rx="8" fill="#eefaf0" stroke="#3a9a55"/>
+  <text x="34" y="298" font-weight="bold">模块实例 A（嵌入主程序 / 独立 jar）</text>
+  <text x="34" y="322">连接表：connectionId → 端代码、身份、业务代码、范围</text>
+  <text x="34" y="344">过滤（业务代码 × 端代码 × 门店 × 目标）→ 合并 → 入队</text>
+  <text x="34" y="366">写线程（虚拟线程）· 心跳 15s · 写超时 5s · 满即断</text>
+  <text x="34" y="388">兜底 30s：重核验 + 全量 / 任务提醒 / 未 ack 消息重推</text>
+  <rect x="500" y="276" width="440" height="130" rx="8" fill="#eefaf0" stroke="#3a9a55"/>
+  <text x="514" y="298" font-weight="bold">模块实例 B（同上）</text>
+  <text x="514" y="322">无需粘性：重连到任一实例都先收 ready + 全量</text>
+  <text x="514" y="344">MESSAGE 收件箱 rt_inbox：租约 + ack</text>
+  <line x1="400" y1="244" x2="260" y2="276" stroke="#555" marker-end="url(#a)"/>
+  <line x1="560" y1="244" x2="700" y2="276" stroke="#555" marker-end="url(#a)"/>
+
+  <!-- nginx -->
+  <rect x="20" y="430" width="920" height="30" rx="4" fill="#f3f0fa" stroke="#7a5cc0"/>
+  <text x="34" y="450">nginx / CLB：proxy_buffering off · X-Accel-Buffering: no · proxy_read_timeout 300s · gzip 不压 text/event-stream</text>
+  <line x1="240" y1="406" x2="240" y2="430" stroke="#555"/>
+  <line x1="720" y1="406" x2="720" y2="430" stroke="#555"/>
+
+  <!-- clients -->
+  <rect x="20" y="484" width="220" height="60" rx="6" fill="#fdf0f0" stroke="#c05050"/>
+  <text x="32" y="506">收银 / 服务员 POS</text><text x="32" y="526" fill="#555">Pocket OkHttp · b-app</text>
+  <rect x="260" y="484" width="220" height="60" rx="6" fill="#fdf0f0" stroke="#c05050"/>
+  <text x="272" y="506">顾客 H5（fetch 流）</text><text x="272" y="526" fill="#555">X-Food-Session 头</text>
+  <rect x="500" y="484" width="220" height="60" rx="6" fill="#fdf0f0" stroke="#c05050"/>
+  <text x="512" y="506">微信小程序</text><text x="512" y="526" fill="#555">enableChunked 分块</text>
+  <rect x="740" y="484" width="200" height="60" rx="6" fill="#fdf0f0" stroke="#c05050"/>
+  <text x="752" y="506">打印代理 / 厨显</text><text x="752" y="526" fill="#555">设备凭证 · 只收唤醒</text>
+  <line x1="130" y1="460" x2="130" y2="484" stroke="#555" marker-end="url(#a)"/>
+  <line x1="370" y1="460" x2="370" y2="484" stroke="#555" marker-end="url(#a)"/>
+  <line x1="610" y1="460" x2="610" y2="484" stroke="#555" marker-end="url(#a)"/>
+  <line x1="840" y1="460" x2="840" y2="484" stroke="#555" marker-end="url(#a)"/>
+</svg>
