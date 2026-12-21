@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
@@ -258,7 +259,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                         request.scopeHash(),
                         request.lines(),
                         catalog,
-                        "MANUAL_OFFLINE",
+                        StoreOrderValues.Admission.MANUAL_OFFLINE,
                         request.operation().operationNo(),
                         customer,
                         "MERCHANT_RECORDED_IN_PERSON",
@@ -278,7 +279,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         operation.setBuyerNo(customer.userNo());
         operation.setGuestNo(customer.guestNo());
         operation.setIdentityRevision(customer.identityRevision());
-        operation.setAdmissionKind("MANUAL_OFFLINE");
+        operation.setAdmissionKind(StoreOrderValues.Admission.MANUAL_OFFLINE);
         operation.setPurchaseAuthority("MERCHANT_RECORDED_IN_PERSON");
         operation.setAuthorityNamespaceHash(namespace);
         operation.setActorNo(actor.actorNo());
@@ -488,7 +489,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                         confirmation.setGuestNo(customer.guestNo());
                                         confirmation.setIdentityRevision(
                                                 customer.identityRevision());
-                                        confirmation.setAdmissionKind("MANUAL_OFFLINE");
+                                        confirmation.setAdmissionKind(StoreOrderValues.Admission.MANUAL_OFFLINE);
                                         confirmation.setPurchaseAuthority(
                                                 "MERCHANT_RECORDED_IN_PERSON");
                                         confirmation.setAuthorityNamespaceHash(namespace);
@@ -691,7 +692,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private static void requireCounter(OrdCheckoutOperation op) {
         if (op == null
                 || !"MERCHANT_RECORDED_IN_PERSON".equals(op.getPurchaseAuthority())
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())) {
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_CONFIRMATION_REQUIRED);
         }
     }
@@ -733,7 +734,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 priceQuotes.checkoutOperation(
                                         request.operation().caller(),
                                         request.operation().operationNo()));
-        if (operation != null && "MANUAL_OFFLINE".equals(operation.getAdmissionKind())) {
+        if (operation != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(operation.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
         }
         return payments.initiatePayment(request);
@@ -751,18 +752,18 @@ public class CheckoutServiceImpl implements CheckoutService {
 
     @Override
     public CheckoutQuote prepare(CheckoutScope scope, PrepareCheckoutReq request) {
-        return prepareOwned(scope, request, "LEGACY_FUNDED");
+        return prepareOwned(scope, request, StoreOrderValues.Admission.LEGACY_FUNDED);
     }
 
     @Override
     public CheckoutQuote prepareManual(CheckoutScope scope, PrepareCheckoutReq request) {
-        return prepareOwned(scope, request, "MANUAL_OFFLINE");
+        return prepareOwned(scope, request, StoreOrderValues.Admission.MANUAL_OFFLINE);
     }
 
     private CheckoutQuote prepareOwned(
             CheckoutScope scope, PrepareCheckoutReq request, String admissionKind) {
         var actor = access.requireMerchant(scope, BizPerms.CHECKOUT_PREPARE);
-        boolean manual = "MANUAL_OFFLINE".equals(admissionKind);
+        boolean manual = StoreOrderValues.Admission.MANUAL_OFFLINE.equals(admissionKind);
         if (manual) {
             manualPolicy.requireSupported(request);
             manualPolicy.requireBusiness(scope);
@@ -1145,7 +1146,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         var quote = unscoped(() -> requireQuote(observed));
         var pricing = json.readValue(quote.getPricingJson(), CheckoutEconomicSnapshot.class);
         var frozen = json.readValue(observed.getCommandJson(), CheckoutCommand.class);
-        if ("MANUAL_OFFLINE".equals(observed.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(observed.getAdmissionKind())) {
             manualPolicy.requireBusiness(
                     new CheckoutScope(
                             "MAIN",
@@ -1447,7 +1448,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                         var observed = requireOperation(request.operation());
                         requireSourceReference(observed, scope, request);
                         var order = sourceOrder(observed.getOrderNo());
-                        if ("MANUAL_OFFLINE".equals(observed.getAdmissionKind())) {
+                        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(observed.getAdmissionKind())) {
                             return sourceReads.execute(
                                     status -> {
                                         var locked =

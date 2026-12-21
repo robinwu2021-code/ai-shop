@@ -17,7 +17,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
-import java.util.Map;
+import java.util.EnumMap;
 import javax.imageio.ImageIO;
 
 /**
@@ -46,17 +46,25 @@ final class PrintSymbolRenderer {
     /** 左右两个等宽 QR 并排；右码为空串时只画左码。 */
     static Placed qrPair(String left, String right, BigDecimal xMm, BigDecimal yMm, BigDecimal widthMm) {
         BigDecimal side = widthMm.subtract(QR_GAP_MM).divide(BigDecimal.valueOf(2), 2, RoundingMode.DOWN);
-        var first = image(qr(left), xMm, yMm, side, side);
+        var first = image(qr(left, true), xMm, yMm, side, side);
         if (right == null || right.isEmpty()) return new Placed(List.of(first), side);
-        var second = image(qr(right), xMm.add(side).add(QR_GAP_MM), yMm, side, side);
+        var second = image(qr(right, false), xMm.add(side).add(QR_GAP_MM), yMm, side, side);
         return new Placed(List.of(first, second), side);
     }
 
-    private static BitMatrix qr(String value) {
+    private static BitMatrix qr(String value, boolean invoiceLeft) {
         try {
-            return new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 0, 0,
-                    Map.of(EncodeHintType.CHARACTER_SET, "UTF-8", EncodeHintType.MARGIN, 0,
-                            EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.L));
+            var writer = new QRCodeWriter();
+            var hints = new EnumMap<EncodeHintType, Object>(EncodeHintType.class);
+            hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
+            hints.put(EncodeHintType.MARGIN, 0);
+            hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.L);
+            var matrix = writer.encode(value, BarcodeFormat.QR_CODE, 0, 0, hints);
+            // 财政部《电子发票证明联一维及二维条码规格》：左码至少 V6（41×41）。
+            // ZXing 的 QR_VERSION 是固定版本，只有自动选出的版本过小时才指定。
+            if (!invoiceLeft || matrix.getWidth() >= 41) return matrix;
+            hints.put(EncodeHintType.QR_VERSION, 6);
+            return writer.encode(value, BarcodeFormat.QR_CODE, 0, 0, hints);
         } catch (WriterException e) {
             throw new PrintFailure("print.symbolValueRejected");
         }

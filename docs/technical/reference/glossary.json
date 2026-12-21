@@ -44671,6 +44671,76 @@
         "module": "shop-core"
       },
       {
+        "host": "Kind",
+        "name": "NORMAL",
+        "value": "NORMAL",
+        "zh": "业务订单：有商品、服务或结帐单",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "QUICK_PAY",
+        "value": "QUICK_PAY",
+        "zh": "快捷支付：只输金额收款",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "DINE_BATCH",
+        "value": "DINE_BATCH",
+        "zh": "堂食一次点菜：钱由结帐单收",
+        "module": "shop-core"
+      },
+      {
+        "host": "Admission",
+        "name": "LEGACY_FUNDED",
+        "value": "LEGACY_FUNDED",
+        "zh": "顾客自助下单、经平台收款（库默认）",
+        "module": "shop-core"
+      },
+      {
+        "host": "Admission",
+        "name": "MANUAL_OFFLINE",
+        "value": "MANUAL_OFFLINE",
+        "zh": "商家代客录入、线下收款",
+        "module": "shop-core"
+      },
+      {
+        "host": "Admission",
+        "name": "STORE_SALE",
+        "value": "STORE_SALE",
+        "zh": "门店销售单（收银台）",
+        "module": "shop-core"
+      },
+      {
+        "host": "Admission",
+        "name": "CHANNEL",
+        "value": "CHANNEL",
+        "zh": "外部渠道导入",
+        "module": "shop-core"
+      },
+      {
+        "host": "Caller",
+        "name": "RETAIL",
+        "value": "RETAIL",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Caller",
+        "name": "FOOD",
+        "value": "FOOD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Caller",
+        "name": "BEAUTY",
+        "value": "BEAUTY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "ContractOrderStatus",
         "name": "WAIT_PAY",
         "value": "WAIT_PAY",
@@ -59707,6 +59777,30 @@
       "type": "String",
       "value": "Fulfillments.STORE_VERIFY",
       "zh": "到店核销（服务品类）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "Kind",
+      "name": "ALL",
+      "type": "Set<String>",
+      "value": "Set.of(NORMAL, QUICK_PAY, DINE_BATCH)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Admission",
+      "name": "ALL",
+      "type": "Set<String>",
+      "value": "Set.of(LEGACY_FUNDED, MANUAL_OFFLINE, STORE_SALE, CHANNEL)",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Caller",
+      "name": "ALL",
+      "type": "Set<String>",
+      "value": "Set.of(RETAIL, FOOD, BEAUTY)",
+      "zh": "",
       "module": "shop-core"
     },
     {

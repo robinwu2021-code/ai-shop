@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -83,7 +84,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
             require(as!=null && !as.isBlank() && plan!=null,"REFUND_EXECUTION_INPUT_INVALID");
             var sub=store.lockSub(plan.subOrderNo());
             require(sub!=null,"REFUND_EXECUTION_SOURCE_UNKNOWN");
-            require(!"MANUAL_OFFLINE".equals(sub.getAdmissionKind()),"MANUAL_SERVICE_FINANCIAL_CONFLICT");
+            require(!StoreOrderValues.Admission.MANUAL_OFFLINE.equals(sub.getAdmissionKind()),"MANUAL_SERVICE_FINANCIAL_CONFLICT");
             var prior=store.lockExecution(as);
             if (prior!=null) {
                 require(snapshot(prior).plan().equals(plan),"REFUND_EXECUTION_INPUT_CONFLICT");
@@ -323,7 +324,7 @@ public class RefundExecutionServiceImpl implements RefundExecutionService {
         require(initial!=null,"REFUND_EXECUTION_UNKNOWN");
         var child = store.lockSub((String) initial.get("sub_order_no"));
         require(
-                child != null && !"MANUAL_OFFLINE".equals(child.getAdmissionKind()),
+                child != null && !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind()),
                 "MANUAL_SERVICE_FINANCIAL_CONFLICT");
         return store.lockExecution(as);
     }

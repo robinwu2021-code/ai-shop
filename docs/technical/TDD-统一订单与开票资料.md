@@ -44,6 +44,21 @@
 
 ## §2 方案
 
+### 2026-12-18 收款入口、退款与手动开票
+
+1. 用 StoreOrderMysqlTest 对照真实钱包、收款链接、现金及扫码，校验 /biz/order/full 的 payments[].payEntry 和 refundRoute。两字段为可空字符串，旧订单可缺省，不改库表和权限。
+2. OfflinePaymentMapper 按支付单取原尝试入口，优先保留 SCAN_CUSTOMER。退款与 refundSources 同源，现金 CASH，绑定终端的收款 TERMINAL，其余线上 ORIGINAL。实际金额和执行仍由统一退款预览与提交裁定。
+3. Pocket 列表和详情按入口展示，退款按逐笔路由判断，旧详情缺路由时仅以可确认的入口或单笔退款预览识别终端。混合付款走统一退款。
+4. 订单索引 paySummary 为空时，在已授权的当前页订单号内批量读取已入账付款方式，恢复现金标签与 H5 信用卡展示。无入账流水时不猜测。
+5. 现金、扫码、刷卡、链接和＋收款确认原单付清后，手动门店 READY 且有权限时前台仅进入一次确认页。延迟更新有限重查，不自动提交。自动门店继续由后端处理。测试覆盖错误单号、金额不符、晚到、重放及退出。
+
+### 快捷收款默认品项与开票（AC3、AC6、AC11）
+
+1. 测试收款码、付款链接、现金、刷卡及未配置、停用、切店、原单重放。复用门店常用品项的 sort、id 顺序，首个启用品项为快捷收款默认，品名与税别成对读取。无配置不得推断销售内容或税别。
+2. InvoicePort 增加按门店查询默认常用品项。QUICK_PAY 空白自订行由服务端取默认；明示 storeItemNo 仍按本店启用状态校验。备注独立，商品、行业单和历史单不改。＋收款不强制覆盖门店开票时机。
+3. Pocket 在快捷收款和直接金额入口展示门店预设并提交品项编号。按销售单确认付清和开票准备度，手动模式直接打开一次确认页，自动模式由后端开立。已开、未付、退款、结果不明均不得再开。
+4. 没有默认品项时允许当笔选择，资料不完整保留补资料入口。未生成销售单的旧版纯收款不使用虚构的销售单号。
+
 ### 契约变更
 - **端点（新增）**：
   - `POST /biz/store-orders`（头 `Idempotency-Key`，体 `clientOrderNo`…，见下）→ `StoreOrderView`
@@ -187,6 +202,8 @@ legacy 模式）或统一 outbox 的 `OutboxRunner`（`OutboxConfiguration` 无 
 | v2 上没有 worker | 自动开票（outbox 消费）、上传都不跑 | P2 已查明：outbox 投递泵 / 统一 outbox runner 都在 api 进程，自动开立不需要 worker；上传仍需 worker（发票模块 §23 后续） |
 
 ## §5 对账三 · 实现 → 需求（测试）
+
+快捷收款 AC3、AC6、AC11 覆盖 StoreOrderCollectionServiceTest、QuickInvoicePresetTest、InvoicePresetPortTest 与 Pocket 快捷收款回归。
 
 P1（AC1–6、AC9、AC10、AC15）。真库测试 `StoreOrderMysqlTest` 在本机 MySQL 9.7（`ai-shop-mysql97`，3308）建随机库：
 从本机开发库 `ai_shop` 只读复制 `ord_order / ord_sub_order / ord_item / ord_industry_order_source / ord_price_quote_line /

@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.refund.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -115,7 +116,7 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         if (child == null || actor == null || !actor.owns(child)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        if ("MANUAL_OFFLINE".equals(child.getAdmissionKind())) {
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(child.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
         }
         OrdAfterSale as = afterSale(no);

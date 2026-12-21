@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -97,7 +98,7 @@ public class OrderCreationRecoveryServiceImpl implements OrderCreationRecoverySe
                                     row.setCaller("BEAUTY");
                                     row.setOperationNo(plan.operationNo());
                                     row.setCreationKind("COUNTER");
-                                    row.setAdmissionKind("MANUAL_OFFLINE");
+                                    row.setAdmissionKind(StoreOrderValues.Admission.MANUAL_OFFLINE);
                                     row.setEndpoint(COUNTER_ENDPOINT);
                                     row.setIdemKey(plan.intentKey());
                                     row.setRequestHash(plan.requestHash());

@@ -8,6 +8,21 @@ import org.apache.ibatis.annotations.Select;
 /** 运营端门店订单详情的各段记录（订单领域 G4、G7、G8），都按订单号取；能不能看由调用方先按数据域查订单行判定 */
 public interface OpsStoreOrderMapper extends TradeSqlMapper {
 
+    record PaymentSummary(String storeOrderNo, String methods) {}
+
+    /** 旧门店单可能没写 pay_summary。调用方已按门店限定当前页，不能用未成功的尝试代替实收。 */
+    @Select("""
+            <script>
+            SELECT store_order_no, GROUP_CONCAT(DISTINCT method ORDER BY method SEPARATOR '+') AS methods
+            FROM ord_payment
+            WHERE tenant_no='MAIN' AND purpose='PAY' AND status='CONFIRMED' AND deleted=0
+              AND store_order_no IN
+              <foreach item="no" collection="list" open="(" separator="," close=")">#{no}</foreach>
+            GROUP BY store_order_no
+            </script>
+            """)
+    List<PaymentSummary> paymentSummaries(List<String> orders);
+
     /** 支付单号对应的订单号：正在收的在尝试表，已入账的在收款表 */
     @Select("""
             SELECT store_order_no FROM ord_terminal_payment WHERE tenant_no='MAIN' AND pay_order_no=#{no}

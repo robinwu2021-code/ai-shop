@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.port;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.SettleSourcePort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -66,7 +67,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
                                                         .in(OrdSubOrder::getStoreOrderNo, subOrderNos)
                                                         .eq(
                                                                 OrdSubOrder::getAdmissionKind,
-                                                                "LEGACY_FUNDED")))
+                                                                StoreOrderValues.Admission.LEGACY_FUNDED)))
                         .stream()
                         .map(OrdSubOrder::getStoreOrderNo)
                         .collect(Collectors.toSet());
@@ -122,7 +123,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
                         () ->
                                 orderMapper.selectList(
                                         Wrappers.<OrdOrder>lambdaQuery()
-                                                .eq(OrdOrder::getAdmissionKind, "LEGACY_FUNDED")
+                                                .eq(OrdOrder::getAdmissionKind, StoreOrderValues.Admission.LEGACY_FUNDED)
                                                 .ge(OrdOrder::getPaidAt, since)
                                                 .isNotNull(OrdOrder::getPaidAt)
                                                 .orderByAsc(OrdOrder::getPaidAt)
@@ -159,7 +160,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
                         .in(OrdSubOrder::getStoreOrderNo, subOrderNos)));
         var manual =
                 found.stream()
-                        .filter(row -> "MANUAL_OFFLINE".equals(row.getAdmissionKind()))
+                        .filter(row -> StoreOrderValues.Admission.MANUAL_OFFLINE.equals(row.getAdmissionKind()))
                         .map(OrdSubOrder::getStoreOrderNo)
                         .collect(Collectors.toSet());
         Map<String, String> statusOf = found.stream()
@@ -208,7 +209,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
                         .in(OrdOrder::getPayGroupNo, orderNos)));
         var manual =
                 found.stream()
-                        .filter(row -> "MANUAL_OFFLINE".equals(row.getAdmissionKind()))
+                        .filter(row -> StoreOrderValues.Admission.MANUAL_OFFLINE.equals(row.getAdmissionKind()))
                         .map(OrdOrder::getPayGroupNo)
                         .collect(Collectors.toSet());
         Map<String, String> statusOf = found.stream()
@@ -272,7 +273,7 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         OrdOrder order = DataScopeContext.executeWithoutScope(() ->
                 orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
                         .eq(OrdOrder::getPayGroupNo, orderNo).last("LIMIT 1")));
-        if (order != null && "MANUAL_OFFLINE".equals(order.getAdmissionKind())) {
+        if (order != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return List.of();
         }
         String payChannel = order == null ? null : order.getPayChannel();

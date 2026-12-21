@@ -51,7 +51,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
@@ -104,8 +103,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     static final String TENANT = "MAIN";
     static final String WALK_IN = "WALK_IN";
-    static final String STORE_SALE = "STORE_SALE";
-    static final String CALLER = "RETAIL";  // 订单改造 D2：旧行由发布脚本 42 从 POS 改过来
+    static final String STORE_SALE = ai.neargo.shop.trade.order.StoreOrderValues.Admission.STORE_SALE;
+    static final String CALLER = ai.neargo.shop.trade.order.StoreOrderValues.Caller.RETAIL;  // 订单改造 D2：旧行由发布脚本 42 从 POS 改过来
     static final String SOURCE_TYPE = "SUB_ORDER";
     static final String SOURCE_GOODS = "GOODS";
     static final String SOURCE_ENTERED = "ENTERED";
@@ -359,6 +358,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     /** 建单前算好的订单行与金额；只读商品资料，不写库。 */
     private record Plan(List<OrdItem> lines, long goodsMinor, long discountMinor, long totalMinor) {}
 
+    static boolean needsQuickPreset(String kind, LineCmd line) {
+        return KIND_QUICK_PAY.equals(kind) && OrdItem.LINE_CUSTOM.equals(line.kind())
+                && line.storeItemNo() == null && line.taxType() == null && blankToNull(line.name()) == null;
+    }
+
     private Plan plan(Scope scope, CreateCmd cmd) {
         var skuNos = cmd.lines().stream().filter(l -> OrdItem.LINE_SKU.equals(l.kind())).map(LineCmd::skuNo)
                 .distinct().toList();
@@ -371,6 +375,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var lines = new ArrayList<OrdItem>();
         long goodsMinor = 0;
         InvoicePort.StoreSettings settings = null;
+        InvoicePort.StoreItem quickPreset = null;
+        if (!industry && !offline && cmd.lines().stream().anyMatch(l -> needsQuickPreset(cmd.source().orderKind(), l))) {
+            var port = invoices.getIfAvailable();
+            if (port != null) {
+                quickPreset = port.defaultStoreItem(invoiceScope(scope)).filter(InvoicePort.StoreItem::enabled).orElse(null);
+            }
+        }
         for (var line : cmd.lines()) {
             if (!industry && (line.amountMinor() != null || line.sourceBatchNo() != null))
                 throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -428,9 +439,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 // 自订行没有商品：goods_no / sku_no 是 NOT NULL 列，存空串（不是任何商品号）
                 item.setGoodsNo("");
                 item.setSkuNo("");
-                if (line.storeItemNo() != null) {
+                var preset = line.storeItemNo() != null ? storeItem(scope, line.storeItemNo())
+                        : needsQuickPreset(cmd.source().orderKind(), line) ? quickPreset : null;
+                if (preset != null) {
                     // 常用品项：品名与课税别都由门店定好，零税率 / 免税也不需另授权（PRD §五.4「或只能从常用品项里选」）
-                    var preset = storeItem(scope, line.storeItemNo());
                     item.setTitle(preset.name());
                     item.setInvoiceName(preset.name());
                     item.setTaxClass(InvoiceReadinessPolicy.taxClass(preset.taxType()));
@@ -510,12 +522,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         sub.setRefundedMinor(0L);
         sub.setRefundProgress("NONE");
         sub.setRequireBuyerConfirm(0);
-        sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
         // 订单改造 Q1：零售建单即结帐；门店订单列表按 checkout_at 排序、走 idx_store_channel_time
         sub.setCheckoutAt(offline == null ? java.time.LocalDateTime.now()
                 : java.time.LocalDateTime.ofInstant(offline.orderedAt(), java.time.ZoneId.systemDefault()));
-        subOrders.insert(sub);
-        if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
         for (var item : plan.lines()) {
             item.setTenantNo(TENANT);
             item.setPayGroupNo(null);

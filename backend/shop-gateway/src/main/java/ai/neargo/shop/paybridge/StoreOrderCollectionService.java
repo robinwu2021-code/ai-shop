@@ -1,5 +1,6 @@
 package ai.neargo.shop.paybridge;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
@@ -91,7 +92,7 @@ public class StoreOrderCollectionService {
                                String requestKey) { }
 
     /**
-     * 「＋收款」（订单领域 C4、A6）：没带订单号先建一张快捷支付单再出码；带的是本店门店订单号就收那张单。发票留给店员手动开（N6）。
+     * 「＋收款」（订单领域 C4、A6）：没带订单号先建一张快捷支付单再出码；带的是本店门店订单号就收那张单。开票时机沿用门店设置。
      * 顾客自己填金额的、带别的业务单号的、沙箱试卖门店照旧只建支付单。同一 {@code requestKey} 重送回同一张单、同一笔收款。
      */
     public Collection collect(String merchantNo, String storeNo, String operatorNo, QuickCollect c) {
@@ -112,10 +113,19 @@ public class StoreOrderCollectionService {
                 new Create(storeOrderNo, presentAs, key, c.amountMinor(), c.expireMinutes()), c.subject());
     }
 
+    /** 商户会话的 SELF 是店员，非订单买家。与 StoreOrderServiceImpl.get 一样，仅按已授权主体和门店查本单。 */
+    private OrdSubOrder collectableOrder(String merchantNo, String storeNo, String orderNo) {
+        if (merchantNo == null || merchantNo.isBlank() || storeNo == null || storeNo.isBlank()
+                || orderNo == null || orderNo.isBlank()) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        return DataScopeContext.executeWithoutScope(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>()
+                .eq("tenant_no", TENANT).eq("entity_no", merchantNo).eq("store_no", storeNo)
+                .eq("store_order_no", orderNo).apply(StoreOrderGate.COLLECTABLE)));
+    }
+
     private String storeOrderNo(String merchantNo, String storeNo, String bizNo) {
-        OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
-                .eq("store_order_no", bizNo));
+        OrdSubOrder sub = collectableOrder(merchantNo, storeNo, bizNo);
         return sub == null ? null : sub.getStoreOrderNo();
     }
 
@@ -131,8 +141,8 @@ public class StoreOrderCollectionService {
                 new ai.neargo.shop.trade.service.StoreOrderService.Scope(merchantNo, storeNo, operatorNo, false, false),
                 new ai.neargo.shop.trade.service.StoreOrderService.CreateCmd(clientOrderNo, clientOrderNo, "POS", currency,
                         java.util.List.of(new ai.neargo.shop.trade.service.StoreOrderService.LineCmd("CUSTOM", null, 1,
-                                amountMinor, subject == null ? "收款" : subject, null, null)),
-                        java.util.List.of(), null, "MANUAL", null, null, null,
+                                amountMinor, null, null, null)),
+                        java.util.List.of(), null, null, null, null, null,
                         new ai.neargo.shop.trade.service.StoreOrderService.Source(null, null,
                                 ai.neargo.shop.trade.service.StoreOrderService.KIND_QUICK_PAY), subject));
     }
@@ -164,9 +174,7 @@ public class StoreOrderCollectionService {
     }
 
     Collection attempt(String merchantNo, String storeNo, String operatorNo, Create c, PayCall call) {
-        OrdSubOrder sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
-                .eq("entity_no", merchantNo).eq("store_no", storeNo).apply(StoreOrderGate.COLLECTABLE)
-                .eq("store_order_no", c.storeOrderNo()));
+        OrdSubOrder sub = collectableOrder(merchantNo, storeNo, c.storeOrderNo());
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         long due = sub.getPayAmount() - settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),

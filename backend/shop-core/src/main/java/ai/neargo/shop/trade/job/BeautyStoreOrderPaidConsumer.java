@@ -22,7 +22,7 @@ public class BeautyStoreOrderPaidConsumer extends PayloadOutboxConsumer {
     static final String STORE_ORDER_PAID = "STORE_ORDER_PAID";
     /** 订单领域 E4：退完 → 反转美业那笔收款（部分退款 full=false，不动它） */
     static final String STORE_ORDER_REFUNDED = "STORE_ORDER_REFUNDED";
-    static final String BEAUTY = "BEAUTY";
+    static final String BEAUTY = ai.neargo.shop.trade.order.StoreOrderValues.Caller.BEAUTY;
 
     private final ObjectProvider<ManualServiceAdmissionService> admissions;
     private final ObjectMapper json = new ObjectMapper();

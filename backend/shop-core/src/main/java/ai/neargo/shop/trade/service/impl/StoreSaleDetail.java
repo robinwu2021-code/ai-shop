@@ -82,7 +82,7 @@ public class StoreSaleDetail {
                     return new MerchantOrderFullVO.Payment(offline ? "OFFLINE" : "ONLINE",
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
                             millis(p.atTime()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
-                            p.paymentMethod());
+                            offline ? null : p.paymentMethod(), p.payEntry(), p.refundRoute());
                 }).toList();
     }
 

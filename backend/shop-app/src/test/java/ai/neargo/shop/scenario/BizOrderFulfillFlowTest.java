@@ -434,6 +434,46 @@ class BizOrderFulfillFlowTest {
     }
 
     @Test
+    @DisplayName("平台侧订单列表按履约方式筛选：只回那一种，没有的取值回空")
+    void opsListFiltersByFulfillType() throws Exception {
+        Ctx a = prepare("13400135003", "平台订单·履约筛选", "13410135003");
+        String ops = opsLogin("support", "support123");
+        String type = json.readTree(mvc().perform(get("/ops/orders/" + a.subOrderNo())
+                        .header("Authorization", "Bearer " + ops))
+                .andReturn().getResponse().getContentAsString()).at("/data/fulfillType").asText();
+        assertThat(type).isNotBlank();
+
+        JsonNode rows = json.readTree(mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops)
+                        .param("fulfillType", type).param("keyword", a.subOrderNo()))
+                .andReturn().getResponse().getContentAsString()).at("/data/records");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("fulfillType").asText()).isEqualTo(type);
+
+        mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops)
+                        .param("fulfillType", "NO_SUCH_TYPE").param("keyword", a.subOrderNo()))
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    @DisplayName("平台侧订单列表不列快捷支付单和堂食点菜单，与商家端同一口径")
+    void opsListLeavesOutQuickPayAndDineBatches() throws Exception {
+        Ctx a = prepare("13400135004", "平台订单·类型口径", "13410135004");
+        String ops = opsLogin("support", "support123");
+        for (String sql : java.util.List.of(
+                "update ord_store_order set order_kind='QUICK_PAY' where store_order_no=?",
+                "update ord_store_order set order_kind='DINE_BATCH',fulfillment='DINE_IN',paid_at=null"
+                        + " where store_order_no=?")) {
+            jdbc.update(sql, a.subOrderNo());
+            mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops)
+                            .param("keyword", a.subOrderNo()))
+                    .andExpect(jsonPath("$.data.total").value(0));
+        }
+        jdbc.update("update ord_store_order set order_kind='NORMAL' where store_order_no=?", a.subOrderNo());
+        mvc().perform(get("/ops/orders").header("Authorization", "Bearer " + ops).param("keyword", a.subOrderNo()))
+                .andExpect(jsonPath("$.data.total").value(1));
+    }
+
+    @Test
     @DisplayName("★ 干预必须写原因 —— 没有原因的改状态事后无法复盘")
     void interveneNeedsRemark() throws Exception {
         Ctx c = prepare("13400135010", "平台订单·干预", "13410135010");

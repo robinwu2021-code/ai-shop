@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.service.create;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.Realm;
@@ -99,7 +100,7 @@ public class CheckoutQuoteGuard {
         transaction();
         var op = priceQuotes.lockCheckoutOperation("BEAUTY", scope.operationNo());
         if (op == null
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
                 || !"CONSUMER_SESSION".equals(op.getPurchaseAuthority())
                 || !"USER".equals(op.getCustomerKind())
                 || !buyer.equals(op.getBuyerNo())
@@ -116,7 +117,7 @@ public class CheckoutQuoteGuard {
         var op = priceQuotes.lockCheckoutOperation("BEAUTY", scope.operationNo());
         if (op == null
                 || !scope.counter()
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
                 || !scope.purchaseAuthority().equals(op.getPurchaseAuthority())
                 || !scope.party().equals(party(op))
                 || !scope.entityNo().equals(op.getEntityNo())
@@ -158,7 +159,7 @@ public class CheckoutQuoteGuard {
                 op.getScopeHash(),
                 frozen.lines(),
                 catalog,
-                "MANUAL_OFFLINE",
+                StoreOrderValues.Admission.MANUAL_OFFLINE,
                 op.getOperationNo(),
                 authorization.party(),
                 "MERCHANT_RECORDED_IN_PERSON",
@@ -228,7 +229,7 @@ public class CheckoutQuoteGuard {
                 || confirmation == null
                 || !"MERCHANT_RECORDED_IN_PERSON".equals(op.getPurchaseAuthority())
                 || !op.getPurchaseAuthority().equals(confirmation.getPurchaseAuthority())
-                || !"MANUAL_OFFLINE".equals(op.getAdmissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())
                 || !op.getAdmissionKind().equals(confirmation.getAdmissionKind())
                 || !op.getEntityNo().equals(confirmation.getEntityNo())
                 || !op.getStoreNo().equals(confirmation.getStoreNo())
@@ -262,7 +263,7 @@ public class CheckoutQuoteGuard {
                 || expected.quoteRevision() != quote.getRevision()
                 || expected.quoteRevision() != confirmation.getQuoteRevision()
                 || !expected.scopeHash().equals(op.getScopeHash())
-                || !"MANUAL_OFFLINE".equals(expected.admissionKind())
+                || !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(expected.admissionKind())
                 || !"ORDINARY_SERVICE_PURCHASE".equals(confirmation.getPurpose())) {
             throw BizException.of(ErrorCode.CHECKOUT_CONFIRMATION_REQUIRED);
         }

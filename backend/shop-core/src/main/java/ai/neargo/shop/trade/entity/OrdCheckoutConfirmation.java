@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.entity;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.common.BaseEntity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -29,7 +30,7 @@ public class OrdCheckoutConfirmation extends BaseEntity {
     private String storeNo;
 
     @TableField(updateStrategy = FieldStrategy.NEVER)
-    private String admissionKind = "LEGACY_FUNDED";
+    private String admissionKind = StoreOrderValues.Admission.LEGACY_FUNDED;
 
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private String purchaseAuthority = "CONSUMER_SESSION";

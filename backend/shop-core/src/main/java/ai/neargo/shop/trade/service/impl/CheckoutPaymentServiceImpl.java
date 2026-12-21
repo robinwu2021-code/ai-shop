@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
@@ -351,7 +352,7 @@ public class CheckoutPaymentServiceImpl implements CheckoutPaymentService {
     }
 
     private static void requirePlaced(OrdCheckoutOperation op, String buyer) {
-        if (op != null && "MANUAL_OFFLINE".equals(op.getAdmissionKind())) {
+        if (op != null && StoreOrderValues.Admission.MANUAL_OFFLINE.equals(op.getAdmissionKind())) {
             throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
         }
         if (op == null

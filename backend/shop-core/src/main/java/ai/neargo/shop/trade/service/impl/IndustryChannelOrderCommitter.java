@@ -34,7 +34,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
-import ai.neargo.shop.trade.order.projection.StoreOrderChannel;
 
 /**
  * Atomic original order creation after independent inventory authorization, without a local payment
@@ -118,7 +117,7 @@ public final class IndustryChannelOrderCommitter {
                     store.audit(order, ref.scope());
                     order.setPayGroupNo(row.getOrderNo());
                     order.setCustomerKind("CHANNEL");
-                    order.setAdmissionKind("CHANNEL");
+                    order.setAdmissionKind(ai.neargo.shop.trade.order.StoreOrderValues.Admission.CHANNEL);
                     order.setCaller(ref.sourceSystem());
                     order.setEntityNo(row.getEntityNo());
                     order.setStoreNo(row.getStoreNo());
@@ -137,7 +136,7 @@ public final class IndustryChannelOrderCommitter {
                     sub.setPayGroupNo(row.getOrderNo());
                     sub.setStoreOrderNo(row.getSubOrderNo());
                     sub.setCustomerKind("CHANNEL");
-                    sub.setAdmissionKind("CHANNEL");
+                    sub.setAdmissionKind(ai.neargo.shop.trade.order.StoreOrderValues.Admission.CHANNEL);
                     sub.setCaller(ref.sourceSystem());
                     sub.setEntityNo(row.getEntityNo());
                     sub.setStoreNo(row.getStoreNo());
@@ -166,9 +165,7 @@ public final class IndustryChannelOrderCommitter {
                         sub.setReceiverAddress(data.delivery().address());
                         sub.setRemark(data.delivery().instruction());
                     }
-                    sub.setOrderChannel(StoreOrderChannel.of(sub.getAdmissionKind(), sub.getFulfillment()));
-                    subOrders.insert(sub);
-                    if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
+                    ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
                     var allocations = new ArrayList<Allocation>();
                     var nativeAllocations = new ArrayList<IndustryOrderPort.Allocation>();
                     for (var component : data.components()) {
