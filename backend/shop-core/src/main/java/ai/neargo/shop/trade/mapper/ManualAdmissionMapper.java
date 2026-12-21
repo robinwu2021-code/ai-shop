@@ -109,10 +109,12 @@ public interface ManualAdmissionMapper extends TradeTableMapper<OrdManualService
                     + " WHERE tenant_no='MAIN' AND pay_no=#{order} AND deleted=0)")
     int financialConflicts(@Param("order") String order);
 
-    /** 订单改造 V4：门店订单上已有的收款（现金流水、出码/链接收款、终端收款，含进行中的） */
+    /**
+     * 订单改造 V4：门店订单上已有的收款（现金流水、出码/链接收款、终端收款，含进行中的）。
+     * 出码/链接收款记在 {@code ord_payment}（{@code source='STORE_COLLECT'}），已含在第一项里；旧表 ord_store_collection 已退役。
+     */
     @Select(
             "SELECT (SELECT COUNT(*) FROM ord_payment WHERE store_order_no=#{sub} AND deleted=0)"
-                    + "+(SELECT COUNT(*) FROM ord_store_collection WHERE sub_order_no=#{sub} AND deleted=0)"
                     + "+(SELECT COUNT(*) FROM ord_terminal_payment WHERE store_order_no=#{sub} AND deleted=0)")
     int storeOrderMoney(@Param("sub") String sub);
 
