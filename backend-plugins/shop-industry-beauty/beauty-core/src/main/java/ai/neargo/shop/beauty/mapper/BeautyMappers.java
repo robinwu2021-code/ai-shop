@@ -930,14 +930,18 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                     bindingHash, payloadHash, BtyServiceTask.EXECUTION_SUSPENDED, reason, now, now, actor);
         }
 
-        /** Keyset traversal stays inside one read-only RR manifest up to its captured maximum. */
+        /**
+         * Keyset traversal stays inside one read-only RR manifest up to its captured maximum. 账单清单含零售门店订单送审
+         * （{@code Action.TRADE}，TDD-美业结账改走零售门店订单 S6），由账单按动作分支读。
+         */
         @Select(
                 """
                 SELECT COALESCE(MAX(s.id),0) FROM bty_service_submission s JOIN bty_work_order w
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
+                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0
+                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                 """)
         long sourceMaximum(
                 @Param("entityNo") String entityNo,
@@ -951,7 +955,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   ON w.tenant_no=s.tenant_no AND w.entity_no=s.entity_no AND w.store_no=s.store_no
                   AND w.work_order_no=s.work_order_no AND w.deleted=0
                 WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}
-                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0 AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE')
+                  AND s.work_order_no=#{workOrderNo} AND s.deleted=0
+                  AND s.action IN ('SUBMIT_SOURCE','ADD_SOURCE',${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                   AND s.id &gt; #{afterId} AND s.id &lt;= #{maxId}
                 ORDER BY s.id LIMIT 100
                 </script>
