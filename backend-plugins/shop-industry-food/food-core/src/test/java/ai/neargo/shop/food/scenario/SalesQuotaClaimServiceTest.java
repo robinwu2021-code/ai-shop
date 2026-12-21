@@ -95,6 +95,31 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test void staleReservedClaimsFollowWhatHappenedToTheirBatch() {
+        run(c -> {
+            var db = c.fixture.sql();
+            db.execute("CREATE TABLE fnb_order_batch (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
+                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24))");
+            quota(c, "R1", "10");
+            for (String batch : List.of("ACCEPTED", "CANCELLED", "UNKNOWN", "FRESH")) {
+                reserve(c, batch, "1");
+                db.update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status) VALUES('E','A',?,?)",
+                        batch, "FRESH".equals(batch) ? "ACCEPTED" : batch);
+            }
+            db.update("UPDATE fnb_sales_quota_claim SET created_at='2026-10-21 11:00:00'");
+            db.update("UPDATE fnb_sales_quota_claim SET created_at='2026-10-21 11:59:00' WHERE batch_no='FRESH'");
+            var before = Instant.parse("2026-10-21T11:55:00Z");
+            // 受理的转正、取消的释放；批次还在途的、还没到时限的不动；再跑一轮没有可做的
+            int first = c.fixture.tx().execute(tx -> c.service.settleStale(before, 50));
+            int second = c.fixture.tx().execute(tx -> c.service.settleStale(before, 50));
+            assertThat(first).isEqualTo(2);
+            assertThat(second).isZero();
+            assertThat(db.queryForList("SELECT status FROM fnb_sales_quota_claim ORDER BY batch_no", String.class))
+                    .containsExactly("CONSUMED", "RELEASED", "RESERVED", "RESERVED");
+            assertThat(counter(c, "R1", "reserved_qty")).isEqualByComparingTo("2");
+            assertThat(counter(c, "R1", "consumed_qty")).isEqualByComparingTo("1");
+        });
+    }
     @Test void transactionRollbackAndReleasedClaimsNeverReopenAdmission() {
         run(c -> {
             quota(c, "R", "5");

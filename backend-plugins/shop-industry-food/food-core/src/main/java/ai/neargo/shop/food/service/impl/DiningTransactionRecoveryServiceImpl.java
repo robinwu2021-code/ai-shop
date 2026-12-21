@@ -12,6 +12,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
@@ -124,6 +125,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             }
         }
         settleCarts();
+        settleQuotas();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -137,6 +139,23 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     public DiningTransactionRecoveryServiceImpl withCartSettlement(CheckCartService carts) {
         this.carts = carts;
         return this;
+    }
+
+    private SalesQuotaClaimService quotas;
+
+    /** 装上后，每轮恢复顺带把停在「已占」而批次已有结果的限量占用转正或释放；时限同购物车。 */
+    public DiningTransactionRecoveryServiceImpl withQuotaSettlement(SalesQuotaClaimService quotas) {
+        this.quotas = quotas;
+        return this;
+    }
+
+    private void settleQuotas() {
+        if (quotas == null) return;
+        try {
+            quotas.settleStale(clock.instant().minus(CART_SUBMISSION_TIMEOUT), 50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD quota claim settlement skipped: {}", unavailable.toString());
+        }
     }
 
     private void settleCarts() {

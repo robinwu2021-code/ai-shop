@@ -489,6 +489,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
             return recoverOriginal(entity, store, batch.getBatchNo());
         if (binding(batch) != null) return currentStaff(batch);
+        reserveQuota(batch);
         admit(batch);
         var command =
                 new Command(
@@ -866,6 +867,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
+        reserveQuota(batch);
         admit(batch);
         var command =
                 new Command(
@@ -1024,7 +1026,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                     throw conflict();
                                                 }
                                                 mutable(locked);
-                                                quotas.release(entity, store, number);
                                                 if (slots != null)
                                                     slots.releaseOrder(
                                                             entity,
@@ -1037,6 +1038,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                     throw conflict();
                                                 return locked;
                                             }));
+            // 作废提交之后再放限量（限量自己的事务）；没放成由补做按批次状态释放。
+            sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
             // 批次作废了，车退回「开着」可以继续改；没调成由超时补做兜底。
             carts.unlockPlacement(entity, store, original.getCartNo(), "SYSTEM");
             return view(cancelled, result);
@@ -1117,27 +1120,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         batch.setFulfillment(cart.getFulfillment());
         batch.setPayMode(req.payMode());
         batch.setActorRealm(realm);
-        var claims =
-                quotas.reserve(
-                        cart.getEntityNo(),
-                        cart.getStoreNo(),
-                        batch.getBatchNo(),
-                        cart.getOrderSource(),
-                        cart.getFulfillment(),
-                        frozen.facts().payload().units().stream()
-                                .map(
-                                        u ->
-                                                new SalesQuotaClaimSource(
-                                                        PricingSnapshotHash.of(
-                                                                List.of(
-                                                                        u.sourceLineNo(),
-                                                                        Objects.requireNonNullElse(
-                                                                                u.componentRef(),
-                                                                                "ROOT"))),
-                                                        u.skuNo(),
-                                                        u.quantity()))
-                                .toList());
-        batch.setQuotaClaimRefs(json.writeValueAsString(claims));
+        // 限量在批次提交之后由限量自己的事务占（见 reserveQuota），占到了再把引用补写回来。
+        batch.setQuotaClaimRefs("[]");
         batches.insert(batch);
         return batch;
     }
@@ -1397,6 +1381,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (List.of("BOUND", "ACCEPTED").contains(bound.getStatus())) {
             carts.closePlaced(bound.getEntityNo(), bound.getStoreNo(), bound.getCartNo(), bound.getOperatorNo());
         }
+        // 限量转成已消耗也在受理提交之后、限量自己的事务里；没转成时额度仍是「已占」，可售数量不受影响，由补做转正。
+        if ("ACCEPTED".equals(bound.getStatus())) {
+            sql(() -> write.execute(tx -> quotas.consume(bound.getEntityNo(), bound.getStoreNo(),
+                    bound.getBatchNo())));
+        }
         // 受理事务里已经作废过一次看得到的方案；这一次排在预点单行锁后面，收掉当时还没提交的那份。
         if (!acceptedBefore && "ACCEPTED".equals(bound.getStatus()) && bound.getCheckNo() != null
                 && checkGuard != null) {
@@ -1459,7 +1448,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || !batch.getQuoteRef().equals(result.quoteNo())
                 || batch.getCartVersion() != result.sourceVersion()) throw conflict();
         mutable(batch);
-        quotas.consume(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());
         if (slots != null && batch.getScheduledAt() != null)
             slots.bindOrder(
                     batch.getEntityNo(),
@@ -1622,22 +1610,60 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         try {
             checkGuard.admitPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCheckNo());
         } catch (BizException refused) {
-            sql(() -> write.execute(tx -> {
-                lockBatch(batch);
-                var locked = reload(batch);
-                if (!"PREPARED".equals(locked.getStatus()) || binding(locked) != null) return null;
-                quotas.release(locked.getEntityNo(), locked.getStoreNo(), locked.getBatchNo());
-                if (slots != null) {
-                    slots.releaseOrder(locked.getEntityNo(), locked.getStoreNo(), locked.getOperatorNo(),
-                            locked.getBatchNo());
-                }
-                locked.setStatus("CANCELLED");
-                locked.setUpdatedBy("SYSTEM");
-                if (batches.updateById(locked) != 1) throw conflict();
-                return null;
-            }));
-            carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+            voidPrepared(batch);
             throw refused;
+        }
+    }
+
+    /**
+     * 送厨第二步半：批次提交之后占限量，在只写限量表的事务里。售罄或额度不够就作废批次、解锁购物车。
+     * 只在批次还是「准备中」时占；同键重试会再调一次，限量按批次号回放，不会占两份。
+     */
+    private void reserveQuota(FnbOrderBatch batch) {
+        if (!"PREPARED".equals(batch.getStatus())) return;
+        final String refs;
+        try {
+            refs = sql(() -> write.execute(tx -> {
+                var frozen = json.readValue(batch.getFrozenRequest(), Frozen.class);
+                var cart = cart(batch.getStoreNo(), batch.getCartNo(), false);
+                return json.writeValueAsString(quotas.reserve(batch.getEntityNo(), batch.getStoreNo(),
+                        batch.getBatchNo(), cart.getOrderSource(), batch.getFulfillment(),
+                        frozen.facts().payload().units().stream()
+                                .map(u -> new SalesQuotaClaimSource(
+                                        PricingSnapshotHash.of(List.of(u.sourceLineNo(),
+                                                Objects.requireNonNullElse(u.componentRef(), "ROOT"))),
+                                        u.skuNo(), u.quantity()))
+                                .toList()));
+            }));
+        } catch (BizException refused) {
+            voidPrepared(batch);
+            throw refused;
+        }
+        sql(() -> batches.update(null, Wrappers.<FnbOrderBatch>lambdaUpdate()
+                .eq(FnbOrderBatch::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderBatch::getBatchNo, batch.getBatchNo())
+                .set(FnbOrderBatch::getQuotaClaimRefs, refs)));
+    }
+
+    /** 还没出过零售订单的批次作废：先在下单的事务里作废批次，提交后再放限量、解锁购物车。 */
+    private void voidPrepared(FnbOrderBatch batch) {
+        sql(() -> write.execute(tx -> {
+            lockBatch(batch);
+            var locked = reload(batch);
+            if (!"PREPARED".equals(locked.getStatus()) || binding(locked) != null) return null;
+            if (slots != null) {
+                slots.releaseOrder(locked.getEntityNo(), locked.getStoreNo(), locked.getOperatorNo(),
+                        locked.getBatchNo());
+            }
+            locked.setStatus("CANCELLED");
+            locked.setUpdatedBy("SYSTEM");
+            if (batches.updateById(locked) != 1) throw conflict();
+            return null;
+        }));
+        if ("CANCELLED".equals(reload(batch).getStatus())) {
+            sql(() -> write.execute(tx -> quotas.release(batch.getEntityNo(), batch.getStoreNo(),
+                    batch.getBatchNo())));
+            carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
         }
     }
 

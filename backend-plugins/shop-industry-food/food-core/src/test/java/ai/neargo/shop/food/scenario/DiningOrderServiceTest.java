@@ -1181,6 +1181,28 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     }
 
     @Test
+    void quotaRefusedAfterTheBatchIsStagedVoidsItAndReopensTheCart() {
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            // 售前检查都过了，锁车之后额度才被别的单占完：占限量是批次提交之后的事
+            doAnswer(call -> {
+                db.update("UPDATE fnb_check_cart SET status='SUBMITTING'");
+                db.update("UPDATE fnb_sales_restriction SET quota_qty=0");
+                return null;
+            }).when(c.carts).lockForPlacement(anyString(), anyString(), anyString(), anyLong(), anyString(),
+                    anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "SOLD-OUT-1"))
+                    .isInstanceOf(BizException.class);
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            assertThat(c.coreCalls).hasValue(0);
+        });
+    }
+
+    @Test
     void checkThatNoLongerTakesOrdersVoidsTheStagedBatchAndReopensTheCart() {
         run(true, true, true, c -> {
             var guard = mock(CheckBusinessGuardService.class);

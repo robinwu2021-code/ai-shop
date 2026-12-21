@@ -450,7 +450,15 @@ public final class FoodMappers {
     }
 
     public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
-    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> { }
+    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> {
+        /** 只读批次表：已经有结果（受理、取消、失败）而名下还有「已占」占用的批次。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.status FROM fnb_order_batch b "
+                + "WHERE b.status IN ('ACCEPTED','CANCELLED','FAILED') AND EXISTS (SELECT 1 FROM "
+                + "fnb_sales_quota_claim c WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no "
+                + "AND c.status='RESERVED' AND c.created_at<#{before}) ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> settledBatchesWithReservedClaims(@Param("before") LocalDateTime before,
+                @Param("limit") int limit);
+    }
     public interface ReturnMapper extends TradeTableMapper<FnbReturn> { }
     public interface ReturnItemMapper extends TradeTableMapper<FnbReturnItem> {
         /** 已由厨房确认取消的主菜数量（原在出品单 Mapper 上；退菜是交易的事实，不在行业库）。 */
