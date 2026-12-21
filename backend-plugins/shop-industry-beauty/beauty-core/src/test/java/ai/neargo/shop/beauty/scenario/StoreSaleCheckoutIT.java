@@ -37,6 +37,7 @@ import ai.neargo.shop.beauty.dto.PreviewMyAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.dto.SourceBillVO;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
@@ -998,25 +999,87 @@ class StoreSaleCheckoutIT extends SourceFixture {
                 assertThat(s.storeOrder().status()).isEqualTo(View.PAID);
             });
 
-            // 开工闸门：已绑的任务凭预约那张已付单过闸，不经柜台送审，也不要执行准备。
-            // 走到最后一道（资源占用开始）才被拦：引擎要求「此刻」落在冻结计划的每一段里，而两项是同一技师的
-            // 先后两段（09:57–10:21、10:27–10:51），多项预约整体开工任何时刻都过不了 —— 那是占用引擎的既有限制，
-            // 与账单/预约付款的组合无关，另行报告；单项预约的真开工见 ServiceTaskStartGateIT。
+            // 开工闸门：已绑的任务凭预约那张已付单过闸，不经柜台送审，也不要执行准备；资源占用随之开始。
             // 对照 unpaidPrepaidAppointmentBillShowsSourceUnpaid：同一步未付时停在交易闸门（TRADE_ORDER_UNPAID）。
             assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE action='STORE_SALE'")).isZero();
-            conflict(() -> startBound(context, opened.workOrderNo(), bound), "ACTUAL_OUTSIDE_BOOKING");
+            startBound(context, opened.workOrderNo(), bound);
+            assertThat(taskStatus(bound)).isEqualTo("IN_SERVICE");
+            assertThat(holdStatus()).isEqualTo("IN_USE");
             assertThat(count("SELECT COUNT(*) FROM bty_service_execution_fence")).isZero();
             assertThat(creates).hasSize(1);
         });
     }
 
+    /** 同一技师先后两项（占用 09:57–10:21、10:27–10:51）：各在自己那段里开工，都完工后占用结束。 */
+    @Test
+    void prepaidAppointmentStartsBothItemsInTheirOwnWindows() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            String first = taskAt(1);
+            String second = taskAt(2);
+
+            // 两段之间的空档：不在任何一段里，整笔回滚
+            conflict(() -> startAt(context, opened.workOrderNo(), first, 24), "ACTUAL_OUTSIDE_BOOKING");
+            assertThat(taskStatus(first)).isEqualTo("PENDING");
+            assertThat(holdStatus()).isEqualTo("CONFIRMED");
+
+            startAt(context, opened.workOrderNo(), first, 1);
+            assertThat(taskStatus(first)).isEqualTo("IN_SERVICE");
+            assertThat(holdStatus()).isEqualTo("IN_USE");
+            finishAt(context, opened.workOrderNo(), first, 20);
+            assertThat(holdStatus()).isEqualTo("IN_USE");
+
+            startAt(context, opened.workOrderNo(), second, 31);
+            assertThat(taskStatus(second)).isEqualTo("IN_SERVICE");
+            finishAt(context, opened.workOrderNo(), second, 50);
+            assertThat(List.of(taskStatus(first), taskStatus(second))).containsOnly("DONE");
+            assertThat(holdStatus()).isEqualTo("FINISHED");
+        });
+    }
+
+    /** 预约里第 {@code n} 项（按服务先后）对应的任务。 */
+    String taskAt(int n) {
+        return sql.queryForList("SELECT t.task_no FROM bty_service_task t JOIN bty_appointment_item i"
+                + " ON i.appointment_item_no=t.appointment_item_no ORDER BY i.id", String.class).get(n - 1);
+    }
+
+    String taskStatus(String task) {
+        return sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no=?", String.class, task);
+    }
+
+    String holdStatus() {
+        return sql.queryForObject("SELECT status FROM rsv_booking", String.class);
+    }
+
+    ServiceTaskActionReq taskRevision(String task) {
+        return new ServiceTaskActionReq(sql.queryForObject("SELECT version FROM bty_service_task WHERE task_no=?",
+                Long.class, task));
+    }
+
     /** 预约开始后一分钟开工这一个任务（资源占用到预约时间才能开始，引擎按门店时钟）。 */
     void startBound(ApplicationContext context, String workOrderNo, String task) {
+        startAt(context, workOrderNo, task, 1);
+    }
+
+    /** 预约开始后 {@code minute} 分钟开工。 */
+    void startAt(ApplicationContext context, String workOrderNo, String task, int minute) {
         login(LoginUser.merchant("A", "operator"));
-        clockAt = start.toInstant().plusSeconds(60);
+        clockAt = start.toInstant().plusSeconds(minute * 60L);
         context.getBean(ServiceTaskWorkflowService.class).startTask("E", "S", "A", workOrderNo, task,
-                new ServiceTaskActionReq(sql.queryForObject("SELECT version FROM bty_service_task WHERE task_no=?",
-                        Long.class, task)), "K-START");
+                taskRevision(task), "K-START-" + minute);
+    }
+
+    /** 预约开始后 {@code minute} 分钟做完唯一的步骤并完工。 */
+    void finishAt(ApplicationContext context, String workOrderNo, String task, int minute) {
+        clockAt = start.toInstant().plusSeconds(minute * 60L);
+        var flow = context.getBean(ServiceTaskWorkflowService.class);
+        String step = sql.queryForObject("SELECT step_no FROM bty_service_step WHERE task_no=?", String.class, task);
+        flow.completeStep("E", "S", "A", workOrderNo, task,
+                new CompleteServiceStepReq(step, taskRevision(task).expectedTaskRevision(), Map.of()),
+                "K-STEP-" + minute);
+        flow.completeTask("E", "S", "A", workOrderNo, task, taskRevision(task), "K-DONE-" + minute);
     }
 
     @Test
@@ -1046,8 +1109,7 @@ class StoreSaleCheckoutIT extends SourceFixture {
             // 开工闸门：到店绑定的任务按这张未付单拦下（向零售查过仍未付），任务不动
             String task = opened.taskNos().getFirst();
             conflict(() -> startBound(context, opened.workOrderNo(), task), "TRADE_ORDER_UNPAID");
-            assertThat(sql.queryForObject("SELECT status FROM bty_service_task WHERE task_no=?", String.class, task))
-                    .isEqualTo("PENDING");
+            assertThat(taskStatus(task)).isEqualTo("PENDING");
             assertThat(tradeState(order)).isEqualTo(TradeState.AWAITING_PAYMENT);
         });
     }

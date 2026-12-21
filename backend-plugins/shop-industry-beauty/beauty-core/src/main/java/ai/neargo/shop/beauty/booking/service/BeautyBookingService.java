@@ -211,9 +211,10 @@ public class BeautyBookingService implements BeautyBooking {
             var facts = lockRoots(scope, Set.of(), resourcesOf(frozen), true);
             var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             var demands = frozen.demands();
-            if (demands.stream().anyMatch(d -> d.intervals().size() != 1
-                    || now.isBefore(d.intervals().getFirst().startAt())
-                    || !now.isBefore(d.intervals().getFirst().endAt()))) {
+            // 占用按整张预约一次开始，由第一个开工的项目触发；多个项目各占一段、先后错开，落在任一段里即可开始
+            if (demands.stream().anyMatch(d -> d.intervals().size() != 1)
+                    || demands.stream().map(d -> d.intervals().getFirst())
+                            .noneMatch(i -> !now.isBefore(i.startAt()) && now.isBefore(i.endAt()))) {
                 throw new Rejected("ACTUAL_OUTSIDE_BOOKING");
             }
             var plan = ResourceDemandNormalizer.normalize(demands, List.copyOf(facts.values()));

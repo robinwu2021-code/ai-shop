@@ -155,6 +155,38 @@ class BeautyBookingIT {
         assertThat(booking.hold(S, "H1")).get().extracting(BeautyBooking.Hold::version).isEqualTo(4L);
     }
 
+    /** 同一技师先后做两项：两段互不重叠，落在任一段里都能开始；段前、两段之间、段后都不行。 */
+    @Test
+    void startAcceptsAnyReservedItemWindow() {
+        // 每轮换一个时段：上一轮的实际使用段仍占着它那一格
+        for (int shift : List.of(0, 60)) {
+            int minute = shift == 0 ? 121 : 211;
+            String plan = twoItems(shift);
+            clock.set(NOW);
+            var target = confirmed("IN" + minute, plan);
+            clock.set(at(minute));
+            var started = write(() -> booking.start(S, src(target.holdNo()), target, plan));
+            assertThat(started.rejection()).as("minute %s", minute).isNull();
+            assertThat(started.hold().status()).isEqualTo("IN_USE");
+            clock.set(at(minute + 1));
+            var ended = write(() -> booking.end(S, src(target.holdNo()),
+                    new Target(target.holdNo(), started.hold().version()), plan));
+            assertThat(ended.hold().status()).isEqualTo("FINISHED");
+        }
+
+        clock.set(NOW);
+        String later = twoItems(120);
+        var target = confirmed("OUT", later);
+        for (int minute : List.of(239, 260, 265, 290)) {
+            clock.set(at(minute));
+            assertThat(write(() -> booking.start(S, src("OUT"), target, later)).rejection())
+                    .as("minute %s", minute).isEqualTo("ACTUAL_OUTSIDE_BOOKING");
+        }
+        assertThat(booking.hold(S, "OUT")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_segment WHERE occupation_no='OUT'",
+                Integer.class)).isZero();
+    }
+
     @Test
     void concurrentReservationsOnOneSlotAdmitOnlyOne() throws Exception {
         var start = new CountDownLatch(1);
@@ -374,6 +406,24 @@ class BeautyBookingIT {
     private static String staff(int from, int to, String goods) {
         return ResourcePlanContract.encode(List.of(demand("STAFF1", at(from), at(to))),
                 List.of(new ResourcePlanContract.Qualification("STAFF1", "L1", goods, null, true)));
+    }
+
+    /** STAFF1 两项：120–140、150–170（整体后移 {@code shift} 分钟），中间空 10 分钟。 */
+    private static String twoItems(int shift) {
+        var first = new ResourcePlanContract.Demand("STAFF1", "I1:R:0", 1,
+                List.of(new ResourcePlanContract.Interval(at(120 + shift), at(140 + shift))));
+        var second = new ResourcePlanContract.Demand("STAFF1", "I2:R:0", 1,
+                List.of(new ResourcePlanContract.Interval(at(150 + shift), at(170 + shift))));
+        return ResourcePlanContract.encode(List.of(first, second),
+                List.of(new ResourcePlanContract.Qualification("STAFF1", "I1:R:0", "G1", null, true),
+                        new ResourcePlanContract.Qualification("STAFF1", "I2:R:0", "G1", null, true)));
+    }
+
+    /** 占用并确认；占用号同时用作来源号。 */
+    private Target confirmed(String no, String plan) {
+        assertThat(write(() -> booking.reserve(S, src(no), no, plan)).rejection()).isNull();
+        var hold = write(() -> booking.confirm(S, src(no), new Target(no, 1), plan)).hold();
+        return new Target(no, hold.version());
     }
 
     private static ResourcePlanContract.Demand demand(String resource, Instant from, Instant to) {
