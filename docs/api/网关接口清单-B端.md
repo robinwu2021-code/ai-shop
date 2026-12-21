@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1298** 个入口：支付 241、零售 684、餐饮 248、服务业 38、库存 45、平台与通用 42。
+共 **1304** 个入口：支付 241、零售 684、餐饮 254、服务业 38、库存 45、平台与通用 42。
 
 ## 支付（241）
 
@@ -1573,9 +1573,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（248）
+## 餐饮（254）
 
-网关判权：能提前判 248。构建：插件 shop-industry-food 248。生产：未部署 248。
+网关判权：能提前判 254。构建：插件 shop-industry-food 254。生产：未部署 254。
 
 ### x/food/batch（9）
 
@@ -1704,7 +1704,7 @@
 | PUT | `/biz/x/food/carts/{cartNo}/lines/{sourceLineRef}` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 | POST | `/biz/x/food/carts/{cartNo}:archive` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 
-### x/food/check（9）
+### x/food/check（11）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1715,7 +1715,9 @@
 | POST | `/biz/x/food/check/line/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/open` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
+| POST | `/biz/x/food/check/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckPrintController |
 | POST | `/biz/x/food/check/seat/update` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckSeatController |
+| POST | `/biz/x/food/check/stream` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckStreamController |
 | POST | `/biz/x/food/check/transfer` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 
 ### x/food/checks（13）
@@ -1823,6 +1825,20 @@
 |---|---|---|---|---|---|---|
 | PUT | `/biz/x/food/modifiers/{modifierNo}` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizModifierController |
 | POST | `/biz/x/food/modifiers/{modifierNo}:publish` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
+
+### x/food/notice（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/food/notice/acknowledge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizFoodNoticeController |
+| POST | `/biz/x/food/notice/claim` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizFoodNoticeController |
+
+### x/food/notice-rule（2）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/food/notice-rule/get` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizFoodNoticeController |
+| POST | `/biz/x/food/notice-rule/save` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizFoodNoticeController |
 
 ### x/food/operating-reports（7）
 
