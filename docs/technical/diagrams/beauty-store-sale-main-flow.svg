@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 1350" width="1120" height="1350" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>美业柜台先付 · 改走零售门店订单（阶段一）</title>
+  <desc>三条泳道：Pocket（前台与技师）、美业插件（行业库）、零售基础服务（交易库）。前台送审时美业在事务外调零售 IndustryStoreOrderPort.create 建门店销售单，回写送审行与任务绑定；前台用零售通用收款收齐；零售发 STORE_ORDER_PAID，美业消费后把送审行记为已付；技师开工时美业看行业库是否已付，事件丢了就向零售查一次。蓝色为美业新增，琥珀色为零售行业策略表改动，灰色为已有。</desc>
+  <defs>
+    <marker id="a-old" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+    <marker id="a-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="a-ret" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+  </defs>
+  <rect width="1120" height="1350" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" font-weight="600" fill="#0f172a">美业柜台先付 · 改走零售门店订单（阶段一）</text>
+  <rect x="24" y="47" width="14" height="14" rx="3" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="44" y="58" fill="#475569">已有，不改</text>
+  <rect x="129" y="47" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="149" y="58" fill="#475569">美业本期新增或改</text>
+  <rect x="273" y="47" width="14" height="14" rx="3" fill="#fef3c7" stroke="#d97706"/>
+  <text x="293" y="58" fill="#475569">零售本期改（行业策略表）</text>
+  <rect x="60" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="180" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">Pocket</text>
+  <text x="180" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">前台 · 技师</text>
+  <line x1="180" y1="124" x2="180" y2="1336" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="440" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="560" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">美业插件</text>
+  <text x="560" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">行业库 n_industry</text>
+  <line x1="560" y1="124" x2="560" y2="1336" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="820" y="80" width="240" height="44" rx="6" fill="#0f172a"/>
+  <text x="940" y="99" text-anchor="middle" font-weight="600" fill="#ffffff">零售基础服务</text>
+  <text x="940" y="116" text-anchor="middle" font-size="12" fill="#cbd5e1">交易库</text>
+  <line x1="940" y1="124" x2="940" y2="1336" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <line x1="16" y1="150" x2="1104" y2="150" stroke="#e2e8f0"/>
+  <rect x="16" y="150" width="112" height="20" fill="#f8fafc"/>
+  <text x="24" y="165" font-size="12" font-weight="600" fill="#64748b">到店开单（不变）</text>
+  <line x1="16" y1="298" x2="1104" y2="298" stroke="#e2e8f0"/>
+  <rect x="16" y="298" width="136" height="20" fill="#f8fafc"/>
+  <text x="24" y="313" font-size="12" font-weight="600" fill="#64748b">送审即建零售门店订单</text>
+  <line x1="16" y1="775" x2="1104" y2="775" stroke="#e2e8f0"/>
+  <rect x="16" y="775" width="184" height="20" fill="#f8fafc"/>
+  <text x="24" y="790" font-size="12" font-weight="600" fill="#64748b">收款（零售通用，美业不经手）</text>
+  <line x1="16" y1="1016" x2="1104" y2="1016" stroke="#e2e8f0"/>
+  <rect x="16" y="1016" width="76" height="20" fill="#f8fafc"/>
+  <text x="24" y="1031" font-size="12" font-weight="600" fill="#64748b">开工到关单</text>
+  <text x="194" y="176" font-size="13" fill="#0f172a">开单</text>
+  <line x1="184" y1="185" x2="554" y2="185" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
+  <rect x="390" y="203" width="340" height="69" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="400" y="225" font-size="13" fill="#0f172a" font-weight="600">工单 OPEN · 任务 PENDING</text>
+  <text x="400" y="244" font-size="12" fill="#334155">bty_work_order / bty_service_task</text>
+  <text x="400" y="263" font-size="12" fill="#334155">binding_revision=0（未结）</text>
+  <text x="194" y="324" font-size="13" fill="#0f172a">① POST work-order/service-submissions</text>
+  <text x="194" y="340" font-size="12" fill="#475569">source.mode=STORE_SALE · counterCustomer</text>
+  <line x1="184" y1="349" x2="554" y2="349" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <rect x="390" y="367" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="389" font-size="13" fill="#0f172a" font-weight="600">事务 1：锁工单与任务</text>
+  <text x="400" y="408" font-size="12" fill="#334155">写送审行 BTSU…（bty_service_submission）</text>
+  <text x="400" y="427" font-size="12" fill="#334155">trade_state=PLACING</text>
+  <text x="574" y="452" font-size="13" fill="#0f172a">② 门店价 ServiceProductFactsPort.get</text>
+  <line x1="564" y1="461" x2="934" y2="461" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
+  <text x="574" y="479" font-size="13" fill="#0f172a">③ IndustryStoreOrderPort.create（事务外）</text>
+  <text x="574" y="495" font-size="12" fill="#475569">caller=BEAUTY · STORE_VERIFY · clientOrderNo=BTSU…</text>
+  <line x1="564" y1="504" x2="934" y2="504" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <rect x="770" y="522" width="340" height="69" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <text x="780" y="544" font-size="13" fill="#0f172a" font-weight="600">建门店销售单 STORE_SALE · WAIT_PAY</text>
+  <text x="780" y="563" font-size="12" fill="#334155">BEAUTY 的行按门店现价校验，对不上就拒</text>
+  <text x="780" y="582" font-size="12" fill="#334155">同一 clientOrderNo 只建一张，重调回原单</text>
+  <text x="574" y="607" font-size="13" fill="#0f172a">storeOrderNo</text>
+  <line x1="936" y1="616" x2="566" y2="616" stroke="#64748b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-old)"/>
+  <rect x="390" y="634" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="656" font-size="13" fill="#0f172a" font-weight="600">事务 2：送审行记 store_order_no</text>
+  <text x="400" y="675" font-size="12" fill="#334155">trade_state=AWAITING_PAYMENT</text>
+  <text x="400" y="694" font-size="12" fill="#334155">bty_trade_binding（admission_kind=STORE_SALE）</text>
+  <text x="400" y="713" font-size="12" fill="#334155">任务 binding_revision 0→1（已结）</text>
+  <text x="194" y="738" font-size="13" fill="#0f172a">storeOrder{storeOrderNo, totalMinor, status}</text>
+  <line x1="556" y1="747" x2="186" y2="747" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-new)"/>
+  <text x="194" y="801" font-size="13" fill="#0f172a">④ 通用门店订单收款 /biz/store-orders/{no}/terminal-payments</text>
+  <line x1="184" y1="810" x2="934" y2="810" stroke="#64748b" stroke-width="1.6" marker-end="url(#a-old)"/>
+  <rect x="770" y="828" width="340" height="50" rx="6" fill="#fef3c7" stroke="#d97706"/>
+  <text x="780" y="850" font-size="13" fill="#0f172a" font-weight="600">收齐：付清即交付 → COMPLETED</text>
+  <text x="780" y="869" font-size="12" fill="#334155">发 STORE_ORDER_PAID（storeOrderNo、caller）</text>
+  <text x="574" y="894" font-size="13" fill="#0f172a">⑤ STORE_ORDER_PAID（提交后通知，可能丢）</text>
+  <line x1="936" y1="903" x2="566" y2="903" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a-new)"/>
+  <rect x="390" y="921" width="340" height="69" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="943" font-size="13" fill="#0f172a" font-weight="600">BeautyStoreOrderEventConsumer</text>
+  <text x="400" y="962" font-size="12" fill="#334155">按 storeOrderNo 找送审行，找不到（旧单）忽略</text>
+  <text x="400" y="981" font-size="12" fill="#334155">trade_state=PAID</text>
+  <text x="194" y="1042" font-size="13" fill="#0f172a">⑥ 技师 POST work-order/task-starts</text>
+  <line x1="184" y1="1051" x2="554" y2="1051" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <rect x="390" y="1069" width="340" height="88" rx="6" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="400" y="1091" font-size="13" fill="#0f172a" font-weight="600">requireStartable：看任务当前绑定</text>
+  <text x="400" y="1110" font-size="12" fill="#334155">STORE_SALE 且 PAID → 开工 IN_SERVICE</text>
+  <text x="400" y="1129" font-size="12" fill="#334155">不是 PAID → 先 ⑦ 刷新再判</text>
+  <text x="400" y="1148" font-size="12" fill="#334155">仍未付 → 10409 TRADE_ORDER_UNPAID</text>
+  <text x="574" y="1173" font-size="13" fill="#0f172a">⑦ IndustryStoreOrderPort.get（事件丢了才调）</text>
+  <line x1="564" y1="1182" x2="934" y2="1182" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <rect x="390" y="1200" width="340" height="50" rx="6" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="400" y="1222" font-size="13" fill="#0f172a" font-weight="600">步骤 → 完工 DONE → 关单 CLOSED</text>
+  <text x="400" y="1241" font-size="12" fill="#334155">逻辑不变，不再看交易库执行授权</text>
+  <text x="194" y="1266" font-size="13" fill="#0f172a">⑧ GET work-order/bill</text>
+  <line x1="184" y1="1275" x2="554" y2="1275" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+  <text x="574" y="1293" font-size="13" fill="#0f172a">IndustryStoreOrderPort.get（只读，GET 不写库）</text>
+  <line x1="564" y1="1302" x2="934" y2="1302" stroke="#2563eb" stroke-width="1.6" marker-end="url(#a-new)"/>
+</svg>
