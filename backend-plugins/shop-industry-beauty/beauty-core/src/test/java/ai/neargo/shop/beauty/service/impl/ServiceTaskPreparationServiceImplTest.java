@@ -91,7 +91,7 @@ class ServiceTaskPreparationServiceImplTest {
                 .thenReturn(
                         new ServiceTaskExecutionService.ExecutionPreparation(
                                 binding, null, "SOURCE_UNKNOWN"));
-        var application = new ServiceTaskPreparationServiceImpl(quantity, stock);
+        var application = new ServiceTaskPreparationServiceImpl(quantity, stock, mock(TaskTradeAdmission.class));
         DelegatedIdentityContext.call(
                 new DelegatedIdentity("MAIN", "MERCHANT", "USR", "actor"),
                 () ->

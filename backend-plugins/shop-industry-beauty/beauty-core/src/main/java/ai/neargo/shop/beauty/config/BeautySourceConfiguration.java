@@ -28,6 +28,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceSourceObservation;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
+import ai.neargo.shop.beauty.service.impl.TaskTradeAdmission;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -151,15 +152,27 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceExecutionFenceMapper fences,
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            TaskTradeAdmission admission,
+            StoreSaleCheckout checkout,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
-                tasks, steps, participations, fences, query, clock);
+                tasks, steps, participations, fences, query, admission, checkout, clock);
+    }
+
+    /** 任务当前绑定的交易准入：开工闸门与开工准备按它分流（TDD-美业结账改走零售门店订单 规则 5）。 */
+    @Bean
+    TaskTradeAdmission taskTradeAdmission(
+            AppointmentPersistence db,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.ServiceSubmissionMapper submissions) {
+        return new TaskTradeAdmission(db, tasks, bindings, submissions);
     }
 
     @Bean
-    ServiceTaskPreparationService beautyTaskPreparationService(
-            ServiceTaskExecutionService quantity, ServiceTaskStockPreparationCoordinator stock) {
-        return new ServiceTaskPreparationServiceImpl(quantity, stock);
+    ServiceTaskPreparationService beautyTaskPreparationService(ServiceTaskExecutionService quantity,
+            ServiceTaskStockPreparationCoordinator stock, TaskTradeAdmission admission) {
+        return new ServiceTaskPreparationServiceImpl(quantity, stock, admission);
     }
 
     @Bean
