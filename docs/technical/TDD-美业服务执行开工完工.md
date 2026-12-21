@@ -113,7 +113,7 @@
 - 资源占用按**预约项目**开始和结束（2026-12-22 改，原来整张预约一起开始、全部做完才结束）：
   - 工单里第一个开工的项目要求此刻落在这张预约的任一段时段内，否则回 `ACTUAL_OUTSIDE_BOOKING`（§7 Q1 不允许提前开工）；之后的项目不看时段，前一项超时或提前做完都能接着做。
   - 要用的技师、房间此刻须空着，提前做还不能占到别人约好的时段，否则回 `CAPACITY_UNAVAILABLE`。按此刻判断，不按五分钟一格：前一位超时，结束后下一位马上能开工。
-  - 已作废、没开工的项目，时段在整单做完时放掉。
+  - 已作废、没开工的项目，时段在整单做完时放掉。最后了结的若是作废（其余都已完工后整单退款），由退款那一步收尾工单（`ServiceCompletion#finishIfSettled`）。
   - 没结束的服务占到预计结束时间（开工时已过预约结束的，按时长顺延）；超时占到此刻，不影响更晚的时段预约。
   - 用例：`BeautyBookingIT`、`StoreSaleCheckoutIT#prepaidAppointmentStartsBothItemsInTheirOwnWindows`、`#secondItemStartsLateAfterFirstOverruns`、`#voidedItemIsReleasedWhenTheRestFinishes`。
   - 限制：同一个项目内先后用到的不同技师或房间（服务定义 `offsetMin` 大于 0），仍从项目开工起一起算占用；步骤级占用等服务定义支持多步骤时再做。

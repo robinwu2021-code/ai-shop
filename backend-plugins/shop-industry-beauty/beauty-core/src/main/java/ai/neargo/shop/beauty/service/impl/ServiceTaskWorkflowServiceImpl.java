@@ -2,7 +2,6 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
-import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
@@ -61,6 +60,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final TaskTradeAdmission admission;
     private final StoreSaleCheckout checkout;
     private final Clock clock;
+    private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
             AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
@@ -79,6 +79,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.admission = admission;
         this.checkout = checkout;
         this.clock = clock;
+        this.completion = new ServiceCompletion(db, orders, tasks);
     }
 
     @Override
@@ -273,7 +274,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             }
         }
         if (c.appointment != null) {
-            booking(c.appointment, (scope, source, target, plan) ->
+            completion.booking(c.appointment, (scope, source, target, plan) ->
                     db.booking.start(scope, source, target, plan, task.getAppointmentItemNo()));
         }
     }
@@ -337,7 +338,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 require(steps.startStep(c.entity, next.getStepNo(), c.task.getTaskNo(), c.now, c.actor, c.now) == 1));
     }
 
-    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；工单下任务全部完工或作废时冻结范围、收掉整张占用。 */
+    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；最后由 {@link ServiceCompletion#finishIfSettled} 看工单能否收尾。 */
     private void complete(Locked c) {
         var task = c.task;
         if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
@@ -354,41 +355,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             }
         }
         if (c.appointment != null) {
-            booking(c.appointment, (scope, source, target, plan) ->
+            completion.booking(c.appointment, (scope, source, target, plan) ->
                     db.booking.end(scope, source, target, plan, task.getAppointmentItemNo()));
         }
-        var all = tasks.selectForWorkOrder(c.entity, c.store, c.order.getWorkOrderNo());
-        if (all.stream().allMatch(t -> List.of(BtyServiceTask.DONE, BtyServiceTask.VOIDED).contains(t.getStatus()))) {
-            var order = c.order;
-            require(orders.freezeScope(c.entity, c.store, order.getWorkOrderNo(), order.getVersion(),
-                    order.getScopeRevision(), c.actor, c.now) == 1);
-            require(orders.finishService(c.entity, c.store, order.getWorkOrderNo(), order.getVersion() + 1, c.now,
-                    c.actor, c.now) == 1);
-            if (c.appointment != null) {
-                booking(c.appointment, (scope, source, target, plan) -> db.booking.finish(scope, source, target));
-            }
-        }
-    }
-
-    @FunctionalInterface
-    private interface BookingStep {
-        BeautyBooking.Outcome apply(BeautyBooking.Scope scope, BeautyBooking.Source source,
-                BeautyBooking.Target target, String frozenPlan);
-    }
-
-    /** 对预约当前的占用做一步（引擎在本库、同一事务）；引擎拒绝时整笔回滚并带上拒绝原因（如未到预约时间）。 */
-    private void booking(BtyAppointment appointment, BookingStep step) {
-        var scope = AppointmentPersistence.scope(appointment);
-        var source = AppointmentPersistence.source(appointment);
-        var hold = db.booking.hold(scope, appointment.getHoldNo())
-                .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
-        var arrangement = db.currentArrangement(appointment);
-        require(arrangement != null && appointment.getHoldNo().equals(arrangement.getHoldNo()));
-        var target = new BeautyBooking.Target(hold.holdNo(), hold.version());
-        var outcome = step.apply(scope, source, target, arrangement.getFrozenPlan());
-        if (!outcome.succeeded()) {
-            throw BizException.of(ErrorCode.CONFLICT, outcome.rejection());
-        }
+        completion.finishIfSettled(c.order, c.appointment, c.actor, c.now);
     }
 
     // ---------------------------------------------------------------- 共用

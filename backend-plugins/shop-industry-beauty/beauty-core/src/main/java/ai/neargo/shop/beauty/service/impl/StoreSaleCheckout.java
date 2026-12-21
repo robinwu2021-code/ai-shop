@@ -125,6 +125,7 @@ public final class StoreSaleCheckout {
     private final ObjectProvider<MarketPort> markets;
     private final ObjectProvider<StoreOrderCollectionPort> collections;
     private final Clock clock;
+    private final ServiceCompletion completion;
 
     public StoreSaleCheckout(
             AppointmentPersistence db,
@@ -153,6 +154,7 @@ public final class StoreSaleCheckout {
         this.markets = markets;
         this.collections = collections;
         this.clock = clock;
+        this.completion = new ServiceCompletion(db, orders, tasks);
     }
 
     /**
@@ -348,8 +350,8 @@ public final class StoreSaleCheckout {
     /**
      * 规则 7：{@code STORE_ORDER_REFUNDED}。部分退款只记零售已收的观察值（向零售查一次）。全额退款：送审行前进到
      * {@code REFUNDED}（付款事件丢了的先补记 {@code PAID}）；绑定这张单、未开工的任务作废；工单因此没有剩余任务时取消
-     * 预约、释放资源占用（BTY-N02）。预约线上付的送审行还没到店（没有工单）时直接取消预约、释放占用。已开工的任务不动
-     * （部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
+     * 预约、释放资源占用（BTY-N02）；其余任务都已完工的，工单随即服务完成、占用收掉。预约线上付的送审行还没到店（没有工单）时
+     * 直接取消预约、释放占用。已开工的任务不动（部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
      * 必须在事务外调用。
      */
     public void onRefunded(String entityNo, String storeOrderNo, boolean full) {
@@ -396,7 +398,9 @@ public final class StoreSaleCheckout {
                             storeOrderNo, task.getTaskNo());
                 }
             }
-            // 工单没有剩余任务（全部作废，从没开过工）：预约取消、占用释放。有已完工的由开工完工那条链收口
+            // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
+            if (voided) completion.finishIfSettled(root, appointment, SYSTEM, now());
+            // 工单没有剩余任务（全部作废，从没开过工）：预约取消、占用释放
             if (voided && appointment != null && BtyAppointment.ARRIVED.equals(appointment.getStatus())
                     && tasks.selectForWorkOrder(entityNo, store, root.getWorkOrderNo()).stream()
                             .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
