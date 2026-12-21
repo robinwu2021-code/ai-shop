@@ -47,7 +47,8 @@ public class FoodServerOutboxConfiguration {
             @Value("${shop.food.commerce.fulfillment-events.enabled:false}")
                     boolean fulfillmentEvents,
             @Value("${shop.report.food.enabled:false}") boolean reportEvents,
-            @Value("${shop.report.enabled:false}") boolean reportsEnabled) {
+            @Value("${shop.report.enabled:false}") boolean reportsEnabled,
+            @Value("${shop.print.enabled:false}") boolean printEnabled) {
         properties.validate();
         if (!properties.unified("PLATFORM") || properties.unified("INVENTORY")) {
             throw new IllegalStateException(
@@ -89,6 +90,19 @@ public class FoodServerOutboxConfiguration {
                 reportTargets.put("food-report-correction-v1", true);
                 targets.put(type, Map.copyOf(reportTargets));
             }
+        }
+        if (printEnabled) {
+            // 餐饮打印（TDD-餐饮点餐事件与旁路 P2b）：网关侧的打印消费者收受理、结帐、后厨退菜催菜、换台事件，
+            // 经内部接口让这里冻结单据；这里冻结后发的就绪事件交打印中心（同在网关进程）。
+            // 没开打印时不登记，免得积成「无消费者」的投递。
+            for (String type : List.of("DINING_ORDER_ACCEPTED", "DINING_SETTLEMENT_CHANGED", "DINING_SERVICE_EVENT",
+                    "FOOD_CHECK_CHANGED")) {
+                archive.remove("PLATFORM:" + type);
+                var printTargets = new HashMap<>(targets.getOrDefault(type, Map.of()));
+                printTargets.put("food-print-v1", true);
+                targets.put(type, Map.copyOf(printTargets));
+            }
+            targets.put("BUSINESS_PRINT_FACT_READY", Map.of("print-fact-ready", false));
         }
         facade.setArchiveOnly(archive);
         facade.registerProducer(

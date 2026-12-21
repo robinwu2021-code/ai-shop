@@ -12,6 +12,7 @@ import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -145,6 +146,35 @@ class FoodServerProducerOutboxTest {
                     .containsExactly("DINING_CUSTODY_HANDOVER");
             assertThat(jdbc.queryForList("SELECT e.event_type FROM sys_outbox_delivery d JOIN sys_outbox e ON e.event_no=d.event_no WHERE d.handler_id='food-report-correction-v1'", String.class))
                     .containsExactlyInAnyOrder("DINING_SERVICE_EVENT", "DINING_CUSTODY_HANDOVER");
+        });
+    }
+
+    /** 餐饮打印（TDD-餐饮点餐事件与旁路 P2b·K2）：只有开了打印才登记，免得积成「无消费者」的投递。 */
+    @Test void printRoutesExistOnlyWhenPrintingIsEnabled() {
+        String sql = "SELECT d.handler_id FROM sys_outbox_delivery d JOIN sys_outbox e ON e.event_no=d.event_no "
+                + "WHERE e.event_type=?";
+        runner().run(c -> assertThat(c.getBean(UnifiedOutboxFacade.class)
+                .hasDelivery("PLATFORM", "BUSINESS_PRINT_FACT_READY")).isFalse());
+        runner().withPropertyValues("shop.print.enabled=true").run(c -> {
+            var facade = c.getBean(UnifiedOutboxFacade.class);
+            var tx = new TransactionTemplate(c.getBean(PlatformTransactionManager.class));
+            tx.executeWithoutResult(t -> {
+                for (String type : List.of("DINING_ORDER_ACCEPTED", "DINING_SETTLEMENT_CHANGED",
+                        "DINING_SERVICE_EVENT", "FOOD_CHECK_CHANGED", "BUSINESS_PRINT_FACT_READY"))
+                    facade.publisher("PLATFORM").publish(new Event(type, type), new PublishOptions(type, 1));
+            });
+            var jdbc = new JdbcTemplate(c.getBean(DataSource.class));
+            assertThat(jdbc.queryForList(sql, String.class, "DINING_ORDER_ACCEPTED")).contains("food-print-v1");
+            assertThat(jdbc.queryForList(sql, String.class, "DINING_SETTLEMENT_CHANGED"))
+                    .containsExactlyInAnyOrder("food-print-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER);
+            // P2b：后厨退菜、催菜与换台也进打印
+            assertThat(jdbc.queryForList(sql, String.class, "DINING_SERVICE_EVENT")).contains("food-print-v1");
+            assertThat(jdbc.queryForList(sql, String.class, "FOOD_CHECK_CHANGED")).contains("food-print-v1");
+            assertThat(jdbc.queryForList(sql, String.class, "BUSINESS_PRINT_FACT_READY"))
+                    .containsExactly("print-fact-ready");
+            assertThat(jdbc.queryForObject("SELECT d.external_workflow FROM sys_outbox_delivery d JOIN sys_outbox e "
+                    + "ON e.event_no=d.event_no WHERE e.event_type='BUSINESS_PRINT_FACT_READY'", Integer.class))
+                    .isZero();
         });
     }
 

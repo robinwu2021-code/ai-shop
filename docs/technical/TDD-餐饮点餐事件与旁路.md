@@ -1,6 +1,6 @@
 # TDD-餐饮点餐事件与旁路（M10）
 
-状态：草稿（P1、P2a、P3 已提交；P4 已实现，未提交；P2b 未开工）
+状态：草稿（P1、P2a、P3、P4、P2b 打印中心侧已提交；P2b·K2 餐饮独立部署打印、P2b 餐饮侧退菜单催菜单换台单已实现，未提交）
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §M10；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) §1、§2.10–2.12、任务 01、03、09、13
 上游 TDD：[TDD-餐饮点餐主链-迁行业库与状态加补偿](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（主链 M0–M8）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -438,6 +438,61 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 **API 清单**：`docs/technical/API清单` 有别的会话未提交的改动，这次没动，四个新端点待补。
 **部署前**：.61 的 `n_industry` 先执行 `deploy/ume/food-notice/01-create.sql`。
 
+## P2b·K2 实现记录（12-21，餐饮独立部署的打印，用户确认「全部照建议」）
+
+**核对结论**：独立部署时打印中心与平台发件箱的投递都在网关进程，`food-server` 只写发件箱、不跑消费者（P3 已核实）。
+所以打印消费者 `food-print-v1` 和厨显、桌面同步一样放在网关侧；冻结单据要写行业库的 `fnb_print_fact`，只能在餐饮服务里做，
+网关侧经内部接口调过去。打印中心不用改：它按来源类型找同进程的 `PrintSourceFactsPort`，网关侧给一个回拉的实现即可。
+
+| 项 | 落点 |
+|---|---|
+| 冻结服务接口 | `food-api` 的 `FoodPrintService` 加 `freezeKitchen`（出品单没建好回 `false`）、`freezeCheckout`；来源类型 → 场景对照 `SCENE_OF` 挪进接口，本地与远程端口共用 |
+| 内部接口 | `food-api/.../spi/FoodPrintFactsInternalApi`（`/internal/food/print/`）：`kitchen`、`checkout`、`pre-bill` 三个冻结；`resolve`、`snapshot`、`scan`、`guard` 四个读。读的四个把打印中心的失败键（`PrintFailure.key`）放进结果带回，不靠状态码；记录直接用 `print-api` 的（`food-api` 因此依赖 `print-api`，原来在 `food-core`） |
+| 餐饮服务 | `food-server/.../InternalFoodPrintController`，只在 `shop.print.enabled=true` 时有；`FoodPrintAutoConfiguration` 去掉「只嵌入部署」的条件，开了打印就装冻结服务与本地来源端口 |
+| 网关侧 | `food-web/.../foodclient/RemoteFoodPrintService`、`food-web/.../port/RemoteFoodPrintSourceFactsPort`（键为空也没值时按 `print.sourceUnavailable`）；装配在 `FoodPrintWebAutoConfiguration`（独立部署 + 开打印 + 有 `InternalHttp`） |
+| 消费者 | `FoodPrintConsumer` 从 `food-core` 挪到 `food-web/.../event/`，改依赖 `FoodPrintService` 接口：嵌入部署用本进程实现，独立部署用远程实现；餐饮服务不通（`ServiceCallException`）交回发件箱重试 |
+| 路由 | `FoodServerOutboxConfiguration` 在 `shop.print.enabled=true` 时登记：受理、结帐两种事件加 `food-print-v1`；`BUSINESS_PRINT_FACT_READY` → `print-fact-ready`（非外部流程，和打印中心消费者一致）。没开打印不登记，`FoodOutboxRouting` 不动，嵌入部署不受影响 |
+| 预结单端点 | 原样：`BizCheckPrintController` 拿到的 `FoodPrintService` 在独立部署时就是远程实现，业务拒绝（409 等）还原成同样的错误码 |
+
+**部署要点**：独立部署时网关与餐饮服务**都要**配 `shop.print.enabled=true`（网关装消费者与远程端口，餐饮服务装冻结服务、
+内部接口与路由），只配一边要么事件积成「无消费者」，要么网关调过去 404。行业库仍要先有 `fnb_print_fact`（P2a 的建表脚本）。
+
+**测试**：`FoodPrintStandaloneTest` 4 条（消费者没建好与服务不通都重试、只在付清时冻结结帐单；远程服务的错误还原；
+真走 HTTP 的来源端口往返——冻结文档、时刻、枚举不变，失败键还原；装配按部署方式与打印开关）；`InternalFoodPrintApiTest` 2 条
+（要令牌、冻结与读的路由、失败键带回、没开打印没有路由）；`FoodServerProducerOutboxTest#printRoutesExistOnlyWhenPrintingIsEnabled`。
+`FoodPrintServiceTest` 的重试一条改成看 `freezeKitchen` 的返回值。整套：api 51、渠道 42、接口 278 全过；核心 868 只有原来
+`FoodSchemaValidatorTest` 的 2 个失败；服务端仍是原来的 9 失败 + 2 错误。
+
+**没测的**：真实的两进程部署（网关 + 餐饮服务）端到端；打印中心按来源类型回拉时的超时与重试表现（内部接口 10 秒超时）。
+
+## P2b 餐饮侧实现记录（12-21，退菜单、催菜单、换台单，用户确认「全部照建议」）
+
+打印中心侧（原票状态、`TABLE_TRANSFER` 场景）已在 v2（`ad61dd210`）；这里补餐饮产出这三种事实。
+
+| 场景 | 来源类型 / 触发 | 从哪来 | 一张单 | 来源单号（去重键） |
+|---|---|---|---|---|
+| `KITCHEN_VOID` 退菜单 | `KITCHEN_VOID` / `KITCHEN_VOID_CONFIRMED` | `DINING_SERVICE_EVENT` 动作 `VOID`（后厨对一条制作任务撤销未开做的量；厨房退菜选「取消」也经任务动作 `VOID` 走这里；退菜审批另有路径的未核） | 一次撤销 × 一条任务 | 后厨事件号 |
+| `URGE` 催菜单 | `KITCHEN_URGE` / `KITCHEN_URGED` | `DINING_SERVICE_EVENT` 动作 `URGE`（已有的 `POST /biz/x/food/tasks/{taskNo}:urge`） | 一次催菜 × 一条任务 | 后厨事件号 |
+| `TABLE_TRANSFER` 换台单 | `FOOD_TABLE_TRANSFER` / `FOOD_TABLE_TRANSFERRED` | `FOOD_CHECK_CHANGED` 动作 `TRANSFER`（`before`/`after` 的桌号） | 一次换台 × 一个工位，只列没出完的量（目标 − 出品 − 撤销 > 0） | 换台操作号 |
+
+- 退菜单、催菜单的 `fields.originalTicketNo` 填同一批次同一工位出品单（`KITCHEN`/`KITCHEN_ADD`）的打印事实号；
+  原出品单没冻结过（打印开得晚）退回出品单号，打印中心查不到就记「原票结果待核实」照出（打印中心侧约定）。
+  `originalReleaseNo` 填任务所在出品单号；退菜原因空时写「退菜」。只打制作任务（`MAKE`），与出品单一致。
+- 消费者 `food-print-v1` 多收 `DINING_SERVICE_EVENT`、`FOOD_CHECK_CHANGED`，别的动作直接确认；嵌入部署按已注册消费者自动投递，
+  独立部署在 `FoodServerOutboxConfiguration` 开打印时把这两种也登记给 `food-print-v1`；内部接口加 `/task-event`、`/transfer`。
+
+**与方案的出入**
+1. **催菜**：已有店员催菜动作（任务动作 `URGE`，发 `DINING_SERVICE_EVENT`），直接接上，没有新加业务功能；顾客催菜仍是 M7 的剩余项。
+2. **并桌不出换台单**：并桌（`COMBINE`）是加桌，菜不改送别处；只有 `TRANSFER` 出单。要的话再加。
+3. **退菜、催菜一条任务一张**：后厨事件按任务发，一次退多道菜会出多张；合并成一张要按批次攒事件，这次不做。
+
+**改动**：`FoodPrintService`（`SCENE_OF` 加三种、`freezeTaskEvent`、`freezeTransfer`）、`FoodPrintFactsInternalApi`、
+`FoodPrintServiceImpl`、`RemoteFoodPrintService`、`InternalFoodPrintController`、`FoodPrintConsumer`、`FoodServerOutboxConfiguration`；
+测试 `FoodPrintServiceTest` +2、`FoodPrintStandaloneTest` +1（并更新来源类型断言）、`FoodServerProducerOutboxTest`（路由断言）、`CheckApiTest`（替身补两个方法）。
+
+**测试**（H2）：api 51、渠道 42、web 279 全过；core 870 只剩原有 2 个 `FoodSchemaValidatorTest`；server 73 仍是原有 9F+2E。
+**没测到**：真打印机出纸、独立部署两进程端到端、MySQL 上的查询。
+
 ## §5 对账三 · 实现 → 需求
 
 | AC | 测试方法 | 跑过 |
@@ -449,7 +504,7 @@ P1 没有单独测试的：审批通过、顾客申请退菜、协作的挪动�
 `FoodServerProducerOutboxTest` 把只归档的数量从 6 改成 9。整套餐饮测试：接口 264、渠道 42、api 51 全过；核心 852 只有原来的 2 个失败；
 服务端只有原来的 9 失败 + 2 错误。
 | AC3 | `FoodPrintServiceTest#firstBatchPrintsOneKitchenTicketPerStationAndReplaysTheSame`（两个工位两张、内容与摘要、重放不多出）、`#laterBatchOfTheSameCheckIsAnAddition`、`#ticketNotBuiltYetIsRetriedAndScheduledBatchWaits`（消费者交回重试、定时出品不打） | ✅ `FoodPrintServiceTest` 6 条全过 |
-| AC4 | 结帐单 `FoodPrintServiceTest#settledCheckoutPrintsTheBillWithItsPayment`；预结单 `#preBillNeedsACollectingCheckoutAndIsFrozenOnce`；退菜单、催菜单、换台单留 P2b | ✅ 结帐、预结；P2b 未做 |
+| AC4 | 结帐单 `FoodPrintServiceTest#settledCheckoutPrintsTheBillWithItsPayment`；预结单 `#preBillNeedsACollectingCheckoutAndIsFrozenOnce`；退菜单、催菜单 `#kitchenVoidAndUrgePointAtTheOriginalKitchenFact`；换台单 `#tableTransferListsOnlyUnfinishedDishesPerStation`；消费者 `FoodPrintStandaloneTest#consumerFreezesVoidUrgeAndTransfer` | ✅（H2；并桌不出换台单，见 P2b 餐饮侧记录） |
 | AC5 | `CheckApiTest#preBillUsesPrintSubmitAndFailsCleanlyWithoutPrintCenter`（权限、没有打印实现时的回复、请求体取单号）；来源端口 `FoodPrintServiceTest#sourcePortScansPagesAndRefusesAmbiguousReferences`（分页扫描、按单据号找回、只给批次号时拒绝、别的门店读不到）；重打走打印中心现有补印 | ✅ |
 | AC6 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`（事件 → 正确的单或桌）、`#customerStreamPushesOnlyItsCheckAndTableAndClosesWhenTheSessionIsRevoked`、`#posStreamPushesEveryTableSignalOfItsStoreAndNeedsOrderView`；桌面视图 `CartServiceTest#tableViewFollowsTheCartRulesAndSummarisesTheCheck`（只看得到自己的车） | ✅ 7 条、20 条全过；多实例未测 |
 | AC7 | `FoodNoticeServiceTest#rulesAreSavedByVersionAndConflictWhenStale`（新建、按版本改、旧版本冲突、只能挂规定的事件、工位要填工位号）；端点 `CheckApiTest#noticeRoutesUseStoreAdminAndReceive`（权限、门店取自登录、没有实现时依赖不可用） | ✅ |

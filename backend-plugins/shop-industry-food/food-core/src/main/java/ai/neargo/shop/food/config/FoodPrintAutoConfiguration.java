@@ -14,7 +14,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.FoodPrintSourceFactsPortImpl;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
-import ai.neargo.shop.food.service.support.FoodPrintConsumer;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,13 +26,14 @@ import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 餐饮接打印中心（TDD-餐饮点餐事件与旁路 P2a）。只在嵌入部署、开了打印中心时装配：打印来源端口要与打印中心同进程，
- * 独立部署要等打印中心出远程门面（P2b，K2）。不装配时受理、结帐事件照旧，打印事实表不写。
+ * 餐饮接打印中心（TDD-餐饮点餐事件与旁路 P2a、P2b·K2）：开了打印中心时装配冻结服务与打印来源端口。
+ * 嵌入部署时两者都和打印中心同进程；独立部署时装在餐饮服务里，网关侧经 {@code FoodPrintFactsInternalApi} 调过来
+ * （所以独立部署时餐饮服务也要配 {@code shop.print.enabled=true}）。打印消费者在接请求的一侧（{@code food-web}）。
+ * 不装配时受理、结帐事件照旧，打印事实表不写。
  */
 @AutoConfiguration(afterName = "ai.neargo.shop.food.config.FoodAutoConfiguration")
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
-@ConditionalOnProperty(prefix = "shop.food", name = "deployment", havingValue = "embedded", matchIfMissing = true)
 @ConditionalOnProperty(name = "shop.print.enabled", havingValue = "true")
 public class FoodPrintAutoConfiguration {
     @Bean
@@ -54,10 +54,5 @@ public class FoodPrintAutoConfiguration {
     @Bean
     FoodPrintSourceFactsPortImpl foodPrintSourceFactsPort(PrintFactMapper facts) {
         return new FoodPrintSourceFactsPortImpl(facts);
-    }
-
-    @Bean
-    FoodPrintConsumer foodPrintConsumer(FoodPrintServiceImpl prints, ObjectMapper json) {
-        return new FoodPrintConsumer(prints, json);
     }
 }

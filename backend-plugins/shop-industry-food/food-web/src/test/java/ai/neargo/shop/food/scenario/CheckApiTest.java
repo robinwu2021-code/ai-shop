@@ -41,6 +41,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.time.Instant;
@@ -171,9 +172,17 @@ class CheckApiTest {
                     .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(jsonPath("$.code").value(ErrorCode.PRINT_UNAVAILABLE.code()));
         });
-        FoodPrintService prints=(entity,store,checkNo) -> {
-            assertThat(List.of(entity,store,checkNo)).containsExactly("E","A","C1");
-            return new PrintFactVO("FPRT1","FOOD_BILL","FS1","PRE_BILL","1");
+        FoodPrintService prints=new FoodPrintService() {
+            @Override public PrintFactVO preBill(String entity,String store,String checkNo) {
+                assertThat(List.of(entity,store,checkNo)).containsExactly("E","A","C1");
+                return new PrintFactVO("FPRT1","FOOD_BILL","FS1","PRE_BILL","1");
+            }
+            @Override public boolean freezeKitchen(String entity,String store,String batchNo) { return true; }
+            @Override public void freezeCheckout(String entity,String store,String settlementNo) { }
+            @Override public void freezeTaskEvent(String entity,String store,String eventNo,String taskNo,
+                    String action,BigDecimal qty,String reason) { }
+            @Override public void freezeTransfer(String entity,String store,String checkNo,String transferNo,
+                    List<String> from,List<String> to) { }
         };
         runner.withBean(FoodPrintService.class,() -> prints).run(c -> mvc(c).perform(post("/biz/x/food/check/print")
                 .header("Authorization",auth(c,"cashier")).contentType(MediaType.APPLICATION_JSON).content(body))

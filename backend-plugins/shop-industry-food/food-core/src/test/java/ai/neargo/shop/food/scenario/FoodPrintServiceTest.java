@@ -9,9 +9,7 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.PublishReceipt;
-import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
@@ -33,7 +31,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.FoodPrintSourceFactsPortImpl;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
-import ai.neargo.shop.food.service.support.FoodPrintConsumer;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactCursor;
 import ai.neargo.shop.print.api.PrintFactRef;
@@ -41,7 +38,6 @@ import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
-import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -161,8 +157,9 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
 
     private static void task(JdbcTemplate db, String no, String ticket, String line,
             String station, String qty) {
-        db.update("INSERT INTO fnb_kitchen_task(entity_no,task_no,ticket_no,food_line_no,station_no,qty,task_role,"
-                + "status) VALUES('E',?,?,?,?,?,'MAKE','QUEUED')", no, ticket, line, station, new BigDecimal(qty));
+        db.update("INSERT INTO fnb_kitchen_task(entity_no,task_no,ticket_no,food_line_no,station_no,qty,ready_qty,"
+                + "void_qty,task_role,status) VALUES('E',?,?,?,?,?,0,0,'MAKE','QUEUED')", no, ticket, line, station,
+                new BigDecimal(qty));
     }
 
     private static void settlement(Fixture f, String no, String status) {
@@ -236,12 +233,8 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             assertThatThrownBy(() -> c.service().kitchen("E", "A", "B3"))
                     .isInstanceOf(FoodPrintServiceImpl.NotReady.class);
-            var consumer = new FoodPrintConsumer(c.service(), JSON);
-            var accepted = new DiningOrderAccepted("B3", "E", "A", "C1", null, null, null, "DINE_IN",
-                    Instant.parse("2026-12-21T04:30:00Z"));
-            var envelope = new OutboxEnvelope("EV1", "PLATFORM", "EV1", "FOOD_BATCH", "B3", "DINING_ORDER_ACCEPTED", 1,
-                    "FOOD:BATCH:B3", 1, JSON.writeValueAsString(accepted), Instant.now());
-            assertThatThrownBy(() -> consumer.handle(envelope)).isInstanceOf(RetryableOutboxException.class);
+            // 消费者看的是这个返回值：false 就交回发件箱重试（FoodPrintConsumerTest）
+            assertThat(c.service().freezeKitchen("E", "A", "B3")).isFalse();
             // 定时出品没到点：没有出品单也不重试
             c.f().sql().update("UPDATE fnb_order_batch SET scheduled_at=? WHERE batch_no='B3'", FIRST.plusHours(3));
             assertThat(c.service().kitchen("E", "A", "B3")).isEmpty();
@@ -324,6 +317,58 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             var other = new PrintFactRef("MAIN", "E", "OTHER", refs.getFirst().sourceType(), refs.getFirst().factNo(),
                     "1", "KITCHEN", refs.getFirst().snapshotHash());
             assertThatThrownBy(() -> c.port().snapshot(other)).isInstanceOf(PrintFailure.class);
+        });
+    }
+
+    /** P2b：退菜一条任务出退菜单，原票号是同批次同工位出品单的打印事实号；催菜同理；别的动作不打；按后厨事件号去重。 */
+    @Test void kitchenVoidAndUrgePointAtTheOriginalKitchenFact() {
+        run(c -> {
+            var released = c.service().kitchen("E", "A", "B1");
+            var voided = c.service().taskEvent("E", "A", "KE1", "TK2", "VOID", new BigDecimal("1"), "顾客不要了");
+            assertThat(voided).extracting(PrintFactRef::scene).containsExactly("KITCHEN_VOID");
+            var doc = c.document(voided.getFirst());
+            var fields = doc.path("fields");
+            assertThat(fields.path("voidNo").asString()).isEqualTo("KE1");
+            assertThat(fields.path("voidReason").asString()).isEqualTo("顾客不要了");
+            assertThat(fields.path("originalReleaseNo").asString()).isEqualTo("K1");
+            assertThat(fields.path("originalTicketNo").asString()).isEqualTo(released.get(1).factNo());
+            assertThat(fields.path("stationName").asString()).isEqualTo("凉菜");
+            assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+            assertThat(doc.path("lines").get(0).path("title").asString()).isEqualTo("拍黄瓜");
+            assertThat(doc.path("lines").get(0).path("quantity").asString()).isEqualTo("1");
+            assertThat(c.service().taskEvent("E", "A", "KE1", "TK2", "VOID", BigDecimal.ONE, null))
+                    .isEqualTo(voided);
+            var urged = c.service().taskEvent("E", "A", "KE2", "TK3", "URGE", BigDecimal.ONE, null);
+            assertThat(urged).extracting(PrintFactRef::sourceType).containsExactly("KITCHEN_URGE");
+            var urge = c.document(urged.getFirst()).path("fields");
+            assertThat(urge.path("urgeNo").asString()).isEqualTo("KE2");
+            // B2 的出品单没冻结过：原票号退回出品单号，打印中心查不到就记「原票结果待核实」
+            assertThat(urge.path("originalTicketNo").asString()).isEqualTo("K2");
+            assertThat(c.service().taskEvent("E", "A", "KE3", "TK1", "START", BigDecimal.ONE, null)).isEmpty();
+            assertThat(c.facts()).isEqualTo(4);
+        });
+    }
+
+    /** P2b：换台按工位出单，只列没出完的量；出完的工位不出；整桌出完一张都不出。按换台操作号去重。 */
+    @Test void tableTransferListsOnlyUnfinishedDishesPerStation() {
+        run(c -> {
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','8')");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=2 WHERE task_no='TK2'");
+            c.f().sql().update("UPDATE fnb_kitchen_task SET void_qty=1 WHERE task_no='TK3'");
+            var refs = c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
+            assertThat(refs).extracting(PrintFactRef::scene).containsExactly("TABLE_TRANSFER");
+            var doc = c.document(refs.getFirst());
+            var fields = doc.path("fields");
+            assertThat(fields.path("transferNo").asString()).isEqualTo("OP1");
+            assertThat(fields.path("fromTableLabel").asString()).isEqualTo("5");
+            assertThat(fields.path("toTableLabel").asString()).isEqualTo("8");
+            assertThat(fields.path("stationName").asString()).isEqualTo("热菜");
+            assertThat(doc.path("lines")).hasSize(1);
+            assertThat(doc.path("lines").get(0).path("lineRef").asString()).isEqualTo("TK1");
+            assertThat(c.service().transfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"))).isEqualTo(refs);
+            c.f().sql().update("UPDATE fnb_kitchen_task SET ready_qty=qty");
+            assertThat(c.service().transfer("E", "A", "C1", "OP2", List.of("T2"), List.of("T1"))).isEmpty();
+            assertThat(c.facts()).isEqualTo(1);
         });
     }
 }
