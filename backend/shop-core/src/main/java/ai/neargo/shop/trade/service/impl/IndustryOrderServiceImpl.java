@@ -75,6 +75,7 @@ import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
+import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -149,6 +150,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private ObjectProvider<PricingFeeRulePort> feeProviders;
+    private ObjectProvider<OrderService> unpaidCloser;
+
+    /** 先付未付取消走零售关单同一段（M9 步骤 7b）；延迟取，避免与订单服务互相注入 */
+    @Autowired
+    public void unpaidCloser(ObjectProvider<OrderService> orders) {
+        this.unpaidCloser = orders;
+    }
+
     private IndustryOrderAmendmentMapper amendmentRows;
     private IndustryOrderAmendmentService amendments;
 
@@ -283,7 +292,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         outside();
         if (staff) validateStaff(command, key);
         else validate(command, key);
-        if (command.mode() != Mode.POSTPAY
+        // 餐饮点餐 M9 步骤 7a：登录顾客可以先付堂食（M11）；员工代下先付仍不收（要先有当面收款，见步骤 7c）
+        boolean prepaidDineIn =
+                command.mode() == Mode.PREPAY && !staff && Fulfillments.DINE_IN.equals(fulfillment);
+        if (command.mode() != Mode.POSTPAY && !prepaidDineIn
                 || !Set.of(Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY)
                         .contains(Objects.toString(fulfillment, ""))) throw unsupported();
         return placeOriginal(command, key, staff, fulfillment);
@@ -682,6 +694,18 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         return "POSTPAY".equals(bound.getOrderMode()) && "BOUND".equals(bound.getStatus())
                 ? acceptUnpaid(identity, orderNo)
                 : result(bound);
+    }
+
+    @Override
+    public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
+        var current = get(identity, orderNo);
+        if (!"PREPAY".equals(current.orderMode())) throw unsupported();
+        if (!"WAIT_PAY".equals(current.status())) return current;
+        if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
+        var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
+        if (closer == null) throw unsupported();
+        closer.closeUnpaid(orderNo, reason);
+        return get(identity, orderNo);
     }
 
     private OrdCreateIntent prepare(

@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4 已实现，其余进行中
+状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、7a（顾客部分）、7b 已实现；步骤 2、3、7c 卡在设计（见各节），步骤 6 的 DDL 待审批
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -66,14 +66,27 @@
   （价格取批次冻结单价、扣已核准退菜）——这是 M8+ 餐饮侧的事，本会话不改插件**。
 - 测试：核心单测用替身来源给 `CHECK` 能出试算；`CART` 行为不变。
 
-### 步骤 2：行业试算带券、积分
+### 步骤 2：行业试算带券、积分（**卡住，12-21 核对：比估的大，跨仓库**）
+
+核对结论（改动前读的代码）：
+- 券、积分、储值的「主」都不在本仓库：`RemoteEntitlementUsePort`、`RemoteEntitlementCapabilityPort`、`RemoteStoredValueCapabilityPort`
+  在 shop-gateway 只是远程客户端，实现在支付服务（`pay-domain` 的 `EntitlementUsePortImpl`、`EntitlementCapabilityPortImpl`、`PointsRedeemPortImpl`）。
+- 定价配置证据 `PricingConfigEvidenceServiceImpl:107-121` 对 FOOD 来源**要求**券主、储值主回 `SOURCE_UNSUPPORTED`，回别的就整个试算拒绝。
+  要带券，得先让支付服务对 FOOD 来源报 `SUPPORTED`，再把这里改成按能力分支。
+- 试算引擎吃的是「主」给的报价证据（`PricingFormula.Quote`：资产、权益种类、公式、基数、逐行分摊、出资方），人工调整那一份
+  就有约 150 行的证据拼装与规则码（`B11`）。券要照这个口径接，不是删掉 `baseline()` 就行。
+- 积分的报价、占用实现在支付服务；行业试算没有积分规则步骤。
+
+拆成（都要先定）：2a 支付服务对 FOOD/CHECK 报券能力（支付服务仓库）；2b 配置证据按能力分支、配置模板加券规则；
+2c 试算接券主报价拼证据；2d 积分同 2a–2c。**储值按 W-2 不进试算。**
+
 - `baseline()` 删掉；按 `Selection` 组 `BenefitSelection(EXPLICIT, 券池, 固定积分意图)`，经已有的 `BenefitPlanSelector`/规则引擎算（CKO-05 的成果），
   不另写优惠算法。券按新券模型（`EntitlementUsePort.quote/preview`，`ORDER_COUPON`）取资格与金额；积分按 `PointsRedeemPort.quote`。
 - 试算只算、不占：写 `ord_price_quote` 的优惠汇总与 `ord_price_quote_allocation` 分摊行（`status=PENDING`、`store_order_no` 空）。
 - 确认摘要（`QuoteConfirmationDigest`）把选择与分摊纳入，改选择就要重新试算。
 - 储值：见待定 W-2。
 
-### 步骤 3：权益占用、核销、释放（挂在门店订单上）
+### 步骤 3：权益占用、核销、释放（挂在门店订单上）（**等步骤 2**）
 - `IndustryStoreOrderPort.CreateCommand` 加可选 `quoteNo`（及确认摘要）。带了就**按试算建单**：行、优惠以冻结试算为准（行业给的行只用来核对），
   不带则保持 M8 现状（向下兼容）。
 - 建单事务里把该试算的分摊行写上 `store_order_no`；提交后按分摊行逐个占用：新券 `EntitlementUsePort.prepare`（键 = 试算号+分摊行号），积分 `PointsRedeemPort.hold`，
@@ -120,12 +133,16 @@
 
 | # | 要做的 | 现状（行号为对方 12-21 读的） |
 |---|---|---|
-| 7a | `IndustryOrderServiceImpl#placeForService` 放开「先付 + 堂食」，含员工代下、无买家的先付 | `:286-288` 只收 POSTPAY；顾客侧要求登录买家（`:1447-1487`）；SKU 履约要含堂食（`:1055`）；`validateStaff`（`:1413`）只收 POSTPAY |
-| 7b | `IndustryOrderPort` 加「取消未付订单」，按下单键或订单号，包 `OrderService.closeUnpaid` | 现有 `cancel`/`cancelForStore` 对已 BOUND 的拒绝（`:594`） |
+| 7a | `IndustryOrderServiceImpl#placeForService` 放开「先付 + 堂食」，含员工代下、无买家的先付。**登录顾客部分已实现**；员工代下、无买家的先付没做：无买家要走「匿名方」（`placeOriginal:331` 匿名方只收后付），付款人为空的先付单要和 7c 一起定 | `:286-288` 只收 POSTPAY；顾客侧要求登录买家（`:1447-1487`）；SKU 履约要含堂食（`:1055`）；`validateStaff`（`:1413`）只收 POSTPAY |
+| 7b | `IndustryOrderPort` 加「取消未付订单」，按下单键或订单号，包 `OrderService.closeUnpaid`。**已实现**：`cancelUnpaid(identity, orderNo, reason)`，身份按 `get` 核对；按下单键的用 `query` 先取订单号。远程内部接口（`IndustryOrderInternalApi`）没加，独立部署时是缺省的「不支持」 | 现有 `cancel`/`cancelForStore` 对已 BOUND 的拒绝（`:594`） |
 | 7c | 员工能当面收行业端口建的单的款 | 行业单 `admission_kind` 默认 `LEGACY_FUNDED`（`StoreOrderWriter:26`），门店收款两个端点只认 `STORE_SALE`（`StoreOrderGate.COLLECTABLE`） |
 | 7d | 超时关单发取消事件 | **已由步骤 5 做完**（`cb9fbe062`，`event=TIMEOUT`） |
 
-7b 若走 `closeUnpaid`，取消同样发步骤 5 的事件（原因用调用方给的）。7c 涉及准入种类与收款闸，可能改状态机写入条件（`StatusCasMapper.casOrder` 只认 `LEGACY_FUNDED`、`STORE_SALE`），开工前单独确认。
+7b 走 `closeUnpaid`，取消同样发步骤 5 的事件（`event=TIMEOUT`，原因用调用方给的）。
+
+**7c 卡在设计**：先付行业单有自己的合并支付单（在线支付、`FOOD_CHECK`、有支付截止）。只放开门店收款的话，钱记在门店订单上、
+子单付清，但合并支付单仍是待付——到截止时 `closeOne` 会关它、释放库存与券、关支付单，而顾客已经付了。要么当面收款时连合并支付单一起置付清
+（像美业 V4 对 1:1 合并支付单那样），要么员工代客先付不建合并支付单、直接建门店销售单。要用户定。7c 涉及准入种类与收款闸，可能改状态机写入条件（`StatusCasMapper.casOrder` 只认 `LEGACY_FUNDED`、`STORE_SALE`），开工前单独确认。
 排在步骤 3 之后、6 之前；每项单独确认后做。
 
 ### 建议顺序
@@ -141,6 +158,11 @@
 
 | AC4 | `PricingManualAuthorityTest#configuredLifetimeOutlivesConfigEvidenceRefresh`（配 600 秒：单子到期 = 提出时 + 600；证据刷新、内容不变仍能出试算；超上限拒绝）；`#changedSourcePreparationAndRevokedReviewerInvalidateAnApprovedQuote` 改成「来源内容变了」才作废 | 绿 |
 
+| 7a | `IndustryOrderServiceTest#frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote` 加「100,PREPAY,false,0,DINE_IN」 | 先红（`PRICING_OWNER_UNSUPPORTED`）后绿 |
+| 7b | `IndustryOrderServiceTest#cancelUnpaidClosesOnlyWaitingPrepaidOrdersThroughRetailClose`（先付待付 → 调零售关单；已关的不再关；后付拒绝） | 绿 |
+
+7a、7b 回归：`IndustryOrderServiceTest` 31 全过。
+
 步骤 4 回归：`PricingManualAuthorityTest` 10、`PricingManualPlanCompilerTest` 7、`PricingManualJsonBoundaryTest` 5 全过。
 
 步骤 1 回归：`PricingManualPlanCompilerTest` 7、`PricingManualAuthorityTest` 9、`PricingManualJsonBoundaryTest` 5、`PricingCheckoutServiceTest` 10、`FoodPricingSourcesTest` 1 全过；
@@ -149,6 +171,9 @@
 步骤 5 回归：`CloseRaceReleaseTest` 2、`OrderCloseRuleFlowTest` 6、`M3TradeFlowTest` 17、`BasicOrderCancellationFlowTest` 2，全过（H2）。
 
 ## §6 对账二 · 设计 → 实现
+
+**步骤 7a、7b**：`IndustryOrderServiceImpl`（`placeForService` 放开顾客先付堂食；新增 `cancelUnpaid`，延迟取 `OrderService`）、
+`IndustryOrderService`、`IndustryOrderPort`（缺省方法）、`IndustryOrderPortImpl`；测试 `IndustryOrderServiceTest`（参数表加一行、新增一条）。
 
 **步骤 1**：新增 `FoodPricingSources`；`PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 各改一处；测试 `PricingManualPlanCompilerTest`（加一条）、新增 `FoodPricingSourcesTest`。
 偏差：白名单放 shop-core 而不是 §2 写的 `PricingSourceRef` 旁（理由见步骤 1）。`PricingConfigEvidenceServiceImpl:107` 用 `CART` 作资金能力查询的作用域，没改：那是步骤 2 接权益时一起定。

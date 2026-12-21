@@ -289,6 +289,14 @@ public interface IndustryOrderPort {
 
     Result cancel(Command command, String key);
 
+    /**
+     * 取消一张还没付的先付订单（餐饮点餐 M9 步骤 7b，给 M11 顾客主动取消先付单用）。身份按 {@link #get} 的口径核对；
+     * 只收先付、待付款的单，已付、已关的原样回覆。走零售关单同一段（释放库存、券、积分，发 {@code STORE_ORDER_CANCELLED}）。
+     */
+    default Result cancelUnpaid(Identity identity, String orderNo, String reason) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
     Result query(Identity identity, String key);
 
     Result get(Identity identity, String orderNo);

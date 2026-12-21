@@ -23,5 +23,7 @@ public interface IndustryOrderService {
     Result cancelForStore(Command command, String key, String fulfillment);
     Result query(Identity identity, String key);
     Result get(Identity identity, String orderNo);
+
+    Result cancelUnpaid(Identity identity, String orderNo, String reason);
     Result getForStore(Scope scope, String actorNo, String orderNo);
 }

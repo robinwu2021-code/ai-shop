@@ -25,6 +25,9 @@ public class IndustryOrderPortImpl implements IndustryOrderPort {
         return service.cancelForStore(command, key, fulfillment);
     }
     @Override public Result cancel(Command command, String key) { return service.cancel(command, key); }
+    @Override public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
+        return service.cancelUnpaid(identity, orderNo, reason);
+    }
     @Override public Result getForStore(Scope scope, String actor, String orderNo) { return service.getForStore(scope, actor, orderNo); }
     @Override public Result query(Identity identity, String key) { return service.query(identity, key); }
     @Override public Result get(Identity identity, String orderNo) { return service.get(identity, orderNo); }
