@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.DiningChannelSourceStore;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
@@ -760,7 +761,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 req,
                 CourseVO.class,
                 () -> {
-                    check(entity, store, checkNo, true);
+                    check(entity, store, checkNo);
                     var row = new FnbCourse();
                     stamp(row, actor);
                     row.setEntityNo(entity);
@@ -780,7 +781,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         id(checkNo);
         return DataScopeContext.executeWithoutScope(
                 () -> {
-                    check(entity, store, checkNo, false);
+                    check(entity, store, checkNo);
                     return courses
                             .selectList(
                                     Wrappers.<FnbCourse>lambdaQuery()
@@ -829,7 +830,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 CourseVO.class,
                 () -> {
                     var current = course(entity, courseNo, false);
-                    check(entity, store, current.getCheckNo(), true);
+                    check(entity, store, current.getCheckNo());
                     // Lock batches in stable order, the same lock hierarchy as task operations;
                     // lock course last.
                     var orderBatches =
@@ -1557,16 +1558,17 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         return row;
     }
 
-    private FnbCheck check(String entity, String store, String number, boolean lock) {
+    /** 只读预点单的状态，不锁它那一行（开发方案 §3.1）；轮次之间的互斥靠锁批次和轮次自己的行。 */
+    private FnbCheck check(String entity, String store, String number) {
         var row =
                 checks.selectOne(
                         Wrappers.<FnbCheck>lambdaQuery()
                                 .eq(FnbCheck::getEntityNo, entity)
                                 .eq(FnbCheck::getStoreNo, store)
-                                .eq(FnbCheck::getCheckNo, number)
-                                .last(lock ? "FOR UPDATE" : ""));
+                                .eq(FnbCheck::getCheckNo, number));
         if (row == null) throw missing();
-        if (!"OPEN".equals(row.getStatus())) throw conflict();
+        // 结帐中客人还在桌上，轮次照样能看、能叫起。
+        if (!CheckSettlementState.live(row.getStatus())) throw conflict();
         return row;
     }
 

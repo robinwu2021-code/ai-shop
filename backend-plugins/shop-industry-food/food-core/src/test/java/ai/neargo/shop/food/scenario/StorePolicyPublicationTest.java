@@ -11,6 +11,8 @@ import ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.OutboxHandler;
+import ai.neargo.shop.food.dto.GetPolicyQuery;
+import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.OperationVO;
@@ -72,6 +74,17 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
                 + "action VARCHAR(32),operator_no VARCHAR(32),request_no VARCHAR(64),reason VARCHAR(255),"
                 + "before_ref VARCHAR(64),after_ref VARCHAR(64))");
     }
+    @Test void seatingOptionsAreTheOnlyCapabilitiesAStoreMaySetItself() {
+        runner().withUserConfiguration(Publication.class).run(c -> {
+            fixture(c);
+            var service = c.getBean(StoreOperationService.class);
+            service.createPolicy("E", "A", "actor", new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "POSTPAY",
+                    List.of(StoreSeatingOptions.GUEST_AUTO_JOIN, StoreSeatingOptions.GUEST_OPEN_CHECK), null, 0L), "seating");
+            assertThat(service.getPolicy("E", "A", new GetPolicyQuery(null)).capabilities())
+                    .containsExactlyInAnyOrder(StoreSeatingOptions.GUEST_AUTO_JOIN, StoreSeatingOptions.GUEST_OPEN_CHECK);
+        });
+    }
+
     private static CreatePolicyReq request(long version, Instant time) {
         return new CreatePolicyReq("Asia/Shanghai", 240, time, "POSTPAY", List.of(), null, version);
     }
@@ -164,6 +177,11 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
             }
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", List.of("CASHIER"), null, 0L), "key"),
+                    ErrorCode.FORBIDDEN);
+            // 入桌的两项门店设定和别的能力混在一起也不放行
+            assertCode(() -> service.createPolicy("E", "A", "actor",
+                    new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY",
+                            List.of(StoreSeatingOptions.GUEST_AUTO_JOIN, "CASHIER"), null, 0L), "key"),
                     ErrorCode.FORBIDDEN);
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", List.of(), "unverified", 0L), "key"),

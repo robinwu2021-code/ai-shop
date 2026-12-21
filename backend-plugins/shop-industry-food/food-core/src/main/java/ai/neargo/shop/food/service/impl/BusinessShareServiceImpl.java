@@ -756,6 +756,10 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                 amended ? effectiveTotal : null);
     }
 
+    /**
+     * 只读预点单，不锁它那一行（开发方案 §3.1：跨模块不锁别人的行）。同一张预点单上分摊方案之间的互斥
+     * 靠分摊表自己的唯一键（同一请求键一份、同一预点单一份生效）和方案行的版本。
+     */
     private FnbCheck check(String entity, String store, String number) {
         var row =
                 checks.selectOne(
@@ -763,8 +767,7 @@ public class BusinessShareServiceImpl implements BusinessShareService {
                                 .eq(FnbCheck::getTenantNo, "MAIN")
                                 .eq(FnbCheck::getEntityNo, entity)
                                 .eq(FnbCheck::getStoreNo, store)
-                                .eq(FnbCheck::getCheckNo, number)
-                                .last("FOR UPDATE"));
+                                .eq(FnbCheck::getCheckNo, number));
         if (row == null) throw missing();
         return row;
     }

@@ -17,6 +17,8 @@ import ai.neargo.shop.food.mapper.FoodMappers.*;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.impl.CheckCollaborationServiceImpl;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.impl.BusinessReturnApprovalServiceImpl;
@@ -77,6 +79,37 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.db.queryForList("SELECT version FROM fnb_check", Long.class)).containsOnly(1L);
         verify(f.guard).invalidateShares("E", "S", "C1", "A", "handoff");
         verify(f.guard).invalidateShares("E", "S", "C2", "A", "handoff");
+    }
+
+    @Test
+    void serviceReleaseWritesOnlyTheCheckThenRevokesSessionsAndClosesCartsAfterCommit() {
+        var f = new Collaboration();
+        var result = f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release");
+        assertThat(result.status()).isEqualTo("SUCCEEDED");
+        assertThat(f.text("SELECT service_state FROM fnb_check WHERE check_no='C2'")).isEqualTo("RELEASED");
+        // 会话、购物车不在预点单的事务里写：交给各自的服务
+        assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
+        verify(f.sessions).revokeCheckSessions("E", "S", "C2", "staff");
+        verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
+        assertThat(f.text("SELECT ended_at IS NOT NULL FROM fnb_table_occupancy WHERE check_no='C2'"))
+                .isEqualToIgnoringCase("true");
+    }
+
+    @Test
+    void serviceReleaseRetryRedoesTheStepsThatFailedAfterCommit() {
+        var f = new Collaboration();
+        when(f.sessions.revokeCheckSessions("E", "S", "C2", "staff"))
+                .thenThrow(new IllegalStateException("入桌服务不可用")).thenReturn(1);
+        assertThatThrownBy(() -> f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release"))
+                .isInstanceOf(IllegalStateException.class);
+        // 预点单已放台并提交；后面几步还没做
+        assertThat(f.text("SELECT service_state FROM fnb_check WHERE check_no='C2'")).isEqualTo("RELEASED");
+        verify(f.carts, never()).closeCheckCarts(any(), any(), any(), any());
+        var retried = f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release");
+        assertThat(retried.status()).isEqualTo("SUCCEEDED");
+        assertThat(f.text("SELECT version FROM fnb_check WHERE check_no='C2'")).isEqualTo("1");
+        verify(f.sessions, times(2)).revokeCheckSessions("E", "S", "C2", "staff");
+        verify(f.carts).closeCheckCarts("E", "S", "C2", "staff");
     }
 
     @Test
@@ -430,12 +463,19 @@ public class OrderOperationsAcceptanceTest {
         final JdbcTemplate db;
         final CheckBusinessGuardService guard = mock(CheckBusinessGuardService.class);
         final CheckCollaborationServiceImpl service;
+        final DiningSessionService sessions = mock(DiningSessionService.class);
+        final CheckCartService carts = mock(CheckCartService.class);
+        @SuppressWarnings("unchecked")
         Collaboration() {
             var ds = new DriverManagerDataSource("jdbc:h2:mem:order_ops_"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1","sa","");
             db = new JdbcTemplate(ds);
             db.execute("CREATE ALIAS IF NOT EXISTS UTC_TIMESTAMP FOR 'ai.neargo.shop.food.scenario.OrderOperationsAcceptanceTest.utc'");
             String common = "entity_no VARCHAR(32),created_at TIMESTAMP,updated_at TIMESTAMP,created_by VARCHAR(32),updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0";
-            db.execute("CREATE TABLE fnb_check ("+common+",store_no VARCHAR(32),check_no VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_check ("+common+",store_no VARCHAR(32),check_no VARCHAR(32),service_state VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_service_form (entity_no VARCHAR(32),check_no VARCHAR(32),form_no VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_table ("+common+",store_no VARCHAR(32),table_no VARCHAR(32))");
+            db.execute("CREATE TABLE fnb_table_occupancy ("+common+",check_no VARCHAR(32),table_no VARCHAR(32),ended_at TIMESTAMP,resource_claim_no VARCHAR(32))");
+            db.update("INSERT INTO fnb_table_occupancy(entity_no,check_no,table_no) VALUES ('E','C2','T2')");
             db.execute("CREATE TABLE fnb_check_cart ("+common+",store_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
             db.execute("CREATE TABLE fnb_order_batch (tenant_no VARCHAR(32) DEFAULT 'MAIN',"+common+",store_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),status VARCHAR(32))");
             db.execute("CREATE TABLE fnb_order_line ("+common+",batch_no VARCHAR(32),food_line_no VARCHAR(32),seat_no VARCHAR(32),qty DECIMAL(18,6),unit VARCHAR(16))");
@@ -456,6 +496,11 @@ public class OrderOperationsAcceptanceTest {
             db.update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,seat_no,qty,unit) VALUES ('E','B1','L1','SEAT1',1.25,'EA')");
             db.update("INSERT INTO fnb_core_order_binding VALUES ('E','B1','CORE1')");
             service = new CheckCollaborationServiceImpl(new FoodBusinessOperationsMapper(ds),new FoodIndustryOperationsMapper(ds),guard,mock(RequestIdempotencyPort.class),new ObjectMapper(),new DataSourceTransactionManager(ds));
+            var sessionProvider = (ObjectProvider<DiningSessionService>) mock(ObjectProvider.class);
+            var cartProvider = (ObjectProvider<CheckCartService>) mock(ObjectProvider.class);
+            when(sessionProvider.getIfAvailable()).thenReturn(sessions);
+            when(cartProvider.getIfAvailable()).thenReturn(carts);
+            service.setParties(sessionProvider, cartProvider);
         }
         String text(String sql) { return db.queryForObject(sql,String.class); }
         long count(String table) { return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }

@@ -6,27 +6,39 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
+import ai.neargo.shop.food.dto.GetPolicyQuery;
+import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
+import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.entity.FnbTableToken;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.nio.charset.StandardCharsets;
@@ -37,12 +49,15 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -52,6 +67,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Restricted dining credentials; the platform remains the sole owner of customer login identity. */
 @Service
@@ -65,6 +81,50 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private final RequestIdempotencyPort idem;
     private final TransactionTemplate tx;
     private static final SecureRandom RANDOM=new SecureRandom();
+    private static final JsonMapper JSON=JsonMapper.builder().build();
+    private CheckMapper checks;
+    private TableOccupancyMapper occupancies;
+
+    private Supplier<StoreOperationService> policies=() -> null;
+    private Supplier<CheckService> checkService=() -> null;
+
+    /** 入桌方式、顾客可否开台看门店设定；首位开台经预点单服务去开（预点单表不归入桌写）。 */
+    @Autowired(required=false)
+    public void setSeating(ObjectProvider<StoreOperationService> policies,ObjectProvider<CheckService> checkService) {
+        this.policies=policies::getIfAvailable;this.checkService=checkService::getIfAvailable;
+    }
+    /** 门店当前设定里和入桌有关的部分；门店还没有设定时按原来的行为（等店员确认、不许顾客开台）。 */
+    private record Seating(String scene,boolean autoJoin,boolean guestOpens) {
+        boolean postpay() { return "POSTPAY".equals(scene); }
+    }
+    private Seating seating(String entity,String store) {
+        var service=policies.get();
+        if(service==null) return new Seating(null,false,false);
+        try {
+            var policy=service.getPolicy(entity,store,new GetPolicyQuery(null));
+            return new Seating(policy.payPolicy(),policy.capabilities().contains(StoreSeatingOptions.GUEST_AUTO_JOIN),
+                    policy.capabilities().contains(StoreSeatingOptions.GUEST_OPEN_CHECK));
+        } catch(BizException missing) {
+            if(missing.errorCode()!=ErrorCode.NOT_FOUND) throw missing;
+            return new Seating(null,false,false);
+        }
+    }
+    /** 这张桌上开着的预点单；拼桌时一张桌可以有几张，那就没法替顾客选，交给店员确认。 */
+    private List<String> openChecksAt(String entity,String store,String table) {
+        if(occupancies==null) return List.of();
+        var numbers=occupancies.activeForTable(entity,table).stream().map(FnbTableOccupancy::getCheckNo)
+                .filter(Objects::nonNull).distinct().toList();
+        if(numbers.isEmpty()) return numbers;
+        return checks.selectList(Wrappers.<FnbCheck>lambdaQuery().eq(FnbCheck::getEntityNo,entity)
+                .eq(FnbCheck::getStoreNo,store).in(FnbCheck::getCheckNo,numbers).eq(FnbCheck::getStatus,"OPEN"))
+                .stream().map(FnbCheck::getCheckNo).toList();
+    }
+
+    /** 确认入桌要看预点单是否开着、会话所在的桌是否在它名下：只读，不加锁。 */
+    @Autowired(required=false)
+    public void setCheckReads(CheckMapper checks,TableOccupancyMapper occupancies) {
+        this.checks=checks;this.occupancies=occupancies;
+    }
 
     public DiningSessionServiceImpl(TableAreaMapper areas,TableMapper tables,TableTokenMapper tokens,
             GuestSessionMapper sessions,ActionLogMapper actions,RequestIdempotencyPort idem,
@@ -174,7 +234,9 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         var target=resolveTableToken(req.tableToken());
         if(!target.entityNo().equals(entity) || !target.storeNo().equals(store)) throw BizException.of(ErrorCode.NOT_FOUND);
         String actor=buyer==null ? "GUEST":buyer;
+        var seating=seating(entity,store);
         var raw=new AtomicReference<String>();var expiry=new AtomicReference<Instant>();
+        var joined=new AtomicReference<String>();var result0=new AtomicReference<String>();
         var result=command("START_DINING_SESSION",entity,store,actor,key,
                 FoodCommandFingerprint.hash(req.tableToken(),buyer==null ? "":buyer), () -> {
                     tableAt(entity,store,target.tableNo(),null,true);
@@ -187,16 +249,128 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                     session.setTableNo(target.tableNo());session.setSessionNo(BizKey.next("FGSS"));session.setBuyerNo(buyer);
                     String access=randomToken("fs_");session.setTokenHash(hash(access));session.setExpiresAt(local(end));
                     session.setScope("[\"TABLE_MENU\"]");session.setVersion(0L);
+                    if(seating.postpay()) {
+                        // 只读不锁：读完后预点单被关，挂上去的会话使用时会被拒，关单事件也会撤它。
+                        var open=openChecksAt(entity,store,target.tableNo());
+                        if(open.isEmpty()) result0.set("NO_CHECK");
+                        else if(seating.autoJoin() && open.size()==1) {
+                            session.setCheckNo(open.getFirst());session.setScope("[\"TABLE_MENU\",\"CHECK_CART\"]");
+                            joined.set(open.getFirst());result0.set("JOINED");
+                        } else result0.set("WAITING_STAFF");
+                    }
                     sessions.insert(session);
                     String op=sessionEvent(session,actor,"START_DINING_SESSION",key);
                     raw.set(access);expiry.set(end);
                     return new OperationResultVO(new OperationVO(op,"SUCCEEDED",0L,session.getSessionNo()));
                 });
         if(raw.get()==null) throw BizException.of(ErrorCode.CONFLICT);
-        return new DiningSessionVO(result.operation().resultRef(),raw.get(),expiry.get(),null);
+        return new DiningSessionVO(result.operation().resultRef(),raw.get(),expiry.get(),joined.get(),seating.scene(),
+                result0.get(),"NO_CHECK".equals(result0.get()) && seating.guestOpens());
     }
     @Override public OperationResultVO endSession(String session,String access,String buyer,String key) {
         return DataScopeContext.executeWithoutScope(() -> endCredentialSession(session,access,buyer,key));
+    }
+    @Override public CartSessionGrantVO authorizeSession(String entity,String store,String checkNo,String actor,
+            AuthorizeCartSessionReq req,String key) {
+        id(checkNo);if(req==null) bad();
+        id(req.sessionNo());version(req.version());
+        return DataScopeContext.executeWithoutScope(() -> command("GRANT_CART",entity,store,actor,key,
+                FoodCommandFingerprint.hash(checkNo,req.sessionNo(),Long.toString(req.version())),
+                CartSessionGrantVO.class,() -> grant(entity,store,checkNo,actor,req,key)));
+    }
+    /**
+     * 只写会话表。读完预点单后它可能刚好被关：那样授权出去的会话在使用时会被拒
+     * （购物车每次都再看预点单状态），关单事件也会把它撤掉，所以这里不为此去锁预点单。
+     */
+    private CartSessionGrantVO grant(String entity,String store,String checkNo,String actor,
+            AuthorizeCartSessionReq req,String key) {
+        var guest=sessions.selectOne(Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getEntityNo,entity)
+                .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getSessionNo,req.sessionNo()));
+        if(guest==null || guest.getTableNo()==null || guest.getRevokedAt()!=null || guest.getExpiresAt()==null
+                || !guest.getExpiresAt().isAfter(now())) throw BizException.of(ErrorCode.NOT_FOUND);
+        var check=checks.selectOne(Wrappers.<FnbCheck>lambdaQuery().eq(FnbCheck::getEntityNo,entity)
+                .eq(FnbCheck::getStoreNo,store).eq(FnbCheck::getCheckNo,checkNo));
+        if(check==null) throw BizException.of(ErrorCode.NOT_FOUND);
+        if(!"OPEN".equals(check.getStatus()) || guest.getCheckNo()!=null && !checkNo.equals(guest.getCheckNo())
+                || !Objects.equals(guest.getVersion(),req.version())
+                || occupancies.activeForCheck(entity,checkNo).stream()
+                        .noneMatch(o -> guest.getTableNo().equals(o.getTableNo())))
+            throw BizException.of(ErrorCode.CONFLICT);
+        var scope=new ArrayList<String>();
+        JSON.readTree(guest.getScope()).forEach(node -> scope.add(node.asText()));
+        if(!scope.contains("TABLE_MENU")) throw BizException.of(ErrorCode.NOT_FOUND);
+        if(!scope.contains("CHECK_CART")) scope.add("CHECK_CART");
+        int changed=sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate()
+                .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getStoreNo,store)
+                .eq(FnbGuestSession::getSessionNo,req.sessionNo()).eq(FnbGuestSession::getVersion,req.version())
+                .isNull(FnbGuestSession::getRevokedAt)
+                .set(FnbGuestSession::getCheckNo,checkNo).set(FnbGuestSession::getScope,JSON.writeValueAsString(scope))
+                .set(FnbGuestSession::getVersion,req.version()+1).set(FnbGuestSession::getUpdatedBy,actor)
+                .set(FnbGuestSession::getUpdatedAt,now()));
+        if(changed!=1) throw BizException.of(ErrorCode.CONFLICT);
+        audit(entity,store,"GUEST_SESSION",req.sessionNo(),actor,"GRANT_CART",null,key);
+        return new CartSessionGrantVO(req.sessionNo(),checkNo,req.version()+1);
+    }
+    @Override public CartSessionGrantVO openCheck(String session,String access,String buyer,int partySize,String key) {
+        id(session);text(access,128);text(key,128);
+        if(partySize<1 || partySize>99) bad();
+        if(TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("Dining command cannot join transaction");
+        return DataScopeContext.executeWithoutScope(() -> openGuestCheck(session,access,buyer,partySize,key));
+    }
+    /**
+     * 两步，中间不包事务：① 预点单服务开台（它自己先占台、再建预点单、失败回退，按键防重）；② 把会话挂上去。
+     * ② 没做成（会话刚好被撤）时预点单已经开着，和店员开了台、客人还没扫码是同一个状态，不用回退。
+     */
+    private CartSessionGrantVO openGuestCheck(String session,String access,String buyer,int partySize,String key) {
+        var row=sessions.selectOne(Wrappers.<FnbGuestSession>lambdaQuery().eq(FnbGuestSession::getSessionNo,session)
+                .eq(FnbGuestSession::getTokenHash,hash(access)));
+        if(row==null || row.getBuyerNo()!=null && !Objects.equals(row.getBuyerNo(),buyer) || row.getTableNo()==null
+                || row.getRevokedAt()!=null || !row.getExpiresAt().isAfter(now())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if(row.getCheckNo()!=null) return new CartSessionGrantVO(session,row.getCheckNo(),row.getVersion());
+        String entity=row.getEntityNo();String store=row.getStoreNo();
+        var seating=seating(entity,store);
+        if(!seating.postpay() || !seating.guestOpens() || checkService.get()==null) throw BizException.of(ErrorCode.FORBIDDEN);
+        var table=tableAt(entity,store,row.getTableNo(),null,true);
+        String actor=buyer==null ? session:buyer;
+        // 桌上已经有人开了台：开台那一步会因占台冲突被拒，顾客重新扫码走加入。
+        String checkNo=checkService.get().openCheck(entity,store,actor,new OpenCheckReq(List.of(table.getTableNo()),
+                partySize,"POSTPAY",null,List.of(new TableVersionReq(table.getTableNo(),table.getVersion())),
+                "EXCLUSIVE",List.of(),null),key).check().checkNo();
+        var scope=new ArrayList<String>();
+        JSON.readTree(row.getScope()).forEach(node -> scope.add(node.asText()));
+        if(!scope.contains("CHECK_CART")) scope.add("CHECK_CART");
+        int changed=sessions.update(null,Wrappers.<FnbGuestSession>lambdaUpdate()
+                .eq(FnbGuestSession::getEntityNo,entity).eq(FnbGuestSession::getSessionNo,session)
+                .eq(FnbGuestSession::getVersion,row.getVersion()).isNull(FnbGuestSession::getRevokedAt)
+                .isNull(FnbGuestSession::getCheckNo)
+                .set(FnbGuestSession::getCheckNo,checkNo).set(FnbGuestSession::getScope,JSON.writeValueAsString(scope))
+                .set(FnbGuestSession::getVersion,row.getVersion()+1).set(FnbGuestSession::getUpdatedBy,actor)
+                .set(FnbGuestSession::getUpdatedAt,now()));
+        if(changed!=1) throw BizException.of(ErrorCode.CONFLICT);
+        audit(entity,store,"GUEST_SESSION",session,actor,"GUEST_OPEN_CHECK",null,key);
+        return new CartSessionGrantVO(session,checkNo,row.getVersion()+1);
+    }
+    /** 桌空出来（清台、换台后）：还没挂到预点单的会话不能再留着等下一桌客人用。 */
+    @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {
+        id(entity);id(store);id(tableNo);
+        return DataScopeContext.executeWithoutScope(() -> sessions.update(null,
+                Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
+                        .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getTableNo,tableNo)
+                        .isNull(FnbGuestSession::getCheckNo).isNull(FnbGuestSession::getRevokedAt)
+                        .set(FnbGuestSession::getRevokedAt,now())
+                        .set(FnbGuestSession::getUpdatedBy,actor==null ? "SYSTEM":actor)
+                        .set(FnbGuestSession::getUpdatedAt,LocalDateTime.now())));
+    }
+    /** 一条带条件的更新，只动还没撤的；重复投递的事件再来一次也只是撤到零条。 */
+    @Override public int revokeCheckSessions(String entity,String store,String checkNo,String actor) {
+        id(entity);id(store);id(checkNo);
+        return DataScopeContext.executeWithoutScope(() -> sessions.update(null,
+                Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
+                        .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getCheckNo,checkNo)
+                        .isNull(FnbGuestSession::getRevokedAt).set(FnbGuestSession::getRevokedAt,now())
+                        .set(FnbGuestSession::getUpdatedBy,actor==null ? "SYSTEM":actor)
+                        .set(FnbGuestSession::getUpdatedAt,LocalDateTime.now())));
     }
     private OperationResultVO endCredentialSession(String session,String access,String buyer,String key) {
         id(session);text(access,128);
@@ -240,11 +414,15 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     }
     private OperationResultVO command(String action,String entity,String store,String actor,String key,String hash,
             Supplier<OperationResultVO> work) {
+        return command(action,entity,store,actor,key,hash,OperationResultVO.class,work);
+    }
+    private <T> T command(String action,String entity,String store,String actor,String key,String hash,
+            Class<T> type,Supplier<T> work) {
         id(entity);id(store);id(actor);text(key,128);
         if(TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Dining command cannot join transaction");
         try {
             return tx.execute(status -> idem.execute(key,FoodCommandFingerprint.scope(action,entity,store),actor,hash,
-                    OperationResultVO.class,work));
+                    type,work));
         } catch(ConcurrencyFailureException | DuplicateKeyException conflict) { throw BizException.of(ErrorCode.CONFLICT); }
     }
     private String tableEvent(FnbTable row,String actor,String action,String reason,TableVO before,String key) {

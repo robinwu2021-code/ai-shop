@@ -40,6 +40,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
+    /** 停在结帐中多久算中断：正常发起结帐几秒内就会落下结帐单。 */
+    static final java.time.Duration SETTLING_GRACE = java.time.Duration.ofMinutes(10);
     @Override
     public Report run(Task task, int limit) {
         if (task == null || limit < 1 || limit > 200) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -73,7 +75,9 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                         ? queued.recoverSeatings(OPENING_GRACE, limit) : 0;
                 // 换台、并台、部分清台的交易步没落地的先补上或记失败，再按账单状态收尾占台。
                 int moves = local.recoverTableOperations(OPENING_GRACE, limit);
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings, 0);
+                // 停在结帐中、又没有进行中结帐单的预点单退回开着（发起结帐后中断）。
+                int settling = local.recoverSettling(SETTLING_GRACE, limit);
+                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings + settling, 0);
             }
         };
     }

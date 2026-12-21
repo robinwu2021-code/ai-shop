@@ -2,10 +2,8 @@ package ai.neargo.shop.food.foodclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
 import ai.neargo.shop.food.dto.CreateCartReq;
@@ -63,15 +61,6 @@ public class RemoteCheckCartService implements CheckCartService {
         if (result == null || result.operation() == null || !key(result.operation().operationNo())
                 || !"SUCCEEDED".equals(result.operation().status()) || !cart.equals(result.operation().resultRef())
                 || !next(req.version(), result.operation().version())) throw malformed();
-        return result;
-    }
-    @Override
-    public CartSessionGrantVO authorizeSession(String entity, String store, String check, String actor,
-            AuthorizeCartSessionReq req, String key) {
-        var result = invoke(() -> api.authorize(new CartInternalApi.AuthorizeCommand(
-                entity, store, check, actor, key, req)));
-        if (result == null || !check.equals(result.checkNo()) || !req.sessionNo().equals(result.sessionNo())
-                || !next(req.version(), result.version())) throw malformed();
         return result;
     }
     @Override

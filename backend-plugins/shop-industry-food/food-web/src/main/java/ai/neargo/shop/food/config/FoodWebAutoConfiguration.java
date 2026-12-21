@@ -50,6 +50,7 @@ import ai.neargo.shop.food.api.mp.MpDiningReturnController;
 import ai.neargo.shop.food.api.mp.MpDiningSessionController;
 import ai.neargo.shop.food.api.mp.MpOrderBatchController;
 import ai.neargo.shop.food.api.mp.MpSettlementController;
+import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
 import ai.neargo.shop.food.event.DiningKitchenAcceptedConsumer;
 import ai.neargo.shop.food.event.DiningProductionConsumer;
 import ai.neargo.shop.food.foodclient.FoodClientConfiguration;
@@ -312,6 +313,15 @@ public class FoodWebAutoConfiguration {
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         return new BizBusinessCloseController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({DiningSessionService.class, ObjectMapper.class})
+    @ConditionalOnMissingBean(CheckClosedSessionConsumer.class)
+    CheckClosedSessionConsumer checkClosedSessionConsumer(DiningSessionService sessions, ObjectMapper json) {
+        return new CheckClosedSessionConsumer(sessions, json);
     }
 
     @Bean

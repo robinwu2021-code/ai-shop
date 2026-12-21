@@ -61,7 +61,7 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
         return f;
     }
     CheckService service(AssertableApplicationContext c) {
-        return new CheckServiceImpl(c.getBean(CheckMapper.class),c.getBean(TableAreaMapper.class),
+        var service=new CheckServiceImpl(c.getBean(CheckMapper.class),c.getBean(TableAreaMapper.class),
                 c.getBean(TableMapper.class),c.getBean(TableOccupancyMapper.class),c.getBean(SeatMapper.class),
                 c.getBean(TableOperationMapper.class),c.getBean(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
                 c.getBean(StoreOperationService.class),c.getBean(RequestIdempotencyPort.class),
@@ -69,6 +69,14 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
                 c.getBean(PlatformTransactionManager.class),c.getBean(ReservationTableMapper.class),
                 new ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper(c.getBean(javax.sql.DataSource.class)),
                 c.getBean(PlatformTransactionManager.class));
+        // 桌空出来后撤未入单会话归入桌服务；这里不验它，给个替身
+        @SuppressWarnings("unchecked")
+        var sessions=(org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.food.service.DiningSessionService>)
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.when(sessions.getIfAvailable())
+                .thenReturn(org.mockito.Mockito.mock(ai.neargo.shop.food.service.DiningSessionService.class));
+        service.setSessionService(sessions);
+        return service;
     }
     void postpay(Fixture f,String check) {
         f.sql().update("UPDATE fnb_check SET pay_mode='POSTPAY' WHERE check_no=?",check);

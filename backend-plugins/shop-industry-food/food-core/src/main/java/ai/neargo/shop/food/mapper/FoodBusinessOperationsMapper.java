@@ -53,7 +53,8 @@ public class FoodBusinessOperationsMapper {
                                 + " store_no=? AND "
                                 + column
                                 + "=?"
-                                + (lock ? " FOR UPDATE" : ""),
+                                // 预点单不属于调用方：只读它，不锁（开发方案 §3.1）。
+                                + (lock && !"CHECK".equals(kind) ? " FOR UPDATE" : ""),
                         entity,
                         store,
                         sourceNo));
@@ -248,30 +249,6 @@ public class FoodBusinessOperationsMapper {
                 Long.class,
                 e,
                 line);
-    }
-
-    public int checkCollaborationUpdateGuestSession(
-            String actor, String e, String store, String check) {
-        return db.update(
-                "UPDATE fnb_guest_session SET"
-                    + " revoked_at=UTC_TIMESTAMP(3),version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                    + " WHERE entity_no=? AND store_no=? AND check_no=? AND revoked_at IS NULL",
-                actor,
-                e,
-                store,
-                check);
-    }
-
-    public int checkCollaborationUpdateCheckCart(
-            String actor, String e, String store, String check) {
-        return db.update(
-                "UPDATE fnb_check_cart SET"
-                    + " status='CLOSED',version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
-                    + " WHERE entity_no=? AND store_no=? AND check_no=? AND status='OPEN'",
-                actor,
-                e,
-                store,
-                check);
     }
 
     public int checkCollaborationUpdateCheck(String actor, String e, String store, String check) {
@@ -1158,7 +1135,8 @@ public class FoodBusinessOperationsMapper {
         return rows(
                 db.queryForList(
                         "SELECT party_size FROM fnb_check WHERE entity_no=? AND store_no=? AND"
-                                + " check_no=? AND deleted=0 AND status='OPEN' AND"
+                                // 结帐中也要取得到人数：整桌结帐先把预点单置为结帐中，再试算服务费。
+                                + " check_no=? AND deleted=0 AND status IN ('OPEN','SETTLING') AND"
                                 + " service_state='OPEN'",
                         e,
                         store,

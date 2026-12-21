@@ -22,14 +22,18 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort.PaidTable;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -47,7 +51,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
-            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline) { }
+            SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline,
+            CheckMapper checks) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -136,7 +141,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
-                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service)));
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
+                    sql.getMapper(CheckMapper.class)));
         });
     }
 
@@ -225,10 +231,15 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
 
     @Test void paidStoreOrderSettlesAndClosesCheck() {
         run(c -> {
+            var published = new ArrayList<CheckChanged>();
+            c.service().withEvents((event, options) -> {
+                published.add((CheckChanged) event);
+                return null;
+            });
             var view = c.service().checkout("E", "A", "STAFF", "C1", "k1");
-            // 还没付：不动
+            // 还没付：结帐单不动，预点单停在结帐中
             assertThat(c.service().recover(row(c, view.settlementNo())).status()).isEqualTo("COLLECTING");
-            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
             c.orderStatus().put(view.storeOrderNo(), "PAID");
             var settled = c.service().recover(row(c, view.settlementNo()));
             assertThat(settled.status()).isEqualTo("SETTLED");
@@ -237,6 +248,12 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             // 再收到一次事件：幂等
             assertThat(c.service().recover(row(c, view.settlementNo())).status()).isEqualTo("SETTLED");
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            // 关单只发一次「预点单变更」，入桌一侧据此撤这张预点单的顾客会话
+            assertThat(published).singleElement().satisfies(event -> {
+                assertThat(event.checkNo()).isEqualTo("C1");
+                assertThat(event.action()).isEqualTo("CLOSE");
+                assertThat(event.after().status()).isEqualTo("CLOSED");
+            });
         });
     }
 
@@ -282,8 +299,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
             var frozen = c.settlements().selectOne(Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "CHECK:C1"));
             assertThat(frozen.getStatus()).isEqualTo("FROZEN");
-            // 冻结中同样挡加菜
+            // 冻结中同样挡加菜；结帐单已经落下，预点单留在结帐中等轮询接着做
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isEqualTo(1);
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
             c.failCreate().set(false);
             var recovered = c.service().recover(frozen);
             assertThat(recovered.status()).isEqualTo("COLLECTING");
@@ -291,10 +309,35 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 不锁预点单：同一张预点单同时只有一个请求能把它从开着改成结帐中（开发方案 §3.3）。 */
+    @Test void onlyOneCheckoutCanMoveTheCheckToSettling() {
+        run(c -> {
+            // 另一个结帐请求刚把预点单置为结帐中、结帐单还没落下
+            c.f().sql().update("UPDATE fnb_check SET status='SETTLING',updated_at=? WHERE check_no='C1'",
+                    java.sql.Timestamp.valueOf(java.time.LocalDateTime.now()));
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+            assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            var state = new CheckSettlementState(c.checks());
+            // 还没超时：不动
+            assertThat(state.reopenStale(Duration.ofMinutes(10), 10, (e, n) -> false)).isZero();
+            // 有进行中的结帐单：不动
+            assertThat(state.reopenStale(Duration.ofSeconds(-5), 10, (e, n) -> true)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+            // 超时又没有结帐单（发起后进程中断）：退回开着，可以再结
+            assertThat(state.reopenStale(Duration.ofSeconds(-5), 10, (e, n) -> false)).isOne();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1").status()).isEqualTo("COLLECTING");
+            assertThat(checkStatus(c)).isEqualTo("SETTLING");
+        });
+    }
+
     @Test void pendingBatchOrClosedCheckRefusesCheckout() {
         run(c -> {
             batch(c.f(), "B5", "C1", "PLACING", "O5", "S5");
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);
+            // 没结成：预点单退回开着，这桌照常营业
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
             c.f().sql().update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B5'");
             c.f().sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1"))).isEqualTo(ErrorCode.CONFLICT);

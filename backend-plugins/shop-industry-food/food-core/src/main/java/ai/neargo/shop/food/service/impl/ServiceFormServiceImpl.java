@@ -330,7 +330,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                                 FormVO.class,
                                 () -> {
                                     var check =
-                                            one(mapper.check(e, store, request.checkNo(), true));
+                                            one(mapper.check(e, store, request.checkNo()));
                                     if (check.number("version") != request.checkVersion()
                                             || !"OPEN".equals(check.text("status"))
                                             || !"OPEN".equals(check.text("service_state"))

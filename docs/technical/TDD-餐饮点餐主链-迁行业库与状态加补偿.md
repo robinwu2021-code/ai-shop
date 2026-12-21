@@ -1,0 +1,398 @@
+# TDD-餐饮点餐主链：迁行业库与状态加补偿
+
+状态：草稿（M0、M1、M2（代码部分）、M3（后端）已实现）
+关联需求：[餐饮系统-完整需求文档](../requirements/餐饮系统-完整需求文档.md)；本次是技术改造，验收标准见 §0
+关联决策：[ADR-068 修订四](./ADR/ADR-068-门店交易库按耦合簇换表与行业插件公用部分并回.md)
+创建：2026-12-21 · 最后更新：2026-12-21
+
+整体方案、模块顺序、每个跨模块动作怎么走，在 [开发方案](./design/餐饮点餐-开发方案.md)；接口新旧路径、代码与库表清单在 [API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md)。本文只记每个模块**确认过的做法、实际改了什么、怎么验的**，不重抄那两份。
+
+## §0 对账一 · 需求 → 设计
+
+需求没有现成的条目，按用户 2026-12-21 定的几条写成验收标准：
+
+| AC | 需求（一句话） | 落点 |
+|---|---|---|
+| AC1 | 预点单、购物车、批次，连同外送地址与渠道来源，共 17 张表在行业库 | M2（5 张）、M5（12 张） |
+| AC2 | 除资金外，模块之间不用跨模块事务：一个类只写一个模块的表，中间状态有补做 | 每个模块；守卫 `FoodModuleWriteBoundaryTest` 的基线清空（渠道导入、外送地址两处登记为例外） |
+| AC3 | 接口一律 POST 加固定路径，路径不放任何编号，参数放 body | 每个模块换自己的接口；闸门基线 `known-id-paths.txt` 里餐饮的行清空（Pocket 还在用的除外） |
+| AC4 | Pocket 在调的接口，改造前后入参与返回不变；旧路径留到 Pocket 换完 | 守卫 `PocketContractShapeTest` |
+| AC5 | 后付堂食在结帐前不建零售订单 | M5、M8，开关 |
+| AC6 | 从开台开始一个模块一个模块做；每一步开工前方案给用户确认 | §7 的确认记录 |
+
+**孤立项**：无。
+
+## §1 现状与影响面
+
+- 相关模块：`backend-plugins/shop-industry-food/`（`food-api` 契约、`food-core` 领域、`food-web` 控制器、`food-channel`、`food-commerce`、`food-server`）。
+- 现状核对结论（事务边界、数据源、已有的补偿、事件底座、调用方、先付与权益）在开发方案第 2 节，不重抄。
+- 可直接复用：开台、换台、清台已有的两步加补做；统一发件箱；`FoodBizStoreScope`；`NoIdPathAliasFilter` 对查询类 POST 的做法（参考，不直接用）。
+- 会被改到的：餐饮主链全部服务与控制器，逐模块列在 §2。
+- 明确不受影响的：美业、零售商城下单、进销存（在 `../inventory`）、支付服务。订单域的改动（开发方案 M9）不在本会话做。
+
+## §2 方案
+
+### M0 地基（2026-12-21 确认，已实现）
+
+**契约变更**：无。不换接口、不搬表、不改数据。
+
+**模块设计**
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `food-web/…/api/FoodBizStoreScope.java` | 加 `body(storeNo, request)`：门店从请求体取，不传取当前门店（`X-Store-No`） |
+| 新增 | `food-core/src/test/…/arch/FoodMainDatasourceMapperRosterTest.java` | 还挂主数据源的 Mapper 只准变少 |
+| 新增 | `food-core/src/test/resources/arch/main-datasource-mappers.txt` | 名单，60 行 |
+| 新增 | `food-core/src/test/…/arch/FoodModuleWriteBoundaryTest.java` | 一个类只写（或锁）一个模块的表；现有越界记基线，只准变少 |
+| 新增 | `food-core/src/test/resources/arch/module-write-boundary.txt` | 基线：24 个类、58 行 |
+| 新增 | `food-core/src/test/…/arch/FoodSources.java` | 两个守卫共用：列出各模块主代码文件 |
+| 新增 | `food-web/src/test/…/api/contract/PocketContractShapeTest.java` | Pocket 在调的接口，入参与返回的形状逐字比 |
+| 新增 | `food-web/src/test/resources/contract/pocket-endpoints.txt` | 名单，44 个（出品任务的动作在 Pocket 里是动态拼的，九个都锁） |
+| 新增 | `food-web/src/test/resources/contract/pocket-contract-shape.txt` | 形状基线，有意改契约时用 `-Dfood.contract.update=true` 重新生成 |
+
+**守卫怎么读**
+
+- `FoodModuleWriteBoundaryTest` 是读源码的统计：对 Mapper 的直接调用里，通用写方法、带 SQL 注解的方法、JDBC 写的 SQL；带行锁的查询，它读的表也算。读不算。经别的服务转一手的写不算。只统计主链九个模块的表（桌台、预点单、入桌、购物车、下单、出品、改单、结帐、限量）。
+- 基线每行是「类名 模块」。做完一个模块，跑一次测试，它会列出哪些行已经不成立，删掉即可；新增越界直接红。
+- 模块与表的对应写在测试里的 `modules()`。新加主链表时在那里登记。
+
+### M1 桌台（2026-12-21 确认，已实现）
+
+目标：预点单服务不再直接写占台表和桌台操作记录，改成调桌台一侧。逻辑不变，表不动。
+
+- **抽出来的东西**：`TableOccupancyOperations`（`food-core` 的 `service/support`）。占台、翻台状态、座位分配、
+  桌台操作记录、桌台与库存资源的锁，以及开台补偿、清台补做、开台超时这三种扫描里属于桌台的那一半，都在它里面；
+  占台和操作记录仍在同一个行业库事务里。代码是原样搬过去的，没有改判断。
+- **预点单服务怎么用它**：`CheckServiceImpl` 在构造时建一个，不再持有桌台的任何 Mapper 调用。
+  预点单一侧要做的检查（版本、是否营业中、有没有交易事实）以回调传进去，在桌台的事务里、拿到锁之后执行，
+  顺序和原来一样。桌空出来后撤销未入单扫码会话这件事不属于桌台，桌台在事务提交后回调预点单服务去做。
+- **构造参数没有变**：`FoodAutoConfiguration` 和现有测试不用改。
+- **接口**：桌区、桌台、拼桌开台、桌台操作共 13 个换成新格式（清单见《餐饮点餐-API代码数据库清单》§1.1）。
+  请求体用 `TableCommands` 里的记录：原来在路径里的编号加原来的请求体，平铺在同一层，原请求对象不动。
+  门店不传取当前门店（`FoodBizStoreScope#body`）。Pocket 在用的三条旧路径保留并标 `@Deprecated`
+  （查桌区、查桌台、建桌台），其余十条旧路径删除。
+- 桌码的轮换与撤销两个接口留给 M3 入口。
+
+### M2 预点单（2026-12-21 确认，进行中）
+
+确认的目标：预点单的表搬到行业库，预点单服务只写自己的表；别的模块不再锁预点单那一行，改成读状态。
+
+**已做**：预点单 9 个接口加了新格式（`CheckCommands`）。Pocket 在用的 7 条旧路径保留；
+没人用的两条旧路径（动作日志、并桌）删除。服务没有改。
+
+**开工时扫出来的现状**（主代码，测试不算）：
+
+| 事实 | 数 | 影响 |
+|---|---|---|
+| 持有预点单 Mapper 的类 | 6 个：预点单、购物车、后付结帐、出品任务、分摊、身份 | 后五个都要改成读状态 |
+| 手写 SQL 里写 `fnb_check` 的地方 | `FoodBusinessOperationsMapper` 6 处、`ServiceFormMapper` 2 处 | 协作（冻结、挪批次、挪行）与到店单 |
+| 边界基线里写或锁预点单表的类 | 10 个 | 做完应只剩预点单自己的类 |
+| 两张归属表与批次、批次行联查的 SQL | 约 12 条，分布在 5 个 Mapper | **见下** |
+
+**两张归属表什么时候搬。** 确认单写的是 5 张一起在 M2 搬。扫下来，`fnb_check_batch_membership`、
+`fnb_check_line_membership` 几乎每次都和 `fnb_order_batch`、`fnb_order_line` 联查，而批次表要到 M5 才搬。
+M2 就搬归属表，这十来条联查要先拆成两次查询，到 M5 批次也搬过去后又合回来。
+**2026-12-21 用户定：M2 只搬 `fnb_check`、`fnb_seat`、`fnb_check_freeze` 三张，两张归属表跟批次在 M5 搬（M5 变成 14 张）。**
+
+**锁预点单改读状态（第一批，已做）**
+
+| 哪里 | 原来 | 现在 | 它自己的互斥靠什么 |
+|---|---|---|---|
+| 身份：店员建同桌人 | 锁预点单并要求开着 | 只读「开着」 | 会话每次使用时再看预点单状态 |
+| 分摊：建、确认、取消方案 | 锁预点单 | 只读 | 分摊表的唯一键（同一请求键一份、同一预点单一份生效）与方案行版本 |
+| 出品：建轮次、轮次动作 | 锁预点单 | 只读「开着」 | 锁批次与轮次自己的行 |
+| 到店单、人头权益 | 锁预点单 | 只读 | 改预点单版本用带旧版本条件的更新 |
+| 营业操作取预点单凭据 | 可锁 | 预点单不锁 | 指派服务员是带条件的更新 |
+
+边界基线里写或锁预点单表的类从 10 个降到 6 个：预点单服务、协作服务、后付结帐、到店单服务，加两个手写 SQL 的 Mapper。
+相关测试（分摊 26、身份 6、到店单 3、人头权益 5、购物车 12）通过。
+
+**卡点：购物车和业务守卫的锁现在不能去掉（已恢复原样）。** 试着去掉后 `CartServiceTest` 两个用例失败，都是真问题：
+
+- `concurrentCreationAndCasHaveOneWinner`：两个并发的建车请求原来靠预点单那把锁排队，后到的拿到同一辆车；
+  去掉后建出两辆车。「一张预点单只有一辆开着的车」没有唯一键兜底。
+- `diningRoomAuthorityKeepsOriginalCheckLockUntilPlacementTransactionCompletes`：送厨期间靠这把锁挡住预点单被关闭；
+  替代它的做法是「批次先写准备中，再读预点单状态」（开发方案 §3.4），那是 M5 的内容。
+
+所以预点单表一搬到行业库，这两处就没有东西可锁了。也就是说 **`fnb_check` 的换库要等购物车（M4）和下单（M5）
+把各自的互斥做出来之后**，不能在 M2 先切。
+**2026-12-21 用户定：预点单三张也改到 M5，17 张一次换库；M2 只做代码，表不动。**
+
+#### 清台、关单改发事件撤会话（已实现，12-21 用户确认）
+
+预点单服务清台时不再在同一个事务里撤顾客会话，只发原有的「预点单变更」事件；入桌一侧收到后撤。
+
+| 项 | 做法 |
+|---|---|
+| 事件 | 沿用 `FOOD_CHECK_CHANGED`（`CheckChanged`），没有新增事件 |
+| 路由 | `FoodOutboxRouting` 给这个事件加第二个处理者 `food-check-closed-sessions-v1`（原有的设备刷新不变） |
+| 消费者 | `food-web` 的 `CheckClosedSessionConsumer`：事件里预点单的新状态不是「开着」「结帐中」就撤它名下的会话；换台、并桌、改座位不动 |
+| 撤会话 | `DiningSessionService#revokeCheckSessions`，一条带条件的更新（只动还没撤的），重复投递结果一样。独立部署时走新增的内部接口 `POST /internal/food/dining-sessions/revoke-check` |
+| 付清关单 | 以前不发事件。现在 `DiningPostpayCheckout` 把「关闭预点单」和发事件放在同一个事务里（动作 `CLOSE`），只在真的关上那一次发 |
+| 兜底 | 事件迟到或丢失时，会话每次使用仍会看预点单状态（`CheckCartServiceImpl.authenticate`），不会拿已关的预点单继续点菜 |
+
+**没有变的**：桌空出来时撤「还没入单」的会话，仍是预点单服务提交后的回调直接写会话表。所以守卫基线里
+`CheckServiceImpl ENTRY` 这一行还在——确认单里写的「这一行消失」没有达成，差的就是这个回调，放到 M3 入桌一起改。
+
+**测试**：`CheckClosedSessionConsumerTest`（离桌撤、在桌不撤、重复投递、聚合不符拒收）；`DiningSessionTest` 新增一条
+（只撤自己那张、第二次撤到零条）；`DiningPostpayCheckoutTest` 付清关单只发一次事件；`FoodServerProducerOutboxTest`
+投递条数 6 改 7。没有做的：从清台到会话被撤的整条链路测试（发件箱投递在宿主里，本模块测不到）。
+
+#### 动作日志提交后补写：挪到 M5（12-21 用户确认）
+
+`fnb_action_log` 不在要搬的 17 张里（共用留痕表，约 25 个服务在写，留在主数据源）。预点单服务拿它做两件事：
+留痕，以及「这个操作号做过没有」的防重（`CheckServiceImpl#orderStep`、`#applied`，和预点单同一个事务）。
+只把写日志挪到提交后，日志没写上时同一个操作号重试会被当成新请求再做一次，所以要先换防重标记。
+
+- M2 不做：现在预点单和动作日志同库同事务，拆开没有收益，只丢原子性。
+- M5 换库时一起做：行业库给预点单加一张「已做操作号」表，和预点单同事务写，专管防重；动作日志只留痕，提交后补写，没写上只告警。
+
+#### 协作服务拆事务：M2 只拆放台（已实现，12-21 用户确认）
+
+| 动作 | 同一个事务里写的模块 | 处理 |
+|---|---|---|
+| 冻结、解冻 | 只写预点单的冻结表 | 本来就是单模块，不动 |
+| 放台 | 预点单、顾客会话、购物车 | **这次拆** |
+| 挪批次、挪行 | 批次或行的归属、两张预点单的版本、购物车 | 留到 M4 之后：它们靠锁两张预点单的行和下单、结帐互斥，替代办法要等下单模块改完 |
+
+放台现在的顺序：预点单事务里只校验、把服务状态改成「已放台」、写日志；提交后依次撤会话
+（`DiningSessionService#revokeCheckSessions`）、关购物车（新增 `CheckCartService#closeCheckCarts`，只关还开着的）、
+结束占台（原有写法）。
+
+会话使用时只看预点单的状态、不看服务状态，放台后撤会话没有兜底。所以提交后任何一步失败都让这次请求报错；
+同一个键重试时命令回执重放结果，这几步再补做一遍。没有新增补偿扫描。
+
+守卫基线：`CheckCollaborationServiceImpl ENTRY`、`FoodBusinessOperationsMapper ENTRY` 两行消失；
+`CheckCollaborationServiceImpl CART` 还在（挪批次、挪行仍写购物车）。接口路径与请求体没有变。
+
+**测试**：`OrderOperationsAcceptanceTest` 新增两条（放台只写预点单并在提交后调两个服务；撤会话失败后重试补做，
+预点单版本只加一次）；`CartServiceTest` 新增一条（只关还开着的、重复调用到零条）。
+餐饮核心 829 个（失败仍是 `FoodSchemaValidatorTest` 那 2 个）、接口 259 个全过。
+
+**M2 代码部分到此做完**。留给后面的：桌空出来撤未入单会话的回调（M3）；挪批次、挪行拆事务（M4 之后）；
+建表、换库、迁数据、动作日志补写（M5）。
+
+### M3 入桌（后端已实现，12-21 用户确认分三步）
+
+| 步 | 内容 | 状态 |
+|---|---|---|
+| 1 | 入桌的 12 个接口改成 POST 加固定路径 | 已实现 |
+| 2 | 「店员确认入桌」从购物车服务搬到入桌服务；「桌空出来撤未入单会话」也搬过去 | 已实现 |
+| 3 | 扫码后自动加入或等店员确认、首位扫码者开台、门店设定加两项 | 已实现（后端） |
+
+#### 第一步：接口改路径（已实现）
+
+| 新路径 | 原路径 |
+|---|---|
+| `POST /biz/x/food/table-token/rotate`、`/revoke` | `POST /tables/{tableNo}:rotate-token`、`:revoke-token` |
+| `POST /biz/x/food/dining-device/register`、`/get`、`/revoke` | `POST /dining-devices`、`GET /dining-devices/{deviceNo}`、`POST …:revoke` |
+| `POST /biz/x/food/party/create`、`/get`、`/revoke` | `POST /parties`、`GET /parties/{sessionNo}`、`POST …:revoke` |
+| `POST /biz/x/food/session/authorize` | `POST /checks/{checkNo}/cart-sessions` |
+| `POST /mp/x/food/session/start`、`/end` | `POST /mp/x/food/sessions`、`/sessions/{sessionNo}:end` |
+| `POST /mp/x/food/dining-device-session/create` | `POST /mp/x/food/stores/{storeNo}/dining-device-sessions` |
+
+- 请求体在 `SessionCommands`：原来在路径里的编号加原请求体平铺在同一层，原请求对象不动。
+- 旧路径直接删除，没有保留：Pocket、b-app、c-app、ops-web 的代码里都搜不到调用。
+- 只改了控制器，服务没有改。权限码、请求头（`Idempotency-Key`、`X-Food-Session`、`X-Food-Device*`）不变。
+- 路径基线 913 → 904 条。
+- 测试：`SessionCommandsJsonTest` 新增；`DiningSessionApiTest` 改用新路径；餐饮接口模块 260 个全过，Pocket 契约测试不变。
+- 没有做的：点餐设备、个人码、店员确认入桌这 7 个接口本来就没有接口层测试，这次也没有补。
+
+#### 第二步：两段实现搬到入桌服务（已实现）
+
+**店员确认入桌**（`DiningSessionService#authorizeSession`，原 `CheckCartService#authorizeSession`）
+
+- 只写会话表：挂上预点单号、权限加「可用购物车」、版本加一；条件是版本号对得上且还没被撤。
+- 预点单、占台只读不锁：预点单开着、会话所在的桌在这张预点单名下才授权。原来锁桌台资源、锁预点单行、锁会话行的三把锁都拿掉了。
+- 防重改用入桌服务自己的命令回执（动作名仍是 `GRANT_CART`），同一个键重试返回原结果。
+- 读完预点单后它刚好被关：授权出去的会话使用时会被拒（购物车每次都看预点单状态），关单事件也会撤它。
+- 原来加锁时顺带做的「预点单可变」校验（`businessGuard.assertMutable`）没有带过来：确认入桌不改预点单，冻结期间真正要拦的是购物车和下单的写，它们各自仍在校验。
+- 接口 `POST /biz/x/food/session/authorize` 路径、请求体、返回、权限码不变，控制器从购物车挪到 `BizTableTokenController`。
+- 独立部署：内部接口从 `/internal/food/carts/authorize-session` 换成 `/internal/food/dining-sessions/authorize`。
+
+**桌空出来撤未入单会话**（`DiningSessionService#revokeUnseatedSessions`）
+
+- 预点单服务提交后的回调改调入桌服务，不再自己写会话表；`CheckServiceImpl` 里不再持有会话表的 Mapper。
+- 独立部署另加内部接口 `/internal/food/dining-sessions/revoke-unseated`。
+
+**守卫基线**：`CheckServiceImpl` 的两行（`CHECK`、`ENTRY`）都消失，它现在只写预点单一个模块。
+`CheckCartServiceImpl ENTRY` 还在——确认单里写的「这一行消失」没有达成：购物车服务除了确认入桌，
+顾客建车时还会新建匿名会话、多处给会话行加锁，这些是 M4 购物车「只锁自己的表」的内容。
+
+**测试**：`CartServiceTest` 改用真的入桌服务做确认入桌（原有 3 处照过），新增两条：
+确认入桌只写会话、同键重放、版本不符/桌不在名下/预点单已关都拒绝；桌空后只撤未入单的会话、重复调用到零条。
+`RemoteCartWireTest`、`CartTransportTest` 拿掉授权部分；`PhysicalTableMoveTest` 给入桌服务配替身。
+餐饮核心 831 个（失败仍是 `FoodSchemaValidatorTest` 2 个）、接口 260 个全过；服务端 70 个里失败的 11 个与改动前相同。
+没有做的：`DiningSessionApiTest` 的账号没有核销权限，确认入桌在接口层只验到「路由在、权限在拦」，没有验到成功返回。
+
+#### 第三步：自动加入、首位开台、两项门店设定（后端已实现）
+
+12-21 用户确认三项：预设维持现状；设定放门店设定的能力清单；`FOOD_SESSION_CHANGED` 这次不发，等同步推送模块一起加。
+
+**两项门店设定**（`StoreSeatingOptions`）
+
+| 设定 | 写在能力清单里的值 | 不写时 |
+|---|---|---|
+| 入桌方式 | `GUEST_AUTO_JOIN`：桌上有开着的预点单时扫码直接加入 | 等店员确认（原行为） |
+| 顾客可否开台 | `GUEST_OPEN_CHECK`：桌上没有预点单时首位扫码者可开台 | 只能找店员开台（原行为） |
+
+- 存在 `ind_store_policy.capabilities`（字符串数组），没有改表。这个字段原来「非空一律拒绝」（其余能力要审批、还没有审批入口），
+  现在只放行这两个值，混了别的值仍然拒绝。
+- 读设定的返回本来就带 `capabilities`，契约没有变；Pocket 在用的 `GET /stores/{storeNo}/policy` 保留。
+- 新路径：`POST /biz/x/food/store-policy/get`、`/store-policy/create`（`storeNo` 在请求体里，不传是当前门店）。
+  旧的 `POST /stores/{storeNo}/policies` 删除（三端与 Pocket 无调用）。路径基线 904 → 903。
+
+**扫码建会话**（`POST /mp/x/food/session/start`）返回多三项，都可为空：
+
+| 字段 | 值 |
+|---|---|
+| `scene` | `POSTPAY` / `PREPAY`；门店没有设定时为空 |
+| `joinResult` | 只在先吃后付时有值：`JOINED` 已加入、`WAITING_STAFF` 等店员确认、`NO_CHECK` 桌上没有预点单 |
+| `canOpenCheck` | `NO_CHECK` 且门店允许顾客开台 |
+
+- 自动加入只在桌上**恰好一张**开着的预点单时发生；拼桌有几张时没法替顾客选，仍等店员确认。
+- 预点单、占台只读不锁，理由与兜底同第二步。
+- 先付后吃的门店不找预点单，会话只带桌号。
+
+**首位扫码者开台**（新增 `POST /mp/x/food/session/open-check`，请求体 `sessionNo`、`partySize`，请求头 `X-Food-Session`、`Idempotency-Key`）
+
+1. 入桌服务验会话凭证；门店不是先吃后付或没开这项设定就拒绝（403）。
+2. 调预点单服务开台（它自己先占台、再建预点单、失败回退，按键防重）。桌上已有人开台时这一步冲突，顾客重新扫码走加入。
+3. 把会话挂到新预点单上（带条件的更新）。
+- 两步之间不包事务。第 2 步失败：会话原样不动。第 3 步失败（会话刚好被撤）：预点单已开着，
+  等同「店员开了台、客人还没扫码」，不回退。
+- 已经入桌的会话再调：直接返回它的预点单，不再开台。
+- 独立部署加内部接口 `/internal/food/dining-sessions/open-check`。
+
+**测试**：`DiningSessionTest` 新增五条（扫码三种结果；自动加入、已关不算、拼桌不选；先付门店；没开设定时拒绝开台；
+开台失败会话不动、重试成功、重复调用不再开台）。`StorePolicyPublicationTest` 新增一条并补一条拒绝；
+`FoodPolicyApiTest` 发布改用新路径并新增读设定新路径；`DiningSessionApiTest` 加开台路由；`SessionCommandsJsonTest` 加设定请求体。
+餐饮核心 837 个（失败仍是 `FoodSchemaValidatorTest` 2 个）、接口 262 个全过。
+
+**没有做的**
+- 首位开台的测试里预点单服务、门店设定用的是替身：没有跑「真的开出预点单、占上台」的整条链路。
+- 顾客端页面没有做（c-app 目前也没有调用扫码建会话）。
+- `FOOD_SESSION_CHANGED` 事件没有发。
+- 首位开台没有限制人数上限以外的条件（如营业时间、桌台状态），这些由预点单服务开台时原有的校验负责。
+
+**「结帐中」状态（2026-12-21 确认，已实现）**
+
+预点单表的 `status` 本来就有 `SETTLING`，代码从没写过，不用改表。「当前结帐单号」那一列不加：
+要找一张预点单正在进行的结帐单，按预点单号查结帐单表就有；列等 M5 在行业库建表时再加。
+
+判断预点单「是不是开着」的代码有 25 处左右。启用 `SETTLING` 后要分成两类，写错会出事的有四处：
+
+| 哪里 | 现在 | 直接启用 `SETTLING` 会怎样 | 要改成 |
+|---|---|---|---|
+| 清台补做扫描（`recoverClosings`）与全量清台 | 预点单不是「开着」就结束占台 | 结帐到一半，桌子被放掉 | 结帐中也算还占着 |
+| 服务费取人数（`feeCheck`） | 只认开着的预点单 | 结帐试算拿不到人数，服务费算不出来 | 结帐中也认 |
+| 顾客会话校验（购物车 `authenticate`） | 只认开着的预点单 | 顾客在结帐期间看不了自己的车、付不了款 | 结帐中也认（只读与付款），写车仍拒 |
+| Pocket 的桌台图 | 用 `status=OPEN` 查，并只画 `OPEN` 的 | 结帐中的桌子在 Pocket 上变成空桌 | 旧路径（Pocket 在用的）把结帐中当作开着返回；新路径返回真实状态 |
+
+其余各处（加菜、改座位、换台、并桌、分摊、到店单、挪批次）本来在结帐期间就被业务守卫拒掉
+（守卫会查这张预点单有没有进行中的结帐范围），启用后改成只看状态，结果一样。
+
+结帐一侧的步骤（开发方案 §3.3「发起结帐」「取消结帐」「付清」）：
+
+1. 发起：预点单 开着 → 结帐中（带旧状态条件的更新，改不动就是冲突）。已经是结帐中、又查不到进行中的结帐单的
+   （上次停在这一步），视为可以接着做。
+2. 读：有准备中的批次或待审的退菜 → 退回开着，提示稍后再结。
+3. 写结帐单（冻结）——这一步不再锁预点单。
+4. 取消：结帐单置取消之后，预点单 结帐中 → 开着。
+5. 付清：结帐单置已结之后，预点单 → 已关（提交后做；失败由现有的轮询重跑补上）。
+6. 补做：结帐中超过一段时间、又没有进行中的结帐单 → 退回开着。
+
+实现落点：
+
+- `CheckSettlementState`（`service/support`）：开着 → 结帐中、结帐中 → 开着、→ 已关三个带旧状态条件的更新，
+  每次都加版本；`reopenStale` 是超时补做；`live(status)` 判断「客人还在桌上」（开着或结帐中）。
+- `DiningPostpayCheckout`：发起时先置结帐中（`settling`），不再锁预点单；没做成且结帐单没落下就退回；
+  结帐单落定之后在事务外关闭或退回预点单。它不再持有预点单的 Mapper。
+- 维护作业每轮调 `CheckServiceImpl#recoverSettling`，超时 10 分钟。
+- 旧路径（Pocket 在用的列表、详情）把结帐中显示为开着；列表新增筛选值 `LIVE`（开着或结帐中）。新格式接口返回真实状态。
+
+测试（2026-12-21）：
+
+| 验什么 | 测试 | 结果 |
+|---|---|---|
+| 发起后预点单是结帐中；付清关闭；取消退回；结帐后又有新批次的退回开着 | `DiningPostpayCheckoutTest`（原 10 个，改 1 处断言、补 2 处） | ✅ |
+| 同时只有一个请求能置结帐中；超时且无结帐单才退回，退回后能再结 | `DiningPostpayCheckoutTest#onlyOneCheckoutCanMoveTheCheckToSettling`（新） | ✅ 第一次红在时区口径（更新时间按本地时间写、我按 UTC 比），改成同一口径后通过 |
+| 后付结帐不再写或锁预点单表 | `FoodModuleWriteBoundaryTest` | ✅ 基线删掉 `DiningPostpayCheckout CHECK`；写或锁预点单表的类剩 5 个 |
+| 餐饮两个模块整套 | `food-web` 255 个全过；`food-core` 825 个里 2 个失败（仍是 `FoodSchemaValidatorTest` 那两个）、67 个跳过 | |
+
+按新行为改掉的一处断言：`paidStoreOrderSettlesAndClosesCheck` 里「发起结帐后、付款前预点单是 `OPEN`」改成 `SETTLING`。
+
+没有测试直接覆盖的：结帐中时清台补做不放台、服务费仍取得到人数、顾客会话仍有效、出品轮次仍可操作这四处
+（改的是判断条件，现有测试都没有走到「结帐中」这个状态）；旧路径把结帐中显示为开着；
+付清后进程中断、靠轮询重跑来关预点单（读代码看到轮询会重进 `recover`，没有跑）；`shop-app` 的整合测试。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+| AC | 测试方法 | 跑过 |
+|---|---|---|
+| AC1（过程） | `FoodMainDatasourceMapperRosterTest#mappersOnTheMainDatasourceOnlyShrink` | ✅ `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` |
+| AC2（过程） | `FoodModuleWriteBoundaryTest#aClassWritesOrLocksTablesOfOneModule` | ✅ `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0` |
+| AC4 | `PocketContractShapeTest#endpointsPocketCallsKeepTheirShape` | ✅ `Tests run: 1, Failures: 0, Errors: 0, Skipped: 0`；第一次跑时 44 个全报「找不到处理方法」（组件扫描把带条件的控制器滤掉了），改成读类文件后通过 —— 说明缺接口时它确实会红 |
+
+跑法（单独构建餐饮插件会因本机仓库缺 `svc-client` 0.1.1-SNAPSHOT 失败，经宿主工程连依赖一起编译）：
+
+```bash
+mvn -o -f backend/pom.xml -Pfood-embedded -pl ../backend-plugins/shop-industry-food/food-core -am test -Dtest='FoodModuleWriteBoundaryTest,FoodMainDatasourceMapperRosterTest' -Dsurefire.failIfNoSpecifiedTests=false
+mvn -o -f backend/pom.xml -Pfood-embedded -pl ../backend-plugins/shop-industry-food/food-web -am test -Dtest='PocketContractShapeTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+没有跑的（M0）：餐饮现有的全部测试没有整套重跑（M0 只加了测试和一个还没有调用方的方法）。
+
+### M1 桌台
+
+| 验什么 | 测试 | 跑过 |
+|---|---|---|
+| 抽出后开台、清台、换台、并桌、改人数的行为不变 | `CheckServiceTest`、`PhysicalTableMoveTest`、`FoodMaintenanceServiceImplTest` | ✅ 38 个（跳过 4）、4 个、6 个，全过 |
+| 预点单服务不再写桌台的表 | `FoodModuleWriteBoundaryTest` | ✅ 先红：`基线里已经不成立的行 ["CheckServiceImpl TABLE"]`；删掉这一行后通过 |
+| 新格式请求体：编号与原请求体平铺一层、门店可不传、未知字段仍被拒 | `TableCommandsJsonTest`（3 个） | ✅ |
+| 新格式接口走通；门店不传取当前门店、传了照常校验；越权、缺幂等键、分页超限仍被拒；应答带 `no-store` | `TableAreaApiTest`（4）、`TableConfigurationApiTest`（2）、`CheckApiTest`（4） | ✅ |
+| Pocket 调的三条旧路径还在、形状没变 | `PocketContractShapeTest`，以及上面两份接口测试里对旧路径的断言 | ✅ 基线文件没有改动 |
+| 餐饮两个模块整套 | `food-core`、`food-web` 全部测试 | `food-web` 254 个全过；`food-core` 824 个里 2 个失败、67 个跳过 |
+
+`food-core` 失败的两个是 `FoodSchemaValidatorTest#rejectWrongPrimaryDatabase`、`#rejectUntrackedFoodTablesBeforeAnyMigration`，
+报 `food V1 immutable checksum mismatch`。校验器和迁移脚本本次都没有动（工作区里没有改动），
+脚本最后一次改动是 `03fbf4d03`（12-15 订单改名）；判断是那次留下的，没有回到那个提交上去验证，也没有在这里修。
+
+没有跑的：`FoodCrossDomainDatabaseTest`（11 个，要一次性数据库 `FOOD_TEST_DISPOSABLE=true`，被跳过）——
+它正是真实分库下的开台补偿与清台补做，这次搬的就是这段代码；宿主工程（`shop-app`）的测试没有跑。
+
+## §6 对账二 · 设计 → 实现
+
+提交后补 `git show --stat`。
+
+### 偏差说明（M0）
+
+| 确认单上写的 | 实际 | 原因 |
+|---|---|---|
+| 让行业库的事务里能发必达事件 | 没有改代码 | 读代码确认已经可以：`OutboxConfiguration` 把所有事务管理器登记到发件箱，行业库数据源已是可发布的连接（同一个 MySQL 实例时）。没有另跑测试证明，M2 预点单第一次在行业库事务里发事件时验 |
+| 查询类应答加 `Cache-Control: no-store` | 没有改代码 | 安全链（`SpringSecurityAdapter`）没有关掉 Spring Security 默认的应答头，默认就带不缓存。没有实测，M1 第一个新格式接口的测试里断言 |
+| 锁 Pocket 的 37 个接口 | 锁了 44 个 | Pocket 对出品任务的动作是动态拼的，九个动作都要锁；另有整桌结帐一个不带编号的 |
+| 行业库建 17 张表 | 不在 M0 做 | 确认时已改：各模块做到时建自己的表 |
+
+### 偏差说明（M1）
+
+| 确认单上写的 | 实际 | 原因 |
+|---|---|---|
+| 桌台服务（接口加实现） | 一个内部协作类 `TableOccupancyOperations`，不是 `food-api` 里的服务接口 | 它的入参出参是 `food-core` 的实体，放不进 `food-api`；架构测试要求 `service/impl` 里只能是「接口加实现」，所以放 `service/support` |
+| 拼桌开台搬到桌台服务 | 接口留在预点单服务，只换了路径 | 拼桌开台做的是「开一张预点单」，占台那一半已经走桌台一侧 |
+| 重新生成接口总清单 | 生成了，但差异有 34 个文件 | 生成器把别的模块和 Pocket 近期的变动一起带出来了，不只是桌台这 13 条 |
+
+## §7 确认与完成
+
+| 日期 | 事件 |
+|---|---|
+| 2026-12-21 | 用户定：接口一律 POST 加固定路径；按计划开发，每一步开工前确认方案 |
+| 2026-12-21 | M0 方案确认（含「建表推到各模块」的调整），开始实现 |
+| 2026-12-21 | M0 已实现；跑了三个新守卫测试（扫描面：餐饮插件五个模块的主代码；控制器只扫 `api.biz` 包），未提交 |
+| 2026-12-21 | M1 桌台方案确认，开始实现 |
+| 2026-12-21 | M1 已实现，未提交；`known-id-paths.txt` 少 7 条（余 915） |
+| 2026-12-21 | M2 预点单方案确认，开始实现；接口新格式已加（`CheckApiTest` 5 个、`PocketContractShapeTest` 通过），其余未做 |
+| 2026-12-21 | 用户定：M2 只搬三张，两张归属表改到 M5 |
+| 2026-12-21 | M2：五处锁预点单改成只读状态；购物车与守卫的锁去不掉（缺 M4、M5 的互斥），已恢复，换库顺序待用户定 |
+| 2026-12-21 | 用户定：预点单三张改到 M5 一起换库（17 张一次切），M2 只做代码 |
+| 2026-12-21 | 「结帐中」方案确认并实现，未提交 |

@@ -469,9 +469,11 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings, CheckMapper checks, SettlementMapper settlements,
             SettlementItemMapper items, ObjectProvider<IndustryOrderPort> roots,
             ObjectProvider<IndustryStoreOrderPort> storeOrders, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher) {
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
-                roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager);
+                roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
+                .withEvents(publisher.getIfAvailable());
     }
 
     @Bean

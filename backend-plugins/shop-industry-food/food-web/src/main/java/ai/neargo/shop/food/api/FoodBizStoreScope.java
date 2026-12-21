@@ -16,6 +16,13 @@ public final class FoodBizStoreScope {
         this.stores=stores;this.validator=validator;
     }
     public BizContext current(HttpServletRequest request) { return path(BizContext.current().currentStoreNo(),request); }
+    /**
+     * 新格式接口（路径不放编号，09-API设计 §0.6）：门店编号在请求体里，可以不传。
+     * 不传就是当前门店（{@code X-Store-No}）；传了以传的为准，照常校验归属。
+     */
+    public BizContext body(String store,HttpServletRequest request) {
+        return store==null||store.isBlank()?current(request):path(store,request);
+    }
     public BizContext path(String store,HttpServletRequest request) {
         var context=BizContext.current();
         validator.requireStoreTarget(context.merchantNo(),context.currentStoreNo(),context.merchantNo(),store,

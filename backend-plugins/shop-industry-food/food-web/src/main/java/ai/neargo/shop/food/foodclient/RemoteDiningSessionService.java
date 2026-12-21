@@ -2,6 +2,8 @@ package ai.neargo.shop.food.foodclient;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -34,6 +36,30 @@ public class RemoteDiningSessionService implements DiningSessionService {
     }
     @Override public OperationResultVO endSession(String session,String token,String buyer,String key) {
         return invoke(() -> api.end(new DiningSessionInternalApi.EndCommand(session,token,buyer,key)));
+    }
+    @Override public CartSessionGrantVO authorizeSession(String e,String s,String check,String actor,
+            AuthorizeCartSessionReq req,String key) {
+        var result=invoke(() -> api.authorize(new DiningSessionInternalApi.AuthorizeCommand(e,s,check,actor,key,req)));
+        // 回执必须是这次请求的那个会话、那张预点单，版本正好加一
+        if(result==null || !check.equals(result.checkNo()) || !req.sessionNo().equals(result.sessionNo())
+                || req.version()==null || result.version()==null || result.version()!=req.version()+1)
+            throw new IllegalStateException("Invalid session receipt");
+        return result;
+    }
+    @Override public CartSessionGrantVO openCheck(String session,String token,String buyer,int partySize,String key) {
+        var result=invoke(() -> api.openCheck(
+                new DiningSessionInternalApi.OpenCheckCommand(session,token,buyer,partySize,key)));
+        if(result==null || !session.equals(result.sessionNo()) || result.checkNo()==null)
+            throw new IllegalStateException("Invalid session receipt");
+        return result;
+    }
+    @Override public int revokeUnseatedSessions(String e,String s,String table,String actor) {
+        Integer revoked=invoke(() -> api.revokeUnseated(new DiningSessionInternalApi.RevokeUnseatedCommand(e,s,table,actor)));
+        return revoked==null ? 0:revoked;
+    }
+    @Override public int revokeCheckSessions(String e,String s,String check,String actor) {
+        Integer revoked=invoke(() -> api.revokeCheck(new DiningSessionInternalApi.RevokeCheckCommand(e,s,check,actor)));
+        return revoked==null ? 0:revoked;
     }
     private <T> T invoke(Supplier<T> call) {
         try {

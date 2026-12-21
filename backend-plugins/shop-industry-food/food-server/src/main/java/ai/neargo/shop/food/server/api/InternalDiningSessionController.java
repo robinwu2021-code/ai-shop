@@ -3,6 +3,7 @@ package ai.neargo.shop.food.server.api;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
@@ -47,6 +48,22 @@ public class InternalDiningSessionController {
         return service.endSession(c.sessionNo(),c.accessToken(),c.buyerNo(),c.idempotencyKey());
     }
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
+    @PostMapping(DiningSessionInternalApi.REVOKE_CHECK_PATH)
+    public Integer revokeCheck(@Valid @RequestBody DiningSessionInternalApi.RevokeCheckCommand c) {
+        return service.revokeCheckSessions(c.entityNo(),c.storeNo(),c.checkNo(),c.actorNo());
+    }
+    @PostMapping(DiningSessionInternalApi.AUTHORIZE_PATH)
+    public CartSessionGrantVO authorize(@Valid @RequestBody DiningSessionInternalApi.AuthorizeCommand c) {
+        return service.authorizeSession(c.entityNo(),c.storeNo(),c.checkNo(),c.actorNo(),c.request(),c.idempotencyKey());
+    }
+    @PostMapping(DiningSessionInternalApi.OPEN_CHECK_PATH)
+    public CartSessionGrantVO openCheck(@Valid @RequestBody DiningSessionInternalApi.OpenCheckCommand c) {
+        return service.openCheck(c.sessionNo(),c.accessToken(),c.buyerNo(),c.partySize(),c.idempotencyKey());
+    }
+    @PostMapping(DiningSessionInternalApi.REVOKE_UNSEATED_PATH)
+    public Integer revokeUnseated(@Valid @RequestBody DiningSessionInternalApi.RevokeUnseatedCommand c) {
+        return service.revokeUnseatedSessions(c.entityNo(),c.storeNo(),c.tableNo(),c.actorNo());
+    }
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {
         int status = switch (failure.errorCode()) {

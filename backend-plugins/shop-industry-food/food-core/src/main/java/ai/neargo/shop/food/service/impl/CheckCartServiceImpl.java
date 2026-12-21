@@ -4,10 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
@@ -64,7 +62,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -203,6 +200,26 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     @Override
+    public int closeCheckCarts(String entity, String store, String check, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(check);
+        return scoped(
+                () ->
+                        carts.update(
+                                null,
+                                Wrappers.<FnbCheckCart>lambdaUpdate()
+                                        .eq(FnbCheckCart::getEntityNo, entity)
+                                        .eq(FnbCheckCart::getStoreNo, store)
+                                        .eq(FnbCheckCart::getCheckNo, check)
+                                        .eq(FnbCheckCart::getStatus, "OPEN")
+                                        .setSql("version=version+1")
+                                        .set(FnbCheckCart::getStatus, "CLOSED")
+                                        .set(FnbCheckCart::getUpdatedBy, actor)
+                                        .set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
     public void requireDiningRoomCart(String entity, String store, String number) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -293,102 +310,6 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                     "SUCCEEDED",
                                                     row.getVersion(),
                                                     number));
-                                }));
-    }
-
-    @Override
-    public CartSessionGrantVO authorizeSession(
-            String entity,
-            String store,
-            String check,
-            String actor,
-            AuthorizeCartSessionReq req,
-            String key) {
-        context(entity, store, actor, key);
-        CartInputPolicy.key(check);
-        if (req == null) bad();
-        CartInputPolicy.key(req.sessionNo());
-        CartInputPolicy.version(req.version());
-        return scoped(
-                () ->
-                        command(
-                                "GRANT_CART",
-                                entity,
-                                store,
-                                actor,
-                                key,
-                                List.of(check, req),
-                                CartSessionGrantVO.class,
-                                () -> {
-                                    var snapshot = session(entity, store, req.sessionNo(), false);
-                                    if (snapshot.getTableNo() == null) missing();
-                                    resources.lock(
-                                            entity,
-                                            store,
-                                            List.of(snapshot.getTableNo()),
-                                            null,
-                                            true);
-                                    check(entity, store, check, true);
-                                    var guest = session(entity, store, req.sessionNo(), true);
-                                    live(guest);
-                                    if (!Objects.equals(snapshot.getTableNo(), guest.getTableNo())
-                                            || guest.getCheckNo() != null
-                                                    && !check.equals(guest.getCheckNo())
-                                            || !Objects.equals(guest.getVersion(), req.version())
-                                            || occupancies.activeForCheck(entity, check).stream()
-                                                    .noneMatch(
-                                                            o ->
-                                                                    guest.getTableNo()
-                                                                            .equals(
-                                                                                    o
-                                                                                            .getTableNo())))
-                                        conflict();
-                                    var scope = json.readTree(guest.getScope());
-                                    if (!scope.isArray() || !hasScope(guest, "TABLE_MENU"))
-                                        missing();
-                                    var next = new ArrayList<String>();
-                                    scope.forEach(n -> next.add(n.asText()));
-                                    if (!next.contains("CHECK_CART")) next.add("CHECK_CART");
-                                    int changed =
-                                            sessions.update(
-                                                    null,
-                                                    Wrappers.<FnbGuestSession>lambdaUpdate()
-                                                            .eq(
-                                                                    FnbGuestSession::getEntityNo,
-                                                                    entity)
-                                                            .eq(FnbGuestSession::getStoreNo, store)
-                                                            .eq(
-                                                                    FnbGuestSession::getSessionNo,
-                                                                    req.sessionNo())
-                                                            .eq(
-                                                                    FnbGuestSession::getVersion,
-                                                                    req.version())
-                                                            .set(FnbGuestSession::getCheckNo, check)
-                                                            .set(
-                                                                    FnbGuestSession::getScope,
-                                                                    json.writeValueAsString(next))
-                                                            .set(
-                                                                    FnbGuestSession::getVersion,
-                                                                    req.version() + 1)
-                                                            .set(
-                                                                    FnbGuestSession::getUpdatedBy,
-                                                                    actor)
-                                                            .set(
-                                                                    FnbGuestSession::getUpdatedAt,
-                                                                    now()));
-                                    if (changed != 1) conflict();
-                                    var audit = new FnbActionLog();
-                                    audit.setEntityNo(entity);
-                                    audit.setStoreNo(store);
-                                    audit.setActionNo(BizKey.next("FACT"));
-                                    audit.setObjectType("GUEST_SESSION");
-                                    audit.setObjectNo(req.sessionNo());
-                                    audit.setAction("GRANT_CART");
-                                    audit.setOperatorNo(actor);
-                                    audit.setRequestNo(FoodCommandFingerprint.hash(key));
-                                    actions.insert(audit);
-                                    return new CartSessionGrantVO(
-                                            req.sessionNo(), check, req.version() + 1);
                                 }));
     }
 
@@ -950,7 +871,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     .eq(FnbCheck::getEntityNo, guest.getEntityNo())
                                     .eq(FnbCheck::getStoreNo, guest.getStoreNo())
                                     .eq(FnbCheck::getCheckNo, guest.getCheckNo())
-                                    .eq(FnbCheck::getStatus, "OPEN"));
+                                    // 结帐中客人还在桌上：会话照样有效（看车、付款）；改车另由写命令拒掉。
+                                    .in(FnbCheck::getStatus, "OPEN", "SETTLING"));
             if (current == null) missing();
         }
         if (hasScope(guest, "CART_H5")) {

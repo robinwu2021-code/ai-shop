@@ -4,7 +4,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVersionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.service.CheckCartService;
@@ -47,11 +46,6 @@ public class InternalCartController {
     @PostMapping(CartInternalApi.ARCHIVE_PATH)
     public OperationResultVO archive(@Valid @RequestBody CartInternalApi.ArchiveCommand c) {
         return service.archiveCart(c.entityNo(), c.storeNo(), c.cartNo(), c.actorNo(), c.request(), c.idempotencyKey());
-    }
-    @PostMapping(CartInternalApi.AUTHORIZE_PATH)
-    public CartSessionGrantVO authorize(@Valid @RequestBody CartInternalApi.AuthorizeCommand c) {
-        return service.authorizeSession(c.entityNo(), c.storeNo(), c.checkNo(),
-                c.actorNo(), c.request(), c.idempotencyKey());
     }
     @PostMapping(CartInternalApi.CUSTOMER_CREATE_PATH)
     public CartResultVO customerCreate(@Valid @RequestBody CartInternalApi.CustomerCreateCommand c) {

@@ -116,8 +116,20 @@ class FoodPolicyApiTest {
     }
     private static final String PUBLICATION = "{\"timezone\":\"Asia/Shanghai\",\"cutoverMinute\":240,"
             + "\"effectiveFrom\":\"2026-10-22T12:00:00Z\",\"payPolicy\":\"POSTPAY\",\"capabilities\":[],\"version\":7}";
+    @Test void newPathReadsTheCurrentStoreOrTheOneNamedInTheBody() {
+        runner.run(context -> {
+            for (String body : List.of("{}", "{\"storeNo\":\"A\"}")) {
+                mvc(context).perform(post("/biz/x/food/store-policy/get").header("Authorization", token(context,"staff"))
+                                .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+            }
+            mvc(context).perform(post("/biz/x/food/store-policy/get").header("Authorization", token(context,"staff"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"B\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10403));
+        });
+    }
     @Test void publishesWithTrustedActorAndOriginalKeyThroughSharedEnvelope() {
-        runner.run(context -> mvc(context).perform(post("/biz/x/food/stores/A/policies")
+        runner.run(context -> mvc(context).perform(post("/biz/x/food/store-policy/create")
                         .header("Authorization", token(context,"staff")).header("Idempotency-Key","original")
                         .contentType(MediaType.APPLICATION_JSON).content(PUBLICATION))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
@@ -126,14 +138,14 @@ class FoodPolicyApiTest {
     }
     @Test void rejectsPublicationWithoutKeyOrPermissionOrWithInvalidStoreHeader() {
         runner.run(context -> {
-            mvc(context).perform(post("/biz/x/food/stores/A/policies").header("Authorization",token(context,"staff"))
+            mvc(context).perform(post("/biz/x/food/store-policy/create").header("Authorization",token(context,"staff"))
                             .contentType(MediaType.APPLICATION_JSON).content(PUBLICATION))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10400));
-            mvc(context).perform(post("/biz/x/food/stores/A/policies").header("Authorization",token(context,"cashier"))
+            mvc(context).perform(post("/biz/x/food/store-policy/create").header("Authorization",token(context,"cashier"))
                             .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                             .content(PUBLICATION))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(70006));
-            mvc(context).perform(post("/biz/x/food/stores/A/policies").header("Authorization",token(context,"staff"))
+            mvc(context).perform(post("/biz/x/food/store-policy/create").header("Authorization",token(context,"staff"))
                             .header("Idempotency-Key","original").header(BizContextFilter.STORE_HEADER,"OTHER")
                             .contentType(MediaType.APPLICATION_JSON).content(PUBLICATION))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10403));
@@ -142,7 +154,7 @@ class FoodPolicyApiTest {
     }
     @Test void rejectsUnknownIdentityFieldsInsteadOfAcceptingCallerActor() {
         runner.run(context -> {
-            mvc(context).perform(post("/biz/x/food/stores/A/policies").header("Authorization",token(context,"staff"))
+            mvc(context).perform(post("/biz/x/food/store-policy/create").header("Authorization",token(context,"staff"))
                             .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                             .content(PUBLICATION.replace("{\"timezone\"", "{\"actorNo\":\"forged\",\"timezone\"")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10400));

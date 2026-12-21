@@ -41,6 +41,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
@@ -51,7 +52,10 @@ import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
 import ai.neargo.shop.food.policy.TableResourceLocks;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -60,6 +64,7 @@ import ai.neargo.shop.spi.food.CheckChanged;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
@@ -106,6 +111,24 @@ public class CheckServiceImpl implements CheckService {
         this.businessGuard = guard;
     }
 
+    /** 结帐一侧的结帐单：只用来问「这张预点单有没有进行中的结帐单」，不写它。 */
+    private SettlementMapper settlements;
+
+    @Autowired(required = false)
+    public void setSettlements(SettlementMapper settlements) {
+        this.settlements = settlements;
+    }
+
+    /**
+     * 结帐中的补做：停在结帐中超过 {@code olderThan}、又没有进行中结帐单的预点单退回开着
+     * （发起结帐后进程中断，或取消后没来得及退回）。
+     */
+    public int recoverSettling(java.time.Duration olderThan, int limit) {
+        if (settlements == null) return 0;
+        return new CheckSettlementState(checks)
+                .reopenStale(olderThan, limit, (entity, number) -> settlements.activeCheckoutCount(entity, number) > 0);
+    }
+
     /** 菜品行的菜名取商品标题（G-1）；没装配时菜名为空。 */
     private ai.neargo.shop.spi.product.GoodsCatalogQueryPort goods;
 
@@ -117,20 +140,15 @@ public class CheckServiceImpl implements CheckService {
     private final CheckMapper checks;
     /** 堂食权益在行业库：释放账单前单独数一次，不再和交易事实联在一条 SQL 里。 */
     private final FoodIndustryOperationsMapper industry;
-    /** 桌台、占台在行业库（ADR-068 修订二）：开台先在这里占桌，再到交易库建账单。 */
-    private final TransactionTemplate industryTx;
-    private final TableMapper tables;
-    private final TableOccupancyMapper occupancies;
+    /** 桌台一侧（占台、翻台、桌台操作记录）只经它动；预点单服务不直接拿桌台的 Mapper（M1）。 */
+    private final TableOccupancyOperations tableOps;
     private final SeatMapper seats;
-    private final TableOperationMapper operations;
-    private final GuestSessionMapper sessions;
     private final ActionLogMapper actions;
     private final StoreOperationService policies;
     private final RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
-    private final TableResourceLocks locks;
     private final ReservationTableMapper reservationTables;
 
     public CheckServiceImpl(
@@ -188,22 +206,26 @@ public class CheckServiceImpl implements CheckService {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         this.reservationTables = reservationTables;
         this.industry = industry;
-        this.industryTx = new TransactionTemplate(industryManager);
-        industryTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.checks = checks;
-        this.tables = tables;
-        this.occupancies = occupancies;
         this.seats = seats;
-        this.operations = operations;
-        this.sessions = sessions;
         this.actions = actions;
         this.policies = policies;
         this.idem = idem;
         this.publisher = publisher;
         this.json = json;
-        this.locks = new TableResourceLocks(areas, tables);
         this.tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.tableOps =
+                new TableOccupancyOperations(
+                        areas,
+                        tables,
+                        occupancies,
+                        operations,
+                        reservationTables,
+                        industry,
+                        industryManager,
+                        json,
+                        this::revokeUnseatedSessions);
     }
 
     @Override
@@ -328,8 +350,17 @@ public class CheckServiceImpl implements CheckService {
         var at = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var policy = policies.getPolicy(entity, store, new GetPolicyQuery(at));
         if (!req.payMode().equals(policy.payPolicy())) throw BizException.of(ErrorCode.CONFLICT);
-        occupyFirst(
-                entity, store, actor, req, key, action, hash, checkNo, operationNo, targets, versions, reservedUntil);
+        tableOps.occupyForOpening(
+                new TableOccupancyOperations.Owner(entity, store, checkNo, req.partySize()),
+                actor,
+                req.sharingMode(),
+                targets,
+                versions,
+                reservedUntil,
+                action,
+                operationNo,
+                key,
+                hash);
         try {
             return ownStep(
                     action,
@@ -346,7 +377,7 @@ public class CheckServiceImpl implements CheckService {
                                         .eq(FnbCheck::getCheckNo, checkNo));
                         if (replayed != null) return new CheckResultVO(view(replayed));
                         // 占台已被补偿结束的（超时扫描），不再建账单；不占桌的开台没有占台。
-                        if (!targets.isEmpty() && occupancies.activeForCheck(entity, checkNo).isEmpty())
+                        if (!targets.isEmpty() && !tableOps.occupied(entity, checkNo))
                             throw BizException.of(ErrorCode.CONFLICT);
                         var check = new FnbCheck();
                         check.setEntityNo(entity);
@@ -371,7 +402,7 @@ public class CheckServiceImpl implements CheckService {
             var failure = failed.unwrap();
             // 补偿自己失败（行业库出错）不掩盖原错误；占台留给 recoverOpenings 结束。
             try {
-                compensateOpening(entity, store, checkNo, actor);
+                tableOps.releaseOpening(entity, store, checkNo, actor, this::checkExists);
             } catch (RuntimeException compensation) {
                 failure.addSuppressed(compensation);
             }
@@ -379,141 +410,25 @@ public class CheckServiceImpl implements CheckService {
         }
     }
 
-    /** 业务域：锁桌、分配座位、写占台、更新翻台；本次请求已占过（重放）就不再占。 */
-    private void occupyFirst(
-            String entity,
-            String store,
-            String actor,
-            OpenCheckReq req,
-            String key,
-            String action,
-            String hash,
-            String checkNo,
-            String operationNo,
-            List<String> targets,
-            Map<String, Long> versions,
-            Instant reservedUntil) {
-        try {
-            industryTx.executeWithoutResult(
-                    status -> {
-                        if (targets.isEmpty() || !occupancies.activeForCheck(entity, checkNo).isEmpty()) return;
-                        var locked = locks.lock(entity, store, targets, versions, true);
-                        var allocation =
-                                allocation(
-                                        entity, locked, req.partySize(), req.sharingMode(), null, reservedUntil);
-                        var owner = new FnbCheck();
-                        owner.setEntityNo(entity);
-                        owner.setStoreNo(store);
-                        owner.setCheckNo(checkNo);
-                        owner.setPartySize(req.partySize());
-                        owner.setPayMode(req.payMode());
-                        owner.setVersion(0L);
-                        occupy(owner, allocation, req.sharingMode(), actor);
-                        touch(entity, locked, actor);
-                        // 补偿后用同一请求重试：操作记录已在（操作号由请求键派生），不再写。
-                        if (action.equals("SHARE_TABLE")
-                                && operations.selectCount(
-                                                Wrappers.<FnbTableOperation>lambdaQuery()
-                                                        .eq(FnbTableOperation::getEntityNo, entity)
-                                                        .eq(FnbTableOperation::getOperationNo, operationNo))
-                                        == 0)
-                            operation(
-                                    owner,
-                                    operationNo,
-                                    action,
-                                    key,
-                                    hash,
-                                    Map.of("tableVersions", versions),
-                                    actor,
-                                    "独立拼桌");
-                    });
-        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
-    }
-
-    /** 补偿：账单在订单域不存在时，结束这张账单号上的占台并更新翻台（可重复执行）。 */
-    private void compensateOpening(String entity, String store, String checkNo, String actor) {
-        industryTx.executeWithoutResult(
-                status -> {
-                    var active = occupancies.activeForCheck(entity, checkNo);
-                    if (active.isEmpty()) return;
-                    // 先锁桌（同一帐单号的开台、补偿、扫描都要先拿这把锁），锁住后再看订单域是否已有帐单。
-                    var locked = locks.lock(entity, store, tableNos(active), null, false);
-                    if (checks.selectCount(
-                                    Wrappers.<FnbCheck>lambdaQuery()
-                                            .eq(FnbCheck::getEntityNo, entity)
-                                            .eq(FnbCheck::getCheckNo, checkNo))
-                            > 0) return;
-                    endOccupancies(occupancies.activeForCheck(entity, checkNo), actor);
-                    touch(entity, locked, actor);
+    /** 清台补做的扫描（预点单为准）：已作废、结帐或放台（状态或服务状态不再是 OPEN），占台却还在的，交桌台结束。 */
+    public int recoverClosings(int limit) {
+        return tableOps.recoverClosings(
+                limit,
+                (entity, number) -> {
+                    var check = checks.selectOne(
+                            Wrappers.<FnbCheck>lambdaQuery()
+                                    .eq(FnbCheck::getEntityNo, entity)
+                                    .eq(FnbCheck::getCheckNo, number));
+                    // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
+                    return check != null
+                            && !(CheckSettlementState.live(check.getStatus())
+                                    && "OPEN".equals(check.getServiceState()));
                 });
     }
 
-    /** 两个补做扫描各自的账单号游标：一页满了下一轮从页尾接着扫，不满就回到开头。各实例各扫各的，处理是幂等的。 */
-    private final java.util.concurrent.atomic.AtomicReference<String> closingCursor =
-            new java.util.concurrent.atomic.AtomicReference<>("");
-    private final java.util.concurrent.atomic.AtomicReference<String> openingCursor =
-            new java.util.concurrent.atomic.AtomicReference<>("");
-
-    private static void advance(
-            java.util.concurrent.atomic.AtomicReference<String> cursor,
-            List<FoodBusinessOperationRow> page,
-            int limit) {
-        cursor.set(page.size() < limit ? "" : page.getLast().text("check_no"));
-    }
-
-    /**
-     * 清台补做的扫描（订单域为准）：账单已作废、结账或放台（状态或服务状态不再是 OPEN），占台却还在的，结束占台并更新翻台。
-     * 返回处理的账单数。
-     */
-    public int recoverClosings(int limit) {
-        int ended = 0;
-        var page = industry.activeOccupancyChecks(closingCursor.get(), limit);
-        advance(closingCursor, page, limit);
-        for (var row : page) {
-            String entity = row.text("entity_no"), store = row.text("store_no"), number = row.text("check_no");
-            var check = checks.selectOne(
-                    Wrappers.<FnbCheck>lambdaQuery()
-                            .eq(FnbCheck::getEntityNo, entity)
-                            .eq(FnbCheck::getCheckNo, number));
-            if (check == null
-                    || "OPEN".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())) continue;
-            industryTx.executeWithoutResult(
-                    status -> {
-                        var still = active(check);
-                        if (still.isEmpty()) return;
-                        var locked = locks.lock(entity, store, tableNos(still), null, false);
-                        endOccupancies(still, "SYSTEM");
-                        touch(entity, locked, "SYSTEM");
-                    });
-            ended++;
-        }
-        return ended;
-    }
-
-    /**
-     * 开台补偿的扫描：开台超过 {@code olderThan} 仍没有账单的占台，结束它（订单域为准）。
-     * 返回结束的账单号数。
-     */
+    /** 开台补偿的扫描：开台超过 {@code olderThan} 仍没有预点单的占台，交桌台结束（预点单为准）。 */
     public int recoverOpenings(java.time.Duration olderThan, int limit) {
-        var now = Instant.now();
-        var cutoff = LocalDateTime.ofInstant(now.minus(olderThan), ZoneOffset.UTC);
-        // 不设开台时间下限（任务停过也要补上）；在用占台受桌台数限制，按账单号游标逐页扫完一圈。
-        int ended = 0;
-        var page = industry.activeOccupanciesStartedBefore(cutoff, openingCursor.get(), limit);
-        advance(openingCursor, page, limit);
-        for (var row : page) {
-            String entity = row.text("entity_no"), store = row.text("store_no"), check = row.text("check_no");
-            if (checks.selectCount(
-                            Wrappers.<FnbCheck>lambdaQuery()
-                                    .eq(FnbCheck::getEntityNo, entity)
-                                    .eq(FnbCheck::getCheckNo, check))
-                    > 0) continue;
-            compensateOpening(entity, store, check, "SYSTEM");
-            ended++;
-        }
-        return ended;
+        return tableOps.recoverOpenings(olderThan, limit, this::checkExists);
     }
 
     @Override
@@ -552,12 +467,14 @@ public class CheckServiceImpl implements CheckService {
         int size = size(query == null ? null : query.size());
         String state = query == null ? null : query.status();
         if (state != null
-                && !Set.of("OPEN", "SETTLING", "CLOSED", "MERGED", "VOIDED").contains(state)) bad();
+                && !Set.of("LIVE", "OPEN", "SETTLING", "CLOSED", "MERGED", "VOIDED").contains(state)) bad();
         var filter =
                 Wrappers.<FnbCheck>lambdaQuery()
                         .eq(FnbCheck::getEntityNo, entity)
                         .eq(FnbCheck::getStoreNo, store)
-                        .eq(state != null, FnbCheck::getStatus, state)
+                        // LIVE：客人还在桌上的（开着或结帐中）。
+                        .in("LIVE".equals(state), FnbCheck::getStatus, "OPEN", "SETTLING")
+                        .eq(state != null && !"LIVE".equals(state), FnbCheck::getStatus, state)
                         .eq(
                                 query != null && query.businessDate() != null,
                                 FnbCheck::getBusinessDate,
@@ -739,16 +656,6 @@ public class CheckServiceImpl implements CheckService {
         }
     }
 
-    /** 只读桌台行（行业库），不加锁。 */
-    private List<FnbTable> tableRows(String entity, String store, List<String> numbers) {
-        if (numbers.isEmpty()) return List.of();
-        return tables.selectList(
-                Wrappers.<FnbTable>lambdaQuery()
-                        .eq(FnbTable::getEntityNo, entity)
-                        .eq(FnbTable::getStoreNo, store)
-                        .in(FnbTable::getTableNo, numbers));
-    }
-
     /** 订单域日志里已有这个操作号：这次请求已经做完（重放）。 */
     private boolean applied(String entity, String number, String operationNo) {
         return actions.selectCount(
@@ -761,7 +668,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     /**
-     * 业务域：按人数重新分配这张账单各桌的座位并更新翻台；expectedVersion 为空时不比对（补偿用），
+     * 桌台一侧按人数重新分配这张预点单各桌的座位；expectedVersion 为空时不比对（补偿用），
      * 补偿也不要求桌台仍启用（桌在两步之间被停用，座位照样要分回去）。
      */
     private void reseat(
@@ -773,38 +680,28 @@ public class CheckServiceImpl implements CheckService {
             int partySize,
             java.util.concurrent.atomic.AtomicReference<CheckVO> before,
             java.util.concurrent.atomic.AtomicReference<List<SeatReq>> beforeSeats) {
-        try {
-            industryTx.executeWithoutResult(
-                    status -> {
-                        var check = find(entity, store, number, false);
-                        if (expectedVersion != null) {
-                            if (check.getVersion() != expectedVersion.longValue()
-                                    || !"OPEN".equals(check.getStatus())
-                                    || !"OPEN".equals(check.getServiceState()))
-                                throw BizException.of(ErrorCode.CONFLICT);
-                            noTrade(check);
-                            if (businessGuard != null) {
-                                businessGuard.assertMutable(entity, store, number);
-                                businessGuard.assertPartyMutable(entity, store, number);
-                            }
-                            before.set(view(check));
-                            beforeSeats.set(seatViews(check));
-                        }
-                        var active = active(check);
-                        var locked =
-                                locks.lock(entity, store, tableNos(active), null, expectedVersion != null);
-                        localResources(active, locked);
-                        var allocation = allocation(entity, locked, partySize, mode(active), number);
-                        for (var row : active) {
-                            row.setSeats(allocation.get(row.getTableNo()));
-                            if (occupancies.updateById(row) != 1)
-                                throw BizException.of(ErrorCode.CONFLICT);
-                        }
-                        touch(entity, locked, actor);
-                    });
-        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
+        tableOps.reseat(
+                entity,
+                store,
+                number,
+                actor,
+                partySize,
+                expectedVersion != null,
+                () -> {
+                    var check = find(entity, store, number, false);
+                    if (expectedVersion == null) return;
+                    if (check.getVersion() != expectedVersion.longValue()
+                            || !"OPEN".equals(check.getStatus())
+                            || !"OPEN".equals(check.getServiceState()))
+                        throw BizException.of(ErrorCode.CONFLICT);
+                    noTrade(check);
+                    if (businessGuard != null) {
+                        businessGuard.assertMutable(entity, store, number);
+                        businessGuard.assertPartyMutable(entity, store, number);
+                    }
+                    before.set(view(check));
+                    beforeSeats.set(seatViews(check));
+                });
     }
 
     @Override
@@ -831,7 +728,7 @@ public class CheckServiceImpl implements CheckService {
         String operationNo = CommandBusinessKey.derive("FOPR", "CLEAR", entity, store, actor, key);
         if (applied(entity, number, operationNo)) {
             // 交易步已落：全量清台的行业步可能没做完（L1），补跑；部分清台的行业步在前，操作记录必在，这里跳过。
-            industryStep(entity, operationNo, () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, null));
+            tableOps.step(entity, operationNo, () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, null));
             land(entity, operationNo);
             var check = find(entity, store, number, false);
             return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
@@ -844,7 +741,7 @@ public class CheckServiceImpl implements CheckService {
         Map<String, Object> expected = Map.of("checkVersion", req.version(), "occupancyNos", requested);
         // 先在两边各读一次：有交易事实、待处理或外部占用的不清台（原先在同一事务里查，顺序不变）。
         noTradeFacts(current);
-        localResources(active, tableRows(entity, store, tableNos(active)));
+        TableOccupancyOperations.localResources(active, tableOps.tableRows(entity, store, tableNos(active)));
         if (chosen.size() == active.size()) {
             // 全部清台、账单作废：订单域先（以订单为准），业务域随后结束占台；没做成的由清台补做扫描结束。
             var result =
@@ -870,13 +767,13 @@ public class CheckServiceImpl implements CheckService {
                                 check.setServiceState("RELEASED");
                                 check.setStatus("VOIDED");
                                 check.setClosedAt(now());
-                                revokeCheckSessions(check, actor);
+                                // 不在这里撤顾客会话：下面发出的变更事件由入桌一侧收了去撤（开发方案 §3.3）。
                                 update(check, actor);
                                 changed(check, actor, "CLEAR", reason, before, key, operationNo);
                                 return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
                             },
                             check -> new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number));
-            industryStep(
+            tableOps.step(
                     entity,
                     operationNo,
                     () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, expected));
@@ -884,7 +781,7 @@ public class CheckServiceImpl implements CheckService {
         }
         // 部分清台：只改业务域（结束选中的占台、其余重新分配座位），订单域随后给账单加版本、记事件。
         var before = new java.util.concurrent.atomic.AtomicReference<CheckVO>();
-        industryStep(
+        tableOps.step(
                 entity,
                 operationNo,
                 () -> {
@@ -896,28 +793,16 @@ public class CheckServiceImpl implements CheckService {
                         throw BizException.of(ErrorCode.CONFLICT);
                     noTradeFacts(check);
                     before.set(view(check));
-                    var live = active(check);
-                    var locked = locks.lock(entity, store, tableNos(live), null, false);
-                    localResources(live, locked);
-                    var remaining =
-                            live.stream().filter(row -> !requested.contains(row.getOccupancyNo())).toList();
-                    var remainingTables =
-                            locked.stream()
-                                    .filter(table -> tableNos(remaining).contains(table.getTableNo()))
-                                    .toList();
-                    var allocation =
-                            allocation(entity, remainingTables, check.getPartySize(), mode(live), number);
-                    for (var row : remaining) {
-                        row.setSeats(allocation.get(row.getTableNo()));
-                        if (row.getVersion() == Long.MAX_VALUE || occupancies.updateById(row) != 1)
-                            throw BizException.of(ErrorCode.CONFLICT);
-                    }
-                    endOccupancies(
-                            live.stream().filter(row -> requested.contains(row.getOccupancyNo())).toList(),
-                            actor);
-                    touch(entity, locked, actor);
-                    check.setVersion(check.getVersion() + 1);
-                    operation(check, operationNo, "CLEAR", key, hash, expected, actor, reason, "RECOVERING");
+                    tableOps.clearPartially(
+                            owner(check),
+                            check.getVersion() + 1,
+                            requested,
+                            operationNo,
+                            key,
+                            hash,
+                            expected,
+                            actor,
+                            reason);
                 });
         return landed(entity, operationNo, orderStep(
                 "CLEAR",
@@ -1024,7 +909,7 @@ public class CheckServiceImpl implements CheckService {
         commandScope(entity, store, actor, key);
         String operationNo = CommandBusinessKey.derive("FOPR", action, entity, store, actor, key);
         var before = new java.util.concurrent.atomic.AtomicReference<CheckVO>();
-        industryStep(
+        tableOps.step(
                 entity,
                 operationNo,
                 () -> {
@@ -1033,47 +918,19 @@ public class CheckServiceImpl implements CheckService {
                     if (check.getVersion() != version) throw BizException.of(ErrorCode.CONFLICT);
                     movable(check);
                     before.set(view(check));
-                    var active = active(check);
-                    var old = tableNos(active);
-                    var all =
-                            Stream.concat(old.stream(), targets.stream())
-                                    .distinct()
-                                    .sorted()
-                                    .toList();
-                    boolean combine = action.equals("COMBINE_TABLES");
-                    if (combine && targets.stream().anyMatch(old::contains)) bad();
-                    if (!combine && !versions.keySet().equals(new HashSet<>(all))) bad();
-                    var locked = locks.lock(entity, store, all, combine ? null : versions, true);
-                    localResources(active, locked);
-                    if (combine)
-                        for (var row : locked)
-                            if (versions.containsKey(row.getTableNo())
-                                    && !row.getVersion().equals(versions.get(row.getTableNo())))
-                                throw BizException.of(ErrorCode.CONFLICT);
-                    var destination = combine ? all : targets;
-                    var targetRows =
-                            locked.stream()
-                                    .filter(t -> destination.contains(t.getTableNo()))
-                                    .toList();
-                    String mode = mode(active);
-                    var allocation =
-                            allocation(entity, targetRows, check.getPartySize(), mode, number);
-                    // 先占新桌、再结束旧占台，都在这一个行业事务里。
-                    occupy(check, allocation, mode, actor);
-                    endOccupancies(active, actor);
-                    touch(entity, locked, actor);
-                    // 操作记录里的结果版本是订单域那一步加版本之后的值（只加一次）。
-                    check.setVersion(check.getVersion() + 1);
-                    operation(
-                            check,
-                            operationNo,
+                    // 操作记录里的结果版本是预点单那一步加版本之后的值（只加一次）。
+                    tableOps.move(
+                            owner(check),
+                            check.getVersion() + 1,
+                            targets,
+                            versions,
                             action,
+                            operationNo,
                             key,
                             hash,
                             Map.of("checkVersion", version, "tableVersions", versions),
                             actor,
-                            reason,
-                            "RECOVERING");
+                            reason);
                 });
         return landed(entity, operationNo, orderStep(
                 action,
@@ -1104,23 +961,6 @@ public class CheckServiceImpl implements CheckService {
         text(key, 128);
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Check command cannot join an existing transaction");
-    }
-
-    /** 业务域一步：在行业事务里执行；这个操作号的操作记录已在（重放）就跳过。 */
-    private void industryStep(String entity, String operationNo, Runnable work) {
-        try {
-            industryTx.executeWithoutResult(
-                    status -> {
-                        if (operations.selectCount(
-                                        Wrappers.<FnbTableOperation>lambdaQuery()
-                                                .eq(FnbTableOperation::getEntityNo, entity)
-                                                .eq(FnbTableOperation::getOperationNo, operationNo))
-                                > 0) return;
-                        work.run();
-                    });
-        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
-            throw BizException.of(ErrorCode.CONFLICT);
-        }
     }
 
     /**
@@ -1164,15 +1004,8 @@ public class CheckServiceImpl implements CheckService {
     public OperationResultVO getTableOperation(String entity, String store, String operation) {
         scope(entity, store);
         id(operation);
-        var rows =
-                operations.selectList(
-                        Wrappers.<FnbTableOperation>lambdaQuery()
-                                .eq(FnbTableOperation::getEntityNo, entity)
-                                .eq(FnbTableOperation::getStoreNo, store)
-                                .eq(FnbTableOperation::getOperationNo, operation)
-                                .last("LIMIT 1"));
-        if (rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
-        var row = rows.getFirst();
+        var row = tableOps.findOperation(entity, store, operation);
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String state = row.getStatus();
         if (state == null
                 || !Set.of("PREPARED", "CLAIMING", "APPLIED", "RECOVERING", "FAILED")
@@ -1317,12 +1150,6 @@ public class CheckServiceImpl implements CheckService {
         return row;
     }
 
-    private static void localResources(List<FnbTableOccupancy> active, List<FnbTable> tables) {
-        if (active.stream().anyMatch(row -> row.getResourceClaimNo() != null)
-                || tables.stream().anyMatch(row -> row.getResourceNo() != null))
-            throw BizException.of(ErrorCode.FORBIDDEN);
-    }
-
     /**
      * Same-check topology preserves trade identities; check settlement states and pending external
      * operations stay closed.
@@ -1331,7 +1158,7 @@ public class CheckServiceImpl implements CheckService {
         if (!"OPEN".equals(row.getStatus())
                 || !"OPEN".equals(row.getServiceState())
                 || !("PREPAY".equals(row.getPayMode()) || "POSTPAY".equals(row.getPayMode()))
-                || operations.externalOrPendingForCheck(row.getEntityNo(), row.getCheckNo()) > 0) {
+                || tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
     }
@@ -1348,116 +1175,15 @@ public class CheckServiceImpl implements CheckService {
                 || industry.buffetEntitlements(
                                 row.getEntityNo(), checks.formNos(row.getEntityNo(), row.getCheckNo()), false)
                         > 0
-                || operations.externalOrPendingForCheck(row.getEntityNo(), row.getCheckNo()) > 0)
+                || tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0)
             throw BizException.of(ErrorCode.CONFLICT);
     }
 
     private List<FnbTableOccupancy> active(FnbCheck row) {
-        var active = occupancies.activeForCheck(row.getEntityNo(), row.getCheckNo());
-        if (active.stream().map(FnbTableOccupancy::getTableNo).distinct().count() != active.size())
-            throw BizException.of(ErrorCode.CONFLICT);
-        return active;
+        return tableOps.active(row.getEntityNo(), row.getCheckNo());
     }
 
-    private Map<String, Integer> allocation(
-            String entity, List<FnbTable> tables, int party, String mode, String own) {
-        return allocation(entity, tables, party, mode, own, null);
-    }
-
-    private Map<String, Integer> allocation(
-            String entity,
-            List<FnbTable> tables,
-            int party,
-            String mode,
-            String own,
-            Instant reservedUntil) {
-        var at = Instant.now();
-        if (reservedUntil != null && !reservedUntil.isAfter(at))
-            throw BizException.of(ErrorCode.CONFLICT);
-        if (reservationTables != null)
-            for (var table : tables) {
-                long conflicts =
-                        reservedUntil == null
-                                ? reservationTables.pending(
-                                        entity, table.getStoreNo(), table.getTableNo(), local(at))
-                                : reservationTables.overlaps(
-                                        entity,
-                                        table.getStoreNo(),
-                                        table.getTableNo(),
-                                        local(at),
-                                        local(reservedUntil),
-                                        null);
-                if (conflicts > 0) throw BizException.of(ErrorCode.CONFLICT);
-            }
-        var active = new LinkedHashMap<String, List<FnbTableOccupancy>>();
-        for (var table : tables)
-            active.put(table.getTableNo(), occupancies.activeForTable(entity, table.getTableNo()));
-        return TableOccupancyPolicy.allocate(tables, active, party, mode, own);
-    }
-
-    private void occupy(
-            FnbCheck check, Map<String, Integer> allocation, String mode, String actor) {
-        for (var target : allocation.entrySet()) {
-            var row = new FnbTableOccupancy();
-            row.setEntityNo(check.getEntityNo());
-            row.setCheckNo(check.getCheckNo());
-            row.setOccupancyNo(BizKey.next("FOCC"));
-            row.setTableNo(target.getKey());
-            row.setSeats(target.getValue());
-            row.setStartedAt(now());
-            row.setSharingMode(mode);
-            initialize(row, actor);
-            occupancies.insert(row);
-        }
-    }
-
-    private void endOccupancies(List<FnbTableOccupancy> active, String actor) {
-        for (var row : active) {
-            row.setEndedAt(now());
-            if (row.getVersion() == Long.MAX_VALUE || occupancies.updateById(row) != 1)
-                throw BizException.of(ErrorCode.CONFLICT);
-        }
-    }
-
-    private void touch(String entity, List<FnbTable> locked, String actor) {
-        for (var table : locked) {
-            boolean empty = occupancies.activeForTable(entity, table.getTableNo()).isEmpty();
-            table.setTurnoverState(empty ? "IDLE" : "IN_USE");
-            if (table.getVersion() == Long.MAX_VALUE || tables.updateById(table) != 1)
-                throw BizException.of(ErrorCode.CONFLICT);
-            // 扫码会话在平台库：行业事务提交后再撤（L3），行业事务回滚时桌并没有空出。
-            if (empty)
-                afterCommit(
-                        () ->
-                                sessions.update(
-                                        null,
-                                        Wrappers.<FnbGuestSession>lambdaUpdate()
-                                                .eq(FnbGuestSession::getEntityNo, entity)
-                                                .eq(FnbGuestSession::getStoreNo, table.getStoreNo())
-                                                .eq(FnbGuestSession::getTableNo, table.getTableNo())
-                                                .isNull(FnbGuestSession::getCheckNo)
-                                                .isNull(FnbGuestSession::getRevokedAt)
-                                                .set(FnbGuestSession::getRevokedAt, now())
-                                                .set(FnbGuestSession::getUpdatedBy, actor)
-                                                .set(FnbGuestSession::getUpdatedAt, LocalDateTime.now())));
-        }
-    }
-
-    private static void afterCommit(Runnable work) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            work.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new org.springframework.transaction.support.TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        work.run();
-                    }
-                });
-    }
-
-    /** 全量清台的业务域一步：账单已不在营业时结束其占台、更新翻台、写操作记录（expected 为空表示重放补跑）。 */
+    /** 全量清台的桌台一步：预点单已不在营业时结束其占台、更新翻台、写操作记录（expected 为空表示重放补跑）。 */
     private void endCleared(
             String entity,
             String store,
@@ -1469,20 +1195,42 @@ public class CheckServiceImpl implements CheckService {
             String reason,
             Object expected) {
         var check = find(entity, store, number, false);
-        if ("OPEN".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())) return;
-        var still = active(check);
-        var locked = locks.lock(entity, store, tableNos(still), null, false);
-        endOccupancies(still, actor);
-        touch(entity, locked, actor);
-        operation(
-                check,
+        if (CheckSettlementState.live(check.getStatus()) && "OPEN".equals(check.getServiceState())) return;
+        tableOps.clearAll(
+                owner(check),
+                check.getVersion(),
                 operationNo,
-                "CLEAR",
                 key,
                 hash,
                 expected == null ? Map.of("replay", true) : expected,
                 actor,
                 reason);
+    }
+
+    private static TableOccupancyOperations.Owner owner(FnbCheck check) {
+        return new TableOccupancyOperations.Owner(
+                check.getEntityNo(), check.getStoreNo(), check.getCheckNo(), check.getPartySize());
+    }
+
+    private boolean checkExists(String entity, String checkNo) {
+        return checks.selectCount(
+                        Wrappers.<FnbCheck>lambdaQuery()
+                                .eq(FnbCheck::getEntityNo, entity)
+                                .eq(FnbCheck::getCheckNo, checkNo))
+                > 0;
+    }
+
+    /** 一桌空出来：撤掉这桌还没入单的扫码会话。会话不在行业库，由桌台一侧在行业事务提交后通知。 */
+    private Supplier<DiningSessionService> sessionService;
+
+    /** 会话表归入桌模块：桌空出来后要撤未入单的会话，经入桌服务去写。 */
+    @Autowired(required = false)
+    public void setSessionService(ObjectProvider<DiningSessionService> provider) {
+        sessionService = provider::getIfAvailable;
+    }
+
+    private void revokeUnseatedSessions(String entity, String store, String table, String actor) {
+        sessionService.get().revokeUnseatedSessions(entity, store, table, actor);
     }
 
     /**
@@ -1505,20 +1253,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     private void land(String entity, String operationNo) {
-        mark(entity, operationNo, "APPLIED");
-    }
-
-    private void mark(String entity, String operationNo, String status) {
-        industryTx.executeWithoutResult(
-                s ->
-                        operations.update(
-                                null,
-                                Wrappers.<FnbTableOperation>lambdaUpdate()
-                                        .eq(FnbTableOperation::getEntityNo, entity)
-                                        .eq(FnbTableOperation::getOperationNo, operationNo)
-                                        .eq(FnbTableOperation::getStatus, "RECOVERING")
-                                        .set(FnbTableOperation::getStatus, status)
-                                        .set(FnbTableOperation::getUpdatedAt, LocalDateTime.now())));
+        tableOps.mark(entity, operationNo, "APPLIED");
     }
 
     /**
@@ -1528,13 +1263,7 @@ public class CheckServiceImpl implements CheckService {
      */
     public int recoverTableOperations(java.time.Duration olderThan, int limit) {
         var cutoff = LocalDateTime.ofInstant(Instant.now().minus(olderThan), ZoneOffset.UTC);
-        var pending =
-                operations.selectList(
-                        Wrappers.<FnbTableOperation>lambdaQuery()
-                                .eq(FnbTableOperation::getStatus, "RECOVERING")
-                                .lt(FnbTableOperation::getUpdatedAt, cutoff)
-                                .orderByAsc(FnbTableOperation::getUpdatedAt)
-                                .last("LIMIT " + Math.max(1, limit)));
+        var pending = tableOps.stalled(cutoff, limit);
         int done = 0;
         for (var row : pending) {
             String entity = row.getEntityNo(), store = row.getStoreNo(), number = row.getCheckNo();
@@ -1543,7 +1272,8 @@ public class CheckServiceImpl implements CheckService {
                             status -> {
                                 var check = find(entity, store, number, true);
                                 if (applied(entity, number, row.getOperationNo())) return "APPLIED";
-                                if (!"OPEN".equals(check.getStatus())
+                                // 桌台一步已经做了：客人还在桌上（含结帐中）就把预点单这一步补上。
+                                if (!CheckSettlementState.live(check.getStatus())
                                         || !"OPEN".equals(check.getServiceState())) return "FAILED";
                                 update(check, "SYSTEM");
                                 changed(
@@ -1556,23 +1286,10 @@ public class CheckServiceImpl implements CheckService {
                                         row.getOperationNo());
                                 return "APPLIED";
                             });
-            mark(entity, row.getOperationNo(), outcome);
+            tableOps.mark(entity, row.getOperationNo(), outcome);
             done++;
         }
         return done;
-    }
-
-    private void revokeCheckSessions(FnbCheck check, String actor) {
-        sessions.update(
-                null,
-                Wrappers.<FnbGuestSession>lambdaUpdate()
-                        .eq(FnbGuestSession::getEntityNo, check.getEntityNo())
-                        .eq(FnbGuestSession::getStoreNo, check.getStoreNo())
-                        .eq(FnbGuestSession::getCheckNo, check.getCheckNo())
-                        .isNull(FnbGuestSession::getRevokedAt)
-                        .set(FnbGuestSession::getRevokedAt, now())
-                        .set(FnbGuestSession::getUpdatedBy, actor)
-                        .set(FnbGuestSession::getUpdatedAt, LocalDateTime.now()));
     }
 
     private void saveSeatRows(FnbCheck check, List<SeatReq> desired, String actor) {
@@ -1633,52 +1350,6 @@ public class CheckServiceImpl implements CheckService {
                                         LocalDateTime.now())
                                 != 1) throw BizException.of(ErrorCode.CONFLICT);
             }
-    }
-
-    private void operation(
-            FnbCheck check,
-            String number,
-            String kind,
-            String key,
-            String hash,
-            Object expected,
-            String actor,
-            String reason) {
-        operation(check, number, kind, key, hash, expected, actor, reason, "APPLIED");
-    }
-
-    private void operation(
-            FnbCheck check,
-            String number,
-            String kind,
-            String key,
-            String hash,
-            Object expected,
-            String actor,
-            String reason,
-            String status) {
-        var row = new FnbTableOperation();
-        row.setEntityNo(check.getEntityNo());
-        row.setStoreNo(check.getStoreNo());
-        row.setOperationNo(number);
-        row.setKind(kind);
-        row.setCheckNo(check.getCheckNo());
-        row.setRequestKey(FoodCommandFingerprint.hash(check.getEntityNo(), kind, actor, key));
-        row.setRequestHash(hash);
-        row.setExpectedVersions(json.writeValueAsString(expected));
-        row.setTargetScope(
-                json.writeValueAsString(
-                        Map.of(
-                                "tableNos",
-                                view(check).tableNos(),
-                                "partySize",
-                                check.getPartySize(),
-                                "resultVersion",
-                                check.getVersion())));
-        row.setStatus(status);
-        row.setReason(reason);
-        initialize(row, actor);
-        operations.insert(row);
     }
 
     private void changed(
@@ -1785,16 +1456,8 @@ public class CheckServiceImpl implements CheckService {
                 check.getVersion());
     }
 
-    private static String mode(List<FnbTableOccupancy> active) {
-        if (active.isEmpty()) return "EXCLUSIVE";
-        String mode = active.getFirst().getSharingMode();
-        if (mode == null || active.stream().anyMatch(row -> !mode.equals(row.getSharingMode())))
-            throw BizException.of(ErrorCode.CONFLICT);
-        return mode;
-    }
-
     private static List<String> tableNos(List<FnbTableOccupancy> active) {
-        return active.stream().map(FnbTableOccupancy::getTableNo).distinct().sorted().toList();
+        return TableOccupancyOperations.tableNos(active);
     }
 
     private static List<SeatReq> seatInputs(List<SeatReq> inputs, int party) {

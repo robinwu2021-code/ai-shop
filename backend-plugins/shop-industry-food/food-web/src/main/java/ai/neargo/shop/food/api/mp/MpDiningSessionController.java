@@ -5,8 +5,10 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
+import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -17,7 +19,6 @@ import java.util.List;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -35,7 +36,7 @@ public class MpDiningSessionController {
     public MpDiningSessionController(DiningSessionService service,StoreDirectoryPort stores) {
         this.service=service;this.stores=stores;
     }
-    @PostMapping("/mp/x/food/sessions")
+    @PostMapping("/mp/x/food/session/start")
     public DiningSessionVO startSession(@Valid @RequestBody StartDiningSessionReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key) {
         var target=service.resolveTableToken(req.tableToken());
@@ -44,10 +45,17 @@ public class MpDiningSessionController {
                 || !target.storeNo().equals(card.storeNo())) throw BizException.of(ErrorCode.NOT_FOUND);
         return service.startSession(card.entityNo(),card.storeNo(),SecurityUtils.currentUserNoOrNull(),req,key);
     }
-    @PostMapping("/mp/x/food/sessions/{sessionNo}:end")
-    public OperationResultVO endSession(@PathVariable("sessionNo") @NotBlank @Size(max=32) String session,
+    @PostMapping("/mp/x/food/session/end")
+    public OperationResultVO endSession(@Valid @RequestBody SessionCommands.End req,
             @RequestHeader("X-Food-Session") @NotBlank @Size(max=128) String access,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key) {
-        return service.endSession(session,access,SecurityUtils.currentUserNoOrNull(),key);
+        return service.endSession(req.sessionNo(),access,SecurityUtils.currentUserNoOrNull(),key);
+    }
+    /** 首位扫码者开台；门店没开这项设定时服务会拒绝。 */
+    @PostMapping("/mp/x/food/session/open-check")
+    public CartSessionGrantVO openCheck(@Valid @RequestBody SessionCommands.OpenCheck req,
+            @RequestHeader("X-Food-Session") @NotBlank @Size(max=128) String access,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key) {
+        return service.openCheck(req.sessionNo(),access,SecurityUtils.currentUserNoOrNull(),req.partySize(),key);
     }
 }

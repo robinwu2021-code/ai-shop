@@ -1,0 +1,47 @@
+# Pocket（Android 手持）在调的餐饮接口。来源：pocket 仓库 android/feature/dine 的 RemoteDine.kt（2026-12-21 核对）。
+# 出品任务的动作在 Pocket 里是动态拼的，所以九个动作都锁。
+# 这些路径改成新格式之后要留作弃用映射，Pocket 换完才能从这里删。
+GET /biz/x/food/batches/{batchNo}
+GET /biz/x/food/batches/{batchNo}/custody-receipts
+GET /biz/x/food/checks/{checkNo}
+GET /biz/x/food/checks/{checkNo}/lines
+GET /biz/x/food/reservations/{reservationNo}
+GET /biz/x/food/stores/{storeNo}/batches
+GET /biz/x/food/stores/{storeNo}/catalog
+GET /biz/x/food/stores/{storeNo}/checks
+GET /biz/x/food/stores/{storeNo}/kitchen/tasks
+GET /biz/x/food/stores/{storeNo}/policy
+GET /biz/x/food/stores/{storeNo}/reservations
+GET /biz/x/food/stores/{storeNo}/sales-restrictions
+GET /biz/x/food/stores/{storeNo}/stations
+GET /biz/x/food/stores/{storeNo}/table-areas
+GET /biz/x/food/stores/{storeNo}/tables
+POST /biz/x/food/batches/{batchNo}/business-returns
+POST /biz/x/food/batches/{batchNo}:handover
+POST /biz/x/food/business-returns/{returnNo}:approve
+POST /biz/x/food/carts/{cartNo}:archive
+POST /biz/x/food/checks/checkout
+POST /biz/x/food/checks/{checkNo}:clear
+POST /biz/x/food/checks/{checkNo}:transfer
+POST /biz/x/food/quotes/{quoteNo}:confirm
+POST /biz/x/food/reservations/{reservationNo}:arrive
+POST /biz/x/food/reservations/{reservationNo}:no-show
+POST /biz/x/food/returns/{returnNo}/kitchen
+POST /biz/x/food/stores/{storeNo}/batches
+POST /biz/x/food/stores/{storeNo}/carts
+POST /biz/x/food/stores/{storeNo}/checks
+POST /biz/x/food/stores/{storeNo}/quotes
+POST /biz/x/food/stores/{storeNo}/reservations
+POST /biz/x/food/stores/{storeNo}/sales-restrictions
+POST /biz/x/food/stores/{storeNo}/tables
+POST /biz/x/food/tasks/{taskNo}:start
+POST /biz/x/food/tasks/{taskNo}:ready
+POST /biz/x/food/tasks/{taskNo}:serve
+POST /biz/x/food/tasks/{taskNo}:hold
+POST /biz/x/food/tasks/{taskNo}:fire
+POST /biz/x/food/tasks/{taskNo}:urge
+POST /biz/x/food/tasks/{taskNo}:void
+POST /biz/x/food/tasks/{taskNo}:loss
+POST /biz/x/food/tasks/{taskNo}:remake
+PUT /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}
+PUT /biz/x/food/checks/{checkNo}/seats

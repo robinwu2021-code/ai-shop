@@ -9,9 +9,9 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
-import ai.neargo.shop.food.dto.RevokeTableTokenReq;
-import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -24,7 +24,6 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -46,23 +45,31 @@ public class BizTableTokenController {
         this.scope=scope;
     }
 
-    @PostMapping("/biz/x/food/tables/{tableNo}:rotate-token")
+    @PostMapping("/biz/x/food/table-token/rotate")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public TableTokenVO rotateTableToken(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            @Valid @RequestBody RotateTableTokenReq req,
+    public TableTokenVO rotateTableToken(@Valid @RequestBody SessionCommands.TableTokenRotate req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.rotateTableToken(context.merchantNo(),context.currentStoreNo(),tableNo,
-                SecurityUtils.currentUserNo(),req,key);
+        return service.rotateTableToken(context.merchantNo(),context.currentStoreNo(),req.tableNo(),
+                SecurityUtils.currentUserNo(),req.token(),key);
     }
-    @PostMapping("/biz/x/food/tables/{tableNo}:revoke-token")
+    @PostMapping("/biz/x/food/table-token/revoke")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")
-    public OperationResultVO revokeTableToken(@PathVariable("tableNo") @NotBlank @Size(max=32) String tableNo,
-            @Valid @RequestBody RevokeTableTokenReq req,
+    public OperationResultVO revokeTableToken(@Valid @RequestBody SessionCommands.TableTokenRevoke req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         var context=requireStore(BizContext.current().currentStoreNo(),request);
-        return service.revokeTableToken(context.merchantNo(),context.currentStoreNo(),tableNo,
-                SecurityUtils.currentUserNo(),req,key);
+        return service.revokeTableToken(context.merchantNo(),context.currentStoreNo(),req.tableNo(),
+                SecurityUtils.currentUserNo(),req.change(),key);
+    }
+
+    /** 店员确认入桌：把扫过码的会话挂到预点单上。 */
+    @PostMapping("/biz/x/food/session/authorize")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public CartSessionGrantVO authorizeSession(@Valid @RequestBody SessionCommands.Authorize req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
+        var context=requireStore(BizContext.current().currentStoreNo(),request);
+        return service.authorizeSession(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
+                SecurityUtils.currentUserNo(),req.grant(),key);
     }
 
     private BizContext requireStore(String storeNo, HttpServletRequest request) {

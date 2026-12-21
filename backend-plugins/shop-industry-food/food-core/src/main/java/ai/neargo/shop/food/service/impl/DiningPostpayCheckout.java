@@ -7,8 +7,10 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
-import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
@@ -21,6 +23,8 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -78,7 +82,8 @@ public class DiningPostpayCheckout {
     private final OrderBatchMapper batches;
     private final OrderLineMapper lines;
     private final CoreOrderBindingMapper bindings;
-    private final CheckMapper checks;
+    /** 预点单只经它读和改状态：结帐不锁预点单那一行，也不直接写它的表。 */
+    private final CheckSettlementState checks;
     private final SettlementMapper settlements;
     private final SettlementItemMapper items;
     private final Supplier<IndustryOrderPort> roots;
@@ -86,6 +91,7 @@ public class DiningPostpayCheckout {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
+    private OutboxPublisher events;
 
     public DiningPostpayCheckout(OrderBatchMapper batches, OrderLineMapper lines, CoreOrderBindingMapper bindings,
             CheckMapper checks, SettlementMapper settlements, SettlementItemMapper items,
@@ -94,7 +100,7 @@ public class DiningPostpayCheckout {
         this.batches = batches;
         this.lines = lines;
         this.bindings = bindings;
-        this.checks = checks;
+        this.checks = new CheckSettlementState(checks);
         this.settlements = settlements;
         this.items = items;
         this.roots = roots;
@@ -130,7 +136,26 @@ public class DiningPostpayCheckout {
             var current = recover(active);
             if ("COLLECTING".equals(current.status())) return current;
         }
-        return complete(save(entity, store, actor, requestKey, requestHash, freeze(entity, store, actor, checkNo)));
+        return settling(entity, store, actor, checkNo,
+                () -> complete(save(entity, store, actor, requestKey, requestHash,
+                        freeze(entity, store, actor, checkNo))));
+    }
+
+    /**
+     * 发起结帐的第一步：预点单 开着 → 结帐中，再做后面的事（开发方案 §3.3）。改不动就是冲突：
+     * 已关，或者另一个结帐请求抢先了。后面没做成、结帐单也没落下，就退回开着；
+     * 结帐单已经落下的（建门店订单时失败）留在结帐中，轮询接着做。进程中断留下的由超时补做退回。
+     */
+    private <T> T settling(String entity, String store, String actor, String checkNo, Supplier<T> work) {
+        if (sql(() -> checks.find(entity, store, checkNo)) == null) throw missing();
+        if (!sql(() -> checks.begin(entity, store, checkNo, actor))) throw conflict();
+        try {
+            return work.get();
+        } catch (RuntimeException failure) {
+            if (sql(() -> settlements.activeCheckoutCount(entity, checkNo)) == 0)
+                sql(() -> checks.reopen(entity, store, checkNo, actor));
+            throw failure;
+        }
     }
 
     /**
@@ -149,21 +174,26 @@ public class DiningPostpayCheckout {
                         ? Optional.of(current) : Optional.empty();
             }
         }
-        var frozen = freeze(entity, store, actor, checkNo);
-        if (frozen.dueMinor() != paidMinor || !currency.equals(frozen.currency())) return Optional.empty();
-        var bill = complete(save(entity, store, actor,
-                PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key)),
-                PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)), frozen));
-        return Optional.of(bill).filter(b -> "COLLECTING".equals(b.status()));
+        return settling(entity, store, actor, checkNo, () -> {
+            var frozen = freeze(entity, store, actor, checkNo);
+            if (frozen.dueMinor() != paidMinor || !currency.equals(frozen.currency())) {
+                // 对不上就不结：把预点单退回开着，这桌照常营业
+                sql(() -> checks.reopen(entity, store, checkNo, actor));
+                return Optional.empty();
+            }
+            var bill = complete(save(entity, store, actor,
+                    PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key)),
+                    PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_REQUEST_V1", entity, store, checkNo)), frozen));
+            return Optional.of(bill).filter(b -> "COLLECTING".equals(b.status()));
+        });
     }
 
     /** 落结帐单 FROZEN；同一防重键回原来那张 */
     private FnbSettlement save(String entity, String store, String actor, String requestKey, String requestHash,
             Postpay frozen) {
         String checkNo = frozen.checkNo();
+        // 不锁预点单：同一张预点单同时只有一个请求能把它改成结帐中（见 settling）。
         return transaction(() -> {
-            var check = lockCheck(entity, store, checkNo);
-            if (!"OPEN".equals(check.getStatus())) throw conflict();
             var existing = byKey(entity, store, requestKey);
             if (existing != null) {
                 if (!requestHash.equals(existing.getRequestHash())) throw conflict();
@@ -212,20 +242,24 @@ public class DiningPostpayCheckout {
                 locked.setStatus(paid ? "SETTLED" : "CANCELLED");
                 update(locked);
             }
-            if (paid && "SETTLED".equals(locked.getStatus())) close(locked, frozen);
             return locked;
         });
+        // 结帐单落定之后才动预点单，各是各的事务（开发方案 §3.3）。中断了：付清的由轮询重跑这里再关；
+        // 取消的由结帐中超时补做退回。
+        String actor = Objects.requireNonNullElse(frozen.actor(), "SYSTEM");
+        if (paid && "SETTLED".equals(done.getStatus())) close(done, frozen);
+        else if ("CANCELLED".equals(done.getStatus()))
+            sql(() -> checks.reopen(done.getEntityNo(), done.getStoreNo(), frozen.checkNo(), actor));
         return view(done, frozen);
     }
 
     /** 冻结：这桌已受理的后付批次（各自的核心应收、已扣退菜）→ 一张门店订单的行 */
     private Postpay freeze(String entity, String store, String actor, String checkNo) {
         var accepted = sql(() -> {
-            var check = checks.selectOne(Wrappers.<FnbCheck>lambdaQuery()
-                    .eq(FnbCheck::getEntityNo, entity)
-                    .eq(FnbCheck::getCheckNo, checkNo));
-            if (check == null || !store.equals(check.getStoreNo())) throw missing();
-            if (!"OPEN".equals(check.getStatus())) throw conflict();
+            var check = checks.find(entity, store, checkNo);
+            if (check == null) throw missing();
+            // 调用方已把预点单置为结帐中（见 settling）
+            if (!CheckSettlementState.SETTLING.equals(check.getStatus())) throw conflict();
             if (batches.selectCount(Wrappers.<FnbOrderBatch>lambdaQuery()
                     .eq(FnbOrderBatch::getTenantNo, "MAIN")
                     .eq(FnbOrderBatch::getEntityNo, entity)
@@ -330,15 +364,34 @@ public class DiningPostpayCheckout {
         return view(saved, frozen);
     }
 
-    /** 付清：账单 CLOSED（清台由账单关闭的补偿扫描做）。结帐后又受理了新批次的不关，留给下一次结帐 */
+    /**
+     * 付清：预点单 → 已关（清台由预点单关闭的补做扫描做）。结帐后又受理了新批次的不关，退回开着，留给下一次结帐
+     * （启用结帐中之后不会再有新批次进来，这一支只照顾上线前发起的结帐）。
+     */
     private void close(FnbSettlement settlement, Postpay frozen) {
-        var check = lockCheck(settlement.getEntityNo(), settlement.getStoreNo(), frozen.checkNo());
-        if (!"OPEN".equals(check.getStatus())) return;
-        if (!sameRoots(frozen, accepted(settlement.getEntityNo(), settlement.getStoreNo(), frozen.checkNo()))) return;
-        check.setStatus("CLOSED");
-        check.setClosedAt(now());
-        check.setUpdatedAt(now());
-        if (checks.updateById(check) != 1) throw conflict();
+        String entity = settlement.getEntityNo(), store = settlement.getStoreNo(), checkNo = frozen.checkNo();
+        String actor = Objects.requireNonNullElse(frozen.actor(), "SYSTEM");
+        if (!sql(() -> sameRoots(frozen, accepted(entity, store, checkNo)))) {
+            sql(() -> checks.reopen(entity, store, checkNo, actor));
+            return;
+        }
+        // 关闭和「预点单变更」事件在同一个事务里：入桌一侧收到后撤这张预点单的顾客会话。
+        transaction(() -> {
+            if (!checks.close(entity, store, checkNo, actor) || events == null) return null;
+            var closed = checks.find(entity, store, checkNo);
+            events.publish(new CheckChanged(entity, store, checkNo, "CLOSE", closed.getVersion(),
+                    settlement.getSettlementNo(), null,
+                    new CheckVO(checkNo, store, closed.getBusinessDate(), closed.getStatus(), closed.getPayMode(),
+                            Objects.requireNonNullElse(closed.getPartySize(), 0), null, closed.getVersion()),
+                    "PAID", List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
+            return null;
+        });
+    }
+
+    /** 付清关单时发「预点单变更」事件用；没装配时只关不发（会话靠每次使用时的状态校验失效）。 */
+    public DiningPostpayCheckout withEvents(OutboxPublisher publisher) {
+        this.events = publisher;
+        return this;
     }
 
     private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding) { }
@@ -417,15 +470,6 @@ public class DiningPostpayCheckout {
                 .eq(FnbSettlement::getSettlementNo, source.getSettlementNo())
                 .last("FOR UPDATE"));
         if (row == null) throw missing();
-        return row;
-    }
-
-    private FnbCheck lockCheck(String entity, String store, String checkNo) {
-        var row = checks.selectOne(Wrappers.<FnbCheck>lambdaQuery()
-                .eq(FnbCheck::getEntityNo, entity)
-                .eq(FnbCheck::getCheckNo, checkNo)
-                .last("FOR UPDATE"));
-        if (row == null || !store.equals(row.getStoreNo())) throw missing();
         return row;
     }
 

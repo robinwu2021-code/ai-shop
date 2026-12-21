@@ -6,9 +6,7 @@ import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
-import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CartResultVO;
-import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.CartVersionReq;
 import ai.neargo.shop.food.dto.CartVersionVO;
 import ai.neargo.shop.food.dto.CreateCartReq;
@@ -96,17 +94,6 @@ public class BizCartController {
             HttpServletRequest request) {
         var context = scope.current(request);
         return service.archiveCart(context.merchantNo(), context.currentStoreNo(), cartNo,
-                SecurityUtils.currentUserNo(), req, key);
-    }
-    @PostMapping("/biz/x/food/checks/{checkNo}/cart-sessions")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
-    public CartSessionGrantVO authorizeSession(
-            @PathVariable("checkNo") @NotBlank @Size(max = 32) String checkNo,
-            @Valid @RequestBody AuthorizeCartSessionReq req,
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
-            HttpServletRequest request) {
-        var context = scope.current(request);
-        return service.authorizeSession(context.merchantNo(), context.currentStoreNo(), checkNo,
                 SecurityUtils.currentUserNo(), req, key);
     }
 }

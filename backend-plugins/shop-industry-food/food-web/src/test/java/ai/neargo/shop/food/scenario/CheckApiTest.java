@@ -72,14 +72,16 @@ class CheckApiTest {
             var mvc=mvc(c);String auth=auth(c,"staff");
             mvc.perform(get("/biz/x/food/stores/A/checks").header("Authorization",auth)).andExpect(jsonPath("$.data.total").value(1));
             mvc.perform(get("/biz/x/food/checks/C1").header("Authorization",auth)).andExpect(jsonPath("$.data.check.checkNo").value("C1"));
-            mvc.perform(get("/biz/x/food/checks/C1/actions").header("Authorization",auth)).andExpect(jsonPath("$.data.records[0].action").value("CLEAR"));
-            mvc.perform(get("/biz/x/food/table-operations/OP1").header("Authorization",auth)).andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
+            mvc.perform(post("/biz/x/food/check/action/list").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\"}")).andExpect(jsonPath("$.data.records[0].action").value("CLEAR"));
+            mvc.perform(post("/biz/x/food/table-operation/get").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"operationNo\":\"OP1\"}")).andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
             for(String[] action:List.of(
                     new String[]{"/biz/x/food/stores/A/checks",OPEN},
                     new String[]{"/biz/x/food/checks/C1:clear","{\"version\":0,\"reason\":\"离店\",\"occupancyNos\":[\"O1\"]}"},
                     new String[]{"/biz/x/food/checks/C1:transfer","{\"version\":0,\"reason\":\"换台\",\"targetTableNos\":[\"T2\"],\"tableVersions\":[{\"tableNo\":\"T1\",\"version\":0},{\"tableNo\":\"T2\",\"version\":0}]}"},
-                    new String[]{"/biz/x/food/checks/C1:combine-tables","{\"version\":0,\"reason\":\"并桌\",\"tableVersions\":[{\"tableNo\":\"T2\",\"version\":0}]}"},
-                    new String[]{"/biz/x/food/tables/T1:share","{\"version\":0,\"partySize\":1,\"payMode\":\"PREPAY\"}"}))
+                    new String[]{"/biz/x/food/check/combine-tables","{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"并桌\",\"tableVersions\":[{\"tableNo\":\"T2\",\"version\":0}]}"},
+                    new String[]{"/biz/x/food/table/share","{\"tableNo\":\"T1\",\"version\":0,\"partySize\":1,\"payMode\":\"PREPAY\"}"}))
                 mvc.perform(post(action[0]).header("Authorization",auth).header("Idempotency-Key","original")
                         .contentType(MediaType.APPLICATION_JSON).content(action[1])).andExpect(status().isOk())
                         .andExpect(jsonPath("$.code").value(0));
@@ -87,6 +89,35 @@ class CheckApiTest {
                     .contentType(MediaType.APPLICATION_JSON).content("{\"version\":0,\"partySize\":2,\"seats\":[],\"reason\":\"加人\"}"))
                     .andExpect(jsonPath("$.data.check.partySize").value(2));
             assertThat(c.getBean(Calls.class).count.get()).isEqualTo(10);
+        });
+    }
+    /** 新格式（09-API设计 §0.6）：编号在请求体里，门店不传取当前门店；越权、越店、缺幂等键照样被拒。 */
+    @Test void fixedPathRoutesTakeIdentifiersFromBody() {
+        runner.run(c -> {
+            var mvc=mvc(c);String auth=auth(c,"staff");
+            mvc.perform(post("/biz/x/food/check/list").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(jsonPath("$.data.total").value(1));
+            mvc.perform(post("/biz/x/food/check/get").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\"}"))
+                    .andExpect(jsonPath("$.data.check.checkNo").value("C1"));
+            for(String[] action:List.of(
+                    new String[]{"/biz/x/food/check/open",OPEN},
+                    new String[]{"/biz/x/food/check/open",OPEN.replaceFirst("\\{","{\"storeNo\":\"A\",")},
+                    new String[]{"/biz/x/food/check/clear","{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"离店\",\"occupancyNos\":[\"O1\"]}"},
+                    new String[]{"/biz/x/food/check/transfer","{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"换台\",\"targetTableNos\":[\"T2\"],\"tableVersions\":[{\"tableNo\":\"T1\",\"version\":0},{\"tableNo\":\"T2\",\"version\":0}]}"},
+                    new String[]{"/biz/x/food/check/seat/update","{\"checkNo\":\"C1\",\"version\":0,\"partySize\":2,\"seats\":[],\"reason\":\"加人\"}"}))
+                mvc.perform(post(action[0]).header("Authorization",auth).header("Idempotency-Key","original")
+                        .contentType(MediaType.APPLICATION_JSON).content(action[1])).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.code").value(0));
+            assertThat(c.getBean(Calls.class).count.get()).isEqualTo(7);
+            mvc.perform(post("/biz/x/food/check/list").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"storeNo\":\"B\"}")).andExpect(jsonPath("$.code").value(10403));
+            mvc.perform(post("/biz/x/food/check/get").header("Authorization",auth(c,"denied"))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\"}")).andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post("/biz/x/food/check/clear").header("Authorization",auth)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"离店\",\"occupancyNos\":[]}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+            assertThat(c.getBean(Calls.class).count.get()).isEqualTo(7);
         });
     }
     @Test void rejectsUnauthorizedStoreVersionBodyAndMissingKeyBeforeBusinessCall() {
@@ -113,7 +144,8 @@ class CheckApiTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
             mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",staff))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
-            mvc.perform(get("/biz/x/food/tables/T1").header("Authorization",staff))
+            mvc.perform(post("/biz/x/food/table/get").header("Authorization",staff)
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"tableNo\":\"T1\"}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.table.tableNo").value("T1"));
             mvc.perform(post("/biz/x/food/stores/A/tables").header("Authorization",staff).header("Idempotency-Key","original")
                     .contentType(MediaType.APPLICATION_JSON)

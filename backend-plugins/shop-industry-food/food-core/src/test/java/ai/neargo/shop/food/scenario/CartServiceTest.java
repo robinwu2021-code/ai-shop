@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
+import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
 import java.io.IOException;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
@@ -86,7 +88,9 @@ import tools.jackson.databind.ObjectMapper;
 /** Actual owner, cart, audit and idempotency rows exercise the shared-draft boundary. */
 class CartServiceTest extends FoodWriteGuardFixture {
     static final Instant NOW = Instant.parse("2026-10-22T04:00:00Z");
-    record State(Fixture f, CheckCartServiceImpl service, AtomicBoolean outage, AtomicBoolean fail) { }
+    /** {@code seating}：店员确认入桌已归入桌服务，这里用真的入桌服务把会话挂到预点单上。 */
+    record State(Fixture f, CheckCartServiceImpl service, AtomicBoolean outage, AtomicBoolean fail,
+            DiningSessionServiceImpl seating) { }
     void run(Consumer<State> test) {
         runner()
                 // 按「无订阅者」语义验证（866e3870f）：这里登记自己的仅归档路由，不用共享夹具的测试订阅者
@@ -118,8 +122,9 @@ class CartServiceTest extends FoodWriteGuardFixture {
             for (String session : List.of("G1", "G2", "G3")) {
                 f.sql().update("INSERT INTO fnb_guest_session(entity_no,store_no,table_no,session_no,token_hash,"
                         + "scope,expires_at,version,deleted) VALUES('E','A','TABLE',?,?,?, ?,0,0)", session,
-                        digest("secret-"+session), "[\"TABLE_MENU\"]", LocalDateTime.ofInstant(NOW.plusSeconds(3600),
-                                ZoneOffset.UTC));
+                        digest("secret-"+session), "[\"TABLE_MENU\"]",
+                        // 购物车用固定时钟、入桌服务用真实时间：到期放到两边都还没到的时候
+                        LocalDateTime.of(2099, 1, 1, 0, 0));
             }
             var outage = new AtomicBoolean(); var fail = new AtomicBoolean();
             CatalogService catalog = new CatalogService() {
@@ -144,7 +149,13 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     c.getBean(RequestIdempotencyPort.class),catalog,numbers -> Map.of("A",new StoreCard("A","Store","E",null,"ACTIVE",true,
                             null,null,null,null,0,0)),c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class),Clock.fixed(NOW,ZoneOffset.UTC));
-            test.accept(new State(f,service,outage,fail));
+            template.getConfiguration().addMapper(TableTokenMapper.class);
+            var seating = new DiningSessionServiceImpl(template.getMapper(TableAreaMapper.class),
+                    template.getMapper(TableMapper.class),template.getMapper(TableTokenMapper.class),
+                    template.getMapper(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
+                    c.getBean(RequestIdempotencyPort.class),c.getBean(PlatformTransactionManager.class));
+            seating.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
+            test.accept(new State(f,service,outage,fail,seating));
         });
     }
     @Test void diningRoomAuthorityRequiresLiveOriginalPostpayCheckAndJoinsOwningTransaction() {
@@ -235,6 +246,18 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 "create").cart().cartNo();
     }
     private static CartAccess guest(String session) { return new CartAccess(session,"secret-"+session,null); }
+    @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {
+        run(t -> {
+            cart(t);
+            String check=t.f.sql().queryForObject("SELECT check_no FROM fnb_check_cart",String.class);
+            assertThat(t.service.closeCheckCarts("E","A","OTHER","staff")).isZero();
+            assertThat(t.service.closeCheckCarts("E","A",check,"staff")).isOne();
+            // 放台重试时再调一次：已经关掉的不再动
+            assertThat(t.service.closeCheckCarts("E","A",check,"staff")).isZero();
+            assertThat(t.f.sql().queryForList("SELECT status FROM fnb_check_cart",String.class)).containsExactly("CLOSED");
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart",Long.class)).isEqualTo(1L);
+        });
+    }
     @Test void createsOneSharedCartAndKeepsSameSkuDifferentSourceLines() {
         run(t -> {
             String cart=cart(t);
@@ -285,8 +308,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
         run(t -> {
             String cart=cart(t);
             assertThatThrownBy(() -> t.service.customerGetCart(cart,guest("G1"))).isInstanceOf(BizException.class);
-            t.service.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant1");
-            t.service.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G2",0L),"grant2");
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant1");
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G2",0L),"grant2");
             assertThat(t.service.customerCreateCart("A",guest("G1"),
                     new CreateCustomerCartReq("CHECK","G1","DINE_IN",null),"guest-create").cart().cartNo())
                     .isEqualTo(cart);
@@ -327,7 +350,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
     }
     @Test void guestOwnedSharedCartSurvivesFirstGuestsRevocation() {
         run(t -> {
-            for(String guest:List.of("G1","G2")) t.service.authorizeSession("E","A","CHECK","staff",
+            for(String guest:List.of("G1","G2")) t.seating.authorizeSession("E","A","CHECK","staff",
                     new AuthorizeCartSessionReq(guest,0L),"grant-"+guest);
             String cart=t.service.customerCreateCart("A",guest("G1"),
                     new CreateCustomerCartReq("CHECK","G1","DINE_IN",null),"shared").cart().cartNo();
@@ -335,6 +358,43 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.service.customerReplaceLine(cart,"L",guest("G2"),
                     new ReplaceCartLineReq(line("L"),0L),"second");
             assertThat(t.service.customerGetCart(cart,guest("G2")).cart().version()).isEqualTo(1);
+        });
+    }
+    @Test void seatingWritesOnlyTheSessionAndRejectsStaleClosedOrForeignTargets() {
+        run(t -> {
+            var grant=t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
+            assertThat(grant.version()).isEqualTo(1L);
+            // 同一个键重试：回执重放，不再改一次
+            assertThat(t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant"))
+                    .isEqualTo(grant);
+            assertThat(t.f.sql().queryForMap("SELECT check_no,scope,version FROM fnb_guest_session WHERE session_no='G1'"))
+                    .containsEntry("CHECK_NO","CHECK").containsEntry("VERSION",1L)
+                    .satisfies(row -> assertThat(String.valueOf(row.get("SCOPE"))).contains("CHECK_CART"));
+            // 预点单、占台只读：版本没有被动过
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check WHERE check_no='CHECK'",Long.class)).isZero();
+            // 版本对不上
+            assertThatThrownBy(() -> t.seating.authorizeSession("E","A","CHECK","staff",
+                    new AuthorizeCartSessionReq("G2",7L),"stale")).isInstanceOf(BizException.class).hasMessage("CONFLICT");
+            // 会话所在的桌不在这张预点单名下
+            t.f.sql().update("UPDATE fnb_table_occupancy SET ended_at=CURRENT_TIMESTAMP WHERE check_no='CHECK'");
+            assertThatThrownBy(() -> t.seating.authorizeSession("E","A","CHECK","staff",
+                    new AuthorizeCartSessionReq("G2",0L),"left")).isInstanceOf(BizException.class).hasMessage("CONFLICT");
+            t.f.sql().update("UPDATE fnb_table_occupancy SET ended_at=NULL WHERE check_no='CHECK'");
+            // 预点单已关
+            t.f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='CHECK'");
+            assertThatThrownBy(() -> t.seating.authorizeSession("E","A","CHECK","staff",
+                    new AuthorizeCartSessionReq("G2",0L),"closed")).isInstanceOf(BizException.class).hasMessage("CONFLICT");
+            assertThat(t.f.sql().queryForObject("SELECT check_no FROM fnb_guest_session WHERE session_no='G2'",
+                    String.class)).isNull();
+        });
+    }
+    @Test void emptiedTableRevokesOnlySessionsNotYetSeated() {
+        run(t -> {
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
+            assertThat(t.seating.revokeUnseatedSessions("E","A","TABLE","staff")).isEqualTo(2);
+            assertThat(t.seating.revokeUnseatedSessions("E","A","TABLE","staff")).isZero();
+            assertThat(t.f.sql().queryForList("SELECT session_no FROM fnb_guest_session WHERE revoked_at IS NULL",
+                    String.class)).containsExactly("G1");
         });
     }
     @Test void staffCannotAttachUnrelatedSessionToCheck() {
@@ -380,7 +440,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
 
     @Test void departedTableMembershipCannotCreateReadEditOrReplaySharedCart() {
         run(t -> {
-            t.service.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
+            t.seating.authorizeSession("E","A","CHECK","staff",new AuthorizeCartSessionReq("G1",0L),"grant");
             String cart=cart(t);
             t.service.customerReplaceLine(cart,"L",guest("G1"),new ReplaceCartLineReq(line("L"),0L),"accepted");
             // Transfer/partial-clear authority is current check/table membership, not a historic grant.

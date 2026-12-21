@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -56,6 +58,16 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     @Autowired(required = false)
     public void setOrderSources(ObjectProvider<IndustryOrderPort> provider) {
         orderSources = provider::getIfAvailable;
+    }
+
+    private Supplier<DiningSessionService> sessions;
+    private Supplier<CheckCartService> carts;
+
+    /** 放台提交后要撤会话、关购物车：那两张表归入桌、购物车两个模块，经它们的服务去写。 */
+    @Autowired(required = false)
+    public void setParties(ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts) {
+        this.sessions = sessions::getIfAvailable;
+        this.carts = carts::getIfAvailable;
     }
 
     private final BusinessCommandJournal journal;
@@ -248,10 +260,6 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                         conflict();
                                     // 占台在行业库：放台提交后再结束（见方法末尾），这里不跨库写。
                                     for (var row : tables) released.add(row.text("table_no"));
-                                    mapper.checkCollaborationUpdateGuestSession(
-                                            actor, e, store, check);
-                                    mapper.checkCollaborationUpdateCheckCart(
-                                            actor, e, store, check);
                                     // Service release is independent of receivable/payment
                                     // completion; status and closed_at stay untouched.
                                     mapper.checkCollaborationUpdateCheck(actor, e, store, check);
@@ -270,6 +278,10 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                     return new OperationVO(op, "SUCCEEDED", expected + 1, check);
                                 }));
         // 订单域先（放台已提交），业务域随后结束占台、给桌台加版本；都可重复执行，没做成的由清台补做扫描结束。
+        // 放台已提交，这里起每一步只动还没动的。会话使用时不看服务状态，撤会话没有兜底：
+        // 任何一步失败都让这次请求报错，同一个键重试时回执重放结果，再把这几步补做一遍。
+        sessions.get().revokeCheckSessions(e, store, check, actor);
+        carts.get().closeCheckCarts(e, store, check, actor);
         industry.checkCollaborationUpdateTableOccupancy(actor, e, check);
         for (String table : released) industry.checkCollaborationUpdateTable(actor, e, store, table);
         return result;
