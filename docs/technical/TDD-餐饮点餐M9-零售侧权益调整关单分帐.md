@@ -1,0 +1,129 @@
+# TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
+
+状态：草稿（待用户确认 §2 的待定项与分步；未改代码）
+档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
+关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
+[主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
+创建：2026-12-21 · 归属：订单域（shop-core / shop-base / shop-gateway）；餐饮插件只在 M8+ 由餐饮会话接
+
+## §0 对账一 · 需求 → 设计
+
+需求来源是开发方案 2.1 第 13、14、15、18 条与 M9 一行，没有单独的 PRD 条目，按其写成验收标准：
+
+| AC | 需求 | 落点 |
+|---|---|---|
+| AC1 | 行业试算能以「预点单」为来源 | 步骤 1：核心几处写死 `CART` 的校验放开为白名单 `CART`、`CHECK` |
+| AC2 | 行业试算能带券、积分（储值见待定 W-2），一带就拒绝的现状去掉 | 步骤 2：`PricingCheckoutServiceImpl.baseline` 改为按选择算，权益分摊写 `ord_price_quote_allocation` |
+| AC3 | 权益在建单时占用、付清核销、取消/超时释放，可重放、不重复扣 | 步骤 3：门店订单按试算建单，`ord_price_quote_allocation.status` PENDING→COMMITTED/RELEASED，挂付清与取消 |
+| AC4 | 人工调整放开：来源认预点单；有效期放长；抹零待 S-1 | 步骤 4：`PricingManualPlanCompiler`、`PricingManualAdjustmentServiceImpl` |
+| AC5 | 零售超时关单时，行业能收到取消事件 | 步骤 5：`OrderServiceImpl.closeOne` 对每张被取消的子单发 `StoreOrderCancelled` |
+| AC6 | 一张门店订单可以分帐、按份收款，付够才付清 | 步骤 6：启用 `ord_split_plan`/`ord_split_share`，收款按份收部分金额 |
+
+## §1 现状与影响面（12-21 读代码核对）
+
+**试算**
+- 行业试算 `PricingCheckoutServiceImpl.baseline()` 只要 `Selection` 带了券、储值户或积分就抛 `PRICING_OWNER_UNSUPPORTED`；存的试算固定是空选择、零资金。
+- 写死 `CART` 的地方：`PricingManualPlanCompiler:86`、`PricingFundingSourcePolicy:34`、`IndustryOrderServiceImpl:1417,1455`、
+  `IndustryOrderAmendmentServiceImpl:1156`、`IndustryFulfillmentServiceImpl:1153`（后三处是先付建单、改单、履约，M9 只动试算与调整两处）。
+- 来源事实由行业提供：餐饮是 `FoodPricingSourceFactsPortImpl`（`DiningPricingSourcePolicy.source` 也只认购物车）。**预点单的来源事实是餐饮侧的活**（M8+）。
+- 表已备好：`ord_price_quote` 有 `coupon_discount_minor`、`points_discount_minor`、`stored_planned_minor`、`cash_due_minor`；
+  `ord_price_quote_allocation` 有 `allocation_kind`（COUPON/POINTS/STORED_VALUE…）、`benefit_ref`、`points`、`status`（PENDING/APPLIED/COMMITTED/RELEASED/CANCELLED/EXPIRED）、
+  `authorization_no`、`pay_group_no`、`store_order_no`。行业试算现在不写分摊行。
+
+**权益**
+- 商城下单链：旧券 `CouponPort.markUsed` 建单即用掉、`release(payGroupNo)` 退回；新券 `EntitlementOrderUseServiceImpl` stage→付清/取消 decide，经发件箱
+  由 `EntitlementOrderUseDecisionConsumer` 调支付侧 `EntitlementUsePort` prepare/commit/release；积分 `PointsOrderPlacementCoordinatorImpl` 提交后 hold、
+  取消 release（实现在仓库外）。**商城下单链没有储值**；储值只在服务单 `EntitlementServiceOrderServiceImpl`（`EntitlementUsePort` 的 `STORED_VALUE`）。
+- 门店订单（`ord_store_order`）不挂任何权益：`IndustryStoreOrderPortImpl` 把优惠当一行整单折扣（`AdjustmentCmd DISCOUNT`）；
+  `StoreOrderServiceImpl.cancel`、`cancelAbandonedQuickPay` 不碰券、积分、储值。M8 的后付结帐就是走这条，不经试算。
+
+**人工调整**：提出、审批、重算已有；来源只认 `CART`；`ROUNDING` 两处直接拒绝；调整单有效期 `min(试算到期, now+120s)`。
+
+**超时关单**
+- `OrderAutoCloseJob`（每分钟）→ `closeExpiredOrders` → `closeOne`：只扫 `ord_pay_group` 的待付单（先付行业单在这里），CAS 后对 WAIT_PAY 子单经状态机取消、
+  释放库存/券/活动/积分、提交后关支付单；**只发 `CardSaleEvents.Cancelled`，不发 `StoreOrderCancelled`**。
+- 状态机自己的 `emit("StoreOrderCancelled")` 不会上总线（`TradeStatusWriter` 用的是 `SignalPublisher.NONE`）。
+- 现在发 `StoreOrderCancelled` 的只有店员取消 `StoreOrderServiceImpl.cancel:833`（`event="CANCEL"`）。餐饮 `DiningPaidEventConsumer` 只认 `caller=FOOD`；
+  行业单的子单 `caller` 由 `IndustryOrderServiceImpl:805,846` 写成 `FOOD`，事件里带得出。
+- 门店订单本身没有按 `pay_deadline_at` 的超时关单（只有快速收款闲置 30 分钟作废）；后付结帐的门店订单不需要。
+
+**分帐**
+- `ord_split_plan`（含 `check_no`、mode BY_PERSON/BY_AMOUNT/BY_LINE、状态 DRAFT/CONFIRMED/CANCELLED、快照与哈希）、`ord_split_share`
+  （`due_minor`、`paid_minor`、状态 UNPAID/PARTIAL/PAID/CANCELLED、`record_no`）、`ord_payment.split_share_no`：表与实体、Mapper 都在，**没有一行代码读写**。
+  `ord_split_plan` **没有 `store_order_no` 列**。
+- 收款：`StoreOrderSettlementServiceImpl.paidMinor` 把多笔收款相加，付够才 `settle`，所以多笔部分收款本来就能累计；
+  但扫码/链接收款 `StoreOrderCollectionService.attempt:183` 要求金额等于剩余应付，否则 `STORE_ORDER_AMOUNT_EXCEEDS_DUE`。现金、线下记录可以部分。
+
+**影响面**：shop-core 的试算、调整、门店订单、关单；shop-base 的 `PricingCheckoutPort`、`IndustryStoreOrderPort`；shop-gateway 的收款。
+不动：商城下单链的权益做法、美业、进销存。Pocket：步骤 1–5 不改任何 `/biz` 端点；步骤 6 只新增端点，收款端点加可选字段（不删不改，按规矩仍查过 Pocket 调用）。
+
+## §2 方案（分六步，每步单独确认、单独提交）
+
+### 步骤 1：试算来源加预点单（小）
+- 核心认的来源类型从写死 `CART` 改为常量白名单 `{CART, CHECK}`（放在 `PricingSourceRef` 旁），只改 `PricingManualPlanCompiler`、`PricingFundingSourcePolicy` 两处；
+  先付建单、改单、履约三处不动（预点单不走先付建单）。
+- 核心不解释来源内容，价格事实仍由行业的 `PricingSourceFactsPort` 给。**餐饮要在 `DiningPricingSourcePolicy`/`DiningPricingFactsService` 提供 `CHECK` 的事实
+  （价格取批次冻结单价、扣已核准退菜）——这是 M8+ 餐饮侧的事，本会话不改插件**。
+- 测试：核心单测用替身来源给 `CHECK` 能出试算；`CART` 行为不变。
+
+### 步骤 2：行业试算带券、积分
+- `baseline()` 删掉；按 `Selection` 组 `BenefitSelection(EXPLICIT, 券池, 固定积分意图)`，经已有的 `BenefitPlanSelector`/规则引擎算（CKO-05 的成果），
+  不另写优惠算法。券按新券模型（`EntitlementUsePort.quote/preview`，`ORDER_COUPON`）取资格与金额；积分按 `PointsRedeemPort.quote`。
+- 试算只算、不占：写 `ord_price_quote` 的优惠汇总与 `ord_price_quote_allocation` 分摊行（`status=PENDING`、`store_order_no` 空）。
+- 确认摘要（`QuoteConfirmationDigest`）把选择与分摊纳入，改选择就要重新试算。
+- 储值：见待定 W-2。
+
+### 步骤 3：权益占用、核销、释放（挂在门店订单上）
+- `IndustryStoreOrderPort.CreateCommand` 加可选 `quoteNo`（及确认摘要）。带了就**按试算建单**：行、优惠以冻结试算为准（行业给的行只用来核对），
+  不带则保持 M8 现状（向下兼容）。
+- 建单事务里把该试算的分摊行写上 `store_order_no`；提交后按分摊行逐个占用：新券 `EntitlementUsePort.prepare`（键 = 试算号+分摊行号），积分 `PointsRedeemPort.hold`，
+  成功写 `authorization_no`。占用失败 → 门店订单取消、事件照发，行业重新试算（不留半占的单）。
+- 付清（`StoreOrderSettlementServiceImpl.settle` 发 `STORE_ORDER_PAID` 处）→ 逐行 commit；取消（店员取消、步骤 5 的超时）→ release。
+  都走发件箱消费者，按分摊行状态 CAS，重放无副作用；漏掉的由一个补做任务按 `PENDING 且订单已终态` 扫。
+- 复用商城链的做法：新券的 stage/decide 流程（`EntitlementOrderUseServiceImpl`）能直接按门店订单号用就复用，不能就仿照写在门店订单旁，不碰商城链。
+- 不加表、不加列（分摊表已有 `store_order_no`、`status`、`authorization_no`）。
+
+### 步骤 4：人工调整放开（小）
+- 来源认 `CHECK`（随步骤 1）。
+- 有效期：从写死 120 秒改成门店配置（`manualOperations` 里加 `ttlSeconds`，缺省仍 120，上限跟试算到期）——**这是配置契约，档位 1**。
+- 抹零：S-1 未定，先不做，`ROUNDING` 仍拒绝。
+
+### 步骤 5：超时关单发取消事件（小）
+- `closeOne` 里对每张被取消的 WAIT_PAY 子单，同一事务发 `OrderEvents.StoreOrderCancelled(storeOrderNo, payGroupNo, caller, entityNo, storeNo, "TIMEOUT", reason)`。
+  零售子单也发（现在没有零售消费者认 `TIMEOUT`，`DiningPaidEventConsumer` 只看 `caller=FOOD`）。
+- 不修 `SignalPublisher.NONE`（改了会让状态机所有 emit 上总线，范围太大）；另列跟进。
+- 测试：关单测试断言事件；对账关单（`closeUnpaid`）走同一段，自动覆盖。
+
+### 步骤 6：分帐（大，先定 D-1、W-3 再动）
+- 新服务 `StoreOrderSplitService`：建方案（按人数/按金额/按行）、取消方案、查询；份额合计必须等于门店订单应付。
+- 收款端点（`/biz/store-orders/collections`、现金记录）加可选 `splitShareNo`：带了就按份收，金额 = 该份剩余；写 `ord_payment.split_share_no`，
+  份额 `paid_minor`/状态随收款结果更新；整单仍按 `paidMinor ≥ pay_amount` 付清（现有逻辑不变）。
+- 订单状态（D-1）：建议**不加订单状态**，分帐进行中仍是 WAIT_PAY；进度看份额表。这样不改状态机、不改交易库状态列。
+- 表：`ord_split_plan` 只有 `check_no` 没有 `store_order_no`，要么加列（**交易库 DDL，先列审查单、独立审查、用户批准**），要么把门店订单号放快照里（不加列，但不能按单查索引）。建议加列。
+- 新端点按 POST 固定路径：`/biz/store-orders/split-plans/create|get|cancel`。顾客端 `/mp/settlement/share/pay` 属餐饮 M8+。
+- 已有部分付款的单取消仍被拒（现状），分帐取消只在没有份额收过钱时允许。
+
+### 待定（要用户定）
+
+| 编号 | 问题 | 建议 |
+|---|---|---|
+| W-1 | 权益挂在哪：(a) 试算 + 门店订单按试算建单（上面写的）；(b) 不经试算，`IndustryStoreOrderPort` 直接收券号/积分，门店订单自己算 | (a)：方案要求「试算来源加预点单」，表已备好，优惠算法只有一份 |
+| W-2 | 储值算优惠还是算付款方式 | 算**付款方式**（一笔 `ord_payment`，来源 STORED_VALUE），和分帐的部分收款同一条路；试算不碰储值。商城链本来也没有储值 |
+| W-3 | 分帐表加 `store_order_no` 列（交易库 DDL 审查）还是放快照 | 加列，走审查单 |
+| D-1 | 分帐进行中订单状态 | 不加状态，仍 WAIT_PAY |
+| S-1 | 抹零 | 维持不做 |
+
+### 建议顺序
+5 → 1 → 4 → 2 → 3 → 6。前三步小、互不依赖、立刻能给 M11 和 M8+ 用；2、3 是主体；6 等 D-1、W-3 定了再开。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+待实现后填。
+
+## §6 对账二 · 设计 → 实现
+
+待实现后填。
+
+## §7 确认与完成
+
+- 2026-12-21：草稿交用户确认 §2 待定 W-1、W-2、W-3、D-1 与顺序。
