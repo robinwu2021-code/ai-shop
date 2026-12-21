@@ -1,6 +1,6 @@
 # TDD-餐饮点餐 M9：零售侧（试算来源、权益占用、人工调整、超时关单事件、分帐）
 
-状态：已确认（12-21 用户：待定项「全部照建议」）；步骤 5、1、4、6、7a、7b、7c 已实现；步骤 2、3 等支付服务（见各节）
+状态：已确认（12-21 用户：待定项「全部照建议」）；**M9 本期收尾（12-21）**：步骤 1、4、5、6、7a、7b、7c 已实现；步骤 2、3 本期不做（见 §8）
 档位：1（权益、调整、关单事件：改端口契约与事件，不加表）；分帐部分按 2 档处理（新接口族、交易库表从无代码到启用，可能加列）
 关联：[开发方案](./design/餐饮点餐-开发方案.md) §6 M9 / M8+；[API、代码、数据库清单](./design/餐饮点餐-API代码数据库清单.md) §1.9、§2.12、§3.7；
 [主链 TDD](./TDD-餐饮点餐主链-迁行业库与状态加补偿.md) M7、M8 各节；Pocket 仓 `docs/订单开发任务-2026-12-15.md` V2、A5
@@ -249,3 +249,38 @@ near-pay 回调只带支付单号，要按码认份得再加一列，没加。�
 - 2026-12-21：用户定 7c「连支付单标已付」，7a 员工代下、无买家的先付同一口径；已实现。
 - 2026-12-21：用户「批准 DDL」（步骤 6 审查单），已按单落 V6 并实现分帐。
 - 2026-12-21：用户「全部照建议」：W-1 试算＋按试算建单；W-2 储值当付款方式；D-1 不加状态；W-3 加 `store_order_no` 列，但交易库 DDL 仍先列审查单、独立审查、用户批准，批准前不改。按 5→1→4→2→3→6 开工。
+
+- 2026-12-21：用户定全程自动；M9 做完 7c、7a 收尾，步骤 2、3 本期不做（§8）。
+
+## §8 收尾（2026-12-21）
+
+### 剩余项与前提
+
+| 项 | 状态 | 前提 / 下一步 |
+|---|---|---|
+| 步骤 2：行业试算带券、积分 | 本期不做 | 券、积分、储值的主人都在支付服务仓库（`pay-domain`，经 shop-gateway 的 `Remote*Port`）。要先在那边给 FOOD 来源出报价证据（`PricingFormula.Quote`、B 码、出资方），并改掉 `PricingConfigEvidenceServiceImpl` 对 FOOD 要求 `SOURCE_UNSUPPORTED` 的判断；子步骤见步骤 2 的 2a–2d |
+| 步骤 3：权益占用、核销、释放（挂门店订单） | 本期不做 | 等步骤 2；先付单当前折扣必须为 0（`guards` 里 `PREPAY && discount != 0` 拒），所以 7c 收齐时没有券要确认 |
+| 当面收过款的餐饮先付单退款 | 未做 | 退款各处仍只认 `COLLECTABLE`；要放开须另定门店退款口径（§6 步骤 7c 偏差 ①） |
+| 分帐按行分、现金与终端记份额 | 未做 | 餐饮结帐界面（M11）定了再加（§6 步骤 6 偏差） |
+| 无买家先付的场景测试 | 未做 | 餐饮侧补（§5） |
+| `IndustryOrderInternalApi` 加取消未付 | 未做 | 独立部署行业服务时需要（7b） |
+
+### 提交（分支 `claude/focused-solomon-a16c38`，未推送）
+
+`bbaeaedd4` TDD 草稿 · `cb9fbe062` 步骤 5 · `f1702706e` M11 要求入 TDD · `3e7ea47fd` 步骤 1 · `f0fc83359` TDD 备注 ·
+`76e84466a` 步骤 4 · `4722ba994` 7a（顾客）、7b · `c195bcb8f`、`8a32e5700` 分帐 DDL 审查单 · `ef4c701ed` 交易库 V6 ·
+`bb8edb5af` 步骤 6 分帐 · `b38a50957` 7c、7a（员工 / 无买家） · 本收尾提交。
+
+### 验收环境 .61 要执行的库脚本
+
+只有一份，库 `n_trade_full`（.61 MySQL 9.7.4）：
+
+| 顺序 | 文件 | 说明 | 可否重跑 | 前置 |
+|---|---|---|---|---|
+| 1 | `backend/shop-core/src/main/resources/db/n_trade/V6__split_plan_store_order.sql` | `ord_split_plan` 加 `store_order_no`、生成列 `active_store_order_no`、唯一键 `uk_split_plan_active`、索引、检查约束，`check_no` 放开可空；`ord_split_share` 加 `ix_split_share_plan`（[审查单](./审查单-分帐方案挂门店订单号-2026-12-21.md)，用户已批准） | **否**（再跑 `ADD COLUMN` 报列已存在） | V2–V5 已执行（12-17）；执行前只读确认 `SELECT COUNT(*) FROM ord_split_plan` 为 0、`SHOW COLUMNS FROM ord_split_plan LIKE 'store_order_no'` 为空；先于含 `bb8edb5af` 的包 |
+
+- .61 没有 `ord_flyway_history`（V2–V5 是手工执行的）：V6 同样手工执行一次；日后打开 `shop.trade.flyway.enabled` 前把基线记到 6。
+- 回退：`ALTER TABLE ord_split_plan DROP CHECK ck_split_plan_owner, DROP INDEX uk_split_plan_active, DROP INDEX ix_split_plan_store_order,
+  DROP COLUMN active_store_order_no, DROP COLUMN store_order_no; ALTER TABLE ord_split_share DROP INDEX ix_split_share_plan;`
+  （`check_no` 改回 NOT NULL 只在表里没有零售分帐方案时可行）。
+- 步骤 7c、7a、1、4、5 不改库表。步骤 4 的 `shop.pricing.manual.ttl-seconds` 有默认 120，不配也行。
