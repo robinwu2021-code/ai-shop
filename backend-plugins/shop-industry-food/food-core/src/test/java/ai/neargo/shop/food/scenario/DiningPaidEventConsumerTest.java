@@ -72,6 +72,8 @@ class DiningPaidEventConsumerTest {
         food.setEventType("STORE_ORDER_CANCELLED");
         consumer.consume(food);
         verify(local).recoverPaid("E", "SO");
+        // 先付堂食没付就关单：同一事件立刻作废对应批次（M11 第 3a 步）
+        verify(local).expireCancelled("E", "SO");
         var retail = storeOrderPaid("RETAIL");
         retail.setEventType("STORE_ORDER_CANCELLED");
         consumer.consume(retail);

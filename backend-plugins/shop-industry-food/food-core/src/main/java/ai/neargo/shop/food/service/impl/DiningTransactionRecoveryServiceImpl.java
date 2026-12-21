@@ -3,10 +3,12 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -130,6 +132,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                 default -> failed++;
             }
         }
+        expirePrepaid(now);
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
@@ -183,6 +186,61 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     public DiningTransactionRecoveryServiceImpl withQuotaSettlement(SalesQuotaClaimService quotas) {
         this.quotas = quotas;
         return this;
+    }
+
+    private CoreOrderBindingMapper bindings;
+
+    /** 装上后，零售的「门店订单取消」事件立刻作废对应的先付堂食批次；每轮轮询的超时扫描不靠它。 */
+    public DiningTransactionRecoveryServiceImpl withPrepayExpiry(CoreOrderBindingMapper bindings) {
+        this.bindings = bindings;
+        return this;
+    }
+
+    /**
+     * 先付堂食超时（TDD-餐饮先付堂食 §2.7 第 3a 步）：绑定后超过五分钟还没付的批次，逐个问零售；零售已关单的，
+     * 先取消结帐单（结帐模块的事务），再作废批次、放限量、解锁车（下单模块）。一个没做成不挡后面的，下一轮重来。
+     */
+    private void expirePrepaid(LocalDateTime now) {
+        try {
+            for (var batch : sql(() -> batches.unpaidPrepaidDineIn(now.minus(CART_SUBMISSION_TIMEOUT), 50)))
+                expire(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD prepaid dine-in expiry skipped: {}", unavailable.toString());
+        }
+    }
+
+    /** 零售的门店订单取消事件：按门店订单号找到还没付的先付批次，同超时扫描一样收尾；返回作废的批次数。 */
+    public int expireCancelled(String entity, String storeOrderNo) {
+        if (bindings == null || entity == null || entity.isBlank() || storeOrderNo == null || storeOrderNo.isBlank())
+            return 0;
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Recovery dispatch cannot hold a FOOD transaction");
+        }
+        int expired = 0;
+        for (var binding : sql(() -> bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                .eq(FnbCoreOrderBinding::getEntityNo, entity)
+                .eq(FnbCoreOrderBinding::getStoreOrderNo, storeOrderNo)
+                .eq(FnbCoreOrderBinding::getStatus, "BOUND")))) {
+            var batch = sql(() -> batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getBatchNo, binding.getBatchNo())));
+            if (batch != null && expire(entity, batch.getStoreNo(), batch.getBatchNo())) expired++;
+        }
+        return expired;
+    }
+
+    private boolean expire(String entity, String store, String batchNo) {
+        try {
+            var root = orders.closedUnpaidPrepay(entity, store, batchNo);
+            if (root == null) return false;
+            checkout.cancelClosedUnpaid(entity, store, root);
+            return orders.expirePrepaid(entity, store, batchNo);
+        } catch (RuntimeException later) {
+            LOG.warn("FOOD prepaid dine-in expiry deferred: {} {}", batchNo, later.toString());
+            return false;
+        }
     }
 
     private void settleQuotas() {

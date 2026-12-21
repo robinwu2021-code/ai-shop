@@ -50,5 +50,7 @@ public class DiningPaidEventConsumer extends PayloadOutboxConsumer {
             storeOrder = payload.path("subOrderNo").asString(null);
         }
         local.recoverPaid(entity, storeOrder);
+        // 先付堂食没付就被关单（到期或取消）：立刻作废批次，不等下一轮轮询
+        if (STORE_ORDER_CANCELLED.equals(eventType)) local.expireCancelled(entity, storeOrder);
     }
 }

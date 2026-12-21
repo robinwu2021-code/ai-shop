@@ -31,4 +31,14 @@ public interface DiningOrderService {
     DiningOrderBatchVO staffGet(String entity, String store, String actor, String batchNo);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningOrderBatchVO recoverOriginal(String entity, String store, String number);
+
+    /** 先付堂食批次还没付、零售订单已经关了（到期或取消）就回零售订单号，否则回 null；只读，不写。 */
+    default String closedUnpaidPrepay(String entity, String store, String batchNo) {
+        return null;
+    }
+
+    /** 零售已关的先付堂食批次作废：BOUND → CANCELLED 并发 {@code EXPIRED}，之后放限量、解锁车；回这次是否作废。 */
+    default boolean expirePrepaid(String entity, String store, String batchNo) {
+        return false;
+    }
 }

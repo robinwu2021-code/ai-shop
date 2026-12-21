@@ -436,13 +436,14 @@ public class FoodAutoConfiguration {
     DiningTransactionRecoveryService diningTransactionRecoveryService(OrderBatchMapper batches,
             SettlementMapper settlements, ReturnMapper returns, DiningOrderService orders,
             DiningCheckoutService checkout, DiningReturnService afterSales, SettlementItemMapper items,
+            CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
             ObjectProvider<KitchenTaskService> kitchen,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
-                .withKitchenDispatch(kitchen.getIfAvailable());
+                .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings);
     }
 
     /** 已付事件立刻受理结账；轮询任务仍是兜底（R1，见餐饮-复用商品订单基座-优化清单）。 */

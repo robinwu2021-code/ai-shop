@@ -1,6 +1,6 @@
 # TDD-餐饮先付堂食（M11）
 
-状态：已确认（12-21）；第 1、2 步已实现，3a、4 未开工；3b、5、6 依赖 M9，暂不做
+状态：已确认（12-21）；第 1、2、3a 步已实现，4 未开工；3b、5、6 依赖 M9，暂不做
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §6 M11、待定 P-1；[模块清单与流程](design/餐饮点餐-模块清单与流程.md) §1、§6「先付后吃」、待定 P-1～P-4；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) 任务 16、17、18
 上游 TDD：[主链](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（M3 入桌、M4 购物车、M5 下单、M8 结帐）、[事件与旁路](TDD-餐饮点餐事件与旁路.md)（`DINING_ORDER_PLACED` 归本文）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -205,6 +205,24 @@
 
 没有覆盖的：出品按受理事件给「堂食但没有预点单」的批次建出品单——读代码看建单不要求预点单（只有课程、后付不建单的判断用到），没有测试走过。
 
+### 2.10 第 3a 步：实际做法（12-21，已实现）
+
+| 改了什么 | 落点 |
+|---|---|
+| 每轮恢复（两分钟）扫「绑定后五分钟还没动、不挂预点单的先付堂食 BOUND 批次」，最久没动的在前，一轮 50 个 | `OrderBatchMapper#unpaidPrepaidDineIn`、`DiningTransactionRecoveryServiceImpl#expirePrepaid` |
+| 逐个问零售（`IndustryOrderPort#get`，按提交人身份）：订单状态 `CANCELLED` / `CLOSED` 才算没付就关了，回零售订单号；别的状态不动，下一轮再问 | `DiningOrderService#closedUnpaidPrepay` |
+| 结帐模块先取消：这张零售订单名下冻结或收款中的顾客结帐单 → `CANCELLED`，只写结帐单表；有确认收款的拒绝（零售已付不会关单，到这里是账不平，要人看）。取消后结帐单不在恢复的待办状态里，不再被反复领取 | `DiningCheckoutService#cancelClosedUnpaid` |
+| 下单模块再作废：锁批次、仍是先付堂食 BOUND 才改 `CANCELLED`，同一事务发 `DINING_ORDER_PLACED(EXPIRED)`；提交后放限量（限量自己的事务）、解锁购物车。没放成、没解成由各自的超时补做按批次状态收尾 | `DiningOrderService#expirePrepaid` |
+| 快速触发：零售的 `STORE_ORDER_CANCELLED`（`caller=FOOD`）到了，按门店订单号找 BOUND 的绑定，同一段收尾；轮询照样兜底 | `DiningPaidEventConsumer`、`DiningTransactionRecoveryServiceImpl#expireCancelled`（`withPrepayExpiry` 装绑定表） |
+
+一步没做成不挡别的批次：结帐单没取消成就不作废，下一轮从头再来（零售状态是终态，重问无害）。
+
+与 §2 的偏差与缺口：
+- §2.6 写了先付结帐单的 `DINING_SETTLEMENT_CHANGED(CANCELLED)`：没发。这个事件按预点单号分区、消费方按预点单找桌，先付没有预点单；而且先付结帐单建与已结现在也没发。等第 4 步定桌台做法时一起补（分区键改批次、消费方按批次桌号）。
+- 零售的取消事件 `StoreOrderCancelled` 在订单域分支 `claude/focused-solomon-a16c38`（cb9fbe062），还没进 v2；没进之前只靠轮询，最慢约「零售到期 + 两分钟」。
+- 零售订单一直不关的 BOUND 批次会每轮被问一次；超过 50 个会挤掉后面的。零售按支付截止自动关单，正常不会积压。
+- `EXPIRED` 事件在单测里没有断言载荷（先付的测试装配没有发件箱替身）；表面同步按动作不分，已有 `FoodTableSyncTest` 覆盖 `DINING_ORDER_PLACED`。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 | 结果 |
@@ -215,6 +233,7 @@
 | AC3（车） | `CartServiceTest#staleSubmissionIsSettledByWhatHappenedToItsBatch`（补：先付堂食 BOUND 不关不解锁） | ✅ |
 | AC4 | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance`、`#prepaidDineInOnACheckIsNotACustomerSettlement`；`#cashSuccessSettles…`（补：自提受理后不关车） | ✅ |
 | AC5 | `FoodPrintServiceTest#prepaidDineInBatchPrintsItsFrozenTable`；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable` | ✅ |
+| AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailCancelledEventExpiresTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
 
 整套（12-21，`SHOP_TEST_DB=mysql`，backend 聚合 `-Pfood-embedded`）：food-core 872 条只有原有 2 个 `FoodSchemaValidatorTest` 失败；

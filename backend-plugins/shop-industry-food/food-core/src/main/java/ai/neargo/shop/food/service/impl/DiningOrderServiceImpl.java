@@ -85,6 +85,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -1456,6 +1457,61 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     /** 先付堂食：绑定后待付（BOUND），付清才受理进厨房。 */
+    /** 零售订单这两个状态算「没付就关了」：到期自动关单或被取消。 */
+    private static final Set<String> CLOSED_UNPAID = Set.of("CANCELLED", "CLOSED");
+
+    @Override
+    public String closedUnpaidPrepay(String entity, String store, String number) {
+        outside();
+        var batch = sql(() -> batchOf(entity, store, number));
+        if (batch == null || !"BOUND".equals(batch.getStatus()) || !prepaidDineIn(batch)) return null;
+        var bound = binding(batch);
+        if (bound == null) return null;
+        var result = orders().get(identity(batch, batch.getBuyerNo()), bound.getPaymentRootNo());
+        return result != null && CLOSED_UNPAID.contains(result.status()) ? bound.getPaymentRootNo() : null;
+    }
+
+    /**
+     * 先付堂食超时作废（TDD-餐饮先付堂食 §2.7 第 3a 步）：批次 BOUND → CANCELLED 与 {@code EXPIRED} 事件同一个事务；
+     * 提交后放限量（限量自己的事务）、解锁购物车。没放成、没解成由各自的超时补做按批次状态收尾。
+     * 零售订单已关由调用方先用 {@link #closedUnpaidPrepay} 查过；结帐单由结帐模块先取消。
+     */
+    @Override
+    public boolean expirePrepaid(String entity, String store, String number) {
+        outside();
+        var batch = sql(() -> batchOf(entity, store, number));
+        if (batch == null) return false;
+        boolean expired = sql(() -> write.execute(tx -> {
+            lockBatch(batch);
+            var locked = reload(batch);
+            if (!"BOUND".equals(locked.getStatus()) || !prepaidDineIn(locked) || locked.getCheckNo() != null)
+                return false;
+            locked.setStatus("CANCELLED");
+            locked.setUpdatedBy("SYSTEM");
+            if (batches.updateById(locked) != 1) throw conflict();
+            if (publisher != null) {
+                var bound = binding(locked);
+                publisher.publish(new DiningOrderPlaced(locked.getEntityNo(), locked.getStoreNo(),
+                                locked.getBatchNo(), json.readValue(locked.getFrozenRequest(), Frozen.class).tableNo(),
+                                locked.getFulfillment(), bound == null ? null : bound.getStoreOrderNo(), "EXPIRED"),
+                        new PublishOptions("FOOD:BATCH:" + locked.getBatchNo(), 1));
+            }
+            return true;
+        }));
+        if (!expired) return false;
+        sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
+        carts.unlockPlacement(entity, store, batch.getCartNo(), "SYSTEM");
+        return true;
+    }
+
+    private FnbOrderBatch batchOf(String entity, String store, String number) {
+        return batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getBatchNo, number));
+    }
+
     private static boolean prepaidDineIn(FnbOrderBatch batch) {
         return "PREPAY".equals(batch.getPayMode()) && "DINE_IN".equals(batch.getFulfillment());
     }

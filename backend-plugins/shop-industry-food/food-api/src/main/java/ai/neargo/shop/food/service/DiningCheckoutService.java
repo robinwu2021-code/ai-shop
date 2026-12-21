@@ -23,4 +23,9 @@ public interface DiningCheckoutService {
     DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
+
+    /** 零售订单没付就关了：取消这张零售订单名下还在冻结或收款中的顾客结帐单，不再被恢复反复领取；回取消张数。 */
+    default int cancelClosedUnpaid(String entity, String store, String paymentRootNo) {
+        return 0;
+    }
 }

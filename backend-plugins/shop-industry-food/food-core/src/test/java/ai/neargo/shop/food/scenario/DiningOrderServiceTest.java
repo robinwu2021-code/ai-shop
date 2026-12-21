@@ -1610,6 +1610,33 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     }
 
     @Test
+    void prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var batch = c.service.customerPlace("A", BUYER, request(), "PREPAY-DINE-EXP").batchNo();
+            var db = c.fixture.sql();
+            // 零售还在等付款：不算关单，也不作废
+            assertThat(c.service.closedUnpaidPrepay("E", "A", batch)).isNull();
+
+            db.update("UPDATE core_owner_document_fixture SET receipt=REPLACE(receipt,"
+                    + "'\"status\":\"WAIT_PAY\"','\"status\":\"CANCELLED\"')");
+            assertThat(c.service.closedUnpaidPrepay("E", "A", batch)).isEqualTo("ORDER");
+            assertThat(c.service.expirePrepaid("E", "A", batch)).isTrue();
+
+            assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+                    .isEqualByComparingTo("0");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            // 重跑不再动：批次已不是 BOUND，也不再去问零售
+            assertThat(c.service.expirePrepaid("E", "A", batch)).isFalse();
+            assertThat(c.service.closedUnpaidPrepay("E", "A", batch)).isNull();
+            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+        });
+    }
+
+    @Test
     void staffCrossStoreAndPrepayAreRejectedBeforeCorePlacement() {
         run(
                 true,

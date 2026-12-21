@@ -194,6 +194,24 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             verify(c.quotas).consume("E", "A", "B");
         });
     }
+    @Test void retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney() {
+        run(c -> {
+            // 先付超时（TDD-餐饮先付堂食 第 3a 步）：零售已关，冻结中的结帐单取消，恢复不再领取
+            var source = create(c, "EXPIRE-CREATE");
+            var root = c.db.sql().queryForObject("SELECT core_cashier_ref FROM fnb_settlement", String.class);
+            assertThat(c.service.cancelClosedUnpaid("E", "A", root)).isOne();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("CANCELLED");
+            assertThat(c.service.cancelClosedUnpaid("E", "A", root)).isZero();
+
+            c.db.sql().update("UPDATE fnb_settlement SET status='COLLECTING'");
+            c.db.sql().update("INSERT INTO fnb_charge_intent(entity_no,settlement_no,status) VALUES('E',?,'CONFIRMED')",
+                    source.settlementNo());
+            assertThatThrownBy(() -> c.service.cancelClosedUnpaid("E", "A", root)).isInstanceOf(BizException.class);
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class))
+                    .isEqualTo("COLLECTING");
+        });
+    }
     @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
         run(c -> {
             c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN',check_no='CHECK'");

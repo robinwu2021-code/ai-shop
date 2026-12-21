@@ -13,10 +13,12 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.dto.DiningReturnVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -74,6 +76,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                             for (Class<?> mapper :
                                     List.of(
                                             OrderBatchMapper.class,
+                                            CoreOrderBindingMapper.class,
                                             SettlementMapper.class,
                                             SettlementItemMapper.class,
                                             ReturnMapper.class)) {
@@ -83,6 +86,7 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                             for (Class<?> entity :
                                     List.of(
                                             FnbOrderBatch.class,
+                                            FnbCoreOrderBinding.class,
                                             FnbSettlement.class,
                                             FnbSettlementItem.class,
                                             FnbReturn.class)) create(f, entity);
@@ -99,7 +103,8 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                                             returns,
                                             CLOCK,
                                             context.getBean(PlatformTransactionManager.class))
-                                            .withPaidLookup(sql.getMapper(SettlementItemMapper.class));
+                                            .withPaidLookup(sql.getMapper(SettlementItemMapper.class))
+                                            .withPrepayExpiry(sql.getMapper(CoreOrderBindingMapper.class));
                             action.accept(new State(f, service, orders, checkout, returns, sql));
                         });
     }
@@ -502,5 +507,70 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                     assertThat(s.service.recoverPaid("E", "SUB")).isZero();
                     verifyNoInteractions(s.orders, s.checkout, s.returns);
                 });
+    }
+
+    private static void prepaid(State s, String number, String check, String updatedAt) {
+        s.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status,pay_mode,fulfillment,"
+                + "frozen_request,created_at,updated_at) VALUES('E','A',?,?,'BOUND','PREPAY','DINE_IN','original',"
+                + "'2026-10-23 09:00:00',?)", number, check, updatedAt);
+    }
+
+    @Test
+    void unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst() {
+        run(s -> {
+            prepaid(s, "STALE", null, "2026-10-23 11:50:00");
+            prepaid(s, "OPEN_RETAIL", null, "2026-10-23 11:40:00");
+            prepaid(s, "FRESH", null, "2026-10-23 11:58:00");
+            prepaid(s, "ON_CHECK", "CHECK1", "2026-10-23 11:00:00");
+            when(s.orders.closedUnpaidPrepay("E", "A", "STALE")).thenAnswer(call -> {
+                outside();
+                return "ROOT";
+            });
+            when(s.orders.expirePrepaid("E", "A", "STALE")).thenReturn(true);
+
+            s.service.recoverDue(10);
+
+            var order = inOrder(s.orders, s.checkout);
+            order.verify(s.orders).closedUnpaidPrepay("E", "A", "STALE");
+            order.verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
+            order.verify(s.orders).expirePrepaid("E", "A", "STALE");
+            // 零售还没关的只问不动；没过宽限期、挂在预点单上的不问
+            verify(s.orders).closedUnpaidPrepay("E", "A", "OPEN_RETAIL");
+            verify(s.orders, never()).expirePrepaid("E", "A", "OPEN_RETAIL");
+            verify(s.orders, never()).closedUnpaidPrepay(anyString(), anyString(), eq("FRESH"));
+            verify(s.orders, never()).closedUnpaidPrepay(anyString(), anyString(), eq("ON_CHECK"));
+        });
+    }
+
+    @Test
+    void settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers() {
+        run(s -> {
+            prepaid(s, "FIRST", null, "2026-10-23 11:00:00");
+            prepaid(s, "SECOND", null, "2026-10-23 11:10:00");
+            when(s.orders.closedUnpaidPrepay(eq("E"), eq("A"), anyString())).thenReturn("ROOT");
+            when(s.checkout.cancelClosedUnpaid("E", "A", "ROOT"))
+                    .thenThrow(new IllegalStateException("down")).thenReturn(1);
+
+            s.service.recoverDue(10);
+
+            verify(s.orders, never()).expirePrepaid("E", "A", "FIRST");
+            verify(s.orders).expirePrepaid("E", "A", "SECOND");
+        });
+    }
+
+    @Test
+    void retailCancelledEventExpiresTheBoundPrepaidBatchImmediately() {
+        run(s -> {
+            prepaid(s, "B1", null, "2026-10-23 11:59:00");
+            s.f.sql().update("INSERT INTO fnb_core_order_binding(entity_no,binding_no,batch_no,payment_root_no,"
+                    + "store_order_no,status) VALUES('E','BIND1','B1','ROOT','SO1','BOUND')");
+            when(s.orders.closedUnpaidPrepay("E", "A", "B1")).thenReturn("ROOT");
+            when(s.orders.expirePrepaid("E", "A", "B1")).thenReturn(true);
+
+            assertThat(s.service.expireCancelled("E", "SO1")).isEqualTo(1);
+            assertThat(s.service.expireCancelled("E", "OTHER")).isZero();
+
+            verify(s.checkout).cancelClosedUnpaid("E", "A", "ROOT");
+        });
     }
 }

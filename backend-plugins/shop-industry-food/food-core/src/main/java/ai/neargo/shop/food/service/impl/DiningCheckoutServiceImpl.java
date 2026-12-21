@@ -478,6 +478,38 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         return view(cancelled, batch, actual, false);
     }
 
+    /**
+     * 先付超时（TDD-餐饮先付堂食 §2.7 第 3a 步）：零售订单已关，冻结或收款中的结帐单取消，只写结帐单表。
+     * 已有确认收款的不动（零售已付就不会关单，到这里是账不平，要人看）。
+     */
+    @Override
+    public int cancelClosedUnpaid(String entity, String store, String root) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(root);
+        return transaction(() -> {
+            int cancelled = 0;
+            for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                    .eq(FnbSettlement::getTenantNo, "MAIN")
+                    .eq(FnbSettlement::getEntityNo, entity)
+                    .eq(FnbSettlement::getStoreNo, store)
+                    .eq(FnbSettlement::getCoreCashierRef, root)
+                    .in(FnbSettlement::getStatus, "FROZEN", "COLLECTING")
+                    .last("FOR UPDATE"))) {
+                if (intents.selectCount(Wrappers.<FnbChargeIntent>lambdaQuery()
+                        .eq(FnbChargeIntent::getTenantNo, "MAIN")
+                        .eq(FnbChargeIntent::getEntityNo, entity)
+                        .eq(FnbChargeIntent::getSettlementNo, row.getSettlementNo())
+                        .eq(FnbChargeIntent::getStatus, "CONFIRMED")) != 0) throw conflict();
+                row.setStatus("CANCELLED");
+                update(row);
+                cancelled++;
+            }
+            return cancelled;
+        });
+    }
+
     @Override
     public DiningSettlementVO staffGet(String entity, String store, String actor, String number) {
         outside();
