@@ -3,14 +3,22 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.job.api.JobInvocation;
+import ai.neargo.job.api.TriggerType;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
+import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
+import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
+import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
@@ -26,6 +34,8 @@ import org.springframework.context.ApplicationContext;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +55,8 @@ class StoreSaleCheckoutIT extends SourceFixture {
     final List<String> cancels = new CopyOnWriteArrayList<>();
     RuntimeException rejectWith;
     boolean loseResponse;
+    /** 零售拒绝取消（收款尝试进行中，R10）。 */
+    boolean refuseCancel;
 
     @Override
     ApplicationContextRunner business() {
@@ -94,6 +106,7 @@ class StoreSaleCheckoutIT extends SourceFixture {
             public View cancel(String entityNo, String storeNo, String operatorNo, String storeOrderNo, String reason) {
                 outside();
                 cancels.add(reason);
+                if (refuseCancel) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
                 var order = get(entityNo, storeNo, storeOrderNo);
                 var cancelled = new View(storeOrderNo, order.clientOrderNo(), View.CANCELLED, order.currency(),
                         order.totalMinor(), 0);
@@ -119,6 +132,68 @@ class StoreSaleCheckoutIT extends SourceFixture {
 
     int count(String query, Object... args) {
         return sql.queryForObject(query, Integer.class, args);
+    }
+
+    /** 按库里的当前版本组一次柜台送审（取消、退款之后任务版本与绑定版本都变了）。 */
+    ServiceSubmissionVO resubmit(ApplicationContext context, String workOrderNo, String key, List<String> taskNos) {
+        long revision = sql.queryForObject("SELECT version FROM bty_work_order WHERE work_order_no=?", Long.class,
+                workOrderNo);
+        long scope = sql.queryForObject("SELECT scope_revision FROM bty_work_order WHERE work_order_no=?", Long.class,
+                workOrderNo);
+        var selections = taskNos.stream().map(task -> new SubmitServicesReq.TaskSelection(task,
+                sql.queryForObject("SELECT version FROM bty_service_task WHERE task_no=?", Long.class, task),
+                sql.queryForObject("SELECT binding_revision FROM bty_service_task WHERE task_no=?", Long.class, task)))
+                .toList();
+        var req = new SubmitServicesReq(revision, scope, selections, List.of(),
+                new SubmitServicesReq.SourceSelection(SubmitServicesReq.SourceSelection.STORE_SALE, null, null, null,
+                        Map.of(), null, null, null, null, null, List.of(),
+                        new CounterCustomerRef("USER", "M1", null, null)));
+        return context.getBean(ServiceSubmissionService.class).submitForWorkOrder("E", "S", "A", workOrderNo, req,
+                key);
+    }
+
+    /** 零售把这张单推到某个对外状态（付清、全额退款），已收按状态给。 */
+    void retailMoves(String storeOrderNo, String status, long paidMinor) {
+        retail.replaceAll((client, v) -> v.storeOrderNo().equals(storeOrderNo)
+                ? new View(v.storeOrderNo(), client, status, v.currency(), v.totalMinor(), paidMinor) : v);
+    }
+
+    /** 零售在提交后发出的门店订单事件，经美业消费者收下（事务外，与 AfterCommit 通知同一形态）。 */
+    void deliver(ApplicationContext context, String type, String storeOrderNo, String tail) {
+        outside();
+        var event = new SysOutbox();
+        event.setEventType(type);
+        event.setPayload("{\"storeOrderNo\":\"" + storeOrderNo + "\",\"payGroupNo\":\"G\",\"caller\":\"BEAUTY\","
+                + "\"entityNo\":\"E\",\"storeNo\":\"S\"" + tail + "}");
+        context.getBean(BeautyStoreOrderEventConsumer.class).consume(event);
+    }
+
+    void paid(ApplicationContext context, String storeOrderNo, long amount) {
+        retailMoves(storeOrderNo, View.PAID, amount);
+        deliver(context, "STORE_ORDER_PAID", storeOrderNo, ",\"payAmount\":" + amount + ",\"payChannel\":\"CASH\"");
+    }
+
+    void refundedInFull(ApplicationContext context, String storeOrderNo, long amount) {
+        retailMoves(storeOrderNo, View.REFUNDED, amount);
+        deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo, ",\"refundNo\":\"R1\",\"refundMinor\":" + amount
+                + ",\"refundedMinorTotal\":" + amount + ",\"full\":true");
+    }
+
+    String tradeState(String storeOrderNo) {
+        return sql.queryForObject("SELECT trade_state FROM bty_service_submission WHERE store_order_no=?",
+                String.class, storeOrderNo);
+    }
+
+    /** 让送审行看起来是 {@code age} 之前观察的（恢复任务按观察时刻挑到期的行，时刻一律 UTC）。 */
+    void observedAgo(String submissionNo, java.time.Duration age) {
+        sql.update("UPDATE bty_service_submission SET trade_observed_at=? WHERE submission_no=?",
+                LocalDateTime.now(ZoneOffset.UTC).minus(age), submissionNo);
+    }
+
+    void runRecoveryJob(ApplicationContext context) {
+        outside();
+        new BeautyStoreSaleRecoveryJob(context.getBean(StoreSaleCheckout.class))
+                .run(new JobInvocation("RUN", TriggerType.MANUAL, null, Map.of()));
     }
 
     @Test
@@ -288,6 +363,157 @@ class StoreSaleCheckoutIT extends SourceFixture {
             // 别的任务不受影响
             var other = submit(context, root, "OTHER-TASK", root.taskNos().getLast());
             assertThat(other.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+        });
+    }
+
+    @Test
+    void cancelledOrderReturnsTasksToUnbound() {
+        business().run(context -> {
+            var root = open(context, 2, "OPEN");
+            var first = submit(context, root, "SALE", root.taskNos().toArray(String[]::new));
+            assertThat(first.storeOrder().storeOrderNo()).isEqualTo("SO1");
+
+            // 门店在零售那边取消这张未付单，零售提交后发 STORE_ORDER_CANCELLED
+            context.getBean(IndustryStoreOrderPort.class).cancel("E", "S", "A", "SO1", "VOID");
+            deliver(context, "STORE_ORDER_CANCELLED", "SO1", ",\"event\":\"CANCEL\",\"reason\":\"VOID\"");
+
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+            // 未开工任务推到没有绑定行的新版本：回到未结；旧版本的绑定行留作历史
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=2 AND status='PENDING'"))
+                    .isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE binding_revision=2")).isZero();
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE binding_revision=1 AND source_no='SO1'"))
+                    .isEqualTo(2);
+
+            // 重复投递：不再推进任何东西
+            long versions = sql.queryForObject("SELECT SUM(version) FROM bty_service_task", Long.class);
+            deliver(context, "STORE_ORDER_CANCELLED", "SO1", ",\"event\":\"CANCEL\",\"reason\":\"VOID\"");
+            assertThat(sql.queryForObject("SELECT SUM(version) FROM bty_service_task", Long.class)).isEqualTo(versions);
+
+            // 可以再送审：建第二张单，任务绑到新版本
+            var again = resubmit(context, root.workOrderNo(), "SALE-2", root.taskNos());
+            assertThat(again.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
+            assertThat(again.storeOrder().storeOrderNo()).isEqualTo("SO2");
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=3")).isEqualTo(2);
+            assertThat(count("SELECT COUNT(*) FROM bty_trade_binding WHERE binding_revision=3 AND source_no='SO2'"))
+                    .isEqualTo(2);
+        });
+    }
+
+    @Test
+    void fullRefundVoidsUnstartedTasksAndReleasesResources() {
+        business().run(context -> {
+            var appointment = create(context);
+            login(LoginUser.merchant("A", "operator"));
+            var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A",
+                    request(appointment.appointmentNo(), appointment.revision()), "ARRIVE");
+            var opened = context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A",
+                    appointment.appointmentNo(), new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN");
+            var sale = resubmit(context, opened.workOrderNo(), "SALE", opened.taskNos());
+            String order = sale.storeOrder().storeOrderNo();
+            paid(context, order, 1000);
+            assertThat(tradeState(order)).isEqualTo(TradeState.PAID);
+            String hold = sql.queryForObject("SELECT hold_no FROM bty_appointment WHERE appointment_no=?", String.class,
+                    appointment.appointmentNo());
+            assertThat(sql.queryForObject("SELECT status FROM rsv_booking WHERE hold_no=?", String.class, hold))
+                    .isEqualTo("CONFIRMED");
+
+            refundedInFull(context, order, 1000);
+
+            assertThat(tradeState(order)).isEqualTo(TradeState.REFUNDED);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE status='VOIDED' AND voided_qty=qty"
+                    + " AND done_qty=0 AND started_at IS NULL")).isOne();
+            // 工单没有剩余任务：预约取消，资源占用释放
+            assertThat(sql.queryForObject("SELECT status FROM bty_appointment WHERE appointment_no=?", String.class,
+                    appointment.appointmentNo())).isEqualTo("CANCELLED");
+            assertThat(sql.queryForObject("SELECT status FROM rsv_booking WHERE hold_no=?", String.class, hold))
+                    .isEqualTo("RELEASED");
+
+            // 重复投递：幂等
+            long version = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
+                    appointment.appointmentNo());
+            refundedInFull(context, order, 1000);
+            assertThat(sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
+                    appointment.appointmentNo())).isEqualTo(version);
+        });
+    }
+
+    @Test
+    void startedTaskUntouchedOnRefund() {
+        business().run(context -> {
+            var root = open(context, 2, "OPEN");
+            submit(context, root, "SALE", root.taskNos().toArray(String[]::new));
+            paid(context, "SO1", 2000);
+            String started = root.taskNos().getFirst(), waiting = root.taskNos().getLast();
+            sql.update("UPDATE bty_service_task SET status='IN_SERVICE', started_at=? WHERE task_no=?",
+                    LocalDateTime.now(ZoneOffset.UTC), started);
+
+            refundedInFull(context, "SO1", 2000);
+
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.REFUNDED);
+            // 已开工的不动（售后第二期）；未开工的作废
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE task_no=? AND status='IN_SERVICE'"
+                    + " AND voided_qty=0 AND binding_revision=1", started)).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE task_no=? AND status='VOIDED'"
+                    + " AND voided_qty=qty AND binding_revision=1", waiting)).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_work_order WHERE status='OPEN'")).isOne();
+        });
+    }
+
+    @Test
+    void recoveryJobRetriesCancelling() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            var first = submit(context, root, "SALE", root.taskNos().getFirst());
+            // 爽约、改约取消时零售正有一笔收款尝试：送审行记 CANCELLING，等恢复任务再取消（R10）
+            sql.update("UPDATE bty_service_submission SET trade_state='CANCELLING' WHERE submission_no=?",
+                    first.submissionNo());
+            observedAgo(first.submissionNo(), java.time.Duration.ofMinutes(1));
+
+            refuseCancel = true;
+            runRecoveryJob(context);
+            assertThat(cancels).hasSize(1);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLING);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=1")).isOne();
+
+            refuseCancel = false;
+            runRecoveryJob(context);
+            assertThat(cancels).hasSize(2);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_task WHERE binding_revision=2")).isOne();
+
+            // 已取消是终态：恢复任务不再碰它
+            observedAgo(first.submissionNo(), java.time.Duration.ofMinutes(10));
+            runRecoveryJob(context);
+            assertThat(cancels).hasSize(2);
+        });
+    }
+
+    @Test
+    void recoveryJobRedrivesUnknownAndPollsAwaitingPayment() {
+        business().run(context -> {
+            var root = open(context, 1, "OPEN");
+            loseResponse = true;
+            var pending = submit(context, root, "SALE", root.taskNos().getFirst());
+            loseResponse = false;
+            assertThat(pending.tradeState()).isEqualTo(TradeState.UNKNOWN);
+
+            // 不到 30 秒：不动（可能还在建单）
+            runRecoveryJob(context);
+            assertThat(creates).hasSize(1);
+            observedAgo(pending.submissionNo(), java.time.Duration.ofSeconds(31));
+            runRecoveryJob(context);
+            assertThat(creates).hasSize(2);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.AWAITING_PAYMENT);
+
+            // 付款事件丢了：待付不到 5 分钟不查，过了就向零售查一次
+            retailMoves("SO1", View.PAID, 1000);
+            runRecoveryJob(context);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.AWAITING_PAYMENT);
+            observedAgo(pending.submissionNo(), java.time.Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_paid_minor=1000")).isOne();
         });
     }
 }
