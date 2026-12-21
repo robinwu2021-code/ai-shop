@@ -13,8 +13,6 @@ DiningChannelSourceStore CART
 DiningChannelSourceStore ORDER
 DiningCheckoutServiceImpl CHECKOUT
 DiningCheckoutServiceImpl ORDER
-DiningOrderServiceImpl CART
-DiningOrderServiceImpl ORDER
 DiningReturnServiceImpl ORDER
 DiningReturnServiceImpl RETURN
 DiningSessionServiceImpl ENTRY

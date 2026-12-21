@@ -230,6 +230,80 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     @Override
+    public void lockForPlacement(String entity, String store, String number, long version, String actor, String key) {
+        context(entity, store, actor, key);
+        CartInputPolicy.key(number);
+        scoped(() -> command("LOCK_CART", entity, store, actor, key, List.of(number, version),
+                OperationResultVO.class, () -> {
+                    if (submitting(entity, store, number, version, actor) != 1) conflict();
+                    var row = head(entity, store, number, false);
+                    return new OperationResultVO(new OperationVO(record(row, actor, key, "LOCK_CART"),
+                            "SUCCEEDED", row.getVersion(), number));
+                }));
+        // 同键重试拿到的是上次的回执。那次锁车之后如果超时被退回了「开着」，这里再锁一次；
+        // 车已经不是这个版本、或者已经关了，就是冲突。
+        scoped(() -> {
+            submitting(entity, store, number, version, actor);
+            var row = head(entity, store, number, false);
+            if (!"SUBMITTING".equals(row.getStatus()) || row.getVersion() != version) conflict();
+            return null;
+        });
+    }
+
+    private int submitting(String entity, String store, String number, long version, String actor) {
+        return carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getVersion, version)
+                .eq(FnbCheckCart::getStatus, "OPEN")
+                .set(FnbCheckCart::getStatus, "SUBMITTING")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now()));
+    }
+
+    @Override
+    public int closePlaced(String entity, String store, String number, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).in(FnbCheckCart::getStatus, "SUBMITTING", "OPEN")
+                .setSql("version=version+1").set(FnbCheckCart::getStatus, "CLOSED")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
+    public int unlockPlacement(String entity, String store, String number, String actor) {
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
+                .set(FnbCheckCart::getStatus, "OPEN")
+                .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
+    }
+
+    @Override
+    public int settleStaleSubmissions(Instant before, int limit) {
+        return scoped(() -> {
+            int settled = 0;
+            var stale = carts.selectList(Wrappers.<FnbCheckCart>lambdaQuery()
+                    .eq(FnbCheckCart::getStatus, "SUBMITTING")
+                    .lt(FnbCheckCart::getUpdatedAt, LocalDateTime.ofInstant(before, ZoneOffset.UTC))
+                    .orderByAsc(FnbCheckCart::getId).last("LIMIT " + Math.max(1, Math.min(limit, 500))));
+            for (var cart : stale) {
+                // 只读批次表：这辆车名下的批次走到哪了，决定车怎么收尾。
+                if (carts.acceptedPlacementCount(cart.getEntityNo(), cart.getCartNo()) != 0) {
+                    settled += closePlaced(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), "SYSTEM");
+                } else if (carts.activePlacementCount(cart.getEntityNo(), cart.getCartNo()) == 0) {
+                    settled += unlockPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), "SYSTEM");
+                }
+            }
+            return settled;
+        });
+    }
+
+    @Override
     public void requireDiningRoomCart(String entity, String store, String number) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -245,7 +319,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                     if (!"OPEN".equals(owner.getServiceState())
                                             || !"POSTPAY".equals(owner.getPayMode())) conflict();
                                     var current = head(entity, store, number, true);
-                                    if (!"OPEN".equals(current.getStatus())
+                                    // 送厨进行中车是「提交中」（下单先锁了车才进到这里）
+                                    if (!List.of("OPEN", "SUBMITTING").contains(current.getStatus())
                                             || !"DINE_IN".equals(current.getFulfillment())
                                             || !snapshot.getCheckNo().equals(current.getCheckNo())
                                             || !snapshot.getVersion().equals(current.getVersion()))

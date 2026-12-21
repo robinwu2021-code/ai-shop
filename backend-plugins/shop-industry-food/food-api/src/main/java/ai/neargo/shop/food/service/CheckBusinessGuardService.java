@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+
 /** Local primary-transaction guard shared by cart, original order changes and business topology. */
 public interface CheckBusinessGuardService {
     void assertPartyMutable(String entity, String store, String check);
@@ -20,4 +23,21 @@ public interface CheckBusinessGuardService {
     void assertMutableNow(String entity, String store, String check);
 
     void invalidateShares(String entity, String store, String check, String actor, String reason);
+
+    /**
+     * 送厨写完批次之后问一次「这张预点单还收不收单」。在预点单自己的短事务里锁行再读，读完就放锁：
+     * 下单的事务不拿预点单的锁，而和清台、换台、冻结、结帐这些同样锁这一行的操作仍然排队——
+     * 它们要么先看到批次而拒绝，要么先提交而让这里读到「不收了」。调用方不能带着事务进来。
+     */
+    default void admitPlacement(String entity, String store, String check) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
+     * 批次受理并提交之后再作废一次分摊方案，同样在自己的短事务里先锁预点单行：
+     * 受理那一刻正在建立或确认、还没提交的方案，要等它提交了才看得到。调用方不能带着事务进来。
+     */
+    default void invalidateSharesAfterAcceptance(String entity, String store, String check, String actor) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
 }

@@ -26,6 +26,33 @@ public interface CheckCartService {
     default int closeCheckCarts(String entity, String store, String check, String actor) {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
+    /**
+     * 送厨第一步：把车从「开着」锁成「提交中」，之后改车一律被拒，直到 {@link #closePlaced} 或 {@link #unlockPlacement}。
+     * 版本号不变（批次冻结的是锁车时的版本）。同一个键重复调用算同一次送厨；别的键再来锁会冲突。
+     * 下面四个都只有和下单同进程的本地实现提供。
+     */
+    default void lockForPlacement(String entity, String store, String cart, long version, String actor, String key) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 送厨受理后把车关掉；已经关了的再调一次无事发生。返回这次关了几辆（0 或 1）。 */
+    default int closePlaced(String entity, String store, String cart, String actor) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 送厨没成（批次作废、取消）：把「提交中」的车退回「开着」。不在提交中的不动。 */
+    default int unlockPlacement(String entity, String store, String cart, String actor) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
+     * 补做：停在「提交中」超过给定时刻的车，按它名下批次的情况收尾——已受理的关掉，还在途的不动，
+     * 一个批次都没有的退回「开着」。返回处理了几辆。
+     */
+    default int settleStaleSubmissions(java.time.Instant before, int limit) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
     CartVersionVO replaceLine(String entity, String store, String cart, String source, String actor,
             ReplaceCartLineReq req, String key);
     CartVersionVO archiveLine(String entity, String store, String cart, String source, String actor,

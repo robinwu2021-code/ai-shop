@@ -207,6 +207,63 @@ class CartServiceTest extends FoodWriteGuardFixture {
             }
         });
     }
+    private static String status(State t,String cart) {
+        return t.f.sql().queryForObject("SELECT status FROM fnb_check_cart WHERE cart_no=?",String.class,cart);
+    }
+    @Test void placementLockBelongsToOneRequestAndBlocksEditsUntilReleased() {
+        run(t -> {
+            String cart=cart(t);
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 版本不动：批次冻结的就是锁车时的版本
+            assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart WHERE cart_no=?",Long.class,cart))
+                    .isZero();
+            // 同一个请求重试算同一次；别的请求抢不到；锁着的时候改不了车
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThatThrownBy(() -> t.service.lockForPlacement("E","A",cart,0L,"staff","place-2"))
+                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,"L1","staff",
+                    new ReplaceCartLineReq(line("L1"),0L),"edit-while-locked")).isInstanceOf(BizException.class);
+            // 送厨没成：解锁后照常改；再解一次无事发生
+            assertThat(t.service.unlockPlacement("E","A",cart,"staff")).isOne();
+            assertThat(t.service.unlockPlacement("E","A",cart,"staff")).isZero();
+            assertThat(t.service.replaceLine("E","A",cart,"L1","staff",new ReplaceCartLineReq(line("L1"),0L),"edit")
+                    .version()).isEqualTo(1L);
+            // 版本变了，拿旧版本来锁是冲突
+            assertThatThrownBy(() -> t.service.lockForPlacement("E","A",cart,0L,"staff","place-3"))
+                    .isInstanceOf(BizException.class);
+            // 受理后关车：提交中 → 已关，重复调用不再动
+            t.service.lockForPlacement("E","A",cart,1L,"staff","place-4");
+            assertThat(t.service.closePlaced("E","A",cart,"staff")).isOne();
+            assertThat(t.service.closePlaced("E","A",cart,"staff")).isZero();
+            assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
+    @Test void staleSubmissionIsSettledByWhatHappenedToItsBatch() {
+        run(t -> {
+            String cart=cart(t);
+            var later=NOW.plusSeconds(1);
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            // 还没到时限的不动
+            assertThat(t.service.settleStaleSubmissions(NOW.minusSeconds(1),50)).isZero();
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 锁了车、批次没写成：退回开着
+            assertThat(t.service.settleStaleSubmissions(later,50)).isOne();
+            assertThat(status(t,cart)).isEqualTo("OPEN");
+            // 同一个请求这时重试：回执还在，车被重新锁上
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 批次还在途：不动，等下单那边的恢复作业
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,cart_no,batch_no,status) "
+                    + "VALUES('E','A',?,'B1','UNKNOWN')",cart);
+            assertThat(t.service.settleStaleSubmissions(later,50)).isZero();
+            assertThat(status(t,cart)).isEqualTo("SUBMITTING");
+            // 批次已受理、关车那一步没做成：补关
+            t.f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED' WHERE batch_no='B1'");
+            assertThat(t.service.settleStaleSubmissions(later,50)).isOne();
+            assertThat(status(t,cart)).isEqualTo("CLOSED");
+        });
+    }
     @Test void lineWritesLockOnlyTheCartAndStillRefuseAFrozenCheck() {
         run(t -> {
             String cart=cart(t);

@@ -11,6 +11,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningReturnService;
@@ -18,6 +19,9 @@ import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +45,7 @@ import java.util.function.Supplier;
  * merely re-leased therefore never 409s an open page (C2).
  */
 public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRecoveryService {
+    private static final Logger LOG = LoggerFactory.getLogger(DiningTransactionRecoveryServiceImpl.class);
     private static final List<String> ORDER_PENDING =
             List.of("PREPARED", "PLACING", "UNKNOWN", FnbReturn.CANCEL_PENDING);
     private static final List<String> CHECKOUT_PENDING = List.of("FROZEN", "COLLECTING", "SETTLED");
@@ -118,8 +123,30 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
                 default -> failed++;
             }
         }
+        settleCarts();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
+    }
+
+    /** 送厨时购物车锁在「提交中」超过这么久还没有结果，就按它名下批次的情况收尾。 */
+    static final Duration CART_SUBMISSION_TIMEOUT = Duration.ofMinutes(5);
+
+    private CheckCartService carts;
+
+    /** 装上后，每轮恢复顺带收尾停在「提交中」的购物车；不装就不做（远程实现、旧装配）。 */
+    public DiningTransactionRecoveryServiceImpl withCartSettlement(CheckCartService carts) {
+        this.carts = carts;
+        return this;
+    }
+
+    private void settleCarts() {
+        if (carts == null) return;
+        try {
+            carts.settleStaleSubmissions(clock.instant().minus(CART_SUBMISSION_TIMEOUT), 50);
+        } catch (RuntimeException unavailable) {
+            // 收尾没做成不影响这一轮的恢复结果，下一轮（两分钟后）再来。
+            LOG.warn("FOOD cart submission settlement skipped: {}", unavailable.toString());
+        }
     }
 
     private enum Outcome { SKIPPED, COMPLETE, PENDING, FAILED }

@@ -134,9 +134,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         this.slots = slots;
     }
 
+    /** 只读不锁：下单的事务不拿预点单的锁，和预点单那边的排队交给 {@link #admit} 的短事务。 */
     private void mutable(FnbOrderBatch batch) {
         if (batch.getCheckNo() != null && checkGuard != null)
-            checkGuard.assertMutable(batch.getEntityNo(), batch.getStoreNo(), batch.getCheckNo());
+            checkGuard.assertMutableNow(batch.getEntityNo(), batch.getStoreNo(), batch.getCheckNo());
     }
 
     public DiningOrderServiceImpl(
@@ -472,11 +473,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     .distinct()
                                     .toList());
             batch =
-                    sql(
-                            () ->
-                                    write.execute(
-                                            tx ->
-                                                    prepare(
+                    staged(cart, req.version(), actor, key, () -> prepare(
                                                             cart,
                                                             req.order(),
                                                             requestKey,
@@ -486,12 +483,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
-                                                                    routes))));
+                                                                    routes)));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
             return recoverOriginal(entity, store, batch.getBatchNo());
         if (binding(batch) != null) return currentStaff(batch);
+        admit(batch);
         var command =
                 new Command(
                         identity(batch, batch.getOperatorNo()),
@@ -559,7 +557,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         write.execute(
                                 tx -> {
                                     storePolicy(entity, store);
-                                    cart(store, original.getCartNo(), true);
+                                    lockBatch(original);
                                     var batch = reload(original);
                                     var prior = cancellation(batch);
                                     if (prior != null) {
@@ -725,7 +723,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                             write.execute(
                                     tx -> {
                                         storePolicy(original.getEntityNo(), original.getStoreNo());
-                                        cart(original.getStoreNo(), original.getCartNo(), true);
+                                        lockBatch(original);
                                         var locked = reload(original);
                                         if (!FnbReturn.CANCEL_PENDING.equals(locked.getStatus()))
                                             return null;
@@ -851,11 +849,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             .distinct()
                                             .toList());
             batch =
-                    sql(
-                            () ->
-                                    write.execute(
-                                            tx ->
-                                                    prepare(
+                    staged(cart, req.version(), principal, key, () -> prepare(
                                                             cart,
                                                             req,
                                                             requestKey,
@@ -868,10 +862,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     sourceFacts,
                                                                     quote,
                                                                     policy,
-                                                                    routes))));
+                                                                    routes)));
         }
         if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
+        admit(batch);
         var command =
                 new Command(
                         identity(batch, actor(access)),
@@ -1015,7 +1010,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     write.execute(
                                             tx -> {
                                                 storePolicy(entity, store);
-                                                cart(store, original.getCartNo(), true);
+                                                lockBatch(original);
                                                 FnbOrderBatch locked = reload(original);
                                                 if (binding(locked) != null) throw conflict();
                                                 if ("CANCELLED".equals(locked.getStatus()))
@@ -1042,6 +1037,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                     throw conflict();
                                                 return locked;
                                             }));
+            // 批次作废了，车退回「开着」可以继续改；没调成由超时补做兜底。
+            carts.unlockPlacement(entity, store, original.getCartNo(), "SYSTEM");
             return view(cancelled, result);
         }
         if (committed(result)
@@ -1073,17 +1070,15 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck("MAIN", original.getEntityNo(), original.getStoreNo());
         var currentPolicy = storePolicy(original.getEntityNo(), original.getStoreNo());
         if (original.getCheckNo() != null && checkGuard != null)
-            checkGuard.assertMutable(
+            checkGuard.assertMutableNow(
                     original.getEntityNo(), original.getStoreNo(), original.getCheckNo());
         if (!frozen.policy().policyNo().equals(currentPolicy.getPolicyNo())
                 || currentPolicy.getVersion() == null
                 || frozen.policy().version() != currentPolicy.getVersion()) {
             throw conflict();
         }
-        if ("MERCHANT".equals(realm) && "DINE_IN".equals(original.getFulfillment()))
-            carts.requireDiningRoomCart(
-                    original.getEntityNo(), original.getStoreNo(), original.getCartNo());
-        var cart = cart(original.getStoreNo(), original.getCartNo(), true);
+        // 车已经由购物车服务锁成「提交中」（见 staged）；这里只读，不锁别的模块的行。
+        var cart = cart(original.getStoreNo(), original.getCartNo(), false);
         var replay = byKey(original.getEntityNo(), original.getStoreNo(), key);
         if (replay != null) {
             replay(replay, hash, buyer, req.cartNo());
@@ -1091,7 +1086,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 throw conflict();
             return replay;
         }
-        if (!"OPEN".equals(cart.getStatus())
+        if (!PLACEABLE.contains(cart.getStatus())
                 || !Objects.equals(cart.getVersion(), req.version())
                 || cartRows.activePlacementCount(cart.getEntityNo(), cart.getCartNo()) != 0)
             throw conflict();
@@ -1148,23 +1143,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     private void bind(FnbOrderBatch original, Result result) {
+        boolean acceptedBefore = "ACCEPTED".equals(reload(original).getStatus());
         sql(
                 () ->
                         write.execute(
                                 tx -> {
                                     storePolicy(original.getEntityNo(), original.getStoreNo());
-                                    if ("MERCHANT".equals(original.getActorRealm())
-                                            && "DINE_IN".equals(original.getFulfillment())
-                                            && binding(reload(original)) == null) {
-                                        // The source owner's check lock survives through real
-                                        // binding, acceptance and original cart closure.
-                                        carts.requireDiningRoomCart(
-                                                original.getEntityNo(),
-                                                original.getStoreNo(),
-                                                original.getCartNo());
-                                    }
-                                    var cart =
-                                            cart(original.getStoreNo(), original.getCartNo(), true);
+                                    lockBatch(original);
+                                    var cart = cart(original.getStoreNo(), original.getCartNo(), false);
                                     var batch = reload(original);
                                     if (binding(batch) != null) {
                                         if ("POSTPAY".equals(batch.getPayMode()))
@@ -1400,39 +1386,23 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             && !"ACCEPTED".equals(batch.getStatus()))
                                         throw conflict();
                                     if (!Objects.equals(cart.getVersion(), batch.getCartVersion())
-                                            || !"OPEN".equals(cart.getStatus())) {
+                                            || !PLACEABLE.contains(cart.getStatus())) {
                                         throw conflict();
                                     }
-                                    int closed =
-                                            cartRows.update(
-                                                    null,
-                                                    Wrappers.<FnbCheckCart>lambdaUpdate()
-                                                            .eq(
-                                                                    FnbCheckCart::getEntityNo,
-                                                                    cart.getEntityNo())
-                                                            .eq(
-                                                                    FnbCheckCart::getCartNo,
-                                                                    cart.getCartNo())
-                                                            .eq(
-                                                                    FnbCheckCart::getVersion,
-                                                                    cart.getVersion())
-                                                            .eq(FnbCheckCart::getStatus, "OPEN")
-                                                            .set(FnbCheckCart::getStatus, "CLOSED")
-                                                            .set(
-                                                                    FnbCheckCart::getVersion,
-                                                                    Math.addExact(
-                                                                            cart.getVersion(), 1))
-                                                            .set(
-                                                                    FnbCheckCart::getUpdatedBy,
-                                                                    batch.getOperatorNo())
-                                                            .set(
-                                                                    FnbCheckCart::getUpdatedAt,
-                                                                    LocalDateTime.ofInstant(
-                                                                            clock.instant(),
-                                                                            ZoneOffset.UTC)));
-                                    if (closed != 1) throw conflict();
                                     return null;
                                 }));
+        // 关车是购物车的事：提交后调它的命令。没调成（进程中断）时车停在「提交中」，
+        // 改不了、也不会再送一次；超时补做看到批次已受理会把它关掉。
+        var bound = reload(original);
+        if (List.of("BOUND", "ACCEPTED").contains(bound.getStatus())) {
+            carts.closePlaced(bound.getEntityNo(), bound.getStoreNo(), bound.getCartNo(), bound.getOperatorNo());
+        }
+        // 受理事务里已经作废过一次看得到的方案；这一次排在预点单行锁后面，收掉当时还没提交的那份。
+        if (!acceptedBefore && "ACCEPTED".equals(bound.getStatus()) && bound.getCheckNo() != null
+                && checkGuard != null) {
+            checkGuard.invalidateSharesAfterAcceptance(bound.getEntityNo(), bound.getStoreNo(),
+                    bound.getCheckNo(), bound.getOperatorNo());
+        }
     }
 
     private void validateDiningRoomFrozen(FnbOrderBatch batch, FnbCheckCart cart, Frozen frozen) {
@@ -1620,6 +1590,65 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
                                         .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
                                         .eq(FnbCoreOrderBinding::getStatus, "BOUND")));
+    }
+
+    /** 送厨进行中车是「提交中」；改造前已经在途的批次，车还是「开着」，两种都认。 */
+    private static final List<String> PLACEABLE = List.of("SUBMITTING", "OPEN");
+
+    /**
+     * 送厨的前两步：先让购物车锁车（它自己的事务），再在下单的事务里写批次。
+     * 写批次没成就把车解锁——除非这辆车名下已经有在途批次（同一个请求的另一次调用写成了）。
+     */
+    private FnbOrderBatch staged(FnbCheckCart cart, long version, String actor, String key,
+            Supplier<FnbOrderBatch> prepare) {
+        carts.lockForPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), version, actor, key);
+        try {
+            return sql(() -> write.execute(tx -> prepare.get()));
+        } catch (RuntimeException failure) {
+            if (sql(() -> cartRows.activePlacementCount(cart.getEntityNo(), cart.getCartNo())) == 0) {
+                carts.unlockPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), actor);
+            }
+            throw failure;
+        }
+    }
+
+    /**
+     * 送厨第三步：批次写好并提交之后，问预点单还收不收单（它自己的短事务，见
+     * {@link CheckBusinessGuardService#admitPlacement}）。不收就把刚写的批次作废、放掉限量、解锁购物车。
+     * 只在批次还是「准备中」时问：同键重试会再问一次，过了这一步的批次不重问。
+     */
+    private void admit(FnbOrderBatch batch) {
+        if (!"PREPARED".equals(batch.getStatus()) || batch.getCheckNo() == null || checkGuard == null) return;
+        try {
+            checkGuard.admitPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCheckNo());
+        } catch (BizException refused) {
+            sql(() -> write.execute(tx -> {
+                lockBatch(batch);
+                var locked = reload(batch);
+                if (!"PREPARED".equals(locked.getStatus()) || binding(locked) != null) return null;
+                quotas.release(locked.getEntityNo(), locked.getStoreNo(), locked.getBatchNo());
+                if (slots != null) {
+                    slots.releaseOrder(locked.getEntityNo(), locked.getStoreNo(), locked.getOperatorNo(),
+                            locked.getBatchNo());
+                }
+                locked.setStatus("CANCELLED");
+                locked.setUpdatedBy("SYSTEM");
+                if (batches.updateById(locked) != 1) throw conflict();
+                return null;
+            }));
+            carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+            throw refused;
+        }
+    }
+
+    /**
+     * 同一个批次的绑定、取消、恢复之间靠锁批次自己的行排队（原来借的是购物车那一行的锁）。
+     * 一辆车同时只有一个在途批次，由锁车保证，所以不需要跨批次的锁。
+     */
+    private void lockBatch(FnbOrderBatch original) {
+        batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getEntityNo, original.getEntityNo())
+                .eq(FnbOrderBatch::getBatchNo, original.getBatchNo()).last("FOR UPDATE"));
     }
 
     private FnbCheckCart cart(String store, String number, boolean lock) {
