@@ -113,14 +113,17 @@
 | D-1 | 分帐进行中订单状态 | 不加状态，仍 WAIT_PAY |
 | S-1 | 抹零 | 维持不做 |
 
-### 步骤 7：M11 先付堂食要订单域做的事（12-21 接到，清单待 food-m11 会话发来后细化）
+### 步骤 7：M11 先付堂食要订单域做的事（12-21 清单已收到，见餐饮分支 `TDD-餐饮先付堂食.md` §1.2；未开工）
 
-1. 放开先付 + 堂食建单（现在零售行业建单拒绝先付堂食）。
-2. 行业订单端口加「取消未付订单」。
-3. 员工收零售建的餐饮单的款。
-4. 超时关单发取消事件 —— **已由步骤 5 做完**，不重复。
+| # | 要做的 | 现状（行号为对方 12-21 读的） |
+|---|---|---|
+| 7a | `IndustryOrderServiceImpl#placeForService` 放开「先付 + 堂食」，含员工代下、无买家的先付 | `:286-288` 只收 POSTPAY；顾客侧要求登录买家（`:1447-1487`）；SKU 履约要含堂食（`:1055`）；`validateStaff`（`:1413`）只收 POSTPAY |
+| 7b | `IndustryOrderPort` 加「取消未付订单」，按下单键或订单号，包 `OrderService.closeUnpaid` | 现有 `cancel`/`cancelForStore` 对已 BOUND 的拒绝（`:594`） |
+| 7c | 员工能当面收行业端口建的单的款 | 行业单 `admission_kind` 默认 `LEGACY_FUNDED`（`StoreOrderWriter:26`），门店收款两个端点只认 `STORE_SALE`（`StoreOrderGate.COLLECTABLE`） |
+| 7d | 超时关单发取消事件 | **已由步骤 5 做完**（`cb9fbe062`，`event=TIMEOUT`） |
 
-前三项排在步骤 3 之后、6 之前；清单到了再写进本节并单独确认。
+7b 若走 `closeUnpaid`，取消同样发步骤 5 的事件（原因用调用方给的）。7c 涉及准入种类与收款闸，可能改状态机写入条件（`StatusCasMapper.casOrder` 只认 `LEGACY_FUNDED`、`STORE_SALE`），开工前单独确认。
+排在步骤 3 之后、6 之前；每项单独确认后做。
 
 ### 建议顺序
 5 → 1 → 4 → 2 → 3 → 6。前三步小、互不依赖、立刻能给 M11 和 M8+ 用；2、3 是主体；6 等 D-1、W-3 定了再开。
