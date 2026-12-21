@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **215** 个入口：支付 22、零售 149、餐饮 30、服务业 12、平台与通用 2。
+共 **218** 个入口：支付 22、零售 149、餐饮 32、服务业 13、平台与通用 2。
 
 ## 支付（22）
 
@@ -414,9 +414,9 @@
 | GET | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 | POST | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 
-## 餐饮（30）
+## 餐饮（32）
 
-网关判权：网关放行，登录由业务层判 30。构建：插件 shop-industry-food 30。生产：未部署 30。
+网关判权：网关放行，登录由业务层判 32。构建：插件 shop-industry-food 32。生产：未部署 32。
 
 ### x/food/batch（2）
 
@@ -503,11 +503,18 @@
 | POST | `/mp/x/food/stores/{storeNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 | POST | `/mp/x/food/stores/{storeNo}/returns` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 
-## 服务业（12）
+### x/food/table（2）
 
-网关判权：网关放行，登录由业务层判 12。构建：插件 shop-industry-beauty 12。生产：未部署 12。
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
+| POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 
-### x/beauty/appointments（7）
+## 服务业（13）
+
+网关判权：网关放行，登录由业务层判 13。构建：插件 shop-industry-beauty 13。生产：未部署 13。
+
+### x/beauty/appointments（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -518,6 +525,7 @@
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 | POST | `/mp/x/beauty/appointments/{appointmentNo}/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointments/{appointmentNo}/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 
 ### x/beauty/arrivals（1）
 

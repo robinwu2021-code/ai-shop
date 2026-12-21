@@ -26,7 +26,7 @@ CREATE TABLE `bty_service_step` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_bty_service_step_1` (`tenant_no`, `entity_no`, `step_no`),
   UNIQUE KEY `uk_bty_service_step_2` (`tenant_no`, `entity_no`, `task_no`, `step_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='服务步骤：一个项目的分步进度（洗、剪、染、吹）';
+) ENGINE=InnoDB COMMENT='服务步骤：一个项目的分步进度（洗、剪、染、吹）';
 
 CREATE TABLE `bty_reception_operation` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物理自增主键，不对外',
@@ -579,7 +579,7 @@ CREATE TABLE `rsv_resource` (
   KEY `idx_mch_resource_store` (`tenant_no`, `entity_no`, `store_no`, `resource_type`, `status`),
   UNIQUE KEY `uk_mch_resource_no` (`tenant_no`, `entity_no`, `resource_no`),
   UNIQUE KEY `uk_mch_resource_personnel` (`tenant_no`, `entity_no`, `personnel_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资源：可以被预约的东西——技师、房间、设备、桌台';
+) ENGINE=InnoDB COMMENT='资源：可以被预约的东西——技师、房间、设备、桌台';
 
 CREATE TABLE `rsv_schedule_rule` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -611,7 +611,7 @@ CREATE TABLE `rsv_schedule_rule` (
   KEY `idx_mch_schedule_resource` (`tenant_no`, `entity_no`, `resource_no`, `valid_from`),
   KEY `idx_mch_schedule_store` (`tenant_no`, `entity_no`, `store_no`, `status`),
   UNIQUE KEY `uk_mch_schedule_rule_no` (`tenant_no`, `entity_no`, `rule_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='班表：资源什么时候可约，每周规则与日期例外（请假、调班、临时歇业、加班）用类型区分';
+) ENGINE=InnoDB COMMENT='班表：资源什么时候可约，每周规则与日期例外（请假、调班、临时歇业、加班）用类型区分';
 
 CREATE TABLE `rsv_personnel_skill` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -637,7 +637,7 @@ CREATE TABLE `rsv_personnel_skill` (
   KEY `idx_mch_personnel_skill_1` (`tenant_no`, `entity_no`, `personnel_no`, `goods_no`, `status`),
   KEY `idx_mch_personnel_skill_2` (`tenant_no`, `entity_no`, `store_no`, `goods_no`, `status`),
   UNIQUE KEY `uk_mch_personnel_skill_1` (`tenant_no`, `entity_no`, `skill_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='服务资格：这位人员能做哪个商品、什么级别';
+) ENGINE=InnoDB COMMENT='服务资格：这位人员能做哪个商品、什么级别';
 
 CREATE TABLE `rsv_resource_bucket` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -667,7 +667,7 @@ CREATE TABLE `rsv_resource_bucket` (
   KEY `idx_resource_bucket_1` (`tenant_no`, `entity_no`, `resource_no`, `end_at`),
   UNIQUE KEY `uk_resource_bucket_1` (`tenant_no`, `entity_no`, `bucket_no`),
   UNIQUE KEY `uk_resource_bucket_2` (`tenant_no`, `entity_no`, `resource_no`, `start_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='时段容量：某个资源某个时段还能约几个';
+) ENGINE=InnoDB COMMENT='时段容量：某个资源某个时段还能约几个';
 
 CREATE TABLE `rsv_booking` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -700,7 +700,7 @@ CREATE TABLE `rsv_booking` (
   KEY `idx_booking_hold_2` (`tenant_no`, `entity_no`, `status`, `expires_at`, `id`),
   UNIQUE KEY `uk_booking_hold_1` (`tenant_no`, `entity_no`, `hold_no`),
   UNIQUE KEY `uk_rsv_booking_current` (`tenant_no`, `entity_no`, `store_no`, `source_type`, `current_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='一次预约占用：为哪张预约单或到店单占的、是否当前有效；预留、确认、释放是它的状态';
+) ENGINE=InnoDB COMMENT='一次预约占用：为哪张预约单或到店单占的、是否当前有效；预留、确认、释放是它的状态';
 
 CREATE TABLE `rsv_booking_unit` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -729,7 +729,7 @@ CREATE TABLE `rsv_booking_unit` (
   KEY `idx_booking_hold_unit_2` (`tenant_no`, `entity_no`, `hold_no`, `released_at`),
   KEY `idx_rsv_booking_unit_resource_start` (`tenant_no`, `entity_no`, `resource_no`, `start_at`),
   UNIQUE KEY `uk_booking_hold_unit_1` (`tenant_no`, `entity_no`, `unit_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='占用的资源时段单元：占了哪个资源的哪一段';
+) ENGINE=InnoDB COMMENT='占用的资源时段单元：占了哪个资源的哪一段';
 
 CREATE TABLE `rsv_booking_segment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -762,7 +762,7 @@ CREATE TABLE `rsv_booking_segment` (
   KEY `idx_rcs_resource` (`tenant_no`, `entity_no`, `resource_no`, `actual_start_at`),
   UNIQUE KEY `uk_rcs_group` (`tenant_no`, `entity_no`, `occupation_no`, `segment_no`, `logical_demand_no`),
   UNIQUE KEY `uk_rcs_no` (`tenant_no`, `entity_no`, `segment_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约的分段：中途换人、换资源';
+) ENGINE=InnoDB COMMENT='预约的分段：中途换人、换资源';
 
 CREATE TABLE `bty_appointment` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -803,7 +803,7 @@ CREATE TABLE `bty_appointment` (
   KEY `idx_bty_appointment_2` (`tenant_no`, `entity_no`, `customer_ref`, `start_at`),
   UNIQUE KEY `uk_bty_appointment_1` (`tenant_no`, `entity_no`, `appointment_no`),
   UNIQUE KEY `uk_bty_appointment_tenant_no_entity_no_work_order_n` (`tenant_no`, `entity_no`, `work_order_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约单：时间、顾客、人数、订金、状态；资源占用在本库 rsv_booking';
+) ENGINE=InnoDB COMMENT='预约单：时间、顾客、人数、订金、状态；资源占用在本库 rsv_booking';
 
 CREATE TABLE `bty_appointment_item` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -832,7 +832,7 @@ CREATE TABLE `bty_appointment_item` (
   PRIMARY KEY (`id`),
   KEY `idx_bty_appointment_item_1` (`tenant_no`, `entity_no`, `appointment_no`, `sequence_no`),
   UNIQUE KEY `uk_bty_appointment_item_1` (`tenant_no`, `entity_no`, `appointment_item_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约内容：预约的内容';
+) ENGINE=InnoDB COMMENT='预约内容：预约的内容';
 
 CREATE TABLE `bty_appointment_revision` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -876,7 +876,7 @@ CREATE TABLE `bty_appointment_revision` (
   UNIQUE KEY `uk_bty_appointment_revision_tenant_no_entity_no_change_no` (`tenant_no`, `entity_no`, `change_no`),
   UNIQUE KEY `uk_bty_appointment_revision_request` (`tenant_no`, `entity_no`, `store_no`, `action`, `request_key_hash`),
   KEY `idx_bty_appointment_revision_expiry` (`tenant_no`, `status`, `expires_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预约修订：每次改约一行，记当时的时间、人数、内容和对应的占用；未确认的草稿也是一版';
+) ENGINE=InnoDB COMMENT='预约修订：每次改约一行，记当时的时间、人数、内容和对应的占用；未确认的草稿也是一版';
 
 -- 触发器（含 DELIMITER 块，Flyway 的 MySQL 解析器识别）
 -- 一、来源观察的领域守卫触发器
