@@ -1,0 +1,283 @@
+package ai.neargo.shop.trade.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.event.EventPublisher;
+import ai.neargo.shop.numbering.DocumentType;
+import ai.neargo.shop.numbering.ReservedDocumentNumber;
+import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.spi.invoice.InvoicePort;
+import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.spi.member.PosSaleMemberPort;
+import ai.neargo.shop.spi.pay.PaidCollectionPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
+import ai.neargo.shop.trade.order.StoreOrderValues;
+import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.machine.order.OrderStatus;
+import ai.neargo.shop.trade.order.statemachine.Actor;
+import ai.neargo.shop.trade.order.statemachine.Fired;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
+import ai.neargo.shop.trade.service.StoreOrderService.Scope;
+import ai.neargo.shop.trade.service.StoreOrderService.Source;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+/**
+ * 门店订单的行业策略表（TDD-美业结账改走零售门店订单 S1、R2、R5、R14）：美业按门店现价、付清即完成、照发付款事件；
+ * H5 买家 userNo 直接记为订单买家；餐饮行为不变。
+ */
+class StoreOrderServiceImplIndustryCallerTest {
+
+    static final Scope SCOPE = new Scope("E1", "S1", "U1", false, false);
+    static final String BEAUTY = StoreOrderValues.Caller.BEAUTY, FOOD = StoreOrderValues.Caller.FOOD;
+
+    private final OrderMapper orders = mock(OrderMapper.class);
+    private final SubOrderMapper subOrders = mock(SubOrderMapper.class);
+    private final OrderItemMapper items = mock(OrderItemMapper.class);
+    private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
+    private final GoodsPricingPolicyPort pricing = mock(GoodsPricingPolicyPort.class);
+    private final StoreOwnershipWritePort ownership = mock(StoreOwnershipWritePort.class);
+    private final DocumentNumberCoordinator numbers = mock(DocumentNumberCoordinator.class);
+    private final PlatformTransactionManager tx = mock(PlatformTransactionManager.class);
+    private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
+    private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
+    private final StockPort stock = mock(StockPort.class);
+    private StoreOrderServiceImpl service;
+    private OrdSubOrder inserted;
+    private final List<OrdItem> insertedItems = new ArrayList<>();
+
+    @BeforeEach
+    void wire() {
+        service = new StoreOrderServiceImpl(orders, subOrders, items, mock(InvoiceDataFillMapper.class), goods, pricing,
+                ownership, numbers, none(InvoicePort.class), tx, settlements);
+        ReflectionTestUtils.setField(service, "posMembers", members);
+        ReflectionTestUtils.setField(service, "stock", stock);
+        ReflectionTestUtils.setField(service, "posActivities", mock(PosActivityPort.class));
+        ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
+        when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+        var today = LocalDate.now();
+        var reserved = new ReservedDocumentNumber(DocumentType.TRADE_SUBORDER, today,
+                ai.neargo.shop.numbering.DocumentNumberFormatter.format(DocumentType.TRADE_SUBORDER, today, 1));
+        when(numbers.takeReserved(DocumentType.TRADE_SUBORDER)).thenReturn(reserved);
+        when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
+        when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(pricing.taxClasses(any(), any())).thenReturn(Map.of());
+        when(subOrders.insert(any(OrdSubOrder.class))).thenAnswer(a -> {
+            inserted = a.getArgument(0);
+            return 1;
+        });
+        when(items.insert(any(OrdItem.class))).thenAnswer(a -> {
+            insertedItems.add(a.getArgument(0));
+            return 1;
+        });
+        // 建单前查重回空（还没插），建好后按号读回刚插的那张
+        when(subOrders.selectOne(any())).thenAnswer(a -> inserted);
+        when(items.selectList(any())).thenAnswer(a -> insertedItems);
+    }
+
+    private static <T> ObjectProvider<T> none(Class<T> type) {
+        return new StaticListableBeanFactory().getBeanProvider(type);
+    }
+
+    private static SkuSnapshot service(String sku, long price) {
+        return new SkuSnapshot(sku, "G-" + sku, "E1", "剪髮", null, null, "SERVICE", null, price, 0, true,
+                List.of(Fulfillments.STORE_VERIFY), null, null, null, null, null, "S1");
+    }
+
+    private static CreateCmd industry(String key, String caller, String fulfillment, String memberNo, String buyerUserNo,
+            LineCmd... lines) {
+        return new CreateCmd(key, key, null, "TWD", List.of(lines), List.of(), null, null, null, memberNo, null,
+                new Source(caller, fulfillment, null, null, buyerUserNo), null);
+    }
+
+    private static LineCmd line(String batch, String sku, int qty, long amount) {
+        return new LineCmd(OrdItem.LINE_SKU, sku, qty, amount / qty, null, null, null, batch, amount);
+    }
+
+    private static void assertCode(org.assertj.core.api.ThrowableAssert.ThrowingCallable call, ErrorCode code) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void beautyLineMustMatchStorePrice() {
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        assertCode(() -> service.create(SCOPE, industry("BTSU-1", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-1", "SKU-CUT", 1, 70000))), ErrorCode.PRICE_CHANGED);
+        assertCode(() -> service.create(SCOPE, industry("BTSU-1", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-1", "SKU-CUT", 2, 80000))), ErrorCode.PRICE_CHANGED);
+        assertThat(inserted).as("价不符不落单").isNull();
+
+        var view = service.create(SCOPE, industry("BTSU-2", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-2", "SKU-CUT", 2, 160000)));
+        assertThat(view.status()).isEqualTo("AWAITING_PAYMENT");
+        assertThat(view.totalMinor()).isEqualTo(160000);
+        assertThat(List.of(inserted.getCaller(), inserted.getFulfillment(), inserted.getAdmissionKind()))
+                .containsExactly(BEAUTY, Fulfillments.STORE_VERIFY, StoreOrderValues.Admission.STORE_SALE);
+        assertThat(insertedItems).singleElement().satisfies(i -> {
+            assertThat(List.of(i.getSkuNo(), i.getGoodsNo(), i.getTitle(), i.getSourceBatchNo()))
+                    .containsExactly("SKU-CUT", "G-SKU-CUT", "剪髮", "BTSL-2");
+            assertThat(i.getAmount()).isEqualTo(160000L);
+        });
+        // 比价与美业取价同源（预约报价），不走零售快照；行业单不锁核心库存
+        verify(goods, never()).snapshot(anyList(), anyMap());
+        verify(stock, never()).lock(anyString(), anyList());
+    }
+
+    @Test
+    void beautyMissingSkuRejected() {
+        assertCode(() -> service.create(SCOPE, industry("BTSU-3", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                new LineCmd(OrdItem.LINE_SKU, "SKU-GONE", 1, 50000, "已下架的護理", null, null, "BTSL-3", 50000L))),
+                ErrorCode.NOT_FOUND);
+        // 不自定价：手输金额行也不收
+        assertCode(() -> service.create(SCOPE, industry("BTSU-3", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                new LineCmd(OrdItem.LINE_CUSTOM, null, 1, 50000, "加價", null, null, "BTSL-3", 50000L))),
+                ErrorCode.BAD_REQUEST);
+        assertThat(inserted).isNull();
+    }
+
+    @Test
+    void buyerUserNoWritten() {
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        service.create(SCOPE, industry("BTSU-4", BEAUTY, Fulfillments.STORE_VERIFY, null, "U-BUYER",
+                line("BTAP-1", "SKU-CUT", 1, 80000)));
+        assertThat(inserted.getUserNo()).isEqualTo("U-BUYER");
+        verify(members, never()).requireUser(any(), any(), any(), any());
+
+        // 柜台会员：照零售会员号换买家 userNo
+        inserted = null;
+        when(members.requireUser("MAIN", "E1", "S1", "M-9")).thenReturn("U-M9");
+        service.create(SCOPE, industry("BTSU-5", BEAUTY, Fulfillments.STORE_VERIFY, "M-9", null,
+                line("BTSL-5", "SKU-CUT", 1, 80000)));
+        assertThat(inserted.getUserNo()).isEqualTo("U-M9");
+
+        inserted = null;
+        assertCode(() -> service.create(SCOPE, industry("BTSU-6", BEAUTY, Fulfillments.STORE_VERIFY, "M-9", "U-BUYER",
+                line("BTSL-6", "SKU-CUT", 1, 80000))), ErrorCode.BAD_REQUEST);
+        assertCode(() -> service.create(SCOPE, new CreateCmd("K-R", "POS-R", "POS", "TWD",
+                List.of(new LineCmd(OrdItem.LINE_CUSTOM, null, 1, 100, "x", "TAXABLE", null)), List.of(), null, null, null,
+                null, null, new Source(null, null, null, null, "U-BUYER"), null)), ErrorCode.BAD_REQUEST);
+        assertThat(inserted).as("零售单不收买家 userNo；会员号与买家二选一").isNull();
+    }
+
+    @Test
+    void foodUnchanged() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", new SkuSnapshot("SKU-A", "G-A", "E1",
+                "Test Tissue", null, null, "PHYSICAL", null, 2500, 10, true, List.of(), null, null, null, null, null, "S1")));
+        var view = service.create(SCOPE, industry("FSET-1", FOOD, Fulfillments.DINE_IN, null, null,
+                line("B1", "SKU-A", 2, 1800), new LineCmd(OrdItem.LINE_SKU, "SKU-GONE", 1, 500, "牛肉麵", null, null, "B2", 500L)));
+        // 行业报价照收（不按商品现价比）、查不到的货号按行业品名收
+        assertThat(view.totalMinor()).isEqualTo(2300);
+        assertThat(insertedItems).extracting(OrdItem::getTitle).containsExactly("Test Tissue", "牛肉麵");
+        assertThat(inserted.getUserNo()).isNull();
+        verify(goods, never()).bookingSnapshot(any(), any(), any());
+        verify(stock, never()).lock(anyString(), anyList());
+
+        inserted = null;
+        assertCode(() -> service.create(SCOPE, industry("FSET-2", FOOD, Fulfillments.STORE_VERIFY, null, null,
+                line("B1", "SKU-A", 1, 900))), ErrorCode.BAD_REQUEST);
+        assertCode(() -> service.create(SCOPE, industry("BTSU-7", BEAUTY, Fulfillments.DINE_IN, null, null,
+                line("B1", "SKU-A", 1, 900))), ErrorCode.BAD_REQUEST);
+        assertThat(inserted).isNull();
+    }
+
+    @Test
+    void policyTableDecidesDeliveryAtCheckout() {
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(StoreOrderValues.Caller.RETAIL, null)).isTrue();
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(FOOD, Fulfillments.DINE_IN)).isTrue();
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(BEAUTY, Fulfillments.STORE_VERIFY)).isTrue();
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(StoreOrderValues.Caller.RETAIL, Fulfillments.STORE_VERIFY))
+                .isFalse();
+        assertThat(StoreOrderIndustryPolicy.deliveredAtCheckout(BEAUTY, Fulfillments.DINE_IN)).isFalse();
+        // 退完还核心库存的只有零售：行业单建单时没锁
+        var sub = new OrdSubOrder();
+        sub.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
+        for (var caller : List.of(StoreOrderValues.Caller.RETAIL, FOOD, BEAUTY)) {
+            sub.setCaller(caller);
+            assertThat(StoreOrderGate.restoresCoreStock(sub)).as(caller).isEqualTo(StoreOrderValues.Caller.RETAIL.equals(caller));
+        }
+    }
+
+    /** R14：新美业单是 STORE_SALE（不是旧的柜台 MANUAL_OFFLINE），付清落 COMPLETED，ORDER_PAID / SUB_ORDER_PAID 照发 */
+    @Test
+    void beautyPaidInFullCompletesAndStillPublishesPaidEvents() {
+        var offline = mock(OfflinePaymentMapper.class);
+        var events = mock(EventPublisher.class);
+        var writer = mock(TradeStatusWriter.class);
+        var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, events,
+                none(PaidCollectionPort.class), none(InvoicePort.class), tx);
+        settlement.setStatusWriter(writer);
+        ReflectionTestUtils.setField(settlement, "posMembers", members);
+        ReflectionTestUtils.setField(settlement, "posFacts", mock(PosActivitySaleMapper.class));
+        ReflectionTestUtils.setField(settlement, "stock", stock);
+        var sub = new OrdSubOrder();
+        sub.setId(7L);
+        sub.setTenantNo("MAIN");
+        sub.setStoreOrderNo("OS9");
+        sub.setEntityNo("E1");
+        sub.setStoreNo("S1");
+        sub.setCaller(BEAUTY);
+        sub.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
+        sub.setFulfillment(Fulfillments.STORE_VERIFY);
+        sub.setStatus(OrdSubOrder.WAIT_PAY);
+        sub.setCurrency("TWD");
+        sub.setPayAmount(80000L);
+        inserted = sub;
+        when(offline.sumRecordedOfOrder("MAIN", "E1", "S1", "OS9", "TWD")).thenReturn(80000L);
+        var context = ArgumentCaptor.forClass(OrderContext.class);
+        when(writer.order(eq(sub), eq(OrderEvent.PAID), eq(Actor.SYSTEM), any(), any(), context.capture()))
+                .thenReturn(new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.COMPLETED, OrderEvent.PAID, Actor.SYSTEM, List.of()));
+
+        settlement.afterOfflineRecorded("E1", "S1", "OS9", "TWD", Instant.now());
+
+        assertThat(context.getValue().deliveredAtCheckout()).as("付清即交付 → COMPLETED").isTrue();
+        var published = ArgumentCaptor.forClass(ai.neargo.shop.event.DomainEvent.class);
+        verify(events, org.mockito.Mockito.atLeastOnce()).publish(published.capture());
+        assertThat(published.getAllValues()).extracting(Object::getClass).contains(OrderEvents.OrderPaid.class,
+                OrderEvents.SubOrderPaid.class, OrderEvents.StoreOrderPaid.class);
+        assertThat(published.getAllValues()).filteredOn(OrderEvents.StoreOrderPaid.class::isInstance)
+                .singleElement().extracting(e -> ((OrderEvents.StoreOrderPaid) e).caller()).isEqualTo(BEAUTY);
+    }
+}

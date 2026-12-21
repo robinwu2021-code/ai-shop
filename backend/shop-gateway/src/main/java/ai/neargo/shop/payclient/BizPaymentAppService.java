@@ -66,6 +66,13 @@ public interface BizPaymentAppService {
     CollectView collectStoreOrder(String storeNo, long amountMinor, String storeOrderNo, String presentAs,
                                   Integer expireMinutes, String outOrderNo, String subject);
 
+    /**
+     * 没有店员在场的门店订单付款链接（行业代顾客要，如美业 H5 预约线上付）：同 {@link #collectStoreOrder} 出 {@code LINK}，
+     * 照 {@link #collectStandee} 不带操作员 —— 顾客会话、定时任务里没有店员可记。
+     */
+    CollectView collectStoreOrderUnattended(String storeNo, long amountMinor, String storeOrderNo, Integer expireMinutes,
+                                            String outOrderNo, String subject);
+
     /** 立牌的码属于哪家门店（顾客扫码，没有登录） */
     PayBizInternalApi.StandeeStore standeeStore(PayBizInternalApi.StandeeRef ref);
 

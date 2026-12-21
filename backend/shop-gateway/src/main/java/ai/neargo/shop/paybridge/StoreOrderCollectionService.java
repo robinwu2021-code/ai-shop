@@ -161,6 +161,22 @@ public class StoreOrderCollectionService {
                 r.subject(), r.storeName());
     }
 
+    /** 没有店员在场时记在收款尝试发起人上（行业代顾客要链接） */
+    static final String UNATTENDED = "SYSTEM";
+
+    /**
+     * 没有店员在场的付款链接（行业代顾客要，如美业 H5 预约线上付；TDD-美业结账改走零售门店订单 R4）：能不能收、收多少、
+     * 收款尝试占位同 {@link #collection}，只是照立牌收款不向 near-pay 传操作员（顾客会话里的 userNo 不是店员），收款尝试记
+     * {@link #UNATTENDED}。按订单的主体、门店直接查，不走调用方会话的数据域。
+     */
+    public Collection unattendedLink(String merchantNo, String storeNo, String storeOrderNo, String requestKey,
+                                     Integer expireMinutes) {
+        return DataScopeContext.executeWithoutScope(() -> attempt(merchantNo, storeNo, UNATTENDED,
+                new Create(storeOrderNo, ai.neargo.shop.trade.service.CollectionEntry.LINK, requestKey, null, expireMinutes),
+                (due, outOrderNo) -> pay.collectStoreOrderUnattended(storeNo, due, storeOrderNo, expireMinutes, outOrderNo,
+                        null)));
+    }
+
     /** 向 near-pay 建收款单：应收金额、收款单号由这里算好给出 */
     interface PayCall {
         CollectView collect(long due, String outOrderNo);

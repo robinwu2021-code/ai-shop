@@ -36,6 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -573,10 +574,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 return posFacts.decideAllocations(tenant, subNo, orderNo, "COMMITTED");
             });
         }
-        // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成
+        // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成；行业单按行业策略表
         if (!beauty) {
             var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
-                    OrderContext.authorizedOnly().withPayment(true, deliveredAtCheckout(sub.getFulfillment()))));
+                    OrderContext.authorizedOnly().withPayment(true,
+                            StoreOrderIndustryPolicy.deliveredAtCheckout(sub.getCaller(), sub.getFulfillment()))));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         // 状态门只改状态；完成时间照旧在付清时写（只在转成 COMPLETED 时）
@@ -611,11 +613,6 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),
                 currency, channel);
-    }
-
-    /** 结帐即交付：建单时没有履约方式，或后付堂食（订单状态机 §10 第 2 条） */
-    static boolean deliveredAtCheckout(String fulfillment) {
-        return fulfillment == null || ai.neargo.shop.common.Fulfillments.DINE_IN.equals(fulfillment);
     }
 
     /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */
