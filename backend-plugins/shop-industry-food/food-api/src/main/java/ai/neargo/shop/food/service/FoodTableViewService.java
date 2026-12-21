@@ -4,6 +4,8 @@ import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 
+import java.util.Set;
+
 /**
  * 桌面同步（TDD-餐饮点餐事件与旁路 P3）：推送连接核验会话、顾客拉桌面摘要、同步消费者把批次换成预点单。
  * 独立部署时推送连接在网关侧，所以这三件都要能远程调。
@@ -23,5 +25,13 @@ public interface FoodTableViewService {
      */
     default String tableOfBatch(String entity, String batchNo) {
         return null;
+    }
+
+    /**
+     * 先付门店里估计有人在用餐的桌（TDD-餐饮先付堂食 §2.3 甲，推算、不占台）：桌上有待付的先付堂食批次，
+     * 或最近 {@code 90} 分钟内受理过，或有没过期的先付桌码会话。远程实现返回空（桌台图照旧，只是不标先付桌）。
+     */
+    default Set<String> prepayDiningTables(String entity, String store) {
+        return Set.of();
     }
 }

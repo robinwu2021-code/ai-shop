@@ -28,9 +28,12 @@ import ai.neargo.shop.food.service.FoodTableViewService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -96,10 +99,53 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
             var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, batchNo));
-            if (batch == null || batch.getCheckNo() != null || batch.getFrozenRequest() == null) return null;
-            var node = JSON.readTree(batch.getFrozenRequest()).get("tableNo");
-            return node == null || node.isNull() || node.asString().isBlank() ? null : node.asString();
+            return batch == null || batch.getCheckNo() != null ? null : frozenTable(batch.getFrozenRequest());
         });
+    }
+
+    /** 先付桌受理后多久内还算「有人在用餐」（§2.3 甲；门店设定没加，先用固定值）。 */
+    static final Duration PREPAY_DINING_WINDOW = Duration.ofMinutes(90);
+
+    @Override
+    public Set<String> prepayDiningTables(String entity, String store) {
+        if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        return DataScopeContext.executeWithoutScope(() -> {
+            Set<String> result = new HashSet<>();
+            batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                            .select(FnbOrderBatch::getFrozenRequest)
+                            .eq(FnbOrderBatch::getEntityNo, entity)
+                            .eq(FnbOrderBatch::getStoreNo, store)
+                            .eq(FnbOrderBatch::getPayMode, "PREPAY")
+                            .eq(FnbOrderBatch::getFulfillment, "DINE_IN")
+                            .isNull(FnbOrderBatch::getCheckNo)
+                            .and(w -> w.eq(FnbOrderBatch::getStatus, "BOUND")
+                                    .or(x -> x.eq(FnbOrderBatch::getStatus, "ACCEPTED")
+                                            .ge(FnbOrderBatch::getAcceptedAt, now.minus(PREPAY_DINING_WINDOW)))))
+                    .forEach(b -> {
+                        var table = frozenTable(b.getFrozenRequest());
+                        if (table != null) result.add(table);
+                    });
+            // 会话的权限是 JSON 文字（有的库读回来还包一层引号），认得出 TABLE_CART 就算先付桌码会话
+            sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery()
+                            .select(FnbGuestSession::getTableNo, FnbGuestSession::getScope)
+                            .eq(FnbGuestSession::getEntityNo, entity)
+                            .eq(FnbGuestSession::getStoreNo, store)
+                            .isNull(FnbGuestSession::getCheckNo)
+                            .isNotNull(FnbGuestSession::getTableNo)
+                            .isNull(FnbGuestSession::getRevokedAt)
+                            .gt(FnbGuestSession::getExpiresAt, now))
+                    .stream()
+                    .filter(g -> g.getScope() != null && g.getScope().contains("TABLE_CART"))
+                    .forEach(g -> result.add(g.getTableNo()));
+            return result;
+        });
+    }
+
+    private static String frozenTable(String frozen) {
+        if (frozen == null) return null;
+        var node = JSON.readTree(frozen).get("tableNo");
+        return node == null || node.isNull() || node.asString().isBlank() ? null : node.asString();
     }
 
     private TableViewVO view(FnbGuestSession guest) {

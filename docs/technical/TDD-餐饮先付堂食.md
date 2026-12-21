@@ -1,6 +1,6 @@
 # TDD-餐饮先付堂食（M11）
 
-状态：已确认（12-21）；第 1、2、3a 步已实现，4 未开工；3b、5、6 依赖 M9，暂不做
+状态：已确认（12-21）；第 1、2、3a、4 步已实现；3b、5、6 依赖 M9，暂不做
 关联需求：[餐饮点餐-开发方案](design/餐饮点餐-开发方案.md) §6 M11、待定 P-1；[模块清单与流程](design/餐饮点餐-模块清单与流程.md) §1、§6「先付后吃」、待定 P-1～P-4；[开发任务与接口清单](design/餐饮点餐-开发任务与接口清单.md) 任务 16、17、18
 上游 TDD：[主链](TDD-餐饮点餐主链-迁行业库与状态加补偿.md)（M3 入桌、M4 购物车、M5 下单、M8 结帐）、[事件与旁路](TDD-餐饮点餐事件与旁路.md)（`DINING_ORDER_PLACED` 归本文）
 创建：2026-12-21 · 最后更新：2026-12-21
@@ -223,6 +223,20 @@
 - 零售订单一直不关的 BOUND 批次会每轮被问一次；超过 50 个会挤掉后面的。零售按支付截止自动关单，正常不会积压。
 - `EXPIRED` 事件在单测里没有断言载荷（先付的测试装配没有发件箱替身）；表面同步按动作不分，已有 `FoodTableSyncTest` 覆盖 `DINING_ORDER_PLACED`。
 
+### 2.11 第 4 步：实际做法（12-21，已实现）
+
+| 改了什么 | 落点 |
+|---|---|
+| 推算先付桌（§2.3 甲，不写占台表）：本店不挂预点单的先付堂食批次里，待付（BOUND）的，或 90 分钟内受理的，取冻结的桌号；再加上没撤、没过期、不挂预点单、权限带 `TABLE_CART` 的桌码会话所在的桌 | `FoodTableViewService#prepayDiningTables`（接口默认空、远程实现空）、`FoodTableViewServiceImpl` |
+| 桌台列表新路径 `POST /biz/x/food/table/list` 每张桌多一个 `prepayDining`（true/false）；旧路径 `GET /biz/x/food/stores/{storeNo}/tables` 与 `table/get` 为空、不出现在响应里，Pocket 看到的形状不变 | `TableVO#prepayDining`（`@JsonInclude(NON_NULL)`）、`BizTableController#listTables` |
+
+与 §2 的偏差与缺口：
+- 「N 分钟（门店设定，预设 90）」：没加门店设定，先用固定 90 分钟（`FoodTableViewServiceImpl#PREPAY_DINING_WINDOW`）。加设定要动门店设定的契约，等有门店要调再加。
+- `PocketContractShapeTest` 的形状快照按记录栏位比，`TableVO` 多了 `prepayDining`，已按测试说明重新生成（只加不减；旧路径 JSON 里为空不输出）。
+- 后付门店也会在新路径上拿到 `prepayDining=false`（推算只找先付批次与 `TABLE_CART` 会话，后付门店恒为 false）。
+- 三端前端还没用这个栏位；b-app 不调 `table/list`，Pocket 走旧路径，要显示得各自改。
+- 先付桌车变动（`FoodCartChanged`）不给桌发同步信号、顾客桌面摘要 `customerView` 的车只列自己会话的车：同桌第二个人看不到共用车的变动推送，要自己拉。留给后续（不在本步范围）。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 | 结果 |
@@ -234,6 +248,7 @@
 | AC4 | `DiningCheckoutServiceTest#prepaidDineInBatchSettlesWithoutCartAccessAndClosesTheTableCartAfterAcceptance`、`#prepaidDineInOnACheckIsNotACustomerSettlement`；`#cashSuccessSettles…`（补：自提受理后不关车） | ✅ |
 | AC5 | `FoodPrintServiceTest#prepaidDineInBatchPrintsItsFrozenTable`；`FoodTableSyncTest#prepaidDineInBatchesRefreshTheirFrozenTable` | ✅ |
 | AC7 | `DiningTransactionRecoveryServiceTest#unpaidPrepaidDineInPastGraceIsExpiredOnlyAfterRetailClosedAndSettlementsCancelFirst`、`#settlementCancelFailureLeavesTheBatchForTheNextRoundAndDoesNotBlockOthers`、`#retailCancelledEventExpiresTheBoundPrepaidBatchImmediately`；`DiningOrderServiceTest#prepayDineInExpiresOnlyAfterRetailClosedThenReleasesQuotaAndUnlocksTheCart`；`DiningCheckoutServiceTest#retailClosedUnpaidCancelsOpenSettlementsOnceButNeverOneWithConfirmedMoney`；`DiningPaidEventConsumerTest#storeOrderCancelledOnlyForFoodOrders`（补：取消事件触发作废） | ✅ |
+| AC9 | `CartServiceTest#prepayDiningTablesAreDerivedFromPendingRecentBatchesAndLiveTableCartSessions`；`TableConfigurationApiTest#prepayDiningIsMarkedOnlyOnTheNewListPath` | ✅ |
 | AC8 | `FoodTableSyncTest#consumerTurnsEachEventIntoTheCheckOrTableItTouches`、`#routingDeliversTheTableEventsToTheSyncConsumer`（补 `DINING_ORDER_PLACED`） | 见下 |
 
 整套（12-21，`SHOP_TEST_DB=mysql`，backend 聚合 `-Pfood-embedded`）：food-core 872 条只有原有 2 个 `FoodSchemaValidatorTest` 失败；
