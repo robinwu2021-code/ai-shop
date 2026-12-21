@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>业务拒绝（时段在过去、容量不足、资源不可用、预留已过期）以 {@link Outcome#rejection()} 返回，
  * 由调用方记到修订行；数据自相矛盾（桶与单元对不上、目标版本不符）抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
  * 拒绝码：{@code PLAN_START_IN_PAST}、{@code CAPACITY_UNAVAILABLE}、{@code RESOURCE_UNAVAILABLE}、{@code HOLD_NOT_LIVE}，
- * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（开始时刻不在预约时段内），
+ * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（开始时刻不在预约的任何一段时段内），
  * 以及 {@link #expire} 的 {@code HOLD_NOT_EXPIRED}。被拒时引擎没写过任何行。
  */
 public interface BeautyBooking {
@@ -39,7 +39,7 @@ public interface BeautyBooking {
     /** 预留过期释放（LOCAL_TTL / 恢复任务）：只放 HELD 且 expires_at 已过的占用，否则拒绝 {@code HOLD_NOT_EXPIRED}。 */
     Outcome expire(Scope scope, Source source, Target target);
 
-    /** 到店开始：消耗确认单元，写实际使用段，占用进 IN_USE。 */
+    /** 到店开始：此刻须落在冻结计划的任一段内；整张预约一起消耗确认单元，写实际使用段，占用进 IN_USE。 */
     Outcome start(Scope scope, Source source, Target target, String frozenPlan);
 
     /** 服务结束：结束实际使用段，占用进 FINISHED。 */

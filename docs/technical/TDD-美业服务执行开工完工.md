@@ -110,7 +110,7 @@
 
 ## §4 风险
 
-- 资源引擎 `start` 要求当前时间落在占用区间内（`now.isBefore(startAt)` 被拒）：提前开工会失败。按 §7 Q1 定。
+- 资源引擎 `start` 要求当前时间落在这张预约的**任一段**占用区间内，否则回 `ACTUAL_OUTSIDE_BOOKING`：提前开工会失败。按 §7 Q1 定。占用按整张预约一次开始，多项预约各占一段、互不重叠，所以不能要求落在每一段（2026-12-22 修正，用例 `StoreSaleCheckoutIT#prepaidAppointmentStartsBothItemsInTheirOwnWindows`）。
 - 工单没有来源预约时（不应发生，直客单也有预约与占用，B24），开工与完工不调资源引擎，也不推进预约。
 - `.61` 两张表各加两列：脚本单列，报批；必须先于新包执行（§2.4）。
 

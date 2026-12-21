@@ -381,7 +381,8 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 1. **错误明细码没有翻译机制**：`BizException.of(CONFLICT, "TRADE_ORDER_UNPAID")` 的明细只作参数，`err.conflict` 文案没有占位符，三语文案（R15）无处挂；要做需另建「明细码 → 文案」机制。
 2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废时，没有补「冻结范围、完工、结束占用」；全部作废后工单仍是 `OPEN`。要另定。
 3. 资源占用只能整单释放；部分任务作废时，占用等剩余任务完工后按原流程结束。
-4. **多项预约到店无法开工**（原有缺陷，与本改造无关）：占用引擎 `BeautyBookingService.start` 要求此刻落在冻结计划的每一段里，同一技师先后做两项时两段不重叠，必报 `ACTUAL_OUTSIDE_BOOKING`；单项预约正常。组合用例 `prepaidAppointmentArrivalShowsInBillWithUnusedLines` 按现状断言，引擎修好后改为断言开工成功。
+4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。
+5. **占用范围过宽，部署前必修**：第一项开工时，整张预约的技师和房间一起记为使用中，直到全部完工。后果：挡住别的顾客在后面项目的资源上开工（`CAPACITY_UNAVAILABLE`）；资源使用中时，当天之后的时段也约不进。方向是按项目开始和结束占用；待定两条规则：前一项超时后，后一项晚于自己的时段能否开工；作废的项目何时释放占用。
 
 **合并后整体验证**（v2 `33b94281d`，本机 MySQL）：后端零售相关 33 条全过；美业单元 303 条、IT 331 条，只剩已知的 `RemoteManualServiceAdmissionPortTest.preOrderSource…` 与 `BeautyStandaloneEndToEndIT`；餐饮 food-channel 42、food-api 51 全过；生成文档、界面清单、美业 API 设计闸门通过；SQL 可移植性闸门美业基线已清零（剩余命中全是改造前就有的文件）。美业 V1 基线去掉了表级 `COLLATE`（跟随餐饮先例），前提是它尚未在任何库上由 Flyway 执行。
 
