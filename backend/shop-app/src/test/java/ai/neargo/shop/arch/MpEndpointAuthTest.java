@@ -325,6 +325,14 @@ class MpEndpointAuthTest {
             "GET /mp/wx/callback",
             "POST /mp/wx/callback");
 
+    /**
+     * 凭业务会话凭证、不凭登录的端点：顾客扫码入桌后没有会员登录也要能连（TDD-实时通知模块SSE §2.9）。
+     * 判据见 {@link #sessionCredentialEndpointsRejectBareRequests}：不带凭证一律 4xx，绝不建流。
+     * 凭证本身的核对在业务域（餐饮 {@code FoodRealtimeSessionVerifier}，测试 {@code FoodRealtimeTest}）。
+     */
+    private static final Set<String> SESSION_CREDENTIAL = Set.of(
+            "POST /mp/realtime/stream");
+
     private static final Set<String> UNDETERMINED = Set.of(
             "GET /mp/community/{communityNo}",   // 探测得到 200/code=10404
             "GET /mp/goods/{goodsNo}/sku-price",   // 探测得到 200/code=10400
@@ -376,6 +384,7 @@ class MpEndpointAuthTest {
         unlisted.removeAll(ANONYMOUS);
         unlisted.removeAll(UNDETERMINED);
         unlisted.removeAll(PLATFORM_CALLBACK);
+        unlisted.removeAll(SESSION_CREDENTIAL);
         assertThat(unlisted)
                 .as("""
                         这些 /mp 端点还没决定要不要登录：%s
@@ -385,6 +394,25 @@ class MpEndpointAuthTest {
                         并说明为什么判不出；平台回调放 PLATFORM_CALLBACK，
                         **并给它写一条自己的判据**。""".formatted(unlisted))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("★★ 凭会话凭证的端点：不带凭证一律 4xx，绝不建流")
+    void sessionCredentialEndpointsRejectBareRequests() throws Exception {
+        List<String> open = new ArrayList<>();
+        for (String ep : SESSION_CREDENTIAL) {
+            String path = ep.substring(ep.indexOf(' ') + 1);
+            var res = mvc().perform(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"clientCode\":\"CUSTOMER_H5\",\"sessionNo\":\"PROBE\"}"))
+                    .andReturn().getResponse();
+            // 错误统一回 200 + 业务码：建了流（text/event-stream）或业务码 0 都算没拒
+            String type = String.valueOf(res.getContentType());
+            String body = res.getContentAsString();
+            boolean rejected = !type.startsWith("text/event-stream")
+                    && (res.getStatus() >= 400 || (body.contains("\"code\"") && !body.matches("(?s).*\"code\"\\s*:\\s*0[,}].*")));
+            if (!rejected) open.add(ep + " → " + res.getStatus() + " " + type + " " + body);
+        }
+        assertThat(open).as("不带会话凭证却没被拒：%s", open).isEmpty();
     }
 
     @Test

@@ -27,6 +27,12 @@
             <artifactId>shop-base-auth</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- 实时通知（TDD-实时通知模块SSE）：业务只依赖发送接口与 SPI -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>realtime-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-autoconfigure</artifactId>

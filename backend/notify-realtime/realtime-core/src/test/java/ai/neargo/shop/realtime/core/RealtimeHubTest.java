@@ -170,6 +170,39 @@ class RealtimeHubTest {
     }
 
     @Test
+    @DisplayName("顾客端：只收自己认领的 refs；重核给出新范围即生效，给空即 access_revoked")
+    void customerScope() throws Exception {
+        var mine = new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E1", "S1", "S:SESS1", null, Set.of(),
+                Set.of("TABLE:T1"));
+        var scope = new java.util.concurrent.atomic.AtomicReference<java.util.Optional<RealtimeSubscriber>>(
+                java.util.Optional.of(mine));
+        var emitter = new CapturingEmitter();
+        next.push(emitter);
+        hub.open(mine, access.grant(mine, null), current -> scope.get());
+        var pos = open(subscriber(RealtimeClients.CASHIER_POS, "S1", "U1", "D1", Set.of()));
+        settle();
+        int base = emitter.frames("refresh").size();
+        deliver(signal("C1", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.refs(List.of("CHECK:K9"))));
+        deliver(signal("C2", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.refs(List.of("TABLE:T1"))));
+        await(() -> pos.frames("refresh").stream().filter(f -> f.containsKey("refs")).count() == 2);
+        await(() -> emitter.frames("refresh").size() == base + 1);
+        assertThat(emitter.frames("refresh").get(base).get("refs")).isEqualTo(List.of("TABLE:T1"));
+
+        scope.set(java.util.Optional.of(new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E1", "S1", "S:SESS1",
+                null, Set.of(), Set.of("TABLE:T1", "CHECK:K9"))));
+        hub.fallback();
+        settle();
+        int after = emitter.frames("refresh").size();
+        deliver(signal("C3", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.refs(List.of("CHECK:K9"))));
+        await(() -> emitter.frames("refresh").size() == after + 1);
+
+        scope.set(java.util.Optional.empty());
+        hub.fallback();
+        await(() -> emitter.completed);
+        assertThat(emitter.names).contains("access_revoked");
+    }
+
+    @Test
     @DisplayName("慢连接：写不出去、队满即断开，别的连接照常收")
     void slowConnectionIsDropped() throws Exception {
         properties.setQueueCapacity(4);

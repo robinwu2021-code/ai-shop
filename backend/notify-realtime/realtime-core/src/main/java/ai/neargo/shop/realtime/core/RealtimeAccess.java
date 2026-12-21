@@ -8,6 +8,7 @@ import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.realtime.RealtimeAuthorizer;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeDeviceVerifier;
+import ai.neargo.shop.realtime.RealtimeSessionVerifier;
 import ai.neargo.shop.realtime.RealtimeRegistry;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
 
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,13 +36,17 @@ public class RealtimeAccess {
     private final BizIdentityResolver identities;
     private final Map<String, RealtimeAuthorizer> authorizers = new HashMap<>();
     private final ObjectProvider<RealtimeDeviceVerifier> devices;
+    private final ObjectProvider<RealtimeSessionVerifier> sessions;
 
+    @Autowired
     public RealtimeAccess(TokenStore tokens, BizIdentityResolver identities,
                           ObjectProvider<RealtimeAuthorizer> authorizers,
-                          ObjectProvider<RealtimeDeviceVerifier> devices) {
+                          ObjectProvider<RealtimeDeviceVerifier> devices,
+                          ObjectProvider<RealtimeSessionVerifier> sessions) {
         this.tokens = tokens;
         this.identities = identities;
         this.devices = devices;
+        this.sessions = sessions;
         authorizers.orderedStream().forEach(a -> a.bizCodes().forEach(code -> {
             if (this.authorizers.putIfAbsent(code, a) != null)
                 throw new IllegalStateException("two RealtimeAuthorizer beans claim " + code);
@@ -67,6 +73,21 @@ public class RealtimeAccess {
         }
         return Optional.of(new RealtimeSubscriber(clientCode, ctx.merchantNo(), store, user.userNo(),
                 client.device() ? deviceNo : null, stations));
+    }
+
+    /**
+     * 顾客端建连与重核：端代码须是顾客入口的，会话由业务域核对（没有核对者一律不给）。
+     * 核对者给出的身份端代码若与请求不一致按不通过处理。
+     */
+    public Optional<RealtimeSubscriber> customer(String clientCode, String sessionNo, String token,
+                                                 String buyerUserNo) {
+        var client = registry.client(clientCode).orElse(null);
+        var verifier = sessions.getIfAvailable();
+        if (client == null || !RealtimeRegistry.ENTRY_MP.equals(client.entry()) || verifier == null
+                || sessionNo == null || sessionNo.isBlank() || token == null || token.isBlank())
+            return Optional.empty();
+        return verifier.verify(clientCode, sessionNo, token, buyerUserNo)
+                .filter(s -> clientCode.equals(s.clientCode()) && s.deviceNo() == null);
     }
 
     /** 这条连接能收的业务 = 矩阵里这个端那一列 ∩ 请求的（只能收窄）∩ 归属域授权通过的 */

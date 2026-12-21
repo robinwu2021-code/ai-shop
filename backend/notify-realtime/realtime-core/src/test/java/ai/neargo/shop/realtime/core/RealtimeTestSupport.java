@@ -4,6 +4,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.realtime.RealtimeAuthorizer;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeDeviceVerifier;
+import ai.neargo.shop.realtime.RealtimeSessionVerifier;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
 import ai.neargo.shop.realtime.core.inbox.RealtimeInbox;
 import ai.neargo.shop.realtime.core.mapper.RtInboxMapper;
@@ -96,7 +97,7 @@ final class RealtimeTestSupport {
 
         StubAccess() {
             super(null, null, provider(RealtimeAuthorizer.class, new AllowFood()),
-                    provider(RealtimeDeviceVerifier.class, null));
+                    provider(RealtimeDeviceVerifier.class, null), provider(RealtimeSessionVerifier.class, null));
         }
 
         @Override

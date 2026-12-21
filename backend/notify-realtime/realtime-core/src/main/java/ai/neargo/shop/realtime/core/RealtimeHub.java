@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -74,11 +76,20 @@ public class RealtimeHub implements DisposableBean {
 
     /** 建连：推 {@code ready}、每个 REFRESH 业务一帧全量、每个 TASK 业务一帧提醒，再补收件箱 */
     public SseEmitter open(RealtimeSubscriber s, LoginUser user, String bearer, Set<String> bizCodes) {
+        return open(s, bizCodes, x -> access.stillValid(user, bearer, x) ? Optional.of(x) : Optional.empty());
+    }
+
+    /**
+     * 建连（通用）：{@code recheck} 在兜底时重核身份，给空即推 {@code access_revoked} 后断开；
+     * 给出的新身份（如顾客认领范围变了）从此生效。
+     */
+    public SseEmitter open(RealtimeSubscriber s, Set<String> bizCodes,
+                           Function<RealtimeSubscriber, Optional<RealtimeSubscriber>> recheck) {
         if (connections.size() >= properties.getMaxConnections())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
-        evictOverflow(s, user);
+        evictOverflow(s);
         SseEmitter emitter = emitters.get();
-        var c = new RealtimeConnection(s, user, bearer, bizCodes, emitter, properties, System.nanoTime(),
+        var c = new RealtimeConnection(s, recheck, bizCodes, emitter, properties, System.nanoTime(),
                 connections::remove);
         Map<String, Object> ready = new LinkedHashMap<>();
         ready.put("v", 1);
@@ -168,10 +179,17 @@ public class RealtimeHub implements DisposableBean {
         Map<List<String>, Boolean> stores = new HashMap<>();
         for (var c : connections) {
             if (!c.open()) continue;
-            if (!access.stillValid(c.user, c.bearer, c.subscriber)) {
+            Optional<RealtimeSubscriber> now;
+            try {
+                now = c.recheck.apply(c.subscriber);
+            } catch (RuntimeException e) {
+                now = Optional.empty();
+            }
+            if (now.isEmpty()) {
                 c.finish("access_revoked");
                 continue;
             }
+            c.subscriber = now.get();
             c.bizCodes = access.grant(c.subscriber, c.bizCodes);
             catchUp(c);
             if (hasMessages(c)) stores.put(List.of(c.subscriber.entityNo(), c.subscriber.storeNo()), true);
@@ -194,10 +212,10 @@ public class RealtimeHub implements DisposableBean {
     }
 
     /** 同一身份（人 + 店 + 端 + 设备）超过上限时，踢掉最早那条 */
-    private void evictOverflow(RealtimeSubscriber s, LoginUser user) {
+    private void evictOverflow(RealtimeSubscriber s) {
         List<RealtimeConnection> same = new ArrayList<>();
         for (var c : connections)
-            if (c.open() && c.user.userNo().equals(user.userNo()) && c.subscriber.storeNo().equals(s.storeNo())
+            if (c.open() && c.subscriber.userNo().equals(s.userNo()) && c.subscriber.storeNo().equals(s.storeNo())
                     && c.subscriber.clientCode().equals(s.clientCode())
                     && java.util.Objects.equals(c.subscriber.deviceNo(), s.deviceNo())) same.add(c);
         same.sort(Comparator.comparingLong(c -> c.openedAt));

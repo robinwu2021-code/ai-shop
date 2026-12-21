@@ -2,6 +2,7 @@ package ai.neargo.shop.realtime.core;
 
 import ai.neargo.shop.realtime.RealtimeNotice;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
+import ai.neargo.shop.realtime.RealtimeRegistry;
 import ai.neargo.shop.realtime.RealtimeTargets;
 import ai.neargo.shop.realtime.core.inbox.RealtimeInbox;
 import ai.neargo.shop.realtime.core.inbox.RtInbox;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class RealtimeRouter {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final RealtimeRegistry REGISTRY = RealtimeRegistry.standard();
 
     private RealtimeRouter() {
     }
@@ -31,7 +33,9 @@ final class RealtimeRouter {
         var t = n.target();
         if (!t.clientCodes().isEmpty() && !t.clientCodes().contains(s.clientCode())) return false;
         return switch (t.kind()) {
-            case RealtimeTargets.STORE, RealtimeTargets.REF -> true;
+            case RealtimeTargets.STORE -> true;
+            // 店员端整店都收、端上按 refs 认领；顾客端只收自己认领的
+            case RealtimeTargets.REF -> !customer(s) || !Collections.disjoint(s.refs(), t.values());
             case RealtimeTargets.DEVICE -> s.deviceNo() != null && t.values().contains(s.deviceNo());
             // 设备没报工位（没有设备核实者）时按全店处理：信号多推无害，漏推才有害
             case RealtimeTargets.STATION -> s.stationNos().isEmpty()
@@ -54,6 +58,10 @@ final class RealtimeRouter {
             case RealtimeInbox.KIND_RECEIVER -> row.getTargetRef().equals(receiver(s));
             default -> false;
         };
+    }
+
+    static boolean customer(RealtimeSubscriber s) {
+        return REGISTRY.client(s.clientCode()).map(c -> RealtimeRegistry.ENTRY_MP.equals(c.entry())).orElse(false);
     }
 
     /** 「每一台」展开时的收件人：设备端按设备，不绑设备的按人 */

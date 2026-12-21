@@ -1,5 +1,9 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.realtime.RealtimeBiz;
+import ai.neargo.shop.realtime.RealtimeNotice;
+import ai.neargo.shop.realtime.RealtimeNotifier;
+import ai.neargo.shop.realtime.RealtimeTarget;
 import static ai.neargo.shop.food.mapper.FoodStationRuntimeMapper.number;
 import static ai.neargo.shop.food.mapper.FoodStationRuntimeMapper.text;
 
@@ -47,6 +51,13 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
     private final Clock clock;
     private final ObjectMapper json;
     private FoodDeviceRefresh refresh = new InProcessFoodDeviceRefresh();
+
+    private RealtimeNotifier realtime;
+
+    /** 实时通知（TDD-实时通知模块SSE §9 第二步）：语音指令生成后唤醒那台厨显来领；不设时只靠厨显轮询 */
+    public void setRealtime(RealtimeNotifier realtime) {
+        this.realtime = realtime;
+    }
 
     /** 设备刷新信号；不设时只在本进程内传递。 */
     public void setDeviceRefresh(FoodDeviceRefresh refresh) {
@@ -150,6 +161,7 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
                             e, s, station, no, req, actor, key, hash, version, clock.instant());
                     var result = command(mapper.command(e, s, no, false));
                     publish(e, s, result);
+                    if ("CALL".equals(req.action())) wakeVoice(e, s, no, req.deviceNo());
                     return result;
                 });
     }
@@ -261,6 +273,13 @@ public class FoodStationRuntimeServiceImpl implements FoodStationRuntimeService 
     }
 
     /** 开停、语音指令变化后让看这个工位的屏刷新（TDD §2.8 D-3），屏再拉工位状态与待播指令。 */
+    /** {@code FOOD_VOICE}：只是「来领」的信号，播报内容仍经 claim 领；发送工具在提交后发、从不抛 */
+    private void wakeVoice(String e, String s, String commandNo, String deviceNo) {
+        if (realtime == null) return;
+        realtime.send(RealtimeNotice.signal("KCMD:" + commandNo, RealtimeBiz.FOOD_VOICE, "FOOD", e, s,
+                RealtimeTarget.devices(deviceNo)));
+    }
+
     private void publish(String e, String s, CommandVO cmd) {
         refresh.signal(new Signal(e, s, FoodDeviceRefresh.STATION, List.of(cmd.stationNo())));
     }

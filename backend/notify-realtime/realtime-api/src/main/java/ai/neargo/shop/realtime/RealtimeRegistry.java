@@ -34,6 +34,7 @@ public final class RealtimeRegistry {
     }
 
     public static final String ENTRY_BIZ = "BIZ";
+    public static final String ENTRY_MP = "MP";
 
     private static final RealtimeRegistry STANDARD = load("/realtime-registry.json");
 

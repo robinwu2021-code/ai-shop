@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.realtime.RealtimeNotifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.event.broker.MessageBroker;
@@ -57,10 +58,12 @@ public class FoodKdsAutoConfiguration {
             FoodKdsService kds,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ObjectMapper json,
-            ObjectProvider<FoodDeviceRefresh> refresh) {
+            ObjectProvider<FoodDeviceRefresh> refresh,
+            ObjectProvider<RealtimeNotifier> realtime) {
         var service = new FoodStationRuntimeServiceImpl(
                 mapper, kdsMapper, kds, manager, Clock.systemUTC(), json);
         refresh.ifAvailable(service::setDeviceRefresh);
+        realtime.ifAvailable(service::setRealtime);
         return service;
     }
 

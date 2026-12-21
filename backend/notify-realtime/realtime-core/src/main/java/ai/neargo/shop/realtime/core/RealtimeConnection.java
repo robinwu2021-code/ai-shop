@@ -1,15 +1,16 @@
 package ai.neargo.shop.realtime.core;
 
-import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
 
 import java.io.IOException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,9 +24,10 @@ final class RealtimeConnection {
 
     private static final Logger log = LoggerFactory.getLogger(RealtimeConnection.class);
 
-    final RealtimeSubscriber subscriber;
-    final LoginUser user;
-    final String bearer;
+    /** 兜底重核可能改它（顾客会话后来挂上了预点单） */
+    volatile RealtimeSubscriber subscriber;
+    /** 重核：仍有效就给出（可能更新了的）身份，失效给空 */
+    final Function<RealtimeSubscriber, Optional<RealtimeSubscriber>> recheck;
     final long openedAt;
     volatile Set<String> bizCodes;
 
@@ -39,12 +41,12 @@ final class RealtimeConnection {
     private final Thread writer;
     private volatile long writingSince;
 
-    RealtimeConnection(RealtimeSubscriber subscriber, LoginUser user, String bearer, Set<String> bizCodes,
+    RealtimeConnection(RealtimeSubscriber subscriber,
+                       Function<RealtimeSubscriber, Optional<RealtimeSubscriber>> recheck, Set<String> bizCodes,
                        SseEmitter emitter, RealtimeProperties properties, long openedAt,
                        Consumer<RealtimeConnection> onClosed) {
         this.subscriber = subscriber;
-        this.user = user;
-        this.bearer = bearer;
+        this.recheck = recheck;
         this.bizCodes = Set.copyOf(bizCodes);
         this.emitter = emitter;
         this.openedAt = openedAt;
