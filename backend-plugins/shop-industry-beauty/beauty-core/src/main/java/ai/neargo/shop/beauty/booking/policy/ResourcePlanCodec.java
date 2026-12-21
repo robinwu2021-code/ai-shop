@@ -25,6 +25,13 @@ public final class ResourcePlanCodec {
             demands = List.copyOf(demands);
             qualifications = List.copyOf(qualifications);
         }
+
+        /** 只取一个预约项目的需求与资质；分组号固定以「项目号:」开头（见 {@code AppointmentMatching}）。 */
+        public FrozenPlan item(String itemNo) {
+            String prefix = itemNo + ":";
+            return new FrozenPlan(demands.stream().filter(d -> d.sourceLineRef().startsWith(prefix)).toList(),
+                    qualifications.stream().filter(q -> q.sourceLineRef().startsWith(prefix)).toList());
+        }
     }
 
     /** 显式的资质要求；{@code required=false} 是豁免证据，不能从缺项目推断。 */

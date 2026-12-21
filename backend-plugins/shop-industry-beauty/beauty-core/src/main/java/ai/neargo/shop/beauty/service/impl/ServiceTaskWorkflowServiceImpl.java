@@ -222,7 +222,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     /**
-     * 待开工：须可开工（{@link #requireStartable}）；建步骤、记本人参与；工单第一个开工时工单、预约进入服务并开始资源占用。
+     * 待开工：须可开工（{@link #requireStartable}）；建步骤、记本人参与，开始这个项目的资源占用；工单第一个开工时工单、预约进入服务。
      * 暂停中：恢复。
      */
     private void start(Locked c) {
@@ -270,8 +270,11 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             if (c.appointment != null) {
                 require(db.roots.advanceService(c.entity, c.store, c.appointment.getAppointmentNo(),
                         c.order.getWorkOrderNo(), BtyAppointment.IN_SERVICE, c.actor, c.now) == 1);
-                booking(c.appointment, true);
             }
+        }
+        if (c.appointment != null) {
+            booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.start(scope, source, target, plan, task.getAppointmentItemNo()));
         }
     }
 
@@ -334,7 +337,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 require(steps.startStep(c.entity, next.getStepNo(), c.task.getTaskNo(), c.now, c.actor, c.now) == 1));
     }
 
-    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段；工单下任务全部完工或作废时冻结范围、结束资源占用。 */
+    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；工单下任务全部完工或作废时冻结范围、收掉整张占用。 */
     private void complete(Locked c) {
         var task = c.task;
         if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
@@ -350,6 +353,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                         c.now, "TASK_DONE", c.actor, c.now) == 1);
             }
         }
+        if (c.appointment != null) {
+            booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.end(scope, source, target, plan, task.getAppointmentItemNo()));
+        }
         var all = tasks.selectForWorkOrder(c.entity, c.store, c.order.getWorkOrderNo());
         if (all.stream().allMatch(t -> List.of(BtyServiceTask.DONE, BtyServiceTask.VOIDED).contains(t.getStatus()))) {
             var order = c.order;
@@ -358,13 +365,19 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             require(orders.finishService(c.entity, c.store, order.getWorkOrderNo(), order.getVersion() + 1, c.now,
                     c.actor, c.now) == 1);
             if (c.appointment != null) {
-                booking(c.appointment, false);
+                booking(c.appointment, (scope, source, target, plan) -> db.booking.finish(scope, source, target));
             }
         }
     }
 
-    /** 资源占用按预约整体开始或结束（引擎在本库、同一事务）；引擎拒绝时整笔回滚并带上拒绝原因（如未到预约时间）。 */
-    private void booking(BtyAppointment appointment, boolean start) {
+    @FunctionalInterface
+    private interface BookingStep {
+        BeautyBooking.Outcome apply(BeautyBooking.Scope scope, BeautyBooking.Source source,
+                BeautyBooking.Target target, String frozenPlan);
+    }
+
+    /** 对预约当前的占用做一步（引擎在本库、同一事务）；引擎拒绝时整笔回滚并带上拒绝原因（如未到预约时间）。 */
+    private void booking(BtyAppointment appointment, BookingStep step) {
         var scope = AppointmentPersistence.scope(appointment);
         var source = AppointmentPersistence.source(appointment);
         var hold = db.booking.hold(scope, appointment.getHoldNo())
@@ -372,8 +385,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         var arrangement = db.currentArrangement(appointment);
         require(arrangement != null && appointment.getHoldNo().equals(arrangement.getHoldNo()));
         var target = new BeautyBooking.Target(hold.holdNo(), hold.version());
-        var outcome = start ? db.booking.start(scope, source, target, arrangement.getFrozenPlan())
-                : db.booking.end(scope, source, target, arrangement.getFrozenPlan());
+        var outcome = step.apply(scope, source, target, arrangement.getFrozenPlan());
         if (!outcome.succeeded()) {
             throw BizException.of(ErrorCode.CONFLICT, outcome.rejection());
         }

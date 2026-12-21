@@ -49,8 +49,13 @@ final class ReadOnlyBooking implements BeautyBooking {
     }
     @Override public Outcome release(Scope scope, Source source, Target target, String reason) { throw write(); }
     @Override public Outcome expire(Scope scope, Source source, Target target) { throw write(); }
-    @Override public Outcome start(Scope scope, Source source, Target target, String frozenPlan) { throw write(); }
-    @Override public Outcome end(Scope scope, Source source, Target target, String frozenPlan) { throw write(); }
+    @Override public Outcome start(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
+        throw write();
+    }
+    @Override public Outcome end(Scope scope, Source source, Target target, String frozenPlan, String itemNo) {
+        throw write();
+    }
+    @Override public Outcome finish(Scope scope, Source source, Target target) { throw write(); }
     @Override public Optional<Hold> hold(Scope scope, String holdNo) { throw write(); }
 
     private static AssertionError write() {

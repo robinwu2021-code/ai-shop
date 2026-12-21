@@ -1028,6 +1028,9 @@ class StoreSaleCheckoutIT extends SourceFixture {
             startAt(context, opened.workOrderNo(), first, 1);
             assertThat(taskStatus(first)).isEqualTo("IN_SERVICE");
             assertThat(holdStatus()).isEqualTo("IN_USE");
+            // 只消耗第一项，第二项还按预约时段占着
+            assertThat(unitStatuses(first)).containsExactly("CONSUMED");
+            assertThat(unitStatuses(second)).containsExactly("CONFIRMED");
             finishAt(context, opened.workOrderNo(), first, 20);
             assertThat(holdStatus()).isEqualTo("IN_USE");
 
@@ -1037,6 +1040,45 @@ class StoreSaleCheckoutIT extends SourceFixture {
             assertThat(List.of(taskStatus(first), taskStatus(second))).containsOnly("DONE");
             assertThat(holdStatus()).isEqualTo("FINISHED");
         });
+    }
+
+    /** 第一项超时到第二项时段之后：第二项照常开工。 */
+    @Test
+    void secondItemStartsLateAfterFirstOverruns() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 60);
+            startAt(context, opened.workOrderNo(), taskAt(2), 61);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("IN_SERVICE");
+        });
+    }
+
+    /** 第一项做着时整单退款，没开工的第二项作废（这里直接写作废结果）：第一项做完，占用收掉，第二项的时段放出来。 */
+    @Test
+    void voidedItemIsReleasedWhenTheRestFinishes() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            String first = taskAt(1);
+            String second = taskAt(2);
+            startAt(context, opened.workOrderNo(), first, 1);
+            sql.update("UPDATE bty_service_task SET status='VOIDED',voided_qty=qty WHERE task_no=?", second);
+            finishAt(context, opened.workOrderNo(), first, 20);
+            assertThat(holdStatus()).isEqualTo("FINISHED");
+            assertThat(unitStatuses(second)).containsExactly("RELEASED");
+            assertThat(count("SELECT COALESCE(SUM(held_qty+confirmed_qty),0) FROM rsv_resource_bucket")).isZero();
+        });
+    }
+
+    /** 任务所属预约项目的占用单元现在的状态（去重）。 */
+    List<String> unitStatuses(String task) {
+        return sql.queryForList("SELECT DISTINCT u.status FROM rsv_booking_unit u JOIN bty_service_task t"
+                + " ON u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%') WHERE t.task_no=?", String.class,
+                task);
     }
 
     /** 预约里第 {@code n} 项（按服务先后）对应的任务。 */
