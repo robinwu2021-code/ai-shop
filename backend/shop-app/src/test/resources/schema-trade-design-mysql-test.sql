@@ -1503,7 +1503,9 @@ CREATE TABLE `ord_split_plan` (
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '租户编号',
   `entity_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '商家主体编号',
   `store_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '门店编号',
-  `check_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '分摊的到店单号',
+  `check_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '分摊的到店单号（餐饮结帐单号）；零售门店销售单为空',
+  `store_order_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '分帐的门店订单号；零售门店销售单与餐饮结帐建的门店订单都写',
+  `active_store_order_no` varchar(32) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` = 'CONFIRMED' THEN `store_order_no` END) STORED COMMENT '已确认时 = 门店订单号，其余为空；配合唯一键保证一张门店订单只有一个已确认方案',
   `plan_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '分摊方案编号',
   `status` varchar(10) NOT NULL COMMENT '状态：DRAFT 草稿、CONFIRMED 已确认、CANCELLED 已取消',
   `mode` varchar(16) NOT NULL COMMENT '分摊方式：BY_PERSON 按人均分、BY_AMOUNT 按金额、BY_LINE 按菜品/项目',
@@ -1527,8 +1529,11 @@ CREATE TABLE `ord_split_plan` (
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_food_share_check` (`entity_no`, `store_no`, `check_no`, `created_at`, `id`),
-  UNIQUE KEY `uk_food_share_plan` (`plan_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分摊方案：一张到店单怎么分给几个人付'
+  UNIQUE KEY `uk_food_share_plan` (`plan_no`),
+  UNIQUE KEY `uk_split_plan_active` (`tenant_no`, `active_store_order_no`),
+  KEY `ix_split_plan_store_order` (`store_order_no`, `status`),
+  CONSTRAINT `ck_split_plan_owner` CHECK (`check_no` IS NOT NULL OR `store_order_no` IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分帐方案：一张门店订单（或到店单）怎么分开付'
 $$
 CREATE TABLE `ord_payment_redemption_item` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
@@ -1578,7 +1583,8 @@ CREATE TABLE `ord_split_share` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_ord_split_share_share_no` (`share_no`)
+  UNIQUE KEY `uk_ord_split_share_share_no` (`share_no`),
+  KEY `ix_split_share_plan` (`plan_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='分摊份额：一个分摊方案下每个付款人一行，记应付、已付、对应哪一笔收款'
 $$
 CREATE TABLE `ord_after_sale` (

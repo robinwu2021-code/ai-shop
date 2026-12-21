@@ -24,7 +24,7 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(5);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(6);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
@@ -44,6 +44,9 @@ class TradeSchemaMysqlTest {
             old.execute("CREATE TABLE ord_store_order (id bigint PRIMARY KEY, tenant_no varchar(32), store_no varchar(32),"
                     + " fulfillment varchar(24), order_channel varchar(16), checkout_at datetime(3), caller varchar(16), order_kind varchar(16) NULL,"
                     + " admission_kind varchar(24) NULL, inventory_lifecycle_version int, invoice_timing varchar(16), updated_at datetime(3))");
+            old.execute("CREATE TABLE ord_split_plan (id bigint PRIMARY KEY, tenant_no varchar(32) NOT NULL,"
+                    + " check_no varchar(32) COLLATE utf8mb4_bin NOT NULL, plan_no varchar(32) NOT NULL, status varchar(10) NOT NULL)");
+            old.execute("CREATE TABLE ord_split_share (id bigint PRIMARY KEY, share_no varchar(32) NOT NULL, plan_no varchar(32) NULL)");
             old.update("INSERT INTO ord_store_order (id, caller, inventory_lifecycle_version) VALUES (1, 'RETAIL', 1),"
                     + " (2, 'FOOD', 3), (3, 'FOOD', 2), (4, 'MEITUAN', 3), (5, NULL, NULL)");
             // 餐饮的外部渠道单同样写库存口径 3，但它是真实成交
@@ -51,7 +54,7 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V5").isEqualTo(4);
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V6").isEqualTo(5);
             assertThat(column(root, existing, "ord_payment", "pay_entry")).isEqualTo(1);
             // V3 回填（AC18）：空 → 终端读取，WALLET_QR → 终端钱包码；entry 不留空，terminal_no 放开可空
             assertThat(old.queryForList("SELECT entry FROM ord_terminal_payment ORDER BY id", String.class))
@@ -74,6 +77,16 @@ class TradeSchemaMysqlTest {
                     .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
             // V5（R4）：售后状态最长 19 位，原来 10 位放不下
             old.update("INSERT INTO ord_after_sale (id, status) VALUES (1, 'WAIT_OFFLINE_REFUND')");
+            // V6（餐饮点餐 M9 步骤 6）：一张门店订单只能有一个已确认分帐方案；草稿、取消的不占；两个单号不能都空
+            old.update("INSERT INTO ord_split_plan (id, tenant_no, check_no, store_order_no, plan_no, status) VALUES"
+                    + " (1, 'MAIN', NULL, 'SO1', 'P1', 'CONFIRMED'), (2, 'MAIN', NULL, 'SO1', 'P2', 'CANCELLED'),"
+                    + " (3, 'MAIN', NULL, 'SO1', 'P3', 'DRAFT')");
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> old.update("UPDATE ord_split_plan"
+                    + " SET status = 'CONFIRMED' WHERE id = 3"))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> old.update("INSERT INTO ord_split_plan"
+                    + " (id, tenant_no, check_no, store_order_no, plan_no, status) VALUES (4, 'MAIN', NULL, NULL, 'P4', 'DRAFT')"))
+                    .hasMessageContaining("ck_split_plan_owner");
             assertThat(new JdbcTemplate(oldDs).queryForObject(
                     "SELECT type FROM " + TradeSchemaConfig.HISTORY_TABLE + " WHERE version = '1'", String.class))
                     .isEqualTo("BASELINE");

@@ -1,12 +1,14 @@
 package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 分摊方案：一张到店单怎么分给几个人付
+ * 分帐方案：一张门店订单（或到店单）怎么分开付
  *
  * <p>表 {@code ord_split_plan}（门店交易库 n_trade_full）。由 {@code backend/scripts/gen-trade-entities.py} 从设计 DDL 生成，不要手改。
  */
@@ -21,8 +23,15 @@ public class OrdSplitPlan extends BaseEntity {
     /** 门店编号 */
     private String storeNo;
 
-    /** 分摊的到店单号 */
+    /** 分摊的到店单号（餐饮结帐单号）；零售门店销售单为空 */
     private String checkNo;
+
+    /** 分帐的门店订单号；零售门店销售单与餐饮结帐建的门店订单都写 */
+    private String storeOrderNo;
+
+    /** 已确认时 = 门店订单号，其余为空；配合唯一键保证一张门店订单只有一个已确认方案（生成列，只读） */
+    @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)
+    private String activeStoreOrderNo;
 
     /** 分摊方案编号 */
     private String planNo;
