@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 T2.4：后端已合入，由 Pocket 收银机接入（零售任务清单 §23.4），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-班次钱箱日结上服务端.md",
+  "contract": "docs/api/cash-shift.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/零售-任务清单.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/cash-shift/open",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/cash-shift/close",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/cash-shift/current",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/cash-shift/get",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/cash-shift/list",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/cash-entry/create",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/cash-entry/list",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/cash-count/create",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/day-close/create",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/day-close/get",
+      "task": "T2.4"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/day-close/list",
+      "task": "T2.4"
+    }
+  ]
+}
