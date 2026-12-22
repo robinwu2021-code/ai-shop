@@ -45,8 +45,9 @@ POST	/biz/store-order/terminal-refund/get	GET	/biz/store-order/terminal-refund	{
 POST	/biz/store-orders/refunds/get	GET	/biz/store-orders/refund	{"storeOrderNo":"X1"}	=
 POST	/biz/store-orders/split-plans/get	GET	/biz/store-orders/split-plan	{"storeOrderNo":"X1"}	=
 
-# ── §2.4 活动新模型的独立地址（4）
-GET	/biz/activities?model=unified	GET	/biz/unified-activities	{}	=
-POST	/biz/activities?model=unified	POST	/biz/unified-activities	{}	=
-GET	/biz/activity?model=unified	GET	/biz/unified-activity	{"activityNo":"X1"}	=
+# ── §2.4 活动新模型的独立地址（5，都在 /biz/unified-activity 一个前缀下）
+GET	/biz/activities?model=unified	GET	/biz/unified-activity/list	{}	=
+POST	/biz/activities?model=unified	POST	/biz/unified-activity/update	{}	=
+GET	/biz/activity?model=unified	GET	/biz/unified-activity/get	{"activityNo":"X1"}	=
+POST	/biz/activity/publish	POST	/biz/unified-activity/publish	{"activityNo":"X1","expectedRevision":0}	=
 PUT	/biz/activity/status?model=unified	POST	/biz/unified-activity/status/update	{"activityNo":"X1","expectedRevision":0,"status":"PAUSED","reason":"r"}	=
