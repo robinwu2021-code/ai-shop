@@ -372,7 +372,6 @@ class BizRoleForbiddenFlowTest {
         String owner = merchant("18600250090", "任一即可店");
         String storeOnly = customRole(owner, "只管门店", "biz:store");
         String statementOnly = customRole(owner, "只看流水", "mch:pay:statement");
-        String rechargeCreateOnly = customRole(owner, "只办充值", "pay:sv:recharge:create");
         String stockOnly = customRole(owner, "只看库存", "biz:stock");
 
         Staff store = staffFor(owner, "18600250091", storeOnly);
@@ -381,9 +380,7 @@ class BizRoleForbiddenFlowTest {
         Staff statement = staffFor(owner, "18600250092", statementOnly);
         allowed(statement, get("/biz/payment/refund"));                         // 退款 或 流水
 
-        Staff recharge = staffFor(owner, "18600250093", rechargeCreateOnly);
-        allowed(recharge, get("/biz/stored-value/plan-recharges/NOT-EXIST")); // 充值查看 或 充值办理
-        allowed(recharge, get("/biz/stored-value/context").param("storeNo", firstStore(owner)));
+ // 充值查看 或 充值办理
 
         Staff picker = staffFor(owner, "18600250094", "PICKER");
         allowed(picker, get("/biz/dashboard/todo"));                         // 理货员只有到货登记，排在第二个
@@ -392,7 +389,6 @@ class BizRoleForbiddenFlowTest {
         Staff stock = staffFor(owner, "18600250095", stockOnly);
         forbidden(stock, get("/biz/express/companies"));
         forbidden(stock, get("/biz/payment/refund"));
-        forbidden(stock, get("/biz/stored-value/plan-recharges/NOT-EXIST"));
         forbidden(stock, get("/biz/dashboard/todo"));
     }
 

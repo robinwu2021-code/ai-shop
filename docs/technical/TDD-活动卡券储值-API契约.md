@@ -41,16 +41,6 @@ HTTP入口在shop-app，core/pay列指业务所有者与事务。C用户从登�
 
 | ID | 方法 | 路径 | query或body | 业务响应 | 权限 | 说明 |
 |---|---|---|---|---|---|---|
-| P18 | POST | /biz/stored-value/recharges | RechargeCreateCommand | RechargeView | pay:sv:recharge:create | 调用core reserve后创建，金额服务端快照 |
-| P19 | POST | /biz/stored-value/recharges/{rechargeNo}/submit | RechargeSubmitCommand | RechargeView | pay:sv:recharge:create | 实收凭据，仅提交待核验 |
-| P20 | POST | /biz/stored-value/recharges/{rechargeNo}/receive | ReceiveCommand | RechargeView | pay:sv:recharge:receive | 确认实收，到账可以仍在处理中 |
-| P21 | POST | /biz/stored-value/recharges/{rechargeNo}/cancel | CancelCommand | RechargeView | pay:sv:recharge:create | 只未实收取消；驳回用reason同状态守卫 |
-| P22 | POST | /biz/stored-value/consumptions | StoredValueConsumeCommand | OperationView | pay:sv:consume:create | 绑定真实服务订单与本人授权 |
-| P23 | GET | /mp/stored-value/stores | cursor?,size | CursorPage<StoreItem> | 登录本人 | 有成功储值历史门店 |
-| P24 | GET | /mp/stored-value/consumptions | entityNo,storeNo?,cursor?,size | CursorPage<UsageItem> | 登录本人 | 本主体本人储值使用历史，可按门店筛选 |
-| P27 | GET | /biz/stored-value/recharges/{rechargeNo} | 无 | RechargeView | pay:sv:recharge:read | 查询入账进度，不能再次确认收款代替查询 |
-| P28 | GET | /biz/stored-value/accounts | customerRef,currency,storeNo? | StoredValueBalanceView | pay:sv:account:read | 总余额、总冻结及当前项目可用额；不返回accountNo或内部双池 |
-| P31 | POST | /biz/stored-value/consumptions/preview | Idempotency-Key + customerRef,storeNo,items | StoredValueConsumptionPreview | pay:sv:consume:create | 建立计价服务单并读取储值报价；无扣款/预占，C端仍需本人确认 |
 | P32 | GET | /mp/entitlement-service-orders | size=20(1–50) | List<ServiceView> | 登录本人 | 本人待确认或处理服务单，不接收客户端userNo |
 | P33 | GET | /mp/entitlement-service-orders/{serviceOrderNo} | 无 | ServiceView | 登录本人 | 本人服务单详情及确认元数据，不返回原命令或身份凭证 |
 
@@ -248,15 +238,6 @@ C02/C07统一沿用实际BizPerms.GOODS（biz:goods），不虚设不存在的re
 | pay | /internal/pay/entitlement/query/usage | EntitlementQueryPort.usage | query |
 | pay | /internal/pay/entitlement/query/allowances | EntitlementQueryPort.allowances | query |
 | pay | /internal/pay/entitlement/query/activation | EntitlementQueryPort.activationQuote | query |
-| pay | /internal/pay/stored-value/recharge/create | StoredValuePort.createRecharge | command |
-| pay | /internal/pay/stored-value/recharge/submit | StoredValuePort.submit | command |
-| pay | /internal/pay/stored-value/recharge/receive | StoredValuePort.receive | command |
-| pay | /internal/pay/stored-value/recharge/cancel | StoredValuePort.cancel | command |
-| pay | /internal/pay/stored-value/recharge/credit | StoredValuePort.credit | command |
-| pay | /internal/pay/stored-value/recharge/query | StoredValuePort.queryRecharge | entityNo,rechargeNo |
-| pay | /internal/pay/stored-value/query/balance | StoredValuePort.balance | query |
-| pay | /internal/pay/stored-value/query/stores | StoredValuePort.stores | query |
-| pay | /internal/pay/stored-value/query/consumptions | StoredValuePort.consumptions | query |
 
 服务端沿InternalHttp.TOKEN_HEADER（X-Internal-Token）与shop.services.internal-token，常量时间比较，未配置/缺失/不匹配均拒绝；公网反代不开放/internal/**。传输参数不是外部用户身份凭证；接收方仍按tenant/源类型/主体与持久事实核实，不能把context.actorNo直接当作拥有全部pay权限的用户。源查询返回的本人、主体、金额、修订、快照摘要都须与原命令匹配。跨租户或不可见引用不返回别人的事实。JB-041须复用InternalHttp/ServiceCalls、连接超时3秒、读超时5秒及既有服务解析，不另起无鉴权HTTP客户端；上述约定与真实双部署测试同时落地。
 
@@ -289,7 +270,6 @@ C02/C07统一沿用实际BizPerms.GOODS（biz:goods），不虚设不存在的re
 | shop.pay.entitlement.catalog.enabled | 新权益定义写入/发布/引用 | JB-025 |
 | shop.pay.entitlement.issue.enabled | 新领券、批量发行与发放prepare | JB-016/JB-017/JB-018/JB-026 |
 | shop.pay.entitlement.use.enabled | 新券/兑换权益使用意图 | JB-020/JB-026 |
-| shop.pay.stored-value.enabled | 新储值办理及核销意图 | JB-034–038 |
 | shop.pay.paid-card.enabled | 新付费卡商品绑定/销售；已有卡的使用另受use控制 | JB-039/JB-040/JB-042 |
 
 开关关闭不阻断已存在资产的本人历史查询、已承诺源决策的commit/release、合法原券回补或恢复任务；这些操作仍按原事实及状态机执行，不能形成有扣款无权益。开关不能切换owner或回写旧表。付费卡同时要求权益发行/使用开关和商品、收款、履约、条款验收，不因打开paid-card就跳过底座。运行的本地/远程选择沿既有shop.pay.deployment=embedded/standalone，不能再造第三套部署模式。
@@ -1021,22 +1001,6 @@ Command包含精确模板Reference、TARGETED/CENTER及人群/标签选择条件
 
 | ID | 方法 | 路径 | query或body | 业务响应 | 权限 | 说明 |
 |---|---|---|---|---|---|---|
-| P60 | GET | /biz/stored-value/context | storeNo | MarketBrief | pay:sv:plan:read | 商家市场币种/精度/时区；也允许管理/充值/账户权限 |
-| P61 | GET | /biz/stored-value/plans | storeNo,status?,cursor?,size | CursorPage<View> | pay:sv:plan:read | 也允许管理或充值权限；仅充值权限只见启用方案 |
-| P62 | POST | /biz/stored-value/plans | Create + Idempotency-Key | View | pay:sv:plan:manage | 同店同名唯一；金额冻结 |
-| P63 | GET | /biz/stored-value/plans/{planNo} | storeNo | View | pay:sv:plan:read | 也允许管理/充值权限 |
-| P64 | PUT | /biz/stored-value/plans/{planNo}/status | Status + Idempotency-Key | View | pay:sv:plan:manage | expectedRevision；不改变经济规则 |
-| P65 | POST | /biz/stored-value/plan-recharges | CreateRequest + Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:create | customerRef仅识别；不依赖活动 |
-| P66 | GET | /biz/stored-value/plan-recharges/{rechargeNo} | 原单号 | StoredValueRechargeProgress | pay:sv:recharge:read | 也允许原办理权限 |
-| P67 | POST | /biz/stored-value/plan-recharges/{rechargeNo}/submit | SubmitRequest + Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:create | 实收金额/方式/receiptNo，摘要由BFF生成 |
-| P68 | POST | /biz/stored-value/plan-recharges/{rechargeNo}/receive | ReceiveRequest + Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:receive | 商家核实收款；RECEIVED等待到账 |
-| P69 | POST | /biz/stored-value/plan-recharges/{rechargeNo}/cancel | CancelRequest + Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:create | 确认收款前可取消 |
-| P70 | POST | /biz/stored-value/plan-recharges/resolve | 原CreateRequest + 原Idempotency-Key | ResolveView | pay:sv:recharge:create | 不依赖过期会员引用重新解析 |
-| P71 | POST | /biz/stored-value/plan-recharges/cancel-create | 原CreateRequest + 原Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:create | 持久取消栅栏，拒绝晚到创建 |
-| P72 | GET | /biz/stored-value/account-directory | storeNo,keyword?,cursor?,size | CursorPage<AccountView> | pay:sv:account:read | 仅本店成功充值账户；零余额保留 |
-| P73 | GET | /biz/stored-value/accounts/{accountRef} | storeNo | AccountView | pay:sv:account:read | 签名引用绑定操作人/商家/门店，只读 |
-| P74 | GET | /biz/stored-value/records | storeNo,type?,startDate?,endDate?,accountRef?,cursor?,size | CursorPage<RecordView> | pay:sv:account:read | ALL/RECHARGE/REDEMPTION；日历日期按商家市场时区换算 |
-| P75 | GET | /biz/stored-value/records/{recordNo} | storeNo | RecordView | pay:sv:account:read | 按凭证冻结金额及变动后余额 |
 
 具体字段、错误处理与模块映射见[TDD-门店储值实现与交付](./TDD-门店储值实现与交付.md)。新增接口已接入B端；旧活动/C端/运营的延期条目仍按交付登记管理。
 
@@ -1045,9 +1009,6 @@ Command包含精确模板Reference、TARGETED/CENTER及人群/标签选择条件
 
 | 编号 | 方法 | 路径 | 请求 | 响应 | 权限 | 规则 |
 |---|---|---|---|---|---|---|
-| P80 | GET | /biz/stored-value/customer-candidates | storeNo,phone | PageData<Candidate> | biz:customer pay:sv:recharge:create | 完整手机号，会员可在尚未开户时被找到 |
-| P81 | POST | /biz/stored-value/customer-selections | SelectRequest | Selection | biz:customer pay:sv:recharge:create | 会员／账户来源二选一；独立短时选用凭证 |
-| P82 | POST | /biz/stored-value/plan-recharges/confirm-offline | CreateRequest + Idempotency-Key | StoredValueRechargeProgress | pay:sv:recharge:create pay:sv:recharge:receive | Pay本地确认、原单重放、MERCHANT_OFFLINE；顾客标识与登录账号分离 |
 
 账户目录补充（2026-10-20）：默认以lastRechargeAt（最后成功储值时间）及账户号倒序分页；新增同名可空时间字段，lastOccurredAt仍表示最近收支。SV_CUSTOMERS_RECHARGE游标与旧排序游标不通用，账户引用不变。搜索会员仍复用P80/P81，不因查询自动开户。
 
@@ -1057,83 +1018,26 @@ Command包含精确模板Reference、TARGETED/CENTER及人群/标签选择条件
 
 | ID | 方法 | 路径 | query或body | 业务响应 | 权限 | 说明 |
 |---|---|---|---|---|---|---|
-| P90 | GET | /biz/management/stored-value/issuers/{issuerNo} | managementNo | Lookup | 管理空间认证及资源读授权 | 先定位真实发行主体再验证scope |
-| P91 | POST | /biz/management/stored-value/migration-manifests | Request(storeNos,pauseReceiptNo) + Idempotency-Key | Manifest | 管理空间认证及实际主体维护授权 | 生成真实迁移清单，不直接改余额 |
-| P92 | POST | /biz/management/stored-value/migration-manifests/{manifestNo}/pause | Request + Idempotency-Key | MaintenanceResult | 管理空间认证及实际主体维护授权 | 原清单暂停证明 |
-| P93 | POST | /biz/management/stored-value/migration-manifests/{manifestNo}/map | Request + Idempotency-Key | MaintenanceResult | 管理空间认证及实际主体维护授权 | 使用原清单及暂停回执，禁止无证映射 |
 
-| C12 | GET | /mp/stored-value/store/{storeNo}/records | type?,startDate?,endDate?,focusDocumentNo?,cursor?,size | StoredValueConsumerViews.Records | 消费者登录本人及实际门店记录归属 | 日期沿门店市场时区，展示真实消费/充值记录 |
 
-| C13 | GET | /mp/stored-value/notification-capability | 无 | Capability | 消费者登录 | 仅真实模板就绪才允许客户端发起通知授权 |
 
 
 ## P5 implemented issuer-wallet contracts (2026-10-24)
 
 | ID | Method | Path | Request | Response | Permission | Semantics |
 |---|---|---|---|---|---|---|
-| P94 | GET | /biz/stored-value/brand-capability | - | Capability | management login | P3 key/receipt and P5 schema readiness |
-| P95 | GET | /biz/stored-value/consumptions/orders/{orderNo} | storeNo | ServiceView | pay:sv:consume:create | Owned original in current store |
-| P96 | POST | /biz/stored-value/consumptions/orders/{orderNo}/cancel | storeNo | Operation | pay:sv:consume:create | Cancel original service; never refund a committed use |
-| P96a | POST | /biz/stored-value/consumptions/order/{orderNo}/refund | storeNo | ServiceOrderRefund | mch:pay:refund | 已确认纯储值消费按原凭证整退 |
-| P97 | GET | /biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts | - | List<AvailableAccount> | pay:sv:account:read | Separate wallets; no automatic opening |
-| P98 | GET | /biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records | issuerRef,accountRef,type,dates,cursor,size | CursorPage<RecordView> | pay:sv:account:read | Only actual execution store records |
-| P99 | POST | /biz/management/brands/{brandNo}/stored-value/issuer/activation | Activate + Idempotency-Key | Ack | management and issuer configuration authority | Frozen full brand membership snapshot |
-| C14 | GET | /mp/stored-value/issuers | cursor?,size | CursorPage<Issuer> | consumer login | Funded owned accounts; distinct brand |
-| C15 | GET | /mp/stored-value/issuer-records | issuerRef,type?,dates?,focusDocumentNo?,cursor?,size | IssuerRecords | consumer account ownership | Actual store; no money pool breakdown |
-| C16 | GET | /mp/stored-value/records/locate | focusDocumentNo | Issuer | consumer original document ownership | Fresh signed issuer reference for durable notifications |
-| P100 | GET | /biz/management/brands/{brandNo}/stored-value/activity-context | managementNo + typed command/query | ContextView | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P101 | GET | /biz/management/brands/{brandNo}/stored-value/activity-presets | managementNo + typed command/query | PageData<PresetOption> | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P102 | GET | /biz/management/brands/{brandNo}/stored-value/activity-schedules | managementNo + typed command/query | Schedule | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P103 | GET | /biz/management/brands/{brandNo}/stored-value/activities | managementNo + typed command/query | PageData<ActivityView> | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P104 | POST | /biz/management/brands/{brandNo}/stored-value/activities | managementNo + typed command/query | ActivityView | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P105 | GET | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo} | managementNo + typed command/query | Detail | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P106 | PUT | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft | managementNo + typed command/query | ActivityView | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P107 | POST | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks | managementNo + typed command/query | Check | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P108 | POST | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions | managementNo + typed command/query | Submission | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P109 | POST | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance | managementNo + typed command/query | Submission | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
-| P110 | POST | /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies | managementNo + typed command/query | ActivityView | management + exact brand activity resource authority | Core unified activity ownership; brand-scoped approval |
 
-| P111 | POST | /biz/stored-value/consumptions/resolve | Original PreviewRequest + Idempotency-Key | ResolveView | pay:sv:consume:create | Locate the owned original without expired references; no new quote or debit |
 
-| P112 | GET | /biz/stored-value/governance-capability | 无 | Capability(protocol,enabled) | 管理空间认证 | 只读治理能力探测；Core与Pay治理开关及协议1都就绪才enabled=true，不授予维护权限 |
 
 ## P6 兼容发布接口（功能仍按能力与资源权限限制）
 
 | 编号 | 方法 | 路径 | 请求/返回 | 所属模块 | 权限 | 状态 |
 |---|---|---|---|---|---|---|
-| P113 | GET | /biz/management/brands/{brandNo}/stored-value/summary | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P114 | GET | /biz/management/brands/{brandNo}/stored-value/store-breakdown | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P115 | GET | /biz/management/stored-value/store-issuer-summary | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P116 | GET | /biz/stores/{storeNo}/stored-value/store-summary | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P117 | GET | /biz/management/stored-value/activities/{activityNo}/summary | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P118 | GET | /biz/management/stored-value/financial-resources | 仅实际有 read 权限的发行方；保留原字段，增加同一发行方 canGenerate | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P119 | GET | /biz/management/stored-value/settlement-bills | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P120 | POST | /biz/management/stored-value/settlement-bills/generations | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P121 | GET | /biz/management/stored-value/settlement-bills/{billNo} | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P122 | GET | /biz/management/stored-value/settlement-bills/{billNo}/items | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P123 | GET | /biz/management/stored-value/settlement-bills/{billNo}/events | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P124 | GET | /biz/management/stored-value/settlement-bills/{billNo}/payments | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P125 | POST | /biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P126 | POST | /biz/management/stored-value/settlement-bills/{billNo}/disputes | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P127 | POST | /biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P128 | POST | /biz/management/stored-value/settlement-bills/{billNo}/adjustments | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P129 | POST | /biz/management/stored-value/settlement-bills/{billNo}/payments | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P130 | GET | /biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P131 | POST | /biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
-| P132 | POST | /biz/management/stored-value/settlement-payments/{paymentNo}/voids | 实际 Java DTO，金额为最小货币单位 | Core/BFF → Pay | managementAccess.authenticated；服务内核验实际 BRAND/STORE/ENTITY 资源权限 | P6 compatibility |
 
 ## P6 业务闭环增量接口
 
 | 编号 | 方法 | 路径 | 请求/返回 | 所属模块 | 权限 | 状态 |
 |---|---|---|---|---|---|---|
-| P133 | GET | /biz/management/stored-value/financial-capability | 实际能力和阻断原因 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P134 | GET | /biz/management/stored-value/settlement-bills/{billNo}/actions | 按账单双方实际主体权限返回动作 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P135 | POST | /biz/entity/stored-value/financial-permissions | 主体所有人显式准备财务权限（entityNo 走请求体，09-API设计 §0.6） | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P136 | POST | /biz/management/stores/{storeNo}/stored-value/financial-brand-changes | Start + Idempotency-Key；Core 持久原单 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P137 | GET | /biz/management/stored-value/financial-brand-changes/{changeNo} | 金融品牌变更状态与暂存标记 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P138 | POST | /biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions | 按原单恢复，不新建资金操作 | Core/BFF → Merchant/Pay | managementAccess.authenticated；实际门店、品牌与主体分别授权 | P6 closure |
-| P139 | GET | /biz/management/stores/{storeNo}/stored-value/financial-brand-change-original | managementNo/commandKey → 原请求定位，未建单返回 original=null | Core/BFF → Merchant | managementAccess.authenticated；实际操作人和门店授权 | P6 closure |
-| P140 | POST | /biz/stored-value/issuer/configuration-versions | VersionRequest(issuerNo,managementNo,configuration) + Idempotency-Key → 已有发行主体保存新配置版本；编号走请求体（09-API设计 §0.6），原路径 /biz/management/stored-value/issuers/{issuerNo}/configuration-versions 已删 | Core/BFF → Pay | managementAccess.authenticated；实际发行主体配置授权 | n_base 编号不进路径 |
 
 首批商家券迁移计划传 `cohort=UNUSED_MERCHANT_COUPONS`。按冻结快照核验整族券的来源、模板版本及零核销记录；省略该字段沿用已有计划契约。门店限定单发行版改传 `UNUSED_STORE_COUPONS`；同族使用多个有据发行版时传 `UNUSED_VERSIONED_COUPONS`。指定范围由 Core 冻结清单提供，报价只向命中门店分摊。多版本批次按原实例确认核销规则及累计敞口。商家定向发放与 PMT 领券中心的领取入口接受可选 `Idempotency-Key`，同一次操作重试应复用原键。详见[首批商家自发券的实施范围](design/数据库设计/库/07-会员营销库.md#首批商家自发券的实施范围)。
 

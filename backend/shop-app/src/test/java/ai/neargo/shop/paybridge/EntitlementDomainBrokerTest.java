@@ -28,19 +28,17 @@ import static org.mockito.Mockito.when;
 
 /**
  * 权益切到中间件（ADR-067 第 4 步）。规则“一个消费者收的类型要么全进名单要么全不进”
- * 顺着储值、权益通知两个订阅外推，名单是 8 个类型；每个消费者都整套收到。
+ * 名单是 4 个类型；每个消费者都整套收到。
  */
 @DisplayName("权益经中间件投递")
 class EntitlementDomainBrokerTest {
 
     static final Set<String> TYPES = Set.of(
             "ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED",
-            "STORED_VALUE_RECHARGE_PREPARED",
-            "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED",
             "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED");
 
     @Test
-    @DisplayName("默认名单包含这 8 个类型")
+    @DisplayName("默认名单包含这 4 个类型")
     void defaultRelayListContainsEntitlementEvents() throws Exception {
         var sources = new YamlPropertySourceLoader().load("app", new ClassPathResource("application.yml"));
         String raw = String.valueOf(sources.getFirst().getProperty("shop.events.outbox-event-types"));
@@ -58,7 +56,6 @@ class EntitlementDomainBrokerTest {
             @Override public void subscribe(BrokerSubscription s, Consumer<BrokerMessage> h) { subs.put(s, h); }
         };
         OutboxConsumer[] consumers = {
-                mock(StoredValueRechargeEventConsumer.class, CALLS_REAL_METHODS),
                 mock(EntitlementNotificationSubscriber.class, CALLS_REAL_METHODS),
                 mock(EntitlementOrderUseDecisionConsumer.class, CALLS_REAL_METHODS)};
         var props = new BrokerProperties();
@@ -70,11 +67,7 @@ class EntitlementDomainBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription("stored-value-recharge-recovery", Set.of("STORED_VALUE_RECHARGE_PREPARED",
-                        "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED"), true, false,
-                        BrokerSubscription.Lane.DURABLE),
-                new BrokerSubscription("entitlement-notification", Set.of("ENTITLEMENT_GRANTED", "ENTITLEMENT_USED",
-                        "STORED_VALUE_CREDITED"), true, false, BrokerSubscription.Lane.DURABLE),
+                new BrokerSubscription("entitlement-notification", Set.of("ENTITLEMENT_GRANTED", "ENTITLEMENT_USED"), true, false, BrokerSubscription.Lane.DURABLE),
                 new BrokerSubscription("entitlement-order-use-decision",
                         Set.of("ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED"), true, false,
                         BrokerSubscription.Lane.DURABLE));

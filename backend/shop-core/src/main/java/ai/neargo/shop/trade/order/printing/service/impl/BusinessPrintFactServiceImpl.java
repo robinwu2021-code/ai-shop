@@ -7,8 +7,6 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
-import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
 import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
@@ -38,20 +36,6 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                                    ObjectMapper json, OutboxEventBus events) {
         this.rows=rows; this.orders=orders; this.items=items; this.storeOrders=storeOrders; this.refundRows=refundRows;
         this.json=json; this.events=events;
-    }
-
-    @Transactional(propagation=Propagation.MANDATORY)
-    public PrintFactRef recordRecharge(StoredValueReceiptConfirmed e) {
-        PayEntitlementEventCodec.validate(e);
-        var fields=new LinkedHashMap<String,Object>();
-        fields.put("rechargeNo",e.rechargeNo());
-        fields.put("accountNo",e.accountNo());
-        fields.put("principalAmount",money(e.principalAmountMinor(),e.currency()));
-        fields.put("giftAmount",money(e.giftAmountMinor(),e.currency()));
-        fields.put("balanceAfter",money(e.balanceAfterMinor(),e.currency()));
-        return save(e.tenantNo(),e.entityNo(),e.storeNo(),"RECHARGE",e.rechargeNo(),null,null,
-                "RECHARGE_RECEIPT","RECHARGE_CONFIRMED",Instant.ofEpochMilli(e.occurredAt()),
-                e.currency(),fields,List.of(),json.writeValueAsString(e),List.of());
     }
 
     /** Called only after the owner has completed cash and all benefit obligations, in its transaction. */

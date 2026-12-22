@@ -80,8 +80,6 @@ class BizEndpointPermTest {
                     "/biz/store-orders/refund",
                     // Pocket 离线号段（22 号 D1）：登录到门店即可领，只开放注册表 offline=Y 的前缀，号码不是凭证
                     "/biz/number/segment/allocate",
-                    // 储值金退款（22 号 D8）：同上，有 mch:pay:refund 或凭店长授权单，控制器内判
-                    "/biz/stored-value/consumptions/order/{orderNo}/refund",
                     // 退出登录：作用对象是当前会话本身
                     "/biz/auth/logout",
                     // 设/查自己的登录密码：作用对象是**调用者本人**（SecurityUtils.currentUserNo），
@@ -622,43 +620,6 @@ class BizEndpointPermTest {
                     // 只能改库存的角色（配送员、客服）建不了品，也就用不上标准品
                     put("/biz/spu-std", BizPerms.GOODS);
 
-                    put("/biz/stored-value/context", BizPerms.SV_PLAN_READ);
-                    put("/biz/stored-value/plans", BizPerms.SV_PLAN_MANAGE);
-                    put("/biz/stored-value/plans/{planNo}", BizPerms.SV_PLAN_READ);
-                    put("/biz/stored-value/plans/{planNo}/status", BizPerms.SV_PLAN_MANAGE);
-                    put("/biz/stored-value/account-directory", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/accounts/{accountRef}", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/records", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/records/{recordNo}", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/plan-recharges", BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/plan-recharges/{rechargeNo}", BizPerms.SV_RECHARGE_READ);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/submit",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/receive",
-                            BizPerms.SV_RECHARGE_RECEIVE);
-                    put(
-                            "/biz/stored-value/plan-recharges/{rechargeNo}/cancel",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/plan-recharges/resolve", BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/cancel-create",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/accounts", BizPerms.SV_ACCOUNT_READ);
-                    put("/biz/stored-value/consumptions", BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/preview", BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/recharges", BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stored-value/recharges/{rechargeNo}", BizPerms.SV_RECHARGE_READ);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/cancel",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/submit",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put(
-                            "/biz/stored-value/recharges/{rechargeNo}/receive",
-                            BizPerms.SV_RECHARGE_RECEIVE);
 
                     // ---- 营销与报价：都是对钱的承诺 ----
                     put("/biz/groups", BizPerms.CAMPAIGN);
@@ -917,21 +878,6 @@ class BizEndpointPermTest {
                      */
                     put("/biz/plan", BizPerms.STORE_ADMIN);
                     put("/biz/plan/trial", BizPerms.STORE_ADMIN);
-                    // P5 wallet reads and consumption recovery keep their existing scoped business
-                    // permissions.
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts",
-                            BizPerms.SV_ACCOUNT_READ);
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records",
-                            BizPerms.SV_ACCOUNT_READ);
-                    put(
-                            "/biz/stored-value/consumptions/orders/{orderNo}",
-                            BizPerms.SV_CONSUME_CREATE);
-                    put(
-                            "/biz/stored-value/consumptions/orders/{orderNo}/cancel",
-                            BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/consumptions/resolve", BizPerms.SV_CONSUME_CREATE);
 
                     // The syntax parser also recognizes fully qualified mapping/permission
                     // annotations.
@@ -957,37 +903,7 @@ class BizEndpointPermTest {
                     put("/biz/pricing-manual-adjustments/{no}:quote", BizPerms.CAMPAIGN);
                     // PUT 课税别与商家税配置同码；GET 在方法上仍是 biz:stock（店员看商品要看到课税别）
                     put("/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy", BizPerms.PRICING_TAX_UPDATE);
-                    put(
-                            "/biz/stored-value/plan-recharges/confirm-offline",
-                            BizPerms.SV_RECHARGE_CREATE);
-                    put("/biz/stores/{storeNo}/stored-value/customer-candidates", "biz:customer");
-                    put("/biz/stores/{storeNo}/stored-value/customer-selections", "biz:customer");
                     put("/biz/stores/{storeNo}/members", "biz:customer");
-                    put("/biz/stored-value/customer-candidates", "biz:customer");
-                    put("/biz/stored-value/customer-selections", "biz:customer");
-                    put("/biz/stores/{storeNo}/stored-value/issuers", "pay:sv:account:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/recharge-options",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}",
-                            "pay:sv:recharge:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create",
-                            "pay:sv:recharge:create");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel",
-                            "pay:sv:recharge:create");
-                    put("/biz/stores/{storeNo}/stored-value/issuer-records", "pay:sv:account:read");
-                    put(
-                            "/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}",
-                            "pay:sv:account:read");
 
                     // ALL batch: exact original grants; plugin routes are inspected, never made
                     // public.

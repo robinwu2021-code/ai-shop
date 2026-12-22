@@ -78,9 +78,6 @@ class MpEndpointAuthTest {
             "POST /mp/orders/{orderNo}/entitlement-authorizations",
             "GET /mp/entitlement-service-orders",
             "GET /mp/entitlement-service-orders/{serviceOrderNo}",
-            "GET /mp/stored-value/stores",
-            "GET /mp/stored-value/store/{storeNo}/records",
-            "GET /mp/stored-value/consumptions",
             "POST /mp/user/login/phone",
             "GET /mp/after-sale",
             "GET /mp/after-sale/{afterSaleNo}",
@@ -113,10 +110,6 @@ class MpEndpointAuthTest {
             // Current buyer-owned points contract; the retired singular endpoints have no handlers.
             "GET /mp/order/{orderNo}/points-state",
             "POST /mp/order/points-quote",
-            "GET /mp/stored-value/issuers",
-            "GET /mp/stored-value/issuer-records",
-            "GET /mp/stored-value/records/locate",
-            "GET /mp/stored-value/notification-capability",
             "GET /mp/store/{no}/frequent",
             "GET /mp/ticket",
             "GET /mp/ticket/{ticketNo}",
@@ -544,14 +537,8 @@ class MpEndpointAuthTest {
             case "PATCH" -> MockMvcRequestBuilders.patch(url);
             default -> MockMvcRequestBuilders.get(url);
         };
-        if (endpoint.equals("GET /mp/stored-value/consumptions")) {
-            // Query arguments, like PROBE_BODY, must reach the authentication layer rather than fail binding.
-            req.param("entityNo", "M1").param("storeNo", "S1");
-        }
         try {
             if (endpoint.equals("GET /mp/points/entries")) req.param("typeCode", "TYPE");
-            if (endpoint.equals("GET /mp/stored-value/records/locate")) req.param("focusDocumentNo", "PROBE-DOCUMENT");
-            if (endpoint.equals("GET /mp/stored-value/issuer-records")) req.param("issuerRef", "PROBE-ISSUER");
             return mvc().perform(req.header("Idempotency-Key", "AUTH-PROBE").contentType(MediaType.APPLICATION_JSON)
                             .content(PROBE_BODY.getOrDefault(endpoint, "{}")))
                     .andReturn().getResponse().getStatus();

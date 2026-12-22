@@ -82,8 +82,7 @@ class BrandFixture {
         return chains.create(owner,new ManagementModels.ChainCreate(m,name,no(brand,"brandNo"),"E1"),"chain-"+name);
     }
     ai.neargo.shop.merchant.chain.ChainService chains() {
-        return new ai.neargo.shop.merchant.chain.impl.ChainServiceImpl(repo,scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",repo.json),
-            (a,e,s)->new ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort.Impact(true,false,0,0,0,0),numbers());
+        return new ai.neargo.shop.merchant.chain.impl.ChainServiceImpl(repo,scopes,new ManagementTokenCodec("0123456789abcdefghijklmnopqrstuvwxyz-secret",repo.json),numbers());
     }
     /** 储值、营销仍按「品牌号」入参，值是连锁号（迁移后连锁号 == 原品牌号） */
     String chainNo(String m,String name) { return no(chain(chains(),m,name),"chainNo"); }

@@ -237,11 +237,6 @@ class M8MessageFlowTest {
     @DisplayName("订阅消息授权：同意与**拒绝都要记**（不记会反复弹窗骚扰）")
     void subscribeRecordsBothAcceptAndReject() throws Exception {
         String token = login("18700127015");
-        mvc().perform(get("/mp/stored-value/notification-capability")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.available").value(false))
-                .andExpect(jsonPath("$.data.reasonCode").value("TEMPLATE_UNCONFIGURED"));
         mvc().perform(post("/mp/message/subscribe").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"templateIds\":[\"unconfigured-template\"],\"accepted\":true}"))
