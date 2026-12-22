@@ -16,7 +16,7 @@ import java.util.List;
 public interface ServiceDefinitionPort {
     /** 默认行的 SKU 号。 */
     String DEFAULT_SKU = "";
-    /** 定义行状态：生效。 */
+    /** 定义行状态（{@code prd_service_definition.status}）：生效。 */
     String ACTIVE = "ACTIVE";
     /** 定义行状态：停用。 */
     String INACTIVE = "INACTIVE";

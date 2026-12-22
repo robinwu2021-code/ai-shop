@@ -3,6 +3,7 @@ package ai.neargo.shop.product.port;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -377,7 +378,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                     g.getTitle(), g.getCover(), sku.getSpec(), g.getType(), g.getCategoryNo(),
                     price,
                     Math.max(available, 0),
-                    Integer.valueOf(1).equals(g.getOnSale()) && "APPROVED".equals(g.getAuditStatus())
+                    Integer.valueOf(1).equals(g.getOnSale()) && GoodsKinds.APPROVED.equals(g.getAuditStatus())
                             && !offHere.contains(sku.getGoodsNo()),
                     readList(g.getFulfillments()),
                     g.getGroupPriceMinor(), g.getGroupMinCount(),
@@ -468,7 +469,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
          */
         Map<String, Object> row = goodsMapper.selectMaps(Wrappers.<PrdGoods>query()
                         .select("COUNT(*) AS cnt", "MIN(updated_at) AS oldest")
-                        .eq("audit_status", "AUDITING")
+                        .eq("audit_status", GoodsKinds.AUDITING)
                         .eq("deleted", 0))
                 .stream().findFirst().orElse(Map.of());
 
