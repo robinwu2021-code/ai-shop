@@ -28,11 +28,14 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(7);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(8);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
             assertThat(count(root, fresh, "ord_pos_hold")).as("V7（零售 T1.4）：空库建出挂单表").isEqualTo(1);
+            for (String table : new String[]{"ord_cash_shift", "ord_cash_entry", "ord_cash_count", "ord_day_close"}) {
+                assertThat(count(root, fresh, table)).as("V8（零售 T2.4）：空库建出 " + table).isEqualTo(1);
+            }
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
@@ -64,7 +67,7 @@ class TradeSchemaMysqlTest {
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V7").isEqualTo(6);
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V8").isEqualTo(7);
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

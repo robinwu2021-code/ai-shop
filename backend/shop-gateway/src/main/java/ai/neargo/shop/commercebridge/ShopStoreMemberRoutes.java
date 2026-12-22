@@ -23,6 +23,11 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/register/products"),
             HostRoute.of("GET,POST", "/biz/register/holds"),
             HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
+            // 班次、钱箱、日结（TDD-班次钱箱日结上服务端 §2.6）
+            HostRoute.of("POST", "/biz/cash-shift/(?:open|close)"),
+            HostRoute.of("GET", "/biz/cash-shift/(?:current|get|list)"),
+            HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
+            HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
