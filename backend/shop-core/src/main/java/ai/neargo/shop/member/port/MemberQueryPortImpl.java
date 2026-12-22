@@ -9,7 +9,6 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.PersonPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
