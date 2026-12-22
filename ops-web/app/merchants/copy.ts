@@ -375,6 +375,7 @@ const zh = {
 
   settleReady: "已报备",
   settleNotReady: "未报备",
+  settleUnknown: "暂时查不到",
   fieldPickupIntent: "承接自提点",
   pickupWanted: "申请人愿意承接（需另行建点）",
   pickupNo: "否",
@@ -1074,6 +1075,7 @@ const en: typeof zh = {
 
   settleReady: "Registered",
   settleNotReady: "Not registered",
+  settleUnknown: "Unavailable right now",
   fieldPickupIntent: "Pickup point",
   pickupWanted: "Willing to host (point set up separately)",
   pickupNo: "No",

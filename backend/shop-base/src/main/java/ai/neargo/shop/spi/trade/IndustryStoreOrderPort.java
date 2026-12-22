@@ -46,9 +46,17 @@ public interface IndustryStoreOrderPort {
     /**
      * @param storeOrderNo 门店订单号
      * @param status       AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED（门店销售单的对外状态）
+     * @param paidMinor    收进来的合计，退款不减
+     * @param refundedMinor 退成的累计；净收 = {@code paidMinor − refundedMinor}
      */
     record View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
-            long paidMinor) {
+            long paidMinor, long refundedMinor) {
+        /** 没退过款 */
+        public View(String storeOrderNo, String clientOrderNo, String status, String currency, long totalMinor,
+                long paidMinor) {
+            this(storeOrderNo, clientOrderNo, status, currency, totalMinor, paidMinor, 0);
+        }
+
         /** 对外状态：已建单、未付清。 */
         public static final String AWAITING_PAYMENT = "AWAITING_PAYMENT";
         /** 对外状态：已付清。 */

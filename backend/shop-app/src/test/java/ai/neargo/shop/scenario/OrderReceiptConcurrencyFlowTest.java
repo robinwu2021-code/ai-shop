@@ -44,7 +44,7 @@ class OrderReceiptConcurrencyFlowTest {
     @Test
     void concurrentManualAndAutoCompleteAndLogOnlyOnce() throws Exception {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis();
         OrderReceiptFixture.due(jdbc, sub, now - 20L * 86_400_000L);
         synchronizeLockEntry(sub);
@@ -55,62 +55,26 @@ class OrderReceiptConcurrencyFlowTest {
             two.get(20, TimeUnit.SECONDS);
         }
         assertCompletedOnce(sub);
-        assertThat(packageStatus(shipment)).isEqualTo("RECEIVED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_status_log WHERE aggregate_no=? "
-                + "AND aggregate_type='SHIPMENT' AND status='RECEIVED'", Long.class, shipment)).isEqualTo(1);
-    }
-
-    @Test
-    void lastTwoHistoricalPackagesConcurrentlyConverge() throws Exception {
-        String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String first = OrderReceiptFixture.ship(shipping, sub);
-        String second = OrderReceiptFixture.extraPackage(jdbc, sub);
-        String last = OrderReceiptFixture.extraPackage(jdbc, sub);
-        receipts.confirmReceipt(sub, first, OrderActor.buyer(BUYER));
-        assertThat(status(sub)).isEqualTo("FULFILLING");
-        synchronizeLockEntry(sub);
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var one = pool.submit(() -> receipts.confirmReceipt(sub, second, OrderActor.buyer(BUYER)));
-            var two = pool.submit(() -> receipts.confirmReceipt(sub, last, OrderActor.buyer(BUYER)));
-            one.get(20, TimeUnit.SECONDS);
-            two.get(20, TimeUnit.SECONDS);
-        }
-        assertCompletedOnce(sub);
-        assertThat(packageStatus(second)).isEqualTo("RECEIVED");
-        assertThat(packageStatus(last)).isEqualTo("RECEIVED");
-    }
-
-    @Test
-    void wholeOrderReceiptIncludesAllHistoricalLivePackagesAtomically() {
-        String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String first = OrderReceiptFixture.ship(shipping, sub);
-        String last = OrderReceiptFixture.extraPackage(jdbc, sub);
-        receipts.confirmCurrent(sub, OrderActor.buyer(BUYER));
-        assertCompletedOnce(sub);
-        assertThat(packageStatus(first)).isEqualTo("RECEIVED");
-        assertThat(packageStatus(last)).isEqualTo("RECEIVED");
     }
 
     @Test
     void explicitBuyerCannotBypassActualParentOwnershipWithoutAmbientScope() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         jdbc.update("UPDATE ord_pay_group SET user_no='RC-OTHER-BUYER' WHERE pay_group_no=?", "O-" + sub);
-        assertThatThrownBy(() -> receipts.confirmReceipt(sub, shipment, OrderActor.buyer(BUYER)))
+        assertThatThrownBy(() -> receipts.confirmCurrent(sub, OrderActor.buyer(BUYER)))
                 .isInstanceOf(BizException.class);
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
         assertThat(status(sub)).isEqualTo("FULFILLING");
     }
 
     @Test
-    void currentRefundedStatePreventsAutoReceiptAndPackageChanges() {
+    void currentRefundedStatePreventsAutoReceipt() {
         String sub = OrderReceiptFixture.seed(jdbc, BUYER);
-        String shipment = OrderReceiptFixture.ship(shipping, sub);
+        OrderReceiptFixture.ship(shipping, sub);
         long now = System.currentTimeMillis();
         OrderReceiptFixture.due(jdbc, sub, now - 20L * 86_400_000L);
         jdbc.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", sub);
         assertThat(auto.completeAuto(sub, now, 15, 7)).isFalse();
-        assertThat(packageStatus(shipment)).isEqualTo("CREATED");
         assertThat(status(sub)).isEqualTo("REFUNDED");
     }
 
@@ -135,8 +99,4 @@ class OrderReceiptConcurrencyFlowTest {
     }
     private String status(String no) {
         return jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, no);
-    }
-    private String packageStatus(String no) {
-        return jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, no);
-    }
-}
+    }}

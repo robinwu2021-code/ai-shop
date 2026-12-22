@@ -49,7 +49,22 @@ public record CreateStaffDiningOrderReq(
         @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
                 @JsonInclude(JsonInclude.Include.NON_NULL)
                 @Size(max = 32)
-                String tableNo) {
+                String tableNo,
+        /** 整单备注（可空）。 */
+        @JsonDeserialize(using = MaterialCatalogFacts.TextDeserializer.class)
+                @JsonInclude(JsonInclude.Include.NON_NULL)
+                @Size(max = 200)
+                @Pattern(regexp = "[^\\p{Cntrl}]*")
+                String note) {
+    public CreateStaffDiningOrderReq {
+        note = note == null || note.isBlank() ? null : note.strip();
+    }
+
+    public CreateStaffDiningOrderReq(String buyer, String cart, long version, String quote, String digest,
+            String mode, String party, String table) {
+        this(buyer, cart, version, quote, digest, mode, party, table, null);
+    }
+
     public CreateStaffDiningOrderReq(
             String buyer, String cart, long version, String quote, String digest, String mode) {
         this(buyer, cart, version, quote, digest, mode, null, null);
@@ -65,7 +80,7 @@ public record CreateStaffDiningOrderReq(
      * consent.
      */
     public CreateDiningOrderReq order() {
-        return new CreateDiningOrderReq(cartNo, version, quoteNo, confirmationDigest, payMode);
+        return new CreateDiningOrderReq(cartNo, version, quoteNo, confirmationDigest, payMode, note);
     }
 
     @JsonAnySetter

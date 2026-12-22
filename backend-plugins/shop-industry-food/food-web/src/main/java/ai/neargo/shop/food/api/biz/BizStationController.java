@@ -71,14 +71,14 @@ public class BizStationController {
         return service.updateStation(c.merchantNo(),storeNo,number,SecurityUtils.currentUserNo(),req,key);
     }
     @GetMapping("/biz/x/food/stores/{storeNo}/stations/{configNo}")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.GOODS + "','" + BizPerms.ORDER_VIEW + "')")
     public GetStationVO getStation(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @PathVariable("configNo") @NotBlank @Size(max=32) String number,HttpServletRequest request) {
         queryFields(request,Set.of()); var c=requireStore(storeNo,request);
         return service.getStation(c.merchantNo(),storeNo,number);
     }
     @GetMapping("/biz/x/food/stores/{storeNo}/stations")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.GOODS + "','" + BizPerms.ORDER_VIEW + "')")
     public PageData<StationVO> listStations(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @RequestParam(value="page",required=false) Integer page,
             @RequestParam(value="size",required=false) Integer size,

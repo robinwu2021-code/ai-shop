@@ -1,15 +1,12 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.OtpStore;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -227,16 +224,6 @@ class RetailItemBenefitFlowTest {
         assertThat(jdbc.queryForObject("select activity_no from ord_item where pay_group_no=?", String.class, order))
                 .isEqualTo(act);
         assertThat(used(act, "quota_used")).isPositive();
-    }
-
-    @Test
-    void ordinaryPriceOfferKeepsItsUnsupportedTriggerRejection() {
-        String act = activity(false, 700L, 2_000L);
-        jdbc.update("update pmt_activity set trigger_type='CUTOFF' where activity_no=?", act);
-        assertThat(campaigns.flashPrices(List.of(goods))).containsEntry(goods, 700L);
-        assertThatThrownBy(() -> campaigns.flashOffersFor("U-R01", List.of(goods)))
-                .isInstanceOfSatisfying(BizException.class,
-                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION));
     }
 
     private String activity(boolean gift, long price, long budget) {

@@ -161,6 +161,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 自动开票走真实 {@code InvoiceAutoIssueConsumer}；支付域的「已成功支付单」用替身（{@link FakeCollections}）。
  */
 @SpringJUnitConfig(StoreOrderMysqlTest.Config.class)
+@org.springframework.test.annotation.DirtiesContext // 收尾删库，上下文不留给同配置的用例
 class StoreOrderMysqlTest {
 
     static final Scope CLERK = new Scope("E1", "S1", "U1", false, false);
@@ -3555,15 +3556,22 @@ class StoreOrderMysqlTest {
                     + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1)");
             return ds;
         }
+
+        /** 删掉随机库；同一个 JVM 里后面的测试类再要时重新建 */
+        static synchronized void drop() {
+            if (!created) return;
+            var jdbc = new JdbcTemplate(new DriverManagerDataSource(URL, USER, PASS));
+            jdbc.execute("DROP DATABASE " + SCHEMA);
+            jdbc.execute("DROP DATABASE IF EXISTS " + SCHEMA + "_platform");
+            created = false;
+            ds = null;
+            platform = null;
+        }
     }
 
     @AfterAll
     static void dropSchema() {
-        if (Db.created) {
-            var jdbc = new JdbcTemplate(new DriverManagerDataSource(Db.URL, Db.USER, Db.PASS));
-            jdbc.execute("DROP DATABASE " + Db.SCHEMA);
-            jdbc.execute("DROP DATABASE IF EXISTS " + Db.SCHEMA + "_platform");
-        }
+        Db.drop();
     }
 
     /** 发票域替身：预存买受人与有效发票；载具号格式不对按发票域的口径回 26004（真实校验在 TwBuyerRules） */
@@ -3737,6 +3745,12 @@ class StoreOrderMysqlTest {
     /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
     /** 订单改造 C8：near-pay 原路退；同一个外部退款号回同一笔 */
     static final class FakeCollectionRefunds implements ai.neargo.shop.spi.pay.CollectionRefundPort {
+        interface Event {
+            void at(String payOrderNo, String refundNo, long amountMinor);
+        }
+
+        /** 应答之前先到的退款事件 */
+        volatile Event arrives;
         final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile String status = "PROCESSING";
         volatile RuntimeException fails;
@@ -3746,6 +3760,7 @@ class StoreOrderMysqlTest {
         public Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
                              String outRefundNo) {
             calls.add(payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            if (arrives != null) arrives.at(payOrderNo, "RF-" + outRefundNo.substring(3, 13), amountMinor);
             if (fails != null) throw fails;
             return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L, failCode, pending);
         }
@@ -3966,6 +3981,25 @@ class StoreOrderMysqlTest {
             return b;
         }
 
+        // 到店服务单按行退款：把退掉的份数记到订单行上
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.OrderItemMapper> refundItemMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
+                ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
+                ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
+                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events) {
+            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events);
+        }
+
         @Bean
         ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts() {
             return mock(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService.class);
@@ -4090,13 +4124,14 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.trade.service.StoreOrderRefundService storeOrderRefunds(SubOrderMapper subs,
                 OfflinePaymentMapper payments, ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
-                FakeCollectionRefunds collectionRefunds, PlatformTransactionManager tx) {
+                FakeCollectionRefunds collectionRefunds, ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLines,
+                PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))
                             .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
-                    tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
+                    serviceLines, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean

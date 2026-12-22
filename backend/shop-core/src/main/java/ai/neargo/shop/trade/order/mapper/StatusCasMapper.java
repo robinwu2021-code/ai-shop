@@ -125,14 +125,6 @@ public interface StatusCasMapper extends TradeSqlMapper {
                     + "AND admission_kind='LEGACY_FUNDED' AND completed_at IS NULL")
     int markOrderCompleted(@Param("no") String no, @Param("at") long at);
 
-    @Select("SELECT status FROM ord_shipment WHERE shipment_no = #{no} LIMIT 1")
-    String shipmentStatus(@Param("no") String no);
-
-    @Update("UPDATE ord_shipment SET status = #{to}, updated_at = #{now}, version = version + 1 "
-            + "WHERE shipment_no = #{no} AND status = #{from}")
-    int casShipment(@Param("no") String no, @Param("from") String from, @Param("to") String to,
-                    @Param("now") LocalDateTime now);
-
     @Select("SELECT status FROM ord_after_sale WHERE after_sale_no = #{no} LIMIT 1")
     String afterSaleStatus(@Param("no") String no);
 

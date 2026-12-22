@@ -454,10 +454,6 @@ export const ENDPOINTS: Record<keyof MerchantApi, EndpointDef> = {
   mReplyReview: { method: "POST", path: "/biz/review/:reviewNo/reply", auth: true, summary: "回复评价" },
   mAppealReview: { method: "POST", path: "/biz/review/:reviewNo/appeal", auth: true, summary: "申诉差评" },
 
-  mCampaignList: { method: "GET", path: "/biz/campaign", auth: true, summary: "营销活动列表" },
-  mSaveCampaign: { method: "POST", path: "/biz/campaign", auth: true, summary: "新建/编辑活动" },
-  mToggleCampaign: { method: "POST", path: "/biz/campaign/:campaignNo/toggle", auth: true, summary: "活动启停" },
-
   mCustomers: { method: "GET", path: "/biz/customers", auth: true, summary: "客户与复购（跨店总览在用）" },
   // 会员（P1）：客户页的升级版。沿用 biz:customer，不新造权限码
   mMembers: { method: "GET", path: "/biz/members", auth: true, summary: "会员列表（筛选+分页）" },

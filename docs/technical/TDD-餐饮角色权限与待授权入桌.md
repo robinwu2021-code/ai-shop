@@ -1,0 +1,138 @@
+# TDD-餐饮角色权限与待授权入桌
+
+状态：已实现（未部署）
+关联需求：`docs/technical/design/餐饮系统-功能清单与代码对齐.md` §6 T04、T05，§7.2 第 2 项（用户已同意按建议做）
+创建：2026-12-22 · 最后更新：2026-12-22
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 需求（一句话） | 落点 |
+|---|---|---|
+| AC1 | 服务员能开台、点菜、上菜、申请退菜 | 模板 `FNB_WAITER`；五个读取接口与退菜申请放宽权限 |
+| AC2 | 服务员不能批准退菜，也不能改菜单、工位、沽清、门店设定 | 批准与写入接口的权限不动 |
+| AC3 | 收银员能结账收款 | 模板 `FNB_CASHIER` |
+| AC4 | 原来凭 `biz:goods`、`biz:store`、`biz:aftersale` 能用的人照旧能用 | `canAnyBiz(原权限, 新权限)` |
+| AC5 | 顾客扫码后，店员看得到谁在等入哪张桌 | `session/waiting/list` |
+| AC6 | 授权后能点菜；拒绝后不能点菜，也不能再授权 | `session/authorize`（不动）、`session/reject` |
+| AC7 | 重复拒绝返回同一结果 | 会话的 `scope` 记为已拒绝 |
+| AC8 | 过期的不显示；别的门店、别的主体看不到也拒绝不了 | 查询与更新都带主体、门店条件 |
+| AC9 | 推送信号带会话号，不带个资 | `SESSION:<会话号>` 放进桌面信号的 `refs` |
+
+**孤立项**：无。
+
+## §1 现状与影响面
+
+- 可直接复用：`PermChecker.canAnyBiz`（桌台读取已在用）；角色模板表与发布投影（`TDD-商家角色模板与自主授权`）；`fnb_guest_session.revoked_at`，购物车、菜单、开台、授权都已检查它。
+- 会被改到：`food-web` 五个控制器的注解；入桌服务、内部接口与远程实现；桌面同步消费者。
+- 不受影响：退菜服务（T09 再改）、购物车、点单、收款、零售与美业；库表结构。
+
+## §2 方案
+
+### 契约变更
+
+**权限**（注解里原权限写在前面，缺权限时的提示仍是原来那条）
+
+| 接口 | 原来 | 现在 |
+|---|---|---|
+| GET `/biz/x/food/stores/{storeNo}/catalog` | `biz:goods` | `biz:goods` 或 `biz:order:view` |
+| GET `/biz/x/food/stores/{storeNo}/stations`、`…/stations/{configNo}` | `biz:goods` | 同上 |
+| GET `/biz/x/food/stores/{storeNo}/sales-restrictions` | `biz:goods` | 同上 |
+| POST `/biz/x/food/store-policy/get`、GET `/biz/x/food/stores/{storeNo}/policy` | `biz:store` | `biz:store` 或 `biz:order:view` |
+| POST `/biz/x/food/batches/{batchNo}/business-returns` | `biz:aftersale` | `biz:aftersale` 或 `biz:verify` |
+
+旧路径 `stores/{storeNo}/policy` 与 `store-policy/get` 同义，Pocket 仍在调用，一起放宽。
+退菜申请用 `biz:verify`：开台、送单用的就是它，能送单的人就能申请退菜。
+批准（`:approve`）、撤回（`:cancel`）、关联替换单（`:link-replacement`）仍要 `biz:aftersale`。
+批准接口不接收店长授权单，签发授权单时批准人自己必须持有该权限且不能是申请人，所以服务员走授权单也批不了自己的申请。
+
+**端点**（都是 POST，门店取当前登录门店，请求体不带 `storeNo`，与 `session/authorize` 一致）
+
+`POST /biz/x/food/session/waiting/list`，权限 `biz:order:view`
+- 请求：`page`（默认 1）、`size`（默认 20，最多 100）
+- 返回：`{records, total, page, size}`；每行 `sessionNo`、`version`、`tableNo`、`waitingSince`（UTC 时刻），先到的在前
+- 「在等」指：扫过桌码、还没挂到预点单、没撤销、没过期，而且不是先付店的桌车会话（那种不用授权就能点）。扫码时桌上还没开台的也算
+
+`POST /biz/x/food/session/reject`，权限 `biz:verify`，要 `Idempotency-Key`
+- 请求：`sessionNo`、`version`（列表给的）
+- 返回：`sessionNo`、`version`（加一后）、`status`＝`REJECTED`
+- 已拒绝过的会话再拒绝，不论换键还是换人，都返回同一结果，不再记审计、不再推送
+- 不存在、别的门店、已过期、因其他原因已撤、先付桌车会话：10404；已经授权，或版本不符：10409
+- 拒绝只针对这一次扫码。顾客重新扫码会得到新会话，再次出现在列表里
+
+**库表**：不加列。拒绝时写 `revoked_at`，并把 `scope` 改为 `["REJECTED"]`，用来和其他撤销区分。
+
+**角色模板**：`backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql`，全量开放，适用行业 `FOOD`。
+
+| 模板 | 权限 | 用在哪 |
+|---|---|---|
+| `FNB_WAITER` 餐饮服务员 | `biz:order:view` | 看桌台、预点单、菜单、工位、沽清、门店设定、待入桌列表 |
+| | `biz:verify` | 开台、点菜送单、清台、授权或拒绝入桌、申请退菜 |
+| | `biz:receive` | 上菜、催菜、接收推送 |
+| `FNB_CASHIER` 餐饮收银员 | `biz:order:view`、`biz:receive` | 看单、接收推送 |
+| | `biz:order:create` | 结账建单（`checks/checkout`） |
+| | `mch:pay:collect` | 电子收款 |
+| | `pay:cash:receive` | 现金实收 |
+| | `pos:shift:own` | 开班、交自己的班 |
+| | `biz:verify` | 先付店由收银台开单送单；后付店收款后清台 |
+
+现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把两个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`，餐饮门店的角色列表直接出现，分给员工即可。
+`mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到「餐饮收银员」。
+
+**推送**：入桌变化的桌面信号 `refs` 增加 `SESSION:<会话号>`，事件动作增加 `REJECTED`。会话号不是访问凭证，也不含个资。
+
+i18n、配置项：无。
+
+### 模块设计
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `food-web/…/api/biz/Biz{Catalog,Station,SalesRestriction,StoreOperationPolicy,BusinessReturn}Controller` | 放宽注解 |
+| 修改 | `food-web/…/api/biz/BizTableTokenController` | 两个新端点，与 `session/authorize` 同处 |
+| 新增 | `food-api/…/dto/{WaitingSessionVO,SessionRejectionVO}` | 返回结构 |
+| 修改 | `food-api/…/dto/SessionCommands`、`service/DiningSessionService`、`spi/DiningSessionInternalApi` | 契约 |
+| 修改 | `food-core/…/DiningSessionServiceImpl` | 列表与拒绝 |
+| 修改 | `food-web/…/RemoteDiningSessionService`、`food-server/…/InternalDiningSessionController` | 独立部署的远程调用 |
+| 修改 | `food-web/…/FoodTableSyncConsumer` | 信号带会话号 |
+| 新增 | `db/n_base/V8__food_role_templates.sql` | 两个模板 |
+
+列表只看最近一天更新过的会话（会话最长 30 分钟），让 `(entity_no, store_no, updated_at)` 索引用得上。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC1 AC2 | `FoodRolePermissionTest#waiter`：权限取自 V8 种子，经真实安全链与控制器注解，能与不能两个方向 | 通过 |
+| AC2 | 授权单不能自批、批准人须有权限：`BizManagerGrantFlowTest` | 通过 |
+| AC3 | `FoodRolePermissionTest#cashier`：开单、结账走真实注解；收款、现金、交班核对权限码齐全 | 通过 |
+| AC1 AC3 | `scripts/test-role-catalog.sh`：V8 执行、投影成共享角色、重跑、不覆盖运营改动（MySQL 9） | 通过 |
+| AC4 | `FoodRolePermissionTest#originalPermissionsStillWork` | 通过 |
+| AC5 AC8 | `DiningSessionTest#waitingListShowsOnlyThisStoresLiveUnseatedGuestsOldestFirst`、`#prepayGuestsNeedNoApprovalSoTheyAreNeitherListedNorRejected` | 通过 |
+| AC6 | `CartServiceTest#approvedGuestCanOrderWhileRejectedGuestCannot` | 通过 |
+| AC6 AC7 AC8 | `DiningSessionTest#rejectedGuestCannotBeSeatedAndRepeatedRejectionReturnsTheSameResult`、`#onlyALiveWaitingSessionCanBeRejected` | 通过 |
+| AC7 | 授权与拒绝并发只成一个、两人同时拒绝结果相同：`DiningSessionTest#approvalRacingRejectionHasOneWinner`、`#twoStaffRejectingAtOnceGetTheSameResult`（只在 MySQL 跑） | 通过 |
+| AC9 | `FoodTableSyncTest` 信号含 `SESSION:`；远程调用 `RemoteDiningSessionTest`、`InternalDiningSessionApiTest` | 通过 |
+
+权限与入桌服务的用例先在实现前跑红；推送与远程调用的用例是与实现一起补的。`DiningSessionTest`、`CartServiceTest` 在 H2 与本机 MySQL 各跑一遍。
+
+消融（改坏后变红，已还原）：
+- 列表去掉到期条件，过期会话那条红；拒绝去掉「已拒绝先返回」，重复拒绝那条红。
+- 退菜申请改回只认 `biz:aftersale`，`FoodRolePermissionTest#waiter` 红。
+
+没有验证：真实商家在角色列表看到并分配两个模板、独立部署联机、推送到真机。
+
+## §6 对账二 · 设计 → 实现
+
+| 差异 | 说明 |
+|---|---|
+| 设计没列、实际改了 `scripts/test-role-catalog.sh` | 模板种子的 MySQL 验证接在原脚本后面 |
+| 设计没列、实际改了 `docs/api/网关接口清单*.md`、`docs/technical/README.md` | 生成物 |
+
+### 上线步骤
+
+1. 在 `n_base` 执行一次 `V8__food_role_templates.sql`（V7 与 `25-shared-roles.sql` 之后）。
+2. 发布餐饮插件。先执行 SQL 后发布也没有副作用：两个角色只是暂时打不开放宽后的读取接口。
+
+### 需要知道
+
+- `docs/api/food/*` 由固定部署基线的脚本生成，本次不更新。
+- 两个模板只给行业为 `FOOD` 的门店；门店没填行业时看不到。

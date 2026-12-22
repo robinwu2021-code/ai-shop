@@ -5,9 +5,8 @@ import ai.neargo.shop.common.GoodsDesc;
 import ai.neargo.shop.spi.trade.WxShippingPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
+import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Component;
@@ -23,12 +22,10 @@ import java.util.Set;
 public class MybatisShippingUploadSources implements ShippingUploadSources {
     private static final Set<String> CLOSED = Set.of(OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED);
     private final StoreOrderMapper orders;
-    private final ShipmentMapper shipments;
     private final OrderItemMapper items;
 
-    public MybatisShippingUploadSources(StoreOrderMapper orders, ShipmentMapper shipments, OrderItemMapper items) {
+    public MybatisShippingUploadSources(StoreOrderMapper orders, OrderItemMapper items) {
         this.orders = orders;
-        this.shipments = shipments;
         this.items = items;
     }
 
@@ -52,19 +49,15 @@ public class MybatisShippingUploadSources implements ShippingUploadSources {
         if (required.isEmpty() || required.stream().noneMatch(s -> OrdSubOrder.EXPRESS.equals(s.getFulfillment()))) {
             return null;
         }
-        List<OrdShipment> packages = shipments.selectList(Wrappers.<OrdShipment>lambdaQuery()
-                .in(OrdShipment::getSubOrderNo, required.stream().map(OrdSubOrder::getStoreOrderNo).toList())
-                .ne(OrdShipment::getStatus, OrdShipment.VOIDED).orderByAsc(OrdShipment::getShipmentNo));
         List<OrdItem> rows = items.selectList(Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getPayGroupNo, orderNo));
         List<WxShippingPort.ShippingItem> sent = new ArrayList<>();
         for (OrdSubOrder sub : required) {
             if (!OrdSubOrder.EXPRESS.equals(sub.getFulfillment()) || !dispatched(sub)) { continue; }
-            List<OrdShipment> current = packages.stream()
-                    .filter(p -> sub.getStoreOrderNo().equals(p.getSubOrderNo())).toList();
-            if (current.isEmpty() && sub.getExpressNo() != null && !sub.getExpressNo().isBlank()) {
-                sent.add(item(sub, null, sub.getExpressNo(), sub.getExpressCompany(), rows));
-            } else {
-                current.forEach(p -> sent.add(item(sub, p.getShipmentNo(), p.getWaybillNo(), p.getCarrier(), rows)));
+            OrderDispatch current = OrderDispatch.of(sub, rows.stream()
+                    .filter(i -> sub.getStoreOrderNo().equals(i.getStoreOrderNo())).toList());
+            if (current != null || sub.getExpressNo() != null && !sub.getExpressNo().isBlank()) {
+                sent.add(item(sub, current == null ? null : current.shipmentNo(), sub.getExpressNo(),
+                        sub.getExpressCompany(), rows));
             }
         }
         sent.sort(Comparator.comparing(WxShippingPort.ShippingItem::subOrderNo)

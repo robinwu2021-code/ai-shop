@@ -563,7 +563,7 @@
 | POST | `/biz/x/food/task/urge` | POST | `/biz/x/food/task/urge（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/task/void` | POST | `/biz/x/food/task/void（建议）` |  | 餐饮 | 后端缺 |
 
-## F04 點菜（35 个接口，20 处要动）
+## F04 點菜（37 个接口，22 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -578,6 +578,7 @@
 | GET | `/biz/x/commerce/store/orders` | GET | `/biz/x/commerce/store/orders（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
+| GET | `/biz/x/food/business-return` | GET | `/biz/x/food/business-return（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/batches` | GET | `/biz/x/food/store/batches（建议）` |  | 餐饮 | 后端缺 |
@@ -592,6 +593,7 @@
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/place` | POST | `/biz/x/food/batch/place` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/business-return/approve` | POST | `/biz/x/food/business-return/approve（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/cart/archive` | POST | `/biz/x/food/cart/archive` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/cart/create` | POST | `/biz/x/food/cart/create` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/cart/replace-line` | POST | `/biz/x/food/cart/replace-line` |  | 餐饮 | 否 |
@@ -922,7 +924,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 
-## F19 分開付（33 个接口，20 处要动）
+## F19 分開付（35 个接口，22 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -937,6 +939,7 @@
 | GET | `/biz/x/commerce/store/orders` | GET | `/biz/x/commerce/store/orders（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
+| GET | `/biz/x/food/business-return` | GET | `/biz/x/food/business-return（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/settlement` | GET | `/biz/x/food/settlement（建议）` |  | 餐饮 | 后端缺 |
@@ -955,6 +958,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/business-return/approve` | POST | `/biz/x/food/business-return/approve（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/check/get` | POST | `/biz/x/food/check/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/list` | POST | `/biz/x/food/check/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/checks/checkout` | POST | `/biz/x/food/checks/checkout` |  | 餐饮 | 否 |
@@ -974,7 +978,7 @@
 | POST | `/biz/x/food/store-policy/get` | POST | `/biz/x/food/store-policy/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F21 帳單（34 个接口，21 处要动）
+## F21 帳單（36 个接口，23 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -989,6 +993,7 @@
 | GET | `/biz/x/commerce/store/orders` | GET | `/biz/x/commerce/store/orders（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
+| GET | `/biz/x/food/business-return` | GET | `/biz/x/food/business-return（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/settlement` | GET | `/biz/x/food/settlement（建议）` |  | 餐饮 | 后端缺 |
@@ -1007,13 +1012,14 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/business-return/approve` | POST | `/biz/x/food/business-return/approve（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/check/get` | POST | `/biz/x/food/check/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/list` | POST | `/biz/x/food/check/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/print` | POST | `/biz/x/food/check/print` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/checks/checkout` | POST | `/biz/x/food/checks/checkout` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F23 先付單（40 个接口，25 处要动）
+## F23 先付單（42 个接口，27 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1029,6 +1035,7 @@
 | GET | `/biz/x/commerce/store/orders` | GET | `/biz/x/commerce/store/orders（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
+| GET | `/biz/x/food/business-return` | GET | `/biz/x/food/business-return（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/batches` | GET | `/biz/x/food/store/batches（建议）` |  | 餐饮 | 后端缺 |
@@ -1044,6 +1051,7 @@
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/get` | POST | `/biz/x/food/batch/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/business-return/approve` | POST | `/biz/x/food/business-return/approve（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/cart/get` | POST | `/biz/x/food/cart/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/get` | POST | `/biz/x/food/check/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/list` | POST | `/biz/x/food/check/list` |  | 餐饮 | 否 |

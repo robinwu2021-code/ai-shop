@@ -169,6 +169,12 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         route.restore(as.getEntityNo(), restoreNo, as.getPayGroupNo(), items);
     }
 
+    /** 柜台门店订单退完：没有售后单可查，原单号由调用方给（建单预留用的门店订单号） */
+    @Override
+    public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
+        restoreOriginal(restoreNo, originalLockNo, items);
+    }
+
     /** 退款资源的原单回补（用途号不是售后单号）：按 SKU 所属商家分组 */
     @Override
     public RestoreResult restoreOriginal(String purpose, String originalRef, List<SkuQty> items) {

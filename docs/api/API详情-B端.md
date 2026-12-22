@@ -972,97 +972,6 @@ _无字段_
 | `plans` | [`MallPlanCard`](#mallplancard)\[\] | 是 | 适用于该行业的已发布方案。 |
 
 
-### campaign
-
-#### GET `/biz/campaign`
-
-营销活动列表　🔒
-
-**入参**：无
-
-**出参**（`data`）
-
-类型：[`MarketingCampaign`](#marketingcampaign)\[\]
-
-
-#### POST `/biz/campaign`
-
-新建/编辑活动　🔒
-
-**入参**
-
-请求体：[`SaveCampaignReqBody`](#savecampaignreqbody)
-
-_无字段_
-
-**出参**（`data`）
-
-类型：[`MarketingCampaign`](#marketingcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动单号 |
-| `merchantNo` | `string` | 是 | 所属商家。活动是店铺级的，不跨店 |
-| `type` | [`CampaignType`](#campaigntype) | 是 | 活动类型，决定下面哪几个可选字段有意义 |
-| `name` | `string` | 是 | 活动名，展示给用户 |
-| `status` | [`CampaignStatus`](#campaignstatus) | 是 | 活动状态 |
-| `startAt` | `number` | 是 | 生效开始时间 |
-| `endAt` | `number` | 是 | 生效结束时间 |
-| `thresholdMinor` | `number` | 否 | 门槛：满多少（最小货币单位）。FLASH / BUY_GIFT 不用 |
-| `discountMinor` | `number` | 否 | 优惠额：COUPON / FULL_CUT 用（最小货币单位） |
-| `flashPriceMinor` | `number` | 否 | FLASH：活动价（最小货币单位） |
-| `buyN` | `number` | 否 | BUY_GIFT：购买件数门槛 N |
-| `giftM` | `number` | 否 | BUY_GIFT：赠送件数 M |
-| `goodsNos` | `string`\[\] | 是 | 参与商品；空 = 全店 |
-| `totalCount` | `number` | 否 | COUPON：发放总量。**预算上限，防止发穿** |
-| `takenCount` | `number` | 否 | COUPON：已被领取的数量 |
-| `usedCount` | `number` | 是 | 已核销/已使用次数，衡量效果 |
-| `storeNo` | `string` | 否 | 只对这家门店生效；**空 = 全主体**（存量活动都是它）。 多门店商家必须看得见 —— 否则两条同名的「开业满减」分不清是哪家店的。 |
-
-
-#### POST `/biz/campaign/{campaignNo}/toggle`
-
-活动启停　🔒
-
-**入参**
-
-| 参数 | 位置 | 类型 | 必填 | 说明 |
-|---|---|---|:---:|---|
-| `campaignNo` | path | `string` | 是 | 活动单号 |
-
-请求体：[`ToggleCampaignReq`](#togglecampaignreq)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `running` | `boolean` | 是 | 目标状态：true 启动、false 暂停。暂停不影响已领取的券 |
-
-**出参**（`data`）
-
-类型：[`MarketingCampaign`](#marketingcampaign)
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动单号 |
-| `merchantNo` | `string` | 是 | 所属商家。活动是店铺级的，不跨店 |
-| `type` | [`CampaignType`](#campaigntype) | 是 | 活动类型，决定下面哪几个可选字段有意义 |
-| `name` | `string` | 是 | 活动名，展示给用户 |
-| `status` | [`CampaignStatus`](#campaignstatus) | 是 | 活动状态 |
-| `startAt` | `number` | 是 | 生效开始时间 |
-| `endAt` | `number` | 是 | 生效结束时间 |
-| `thresholdMinor` | `number` | 否 | 门槛：满多少（最小货币单位）。FLASH / BUY_GIFT 不用 |
-| `discountMinor` | `number` | 否 | 优惠额：COUPON / FULL_CUT 用（最小货币单位） |
-| `flashPriceMinor` | `number` | 否 | FLASH：活动价（最小货币单位） |
-| `buyN` | `number` | 否 | BUY_GIFT：购买件数门槛 N |
-| `giftM` | `number` | 否 | BUY_GIFT：赠送件数 M |
-| `goodsNos` | `string`\[\] | 是 | 参与商品；空 = 全店 |
-| `totalCount` | `number` | 否 | COUPON：发放总量。**预算上限，防止发穿** |
-| `takenCount` | `number` | 否 | COUPON：已被领取的数量 |
-| `usedCount` | `number` | 是 | 已核销/已使用次数，衡量效果 |
-| `storeNo` | `string` | 否 | 只对这家门店生效；**空 = 全主体**（存量活动都是它）。 多门店商家必须看得见 —— 否则两条同名的「开业满减」分不清是哪家店的。 |
-
-
 ### category
 
 #### GET `/biz/category/tree`
@@ -13787,46 +13696,6 @@ Result of a brand change: applied at once when checks pass (no approval step).
 - `SELF_OPERATED`
 - `THIRD_PARTY`
 
-### CampaignDraft
-
-新建/编辑活动的入参
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `campaignNo` | `string` | 否 | 活动单号。新建时不传，编辑时必传 |
-| `type` | [`CampaignType`](#campaigntype) | 是 | 活动类型。**创建后不可改** —— 改类型等于换一套优惠语义，应当新建 |
-| `name` | `string` | 是 | 活动名 |
-| `startAt` | `number` | 是 | 生效开始时间 |
-| `endAt` | `number` | 是 | 生效结束时间。须晚于 startAt |
-| `thresholdMinor` | `number` | 否 | 门槛：满多少（最小货币单位）。COUPON / FULL_CUT 用 |
-| `discountMinor` | `number` | 否 | 优惠额（最小货币单位）。COUPON / FULL_CUT 用 |
-| `flashPriceMinor` | `number` | 否 | 活动价（最小货币单位）。FLASH 用 |
-| `buyN` | `number` | 否 | 购买件数门槛 N。BUY_GIFT 用 |
-| `giftM` | `number` | 否 | 赠送件数 M。BUY_GIFT 用 |
-| `goodsNos` | `string`\[\] | 是 | 参与商品；空数组 = 全店 |
-| `totalCount` | `number` | 否 | 发放总量。COUPON 用，不传表示不限量 |
-| `storeNo` | `string` | 否 | 只对这家门店生效；不传 = 全主体。 **只有 FULL_CUT 接受它**（后端会拒 70005）。判据是活动在哪一刻生效： 满减在算价时生效，那时顾客已选好自提点；限时特价与买赠改的是商品页的展示， 而浏览商品时自提点还没选 —— 允许限定门店会让页面价与下单价打架。 |
-
-### CampaignStatus
-
-枚举取值：
-
-- `DRAFT`
-- `RUNNING`
-- `PAUSED`
-- `ENDED`
-
-### CampaignType
-
-商家营销活动。 为什么统一成一个 `MarketingCampaign` 而不是四张表：券、满减、限时特价、买赠 在数据上只差「触发条件 + 优惠方式」，各建一套的结果是四份几乎一样的增删改查， 以及四份互不知情的叠加规则 —— 而叠加恰恰是最容易算错的地方。
-
-枚举取值：
-
-- `COUPON`
-- `FULL_CUT`
-- `FLASH`
-- `BUY_GIFT`
-
 ### CardSpec
 
 卡券属性（CARD）
@@ -15701,29 +15570,6 @@ Grant one resource capability; the management space travels in the body (09-API�
 |---|---|:---:|---|
 | `orderNos` | `string`\[\] | 是 | 批量：一次到货通常是一整批，逐单调用会让通知发成 N 条 |
 | `pickupNo` | `string` | 否 | 给哪个自提点登记；**不传 = 当前门店的那个点**。 一个商家两家店两个点是常态（自提点归属到门店之后）。不传且当前门店没有点时 后端会拒 —— 而不是悄悄登记到另一个点上。 |
-
-### MarketingCampaign
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `documentNo` | `string,null` | 否 | Human-facing document number; null or absent for historical unmapped records. |
-| `campaignNo` | `string` | 是 | 活动单号 |
-| `merchantNo` | `string` | 是 | 所属商家。活动是店铺级的，不跨店 |
-| `type` | [`CampaignType`](#campaigntype) | 是 | 活动类型，决定下面哪几个可选字段有意义 |
-| `name` | `string` | 是 | 活动名，展示给用户 |
-| `status` | [`CampaignStatus`](#campaignstatus) | 是 | 活动状态 |
-| `startAt` | `number` | 是 | 生效开始时间 |
-| `endAt` | `number` | 是 | 生效结束时间 |
-| `thresholdMinor` | `number` | 否 | 门槛：满多少（最小货币单位）。FLASH / BUY_GIFT 不用 |
-| `discountMinor` | `number` | 否 | 优惠额：COUPON / FULL_CUT 用（最小货币单位） |
-| `flashPriceMinor` | `number` | 否 | FLASH：活动价（最小货币单位） |
-| `buyN` | `number` | 否 | BUY_GIFT：购买件数门槛 N |
-| `giftM` | `number` | 否 | BUY_GIFT：赠送件数 M |
-| `goodsNos` | `string`\[\] | 是 | 参与商品；空 = 全店 |
-| `totalCount` | `number` | 否 | COUPON：发放总量。**预算上限，防止发穿** |
-| `takenCount` | `number` | 否 | COUPON：已被领取的数量 |
-| `usedCount` | `number` | 是 | 已核销/已使用次数，衡量效果 |
-| `storeNo` | `string` | 否 | 只对这家门店生效；**空 = 全主体**（存量活动都是它）。 多门店商家必须看得见 —— 否则两条同名的「开业满减」分不清是哪家店的。 |
 
 ### MarketingSummary
 
@@ -17879,10 +17725,6 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | `areaNames` | `string`\[\] | 是 | 最多几个地名；区划是**叶子名**不是整条路径（「西湖区」不是「浙江省 / 杭州市 / 西湖区」） |
 | `areaCount` | `number` | 是 | 总数。只看截断后的列表会让「6 个」和「60 个」长得一模一样 |
 | `excludedNames` | `string`\[\] | 否 | 只在 `unlimited` 时可能非空：「不限地区（新疆、西藏除外）」括号里那几个。老后端不下发 |
-
-### SaveCampaignReqBody
-
-类型：`CampaignDraft`
 
 ### SaveDeliveryRuleReqBody
 
@@ -20617,12 +20459,6 @@ Prepare the owner's settlement permissions for one entity (09-API设计 §0.6: e
 | `canRecharge` | `boolean` | 是 | Whether this selected wallet currently permits new recharge operations. |
 | `canRedeem` | `boolean` | 是 | Whether this selected wallet currently permits redemption. |
 | `unavailableReason` | `string,null` | 是 | Machine-readable reason this wallet is unavailable; null when available. |
-
-### ToggleCampaignReq
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `running` | `boolean` | 是 | 目标状态：true 启动、false 暂停。暂停不影响已领取的券 |
 
 ### ToggleGoodsReq
 

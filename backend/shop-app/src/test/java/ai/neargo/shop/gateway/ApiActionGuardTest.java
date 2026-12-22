@@ -73,7 +73,7 @@ class ApiActionGuardTest {
 
     private boolean allowed(String method) {
         try {
-            return guard.check(new RecordBody(100, "TWD", method, null, null, null, null));
+            return guard.check(new RecordBody(100, "TWD", method, null, null, null, null, null));
         } catch (BizException denied) {
             assertThat(denied.getMessage()).isEqualTo("BIZ_ROLE_FORBIDDEN");
             return false;
@@ -90,7 +90,7 @@ class ApiActionGuardTest {
     private boolean legacyAllows(String method, Set<String> grants) {
         var context = new StandardEvaluationContext();
         context.setBeanResolver((ignored, name) -> new LegacyPermissions(grants));
-        context.setVariable("body", new RecordBody(100, "TWD", method, null, null, null, null));
+        context.setVariable("body", new RecordBody(100, "TWD", method, null, null, null, null, null));
         return Boolean.TRUE.equals(new SpelExpressionParser().parseExpression(
                 "(#body.method() == 'CASH' and @perm.canBiz('pay:cash:receive')) or "
                         + "(#body.method() != 'CASH' and @perm.canBiz('mch:pay:offline:record'))").getValue(context));

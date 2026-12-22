@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1273 个接口**：后端已实现 987（78%）· 前端在调 1129
+**合计 1266 个接口**：后端已实现 980（77%）· 前端在调 1122
 
 ---
 
@@ -329,7 +329,7 @@
 
 ## B 端 `/biz/**` · b-app（商家）
 
-共 **514** 个接口 ｜ 后端已实现 **400**（78%）｜ 前端在调 **512**
+共 **511** 个接口 ｜ 后端已实现 **397**（78%）｜ 前端在调 **509**
 
 ### activities（4）
 
@@ -396,14 +396,6 @@
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
 | GET | `/biz/business-types/{typeCode}/plans` | 本店行业的门店套餐与价格 | — | `MallPlanCatalog` | 🔒 | ✅ | ✅ |
-
-### campaign（3）
-
-| 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
-|---|---|---|---|---|:---:|:---:|:---:|
-| GET | `/biz/campaign` | 营销活动列表 | — | `数组` | 🔒 | ✅ | ✅ |
-| POST | `/biz/campaign` | 新建/编辑活动 | `SaveCampaignReqBody` | `MarketingCampaign` | 🔒 | ✅ | ✅ |
-| POST | `/biz/campaign/{campaignNo}/toggle` | 活动启停 | `ToggleCampaignReq` | `MarketingCampaign` | 🔒 | ✅ | ✅ |
 
 ### category（1）
 
@@ -1252,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **623** 个接口 ｜ 后端已实现 **456**（73%）｜ 前端在调 **481**
+共 **619** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **477**
 
 ### aftersale（5）
 
@@ -1655,14 +1647,10 @@
 | POST | `/ops/job/trigger` | 立即执行一次 | — | `JobRow` | — | ⬜ | ⬜ |
 | GET | `/ops/jobs` | 任务清单：定义与当前状态**已在后端合成一行** | — | `数组` | — | ✅ | ⬜ |
 
-### marketing（23）
+### marketing（19）
 
 | 方法 | 路径 | 说明 | 入参 | 出参 | 鉴权 | 后端 | 前端 |
 |---|---|---|---|---|:---:|:---:|:---:|
-| POST | `/ops/campaign/archive` | archiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
-| POST | `/ops/campaign/toggle` | 停用 / 启用商家活动（矩阵 §2.3） | — | `MerchantCampaign` | — | ✅ | ✅ |
-| POST | `/ops/campaign/unarchive` | unarchiveCampaign | — | `MerchantCampaign` | — | ✅ | ✅ |
-| GET | `/ops/campaigns` | **商家自建的店铺活动**（平台治理视角） | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/archive` | archiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/enabled` | setSlotEnabled | — | `ContentSlot` | — | ✅ | ✅ |
 | POST | `/ops/content-slot/schedule` | 定时上下线：下线必须晚于上线 | — | `ContentSlot` | — | ✅ | ✅ |

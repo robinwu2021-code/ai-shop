@@ -61,8 +61,10 @@ public class MemberServiceImpl implements MemberService {
     private ai.neargo.shop.member.service.MemberScopeService scopeMembers;
     @org.springframework.beans.factory.annotation.Autowired
     public void setScopeMembers(ai.neargo.shop.member.service.MemberScopeService members){this.scopeMembers=members;}
+    /** 范围会员是主路径的派生同步：范围表不在当前会员营销库时不同步，入会与认领不因此失败（T1.9）。 */
+    private boolean scopeSyncOff(){return scopeMembers==null||!scopeMembers.available();}
     private void syncScope(MbrMember m,String store,String actor,String privateRemark){
-        if(scopeMembers==null||store==null||store.isBlank())return;
+        if(store==null||store.isBlank()||scopeSyncOff())return;
         // Old inserts rely on the database tenant default; use the persisted row, never guess a tenant.
         if(m.getTenantNo()==null){var persisted=memberMapper.selectById(m.getId());if(persisted==null||persisted.getTenantNo()==null)throw BizException.of(ErrorCode.CONFLICT);m.setTenantNo(persisted.getTenantNo());}
         // Missing historical store/identity must be handled before joining a write transaction;
@@ -282,7 +284,7 @@ public class MemberServiceImpl implements MemberService {
             m.setClaimedAt(now);
             memberMapper.updateById(m);
         }
-        if(scopeMembers!=null)leads.stream().map(MbrMember::getTenantNo).filter(java.util.Objects::nonNull).distinct().forEach(tenant->scopeMembers.claim(tenant,personNo));
+        if(!leads.isEmpty()&&!scopeSyncOff())leads.stream().map(MbrMember::getTenantNo).filter(java.util.Objects::nonNull).distinct().forEach(tenant->scopeMembers.claim(tenant,personNo));
         if (!leads.isEmpty()) {
             log.info("[member] 人档 {} 绑定账号，{} 条线索会员转正", personNo, leads.size());
         }

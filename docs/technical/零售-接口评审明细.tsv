@@ -1,5 +1,6 @@
 功能	方法	现路径	固定URL方法	固定URL	状态	其他问题	Controller#方法	Pocket在调
 A01	GET	/biz/auth/account	GET	/biz/auth/account	合规		BizAccountController#account	
+A01	POST	/biz/auth/email-otp/send	POST	/biz/auth/email-otp/send	合规		BizAuthController#sendEmailOtp	是
 A01	POST	/biz/auth/identities	POST	/biz/auth/identities	合规		BizIdentityController#list	是
 A01	POST	/biz/auth/identities/enter	POST	/biz/auth/identities/enter	合规		BizIdentityController#enter	是
 A01	GET	/biz/auth/identities/mine	GET	/biz/auth/identities/mine	合规		BizIdentityController#mine	
@@ -111,10 +112,10 @@ A04	GET	/biz/pay/v2/onboardings	GET	/biz/pay/v2/onboardings	合规		BizPayOnboar
 A04	POST	/biz/pay/v2/onboardings	POST	/biz/pay/v2/onboardings	合规		BizPayOnboardingController#open	
 A04	GET	/biz/pay/v2/onboardings/{no}	GET	/biz/pay/v2/onboarding	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#onboarding	
 A04	POST	/biz/pay/v2/onboardings/{no}/cancel	POST	/biz/pay/v2/onboarding/cancel	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#cancel	
-A04	GET	/biz/pay/v2/onboardings/{no}/draft	GET	/biz/pay/v2/onboarding/draft	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#draft	
-A04	PUT	/biz/pay/v2/onboardings/{no}/draft	POST	/biz/pay/v2/onboarding/draft	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#save	
-A04	GET	/biz/pay/v2/onboardings/{no}/draft/commands/{requestNo}	GET	/biz/pay/v2/onboarding/draft/command	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#command	
-A04	POST	/biz/pay/v2/onboardings/{no}/draft/confirm	POST	/biz/pay/v2/onboarding/draft/confirm	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#confirm	
+A04	GET	/biz/pay/v2/onboardings/{no}/draft	GET	/biz/pay/v2/onboarding/draft	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#draft	是
+A04	PUT	/biz/pay/v2/onboardings/{no}/draft	POST	/biz/pay/v2/onboarding/draft	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#save	是
+A04	GET	/biz/pay/v2/onboardings/{no}/draft/commands/{requestNo}	GET	/biz/pay/v2/onboarding/draft/command	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#command	是
+A04	POST	/biz/pay/v2/onboardings/{no}/draft/confirm	POST	/biz/pay/v2/onboarding/draft/confirm	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#confirm	是
 A04	GET	/biz/pay/v2/onboardings/{no}/files	GET	/biz/pay/v2/onboarding/files	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#files	
 A04	POST	/biz/pay/v2/onboardings/{no}/files	POST	/biz/pay/v2/onboarding/files	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#upload	
 A04	GET	/biz/pay/v2/onboardings/{no}/files/{fileNo}	GET	/biz/pay/v2/onboarding/file	固定 URL 已有，控制器未改	参数名含糊	BizPayOnboardingController#file	
@@ -123,7 +124,7 @@ A04	GET	/biz/pay/v2/onboardings/{no}/readiness	GET	/biz/pay/v2/onboarding/readin
 A04	GET	/biz/qualifications	GET	/biz/qualifications	合规		BizMerchantController#qualifications	
 A04	POST	/biz/qualifications/recognize	POST	/biz/qualifications/recognize	合规		BizCertController#recognize	
 A04	POST	/biz/qualifications/save	POST	/biz/qualifications/save	合规		BizMerchantController#saveQualification	
-A04	POST	/biz/store/entity	POST	/biz/store/entity	合规		BizStoreEntityController#claim	
+A04	POST	/biz/store/entity	POST	/biz/store/entity	合规		BizStoreEntityController#claim	是
 A04	GET	/biz/store/entity/relink-check	GET	/biz/store/entity/relink-check	合规		BizStoreEntityController#check	是
 A04	POST	/biz/store/{storeNo}/entity	POST	/biz/store/entity	旧路径待删（新路径已有处理器）		BizStoreEntityController#legacyClaim	
 A04	GET	/biz/store/{storeNo}/entity/relink-check	GET	/biz/store/entity/relink-check	旧路径待删（新路径已有处理器）		BizStoreEntityController#legacyCheck	
@@ -134,17 +135,21 @@ A05	GET	/biz/merchant/payment	GET	/biz/merchant/payment	合规		BizMerchantContr
 A05	POST	/biz/merchant/payment	POST	/biz/merchant/payment	合规		BizMerchantController#submitPayment	
 A05	POST	/biz/merchant/payment/store/{storeNo}	POST	/biz/merchant/payment/store	固定 URL 已有，控制器未改		BizMerchantController#openStorePayment	
 A05	POST	/biz/merchant/payment/{payChannel}/refresh	POST	/biz/merchant/payment/refresh	固定 URL 已有，控制器未改		BizMerchantController#refreshPayment	是
-A05	GET	/biz/payment/collect-status	GET	/biz/payment/collect-status	合规		BizPaymentController#collectStatus	
-A05	GET	/biz/payment/store-method	GET	/biz/payment/store-method	合规		BizPaymentController#storeMethods	
+A05	GET	/biz/payment/collect-status	GET	/biz/payment/collect-status	合规		BizPaymentController#collectStatus	是
+A05	GET	/biz/payment/store-method	GET	/biz/payment/store-method	合规		BizPaymentController#storeMethods	是
 A05	PUT	/biz/payment/store-method	PUT	/biz/payment/store-method	方法待改（PUT）		BizPaymentController#saveStoreMethods	是
 A05	GET	/biz/payment/store-method-preference	GET	/biz/payment/store-method-preference	合规		BizPaymentController#methodPreferences	
 A05	PUT	/biz/payment/store-method-preference	PUT	/biz/payment/store-method-preference	方法待改（PUT）		BizPaymentController#saveMethodPreferences	
+A05	POST	/biz/payment/store-method-preference/update	POST	/biz/payment/store-method-preference/update	合规		BizPaymentController#updateMethodPreferences	
+A05	POST	/biz/payment/store-method/update	POST	/biz/payment/store-method/update	合规		BizPaymentController#updateStoreMethods	
 A05	GET	/biz/store/pay-setting	GET	/biz/store/pay-setting	合规		BizStorePayController#get	
 A05	PUT	/biz/store/pay-setting	PUT	/biz/store/pay-setting	方法待改（PUT）		BizStorePayController#save	
+A05	POST	/biz/store/pay-setting/update	POST	/biz/store/pay-setting/update	合规		BizStorePayController#update	
 A05	POST	/biz/store/payment	POST	/biz/store/payment	合规		BizMerchantController#setStorePayment	
-A06	GET	/biz/payment/qr-code	GET	/biz/payment/qr-code	合规		BizPaymentController#qrCodes	
+A06	GET	/biz/payment/qr-code	GET	/biz/payment/qr-code	合规		BizPaymentController#qrCodes	是
 A06	POST	/biz/payment/qr-code	POST	/biz/payment/qr-code	合规		BizPaymentController#createQrCode	是
 A06	PUT	/biz/payment/qr-code/disabled	PUT	/biz/payment/qr-code/disabled	方法待改（PUT）		BizPaymentController#disableQrCode	是
+A06	POST	/biz/payment/qr-code/disabled/update	POST	/biz/payment/qr-code/disabled/update	合规		BizPaymentController#updateQrCodeDisabled	
 A07	GET	/biz/business-types	GET	/biz/business-types	合规		BizFoundationController#types	是
 A07	GET	/biz/business-types/{typeCode}/feature-matrix	GET	/biz/business-type/feature-matrix	固定 URL 已有，控制器未改		BizStoreFeatureController#matrix	是
 A07	GET	/biz/business-types/{typeCode}/plans	GET	/biz/business-type/plans	固定 URL 已有，控制器未改		BizFoundationController#plans	是
@@ -171,16 +176,16 @@ A08	POST	/biz/plan/purchases/{orderNo}/evidence/content	POST	/biz/plan/purchase/
 A08	GET	/biz/plan/purchases/{orderNo}/evidence/url	GET	/biz/plan/purchase/evidence/url	固定 URL 已有，控制器未改		BizPlanPurchaseController#read	
 A08	POST	/biz/plan/trial	POST	/biz/plan/trial	合规		BizPlanController#startTrial	
 A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	GET	/biz/store/mall/offline/order/cash-refunds	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#cashRefunds	
-A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	GET	/biz/store/mall/offline/order/claims	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#claims	
-A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	POST	/biz/store/mall/offline/order/claims	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#claim	
-A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence	POST	/biz/store/mall/offline/order/evidence	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#reserve	
-A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content	POST	/biz/store/mall/offline/order/evidence/content	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#uploadBuyer	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	GET	/biz/store/mall/offline/order/claims	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#claims	是
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	POST	/biz/store/mall/offline/order/claims	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#claim	是
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence	POST	/biz/store/mall/offline/order/evidence	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#reserve	是
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content	POST	/biz/store/mall/offline/order/evidence/content	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#uploadBuyer	是
 A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url	GET	/biz/store/mall/offline/order/evidence/url	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#readBuyer	
-A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	GET	/biz/store/mall/offline/order/instructions	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#instructions	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	GET	/biz/store/mall/offline/order/instructions	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#instructions	是
 A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	POST	/biz/store/mall/offline/order/instructions	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#issue	是
 A08	POST	/biz/stores/{storeNo}/mall/offline/quotes	POST	/biz/store/mall/offline/quotes	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#quote	是
 A08	POST	/biz/stores/{storeNo}/mall/offline/upgrade-quotes	POST	/biz/store/mall/offline/upgrade-quotes	固定 URL 已有，控制器未改		CommerceOfflineBuyerHttpController#upgrade	是
-A08	GET	/biz/stores/{storeNo}/mall/orders	GET	/biz/store/mall/orders	固定 URL 已有，控制器未改		CommerceBuyerMallHttpController#orders	
+A08	GET	/biz/stores/{storeNo}/mall/orders	GET	/biz/store/mall/orders	固定 URL 已有，控制器未改		CommerceBuyerMallHttpController#orders	是
 A08	POST	/biz/stores/{storeNo}/mall/orders	POST	/biz/store/mall/orders	固定 URL 已有，控制器未改		CommerceBuyerMallHttpController#place	是
 A08	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}	GET	/biz/store/mall/order	固定 URL 已有，控制器未改		CommerceBuyerMallHttpController#order	是
 A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/cancel	POST	/biz/store/mall/order/cancel	固定 URL 已有，控制器未改		CommerceBuyerMallHttpController#cancel	
@@ -199,7 +204,9 @@ A10	GET	/biz/brand/commands	GET	/biz/brand/commands	合规		BizBrandController#e
 A10	PUT	/biz/brand/legal-entity	PUT	/biz/brand/legal-entity	方法待改（PUT）		BizBrandController#bindLegalEntity	
 A10	GET	/biz/brand/legal-entity-candidates	GET	/biz/brand/legal-entity-candidates	合规		BizBrandController#legalEntityCandidates	
 A10	GET	/biz/brand/legal-entity/commands	GET	/biz/brand/legal-entity/commands	合规		BizBrandController#legalEntityResult	
+A10	POST	/biz/brand/legal-entity/update	POST	/biz/brand/legal-entity/update	合规		BizBrandController#updateLegalEntity	
 A10	POST	/biz/brand/status-changes	POST	/biz/brand/status-changes	合规		BizBrandController#status	
+A10	POST	/biz/brand/update	POST	/biz/brand/update	合规		BizBrandController#update	
 A10	GET	/biz/brands	GET	/biz/brands	合规		BizBrandController#list	
 A10	POST	/biz/brands	POST	/biz/brands	合规		BizBrandController#create	
 A10	GET	/biz/chain	GET	/biz/chain	合规		BizChainController#detail	
@@ -214,6 +221,7 @@ A10	GET	/biz/chain/entity-candidates	GET	/biz/chain/entity-candidates	合规		Bi
 A10	GET	/biz/chain/franchise	GET	/biz/chain/franchise	合规		BizChainFranchiseController#detail	
 A10	PATCH	/biz/chain/franchise	PATCH	/biz/chain/franchise	方法待改（PATCH）		BizChainFranchiseController#patch	
 A10	POST	/biz/chain/franchise-invitations	POST	/biz/chain/franchise-invitations	合规		BizChainFranchiseController#invite	
+A10	POST	/biz/chain/franchise/update	POST	/biz/chain/franchise/update	合规		BizChainFranchiseController#update	
 A10	GET	/biz/chain/hq-roles	GET	/biz/chain/hq-roles	合规		BizChainStoreGroupController#hqRoles	
 A10	GET	/biz/chain/overview	GET	/biz/chain/overview	合规		BizChainStoreSideController#overview	
 A10	GET	/biz/chain/peer	GET	/biz/chain/peer	合规		BizChainStoreSideController#peer	
@@ -227,7 +235,9 @@ A10	GET	/biz/chain/store-dispatches	GET	/biz/chain/store-dispatches	合规		BizC
 A10	POST	/biz/chain/store-dispatches/apply	POST	/biz/chain/store-dispatches/apply	合规		BizChainStoreSideController#apply	
 A10	GET	/biz/chain/store-groups	GET	/biz/chain/store-groups	合规		BizChainStoreGroupController#list	
 A10	PUT	/biz/chain/store-groups	PUT	/biz/chain/store-groups	方法待改（PUT）		BizChainStoreGroupController#replace	
+A10	POST	/biz/chain/store-groups/update	POST	/biz/chain/store-groups/update	合规		BizChainStoreGroupController#update	
 A10	GET	/biz/chain/stores	GET	/biz/chain/stores	合规		BizChainController#stores	
+A10	POST	/biz/chain/update	POST	/biz/chain/update	合规		BizChainController#update	
 A10	GET	/biz/chains	GET	/biz/chains	合规		BizChainController#list	
 A10	POST	/biz/chains	POST	/biz/chains	合规		BizChainController#create	
 A10	GET	/biz/cross-store/compare	GET	/biz/cross-store/compare	合规		BizCrossStoreController#compare	
@@ -237,22 +247,26 @@ A10	POST	/biz/store/chain-changes/check	POST	/biz/store/chain-changes/check	合�
 A10	POST	/biz/store/chain-invitations/accept	POST	/biz/store/chain-invitations/accept	合规		BizStoreChainInvitationController#accept	
 A10	POST	/biz/store/chain-invitations/decline	POST	/biz/store/chain-invitations/decline	合规		BizStoreChainInvitationController#decline	
 A10	POST	/biz/store/scope-preview	POST	/biz/store/scope-preview	合规		BizMerchantController#scopePreview	
-B01	GET	/biz/auth/pos-pin	GET	/biz/auth/pos-pin	合规		BizPosStaffPinController#status	
-B01	PUT	/biz/auth/pos-pin	PUT	/biz/auth/pos-pin	方法待改（PUT）		BizPosStaffPinController#save	
-B01	PUT	/biz/auth/pos-pin/policy	PUT	/biz/auth/pos-pin/policy	方法待改（PUT）		BizPosStaffPinController#setPolicy	
+B01	GET	/biz/auth/pos-pin	GET	/biz/auth/pos-pin	合规		BizPosStaffPinController#status	是
+B01	PUT	/biz/auth/pos-pin	PUT	/biz/auth/pos-pin	方法待改（PUT）		BizPosStaffPinController#save	是
+B01	PUT	/biz/auth/pos-pin/policy	PUT	/biz/auth/pos-pin/policy	方法待改（PUT）		BizPosStaffPinController#setPolicy	是
 B01	PUT	/biz/auth/pos-pin/recovery	PUT	/biz/auth/pos-pin/recovery	方法待改（PUT）		BizPosStaffPinController#reset	
 B01	POST	/biz/auth/pos-pin/recovery/challenges	POST	/biz/auth/pos-pin/recovery/challenges	合规		BizPosStaffPinController#challenge	
 B01	POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	POST	/biz/auth/pos-pin/recovery/challenge/verify	固定 URL 已有，控制器未改	参数名含糊	BizPosStaffPinController#proof	
 B01	GET	/biz/auth/pos-pin/recovery/methods	GET	/biz/auth/pos-pin/recovery/methods	合规		BizPosStaffPinController#methods	
-B01	POST	/biz/auth/pos-pin/verify	POST	/biz/auth/pos-pin/verify	合规		BizPosStaffPinController#verify	
+B01	POST	/biz/auth/pos-pin/verify	POST	/biz/auth/pos-pin/verify	合规		BizPosStaffPinController#verify	是
 B01	GET	/biz/store/staff-roster	GET	/biz/store/staff-roster	合规		BizStoreSyncController#staffRoster	是
-B02	POST	/biz/auth/captcha/challenge	POST	/biz/auth/captcha/challenge	合规		BizCaptchaController#challenge	
+B02	POST	/biz/auth/captcha/challenge	POST	/biz/auth/captcha/challenge	合规		BizCaptchaController#challenge	是
 B02	POST	/biz/auth/captcha/verify	POST	/biz/auth/captcha/verify	合规		BizCaptchaController#verify	是
+B02	POST	/biz/auth/deregister	POST	/biz/auth/deregister	合规		BizAccountController#deregister	
+B02	GET	/biz/auth/deregister/precheck	GET	/biz/auth/deregister/precheck	合规		BizAccountController#deregisterPrecheck	
+B02	POST	/biz/auth/email/bind	POST	/biz/auth/email/bind	合规		BizAccountController#bindEmail	
 B02	POST	/biz/auth/otp/send	POST	/biz/auth/otp/send	合规		BizAuthController#sendOtp	
 B02	GET	/biz/auth/password	GET	/biz/auth/password	合规		BizAuthController#hasPassword	
 B02	POST	/biz/auth/password	POST	/biz/auth/password	合规		BizAuthController#setPassword	
 B02	POST	/biz/auth/password/reset	POST	/biz/auth/password/reset	合规		BizPasswordResetController#reset	是
 B02	POST	/biz/auth/password/reset/otp	POST	/biz/auth/password/reset/otp	合规		BizPasswordResetController#sendCode	是
+B02	POST	/biz/auth/phone/change	POST	/biz/auth/phone/change	合规		BizAccountController#changePhone	
 B02	POST	/biz/auth/verify-password	POST	/biz/auth/verify-password	合规		BizIdentityController#verifyPassword	
 B03	GET	/biz/personnel	GET	/biz/personnel	合规		BizPersonnelController#listPersonnel	
 B03	POST	/biz/personnel	POST	/biz/personnel	合规		BizPersonnelController#createPersonnel	
@@ -262,18 +276,18 @@ B03	POST	/biz/personnel/status-changes	POST	/biz/personnel/status-changes	合规
 B03	POST	/biz/personnel/{personnelNo}/account-links	POST	/biz/personnel/account-links	旧路径待删（新路径已有处理器）		BizPersonnelController#legacyLinkPersonnelAccount	
 B03	POST	/biz/personnel/{personnelNo}/assignments	POST	/biz/personnel/assignments	旧路径待删（新路径已有处理器）		BizPersonnelController#legacyAssignPersonnel	
 B03	POST	/biz/personnel/{personnelNo}/status-changes	POST	/biz/personnel/status-changes	旧路径待删（新路径已有处理器）		BizPersonnelController#legacyChangePersonnelStatus	
-B03	GET	/biz/staff	GET	/biz/staff	合规		BizStaffController#staffList	
+B03	GET	/biz/staff	GET	/biz/staff	合规		BizStaffController#staffList	是
 B03	POST	/biz/staff	POST	/biz/staff	合规		BizStaffController#addStaff	是
 B03	POST	/biz/staff/contact	POST	/biz/staff/contact	合规		BizStaffController#addContact	是
 B03	POST	/biz/staff/login	POST	/biz/staff/login	合规		BizStaffController#updateStaffLogin	是
 B03	POST	/biz/staff/me/contact	POST	/biz/staff/me/contact	合规		BizStaffController#changeOwnContact	
 B03	POST	/biz/staff/me/password	POST	/biz/staff/me/password	合规		BizStaffController#changeOwnPassword	
-B03	POST	/biz/staff/next-employee-code	POST	/biz/staff/next-employee-code	合规		BizStaffController#nextEmployeeCode	
+B03	POST	/biz/staff/next-employee-code	POST	/biz/staff/next-employee-code	合规		BizStaffController#nextEmployeeCode	是
 B03	POST	/biz/staff/password	POST	/biz/staff/password	合规		BizStaffController#resetPassword	
 B03	POST	/biz/staff/password-target	POST	/biz/staff/password-target	合规		BizStaffController#passwordTarget	是
 B03	POST	/biz/staff/status	POST	/biz/staff/status	合规		BizStaffController#setStaffStatus	是
-B03	POST	/biz/staff/store	POST	/biz/staff/store	合规		BizStaffController#grantStore	
-B03	POST	/biz/staff/temp-password	POST	/biz/staff/temp-password	合规		BizStaffController#reissueTempPassword	
+B03	POST	/biz/staff/store	POST	/biz/staff/store	合规		BizStaffController#grantStore	是
+B03	POST	/biz/staff/temp-password	POST	/biz/staff/temp-password	合规		BizStaffController#reissueTempPassword	是
 B03	POST	/biz/staff/{mchAccountNo}/status	POST	/biz/staff/status	旧路径待删（新路径已有处理器）		BizStaffController#legacySetStaffStatus	
 B03	POST	/biz/staff/{mchAccountNo}/store	POST	/biz/staff/store	旧路径待删（新路径已有处理器）		BizStaffController#legacyGrantStore	
 B04	POST	/biz/role	POST	/biz/role	合规		BizStaffController#updateRole	是
@@ -289,7 +303,7 @@ B04	GET	/biz/roles	GET	/biz/roles	合规		BizStaffController#roles	是
 B04	POST	/biz/roles	POST	/biz/roles	合规		BizStaffController#createRole	是
 B05	POST	/biz/auth/manager-grants	POST	/biz/auth/manager-grants	合规		BizManagerGrantController#issue	是
 B05	POST	/biz/auth/manager-grants/offline	POST	/biz/auth/manager-grants/offline	合规		BizManagerGrantController#offline	
-B06	GET	/biz/staff/logs	GET	/biz/staff/logs	合规		BizStaffController#staffLogs	
+B06	GET	/biz/staff/logs	GET	/biz/staff/logs	合规		BizStaffController#staffLogs	是
 B08	POST	/biz/order/delivery-completions	POST	/biz/order/delivery-completions	合规		BizCourierController#complete	是
 B08	GET	/biz/order/delivery-tasks	GET	/biz/order/delivery-tasks	合规		BizCourierController#tasks	是
 B08	POST	/biz/pickup/arrived	POST	/biz/pickup/arrived	合规		BizPickupController#markArrived	是
@@ -312,13 +326,13 @@ C01	GET	/biz/goods/{goodsNo}/publish-preview	GET	/biz/goods/publish-preview	固�
 C01	GET	/biz/goods/{goodsNo}/revisions	GET	/biz/goods/revisions	固定 URL 已有，控制器未改		BizGoodsEditController#revisions	
 C01	GET	/biz/goods/{goodsNo}/revisions/{revisionNo}	GET	/biz/goods/revision	固定 URL 已有，控制器未改		BizGoodsEditController#revision	
 C01	POST	/biz/goods/{goodsNo}/revisions/{revisionNo}/fork	POST	/biz/goods/revision/fork	固定 URL 已有，控制器未改		BizGoodsEditController#forkRevision	
-C01	POST	/biz/goods/{goodsNo}/submit	POST	/biz/goods/submit	固定 URL 已有，控制器未改		BizGoodsEditController#submit	
+C01	POST	/biz/goods/{goodsNo}/submit	POST	/biz/goods/submit	固定 URL 已有，控制器未改		BizGoodsEditController#submit	是
 C01	POST	/biz/sku-identity/barcode	POST	/biz/sku-identity/barcode	合规		BizSkuIdentityController#bindBarcode	
 C01	GET	/biz/sku-identity/export	GET	/biz/sku-identity/export	合规		BizSkuIdentityController#export	
 C01	POST	/biz/sku-identity/import	POST	/biz/sku-identity/import	合规		BizSkuIdentityController#apply	
 C01	POST	/biz/sku-identity/import/plan	POST	/biz/sku-identity/import/plan	合规		BizSkuIdentityController#plan	
 C02	POST	/biz/goods/{goodsNo}/toggle	POST	/biz/goods/toggle	固定 URL 已有，控制器未改		BizGoodsShelfController#toggle	是
-C03	GET	/biz/category/tree	GET	/biz/category/tree	合规		BizGoodsQueryController#categoryTree	
+C03	GET	/biz/category/tree	GET	/biz/category/tree	合规		BizGoodsQueryController#categoryTree	是
 C03	GET	/biz/store/categories	GET	/biz/store/categories	合规		BizMerchantController#storeCategories	是
 C03	POST	/biz/store/categories	POST	/biz/store/categories	合规		BizMerchantController#saveStoreCategories	是
 C03	GET	/biz/store/{storeNo}/categories	GET	/biz/store/categories	旧路径待删（新路径已有处理器）		BizMerchantController#legacyStoreCategories	
@@ -326,6 +340,7 @@ C03	POST	/biz/store/{storeNo}/categories	POST	/biz/store/categories	旧路径待
 C04	GET	/biz/my-spec-dims	GET	/biz/my-spec-dims	合规		BizMySpecDimController#myDims	是
 C04	POST	/biz/my-spec-dims/{dimNo}/archive	POST	/biz/my-spec-dim/archive	固定 URL 已有，控制器未改		BizMySpecDimController#archiveMyDim	是
 C04	POST	/biz/my-spec-dims/{dimNo}/rename	POST	/biz/my-spec-dim/rename	固定 URL 已有，控制器未改		BizMySpecDimController#renameMyDim	是
+C04	GET	/biz/pickable-props	GET	/biz/pickable-props	合规		BizSpecTemplateController#pickableProps	
 C04	GET	/biz/spec-dims	GET	/biz/spec-dims	合规		BizSpecDimController#pickableDims	
 C04	POST	/biz/spec-dims	POST	/biz/spec-dims	合规		BizSpecDimController#addSpecDim	是
 C04	GET	/biz/spec-dims/{dimNo}/values	GET	/biz/spec-dim/values	固定 URL 已有，控制器未改		BizSpecDimController#valuesOfDim	
@@ -334,16 +349,17 @@ C04	GET	/biz/spec-props	GET	/biz/spec-props	合规		BizSpecTemplateController#sp
 C04	GET	/biz/spec-templates	GET	/biz/spec-templates	合规		BizSpecTemplateController#specTemplates	
 C04	POST	/biz/spec-templates	POST	/biz/spec-templates	合规		BizSpecTemplateController#saveSpecTemplate	
 C04	POST	/biz/spec-values	POST	/biz/spec-values	合规		BizSpecDimController#addSpecValue	是
-C04	GET	/biz/spu-std	GET	/biz/spu-std	合规		BizGoodsQueryController#spuStd	
+C04	GET	/biz/spu-std	GET	/biz/spu-std	合规		BizGoodsQueryController#spuStd	是
 C04	GET	/biz/store-spec-dims	GET	/biz/store-spec-dims	合规		BizSpecDimController#dimsByStore	
-C05	GET	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	GET	/biz/goods/skus/pricing-policy	固定 URL 已有，控制器未改		BizGoodsPricingPolicyController#get	
+C05	GET	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	GET	/biz/goods/skus/pricing-policy	固定 URL 已有，控制器未改		BizGoodsPricingPolicyController#get	是
 C05	PUT	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	PUT	/biz/goods/skus/pricing-policy	固定 URL 已有，方法仍是 PUT		BizGoodsPricingPolicyController#save	是
 C05	GET	/biz/pricing-tax-settings	GET	/biz/pricing-tax-settings	合规		BizPricingTaxSettingController#get	
 C05	PUT	/biz/pricing-tax-settings	PUT	/biz/pricing-tax-settings	方法待改（PUT）		BizPricingTaxSettingController#save	
 C05	POST	/biz/pricing-tax-settings/reset	POST	/biz/pricing-tax-settings/reset	合规		BizPricingTaxSettingController#reset	
+C05	POST	/biz/pricing-tax-settings/update	POST	/biz/pricing-tax-settings/update	合规		BizPricingTaxSettingController#update	
 C06	POST	/biz/goods/{goodsNo}/presale	POST	/biz/goods/presale	固定 URL 已有，控制器未改		BizGoodsShelfController#presale	
 C06	POST	/biz/goods/{goodsNo}/stock	POST	/biz/goods/stock	固定 URL 已有，控制器未改		BizGoodsShelfController#stock	
-C06	POST	/biz/goods/{goodsNo}/store-price	POST	/biz/goods/store-price	固定 URL 已有，控制器未改		BizGoodsShelfController#storePrice	
+C06	POST	/biz/goods/{goodsNo}/store-price	POST	/biz/goods/store-price	固定 URL 已有，控制器未改		BizGoodsShelfController#storePrice	是
 C06	POST	/biz/goods/{goodsNo}/store-stock	POST	/biz/goods/store-stock	固定 URL 已有，控制器未改		BizGoodsShelfController#storeStock	
 C07	GET	/biz/goods/inv-mode	GET	/biz/goods/inv-mode	合规		BizInvManagedController#goodsModes	是
 C07	PUT	/biz/goods/{goodsNo}/inv-mode	POST	/biz/goods/inv-mode	固定 URL 已有，控制器未改		BizInvManagedController#setGoods	
@@ -356,7 +372,7 @@ C10	POST	/biz/goods/parse-text	POST	/biz/goods/parse-text	合规		BizGoodsAssist
 C10	POST	/biz/goods/recognize	POST	/biz/goods/recognize	合规		BizGoodsAssistController#recognize	
 C10	POST	/biz/goods/zip-import	POST	/biz/goods/zip-import	合规		BizZipImportController#importZip	
 C10	POST	/biz/goods/zip-plan	POST	/biz/goods/zip-plan	合规		BizGoodsAssistController#zipPlan	
-D01	GET	/biz/register/products	GET	/biz/register/products	合规		BizRegisterController#registerProducts	
+D01	GET	/biz/register/products	GET	/biz/register/products	合规		BizRegisterController#registerProducts	是
 D04	POST	/biz/coupon-redeem	POST	/biz/coupon-redeem	合规		BizCouponController#redeem	
 D04	GET	/biz/coupon-redeem/{code}	GET	/biz/coupon-redeem	固定 URL 已有，控制器未改	参数名含糊	BizCouponController#peek	
 D07	POST	/biz/stored-value/consumptions	POST	/biz/stored-value/consumptions	合规		BizStoredValueController#consume	
@@ -384,16 +400,17 @@ E02	POST	/biz/payment/offline-records	POST	/biz/payment/offline-records	合规		
 E02	POST	/biz/payment/offline-records/{recordNo}/correct	POST	/biz/payment/offline-record/correct	固定 URL 已有，控制器未改		BizOfflineRecordController#correct	
 E02	POST	/biz/payment/offline-records/{recordNo}/void	POST	/biz/payment/offline-record/void	固定 URL 已有，控制器未改		BizOfflineRecordController#voidRecord	
 E03	GET	/biz/store-orders/{storeOrderNo}/terminal-payments	POST	/biz/store-order/terminal-payment/list	固定 URL 已有，控制器未改	查询用POST	BizStoreOrderTerminalPaymentController#list	是
-E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments	POST	/biz/store-order/terminal-payment/create	固定 URL 已有，控制器未改		BizStoreOrderTerminalPaymentController#create	
-E03	GET	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	POST	/biz/store-order/terminal-payment/get	固定 URL 已有，控制器未改	查询用POST	BizStoreOrderTerminalPaymentController#get	
-E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	POST	/biz/store-order/terminal-payment/cancel	固定 URL 已有，控制器未改		BizStoreOrderTerminalPaymentController#cancel	
+E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments	POST	/biz/store-order/terminal-payment/create	固定 URL 已有，控制器未改		BizStoreOrderTerminalPaymentController#create	是
+E03	GET	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	POST	/biz/store-order/terminal-payment/get	固定 URL 已有，控制器未改	查询用POST	BizStoreOrderTerminalPaymentController#get	是
+E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	POST	/biz/store-order/terminal-payment/cancel	固定 URL 已有，控制器未改		BizStoreOrderTerminalPaymentController#cancel	是
 E06	POST	/biz/store-orders/collections	POST	/biz/store-orders/collections	合规		BizStoreOrderCollectionController#create	是
 E07	GET	/biz/payment/links	GET	/biz/payment/links	合规		BizPaymentController#paymentLinks	
-E07	POST	/biz/payment/links/{payOrderNo}/reissue	POST	/biz/payment/link/reissue	固定 URL 已有，控制器未改		BizPaymentController#reissueLink	
-E07	POST	/biz/payment/links/{payOrderNo}/void	POST	/biz/payment/link/void	固定 URL 已有，控制器未改		BizPaymentController#voidLink	
+E07	POST	/biz/payment/links/{payOrderNo}/reissue	POST	/biz/payment/link/reissue	固定 URL 已有，控制器未改		BizPaymentController#reissueLink	是
+E07	POST	/biz/payment/links/{payOrderNo}/void	POST	/biz/payment/link/void	固定 URL 已有，控制器未改		BizPaymentController#voidLink	是
 E08	POST	/biz/payment/collection	POST	/biz/payment/collection	合规		BizPaymentController#collect	是
 E09	POST	/public/standee/order	POST	/public/standee/order	外部契约，不改		StandeeOrderController#order	
 E09	POST	/public/standee/{code}/orders	POST	/public/standee/{code}/orders	外部契约，不改	参数名含糊	StandeeOrderController#legacyOrder	
+E10	GET	/biz/store-orders/split-plan	GET	/biz/store-orders/split-plan	合规		BizStoreOrderSplitController#find	
 E10	POST	/biz/store-orders/split-plans/cancel	POST	/biz/store-orders/split-plans/cancel	合规		BizStoreOrderSplitController#cancel	
 E10	POST	/biz/store-orders/split-plans/create	POST	/biz/store-orders/split-plans/create	合规		BizStoreOrderSplitController#create	
 E10	POST	/biz/store-orders/split-plans/get	POST	/biz/store-orders/split-plans/get	合规	查询用POST	BizStoreOrderSplitController#get	
@@ -408,7 +425,7 @@ E13	POST	/biz/store/{storeNo}/offline-sale	POST	/biz/store/offline-sale	固定 U
 E13	POST	/biz/store/{storeNo}/offline-sale/{docNo}/revoke	POST	/biz/store/offline-sale/revoke	固定 URL 已有，控制器未改		BizOfflineSaleController#revoke	
 E14	GET	/biz/store-orders/abnormal-payments	GET	/biz/store-orders/abnormal-payments	合规		BizAbnormalPaymentController#list	
 E14	POST	/biz/store-orders/abnormal-payments/return	POST	/biz/store-orders/abnormal-payments/return	合规		BizAbnormalPaymentController#confirm	
-E14	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return	POST	/biz/store-order/terminal-payment/return	固定 URL 已有，控制器未改		BizStoreOrderTerminalRefundController#returnException	
+E14	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return	POST	/biz/store-order/terminal-payment/return	固定 URL 已有，控制器未改		BizStoreOrderTerminalRefundController#returnException	是
 F01	GET	/biz/order	GET	/biz/order	合规		BizOrderController#orders	是
 F01	GET	/biz/order/money-summary	GET	/biz/order/money-summary	合规		BizOrderController#moneySummary	是
 F01	GET	/biz/order/summary	GET	/biz/order/summary	合规		BizOrderController#summary	是
@@ -418,11 +435,12 @@ F02	GET	/biz/order/{subOrderNo}	GET	/biz/order/detail	固定 URL 已有，控制
 F02	GET	/biz/order/{subOrderNo}/full	GET	/biz/order/full	固定 URL 已有，控制器未改		BizOrderController#full	是
 F02	GET	/biz/order/{subOrderNo}/inventory-trace	GET	/biz/order/inventory-trace	固定 URL 已有，控制器未改		BizOrderInventoryTraceController#trace	
 F02	GET	/biz/order/{subOrderNo}/trace	GET	/biz/order/trace	固定 URL 已有，控制器未改		BizOrderController#trace	
+F03	GET	/biz/store-orders/refund	GET	/biz/store-orders/refund	合规		BizStoreOrderRefundController#find	
 F03	POST	/biz/store-orders/refunds	POST	/biz/store-orders/refunds	合规		BizStoreOrderRefundController#refund	是
 F03	POST	/biz/store-orders/refunds/get	POST	/biz/store-orders/refunds/get	合规	查询用POST	BizStoreOrderRefundController#get	是
 F03	POST	/biz/store-orders/refunds/preview	POST	/biz/store-orders/refunds/preview	合规		BizStoreOrderRefundController#preview	是
-F04	POST	/biz/store-orders/{storeOrderNo}/terminal-refunds	POST	/biz/store-order/terminal-refund/create	固定 URL 已有，控制器未改		BizStoreOrderTerminalRefundController#create	
-F04	GET	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	POST	/biz/store-order/terminal-refund/get	固定 URL 已有，控制器未改	查询用POST	BizStoreOrderTerminalRefundController#get	
+F04	POST	/biz/store-orders/{storeOrderNo}/terminal-refunds	POST	/biz/store-order/terminal-refund/create	固定 URL 已有，控制器未改		BizStoreOrderTerminalRefundController#create	是
+F04	GET	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	POST	/biz/store-order/terminal-refund/get	固定 URL 已有，控制器未改	查询用POST	BizStoreOrderTerminalRefundController#get	是
 F07	POST	/biz/payment/offline-records/{recordNo}/refund	POST	/biz/payment/offline-record/refund	固定 URL 已有，控制器未改		BizOfflineRecordController#refundCash	是
 F07	GET	/biz/payment/refund	GET	/biz/payment/refund	合规		BizPaymentController#refunds	
 F07	POST	/biz/payment/refund	POST	/biz/payment/refund	合规		BizPaymentController#requestRefund	是
@@ -435,7 +453,7 @@ F08	POST	/biz/after-sale/{afterSaleNo}/confirm-refund	POST	/biz/after-sale/confi
 F08	POST	/biz/after-sale/{afterSaleNo}/receive	POST	/biz/after-sale/receive	固定 URL 已有，控制器未改		BizAfterSaleController#confirmReturn	
 F08	POST	/biz/after-sale/{afterSaleNo}/reject	POST	/biz/after-sale/reject	固定 URL 已有，控制器未改		BizAfterSaleController#reject	
 F12	POST	/biz/order/{subOrderNo}/confirm-offline-pay	POST	/biz/order/confirm-offline-pay	固定 URL 已有，控制器未改		BizOrderController#confirmOfflinePay	
-F14	POST	/biz/order/{subOrderNo}/delivered	POST	/biz/order/delivered	固定 URL 已有，控制器未改		BizOrderController#delivered	
+F14	POST	/biz/order/{subOrderNo}/delivered	POST	/biz/order/delivered	固定 URL 已有，控制器未改		BizOrderController#delivered	是
 F14	GET	/biz/order/{subOrderNo}/express	GET	/biz/order/express	固定 URL 已有，控制器未改		BizExpressController#latest	
 F14	POST	/biz/order/{subOrderNo}/express	POST	/biz/order/express	固定 URL 已有，控制器未改		BizExpressController#create	
 F14	POST	/biz/order/{subOrderNo}/express/cancel	POST	/biz/order/express/cancel	固定 URL 已有，控制器未改		BizExpressController#cancel	
@@ -443,69 +461,83 @@ F14	GET	/biz/order/{subOrderNo}/express/quotes	GET	/biz/order/express/quotes	固
 F14	POST	/biz/order/{subOrderNo}/fulfillment-change	POST	/biz/order/fulfillment-change	固定 URL 已有，控制器未改		BizOrderController#changeFulfillment	
 F14	GET	/biz/order/{subOrderNo}/fulfillment-options	GET	/biz/order/fulfillment-options	固定 URL 已有，控制器未改		BizOrderController#fulfillmentOptions	
 F14	GET	/biz/order/{subOrderNo}/logistics-updates	GET	/biz/order/logistics-updates	固定 URL 已有，控制器未改		BizOrderController#logisticsUpdates	
-F14	POST	/biz/order/{subOrderNo}/prepare	POST	/biz/order/prepare	固定 URL 已有，控制器未改		BizOrderController#prepare	
-F14	POST	/biz/order/{subOrderNo}/ship	POST	/biz/order/ship	固定 URL 已有，控制器未改		BizOrderController#ship	
+F14	POST	/biz/order/{subOrderNo}/prepare	POST	/biz/order/prepare	固定 URL 已有，控制器未改		BizOrderController#prepare	是
+F14	POST	/biz/order/{subOrderNo}/ship	POST	/biz/order/ship	固定 URL 已有，控制器未改		BizOrderController#ship	是
 F14	POST	/biz/order/{subOrderNo}/ship/precheck	POST	/biz/order/ship/precheck	固定 URL 已有，控制器未改		BizOrderController#precheck	
 F14	POST	/biz/order/{subOrderNo}/waybill	POST	/biz/order/waybill	固定 URL 已有，控制器未改		BizWaybillCorrectionController#correct	
+F15	GET	/biz/delivery/rule	GET	/biz/delivery/rule	合规		BizDashboardController#deliveryRule	
+F15	POST	/biz/delivery/rule	POST	/biz/delivery/rule	合规		BizDashboardController#saveDeliveryRule	
+F15	GET	/biz/express/companies	GET	/biz/express/companies	合规		BizExpressCompanyController#list	
+F15	GET	/biz/freight-template/list	GET	/biz/freight-template/list	合规		BizExpressController#freightTemplates	
+F15	GET	/biz/store/fulfillment	GET	/biz/store/fulfillment	合规		BizStoreFulfillmentController#storeFulfillment	
+F15	PUT	/biz/store/fulfillment	PUT	/biz/store/fulfillment	方法待改（PUT）		BizStoreFulfillmentController#saveStoreFulfillment	
+F15	POST	/biz/store/fulfillment/update	POST	/biz/store/fulfillment/update	合规		BizStoreFulfillmentController#updateStoreFulfillment	
+F15	PUT	/biz/store/ship-setting	PUT	/biz/store/ship-setting	方法待改（PUT）		BizStoreShipController#save	
+F15	POST	/biz/store/ship-setting/update	POST	/biz/store/ship-setting/update	合规		BizStoreShipController#update	
+F15	GET	/biz/store/{storeNo}/freight-template	GET	/biz/store/freight-template	固定 URL 已有，控制器未改		BizExpressController#freightTemplate	
+F15	GET	/biz/store/{storeNo}/ship-setting	GET	/biz/store/ship-setting	固定 URL 已有，控制器未改		BizStoreShipController#get	
 G01	GET	/biz/invoice-setup/profile	GET	/biz/invoice-setup/profile	合规		BizInvoiceSetupController#profile	是
 G01	PUT	/biz/invoice-setup/profile	PUT	/biz/invoice-setup/profile	方法待改（PUT）		BizInvoiceSetupController#saveProfile	是
+G01	POST	/biz/invoice-setup/profile/update	POST	/biz/invoice-setup/profile/update	合规		BizInvoiceSetupController#updateProfile	
 G01	GET	/biz/invoice-setup/store-items	GET	/biz/invoice-setup/store-items	合规		BizInvoiceStoreSetupController#items	
 G01	POST	/biz/invoice-setup/store-items	POST	/biz/invoice-setup/store-items	合规		BizInvoiceStoreSetupController#addItem	
 G01	DELETE	/biz/invoice-setup/store-items/{storeItemNo}	POST	/biz/invoice-setup/store-item/delete	固定 URL 已有，控制器未改		BizInvoiceStoreSetupController#deleteItem	
 G01	PUT	/biz/invoice-setup/store-items/{storeItemNo}	POST	/biz/invoice-setup/store-item/update	固定 URL 已有，控制器未改		BizInvoiceStoreSetupController#updateItem	
 G01	GET	/biz/invoice-setup/store-settings	GET	/biz/invoice-setup/store-settings	合规		BizInvoiceStoreSetupController#settings	是
 G01	PUT	/biz/invoice-setup/store-settings	PUT	/biz/invoice-setup/store-settings	方法待改（PUT）		BizInvoiceStoreSetupController#saveSettings	是
+G01	POST	/biz/invoice-setup/store-settings/update	POST	/biz/invoice-setup/store-settings/update	合规		BizInvoiceStoreSetupController#updateSettings	
 G02	POST	/biz/invoice-setup/provider-ranges	POST	/biz/invoice-setup/provider-ranges	合规		BizInvoiceSetupController#fetchProviderRange	是
 G02	GET	/biz/invoice-setup/provider-tracks	GET	/biz/invoice-setup/provider-tracks	合规		BizInvoiceSetupController#providerTracks	是
 G02	POST	/biz/invoice-setup/provider-tracks	POST	/biz/invoice-setup/provider-tracks	合规		BizInvoiceSetupController#uploadProviderTracks	
 G02	GET	/biz/invoice-setup/ranges	GET	/biz/invoice-setup/ranges	合规		BizInvoiceSetupController#ranges	是
 G02	POST	/biz/invoice-setup/ranges	POST	/biz/invoice-setup/ranges	合规		BizInvoiceSetupController#addRange	是
 G03	GET	/biz/invoice-channel-accounts	GET	/biz/invoice-channel-accounts	合规		BizInvoiceChannelController#accounts	是
-G03	POST	/biz/invoice-channel-accounts	POST	/biz/invoice-channel-accounts	合规		BizInvoiceChannelController#createAccount	
+G03	POST	/biz/invoice-channel-accounts	POST	/biz/invoice-channel-accounts	合规		BizInvoiceChannelController#createAccount	是
 G03	POST	/biz/invoice-channel-accounts/{accountNo}/credentials	POST	/biz/invoice-channel-account/credentials	固定 URL 已有，控制器未改		BizInvoiceChannelController#submitCredentials	是
 G03	POST	/biz/invoice-channel-accounts/{accountNo}/verification	POST	/biz/invoice-channel-account/verification	固定 URL 已有，控制器未改		BizInvoiceChannelController#verify	是
-G03	GET	/biz/invoice-channel-requests	GET	/biz/invoice-channel-requests	合规		BizInvoiceChannelRequestController#mine	
-G03	POST	/biz/invoice-channel-requests	POST	/biz/invoice-channel-requests	合规		BizInvoiceChannelRequestController#submit	
-G03	POST	/biz/invoice-channel-requests/{requestNo}/cancellation	POST	/biz/invoice-channel-request/cancellation	固定 URL 已有，控制器未改		BizInvoiceChannelRequestController#cancel	
+G03	GET	/biz/invoice-channel-requests	GET	/biz/invoice-channel-requests	合规		BizInvoiceChannelRequestController#mine	是
+G03	POST	/biz/invoice-channel-requests	POST	/biz/invoice-channel-requests	合规		BizInvoiceChannelRequestController#submit	是
+G03	POST	/biz/invoice-channel-requests/{requestNo}/cancellation	POST	/biz/invoice-channel-request/cancellation	固定 URL 已有，控制器未改		BizInvoiceChannelRequestController#cancel	是
 G03	GET	/biz/invoice-channel-routes	GET	/biz/invoice-channel-routes	合规		BizInvoiceChannelController#routes	是
-G03	POST	/biz/invoice-channel-routes/activations	POST	/biz/invoice-channel-routes/activations	合规		BizInvoiceChannelController#activate	
+G03	POST	/biz/invoice-channel-routes/activations	POST	/biz/invoice-channel-routes/activations	合规		BizInvoiceChannelController#activate	是
 G03	GET	/biz/invoice-channel-routes/activations/check	GET	/biz/invoice-channel-routes/activations/check	合规		BizInvoiceChannelController#switchCheck	是
-G03	POST	/biz/invoice-setup/provider-verification	POST	/biz/invoice-setup/provider-verification	合规		BizInvoiceSetupController#verifyProvider	
+G03	POST	/biz/invoice-setup/provider-verification	POST	/biz/invoice-setup/provider-verification	合规		BizInvoiceSetupController#verifyProvider	是
 G03	GET	/biz/invoice-setup/providers	GET	/biz/invoice-setup/providers	合规		BizInvoiceSetupController#providers	是
 G04	POST	/biz/invoices	POST	/biz/invoices	合规		BizInvoiceController#issue	是
 G05	PUT	/biz/invoices/buyer-preferences	PUT	/biz/invoices/buyer-preferences	方法待改（PUT）		BizInvoiceController#rememberBuyer	
+G05	POST	/biz/invoices/buyer-preferences/update	POST	/biz/invoices/buyer-preferences/update	合规		BizInvoiceController#updateBuyerPreference	
 G05	PUT	/biz/store-orders/{storeOrderNo}/invoice-data	PUT	/biz/store-order/invoice-data	固定 URL 已有，方法仍是 PUT		BizStoreOrderController#fillInvoiceData	是
-G06	GET	/biz/invoices	GET	/biz/invoices	合规		BizInvoiceController#list	
-G06	GET	/biz/invoices/upload-backlog	GET	/biz/invoices/upload-backlog	合规		BizInvoiceController#uploadBacklog	
+G06	GET	/biz/invoices	GET	/biz/invoices	合规		BizInvoiceController#list	是
+G06	GET	/biz/invoices/upload-backlog	GET	/biz/invoices/upload-backlog	合规		BizInvoiceController#uploadBacklog	是
 G06	GET	/biz/invoices/{invoiceNo}	GET	/biz/invoice	固定 URL 已有，控制器未改		BizInvoiceController#get	是
-G06	GET	/biz/invoices/{invoiceNo}/documents	GET	/biz/invoice/documents	固定 URL 已有，控制器未改		BizInvoiceDocumentController#list	
-G06	POST	/biz/invoices/{invoiceNo}/documents	POST	/biz/invoice/documents	固定 URL 已有，控制器未改		BizInvoiceDocumentController#create	
-G06	GET	/biz/invoices/{invoiceNo}/timeline	GET	/biz/invoice/timeline	固定 URL 已有，控制器未改		BizInvoiceTimelineController#timeline	
+G06	GET	/biz/invoices/{invoiceNo}/documents	GET	/biz/invoice/documents	固定 URL 已有，控制器未改		BizInvoiceDocumentController#list	是
+G06	POST	/biz/invoices/{invoiceNo}/documents	POST	/biz/invoice/documents	固定 URL 已有，控制器未改		BizInvoiceDocumentController#create	是
+G06	GET	/biz/invoices/{invoiceNo}/timeline	GET	/biz/invoice/timeline	固定 URL 已有，控制器未改		BizInvoiceTimelineController#timeline	是
 G07	POST	/biz/invoices/{invoiceNo}/allowances	POST	/biz/invoice/allowances	固定 URL 已有，控制器未改		BizInvoiceController#allowance	是
 G07	POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	POST	/biz/invoice/allowance/cancel	固定 URL 已有，控制器未改		BizInvoiceController#voidAllowance	是
 G07	GET	/biz/invoices/{invoiceNo}/deliveries	GET	/biz/invoice/deliveries	固定 URL 已有，控制器未改		BizInvoiceDeliveryController#deliveries	
 G07	POST	/biz/invoices/{invoiceNo}/deliveries	POST	/biz/invoice/deliveries	固定 URL 已有，控制器未改		BizInvoiceDeliveryController#send	
 G07	POST	/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends	POST	/biz/invoice/delivery/resends	固定 URL 已有，控制器未改		BizInvoiceDeliveryController#resend	
 G07	POST	/biz/invoices/{invoiceNo}/provider-checks	POST	/biz/invoice/provider-checks	固定 URL 已有，控制器未改		BizInvoiceController#checkWithProvider	是
-G07	POST	/biz/invoices/{invoiceNo}/reissue	POST	/biz/invoice/reissue	固定 URL 已有，控制器未改		BizInvoiceController#reissue	
+G07	POST	/biz/invoices/{invoiceNo}/reissue	POST	/biz/invoice/reissue	固定 URL 已有，控制器未改		BizInvoiceController#reissue	是
 G07	POST	/biz/invoices/{invoiceNo}/retransmissions	POST	/biz/invoice/retransmissions	固定 URL 已有，控制器未改		BizInvoiceController#retransmit	是
-G07	POST	/biz/invoices/{invoiceNo}/revocation	POST	/biz/invoice/revocation	固定 URL 已有，控制器未改		BizInvoiceController#revoke	
+G07	POST	/biz/invoices/{invoiceNo}/revocation	POST	/biz/invoice/revocation	固定 URL 已有，控制器未改		BizInvoiceController#revoke	是
 G07	POST	/biz/invoices/{invoiceNo}/void	POST	/biz/invoice/void	固定 URL 已有，控制器未改		BizInvoiceController#voidInvoice	是
 G08	GET	/biz/invoices/{invoiceNo}/print-facts	GET	/biz/invoice/print-facts	固定 URL 已有，控制器未改		BizInvoiceController#printFacts	是
 G08	GET	/biz/print/exports	GET	/biz/print/exports	合规		BizPrintExportController#page	是
 G08	POST	/biz/print/exports	POST	/biz/print/exports	合规		BizPrintExportController#create	
 G08	GET	/biz/print/exports/{exportNo}	GET	/biz/print/export	固定 URL 已有，控制器未改		BizPrintExportController#get	是
 G08	POST	/biz/print/exports/{exportNo}/download-grants	POST	/biz/print/export/download-grants	固定 URL 已有，控制器未改		BizPrintExportController#download	是
-G08	GET	/biz/print/invoices/{invoiceNo}/proof-history	GET	/biz/print/invoice/proof-history	固定 URL 已有，控制器未改		BizPrintJobQueryController#invoiceProofHistory	
+G08	GET	/biz/print/invoices/{invoiceNo}/proof-history	GET	/biz/print/invoice/proof-history	固定 URL 已有，控制器未改		BizPrintJobQueryController#invoiceProofHistory	是
 G08	GET	/biz/print/simulations	GET	/biz/print/simulations	合规		BizPrintSimulationController#page	是
 G08	POST	/biz/print/simulations	POST	/biz/print/simulations	合规		BizPrintSimulationController#create	是
 G08	GET	/biz/print/simulations/{simulationNo}	GET	/biz/print/simulation	固定 URL 已有，控制器未改		BizPrintSimulationController#get	
-G09	GET	/biz/invoice-applications	GET	/biz/invoice-applications	合规		BizInvoiceApplicationController#list	
+G09	GET	/biz/invoice-applications	GET	/biz/invoice-applications	合规		BizInvoiceApplicationController#list	是
 G09	POST	/biz/invoice-applications	POST	/biz/invoice-applications	合规		BizInvoiceApplicationController#submit	是
 G09	GET	/biz/invoice-applications/{applicationNo}	GET	/biz/invoice-application	固定 URL 已有，控制器未改		BizInvoiceApplicationController#get	是
 G09	POST	/biz/invoice-applications/{applicationNo}/cancellations	POST	/biz/invoice-application/cancellations	固定 URL 已有，控制器未改		BizInvoiceApplicationController#cancel	
 G09	GET	/biz/invoice-applications/{applicationNo}/events	GET	/biz/invoice-application/events	固定 URL 已有，控制器未改		BizInvoiceApplicationController#events	是
-G09	POST	/biz/invoice-applications/{applicationNo}/issuances	POST	/biz/invoice-application/issuances	固定 URL 已有，控制器未改		BizInvoiceApplicationController#issue	
+G09	POST	/biz/invoice-applications/{applicationNo}/issuances	POST	/biz/invoice-application/issuances	固定 URL 已有，控制器未改		BizInvoiceApplicationController#issue	是
 G09	POST	/biz/invoice-applications/{applicationNo}/rejections	POST	/biz/invoice-application/rejections	固定 URL 已有，控制器未改		BizInvoiceApplicationController#reject	
 G09	GET	/biz/invoice-applications/{applicationNo}/revisions	GET	/biz/invoice-application/revisions	固定 URL 已有，控制器未改		BizInvoiceApplicationController#revisions	是
 G09	POST	/biz/invoice-applications/{applicationNo}/revisions	POST	/biz/invoice-application/revisions	固定 URL 已有，控制器未改		BizInvoiceApplicationController#revise	是
@@ -568,7 +600,7 @@ H02	PUT	/biz/print/templates/{templateNo}/versions/{versionNo}	POST	/biz/print/t
 H02	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/preview	POST	/biz/print/template/version/preview	固定 URL 已有，控制器未改		BizPrintTemplateController#previewTemplate	
 H02	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/publish	POST	/biz/print/template/version/publish	固定 URL 已有，控制器未改		BizPrintTemplateController#publishTemplate	
 I04	GET	/biz/payment/offline-records/summary	GET	/biz/payment/offline-records/summary	合规		BizOfflineRecordController#summary	
-I04	GET	/biz/payment/shift-cash	GET	/biz/payment/shift-cash	合规		BizOfflineRecordController#ownCash	
+I04	GET	/biz/payment/shift-cash	GET	/biz/payment/shift-cash	合规		BizOfflineRecordController#ownCash	是
 J01	GET	/biz/customers	GET	/biz/customers	合规		BizDashboardController#customers	
 J01	GET	/biz/members	GET	/biz/members	合规		BizMemberController#members	是
 J01	GET	/biz/members/stats	GET	/biz/members/stats	合规		BizMemberController#stats	
@@ -579,7 +611,7 @@ J02	PUT	/biz/members/{memberNo}	POST	/biz/member/update	固定 URL 已有，控�
 J02	POST	/biz/stores/{storeNo}/members	POST	/biz/store/members	固定 URL 已有，控制器未改		BizMemberScopeController#create	
 J03	GET	/biz/member-tags	GET	/biz/member-tags	合规		BizMemberController#tags	是
 J03	POST	/biz/member-tags	POST	/biz/member-tags	合规		BizMemberController#createTag	是
-J03	PUT	/biz/member-tags/{tagNo}	PUT	/biz/member-tag	固定 URL 已有，方法仍是 PUT		BizMemberController#editTag	
+J03	PUT	/biz/member-tags/{tagNo}	PUT	/biz/member-tag	固定 URL 已有，方法仍是 PUT		BizMemberController#editTag	是
 J03	POST	/biz/member-tags/{tagNo}/merge	POST	/biz/member-tag/merge	固定 URL 已有，控制器未改		BizMemberController#mergeTag	是
 J03	GET	/biz/member-tags/{tagNo}/usage	GET	/biz/member-tag/usage	固定 URL 已有，控制器未改		BizMemberController#tagUsage	
 J03	POST	/biz/members/tags	POST	/biz/members/tags	合规		BizMemberController#tag	是
@@ -588,9 +620,10 @@ J04	GET	/biz/member-segments	GET	/biz/member-segments	合规		BizMemberControlle
 J04	POST	/biz/member-segments	POST	/biz/member-segments	合规		BizMemberController#saveSegment	是
 J04	POST	/biz/member-segments/preview	POST	/biz/member-segments/preview	合规		BizMemberController#previewSegment	是
 J04	GET	/biz/member-segments/{segmentNo}	GET	/biz/member-segment	固定 URL 已有，控制器未改		BizMemberController#segmentDetail	是
-J04	POST	/biz/member-segments/{segmentNo}/remove	POST	/biz/member-segment/remove	固定 URL 已有，控制器未改		BizMemberController#removeSegment	
+J04	POST	/biz/member-segments/{segmentNo}/remove	POST	/biz/member-segment/remove	固定 URL 已有，控制器未改		BizMemberController#removeSegment	是
 J05	GET	/biz/member-settings	GET	/biz/member-settings	合规		BizMemberController#settings	
 J05	PUT	/biz/member-settings	PUT	/biz/member-settings	方法待改（PUT）		BizMemberController#saveSettings	
+J05	POST	/biz/member-settings/update	POST	/biz/member-settings/update	合规		BizMemberController#updateSettings	
 J06	GET	/biz/stored-value/account-directory	GET	/biz/stored-value/account-directory	合规		BizStoredValueMerchantQueryController#directory	
 J06	GET	/biz/stored-value/accounts	GET	/biz/stored-value/accounts	合规		BizStoredValueController#balance	
 J06	GET	/biz/stored-value/accounts/{accountRef}	GET	/biz/stored-value/account	固定 URL 已有，控制器未改		BizStoredValueMerchantQueryController#account	
@@ -646,6 +679,80 @@ J06	GET	/biz/stores/{storeNo}/stored-value/issuers	GET	/biz/store/stored-value/i
 J06	GET	/biz/stores/{storeNo}/stored-value/recharge-options	GET	/biz/store/stored-value/recharge-options	固定 URL 已有，控制器未改		BizStoredValueIssuerOperationsController#options	
 J06	GET	/biz/stores/{storeNo}/stored-value/store-summary	GET	/biz/store/stored-value/store-summary	固定 URL 已有，控制器未改		BizStoredValueReportController#store	
 J08	POST	/biz/member-code/resolve	POST	/biz/member-code/resolve	合规		BizMemberCodeController#resolve	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/activities	GET	/biz/brand/stored-value/activities	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#list	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/activities	POST	/biz/brand/stored-value/activities	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#create	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}	GET	/biz/brand/stored-value/activity	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#get	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks	POST	/biz/brand/stored-value/activity/checks	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#check	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies	POST	/biz/brand/stored-value/activity/copies	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#copy	
+J09	PUT	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	POST	/biz/brand/stored-value/activity/draft	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#edit	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance	POST	/biz/brand/stored-value/activity/stop-issuance	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#stop	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions	POST	/biz/brand/stored-value/activity/submissions	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#submit	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/activity-context	GET	/biz/brand/stored-value/activity-context	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#context	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/activity-presets	GET	/biz/brand/stored-value/activity-presets	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#presets	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/activity-schedules	GET	/biz/brand/stored-value/activity-schedules	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#schedule	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/issuer	GET	/biz/brand/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#brand	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/issuer	POST	/biz/brand/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#create	
+J09	POST	/biz/management/brands/{brandNo}/stored-value/issuer/activation	POST	/biz/brand/stored-value/issuer/activation	固定 URL 已有，控制器未改		BizStoredValueBrandActivationController#activate	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/store-breakdown	GET	/biz/brand/stored-value/store-breakdown	固定 URL 已有，控制器未改		BizStoredValueReportController#stores	
+J09	GET	/biz/management/brands/{brandNo}/stored-value/summary	GET	/biz/brand/stored-value/summary	固定 URL 已有，控制器未改		BizStoredValueReportController#brand	
+J09	GET	/biz/management/stored-value/activities/{activityNo}/summary	GET	/biz/stored-value/activity/summary	固定 URL 已有，控制器未改		BizStoredValueReportController#activity	
+J09	GET	/biz/management/stored-value/activity-approvals	GET	/biz/management/stored-value/activity-approvals	合规		BizStoredValueActivityController#approvals	
+J09	GET	/biz/management/stored-value/activity-approvals/{approvalNo}	GET	/biz/stored-value/activity-approval	固定 URL 已有，控制器未改		BizStoredValueActivityController#approval	
+J09	POST	/biz/management/stored-value/activity-approvals/{approvalNo}/decisions	POST	/biz/stored-value/activity-approval/decisions	固定 URL 已有，控制器未改		BizStoredValueActivityController#decide	
+J09	GET	/biz/management/stored-value/financial-brand-changes/{changeNo}	GET	/biz/stored-value/financial-brand-change	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#read	
+J09	POST	/biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions	POST	/biz/stored-value/financial-brand-change/resumptions	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#resume	
+J09	GET	/biz/management/stored-value/financial-capability	GET	/biz/management/stored-value/financial-capability	合规		BizStoredValueSettlementController#capability	
+J09	GET	/biz/management/stored-value/financial-resources	GET	/biz/management/stored-value/financial-resources	合规		BizStoredValueSettlementController#resources	
+J09	GET	/biz/management/stored-value/issuers/{issuerNo}	GET	/biz/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#issuer	
+J09	GET	/biz/management/stored-value/issuers/{issuerNo}/collection-routes	GET	/biz/stored-value/issuer/collection-routes	固定 URL 已有，控制器未改		BizStoredValueIssuerController#routes	
+J09	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks	POST	/biz/stored-value/issuer/configuration-checks	固定 URL 已有，控制器未改		BizStoredValueIssuerController#check	
+J09	POST	/biz/management/stored-value/migration-manifests	POST	/biz/management/stored-value/migration-manifests	合规		BizStoredValueMigrationController#prepare	
+J09	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/map	POST	/biz/stored-value/migration-manifest/map	固定 URL 已有，控制器未改		BizStoredValueMigrationController#map	
+J09	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/pause	POST	/biz/stored-value/migration-manifest/pause	固定 URL 已有，控制器未改		BizStoredValueMigrationController#pause	
+J09	GET	/biz/management/stored-value/policies	GET	/biz/management/stored-value/policies	合规		BizStoredValuePolicyController#list	
+J09	POST	/biz/management/stored-value/policies	POST	/biz/management/stored-value/policies	合规		BizStoredValuePolicyController#create	
+J09	PUT	/biz/management/stored-value/policies/{policyNo}	POST	/biz/stored-value/policy/update	固定 URL 已有，控制器未改		BizStoredValuePolicyController#edit	
+J09	POST	/biz/management/stored-value/policy-permissions/prepare	POST	/biz/management/stored-value/policy-permissions/prepare	合规		BizStoredValuePolicyController#preparePermissions	
+J09	GET	/biz/management/stored-value/policy-targets	GET	/biz/management/stored-value/policy-targets	合规		BizStoredValuePolicyController#targets	
+J09	GET	/biz/management/stored-value/settlement-bills	GET	/biz/management/stored-value/settlement-bills	合规		BizStoredValueSettlementController#bills	
+J09	POST	/biz/management/stored-value/settlement-bills/generations	POST	/biz/management/stored-value/settlement-bills/generations	合规		BizStoredValueSettlementController#generate	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}	GET	/biz/stored-value/settlement-bill	固定 URL 已有，控制器未改		BizStoredValueSettlementController#detail	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}/actions	GET	/biz/stored-value/settlement-bill/actions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#actions	
+J09	POST	/biz/management/stored-value/settlement-bills/{billNo}/adjustments	POST	/biz/stored-value/settlement-bill/adjustments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#adjust	
+J09	POST	/biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions	POST	/biz/stored-value/settlement-bill/dispute-resolutions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#resolveDispute	
+J09	POST	/biz/management/stored-value/settlement-bills/{billNo}/disputes	POST	/biz/stored-value/settlement-bill/disputes	固定 URL 已有，控制器未改		BizStoredValueSettlementController#dispute	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}/events	GET	/biz/stored-value/settlement-bill/events	固定 URL 已有，控制器未改		BizStoredValueSettlementController#events	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}/items	GET	/biz/stored-value/settlement-bill/items	固定 URL 已有，控制器未改		BizStoredValueSettlementController#items	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions	GET	/biz/stored-value/settlement-bill/payment-resolutions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#resolvePayment	
+J09	GET	/biz/management/stored-value/settlement-bills/{billNo}/payments	GET	/biz/stored-value/settlement-bill/payments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#payments	
+J09	POST	/biz/management/stored-value/settlement-bills/{billNo}/payments	POST	/biz/stored-value/settlement-bill/payments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#register	
+J09	POST	/biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations	POST	/biz/stored-value/settlement-bill/reconciliation-confirmations	固定 URL 已有，控制器未改		BizStoredValueSettlementController#reconcile	
+J09	GET	/biz/management/stored-value/settlement-entity-candidates	GET	/biz/management/stored-value/settlement-entity-candidates	合规		BizStoredValueIssuerController#entities	
+J09	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations	POST	/biz/stored-value/settlement-payment/receipt-confirmations	固定 URL 已有，控制器未改		BizStoredValueSettlementController#confirm	
+J09	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/voids	POST	/biz/stored-value/settlement-payment/voids	固定 URL 已有，控制器未改		BizStoredValueSettlementController#voidPayment	
+J09	GET	/biz/management/stored-value/store-issuer-summary	GET	/biz/management/stored-value/store-issuer-summary	合规		BizStoredValueReportController#localIssuers	
+J09	GET	/biz/management/stores/{storeNo}/stored-value/financial-brand-change-original	GET	/biz/store/stored-value/financial-brand-change-original	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#original	
+J09	POST	/biz/management/stores/{storeNo}/stored-value/financial-brand-changes	POST	/biz/store/stored-value/financial-brand-changes	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#start	
+J09	GET	/biz/management/stores/{storeNo}/stored-value/issuer	GET	/biz/store/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#store	
+J09	POST	/biz/management/stores/{storeNo}/stored-value/issuer	POST	/biz/store/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#configureStore	
+J09	POST	/biz/management/stores/{storeNo}/stored-value/issuer/access-refresh	POST	/biz/store/stored-value/issuer/access-refresh	固定 URL 已有，控制器未改		BizStoredValueIssuerController#refresh	
+J09	POST	/biz/management/stores/{storeNo}/stored-value/issuer/prepare	POST	/biz/store/stored-value/issuer/prepare	固定 URL 已有，控制器未改		BizStoredValueIssuerController#prepare	
+J10	POST	/biz/card-product-bindings	POST	/biz/card-product-bindings	合规		BizCardProductBindingController#bind	
+J10	GET	/biz/card-product-presets	GET	/biz/card-product-presets	合规		BizActivityPresetController#products	
+J10	POST	/biz/entitlement-issue-batches	POST	/biz/entitlement-issue-batches	合规		BizEntitlementIssueController#create	
+J10	GET	/biz/entitlement-issue-batches/{batchNo}	GET	/biz/entitlement-issue-batch	固定 URL 已有，控制器未改		BizEntitlementIssueController#get	
+J10	GET	/biz/entitlement-templates	GET	/biz/entitlement-templates	合规		BizEntitlementTemplateController#list	
+J10	POST	/biz/entitlement-templates	POST	/biz/entitlement-templates	合规		BizEntitlementTemplateController#create	
+J10	PUT	/biz/entitlement-templates/{templateNo}/draft	POST	/biz/entitlement-template/draft	固定 URL 已有，控制器未改		BizEntitlementTemplateController#draft	
+J10	PUT	/biz/entitlement-templates/{templateNo}/issue-policy	POST	/biz/entitlement-template/issue-policy	固定 URL 已有，控制器未改		BizEntitlementTemplateController#policy	
+J10	POST	/biz/entitlement-templates/{templateNo}/publish	POST	/biz/entitlement-template/publish	固定 URL 已有，控制器未改		BizEntitlementTemplateController#publish	
+J10	PUT	/biz/entitlement-templates/{templateNo}/status	POST	/biz/entitlement-template/status	固定 URL 已有，控制器未改		BizEntitlementTemplateController#status	
+J10	GET	/biz/entitlement-usage	GET	/biz/entitlement-usage	合规		BizEntitlementQueryController#usage	
+J10	POST	/biz/entitlement-uses	POST	/biz/entitlement-uses	合规		BizEntitlementUseController#submit	
+J10	POST	/biz/entitlement-uses/preview	POST	/biz/entitlement-uses/preview	合规		BizEntitlementUseController#preview	
+J10	GET	/biz/entitlement-uses/{operationNo}	GET	/biz/entitlement-use	固定 URL 已有，控制器未改		BizEntitlementUseController#query	
+J10	POST	/biz/entitlement-uses/{operationNo}/cancel	POST	/biz/entitlement-use/cancel	固定 URL 已有，控制器未改		BizEntitlementUseController#cancel	
+J10	GET	/biz/entitlements/{instanceNo}	GET	/biz/entitlement	固定 URL 已有，控制器未改		BizEntitlementQueryController#detail	
 K01	GET	/biz/activities	GET	/biz/activities	合规	同路径两个处理器	BizActivityController#activities	是
 K01	GET	/biz/activities	GET	/biz/activities	合规	同路径两个处理器	BizVersionedActivityController#list	是
 K01	POST	/biz/activities	POST	/biz/activities	合规	同路径两个处理器	BizActivityController#save	是
@@ -657,6 +764,10 @@ K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	固定 URL 
 K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	固定 URL 已有，方法仍是 PUT	同路径两个处理器	BizVersionedActivityController#status	是
 K01	POST	/biz/activity-conflicts	POST	/biz/activity-conflicts	合规		BizActivityController#conflicts	是
 K01	GET	/biz/activity-presets	GET	/biz/activity-presets	合规		BizActivityPresetController#activities	
+K01	GET	/biz/unified-activities	GET	/biz/unified-activities	合规		BizVersionedActivityController#find	
+K01	POST	/biz/unified-activities	POST	/biz/unified-activities	合规		BizVersionedActivityController#saveDraft	
+K01	GET	/biz/unified-activity	GET	/biz/unified-activity	合规		BizVersionedActivityController#get	
+K01	POST	/biz/unified-activity/status/update	POST	/biz/unified-activity/status/update	合规		BizVersionedActivityController#updateStatus	
 K02	GET	/biz/coupons	GET	/biz/coupons	合规		BizCouponController#coupons	是
 K02	POST	/biz/coupons	POST	/biz/coupons	合规		BizCouponController#save	是
 K02	GET	/biz/coupons/{couponNo}	GET	/biz/coupon	固定 URL 已有，控制器未改		BizCouponController#coupon	
@@ -680,46 +791,58 @@ K07	POST	/biz/pickup/verify	POST	/biz/pickup/verify	合规		BizPickupController#
 K07	POST	/biz/pickup/verify/batch	POST	/biz/pickup/verify/batch	合规		BizPickupController#verifyBatch	
 K07	GET	/biz/pickup/verify/search	GET	/biz/pickup/verify/search	合规		BizPickupController#search	
 K07	POST	/biz/pickup/{orderNo}/report	POST	/biz/pickup/report	固定 URL 已有，控制器未改		BizPickupController#reportShortage	
+K08	GET	/biz/management/brands/{brandNo}/marketing/activities	GET	/biz/brand/marketing/activities	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
+K08	GET	/biz/management/brands/{brandNo}/marketing/commands	GET	/biz/brand/marketing/commands	固定 URL 已有，控制器未改		BizBrandMarketingController#result	
+K08	POST	/biz/management/brands/{brandNo}/marketing/commands	POST	/biz/brand/marketing/commands	固定 URL 已有，控制器未改		BizBrandMarketingController#execute	
+K08	GET	/biz/management/brands/{brandNo}/marketing/context	GET	/biz/brand/marketing/context	固定 URL 已有，控制器未改		BizBrandMarketingController#context	
+K08	GET	/biz/management/brands/{brandNo}/marketing/cost-rules	GET	/biz/brand/marketing/cost-rules	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
+K08	GET	/biz/management/brands/{brandNo}/marketing/cost-statements	GET	/biz/brand/marketing/cost-statements	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
+K08	GET	/biz/management/brands/{brandNo}/marketing/coupon-issues	GET	/biz/brand/marketing/coupon-issues	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
+K08	GET	/biz/management/brands/{brandNo}/marketing/coupons	GET	/biz/brand/marketing/coupons	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
 L01	GET	/biz/inventory/balances	GET	/biz/inventory/balances	合规		BizStockController#balances	是
 L01	GET	/biz/inventory/cross-store	GET	/biz/inventory/cross-store	合规		BizStockController#crossStore	
-L01	GET	/biz/inventory/documents	GET	/biz/inventory/documents	合规		BizStockReportController#documents	
+L01	GET	/biz/inventory/documents	GET	/biz/inventory/documents	合规		BizStockReportController#documents	是
 L01	GET	/biz/inventory/export	GET	/biz/inventory/export	合规		BizStockReportController#export	
 L01	GET	/biz/inventory/item-by-sku	GET	/biz/inventory/item-by-sku	合规		BizStockController#itemBySku	
 L01	GET	/biz/inventory/items/by-barcode	GET	/biz/inventory/items/by-barcode	合规		BizStockController#byBarcode	
 L01	GET	/biz/inventory/items/{itemId}	GET	/biz/inventory/item	固定 URL 已有，控制器未改	参数名含糊	BizStockController#item	
-L01	GET	/biz/inventory/ledger	GET	/biz/inventory/ledger	合规		BizStockController#ledger	
-L01	GET	/biz/inventory/locations	GET	/biz/inventory/locations	合规		BizLocationController#list	
+L01	GET	/biz/inventory/ledger	GET	/biz/inventory/ledger	合规		BizStockController#ledger	是
+L01	GET	/biz/inventory/locations	GET	/biz/inventory/locations	合规		BizLocationController#list	是
 L01	POST	/biz/inventory/locations	POST	/biz/inventory/locations	合规		BizLocationController#createWarehouse	
 L01	PUT	/biz/inventory/locations/{id}/source	POST	/biz/inventory/location/source	固定 URL 已有，控制器未改	参数名含糊	BizLocationController#setSource	
-L01	GET	/biz/inventory/pickable	GET	/biz/inventory/pickable	合规		BizStockController#pickable	
+L01	GET	/biz/inventory/pickable	GET	/biz/inventory/pickable	合规		BizStockController#pickable	是
 L01	GET	/biz/inventory/summary	GET	/biz/inventory/summary	合规		BizStockController#summary	
 L02	POST	/biz/inventory/adjust	POST	/biz/inventory/adjust	合规		BizStockController#adjust	是
 L02	GET	/biz/inventory/items/{item}/valuation	GET	/biz/inventory/item/valuation	固定 URL 已有，控制器未改		BizInventoryValuationController#get	
 L02	POST	/biz/inventory/items/{item}/valuation	POST	/biz/inventory/item/valuation	固定 URL 已有，控制器未改		BizInventoryValuationController#configure	
-L02	PUT	/biz/inventory/safety-stock	PUT	/biz/inventory/safety-stock	方法待改（PUT）		BizStockController#safetyStock	
-L03	POST	/biz/inventory/inbounds	POST	/biz/inventory/inbounds	合规		BizStockDocController#createInbound	
+L02	PUT	/biz/inventory/safety-stock	PUT	/biz/inventory/safety-stock	方法待改（PUT）		BizStockController#safetyStock	是
+L02	POST	/biz/inventory/safety-stock/update	POST	/biz/inventory/safety-stock/update	合规		BizStockController#updateSafetyStock	
+L03	POST	/biz/inventory/inbounds	POST	/biz/inventory/inbounds	合规		BizStockDocController#createInbound	是
 L03	PUT	/biz/inventory/inbounds/{no}	POST	/biz/inventory/inbound/update	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#updateInbound	
 L03	POST	/biz/inventory/inbounds/{no}/post	POST	/biz/inventory/inbound/post	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#postInbound	是
 L03	POST	/biz/inventory/inbounds/{no}/void	POST	/biz/inventory/inbound/void	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#voidInbound	是
-L03	GET	/biz/inventory/suppliers	GET	/biz/inventory/suppliers	合规		BizSupplierController#list	
+L03	GET	/biz/inventory/suppliers	GET	/biz/inventory/suppliers	合规		BizSupplierController#list	是
 L03	POST	/biz/inventory/suppliers	POST	/biz/inventory/suppliers	合规		BizSupplierController#create	
 L03	PUT	/biz/inventory/suppliers/{no}	POST	/biz/inventory/supplier/update	固定 URL 已有，控制器未改	参数名含糊	BizSupplierController#update	
 L03	POST	/biz/inventory/suppliers/{no}/active	POST	/biz/inventory/supplier/active	固定 URL 已有，控制器未改	参数名含糊	BizSupplierController#setActive	
-L04	POST	/biz/inventory/counts	POST	/biz/inventory/counts	合规		BizStockDocController#openCount	
+L04	POST	/biz/inventory/counts	POST	/biz/inventory/counts	合规		BizStockDocController#openCount	是
 L04	GET	/biz/inventory/counts/{no}	GET	/biz/inventory/count	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#count	是
 L04	PUT	/biz/inventory/counts/{no}/lines	PUT	/biz/inventory/count/lines	固定 URL 已有，方法仍是 PUT	参数名含糊	BizStockDocController#fillCount	是
 L04	POST	/biz/inventory/counts/{no}/post	POST	/biz/inventory/count/post	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#postCount	是
 L04	POST	/biz/inventory/counts/{no}/void	POST	/biz/inventory/count/void	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#voidCount	是
-L05	POST	/biz/inventory/transfers	POST	/biz/inventory/transfers	合规		BizStockDocController#createTransfer	
+L05	GET	/biz/fulfillment/carriers	GET	/biz/fulfillment/carriers	合规		BizCarrierController#carriers	
+L05	POST	/biz/inventory/transfers	POST	/biz/inventory/transfers	合规		BizStockDocController#createTransfer	是
 L05	GET	/biz/inventory/transfers/{no}	GET	/biz/inventory/transfer	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#transfer	是
 L05	POST	/biz/inventory/transfers/{no}/receive	POST	/biz/inventory/transfer/receive	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#receive	是
 L05	POST	/biz/inventory/transfers/{no}/ship	POST	/biz/inventory/transfer/ship	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#ship	是
 L05	POST	/biz/inventory/transfers/{no}/void	POST	/biz/inventory/transfer/void	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#voidTransfer	是
-L06	POST	/biz/inventory/outbounds	POST	/biz/inventory/outbounds	合规		BizStockDocController#createOutbound	
+L06	POST	/biz/inventory/outbounds	POST	/biz/inventory/outbounds	合规		BizStockDocController#createOutbound	是
 L06	POST	/biz/inventory/outbounds/{no}/post	POST	/biz/inventory/outbound/post	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#postOutbound	是
 L06	POST	/biz/inventory/outbounds/{no}/void	POST	/biz/inventory/outbound/void	固定 URL 已有，控制器未改	参数名含糊	BizStockDocController#voidOutbound	是
 L07	GET	/biz/inventory/report/monthly	GET	/biz/inventory/report/monthly	合规		BizStockReportController#monthly	是
 L07	GET	/biz/inventory/report/ranking	GET	/biz/inventory/report/ranking	合规		BizStockReportController#ranking	是
+L10	GET	/biz/store/{storeNo}/sell-rules	GET	/biz/store/sell-rules	固定 URL 已有，控制器未改		BizStockSyncController#rules	
+L10	PUT	/biz/store/{storeNo}/sell-rules	POST	/biz/store/sell-rules	固定 URL 已有，控制器未改		BizStockSyncController#saveRule	
 L10	GET	/biz/store/{storeNo}/stock-alignment	GET	/biz/store/stock-alignment	固定 URL 已有，控制器未改		BizStockSyncController#alignment	
 L10	GET	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}	GET	/biz/store/stock-alignment/batch	固定 URL 已有，控制器未改		BizStockSyncController#alignmentResult	
 L10	POST	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm	POST	/biz/store/stock-alignment/batch/confirm	固定 URL 已有，控制器未改		BizStockSyncController#confirmAlignmentBatch	
@@ -737,222 +860,116 @@ M01	GET	/biz/dashboard/todo	GET	/biz/dashboard/todo	合规		BizDashboardControll
 M02	GET	/biz/report/daily	GET	/biz/report/daily	合规		BizReportController#daily	
 M02	GET	/biz/report/goods	GET	/biz/report/goods	合规		BizReportController#goods	
 M02	GET	/biz/report/monthly	GET	/biz/report/monthly	合规		BizReportController#monthly	
-M03	GET	/biz/payment/orders/summary	GET	/biz/payment/orders/summary	合规		BizPaymentController#paymentSummary	
+M03	GET	/biz/payment/orders/summary	GET	/biz/payment/orders/summary	合规		BizPaymentController#paymentSummary	是
 M03	GET	/biz/payment/statement	GET	/biz/payment/statement	合规		BizPaymentController#statement	
 N01	GET	/common/app/version	GET	/common/app/version	合规		AppVersionController#version	是
 N03	DELETE	/biz/devices/current	DELETE	/biz/devices/current	方法待改（DELETE）		BizDeviceController#unbind	
+N03	POST	/biz/devices/current/delete	POST	/biz/devices/current/delete	合规		BizDeviceController#delete	
 N03	POST	/biz/devices/current/store	POST	/biz/devices/current/store	合规		BizDeviceController#switchStore	是
-N04	POST	/biz/payment/terminal-profile	POST	/biz/payment/terminal-profile	合规		BizPaymentController#terminalProfile	
-N05	GET	/biz/message	GET	/biz/message	合规		BizMessageController#messages	
-N05	POST	/biz/message/read-all	POST	/biz/message/read-all	合规		BizMessageController#readAll	
+N04	POST	/biz/payment/terminal-profile	POST	/biz/payment/terminal-profile	合规		BizPaymentController#terminalProfile	是
+N05	GET	/biz/message	GET	/biz/message	合规		BizMessageController#messages	是
+N05	POST	/biz/message/read-all	POST	/biz/message/read-all	合规		BizMessageController#readAll	是
 N05	POST	/biz/message/subscribe	POST	/biz/message/subscribe	合规		BizMessageController#subscribe	
-N05	GET	/biz/message/unread-count	GET	/biz/message/unread-count	合规		BizMessageController#unreadCount	
-N05	POST	/biz/message/{messageNo}/read	POST	/biz/message/read	固定 URL 已有，控制器未改		BizMessageController#read	
+N05	GET	/biz/message/unread-count	GET	/biz/message/unread-count	合规		BizMessageController#unreadCount	是
+N05	POST	/biz/message/{messageNo}/read	POST	/biz/message/read	固定 URL 已有，控制器未改		BizMessageController#read	是
 N05	PUT	/biz/notify/email	PUT	/biz/notify/email	方法待改（PUT）		BizNotifySettingController#saveEmail	
+N05	POST	/biz/notify/email/update	POST	/biz/notify/email/update	合规		BizNotifySettingController#updateEmail	
 N05	GET	/biz/notify/setting	GET	/biz/notify/setting	合规		BizNotifySettingController#setting	
 N05	PUT	/biz/notify/setting	PUT	/biz/notify/setting	方法待改（PUT）		BizNotifySettingController#save	
+N05	POST	/biz/notify/setting/update	POST	/biz/notify/setting/update	合规		BizNotifySettingController#update	
 N05	PUT	/biz/notify/sms-phones	PUT	/biz/notify/sms-phones	方法待改（PUT）		BizNotifySettingController#savePhones	
+N05	POST	/biz/notify/sms-phones/update	POST	/biz/notify/sms-phones/update	合规		BizNotifySettingController#updatePhones	
 N05	PUT	/biz/notify/wecom	PUT	/biz/notify/wecom	方法待改（PUT）		BizNotifySettingController#saveWecom	
 N05	POST	/biz/notify/wecom/test	POST	/biz/notify/wecom/test	合规		BizNotifySettingController#testWecom	
+N05	POST	/biz/notify/wecom/update	POST	/biz/notify/wecom/update	合规		BizNotifySettingController#updateWecom	
 N05	POST	/biz/push-token	POST	/biz/push-token	合规		BizPushTokenController#register	
 N05	POST	/biz/push-token/unregister	POST	/biz/push-token/unregister	合规		BizPushTokenController#unregister	
 N05	POST	/biz/realtime/ack	POST	/biz/realtime/ack	合规		BizRealtimeController#ack	
 N05	POST	/biz/realtime/stream	POST	/biz/realtime/stream	合规		BizRealtimeController#stream	
-N06	GET	/biz/store/snapshots/members	GET	/biz/store/snapshots/members	合规		BizStoreSyncController#snapshot	
-X-保证金与结算账户	GET	/biz/deposit	GET	/biz/deposit	合规		BizDepositController#deposit	
-X-保证金与结算账户	GET	/biz/deposit/txns	GET	/biz/deposit/txns	合规		BizDepositController#txns	
-X-保证金与结算账户	GET	/biz/merchant/debt	GET	/biz/merchant/debt	合规		BizMerchantController#debt	
-X-保证金与结算账户	GET	/biz/payout-account	GET	/biz/payout-account	合规		BizPayoutAccountController#mine	
-X-保证金与结算账户	POST	/biz/payout-account	POST	/biz/payout-account	合规		BizPayoutAccountController#submit	
-X-公共	POST	/biz/feedback	POST	/biz/feedback	合规		BizFeedbackController#submit	
-X-公共	GET	/biz/feedback/mine	GET	/biz/feedback/mine	合规		BizFeedbackController#mine	
-X-公共	GET	/biz/geo/estates	GET	/biz/geo/estates	合规		BizGeoController#estates	
-X-公共	GET	/biz/geo/estates/counts	GET	/biz/geo/estates/counts	合规		BizGeoController#estateCounts	
-X-公共	POST	/biz/geo/geocode	POST	/biz/geo/geocode	合规		BizGeoController#geocode	
-X-公共	GET	/biz/geo/reverse	GET	/biz/geo/reverse	合规		BizGeoController#reverse	
-X-公共	GET	/biz/geo/tips	GET	/biz/geo/tips	合规		BizGeoController#tips	
-X-公共	GET	/biz/regions	GET	/biz/regions	合规		BizRegionController#children	
-X-公共	POST	/biz/regions/parse	POST	/biz/regions/parse	合规		BizRegionController#parse	
-X-公共	GET	/biz/regions/path	GET	/biz/regions/path	合规		BizRegionController#path	
-X-公共	GET	/biz/regions/search	GET	/biz/regions/search	合规		BizRegionController#search	
-X-公共	GET	/biz/regions/villages	GET	/biz/regions/villages	合规		BizRegionController#villageDict	
-X-公共	POST	/biz/upload/image	POST	/biz/upload/image	合规		BizUploadController#upload	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/activities	GET	/biz/brand/marketing/activities	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/commands	GET	/biz/brand/marketing/commands	固定 URL 已有，控制器未改		BizBrandMarketingController#result	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/marketing/commands	POST	/biz/brand/marketing/commands	固定 URL 已有，控制器未改		BizBrandMarketingController#execute	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/context	GET	/biz/brand/marketing/context	固定 URL 已有，控制器未改		BizBrandMarketingController#context	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/cost-rules	GET	/biz/brand/marketing/cost-rules	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/cost-statements	GET	/biz/brand/marketing/cost-statements	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/coupon-issues	GET	/biz/brand/marketing/coupon-issues	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/coupons	GET	/biz/brand/marketing/coupons	固定 URL 已有，控制器未改		BizBrandMarketingController#list	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activities	GET	/biz/brand/stored-value/activities	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#list	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities	POST	/biz/brand/stored-value/activities	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#create	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}	GET	/biz/brand/stored-value/activity	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#get	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks	POST	/biz/brand/stored-value/activity/checks	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#check	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies	POST	/biz/brand/stored-value/activity/copies	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#copy	
-X-品牌储值与营销治理	PUT	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	POST	/biz/brand/stored-value/activity/draft	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#edit	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance	POST	/biz/brand/stored-value/activity/stop-issuance	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#stop	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions	POST	/biz/brand/stored-value/activity/submissions	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#submit	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-context	GET	/biz/brand/stored-value/activity-context	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#context	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-presets	GET	/biz/brand/stored-value/activity-presets	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#presets	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-schedules	GET	/biz/brand/stored-value/activity-schedules	固定 URL 已有，控制器未改		BizBrandStoredValueActivityController#schedule	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/issuer	GET	/biz/brand/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#brand	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/issuer	POST	/biz/brand/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#create	
-X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/issuer/activation	POST	/biz/brand/stored-value/issuer/activation	固定 URL 已有，控制器未改		BizStoredValueBrandActivationController#activate	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/store-breakdown	GET	/biz/brand/stored-value/store-breakdown	固定 URL 已有，控制器未改		BizStoredValueReportController#stores	
-X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/summary	GET	/biz/brand/stored-value/summary	固定 URL 已有，控制器未改		BizStoredValueReportController#brand	
-X-品牌储值与营销治理	GET	/biz/management/context	GET	/biz/management/context	合规		BizManagementController#context	
-X-品牌储值与营销治理	POST	/biz/management/spaces	POST	/biz/management/spaces	合规		BizManagementController#create	
-X-品牌储值与营销治理	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	GET	/biz/space/grant-command	旧路径待删（新路径已有处理器）		BizManagementController#legacyGrantResult	
-X-品牌储值与营销治理	GET	/biz/management/spaces/{managementNo}/grant-options	GET	/biz/space/grant-options	旧路径待删（新路径已有处理器）		BizManagementController#legacyGrantOptions	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/activities/{activityNo}/summary	GET	/biz/stored-value/activity/summary	固定 URL 已有，控制器未改		BizStoredValueReportController#activity	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/activity-approvals	GET	/biz/management/stored-value/activity-approvals	合规		BizStoredValueActivityController#approvals	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/activity-approvals/{approvalNo}	GET	/biz/stored-value/activity-approval	固定 URL 已有，控制器未改		BizStoredValueActivityController#approval	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/activity-approvals/{approvalNo}/decisions	POST	/biz/stored-value/activity-approval/decisions	固定 URL 已有，控制器未改		BizStoredValueActivityController#decide	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-brand-changes/{changeNo}	GET	/biz/stored-value/financial-brand-change	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#read	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions	POST	/biz/stored-value/financial-brand-change/resumptions	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#resume	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-capability	GET	/biz/management/stored-value/financial-capability	合规		BizStoredValueSettlementController#capability	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-resources	GET	/biz/management/stored-value/financial-resources	合规		BizStoredValueSettlementController#resources	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/issuers/{issuerNo}	GET	/biz/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#issuer	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/issuers/{issuerNo}/collection-routes	GET	/biz/stored-value/issuer/collection-routes	固定 URL 已有，控制器未改		BizStoredValueIssuerController#routes	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks	POST	/biz/stored-value/issuer/configuration-checks	固定 URL 已有，控制器未改		BizStoredValueIssuerController#check	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests	POST	/biz/management/stored-value/migration-manifests	合规		BizStoredValueMigrationController#prepare	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/map	POST	/biz/stored-value/migration-manifest/map	固定 URL 已有，控制器未改		BizStoredValueMigrationController#map	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/pause	POST	/biz/stored-value/migration-manifest/pause	固定 URL 已有，控制器未改		BizStoredValueMigrationController#pause	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/policies	GET	/biz/management/stored-value/policies	合规		BizStoredValuePolicyController#list	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/policies	POST	/biz/management/stored-value/policies	合规		BizStoredValuePolicyController#create	
-X-品牌储值与营销治理	PUT	/biz/management/stored-value/policies/{policyNo}	POST	/biz/stored-value/policy/update	固定 URL 已有，控制器未改		BizStoredValuePolicyController#edit	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/policy-permissions/prepare	POST	/biz/management/stored-value/policy-permissions/prepare	合规		BizStoredValuePolicyController#preparePermissions	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/policy-targets	GET	/biz/management/stored-value/policy-targets	合规		BizStoredValuePolicyController#targets	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills	GET	/biz/management/stored-value/settlement-bills	合规		BizStoredValueSettlementController#bills	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/generations	POST	/biz/management/stored-value/settlement-bills/generations	合规		BizStoredValueSettlementController#generate	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}	GET	/biz/stored-value/settlement-bill	固定 URL 已有，控制器未改		BizStoredValueSettlementController#detail	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/actions	GET	/biz/stored-value/settlement-bill/actions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#actions	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/adjustments	POST	/biz/stored-value/settlement-bill/adjustments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#adjust	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions	POST	/biz/stored-value/settlement-bill/dispute-resolutions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#resolveDispute	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/disputes	POST	/biz/stored-value/settlement-bill/disputes	固定 URL 已有，控制器未改		BizStoredValueSettlementController#dispute	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/events	GET	/biz/stored-value/settlement-bill/events	固定 URL 已有，控制器未改		BizStoredValueSettlementController#events	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/items	GET	/biz/stored-value/settlement-bill/items	固定 URL 已有，控制器未改		BizStoredValueSettlementController#items	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions	GET	/biz/stored-value/settlement-bill/payment-resolutions	固定 URL 已有，控制器未改		BizStoredValueSettlementController#resolvePayment	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/payments	GET	/biz/stored-value/settlement-bill/payments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#payments	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/payments	POST	/biz/stored-value/settlement-bill/payments	固定 URL 已有，控制器未改		BizStoredValueSettlementController#register	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations	POST	/biz/stored-value/settlement-bill/reconciliation-confirmations	固定 URL 已有，控制器未改		BizStoredValueSettlementController#reconcile	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-entity-candidates	GET	/biz/management/stored-value/settlement-entity-candidates	合规		BizStoredValueIssuerController#entities	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations	POST	/biz/stored-value/settlement-payment/receipt-confirmations	固定 URL 已有，控制器未改		BizStoredValueSettlementController#confirm	
-X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/voids	POST	/biz/stored-value/settlement-payment/voids	固定 URL 已有，控制器未改		BizStoredValueSettlementController#voidPayment	
-X-品牌储值与营销治理	GET	/biz/management/stored-value/store-issuer-summary	GET	/biz/management/stored-value/store-issuer-summary	合规		BizStoredValueReportController#localIssuers	
-X-品牌储值与营销治理	GET	/biz/management/stores/{storeNo}/stored-value/financial-brand-change-original	GET	/biz/store/stored-value/financial-brand-change-original	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#original	
-X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/financial-brand-changes	POST	/biz/store/stored-value/financial-brand-changes	固定 URL 已有，控制器未改		BizBrandFinancialChangeController#start	
-X-品牌储值与营销治理	GET	/biz/management/stores/{storeNo}/stored-value/issuer	GET	/biz/store/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#store	
-X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer	POST	/biz/store/stored-value/issuer	固定 URL 已有，控制器未改		BizStoredValueIssuerController#configureStore	
-X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer/access-refresh	POST	/biz/store/stored-value/issuer/access-refresh	固定 URL 已有，控制器未改		BizStoredValueIssuerController#refresh	
-X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer/prepare	POST	/biz/store/stored-value/issuer/prepare	固定 URL 已有，控制器未改		BizStoredValueIssuerController#prepare	
-X-应收	GET	/biz/stores/{storeNo}/receivables/{bizNo}	GET	/biz/store/receivable	固定 URL 已有，控制器未改		BizReceivableController#summary	
-X-应用授权	GET	/biz/payment/app-grant	GET	/biz/payment/app-grant	合规		BizPaymentController#grants	
-X-应用授权	POST	/biz/payment/app-grant	POST	/biz/payment/app-grant	合规		BizPaymentController#grant	
-X-应用授权	DELETE	/biz/payment/app-grant/{appNo}	POST	/biz/payment/app-grant/delete	固定 URL 已有，控制器未改		BizPaymentController#revokeGrant	
-X-服务单与旧结帐	POST	/biz/checkout/{operationNo}/offline-receipts	POST	/biz/checkout/offline-receipts	固定 URL 已有，控制器未改		BizOfflineReceiptController#confirm	
-X-服务单与旧结帐	POST	/biz/checkout/{operationNo}/offline-receipts/lookup	POST	/biz/checkout/offline-receipts/lookup	固定 URL 已有，控制器未改		BizOfflineReceiptController#lookup	
-X-服务单与旧结帐	GET	/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}	GET	/biz/checkout/offline-receipt	固定 URL 已有，控制器未改		BizOfflineReceiptController#find	
-X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes	POST	/biz/service-orders/counter-quotes	合规		BizManualServiceAdmissionController#prepareCounter	
-X-服务单与旧结帐	GET	/biz/service-orders/counter-quotes/{operationNo}	GET	/biz/service-orders/counter-quote	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#readCounterQuote	
-X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes/{operationNo}/acceptances	POST	/biz/service-orders/counter-quote/acceptances	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#acceptCounter	
-X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes/{operationNo}/orders	POST	/biz/service-orders/counter-quote/orders	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#placeCounter	
-X-服务单与旧结帐	GET	/biz/service-orders/counter-quotes/{operationNo}/state	GET	/biz/service-orders/counter-quote/state	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#readCounterState	
-X-服务单与旧结帐	POST	/biz/service-orders/manual-quotes	POST	/biz/service-orders/manual-quotes	合规		BizManualServiceAdmissionController#prepare	
-X-服务单与旧结帐	GET	/biz/service-orders/{orderNo}/manual-admission	GET	/biz/service-order/manual-admission	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#query	
-X-服务单与旧结帐	POST	/biz/service-orders/{orderNo}/manual-receipts	POST	/biz/service-order/manual-receipts	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#confirm	
-X-服务单与旧结帐	GET	/biz/service-orders/{orderNo}/manual-source	GET	/biz/service-order/manual-source	固定 URL 已有，控制器未改		BizManualServiceAdmissionController#source	
-X-权益卡	POST	/biz/card-product-bindings	POST	/biz/card-product-bindings	合规		BizCardProductBindingController#bind	
-X-权益卡	GET	/biz/card-product-presets	GET	/biz/card-product-presets	合规		BizActivityPresetController#products	
-X-权益卡	POST	/biz/entitlement-issue-batches	POST	/biz/entitlement-issue-batches	合规		BizEntitlementIssueController#create	
-X-权益卡	GET	/biz/entitlement-issue-batches/{batchNo}	GET	/biz/entitlement-issue-batch	固定 URL 已有，控制器未改		BizEntitlementIssueController#get	
-X-权益卡	GET	/biz/entitlement-templates	GET	/biz/entitlement-templates	合规		BizEntitlementTemplateController#list	
-X-权益卡	POST	/biz/entitlement-templates	POST	/biz/entitlement-templates	合规		BizEntitlementTemplateController#create	
-X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/draft	POST	/biz/entitlement-template/draft	固定 URL 已有，控制器未改		BizEntitlementTemplateController#draft	
-X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/issue-policy	POST	/biz/entitlement-template/issue-policy	固定 URL 已有，控制器未改		BizEntitlementTemplateController#policy	
-X-权益卡	POST	/biz/entitlement-templates/{templateNo}/publish	POST	/biz/entitlement-template/publish	固定 URL 已有，控制器未改		BizEntitlementTemplateController#publish	
-X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/status	POST	/biz/entitlement-template/status	固定 URL 已有，控制器未改		BizEntitlementTemplateController#status	
-X-权益卡	GET	/biz/entitlement-usage	GET	/biz/entitlement-usage	合规		BizEntitlementQueryController#usage	
-X-权益卡	POST	/biz/entitlement-uses	POST	/biz/entitlement-uses	合规		BizEntitlementUseController#submit	
-X-权益卡	POST	/biz/entitlement-uses/preview	POST	/biz/entitlement-uses/preview	合规		BizEntitlementUseController#preview	
-X-权益卡	GET	/biz/entitlement-uses/{operationNo}	GET	/biz/entitlement-use	固定 URL 已有，控制器未改		BizEntitlementUseController#query	
-X-权益卡	POST	/biz/entitlement-uses/{operationNo}/cancel	POST	/biz/entitlement-use/cancel	固定 URL 已有，控制器未改		BizEntitlementUseController#cancel	
-X-权益卡	GET	/biz/entitlements/{instanceNo}	GET	/biz/entitlement	固定 URL 已有，控制器未改		BizEntitlementQueryController#detail	
-X-渠道订单	POST	/biz/stores/{storeNo}/channel-after-sale-decisions	POST	/biz/store/channel-after-sale-decisions	固定 URL 已有，控制器未改		BizChannelAfterSaleDecisionController#authorize	
-X-渠道订单	POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	POST	/biz/store/channel-after-sale-decisions/release-unissued	固定 URL 已有，控制器未改		BizChannelAfterSaleDecisionController#release	
-X-渠道订单	GET	/biz/stores/{storeNo}/channel-order-policies	GET	/biz/store/channel-order-policies	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#list	
-X-渠道订单	GET	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	GET	/biz/store/channel-order-policy	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#get	
-X-渠道订单	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	POST	/biz/store/channel-order-policy	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#save	
-X-渠道订单	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled	POST	/biz/store/channel-order-policy/enabled	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#setEnabled	
-X-社区团购与求购	GET	/biz/campaign	GET	/biz/campaign	合规		BizCampaignController#list	
-X-社区团购与求购	POST	/biz/campaign	POST	/biz/campaign	合规		BizCampaignController#save	
-X-社区团购与求购	POST	/biz/campaign/{campaignNo}/toggle	POST	/biz/campaign/toggle	固定 URL 已有，控制器未改		BizCampaignController#toggle	
-X-社区团购与求购	GET	/biz/communities	GET	/biz/communities	合规		BizAuthController#communities	
-X-社区团购与求购	GET	/biz/communities/applies	GET	/biz/communities/applies	合规		BizCommunityApplyController#myCommunityApplies	
-X-社区团购与求购	POST	/biz/communities/apply	POST	/biz/communities/apply	合规		BizCommunityApplyController#applyCommunity	
-X-社区团购与求购	POST	/biz/communities/from-map	POST	/biz/communities/from-map	合规		BizCommunityApplyController#openCommunityFromMap	
-X-社区团购与求购	GET	/biz/group-request/pool	GET	/biz/group-request/pool	合规		BizQuoteController#pool	
-X-社区团购与求购	POST	/biz/group-request/{requestNo}/quote	POST	/biz/group-request/quote	固定 URL 已有，控制器未改		BizQuoteController#quote	
-X-社区团购与求购	GET	/biz/group/pickups	GET	/biz/group/pickups	合规		BizGroupPickupController#pickups	
-X-社区团购与求购	GET	/biz/group/{groupNo}	GET	/biz/group	固定 URL 已有，控制器未改		BizCampaignController#group	
-X-社区团购与求购	POST	/biz/group/{groupNo}/dissolve	POST	/biz/group/dissolve	固定 URL 已有，控制器未改		BizCampaignController#dissolve	
-X-社区团购与求购	GET	/biz/groups	GET	/biz/groups	合规		BizCampaignController#groups	
-X-社区团购与求购	POST	/biz/groups	POST	/biz/groups	合规		BizCampaignController#createGroup	
-X-社区团购与求购	GET	/biz/period	GET	/biz/period	合规		BizPeriodController#periods	
-X-社区团购与求购	GET	/biz/period/{periodNo}	GET	/biz/period/detail	固定 URL 已有，控制器未改		BizPeriodController#period	
-X-社区团购与求购	POST	/biz/period/{periodNo}/cutoff	POST	/biz/period/cutoff	固定 URL 已有，控制器未改		BizPeriodController#cutoff	
-X-社区团购与求购	POST	/biz/period/{periodNo}/decision	POST	/biz/period/decision	固定 URL 已有，控制器未改		BizPeriodController#decide	
-X-社区团购与求购	GET	/biz/period/{periodNo}/purchase-lines	GET	/biz/period/purchase-lines	固定 URL 已有，控制器未改		BizPeriodController#purchaseLines	
-X-社区团购与求购	GET	/biz/pickable-props	GET	/biz/pickable-props	合规		BizSpecTemplateController#pickableProps	
-X-社区团购与求购	GET	/biz/platform-activity	GET	/biz/platform-activity	合规		BizPlatformActivityController#list	
-X-社区团购与求购	GET	/biz/platform-activity/{activityNo}	GET	/biz/platform-activity/detail	固定 URL 已有，控制器未改		BizPlatformActivityController#detail	
-X-社区团购与求购	POST	/biz/platform-activity/{activityNo}/enrollment	POST	/biz/platform-activity/enrollment	固定 URL 已有，控制器未改		BizPlatformActivityController#enroll	
-X-社区团购与求购	POST	/biz/platform-activity/{activityNo}/withdraw	POST	/biz/platform-activity/withdraw	固定 URL 已有，控制器未改		BizPlatformActivityController#withdraw	
-X-社区团购与求购	POST	/biz/quote/{quoteNo}/revise	POST	/biz/quote/revise	固定 URL 已有，控制器未改		BizQuoteController#revise	
-X-管理空间授权	GET	/biz/space/entities	GET	/biz/space/entities	合规		BizManagementController#entities	
-X-管理空间授权	DELETE	/biz/space/grant	DELETE	/biz/space/grant	方法待改（DELETE）		BizManagementController#revoke	
-X-管理空间授权	GET	/biz/space/grant-command	GET	/biz/space/grant-command	合规		BizManagementController#grantResult	
-X-管理空间授权	GET	/biz/space/grant-options	GET	/biz/space/grant-options	合规		BizManagementController#grantOptions	
-X-管理空间授权	POST	/biz/space/grants	POST	/biz/space/grants	合规		BizManagementController#grant	
-X-管理空间授权	GET	/biz/space/recipients	GET	/biz/space/recipients	合规		BizManagementController#recipients	
-X-管理空间授权	GET	/biz/space/resources	GET	/biz/space/resources	合规		BizManagementController#resources	
-X-管理空间授权	GET	/biz/space/stores	GET	/biz/space/stores	合规		BizManagementController#stores	
-X-行业	GET	/biz/inventory/food-stock-projections	GET	/biz/inventory/food-stock-projections	合规		BizFoodStockProjectionController#list	
-X-行业	GET	/biz/inventory/food-stock-projections/{sourceItemNo}	GET	/biz/inventory/food-stock-projection	固定 URL 已有，控制器未改		BizFoodStockProjectionController#get	
-X-行业	GET	/biz/store/snapshots/beauty-products	GET	/biz/store/snapshots/beauty-products	合规		BizStoreSyncController#snapshot	
-X-行业	GET	/biz/store/snapshots/beauty-services	GET	/biz/store/snapshots/beauty-services	合规		BizStoreSyncController#snapshot	
-X-行业	GET	/biz/store/snapshots/dine-menu	GET	/biz/store/snapshots/dine-menu	合规		BizStoreSyncController#snapshot	
-X-计价配置	POST	/biz/pricing-configs/initialize	POST	/biz/pricing-configs/initialize	合规		BizPricingConfigController#initialize	
-X-计价配置	GET	/biz/pricing-configs/{no}/draft	GET	/biz/pricing-config/draft	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#draft	
-X-计价配置	PUT	/biz/pricing-configs/{no}/draft	POST	/biz/pricing-config/draft	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#save	
-X-计价配置	POST	/biz/pricing-configs/{no}/preview	POST	/biz/pricing-config/preview	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#preview	
-X-计价配置	POST	/biz/pricing-configs/{no}/publish	POST	/biz/pricing-config/publish	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#publish	
-X-计价配置	POST	/biz/pricing-configs/{no}/reset	POST	/biz/pricing-config/reset	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#reset	
-X-计价配置	GET	/biz/pricing-configs/{no}/revisions/{revisionNo}	GET	/biz/pricing-config/revision	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#revision	
-X-计价配置	POST	/biz/pricing-configs/{no}/rollback	POST	/biz/pricing-config/rollback	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#rollback	
-X-计价配置	POST	/biz/pricing-configs/{no}/upgrade	POST	/biz/pricing-config/upgrade	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#upgrade	
-X-计价配置	GET	/biz/pricing/fee-rules/{ruleNo}	GET	/biz/pricing/fee-rule	固定 URL 已有，控制器未改		BizPricingFeeRuleController#get	
-X-计价配置	POST	/biz/pricing/fee-rules/{ruleNo}	POST	/biz/pricing/fee-rule	固定 URL 已有，控制器未改		BizPricingFeeRuleController#save	
-X-计价配置	GET	/biz/pricing/fee-scopes/{scopeNo}/adjustments	GET	/biz/pricing/fee-scope/adjustments	固定 URL 已有，控制器未改		BizPricingFeeScopeController#pending	
-X-计价配置	POST	/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply	POST	/biz/pricing/fee-scope/adjustment/apply	固定 URL 已有，控制器未改		BizPricingFeeScopeController#apply	
-X-账号管理	POST	/biz/auth/deregister	POST	/biz/auth/deregister	合规		BizAccountController#deregister	
-X-账号管理	GET	/biz/auth/deregister/precheck	GET	/biz/auth/deregister/precheck	合规		BizAccountController#deregisterPrecheck	
-X-账号管理	POST	/biz/auth/email-otp/send	POST	/biz/auth/email-otp/send	合规		BizAuthController#sendEmailOtp	
-X-账号管理	POST	/biz/auth/email/bind	POST	/biz/auth/email/bind	合规		BizAccountController#bindEmail	
-X-账号管理	POST	/biz/auth/phone/change	POST	/biz/auth/phone/change	合规		BizAccountController#changePhone	
-X-配送与售卖规则	GET	/biz/delivery/rule	GET	/biz/delivery/rule	合规		BizDashboardController#deliveryRule	
-X-配送与售卖规则	POST	/biz/delivery/rule	POST	/biz/delivery/rule	合规		BizDashboardController#saveDeliveryRule	
-X-配送与售卖规则	GET	/biz/express/companies	GET	/biz/express/companies	合规		BizExpressCompanyController#list	
-X-配送与售卖规则	GET	/biz/freight-template/list	GET	/biz/freight-template/list	合规		BizExpressController#freightTemplates	
-X-配送与售卖规则	GET	/biz/fulfillment/carriers	GET	/biz/fulfillment/carriers	合规		BizCarrierController#carriers	
-X-配送与售卖规则	GET	/biz/store/fulfillment	GET	/biz/store/fulfillment	合规		BizStoreFulfillmentController#storeFulfillment	
-X-配送与售卖规则	PUT	/biz/store/fulfillment	PUT	/biz/store/fulfillment	方法待改（PUT）		BizStoreFulfillmentController#saveStoreFulfillment	
-X-配送与售卖规则	PUT	/biz/store/ship-setting	PUT	/biz/store/ship-setting	方法待改（PUT）		BizStoreShipController#save	
-X-配送与售卖规则	GET	/biz/store/{storeNo}/freight-template	GET	/biz/store/freight-template	固定 URL 已有，控制器未改		BizExpressController#freightTemplate	
-X-配送与售卖规则	GET	/biz/store/{storeNo}/sell-rules	GET	/biz/store/sell-rules	固定 URL 已有，控制器未改		BizStockSyncController#rules	
-X-配送与售卖规则	PUT	/biz/store/{storeNo}/sell-rules	POST	/biz/store/sell-rules	固定 URL 已有，控制器未改		BizStockSyncController#saveRule	
-X-配送与售卖规则	GET	/biz/store/{storeNo}/ship-setting	GET	/biz/store/ship-setting	固定 URL 已有，控制器未改		BizStoreShipController#get	
-X-预约时段	POST	/biz/appointment-slots/{slotNo}/close	POST	/biz/appointment-slot/close	固定 URL 已有，控制器未改		BizStoreFulfillmentController#closeSlot	
-X-预约时段	GET	/biz/stores/{storeNo}/appointment-slots	GET	/biz/store/appointment-slots	固定 URL 已有，控制器未改		BizStoreFulfillmentController#slots	
-X-预约时段	POST	/biz/stores/{storeNo}/appointment-slots	POST	/biz/store/appointment-slots	固定 URL 已有，控制器未改		BizStoreFulfillmentController#openSlot	
+N06	GET	/biz/store/snapshots/members	GET	/biz/store/snapshots/members	合规		BizStoreSyncController#snapshot	是
+不算零售·平台与商户结算	GET	/biz/deposit	GET	/biz/deposit	合规		BizDepositController#deposit	
+不算零售·平台与商户结算	GET	/biz/deposit/txns	GET	/biz/deposit/txns	合规		BizDepositController#txns	
+不算零售·平台与商户结算	GET	/biz/merchant/debt	GET	/biz/merchant/debt	合规		BizMerchantController#debt	
+不算零售·平台与商户结算	GET	/biz/payout-account	GET	/biz/payout-account	合规		BizPayoutAccountController#mine	
+不算零售·平台与商户结算	POST	/biz/payout-account	POST	/biz/payout-account	合规		BizPayoutAccountController#submit	
+不算零售·平台公共能力	POST	/biz/feedback	POST	/biz/feedback	合规		BizFeedbackController#submit	
+不算零售·平台公共能力	GET	/biz/feedback/mine	GET	/biz/feedback/mine	合规		BizFeedbackController#mine	
+不算零售·平台公共能力	GET	/biz/geo/estates	GET	/biz/geo/estates	合规		BizGeoController#estates	
+不算零售·平台公共能力	GET	/biz/geo/estates/counts	GET	/biz/geo/estates/counts	合规		BizGeoController#estateCounts	
+不算零售·平台公共能力	POST	/biz/geo/geocode	POST	/biz/geo/geocode	合规		BizGeoController#geocode	
+不算零售·平台公共能力	GET	/biz/geo/reverse	GET	/biz/geo/reverse	合规		BizGeoController#reverse	
+不算零售·平台公共能力	GET	/biz/geo/tips	GET	/biz/geo/tips	合规		BizGeoController#tips	
+不算零售·平台公共能力	GET	/biz/regions	GET	/biz/regions	合规		BizRegionController#children	
+不算零售·平台公共能力	POST	/biz/regions/parse	POST	/biz/regions/parse	合规		BizRegionController#parse	
+不算零售·平台公共能力	GET	/biz/regions/path	GET	/biz/regions/path	合规		BizRegionController#path	
+不算零售·平台公共能力	GET	/biz/regions/search	GET	/biz/regions/search	合规		BizRegionController#search	
+不算零售·平台公共能力	GET	/biz/regions/villages	GET	/biz/regions/villages	合规		BizRegionController#villageDict	
+不算零售·平台公共能力	POST	/biz/upload/image	POST	/biz/upload/image	合规		BizUploadController#upload	
+不算零售·平台权限底座	GET	/biz/management/context	GET	/biz/management/context	合规		BizManagementController#context	
+不算零售·平台权限底座	POST	/biz/management/spaces	POST	/biz/management/spaces	合规		BizManagementController#create	
+不算零售·平台权限底座	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	GET	/biz/space/grant-command	旧路径待删（新路径已有处理器）		BizManagementController#legacyGrantResult	
+不算零售·平台权限底座	GET	/biz/management/spaces/{managementNo}/grant-options	GET	/biz/space/grant-options	旧路径待删（新路径已有处理器）		BizManagementController#legacyGrantOptions	
+不算零售·平台权限底座	GET	/biz/space/entities	GET	/biz/space/entities	合规		BizManagementController#entities	
+不算零售·平台权限底座	DELETE	/biz/space/grant	DELETE	/biz/space/grant	方法待改（DELETE）		BizManagementController#revoke	
+不算零售·平台权限底座	GET	/biz/space/grant-command	GET	/biz/space/grant-command	合规		BizManagementController#grantResult	
+不算零售·平台权限底座	GET	/biz/space/grant-options	GET	/biz/space/grant-options	合规		BizManagementController#grantOptions	
+不算零售·平台权限底座	POST	/biz/space/grant/delete	POST	/biz/space/grant/delete	合规		BizManagementController#delete	
+不算零售·平台权限底座	POST	/biz/space/grants	POST	/biz/space/grants	合规		BizManagementController#grant	
+不算零售·平台权限底座	GET	/biz/space/recipients	GET	/biz/space/recipients	合规		BizManagementController#recipients	
+不算零售·平台权限底座	GET	/biz/space/resources	GET	/biz/space/resources	合规		BizManagementController#resources	
+不算零售·平台权限底座	GET	/biz/space/stores	GET	/biz/space/stores	合规		BizManagementController#stores	
+不算零售·渠道集成	POST	/biz/stores/{storeNo}/channel-after-sale-decisions	POST	/biz/store/channel-after-sale-decisions	固定 URL 已有，控制器未改		BizChannelAfterSaleDecisionController#authorize	
+不算零售·渠道集成	POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	POST	/biz/store/channel-after-sale-decisions/release-unissued	固定 URL 已有，控制器未改		BizChannelAfterSaleDecisionController#release	
+不算零售·渠道集成	GET	/biz/stores/{storeNo}/channel-order-policies	GET	/biz/store/channel-order-policies	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#list	
+不算零售·渠道集成	GET	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	GET	/biz/store/channel-order-policy	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#get	
+不算零售·渠道集成	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	POST	/biz/store/channel-order-policy	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#save	
+不算零售·渠道集成	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled	POST	/biz/store/channel-order-policy/enabled	固定 URL 已有，控制器未改		BizChannelOrderPolicyController#setEnabled	
+不算零售·线上商城	GET	/biz/campaign	GET	/biz/campaign	合规		BizCampaignController#list	
+不算零售·线上商城	POST	/biz/campaign	POST	/biz/campaign	合规		BizCampaignController#save	
+不算零售·线上商城	POST	/biz/campaign/{campaignNo}/toggle	POST	/biz/campaign/toggle	固定 URL 已有，控制器未改		BizCampaignController#toggle	
+不算零售·线上商城	GET	/biz/communities	GET	/biz/communities	合规		BizAuthController#communities	
+不算零售·线上商城	GET	/biz/communities/applies	GET	/biz/communities/applies	合规		BizCommunityApplyController#myCommunityApplies	
+不算零售·线上商城	POST	/biz/communities/apply	POST	/biz/communities/apply	合规		BizCommunityApplyController#applyCommunity	
+不算零售·线上商城	POST	/biz/communities/from-map	POST	/biz/communities/from-map	合规		BizCommunityApplyController#openCommunityFromMap	
+不算零售·线上商城	GET	/biz/group-request/pool	GET	/biz/group-request/pool	合规		BizQuoteController#pool	
+不算零售·线上商城	POST	/biz/group-request/{requestNo}/quote	POST	/biz/group-request/quote	固定 URL 已有，控制器未改		BizQuoteController#quote	
+不算零售·线上商城	GET	/biz/group/pickups	GET	/biz/group/pickups	合规		BizGroupPickupController#pickups	
+不算零售·线上商城	GET	/biz/group/{groupNo}	GET	/biz/group	固定 URL 已有，控制器未改		BizCampaignController#group	
+不算零售·线上商城	POST	/biz/group/{groupNo}/dissolve	POST	/biz/group/dissolve	固定 URL 已有，控制器未改		BizCampaignController#dissolve	
+不算零售·线上商城	GET	/biz/groups	GET	/biz/groups	合规		BizCampaignController#groups	
+不算零售·线上商城	POST	/biz/groups	POST	/biz/groups	合规		BizCampaignController#createGroup	
+不算零售·线上商城	GET	/biz/period	GET	/biz/period	合规		BizPeriodController#periods	
+不算零售·线上商城	GET	/biz/period/{periodNo}	GET	/biz/period/detail	固定 URL 已有，控制器未改		BizPeriodController#period	
+不算零售·线上商城	POST	/biz/period/{periodNo}/cutoff	POST	/biz/period/cutoff	固定 URL 已有，控制器未改		BizPeriodController#cutoff	
+不算零售·线上商城	POST	/biz/period/{periodNo}/decision	POST	/biz/period/decision	固定 URL 已有，控制器未改		BizPeriodController#decide	
+不算零售·线上商城	GET	/biz/period/{periodNo}/purchase-lines	GET	/biz/period/purchase-lines	固定 URL 已有，控制器未改		BizPeriodController#purchaseLines	
+不算零售·线上商城	GET	/biz/platform-activity	GET	/biz/platform-activity	合规		BizPlatformActivityController#list	
+不算零售·线上商城	GET	/biz/platform-activity/{activityNo}	GET	/biz/platform-activity/detail	固定 URL 已有，控制器未改		BizPlatformActivityController#detail	
+不算零售·线上商城	POST	/biz/platform-activity/{activityNo}/enrollment	POST	/biz/platform-activity/enrollment	固定 URL 已有，控制器未改		BizPlatformActivityController#enroll	
+不算零售·线上商城	POST	/biz/platform-activity/{activityNo}/withdraw	POST	/biz/platform-activity/withdraw	固定 URL 已有，控制器未改		BizPlatformActivityController#withdraw	
+不算零售·线上商城	POST	/biz/quote/{quoteNo}/revise	POST	/biz/quote/revise	固定 URL 已有，控制器未改		BizQuoteController#revise	
+不算零售·美业	GET	/biz/store/snapshots/beauty-products	GET	/biz/store/snapshots/beauty-products	合规		BizStoreSyncController#snapshot	是
+不算零售·美业	GET	/biz/store/snapshots/beauty-services	GET	/biz/store/snapshots/beauty-services	合规		BizStoreSyncController#snapshot	是
+不算零售·餐饮	GET	/biz/inventory/food-stock-projections	GET	/biz/inventory/food-stock-projections	合规		BizFoodStockProjectionController#list	
+不算零售·餐饮	GET	/biz/inventory/food-stock-projections/{sourceItemNo}	GET	/biz/inventory/food-stock-projection	固定 URL 已有，控制器未改		BizFoodStockProjectionController#get	
+不算零售·餐饮	GET	/biz/store/snapshots/dine-menu	GET	/biz/store/snapshots/dine-menu	合规		BizStoreSyncController#snapshot	是
+待下线·应收	GET	/biz/stores/{storeNo}/receivables/{bizNo}	GET	/biz/store/receivable	固定 URL 已有，控制器未改		BizReceivableController#summary	
+待定·应用授权	GET	/biz/payment/app-grant	GET	/biz/payment/app-grant	合规		BizPaymentController#grants	
+待定·应用授权	POST	/biz/payment/app-grant	POST	/biz/payment/app-grant	合规		BizPaymentController#grant	
+待定·应用授权	DELETE	/biz/payment/app-grant/{appNo}	POST	/biz/payment/app-grant/delete	固定 URL 已有，控制器未改		BizPaymentController#revokeGrant	
+待定·计价配置	POST	/biz/pricing-configs/initialize	POST	/biz/pricing-configs/initialize	合规		BizPricingConfigController#initialize	
+待定·计价配置	GET	/biz/pricing-configs/{no}/draft	GET	/biz/pricing-config/draft	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#draft	
+待定·计价配置	PUT	/biz/pricing-configs/{no}/draft	POST	/biz/pricing-config/draft	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#save	
+待定·计价配置	POST	/biz/pricing-configs/{no}/preview	POST	/biz/pricing-config/preview	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#preview	
+待定·计价配置	POST	/biz/pricing-configs/{no}/publish	POST	/biz/pricing-config/publish	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#publish	
+待定·计价配置	POST	/biz/pricing-configs/{no}/reset	POST	/biz/pricing-config/reset	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#reset	
+待定·计价配置	GET	/biz/pricing-configs/{no}/revisions/{revisionNo}	GET	/biz/pricing-config/revision	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#revision	
+待定·计价配置	POST	/biz/pricing-configs/{no}/rollback	POST	/biz/pricing-config/rollback	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#rollback	
+待定·计价配置	POST	/biz/pricing-configs/{no}/upgrade	POST	/biz/pricing-config/upgrade	固定 URL 已有，控制器未改	参数名含糊	BizPricingConfigController#upgrade	
+待定·计价配置	GET	/biz/pricing/fee-rules/{ruleNo}	GET	/biz/pricing/fee-rule	固定 URL 已有，控制器未改		BizPricingFeeRuleController#get	
+待定·计价配置	POST	/biz/pricing/fee-rules/{ruleNo}	POST	/biz/pricing/fee-rule	固定 URL 已有，控制器未改		BizPricingFeeRuleController#save	
+待定·计价配置	GET	/biz/pricing/fee-scopes/{scopeNo}/adjustments	GET	/biz/pricing/fee-scope/adjustments	固定 URL 已有，控制器未改		BizPricingFeeScopeController#pending	
+待定·计价配置	POST	/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply	POST	/biz/pricing/fee-scope/adjustment/apply	固定 URL 已有，控制器未改		BizPricingFeeScopeController#apply	
+待定·预约时段	POST	/biz/appointment-slots/{slotNo}/close	POST	/biz/appointment-slot/close	固定 URL 已有，控制器未改		BizStoreFulfillmentController#closeSlot	
+待定·预约时段	GET	/biz/stores/{storeNo}/appointment-slots	GET	/biz/store/appointment-slots	固定 URL 已有，控制器未改		BizStoreFulfillmentController#slots	
+待定·预约时段	POST	/biz/stores/{storeNo}/appointment-slots	POST	/biz/store/appointment-slots	固定 URL 已有，控制器未改		BizStoreFulfillmentController#openSlot	

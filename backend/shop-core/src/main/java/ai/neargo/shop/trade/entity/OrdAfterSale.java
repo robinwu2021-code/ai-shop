@@ -158,4 +158,9 @@ public class OrdAfterSale extends BaseEntity {
     private Boolean restockApproved;
     /** Actual merchant receipt; tracking information cannot establish receipt. */
     private Long returnReceivedAt;
+
+    /** 正式库这一列必填、默认 0，所以 0 也是「未核定」。 */
+    public Long getApprovedMinor() {
+        return approvedMinor == null || approvedMinor == 0 ? null : approvedMinor;
+    }
 }

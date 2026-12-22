@@ -111,3 +111,15 @@ sql < "$dir/26-merge-role-copies.sql"
 assert_sql "SELECT COUNT(*) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 1
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_CLERK'" 3
 echo 'PASS: atomic publish, rename and repeatable deployment'
+# 餐饮两个模板：发布触发器装好之后执行，直接投影成共享角色；重跑不重复，运营改过的不覆盖
+food=backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql
+sql < "$food"
+assert_sql "SELECT GROUP_CONCAT(name ORDER BY role_code) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%'" 餐饮收银员,餐饮服务员
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_WAITER'" biz:order:view,biz:receive,biz:verify
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER'" 7
+assert_sql "SELECT COUNT(*) FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code LIKE 'FNB_%' AND t.availability='OPEN' AND t.audience='ALL' AND t.draft_rev IS NULL AND r.applicability->>'$.industry'='FOOD'" 2
+sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHERE template_code='FNB_WAITER'"
+sql < "$food"
+assert_sql "SELECT availability FROM mch_role_template WHERE template_code='FNB_WAITER'" CLOSED
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 10
+echo 'PASS: food role templates'

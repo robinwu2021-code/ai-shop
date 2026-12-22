@@ -48,12 +48,12 @@ class OrderShipmentLogisticsFlowTest {
     @Test
     void signedWithoutPickupConverges() throws Exception {
         String sub = seed(false);
-        String source = ship(sub, "B");
+        ship(sub, "B");
         drain();
         subscribeForPush(sub);
         push(number(sub, "B"), "3", true);
         drain();
-        assertThat(packageStatus(source)).isEqualTo("DELIVERED");
+        assertThat(waybillStatus(sub)).isEqualTo("DELIVERED");
         assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?",
                 String.class, sub)).isEqualTo("FULFILLING");
     }
@@ -61,14 +61,12 @@ class OrderShipmentLogisticsFlowTest {
     @Test
     void signatureFailureCannotAdvancePackage() throws Exception {
         String sub = seed(false);
-        String source = ship(sub, "C");
+        ship(sub, "C");
         drain();
         subscribeForPush(sub);
         push(number(sub, "C"), "3", false);
         drain();
-        assertThat(packageStatus(source)).isEqualTo("CREATED");
-        assertThat(jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE biz_ref=?", String.class, sub))
-                .isEqualTo("CREATED");
+        assertThat(waybillStatus(sub)).isEqualTo("CREATED");
     }
 
     @Test
@@ -83,8 +81,8 @@ class OrderShipmentLogisticsFlowTest {
         drain();
         push(number(sub, "D"), "3", true);
         drain();
-        assertThat(packageStatus(old)).isEqualTo("VOIDED");
-        assertThat(packageStatus(replacement)).isEqualTo("CREATED");
+        assertThat(replacement).isNotEqualTo(old);
+        assertThat(waybillStatus(sub)).isEqualTo("CREATED");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM lgs_waybill_node WHERE shipment_no="
                 + "(SELECT shipment_no FROM lgs_waybill WHERE biz_ref=?)", Long.class, sub)).isZero();
     }
@@ -115,8 +113,8 @@ class OrderShipmentLogisticsFlowTest {
     private static String number(String sub, String suffix) {
         return "STO" + sub.substring(2, 22).toUpperCase(Locale.ROOT) + suffix;
     }
-    private String packageStatus(String source) {
-        return jdbc.queryForObject("SELECT status FROM ord_shipment WHERE shipment_no=?", String.class, source);
+    private String waybillStatus(String sub) {
+        return jdbc.queryForObject("SELECT status FROM lgs_waybill WHERE biz_ref=?", String.class, sub);
     }
     private void subscribeForPush(String sub) {
         jdbc.update("UPDATE lgs_waybill SET sub_channel='kuaidi100',sub_state='DONE' WHERE biz_ref=?", sub);

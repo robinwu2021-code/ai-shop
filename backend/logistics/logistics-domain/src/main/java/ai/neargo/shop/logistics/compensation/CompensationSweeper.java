@@ -1,5 +1,7 @@
 package ai.neargo.shop.logistics.compensation;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
+import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.event.SysOutboxMapper;
@@ -64,7 +66,7 @@ public class CompensationSweeper {
     @Autowired
     public CompensationSweeper(WaybillMapper waybills, OutboxEventBus events, LogisticsProperties props,
                                ChannelRouter router, WaybillProber prober, SysOutboxMapper outbox,
-                               PlatformTransactionManager txm) {
+                               @Qualifier(ModuleDataSources.LOGISTICS_TX_MANAGER) PlatformTransactionManager txm) {
         this(waybills, events, props, router, prober, outbox, new TransactionTemplate(txm), System::currentTimeMillis);
     }
 

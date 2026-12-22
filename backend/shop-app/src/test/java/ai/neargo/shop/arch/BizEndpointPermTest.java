@@ -663,8 +663,6 @@ class BizEndpointPermTest {
                     put("/biz/entitlements/{instanceNo}", BizPerms.ENT_READ);
 
                     // ---- 营销与报价：都是对钱的承诺 ----
-                    put("/biz/campaign", BizPerms.CAMPAIGN);
-                    put("/biz/campaign/{campaignNo}/toggle", BizPerms.CAMPAIGN);
                     put("/biz/groups", BizPerms.CAMPAIGN);
                     // 团详情与散团（s10）：散团会给参团买家退款，与开团同一档
                     put("/biz/group/{groupNo}", BizPerms.CAMPAIGN);

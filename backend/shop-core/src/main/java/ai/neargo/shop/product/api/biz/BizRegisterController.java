@@ -24,13 +24,14 @@ public class BizRegisterController {
 
     public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock) {}
 
-    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus) {
+    /** @param type 商品类型：实物、服务等，收银端据此分开实物与服务项目 */
+    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type) {
         static RegisterProduct from(GoodsVO item) {
             List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
                     .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
                             s.storePrice() == null ? s.price() : s.storePrice(), s.stock()))
                     .toList();
-            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus);
+            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type());
         }
     }
 
