@@ -48725,6 +48725,29 @@
         "module": "shop-base"
       },
       {
+        "name": "LocalPrintOutcome",
+        "values": [
+          "RECORDED",
+          "TRACE_ONLY",
+          "IN_FLIGHT",
+          "NO_JOB",
+          "REPLAYED"
+        ],
+        "zh": "本机打印回报在服务端的落点（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
+      },
+      {
+        "name": "LocalPrintReason",
+        "values": [
+          "OFFLINE",
+          "CLAIM_TIMEOUT",
+          "NO_JOB",
+          "PRINTER_FAULT"
+        ],
+        "zh": "收银机为什么没等服务端任务、自己在本机打了这张票（TDD-零售小票并入打印任务 §2.5）。",
+        "module": "print"
+      },
+      {
         "name": "LoginEvent",
         "values": [
           "LOGIN",
@@ -49385,7 +49408,8 @@
           "NONE",
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
-          "MANUAL_CONFIRMED"
+          "MANUAL_CONFIRMED",
+          "LOCAL_FALLBACK"
         ],
         "zh": "",
         "module": "print"

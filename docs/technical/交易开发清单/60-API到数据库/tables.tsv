@@ -49,7 +49,7 @@ ent_issue_batch	会员营销库（旧表）		是		4	EntIssueBatchMapper
 ent_ledger	会员营销库（旧表）		是		2	EntLedgerMapper
 ent_template	会员营销库（旧表）		是	是	20	EntTemplateMapper, EntUsageMapper
 ent_usage	会员营销库（旧表）		是	是	14	EntUsageMapper
-file_export	主库（旧表）		是		16	FileExportMapper
+file_export	主库（旧表）		是		17	FileExportMapper
 fnb_action_log	主库（旧表）		是		145	ActionLogMapper
 fnb_bundle	门店交易库（旧表）		是		22	BundleMapper
 fnb_bundle_choice	门店交易库（旧表）		是	是	20	BundleChoiceMapper
@@ -318,13 +318,13 @@ prd_store_stock_sync	主库（旧表）		是		9	StoreStockSyncMapper
 prd_topic	会员营销库（旧表）		是		5	TopicMapper
 prd_topic_goods	会员营销库（旧表）		是	是	7	TopicGoodsMapper
 prn_agent	主库（旧表）		是		19	AgentMapper
-prn_attempt	主库（旧表）		是		12	AttemptMapper
-prn_job	主库（旧表）		是		42	JobMapper
-prn_printer	主库（旧表）		是		30	PrinterMapper
-prn_request	主库（旧表）		是		38	RequestMapper
-prn_route_catalog	主库（旧表）		是		10	RouteCatalogMapper
-prn_scene_policy	主库（旧表）		是		5	ScenePolicyMapper
-prn_template_catalog	主库（旧表）		是		15	TemplateCatalogMapper
+prn_attempt	主库（旧表）		是		13	AttemptMapper
+prn_job	主库（旧表）		是		46	JobMapper
+prn_printer	主库（旧表）		是		33	PrinterMapper
+prn_request	主库（旧表）		是		42	RequestMapper
+prn_route_catalog	主库（旧表）		是		11	RouteCatalogMapper
+prn_scene_policy	主库（旧表）		是		6	ScenePolicyMapper
+prn_template_catalog	主库（旧表）		是		16	TemplateCatalogMapper
 retail_channel_import_guard	门店交易库（旧表）		是		8	ImportGuardMapper
 retail_channel_order_source	门店交易库（旧表）		是		9	OrderSourceMapper
 retail_channel_party	门店交易库（旧表）		是		1	PartyMapper
@@ -339,20 +339,20 @@ rvw_review	会员营销库（旧表）		是		139	MerchantReviewRatingMapper, Rev
 rvw_review_like	会员营销库（旧表）		是		4	ReviewLikeMapper
 sec_master_key	主库（旧表）		是		5	MasterKeyMapper
 sys_app_version	主库（旧表）		是		3	AppVersionMapper
-sys_audit_log	基础能力库（旧表）		是		345	AuditLogMapper, AuditRecordMapper
+sys_audit_log	基础能力库（旧表）		是		348	AuditLogMapper, AuditRecordMapper
 sys_auth_code	主库（旧表）		是		6	SysAuthCodeMapper
 sys_banned_word	其他		是		6	BannedWordMapper
 sys_event_consumed	主库（旧表）		是		2	SysEventConsumedMapper
 sys_function	基础能力库（旧表）		是		13	FunctionMapper
 sys_function_point	基础能力库（旧表）		是		26	FunctionPointMapper
-sys_idempotent	主库（旧表）		是		35	SysIdempotentMapper
+sys_idempotent	主库（旧表）		是		38	SysIdempotentMapper
 sys_industry	主库（旧表）		是		6	IndustryMapper
 sys_legal_form	主库（旧表）		是		10	MerchantSubjectMapper
 sys_media_asset	主库（旧表）		是	是	23	SysMediaAssetMapper
 sys_media_purge_batch	主库（旧表）		是		3	SysMediaPurgeBatchMapper
 sys_merchant_plan_def	主库（旧表）		是		12	PlanDefMapper
 sys_notify_log	主库（旧表）		是		13	NotifyLogMapper
-sys_outbox	基础能力库（旧表）		是	是	93	SysOutboxMapper
+sys_outbox	基础能力库（旧表）		是	是	95	SysOutboxMapper
 sys_region	主库（旧表）		是		49	RegionMapper
 sys_role	基础能力库（旧表）		是		18	RoleMapper
 sys_role_member	基础能力库（旧表）		是		8	RoleMemberMapper
