@@ -277,16 +277,49 @@
 |---|---|---|
 | AC1 | `MemberScopeSplitDatabaseMysqlTest`（4 条，本机 MySQL） | 修复前 2 条红（见 §1.2），修复后 4 条绿 |
 | AC2 | 第二期 | — |
-| AC3 | `MemberScopeRowsTest`、`MemberScopeConditionTest` | 见 §6 |
-| AC4 | `MemberNumbersTest` | 见 §6；重发任务在第三期 |
+| AC3 | `MemberScopeRowsTest`（7 条：名单、匹配、按人查、四层人数、详情、分层重算、打标归属、收银机快照与按号查人、运营端会员页、按范围读） | 7 条绿 |
+| AC3 | `MemberScopeConditionTest`（3 条：条件只在 `MemberRows` 里起；手写 SQL 带范围条件；不加范围的调用点都登记过） | 3 条绿 |
+| AC3 | `CustomerReportingMysqlTest`（运营端顾客浏览，本机 MySQL） | 7 条绿（夹具补了范围两列） |
+| AC4 | 没做：`mbr_member_legacy_no` 与 `MemberNumbers` 等设计文件登记新表（§2.3）；重发任务在第三期 | — |
 | AC5–AC7 | 第二、三期 | — |
+
+受众解析（`AudienceResolver`）没有单独的行为用例，靠同一个封装和约束测试守住；`MemberAudienceFlowTest` 12 条照旧绿。
+
+**2026-12-22 在合入本地 v2（836d73e3e）后的提交上跑的一轮**：会员、受众、发券、触达、收银会员、顾客浏览相关 54 个类 308 条：285 条过，18 条跳过，5 条红。
+
+| 仍红的 | 是不是这次带出的 |
+|---|---|
+| `ArchitectureTest.implsMustLiveInDedicatedPackage`、`.serviceMustBeInterface` | 不是。存量两条，点到的类是 `StoreOrderCollection*`、`OnlinePaymentService` |
+| `DesignTableNameTest` | 不是。报的是 `fnb_*`、`mch_login*`、`mch_role_*`、`ord_pay_group` 等，没有会员表；v2 基线上同样红 |
+| `MemberBrandHttpFlowTest`（1 条） | 不是。调支付服务失败；v2 基线上同样红 |
+| `MemberCodeHttpFlowTest.staffNeedsLiveCustomerPermissionAndCannotScanForAnotherStore` | 不是。收回权限后仍放行（期望 70006 得到 0）；v2 基线上同样红 |
+
+跳过的 18 条：`BrandAudienceSnapshotMysqlTest` 7、`BrandCouponApplicationMysqlTest` 5（要 3308 端口的库），`MemberMarketingMysqlDualDatabaseTest` 5（要整套测试切到 MySQL），`ArchitectureTest` 1。前两个类这次只改了构造调用，没有真跑过。
+
+另外：`SchemaDriftTest` 7、`SchemaGeneratorTest` 4、`BrandCodeLiteralTest` 1 都绿；`check-generated-docs.mjs --check` 29 个生成器全部最新；`check-sql-portability.mjs` 没点到 V779；现场脚本 64 在本机按设计 DDL 建的临时库上演练过两遍（第二遍无变化）。
 
 ## §6 对账二 · 设计 → 实现
 
-见文末实现记录。
+第一期（提交 e81b06f62、1844d0697、804e858ec，以及之前的 c726afa6e）：
+
+| 设计 | 实现 | 偏差 |
+|---|---|---|
+| §2.2 `mbr_member` 范围两列 | `V779__mbr_member_scope.sql`（加列、回填）；两份测试库重出；`MbrMember#scopeType/scopeNo` | 旧主链里 `scope_no` 还是可空（回填后非空、加唯一键是 §2.7 第 6 步） |
+| §2.7 第 1 步现场脚本 | `deploy/ume/v2-166-release/64-member-scope-expand.sql`，README 登记为未执行 | 面向按设计 DDL 建的库（两列已在），所以是回填加改列，不是加列；列不在时的备用语句在文末 |
+| §2.4 `MemberRows` | `member/mapper/MemberRows.java`：`ofEntity`、`entityRows`、`ofScope`、`everyScope`、`updateOfEntity`、`updateEveryScope`、`entityNos`、`ENTITY`、`ENTITY_SQL` | 多一个 `entityNos()`（定级任务取有会员的主体号） |
+| §2.4 逐处清单 | `MemberServiceImpl`、`MemberQueryPortImpl`、`AudienceResolver`、`MemberTagServiceImpl`、`MemberReachServiceImpl`、`ReachAttribution`、`MemberLevelServiceImpl`、`MemberCodeResolveServiceImpl`、`OpsMemberServiceImpl` 全部改用 `MemberRows`；`MemberMappers` 两条注解 SQL、`CustomerReportingServiceImpl#memberWhere`、`MemberScopeServiceImpl` 三处手写 SQL 加 `ENTITY_SQL` | `MemberScopeServiceImpl#linkLegacy` 按号读旧会员那一处也加了主体条件（清单里原来只列了两处）；`CustomerReportingServiceImpl#relatedStores` 的三条语句改成各自直接带 `memberWhere`，好让守卫逐条认得出 |
+| §2.4 `create` 写范围 | `MemberServiceImpl#create` 写 `ENTITY` 与 `scope_no=entityNo` | — |
+| §2.5 约束测试 | `MemberScopeConditionTest`；登记表 `member-every-scope-registry.txt`（两个文件 6 处） | 登记表不叫 `known-*`、也不是只减不增（§2.5 已改） |
+| §2.5 行为测试 | `MemberScopeRowsTest` | 没有单独测受众解析 |
+| §2.3 旧号对照与 `MemberNumbers` | 没做 | 见 §2.3：新表要先进设计表清单 |
+| 测试夹具 | `ScopeFixture`、`MemberBrandScopeTest`、`MemberIdentityConflictTest`、`CustomerReportingFixture` 的会员表补范围列 | — |
+
+没有改端点、权限码、i18n、配置项。
 
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
-| 2026-12-22 | 第一步修复提交；本文起草；第一期实现开了头，未完成 |
+| 2026-12-22 | 第一步修复提交；本文起草 |
+| 2026-12-22 | 用户定 §0.1：范围行的 `entity_no` 留空 |
+| 2026-12-22 | 第一期实现并提交（不含旧号对照）；第二、三期未开始 |
