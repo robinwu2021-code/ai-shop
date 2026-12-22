@@ -983,3 +983,23 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 - **V8、V778 从此算已执行，不能再改。** 仍是手工执行，没有 `ord_flyway_history`；`ord_pos_hold`（V7）早已在库里。以后打开 `shop.trade.flyway.enabled` 之前，基线要记到 8（取代前面的 6）。
 - **没验证**：现包没有班次接口，要换包后才能实测。
 - **回退**：四张表确认为空后可删；规则按 `created_by='SYS:V778'` 删，再删对应的 11 行接口资源。
+
+## 换包准备：.81 换 `bfa3dd746-beauty`（2026-12-22，**还没换**，待用户批准）
+
+- **包**：v2 `bfa3dd746`（本地 v2，比远端多的提交未推送），干净工作树，`mvn -o -pl shop-app -am clean package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded,food-embedded`，与现包同一组 profile。sha256 `4d5e155be7e2ae2c197a7c1afb260d51f7b9d8a313213760902d19e42710e773`。之后 v2 只多了文档和一份测试数据。
+- **与现包 `76886f7ab` 比**：依赖清单相同；库存、密钥、公共框架等外部依赖内容逐个文件一致，差异都在本仓库的模块。库脚本多 V777–V779、`n_base` V8，.81 不自动跑主库迁移。
+- **库**：缺的脚本已补齐（见上一条执行记录和会员范围 64）。
+- **本机试启动**：独立的临时 MySQL 装上 .61 六个库的结构（不含数据），用现场的开关、假密钥启动，10.7 秒起好，健康检查 UP，美业库表校验通过。零售与美业公开读正常；班次 11 个接口、会员、美业预约未登录都是 401；餐饮 404。启动告警比现包只多三张物流表缺失的提示（`lgs_update_log`、`lgs_precheck_cache`、`lgs_push_event`），代码遇到缺表会跳过写入。**没有带数据、没有登录测过。**
+- **现场**（12:52Z 只读）：没有发布锁，现标签 `76886f7ab-beauty`，磁盘剩 91G，内存可用 4.3G。
+- **删掉的接口 27 个**：旧美业收款链、旧活动 `/biz/campaign`、`/ops/campaigns`、H5 旧结账 `/mp/checkout/*`。Pocket 现代码都不再调，.81 近三天日志里没有人调。
+- **要用户定**：166 上两套运营端网页（`ai-shop-ops-v2` 12-17 版、`ai-shop-ops-81` 12-06 版）都还在调 `/ops/campaigns`。先换后端，「活动」页会 404，直到运营端网页也发新版；其他页面不受这件事影响。旧接口建的活动本来就不生效。
+
+**步骤**（脚本 [beauty81/swap.sh](beauty81/swap.sh)）：
+
+1. 上传包到 .81 的 `~/shop-app-v2-bfa3dd746-beauty.jar`。
+2. 执行 `bash swap.sh bfa3dd746-beauty <sha256> 76886f7ab-beauty`：查标签与锁、核校验值、备份旧包与 `run.sh`、`release-ref`、`conf`；在现场 `run.sh` 上加 `--shop.modules.logistics.datasource=service61`；换标签、重启。服务中断约一分钟；120 秒没起来会自动退回旧包。
+3. 在 .61 把 `64-member-scope-expand.sql` 第 2 步的两条 `UPDATE` 再跑一次。
+4. 冒烟：健康、零售与美业公开读、班次接口 401、日志里没有 `Unknown column`、`doesn't exist`；库里 11 个班次接口 `stale=0`。
+5. 登录后的流程走任务清单 1.9 真机回归。
+
+**手工退回**：把备份目录里的 `run.sh`、`release-ref` 拷回去，再 `run.sh restart`。库改动只加表、加默认值、加规则，不用退。
