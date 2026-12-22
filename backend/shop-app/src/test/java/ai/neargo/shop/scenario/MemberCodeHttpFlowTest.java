@@ -3,11 +3,13 @@ package ai.neargo.shop.scenario;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStores;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.merchant.service.impl.RolePointStore;
 import ai.neargo.shop.support.TestLogin;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.slf4j.LoggerFactory;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +39,7 @@ class MemberCodeHttpFlowTest {
     @Autowired private OtpStore otp;
     @Autowired private TokenStores tokens;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private RolePointStore rolePoints;
     private MockMvc mvc;
     private String consumer;
     private String merchant;
@@ -134,7 +137,8 @@ class MemberCodeHttpFlowTest {
         // Other belongs to the same active merchant: only the staff subset can reject it.
         assertThat(call("/biz/member-code/resolve", merchant,
                 json.writeValueAsString(new ResolveBody(code, other))).path("code").asInt()).isEqualTo(10404);
-        jdbc.update("UPDATE mch_role SET perms='[]' WHERE entity_no=?", entity);
+        // 走角色服务真正的写入口：它会加角色版本号，别的实例和本机的权限缓存据此作废
+        rolePoints.replace(entity, "CODE_CUSTOMER", Set.of());
         assertThat(call("/biz/member-code/resolve", merchant,
                 json.writeValueAsString(new ResolveBody(code, store))).path("code").asInt()).isEqualTo(70006);
     }

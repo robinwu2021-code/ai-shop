@@ -734,6 +734,9 @@ class BizEndpointPermTest {
                     // 同一路径两个方法两种权限：读是 biz:customer，改是 biz:store:admin
                     // （改口径会改变全主体「新客」的含义）。表里按更严的那个记
                     put("/biz/member-settings", BizPerms.STORE_ADMIN);
+                    put("/biz/member-grade/get", BizPerms.CUSTOMER);
+                    put("/biz/member-grade/publish", BizPerms.STORE_ADMIN);
+                    put("/biz/member-grade/stop", BizPerms.STORE_ADMIN);
                     // 券是花钱的东西，与看会员不是一件事：店员该能看名单，不该能发券
                     put("/biz/coupons", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}", BizPerms.CAMPAIGN);

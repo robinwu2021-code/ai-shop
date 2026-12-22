@@ -15,14 +15,10 @@ import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
-import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.ActivityService;
-import ai.neargo.shop.promotion.service.CouponService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.user.service.PersonService;
@@ -59,8 +55,6 @@ class MemberAudienceFlowTest {
     private ActivityService activityService;
     @Autowired
     private ActivityPricingService pricing;
-    @Autowired
-    private CouponService couponService;
     @Autowired
     private PersonService personService;
     @Autowired

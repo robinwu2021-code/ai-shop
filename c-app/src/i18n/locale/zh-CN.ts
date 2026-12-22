@@ -954,8 +954,6 @@ export default {
       REFUNDED: "钱已原路退回，到账时间以银行为准",
     },
     returned: {
-      cancelCoupon: "订单取消已返券，本单原优惠 {amount}（{time}）",
-      refundCoupon: "整单退款已返券，本单原优惠 {amount}（{time}）",
       coupon: "「{name}」已回到券包",
       points: "{n} 积分已退回",
       clawback: "已收回本单赠送的 {n} 积分",

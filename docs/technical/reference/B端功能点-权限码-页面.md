@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 582 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 585 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -21,11 +21,11 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 99 | ✅ | — | — | — | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 101 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
-| `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | — | — | — | — | — |
+| `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 29 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 18 | ✅ | — | — | — | — | — |
 | `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
@@ -131,6 +131,8 @@
 | —（b-app 未接） | — | `/biz/personnel/account-links` | — | — |
 | —（b-app 未接） | — | `/biz/personnel/status-changes` | — | — |
 | —（b-app 未接） | — | `/biz/store/{}/stock-reconcile` | — | — |
+| —（b-app 未接） | — | `/biz/member-grade/publish` | — | — |
+| —（b-app 未接） | — | `/biz/member-grade/stop` | — | — |
 | —（b-app 未接） | — | `/biz/store/settings/basic` | — | — |
 | —（b-app 未接） | — | `/biz/store/settings/contact` | — | — |
 | —（b-app 未接） | — | `/biz/auth/pos-pin/policy` | — | — |
@@ -404,6 +406,7 @@
 | 商品销售榜 | GET | `/biz/report/goods` | `mGoodsRank` | — |
 | 按月营收 | GET | `/biz/report/monthly` | `mMonthlyReport` | — |
 | —（b-app 未接） | — | `/biz/inventory/export` | — | — |
+| —（b-app 未接） | — | `/biz/member-grade/get` | — | — |
 
 ### `biz:store`　门店经营面：装修、配送规则、店铺码、分享物料
 
@@ -1123,6 +1126,9 @@
 | `/biz/invoices/{}/documents` | `biz:invoice:read` | 老板 |
 | `/biz/invoices/{}/timeline` | `biz:invoice:read` | 老板 |
 | `/biz/marketing-summary` | `biz:campaign` | 老板 |
+| `/biz/member-grade/get` | `biz:customer` | 老板 |
+| `/biz/member-grade/publish` | `biz:store:admin` | 老板 |
+| `/biz/member-grade/stop` | `biz:store:admin` | 老板 |
 | `/biz/member-settings/update` | `biz:store:admin` | 老板 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |

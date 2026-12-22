@@ -183,25 +183,6 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         this.enrollmentScopes = enrollmentScopes;
     }
 
-    /**
-     * 券名只在 {@link #appliedOf} 里用到（订单详情回查那一条券叫什么）。
-     * **setter 注入**：切片测试里没有它时，券那一条就不给名字，其余行为一字不差。
-     */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper couponMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCouponMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.CouponMapper couponMapper) {
-        this.couponMapper = couponMapper;
-    }
-
-    /** 券那一行反查模板号用（见 nameOfPromo）。setter 注入，理由同 couponMapper */
-    private ai.neargo.shop.promotion.mapper.PromotionMappers.UserCouponMapper userCouponMapper;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setUserCouponMapper(ai.neargo.shop.promotion.mapper.PromotionMappers.UserCouponMapper m) {
-        this.userCouponMapper = m;
-    }
-
     public ActivityPricingServiceImpl(ActivityMapper activityMapper,
                                       MerchantActivityScopes scopes,
                                       MemberQueryPort memberPort,
@@ -424,45 +405,21 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 // 只送积分的组合也会记一行（减 0）—— 那不是「优惠依据」，别列出来
                 continue;
             }
-            String name = nameOfPromo(r.getPromoType(), r.getPromoNo());
+            String name = nameOfActivity(r.getPromoNo());
             if (name == null || name.isBlank()) {
                 // 名字取不到就不给这一条：占位说法与真名字长得一样，读的人分不出
                 continue;
             }
             out.add(new CampaignPort.AppliedDiscount(
-                    CampaignPort.AppliedDiscount.COUPON.equals(r.getPromoType())
-                            ? CampaignPort.AppliedDiscount.COUPON
-                            : CampaignPort.AppliedDiscount.ACTIVITY,
-                    name, amount, r.getEntityNo(), r.getFunder()));
+                    CampaignPort.AppliedDiscount.ACTIVITY, name, amount, r.getEntityNo(), r.getFunder()));
         }
         return out;
     }
 
-    /** 活动名 / 券名。查不到给空 —— 调用方据此跳过这一条 */
-    private String nameOfPromo(String type, String no) {
+    /** 活动名。查不到给空 —— 调用方据此跳过这一条 */
+    private String nameOfActivity(String no) {
         if (no == null || no.isBlank()) {
             return null;
-        }
-        if (CampaignPort.AppliedDiscount.COUPON.equals(type)) {
-            if (couponMapper == null) {
-                return null;
-            }
-            /*
-             * **券那一行记的是用户持有的那张的号**（CouponAllocServiceImpl 写 promoNo = userCouponNo），
-             * 不是券模板号。此前直接拿它去查模板，一条都查不到 —— 于是新券在订单详情里
-             * 永远说不出名字、整行被跳过（批 3 发现）。先按持有的那张反查模板号。
-             */
-            var held = userCouponMapper == null ? null
-                    : DataScopeContext.executeWithoutScope(() -> userCouponMapper.selectOne(
-                            Wrappers.<ai.neargo.shop.promotion.entity.PmtUserCoupon>lambdaQuery()
-                                    .eq(ai.neargo.shop.promotion.entity.PmtUserCoupon::getUserCouponNo, no)
-                                    .last("limit 1")));
-            final String couponNo = held != null ? held.getCouponNo() : no;
-            var c = DataScopeContext.executeWithoutScope(() -> couponMapper.selectOne(
-                    Wrappers.<ai.neargo.shop.promotion.entity.PmtCoupon>lambdaQuery()
-                            .eq(ai.neargo.shop.promotion.entity.PmtCoupon::getCouponNo, couponNo)
-                            .last("limit 1")));
-            return c == null ? null : c.getTitle();
         }
         var a = DataScopeContext.executeWithoutScope(() -> activityMapper.selectOne(
                 Wrappers.<PmtActivity>lambdaQuery()

@@ -40,13 +40,9 @@ class OutboxUnifiedFlowTest {
                 Map.entry("activity-benefit-decision", true),
                 Map.entry("stored-value-recharge-recovery", true),
                 Map.entry("entitlement-batch-prepared", true),
-                Map.entry("legacy-coupon-refund-completed", true),
                 Map.entry("card-sale-recovery", true),
-                Map.entry("legacy-coupon-historical-return", true),
                 Map.entry("entitlement-notification", true),
-                Map.entry("legacy-coupon-issue-completed", true),
                 Map.entry("entitlement-marketing-effect", true),
-                Map.entry("legacy-coupon-checkout-decision", true),
                 Map.entry("entitlement-order-use-decision", true),
                 Map.entry("entitlement-exception-notification", false));
         boundaries.forEach((id, external) -> {

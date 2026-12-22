@@ -2,7 +2,6 @@ package ai.neargo.shop.portal.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.paybridge.CouponBestAppService;
-import ai.neargo.shop.marketing.coupon.CouponService;
 import ai.neargo.shop.marketing.coupon.dto.CouponVO;
 import ai.neargo.shop.marketing.coupon.dto.UserCouponVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CustomerCoupon;
@@ -67,9 +66,9 @@ public class MpCouponCenterController {
 
     /** 最优券试算。能不能用、减多少只问下单那一个实现，两处各算一次会出现「试算说能减、下单不减」 */
     @PostMapping("/mp/coupon/best")
-    public CouponService.BestResult best(@RequestBody BestReq req) {
-        List<CouponService.Item> items = req.items() == null ? List.of() : req.items().stream()
-                .map(i -> new CouponService.Item(i.goodsNo(), i.skuNo(), i.qty())).toList();
+    public CouponBestAppService.BestResult best(@RequestBody BestReq req) {
+        List<CouponBestAppService.Item> items = req.items() == null ? List.of() : req.items().stream()
+                .map(i -> new CouponBestAppService.Item(i.goodsNo(), i.skuNo(), i.qty())).toList();
         return best.best(SecurityUtils.currentUserNo(),items,mine());
     }
 

@@ -757,14 +757,6 @@ const ANCHOR_WAIVED: Record<string, string> = {
   // 券与活动：券模板、发放记录、用户券都挂在主体上，平台券的主体为空
   "pmt_apply:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
   "pmt_apply:PICKUP": "同上：没有持自提点域的角色能打开",
-  "pmt_coupon_version:COMMUNITY": "与所属券模板相同，版本由商家管理",
-  "pmt_coupon_version:PICKUP": "与所属券模板相同，版本由商家管理",
-  "pmt_coupon:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
-  "pmt_coupon:PICKUP": "同上：没有持自提点域的角色能打开",
-  "pmt_coupon_issue:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
-  "pmt_coupon_issue:PICKUP": "同上：没有持自提点域的角色能打开",
-  "pmt_user_coupon:COMMUNITY": "没有持社区域的角色能打开这张表相关的页面（见上方那段判据）",
-  "pmt_user_coupon:PICKUP": "同上：没有持自提点域的角色能打开",
 };
 
 // ────────────────────────────────────────────────── 静态扫描

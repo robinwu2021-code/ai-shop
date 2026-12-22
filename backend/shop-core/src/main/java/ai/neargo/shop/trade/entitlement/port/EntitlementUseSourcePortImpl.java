@@ -9,7 +9,7 @@ import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
 import ai.neargo.shop.spi.entitlement.EntitlementUseSourcePort;
 import ai.neargo.shop.spi.entitlement.SourceRef;
-import ai.neargo.shop.spi.marketing.LegacyCouponOrderFactsPort;
+import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.product.ProductScopeFactsPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -44,12 +44,12 @@ public class EntitlementUseSourcePortImpl implements EntitlementUseSourcePort {
     private final StoreDirectoryPort stores;
     private final UserScopeFactsPort users;
     private final ProductScopeFactsPort products;
-    private final LegacyCouponOrderFactsPort legacyCoupons;
+    private final CouponPort coupons;
     private final ObjectMapper json;
     private final ObjectProvider<EntitlementServiceOrderService> serviceOrders;
     public EntitlementUseSourcePortImpl(OrderMapper orders, SubOrderMapper subs, OrderItemMapper items,
             MerchantScopeFactsPort merchants, StoreDirectoryPort stores, UserScopeFactsPort users,
-            ProductScopeFactsPort products, LegacyCouponOrderFactsPort legacyCoupons, ObjectMapper json,
+            ProductScopeFactsPort products, CouponPort coupons, ObjectMapper json,
             ObjectProvider<EntitlementServiceOrderService> serviceOrders) {
         this.orders = orders;
         this.subs = subs;
@@ -58,7 +58,7 @@ public class EntitlementUseSourcePortImpl implements EntitlementUseSourcePort {
         this.stores = stores;
         this.users = users;
         this.products = products;
-        this.legacyCoupons = legacyCoupons;
+        this.coupons = coupons;
         this.json = json; this.serviceOrders = serviceOrders;
     }
 
@@ -98,7 +98,7 @@ public class EntitlementUseSourcePortImpl implements EntitlementUseSourcePort {
         if (card == null || !card.active() || !sub.getEntityNo().equals(card.entityNo())) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        if (legacyCoupons.hasActiveBinding(context.tenantNo(), order.getPayGroupNo())) {
+        if (coupons.usedOf(order.getPayGroupNo()) != null) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         var allSubs = DataScopeContext.executeWithoutScope(() -> subs.selectList(

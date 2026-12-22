@@ -498,9 +498,9 @@ export const ENUM_REGISTRY: EnumEntry[] = [
       + "与后端 OrderVO.DiscountLine 的两个常量逐字一致）。买家看到的「优惠 −¥10」"
       + "此前来历不明，这个字段决定那一行说「活动」还是「券」" },
   { decl: "shared:CouponFunder", dom: "marketing", shape: "CLASS", verdict: "OK",
-    note: "券的出资方，与后端 MktCoupon.funder 一致。平台券走平台预算，商家券从结算里扣 —— 这个字段决定钱从谁账上出，不是展示用" },
+    note: "券的出资方，与后端 PmtCoupon 的 BY_* 常量一致。平台券走平台预算，商家券从结算里扣 —— 这个字段决定钱从谁账上出，不是展示用" },
   { decl: "shared:CouponType", dom: "marketing", shape: "CLASS", verdict: "OK",
-    note: "与后端 MktCoupon 的两个常量逐字一致。与 ops-web:CouponType 是同一件事的两套声明 —— "
+    note: "两个取值由后端 CouponVO 给出。与 ops-web:CouponType 是同一件事的两套声明 —— "
       + "那边此前多 NEWCOMER/TARGETED，2026-09-09 已删（后端列不允许、discountFor 也从未处理），现两侧相同" },
   { decl: "shared:CouponStatus", dom: "marketing", shape: "STATUS", verdict: "OK",
     note: "与 ops-web:CouponStatus 同值同义（ACTIVE/PAUSED/ENDED），两端各有一份声明是现状" },
@@ -510,7 +510,7 @@ export const ENUM_REGISTRY: EnumEntry[] = [
     note: "FULL_CUT/DISCOUNT 已接 POST /ops/coupons（TDD-营销预算前置，2026-08-13）；"
       + "NEWCOMER/TARGETED 仍未接——discountFor 从未处理过这两种，没有算法撑着不给建" },
   { decl: "ops-web:CouponStatus", dom: "marketing", shape: "STATUS", verdict: "OK",
-    note: "平台券（FULL_CUT/DISCOUNT）已实现，ACTIVE/PAUSED/ENDED 与后端 MktCoupon 状态一致。"
+    note: "平台券（FULL_CUT/DISCOUNT）已实现，ACTIVE/PAUSED/ENDED 与后端 PmtCoupon 状态一致。"
       + "ACTIVE 与 shared:CampaignStatus 的 RUNNING 同义，是两个不同领域对象各自的说法，不合并" },
   { decl: "ops-web:IssueTarget", dom: "marketing", shape: "CLASS", verdict: "PLANNED",
     note: "券的发放对象（全员/新客/指定人群），后端无人群圈选能力" },

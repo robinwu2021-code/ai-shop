@@ -7,9 +7,9 @@ package ai.neargo.shop.promotion.service;
  * <ol>
  *   <li>{@code STORE_CODE} 券<b>不参与下单算价</b> —— 一张券两条路一定会被用两次，
  *       而对账时谁也说不清是重复核销还是重复抵扣。这条堵在
- *       {@code CouponAllocServiceImpl.assertUsable} 里。</li>
+ *       {@code CouponUseService#quote} 里。</li>
  *   <li><b>线下核销不可撤销</b>：东西已经给出去了。要退只能商家手工补发一张，留痕。
- *       所以 {@code pmt_apply} 上那一行的 {@code reverted_at} 恒为空。</li>
+ *       所以到店核销的 {@code ent_usage} 从不标回补。</li>
  * </ol>
  */
 public interface CouponRedeemService {

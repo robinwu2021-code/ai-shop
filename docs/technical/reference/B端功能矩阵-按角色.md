@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 631 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 635 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,11 +16,11 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 122 | ✅ | — | — | — | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 124 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | — | — | — | — | — |
-| `CAMPAIGN` | 营销活动、开团、报价 | 41 | ✅ | — | — | — | — | — |
-| `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 28 | ✅ | — | — | — | — | — |
+| `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
+| `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 29 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 20 | ✅ | — | — | — | — | — |
 | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
@@ -84,6 +84,8 @@
 
 - `/biz/auth/pos-pin/policy`
 - `/biz/inventory/locations/{id}/source`
+- `/biz/member-grade/publish`
+- `/biz/member-grade/stop`
 - `/biz/member-settings`
 - `/biz/member-settings/update`
 - `/biz/personnel`
@@ -318,6 +320,7 @@
 - `/biz/activity-conflicts`
 - `/biz/activity-presets`
 - `/biz/coupon-issues`
+- `/biz/coupon/usage/list`
 - `/biz/coupons`
 - `/biz/coupons/{couponNo}`
 - `/biz/coupons/{couponNo}/issue`
@@ -362,6 +365,7 @@
 - `/biz/inventory/report/monthly`
 - `/biz/inventory/report/ranking`
 - `/biz/member-code/resolve`
+- `/biz/member-grade/get`
 - `/biz/member-reach/plan`
 - `/biz/member-reach/task`
 - `/biz/member-reach/task/{taskNo}`

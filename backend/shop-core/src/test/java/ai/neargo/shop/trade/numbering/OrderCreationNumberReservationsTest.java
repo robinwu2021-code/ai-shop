@@ -27,14 +27,12 @@ class OrderCreationNumberReservationsTest {
             return ((Supplier<?>) call.getArgument(1)).get();
         });
         var target = mock(OrderServiceImpl.class);
-        when(target.createCoreFor(anyString(), any(), anyString(), any())).thenAnswer(call -> {
-            assertTrue(TransactionSynchronizationManager.isActualTransactionActive()); return null;
-        });
+        when(target.createFor(anyString(), any(), anyString(), any())).thenReturn(null);
         var reservation = new OrderCreationNumberReservations(numbers, mock(PaymentMapper.class), mock(StoreOrderMapper.class), mock(ai.neargo.shop.trade.mapper.TradeMappers.CartItemMapper.class));
         var transaction = new DefaultPointcutAdvisor(new TransactionInterceptor(new Transactions(), new AnnotationTransactionAttributeSource()));
         var advisors = new ArrayList<>(List.of(transaction, reservation)); AnnotationAwareOrderComparator.sort(advisors);
         var proxy = new ProxyFactory(target); proxy.setProxyTargetClass(true); advisors.forEach(proxy::addAdvisor);
-        ((OrderServiceImpl) proxy.getProxy()).createCoreFor("U", command, "KEY", null);
+        ((OrderServiceImpl) proxy.getProxy()).createFor("U", command, "KEY", null);
         verify(numbers).withReservation(anyMap(), any());
     }
     @Test void proxyOrderReservesItsOwnItemUpperBoundOutsideItsOuterTransaction() {
@@ -89,8 +87,7 @@ class OrderCreationNumberReservationsTest {
                 return ((Supplier<?>) call.getArgument(1)).get();
             });
             var target = mock(OrderServiceImpl.class);
-            when(target.createCoreFor(anyString(), any(), anyString(), any())).thenAnswer(call -> {
-                assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            when(target.createFor(anyString(), any(), anyString(), any())).thenAnswer(call -> {
                 var selected = OrderCreationNumberReservations.cartSelection().orElseThrow();
                 assertEquals("BUYER", selected.buyerNo()); assertEquals(2, selected.items().size());
                 assertThrows(UnsupportedOperationException.class, () -> selected.items().clear());
@@ -100,7 +97,7 @@ class OrderCreationNumberReservationsTest {
             var transaction = new DefaultPointcutAdvisor(new TransactionInterceptor(new Transactions(), new AnnotationTransactionAttributeSource()));
             var advisors = new ArrayList<>(List.of(transaction, reservation)); AnnotationAwareOrderComparator.sort(advisors);
             var proxy = new ProxyFactory(target); proxy.setProxyTargetClass(true); advisors.forEach(proxy::addAdvisor);
-            ((OrderServiceImpl) proxy.getProxy()).createCoreFor("BUYER", command, "KEY", null);
+            ((OrderServiceImpl) proxy.getProxy()).createFor("BUYER", command, "KEY", null);
             assertTrue(OrderCreationNumberReservations.cartSelection().isEmpty()); verify(carts).selectList(any());
         }
     }

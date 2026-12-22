@@ -6,6 +6,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.marketing.attribution.AttributionService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberTagService;
+import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.user.service.PersonService;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -39,6 +40,7 @@ class MemberSeparateDatabaseTest {
     @Autowired PersonService persons;
     @Autowired ai.neargo.shop.member.service.MemberReachService reach;
     @Autowired ai.neargo.shop.member.service.OpsMemberService ops;
+    @Autowired CustomerReportingService customers;
     @Autowired JdbcTemplate main;
     @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
     private JdbcTemplate rights;
@@ -75,6 +77,17 @@ class MemberSeparateDatabaseTest {
         // 归因留痕与归因在同一个库、同一个事务（P6-A）
         assertThat(rights.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isEqualTo(1);
         assertThat(main.queryForObject("SELECT COUNT(*) FROM mkt_attribution_log WHERE user_no=?", Integer.class, "U" + seq)).isZero();
+    }
+
+    /** 运营端会员名单读会员营销库。详情的 SQL 只能在 MySQL 上跑，由 CustomerReportingMysqlTest 覆盖 */
+    @Test void opsCustomerListReadsTheMemberMarketingDatabase() {
+        String person = persons.resolveOrCreateByPhone("1350000" + (++seq)).getPersonNo();
+        String entity = "M-SEP-" + seq;
+        members.onOrderPaid("SUB-SEP-" + seq, "U" + seq, person, entity, "ST-1", 100, System.currentTimeMillis());
+
+        var mine = new CustomerReportingService.Scope("MAIN", false, java.util.Set.of(entity));
+        var page = customers.members(mine, new CustomerReportingService.Filter(null, null, null, 1, 20));
+        assertThat(page.records()).extracting(CustomerReportingService.Person::personNo).containsExactly(person);
     }
 
     @Test void reachTaskAndLogLiveOnlyInTheMemberMarketingDatabase() {

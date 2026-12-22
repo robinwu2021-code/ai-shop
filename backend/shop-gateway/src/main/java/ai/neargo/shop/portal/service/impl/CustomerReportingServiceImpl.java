@@ -3,15 +3,15 @@ package ai.neargo.shop.portal.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.spi.user.OpsCustomerDirectoryPort;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -28,13 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Profile("ops")
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+@Transactional(transactionManager = ModuleDataSources.MEMBER_MARKETING_TX_MANAGER, readOnly = true,
+    isolation = Isolation.REPEATABLE_READ)
 public class CustomerReportingServiceImpl implements CustomerReportingService {
   private final NamedParameterJdbcTemplate jdbc;
   private final OpsCustomerDirectoryPort platform;
   private final Clock clock;
-  public CustomerReportingServiceImpl(DataSource dataSource, OpsCustomerDirectoryPort platform) {
-    this.jdbc = new NamedParameterJdbcTemplate(dataSource); this.platform = platform; this.clock = Clock.systemUTC();
+  public CustomerReportingServiceImpl(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource members,
+      OpsCustomerDirectoryPort platform) {
+    this.jdbc = new NamedParameterJdbcTemplate(members); this.platform = platform; this.clock = Clock.systemUTC();
   }
   private static OpsCustomerDirectoryPort.Scope platformScope(Scope s) {
     return new OpsCustomerDirectoryPort.Scope(s.tenantNo(), s.all(), s.entities());

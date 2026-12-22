@@ -8,8 +8,6 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.member.dto.MemberVOs;
 import ai.neargo.shop.member.dto.MemberVOs.MemberDetailVO;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.dto.MemberVOs.MemberSourceVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberSettingVO;
@@ -27,6 +25,7 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.SettingMapper;
+import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.spi.user.PersonPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -92,7 +91,10 @@ public class MemberServiceImpl implements MemberService {
     private final ai.neargo.shop.member.mapper.MemberMappers.MemberTagMapper memberTagMapper;
     /** 分层口径的唯一来源：下单即时算与每日重算读同一份，见 {@code LevelPolicy} */
     private final ai.neargo.shop.member.service.MemberLevelService levelService;
-    private final ObjectMapper json;
+    /** 目前只有一个租户，付款、退款事件里不带它 */
+    private static final String TENANT = "MAIN";
+    /** 权益等级：单数、消费一变就重新定级 */
+    private final MemberGradeService grades;
     private final ReachAttribution reachAttribution;
     private final ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper;
 
@@ -106,9 +108,10 @@ public class MemberServiceImpl implements MemberService {
                              org.springframework.beans.factory.ObjectProvider<
                                      ai.neargo.shop.spi.marketing.AttributionPort> attributionPort,
                              ai.neargo.shop.member.service.MemberLevelService levelService,
+                             MemberGradeService grades,
                              ReachAttribution reachAttribution,
-                             ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper, ObjectMapper json) {
-        this.json = json;
+                             ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper) {
+        this.grades = grades;
         this.reachAttribution = reachAttribution;
         this.reachLogMapper = reachLogMapper;
         this.attributionPort = attributionPort;
@@ -189,6 +192,7 @@ public class MemberServiceImpl implements MemberService {
         m.setLevel(levelService.policy().levelOf(m.getD90OrderCount(), m.getLastOrderAt(),
                 System.currentTimeMillis()));
         memberMapper.updateById(m);
+        grades.regrade(TENANT, entityNo, m.getMemberNo());
 
         syncScope(m,storeNo,"SYSTEM",null);
         applyStore(m, storeNo, amountMinor, paidAt, fresh);
@@ -249,6 +253,7 @@ public class MemberServiceImpl implements MemberService {
         if (memberMapper.updateById(m) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        grades.regrade(TENANT, entityNo, m.getMemberNo());
         refundStore(m, paid.getStoreNo(), orders, amountMinor, recent, now);
         recordSource(m, orderVoided ? MbrMemberSource.ORDER_VOID : MbrMemberSource.REFUND, paid.getStoreNo(), false,
                 paid.getOccurredAt(), null, null, null, null, refundNo);
@@ -808,6 +813,7 @@ public class MemberServiceImpl implements MemberService {
             // 并发：同一个人的两单同时回调。回读那一条，不报错
             return find(entityNo, personNo).orElseThrow(() -> e);
         }
+        grades.regrade(TENANT, entityNo, m.getMemberNo());
         return m;
     }
 
@@ -916,9 +922,8 @@ public class MemberServiceImpl implements MemberService {
 
     private MemberSettingVO settingVO(String tenantNo, String entityNo, String memberScope, boolean autoJoin) {
         var p = levelService.policy();
-        var grade = settingMapper.activeGradeVersion(tenantNo, entityNo, LocalDateTime.now(ZoneOffset.UTC));
-        List<GradeThreshold> thresholds = grade == null ? List.of()
-                : json.readValue(grade.levelsJson(), new TypeReference<>() {});
+        var grade = grades.active(tenantNo, entityNo).orElse(null);
+        List<GradeThreshold> thresholds = grade == null ? List.of() : grade.tiers();
         return new MemberSettingVO(memberScope, autoJoin,
                 p.sleepDays(), p.loyalD90Orders(), p.regularD90Orders(), levelComputedAt(),
                 grade == null ? null : grade.versionNo(), thresholds);

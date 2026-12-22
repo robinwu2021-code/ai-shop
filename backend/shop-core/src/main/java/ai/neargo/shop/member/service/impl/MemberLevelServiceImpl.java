@@ -11,6 +11,7 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.service.LevelPolicy;
+import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberLevelService;
 import ai.neargo.shop.spi.platform.SettingPort;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -42,19 +43,22 @@ public class MemberLevelServiceImpl implements MemberLevelService {
     /** 一次取多少个会员。只是分页粒度，不是上限 */
     private static final int PAGE = 500;
     private static final String SYSTEM = "SYSTEM";
+    private static final String TENANT = "MAIN";
 
     private final MemberMapper memberMapper;
     private final MemberStoreMapper storeMapper;
     private final MemberSourceMapper sourceMapper;
+    private final MemberGradeService grades;
     private final SettingPort settingPort;
     private final ObjectMapper json;
 
     public MemberLevelServiceImpl(MemberMapper memberMapper, MemberStoreMapper storeMapper,
-                                  MemberSourceMapper sourceMapper, SettingPort settingPort,
+                                  MemberSourceMapper sourceMapper, MemberGradeService grades, SettingPort settingPort,
                                   ObjectMapper json) {
         this.memberMapper = memberMapper;
         this.storeMapper = storeMapper;
         this.sourceMapper = sourceMapper;
+        this.grades = grades;
         this.settingPort = settingPort;
         this.json = json;
     }
@@ -112,6 +116,7 @@ public class MemberLevelServiceImpl implements MemberLevelService {
             int[] t = new int[3];
             for (String entityNo : entities()) {
                 int[] r = recomputeEntity(entityNo, policy, now);
+                grades.regrade(TENANT, entityNo, null);
                 t[0] += r[0];
                 t[1] += r[1];
                 t[2] += r[2];

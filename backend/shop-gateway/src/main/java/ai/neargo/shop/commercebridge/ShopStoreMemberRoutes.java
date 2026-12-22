@@ -193,6 +193,8 @@ final class ShopStoreMemberRoutes {
             // 会员、标签、分群、设置、触达
             HostRoute.of("GET,POST,PUT", "/biz/(?:members|member-tags|member-segments|member-reach)(?:/.*)?"),
             HostRoute.of("GET,PUT", "/biz/member-settings"),
+            HostRoute.of("GET", "/biz/member-grade/get"),
+            HostRoute.of("POST", "/biz/member-grade/(?:publish|stop)"),
             // 优惠券与核销、门店积分
             HostRoute.of("GET,POST,PUT", "/biz/coupons(?:/.*)?"),
             HostRoute.of("GET", "/biz/coupon-issues"),

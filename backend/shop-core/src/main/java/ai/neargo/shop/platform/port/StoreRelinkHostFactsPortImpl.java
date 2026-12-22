@@ -67,9 +67,6 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
     private static final List<String> STORE_HISTORY = List.of(
             "ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order",
             "ord_external_certificate_use", "pmt_apply", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard");
-    private static final List<String> ENTITY_HISTORY = List.of(
-            "pmt_coupon", "pmt_user_coupon", "pmt_coupon_issue", "mkt_coupon",
-            "pmt_pay_coupon_projection", "pmt_migration_decision");
 
     @Override
     @Transactional(readOnly = true)
@@ -80,11 +77,6 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
             trades |= Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table
                     + " WHERE tenant_no=:tenant AND (store_no=:store OR (entity_no=:entity AND (store_no IS NULL OR store_no=''))))",
                     scope, Boolean.class));
-        }
-        // These sources are entity-wide. They have no safe per-store attribution to migrate.
-        for (String table : ENTITY_HISTORY) {
-            trades |= Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM " + table
-                    + " WHERE tenant_no=:tenant AND entity_no=:entity)", scope, Boolean.class));
         }
         // 券在会员营销库。发放、持有、使用都要先有模板，所以只看模板
         trades |= Boolean.TRUE.equals(member.queryForObject(

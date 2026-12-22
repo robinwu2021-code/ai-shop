@@ -287,6 +287,23 @@ export interface MyMembership {
   /** 成为会员的时刻 */
   joinedAt: number;
 }
+/** 一个权益等级的门槛。按单数定级有 `minOrders`，按消费定级有 `minSpentMinor`（分）。 */
+export interface MemberGradeTier {
+  code: string;
+  name?: string | null;
+  minOrders?: number | null;
+  minSpentMinor?: number | null;
+}
+
+/** 当前生效的会员等级规则（`GET /biz/member-grade/get`）。 */
+export interface MemberGradeRule {
+  versionNo: string;
+  basis: 'ORDER_COUNT' | 'SPEND';
+  /** 从低到高 */
+  tiers: MemberGradeTier[];
+  effectiveAt: number;
+}
+
 /**
  * 会员经营口径（P3）。
  *
@@ -298,8 +315,8 @@ export interface MyMembership {
 export interface MemberSetting {
   /** 当前发布的权益等级规则版本号。 */
   activeGradeVersionNo?: string | null;
-  /** 各权益等级的累计成交订单数下限。 */
-  gradeThresholds?: { code: string; minOrders: number }[];
+  /** 各权益等级的门槛，从低到高。 */
+  gradeThresholds?: MemberGradeTier[];
   /** `ENTITY` 按主体（默认）/ `STORE` 按门店 */
   memberScope: string;
   /** 支付成功自动入会。关掉之后只剩手工录入与本人主动加入 */

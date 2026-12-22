@@ -104,21 +104,6 @@ class EntitlementNotificationFlowTest {
         var bodies=jdbc.queryForList("SELECT body FROM notify_message WHERE receiver_no=?",String.class,user);
         assertThat(String.join("",bodies)).doesNotContain("本金","赠金","1200","A1");
     }
-    @Test void legacyOrderUsageAndReturnNotifyOnceWithoutInventingAStoreOrCashPayment() {
-        String user=id();long at=System.currentTimeMillis();
-        for(String status:java.util.List.of("COMMITTED","REVERSED")) {
-            String event=id(),usage=id();
-            var row=new SysOutbox();row.setEventNo(event);row.setEventType("LEGACY_COUPON_USAGE_CHANGED");
-            row.setAggregateType("ENTITLEMENT_USAGE");row.setAggregateId(usage);
-            row.setPayload(json.writeValueAsString(java.util.Map.of("eventNo",event,"usageNo",usage,"userNo",user,
-                    "entityNo","M1","instanceNo","I1","orderNo","O1","status",status,"occurredAt",at)));
-            assertThat(notifications.supports(row.getEventType())).isTrue();
-            notifications.consume(row);notifications.consume(row);
-        }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user)).isEqualTo(2);
-        assertThat(jdbc.queryForList("SELECT title FROM notify_message WHERE receiver_no=?",String.class,user))
-                .containsExactlyInAnyOrder("核销成功","核销已退回");
-    }
     @Test void alteredHeaderAndMissingRecipientAreRejectedBeforeDelivery() {
         String user=id();
         var event=new EntitlementGranted(id(),id(),user,"M1","V1","CENTER","O1",System.currentTimeMillis());

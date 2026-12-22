@@ -5,7 +5,6 @@ import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
 import ai.neargo.shop.member.entity.MbrSetting;
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -67,19 +66,7 @@ public final class MemberMappers {
     public interface MemberSourceMapper extends MemberMarketingTableMapper<MbrMemberSource> {
     }
 
-    public record GradeVersion(String versionNo, String levelsJson) {}
-
     public interface SettingMapper extends MemberMarketingTableMapper<MbrSetting> {
-        @Select("""
-                SELECT version_no, levels_json FROM mbr_level_rule
-                WHERE tenant_no = #{tenantNo} AND entity_no = #{entityNo}
-                  AND scope_type = 'ENTITY' AND scope_no = #{entityNo}
-                  AND status = 'ACTIVE' AND basis = 'ORDER_COUNT'
-                  AND stat_period_days IS NULL AND downgrade_policy = 'PERIODIC'
-                  AND effective_from <= #{now}
-                  AND (effective_to IS NULL OR effective_to > #{now})
-                """)
-        GradeVersion activeGradeVersion(@Param("tenantNo") String tenantNo, @Param("entityNo") String entityNo, @Param("now") LocalDateTime now);
     }
 
     /** 标签字典。改名只动这里一行 */

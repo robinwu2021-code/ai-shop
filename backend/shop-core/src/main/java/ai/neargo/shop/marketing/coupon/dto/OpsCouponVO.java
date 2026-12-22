@@ -18,7 +18,7 @@ package ai.neargo.shop.marketing.coupon.dto;
  * 这个 VO 只有一个消费方，跟着它走。
  *
  * @param value        面额（分）；DISCOUNT 券是折扣**万分比**（8500 = 八五折）。
- *                     算折扣只在 {@link ai.neargo.shop.marketing.coupon.entity.MktCoupon#discountFor}
+ *                     算折扣只在 {@link ai.neargo.shop.common.promotion.CouponCalculation}
  *                     一处 —— 此前实现按百分数算，而这里与 ops-web 都写着万分比
  * @param threshold    使用门槛（分），0 = 无门槛
  * @param budget       预算上限（分），<b>0 = 不限</b>

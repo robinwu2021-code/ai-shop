@@ -1,5 +1,10 @@
 package ai.neargo.shop.member.dto;
 
+import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
@@ -229,7 +234,20 @@ public final class MemberVOs {
                               int tagCount, int segmentCount, int tasks, int skipped, double skipRate) {
     }
 
-    public record GradeThreshold(String code, int minOrders) {
+    /**
+     * 一级的门槛。按单数定级填 {@code minOrders}，按消费定级填 {@code minSpentMinor}，另一个为空。
+     *
+     * @param minSpentMinor 累计消费下限（分）
+     */
+    public record GradeThreshold(
+            @NotBlank @Pattern(regexp = "[A-Z][A-Z0-9_]{0,31}") String code,
+            @NotBlank @Size(max = 20) String name,
+            @PositiveOrZero Integer minOrders,
+            @PositiveOrZero Long minSpentMinor) {
+    }
+
+    /** 当前生效的等级规则。{@code tiers} 从低到高 */
+    public record GradeRuleVO(String versionNo, Basis basis, List<GradeThreshold> tiers, long effectiveAt) {
     }
 
     public record MemberSettingVO(String memberScope, boolean autoJoinOnOrder,

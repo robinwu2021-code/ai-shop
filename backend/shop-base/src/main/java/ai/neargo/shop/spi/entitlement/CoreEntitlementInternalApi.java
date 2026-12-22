@@ -20,24 +20,6 @@ public interface CoreEntitlementInternalApi {
     EntitlementIssueAudiencePort.AudienceSnapshot brandCouponAudience(
             @RequestBody BrandCouponSourceInternal.AudienceQuery request);
 
-    @PostExchange(EntitlementCoreInternal.LEGACY_COUPON_AUDIENCE)
-    LegacyCouponAudiencePort.Fact legacyCouponAudience(@RequestBody EntitlementCoreInternal.LegacyAudience request);
-    @PostExchange(EntitlementCoreInternal.HISTORY_RETURN_SOURCE)
-    LegacyCouponHistoricalReturnSourcePort.Fact historicalReturnSource(@RequestBody EntitlementCoreInternal.HistoricalReturnQuery request);
-    @PostExchange(EntitlementCoreInternal.HISTORY_RETURN_ACK)
-    LegacyCouponHistoricalReturnPort.Receipt historicalReturnAck(@RequestBody EntitlementCoreInternal.HistoricalReturnAck request);
-    @PostExchange(EntitlementCoreInternal.LEGACY_MIGRATION_COMMIT)
-    EntitlementCoreInternal.MigrationCommitReply legacyMigrationCommit(@RequestBody EntitlementCoreInternal.MigrationCommitQuery request);
-    @PostExchange(EntitlementCoreInternal.LEGACY_CHECKOUT_SOURCE)
-    LegacyCouponCheckoutSourcePort.CheckoutFact legacyCheckoutSource(@RequestBody EntitlementCoreInternal.LegacyCheckoutQuery request);
-    @PostExchange(EntitlementCoreInternal.LEGACY_CHECKOUT_DECISION)
-    EntitlementCoreInternal.LegacyCheckoutDecision legacyCheckoutDecision(@RequestBody EntitlementCoreInternal.LegacyCheckoutQuery request);
-    @PostExchange(EntitlementCoreInternal.LEGACY_CHECKOUT_REVERSAL)
-    EntitlementCoreInternal.LegacyCheckoutReversal legacyCheckoutReversal(@RequestBody EntitlementCoreInternal.LegacyCheckoutQuery request);
-    @PostExchange(EntitlementCoreInternal.FROZEN_LEGACY_MANIFEST)
-    LegacyCouponFrozenSnapshotPort.Snapshot frozenLegacyManifest(@RequestBody EntitlementCoreInternal.FrozenSnapshotQuery request);
-    @PostExchange(EntitlementCoreInternal.FROZEN_LEGACY_SNAPSHOT)
-    LegacyCouponFrozenSnapshotPort.Snapshot frozenLegacySnapshot(@RequestBody EntitlementCoreInternal.FrozenSnapshotQuery request);
     @PostExchange(EntitlementCoreInternal.USE_SOURCE)
     EntitlementUseSourcePort.UseSourceFact useSource(@RequestBody SourceQuery request);
     @PostExchange(EntitlementCoreInternal.SOURCE_QUERY)

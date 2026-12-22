@@ -805,6 +805,8 @@ AP008/AP024/AP030/AP034/AP037复用同一已实现的RECHARGE/NONE/tiers执行�
 
 ### N07后台恢复与到期契约（2026-10-19）
 
+> 2026-12-22：到期处理与到期提醒两个任务已从商城去掉（支付服务没有对应接口），下文 `lifecycle/expire` 不再有调用方。
+
 新增core只读EntitlementRecoveryScanService.scan(tenantNo,kind,afterId,limit)，kind限定RECHARGE/SERVICE_USE/ORDER_USE/ACTIVITY_BENEFIT，limit1–100，按持久id keyset扫描非终态指针。只返回原资源号/主体/原操作者，不回传命令快照或凭证；无公网路由。app EntitlementRecoveryService逐项调用原协调器，结果区分completed/deferred/failed；等待实收、待支付及未知源保留，不自动收款、退款或TTL取消。成功原协调器持久确认终态；失败保留原记录，扫描游标继续前进并在尾部归零，重启重新扫描仍靠原业务幂等。
 
 新增内部POST `/internal/pay/entitlement/lifecycle/expire`，body=Expire(EntitlementContext,limit)，response=ExpireResult(changed)，内部token必需，MAIN且limit1–100。沿既有expireDue逐实例加锁重核，余额/预占不清空；冻结不被到期批次改写，解冻时仍重算有效期。无外部到期写接口。
@@ -845,6 +847,8 @@ app投影订阅者只处理提交后的Received/Credited/Granted/Used/Reversed�
 6类EP属于PAID_PRODUCT目录，不得作为ACTIVITY发布。共享能力词汇补`CARD_PRODUCT/PAID_ORDER/IDEMPOTENT_CARD_ISSUE/ENTITLEMENT_LEDGER/ATOMIC_USE_DEDUCT/VALIDITY_POLICY`；core销售开关、消费者识别/授权与pay发行/扣次必须共同满足，目录才显示可执行。46项默认禁用种子不变；逐项结果见[预置能力验收矩阵](./design/活动权益-预置能力验收矩阵.md)。
 
 ### 到期提醒内部读取（2026-10-19）
+
+> 2026-12-22：已去掉，同上。
 
 新增token保护POST `/internal/pay/entitlement/lifecycle/expiring-soon`，入参`Reminders(context,afterId,limit)`，afterId≥0、1≤limit≤100。仅MAIN；时间由pay取UTC当前时刻，固定读取未来24小时内截止的ACTIVE实例，过滤尚未生效/已过期/冻结/次数全耗尽或已全预占。未首用激活且没有真实有效期的实例不返回。日限模型可返回，无总余次不会被当作耗尽。
 
@@ -1173,6 +1177,8 @@ Command包含精确模板Reference、TARGETED/CENTER及人群/标签选择条件
 | P140 | POST | /biz/stored-value/issuer/configuration-versions | VersionRequest(issuerNo,managementNo,configuration) + Idempotency-Key → 已有发行主体保存新配置版本；编号走请求体（09-API设计 §0.6），原路径 /biz/management/stored-value/issuers/{issuerNo}/configuration-versions 已删 | Core/BFF → Pay | managementAccess.authenticated；实际发行主体配置授权 | n_base 编号不进路径 |
 
 首批商家券迁移计划传 `cohort=UNUSED_MERCHANT_COUPONS`。按冻结快照核验整族券的来源、模板版本及零核销记录；省略该字段沿用已有计划契约。门店限定单发行版改传 `UNUSED_STORE_COUPONS`；同族使用多个有据发行版时传 `UNUSED_VERSIONED_COUPONS`。指定范围由 Core 冻结清单提供，报价只向命中门店分摊。多版本批次按原实例确认核销规则及累计敞口。商家定向发放与 PMT 领券中心的领取入口接受可选 `Idempotency-Key`，同一次操作重试应复用原键。详见[首批商家自发券的实施范围](design/数据库设计/库/07-会员营销库.md#首批商家自发券的实施范围)。
+
+> 2026-12-22：下文的 `returned.couponReturn` 已随旧券链去掉，看 `returned.couponTitle`。
 
 首批券整单返还后，订单详情的 `returned.couponReturn` 返回 `sourceType`、本子单原分摊的 `discountMinor` 与毫秒时间 `decidedAt`。收到 Pay 已返券回执后展示。本人核销详情按原核销号返回逐笔 `reversals`，其中 `occurredAt` 是实际回补时间。
 

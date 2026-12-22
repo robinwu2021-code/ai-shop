@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.dto;
 
+import ai.neargo.shop.common.promotion.CouponCalculation;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
 
@@ -133,13 +134,9 @@ public final class CouponVOs {
     }
 
 
-        /** 与下单算价同一个实现（{@link ai.neargo.shop.promotion.entity.PmtCoupon#discountFor}） */
+        /** 与下单算价同一个实现 */
         public long discountFor(long base) {
-            var c = new ai.neargo.shop.promotion.entity.PmtCoupon();
-            c.setBenefitMode(benefitMode);
-            c.setBenefitValue(benefitValue);
-            c.setBenefitCapMinor(capMinor);
-            return c.discountFor(base);
+            return CouponCalculation.discount(benefitMode, benefitValue, capMinor, base);
         }
     }
 

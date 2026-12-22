@@ -90,11 +90,6 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     // ---- 算价 ----
 
     @Override
-    public boolean owns(String userNo, String userCouponNo) {
-        return find(userNo, userCouponNo) != null;
-    }
-
-    @Override
     public CouponPort.Allocation quote(String userNo, String userCouponNo, List<CouponPort.MerchantAmount> groups) {
         EntInstance i = find(userNo, userCouponNo);
         CouponRule r = payable(i);
@@ -279,28 +274,25 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
     // ---- 订单侧问这一单用了哪张券 ----
 
     @Override
-    public boolean boundTo(String orderNo) {
-        return usedTitle(orderNo) != null;
-    }
-
-    @Override
-    public String usedTitle(String orderNo) {
-        return title(orderNo, intent -> EntUseIntent.HELD.equals(intent.getStatus())
+    public CouponPort.UsedCoupon used(String orderNo) {
+        CouponRule rule = ruleOf(orderNo, intent -> EntUseIntent.HELD.equals(intent.getStatus())
                 || EntUseIntent.COMMITTED.equals(intent.getStatus()) && intent.getReversedUnits() == 0);
+        return rule == null ? null : new CouponPort.UsedCoupon(rule.title(), rule.funder());
     }
 
     @Override
     public String returnedTitle(String orderNo) {
-        return title(orderNo, intent -> intent.getReversedUnits() > 0 && EntInstance.ACTIVE.equals(find(
+        CouponRule rule = ruleOf(orderNo, intent -> intent.getReversedUnits() > 0 && EntInstance.ACTIVE.equals(find(
                 intent.getUserNo(), intent.getInstanceNo()).getStatus()));
+        return rule == null ? null : rule.title();
     }
 
-    private String title(String orderNo, Function<EntUseIntent, Boolean> when) {
+    private CouponRule ruleOf(String orderNo, Function<EntUseIntent, Boolean> when) {
         if (orderNo == null) {
             return null;
         }
         return DataScopeContext.executeWithoutScope(() -> ofOrder(orderNo)).stream().filter(when::apply).findFirst()
-                .map(intent -> rule(find(intent.getUserNo(), intent.getInstanceNo())).title()).orElse(null);
+                .map(intent -> rule(find(intent.getUserNo(), intent.getInstanceNo()))).orElse(null);
     }
 
     // ---- 到店核销 ----

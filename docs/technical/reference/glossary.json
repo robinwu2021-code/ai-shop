@@ -3940,12 +3940,6 @@
           "ar": "استخدم هذا الرمز للاستبدال"
         },
         {
-          "key": "order.returned.cancelCoupon",
-          "zh-CN": "订单取消已返券，本单原优惠 {amount}（{time}）",
-          "en": "Coupon returned after cancellation. Original discount {amount} ({time})",
-          "ar": "أُعيدت القسيمة بعد إلغاء الطلب. الخصم الأصلي {amount} ({time})"
-        },
-        {
           "key": "order.returned.clawback",
           "zh-CN": "已收回本单赠送的 {n} 积分",
           "en": "{n} points earned on this order were taken back",
@@ -3962,12 +3956,6 @@
           "zh-CN": "{n} 积分已退回",
           "en": "{n} points returned",
           "ar": "تمت إعادة {n} نقطة"
-        },
-        {
-          "key": "order.returned.refundCoupon",
-          "zh-CN": "整单退款已返券，本单原优惠 {amount}（{time}）",
-          "en": "Coupon returned after a full refund. Original discount {amount} ({time})",
-          "ar": "أُعيدت القسيمة بعد الاسترداد الكامل. الخصم الأصلي {amount} ({time})"
         },
         {
           "key": "order.signedBeforeOrder",
@@ -36670,6 +36658,13 @@
       "package": "ai.neargo.shop.member.entity"
     },
     {
+      "table": "mbr_level_rule",
+      "class": "MbrLevelRule",
+      "zh": "商家定的会员等级规则，一版一行，发布后不改。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.member.entity"
+    },
+    {
       "table": "mbr_member",
       "class": "MbrMember",
       "zh": "会员：一个人（personNo）与一家主体（entityNo）的关系。",
@@ -36971,20 +36966,6 @@
       "package": "ai.neargo.shop.marketing.slot.entity"
     },
     {
-      "table": "mkt_coupon",
-      "class": "MktCoupon",
-      "zh": "券模板。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
-    },
-    {
-      "table": "mkt_coupon_issue",
-      "class": "MktCouponIssue",
-      "zh": "券的**主动发放**记录（P-7.1.2）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
-    },
-    {
       "table": "mkt_quote",
       "class": "MktQuote",
       "zh": "商家报价。",
@@ -37018,13 +36999,6 @@
       "zh": "门店访问埋点（append-only）：扫码落地那一刻记一行，不要求登录。",
       "module": "shop-core",
       "package": "ai.neargo.shop.marketing.visit.entity"
-    },
-    {
-      "table": "mkt_user_coupon",
-      "class": "MktUserCoupon",
-      "zh": "用户券。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.marketing.coupon.entity"
     },
     {
       "table": "msg_faq",
@@ -37356,13 +37330,6 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "ord_legacy_coupon_checkout",
-      "class": "OrdLegacyCouponCheckout",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entitlement.entity"
-    },
-    {
       "table": "ord_manual_price_adjustment",
       "class": "OrdManualPriceAdjustment",
       "zh": "Versioned source-bound staff intent and real policy/owner review; no fund consumption occurs here.",
@@ -37657,34 +37624,6 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_coupon",
-      "class": "PmtCoupon",
-      "zh": "券模板 = 权益 × 门槛 × 范围 × 有效期 × 发放 × 核销 × 次数。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_issue",
-      "class": "PmtCouponIssue",
-      "zh": "一批发放：发给谁、发了多少、跳过多少、谁发的。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_scope",
-      "class": "PmtCouponScope",
-      "zh": "券的适用范围（规则）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_coupon_version",
-      "class": "PmtCouponVersion",
-      "zh": "商家券每次发布的不可变定义，适用对象按同一版本保存在 pmt_activity_scope。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_effect_projection",
       "class": "PmtEffectProjection",
       "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
@@ -37725,34 +37664,6 @@
       "zh": "裂变邀请台账（会员营销库，原 mkt_fission_invite，TDD-会员营销库收敛 P6-F）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_migration_decision",
-      "class": "PmtMigrationDecision",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
-    },
-    {
-      "table": "pmt_migration_return",
-      "class": "PmtMigrationReturn",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "pmt_migration_source",
-      "class": "PmtMigrationSource",
-      "zh": "Immutable source binding; LegacyCouponSourceCommitMapper is its sole writer.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
-    },
-    {
-      "table": "pmt_pay_coupon_projection",
-      "class": "PmtPayCouponProjection",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.migration"
     },
     {
       "table": "pmt_period",
@@ -37800,13 +37711,6 @@
       "table": "pmt_reservation",
       "class": "PmtActivityReservation",
       "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
-      "table": "pmt_user_coupon",
-      "class": "PmtUserCoupon",
-      "zh": "发到某个人手上的那一张。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
     },
@@ -39385,7 +39289,7 @@
         "host": "BizKey",
         "name": "PROMO_COUPON",
         "value": "PC",
-        "zh": "券模板（新模型 pmt_coupon）。",
+        "zh": "券模板",
         "module": "shop-base"
       },
       {
@@ -40502,6 +40406,13 @@
         "module": "shop-base"
       },
       {
+        "host": "AudienceItem",
+        "name": "MEMBER",
+        "value": "MEMBER",
+        "zh": "单个会员，value 是会员号。",
+        "module": "shop-base"
+      },
+      {
         "host": "StoreChanged",
         "name": "TYPE",
         "value": "MERCHANT_STORE_CHANGED",
@@ -41615,125 +41526,6 @@
         "module": "shop-core"
       },
       {
-        "host": "Unusable",
-        "name": "BELOW_THRESHOLD",
-        "value": "BELOW_THRESHOLD",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "Unusable",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "Unusable",
-        "name": "NOT_STARTED",
-        "value": "NOT_STARTED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "ACTIVE",
-        "value": "ACTIVE",
-        "zh": "可领可用。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "PAUSED",
-        "value": "PAUSED",
-        "zh": "平台暂停（P-7.1）。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "ENDED",
-        "value": "ENDED",
-        "zh": "已结束，不可恢复。",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "FULL_CUT",
-        "value": "FULL_CUT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "DISCOUNT",
-        "value": "DISCOUNT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "BY_PLATFORM",
-        "value": "PLATFORM",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCoupon",
-        "name": "BY_MERCHANT",
-        "value": "MERCHANT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "ALL",
-        "value": "ALL",
-        "zh": "发给所有人",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "NEW_USER",
-        "value": "NEW_USER",
-        "zh": "发给新客",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "COMMUNITY",
-        "value": "COMMUNITY",
-        "zh": "发给某个社区",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktCouponIssue",
-        "name": "SINGLE_USER",
-        "value": "SINGLE_USER",
-        "zh": "发给某一个人 —— 客服补偿券走的就是这条",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "UNUSED",
-        "value": "UNUSED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "USED",
-        "value": "USED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "MktUserCoupon",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "MktGroupBuy",
         "name": "PENDING",
         "value": "PENDING",
@@ -41860,6 +41652,27 @@
         "module": "shop-core"
       },
       {
+        "host": "MbrLevelRule",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrLevelRule",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrLevelRule",
+        "name": "DOWNGRADE_PERIODIC",
+        "value": "PERIODIC",
+        "zh": "单数、消费退下来就跟着降级",
+        "module": "shop-core"
+      },
+      {
         "host": "MbrMember",
         "name": "LEAD",
         "value": "LEAD",
@@ -41947,6 +41760,20 @@
         "host": "MbrMember",
         "name": "LEVEL_SLEEPING",
         "value": "SLEEPING",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrMemberSource",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "部分退款 / 整单退完。",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrMemberSource",
+        "name": "ORDER_VOID",
+        "value": "ORDER_VOID",
         "zh": "",
         "module": "shop-core"
       },
@@ -44261,34 +44088,6 @@
         "module": "shop-core"
       },
       {
-        "host": "PmtUserCoupon",
-        "name": "UNUSED",
-        "value": "UNUSED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtUserCoupon",
-        "name": "USED",
-        "value": "USED",
-        "zh": "一次性券用掉了，或次卡用满了",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtUserCoupon",
-        "name": "EXPIRED",
-        "value": "EXPIRED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "PmtUserCoupon",
-        "name": "REVOKED",
-        "value": "REVOKED",
-        "zh": "平台/商家收回。",
-        "module": "shop-core"
-      },
-      {
         "host": "ActivityOrderQuota",
         "name": "TYPE",
         "value": "ORDER_ACT",
@@ -45948,6 +45747,27 @@
         "module": "shop-gateway"
       },
       {
+        "host": "Unusable",
+        "name": "BELOW_THRESHOLD",
+        "value": "BELOW_THRESHOLD",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "Unusable",
+        "name": "EXPIRED",
+        "value": "EXPIRED",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
+        "host": "Unusable",
+        "name": "NOT_STARTED",
+        "value": "NOT_STARTED",
+        "zh": "",
+        "module": "shop-gateway"
+      },
+      {
         "host": "PaymentCollectionWork",
         "name": "TYPE",
         "value": "MERCHANT_COLLECTION_RECEIVED",
@@ -47159,16 +46979,6 @@
       {
         "name": "Action",
         "values": [
-          "BEGIN_DRAIN",
-          "FREEZE",
-          "ABORT"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "name": "Action",
-        "values": [
           "BYPASS",
           "RECONFIRM",
           "READY"
@@ -47465,6 +47275,15 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "Basis",
+        "values": [
+          "ORDER_COUNT",
+          "SPEND"
+        ],
+        "zh": "按什么定级，都是入会以来的累计",
+        "module": "shop-core"
       },
       {
         "name": "BenefitKind",
@@ -48634,9 +48453,7 @@
           "SERVICE_USE",
           "SERVICE_REFUND",
           "ORDER_USE",
-          "ACTIVITY_BENEFIT",
-          "LEGACY_COUPON",
-          "HISTORICAL_COUPON_RETURN"
+          "ACTIVITY_BENEFIT"
         ],
         "zh": "",
         "module": "shop-core"
@@ -48680,7 +48497,6 @@
       {
         "name": "Kind",
         "values": [
-          "COUPON",
           "PICKUP",
           "COMMUNITY",
           "CONTENT_SLOT"
@@ -56843,78 +56659,6 @@
     },
     {
       "host": "EntitlementCoreInternal",
-      "name": "LEGACY_COUPON_AUDIENCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-coupon/audience\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "HISTORY_RETURN_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/history-return/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "HISTORY_RETURN_ACK",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/history-return/ack\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_MIGRATION_COMMIT",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/source-commit\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "FROZEN_LEGACY_MANIFEST",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/frozen-manifest\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "FROZEN_LEGACY_SNAPSHOT",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/migration/frozen-snapshot\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_DECISION",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/decision\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "LEGACY_CHECKOUT_REVERSAL",
-      "type": "String",
-      "value": "\"/internal/core/entitlement/legacy-checkout/reversal\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
       "name": "USE_SOURCE",
       "type": "String",
       "value": "\"/internal/core/entitlement/source/use\"",
@@ -59799,6 +59543,14 @@
       "type": "String",
       "value": "\"scope_type = 'ENTITY'\"",
       "zh": "手写 SQL 用的主体范围条件。",
+      "module": "shop-core"
+    },
+    {
+      "host": "MemberRows",
+      "name": "REAL_SOURCE_SQL",
+      "type": "String",
+      "value": "\"source_type NOT IN ('\" + MbrMemberSource.REFUND + \"', '\" + MbrMemberSource.ORDER_VOID + \"')\"",
+      "zh": "手写 SQL 列来源时的条件：退款冲减也记在来源台账里，但不是来源。",
       "module": "shop-core"
     },
     {

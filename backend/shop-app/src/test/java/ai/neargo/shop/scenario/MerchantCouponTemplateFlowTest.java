@@ -466,8 +466,7 @@ class MerchantCouponTemplateFlowTest {
             fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> uses.use("U1", held, "O2", off));
         });
         assertThat(wallet.held("U1", held).status()).isEqualTo("USED");
-        assertThat(uses.usedTitle("O1")).isEqualTo("减十元");
-        assertThat(uses.boundTo("O1")).isTrue();
+        assertThat(uses.used("O1").title()).isEqualTo("减十元");
         assertThat(controller.coupon(no).usedTimes()).isEqualTo(1);
         assertThat(controller.coupon(no).spentMinor()).isEqualTo(1_000L);
 
@@ -476,7 +475,7 @@ class MerchantCouponTemplateFlowTest {
         HeldCoupon back = wallet.held("U1", held);
         assertThat(back.status()).isEqualTo("UNUSED");
         assertThat(back.usedAt()).isNull();
-        assertThat(uses.usedTitle("O1")).isNull();
+        assertThat(uses.used("O1")).isNull();
         assertThat(uses.returnedTitle("O1")).isEqualTo("减十元");
         assertThat(controller.coupon(no).usedTimes()).isZero();
         assertThat(rights.queryForObject("SELECT remaining_units FROM ent_instance WHERE instance_no=?", Integer.class, held))

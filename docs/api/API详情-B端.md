@@ -5926,6 +5926,7 @@ mSvLocalIssuerSummary　🔒
 | `pushed` | `number` | 是 | 其中推送到手机的人数；其余只进了小程序的消息列表 |
 | `skipped` | `number` | 是 | 跳过多少人 |
 | `skips` | `object`（见下）\[\] | 是 | 发不出去的人按原因分类。**必须显示** —— 商家选了 30 个人实发 8 个，只说「发送成功」他会以为 30 个都收到了 |
+| `pending` | `number` | 是 | 还没轮到的人数：人多时一次请求发不完，后台接着发。通常是 0 |
 
 `skips[]` 的字段：
 
@@ -6093,20 +6094,13 @@ mSvLocalIssuerSummary　🔒
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `activeGradeVersionNo` | `string,null` | 否 | 当前发布的权益等级规则版本号。 |
-| `gradeThresholds` | `object`（见下）\[\] | 否 | 各权益等级的累计成交订单数下限。 |
+| `gradeThresholds` | [`MemberGradeTier`](#membergradetier)\[\] | 否 | 各权益等级的门槛，从低到高。 |
 | `memberScope` | `string` | 是 | `ENTITY` 按主体（默认）/ `STORE` 按门店 |
 | `autoJoinOnOrder` | `boolean` | 是 | 支付成功自动入会。关掉之后只剩手工录入与本人主动加入 |
 | `sleepDays` | `number` | 是 | 分层口径（平台统一，商家只读）：超过这么多天没下单算沉睡 |
 | `loyalD90Orders` | `number` | 是 | 近 90 天至少这么多单算熟客 |
 | `regularD90Orders` | `number` | 是 | 近 90 天至少这么多单算常客；再少是新客 |
 | `levelComputedAt` | `number,null` | 否 | 上一次按口径重算的时刻；从没跑过为 null |
-
-`gradeThresholds[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `code` | `string` | 是 | — |
-| `minOrders` | `number` | 是 | — |
 
 
 #### PUT `/biz/member-settings`
@@ -6122,20 +6116,13 @@ mSvLocalIssuerSummary　🔒
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `activeGradeVersionNo` | `string,null` | 否 | 当前发布的权益等级规则版本号。 |
-| `gradeThresholds` | `object`（见下）\[\] | 否 | 各权益等级的累计成交订单数下限。 |
+| `gradeThresholds` | [`MemberGradeTier`](#membergradetier)\[\] | 否 | 各权益等级的门槛，从低到高。 |
 | `memberScope` | `string` | 是 | `ENTITY` 按主体（默认）/ `STORE` 按门店 |
 | `autoJoinOnOrder` | `boolean` | 是 | 支付成功自动入会。关掉之后只剩手工录入与本人主动加入 |
 | `sleepDays` | `number` | 是 | 分层口径（平台统一，商家只读）：超过这么多天没下单算沉睡 |
 | `loyalD90Orders` | `number` | 是 | 近 90 天至少这么多单算熟客 |
 | `regularD90Orders` | `number` | 是 | 近 90 天至少这么多单算常客；再少是新客 |
 | `levelComputedAt` | `number,null` | 否 | 上一次按口径重算的时刻；从没跑过为 null |
-
-`gradeThresholds[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `code` | `string` | 是 | — |
-| `minOrders` | `number` | 是 | — |
 
 
 ### member-tags
@@ -15671,6 +15658,17 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `tags` | [`MemberTag`](#membertag)\[\] | 是 | 身上的标签 |
 | `lastReach` | [`MemberLastReach`](#memberlastreach) \| `null` | 否 | 最近一次触达（原型 m04）。没发过为空 —— 商家打电话前能先看到上周已经发过一次唤回、而且他来了 |
 
+### MemberGradeTier
+
+一个权益等级的门槛。按单数定级有 `minOrders`，按消费定级有 `minSpentMinor`（分）。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `code` | `string` | 是 | — |
+| `name` | `string,null` | 否 | — |
+| `minOrders` | `number,null` | 否 | — |
+| `minSpentMinor` | `number,null` | 否 | — |
+
 ### MemberLastReach
 
 一个人身上最近的一次触达
@@ -15752,20 +15750,13 @@ Grant one resource capability; the management space travels in the body (09-API�
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
 | `activeGradeVersionNo` | `string,null` | 否 | 当前发布的权益等级规则版本号。 |
-| `gradeThresholds` | `object`（见下）\[\] | 否 | 各权益等级的累计成交订单数下限。 |
+| `gradeThresholds` | [`MemberGradeTier`](#membergradetier)\[\] | 否 | 各权益等级的门槛，从低到高。 |
 | `memberScope` | `string` | 是 | `ENTITY` 按主体（默认）/ `STORE` 按门店 |
 | `autoJoinOnOrder` | `boolean` | 是 | 支付成功自动入会。关掉之后只剩手工录入与本人主动加入 |
 | `sleepDays` | `number` | 是 | 分层口径（平台统一，商家只读）：超过这么多天没下单算沉睡 |
 | `loyalD90Orders` | `number` | 是 | 近 90 天至少这么多单算熟客 |
 | `regularD90Orders` | `number` | 是 | 近 90 天至少这么多单算常客；再少是新客 |
 | `levelComputedAt` | `number,null` | 否 | 上一次按口径重算的时刻；从没跑过为 null |
-
-`gradeThresholds[]` 的字段：
-
-| 字段 | 类型 | 必填 | 说明 |
-|---|---|:---:|---|
-| `code` | `string` | 是 | — |
-| `minOrders` | `number` | 是 | — |
 
 ### MemberSourceItem
 
@@ -16704,7 +16695,6 @@ Processing state of the order points refund projection.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|:---:|---|
-| `couponReturn` | `object`（见下） \| `null` | 否 | 原核销的返券决定，包括来源、冲回券额和决定时刻。 |
 | `couponTitle` | `string,null` | 否 | 这一单用过、现在已回到券包的券名 |
 | `pointsReturned` | `number,null` | 否 | 退回的抵扣积分（该单 REFUND 流水之和） |
 | `pointsClawedBack` | `number,null` | 否 | 收回的本单赠送积分（该单 CLAWBACK 流水之和） |
@@ -17393,6 +17383,7 @@ near-pay 来源主体的资料审核结果；不代表门店可收款。
 | `pushed` | `number` | 是 | 其中推送到手机的人数；其余只进了小程序的消息列表 |
 | `skipped` | `number` | 是 | 跳过多少人 |
 | `skips` | `object`（见下）\[\] | 是 | 发不出去的人按原因分类。**必须显示** —— 商家选了 30 个人实发 8 个，只说「发送成功」他会以为 30 个都收到了 |
+| `pending` | `number` | 是 | 还没轮到的人数：人多时一次请求发不完，后台接着发。通常是 0 |
 
 `skips[]` 的字段：
 

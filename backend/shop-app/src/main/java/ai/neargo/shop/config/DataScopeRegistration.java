@@ -326,33 +326,22 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("mbr_segment", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
-         * ─────────── 券的新模型（pmt_*，P4） ───────────
+         * ─────────── 优惠使用记录 ───────────
          *
-         * 用户券与优惠发生记录**两个维度都要登记**：商家要看自己发出去多少（MERCHANT），
-         * 买家要看自己的券包（SELF）。只登记一个的话，另一边整页空白而不报错。
-         *
-         * `pmt_coupon` / `pmt_coupon_scope` 只有 MERCHANT：券模板是商家的资产。
-         * 平台券的 entity_no 为空 —— 平台侧读它走的是 ops 会话（ALL），不受影响；
-         * 而下单算价读模板时会话是 SELF，所以 `CouponAllocServiceImpl` 里
-         * 那几处读模板/用户券都是 executeWithoutScope 的。
-         *
-         * `pmt_coupon_scope` 没有 entity_no（它挂在 coupon_no 上），
-         * 因此**不登记**：它从不作为检索入口，总是随券模板一起查。
+         * **两个维度都要登记**：商家要看自己发出去多少（MERCHANT），
+         * 买家要看自己用掉的（SELF）。只登记一个的话，另一边整页空白而不报错。
          */
         // 小程序会话上下文只能被其消费者本人读取；token 哈希不能成为跨账号的查询捷径。
-        registry.register("pmt_coupon_version", Map.of(ScopeDim.MERCHANT, "entity_no"));
-        registry.register("pmt_coupon", Map.of(ScopeDim.MERCHANT, "entity_no"));
 
         /*
          * ── 2026-08-31 第三批：活动跟上券 ──
          *
-         * `pmt_activity` 与 `pmt_coupon` **在同一个 Service 的相邻两个方法里**，
          * 券 2026-08-29 接上了数据域，活动没有 —— 于是「给这个运营配了只看某商家」
          * 在券那一页生效、在活动那一页不生效，而两页长得一样。
          * 这种不一致比整体都没接更难发现：人会从其中一页得出「已经接了」的结论。
          *
          * `pmt_activity_audience` / `pmt_activity_goods` 不登记：它们挂在 activity_no 上，
-         * 从不作为检索入口，总是随活动一起查 —— 与 pmt_coupon_scope 同一个理由。
+         * 从不作为检索入口，总是随活动一起查。
          */
         registry.register("pmt_activity", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
@@ -552,8 +541,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
          *
          * <p>C 端领券中心（`center()`）的绕过必须留着：那是给买家看的公共列表。
          */
-        registry.register("mkt_coupon", Map.of(
-                ScopeDim.MERCHANT, "entity_no"));
         registry.register("mkt_campaign", Map.of(
                 ScopeDim.MERCHANT, "entity_no"));
 
@@ -600,10 +587,6 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_after_sale", Map.of(
                 ScopeDim.MERCHANT, "entity_no",
                 ScopeDim.SELF, "user_no"));
-        registry.register("pmt_user_coupon", Map.of(
-                ScopeDim.SELF, "user_no",
-                ScopeDim.MERCHANT, "entity_no"));
-        registry.register("pmt_coupon_issue", Map.of(ScopeDim.MERCHANT, "entity_no"));
         // 运营端的券与发放记录按商家裁（OpsCouponServiceImpl）；其余读写都钉死主体或用户，显式绕开
         registry.register("ent_template", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("ent_issue_batch", Map.of(ScopeDim.MERCHANT, "entity_no"));

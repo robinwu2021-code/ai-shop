@@ -28,7 +28,7 @@ import java.util.Collection;
  *       且要处理「加购时是特价、下单时已过期」
  *   <li>{@code BUY_GIFT} 买赠 —— 要往订单里**加赠品行**（价格 0），
  *       还牵扯赠品库存与售后退赠
- *   <li>{@code COUPON} 店铺券 —— 要在保存活动时往 {@code mkt_coupon} 写一张券，
+ *   <li>{@code COUPON} 店铺券 —— 要在保存活动时建一张券，
  *       之后走已有的 {@link ai.neargo.shop.spi.marketing.CouponPort} 链路
  * </ul>
  * 满减先做，因为它接入点单一（只在下单算价）、无副作用（不改价、不加行）、可测性最好。

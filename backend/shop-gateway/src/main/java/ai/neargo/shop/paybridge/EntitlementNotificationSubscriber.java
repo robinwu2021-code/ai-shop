@@ -14,7 +14,6 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementGranted;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUsed;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.LegacyCouponUsageChanged;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueCredited;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEvent;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
@@ -49,7 +48,7 @@ public class EntitlementNotificationSubscriber implements OutboxConsumer {
         this.messages=messages; this.json=json;
     }
     @Override public boolean supports(String type) {
-        return Set.of("ENTITLEMENT_GRANTED","ENTITLEMENT_USED","STORED_VALUE_CREDITED","LEGACY_COUPON_USAGE_CHANGED").contains(type);
+        return Set.of("ENTITLEMENT_GRANTED","ENTITLEMENT_USED","STORED_VALUE_CREDITED").contains(type);
     }
     @Override public void consume(SysOutbox row) {
         PayEntitlementEvent event;
@@ -62,12 +61,6 @@ public class EntitlementNotificationSubscriber implements OutboxConsumer {
             case "ENTITLEMENT_USED" -> {
                 var e=json.readValue(row.getPayload(),EntitlementUsed.class); event=e; user=e.userNo();
                 title="核销成功"; body="本次消费已核销，可在消费记录中查看。";
-            }
-            case "LEGACY_COUPON_USAGE_CHANGED" -> {
-                var e=json.readValue(row.getPayload(),LegacyCouponUsageChanged.class);event=e;user=e.userNo();
-                boolean returned="REVERSED".equals(e.status());
-                title=returned?"核销已退回":"核销成功";
-                body=returned?"本次订单优惠核销已退回，可在消费记录中查看。":"本次订单优惠已核销，可在消费记录中查看。";
             }
             case "STORED_VALUE_CREDITED" -> {
                 var e=json.readValue(row.getPayload(),StoredValueCredited.class); event=e; user=e.userNo();

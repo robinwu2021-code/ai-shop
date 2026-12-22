@@ -2,11 +2,9 @@ package ai.neargo.shop.paybridge.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.marketing.coupon.CouponService;
-import ai.neargo.shop.marketing.coupon.CouponService.BestResult;
-import ai.neargo.shop.marketing.coupon.CouponService.BestResult.Unusable;
 import ai.neargo.shop.marketing.coupon.dto.UserCouponVO;
 import ai.neargo.shop.paybridge.CouponBestAppService;
+import ai.neargo.shop.paybridge.CouponBestAppService.BestResult.Unusable;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import java.util.ArrayList;
@@ -14,15 +12,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/** Reuses the checkout allocator for both old sources and pay; never recomputes coupon rules in a controller. */
+/** 能不能用、减多少只问下单那一个实现，这里不另算。 */
 @Service
 public class CouponBestAppServiceImpl implements CouponBestAppService {
     private final GoodsQueryPort goods;
     private final CouponPort coupons;
     public CouponBestAppServiceImpl(GoodsQueryPort goods,CouponPort coupons) {this.goods=goods;this.coupons=coupons;}
-    @Override public BestResult best(String user,List<CouponService.Item> items,List<UserCouponVO> wallet) {
+    @Override public BestResult best(String user,List<Item> items,List<UserCouponVO> wallet) {
         if(items==null || items.isEmpty()) return new BestResult(null,0,List.of(),List.of());
-        var snapshots=goods.snapshot(items.stream().map(CouponService.Item::skuNo).toList());
+        var snapshots=goods.snapshot(items.stream().map(Item::skuNo).toList());
         var amounts=new LinkedHashMap<String,Long>();
         for(var item:items) {
             if(item.qty()<1) throw BizException.of(ErrorCode.BAD_REQUEST);

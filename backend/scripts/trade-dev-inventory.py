@@ -73,7 +73,6 @@ CLASS_PLAN = {
     'AfterSaleServiceImpl': ('T4,T8', '按申请/审核/退款执行拆'),
     'IndustryAfterSaleServiceImpl': ('T4', '并入售后服务'),
     'IndustryOrderAmendmentServiceImpl': ('T4,T8', '改应收并入售后「修改」类型'),
-    'LegacyCouponCheckoutJournalImpl': ('R2f', '退役'),
     'PricingSourceServiceImpl': ('T5', '删除回调：来源快照随报价请求带入'),
     'FoodPricingSourceFactsPortImpl': ('T5', '删除（回调实现）'),
     'FoodAmendmentSourcePortImpl': ('T5', '删除（回调实现）'),

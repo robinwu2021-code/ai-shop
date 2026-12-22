@@ -96,7 +96,7 @@ public final class BizKey {
     public static final String MEMBER_TAG = "MT";
     /** 人群：一组筛选条件。发券、活动受众、触达共用它，避免同一群人算出三个数 */
     public static final String MEMBER_SEGMENT = "SG";
-    /** 券模板（新模型 pmt_coupon）。与老 mkt_coupon 的号分开 —— 两套表并存期间要一眼看出是哪一套 */
+    /** 券模板 */
     public static final String PROMO_COUPON = "PC";
     public static final String PROMO_COUPON_VERSION = "PCV";
     /** 用户券（新模型）。发到某个人手上的那一张 */
