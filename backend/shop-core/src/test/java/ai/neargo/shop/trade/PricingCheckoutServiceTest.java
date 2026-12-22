@@ -212,4 +212,26 @@ class PricingCheckoutServiceTest {
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
+
+    /** 非餐饮来源的试算：行业码照配置写进试算单，再次核对仍一致 */
+    @Test void registeredIndustryIsQuotedUnderItsOwnIndustryCode() throws Exception {
+        var demo = IndustrySourceFixture.DEMO_SOURCE;
+        var food = prepared("d".repeat(64), PriceTaxMode.INCLUSIVE);
+        var snapshot = PricingSourceFacts.freeze(scope, null, demo, "POS", "a".repeat(64), food.source().composition());
+        var r = food.rules();
+        var rules = new RuntimeConfig(scope, "DEMO_SERVICE", r.configNo(), r.revisionNo(), r.revision(),
+                r.templateRevisionNo(), r.engineSpecVersion(), r.ruleCatalogVersion(), r.config(), null,
+                r.snapshotHash());
+        var prepared = new Prepared(snapshot, rules, food.tax(), food.goodsPolicies(), food.expiresAt(),
+                food.preparationHash());
+        when(preparations.staff(scope, demo)).thenReturn(prepared);
+        when(preparations.confirmStaff(scope, demo, prepared.preparationHash())).thenReturn(prepared);
+        store(prepared);
+        var quote = service.quoteStaff(scope, "ACTOR", demo, Selection.none(), "KEY");
+        assertThat(quote.totals().receivableMinor()).isEqualTo(6);
+        assertThat(service.revalidateStaff(scope, "ACTOR", demo, "PQ", quote.confirmationDigest())).isEqualTo(quote);
+        var saved = org.mockito.ArgumentCaptor.forClass(PricingQuoteCommands.SaveReq.class);
+        org.mockito.Mockito.verify(quotes).save(any(), saved.capture(), eq("KEY"));
+        assertThat(saved.getValue().industry()).isEqualTo("DEMO_SERVICE");
+    }
 }

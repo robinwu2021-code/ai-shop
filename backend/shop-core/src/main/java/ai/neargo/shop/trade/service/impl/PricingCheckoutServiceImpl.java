@@ -33,7 +33,6 @@ import ai.neargo.shop.trade.dto.PricingQuoteCommands;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
@@ -327,7 +326,7 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
         if (lifetime < 1) throw conflict();
         return new SaveReq(
                 source.source(),
-                Industry.valueOf(prepared.rules().industry()),
+                prepared.rules().industry(),
                 source.channel(),
                 Phase.LIVE,
                 prepared.rules().revisionNo(),

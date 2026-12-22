@@ -73,7 +73,7 @@ public class IndustryReportFactsPortAdapter implements IndustryReportFactsServic
             var binding=bindings.selectOne(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
                     .eq(OrdIndustryOrderSource::getTenantNo,s.tenantNo()).eq(OrdIndustryOrderSource::getEntityNo,s.entityNo())
                     .eq(OrdIndustryOrderSource::getStoreNo,s.storeNo()).eq(OrdIndustryOrderSource::getOrderNo,ref)
-                    .eq(OrdIndustryOrderSource::getSourceSystem,"FOOD").eq(OrdIndustryOrderSource::getDeleted,0));
+                    .eq(OrdIndustryOrderSource::getDeleted,0));
             if (binding==null || !Set.of("BOUND","ACCEPTED").contains(binding.getStatus())) unavailable();
             var order=orders.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo,s.tenantNo())
                     .eq(OrdOrder::getPayGroupNo,ref).eq(OrdOrder::getDeleted,0));

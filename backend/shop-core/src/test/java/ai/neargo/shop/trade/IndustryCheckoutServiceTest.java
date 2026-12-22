@@ -286,4 +286,15 @@ class IndustryCheckoutServiceTest {
         assertThat(cmd.getValue().currency()).isEqualTo("CNY");
     }
 
+    /** 到店服务单不占库存：付清即就绪，不去查库存回执 */
+    @Test void paidStoreServiceIsReadyWithoutAnyStockReceipt() {
+        var fixture = ready("UNKNOWN"); var ledger = ledger();
+        fixture.sub().setFulfillment("STORE_VERIFY");
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("SUCCESS", 210, "CNY")));
+        doAnswer(invocation -> { fixture.order().setStatus(OrdOrder.PAID); fixture.sub().setStatus(OrdSubOrder.FULFILLING); return null; })
+                .when(orders).markPaid("O", "WECHAT", "TRADE");
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isTrue();
+        verifyNoInteractions(inventoryProviders);
+    }
 }

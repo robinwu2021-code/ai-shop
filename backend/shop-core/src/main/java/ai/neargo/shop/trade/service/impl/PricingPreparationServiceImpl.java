@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.SkuRef;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Plan;
 import ai.neargo.shop.spi.trade.PricingFeeRulePort;
+import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
 import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Credentials;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -17,6 +18,8 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.PricingTaxSettingPort;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PricingRuntimeConfigService;
 import ai.neargo.shop.trade.service.PricingSourceService;
@@ -28,7 +31,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -49,14 +51,18 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
     private final PricingTaxSettingPort taxes;
     private final Clock clock;
     private final GoodsPricingPolicyPort goodsPolicies;
+    private final IndustrySourceRegistry industries;
+    private final PricingMarketPolicy markets;
 
     @Autowired
     public PricingPreparationServiceImpl(
             PricingSourceService sources,
             PricingRuntimeConfigService rules,
             PricingTaxSettingPort taxes,
-            GoodsPricingPolicyPort goodsPolicies) {
-        this(sources, rules, taxes, goodsPolicies, Clock.systemUTC());
+            GoodsPricingPolicyPort goodsPolicies,
+            IndustrySourceRegistry industries,
+            PricingMarketPolicy markets) {
+        this(sources, rules, taxes, goodsPolicies, industries, markets, Clock.systemUTC());
     }
 
     public PricingPreparationServiceImpl(
@@ -64,22 +70,26 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
             PricingRuntimeConfigService rules,
             PricingTaxSettingPort taxes,
             GoodsPricingPolicyPort goodsPolicies,
+            IndustrySourceRegistry industries,
+            PricingMarketPolicy markets,
             Clock clock) {
         this.sources = sources;
         this.rules = rules;
         this.taxes = taxes;
         this.clock = clock;
         this.goodsPolicies = goodsPolicies;
+        this.industries = industries;
+        this.markets = markets;
     }
 
     @Override
     public Prepared staff(Scope scope, PricingSourceRef source) {
-        return prepare(() -> sources.staff(scope, source));
+        return prepare(source, () -> sources.staff(scope, source));
     }
 
     @Override
     public Prepared customer(PricingSourceRef source, Credentials credentials) {
-        return prepare(() -> sources.customer(source, credentials));
+        return prepare(source, () -> sources.customer(source, credentials));
     }
 
     @Override
@@ -96,17 +106,23 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
         return same(customer(source, credentials), expectedHash);
     }
 
-    private Prepared prepare(Supplier<Snapshot> read) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) throw blocked();
+    private Prepared prepare(PricingSourceRef requested, Supplier<Snapshot> read) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                || !industries.admits(IndustrySourceRegistry.Use.PRICING, requested)) throw blocked();
         var source = read.get();
         try {
             PricingSourceFacts.validate(source);
         } catch (RuntimeException invalid) {
             throw blocked();
         }
-        String industry = source.source().sourceSystem();
-        if (!Set.of("FOOD", "RETAIL", "BEAUTY_SERVICE").contains(industry)) throw blocked();
         var scope = source.scope();
+        // 行业报的价必须就是门店所在市场的币种，不能把一个市场的价格标成另一个市场的币
+        if (!markets.require(scope.entityNo()).currency().equals(source.prices().currency())) throw blocked();
+        String industry =
+                industries
+                        .find(requested.sourceSystem())
+                        .map(IndustrySourceDeclaration::industryCode)
+                        .orElseThrow(PricingPreparationServiceImpl::blocked);
         var first = config(scope, industry);
         var tax = tax(scope);
         var catalog = catalog(source);
