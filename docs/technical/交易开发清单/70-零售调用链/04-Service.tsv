@@ -1644,7 +1644,6 @@ trade.service.impl.StoreOrderRefundServiceImpl#collectionDone	trade.service.impl
 trade.service.impl.StoreOrderRefundServiceImpl#execute	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#get	trade.service.impl.StoreOrderRefundServiceImpl	1	2	trade.mapper.StoreOrderRefundMapper#latest；trade.mapper.StoreOrderRefundMapper#legs
 trade.service.impl.StoreOrderRefundServiceImpl#hash	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
-trade.service.impl.StoreOrderRefundServiceImpl#insertLegs	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.StoreOrderRefundMapper#insertLeg
 trade.service.impl.StoreOrderRefundServiceImpl#kindOf	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#left	trade.service.impl.StoreOrderRefundServiceImpl	2	6	
 trade.service.impl.StoreOrderRefundServiceImpl#lineRefund	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.TradeMappers.OrderItemMapper#selectList
@@ -1653,7 +1652,7 @@ trade.service.impl.StoreOrderRefundServiceImpl#methodOf	trade.service.impl.Store
 trade.service.impl.StoreOrderRefundServiceImpl#now	trade.service.impl.StoreOrderRefundServiceImpl	2	2	
 trade.service.impl.StoreOrderRefundServiceImpl#num	trade.service.impl.StoreOrderRefundServiceImpl	3	6	
 trade.service.impl.StoreOrderRefundServiceImpl#nz	trade.service.impl.StoreOrderRefundServiceImpl	1	1	
-trade.service.impl.StoreOrderRefundServiceImpl#plan	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.StoreOrderRefundMapper#insertNothingToPay；trade.mapper.StoreOrderRefundMapper#legs；trade.mapper.StoreOrderRefundMapper#saveLines
+trade.service.impl.StoreOrderRefundServiceImpl#plan	trade.service.impl.StoreOrderRefundServiceImpl	1	1	trade.mapper.StoreOrderRefundMapper#insertLeg；trade.mapper.StoreOrderRefundMapper#insertNothingToPay；trade.mapper.StoreOrderRefundMapper#legs；trade.mapper.StoreOrderRefundMapper#saveLines
 trade.service.impl.StoreOrderRefundServiceImpl#preview	trade.service.impl.StoreOrderRefundServiceImpl	1	6	
 trade.service.impl.StoreOrderRefundServiceImpl#previewByPayment	trade.service.impl.StoreOrderRefundServiceImpl	1	6	
 trade.service.impl.StoreOrderRefundServiceImpl#refresh	trade.service.impl.StoreOrderRefundServiceImpl	2	2	trade.mapper.StoreOrderRefundMapper#legs；trade.mapper.StoreOrderRefundMapper#postpone
