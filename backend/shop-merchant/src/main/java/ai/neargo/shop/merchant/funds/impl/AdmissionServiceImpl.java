@@ -199,6 +199,9 @@ public class AdmissionServiceImpl implements AdmissionService {
         if (quotaLimitMinor < 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
+        if (!collectingMerchants.managedHere()) {
+            throw BizException.of(ErrorCode.PAY_STANDALONE_UNAVAILABLE, "收款额度");
+        }
         MchPaymentMerchant pm = collectingMerchants.firstForStore(merchantNo,
                 storeNo == null || storeNo.isBlank() ? MchPaymentMerchant.ENTITY_LEVEL : storeNo).orElse(null);
         if (pm == null) {
@@ -214,6 +217,9 @@ public class AdmissionServiceImpl implements AdmissionService {
 
     @Override
     public List<PayQuotaVO> payQuotas(String merchantNo) {
+        if (!collectingMerchants.managedHere()) {
+            return List.of();   // 额度由支付服务管，这里没有可列的
+        }
         return collectingMerchants.allByStore(merchantNo)
                 .stream()
                 .map(pm -> new PayQuotaVO(

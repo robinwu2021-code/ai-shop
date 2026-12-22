@@ -99,6 +99,7 @@ b-app、c-app 已不在用（前端只有 Pocket、H5、运营端），不切换
 | C-2 | shop-gateway（285） | C-1 | 待办 |
 | C-3 | shop-core（246） | C-1 | 待办 |
 | C-4 | 餐饮（140） | C-1，且餐饮会话收工 | 待办 |
+| C-4a | 三个旧 GET 固定 URL（`/biz/x/food/check`、`/store/checks`、`/store/tables`）别名到旧端点：旧端点会把结帐中写成未结、且不含先付单。Pocket 已不用；改控制器时直接换成新口径或删掉，别照搬 | C-4 | 待办 |
 | C-5 | 渠道对接、平台商城（125） | C-1 | 待办 |
 | C-6 | 打印、发票、库存（103） | C-1 | 待办 |
 | C-7 | shop-merchant、美业（45） | C-1，且美业会话合入 | 待办 |
@@ -152,3 +153,118 @@ b-app、c-app 已不在用（前端只有 Pocket、H5、运营端），不切换
 ## 附 · 零售商户端的 O-1、O-2 落地（2026-12-22）
 
 零售商户端 38 个接口的合规写法（PUT、DELETE、PATCH 的 POST 写法，POST 查询的 GET 写法，活动新模型的独立地址）见 [TDD-零售接口方法合规](TDD-零售接口方法合规.md)。旧写法保留，客户端切换后再删。
+
+## 附二 · URL 命名四条规则（2026-12-22 用户定）
+
+§0 定了「路径不带参数、查询 GET、写操作 POST」，这里定地址怎么起名。与 [java.md §4.1](../../.claude/skills/ai-shop-dev-standards/references/java.md) 同文。零售商户端每个接口按这四条算出的目标地址见 [零售接口改名对照](零售-接口改名对照.md)；现有控制器的路径这次不改，第三阶段照那张表改。
+
+<!-- url-naming:begin 这一段在 java.md §4.1 与「TDD-接口路径不带参数-全量」附二 两处同文，闸门逐字比对；改一处必须同时改另一处 -->
+
+**形状**：`/<端>/<资源>[/<子资源>]/<动作或视图>`。前提不变：URL 固定、路径不带参数，查询用 GET + 查询串，写操作用 POST + JSON 请求体。下面四条都是规则，新写的接口必须满足；每一条都能从「方法 + 地址」直接判，闸门 `scripts/check-url-naming.py` 逐条判，词表与名单只在 `scripts/url_naming.py` 一处。
+
+| 规则 | 判定标准 | 对 | 错 |
+|---|---|---|---|
+| ① 一个资源只用一个前缀，段名一律单数 | 端前缀之后的每一段都是单数；连字符词组只看最后一个词 | `GET /biz/store-order/list` | `GET /biz/store-orders`；已有 `/biz/store` 又开 `/biz/stores` |
+| ② 动作词一套 | 路径至少三段。POST 的最后一段是动作词；GET 的最后一段是 `list`、`get`，或只有一份的视图名；同义词不准用 | `POST /biz/coupon/cancel`、`GET /biz/coupon/get` | `POST /biz/coupon`、`POST /biz/coupon/void`、`GET /biz/coupon/detail` |
+| ③ 大前缀按业务拆开 | `/biz/store`、`/biz/brand`、`/biz/chain`、`/biz/entity` 下只放它自己的东西；`/biz/payment`、`/biz/management` 不准再加 | `POST /biz/member/create`、`GET /biz/pay-link/list` | `POST /biz/store/member/create`、`GET /biz/payment/link/list` |
+| ④ 路径最多 5 段 | 按 `/` 数，端前缀算一段，动作词算一段 | `POST /biz/auth/pos-pin-recovery/verify`（4 段） | `POST /biz/auth/pos-pin/recovery/challenge/verify`（6 段） |
+
+**① 资源名怎么定单数**
+
+- 用功能清单里的业务名词，小写加连字符，最多三个词：`store-order`、`pay-link`、`mall-offline-order`。
+- 每一段取单数，集合也是：列表写 `/biz/coupon/list`，不写 `/biz/coupons`。连字符词组只看最后一个词：`store-orders` 改成 `store-order`；`sales-catalog` 的 `sales` 不在最后，不动。
+- 本身以 s 结尾或不可数的词不算复数：`goods`、`sms`、`logistics`、`stats`、`hours`、`sales`、`pos`、`status`、`address`、`access`。名单是 `INVARIANT`，新词被误判成复数时加进去。
+- 一个资源只有一个名字。单复数并存的（`/biz/store` 与 `/biz/stores`）收成单数那一个；同一个东西不起第二个名字（有了 `/biz/member` 就不再开 `/biz/customer`）。
+- 新旧两套模型并存时，新模型另起一个名字，它的全部动作都在这一个前缀下（`/biz/unified-activity/list`、`/get`、`/update`、`/status/update`、`/publish`），不借旧前缀，不靠查询串分流。
+- 同一种东西在两个作用域各有一套时，名字带作用域：`store-activity` 与 `brand-activity`。只有一套时不带。
+
+**② 六个标准动作词**
+
+| 做什么 | 词 | 方法 | 例子 |
+|---|---|---|---|
+| 列表 | `list` | GET | `GET /biz/coupon/list?status=…` |
+| 详情（按编号查一条） | `get` | GET | `GET /biz/coupon/get?couponNo=…` |
+| 新建 | `create` | POST | `POST /biz/coupon/create` |
+| 修改（含保存、设置；原来的 PUT、PATCH） | `update` | POST | `POST /biz/coupon/update` |
+| 删除（原来的 DELETE） | `delete` | POST | `POST /biz/coupon/delete` |
+| 作废（单据、申请不再有效，记录留着） | `cancel` | POST | `POST /biz/coupon/cancel` |
+
+- 只有一份的东西（设置、概况、看板）查的时候不加 `get`：`GET /biz/store/setting`；改它是 `POST /biz/store/setting/update`。
+- 同义词一律换成标准词。封闭名单（`SYNONYMS`），列在里面的词不准出现在最后一段：
+
+| 标准写法 | 不准用的同义词 |
+|---|---|
+| `cancel` | `void`、`cancellation`、`invalidate`、`abort` |
+| `delete` | `remove`、`del`、`destroy`、`erase` |
+| `update` | `save`、`edit`、`modify`、`set`、`change`、`patch`、`put` |
+| `get` | `detail`、`details`、`info`、`show`、`view`、`fetch` |
+| `list` | `search`、`query`、`page`、`all`、`find` |
+| `status/update` | `toggle`、`enable`、`disable`、`enabled`、`disabled`、`active`、`deactivate` |
+
+**② 动作词表之外的动作**
+
+| 情况 | 怎么写 | 例子 |
+|---|---|---|
+| 有自己业务含义的动作：`approve`、`reject`、`submit`、`publish`、`confirm`、`withdraw`、`refund`、`issue`、`verify`、`preview` 等 | 登记在业务动词表 `VERBS` 里的直接用。动词原形，一个动作一个词 | `POST /biz/after-sale/approve` |
+| `close` | 保留，与 `open` 成对（开关时段、关班）。不拿它表示作废或删除 | `POST /biz/appointment-slot/close` |
+| `revoke` | 保留：收回已经发出去的授权、凭证、邀请。作废单据仍是 `cancel` | `POST /biz/space/grant/revoke` |
+| `toggle`、`enable`、`disable` | 不用。启停是改状态，写 `…/status/update`，目标状态放请求体 | `POST /biz/pay-qr-code/status/update` |
+| `status` | 是子资源，不是动作。查是 `GET …/status`，改是 `POST …/status/update` | `GET /biz/store/status` |
+| 名词化的动作：`rejections`、`issuances`、`submissions`、`decisions` | 换回动词 | `POST /biz/period/decide` |
+| 批量 | 动作词前加一段 `batch` | `POST /biz/member/batch/tag` |
+| 有则改、无则建的保存 | `update` | `POST /biz/notify/setting/update` |
+| 试算、预览、校验（不落库） | `preview`、`quote`、`check`、`verify`，方法仍是 POST | `POST /biz/store-order/refund/preview` |
+
+新动作不在 `VERBS` 里时：先看六个标准词或表里已有的词能不能用；确实是新含义，在 `VERBS` 加一个词（动词原形），与用它的接口同一个提交。
+
+**③ 前缀怎么拆，新前缀叫什么**
+
+- 门店号、品牌号、连锁号、主体号是作用域。B 端从 `X-Store-No`、`X-Entity-No` 这类请求头或请求体取，不当路径层级。
+- `/biz/store`、`/biz/brand`、`/biz/chain`、`/biz/entity` 下面只放它自己的东西（资料、设置、状态、订阅、准入）。允许的下一段登记在 `SCOPE_PREFIXES`，别的业务挂到自己的前缀。
+- `/biz/payment`、`/biz/management` 整个退役，不准再加任何东西。
+- 新前缀叫 `/biz/<业务名词>`，按功能清单的功能模块取名：
+  - 已有同业务前缀的并进去：库存同步 `/biz/inventory/stock-sync`，班次现金 `/biz/shift/cash`，登录名册 `/biz/staff/roster`。
+  - 没有的平铺在 `/biz` 下：`/biz/member`、`/biz/offline-sale`、`/biz/snapshot`。
+  - 从 `/biz/payment` 拆出来的以 `pay-` 开头：`pay-order`、`pay-link`、`pay-refund`、`pay-qr-code`、`pay-setting`。
+  - 向平台采购的以 `mall-` 开头：`mall-order`、`mall-offline-order`、`mall-quote`。
+  - 一个前缀下混了给不同角色用的功能模块时再分：门店日常储值 `/biz/stored-value`，品牌与管理空间的治理 `/biz/stored-value-governance`。
+- 零售的完整拆分表在 `docs/technical/零售-接口改名对照.md` §3。
+
+**④ 5 段怎么数**
+
+- 按 `/` 切。端前缀（`biz`、`mp`、`ops`）算一段，动作词算一段，查询串不算。`/biz/store-order/refund/create` 是 4 段。
+- 行业前缀 `x/<行业>` 两段合算一段：`/biz/x/food/menu/item/update` 是 5 段。
+- 版本段（`v2`）不算：`/biz/pay/v2/onboarding/draft/submit` 是 5 段。
+- 超了就把相邻的资源段用连字符并成一段：`pos-pin/recovery/challenge` 并成 `pos-pin-recovery`，`fee-scope/adjustment` 并成 `fee-scope-adjustment`。动作词不丢，层级不搬进查询串。
+
+**规则冲突时先保哪条**（上面的赢）
+
+1. 外部契约不改，四条都不管它。
+2. 不撞名：两个不同的接口不落到同一个「方法 + 地址」。
+3. ④ 最多 5 段。
+4. ① 单数、一个前缀。
+5. ② 动作词。
+6. ③ 前缀按业务。
+
+④、①、② 实际上都要同时满足，让步的总是资源层级的切法；③ 排最后，业务挂哪个前缀可以为前面几条让路。常见的三种冲突：
+
+| 冲突 | 解法 |
+|---|---|
+| 加动作词或拆前缀后超过 5 段（②、③ 对 ④） | 并资源段，不丢动作词：`/biz/auth/pos-pin/recovery/challenge/verify` 写成 `/biz/auth/pos-pin-recovery/verify` |
+| 取单数后两个接口同名（① 对不撞名）：`GET /biz/coupons` 与 `GET /biz/coupon` | 用动作词分开：`/biz/coupon/list` 与 `/biz/coupon/get`。还撞就给其中一个资源名加限定词 |
+| 拆前缀后和已有资源同名（③ 对 ①） | 是同一个东西就并成一个前缀；不是，带作用域或业务限定词另起名（`store-activity`） |
+
+**管哪些地址**
+
+- 自家前缀 `/biz`、`/mp`、`/ops`、`/common`、`/public` 下不带 `{…}` 的地址，加映射表 `biz-noid-aliases.tsv` 给出的固定 URL。
+- 外部契约四条都不管：回调与 webhook、`/open`、`/pay-ops`、`/internal`、`/terminal`、`/device`、`/api`、`/checkout/v1`、`/ops/opskit`、`/public/standee`、短链。名单是 `EXTERNAL`。
+- 现有的违反登记在 `known-url-naming.txt`，四条规则各管各的，只准变短。第三阶段改控制器路径时照对照清单改，改一条用 `--shrink` 删一行。
+- 运营端 `/ops` 现在整体是复数写法（2026-08-28 的约定）。要不要按 ① 改单数待用户定；定之前闸门只拦新增。
+- 闸门从地址上看不出来的一条：按编号查详情要以 `get` 结尾（`GET /biz/print/job?jobNo=…` 应写成 `/biz/print/job/get`）。这一条靠评审和对照清单。
+
+```bash
+python3 scripts/check-url-naming.py --check                             # pre-push 跑的就是它
+python3 scripts/check-url-naming.py --explain 'POST /biz/stores/toggle' # 一个地址违反哪几条、该怎么写
+```
+
+<!-- url-naming:end -->

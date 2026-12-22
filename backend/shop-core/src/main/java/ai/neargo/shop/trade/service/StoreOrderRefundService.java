@@ -19,8 +19,22 @@ public interface StoreOrderRefundService {
         }
     }
 
-    /** {@code amountMinor} 为空 = 退剩余可退全额 */
-    record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey) { }
+    /** 退这一行的几份 */
+    record LineQty(Long orderItemId, Integer qty) { }
+
+    /**
+     * {@code amountMinor} 为空 = 退剩余可退全额。{@code lines} 只收到店服务的行业先付单（零售单按商品退走售后，餐饮按菜退走
+     * {@link #refundLines}）：给了就按行退，金额由后端算，同时给 {@code amountMinor} 时两者须一致；不给就只退钱，不减要做的份数。
+     */
+    record RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey, List<LineQty> lines) {
+        public RefundCmd {
+            lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+
+        public RefundCmd(String storeOrderNo, Long amountMinor, String reason, String requestKey) {
+            this(storeOrderNo, amountMinor, reason, requestKey, List.of());
+        }
+    }
 
     /** 退回路线：CASH 店员退现金、TERMINAL 到刷卡机退、ORIGINAL 系统原路退 */
     enum Route { CASH, TERMINAL, ORIGINAL }
@@ -40,16 +54,36 @@ public interface StoreOrderRefundService {
     /** 预览的一笔：从哪笔收款退多少、走哪条路线 */
     record PlanLeg(String kind, Route route, String paymentMethod, String payOrderNo, long amountMinor) { }
 
-    /** {@code refundableMinor} 还能退多少（实收 − 已退 − 在途）；{@code legs} 是按所问金额会怎么退 */
-    record Preview(String storeOrderNo, String currency, long refundableMinor, List<PlanLeg> legs) { }
+    /** 一行还能退几份 */
+    record RefundableLine(Long orderItemId, String title, String spec, int qty, int refundableQty) { }
+
+    /**
+     * {@code refundableMinor} 还能退多少（实收 − 已退 − 在途）；{@code legs} 是按所问金额或所问的行会怎么退；
+     * {@code lines} 是能按行退的单各行还能退几份，不能按行退的单为空
+     */
+    record Preview(String storeOrderNo, String currency, long refundableMinor, List<PlanLeg> legs,
+                   List<RefundableLine> lines) { }
 
     record RefundResult(String refundNo, String storeOrderNo, long amountMinor, String currency, List<Leg> legs,
                         boolean replayed) { }
 
     RefundResult refund(Scope scope, RefundCmd cmd);
 
-    /** 退之前先看：还能退多少、这个金额会怎么退（空 = 全额）。只读，不占额度；不能退的订单可退为 0 */
-    Preview preview(Scope scope, String storeOrderNo, Long amountMinor);
+    /**
+     * 行业侧批准后按行退（餐饮退菜）：金额由服务端按这几行的实付分摊算，{@code amountMinor} 不看；定计划时行上就记下已退件数与金额，
+     * 和售后共用同一份余量。只给行业端口用，不对外：直接从接口按行退不会通知厨房。到店服务单照 {@link #refund} 的规则。
+     */
+    RefundResult refundLines(Scope scope, RefundCmd cmd);
+
+    /** 退之前先看：还能退多少、这个金额或这几行会怎么退（都不给 = 全额）。只读，不占额度；不能退的订单可退为 0 */
+    Preview preview(Scope scope, String storeOrderNo, Long amountMinor, List<LineQty> lines);
+
+    default Preview preview(Scope scope, String storeOrderNo, Long amountMinor) {
+        return preview(scope, storeOrderNo, amountMinor, List.of());
+    }
+
+    /** 按行退之前先看：这几行该退多少、会怎么退。只读，不占额度；超过剩余件数或剩余可退时报 {@code PAY_REFUND_EXCEEDS} */
+    Preview previewLines(Scope scope, String storeOrderNo, List<LineQty> lines);
 
     /** 同 {@link #preview}，只知道支付单号时用；这笔收款不属于任何门店订单时 {@code storeOrderNo} 为空，照旧单独退 */
     Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor);

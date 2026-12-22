@@ -61,7 +61,8 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
     @Select(
             "<script>SELECT b.batch_no,b.store_no,b.check_no AS original_check_no,b.status,b.source"
                 + " AS order_source,b.business_date,b.fulfillment,b.pay_mode,b.quote_ref AS"
-                + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,CASE"
+                + " quote_no,b.quote_hash,b.created_at,b.accepted_at,b.scheduled_at,b.version,"
+                + "b.frozen_request,CASE"
                 + " WHEN EXISTS ("
                     + ANY_MEMBERSHIP
                     + ") OR EXISTS (SELECT 1 FROM fnb_check_line_membership lm WHERE"
@@ -126,6 +127,7 @@ public interface DiningBatchQueryMapper extends TradeTableMapper<FnbOrderBatch> 
             LocalDateTime acceptedAt,
             LocalDateTime scheduledAt,
             long version,
+            String frozenRequest,
             boolean membershipAuthoritative) {}
 
     record MembershipRow(String batchNo, String checkNo) {}

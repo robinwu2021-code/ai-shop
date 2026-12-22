@@ -238,7 +238,8 @@ class BrandCouponApplicationMysqlTest {
                         + "first_store_no VARCHAR(64),status VARCHAR(24),version BIGINT,deleted TINYINT,"
                         + "PRIMARY KEY(tenant_no,scope_member_no)) ENGINE=InnoDB");
                 var json = new ObjectMapper();
-                var db = new MemberScopeRepository(jdbc, new DataSourceTransactionManager(source), json);
+                var memberTx = new DataSourceTransactionManager(source);
+                var db = new MemberScopeRepository(source, memberTx, memberTx, json);
                 var stores = List.of(new BrandPromotionScopePort.Store("S1", "E1", 0, "BIND1", 0, "CN"),
                         new BrandPromotionScopePort.Store("S2", "E2", 0, "BIND2", 0, "CN"));
                 when(brands.find("MAIN", "M1", "B1", "E1"))

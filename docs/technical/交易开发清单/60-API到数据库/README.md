@@ -6,8 +6,8 @@
 
 ## 1 统计
 
-- 端点 **2726** 个，触达库表 **1789** 个；触达门店交易库 **890** 个，其中交易库表全走生成 Mapper **194** 个、仍有旧 Mapper **696** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
-- 被触达的表 **364** 张；其中设计表（n_trade_full）**36** / 61 张。
+- 端点 **2760** 个，触达库表 **1815** 个；触达门店交易库 **917** 个，其中交易库表全走生成 Mapper **194** 个、仍有旧 Mapper **723** 个。（读别库——商户、评价、账号等——经端口走各库自己的 Mapper，不算「旧」。）
+- 被触达的表 **368** 张；其中设计表（n_trade_full）**37** / 61 张。
 - 旧商品实体 / 旧 `ProductMappers` 仍有生产使用者的类型 **6** 个（[legacy.tsv](legacy.tsv)）。
 - 判定口径：Mapper 定义在 `shop-store-mybatis` 的 `store` 包 = 生成；方法上带 `@Select/@Update/...` = 手写 SQL；其余实体 Mapper = 旧。调用经端口（Port/Facade）跨模块的只记端口名，不再展开。
 
@@ -15,12 +15,12 @@
 
 | 端 | 端点 | 触达门店交易库 | 交易库全走新 Mapper | 交易库仍有旧 Mapper |
 |---|---:|---:|---:|---:|
-| B端 | 1332 | 457 | 119 | 338 |
-| 运营端 | 604 | 112 | 46 | 66 |
-| 内部 | 548 | 218 | 21 | 197 |
-| C端 | 214 | 99 | 8 | 91 |
+| B端 | 1347 | 468 | 119 | 349 |
+| 运营端 | 602 | 112 | 46 | 66 |
+| 内部 | 566 | 230 | 21 | 209 |
+| C端 | 217 | 102 | 8 | 94 |
 | device | 6 | 0 | 0 | 0 |
-| 回调 | 5 | 2 | 0 | 2 |
+| 回调 | 5 | 3 | 0 | 3 |
 | public | 5 | 2 | 0 | 2 |
 | common | 3 | 0 | 0 | 0 |
 | open | 3 | 0 | 0 | 0 |
@@ -33,7 +33,7 @@
 
 | 设计表 | 新 Mapper | 旧 Mapper | 触达端点 |
 |---|---|---|---:|
-| `biz_print_fact` | ✓ |  | 43 |
+| `biz_print_fact` | ✓ |  | 45 |
 | `chn_account` |  |  | 0 |
 | `chn_catalog_scope` |  |  | 0 |
 | `chn_connection` |  |  | 0 |
@@ -42,41 +42,41 @@
 | `cmt_arrival_batch` |  |  | 0 |
 | `cmt_period` |  |  | 0 |
 | `cmt_pickup_point` |  | ✓ | 112 |
-| `ord_after_sale` |  | ✓ | 71 |
+| `ord_after_sale` |  | ✓ | 73 |
 | `ord_after_sale_item` |  | ✓ | 25 |
-| `ord_business_day` |  |  | 0 |
+| `ord_business_day` |  |  | 1 |
 | `ord_cart` |  |  | 0 |
 | `ord_cart_item` |  | ✓ | 11 |
 | `ord_execution` |  |  | 0 |
 | `ord_fulfillment` |  |  | 1 |
 | `ord_fulfillment_unit` |  |  | 0 |
-| `ord_item` |  | ✓ | 127 |
+| `ord_item` |  | ✓ | 133 |
 | `ord_item_component` |  |  | 0 |
 | `ord_offline_draft` | ✓ |  | 12 |
-| `ord_pay_group` |  | ✓ | 77 |
-| `ord_payment` |  |  | 37 |
+| `ord_pay_group` |  | ✓ | 79 |
+| `ord_payment` |  |  | 40 |
 | `ord_payment_redemption_item` |  |  | 0 |
-| `ord_price_quote` |  | ✓ | 18 |
+| `ord_price_quote` |  |  | 6 |
 | `ord_price_quote_allocation` |  |  | 8 |
 | `ord_price_quote_line` |  |  | 0 |
 | `ord_pricing_definition` |  |  | 0 |
-| `ord_refund_obligation` |  |  | 21 |
+| `ord_refund_obligation` |  |  | 24 |
 | `ord_split_plan` | ✓ |  | 4 |
 | `ord_split_share` | ✓ |  | 4 |
-| `ord_store_order` |  | ✓ | 176 |
-| `ord_terminal_payment` | ✓ |  | 34 |
-| `ord_terminal_refund` | ✓ |  | 10 |
+| `ord_store_order` |  | ✓ | 181 |
+| `ord_terminal_payment` | ✓ |  | 38 |
+| `ord_terminal_refund` | ✓ |  | 12 |
 | `ord_visit` |  |  | 0 |
 | `ord_visit_attendee` |  |  | 0 |
 | `ord_visit_line` |  |  | 0 |
 | `prd_bundle_choice` |  |  | 0 |
 | `prd_bundle_group` |  |  | 0 |
-| `prd_catalog_item` | ✓ |  | 42 |
+| `prd_catalog_item` | ✓ |  | 41 |
 | `prd_catalog_item_sku` |  |  | 0 |
 | `prd_catalog_schedule` |  |  | 0 |
-| `prd_category` | ✓ |  | 128 |
+| `prd_category` | ✓ |  | 129 |
 | `prd_fulfillment_requirement` | ✓ |  | 4 |
-| `prd_goods` | ✓ |  | 272 |
+| `prd_goods` | ✓ |  | 273 |
 | `prd_goods_revision` | ✓ |  | 28 |
 | `prd_sales_quota` |  |  | 0 |
 | `prd_sellable_rule` | ✓ |  | 9 |
@@ -87,10 +87,10 @@
 | `prd_spec_usage` | ✓ |  | 26 |
 | `prd_spec_value` | ✓ |  | 50 |
 | `prd_standard_goods` | ✓ |  | 10 |
-| `prd_stock_lock` |  | ✓ | 35 |
+| `prd_stock_lock` |  | ✓ | 34 |
 | `prd_store_catalog` | ✓ |  | 4 |
 | `prd_store_category` | ✓ |  | 34 |
-| `prd_store_sku` | ✓ | ✓ | 120 |
+| `prd_store_sku` | ✓ | ✓ | 121 |
 | `rfq_quote` |  |  | 2 |
 | `rfq_request` |  |  | 2 |
 | `rfq_request_interest` |  |  | 0 |

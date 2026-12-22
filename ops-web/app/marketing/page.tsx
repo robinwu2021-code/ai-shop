@@ -60,7 +60,7 @@ function MarketingInner() {
       {tab === "campaigns" && (
         <>
           <Notice className="mb-3">{c.campaignNotice}</Notice>
-          <CampaignsTab c={c} canEdit={canEditCampaign} />
+          <CampaignsTab c={c} canStop={canEditCampaign} />
         </>
       )}
       {tab === "promoActivities" && <ExposureTab c={c} kind="activities" canStop={canEditCampaign} />}

@@ -1,0 +1,274 @@
+package ai.neargo.shop.food.service.support;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundLine;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundTarget;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem;
+import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
+import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbSettlement;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.policy.BusinessReturnDocuments;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Item;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 退菜退款退到哪张单的哪一行（TDD-餐饮付款后退菜退款）。
+ *
+ * <p>先付单：下单时每个组件在零售订单上各有一行，行分配表里记着行号。已结帐的桌：钱在结帐建的那张门店订单上，
+ * 每道菜一行，结帐单的快照按同样的顺序记着是哪道菜。没收过钱的批次不归这里管。
+ */
+public final class PaidBatchRefunds {
+    private final OrderLineMapper lines;
+    private final CoreOrderBindingMapper bindings;
+    private final CoreLineAllocationMapper allocations;
+    private final SettlementMapper settlements;
+    private final SettlementItemMapper settlementItems;
+    private final ReturnMapper returns;
+    private final Supplier<IndustryOrderRefundPort> refunds;
+    private final ObjectMapper json;
+
+    public PaidBatchRefunds(OrderLineMapper lines, CoreOrderBindingMapper bindings,
+            CoreLineAllocationMapper allocations, SettlementMapper settlements, SettlementItemMapper settlementItems,
+            ReturnMapper returns, Supplier<IndustryOrderRefundPort> refunds, ObjectMapper json) {
+        this.lines = lines;
+        this.bindings = bindings;
+        this.allocations = allocations;
+        this.settlements = settlements;
+        this.settlementItems = settlementItems;
+        this.returns = returns;
+        this.refunds = refunds;
+        this.json = json;
+    }
+
+    /** 一批已收款的菜：{@code lines} 里 {@code componentRef} 为空表示这一行收的是整道菜（已结帐的桌） */
+    public record Paid(String storeOrderNo, String stockOrderNo, List<PaidLine> lines) { }
+
+    public record PaidLine(String foodLineNo, String componentRef, long orderItemId, int quantity) { }
+
+    /** 结帐单快照里用得到的部分 */
+    private record Snapshot(List<SnapshotLine> lines, List<String> foodLineNos) { }
+
+    private record SnapshotLine(String sourceBatchNo, String skuNo) { }
+
+    /** 钱还没收、或正在收的批次回空：那时还能直接改应收。会调一次交易服务，不能在事务里 */
+    public Paid find(FnbOrderBatch batch) {
+        if ("PREPAY".equals(batch.getPayMode())) return prepaid(batch);
+        return "POSTPAY".equals(batch.getPayMode()) && batch.getCheckNo() != null ? settled(batch) : null;
+    }
+
+    private Paid prepaid(FnbOrderBatch batch) {
+        var binding = binding(batch);
+        if (binding == null) return null;
+        var items = items(batch, binding.getStoreOrderNo());
+        var paid = new ArrayList<PaidLine>();
+        for (var allocation : sql(() -> allocations.selectList(Wrappers.<FnbCoreLineAllocation>lambdaQuery()
+                .eq(FnbCoreLineAllocation::getTenantNo, "MAIN")
+                .eq(FnbCoreLineAllocation::getEntityNo, batch.getEntityNo())
+                .in(FnbCoreLineAllocation::getFoodLineNo, foodLines(batch).stream()
+                        .map(FnbOrderLine::getFoodLineNo).toList())))) {
+            paid.add(new PaidLine(allocation.getFoodLineNo(), allocation.getSourceComponentRef(),
+                    allocation.getOrderItemId(), item(items, allocation.getOrderItemId()).quantity()));
+        }
+        return new Paid(binding.getStoreOrderNo(), binding.getPaymentRootNo(), paid);
+    }
+
+    private Paid settled(FnbOrderBatch batch) {
+        var settlement = settlement(batch);
+        if (settlement == null) return null;
+        var items = items(batch, settlement.getCoreCashierRef());
+        var frozen = json.readValue(settlement.getRequestSnapshot(), Snapshot.class);
+        if (items.size() != frozen.lines().size()) throw conflict();
+        var paid = new ArrayList<PaidLine>();
+        for (int i = 0; i < items.size(); i++) {
+            var line = frozen.lines().get(i);
+            var item = items.get(i);
+            if (!Objects.equals(line.sourceBatchNo(), item.sourceBatchNo())
+                    || line.skuNo() != null && !line.skuNo().equals(item.skuNo())) throw conflict();
+            if (!batch.getBatchNo().equals(line.sourceBatchNo())) continue;
+            String dish = frozen.foodLineNos() != null ? frozen.foodLineNos().get(i) : onlyDish(batch, line.skuNo());
+            if (dish != null && !dish.isEmpty()) {
+                paid.add(new PaidLine(dish, null, item.orderItemId(), item.quantity()));
+            }
+        }
+        var binding = binding(batch);
+        return new Paid(settlement.getCoreCashierRef(), binding == null ? null : binding.getPaymentRootNo(), paid);
+    }
+
+    /** 早先的结帐单没记菜号：这个品项在这批里只有一行才认得出来，两行以上不猜 */
+    private String onlyDish(FnbOrderBatch batch, String skuNo) {
+        var same = foodLines(batch).stream().filter(l -> Objects.equals(skuNo, l.getSkuNo())).toList();
+        return same.size() == 1 ? same.getFirst().getFoodLineNo() : null;
+    }
+
+    /** 已经结完帐：锁里复核用，只读本地的表 */
+    public boolean settledNow(FnbOrderBatch batch) {
+        return batch.getCheckNo() != null && settlement(batch) != null;
+    }
+
+    /** 问交易这几行能退多少，不占额度；退不动（剩余不足、订单状态不对）直接报出来。不能在事务里 */
+    public RefundTarget priced(FnbOrderBatch batch, String actor, RefundTarget target) {
+        var view = refunds.get().preview(new IndustryOrderRefundPort.Command(batch.getEntityNo(), batch.getStoreNo(),
+                actor, target.storeOrderNo(), target.lines().stream().map(l ->
+                        new IndustryOrderRefundPort.Line(l.orderItemId(), l.quantity())).toList(), null, null, null));
+        if (IndustryOrderRefundPort.REFUSED.equals(view.status())) throw refused();
+        return new RefundTarget(target.storeOrderNo(), target.stockOrderNo(), target.lines(), view.amountMinor(),
+                view.currency());
+    }
+
+    static BizException refused() {
+        return BizException.of(ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
+    }
+
+    /**
+     * 这几道菜对应订单上哪几行、各退几件。数量按「剩下的」比：退光就退掉这一行剩余的全部件数，
+     * 只退一部分时要两边都是整数件、一件对一件，否则金额对不上，不接。
+     */
+    public RefundTarget target(FnbOrderBatch batch, Paid paid, List<SourceItem> sources) {
+        var earlier = earlier(batch);
+        var out = new ArrayList<RefundLine>();
+        for (var source : sources) {
+            var dish = paid.lines().stream().filter(l -> source.foodLineNo().equals(l.foodLineNo())).toList();
+            if (dish.isEmpty()) throw indivisible();
+            boolean wholeDish = dish.getFirst().componentRef() == null;
+            // 按组件退的来源项，数量就是这个组件的；按整道菜退的，各组件按比例跟着退
+            if (wholeDish && componentOnly(source)) throw BizException.of(ErrorCode.FOOD_RETURN_COMPONENT_SETTLED);
+            for (var line : dish) {
+                BigDecimal original = source.originalQty(), wanted = source.qty();
+                if (!wholeDish) {
+                    var part = source.components().stream()
+                            .filter(c -> line.componentRef().equals(c.sourceComponentRef())).findFirst().orElse(null);
+                    if (part == null) continue;
+                    original = part.originalQty();
+                    wanted = scaled(source, original);
+                }
+                BigDecimal left = original;
+                int units = line.quantity();
+                for (var before : earlier) {
+                    left = left.subtract(returned(before, source.foodLineNo(), line.componentRef()));
+                    if (before.refund() == null) continue;
+                    units -= before.refund().lines().stream().filter(l -> l.orderItemId() == line.orderItemId())
+                            .mapToInt(RefundLine::quantity).sum();
+                }
+                out.add(new RefundLine(line.orderItemId(), units(wanted, left, units)));
+            }
+        }
+        return new RefundTarget(paid.storeOrderNo(), paid.stockOrderNo(), out, 0, null);
+    }
+
+    private static int units(BigDecimal wanted, BigDecimal left, int units) {
+        if (wanted.compareTo(left) > 0) throw conflict();
+        if (units > 0 && wanted.compareTo(left) == 0) return units;
+        if (wanted.stripTrailingZeros().scale() <= 0 && left.compareTo(BigDecimal.valueOf(units)) == 0
+                && wanted.compareTo(left) < 0) return wanted.intValueExact();
+        throw indivisible();
+    }
+
+    private static boolean componentOnly(SourceItem source) {
+        return source.components().size() == 1 && source.components().getFirst().componentNo() != null
+                && !"MAIN".equals(source.components().getFirst().kind());
+    }
+
+    /** 整道菜退 {@code source.qty()} 时，原始数量 {@code original} 的组件跟着退多少 */
+    public static BigDecimal scaled(SourceItem source, BigDecimal original) {
+        return source.qty().multiply(original).divide(source.originalQty(), 6, RoundingMode.HALF_UP)
+                .stripTrailingZeros();
+    }
+
+    private static BigDecimal returned(Frozen before, String foodLineNo, String componentRef) {
+        var total = BigDecimal.ZERO;
+        for (var item : before.items()) {
+            if (!foodLineNo.equals(item.foodLineNo())) continue;
+            if (componentRef == null) {
+                if (!componentOnly(item)) total = total.add(item.qty());
+                continue;
+            }
+            for (var part : item.components()) {
+                if (componentRef.equals(part.sourceComponentRef())) total = total.add(scaled(item, part.originalQty()));
+            }
+        }
+        return total;
+    }
+
+    /** 这批还算数的退菜（没撤回、没驳回） */
+    public List<Frozen> earlier(FnbOrderBatch batch) {
+        return sql(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getEntityNo, batch.getEntityNo())
+                .eq(FnbReturn::getBatchNo, batch.getBatchNo())
+                .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
+                .notIn(FnbReturn::getStatus, "CANCELLED", "REJECTED"))).stream()
+                .map(row -> BusinessReturnDocuments.read(row, json)).toList();
+    }
+
+    private FnbSettlement settlement(FnbOrderBatch batch) {
+        var scopes = sql(() -> settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
+                .eq(FnbSettlementItem::getTenantNo, "MAIN")
+                .eq(FnbSettlementItem::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlementItem::getCheckNo, batch.getCheckNo())
+                .eq(FnbSettlementItem::getScopeKey, "CHECK:" + batch.getCheckNo() + ":" + batch.getBatchNo())));
+        if (scopes.isEmpty()) return null;
+        return sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .in(FnbSettlement::getSettlementNo, scopes.stream().map(FnbSettlementItem::getSettlementNo).toList())
+                .eq(FnbSettlement::getStatus, "SETTLED")));
+    }
+
+    private FnbCoreOrderBinding binding(FnbOrderBatch batch) {
+        return sql(() -> bindings.selectOne(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
+                .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
+                .eq(FnbCoreOrderBinding::getStatus, "BOUND")));
+    }
+
+    private List<FnbOrderLine> foodLines(FnbOrderBatch batch) {
+        return sql(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderLine::getBatchNo, batch.getBatchNo())));
+    }
+
+    private List<Item> items(FnbOrderBatch batch, String storeOrderNo) {
+        return refunds.get().items(batch.getEntityNo(), batch.getStoreNo(), storeOrderNo);
+    }
+
+    private static Item item(List<Item> items, long orderItemId) {
+        return items.stream().filter(i -> i.orderItemId() == orderItemId).findFirst()
+                .orElseThrow(PaidBatchRefunds::conflict);
+    }
+
+    private static <T> T sql(Supplier<T> body) {
+        return DataScopeContext.executeWithoutScope(body);
+    }
+
+    private static BizException indivisible() {
+        return BizException.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE);
+    }
+
+    private static BizException conflict() {
+        return BizException.of(ErrorCode.CONFLICT);
+    }
+}

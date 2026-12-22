@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.policy;
 
 import ai.neargo.shop.beauty.BeautyTenant;
+import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.BizException;
@@ -37,6 +38,14 @@ public final class ServiceSubmissionAccess {
             requireGrant(user, entity, store, BizPerms.CHECKOUT_PREPARE);
         }
         return user;
+    }
+
+    /** 柜台顾客换成订单买家：会员换成 userNo，临客凭登记凭证核实（已认领的也换成 userNo）。必须在事务外调用。 */
+    public ReceptionIdentity.VerifiedIdentity customer(String entity, String store, CounterCustomerRef customer) {
+        return CounterCustomerRef.USER.equals(customer.kind())
+                ? new ReceptionIdentity.VerifiedIdentity(CounterCustomerRef.USER,
+                        identities.customerMember(entity, store, customer.memberNo()))
+                : identities.verifyGuest(entity, store, customer.guestNo(), customer.claimToken());
     }
 
     private void requireGrant(LoginUser user, String entity, String store, String permission) {

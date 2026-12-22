@@ -70,7 +70,7 @@ class PrimaryPersistenceConfigurationTest {
                     assertThat(context).hasNotFailed().hasSingleBean(MybatisPlusInterceptor.class)
                             .hasSingleBean(MybatisPlusProperties.class);
                     assertThat(context.getBean(MybatisPlusInterceptor.class).getInterceptors()).map(Object::getClass)
-                            .containsExactly(DataPermissionInterceptor.class, PaginationInnerInterceptor.class,
+                            .containsExactly(DataPermissionInterceptor.class, AbsentTables.class, PaginationInnerInterceptor.class,
                                     OptimisticLockerInnerInterceptor.class);
                     assertThat(context.getBean(DataScopeTableRegistry.class).anchors("scope_probe"))
                             .containsEntry("MERCHANT", "entity_no");

@@ -1,6 +1,10 @@
 package ai.neargo.shop.food.dto;
 
+import ai.neargo.shop.food.dto.BusinessReturnContracts.RefundVO;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort.Receipt;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public final class BusinessReturnApprovalContracts {
     private BusinessReturnApprovalContracts() {}
@@ -18,5 +22,9 @@ public final class BusinessReturnApprovalContracts {
             boolean originalPayableChanged,
             Receipt originalAmendment,
             String replacementBatchNo,
-            String replacementOrderNo) {}
+            String replacementOrderNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {}
+
+    /** 补退：只退上一次没退成的那部分 */
+    public record RefundRetryReq(@NotBlank @Size(max = 32) String returnNo) {}
 }

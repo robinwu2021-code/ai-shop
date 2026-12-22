@@ -1,5 +1,9 @@
 package ai.neargo.shop.logistics.push;
 
+import ai.neargo.shop.common.config.AbsentTables;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import org.springframework.beans.factory.annotation.Qualifier;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.logistics.capability.PushReceiver;
 import ai.neargo.shop.logistics.domain.WaybillProgress;
 import ai.neargo.shop.logistics.domain.WaybillStatus;
@@ -60,7 +64,10 @@ public class PushIngestion {
     }
 
     @Autowired(required = false)
-    public void setAuditDb(JdbcTemplate auditDb) { this.auditDb = auditDb; }
+    public void setAuditDb(@Qualifier(PlatformJdbcConfiguration.LOGISTICS_JDBC_TEMPLATE) JdbcTemplate auditDb) {
+        // 推送留痕表没建时不留痕，推送照常处理
+        this.auditDb = AbsentTables.present(auditDb, "lgs_push_event") ? auditDb : null;
+    }
 
     @Autowired
     public void setShipmentSourcePort(ShipmentSourcePort source) { this.source = source; }
@@ -88,7 +95,7 @@ public class PushIngestion {
         }
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
     public Outcome ingest(String channel, PushReceiver.Parsed p, String raw) {
         if (!p.verified()) {
             log.warn("[lgs-push] {} 验签失败，丢弃", channel);

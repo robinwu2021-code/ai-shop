@@ -7,12 +7,14 @@ import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.WorkOrderService;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 
 /** 真实的美业开单、身份与 MySQL；工单送审权限可控，送审过了权限可以停一下（并发用例用）。 */
@@ -62,6 +64,15 @@ abstract class SourceFixture extends ReceptionFixture {
                                                         };
                                             }
                                         }));
+    }
+
+    /** 门店没启用定价配置：送审照旧按门店现价，别的试算接口都不该被调到。 */
+    static PricingCheckoutPort pricingDisabled() {
+        return (PricingCheckoutPort) Proxy.newProxyInstance(PricingCheckoutPort.class.getClassLoader(),
+                new Class<?>[] {PricingCheckoutPort.class}, (proxy, method, args) -> {
+                    if (!"configured".equals(method.getName())) throw new AssertionError(method.getName());
+                    return false;
+                });
     }
 
     WorkOrderVO open(ApplicationContext context, int quantity, String key) {

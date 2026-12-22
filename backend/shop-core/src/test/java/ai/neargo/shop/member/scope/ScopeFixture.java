@@ -21,7 +21,7 @@ class ScopeFixture {
   String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V545__brand_member_scopes.sql")).replaceAll("(?m)^--.*$","");
   if(url==null)ddl=ddl.replace(" ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci","").replace(",\n ADD COLUMN", ";ALTER TABLE mbr_identity_ticket ADD COLUMN").replace("CHECK (scope_type IN ('BRAND','STORE'))", "CHECK (CASE scope_type WHEN 'BRAND' THEN TRUE WHEN 'STORE' THEN TRUE ELSE FALSE END)");
   for(String part:ddl.split(";"))if(!part.isBlank()){if(url==null){var m=java.util.regex.Pattern.compile("CREATE TABLE ([a-z_]+)").matcher(part);if(m.find())part=part.replace("KEY uk_","KEY "+m.group(1)+"_uk_").replace("KEY ix_","KEY "+m.group(1)+"_ix_");}jdbc.execute(part);}
-  jdbc.execute("CREATE TABLE mbr_member(tenant_no varchar(32),member_no varchar(64),person_no varchar(64),entity_no varchar(64),first_store_no varchar(64),status varchar(24),remark varchar(500),deleted int default 0)");
+  jdbc.execute("CREATE TABLE mbr_member(tenant_no varchar(32),member_no varchar(64),person_no varchar(64),entity_no varchar(64),first_store_no varchar(64),status varchar(24),remark varchar(500),deleted int default 0,scope_type varchar(16) default 'ENTITY')");
   jdbc.execute("ALTER TABLE mbr_store_profile ADD COLUMN member_no varchar(64)");
   jdbc.execute("ALTER TABLE mbr_store_profile ADD COLUMN entity_no varchar(64)");
   when(org.resolve("MAIN","E1","S1")).thenReturn(new MemberOperatingScopePort.Scope("MAIN","E1","S1","BRAND","B1",1,"甲店"));
@@ -32,6 +32,6 @@ class ScopeFixture {
   when(org.stores(any())).thenAnswer(a->{var s=(MemberOperatingScopePort.Scope)a.getArgument(0);return s.scopeNo().equals("B1")?List.of(org.resolve("MAIN","E1","S1"),org.resolve("MAIN","E2","S2")):List.of(s);});
   when(identities.find(eq("MAIN"),anyString())).thenAnswer(a->Optional.of(new MemberIdentityFactsPort.Identity(a.getArgument(1),null,"138****8000",true)));
   when(identities.match(eq("MAIN"),anyList(),anyString())).thenAnswer(a->((List<String>)a.getArgument(1)).stream().map(id->new MemberIdentityFactsPort.Identity(id,null,"138****8000",true)).toList());
-  var repo=new MemberScopeRepository(jdbc,new DataSourceTransactionManager(ds),new ObjectMapper());members=new MemberScopeServiceImpl(repo,org,identities);query=new MemberScopeQueryServiceImpl(repo,members,identities,"0123456789abcdefghijklmnopqrstuvwxyz-secret");
+  var tx=new DataSourceTransactionManager(ds);var repo=new MemberScopeRepository(ds,tx,tx,new ObjectMapper());members=new MemberScopeServiceImpl(repo,org,identities);query=new MemberScopeQueryServiceImpl(repo,members,identities,"0123456789abcdefghijklmnopqrstuvwxyz-secret");
  }
 }

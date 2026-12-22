@@ -46,6 +46,21 @@ class CartInputPolicyTest {
     }
 
     @Test
+    void noteIsTrimmedBoundedAndAbsentFromOldPayloads() {
+        var json = new ObjectMapper();
+        assertThat(json.writeValueAsString(noted("  "))).doesNotContain("note");
+        assertThat(CartInputPolicy.line(noted(" 少辣 ")).note()).isEqualTo("少辣");
+        assertThat(CartInputPolicy.line(noted("字".repeat(100))).note()).hasSize(100);
+        for (String bad : List.of("字".repeat(101), "少辣\n不要葱"))
+            assertThatThrownBy(() -> CartInputPolicy.line(noted(bad))).isInstanceOf(RuntimeException.class);
+    }
+
+    private static OrderLineInput noted(String note) {
+        return new OrderLineInput("L", "M", "I", "R", "G", "S", BigDecimal.ONE, null, null, List.of(), List.of(),
+                note);
+    }
+
+    @Test
     void duplicateSelectionsAndChoiceIdsCannotInflateOrBypassConstraints() {
         var selection = new CartSelectionInput("GROUP", "SPEC_VALUE", "VALUE", BigDecimal.ONE, 0L);
         var choice = new CartBundleChoiceInput("CHOICE", BigDecimal.ONE);

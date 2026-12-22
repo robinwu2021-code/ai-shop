@@ -48,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
  * 柜台试算与带报价号建单（TDD-零售柜台服务端算价 §2）。
  *
  * <p>活动、券各自的主人算各自的：活动走 {@link PosActivityPort#evaluate}（与建单扣量同一段算法），券走
- * {@link CouponPort#quoteOrdinary}。这里只定顺序（活动 → 券 → 人工）和把结果摊到行上，摊法与建单主干相同
+ * {@link CouponPort#allocate}。这里只定顺序（活动 → 券 → 人工）和把结果摊到行上，摊法与建单主干相同
  * （{@link LineShares}），所以报价上的每行应付就是建单后订单行上的实付分摊。
  *
  * <p>建单不另写一条链：把库里的报价翻成 {@link CreateCmd} 交给 {@link StoreOrderService#create}，活动由它按报价金额
@@ -253,10 +253,11 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
     /**
      * 券：按活动之后的金额算；只收商家自己出资的券（平台出资的要平台补差，柜台单没有这条结算）。
      * 券是店员点名的，用不上就整笔报错（券的主人回的也是 {@code COUPON_NOT_APPLICABLE}）。
+     * 求值走 {@link CouponPort#allocate}，与商城下单是同一个只读求值：只算不占，占用在建单时的 {@code markUsed}。
      */
     private long coupon(Scope scope, QuoteCmd cmd, String userNo, long base, List<DiscountView> discounts) {
         if (cmd.couponNo() == null) return 0;
-        var allocation = coupons.quoteOrdinary(userNo, cmd.couponNo(),
+        var allocation = coupons.allocate(userNo, cmd.couponNo(),
                 List.of(new CouponPort.MerchantAmount(scope.entityNo(), base, scope.storeNo())));
         if (!allocation.byMerchant() || allocation.totalDiscount() <= 0 || allocation.totalDiscount() > base)
             throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);

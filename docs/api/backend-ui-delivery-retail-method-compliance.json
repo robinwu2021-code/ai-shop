@@ -133,22 +133,27 @@
     {
       "app": "b-app",
       "method": "GET",
-      "path": "/biz/unified-activities"
+      "path": "/biz/unified-activity/list"
     },
     {
       "app": "b-app",
       "method": "POST",
-      "path": "/biz/unified-activities"
+      "path": "/biz/unified-activity/update"
     },
     {
       "app": "b-app",
       "method": "GET",
-      "path": "/biz/unified-activity"
+      "path": "/biz/unified-activity/get"
     },
     {
       "app": "b-app",
       "method": "POST",
       "path": "/biz/unified-activity/status/update"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/unified-activity/publish"
     }
   ]
 }

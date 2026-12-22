@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -163,7 +165,7 @@ class IndustryOrderServiceTest {
     }
 
     @Test
-    void staffPlacementRejectsCustomerCredentialsAndPrepaymentBeforeAnyIntent() {
+    void staffPlacementRejectsCustomerCredentialsBeforeAnyIntent() {
         var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
         assertThatThrownBy(
                         () ->
@@ -173,8 +175,6 @@ class IndustryOrderServiceTest {
                                                 new Credentials(null, null, "U"),
                                                 Mode.POSTPAY),
                                         "K"))
-                .isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> service.placeForStore(command(staff, null, Mode.PREPAY), "K"))
                 .isInstanceOf(BizException.class);
         verifyNoInteractions(intents, preparations, checkout, inventoryProviders, payments, quotes);
     }
@@ -204,6 +204,20 @@ class IndustryOrderServiceTest {
     void sessionPlacementRequiresItsRealContractsBeforeAnyIntentOrStockMutation() {
         var session = command(identity, new Credentials("SESSION", "secret", "U"), Mode.PREPAY);
         assertThatThrownBy(() -> service.place(session, "K")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.MERCHANT_DELIVERY, false))
+                .isInstanceOf(BizException.class);
+        // 自提与员工代下同样不收会话；只有顾客的先付堂食收（桌车凭会话才读得到，成功路径见下面的参数化用例）
+        assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.STORE_PICKUP, false))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.placeForService(session, "K", Fulfillments.DINE_IN, true))
+                .isInstanceOf(BizException.class);
+        var someoneElse = command(identity, new Credentials("SESSION", "secret", "OTHER"), Mode.PREPAY);
+        assertThatThrownBy(() -> service.placeForService(someoneElse, "K", Fulfillments.DINE_IN, false))
+                .isInstanceOf(BizException.class);
+        var guest = command(new Identity("MAIN", "E", "S", null, "SESSION", "SESSION"),
+                new Credentials("SESSION", "secret", null), Mode.PREPAY);
+        assertThatThrownBy(() -> service.placeForService(guest, "K", Fulfillments.DINE_IN, false))
+                .isInstanceOf(BizException.class);
         verifyNoInteractions(intents, preparations, sources, inventoryProviders, payments, quotes);
     }
 
@@ -252,6 +266,25 @@ class IndustryOrderServiceTest {
         verify(closer, never()).closeUnpaid(eq("O3"), any());
     }
 
+    /** 店员撤未付：按门店口径核对，操作人不是顾客也行；顾客口径仍要求本人。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void staffCancelsUnpaidPrepaidOrdersThroughStoreOwnership() {
+        var closer = mock(ai.neargo.shop.trade.service.OrderService.class);
+        ObjectProvider<ai.neargo.shop.trade.service.OrderService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(closer);
+        var subject = spy(service);
+        subject.unpaidCloser(provider);
+        var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+        doReturn(unpaid("O1", "PREPAY", "WAIT_PAY"), unpaid("O1", "PREPAY", "CLOSED"))
+                .when(subject).getForStore(scope, "STAFF", "O1");
+        assertThat(subject.cancelUnpaidForStore(scope, "STAFF", "O1", "店员取消").status()).isEqualTo("CLOSED");
+        verify(closer).closeUnpaid("O1", "店员取消");
+
+        assertThatThrownBy(() -> service.cancelUnpaid(new Identity("MAIN", "E", "S", "U", "STAFF"), "O1", "店员取消"))
+                .isInstanceOf(BizException.class);
+    }
+
     private static Result unpaid(String orderNo, String mode, String status) {
         return new Result(orderNo, "SUB", "PQ", status, "CNY", 100L, 1, 2, List.of(), mode, null, false, null,
                 null, null);
@@ -276,6 +309,23 @@ class IndustryOrderServiceTest {
                         BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         verifyNoInteractions(preparations, inventoryProviders, payments, quotes);
+    }
+
+    /** 来源表自己的列叫 order_no；改名只动了支付组与门店订单表（TDD-订单改名D1a）。 */
+    @Test
+    void originalSourceIsLookedUpByItsOwnColumnName() {
+        when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
+        when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
+        var columns = new ArrayList<String>();
+        when(bindings.selectOne(any())).thenAnswer(call -> {
+            columns.add(((Wrapper<?>) call.getArgument(0)).getSqlSegment());
+            return null;
+        });
+        assertThatThrownBy(() -> service.getForStore(new PricingSourceFactsPort.Scope("MAIN", "E", "S"), "A", "O"))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.get(identity, "O")).isInstanceOf(BizException.class);
+        assertThat(columns).hasSize(2).allSatisfy(sql ->
+                assertThat(sql).contains("order_no =").doesNotContain("pay_group_no"));
     }
 
     @Test
@@ -320,28 +370,42 @@ class IndustryOrderServiceTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-        "100,PREPAY,false,0,STORE_PICKUP",
-        "0,PREPAY,false,0,STORE_PICKUP",
-        "100,POSTPAY,false,0,STORE_PICKUP",
-        "0,POSTPAY,false,0,STORE_PICKUP",
-        "100,POSTPAY,true,0,STORE_PICKUP",
-        "0,POSTPAY,true,0,STORE_PICKUP",
-        "100,POSTPAY,true,20,STORE_PICKUP",
-        "100,POSTPAY,true,20,DINE_IN",
-        "0,POSTPAY,true,0,DINE_IN",
+        "100,PREPAY,false,0,STORE_PICKUP,CNY",
+        "0,PREPAY,false,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,false,0,STORE_PICKUP,CNY",
+        "0,POSTPAY,false,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,0,STORE_PICKUP,CNY",
+        "0,POSTPAY,true,0,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,20,STORE_PICKUP,CNY",
+        "100,POSTPAY,true,20,DINE_IN,CNY",
+        "0,POSTPAY,true,0,DINE_IN,CNY",
         // 餐饮点餐 M9 步骤 7a：登录顾客先付堂食（M11）；员工代下先付堂食（当面收，步骤 7c）
-        "100,PREPAY,false,0,DINE_IN",
-        "100,PREPAY,true,0,DINE_IN"
+        "100,PREPAY,false,0,DINE_IN,CNY",
+        "100,PREPAY,true,0,DINE_IN,CNY",
+        // 台湾门店的两条主线：桌边后付、柜台先付
+        "100,POSTPAY,true,0,DINE_IN,TWD",
+        "100,PREPAY,true,0,DINE_IN,TWD",
+        // 先付店的外带：店员代下，当面收款
+        "100,PREPAY,true,0,STORE_PICKUP,CNY"
     })
     void frozenMenuPriceWritesOriginalOrderItemsAndRealTaxSharesThenRetainsQuote(
-            long price, Mode mode, boolean staff, long discount, String fulfillment) {
+            long price, Mode mode, boolean staff, long discount, String fulfillment, String currency) {
+        markets(currency);
         long goodsAmount = price * 2;
         long tax = price == 0 ? 0 : 10;
         long net = goodsAmount - discount;
         long due = net + tax;
         var originalIdentity = staff ? new Identity("MAIN", "E", "S", "U", "STAFF") : identity;
         var command =
-                command(originalIdentity, staff ? null : new Credentials(null, null, "U"), mode);
+                command(
+                        originalIdentity,
+                        staff
+                                ? null
+                                // 先付堂食：扫桌码的登录顾客带着会话凭证下单
+                                : Fulfillments.DINE_IN.equals(fulfillment)
+                                        ? new Credentials("SESSION", "secret", "U")
+                                        : new Credentials(null, null, "U"),
+                        mode);
         var unit =
                 new PricingUnit(
                         "LINE",
@@ -352,8 +416,8 @@ class IndustryOrderServiceTest {
                         "INVOICE",
                         BigDecimal.ZERO,
                         new BigDecimal("2"),
-                        new MoneyMinor("CNY", price),
-                        new MoneyMinor("CNY", goodsAmount));
+                        new MoneyMinor(currency, price),
+                        new MoneyMinor(currency, goodsAmount));
         var snapshot =
                 PricingSourceFacts.freeze(
                         new PricingSourceFactsPort.Scope("MAIN", "E", "S"),
@@ -388,7 +452,7 @@ class IndustryOrderServiceTest {
                         Instant.now().plusSeconds(120).toString(),
                         1,
                         "b".repeat(64),
-                        "CNY",
+                        currency,
                         List.of(line),
                         new PricingCheckoutPort.TotalsVO(goodsAmount, discount, net, tax, due, due),
                         "a".repeat(64));
@@ -561,6 +625,8 @@ class IndustryOrderServiceTest {
                                 : service.place(command, "KEY");
         assertThat(result.status()).isEqualTo("WAIT_PAY");
         assertThat(result.payAmountMinor()).isEqualTo(due);
+        assertThat(result.currency()).isEqualTo(currency);
+        assertThat(writtenOrder.get().getCurrency()).isEqualTo(currency);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
         // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
         assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
@@ -573,13 +639,12 @@ class IndustryOrderServiceTest {
                                 : PricingSnapshotHash.of(command));
         verify(admission).requireFulfillmentAllowed("E", fulfillment, null);
         if (Fulfillments.DINE_IN.equals(fulfillment) && staff) {
-            // 员工自取入口只收后付：先付堂食的单拿去重放，先被入口拒（步骤 7a 只放开堂食）
+            // 堂食的单拿去自取入口重放：同一个键、不同的请求，冲突
             assertThatThrownBy(() -> service.placeForStore(command, "KEY"))
                     .isInstanceOfSatisfying(
                             BizException.class,
                             failure ->
-                                    assertThat(failure.errorCode()).isEqualTo(mode == Mode.PREPAY
-                                            ? ErrorCode.PRICING_OWNER_UNSUPPORTED : ErrorCode.CONFLICT));
+                                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
             // 先付单的重放回查合并支付单，这里的替身没有模拟，只验后付
             if (mode == Mode.POSTPAY)
                 assertThat(service.placeForDiningRoom(command, "KEY").orderNo())
@@ -632,6 +697,16 @@ class IndustryOrderServiceTest {
         verify(quotes).retain(any(), eq("PQ"), eq(orderNo));
         verify(limits).requireMeasured("U", Map.of("G", new BigDecimal("2")), Map.of("G", 10));
         verify(events).publish(any());
+    }
+
+    /** 门店在台湾就只认台币，在大陆就只认人民币。 */
+    private void markets(String currency) {
+        if ("CNY".equals(currency)) return;
+        var markets = mock(MarketPort.class);
+        when(merchants.marketOf("E")).thenReturn("TW");
+        when(markets.find("TW")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("TW", "Taiwan", currency, 2, "Asia/Taipei", 4.4, true)));
+        service.setMarkets(markets);
     }
 
     @ParameterizedTest
@@ -1350,6 +1425,32 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(preparations, quotes, payments, items, sources);
     }
 
+    /** 店员先付下单结果不明后补查：原来只认后付，批次会一直停在「未知」。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"PREPAY", "POSTPAY"})
+    void staffRecoveryReadsBothPayModes(String mode) {
+        var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
+        var intent = new OrdCreateIntent();
+        intent.setPayNo("O");
+        intent.setUserNo("U");
+        intent.setStatus(OrdCreateIntent.RELEASED);
+        var binding = new OrdIndustryOrderSource();
+        binding.setTenantNo("MAIN");
+        binding.setEntityNo("E");
+        binding.setStoreNo("S");
+        binding.setBuyerNo("U");
+        binding.setActorNo("STAFF");
+        binding.setOrderNo("O");
+        binding.setSubOrderNo("OS");
+        binding.setQuoteNo("PQ");
+        binding.setOrderMode(mode);
+        binding.setSourceVersion(1L);
+        binding.setStatus("RELEASED");
+        when(intents.selectOne(any())).thenReturn(intent);
+        when(bindings.selectOne(any())).thenReturn(binding);
+        assertThat(service.queryForStore(staff, "K").status()).isEqualTo("RELEASED");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"STORE_PICKUP", "DINE_IN"})
     void cancellationBeforeIntentCreatesOriginalTombstoneAndBlocksLatePlacement(
@@ -1467,6 +1568,7 @@ class IndustryOrderServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void registeredIndustryPlacesPrepaidStoreServiceWithoutTouchingStock(boolean member) {
+        markets("TWD");
         var f = new ServiceOrder(member, "SERVICE", "TWD", "TWD");
         var result = service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true);
         assertThat(result.status()).isEqualTo("WAIT_PAY");

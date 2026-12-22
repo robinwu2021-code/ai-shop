@@ -120,7 +120,7 @@ class CounterQuoteServiceTest {
                             : new PosActivityPort.Offer("A2", "滿額折", 560, new long[] {5000, 600}, true);
                 });
         var bases = ArgumentCaptor.forClass(List.class);
-        when(coupons.quoteOrdinary(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
                 500, true, List.of(new CouponPort.MerchantDiscount("E1", 500, "S1")), "五百券"));
 
         var quote = service.create(MANAGER, cart("M1", null, null, "CP-1",
@@ -148,10 +148,10 @@ class CounterQuoteServiceTest {
     @Test
     void chosenActivityOrCouponThatDoesNotApplyFailsTheQuoteInsteadOfPricingWithoutIt() {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A9"), anyList())).thenReturn(null);
-        when(coupons.quoteOrdinary(any(), eq("CP-9"), anyList()))
+        when(coupons.allocate(any(), eq("CP-9"), anyList()))
                 .thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
         // 平台出资的券柜台不收
-        when(coupons.quoteOrdinary(any(), eq("CP-PLATFORM"), anyList())).thenReturn(new CouponPort.Allocation(
+        when(coupons.allocate(any(), eq("CP-PLATFORM"), anyList())).thenReturn(new CouponPort.Allocation(
                 100, false, List.of(new CouponPort.MerchantDiscount("E1", 100, "S1")), "平台券"));
 
         assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, () -> service.create(CASHIER,
@@ -203,7 +203,7 @@ class CounterQuoteServiceTest {
     void quotedOrderCarriesTheServerSideDiscountsAndCouponToTheOrderTrunk() {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
                 .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 300, new long[] {5000}, true));
-        when(coupons.quoteOrdinary(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+        when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "兩百券"));
         var quote = service.create(MANAGER, cart("M1", "EXPLICIT", List.of("A1"), "CP-1",
                 new ManualCmd("AMOUNT", 100L, null, "熟客"), sku("SKU-A", 2)));

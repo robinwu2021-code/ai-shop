@@ -1,0 +1,308 @@
+package ai.neargo.shop.food.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+import ai.neargo.shop.auth.BizContext;
+import ai.neargo.shop.auth.BizContextFilter;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.auth.LivePermResolver;
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.MerchantTokenAuthFilter;
+import ai.neargo.shop.auth.PermChecker;
+import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.auth.store.MemoryTokenStore;
+import ai.neargo.shop.common.ApiResponseWrapper;
+import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
+import ai.neargo.shop.food.service.BusinessReturnApprovalService;
+import ai.neargo.shop.food.service.BusinessReturnService;
+import ai.neargo.shop.food.service.CatalogService;
+import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.DiningCheckoutService;
+import ai.neargo.shop.food.service.DiningOrderService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.service.SalesRestrictionService;
+import ai.neargo.shop.food.service.StationService;
+import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.web.FilterChainProxy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 餐饮角色能做什么、不能做什么：角色的权限取自模板种子，判断走控制器上真实的注解。 */
+class FoodRolePermissionTest {
+    private static final int OK = 0;
+    private static final int BAD_REQUEST = 10400;
+    private static final int NO_PERMISSION = 70006;
+    private static final Path SEED = Path.of(
+            "../../../backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql");
+    private static final Pattern POINT = Pattern.compile("'(FNB_[A-Z]+)' AS code,\\s*'([a-z:-]+)' AS perm");
+
+    private static final Call CATALOG = get("/biz/x/food/stores/A/catalog");
+    private static final Call STATIONS = get("/biz/x/food/stores/A/stations");
+    private static final Call STATION = get("/biz/x/food/stores/A/stations/ST1");
+    private static final Call RESTRICTIONS = get("/biz/x/food/stores/A/sales-restrictions");
+    private static final Call POLICY = post("/biz/x/food/store-policy/get", "{}");
+    private static final Call POLICY_BY_PATH = get("/biz/x/food/stores/A/policy");
+    private static final Call WAITING = post("/biz/x/food/session/waiting/list", "{}");
+    private static final Call REJECT = post("/biz/x/food/session/reject", "{\"sessionNo\":\"S1\",\"version\":0}");
+    private static final Call AUTHORIZE = post("/biz/x/food/session/authorize",
+            "{\"checkNo\":\"C1\",\"sessionNo\":\"S1\",\"version\":0}");
+    private static final Call OPEN = post("/biz/x/food/check/open", """
+            {"tableNos":["T1"],"partySize":2,"payMode":"POSTPAY","tableVersions":[{"tableNo":"T1","version":0}],
+             "sharingMode":"EXCLUSIVE","seats":[]}""");
+    private static final Call PLACE = post("/biz/x/food/batch/place", """
+            {"cartNo":"CART1","version":0,"quoteNo":"Q1","confirmationDigest":"%s","payMode":"POSTPAY"}"""
+            .formatted("a".repeat(64)));
+    private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
+    private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
+            "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
+    private static final Call APPROVE_RETURN = post("/biz/x/food/business-returns/R1:approve", "{\"version\":0}");
+    private static final Call RETRY_REFUND = post("/biz/x/food/return/refund/retry", "{\"returnNo\":\"R1\"}");
+    private static final Call CANCEL_RETURN = post("/biz/x/food/business-returns/R1:cancel",
+            "{\"version\":0,\"reason\":\"点错\"}");
+    private static final Call CHECKOUT = post("/biz/x/food/checks/checkout", "{\"checkNo\":\"C1\"}");
+    private static final Call SOLD_OUT = post("/biz/x/food/stores/A/sales-restrictions",
+            "{\"skuNo\":\"SKU1\",\"mode\":\"SOLD_OUT\",\"reason\":\"卖完\"}");
+    private static final Call CREATE_STATION = post("/biz/x/food/stores/A/stations",
+            "{\"name\":\"热厨\",\"stationType\":\"HOT\"}");
+    private static final Call ROUTES = get("/biz/x/food/stores/A/sku-routes/SKU1");
+    private static final Call PUBLISH_POLICY = post("/biz/x/food/store-policy/create", """
+            {"timezone":"Asia/Shanghai","cutoverMinute":240,"effectiveFrom":"2026-10-22T12:00:00Z",
+             "payPolicy":"POSTPAY","capabilities":[],"version":7}""");
+
+    private static final List<Call> OPENED_READS =
+            List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
+
+    private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
+                    FoodWebAutoConfiguration.class))
+            .withUserConfiguration(Host.class)
+            .withPropertyValues("shop.food.enabled=true", "spring.profiles.active=api");
+
+    @Test
+    @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜都行；批准退菜、改菜单与门店设定、结账不行")
+    void waiter() {
+        verify("FNB_WAITER", OPENED_READS, OK);
+        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN), OK);
+        verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CHECKOUT), NO_PERMISSION);
+        verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
+    }
+
+    @Test
+    @DisplayName("收银员：看单看菜单、先付店开单、结账都行；批准退菜、改菜单与门店设定不行")
+    void cashier() {
+        verify("FNB_CASHIER", OPENED_READS, OK);
+        verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, WAITING), OK);
+        verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
+        verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
+        // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
+        assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN);
+    }
+
+    @Test
+    @DisplayName("待入桌列表与拒绝：分页参数、会话号、版本与防重键按契约校验")
+    void waitingContract() {
+        verify("FNB_WAITER", List.of(
+                post("/biz/x/food/session/waiting/list", "{\"page\":0}"),
+                post("/biz/x/food/session/waiting/list", "{\"size\":101}"),
+                post("/biz/x/food/session/reject", "{\"version\":0}"),
+                post("/biz/x/food/session/reject", "{\"sessionNo\":\"S1\"}")), BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("原来只凭商品、门店、售后权限能用的照旧；彼此不串")
+    void originalPermissionsStillWork() {
+        verify(BizPerms.GOODS, List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, SOLD_OUT, CREATE_STATION, ROUTES), OK);
+        verify(BizPerms.GOODS, List.of(POLICY, POLICY_BY_PATH, REQUEST_RETURN, WAITING), NO_PERMISSION);
+        verify(BizPerms.STORE, List.of(POLICY, POLICY_BY_PATH, PUBLISH_POLICY), OK);
+        verify(BizPerms.STORE, List.of(CATALOG, STATIONS, STATION, RESTRICTIONS), NO_PERMISSION);
+        verify(BizPerms.AFTERSALE, List.of(REQUEST_RETURN, APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), OK);
+    }
+
+    @Test
+    @DisplayName("只能看单的人能看谁在等，不能放人也不能拒绝；与餐饮无关的权限什么都读不到")
+    void viewerCannotDecide() {
+        verify(BizPerms.ORDER_VIEW, List.of(WAITING), OK);
+        verify(BizPerms.ORDER_VIEW, List.of(AUTHORIZE, REJECT, OPEN, REQUEST_RETURN), NO_PERMISSION);
+        verify(BizPerms.REVIEW, OPENED_READS, NO_PERMISSION);
+        verify(BizPerms.REVIEW, List.of(WAITING, REJECT, REQUEST_RETURN), NO_PERMISSION);
+    }
+
+    /** {@code actor} 是模板码或单个权限码。 */
+    private void verify(String actor, List<Call> calls, int expected) {
+        runner.run(context -> {
+            assertThat(context).hasNotFailed();
+            var mvc = MockMvcBuilders.webAppContextSetup(context)
+                    .addFilters(context.getBean(FilterChainProxy.class)).build();
+            var token = context.getBean(MemoryTokenStore.class)
+                    .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
+            for (var call : calls) {
+                assertThat(code(mvc, call, token)).as("%s → %s %s", actor, call.method(), call.path())
+                        .isEqualTo(expected);
+            }
+        });
+    }
+
+    private static int code(MockMvc mvc, Call call, String token) throws Exception {
+        var builder = request(call.method(), call.path()).header("Authorization", "Bearer " + token)
+                .header("Idempotency-Key", "key");
+        if (call.body() != null) builder.contentType(MediaType.APPLICATION_JSON).content(call.body());
+        var response = mvc.perform(builder).andReturn().getResponse();
+        assertThat(response.getStatus()).as("%s %s", call.method(), call.path()).isEqualTo(200);
+        var body = response.getContentAsString();
+        // 服务是替身，返回空值时没有响应体：到了服务就是放行
+        return body.isEmpty() ? OK : JsonMapper.shared().readTree(body).get("code").asInt();
+    }
+
+    private static Set<String> seeded(String template) {
+        try {
+            return POINT.matcher(Files.readString(SEED)).results().filter(m -> m.group(1).equals(template))
+                    .map(m -> m.group(2)).collect(Collectors.toSet());
+        } catch (IOException missing) {
+            throw new IllegalStateException(missing);
+        }
+    }
+
+    private static Call get(String path) {
+        return new Call(HttpMethod.GET, path, null);
+    }
+
+    private static Call post(String path, String body) {
+        return new Call(HttpMethod.POST, path, body);
+    }
+
+    private record Call(HttpMethod method, String path, String body) {
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @EnableWebSecurity
+    @EnableMethodSecurity
+    static class Host {
+        @Bean
+        MemoryTokenStore tokens() {
+            return new MemoryTokenStore(Duration.ofMinutes(5));
+        }
+
+        @Bean("perm")
+        PermChecker perm(ObjectProvider<LivePermResolver> resolver) {
+            return new PermChecker(resolver);
+        }
+
+        @Bean
+        GlobalExceptionHandler errors() {
+            return new GlobalExceptionHandler();
+        }
+
+        @Bean
+        ApiResponseWrapper wrapper() {
+            return new ApiResponseWrapper();
+        }
+
+        @Bean
+        SecurityFilterChain chain(HttpSecurity http, MemoryTokenStore tokens) throws Exception {
+            var context = new BizContextFilter((actor, requested) -> new BizContext("E", Set.of(), Set.of(),
+                    Set.of("A"), "A", false, Map.of(),
+                    Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : Set.of(actor))));
+            return http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                    .addFilterBefore(new MerchantTokenAuthFilter(tokens), UsernamePasswordAuthenticationFilter.class)
+                    .addFilterAfter(context, MerchantTokenAuthFilter.class).build();
+        }
+
+        @Bean
+        StoreDirectoryPort stores() {
+            var stores = mock(StoreDirectoryPort.class);
+            when(stores.cards(anyCollection())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "A", "E",
+                    "", "ACTIVE", true, "", "", null, null, 0, 0)));
+            return stores;
+        }
+
+        @Bean
+        CatalogService catalog() {
+            return mock(CatalogService.class);
+        }
+
+        @Bean
+        StationService stations() {
+            return mock(StationService.class);
+        }
+
+        @Bean
+        SalesRestrictionService restrictions() {
+            return mock(SalesRestrictionService.class);
+        }
+
+        @Bean
+        StoreOperationService policies() {
+            return mock(StoreOperationService.class);
+        }
+
+        @Bean
+        DiningSessionService sessions() {
+            return mock(DiningSessionService.class);
+        }
+
+        @Bean
+        CheckService checks() {
+            return mock(CheckService.class);
+        }
+
+        @Bean
+        DiningOrderService orders() {
+            return mock(DiningOrderService.class);
+        }
+
+        @Bean
+        KitchenTaskService kitchen() {
+            return mock(KitchenTaskService.class);
+        }
+
+        @Bean
+        BusinessReturnService returns() {
+            return mock(BusinessReturnService.class);
+        }
+
+        @Bean
+        BusinessReturnApprovalService approvals() {
+            return mock(BusinessReturnApprovalService.class);
+        }
+
+        @Bean
+        DiningCheckoutService checkout() {
+            return mock(DiningCheckoutService.class);
+        }
+    }
+}

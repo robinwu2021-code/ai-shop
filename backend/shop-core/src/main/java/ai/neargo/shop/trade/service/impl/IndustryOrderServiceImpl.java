@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
@@ -278,7 +279,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Override
     public Result placeForStore(Command command, String key) {
         outside();
-        validateStaff(command, key);
+        validateStaff(command, key, true);
         return placeOriginal(command, key, true, Fulfillments.STORE_PICKUP);
     }
 
@@ -298,9 +299,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         outside();
         boolean onSite = ON_SITE.contains(Objects.toString(fulfillment, ""));
         if (staff) validateStaff(command, key, onSite);
-        else validate(command, key);
+        else validate(command, key, Fulfillments.DINE_IN.equals(fulfillment));
         // 餐饮点餐 M9 步骤 7a：先付只收在店内完成的 —— 登录顾客（M11）、员工代下（含无买家的匿名方）都收；
-        // 员工代下的由店员当面收（步骤 7c；柜台收款认哪些单由 StoreOrderGate 定，目前只认餐饮）
+        // 员工代下的由店员当面收（步骤 7c；柜台收款认哪些单由 StoreOrderGate 定）
         // 到店服务只收先付：不占库存，后付单靠库存回执确认接单，走不通
         if (command.mode() == Mode.PREPAY
                 ? !onSite
@@ -353,9 +354,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
-        // 匿名方（无买家）只能后付，或员工代下的店内先付（没有买家能在线付，只能当面收，步骤 7a/7c）
+        // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
-                && !(staff && ON_SITE.contains(fulfillment))) throw unsupported();
+                && !(staff && (ON_SITE.contains(fulfillment) || Fulfillments.STORE_PICKUP.equals(fulfillment))))
+            throw unsupported();
         var delivery =
                 Fulfillments.MERCHANT_DELIVERY.equals(fulfillment)
                         ? sources.delivery(command)
@@ -667,7 +669,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                                 .eq("tenant_no", scope.tenantNo())
                                                 .eq("entity_no", scope.entityNo())
                                                 .eq("store_no", scope.storeNo())
-                                                .eq("pay_group_no", orderNo)
+                                                .eq("order_no", orderNo)
                                                 .eq("deleted", 0)));
         if (binding == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return result(binding);
@@ -693,7 +695,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var intent = intent(identity, key);
         if (intent == null) throw BizException.of(ErrorCode.NOT_FOUND);
         var binding = binding(identity, intent.getPayNo(), false);
-        if (staff && !"POSTPAY".equals(binding.getOrderMode())) throw unsupported();
+        // 渠道单不走这里；员工代下的先付单结果不明时也靠这一段补查
+        if (staff && !Set.of("POSTPAY", "PREPAY").contains(binding.getOrderMode())) throw unsupported();
         if ("ACCEPTED".equals(binding.getStatus())) return result(binding);
         if ("BOUND".equals(binding.getStatus()))
             return "POSTPAY".equals(binding.getOrderMode())
@@ -719,14 +722,24 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
-        var current = get(identity, orderNo);
+        return closeUnpaid(() -> get(identity, orderNo), orderNo, reason);
+    }
+
+    @Override
+    public Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
+        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), orderNo, reason);
+    }
+
+    /** {@code read} 负责核对归属；关单前后各读一次 */
+    private Result closeUnpaid(Supplier<Result> read, String orderNo, String reason) {
+        var current = read.get();
         if (!"PREPAY".equals(current.orderMode())) throw unsupported();
         if (!"WAIT_PAY".equals(current.status())) return current;
         if (reason == null || reason.isBlank() || reason.length() > 64) throw bad();
         var closer = unpaidCloser == null ? null : unpaidCloser.getIfAvailable();
         if (closer == null) throw unsupported();
         closer.closeUnpaid(orderNo, reason);
-        return get(identity, orderNo);
+        return read.get();
     }
 
     private OrdCreateIntent prepare(
@@ -766,6 +779,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         audit(intent, identity);
                         intent.setPayNo(order.value());
                         intent.setUserNo(identity.buyerNo());
+                        if (identity.partyNo() != null) {
+                            // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
+                            intent.setCaller(command.source().sourceSystem());
+                            intent.setEntityNo(identity.entityNo());
+                            intent.setStoreNo(identity.storeNo());
+                        }
                         intent.setIdentityRevision(1L);
                         intent.setEndpoint(endpoint(identity));
                         intent.setIdemKey(key);
@@ -1155,7 +1174,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
+        // 报价的币别既要与来源价格一致，也要是主体所在市场的币别
         if (!prepared.source().prices().currency().equals(quote.currency())
+                || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
                 || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.totals().discountMinor() != 0
@@ -1173,6 +1194,20 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 party,
                 delivery,
                 deliveryOrigin);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {
@@ -1388,7 +1423,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         .eq("store_no", identity.storeNo())
                         .eq("buyer_no", identity.buyerNo())
                         .eq("actor_no", identity.actorNo())
-                        .eq("pay_group_no", orderNo)
+                        .eq("order_no", orderNo)
                         .eq(identity.partyNo() != null, "party_no", identity.partyNo())
                         .isNull(identity.partyNo() == null, "party_no")
                         .eq("deleted", 0);
@@ -1461,7 +1496,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         validateStaff(command, key, false);
     }
 
-    /** @param prepayAllowed 员工代下先付堂食（餐饮点餐 M9 步骤 7a）；其余员工入口只收后付 */
+    /** @param prepayAllowed 员工代下先付堂食、外带；其余员工入口只收后付 */
     private void validateStaff(Command command, String key, boolean prepayAllowed) {
         if (command == null) throw bad();
         staffIdentity(command.identity());
@@ -1500,6 +1535,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     }
 
     private void validate(Command command, String key) {
+        validate(command, key, false);
+    }
+
+    /**
+     * @param tableSession 先付堂食：桌车凭扫码会话才读得到，登录顾客下单要连会话凭证一起带来；付款人仍是登录的顾客。
+     *     其余先付单不收会话
+     */
+    private void validate(Command command, String key, boolean tableSession) {
         if (command == null) throw bad();
         identity(command.identity());
         key(key);
@@ -1509,6 +1552,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !industries.admits(IndustrySourceRegistry.Use.ORDER, command.source())
                 || command.source().scopeNo() != null
                 || command.mode() == Mode.PREPAY
+                        && !tableSession
                         && (command.credentials().sessionNo() != null
                                 || command.credentials().accessToken() != null)
                 || command.identity().partyNo() == null

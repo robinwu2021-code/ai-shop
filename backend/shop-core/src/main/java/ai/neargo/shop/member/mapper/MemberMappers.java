@@ -23,7 +23,8 @@ public final class MemberMappers {
     public interface MemberMapper extends MemberMarketingTableMapper<MbrMember> {
         @org.apache.ibatis.annotations.Select("""
                 SELECT m.person_no FROM mbr_member m
-                WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
+                WHERE m.""" + MemberRows.ENTITY_SQL + """
+                 AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
                 AND m.deleted=0 AND m.status='ACTIVE' AND (m.first_store_no=#{store} OR EXISTS (
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
                     AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
@@ -41,7 +42,8 @@ public final class MemberMappers {
         @Select("""
                 <script>
                 SELECT m.member_no, m.person_no, m.remark, m.level, m.status, m.deleted, m.updated_at FROM mbr_member m
-                WHERE m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
+                WHERE m.""" + MemberRows.ENTITY_SQL + """
+                 AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
                     SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
                     AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
                 <if test="since == null"> AND m.deleted=0 AND m.status='ACTIVE'</if>
@@ -72,7 +74,7 @@ public final class MemberMappers {
                 SELECT version_no, levels_json FROM mbr_level_rule
                 WHERE tenant_no = #{tenantNo} AND entity_no = #{entityNo}
                   AND scope_type = 'ENTITY' AND scope_no = #{entityNo}
-                  AND status = 'ACTIVE' AND deleted = 0 AND basis = 'ORDER_COUNT'
+                  AND status = 'ACTIVE' AND basis = 'ORDER_COUNT'
                   AND stat_period_days IS NULL AND downgrade_policy = 'PERIODIC'
                   AND effective_from <= #{now}
                   AND (effective_to IS NULL OR effective_to > #{now})

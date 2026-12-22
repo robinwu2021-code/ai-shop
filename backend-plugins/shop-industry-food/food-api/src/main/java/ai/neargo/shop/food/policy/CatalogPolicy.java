@@ -163,7 +163,7 @@ public final class CatalogPolicy {
                     || item.optionGroupNos() == null
                     || item.skus() == null
                     || item.skus().isEmpty()) invalid();
-            MenuPricePolicy.normalize(item.skuPrices());
+            MenuPricePolicy.normalizeStructure(item.skuPrices());
             var deps = dependencies.get(item.menuNo());
             var groups = new HashSet<String>();
             for (String group : item.optionGroupNos())
@@ -208,7 +208,8 @@ public final class CatalogPolicy {
         boolean price = "KNOWN".equals(s.pricingStatus());
         boolean stock = "KNOWN".equals(s.stockStatus());
         if (price
-                ? s.priceMinor() == null || s.priceMinor() < 0 || !"CNY".equals(s.currency())
+                ? s.priceMinor() == null || s.priceMinor() < 0 || s.currency() == null
+                        || !s.currency().matches("[A-Z]{3}")
                 : !List.of("UNKNOWN", "UNAVAILABLE").contains(s.pricingStatus())
                         || s.priceMinor() != null
                         || s.currency() != null) invalid();

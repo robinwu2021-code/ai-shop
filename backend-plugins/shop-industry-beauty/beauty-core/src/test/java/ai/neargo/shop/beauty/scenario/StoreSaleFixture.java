@@ -30,9 +30,13 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
@@ -51,6 +55,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** 工单送审到零售门店订单的场景：零售是受控的假端口，按 {@code clientOrderNo} 只建一张、再送回原单，与真实门店订单同一幂等语义。 */
 abstract class StoreSaleFixture extends SourceFixture {
@@ -63,6 +68,10 @@ abstract class StoreSaleFixture extends SourceFixture {
     String linkedPersonnel = "P1";
     /** 向零售读单时先跑一下（开工前刷新期间权限变化等）。 */
     Runnable onRetailRead = () -> {};
+    /** 门店价（最小货币单位）。 */
+    volatile long storePrice = 1000;
+    /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
+    PricedRetail pricedRetail;
     boolean loseResponse;
     /** 零售拒绝取消（收款尝试进行中，R10）。 */
     boolean refuseCancel;
@@ -72,7 +81,14 @@ abstract class StoreSaleFixture extends SourceFixture {
 
     @Override
     ApplicationContextRunner business() {
+        var context = new AtomicReference<ApplicationContext>();
+        pricedRetail = new PricedRetail(retail, () -> "SO" + numbers.incrementAndGet(),
+                () -> context.get().getBean(PricingSourceFactsPort.class), receptionClock, this::outside);
         return super.business()
+                .withInitializer(context::set)
+                .withBean(PricingCheckoutPort.class, () -> only(PricingCheckoutPort.class, pricedRetail))
+                .withBean(IndustryOrderPort.class, () -> only(IndustryOrderPort.class, pricedRetail))
+                .withBean(IndustryFulfillmentPort.class, () -> only(IndustryFulfillmentPort.class, pricedRetail))
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
                 .withBean(StoreOrderCollectionPort.class, () -> command -> {
                     outside();
@@ -83,7 +99,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                 })
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) -> {
                     outside();
-                    return new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L);
+                    return new ServiceProductFactsPort.Fact(entity, store, sku, "G", storePrice, 17, 7L, 0L);
                 })
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
                         MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
@@ -98,6 +114,17 @@ abstract class StoreSaleFixture extends SourceFixture {
                             return Optional.of(new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
                                     .filter(m -> m.market().equals(args[0]));
                         }));
+    }
+
+    /** 假零售一个对象实现三个端口；登记成 bean 时各露一个，像真实零售那样按类型取得到唯一一个。 */
+    private static <T> T only(Class<T> port, Object target) {
+        return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[] {port}, (proxy, method, args) -> {
+            try {
+                return method.invoke(target, args);
+            } catch (java.lang.reflect.InvocationTargetException failure) {
+                throw failure.getCause();
+            }
+        }));
     }
 
     IndustryStoreOrderPort storeOrders() {

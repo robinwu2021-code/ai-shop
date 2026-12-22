@@ -36,19 +36,19 @@ class StoreOrderSplitFlowTest {
     @MockitoBean private PosActivitySaleMapper posFacts;
 
     @Test
-    @DisplayName("按人均分：余数给前几份；按份收款落在对应份额、记份额编号；收齐最后一份订单才付清")
+    @DisplayName("按人均分（台币整元）：余数给前几份；按份收款落在对应份额、记份额编号；收齐最后一份订单才付清")
     void byPersonPaysShareByShare() {
         String so = sale(1000);
         var plan = splits.create(SCOPE, new CreateCmd(so, "BY_PERSON", 3, null, "三人分开付"));
-        assertThat(plan.shares()).extracting(s -> s.dueMinor()).containsExactly(334L, 333L, 333L);
+        assertThat(plan.shares()).extracting(s -> s.dueMinor()).containsExactly(400L, 300L, 300L);
         assertThat(plan.effectiveAmountMinor()).isEqualTo(1000);
         assertThat(splits.create(SCOPE, new CreateCmd(so, "BY_PERSON", 3, null, "重送"))).as("同样分法重送回同一方案")
                 .extracting(p -> p.planNo()).isEqualTo(plan.planNo());
         assertCode(() -> splits.create(SCOPE, new CreateCmd(so, "BY_PERSON", 2, null, "改两人")), ErrorCode.CONFLICT);
 
         String second = plan.shares().get(1).shareNo();
-        assertThat(splits.shareDue("SPE", "SPS", so, second)).isEqualTo(333);
-        String p1 = pay(so, 333);
+        assertThat(splits.shareDue("SPE", "SPS", so, second)).isEqualTo(300);
+        String p1 = pay(so, 300);
         assertThat(status(so)).isEqualTo("WAIT_PAY");
         var after = splits.current(SCOPE, so);
         assertThat(after.shares()).extracting(s -> s.status()).containsExactly("UNPAID", "PAID", "UNPAID");
@@ -57,9 +57,9 @@ class StoreOrderSplitFlowTest {
         assertCode(() -> splits.shareDue("SPE", "SPS", so, second), ErrorCode.STORE_ORDER_STATE_INVALID);
         assertCode(() -> splits.cancel(SCOPE, plan.planNo(), "不分了"), ErrorCode.STORE_ORDER_STATE_INVALID);
 
-        pay(so, 334);
+        pay(so, 400);
         assertThat(status(so)).isEqualTo("WAIT_PAY");
-        pay(so, 333);
+        pay(so, 300);
         assertThat(status(so)).isEqualTo("COMPLETED");
         assertThat(splits.current(SCOPE, so).shares()).extracting(s -> s.status()).containsOnly("PAID");
     }

@@ -29,7 +29,7 @@ class PosActivityQuoteTest {
         when(markets.find("TW")).thenReturn(Optional.of(new MarketPort.MarketBrief("TW","台灣","TWD",0,"Asia/Taipei",1,true)));
         ReflectionTestUtils.setField(service,"posMarkets",markets);
         ReflectionTestUtils.setField(service,"posMerchants",merchant);
-        ReflectionTestUtils.setField(service,"counterJson",JsonMapper.builder().build());
+        ReflectionTestUtils.setField(service,"snapshotJson",JsonMapper.builder().build());
         ReflectionTestUtils.setField(service,"posEffects",mock(MarketingEffectProjector.class));
         var activity=new PmtActivity();
         activity.setActivityNo("A1");activity.setEntityNo("E1");activity.setStoreNo("S1");

@@ -64,6 +64,12 @@ public interface StoreOrderService {
     StoreSaleView cancel(Scope scope, String storeOrderNo, String reason);
 
     /**
+     * 行业取消自己没付款的单：门店销售单同 {@link #cancel}；到店服务的先付单连合并支付单一起关，券、活动名额照超时关单归还。
+     * 已取消的原样返回，已付、收过一部分、收款进行中的拒绝。
+     */
+    StoreSaleView cancelForIndustry(Scope scope, String storeOrderNo, String reason);
+
+    /**
      * @param mayReprice     操作人有 {@code biz:order:reprice}：SKU 行可按不同于商品价的成交价卖
      * @param mayOverrideTax 操作人有 {@code biz:invoice:tax-override}：可选零税率 / 免税
      */
@@ -186,10 +192,10 @@ public interface StoreOrderService {
     /**
      * 对外视图（POS 契约，TDD §2「关键数据结构」）。{@code status}：AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED。
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
-     * {@code totalMinor}（多收，POS 找零）；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
+     * {@code totalMinor}（多收，POS 找零），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定。
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
-            long totalMinor, long paidMinor, String invoiceTiming, List<LineView> lines,
+            long totalMinor, long paidMinor, long refundedMinor, String invoiceTiming, List<LineView> lines,
             InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark) {}
 
     /**

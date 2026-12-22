@@ -6,13 +6,16 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CartSessionGrantVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
@@ -70,6 +73,25 @@ public class BizTableTokenController {
         var context=requireStore(BizContext.current().currentStoreNo(),request);
         return service.authorizeSession(context.merchantNo(),context.currentStoreNo(),req.checkNo(),
                 SecurityUtils.currentUserNo(),req.grant(),key);
+    }
+
+    /** 谁扫了桌码在等放行；会话号与版本用于确认或拒绝。 */
+    @PostMapping("/biz/x/food/session/waiting/list")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    public PageData<WaitingSessionVO> waitingSessions(@Valid @RequestBody SessionCommands.WaitingList req,
+            HttpServletRequest request) {
+        var context=requireStore(BizContext.current().currentStoreNo(),request);
+        return service.waitingSessions(context.merchantNo(),context.currentStoreNo(),req);
+    }
+
+    /** 店员拒绝入桌：这次扫码作废，顾客要重新扫。 */
+    @PostMapping("/biz/x/food/session/reject")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public SessionRejectionVO rejectSession(@Valid @RequestBody SessionCommands.Reject req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
+        var context=requireStore(BizContext.current().currentStoreNo(),request);
+        return service.rejectSession(context.merchantNo(),context.currentStoreNo(),SecurityUtils.currentUserNo(),
+                req,key);
     }
 
     private BizContext requireStore(String storeNo, HttpServletRequest request) {

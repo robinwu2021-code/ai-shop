@@ -228,7 +228,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
      * 订单改造 C8：一张门店订单可退的收款来源（收进来的每一笔，最近的在前），各带已退累计（{@code corrects_record_no} 指向它的
      * 负数退款行）。现金等线下收款只算端上补录的那几行（有 {@code offline_request_hash}）；{@code terminal} 为 1 是终端收款
      * （尝试行有终端号；收款码、付款链接也有尝试行但没有终端号，走原路退）。异常收款不在里面：重复款、晚到的整笔由退回处理，
-     * 多收的只剩属于订单的那部分。
+     * 多收的只剩属于订单的那部分。线上付的（{@code ONLINE}，餐饮先付单）经 near-pay 原路退。
      */
     @Select("""
             SELECT p.record_no,p.source,p.method,p.pay_order_no,p.pay_channel,p.currency,
@@ -243,18 +243,31 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 AND t.terminal_no IS NOT NULL
             WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.purpose='PAY' AND p.status='CONFIRMED'
                 AND p.deleted=0 AND COALESCE(p.exception_reason,'') NOT IN ('DUPLICATE','LATE')
-                AND (p.source='STORE_COLLECT' OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
+                AND (p.source IN ('STORE_COLLECT','ONLINE')
+                  OR (p.source='OFFLINE' AND p.offline_request_hash IS NOT NULL))
             ORDER BY p.id DESC
             """)
     List<java.util.Map<String, Object>> refundSources(String sub);
 
-    /** 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端），金额为正；{@code kind} 是 note（退回异常收款为 RETURN） */
+    /**
+     * 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端 + 线上），金额为正；{@code kind} 是 note（退回异常收款为 RETURN）。
+     * 线上晚到付款的退回不在内：那笔钱从没算进这张订单的实收。
+     */
     @Select("""
             SELECT -amount_minor AS amount_minor, note AS kind FROM ord_payment
             WHERE entity_no=#{entityNo} AND store_order_no=#{subOrderNo} AND purpose='REFUND'
-                AND source IN ('STORE_COLLECT','OFFLINE') AND deleted=0
+                AND (source IN ('STORE_COLLECT','OFFLINE') OR (source='ONLINE' AND COALESCE(note,'')<>'RETURN'))
+                AND deleted=0
             """)
     List<java.util.Map<String, Object>> orderRefunds(String entityNo, String subOrderNo);
+
+    /** 门店订单线上付的实收（合并支付单分摊到它的那一行）；晚到的不算 */
+    @Select("""
+            SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment
+            WHERE tenant_no='MAIN' AND store_order_no=#{no} AND source='ONLINE' AND purpose='PAY' AND status='CONFIRMED'
+                AND deleted=0 AND exception_reason IS NULL
+            """)
+    long onlinePaid(String no);
 
     @Select("""
             SELECT COUNT(*) FROM ord_payment
@@ -363,6 +376,19 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET split_share_no = #{shareNo} WHERE tenant_no='MAIN'"
             + " AND record_no = #{recordNo} AND split_share_no IS NULL")
     int linkShare(String recordNo, String shareNo);
+
+    /** 记了份额编号的一笔收款 */
+    record ShareRow(String shareNo, String recordNo, long amountMinor) { }
+
+    /** 门店订单上记了份额编号的收款，按入帐顺序；口径同「已收」：手记的只算端上补录的，作废的不算 */
+    @Select("""
+            SELECT split_share_no AS share_no, record_no, amount_minor FROM ord_payment
+            WHERE tenant_no='MAIN' AND store_order_no=#{sub} AND split_share_no IS NOT NULL AND purpose='PAY'
+                AND status='CONFIRMED' AND deleted=0
+                AND (source='STORE_COLLECT' OR (source='OFFLINE' AND offline_request_hash IS NOT NULL))
+            ORDER BY id
+            """)
+    List<ShareRow> shareLedger(String sub);
 
     /** 订单改造 K2：把一笔收款标成异常（LATE 取消后才到、DUPLICATE 付清后又到、AMOUNT_MISMATCH 多收） */
     @org.apache.ibatis.annotations.Update("UPDATE ord_payment SET exception_reason = #{reason} WHERE tenant_no='MAIN'"

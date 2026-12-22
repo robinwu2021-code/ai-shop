@@ -16,7 +16,6 @@ class MenuCurrencyPolicyTest {
         assertThat(MenuPricePolicy.normalizeStructure(mixed)).extracting(MenuSkuPriceInput::skuNo)
                 .containsExactly("A", "Z");
         assertThatThrownBy(() -> MenuPricePolicy.normalizeForCurrency(mixed, "AED")).isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> MenuPricePolicy.normalize(mixed)).isInstanceOf(BizException.class);
     }
 
     @Test void exactMinorUnitsAreSelectedWithoutScalingRoundingOrForeignExchange() {
@@ -29,8 +28,10 @@ class MenuCurrencyPolicyTest {
         }
     }
 
-    @Test void localCnyPriceRejectsForeignNativeCurrencyEvenForEmptyOrUnmatchedOverrides() {
-        for (var overrides : List.of(List.<MenuSkuPriceInput>of(), List.of(new MenuSkuPriceInput("OTHER", 1L, "CNY")),
+    @Test void overrideInAnotherCurrencyThanTheOriginalPriceIsRejectedEvenWhenUnmatched() {
+        assertThat(MenuPricePolicy.price(List.of(new MenuSkuPriceInput("SKU", 90L, "TWD")), "SKU",
+                new MoneyMinor("TWD", 100))).isEqualTo(new MoneyMinor("TWD", 90));
+        for (var overrides : List.of(List.of(new MenuSkuPriceInput("OTHER", 1L, "CNY")),
                 List.of(new MenuSkuPriceInput("SKU", 1L, "CNY")))) {
             assertThatThrownBy(() -> MenuPricePolicy.price(overrides, "SKU", new MoneyMinor("AED", 100)))
                     .isInstanceOf(BizException.class);
@@ -50,8 +51,8 @@ class MenuCurrencyPolicyTest {
     }
 
     @Test void legacyCnySelectionAndCanonicalNullEmptyMeaningStayUnchanged() {
-        assertThat(MenuPricePolicy.normalize(null)).isNull();
-        assertThat(MenuPricePolicy.normalize(List.of())).isNull();
+        assertThat(MenuPricePolicy.normalizeForCurrency(null, "CNY")).isNull();
+        assertThat(MenuPricePolicy.normalizeForCurrency(List.of(), "CNY")).isNull();
         var nativePrice = new MoneyMinor("CNY", 200);
         assertThat(MenuPricePolicy.price(null, "SKU", nativePrice)).isSameAs(nativePrice);
         assertThat(MenuPricePolicy.price(List.of(new MenuSkuPriceInput("SKU", 100L, "CNY")), "SKU", nativePrice))
@@ -65,6 +66,6 @@ class MenuCurrencyPolicyTest {
         var definition = menu.menu().definition().composition();
         assertThat(MenuCompositionDefinitions.normalizeStructure(definition)).isEqualTo(definition);
         assertThat(MenuCompositionDefinitions.normalizeForCurrency(definition, "AED")).isEqualTo(definition);
-        assertThatThrownBy(() -> MenuCompositionDefinitions.normalize(definition)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> MenuCompositionDefinitions.normalizeForCurrency(definition, "CNY")).isInstanceOf(BizException.class);
     }
 }

@@ -43,6 +43,16 @@ public final class BizKey {
     public static final String CART_ITEM = "CRT";
     /** App 外收款记录（{@code ord_offline_record}）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到 */
     public static final String OFFLINE_RECORD = "OFR";
+    /** 收银班次（{@code ord_cash_shift.shift_no}，TDD-班次钱箱日结上服务端） */
+    public static final String CASH_SHIFT = "CSH";
+    /** 钱箱流水（{@code ord_cash_entry.entry_no}） */
+    public static final String CASH_ENTRY = "CSE";
+    /** 现金清点单（{@code ord_cash_count.count_no}） */
+    public static final String CASH_COUNT = "CSC";
+    /** 日结单（{@code ord_day_close.close_no}） */
+    public static final String DAY_CLOSE = "DCL";
+    /** 营业日（{@code ord_business_day.day_no}） */
+    public static final String BUSINESS_DAY = "BDY";
     /** 门店销售单的指定终端收款尝试（TDD-门店销售单指定终端收款）；即 near-pay outOrderNo，结果推送按此前缀分流 */
     public static final String TERMINAL_PAYMENT_ATTEMPT = "TPA";
     /** 门店销售单的终端退款尝试（TDD-POS统一登录与角色权限 S-7）；即 near-pay 退款预建的 outRefundNo */

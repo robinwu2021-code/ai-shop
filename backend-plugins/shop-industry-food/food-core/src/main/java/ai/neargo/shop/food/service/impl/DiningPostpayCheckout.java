@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -34,6 +35,8 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -48,6 +51,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -75,10 +79,16 @@ public class DiningPostpayCheckout {
     private static final Set<String> BATCH_PENDING =
             Set.of("PREPARED", "PLACING", "UNKNOWN", "BOUND", "CANCEL_PENDING");
 
-    /** 冻结快照：建门店订单要的全部内容，轮询据此补建 */
+    /**
+     * 冻结快照：建门店订单要的全部内容，轮询据此补建。{@code foodLineNos} 与 {@code lines} 一一对应，记每行是哪道菜
+     * （结帐后退这道菜要找得到订单上的行）；不是菜的行为空串，早先的快照没有这一栏。
+     */
     record Postpay(int schema, String kind, String checkNo, String actor, String currency, long dueMinor,
             List<String> seenBatchNos, List<Part> parts, List<IndustryStoreOrderPort.Line> lines,
-            long discountMinor) { }
+            long discountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> foodLineNos) { }
+
+    /** 门店订单的一行，和它是哪道菜 */
+    private record Dish(String foodLineNo, IndustryStoreOrderPort.Line line) { }
 
     /** 一个后付批次：核心根、核心子单、冻结时的应收 */
     record Part(String batchNo, String rootNo, String subOrderNo, long dueMinor, long sourceVersion) { }
@@ -97,10 +107,12 @@ public class DiningPostpayCheckout {
     private final TransactionTemplate write;
     private OutboxPublisher events;
     private UnbilledBatchReceivable unbilled;
+    private ReturnMapper returns;
 
     /** 装上后，没有零售订单的后付堂食批次也能结帐（应收从批次行算，扣已核准的退菜）。不装时遇到这种批次就拒绝。 */
     public DiningPostpayCheckout withReturns(OrderComponentMapper components, ReturnMapper returns,
             ReturnItemMapper returnItems) {
+        this.returns = returns;
         this.unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
         return this;
     }
@@ -278,20 +290,28 @@ public class DiningPostpayCheckout {
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getCheckNo, checkNo)
                     .in(FnbOrderBatch::getStatus, BATCH_PENDING)) != 0) throw conflict();
-            return accepted(entity, store, checkNo);
+            var roots = accepted(entity, store, checkNo);
+            // 预点单已经是结帐中，不会再有新的退菜申请进来，这里查一次就够
+            if (returns != null && !roots.isEmpty() && returns.selectCount(Wrappers.<FnbReturn>lambdaQuery()
+                    .eq(FnbReturn::getTenantNo, "MAIN")
+                    .eq(FnbReturn::getEntityNo, entity)
+                    .in(FnbReturn::getBatchNo, batchNos(roots))
+                    .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)) != 0)
+                throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+            return roots;
         });
         var owner = accepted.stream().allMatch(root -> root.binding() == null) ? null : roots();
         var scope = new Scope("MAIN", entity, store);
         String currency = null;
         long due = 0, discount = 0;
         var parts = new ArrayList<Part>();
-        var out = new ArrayList<IndustryStoreOrderPort.Line>();
+        var out = new ArrayList<Dish>();
         for (var root : accepted) {
             if (root.binding() == null) {
                 var own = unbilledLines(root.batch());
                 if (currency != null && !currency.equals(own.currency())) throw conflict();
                 currency = own.currency();
-                long receivable = own.lines().stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).sum();
+                long receivable = own.lines().stream().mapToLong(d -> d.line().amountMinor()).sum();
                 if (receivable == 0) continue;
                 parts.add(new Part(root.batch().getBatchNo(), null, null, receivable,
                         root.batch().getCartVersion()));
@@ -315,22 +335,23 @@ public class DiningPostpayCheckout {
                     actual.sourceVersion()));
             due = Math.addExact(due, receivable);
             long listed = 0;
-            for (var line : lines(root.batch(), actual)) {
-                out.add(line);
-                listed = Math.addExact(listed, line.amountMinor());
+            for (var dish : lines(root.batch(), actual)) {
+                out.add(dish);
+                listed = Math.addExact(listed, dish.line().amountMinor());
             }
             // 行合计与应收的差：多出的是批次级费用（服务费等），少的是批次级优惠，统一记整单优惠
             if (receivable > listed) {
-                out.add(new IndustryStoreOrderPort.Line(root.batch().getBatchNo(), null, "其他费用", 1,
-                        receivable - listed));
+                out.add(new Dish("", new IndustryStoreOrderPort.Line(root.batch().getBatchNo(), null, "其他费用", 1,
+                        receivable - listed)));
             } else discount = Math.addExact(discount, listed - receivable);
         }
         if (parts.isEmpty() || out.isEmpty()) throw conflict();
-        return new Postpay(2, "POSTPAY", checkNo, actor, currency, due, batchNos(accepted), parts, out, discount);
+        return new Postpay(2, "POSTPAY", checkNo, actor, currency, due, batchNos(accepted), parts,
+                out.stream().map(Dish::line).toList(), discount, out.stream().map(Dish::foodLineNo).toList());
     }
 
     /** 一批的菜：核心分摊（有退菜时用退后的）按来源行合并，品项取下单时的 SKU；全退的行不列 */
-    private List<IndustryStoreOrderPort.Line> lines(FnbOrderBatch batch, IndustryOrderPort.Result actual) {
+    private List<Dish> lines(FnbOrderBatch batch, IndustryOrderPort.Result actual) {
         var allocations = actual.effectiveAllocations() != null ? actual.effectiveAllocations() : actual.allocations();
         if (allocations == null) return List.of();
         var sources = sql(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
@@ -343,13 +364,19 @@ public class DiningPostpayCheckout {
             sum[0] = Math.max(sum[0], allocation.qty());
             sum[1] = Math.addExact(sum[1], allocation.amountMinor());
         }
-        var result = new ArrayList<IndustryStoreOrderPort.Line>();
+        var returned = unbilled == null ? Map.<String, BigDecimal>of() : sql(() -> unbilled.returnedLines(batch));
+        var result = new ArrayList<Dish>();
         merged.forEach((ref, sum) -> {
             if (sum[0] <= 0 && sum[1] == 0) return;
             if (sum[1] < 0) throw conflict();
             var source = sources.stream().filter(l -> ref.equals(l.getSourceLineRef())).findFirst().orElse(null);
-            result.add(new IndustryStoreOrderPort.Line(batch.getBatchNo(), source == null ? null : source.getSkuNo(),
-                    source == null ? "餐饮" : null, (int) Math.max(1, sum[0]), sum[1]));
+            // 件数也扣掉退了的：金额已经是退后的，件数不扣，结帐后再退一份就会只退到一部分
+            var gone = source == null ? null : returned.get(source.getFoodLineNo());
+            long kept = gone == null ? sum[0] : source.getQty().subtract(gone)
+                    .setScale(0, RoundingMode.CEILING).longValueExact();
+            result.add(new Dish(source == null ? "" : source.getFoodLineNo(), new IndustryStoreOrderPort.Line(
+                    batch.getBatchNo(), source == null ? null : source.getSkuNo(), source == null ? "餐饮" : null,
+                    (int) Math.max(1, kept), sum[1])));
         });
         return result;
     }
@@ -468,18 +495,18 @@ public class DiningPostpayCheckout {
                         .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())) == 0;
     }
 
-    private record Unbilled(String currency, List<IndustryStoreOrderPort.Line> lines) { }
+    private record Unbilled(String currency, List<Dish> lines) { }
 
     /** 没有零售订单的一批：逐行应收见 {@link UnbilledBatchReceivable}；退菜还没定案的批次不能结帐，全退的行不列。 */
     private Unbilled unbilledLines(FnbOrderBatch batch) {
         if (unbilled == null) throw conflict();
         var read = sql(() -> unbilled.read(batch));
         if (read.returnsPending()) throw conflict();
-        var result = new ArrayList<IndustryStoreOrderPort.Line>();
+        var result = new ArrayList<Dish>();
         for (var line : read.lines()) {
             if (line.keptQty().signum() == 0) continue;
-            result.add(new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.skuNo(), null,
-                    line.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), line.effectiveMinor()));
+            result.add(new Dish(line.foodLineNo(), new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.skuNo(),
+                    null, line.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), line.effectiveMinor())));
         }
         return new Unbilled(read.currency(), result);
     }

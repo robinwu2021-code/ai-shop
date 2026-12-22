@@ -22,7 +22,7 @@ class BrandFinancialActivationTest {
   for(String store:List.of("S1","S2"))f.jdbc.update("INSERT INTO mch_chain_store(tenant_no,binding_no,chain_no,store_no,status,effective_from,scope_revision,change_no,created_at,updated_at,created_by,updated_by) VALUES('MAIN',?,?,?,'ACTIVE',CURRENT_TIMESTAMP,1,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'MCH:MA1','MCH:MA1')","B"+store,b,store,"C"+store);
   f.jdbc.update("UPDATE mch_chain SET scope_revision=2 WHERE chain_no=?",b);
   var routes=List.of(new Route(null,"E1",null,"MERCHANT_OFFLINE","OFFLINE"));var config=new Config("Brand","E1","CENTRALIZED","PRINCIPAL_COMPONENT","PRO_RATA","CNY","Asia/Shanghai",routes,3);
-  var authority=new IssuerAuthorityServiceImpl(f.repo,f.scopes,new PaymentMerchantScopeServiceImpl(f.repo,f.scopes)).configureScope(f.owner,m,"BRAND",b,config);
+  var authority=new IssuerAuthorityServiceImpl(f.repo,f.scopes,new PaymentMerchantScopeServiceImpl(f.repo,f.scopes,f.collecting)).configureScope(f.owner,m,"BRAND",b,config);
   var issuer=new View("ISSUER","BRAND",b,"Brand","DRAFT","IV1",3,"E1","CNY",routes,"CENTRALIZED","PRINCIPAL_COMPONENT","PRO_RATA","Asia/Shanghai");
   return new F(f,brands,m,b,new BrandFinancialActivationServiceImpl(f.repo,f.scopes,new StoredValueExecutionScopeServiceImpl(f.repo)),authority,issuer);
  }

@@ -45,6 +45,7 @@ import ai.neargo.shop.food.api.biz.BizTableController;
 import ai.neargo.shop.food.api.biz.BizTableOperationController;
 import ai.neargo.shop.food.api.biz.BizTableSharingController;
 import ai.neargo.shop.food.api.biz.BizTableTokenController;
+import ai.neargo.shop.food.api.mp.MpBusinessReturnController;
 import ai.neargo.shop.food.api.mp.MpCartController;
 import ai.neargo.shop.food.api.mp.MpCatalogController;
 import ai.neargo.shop.food.api.mp.MpDiningPricingController;
@@ -55,6 +56,7 @@ import ai.neargo.shop.food.api.mp.MpSettlementController;
 import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
 import ai.neargo.shop.food.event.DiningKitchenAcceptedConsumer;
 import ai.neargo.shop.food.event.DiningProductionConsumer;
+import ai.neargo.shop.food.event.ShortageReturnConsumer;
 import ai.neargo.shop.food.foodclient.FoodClientConfiguration;
 import ai.neargo.shop.food.foodclient.FoodOfflineDraftClientConfiguration;
 import ai.neargo.shop.food.job.DiningTransactionRecoveryJob;
@@ -121,6 +123,7 @@ import tools.jackson.databind.ObjectMapper;
 /** 餐饮模块装配入口。 */
 @AutoConfiguration(
         afterName = {
+            "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
             "ai.neargo.shop.food.config.FoodAutoConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessAmendmentConfiguration",
             "ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration",
@@ -332,6 +335,15 @@ public class FoodWebAutoConfiguration {
     @Bean
     @Profile("api")
     @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({BusinessReturnService.class, ObjectMapper.class})
+    @ConditionalOnMissingBean(ShortageReturnConsumer.class)
+    ShortageReturnConsumer shortageReturnConsumer(BusinessReturnService returns, ObjectMapper json) {
+        return new ShortageReturnConsumer(returns, json);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
     @ConditionalOnBean(KitchenTaskService.class)
     @ConditionalOnMissingBean(DiningKitchenAcceptedConsumer.class)
     DiningKitchenAcceptedConsumer diningKitchenAcceptedConsumer(
@@ -401,6 +413,15 @@ public class FoodWebAutoConfiguration {
             StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
         return new BizOrderBatchController(service, stores, scope);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean(BusinessReturnService.class)
+    @ConditionalOnMissingBean(MpBusinessReturnController.class)
+    MpBusinessReturnController mpBusinessReturnController(BusinessReturnService service) {
+        return new MpBusinessReturnController(service);
     }
 
     @Bean

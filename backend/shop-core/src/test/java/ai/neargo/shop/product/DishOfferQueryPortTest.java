@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -21,6 +22,7 @@ import java.time.LocalDateTime;
 import ai.neargo.shop.product.port.GoodsQueryPortImpl;
 import ai.neargo.shop.product.service.StoreStockReader;
 import ai.neargo.shop.spi.marketing.CampaignPort;
+import java.util.Optional;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.Map;
@@ -32,6 +34,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.mapper.MapperFactoryBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
@@ -160,6 +163,26 @@ class DishOfferQueryPortTest {
             assertThat(offer.currency()).isEqualTo("CNY");
             assertThat(offer.stockStatus()).isEqualTo("UNKNOWN");
             assertThat(offer.available()).isNull();
+        });
+    }
+
+    @Test void taiwanDeploymentLabelsItsOwnPriceRowInTaiwanDollarsAndNeverFallsBackToCny() {
+        run((c, sql) -> {
+            sql.update("INSERT INTO prd_sku(id,sku_no,goods_no,entity_no,market,price,"
+                    + "deleted) VALUES(2,'SKU','G','E','TW',900,0)");
+            var port = new DishOfferQueryPortImpl(c.getBean(SkuMapper.class), c.getBean(GoodsMapper.class),
+                    c.getBean(GoodsQueryPortImpl.class), c.getBean(StoreStockReader.class), "PLATFORM");
+            ReflectionTestUtils.invokeMethod(c.getBean(GoodsQueryPortImpl.class), "setHomeMarket", "TW");
+            ReflectionTestUtils.invokeMethod(port, "setHomeMarket", "TW");
+            assertThatThrownBy(() -> port.getOffers("E", "S", List.of("SKU")))
+                    .isInstanceOf(IllegalStateException.class);
+            var markets = mock(MarketPort.class);
+            when(markets.find("TW")).thenReturn(Optional.of(
+                    new MarketPort.MarketBrief("TW", "Taiwan", "TWD", 2, "Asia/Taipei", 4.4, true)));
+            ReflectionTestUtils.invokeMethod(port, "setMarkets", markets);
+            var offer = port.getOffers("E", "S", List.of("SKU")).getFirst();
+            assertThat(offer.priceMinor()).isEqualTo(900);
+            assertThat(offer.currency()).isEqualTo("TWD");
         });
     }
 

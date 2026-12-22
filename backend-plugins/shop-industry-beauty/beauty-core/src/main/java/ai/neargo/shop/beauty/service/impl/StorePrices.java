@@ -1,0 +1,38 @@
+package ai.neargo.shop.beauty.service.impl;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
+
+import org.springframework.beans.factory.ObjectProvider;
+
+/** 服务项目的当前门店价与主体的收银币种，都现查零售（价格归零售，美业不自定价）。 */
+public final class StorePrices {
+    private final ObjectProvider<ServiceProductFactsPort> products;
+    private final ObjectProvider<MerchantQueryPort> merchants;
+    private final ObjectProvider<MarketPort> markets;
+
+    public StorePrices(ObjectProvider<ServiceProductFactsPort> products, ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MarketPort> markets) {
+        this.products = products;
+        this.merchants = merchants;
+        this.markets = markets;
+    }
+
+    /** 一个 SKU 的商品号与门店价（最小货币单位）。 */
+    public record Price(String goodsNo, long minor) {}
+
+    public Price price(String entity, String store, String sku) {
+        var fact = products.getObject().get(entity, store, sku);
+        return new Price(fact.goodsNo(), fact.priceMinor());
+    }
+
+    /** 币种取主体所在市场（与零售收银同源）。 */
+    public String currency(String entity) {
+        return markets.getObject().find(merchants.getObject().marketOf(entity))
+                .filter(MarketPort.MarketBrief::enabled)
+                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND)).currency();
+    }
+}

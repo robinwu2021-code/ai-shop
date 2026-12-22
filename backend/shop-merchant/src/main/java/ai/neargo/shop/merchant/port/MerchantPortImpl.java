@@ -1860,6 +1860,9 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
      * 状态置 APPLYING，商家在 B 端补完资料后推进。
      */
     private void ensurePayment(String merchantNo, String subject, String settleAccountType) {
+        if (!collectingMerchants.managedHere()) {
+            return;   // 进件由支付服务管，这里不建占位
+        }
         boolean exists = DataScopeContext.executeWithoutScope(() ->
                 collectingMerchants.exists(merchantNo));
         if (exists) {
@@ -2092,8 +2095,8 @@ public class MerchantPortImpl implements MerchantQueryPort, MerchantAdminPort,
     @Override
     @Transactional(transactionManager = ModuleDataSources.PLATFORM_TX_MANAGER)
     public void accruePayQuota(String merchantNo, String storeNo, String channel, long amountMinor) {
-        if (amountMinor <= 0) {
-            return;
+        if (amountMinor <= 0 || !collectingMerchants.managedHere()) {
+            return;   // 额度由支付服务管时这里不累加
         }
         MchPaymentMerchant pm = resolvePayment(merchantNo, storeNo, channel);
         if (pm == null) {

@@ -1,16 +1,19 @@
 package ai.neargo.shop.trade.mapper;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import java.util.Collection;
+import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
  * 门店订单统一退款的计划（订单改造 C8）：借退款义务表 {@code ord_refund_obligation}，一次退款一个 {@code execution_no}（SRX…），
  * 每笔一行。{@code kind} CASH / CARD / COLLECT；{@code source_no} 是被退的收款行号；{@code payload_json} 只放支付单号（JSON 字符串）；
- * {@code authority_proof} 是执行方的单号。
+ * {@code authority_proof} 是执行方的单号；按行退的，第一行的 {@code result_json} 放退哪几行（{@code ServiceLineRefunds}）。
  */
 public interface StoreOrderRefundMapper extends TradeSqlMapper {
 
@@ -25,11 +28,54 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     int insertLeg(String executionNo, String storeOrderNo, String kind, String sourceNo, String currency,
                   long amountMinor, String payOrderNo, String inputHash, String operator, long nextAttemptAt);
 
+    /** 以前付出的钱刚好够这次要退的份数，不用再付：留一行金额 0 的记录，退哪几行照样挂在它上面 */
+    @Insert("""
+            INSERT INTO ord_refund_obligation(tenant_no,execution_no,store_order_no,kind,source_no,currency,amount_minor,
+                state,input_hash,created_by,finished_at)
+            VALUES('MAIN',#{executionNo},#{storeOrderNo},#{kind},#{sourceNo},#{currency},0,'"""
+            + RefundObligationMapper.SKIPPED + """
+            ',#{inputHash},#{operator},#{now})
+            """)
+    int insertNothingToPay(String executionNo, String storeOrderNo, String kind, String sourceNo, String currency,
+                           String inputHash, String operator, long now);
+
+    /** 按行退：退哪几行、走到哪，记在这次退款的第一行上 */
+    @Update("""
+            UPDATE ord_refund_obligation SET result_json=#{json}
+            WHERE tenant_no='MAIN' AND execution_no=#{executionNo} AND deleted=0 ORDER BY id LIMIT 1
+            """)
+    int saveLines(String executionNo, String json);
+
+    /** 退掉的份数与金额记到订单行上；超过买的份数写 0 行 */
+    @Update("""
+            UPDATE ord_item SET refunded_qty=refunded_qty+#{qty},refunded_minor=refunded_minor+#{minor}
+            WHERE id=#{itemId} AND store_order_no=#{storeOrderNo} AND refunded_qty+#{qty}<=qty
+            """)
+    int addRefundedQty(String storeOrderNo, long itemId, int qty, long minor);
+
+    /**
+     * @param plannedMinor 这次计划退的金额
+     * @param paidOutMinor 其中没有失败的（已退成 + 在途）
+     */
+    record LineExecution(String executionNo, String linesJson, long openLegs, long plannedMinor, long paidOutMinor) { }
+
+    /** 这张单按行退过的每一次，先后为序 */
+    @Select("""
+            SELECT execution_no,MAX(result_json) AS lines_json,
+                SUM(CASE WHEN state IN ('PENDING','PROCESSING') THEN 1 ELSE 0 END) AS open_legs,
+                SUM(amount_minor) AS planned_minor,
+                SUM(CASE WHEN state='FAILED' THEN 0 ELSE amount_minor END) AS paid_out_minor
+            FROM ord_refund_obligation
+            WHERE tenant_no='MAIN' AND store_order_no=#{storeOrderNo} AND execution_no LIKE 'SRX%' AND deleted=0
+            GROUP BY execution_no HAVING MAX(result_json) IS NOT NULL ORDER BY MIN(id)
+            """)
+    List<LineExecution> lineExecutions(String storeOrderNo);
+
     /** 带原收款的付款方式、终端退款的状态（{@code terminal_status}，刷卡才有） */
     @Select("""
             SELECT o.id,o.execution_no,o.store_order_no,o.kind,o.source_no,o.currency,o.amount_minor,
                 o.payload_json AS pay_order_no,o.state,o.authority_proof,o.error_code,o.input_hash,
-                p.method,p.pay_channel,t.status AS terminal_status
+                p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
             FROM ord_refund_obligation o
             LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no
             LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof
@@ -74,7 +120,22 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             ) s GROUP BY store_order_no
             </script>
             """)
-    List<RefundState> states(@org.apache.ibatis.annotations.Param("nos") java.util.Collection<String> storeOrderNos);
+    List<RefundState> states(@Param("nos") Collection<String> storeOrderNos);
+
+    /**
+     * 同一张门店订单走售后（{@code RF-}）原路退的线上款：{@code done} 为真只算已退成的，为假连处理中的一起算（占着额度）。
+     * 售后不写负数收款行，统一退款要从这里把它扣掉。
+     */
+    @Select("""
+            <script>
+            SELECT COALESCE(SUM(amount_minor),0) FROM ord_refund_obligation
+            WHERE tenant_no='MAIN' AND store_order_no=#{no} AND kind='CASH' AND execution_no LIKE 'RF-%' AND deleted=0
+                <if test="done"> AND state='SUCCEEDED'</if>
+                <if test="!done"> AND state&lt;&gt;'FAILED'</if>
+            </script>
+            """)
+    long afterSaleRefunds(@Param("no") String storeOrderNo,
+            @Param("done") boolean done);
 
     /** 别的退款还在途、占着这笔收款的金额 */
     @Select("""

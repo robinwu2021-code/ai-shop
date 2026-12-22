@@ -366,4 +366,31 @@ class DiningOrderAuthorityTest {
         assertThat(guest.identity().buyerNo()).isEmpty();
         assertThatThrownBy(() -> service.party(command)).isInstanceOf(BizException.class);
     }
+
+    /** 散客桌：购物车没有会话，代客方必须属于同一张桌单，而且只能由店员下单（不带顾客凭证）。 */
+    @Test
+    void sessionlessTableCartAcceptsOnlyAPartyOfTheSameCheckPlacedByStaff() {
+        var picked = source(
+                List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null).payload();
+        var cart = new CartVO("C", "S", "CHECK", null, null, "OPEN", "POS", "DINE_IN", null, 3L, picked.cart().lines());
+        var payload = new DiningPriceFacts.Payload("E", null, cart, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+        when(parties.party("E", "S", "TABLE")).thenReturn(tableParty("TABLE", "CHECK"));
+        when(parties.party("E", "S", "OTHER")).thenReturn(tableParty("OTHER", "ELSEWHERE"));
+
+        assertThat(service.party(placedFor("TABLE")).partyNo()).isEqualTo("TABLE");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER"))).isInstanceOf(BizException.class);
+    }
+
+    private Command placedFor(String party) {
+        return new Command(new Identity("MAIN", "E", "S", null, "STAFF", party), source, null, "Q",
+                "a".repeat(64), Mode.POSTPAY, null);
+    }
+
+    private static PartyVO tableParty(String number, String check) {
+        return new PartyVO("GUEST", "E", "S", number, null, check, Instant.now().plusSeconds(100),
+                List.of("STAFF_PARTY"), check, null, 0, 0);
+    }
 }

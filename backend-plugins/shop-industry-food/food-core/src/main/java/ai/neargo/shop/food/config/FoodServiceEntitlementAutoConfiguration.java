@@ -34,7 +34,8 @@ import javax.sql.DataSource;
  * Buffet quota and banquet planning are opt-in and require real admission, menu, material, market,
  * quote and capacity owners.
  */
-@AutoConfiguration(after = FoodBusinessOperationsConfiguration.class)
+@AutoConfiguration(after = FoodBusinessOperationsConfiguration.class,
+        afterName = "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration")
 @ConditionalOnProperty(
         name = {"shop.food.enabled", "shop.food.service-entitlements.enabled"},
         havingValue = "true")

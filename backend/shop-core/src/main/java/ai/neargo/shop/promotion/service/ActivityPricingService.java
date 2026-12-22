@@ -33,28 +33,6 @@ public interface ActivityPricingService {
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
 
     /**
-     * Reject unsupported scoped offers without evaluating cashier or fabricated guest audiences.
-     */
-    void rejectUnsupportedCounterChoices(
-            List<CampaignPort.MerchantAmount> groups, Map<String, String> choices);
-
-    void rejectUnsupportedCounterPriceEffects(Collection<String> goodsNos);
-
-    /** A combined-owner evaluation supplies one captured wall clock after acquiring its durable fence. */
-    void rejectUnsupportedCounterChoices(List<CampaignPort.MerchantAmount> groups,
-            Map<String, String> choices, long ownerNowMillis);
-
-    /** Mandatory purchased-goods effects remain forbidden for AUTO, NONE and explicit selections. */
-    void rejectUnsupportedCounterPriceEffects(List<CampaignPort.MerchantAmount> groups, long ownerNowMillis);
-
-    /** The same minimum-price algorithm checks only winning ordinary checkout price sources. */
-    Map<String, Long> ordinaryFlashPrices(
-            String buyerNo, Collection<String> goodsNos, Map<String, Long> competingPrices);
-
-    /** Validate selected local activity rules and hold their roots when called by checkout. */
-    void requireOrdinarySelection(String buyerNo, CampaignPort.Discount selected);
-
-    /**
      * 按商家算自动优惠。
      *
      * @param userNo 买家。<b>受众判断要用它</b>：会员专享的活动对非会员不生效。
@@ -64,9 +42,6 @@ public interface ActivityPricingService {
 
     /** 商品页的活动标签（批 3）：这家店全主体、减钱类的进行中活动 */
     List<ai.neargo.shop.spi.marketing.CampaignPort.ActivityTag> activityTags(String merchantNo);
-
-    /** 这个活动号是不是新模型的（路由把老模型的活动交给新模型记配额之前要先筛掉） */
-    boolean ownsActivity(String activityNo);
 
     /** 每家店命中的全部活动（候选）。见实现上的注释 */
     List<ai.neargo.shop.spi.marketing.CampaignPort.AppliedActivity> candidates(
@@ -84,9 +59,8 @@ public interface ActivityPricingService {
     /** 限时特价：这些商品此刻的活动价。只含命中的 */
     Map<String, Long> flashPrices(String userNo, Collection<String> goodsNos);
 
-    /** Selected local price sources with the same ordinary-checkout trigger checks as the price engine. */
-    Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos,
-            Map<String, Long> competingPrices, boolean ordinary);
+    /** 限时特价连同扣哪个活动的量。只含命中的 */
+    Map<String, CampaignPort.PriceOffer> flashOffers(String userNo, Collection<String> goodsNos);
 
     /** 买赠：这些商品此刻的「买 N 送 M」。只含命中的 */
     Map<String, CampaignPort.GiftRule> giftRules(String userNo, Collection<String> goodsNos);
