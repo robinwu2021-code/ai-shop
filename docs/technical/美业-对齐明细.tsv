@@ -12,8 +12,8 @@ N103	发布服务定义	命名	合规	GET /biz/x/beauty/service-definitions：�
 N103	发布服务定义	端	POST /biz/x/beauty/service-definitions/versions	没有页面在调	未接	Q14
 N103	发布服务定义	命名	合规	POST /biz/x/beauty/service-definitions/versions：命名登记为不合规	不符	Q07
 N104	登记技师	接口	平台 POST /biz/personnel；平台 POST /biz/personnel/account-links	有	一致	
-N105	维护房间、班表与技能	接口	要有	没有	缺	Q04
-N105	维护房间、班表与技能	写表	rsv_personnel_skill rsv_resource rsv_schedule_rule	不写	缺	Q04
+N105	维护房间、班表与技能	接口	GET /biz/x/beauty/resource/list；POST /biz/x/beauty/resource/create；POST /biz/x/beauty/resource/update；GET /biz/x/beauty/schedule/get；POST /biz/x/beauty/schedule/update；GET /biz/x/beauty/skill/list；POST /biz/x/beauty/skill/update	有	一致	
+N105	维护房间、班表与技能	写表	rsv_personnel_skill rsv_resource rsv_resource_bucket rsv_schedule_rule	rsv_personnel_skill rsv_resource rsv_resource_bucket rsv_schedule_rule	一致	
 N106	停用技师	接口	平台 POST /biz/personnel/status-changes	有	一致	
 N106	停用技师	规则	见问题	见问题	缺	Q12
 N107	临时停约	接口	要有	没有	缺	Q09
@@ -27,7 +27,6 @@ N202	查可约时段	读表	rsv_personnel_skill rsv_resource rsv_resource_bucket
 N202	查可约时段	命名	合规	POST /biz/x/beauty/availability/queries：命名登记为不合规	不符	Q07
 N202	查可约时段	H5	POST /mp/x/beauty/availability/queries	没有页面在调	未接	Q15
 N202	查可约时段	命名	合规	POST /mp/x/beauty/availability/queries：命名登记为不合规	不符	Q07
-N202	查可约时段	规则	见问题	见问题	缺	Q04
 N203	试排	接口	POST /biz/x/beauty/appointments/previews；POST /mp/x/beauty/appointments/previews	有	一致	
 N203	试排	写表	bty_appointment_revision	bty_appointment_revision	一致	
 N203	试排	读表	rsv_resource	rsv_resource	一致	
@@ -144,10 +143,17 @@ N307	散客认领	状态	接待操作 SUCCEEDED	字面量	不符	Q19
 N307	散客认领	端	POST /biz/x/beauty/guest-registration/claims	没有页面在调	未接	Q14
 N307	散客认领	命名	合规	POST /biz/x/beauty/guest-registration/claims：命名登记为不合规	不符	Q07
 N307	散客认领	归属	见问题	见问题	不符	Q08
-N308	加项排人	接口	要有	没有	缺	Q01
-N308	加项排人	写表	bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	不写	缺	Q01
-N309	到店后撤单或撤项	接口	要有	没有	缺	Q13
-N309	到店后撤单或撤项	写表	bty_appointment bty_appointment_item bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	不写	缺	Q13
+N308	加项排人	接口	POST /biz/x/beauty/work-order-item/create	有	一致	
+N308	加项排人	写表	bty_appointment bty_appointment_item bty_appointment_revision bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_item bty_appointment_revision bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	一致	
+N308	加项排人	零售或平台接口	IndustryStoreOrderPort.cancel	IndustryStoreOrderPort.cancel	一致	
+N308	加项排人	状态	任务 PENDING	常量	一致	
+N309	到店后撤单或撤项	接口	POST /biz/x/beauty/work-order/cancel	有	一致	
+N309	到店后撤单或撤项	写表	bty_appointment bty_appointment_item bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_item bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	一致	
+N309	到店后撤单或撤项	零售或平台接口	IndustryStoreOrderPort.cancel	IndustryStoreOrderPort.cancel	一致	
+N309	到店后撤单或撤项	状态	任务 VOIDED	常量	一致	
+N309	到店后撤单或撤项	状态	工单 VOIDED	常量	一致	
+N309	到店后撤单或撤项	状态	预约 CANCELLED	常量	一致	
+N309	到店后撤单或撤项	状态	占用 RELEASED	字面量	不符	Q19
 N310	不经预约开工单	接口	POST /biz/x/beauty/work-orders	有	一致	
 N310	不经预约开工单	写表	bty_reception_operation bty_service_submission bty_service_task bty_work_order	bty_reception_operation bty_service_submission bty_service_task bty_work_order	一致	
 N310	不经预约开工单	状态	工单 OPEN	常量	一致	
@@ -162,7 +168,6 @@ N401	送审建单	状态	送审 UNKNOWN	常量	一致
 N401	送审建单	状态	送审 REJECTED	常量	一致	
 N401	送审建单	状态	送审 AWAITING_PAYMENT	常量	一致	
 N401	送审建单	命名	合规	POST /biz/x/beauty/work-order/service-submissions：命名登记为不合规	不符	Q07
-N401	送审建单	端	见问题	见问题	不符	Q03
 N402	收款	接口	零售 POST /biz/payment/offline-records；零售 POST /biz/store-order/terminal-payment/create；零售 POST /biz/store-orders/collections	有	一致	
 N403	付清回写	接口	事件 STORE_ORDER_PAID	有	一致	
 N403	付清回写	写表	bty_service_submission	bty_service_submission	一致	
@@ -190,7 +195,6 @@ N501	开工	状态	步骤 PENDING	常量	一致
 N501	开工	状态	步骤 DOING	常量	一致	
 N501	开工	状态	占用 IN_USE	字面量	不符	Q19
 N501	开工	命名	合规	POST /biz/x/beauty/work-order/task-starts：命名登记为不合规	不符	Q07
-N501	开工	规则	见问题	见问题	不符	Q01
 N502	完成步骤	接口	POST /biz/x/beauty/work-order/step-completions	有	一致	
 N502	完成步骤	写表	bty_service_step bty_service_task	bty_service_step bty_service_task	一致	
 N502	完成步骤	状态	步骤 DONE	常量	一致	
@@ -219,9 +223,7 @@ N601	关单	接口	POST /biz/x/beauty/work-order/closures	有	一致
 N601	关单	写表	bty_appointment bty_work_order	bty_appointment bty_work_order	一致	
 N601	关单	状态	工单 CLOSED	常量	一致	
 N601	关单	状态	预约 COMPLETED	常量	一致	
-N601	关单	端	POST /biz/x/beauty/work-order/closures	没有页面在调	未接	Q14
 N601	关单	命名	合规	POST /biz/x/beauty/work-order/closures：命名登记为不合规	不符	Q07
-N601	关单	权限	见问题	见问题	不符	Q05
 N701	发起退款	接口	零售 POST /biz/store-orders/refunds	有	一致	
 N702	退款回写	接口	事件 STORE_ORDER_REFUNDED	有	一致	
 N702	退款回写	写表	bty_appointment bty_appointment_item bty_service_submission bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	bty_appointment bty_appointment_item bty_service_submission bty_service_task bty_work_order rsv_booking rsv_booking_unit rsv_resource_bucket	一致	
@@ -266,7 +268,6 @@ N907	看工单	接口	GET /biz/x/beauty/work-order；GET /mp/x/beauty/work-order
 N907	看工单	读表	bty_service_step bty_service_task bty_work_order	bty_service_step bty_service_task bty_work_order	一致	
 N907	看工单	H5	GET /mp/x/beauty/work-orders/{workOrderNo}	没有页面在调	未接	Q15
 N907	看工单	命名	合规	GET /mp/x/beauty/work-orders/{workOrderNo}：带路径参数	不符	Q07
-N907	看工单	端	见问题	见问题	不符	Q11
 N908	看我的任务	接口	GET /biz/x/beauty/work-order/my-tasks	有	一致	
 N908	看我的任务	读表	bty_service_task	bty_service_task	一致	
 N908	看我的任务	命名	合规	GET /biz/x/beauty/work-order/my-tasks：命名登记为不合规	不符	Q07

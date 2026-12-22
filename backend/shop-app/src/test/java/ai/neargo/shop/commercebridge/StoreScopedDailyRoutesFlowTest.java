@@ -793,12 +793,16 @@ class StoreScopedDailyRoutesFlowTest {
         String[] o = newModelOwner("15965020121");
         for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/appointment?appointmentNo=A1",
                 "/biz/x/beauty/work-order/bill?workOrderNo=W1", "/biz/x/beauty/store-policies",
-                "/biz/x/beauty/service-definitions", "/biz/personnel",
+                "/biz/x/beauty/service-definitions", "/biz/personnel", "/biz/x/beauty/resource/list",
+                "/biz/x/beauty/schedule/get?personnelNo=P1", "/biz/x/beauty/skill/list?personnelNo=P1",
                 "/biz/stores/" + o[1] + "/appointment-slots"}) {
             JsonNode r = call(o[0], o[1], path);
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
         for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/arrivals",
+                "/biz/x/beauty/work-order-item/create", "/biz/x/beauty/work-order/cancel",
+                "/biz/x/beauty/resource/create", "/biz/x/beauty/resource/update",
+                "/biz/x/beauty/schedule/update", "/biz/x/beauty/skill/update",
                 "/biz/personnel/P1/assignments", "/biz/appointment-slots/SL1/close"}) {
             String body = mvc.perform(post(path).header("Authorization", "Bearer " + o[0]).header("X-Store-No", o[1])
                             .contentType(MediaType.APPLICATION_JSON).content("{}"))

@@ -173,6 +173,8 @@ class Index:
                     self.impl.setdefault(i.strip().split("<")[0], n)
         self.fields = {n: self._fields(head + " " + body) for n, (_, _, head, body) in self.cls.items()}
         self.methods = {n: self._methods(blank_strings(body)) for n, (_, _, _, body) in self.cls.items()}
+        # Controller 先核对门店再给服务的小方法：at(门店).xxx()
+        self.returns = {(n, v): t for n, (_, _, _, body) in self.cls.items() for t, v in re.findall(r"\bprivate (\w+Service) (\w+)\(", body)}
         self.mappers = {}
         for n, (_, _, head, body) in self.cls.items():
             m = re.search(r"extends IndustryTableMapper<(\w+)>", head)
@@ -284,6 +286,10 @@ class Tracer:
                     impl = ix.impl.get(target, target)
                     if call in ix.methods.get(impl, {}):
                         self.follow(impl, call, count, stack + (key,), tables, ports, services, impl != cls)
+            for via, call in re.findall(r"(?<![\w.])(\w+)\(\w+\)\.(\w+)\(", body):
+                impl = ix.impl.get(ix.returns.get((cls, via)))
+                if impl and call in ix.methods[impl]:
+                    self.follow(impl, call, None, stack + (key,), tables, ports, services, True)
             for name in re.findall(r"\bthis::(\w+)", body):
                 if name in ix.methods[cls]:
                     self.follow(cls, name, None, stack + (key,), tables, ports, services, False)

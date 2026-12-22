@@ -89,13 +89,14 @@ public final class BeautyMappers {
 
     /** 预约单；业务事务先锁预约根，再处理项目及安排历史。 */
     public interface AppointmentMapper extends IndustryTableMapper<BtyAppointment> {
-        /** 报表（BAPI-119）：窗口内按状态计数；start_at 以 UTC 存 */
+        /** 报表（BAPI-119）：窗口内按状态计数；start_at 以 UTC 存。到过店再撤的算到店，不算取消。 */
         @Select(
                 """
-                SELECT status AS status, COUNT(*) AS n FROM bty_appointment
+                SELECT CASE WHEN status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CANCELLED}' AND checked_in_at IS NOT NULL
+                THEN '${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}' ELSE status END AS status, COUNT(*) AS n FROM bty_appointment
                 WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
                 AND start_at>=#{from} AND start_at<#{to}
-                GROUP BY status
+                GROUP BY 1
                 """)
         java.util.List<java.util.Map<String, Object>> reportStatusCounts(
                 @Param("entityNo") String entityNo,
@@ -251,6 +252,18 @@ public final class BeautyMappers {
         @Update("UPDATE bty_appointment_item SET status='CANCELLED' WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}"
                 + " AND appointment_no=#{appointmentNo} AND status='CONFIRMED' AND deleted=0")
         int cancelConfirmed(@Param("entityNo") String entityNo, @Param("appointmentNo") String appointmentNo);
+
+        /** 未完成的预约在这个资源上要做的项目（商品号）；占用单元的来源行以预约项号开头。 */
+        @Select("""
+                SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(i.execution_snapshot,'$.goodsNo')) FROM rsv_booking_unit u
+                JOIN bty_appointment_item i ON i.tenant_no=u.tenant_no AND i.entity_no=u.entity_no
+                AND i.appointment_item_no=SUBSTRING_INDEX(u.source_line_ref,':',1) AND i.deleted=0
+                WHERE u.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND u.entity_no=#{entityNo}
+                AND u.resource_no=#{resourceNo} AND u.status IN ('HELD','CONFIRMED') AND u.end_at>#{since}
+                AND u.deleted=0
+                """)
+        List<String> liveGoods(@Param("entityNo") String entityNo, @Param("resourceNo") String resourceNo,
+                @Param("since") LocalDateTime since);
     }
 
     /** 服务工单；调用者在本域短事务按根→任务→子行锁序操作。 */

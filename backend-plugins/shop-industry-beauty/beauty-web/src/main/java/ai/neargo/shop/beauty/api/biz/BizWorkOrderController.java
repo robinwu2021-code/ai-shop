@@ -6,6 +6,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTarget;
 import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTaskTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
+import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
+import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
@@ -17,6 +19,7 @@ import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
+import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
@@ -53,6 +56,13 @@ public class BizWorkOrderController {
     @Autowired
     void setWorkflows(ObjectProvider<ServiceTaskWorkflowService> workflows) {
         this.workflows = workflows;
+    }
+
+    private ObjectProvider<WorkOrderItemService> items;
+
+    @Autowired
+    void setItems(ObjectProvider<WorkOrderItemService> items) {
+        this.items = items;
     }
 
     private final ObjectProvider<StoreDirectoryPort> directories;
@@ -163,6 +173,30 @@ public class BizWorkOrderController {
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return workflows.getObject().closeWorkOrder(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 到店后加一项：body {@code {workOrderNo, expectedRevision, skuNo, personnelNo?, startAt?}}。 */
+    @PostMapping("/work-order-item/create")
+    public WorkOrderDetailVO addItem(
+            @Valid @RequestBody WorkOrderTarget<AddWorkOrderItemReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return items.getObject().addItem(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
+    }
+
+    /** 到店后撤单或撤项（没开工、没付的）：body {@code {workOrderNo, expectedRevision, taskNos, reason}}，{@code taskNos} 空 = 整单。 */
+    @PostMapping("/work-order/cancel")
+    public WorkOrderDetailVO cancelWorkOrder(
+            @Valid @RequestBody WorkOrderTarget<CancelWorkOrderReq> req,
+            @RequestHeader("Idempotency-Key") @Size(max = 128)
+                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
+            @RequestHeader(value = STORE, required = false) String requestedStore) {
+        BookingStoreScope.require(directories, requestedStore);
+        return items.getObject().cancel(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
                 SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody(), idempotencyKey);
     }
 

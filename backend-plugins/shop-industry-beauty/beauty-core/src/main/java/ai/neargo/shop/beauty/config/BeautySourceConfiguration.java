@@ -7,6 +7,7 @@ import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
@@ -70,6 +71,42 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout, clock);
+    }
+
+    /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
+    @Bean
+    ai.neargo.shop.beauty.service.StoreResourceService storeResourceService(
+            AppointmentPersistence db,
+            BookingMappers.ResourceMapper resources,
+            BookingMappers.ScheduleRuleMapper rules,
+            BookingMappers.PersonnelSkillMapper skills,
+            BookingMappers.BucketMapper buckets,
+            BookingMappers.UnitMapper units,
+            BookingMappers.SegmentMapper segments,
+            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel,
+            ai.neargo.shop.beauty.service.impl.ServiceDefinitions definitions,
+            StorePrices prices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ai.neargo.shop.beauty.service.impl.StoreResourceServiceImpl(db, resources, rules, skills, buckets,
+                units, segments, personnel, definitions, prices, clock);
+    }
+
+    /** 到店后加项、撤单撤项（TDD-美业加项撤单与排班维护）。 */
+    @Bean
+    ai.neargo.shop.beauty.service.WorkOrderItemService workOrderItemService(
+            AppointmentPersistence db,
+            AppointmentAccess access,
+            ai.neargo.shop.beauty.service.impl.AppointmentMatching matching,
+            ai.neargo.shop.beauty.service.impl.AppointmentCoordinator coordinator,
+            WorkOrderPreparation preparation,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.TradeBindingMapper bindings,
+            StoreSaleCheckout checkout,
+            ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl(db, access, matching, coordinator,
+                preparation, orders, tasks, bindings, checkout, query, clock);
     }
 
     /** 任务当前绑定的零售门店订单送审：开工闸门按它们付清没有放行（TDD-美业结账改走零售门店订单 规则 5）。 */
@@ -185,7 +222,6 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceSubmissionMapper submissions,
             @Qualifier("beautyReceptionClock") Clock clock,
-            WorkOrderPreparation preparation,
             BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout storeSaleCheckout,
             PricedCheckout pricedCheckout) {
@@ -198,7 +234,6 @@ public class BeautySourceConfiguration {
                 submissions,
                 bindings,
                 clock,
-                preparation,
                 storeSaleCheckout,
                 pricedCheckout);
     }
