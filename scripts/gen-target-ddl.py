@@ -11,6 +11,7 @@
       docs/technical/design/schema/ddl-target/rules.json（规则：拆表、改名、键、注释，一处改）
 产物：docs/technical/design/schema/ddl-target/<库>.sql      目标形态建表语句
       docs/technical/design/schema/ddl-target/changes.tsv   逐项改动（库、表、对象、任务、改动、原、新）
+      docs/technical/design/数据库设计/字段/<库>.md          这几个库的字段文档：字段表与键按目标形态重出，其余文字原样
 
 为什么另放一处而不原地改：05-n_trade.sql 等现行设计 DDL 同时是实体生成器（pre-push 闸门）和十几条
 MySQL 测试的建表来源，等于「现行结构」。目标形态先行于模块迁移，原地改会让它们全部对不上。
@@ -27,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'docs/technical/design/schema/ddl'
 OUT = ROOT / 'docs/technical/design/schema/ddl-target'
+FIELDS = ROOT / 'docs/technical/design/数据库设计/字段'
 RULES = json.loads((OUT / 'rules.json').read_text(encoding='utf-8'))
 LIBS = RULES['libs']  # 库名 -> {file, title}
 
@@ -78,6 +80,7 @@ class Table:
     def __init__(self, name, pre, body, tail):
         self.name, self.pre, self.tail = name, pre, tail
         self.cols, self.keys, self.extra = [], [], []  # extra：CHECK 约束等，原样保留
+        self.old_name, self.new_cols, self.split_from = {}, {}, None  # 给字段文档写「来源」用
         for raw in body:
             line = raw.rstrip().rstrip(',')
             if not line.strip():
@@ -221,6 +224,8 @@ def split_tables(lib):
             t = Table(ext['table'], [''], [], f") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='{ext['comment']}';")
             t.cols = [Col(n, b) for n, b in EXT_HEAD]
             t.cols.append(Col(ref.name, f"{ref.type} COLLATE utf8mb4_bin NOT NULL COMMENT '{spec['ref_comment']}'"))
+            t.split_from = main_name
+            t.new_cols = {c.name: '' for c in t.cols}
             for name in ext['columns']:
                 c = main.col(name)
                 main.cols.remove(c)
@@ -259,6 +264,11 @@ def id_refs(lib):
         c = t.col(spec['column'])
         before = f'{c.name} {c.type}：{c.comment}'
         new = [Col(n['name'], n['definition']) for n in spec['replace_with']]
+        for n in new:
+            if n.type == c.type:  # 类型没变：只是改名
+                t.old_name[n.name] = t.old_name.pop(c.name, c.name)
+            else:
+                t.new_cols[n.name] = f'替代 `{c.name}`'
         idx = t.cols.index(c)
         t.cols[idx:idx + 1] = new
         for k in t.keys:
@@ -411,6 +421,7 @@ def rename_col(table, col, new):
         return
     old = col.name
     col.name = new
+    table.old_name[new] = table.old_name.pop(old, old)
     for k in table.keys:
         k.cols = [re.sub(rf'`{old}`', f'`{new}`', c) for c in k.cols]
     for c in table.cols:  # 生成列表达式里的引用
@@ -462,7 +473,113 @@ def build():
             raise SystemExit(f'rules.json money.rename: 找不到 {item}')
     rows = ['\t'.join(('库', '表', '对象', '任务', '改动', '原', '新'))] + ['\t'.join(c) for c in changes]
     outputs['changes.tsv'] = '\n'.join(rows) + '\n'
+    for lib in libs:
+        path = FIELDS / LIBS[lib.name]['fields_doc']
+        outputs[path] = field_doc(lib, path.read_text(encoding='utf-8'))
     return outputs
+
+
+# ---------- 字段文档：字段表与键按目标形态重出 ----------
+PUBLIC = ('id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'version', 'deleted')
+DOC_MARK = '字段表与「目标形态的键」一行由 `scripts/gen-target-ddl.py` 按[目标形态](../../schema/ddl-target/README.md)重出'
+KEY_LINE = '目标形态的键：'
+ROW = re.compile(r'^\| `(\w+)` \|')
+
+
+def field_doc(lib, text):
+    cfg = LIBS[lib.name]
+    alias = RULES.get('doc_alias', {}).get(lib.name, {})  # 文档小节名 -> 设计 DDL 表名
+    lines = text.split('\n')
+    heads = [i for i, line in enumerate(lines) if line.startswith('## ') or line.startswith('### ')]
+    if DOC_MARK not in text:
+        first = next(i for i, line in enumerate(lines) if line.startswith('状态：'))
+        lines.insert(first + 1, f'2026-12-22：{DOC_MARK}，列名、类型、说明与目标形态 DDL 一致；手改会被覆盖，要改去改 `ddl-target/rules.json`。'
+                     '键以「目标形态的键」为准，「唯一键与索引」一行是当初的设计意图。小节名与设计 DDL 表名不同的，节内注明了 DDL 表名。')
+        heads = [i for i, line in enumerate(lines) if line.startswith('## ') or line.startswith('### ')]
+    blocks, pos = [lines[:heads[0]]], heads + [len(lines)]
+    for a, b in zip(pos, pos[1:]):
+        blocks.append(lines[a:b])
+    section = {}  # 设计 DDL 表名 -> 小节在 blocks 里的下标
+    for n, block in enumerate(blocks[1:], 1):
+        if block[0].startswith('### '):
+            name = block[0][4:].strip()
+            section[alias.get(name, name)] = n
+    sources = {name: existing_sources(blocks[n]) for name, n in section.items()}
+    done, extra = {}, {}  # extra：没有小节的表，插在前一张表的小节后面
+    prev = None
+    for t in lib.tables:
+        main = sources.get(t.split_from, {}) if t.split_from else {}
+        if t.name in section:
+            n = section[t.name]
+            done[n] = render(t, blocks[n], sources[t.name], main, cfg, blocks[n][0][4:].strip())
+            prev = n
+        else:
+            block = [f'### {t.name}', '', t.comment, '']
+            extra.setdefault(prev, []).append(render(t, block, {}, main, cfg, t.name))
+    for name, why in rule('drop_tables', lib).items():
+        if name in section:
+            n = section[name]
+            done[n] = [blocks[n][0], '', f'已从设计里拿掉（2026-12-22，零售任务 T7.5），不建表。去向：{why}', '']
+    out = []
+    for n, block in enumerate(blocks):
+        out += done.get(n, block)
+        for more in extra.get(n, []):
+            out += more
+    for more in extra.get(None, []):
+        out += more
+    return '\n'.join(out)
+
+
+def existing_sources(block):
+    out = {}
+    for line in block:
+        m = ROW.match(line)
+        if m:
+            cell = line.rstrip().rstrip('|').split('|')[-1].strip()
+            out[m.group(1)] = re.split(r'；原名 `|；自 `', cell)[0]
+    return out
+
+
+def render(t, block, own, main, cfg, title):
+    table_at = [i for i, line in enumerate(block) if line.startswith('|')]
+    before = block[1:table_at[0]] if table_at else block[1:]
+    after = [line for line in (block[table_at[-1] + 1:] if table_at else []) if not line.startswith(KEY_LINE)]
+    note = f'设计 DDL 里的表名：`{t.name}`。'
+    before = [line for line in before if line != note]
+    while before and not before[-1].strip():
+        before.pop()
+    while before and not before[0].strip():
+        before.pop(0)
+    if title != t.name:
+        before.append(note)
+    rows = ['| 字段 | 类型 | 说明 | 来源 |', '|---|---|---|---|']
+    for c in t.cols:
+        if c.name in PUBLIC and not cfg.get('fields_doc_public'):
+            continue
+        old = t.old_name.get(c.name, c.name)
+        if c.name in t.new_cols:
+            src = '新增（2026-12-22）' + ('，' + t.new_cols[c.name] if t.new_cols[c.name] else '')
+        else:
+            src = own.get(old) or own.get(c.name) or main.get(old) or ('公共' if c.name in PUBLIC else '设计 DDL')
+            if old != c.name:
+                src += f'；原名 `{old}`'
+            if t.split_from:
+                src += f'；自 `{t.split_from}` 移来'
+        text = c.comment.replace("''", "'").replace('|', '\\|')
+        rows.append(f'| `{c.name}` | {c.type} | {text} | {src} |')
+    uniq = [k for k in t.keys if k.kind == 'UNIQUE KEY']
+    plain = [k for k in t.keys if k.kind == 'KEY']
+    parts = []
+    if uniq:
+        parts.append('唯一 ' + '、'.join(f"`{k.name}`（{' + '.join(k.col_names())}）" for k in uniq))
+    if plain:
+        parts.append('索引 ' + '、'.join(f"`{k.name}`（{' + '.join(k.col_names())}）" for k in plain))
+    key_line = KEY_LINE + ('；'.join(parts) if parts else '只有主键') + '。'
+    while after and not after[0].strip():
+        after.pop(0)
+    while after and not after[-1].strip():
+        after.pop()
+    return [f'### {title}', ''] + before + [''] + rows + [''] + (after + [''] if after else []) + [key_line, '']
 
 
 def gate(argv):
@@ -498,16 +615,16 @@ def main():
     outputs = build()
     stale = []
     for name, text in outputs.items():
-        path = OUT / name
+        path = OUT / name  # 字段文档的键本身就是绝对路径
         if '--check' in sys.argv:
             if not path.exists() or path.read_text(encoding='utf-8') != text:
-                stale.append(name)
+                stale.append(path.name)
         else:
             path.write_text(text, encoding='utf-8')
     if stale:
         sys.exit('目标形态过期：' + '、'.join(stale) + '。重跑 python3 scripts/gen-target-ddl.py')
     rows = outputs['changes.tsv'].count('\n') - 1
-    print(f"{'最新' if '--check' in sys.argv else '已生成'}：{len(outputs) - 1} 个库，{rows} 项改动")
+    print(f"{'最新' if '--check' in sys.argv else '已生成'}：{len(LIBS)} 个库，{rows} 项改动，{len(LIBS)} 份字段文档")
 
 
 if __name__ == '__main__':

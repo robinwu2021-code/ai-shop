@@ -3,23 +3,29 @@
   "libs": {
     "n_base": {
       "file": "01-n_base.sql",
-      "title": "平台基础库"
+      "title": "平台基础库",
+      "fields_doc": "01-平台基础库.md"
     },
     "n_common": {
       "file": "02-n_common.sql",
-      "title": "基础能力库"
+      "title": "基础能力库",
+      "fields_doc": "02-基础能力库.md"
     },
     "n_trade": {
       "file": "05-n_trade.sql",
-      "title": "门店交易库"
+      "title": "门店交易库",
+      "fields_doc": "05-门店交易库.md"
     },
     "n_member": {
       "file": "07-n_member.sql",
-      "title": "会员营销库"
+      "title": "会员营销库",
+      "fields_doc": "07-会员营销库.md"
     },
     "n_report": {
       "file": "13-n_report.sql",
-      "title": "报表库"
+      "title": "报表库",
+      "fields_doc": "13-报表库.md",
+      "fields_doc_public": true
     }
   },
   "drop_tables": {
@@ -1136,6 +1142,11 @@
         "付款成功时间（毫秒时间戳）；堂食点菜单在所属结账单付清时写入，「这张点菜单付没付」由它推出",
         "T7.1",
         "注释随重复状态列去掉而改"
+      ],
+      "ord_store_order_points.points_deduct": [
+        "本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库",
+        "T7.1",
+        "注释对齐归属边界（积分归支付库）"
       ]
     },
     "n_report": {
@@ -1368,5 +1379,32 @@
         "why": "原来存密钥库 sec_key.id；密钥库给业务表引用的是别名"
       }
     ]
+  },
+  "doc_alias": {
+    "n_base": {
+      "sys_agreement_version": "agr_agreement_version",
+      "sys_agreement_consent": "agr_agreement_consent",
+      "guest_session": "usr_guest_session",
+      "sys_ops_staff": "ops_staff"
+    },
+    "n_common": {
+      "core_document_number": "sys_document_number",
+      "pay_operation_audit": "sys_audit_log"
+    },
+    "n_trade": {
+      "trd_cart": "ord_cart",
+      "trd_cart_item": "ord_cart_item",
+      "ord_order": "ord_pay_group",
+      "ord_sub_order": "ord_store_order",
+      "cim_connection": "chn_connection",
+      "cim_resource_mapping": "chn_resource_mapping",
+      "cim_catalog_scope": "chn_catalog_scope",
+      "cim_account": "chn_account",
+      "cim_order": "chn_order",
+      "ful_batch": "cmt_arrival_batch",
+      "mkt_request": "rfq_request",
+      "mkt_request_interest": "rfq_request_interest",
+      "mkt_quote": "rfq_quote"
+    }
   }
 }

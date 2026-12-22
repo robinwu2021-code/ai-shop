@@ -266,6 +266,7 @@ n_trade	ord_after_sale	external_state	T7.4	状态列注释写明取值	外部渠
 n_trade	chn_order	platform_status	T7.4	状态列注释写明取值	平台侧订单状态原值（如已支付、已取消、配送中）	平台侧订单状态：原样存平台给的值（如已支付、已取消、配送中），各平台不同，本系统不枚举、不拿它做判断
 n_trade	ord_store_order	ready_at	T7.1	注释随重复状态列去掉而改	已备好时间（线上订单）；算 progress 的 READY_* 用	已备好时间（线上订单）；履约进度里的「已备好」由它推出
 n_trade	ord_store_order	paid_at	T7.1	注释随重复状态列去掉而改	付款成功时间（毫秒时间戳）	付款成功时间（毫秒时间戳）；堂食点菜单在所属结账单付清时写入，「这张点菜单付没付」由它推出
+n_trade	ord_store_order_points	points_deduct	T7.1	注释对齐归属边界（积分归支付库）	本单抵扣的积分数（平台内部，不下发商家端）；积分账在账务结算库	本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库
 n_trade	prd_goods	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
 n_trade	prd_goods	new_notified_at	T7.2	毫秒数 bigint 改 datetime(3)	new_notified_at bigint	new_notified_at datetime(3)
 n_trade	ord_pay_group	paid_at	T7.2	毫秒数 bigint 改 datetime(3)	paid_at bigint	paid_at datetime(3)

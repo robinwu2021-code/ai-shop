@@ -913,7 +913,7 @@ CREATE TABLE `ord_store_order_points` (
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `store_order_no` varchar(32) COLLATE utf8mb4_bin NOT NULL COMMENT '所属门店订单号（ord_store_order.store_order_no），一张订单至多一行',
   `points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否',
-  `points_deduct` int NOT NULL DEFAULT 0 COMMENT '本单抵扣的积分数（平台内部，不下发商家端）；积分账在账务结算库',
+  `points_deduct` int NOT NULL DEFAULT 0 COMMENT '本单抵扣的积分数（平台内部，不下发商家端）；积分账在支付库',
   `points_deduct_amount` bigint NOT NULL DEFAULT 0 COMMENT '本单积分抵扣金额（分），上限为券后金额 30%，运费不参与',
   `points_granted` tinyint NOT NULL DEFAULT 0 COMMENT '本单积分是否已发放：1 已发、0 未发',
   `points_fee_amount` bigint NOT NULL DEFAULT 0 COMMENT '本单发放积分对应的费用（分），发放时算定、结算时扣',
