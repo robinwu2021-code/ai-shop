@@ -442,7 +442,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     "SELECT COUNT(*) FROM fnb_action_log WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
         });
     }
-    private static void create(JdbcTemplate sql,Class<?> type) {
+    static void create(JdbcTemplate sql,Class<?> type) {
         var info=TableInfoHelper.getTableInfo(type);
         if("true".equals(System.getenv("FOOD_TEST_DISPOSABLE"))
                 && Set.of("fnb_check_cart","fnb_check_cart_item").contains(info.getTableName())) {

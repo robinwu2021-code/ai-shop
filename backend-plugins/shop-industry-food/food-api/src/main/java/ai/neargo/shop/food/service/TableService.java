@@ -13,6 +13,8 @@ import ai.neargo.shop.food.dto.SetStatusTableAreaReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 
@@ -33,6 +35,11 @@ public interface TableService {
             String idempotencyKey);
     TableResultVO setStatusTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             SetStatusTableReq req, String idempotencyKey);
+    /** 门店桌台的占用历史，最近开始的在前。 */
+    default PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
+            TableCommands.OccupancyList query) {
+        throw new UnsupportedOperationException("Table occupancy history is not installed");
+    }
     /** 店员确认已清台：待清 → 空闲；不是待清、版本不对或还有人占着都回冲突。 */
     default TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             long version, String idempotencyKey) {

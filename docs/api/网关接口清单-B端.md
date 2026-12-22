@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1330** 个入口：支付 243、零售 699、餐饮 260、服务业 36、库存 46、平台与通用 46。
+共 **1331** 个入口：支付 243、零售 699、餐饮 261、服务业 36、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -1590,9 +1590,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（260）
+## 餐饮（261）
 
-网关判权：能提前判 260。构建：插件 shop-industry-food 260。生产：未部署 260。
+网关判权：能提前判 261。构建：插件 shop-industry-food 261。生产：未部署 261。
 
 ### x/food/batch（9）
 
@@ -2054,7 +2054,7 @@
 | GET | `/biz/x/food/stores/{storeNo}/tables` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/stores/{storeNo}/tables` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 
-### x/food/table（8）
+### x/food/table（9）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2063,6 +2063,7 @@
 | POST | `/biz/x/food/table/create` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/get` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/list` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
+| POST | `/biz/x/food/table/occupancy/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/set-status` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/share` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableSharingController |
 | POST | `/biz/x/food/table/update` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |

@@ -3,6 +3,9 @@ package ai.neargo.shop.food.config;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.food.service.PrepayTableCarts;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -549,11 +552,12 @@ public class FoodAutoConfiguration {
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
-            ObjectProvider<TableOccupancyOperations> tableOps) {
+            ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
                 kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable)
-                .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable);
+                .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
+                .withPrepayTables(prepayTables::getIfAvailable);
     }
 
     @Bean
@@ -593,11 +597,12 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(FoodTableViewService.class)
     FoodTableViewService foodTableViewService(CheckCartService carts, CheckMapper checks, TableMapper tables,
             GuestSessionMapper sessions, CheckCartMapper cartRows, OrderBatchMapper batches, OrderLineMapper lines,
-            SettlementMapper settlements, ObjectProvider<StoreOperationService> policies) {
+            SettlementMapper settlements, ObjectProvider<StoreOperationService> policies,
+            ObjectProvider<TableOccupancyOperations> tableOps) {
         if (!(carts instanceof CheckCartServiceImpl local))
             throw new IllegalStateException("Table view requires the local cart service");
         return new FoodTableViewServiceImpl(local, checks, tables, sessions, cartRows, batches, lines, settlements,
-                Clock.systemUTC()).withPolicies(policies.getIfAvailable());
+                Clock.systemUTC()).withPolicies(policies.getIfAvailable()).withOccupancies(tableOps::getIfAvailable);
     }
 
     @Bean
@@ -629,6 +634,15 @@ public class FoodAutoConfiguration {
         return new TableOccupancyOperations(areas, tables, occupancy, operations, reservationTables, industry,
                 industryManager, json, (entity, store, table, actor) ->
                         sessions.getObject().revokeUnseatedSessions(entity, store, table, actor));
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(PrepayTableOccupancy.class)
+    PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
+            TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts) {
+        return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC()), tables,
+                carts::getIfAvailable);
     }
 
     @Bean

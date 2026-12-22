@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.CreateTableReq;
 import ai.neargo.shop.food.dto.ListTablesQuery;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.FoodTableViewService;
@@ -105,6 +106,15 @@ public class BizTableController {
         var context = scope.current(request);
         return service.setStatusTable(context.merchantNo(), context.currentStoreNo(), req.tableNo(),
                 SecurityUtils.currentUserNo(), req.change(), key);
+    }
+
+    /** 桌台占用历史：谁占的、几点到几点、为什么结束。 */
+    @PostMapping("/biz/x/food/table/occupancy/list")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
+    public PageData<TableOccupancyVO> listOccupancies(@Valid @RequestBody TableCommands.OccupancyList req,
+            HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
     }
 
     /** 店员确认已清台：待清 → 空闲。服务员就能点，不需要桌台配置权限。 */

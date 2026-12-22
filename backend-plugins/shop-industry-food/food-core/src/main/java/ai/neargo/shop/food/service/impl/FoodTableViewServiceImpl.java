@@ -4,8 +4,6 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
-import ai.neargo.shop.food.dto.GetPolicyQuery;
-import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.dto.TableContracts.BatchRef;
 import ai.neargo.shop.food.dto.TableContracts.CartRef;
 import ai.neargo.shop.food.dto.TableContracts.SettlementRef;
@@ -28,16 +26,18 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.StoreOperationService;
 
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
-import tools.jackson.databind.json.JsonMapper;
+import java.util.function.Supplier;
 
 /**
  * 桌面同步（TDD-餐饮点餐事件与旁路 P3）。会话核验交给购物车服务（同一套规则），这里只读、只拼摘要：
@@ -46,7 +46,6 @@ import tools.jackson.databind.json.JsonMapper;
 public class FoodTableViewServiceImpl implements FoodTableViewService {
     private static final String CHECK_PREFIX = "CHECK:";
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final CheckCartServiceImpl carts;
     private final CheckMapper checks;
     private final TableMapper tables;
@@ -102,51 +101,37 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
             var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, batchNo));
-            return batch == null || batch.getCheckNo() != null ? null : frozenTable(batch.getFrozenRequest());
+            return batch == null || batch.getCheckNo() != null ? null : PrepayDiningBatches.tableOf(batch.getFrozenRequest());
         });
     }
 
     private StoreOperationService policies;
 
-    /** 装上后先付用餐时长按门店设定（{@link StoreTradingOptions#PREPAY_DINING_MINUTES}）；不装或读不到按预设值。 */
+    /** 装上后先付用餐时长按门店设定（{@code StoreTradingOptions.PREPAY_DINING_MINUTES}）；不装或读不到按预设值。 */
     public FoodTableViewServiceImpl withPolicies(StoreOperationService policies) {
         this.policies = policies;
         return this;
     }
 
-    private Duration prepayDiningWindow(String entity, String store) {
-        List<String> capabilities = null;
-        if (policies != null) {
-            try {
-                capabilities = policies.getPolicy(entity, store, new GetPolicyQuery(null)).capabilities();
-            } catch (RuntimeException missingOrInvalid) {
-                // 门店没有设定或设定坏了：桌台图照样出，用预设时长
-            }
-        }
-        return Duration.ofMinutes(StoreTradingOptions.prepayDiningMinutes(capabilities));
+    private Supplier<TableOccupancyOperations> occupancies = () -> null;
+
+    /** 装上后以进行中的先付占用为准，没有占用行的旧单仍按批次推算；不装只按批次推算。 */
+    public FoodTableViewServiceImpl withOccupancies(Supplier<TableOccupancyOperations> occupancies) {
+        this.occupancies = occupancies;
+        return this;
     }
 
     @Override
     public Set<String> prepayDiningTables(String entity, String store) {
         if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var window = prepayDiningWindow(entity, store);
+        var dining = new PrepayDiningBatches(batches, policies, clock);
+        var tables = occupancies.get();
         return DataScopeContext.executeWithoutScope(() -> {
             Set<String> result = new HashSet<>();
-            batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
-                            .select(FnbOrderBatch::getFrozenRequest)
-                            .eq(FnbOrderBatch::getEntityNo, entity)
-                            .eq(FnbOrderBatch::getStoreNo, store)
-                            .eq(FnbOrderBatch::getPayMode, "PREPAY")
-                            .eq(FnbOrderBatch::getFulfillment, "DINE_IN")
-                            .isNull(FnbOrderBatch::getCheckNo)
-                            .and(w -> w.eq(FnbOrderBatch::getStatus, "BOUND")
-                                    .or(x -> x.eq(FnbOrderBatch::getStatus, "ACCEPTED")
-                                            .ge(FnbOrderBatch::getAcceptedAt, now.minus(window)))))
-                    .forEach(b -> {
-                        var table = frozenTable(b.getFrozenRequest());
-                        if (table != null) result.add(table);
-                    });
+            if (tables != null) result.addAll(tables.prepayTables(entity, store));
+            dining.dining(entity, store).stream().map(b -> PrepayDiningBatches.tableOf(b.getFrozenRequest()))
+                    .filter(Objects::nonNull).forEach(result::add);
             // 会话的权限是 JSON 文字（有的库读回来还包一层引号），认得出 TABLE_CART 就算先付桌码会话
             sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery()
                             .select(FnbGuestSession::getTableNo, FnbGuestSession::getScope)
@@ -161,12 +146,6 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
                     .forEach(g -> result.add(g.getTableNo()));
             return result;
         });
-    }
-
-    private static String frozenTable(String frozen) {
-        if (frozen == null) return null;
-        var node = JSON.readTree(frozen).get("tableNo");
-        return node == null || node.isNull() || node.asString().isBlank() ? null : node.asString();
     }
 
     private TableViewVO view(FnbGuestSession guest) {

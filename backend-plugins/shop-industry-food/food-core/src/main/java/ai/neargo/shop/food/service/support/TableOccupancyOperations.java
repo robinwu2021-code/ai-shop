@@ -17,6 +17,7 @@ import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.TableOccupancyPolicy;
 import ai.neargo.shop.food.policy.TableResourceLocks;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Duration;
 import java.time.Instant;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -228,7 +231,7 @@ public final class TableOccupancyOperations {
             if (checkExists.test(entity, checkNo)) {
                 return;
             }
-            endOccupancies(occupancies.activeForCheck(entity, checkNo));
+            endOccupancies(occupancies.activeForCheck(entity, checkNo), "COMPENSATED");
             touch(entity, locked, actor, IDLE);
         });
     }
@@ -273,7 +276,7 @@ public final class TableOccupancyOperations {
                     return;
                 }
                 var locked = locks.lock(entity, store, tableNos(still), null, false);
-                endOccupancies(still);
+                endOccupancies(still, "CLEARED");
                 touch(entity, locked, "SYSTEM", FnbTable.TO_CLEAN);
             });
             ended++;
@@ -357,7 +360,7 @@ public final class TableOccupancyOperations {
         String mode = mode(active);
         var allocation = allocation(entity, targetRows, owner.partySize(), mode, owner.checkNo(), null);
         occupy(owner, allocation, mode, actor);
-        endOccupancies(active);
+        endOccupancies(active, "MOVED");
         touch(entity, locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, action, key, hash, expected, actor, reason, "RECOVERING");
     }
@@ -390,7 +393,7 @@ public final class TableOccupancyOperations {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
         }
-        endOccupancies(live.stream().filter(row -> occupancyNos.contains(row.getOccupancyNo())).toList());
+        endOccupancies(live.stream().filter(row -> occupancyNos.contains(row.getOccupancyNo())).toList(), "CLEARED");
         touch(entity, locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, "CLEAR", key, hash, expected, actor, reason, "RECOVERING");
     }
@@ -407,7 +410,7 @@ public final class TableOccupancyOperations {
             String reason) {
         var still = active(owner.entityNo(), owner.checkNo());
         var locked = locks.lock(owner.entityNo(), owner.storeNo(), tableNos(still), null, false);
-        endOccupancies(still);
+        endOccupancies(still, "CLEARED");
         touch(owner.entityNo(), locked, actor, FnbTable.TO_CLEAN);
         record(owner, resultVersion, operationNo, "CLEAR", key, hash, expected, actor, reason, "APPLIED");
     }
@@ -423,9 +426,96 @@ public final class TableOccupancyOperations {
                 return;
             }
             var locked = locks.lock(entity, store, tableNos(still), null, false);
-            endOccupancies(active(entity, checkNo));
+            endOccupancies(active(entity, checkNo), "RELEASED");
             touch(entity, locked, actor, FnbTable.TO_CLEAN);
         });
+    }
+
+    // ---------- 先付桌 ----------
+
+    /** 先付桌的一段占用在哪张桌：补做扫描按 id 翻页。 */
+    public record PrepayTable(long id, String entityNo, String storeNo, String tableNo) {
+    }
+
+    /** 这张桌有没有进行中的先付占用；只读，不加锁。 */
+    public boolean prepayOccupied(String entity, String tableNo) {
+        return occupancies.selectCount(openPrepay().eq(FnbTableOccupancy::getEntityNo, entity)
+                .eq(FnbTableOccupancy::getTableNo, tableNo)) > 0;
+    }
+
+    /** 门店里有进行中先付占用的桌。 */
+    public List<String> prepayTables(String entity, String store) {
+        var numbers = occupancies.selectList(openPrepay().eq(FnbTableOccupancy::getEntityNo, entity)).stream()
+                .map(FnbTableOccupancy::getTableNo).distinct().toList();
+        return tableRows(entity, store, numbers).stream().map(FnbTable::getTableNo).toList();
+    }
+
+    /** 进行中的先付占用，按 id 翻页（{@code after} 之后）。 */
+    public List<PrepayTable> prepayAfter(long after, int limit) {
+        return occupancies.selectList(openPrepay().gt(FnbTableOccupancy::getId, after)
+                        .orderByAsc(FnbTableOccupancy::getId).last("LIMIT " + Math.max(1, limit)))
+                .stream().map(row -> {
+                    var table = tables.selectOne(Wrappers.<FnbTable>lambdaQuery()
+                            .eq(FnbTable::getEntityNo, row.getEntityNo())
+                            .eq(FnbTable::getTableNo, row.getTableNo()));
+                    return new PrepayTable(row.getId(), row.getEntityNo(),
+                            table == null ? null : table.getStoreNo(), row.getTableNo());
+                }).toList();
+    }
+
+    private static LambdaQueryWrapper<FnbTableOccupancy> openPrepay() {
+        return Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getSourceKind, FnbTableOccupancy.PREPAY)
+                .isNull(FnbTableOccupancy::getEndedAt);
+    }
+
+    /**
+     * 先付单占桌：桌上没有进行中的占用才写一行，占座数按桌台座位数。锁住桌之后再问一次 {@code stillDining}，
+     * 免得跟同时发生的撤单、到时错开。
+     */
+    public void openPrepay(String entity, String store, String tableNo, String batchNo, LocalDateTime startedAt,
+            BooleanSupplier stillDining) {
+        inIndustry(() -> {
+            var locked = locks.lock(entity, store, List.of(tableNo), null, false);
+            if (!occupancies.activeForTable(entity, tableNo).isEmpty() || !stillDining.getAsBoolean()) {
+                return;
+            }
+            var row = new FnbTableOccupancy();
+            row.setEntityNo(entity);
+            row.setSourceKind(FnbTableOccupancy.PREPAY);
+            row.setSourceNo(batchNo);
+            row.setOccupancyNo(BizKey.next("FOCC"));
+            row.setTableNo(tableNo);
+            row.setSeats(Math.max(1, locked.getFirst().getCapacity()));
+            row.setStartedAt(startedAt == null ? now() : startedAt);
+            row.setSharingMode("EXCLUSIVE");
+            initialize(row);
+            occupancies.insert(row);
+            touch(entity, locked, "SYSTEM", IDLE);
+        });
+    }
+
+    /**
+     * 结束先付占用。{@code verdict} 在锁住桌之后回答：还在用餐为空，否则是结束原因——EXPIRED 客人用过桌，
+     * 转待清、撤扫码会话；COMPENSATED 没付成，桌直接空闲、会话留着可以重新下单。返回写下的结束原因。
+     */
+    public String endPrepay(String entity, String store, String tableNo,
+            Function<FnbTableOccupancy, String> verdict) {
+        var ended = new AtomicReference<String>();
+        inIndustry(() -> {
+            var locked = locks.lock(entity, store, List.of(tableNo), null, false);
+            var open = occupancies.activeForTable(entity, tableNo).stream()
+                    .filter(row -> FnbTableOccupancy.PREPAY.equals(row.getSourceKind())).toList();
+            String reason = open.isEmpty() ? null : verdict.apply(open.getFirst());
+            if (reason == null) {
+                return;
+            }
+            boolean left = "EXPIRED".equals(reason);
+            endOccupancies(open, reason);
+            touch(entity, locked, "SYSTEM", left ? FnbTable.TO_CLEAN : IDLE, left);
+            ended.set(reason);
+        });
+        return ended.get();
     }
 
     /** 预点单那一步有了结果：把还在 RECOVERING 的操作记录改成 APPLIED 或 FAILED。 */
@@ -483,6 +573,8 @@ public final class TableOccupancyOperations {
             var row = new FnbTableOccupancy();
             row.setEntityNo(owner.entityNo());
             row.setCheckNo(owner.checkNo());
+            row.setSourceKind(FnbTableOccupancy.CHECK);
+            row.setSourceNo(owner.checkNo());
             row.setOccupancyNo(BizKey.next("FOCC"));
             row.setTableNo(target.getKey());
             row.setSeats(target.getValue());
@@ -493,8 +585,9 @@ public final class TableOccupancyOperations {
         }
     }
 
-    private void endOccupancies(List<FnbTableOccupancy> active) {
+    private void endOccupancies(List<FnbTableOccupancy> active, String reason) {
         for (var row : active) {
+            row.setEndReason(reason);
             row.setEndedAt(now());
             if (row.getVersion() == Long.MAX_VALUE || occupancies.updateById(row) != 1) {
                 throw BizException.of(ErrorCode.CONFLICT);
@@ -504,6 +597,10 @@ public final class TableOccupancyOperations {
 
     /** 按占台更新翻台。空出来的桌落 vacant：客人用过的待清，开台没成功的直接空闲；已经待清的留着等店员确认。 */
     private void touch(String entity, List<FnbTable> locked, String actor, String vacant) {
+        touch(entity, locked, actor, vacant, true);
+    }
+
+    private void touch(String entity, List<FnbTable> locked, String actor, String vacant, boolean guestsLeft) {
         for (var table : locked) {
             boolean empty = occupancies.activeForTable(entity, table.getTableNo()).isEmpty();
             if (!empty) {
@@ -515,7 +612,7 @@ public final class TableOccupancyOperations {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             // 扫码会话不在行业库：行业事务提交后再通知，行业事务回滚时桌并没有空出。
-            if (empty) {
+            if (empty && guestsLeft) {
                 afterCommit(() -> vacated.accept(entity, table.getStoreNo(), table.getTableNo(), actor));
             }
         }

@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.impl;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
@@ -1477,6 +1478,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || "BOUND".equals(bound.getStatus()) && !prepaidDineIn(bound)) {
             carts.closePlaced(bound.getEntityNo(), bound.getStoreNo(), bound.getCartNo(), bound.getOperatorNo());
         }
+        prepayTableChanged(bound);
         // 限量转成已消耗也在受理提交之后、限量自己的事务里；没转成时额度仍是「已占」，可售数量不受影响，由补做转正。
         if ("ACCEPTED".equals(bound.getStatus())) {
             sql(() -> write.execute(tx -> quotas.consume(bound.getEntityNo(), bound.getStoreNo(),
@@ -1573,6 +1575,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (!expired) return false;
         sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
         carts.unlockPlacement(entity, store, batch.getCartNo(), "SYSTEM");
+        prepayTableChanged(batch);
         return true;
     }
 
@@ -1600,6 +1603,20 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     public DiningOrderServiceImpl withTables(Supplier<TableOccupancyOperations> tableOps) {
         this.tableOps = tableOps;
         return this;
+    }
+
+    private Supplier<PrepayTableOccupancy> prepayTables = () -> null;
+
+    /** 装上后先付堂食单占桌、没付成时放桌。 */
+    public DiningOrderServiceImpl withPrepayTables(Supplier<PrepayTableOccupancy> prepayTables) {
+        this.prepayTables = prepayTables;
+        return this;
+    }
+
+    private void prepayTableChanged(FnbOrderBatch batch) {
+        var tables = prepaidDineIn(batch) ? prepayTables.get() : null;
+        if (tables != null)
+            tables.afterBatchChanged(batch.getEntityNo(), batch.getStoreNo(), batch.getFrozenRequest());
     }
 
     private void requireReady(String entity, String store, String tableNo) {

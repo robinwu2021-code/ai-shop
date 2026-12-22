@@ -6,6 +6,7 @@ import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import java.util.function.Supplier;
 
 /**
@@ -38,6 +39,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withReservations(Supplier<ai.neargo.shop.food.service.ReservationService> source){reservations=source;return this;}
     private Supplier<ai.neargo.shop.food.service.QueueService> queues=()->null;
     public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
+    private Supplier<PrepayTableOccupancy> prepayTables=()->null;
+    public FoodMaintenanceServiceImpl withPrepayTables(Supplier<PrepayTableOccupancy> source){prepayTables=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     /** 停在结帐中多久算中断：正常发起结帐几秒内就会落下结帐单。 */
@@ -77,7 +80,10 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 int moves = local.recoverTableOperations(OPENING_GRACE, limit);
                 // 停在结帐中、又没有进行中结帐单的预点单退回开着（发起结帐后中断）。
                 int settling = local.recoverSettling(SETTLING_GRACE, limit);
-                yield new Report(local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings + settling, 0);
+                // 先付桌用餐时长到了的结束占用转待清，漏写的占用补上。
+                var prepaid = prepayTables.get();
+                int dining = prepaid == null ? 0 : prepaid.recover(limit);
+                yield new Report(dining + local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings + settling, 0);
             }
         };
     }

@@ -21,18 +21,23 @@ import ai.neargo.shop.food.dto.SetStatusTableAreaReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
+import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -383,6 +388,55 @@ public class TableServiceImpl implements TableService {
             tableChanged(row, actorNo, "SET_STATUS_TABLE", reason, before, key);
             return new TableResultVO(tableView(row));
         });
+    }
+
+    private TableOccupancyMapper occupancies;
+
+    /** 占用历史只读；写入口在 TableOccupancyOperations。 */
+    @Autowired(required = false)
+    public void setOccupancies(TableOccupancyMapper occupancies) {
+        this.occupancies = occupancies;
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly=true)
+    public PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
+            TableCommands.OccupancyList query) {
+        scope(entityNo, storeNo);
+        int page = query.page() == null ? 1 : query.page();
+        int size = query.size() == null ? 20 : query.size();
+        if (page < 1 || size < 1 || size > 100
+                || query.from() != null && query.to() != null && !query.from().isBefore(query.to())) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        List<String> numbers;
+        if (query.tableNo() != null) {
+            identifier(query.tableNo());
+            numbers = List.of(findTable(entityNo, storeNo, query.tableNo(), false).getTableNo());
+        } else {
+            numbers = tables.selectList(tableFilter(entityNo, storeNo)).stream().map(FnbTable::getTableNo).toList();
+        }
+        if (numbers.isEmpty()) return PageData.of(List.of(), 0, page, size);
+        var filter = Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entityNo)
+                .in(FnbTableOccupancy::getTableNo, numbers)
+                .lt(query.to() != null, FnbTableOccupancy::getStartedAt, utc(query.to()))
+                .and(query.from() != null, w -> w.isNull(FnbTableOccupancy::getEndedAt)
+                        .or().gt(FnbTableOccupancy::getEndedAt, utc(query.from())))
+                .orderByDesc(FnbTableOccupancy::getStartedAt).orderByDesc(FnbTableOccupancy::getId);
+        var result = occupancies.selectPage(new Page<FnbTableOccupancy>(page, size), filter);
+        return PageData.of(result.getRecords().stream().map(row -> new TableOccupancyVO(row.getTableNo(),
+                        row.getSourceKind(), row.getSourceNo() == null ? row.getCheckNo() : row.getSourceNo(),
+                        row.getSeats(), instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason()))
+                .toList(), result.getTotal(), page, size);
+    }
+
+    private static LocalDateTime utc(Instant at) {
+        return at == null ? null : LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+    }
+
+    private static Instant instant(LocalDateTime at) {
+        return at == null ? null : at.toInstant(ZoneOffset.UTC);
     }
 
     @Override

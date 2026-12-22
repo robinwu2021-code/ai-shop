@@ -15,6 +15,8 @@ import ai.neargo.shop.food.dto.SetStatusTableAreaReq;
 import ai.neargo.shop.food.dto.SetStatusTableReq;
 import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
+import ai.neargo.shop.food.dto.TableCommands;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.TableService;
@@ -89,6 +91,12 @@ public class RemoteTableService implements TableService {
             SetStatusTableReq req, String key) {
         return invoke(() -> api.setStatusTable(new TableInternalApi.TableStatusCommand(
                 entityNo, currentStoreNo, tableNo, actorNo, key, req)));
+    }
+    @Override
+    public PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
+            TableCommands.OccupancyList query) {
+        return invoke(() -> api.listOccupancies(
+                new TableInternalApi.TableOccupancyLookup(entityNo, storeNo, query)));
     }
     @Override
     public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,

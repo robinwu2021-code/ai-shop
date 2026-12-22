@@ -177,20 +177,28 @@ CREATE TABLE `fnb_table_occupancy` (
   `deleted` tinyint NOT NULL DEFAULT '0' COMMENT 'BaseEntity逻辑删除；签核和事实表禁止业务归档覆盖历史',
   `occupancy_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '占用号',
   `table_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '桌号',
-  `check_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '台账号',
-  `seats` int NOT NULL COMMENT '占座数',
+  `check_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '预点单编号；先付后吃的占用没有预点单，为空',
+  `source_kind` varchar(16) NOT NULL DEFAULT 'CHECK' COMMENT '谁占的：CHECK 预点单、PREPAY 先付后吃',
+  `source_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源编号：预点单编号，或先付的第一张批次编号',
+  `seats` int NOT NULL COMMENT '占座数；先付后吃不问人数，按桌台座位数填',
   `started_at` datetime(3) NOT NULL COMMENT '开始',
   `ended_at` datetime(3) DEFAULT NULL COMMENT '结束',
+  `end_reason` varchar(24) DEFAULT NULL COMMENT '结束原因：CLEARED 清台、MOVED 换桌或并桌、RELEASED 放台、EXPIRED 用餐时长到了、COMPENSATED 开台没成功；进行中为空',
+  `open_prepay_table_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `source_kind` = 'PREPAY' AND `ended_at` IS NULL AND `deleted` = 0 THEN `table_no` END) VIRTUAL COMMENT '自动算出：先付占用进行中时等于桌台编号；用来保证每桌只有一行',
   `resource_claim_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '资源仲裁号',
   `sharing_mode` varchar(16) NOT NULL DEFAULT 'EXCLUSIVE' COMMENT 'EXCLUSIVE / SHARED; occupancy arbitration mode, not a payment state',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_food_1` (`occupancy_no`),
+  UNIQUE KEY `uk_table_occupancy_open_prepay` (`entity_no`,`open_prepay_table_no`),
+  KEY `ix_table_occupancy_open` (`ended_at`,`started_at`),
   KEY `ix_food_audit` (`entity_no`,`created_at`,`id`),
   KEY `ix_food_ref_1` (`entity_no`,`table_no`,`id`),
   KEY `ix_food_ref_2` (`entity_no`,`check_no`,`id`),
   CONSTRAINT `ck_fnb_occupancy_sharing_mode` CHECK ((`sharing_mode` in (_latin1'EXCLUSIVE',_latin1'SHARED'))),
+  CONSTRAINT `ck_fnb_table_occupancy_source` CHECK ((`source_kind` = 'CHECK' AND `check_no` IS NOT NULL) OR (`source_kind` = 'PREPAY' AND `check_no` IS NULL AND `source_no` IS NOT NULL)),
+  CONSTRAINT `ck_fnb_table_occupancy_end` CHECK (`end_reason` IS NULL OR `ended_at` IS NOT NULL),
   CONSTRAINT `fnb_table_occupancy_chk_1` CHECK ((`seats` > 0))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='占桌关系';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='桌台占用：每占用一次一行，结束后留作历史，不删行；桌台现在的状态在 fnb_table';
 
 CREATE TABLE `fnb_table_operation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT 'BaseEntity自增物理主键，不对外不进URL',
