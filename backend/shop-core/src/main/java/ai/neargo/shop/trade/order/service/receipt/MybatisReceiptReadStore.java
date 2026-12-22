@@ -6,13 +6,11 @@ import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.order.entity.OrdShipment;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
-import ai.neargo.shop.trade.order.mapper.ShipmentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,53 +22,37 @@ import java.util.Set;
 
 /** All fulfillment reads follow the child lock; explicit buyer checks replace ambient data-scope assumptions. */
 @Component
-public class MybatisReceiptReadStore implements ReceiptReadStore {
+public class MybatisReceiptReadStore {
     private static final Set<String> DISPATCH_EVENTS = Set.of("SHIPPED", "SHIP_BY_MERCHANT", "VERIFIED",
             "ARRIVED_AT_PICKUP", "DELIVERED_BY_MERCHANT");
     private final StatusCasMapper locks;
-    private final ShipmentMapper shipments;
     private final OrderItemMapper items;
     private final PaymentMapper payments;
     private final OrderStatusLogMapper logs;
     private final AfterSaleMapper afterSales;
     private final StoreOrderMapper sourceOwnership;
 
-    public MybatisReceiptReadStore(StatusCasMapper locks, ShipmentMapper shipments, OrderItemMapper items,
+    public MybatisReceiptReadStore(StatusCasMapper locks, OrderItemMapper items,
                                   PaymentMapper payments, OrderStatusLogMapper logs, AfterSaleMapper afterSales) {
-        this(locks, shipments, items, payments, logs, afterSales, null);
+        this(locks, items, payments, logs, afterSales, null);
     }
 
     @Autowired
-    public MybatisReceiptReadStore(StatusCasMapper locks, ShipmentMapper shipments, OrderItemMapper items,
+    public MybatisReceiptReadStore(StatusCasMapper locks, OrderItemMapper items,
                                   PaymentMapper payments, OrderStatusLogMapper logs, AfterSaleMapper afterSales,
                                   StoreOrderMapper sourceOwnership) {
         this.sourceOwnership = sourceOwnership;
         this.locks = locks;
-        this.shipments = shipments;
         this.items = items;
         this.payments = payments;
         this.logs = logs;
         this.afterSales = afterSales;
     }
 
-    @Override
     public OrdSubOrder findOrder(String no) {
         return DataScopeContext.executeWithoutScope(() -> locks.lockOrder(no));
     }
 
-    @Override
-    public OrdShipment findShipment(String no) {
-        return DataScopeContext.executeWithoutScope(() -> shipments.selectOne(
-                Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getShipmentNo, no).last("LIMIT 1")));
-    }
-
-    @Override
-    public List<OrdShipment> shipmentsOf(String no) {
-        return DataScopeContext.executeWithoutScope(() -> shipments.selectList(
-                Wrappers.<OrdShipment>lambdaQuery().eq(OrdShipment::getSubOrderNo, no).orderByAsc(OrdShipment::getId)));
-    }
-
-    @Override
     public List<OrdItem> itemsOf(String no) {
         return DataScopeContext.executeWithoutScope(() -> items.selectList(
                 Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, no).orderByAsc(OrdItem::getId)));
@@ -103,17 +85,8 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
                 order.getStoreOrderNo()) > 0);
     }
 
-    @Override
-    public boolean dispatched(OrdSubOrder order, OrdShipment shipment) {
-        List<OrdItem> bound = itemsOf(order.getStoreOrderNo()).stream()
-                .filter(i -> shipment.getShipmentNo().equals(i.getShipmentNo())).toList();
-        return OrdSubOrder.FULFILLING.equals(order.getStatus()) && !bound.isEmpty()
-                && bound.stream().allMatch(OrderCompletion::fullyShipped)
-                && fulfillmentLogs(order.getStoreOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
-    }
-
-    /** Old rows without ord_shipment still need persisted physical fulfillment, rather than payment alone. */
-    public boolean legacyFulfilled(OrdSubOrder order) {
+    /** 真的发出去了：有快递单号，或有商家的实际履约流水；只付了款不算。 */
+    public boolean dispatched(OrdSubOrder order) {
         if (!OrdSubOrder.FULFILLING.equals(order.getStatus())) {
             return false;
         }
@@ -123,7 +96,7 @@ public class MybatisReceiptReadStore implements ReceiptReadStore {
         return express || fulfillmentLogs(order.getStoreOrderNo()).stream().anyMatch(MybatisReceiptReadStore::physical);
     }
 
-    /** Latest dispatch fact preserves the existing 15-day fallback while excluding service payment events. */
+    /** 改单号不写发货流水，所以不会重新计时。Latest dispatch fact preserves the existing 15-day fallback while excluding service payment events. */
     public Long shippedAt(String no) {
         return fulfillmentLogs(no).stream().filter(MybatisReceiptReadStore::physical)
                 .map(OrdStatusLog::getAt).filter(at -> at != null).max(Long::compareTo).orElse(null);

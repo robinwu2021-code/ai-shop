@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.foodclient.RemoteDiningOrderService;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
+import jakarta.validation.Validation;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,5 +76,22 @@ class StaffOrderTransportTest {
             assertThatThrownBy(() -> json.readValue(forged, CreateStaffDiningOrderReq.class))
                     .isInstanceOf(RuntimeException.class);
         }
+    }
+    /** 整单备注最多 200 字、不能换行；两个入口同一套规则，空白当没填。 */
+    @Test void orderNoteIsBoundedAndAbsentWhenBlank() {
+        assertThat(noted("  ")).isEqualTo(REQUEST);
+        assertThat(JsonMapper.builder().build().writeValueAsString(noted(" "))).doesNotContain("note");
+        assertThat(noted("赶时间").order().note()).isEqualTo("赶时间");
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            assertThat(validator.validate(noted("字".repeat(200)))).isEmpty();
+            for (String bad : new String[]{"字".repeat(201), "赶时间\n少辣"}) {
+                assertThat(validator.validate(noted(bad))).hasSize(1);
+                assertThat(validator.validate(noted(bad).order())).hasSize(1);
+            }
+        }
+    }
+    private static CreateStaffDiningOrderReq noted(String note) {
+        return new CreateStaffDiningOrderReq("BUYER", "CART", 3, "QUOTE", "a".repeat(64), "POSTPAY", null, null, note);
     }
 }

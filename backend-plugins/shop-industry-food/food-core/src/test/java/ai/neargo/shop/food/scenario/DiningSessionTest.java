@@ -17,6 +17,7 @@ import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.config.FoodDataScopeRegistration;
+import ai.neargo.shop.food.dto.AuthorizeCartSessionReq;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
 import ai.neargo.shop.food.dto.CreateTableReq;
@@ -24,11 +25,14 @@ import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OpenCheckReq;
 import ai.neargo.shop.food.dto.RevokeTableTokenReq;
 import ai.neargo.shop.food.dto.RotateTableTokenReq;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.StartDiningSessionReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreSeatingOptions;
 import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -287,6 +291,124 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(s.service().openCheck(session.sessionNo(),session.accessToken(),null,2,"again").checkNo())
                     .isEqualTo("C9");
             verify(s.checks(),times(2)).openCheck(any(),any(),any(),any(),any());
+        });
+    }
+    private static String scan(DiningSessionServiceImpl s,TableTokenVO token,String key) {
+        return s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),key).sessionNo();
+    }
+    /** H2 把写进 JSON 列的文本读回成带引号的字符串，授权认不出范围；换成文本列，MySQL 不用换。 */
+    private static void readableScope(Fixture f) {
+        if(!"true".equals(System.getenv("FOOD_TEST_DISPOSABLE")))
+            f.sql().execute("ALTER TABLE fnb_guest_session ALTER COLUMN scope VARCHAR(255)");
+    }
+    private static final SessionCommands.WaitingList FIRST_PAGE=new SessionCommands.WaitingList(null,null);
+    @Test void waitingListShowsOnlyThisStoresLiveUnseatedGuestsOldestFirst() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY").service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            readableScope(f);var before=Instant.now().minusSeconds(1);
+            // 桌上还没开台也算在等；开了台、没开自动加入，同样在等
+            String first=scan(s,token,"first");
+            openCheckAt(f,t.tableNo(),"C1");
+            String second=scan(s,token,"second");String expired=scan(s,token,"expired");
+            f.sql().update("UPDATE fnb_guest_session SET expires_at='2000-01-01 00:00:00' WHERE session_no=?",expired);
+            var page=s.waitingSessions("E","A",FIRST_PAGE);
+            assertThat(page.total()).isEqualTo(2);
+            assertThat(page.records()).extracting(WaitingSessionVO::sessionNo).containsExactly(first,second);
+            assertThat(page.records()).allSatisfy(row -> {
+                assertThat(row.tableNo()).isEqualTo(t.tableNo());assertThat(row.version()).isZero();
+                assertThat(row.waitingSince()).isBetween(before,Instant.now().plusSeconds(1));
+            });
+            var rest=s.waitingSessions("E","A",new SessionCommands.WaitingList(2,1));
+            assertThat(rest.records()).extracting(WaitingSessionVO::sessionNo).containsExactly(second);
+            // 别的门店、别的主体看不到
+            assertThat(s.waitingSessions("E","B",FIRST_PAGE).records()).isEmpty();
+            assertThat(s.waitingSessions("F","A",FIRST_PAGE).records()).isEmpty();
+            // 放行后离开列表
+            s.authorizeSession("E","A","C1","staff",new AuthorizeCartSessionReq(first,0L),"grant");
+            assertThat(s.waitingSessions("E","A",FIRST_PAGE).records()).extracting(WaitingSessionVO::sessionNo)
+                    .containsExactly(second);
+        });
+    }
+    @Test void prepayGuestsNeedNoApprovalSoTheyAreNeitherListedNorRejected() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"PREPAY").service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            String session=scan(s,token,"scan");
+            assertThat(s.waitingSessions("E","A",FIRST_PAGE).records()).isEmpty();
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject(session,0L),"reject"),ErrorCode.NOT_FOUND);
+        });
+    }
+    @Test void rejectedGuestCannotBeSeatedAndRepeatedRejectionReturnsTheSameResult() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY",StoreSeatingOptions.GUEST_OPEN_CHECK).service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var guest=s.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"scan");
+            openCheckAt(f,t.tableNo(),"C1");
+            var events=new ArrayList<FoodSessionChanged>();
+            s.setSessionEvents((event,options) -> { events.add((FoodSessionChanged)event);return null; });
+            var req=new SessionCommands.Reject(guest.sessionNo(),0L);
+            // 别的门店拒绝不了；版本不符要先刷新列表
+            code(() -> s.rejectSession("E","B","staff",req,"other-store"),ErrorCode.NOT_FOUND);
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject(guest.sessionNo(),3L),"stale"),
+                    ErrorCode.CONFLICT);
+            var rejected=s.rejectSession("E","A","staff",req,"reject");
+            assertThat(rejected).isEqualTo(new SessionRejectionVO(guest.sessionNo(),1L,"REJECTED"));
+            assertThat(s.rejectSession("E","A","staff",req,"reject")).isEqualTo(rejected);
+            assertThat(s.rejectSession("E","A","another",req,"again")).isEqualTo(rejected);
+            assertThat(events).containsExactly(
+                    new FoodSessionChanged("E","A",null,t.tableNo(),guest.sessionNo(),"REJECTED"));
+            assertThat(f.sql().queryForList("SELECT operator_no FROM fnb_action_log WHERE action='REJECT_SESSION'",
+                    String.class)).containsExactly("staff");
+            assertThat(s.waitingSessions("E","A",FIRST_PAGE).records()).isEmpty();
+            code(() -> s.authorizeSession("E","A","C1","staff",
+                    new AuthorizeCartSessionReq(guest.sessionNo(),1L),"grant"),ErrorCode.NOT_FOUND);
+            code(() -> s.openCheck(guest.sessionNo(),guest.accessToken(),null,2,"open"),ErrorCode.NOT_FOUND);
+            // 重新扫码是新的一次，又会出现在列表里
+            String again=scan(s,token,"rescan");
+            assertThat(s.waitingSessions("E","A",FIRST_PAGE).records()).extracting(WaitingSessionVO::sessionNo)
+                    .containsExactly(again);
+        });
+    }
+    @Test void onlyALiveWaitingSessionCanBeRejected() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY").service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            openCheckAt(f,t.tableNo(),"C1");readableScope(f);
+            String seatedGuest=scan(s,token,"seated");String expired=scan(s,token,"expired");
+            s.authorizeSession("E","A","C1","staff",new AuthorizeCartSessionReq(seatedGuest,0L),"grant");
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject(seatedGuest,1L),"r1"),ErrorCode.CONFLICT);
+            f.sql().update("UPDATE fnb_guest_session SET expires_at='2000-01-01 00:00:00' WHERE session_no=?",expired);
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject(expired,0L),"r2"),ErrorCode.NOT_FOUND);
+            String left=scan(s,token,"left");
+            assertThat(s.revokeUnseatedSessions("E","A",t.tableNo(),"SYSTEM")).isEqualTo(2);
+            // 因清台撤掉的不冒充「已拒绝」
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject(left,0L),"r3"),ErrorCode.NOT_FOUND);
+            code(() -> s.rejectSession("E","A","staff",new SessionCommands.Reject("NOPE",0L),"r4"),ErrorCode.NOT_FOUND);
+        });
+    }
+    @Test @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE",matches="true")
+    void approvalRacingRejectionHasOneWinner() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY").service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            openCheckAt(f,t.tableNo(),"C1");
+            String guest=scan(s,token,"scan");
+            var result=race(() -> s.authorizeSession("E","A","C1","one",new AuthorizeCartSessionReq(guest,0L),"grant"),
+                    () -> s.rejectSession("E","A","two",new SessionCommands.Reject(guest,0L),"reject"));
+            assertThat(result).filteredOn(ErrorCode.class::isInstance).hasSize(1);
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_guest_session",Long.class)).isOne();
+        });
+    }
+    @Test @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE",matches="true")
+    void twoStaffRejectingAtOnceGetTheSameResult() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var s=seated(c,f,"POSTPAY").service();
+            var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            String guest=scan(s,token,"scan");var expected=new SessionRejectionVO(guest,1L,"REJECTED");
+            assertThat(race(() -> s.rejectSession("E","A","one",new SessionCommands.Reject(guest,0L),"left"),
+                    () -> s.rejectSession("E","A","two",new SessionCommands.Reject(guest,0L),"right")))
+                    .containsExactly(expected,expected);
         });
     }
     @Test void rotationRevokesOldCodesAndSessionsAtomically() {

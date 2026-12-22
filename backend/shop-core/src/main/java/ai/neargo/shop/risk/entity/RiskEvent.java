@@ -20,11 +20,15 @@ import java.time.LocalDateTime;
 @TableName("risk_event")
 public class RiskEvent extends BaseEntity {
 
+    /** 风险判定；同表的 ALERT 是支付的监控告警，不归这里。 */
+    public static final String KIND_RISK = "RISK";
+
     public static final String PENDING = "PENDING";
     public static final String CONFIRMED = "CONFIRMED";
     public static final String DISMISSED = "DISMISSED";
 
     private String riskEventNo;
+    private String eventKind;
     private String type;
     private String subjectType;
 

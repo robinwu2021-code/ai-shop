@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
@@ -766,6 +767,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         audit(intent, identity);
                         intent.setPayNo(order.value());
                         intent.setUserNo(identity.buyerNo());
+                        if (identity.partyNo() != null) {
+                            // 代客方没有会员号：记清是哪家店的哪个行业，库里的约束凭这三项放行
+                            intent.setCaller(command.source().sourceSystem());
+                            intent.setEntityNo(identity.entityNo());
+                            intent.setStoreNo(identity.storeNo());
+                        }
                         intent.setIdentityRevision(1L);
                         intent.setEndpoint(endpoint(identity));
                         intent.setIdemKey(key);
@@ -1155,7 +1162,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : OrdSubOrder.TRAFFIC_MERCHANT_OWNED;
         if (!Set.of(OrdSubOrder.TRAFFIC_MERCHANT_OWNED, OrdSubOrder.TRAFFIC_PLATFORM)
                 .contains(traffic)) throw unsupported();
+        // 报价的币别既要与来源价格一致，也要是主体所在市场的币别
         if (!prepared.source().prices().currency().equals(quote.currency())
+                || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
                 || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.totals().discountMinor() != 0
@@ -1173,6 +1182,20 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 party,
                 delivery,
                 deliveryOrigin);
+    }
+
+    private MarketPort markets;
+
+    @Autowired(required = false)
+    public void setMarkets(MarketPort markets) {
+        this.markets = markets;
+    }
+
+    /** 订单币别只能是主体所在市场的币别；没装市场主数据的部署只有人民币。 */
+    private String entityCurrency(String entityNo) {
+        if (markets == null) return "CNY";
+        return markets.find(merchants.marketOf(entityNo)).map(MarketPort.MarketBrief::currency)
+                .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
     private long paidToday(Identity identity) {

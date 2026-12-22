@@ -79,7 +79,8 @@ class FoodServerProducerOutboxTest {
             assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type='FOOD_DISH_CHANGED'",
                     String.class)).isEqualTo("ARCHIVED");
             assertThat(jdbc.queryForList("SELECT handler_id FROM sys_outbox_delivery",String.class))
-                    .containsExactlyInAnyOrder("food-kds-business-events-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER);
+                    .containsExactlyInAnyOrder("food-kds-business-events-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER,
+                            FoodOutboxRouting.SHORTAGE_RETURN_HANDLER);
         });
     }
     @Test void actualProducerPersistsFactAndRemainingDeliveryDeclarations() {
@@ -87,7 +88,7 @@ class FoodServerProducerOutboxTest {
             FoodServerProducerAssertions.verify(context);
             // M10 P1 加的结帐、入桌、购物车三种，P3 起由桌面同步消费，不再只归档
             assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(6);
-            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(8)
+            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(9)
                     .doesNotContainKey("DINING_STATION_RUNTIME_CHANGED");
             var facade=context.getBean(UnifiedOutboxFacade.class);
             var tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
@@ -101,7 +102,7 @@ class FoodServerProducerOutboxTest {
                 }
             });
             var jdbc=new JdbcTemplate(context.getBean(DataSource.class));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(14);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(15);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE status='ARCHIVED'",Long.class))
                     .isEqualTo(6);
             for(String fact:FoodOutboxRouting.ARCHIVE_ONLY) {
@@ -109,9 +110,9 @@ class FoodServerProducerOutboxTest {
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,type))
                         .isEqualTo("ARCHIVED");
             }
-            // 八种事件十四条投递：接单三条（出品、设备刷新、桌面同步）、预点单变更三条（设备刷新、入桌撤会话、桌面同步）、
-            // 出品进度与改单各两条，交接、结帐、入桌、购物车各一条
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(14);
+            // 九种事件十六条投递：接单三条（出品、设备刷新、桌面同步）、预点单变更三条（设备刷新、入桌撤会话、桌面同步）、
+            // 出品进度三条（设备刷新、桌面同步、缺货退菜）、改单两条，下单、交接、结帐、入桌、购物车各一条
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(16);
             for(var route:FoodOutboxRouting.DELIVERY_TARGETS.entrySet()) {
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,route.getKey()))
                         .isEqualTo("PENDING");

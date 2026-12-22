@@ -4236,6 +4236,7 @@ CREATE TABLE IF NOT EXISTS risk_event
     updated_by    VARCHAR(64)           DEFAULT NULL,
     version       BIGINT       NOT NULL DEFAULT 0,
     deleted       TINYINT      NOT NULL DEFAULT 0,
+    event_kind VARCHAR(16) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_risk_event_no UNIQUE (risk_event_no),
     CONSTRAINT uk_risk_event_dedup UNIQUE (dedup_key)
@@ -4288,9 +4289,9 @@ $$
 CREATE TABLE IF NOT EXISTS risk_rule
 (
     id           BIGINT      NOT NULL AUTO_INCREMENT,
-    type         VARCHAR(32) NOT NULL,
+    type VARCHAR(32) NULL,
     threshold    INT         NOT NULL,
-    window_hours INT         NOT NULL DEFAULT 24,
+    window_seconds INT NULL,
     auto_block   TINYINT     NOT NULL DEFAULT 0,
     tenant_no    VARCHAR(32) NOT NULL DEFAULT 'MAIN',
     created_at   DATETIME    NOT NULL,
@@ -4299,6 +4300,8 @@ CREATE TABLE IF NOT EXISTS risk_rule
     updated_by   VARCHAR(64)          DEFAULT NULL,
     version      BIGINT      NOT NULL DEFAULT 0,
     deleted      TINYINT     NOT NULL DEFAULT 0,
+    rule_no VARCHAR(64) NULL,
+    rule_kind VARCHAR(16) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_risk_rule_type UNIQUE (type)
 )
@@ -12763,10 +12766,11 @@ CREATE TABLE IF NOT EXISTS ord_checkout_confirmation
             AND accepted_at IS NOT NULL AND accepted_at<=confirmed_at)),
     CONSTRAINT ck_counter_confirmation_namespace CHECK (authority_namespace_hash REGEXP '^[a-f0-9]{64}$'),
     CONSTRAINT ck_checkout_confirm_money CHECK (
-        amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
-        (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
-            AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON'))
-    )
+    amount_minor >= 0 AND purpose = 'ORDINARY_SERVICE_PURCHASE' AND
+    (currency = 'CNY' OR (currency = 'TWD' AND amount_minor > 0 AND MOD(amount_minor, 100) = 0
+        AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')
+        OR (CHAR_LENGTH(currency) = 3 AND amount_minor > 0
+        AND admission_kind = 'MANUAL_OFFLINE' AND purchase_authority = 'MERCHANT_RECORDED_IN_PERSON')))
 )
 $$
 CREATE TABLE IF NOT EXISTS ord_checkout_line
@@ -26090,6 +26094,11 @@ INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,g
 SELECT 'MAIN','ACT__IAM_TEMPLATE_PUBLISH','OPS_IAM','发布和开放角色模板','权限管理',
        'iam:template:publish','iam:template:publish','IMPLEMENTED',1,'P-1.1','ACTION','MENU',87,NOW(),NOW() FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE tenant_no='MAIN' AND point_code='ACT__IAM_TEMPLATE_PUBLISH')
+$$
+UPDATE risk_rule SET rule_kind = 'RISK', rule_no = CONCAT('RISK-', type), window_seconds = window_seconds * 3600
+WHERE rule_kind IS NULL
+$$
+UPDATE risk_event SET event_kind = 'RISK' WHERE event_kind IS NULL
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$

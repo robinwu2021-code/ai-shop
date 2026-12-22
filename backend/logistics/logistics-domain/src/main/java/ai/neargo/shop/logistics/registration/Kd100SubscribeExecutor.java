@@ -1,5 +1,6 @@
 package ai.neargo.shop.logistics.registration;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.OutboxLease;
@@ -75,7 +76,7 @@ public class Kd100SubscribeExecutor implements OutboxConsumer {
     @Override public boolean supports(String type) { return Kd100SubscribeRequested.TYPE.equals(type); }
 
     @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional(transactionManager = ModuleDataSources.LOGISTICS_TX_MANAGER, propagation = Propagation.NOT_SUPPORTED)
     public void consume(SysOutbox event) {
         var payload = json.readTree(event.getPayload());
         String shipmentNo = payload.path("shipmentNo").asString("");

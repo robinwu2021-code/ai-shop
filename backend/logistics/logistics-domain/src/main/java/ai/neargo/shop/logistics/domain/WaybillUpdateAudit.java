@@ -1,5 +1,8 @@
 package ai.neargo.shop.logistics.domain;
 
+import ai.neargo.shop.common.config.AbsentTables;
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import org.springframework.beans.factory.annotation.Qualifier;
 import ai.neargo.shop.logistics.entity.LgsWaybill;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,11 +14,16 @@ import java.util.List;
 @Component
 public class WaybillUpdateAudit {
     private final JdbcTemplate db;
+    private final boolean present;
 
-    public WaybillUpdateAudit(JdbcTemplate db) { this.db = db; }
+    public WaybillUpdateAudit(@Qualifier(PlatformJdbcConfiguration.LOGISTICS_JDBC_TEMPLATE) JdbcTemplate db) {
+        this.db = db;
+        this.present = AbsentTables.present(db, "lgs_update_log");
+    }
 
     public void record(LgsWaybill w, String source, String mode, String before, String after,
                        int added, String outcome, String detail, long at) {
+        if (!present) return;
         db.update("INSERT INTO lgs_update_log "
                         + "(shipment_no,biz_ref,carrier,waybill_no,source,mode,before_status,after_status,"
                         + "nodes_added,outcome,detail,occurred_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -24,6 +32,7 @@ public class WaybillUpdateAudit {
     }
 
     public List<LogisticsPort.UpdateRecord> recent(String shipmentNo, String waybillNo, int limit) {
+        if (!present) return List.of();
         return db.query("SELECT source,mode,before_status,after_status,nodes_added,outcome,detail,occurred_at "
                         + "FROM lgs_update_log WHERE shipment_no=? AND waybill_no=? "
                         + "AND outcome<>'QUERY_STARTED' ORDER BY id DESC LIMIT ?",
@@ -34,6 +43,7 @@ public class WaybillUpdateAudit {
 
     /** Kuaidi100 limits the same waybill to one live query per 30 minutes and 48 per day. */
     public boolean reserveK100(LgsWaybill w, long now) {
+        if (!present) return false;   // 没有记录就没法限次，不发起按次计费的查询
         Long last = db.query("SELECT MAX(occurred_at) FROM lgs_update_log WHERE carrier=? AND waybill_no=? "
                         + "AND source='kuaidi100' AND mode='QUERY' AND outcome='QUERY_STARTED'",
                 rs -> {

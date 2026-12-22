@@ -1,4 +1,4 @@
-package ai.neargo.shop.merchant.paymerchant.impl;
+package ai.neargo.shop.support;
 
 import ai.neargo.shop.merchant.paymerchant.CollectingMerchants;
 import ai.neargo.shop.merchant.paymerchant.entity.MchPaymentMerchant;
@@ -7,16 +7,22 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import org.springframework.stereotype.Service;
+import org.springframework.context.annotation.Primary;
+import org.springframework.stereotype.Component;
 
-/** 读写商户域这一侧的旧表 {@code mch_payment_merchant}。每个方法对应原来商户核心里的一处查询，逐字保留。 */
-@Service
-public class CollectingMerchantsImpl implements CollectingMerchants {
+/**
+ * 测试里顶替 near-pay 回答收款商户：读写测试库的旧表 {@code mch_payment_merchant}（正式库没有这张表，
+ * 线上由 {@code RemoteCollectingMerchants} 问 near-pay）。
+ */
+@Primary
+@Component
+public class LocalCollectingMerchants implements CollectingMerchants {
 
     private final MchPaymentMapper payments;
 
-    public CollectingMerchantsImpl(MchPaymentMapper payments) {
+    public LocalCollectingMerchants(MchPaymentMapper payments) {
         this.payments = payments;
     }
 
@@ -40,10 +46,13 @@ public class CollectingMerchantsImpl implements CollectingMerchants {
     }
 
     @Override
-    public boolean hasActive(String entityNo) {
-        return payments.selectCount(Wrappers.<MchPaymentMerchant>lambdaQuery()
-                .eq(MchPaymentMerchant::getEntityNo, entityNo)
-                .eq(MchPaymentMerchant::getApplyStatus, MchPaymentMerchant.ACTIVE)) > 0;
+    public boolean managedHere() {
+        return true;
+    }
+
+    @Override
+    public Map<String, List<MchPaymentMerchant>> activeOf(Collection<String> entityNos) {
+        return entityNos.stream().distinct().collect(java.util.stream.Collectors.toMap(no -> no, this::active));
     }
 
     @Override

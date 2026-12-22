@@ -55,6 +55,7 @@ import ai.neargo.shop.food.api.mp.MpSettlementController;
 import ai.neargo.shop.food.event.CheckClosedSessionConsumer;
 import ai.neargo.shop.food.event.DiningKitchenAcceptedConsumer;
 import ai.neargo.shop.food.event.DiningProductionConsumer;
+import ai.neargo.shop.food.event.ShortageReturnConsumer;
 import ai.neargo.shop.food.foodclient.FoodClientConfiguration;
 import ai.neargo.shop.food.foodclient.FoodOfflineDraftClientConfiguration;
 import ai.neargo.shop.food.job.DiningTransactionRecoveryJob;
@@ -327,6 +328,15 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnMissingBean(CheckClosedSessionConsumer.class)
     CheckClosedSessionConsumer checkClosedSessionConsumer(DiningSessionService sessions, ObjectMapper json) {
         return new CheckClosedSessionConsumer(sessions, json);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({BusinessReturnService.class, ObjectMapper.class})
+    @ConditionalOnMissingBean(ShortageReturnConsumer.class)
+    ShortageReturnConsumer shortageReturnConsumer(BusinessReturnService returns, ObjectMapper json) {
+        return new ShortageReturnConsumer(returns, json);
     }
 
     @Bean

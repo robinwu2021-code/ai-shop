@@ -1,10 +1,13 @@
 package ai.neargo.shop.trade;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -87,6 +90,18 @@ class PricingConfigEvidenceServiceTest {
             assertThat(source.sourceVersion()).isEqualTo(1);
             assertThat(source.scopeVersion()).isEqualTo(1);
         });
+    }
+    @Test void taiwanStoreIsAcceptedOnlyOnATaiwanDeploymentWithItsOwnCurrency() throws Exception {
+        ready(); when(merchants.marketOf("E")).thenReturn("TW");
+        when(markets.find("TW")).thenReturn(Optional.of(new MarketPort.MarketBrief("TW", "Taiwan", "TWD", 2,
+                "Asia/Taipei", 4.4, true)));
+        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
+        var taiwan = service(NOW);
+        ReflectionTestUtils.invokeMethod(taiwan, "setHomeMarket", "TW");
+        assertThat(taiwan.load(scope).capabilities())
+                .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        verify(funding, atLeastOnce()).inspect(Family.ORDER_COUPON,
+                new PricingFundingCapabilities.Scope("MAIN", "E", "A", "FOOD", "CART", "TWD"));
     }
     @Test void absentOrUnavailableFundingOwnerDoesNotTurnIntoZeroCapability() throws Exception {
         ready();

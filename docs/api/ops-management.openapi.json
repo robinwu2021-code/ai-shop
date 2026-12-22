@@ -662,8 +662,11 @@
             "description": "信用档案：毁约次数（P-11.1.5 / ADR-003）"
           },
           "settleAccountReady": {
-            "type": "boolean",
-            "description": "分账接收方报备状态（P-12.1.1，ADR-002）"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "分账接收方报备状态（P-12.1.1，ADR-002）；null = 支付服务此刻查不到，不等于未报备"
           },
           "createdAt": {
             "type": "string",

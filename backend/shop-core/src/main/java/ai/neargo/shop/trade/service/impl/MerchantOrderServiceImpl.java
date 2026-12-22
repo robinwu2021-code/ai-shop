@@ -318,8 +318,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         var tracked = logisticsPort.track(LogisticsPort.TrackQuery.subOrder(sub.getStoreOrderNo(), "BIZ", refresh));
         if (refresh && shipmentConverger != null) {
             logisticsPort.shipmentSnapshotOf(sub.getStoreOrderNo()).ifPresent(snapshot ->
-                    shipmentConverger.converge(snapshot.sourceShipmentNo(), snapshot.sourceShipmentVersion(),
-                            snapshot.waybillNo(), snapshot.status(), snapshot.signedAt(),
+                    shipmentConverger.converge(sub.getStoreOrderNo(), snapshot.sourceShipmentNo(),
+                            snapshot.sourceShipmentVersion(), snapshot.waybillNo(), snapshot.status(),
                             snapshot.signedNodeAt(), snapshot.firstTraceAt(), snapshot.source()));
         }
         return tracked

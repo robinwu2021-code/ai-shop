@@ -61,6 +61,7 @@ public class OutboxConfiguration {
             @Qualifier(ModuleDataSources.COMMON_DATA_SOURCE) ObjectProvider<DataSource> common,
             @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) ObjectProvider<DataSource> trade,
             @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) ObjectProvider<DataSource> industry,
+            @Qualifier(ModuleDataSources.LOGISTICS_DATA_SOURCE) ObjectProvider<DataSource> logistics,
             @Qualifier("transactionManager") PlatformTransactionManager platformTx,
             @Qualifier("invDataSource") ObjectProvider<DataSource> inventory,
             @Qualifier("invTransactionManager")
@@ -134,8 +135,8 @@ public class OutboxConfiguration {
                             + "shop.outbox.sources.platform.same-instance-common=true");
                 }
                 List<DataSource> business = List.of(trade.getIfAvailable(() -> platform),
-                        industry.getIfAvailable(() -> platform));
-                // 公共库就是主库句柄时（同库同账号沿用主库），交易库、行业库若另在一个库，仍要登记成发布连接：
+                        industry.getIfAvailable(() -> platform), logistics.getIfAvailable(() -> platform));
+                // 公共库就是主库句柄时（同库同账号沿用主库），交易库、行业库、物流所在的服务库若另在一个库，仍要登记成发布连接：
                 // 它们事务里发的事件写进主库的发件箱（81，12-03 门店单付清）。
                 boolean businessElsewhere = business.stream().anyMatch(owner -> owner != platform);
                 var store = commonSource == platform && !businessElsewhere
