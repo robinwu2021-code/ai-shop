@@ -12,9 +12,8 @@
 //   2. **通过时要挂区划** —— 不挂的话这个新社区在任何「按区覆盖」里都出不来，
 //      而界面上它看起来完全正常。所以这里默认带上商家填的，且允许运营改。
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { notify } from "@/lib/notify";
 import { fmtTime } from "@/lib/utils";
 import type { CommunityApply } from "@/lib/types";
 import { usePaging } from "@/lib/use-paging";
@@ -25,11 +24,9 @@ import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
 import { Toolbar } from "@/components/ui/toolbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/ui/notice";
-import { Textarea } from "@/components/ui/textarea";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { PagedTable } from "@/components/ui/paged-table";
-import { RegionChooser } from "./region-chooser";
-import { RegionSuggest } from "./region-suggest";
+import { ApplyApproveDialog, ApplyRejectDialog, CoordsNotice } from "./apply-decide-dialogs";
 import { ApplyMap } from "./apply-map";
 import type { COMMUNITIES_COPY } from "./copy";
 
@@ -42,14 +39,14 @@ const useApplyStatusMap = (c: Copy): StatusMap<CommunityApply["status"]> => ({
 });
 
 export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
-  const qc = useQueryClient();
   const statusMap = useApplyStatusMap(c);
   // 默认只看待审：这是个队列，历史是次要视图
   const [status, setStatus] = useState("PENDING");
   const { page, setPage, size, setSize } = usePaging();
   const [current, setCurrent] = useState<CommunityApply | null>(null);
-  const [regionCode, setRegionCode] = useState("");
-  const [reason, setReason] = useState("");
+  /** 正在做的决定：从操作列或详情底栏打开，一次只开一个 */
+  const [action, setAction] = useState<{ kind: "approve" | "reject"; apply: CommunityApply } | null>(null);
+  const decidable = (a: CommunityApply) => canDecide && a.status === "PENDING";
 
   const q = { status, page, size };
   const list = useQuery({
@@ -57,31 +54,12 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
     queryFn: () => api.listCommunityApplies(q),
   });
 
-  const open = (a: CommunityApply) => {
-    setCurrent(a);
-    // 默认带上商家填的区划：多数情况下它是对的，而空着会让人忘记挂
-    setRegionCode(a.regionCode ?? "");
-    setReason("");
-  };
-
-  const decide = useMutation({
-    mutationFn: (pass: boolean) =>
-      api.decideCommunityApply(current!.applyNo, pass, { regionCode, reason }),
-    onSuccess: (a) => {
-      qc.invalidateQueries({ queryKey: ["communityApplies"] });
-      // 通过会**当场建出一个社区**，社区列表必须跟着刷新
-      qc.invalidateQueries({ queryKey: ["communities"] });
-      setCurrent(null);
-      notify.success(a.status === "APPROVED" ? c.toastApplyApproved : c.toastApplyRejected);
-    },
-  });
-
   const columns: Column<CommunityApply>[] = [
     {
       header: c.colApplyName,
       cell: (a) => (
         <span className="flex items-center gap-2">
-          <button className="focus-ring link" onClick={() => open(a)}>{a.name}</button>
+          <button className="focus-ring link" onClick={() => setCurrent(a)}>{a.name}</button>
           {/* 聚落模型：裁决的人要一眼看出这是村还是小区 —— 村多半带官方码可查重 */}
           <Badge tone={a.kind === "VILLAGE" ? "info" : "muted"}>
             {a.kind === "VILLAGE" ? c.apKindVillage : c.apKindEstate}
@@ -95,6 +73,20 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
     { header: c.colApplyRegion, cell: (a) => a.regionPath ?? c.applyNoValue },
     { header: c.colApplyStatus, cell: (a) => <StatusBadge value={a.status} map={statusMap} /> },
     { header: c.colApplyTime, cell: (a) => fmtTime(a.submittedAt) },
+    {
+      header: c.colActions,
+      cell: (a) => (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setCurrent(a)}>{c.applyView}</Button>
+          {decidable(a) && (
+            <Button size="sm" variant="ghost" onClick={() => setAction({ kind: "approve", apply: a })}>{c.btnApplyPass}</Button>
+          )}
+          <RowActions actions={[
+            decidable(a) && { label: c.btnApplyReject, danger: true, onSelect: () => setAction({ kind: "reject", apply: a }) },
+          ]} />
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -128,20 +120,10 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
         desc={current ? statusMap[current.status].label : undefined}
         width="w-[520px]"
         footer={
-          current && canDecide && current.status === "PENDING" ? (
+          current && decidable(current) ? (
             <>
-              <Button loading={decide.isPending} onClick={() => decide.mutate(true)}>
-                {c.btnApplyPass}
-              </Button>
-              <Button
-                variant="outline"
-                loading={decide.isPending}
-                // 驳回必须写原因：它原样回给商家，不写的话他只会原样再提一次
-                disabled={!reason.trim()}
-                onClick={() => decide.mutate(false)}
-              >
-                {c.btnApplyReject}
-              </Button>
+              <Button variant="outline" onClick={() => setAction({ kind: "reject", apply: current })}>{c.btnApplyReject}</Button>
+              <Button onClick={() => setAction({ kind: "approve", apply: current })}>{c.btnApplyPass}</Button>
             </>
           ) : null
         }
@@ -159,11 +141,6 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
                   <span className="font-mono">{current.originCode}</span>
                 </Field>
               )}
-              {/*
-                没带定位的要在裁决面上喊出来：通过后聚落没有坐标，
-                withinRadius 对空坐标恒 false —— 买家用定位永远找不到它，
-                而界面上它看起来完全正常。
-              */}
               {/* 坐标要给出具体值：只说「有定位」的话，落点偏到隔壁区也看不出来 */}
               {current.latE6 != null && current.lngE6 != null && (
                 <Field className="mb-2" label={c.fieldApplyCoords}>
@@ -172,54 +149,19 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
                   </span>
                 </Field>
               )}
-              {current.status === "PENDING" && !current.located
-                && (current.fallbackLatE6 != null
-                  ? (
-                    <Notice tone="info" className="mb-3">
-                      {c.apCoordsFallback}
-                      <span className="ml-1 font-mono">
-                        {(current.fallbackLatE6 / 1e6).toFixed(6)}, {(current.fallbackLngE6! / 1e6).toFixed(6)}
-                      </span>
-                    </Notice>
-                  )
-                  : <Notice tone="warning" className="mb-3">{c.apNoCoords}</Notice>)}
+              <CoordsNotice c={c} apply={current} />
+              {/* 驳回多半是因为「这就是已有的那个小区」，所以详情里也要看得到附近的聚落 */}
+              {current.status === "PENDING" && (
+                <ApplyMap
+                  c={c}
+                  latE6={current.latE6 ?? current.fallbackLatE6}
+                  lngE6={current.lngE6 ?? current.fallbackLngE6}
+                  name={current.name}
+                />
+              )}
               <Field className="mb-0" label={c.fieldApplyNote}>{current.note || c.applyNoValue}</Field>
               <p className="mt-2 txt-caption text-muted-foreground">{c.applyDupHint}</p>
             </DrawerSection>
-
-            {current.status === "PENDING" && (
-              <>
-                <DrawerSection title={c.secApplyRegion}>
-                  {/* 逐级选而不是手敲国标码：330106003 与 330106004 只差一位，
-                      而填错的后果是这个社区在任何「按区覆盖」里都出不来。联调时我自己就填错过一次 */}
-                  {/* 落点核验 + 附近重名查重 —— 这两件事文字替代不了 */}
-                  <ApplyMap
-                    c={c}
-                    latE6={current.latE6 ?? current.fallbackLatE6}
-                    lngE6={current.lngE6 ?? current.fallbackLngE6}
-                    name={current.name}
-                  />
-                  {/* 机器已经知道的事别让人再点四次：地址与坐标各推一条，点一下就填上 */}
-                  <RegionSuggest
-                    c={c}
-                    address={current.address}
-                    latE6={current.latE6 ?? current.fallbackLatE6}
-                    lngE6={current.lngE6 ?? current.fallbackLngE6}
-                    onPick={setRegionCode}
-                  />
-                  <RegionChooser c={c} value={regionCode || current.regionCode} onChange={(r) => setRegionCode(r?.regionCode ?? "")} />
-                  {/* 不挂区划，这个新社区在任何「按区覆盖」里都出不来，而界面上它看起来完全正常 */}
-                  <p className="mt-1 txt-caption text-muted-foreground">{c.applyRegionHint}</p>
-                </DrawerSection>
-
-                <DrawerSection title={c.secApplyReject}>
-                  <Field className="mb-0" label={c.fieldApplyReason}>
-                    <Textarea value={reason} onChange={setReason} rows={3} placeholder={c.applyReasonPlaceholder} />
-                  </Field>
-                  <p className="mt-1 txt-caption text-muted-foreground">{c.applyReasonHint}</p>
-                </DrawerSection>
-              </>
-            )}
 
             {current.status === "APPROVED" && (
               <DrawerSection title={c.secApplyResult}>
@@ -234,6 +176,13 @@ export function ApplyTab({ c, canDecide }: { c: Copy; canDecide: boolean }) {
           </div>
         )}
       </Drawer>
+
+      {action?.kind === "approve" && (
+        <ApplyApproveDialog c={c} apply={action.apply} onClose={() => setAction(null)} onDone={() => { setAction(null); setCurrent(null); }} />
+      )}
+      {action?.kind === "reject" && (
+        <ApplyRejectDialog c={c} apply={action.apply} onClose={() => setAction(null)} onDone={() => { setAction(null); setCurrent(null); }} />
+      )}
     </>
   );
 }

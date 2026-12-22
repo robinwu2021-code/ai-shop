@@ -6,7 +6,7 @@ import ai.neargo.shop.trade.entity.OrdCheckoutOperation;
 import ai.neargo.shop.trade.entity.OrdCheckoutPaymentRequest;
 import ai.neargo.shop.trade.entity.OrdCheckoutQuote;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import ai.neargo.shop.common.config.TradeTableMapper;
 
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -21,7 +21,7 @@ public final class CheckoutMappers {
      * Durable payment requests are looked up only through their full actor namespace or business
      * identity.
      */
-    public interface PaymentRequestMapper extends BaseMapper<OrdCheckoutPaymentRequest> {
+    public interface PaymentRequestMapper extends TradeTableMapper<OrdCheckoutPaymentRequest> {
         @Select(
                 "SELECT * FROM ord_checkout_payment_request WHERE tenant_no='MAIN' AND"
                         + " actor_realm=#{realm} AND actor_kind=#{kind} AND actor_no=#{actor} AND"
@@ -46,7 +46,7 @@ public final class CheckoutMappers {
     }
 
     /** Serialize each stable caller operation before any lifecycle or source observation change. */
-    public interface OperationMapper extends BaseMapper<OrdCheckoutOperation> {
+    public interface OperationMapper extends TradeTableMapper<OrdCheckoutOperation> {
         @Select(
                 "SELECT * FROM ord_checkout_operation WHERE tenant_no='MAIN' AND caller=#{caller}"
                     + " AND entity_no=#{entity} AND store_no=#{store} AND request_key_hash=#{key}"
@@ -79,7 +79,7 @@ public final class CheckoutMappers {
     }
 
     /** Lock immutable economic evidence together with the current operation. */
-    public interface QuoteMapper extends BaseMapper<OrdCheckoutQuote> {
+    public interface QuoteMapper extends TradeTableMapper<OrdCheckoutQuote> {
         @Select(
                 "SELECT * FROM ord_checkout_quote WHERE tenant_no='MAIN' AND quote_no=#{no} AND"
                         + " deleted=0")
@@ -92,7 +92,7 @@ public final class CheckoutMappers {
     }
 
     /** Enforce permanent consent keys and one consumption alongside the ordinary order write. */
-    public interface ConfirmationMapper extends BaseMapper<OrdCheckoutConfirmation> {
+    public interface ConfirmationMapper extends TradeTableMapper<OrdCheckoutConfirmation> {
         @Select(
                 "SELECT * FROM ord_checkout_confirmation WHERE tenant_no='MAIN' "
                         + "AND confirmation_no=#{no} AND deleted=0 FOR UPDATE")
@@ -100,5 +100,5 @@ public final class CheckoutMappers {
     }
 
     /** Read and write immutable original item links. */
-    public interface LineMapper extends BaseMapper<OrdCheckoutLine> {}
+    public interface LineMapper extends TradeTableMapper<OrdCheckoutLine> {}
 }

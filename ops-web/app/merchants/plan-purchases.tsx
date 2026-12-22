@@ -1,56 +1,69 @@
 "use client";
 
 import {useState} from "react";
-import {useQuery} from "@tanstack/react-query";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useFinancialLock} from "@/components/offline/financial-lock";
 import {api} from "@/lib/api";
 import {isApiError} from "@/lib/api/error";
 import {useCan} from "@/lib/use-can";
 import {useCopy} from "@/lib/use-copy";
 import {parseMajor} from "@/lib/commerce-money";
-import type {EntityPlanOffer,EntityPlanPurchase,EntityPlanConfirm} from "@/lib/entity-plan-purchase-types";
+import type {EntityPlanPurchase,EntityPlanConfirm} from "@/lib/entity-plan-purchase-types";
 import {Button} from "@/components/ui/button";
-import {Input,Select} from "@/components/ui/input";
-import {DrawerSection,Field} from "@/components/ui/drawer";
+import {useConfirm} from "@/components/ui/confirm-dialog";
+import {DataTable,type Column} from "@/components/ui/data-table";
+import {Drawer} from "@/components/ui/drawer";
+import {FormDialog} from "@/components/ui/form-dialog";
+import {Input} from "@/components/ui/input";
+import {Label} from "@/components/ui/label";
 import {CashRefundsSection} from "@/components/offline/cash-refunds";
 import {ReceiptDocumentationSection} from "../mall/order-drawer";
 import {MALL_COPY} from "../mall/copy";
 import {PlanRefundReviewPanel} from "./plan-refund-review";
 import {EntityAssistedPurchase} from "./plan-assisted-purchase";
-import {PLAN_PURCHASES_COPY} from "./plan-purchases-copy";
+import {ASSISTED_PURCHASE_COPY,PLAN_PURCHASES_COPY} from "./plan-purchases-copy";
 
-export function EntityPlanPurchasesPanel({entityNo}:{entityNo:string}) {
- const c=useCopy(PLAN_PURCHASES_COPY),allow=useCan();
- const q=useQuery({queryKey:["entity-plan-purchases",entityNo],queryFn:()=>api.entityPlanPurchases(entityNo)});
- const offers=useQuery({queryKey:["entity-plan-offers",entityNo],queryFn:()=>api.entityPlanOffers(entityNo)});
- return <DrawerSection title={c.title} desc={c.hint}>
-  <Button variant="outline" onClick={()=>q.refetch()}>{c.refresh}</Button>
-  {q.error&&<p role="alert">{c.error}</p>}
-  {q.data?.length===0&&<p>{c.empty}</p>}
-  {allow("commerce:mall:assisted:purchase")&&allow("merchant:merchant:ban")&&<EntityAssistedPurchase key={entityNo} entityNo={entityNo} offers={offers.data??[]} onChanged={()=>q.refetch()}/>}
-  {q.data?.map(o=><EntityPlanPurchaseDetail key={`${entityNo}:${o.orderNo}`} order={o} onChanged={()=>q.refetch()}/>)}
-  {allow("system:param:update")&&<OfferEditor entityNo={entityNo} offers={offers.data??[]} onSaved={()=>offers.refetch()}/>}
- </DrawerSection>;
-}
-function OfferEditor({entityNo,offers,onSaved}:{entityNo:string;offers:EntityPlanOffer[];onSaved:()=>unknown}) {
+const amountOf = (o: EntityPlanPurchase) => `${o.offer.price.currency} ${o.offer.price.minor / 100}`;
+
+/**
+ * 一家主体的线下购买：先列单，点开一单在**同一个抽屉里**换成这一单的核款（抽屉不叠抽屉）。
+ * `locked` = 有结果未定的资金命令：此时不能退回列表，退回会卸载这一单、丢掉唯一的动作号。
+ */
+export function EntityPurchasesDrawer({entityNo,entityName,locked,onClose}:{entityNo:string;entityName:string;locked:boolean;onClose:()=>void}) {
  const c=useCopy(PLAN_PURCHASES_COPY);
- const [form,set]=useState({offerNo:"",skuVersionNo:"",planCode:"PRO",name:"",days:"30",price:"",currency:"TWD"});
- const [selected,select]=useState<EntityPlanOffer|null>(null),[busy,b]=useState(false),[error,e]=useState("");
- const field=(key:keyof typeof form,label:string)=><Field label={label}><Input value={form[key]} onChange={v=>set({...form,[key]:v.target.value})}/></Field>;
- async function save(enabled:boolean){
-  const minor=parseMajor(form.price,form.currency);if(!minor||Number(minor)<=0||!Number.isSafeInteger(Number(minor))||!form.name.trim()||!form.offerNo.trim())return e(c.noProof);
-  b(true);e("");try{await api.saveEntityPlanOffer(entityNo,{...form,expectedVersion:selected?.version??0,days:Number(form.days),price:{currency:form.currency,minor:Number(minor)},enabled});await onSaved();select(null);set({...form,offerNo:"",skuVersionNo:"",name:"",price:""});}catch{e(c.error);}finally{b(false);}
- }
- return <div className="space-y-3 mt-4"><h3>{c.offers}</h3><p>{c.configure}</p><p>{c.saveHint}</p>
-  {offers.map(o=><Button key={o.offerNo} variant="outline" onClick={()=>{select(o);set({offerNo:o.offerNo,skuVersionNo:o.catalog?.skuVersionNo??"",planCode:o.planCode,name:o.name,days:String(o.days),price:String(o.price.minor/100),currency:o.price.currency});}}>{o.name} · {o.price.currency} {o.price.minor/100} · {c.quota} {o.storeQuota}/{o.staffQuota} · {o.enabled?c.enabled:c.disable}</Button>)}
-  <fieldset disabled={busy} className="space-y-2">{field("offerNo",c.offerNo)}{field("skuVersionNo",c.skuVersion)}{selected?.catalog&&<p>{c.entitlements} · {selected.catalog.entitlementCodes.join(", ")}</p>}{field("name",c.name)}<Select value={form.planCode} onChange={v=>set({...form,planCode:v.target.value})}><option>PRO</option><option>CHAIN</option></Select>{field("days",c.days)}<Select value={form.currency} onChange={v=>set({...form,currency:v.target.value})}><option>TWD</option><option>CNY</option></Select>{field("price",c.price)}<Button onClick={()=>save(true)}>{c.save}</Button>{selected&&<Button variant="outline" onClick={()=>save(false)}>{c.disable}</Button>}</fieldset>{error&&<p role="alert">{error}</p>}
- </div>;
+ const [orderNo,select]=useState<string|null>(null);
+ const q=useQuery({queryKey:["entity-plan-purchases",entityNo],queryFn:()=>api.entityPlanPurchases(entityNo)});
+ const selected=q.data?.find(o=>o.orderNo===orderNo);
+ const columns:Column<EntityPlanPurchase>[]=[
+  {header:c.order,cell:o=><code>{o.orderNo}</code>},{header:c.name,cell:o=>o.offer.name},
+  {header:c.price,numeric:true,cell:amountOf},{header:c.status,cell:o=>c[o.status as keyof typeof c]??o.status},
+  {header:c.actions,cell:o=><Button size="sm" variant="ghost" onClick={()=>select(o.orderNo)}>{c.open}</Button>},
+ ];
+ return <Drawer open onOpenChange={o=>!o&&onClose()} title={c.title} desc={`${entityName} · ${selected?.orderNo??entityNo}`} width="w-[720px]"
+  footer={selected?<Button variant="outline" disabled={locked} onClick={()=>select(null)}>{c.back}</Button>:<Button variant="outline" loading={q.isFetching} onClick={()=>q.refetch()}>{c.refresh}</Button>}>
+  <p className="mb-3 txt-caption text-muted-foreground">{c.hint}</p>
+  {selected?<EntityPlanPurchaseDetail key={`${entityNo}:${selected.orderNo}`} order={selected} onChanged={()=>q.refetch()}/>
+   :<DataTable columns={columns} rows={q.data} loading={q.isLoading} error={q.error} onRetry={()=>q.refetch()} rowKey={o=>o.orderNo} empty={c.empty}/>}
+ </Drawer>;
 }
+
+/** 运营代商家下单：只创建待付款订单。结果未定时由 EntityAssistedPurchase 登记资金锁，挡住关闭；建成后转到购买记录看那一单 */
+export function EntityAssistedPurchaseDrawer({entityNo,entityName,onClose,onDone}:{entityNo:string;entityName:string;onClose:()=>void;onDone:()=>void}) {
+ const c=useCopy(PLAN_PURCHASES_COPY),a=useCopy(ASSISTED_PURCHASE_COPY),qc=useQueryClient();
+ const offers=useQuery({queryKey:["entity-plan-offers",entityNo],queryFn:()=>api.entityPlanOffers(entityNo)});
+ return <Drawer open onOpenChange={o=>!o&&onClose()} title={a.title} desc={`${entityName} · ${entityNo}`}>
+  {offers.error&&<p role="alert">{c.error} <Button size="sm" variant="outline" onClick={()=>offers.refetch()}>{c.refresh}</Button></p>}
+  <EntityAssistedPurchase entityNo={entityNo} offers={offers.data??[]} onChanged={()=>{void qc.invalidateQueries({queryKey:["entity-plan-purchases",entityNo]});onDone();}}/>
+ </Drawer>;
+}
+
 export function EntityPlanPurchaseDetail({order:o,onChanged}:{order:EntityPlanPurchase;onChanged:()=>unknown}) {
  const c=useCopy(PLAN_PURCHASES_COPY),mallCopy=useCopy(MALL_COPY),allow=useCan();
  const [busy,b]=useState(false),[error,e]=useState(""),[evidence,k]=useState("");
  const [f,set]=useState({amount:"",at:"",reference:"",reason:""});
  const [attempt,a]=useState<EntityPlanConfirm|null>(null),[absent,markAbsent]=useState(false);
+ const [confirming,showConfirm]=useState(false);
+ const {confirm:ask,dialog}=useConfirm();
  useFinancialLock(`confirm:${o.entityNo}:${o.orderNo}`,!!attempt||busy);
  const claim=o.status==="SUBMITTED"?o.claims.find(x=>x.status==="SUBMITTED"):undefined;
  const canConfirm=allow("commerce:mall:offline:confirm")&&allow("merchant:merchant:ban");
@@ -62,11 +75,13 @@ export function EntityPlanPurchaseDetail({order:o,onChanged}:{order:EntityPlanPu
   const minor=parseMajor(f.amount,o.offer.price.currency);
   if(!command&&(!minor||!Number.isSafeInteger(Number(minor))||!f.at||!f.reason.trim()||!f.reference.trim()||!evidence||(!claim&&!direct)))return e(c.noProof);
   const cmd=command??{actionNo:crypto.randomUUID(),claimNo:claim?.claimNo??null,amount:{currency:o.offer.price.currency,minor:Number(minor)},paidAt:new Date(f.at).toISOString().replace(/\.\d{3}Z$/,"Z"),bankReference:f.reference.trim(),evidenceKey:evidence,reason:f.reason.trim()};
+  let fixable=false;
   a(cmd);markAbsent(false);b(true);e("");try{const r=await api.confirmEntityPlanPurchase(o.entityNo,o.orderNo,cmd);if(r.status!=="ACCEPTED")a(null);await onChanged();}catch(err){
    if(isApiError(err)&&err.code===10400){
-    try {const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo);if(!fresh.actions.some(x=>x.actionNo===cmd.actionNo)){a(null);e(c.noProof);}else e(c.unknown);}catch{e(c.unknown);}
+    try {const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo);if(!fresh.actions.some(x=>x.actionNo===cmd.actionNo)){a(null);e(c.noProof);fixable=true;}else e(c.unknown);}catch{e(c.unknown);}
    }else e(c.unknown);
-  }finally{b(false);}
+  // 服务端明确拒收才留在弹窗里改；其余都收起，结果未定的去下面「查询原动作」
+  }finally{b(false);if(!fixable)showConfirm(false);}
  }
  async function lookup(){if(!attempt)return;await perform(async()=>{const fresh=await api.entityPlanPurchase(o.entityNo,o.orderNo),found=fresh.actions.find(x=>x.actionNo===attempt.actionNo);if(found&&found.status!=="ACCEPTED")a(null);markAbsent(!found);});}
  const status=(s:string)=>c[s as keyof typeof c]??s;
@@ -75,17 +90,25 @@ export function EntityPlanPurchaseDetail({order:o,onChanged}:{order:EntityPlanPu
   {o.actions.map(x=><p key={x.actionNo}>{status(x.status)} · {x.reason}</p>)}
   {o.claims.map(x=><div key={x.claimNo}><p>{status(x.status)} · {x.declaration.amount.currency} {x.declaration.amount.minor/100} · {x.reviewNote}</p><Button variant="outline" onClick={()=>perform(async()=>{const r=await api.entityPlanEvidenceUrl(o.entityNo,o.orderNo,x.declaration.evidenceKey);window.open(r.url,"_blank","noopener,noreferrer");})}>{c.buyerProof}</Button></div>)}
   {attempt?<div><p role="status">{c.unknown}</p><Button disabled={busy} onClick={lookup}>{c.lookup}</Button>{absent&&<Button disabled={busy} onClick={()=>confirm(attempt)}>{c.retry}</Button>}</div>:null}
-  {((claim||direct)&&canConfirm)&&!attempt&&<fieldset disabled={busy} className="space-y-2">
-   <Field label={c.price}><Input value={f.amount} onChange={v=>set({...f,amount:v.target.value})}/></Field><Field label={c.paidAt}><Input type="datetime-local" step="1" value={f.at} onChange={v=>set({...f,at:v.target.value})}/></Field><Field label={c.reference}><Input value={f.reference} onChange={v=>set({...f,reference:v.target.value})}/></Field><Field label={c.reason}><Input value={f.reason} onChange={v=>set({...f,reason:v.target.value})}/></Field>
-   <Field label={c.proof}><Input type="file" accept="image/png,image/jpeg" onChange={v=>{const file=v.target.files?.[0];if(file)void perform(async()=>{const r=await api.reserveEntityPlanEvidence(o.entityNo,o.orderNo,closing&&!claim&&!direct?"RECONCILIATION":"PLATFORM_RECEIPT");await api.uploadEntityPlanEvidence(o.entityNo,o.orderNo,r.assetKey,file);k(r.assetKey);});}}/></Field>
-   {evidence&&<span>✓</span>}{(claim||direct)&&canConfirm&&<Button onClick={()=>confirm()}>{c.confirm}</Button>}
-  </fieldset>}
-  {claim&&!attempt&&allow("commerce:mall:offline:review")&&allow("merchant:merchant:ban")&&<div><Field label={c.reason}><Input disabled={busy} value={f.reason} onChange={v=>set({...f,reason:v.target.value})}/></Field><Button disabled={busy||!f.reason.trim()} onClick={()=>perform(()=>api.declineEntityPlanPurchase(o.entityNo,o.orderNo,claim.claimNo,f.reason.trim()))}>{c.decline}</Button></div>}
+  {!attempt&&<div className="flex gap-2">
+   {(claim||direct)&&canConfirm&&<Button disabled={busy} onClick={()=>{e("");showConfirm(true);}}>{c.confirm}</Button>}
+   {claim&&allow("commerce:mall:offline:review")&&allow("merchant:merchant:ban")&&<Button variant="destructive" disabled={busy} onClick={()=>void ask({title:c.decline,desc:`${o.offer.name} · ${o.orderNo}`,danger:true,requireReason:true,reasonHint:c.reason,action:reason=>perform(()=>api.declineEntityPlanPurchase(o.entityNo,o.orderNo,claim.claimNo,reason))})}>{c.decline}</Button>}
+  </div>}
+  {/* 核款与拒绝申报各一个弹窗：要填的不一样，此前两份「审核理由」还共用同一个值 */}
+  <FormDialog open={confirming&&(!!claim||direct)&&canConfirm} title={c.confirm} desc={`${o.offer.name} · ${o.orderNo} · ${amountOf(o)}`} submitText={c.confirm} submitting={busy} onClose={()=>showConfirm(false)} onSubmit={()=>void confirm()}>
+   <div className="space-y-1"><Label required>{c.price}</Label><Input aria-label={c.price} value={f.amount} onChange={v=>set({...f,amount:v.target.value})}/></div>
+   <div className="space-y-1"><Label required>{c.paidAt}</Label><Input aria-label={c.paidAt} type="datetime-local" step="1" value={f.at} onChange={v=>set({...f,at:v.target.value})}/></div>
+   <div className="space-y-1"><Label required>{c.reference}</Label><Input aria-label={c.reference} value={f.reference} onChange={v=>set({...f,reference:v.target.value})}/></div>
+   <div className="space-y-1"><Label required>{c.reason}</Label><Input aria-label={c.reason} value={f.reason} onChange={v=>set({...f,reason:v.target.value})}/></div>
+   <div className="space-y-1"><Label required>{c.proof}{evidence&&" ✓"}</Label><Input aria-label={c.proof} type="file" accept="image/png,image/jpeg" disabled={busy} onChange={v=>{const file=v.target.files?.[0];if(file)void perform(async()=>{const r=await api.reserveEntityPlanEvidence(o.entityNo,o.orderNo,closing&&!claim&&!direct?"RECONCILIATION":"PLATFORM_RECEIPT");await api.uploadEntityPlanEvidence(o.entityNo,o.orderNo,r.assetKey,file);k(r.assetKey);});}}/></div>
+   {error&&<p role="alert" className="txt-body text-destructive">{error}</p>}
+  </FormDialog>
   {((canConfirm&&["PREPARED","CONFIRMING","PAID_PENDING","REFUND_PENDING"].includes(o.status))||(canVoid&&o.status==="CLOSING"))&&<Button disabled={busy} onClick={()=>perform(()=>api.recoverEntityPlanPurchase(o.entityNo,o.orderNo))}>{c.recover}</Button>}
 
   {["REFUND_REVIEW","REFUND_REVIEWED"].includes(o.status)&&allow("merchant:merchant:read")&&<PlanRefundReviewPanel entityNo={o.entityNo} orderNo={o.orderNo} canClose={allow("commerce:refund:review")&&allow("merchant:merchant:ban")} onChanged={onChanged}/>}
   {o.mallOffline && o.actions.some(action=>action.paymentNo) && allow("commerce:mall:order:read") && <ReceiptDocumentationSection canSupplement={canConfirm} c={mallCopy} storeNo={o.storeNo} orderNo={o.orderNo}/>}
   <CashRefundsSection kind="entity" allowUnfulfilledMatchedCash={o.status==="REVIEW_REQUIRED"} scope={o.entityNo} orderNo={o.orderNo} canRelease={closing||["UNMATCHED","REVIEW_REQUIRED"].includes(o.status)} onChanged={onChanged}/>
-  {error&&<p role="alert">{error}</p>}
+  {error&&!confirming&&<p role="alert">{error}</p>}
+  {dialog}
  </section>;
 }

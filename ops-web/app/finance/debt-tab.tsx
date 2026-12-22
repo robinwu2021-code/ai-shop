@@ -9,29 +9,24 @@
 // 这一页只有一个能动手的动作：**用保证金抵扣（人工）**。
 // 货款抵扣是自动的，不在这里按。
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { notify } from "@/lib/notify";
 import { fmtTime, money } from "@/lib/utils";
 import type { DebtTxn } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import { Input } from "@/components/ui/input";
 import { TextFilter } from "@/components/ui/filter-select";
-import { Label } from "@/components/ui/label";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
 import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { Toolbar } from "@/components/ui/toolbar";
-import { SectionHeader } from "@/components/ui/section-header";
+import { DebtOffsetDialog } from "./debt-offset-dialog";
 import type { FinanceCopy } from "./copy";
 
 export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean }) {
-  const qc = useQueryClient();
   const [entityNo, setEntityNo] = useState("");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
+  const [offsetting, setOffsetting] = useState(false);
 
   const debt = useQuery({
     queryKey: ["merchant-debt", entityNo],
@@ -43,20 +38,9 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
   /*
    * 幂等键跟着**这一次抵扣的意图**走，不跟着每一次点击走 ——
    * 每点一次生成一个新键的话，双击照样扣两次，幂等等于没做。
-   * 抵扣成功、表单清空之后再换新键。
+   * 抵扣成功之后再换新键；所以它放在页面上而不是弹窗里 —— 超时后关掉重开还是同一把。
    */
   const [offsetKey, setOffsetKey] = useState(() => crypto.randomUUID());
-
-  const offset = useMutation({
-    mutationFn: () => api.offsetDebtByDeposit(entityNo, Number(amount) * 100, reason, offsetKey),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["merchant-debt"] });
-      setAmount("");
-      setReason("");
-      setOffsetKey(crypto.randomUUID());
-      notify.success(c.dbToastOffset);
-    },
-  });
 
   const columns: Column<DebtTxn>[] = [
     {
@@ -105,6 +89,9 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
           onChange={(v) => setEntityNo(v.trim())}
           placeholder={c.dbEntityPh}
         />
+        {canExecute && (debt.data?.balanceMinor ?? 0) > 0 && (
+          <Button size="sm" className="ms-auto" onClick={() => setOffsetting(true)}>{c.dbOffsetTitle}</Button>
+        )}
       </Toolbar>
 
       {!entityNo.trim() ? (
@@ -120,49 +107,16 @@ export function DebtTab({ c, canExecute }: { c: FinanceCopy; canExecute: boolean
             )}
           </div>
 
-          {canExecute && (debt.data?.balanceMinor ?? 0) > 0 && (
-            <div className="rounded-card border border-[var(--card-border)] bg-card p-4 space-y-3">
-              <SectionHeader className="mb-0" title={c.dbOffsetTitle} />
-              {/*
-                这段说明不能省：它是**人工而非自动**的理由。
-                写清楚之后，下一个人才不会顺手把它接进自动追偿链路。
-              */}
-              <p className="txt-body text-muted-foreground">{c.dbOffsetWhy}</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="offset-amount">{c.dbOffsetAmount}</Label>
-                  <Input
-                    id="offset-amount" inputMode="decimal"
-                    value={amount} onChange={(e) => setAmount(e.target.value)}
-                    placeholder={c.dbOffsetAmountPh}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="offset-reason">{c.dbOffsetReason}</Label>
-                  <Input
-                    id="offset-reason" value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder={c.dbOffsetReasonPh}
-                  />
-                </div>
-              </div>
-              <p className="txt-caption text-muted-foreground">{c.dbOffsetCapHint}</p>
-              <Button
-                disabled={!Number(amount) || !reason.trim() || offset.isPending}
-                loading={offset.isPending}
-                onClick={() => offset.mutate()}
-              >
-                {c.dbOffsetSubmit}
-              </Button>
-            </div>
-          )}
-
           <DataTable
             columns={columns} rows={debt.data?.txns} rowKey={(t) => t.txnNo}
             loading={debt.isLoading} error={debt.error}
             onRetry={() => debt.refetch()} empty={c.dbEmptyTxns}
           />
         </>
+      )}
+      {offsetting && (
+        <DebtOffsetDialog c={c} entityNo={entityNo} idempotencyKey={offsetKey} onClose={() => setOffsetting(false)}
+          onDone={() => { setOffsetKey(crypto.randomUUID()); setOffsetting(false); }} />
       )}
     </div>
   );

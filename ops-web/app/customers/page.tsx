@@ -7,8 +7,10 @@ import { useReportingIdentity } from "@/lib/use-reporting-identity";
 import { useCopy } from "@/lib/use-copy";
 import DashboardPage from "@/app/page";
 import { CUSTOMERS_COPY } from "./copy";
-import { RegistrationsTab, PlatformMembersTab } from "./read-tabs";
-import { ChainsTab, BrandsTab } from "./chain-tabs";
+import { RegistrationsTab } from "./registrations-tab";
+import { PlatformMembersTab } from "./members-tab";
+import { ChainsTab } from "./chains-tab";
+import { BrandsTab } from "./brands-tab";
 import { StoreWorkspace } from "./store-workspace";
 const TAB_KEYS = ["overview", "users", "members", "stores", "chains", "brands"] as const;
 export default function CustomersPage() { return <Suspense fallback={null}><CustomersInner /></Suspense>; }

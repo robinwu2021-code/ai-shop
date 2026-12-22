@@ -12,8 +12,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { fill } from "@/lib/use-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Notice } from "@/components/ui/notice";
 import type { CommunityDuplicate } from "@/lib/types";
 import type { COMMUNITIES_COPY } from "./copy";
@@ -22,6 +24,7 @@ type Copy = (typeof COMMUNITIES_COPY)["zh"];
 
 export function DuplicatesPanel({ c, canMerge }: { c: Copy; canMerge: boolean }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const q = useQuery({
     queryKey: ["community-duplicates"],
     queryFn: () => api.duplicateCommunities(50),
@@ -51,9 +54,15 @@ export function DuplicatesPanel({ c, canMerge }: { c: Copy; canMerge: boolean })
         <Notice tone="warning" className="mb-2">{c.dupHint}</Notice>
         {q.data.map((d) => (
           <Row key={d.left.communityNo + d.right.communityNo} d={d} c={c} canMerge={canMerge}
-               busy={merge.isPending} onMerge={(fromNo, intoNo) => merge.mutate({ fromNo, intoNo })} />
+               busy={merge.isPending}
+               onMerge={(from, into) => void confirm({
+                 title: fill(c.dupConfirmTitle, { from: from.name, into: into.name }), desc: c.dupConfirmBody,
+                 danger: true, confirmText: c.dupConfirmOk,
+                 action: () => merge.mutateAsync({ fromNo: from.communityNo, intoNo: into.communityNo }),
+               })} />
         ))}
       </div>
+      {dialog}
     </div>
   );
 }
@@ -63,7 +72,7 @@ function Row({ d, c, canMerge, busy, onMerge }: {
   c: Copy;
   canMerge: boolean;
   busy: boolean;
-  onMerge: (fromNo: string, intoNo: string) => void;
+  onMerge: (from: CommunityDuplicate["left"], into: CommunityDuplicate["left"]) => void;
 }) {
   const reason = d.reason === "SAME_NAME"
     ? c.dupReasonSameName
@@ -78,11 +87,11 @@ function Row({ d, c, canMerge, busy, onMerge }: {
         <div className="ml-auto flex gap-2">
           {/* 保留哪一条由运营挑：名字更规范的那个留下，被并的名字会进 alias 继续参与查重 */}
           <Button size="sm" variant="outline" disabled={busy}
-                  onClick={() => onMerge(d.right.communityNo, d.left.communityNo)}>
+                  onClick={() => onMerge(d.right, d.left)}>
             {c.dupKeepLeft}
           </Button>
           <Button size="sm" variant="outline" disabled={busy}
-                  onClick={() => onMerge(d.left.communityNo, d.right.communityNo)}>
+                  onClick={() => onMerge(d.left, d.right)}>
             {c.dupKeepRight}
           </Button>
         </div>

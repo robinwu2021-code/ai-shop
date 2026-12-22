@@ -1,6 +1,6 @@
 "use client";
 
-// 商家履约配置（方案 v4，只读矩阵 + P2 锁路）。挂在商家档案抽屉里、人员授权块之前。
+// 商家履约配置（方案 v4，只读矩阵 + P2 锁路）。由商家档案操作列「履约配置」打开的抽屉承载，标题在抽屉上。
 //
 // 锁路**用锁不用删**：商家配置原样保留，锁着时买家侧不可选、商家侧置灰；解锁只能运营。
 // 投诉处置的第一入口，所以动作就放在矩阵格子旁，不另开页面。
@@ -12,7 +12,6 @@ import { notify } from "@/lib/notify";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/drawer";
 import { MERCHANTS_COPY } from "./copy";
 
 export function FulfillmentBlock({ merchantNo }: { merchantNo: string }) {
@@ -38,10 +37,10 @@ export function FulfillmentBlock({ merchantNo }: { merchantNo: string }) {
 
   const channelName = (ch: string) => (c as Record<string, string>)[`ch${ch}`] ?? ch;
 
-  if (isLoading) return <Field label={c.fieldFulfillment}>…</Field>;
+  if (isLoading) return <p>…</p>;
 
   return (
-    <Field label={c.fieldFulfillment}>
+    <div>
       {data.length === 0 ? (
         <span className="text-muted-foreground">{c.fulfillLegacy}</span>
       ) : (
@@ -93,6 +92,6 @@ export function FulfillmentBlock({ merchantNo }: { merchantNo: string }) {
         </div>
       )}
       {dialog}
-    </Field>
+    </div>
   );
 }

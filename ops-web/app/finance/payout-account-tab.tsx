@@ -9,7 +9,7 @@
 // 界面上要让两件事看得见：
 // ① 通过会顶替旧卡 —— 同主体只有一张能收钱，这条规则在列表里能直接看到
 //    （生效中那张就在同一个主体名下）；
-// ② 驳回必须写原因 —— 输入框不填就点不动，与后端同一套判据，
+// ② 驳回必须写原因 —— 确认框里不填就点不动，与后端同一套判据，
 //    而不是给一个点了报错的按钮。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,9 @@ import { api } from "@/lib/api";
 import type { PayoutAccount } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { HelpNote } from "@/components/ui/help-note";
 import { SectionHeader } from "@/components/ui/section-header";
 import type { FinanceCopy } from "./copy";
@@ -25,8 +27,7 @@ import type { FinanceCopy } from "./copy";
 export function PayoutAccountTab({ c, canAudit }: { c: FinanceCopy; canAudit: boolean }) {
   const qc = useQueryClient();
   const [status, setStatus] = useState<string>("PENDING");
-  const [rejecting, setRejecting] = useState<string | null>(null);
-  const [remark, setRemark] = useState("");
+  const { confirm, dialog } = useConfirm();
 
   const list = useQuery({
     queryKey: ["payout-accounts", status],
@@ -37,7 +38,17 @@ export function PayoutAccountTab({ c, canAudit }: { c: FinanceCopy; canAudit: bo
   const audit = useMutation({
     mutationFn: (v: { no: string; pass: boolean; remark?: string }) =>
       api.auditPayoutAccount(v.no, v.pass, v.remark),
-    onSuccess: () => { setRejecting(null); setRemark(""); refresh(); },
+    onSuccess: refresh,
+  });
+
+  const askApprove = (r: PayoutAccount) => confirm({
+    title: c.paApproveTitle, desc: `${r.accountName} · ${r.accountMasked}`, confirmText: c.paApprove,
+    action: () => audit.mutateAsync({ no: r.accountNo, pass: true }),
+  });
+  const askReject = (r: PayoutAccount) => confirm({
+    title: c.paRejectTitle, desc: `${r.accountName} · ${r.accountMasked}`, danger: true, confirmText: c.paReject,
+    requireReason: true, reasonHint: c.paRejectPlaceholder,
+    action: (remark) => audit.mutateAsync({ no: r.accountNo, pass: false, remark }),
   });
 
   const rows = list.data?.records ?? [];
@@ -92,44 +103,13 @@ export function PayoutAccountTab({ c, canAudit }: { c: FinanceCopy; canAudit: bo
       width: "16rem",
     },
     {
-      header: "",
-      cell: (r) => {
-        if (!canAudit || r.status !== "PENDING") return null;
-        if (rejecting === r.accountNo) {
-          return (
-            <div className="flex items-center gap-1.5">
-              <input
-                className="focus-ring h-[calc(var(--ctl-h)-4px)] w-48 rounded-input border border-border bg-background px-1.5 txt-caption"
-                placeholder={c.paRejectPlaceholder}
-                value={remark}
-                onChange={(e) => setRemark(e.target.value)}
-              />
-              {/* 不填原因点不动 —— 与后端同一套判据 */}
-              <Button size="sm" variant="secondary"
-                disabled={!remark.trim() || audit.isPending}
-                onClick={() => audit.mutate({ no: r.accountNo, pass: false, remark: remark.trim() })}>
-                {c.paRejectConfirm}
-              </Button>
-              <Button size="sm" variant="ghost"
-                onClick={() => { setRejecting(null); setRemark(""); }}>
-                {c.cancel}
-              </Button>
-            </div>
-          );
-        }
-        return (
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" disabled={audit.isPending}
-              onClick={() => audit.mutate({ no: r.accountNo, pass: true })}>
-              {c.paApprove}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRejecting(r.accountNo)}>
-              {c.paReject}
-            </Button>
-          </div>
-        );
-      },
-      width: "22rem",
+      header: c.colActions,
+      cell: (r) => canAudit && r.status === "PENDING" && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void askApprove(r)}>{c.paApprove}</Button>
+          <RowActions actions={[{ label: c.paReject, danger: true, onSelect: () => void askReject(r) }]} />
+        </div>
+      ),
     },
   ];
 
@@ -156,6 +136,7 @@ export function PayoutAccountTab({ c, canAudit }: { c: FinanceCopy; canAudit: bo
         rowKey={(r) => r.accountNo}
         empty={c.paEmpty}
       />
+      {dialog}
     </>
   );
 }

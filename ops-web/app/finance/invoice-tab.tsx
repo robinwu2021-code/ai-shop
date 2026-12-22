@@ -4,30 +4,30 @@
 //
 // 两件事同页，因为它们回答的是同一个问题的两半：「这笔钱在税上怎么算」——
 // 开票是对外的凭证，代扣是对内的扣除。分两页会让人以为可以只做一半。
+//
+// 页面主体只有开票申请这一张表；平台抬头与个税规则是两份配置，从工具条打开各自的抽屉。
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { fill } from "@/lib/use-copy";
-import { useEditableConfig } from "@/lib/use-editable-config";
 import { fmtTime, money } from "@/lib/utils";
-import { MAX_TAX_RATE, MINOR_UNIT } from "@/lib/constants";
 import type { InvoiceRequest, InvoiceStatus } from "@/lib/types";
 import { usePaging } from "@/lib/use-paging";
 import { type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
 import { Toolbar } from "@/components/ui/toolbar";
 import { HelpNote } from "@/components/ui/help-note";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfigCard } from "@/components/ui/config-card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { PagedTable } from "@/components/ui/paged-table";
-import { ReadOnlyNotice } from "@/components/read-only-notice";
+import { SingleFieldDialog } from "./single-field-dialog";
+import { InvoiceTitleDrawer } from "./invoice-title-drawer";
+import { TaxRuleDrawer } from "./tax-rule-drawer";
 import type { FinanceCopy } from "./copy";
 
 const useInvoiceStatusMap = (c: FinanceCopy): StatusMap<InvoiceStatus> => ({
@@ -38,51 +38,36 @@ const useInvoiceStatusMap = (c: FinanceCopy): StatusMap<InvoiceStatus> => ({
 
 export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const statusMap = useInvoiceStatusMap(c);
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("");
   const { page, setPage, size, setSize } = usePaging();
   const [current, setCurrent] = useState<InvoiceRequest | null>(null);
-  const [serialNo, setSerialNo] = useState("");
-  const [reason, setReason] = useState("");
+  const [issuing, setIssuing] = useState<InvoiceRequest | null>(null);
+  const [config, setConfig] = useState<"title" | "tax" | null>(null);
 
   const q = { keyword, status, page, size };
   const list = useQuery({ queryKey: ["invoices", q], queryFn: () => api.listInvoiceRequests(q) });
-  const taxQ = useQuery({ queryKey: ["tax-rule"], queryFn: () => api.getTaxRule() });
 
-  const done = () => { qc.invalidateQueries({ queryKey: ["invoices"] }); setCurrent(null); };
+  const done = () => { qc.invalidateQueries({ queryKey: ["invoices"] }); setCurrent(null); setIssuing(null); };
   const issue = useMutation({
-    mutationFn: () => api.issueInvoice({ invoiceNo: current!.invoiceNo, serialNo }),
+    mutationFn: (v: { invoiceNo: string; serialNo: string }) => api.issueInvoice(v),
     onSuccess: () => { done(); notify.success(c.toastIvIssued); },
   });
   const reject = useMutation({
-    mutationFn: () => api.rejectInvoice({ invoiceNo: current!.invoiceNo, reason }),
+    mutationFn: (v: { invoiceNo: string; reason: string }) => api.rejectInvoice(v),
     onSuccess: () => { done(); notify.success(c.toastIvRejected); },
   });
 
-  const titleQ = useQuery({ queryKey: ["invoice-title"], queryFn: () => api.getInvoiceTitle() });
-  const { form: titleForm, set: setTitleField, reset: resetTitle } =
-    useEditableConfig(titleQ.data, (d) => ({ ...d }));
-  const saveTitle = useMutation({
-    mutationFn: () => api.saveInvoiceTitle(titleForm!),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["invoice-title"] }); resetTitle();
-      notify.success(c.toastItSaved);
-    },
+  const askReject = (i: InvoiceRequest) => confirm({
+    title: fill(c.invoiceRejectTitle, { no: i.documentNo ?? "" }), desc: `${i.merchantName} · ${money(i.amount)}`,
+    danger: true, confirmText: c.btnRejectInvoice,
+    requireReason: true, reasonHint: c.ivRejectPlaceholder,
+    action: (reason) => reject.mutateAsync({ invoiceNo: i.invoiceNo, reason }),
   });
-
-  const { form: taxForm, set: setTaxField, reset: resetTax } = useEditableConfig(taxQ.data, (d) => ({
-    threshold: String(d.threshold / MINOR_UNIT),
-    rate: String(d.rate / 100),
-  }));
-  const saveTax = useMutation({
-    mutationFn: () =>
-      api.saveTaxRule({
-        threshold: Math.round(Number(taxForm!.threshold) * MINOR_UNIT),
-        rate: Math.round(Number(taxForm!.rate) * 100),
-      }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["tax-rule"] }); resetTax(); notify.success(c.toastTaxSaved); },
-  });
+  // 开票 / 驳回：后端判 finance:invoice:verify，持 read 码只能看
+  const canDecide = (i: InvoiceRequest) => canWrite && i.status === "PENDING";
 
   const columns: Column<InvoiceRequest>[] = [
     { header: c.colInvoiceNo, cell: (i) => i.documentNo ?? "—", numeric: true, align: "start" },
@@ -101,16 +86,22 @@ export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean 
     {
       header: c.colActions,
       cell: (i) => (
-        <Button size="sm" variant="outline" onClick={() => { setCurrent(i); setSerialNo(""); setReason(""); }}>
-          {i.status === "PENDING" ? c.actionIssue : c.actionView}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setCurrent(i)}>{c.actionView}</Button>
+          {canDecide(i) && <Button size="sm" variant="ghost" onClick={() => setIssuing(i)}>{c.actionIssue}</Button>}
+          <RowActions actions={[canDecide(i) && { label: c.btnRejectInvoice, danger: true, onSelect: () => void askReject(i) }]} />
+        </div>
       ),
     },
   ];
 
-  const pending = current?.status === "PENDING";
-  const overSettled = !!current && current.amount > current.settledAmount;
-  const missingTaxNo = !!current && current.titleType === "COMPANY" && !current.taxNo;
+  /** 不能开的两种情况。详情里看得到，开票弹窗里也要再看到一次 */
+  const warnings = (i: InvoiceRequest) => (
+    <>
+      {i.amount > i.settledAmount && <p className="txt-caption text-destructive">{c.warnOverSettled}</p>}
+      {i.titleType === "COMPANY" && !i.taxNo && <p className="txt-caption text-destructive">{c.warnMissingTaxNo}</p>}
+    </>
+  );
 
   return (
     <>
@@ -118,6 +109,10 @@ export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean 
       <Toolbar search={keyword} onSearch={(v) => { setKeyword(v); setPage(1); }} searchPlaceholder={c.searchInvoice}>
         <FilterSelect aria-label={c.filterIvStatus} value={status} onChange={(v) => { setStatus(v); setPage(1); }}
           options={statusMap} allLabel={c.filterIvStatusAll} />
+        <div className="ms-auto flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setConfig("title")}>{c.itTitle}</Button>
+          <Button size="sm" variant="outline" onClick={() => setConfig("tax")}>{c.taxTitle}</Button>
+        </div>
       </Toolbar>
       <PagedTable
         query={list}
@@ -131,93 +126,18 @@ export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean 
         empty={c.emptyInvoice}
       />
 
-      {titleForm && (
-        <ConfigCard
-          className="mt-6"
-          title={c.itTitle}
-          readOnly={!canWrite && <ReadOnlyNotice what={c.itTitle} perm="finance:invoice:verify" className="mb-3" />}
-          notice={c.itNotice}
-          onSave={() => saveTitle.mutate()}
-          saving={saveTitle.isPending}
-          canSave={canWrite}
-        >
-          {/*
-            五项全空 = 还没配过（后端默认就是全空，不编假数据）。
-            显式说一句，否则一屏空输入框读起来像「加载失败」。
-          */}
-          {!titleQ.data?.companyName && !titleQ.data?.taxNo && (
-            <p className="txt-caption text-muted-foreground">{c.itUnset}</p>
-          )}
-          <div className="space-y-1">
-            <Label htmlFor="it-company" required>{c.itCompany}</Label>
-            <Input id="it-company" className="w-full" disabled={!canWrite}
-              value={titleForm.companyName} onChange={(e) => setTitleField("companyName", e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="it-tax-no" required>{c.itTaxNo}</Label>
-            <Input id="it-tax-no" className="w-full" disabled={!canWrite}
-              value={titleForm.taxNo} onChange={(e) => setTitleField("taxNo", e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="it-address">{c.itAddress}</Label>
-            <Input id="it-address" className="w-full" disabled={!canWrite}
-              value={titleForm.address} onChange={(e) => setTitleField("address", e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="it-phone">{c.itPhone}</Label>
-            <Input id="it-phone" className="w-full" disabled={!canWrite}
-              value={titleForm.phone} onChange={(e) => setTitleField("phone", e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="it-bank">{c.itBank}</Label>
-            <Input id="it-bank" className="w-full" disabled={!canWrite}
-              value={titleForm.bankAccount} onChange={(e) => setTitleField("bankAccount", e.target.value)} />
-          </div>
-        </ConfigCard>
-      )}
-
-      {taxForm && (
-        <ConfigCard
-          className="mt-6"
-          title={c.taxTitle}
-          readOnly={!canWrite && <ReadOnlyNotice what={c.taxReadOnlyWhat} perm="finance:invoice:verify" className="mb-3" />}
-          notice={c.taxNotice}
-          onSave={() => saveTax.mutate()}
-          saving={saveTax.isPending}
-          canSave={canWrite}
-          updatedAt={taxQ.data?.updatedAt}
-          updatedBy={taxQ.data?.updatedBy}
-        >
-          <div className="space-y-1">
-            <Label htmlFor="tax-threshold" required>{c.fieldThreshold}</Label>
-            <Input id="tax-threshold" className="w-full" disabled={!canWrite} value={taxForm.threshold}
-              onChange={(e) => setTaxField("threshold", e.target.value)} />
-            <p className="txt-caption text-muted-foreground">{c.thresholdHint}</p>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="tax-rate" required>{c.fieldTaxRate}</Label>
-            <Input id="tax-rate" className="w-full" disabled={!canWrite} value={taxForm.rate}
-              onChange={(e) => setTaxField("rate", e.target.value)} />
-            <p className="txt-caption text-muted-foreground">{fill(c.taxRateHint, { n: MAX_TAX_RATE / 100 })}</p>
-          </div>
-        </ConfigCard>
-      )}
-
       <Drawer
         open={!!current}
         onOpenChange={(o) => !o && setCurrent(null)}
         title={current ? fill(c.invoiceTitle, { no: current.documentNo ?? "" }) : ""}
         desc={current ? statusMap[current.status].label : undefined}
-        width="w-[520px]"
-        footer={
-          // 开票 / 驳回：后端判 finance:invoice:verify，持 read 码只能看
-          current && canWrite && pending ? (
-            <>
-              <Button variant="outline" loading={reject.isPending} onClick={() => reject.mutate()}>{c.btnRejectInvoice}</Button>
-              <Button loading={issue.isPending} onClick={() => issue.mutate()}>{c.btnIssueInvoice}</Button>
-            </>
-          ) : null
-        }
+        width="w-[560px]"
+        footer={current && canDecide(current) ? (
+          <>
+            <Button variant="destructive" onClick={() => void askReject(current)}>{c.btnRejectInvoice}</Button>
+            <Button onClick={() => setIssuing(current)}>{c.actionIssue}</Button>
+          </>
+        ) : null}
       >
         {current && (
           <div>
@@ -232,23 +152,8 @@ export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean 
                 <Field className="mb-3" label={c.colIvAmount}>{money(current.amount)}</Field>
                 <Field className="mb-3" label={c.colSettled}>{money(current.settledAmount)}</Field>
               </FieldGrid>
-              {overSettled && <p className="txt-caption text-destructive">{c.warnOverSettled}</p>}
-              {missingTaxNo && <p className="txt-caption text-destructive">{c.warnMissingTaxNo}</p>}
+              {warnings(current)}
             </DrawerSection>
-
-            {pending && (
-              <DrawerSection title={c.secIssue}>
-                <div className="mb-3 space-y-1">
-                  <Label htmlFor="iv-serial" required>{c.fieldSerialNo}</Label>
-                  <Input id="iv-serial" className="w-full" value={serialNo}
-                    onChange={(e) => setSerialNo(e.target.value)} placeholder={c.serialPlaceholder} />
-                  <p className="txt-caption text-muted-foreground">{c.serialHint}</p>
-                </div>
-                <Field className="mb-0" label={c.fieldRejectReason}>
-                  <Textarea value={reason} onChange={setReason} rows={2} placeholder={c.ivRejectPlaceholder} />
-                </Field>
-              </DrawerSection>
-            )}
 
             {current.serialNo && (
               <DrawerSection title={c.secIssued}>
@@ -267,6 +172,18 @@ export function InvoiceTab({ c, canWrite }: { c: FinanceCopy; canWrite: boolean 
           </div>
         )}
       </Drawer>
+
+      {issuing && (
+        <SingleFieldDialog title={c.secIssue} desc={`${issuing.documentNo ?? ""} · ${issuing.title} · ${money(issuing.amount)}`}
+          label={c.fieldSerialNo} placeholder={c.serialPlaceholder} hint={c.serialHint}
+          submitText={c.btnIssueInvoice} submitting={issue.isPending} onClose={() => setIssuing(null)}
+          onSubmit={(serialNo) => issue.mutate({ invoiceNo: issuing.invoiceNo, serialNo })}>
+          {warnings(issuing)}
+        </SingleFieldDialog>
+      )}
+      {config === "title" && <InvoiceTitleDrawer c={c} canWrite={canWrite} onClose={() => setConfig(null)} />}
+      {config === "tax" && <TaxRuleDrawer c={c} canWrite={canWrite} onClose={() => setConfig(null)} />}
+      {dialog}
     </>
   );
 }

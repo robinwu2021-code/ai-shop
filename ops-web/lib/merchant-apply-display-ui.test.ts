@@ -34,6 +34,9 @@ it('groups store details separately and keeps the existing approval command',asy
  expect(dialog.textContent).toContain('申请信息');expect(dialog.textContent).toContain('经营主体与联系人');expect(dialog.textContent).toContain('开店资料');expect(dialog.textContent).toContain('门店地址');
  const approve=[...dialog.querySelectorAll('button')].find(b=>b.textContent===c.applyActionApprove)!;
  await act(async()=>approve.click());
+ // 通过是单独的弹窗：详情里的按钮只打开它，不直接提交
+ expect(state.audit).not.toHaveBeenCalled();
+ await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===c.applyApproveConfirm)!.click());
  expect(state.audit).toHaveBeenCalledWith('A1',true,'','CITY',[],[]);
  await act(async()=>{await new Promise(r=>setTimeout(r,20));});
  expect(dialog.textContent).toContain('入驻结果');expect(dialog.textContent).toContain('经营主体编号');expect(dialog.textContent).toContain('默认门店编号');expect(dialog.textContent).not.toContain('M1 / S1');
@@ -51,9 +54,24 @@ it('shows a concise pending-queue empty state',async()=>{
 });
 it('keeps missing-community warnings and disables approval until its actual prerequisite is met',async()=>{
  state.rows[0].serviceScope='COMMUNITY';await render(h(ApplyTab,{c,canAudit:true}));await open();
- const dialog=document.querySelector('[role="dialog"]')!;
+ await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===c.applyActionApprove)!.click());
+ const dialog=document.querySelector('[data-surface="form-dialog"]')!;
  expect(dialog.textContent).toContain(c.applyScopeNeedCommunity);
- expect([...dialog.querySelectorAll('button')].find(b=>b.textContent===c.applyActionApprove)?.disabled).toBe(true);
+ expect([...dialog.querySelectorAll('button')].find(b=>b.textContent===c.applyApproveConfirm)?.disabled).toBe(true);
+});
+it('rejects from its own dialog and only after a reason is written',async()=>{
+ state.audit.mockImplementation(async()=>({...state.rows[0],status:'REJECTED'}));
+ await render(h(ApplyTab,{c,canAudit:true}));await open();
+ await act(async()=>[...document.querySelectorAll('button')].find(b=>b.textContent===c.applyActionReject)!.click());
+ const dialog=document.querySelector('[data-surface="form-dialog"]')!;
+ // 驳回弹窗里不出现通过才要填的服务范围与授权码
+ expect(dialog.textContent).not.toContain(c.applyScopeLabel);
+ const submit=()=>[...dialog.querySelectorAll('button')].find(b=>b.textContent===c.applyRejectConfirm)!;
+ expect(submit().disabled).toBe(true);
+ const box=dialog.querySelector('textarea')!;
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(box,'证照不清晰');box.dispatchEvent(new Event('input',{bubbles:true}));});
+ await act(async()=>submit().click());
+ expect(state.audit).toHaveBeenCalledWith('A1',false,'证照不清晰','CITY',[],[]);
 });
 it('does not expose review actions without review permission',async()=>{
  await render(h(ApplyTab,{c,canAudit:false}));await open();

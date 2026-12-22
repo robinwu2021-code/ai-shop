@@ -44,6 +44,8 @@ class ModuleTxManagerConventionTest {
             Map.entry("shop-gateway/src/main/java/ai/neargo/shop/gateway/iam", "ModuleDataSources.COMMON_TX_MANAGER"),
             // 通知（站内信、推送、订阅、渠道与模板）在服务库：TDD-通知与基础能力换句柄 N2
             Map.entry("shop-core/src/main/java/ai/neargo/shop/message", "ModuleDataSources.NOTIFICATION_TX_MANAGER"),
+            // 风控事件、黑名单、规则在服务库
+            Map.entry("shop-core/src/main/java/ai/neargo/shop/risk", "ModuleDataSources.RISK_TX_MANAGER"),
             // 设置 sys_setting 在基础能力库：TDD-通知与基础能力换句柄 C2
             Map.entry("shop-core/src/main/java/ai/neargo/shop/platform/impl/SettingServiceImpl.java",
                     "ModuleDataSources.COMMON_TX_MANAGER"));

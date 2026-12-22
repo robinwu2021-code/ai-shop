@@ -9,9 +9,9 @@
 import { useState } from "react";
 import type { Community } from "@/lib/types";
 import { Input, Select } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { Drawer } from "@/components/ui/drawer";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { Label } from "@/components/ui/label";
 import type { COMMUNITIES_COPY } from "./copy";
 
 type Copy = (typeof COMMUNITIES_COPY)["zh"];
@@ -33,50 +33,44 @@ export function BuildingDialog({
   const valid = name.trim().length > 0 && !!parent;
 
   return (
-    // 浮层走库里的 Drawer（同 FenceDialog 里那段说明）：自己搭遮罩会让层级各写各的
-    <Drawer
-      open
-      onOpenChange={(o) => { if (!o) onClose(); }}
-      title={c.buildingTitle}
-      footer={
-        <>
-          <Button variant="outline" onClick={onClose}>{c.cancel}</Button>
-          <Button disabled={!valid || saving}
-                  onClick={() => onSave({ name: name.trim(), address: address.trim() || undefined, parentNo })}>
-            {c.save}
-          </Button>
-        </>
-      }
-    >
-      <label className="block txt-body text-muted-foreground" htmlFor="b-name">{c.buildingName}</label>
-      <Input id="b-name" className="mt-1" value={name} placeholder={c.buildingNamePlaceholder}
-             onChange={(e) => setName(e.target.value)} />
+    <FormDialog open title={c.buildingTitle} onClose={onClose}
+      submitText={c.save} disabled={!valid} submitting={saving}
+      onSubmit={() => onSave({ name: name.trim(), address: address.trim() || undefined, parentNo })}>
+      <div className="space-y-1">
+        <Label htmlFor="b-name" required>{c.buildingName}</Label>
+        <Input id="b-name" className="w-full" value={name} placeholder={c.buildingNamePlaceholder}
+               onChange={(e) => setName(e.target.value)} />
+      </div>
 
-      <label className="mt-3 block txt-body text-muted-foreground" htmlFor="b-parent">{c.buildingParent}</label>
-      <Select id="b-parent" className="mt-1" value={parentNo} onChange={(e) => setParentNo(e.target.value)}>
-        <option value="">{c.buildingParentEmpty}</option>
-        {candidates.map((x) => (
-          <option key={x.communityNo} value={x.communityNo}>
-            {x.name}{x.regionPath ? ` · ${x.regionPath.split(" / ").pop()}` : ""}
-          </option>
-        ))}
-      </Select>
-      <div className="mt-1 txt-caption text-muted-foreground">{c.buildingTwoLevels}</div>
-      {/*
-        继承来的街道要**当场显示出来**：不显示的话运营无从确认自己挑对了父级，
-        而挑错父级的后果（这栋楼跟着别人的经营范围走）在任何界面上都看不见。
-      */}
-      {parent && (
-        <div className="mt-1 txt-caption text-muted-foreground">
-          {c.buildingParentHint}
-          {parent.regionPath ? ` · ${parent.regionPath}` : ""}
-        </div>
-      )}
+      <div className="space-y-1">
+        <Label htmlFor="b-parent" required>{c.buildingParent}</Label>
+        <Select id="b-parent" className="w-full" value={parentNo} onChange={(e) => setParentNo(e.target.value)}>
+          <option value="">{c.buildingParentEmpty}</option>
+          {candidates.map((x) => (
+            <option key={x.communityNo} value={x.communityNo}>
+              {x.name}{x.regionPath ? ` · ${x.regionPath.split(" / ").pop()}` : ""}
+            </option>
+          ))}
+        </Select>
+        <div className="mt-1 txt-caption text-muted-foreground">{c.buildingTwoLevels}</div>
+        {/*
+          继承来的街道要**当场显示出来**：不显示的话运营无从确认自己挑对了父级，
+          而挑错父级的后果（这栋楼跟着别人的经营范围走）在任何界面上都看不见。
+        */}
+        {parent && (
+          <div className="mt-1 txt-caption text-muted-foreground">
+            {c.buildingParentHint}
+            {parent.regionPath ? ` · ${parent.regionPath}` : ""}
+          </div>
+        )}
+      </div>
 
-      <label className="mt-3 block txt-body text-muted-foreground" htmlFor="b-addr">{c.buildingAddress}</label>
-      <Input id="b-addr" className="mt-1" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <div className="space-y-1">
+        <Label htmlFor="b-addr">{c.buildingAddress}</Label>
+        <Input id="b-addr" className="w-full" value={address} onChange={(e) => setAddress(e.target.value)} />
+      </div>
 
-      <Notice tone="info" className="mt-4">{c.buildingFenceHint}</Notice>
-    </Drawer>
+      <Notice tone="info">{c.buildingFenceHint}</Notice>
+    </FormDialog>
   );
 }

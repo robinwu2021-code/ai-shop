@@ -44279,6 +44279,13 @@
       },
       {
         "host": "RiskEvent",
+        "name": "KIND_RISK",
+        "value": "RISK",
+        "zh": "风险判定。",
+        "module": "shop-core"
+      },
+      {
+        "host": "RiskEvent",
         "name": "PENDING",
         "value": "PENDING",
         "zh": "",
@@ -44296,6 +44303,13 @@
         "name": "DISMISSED",
         "value": "DISMISSED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "RiskRule",
+        "name": "KIND_RISK",
+        "value": "RISK",
+        "zh": "风险识别规则。",
         "module": "shop-core"
       },
       {

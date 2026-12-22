@@ -21,8 +21,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
-import { Input, Select } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FormDialog } from "@/components/ui/form-dialog";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
 import { TestSendDrawer } from "./test-send-drawer";
@@ -129,58 +130,65 @@ function ChannelConfig({ c, health, channel, canWrite }:
           </div>
         )}
 
-        {channel === "WXSUB" && <WxTemplateForm c={c} canWrite={canWrite} />}
+        {channel === "WXSUB" && <WxTemplates c={c} canWrite={canWrite} />}
       </CardContent>
     </Card>
   );
 }
 
-/** 微信模板号：唯一一项开放到运营端的通道参数。 */
-function WxTemplateForm({ c, canWrite }: { c: MessageCopy; canWrite: boolean }) {
-  const qc = useQueryClient();
+/** 微信模板号：唯一一项开放到运营端的通道参数。卡片上只看，改在弹窗里。 */
+function WxTemplates({ c, canWrite }: { c: MessageCopy; canWrite: boolean }) {
   const tpl = useQuery({ queryKey: ["wx-templates"], queryFn: () => api.getWxTemplates() });
-  const [arrived, setArrived] = useState<string | null>(null);
-  const [refunded, setRefunded] = useState<string | null>(null);
-
-  const save = useMutation({
-    mutationFn: () => api.saveWxTemplates({
-      orderArrived: arrived ?? tpl.data?.orderArrived ?? "",
-      refunded: refunded ?? tpl.data?.refunded ?? "",
-    }),
-    onSuccess: () => {
-      notify.success(c.chSaved);
-      setArrived(null);
-      setRefunded(null);
-      void qc.invalidateQueries({ queryKey: ["wx-templates"] });
-      void qc.invalidateQueries({ queryKey: ["notify-channels"] });
-    },
-  });
-
+  const [editing, setEditing] = useState(false);
   return (
-    <div className="space-y-3 border-t border-border pt-3">
-      <Label>{c.chWxTemplates}</Label>
-      {/* 两端不同值 = 前端攒的额度后端查不到，一条也发不出去。这句话必须在输入框旁边 */}
-      <Notice tone="warning">{c.chWxTemplatesWarn}</Notice>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>{c.chWxTplArrived}</Label>
-          <Input disabled={!canWrite}
-                 value={arrived ?? tpl.data?.orderArrived ?? ""}
-                 onChange={(e) => setArrived(e.target.value)} />
-        </div>
-        <div className="space-y-1.5">
-          <Label>{c.chWxTplRefunded}</Label>
-          <Input disabled={!canWrite}
-                 value={refunded ?? tpl.data?.refunded ?? ""}
-                 onChange={(e) => setRefunded(e.target.value)} />
-        </div>
+    <div className="space-y-2 border-t border-border pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label>{c.chWxTemplates}</Label>
+        {canWrite && tpl.data && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>{c.actionEdit}</Button>}
       </div>
-      {canWrite && (
-        <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
-          {c.chSave}
-        </Button>
+      <div className="flex gap-2 txt-caption">
+        <span className="text-muted-foreground">{c.chWxTplArrived}</span>
+        <span className="break-all">{tpl.data?.orderArrived || "—"}</span>
+      </div>
+      <div className="flex gap-2 txt-caption">
+        <span className="text-muted-foreground">{c.chWxTplRefunded}</span>
+        <span className="break-all">{tpl.data?.refunded || "—"}</span>
+      </div>
+      {editing && tpl.data && (
+        <WxTemplateDialog c={c} arrived0={tpl.data.orderArrived ?? ""} refunded0={tpl.data.refunded ?? ""} onClose={() => setEditing(false)} />
       )}
     </div>
+  );
+}
+
+function WxTemplateDialog({ c, arrived0, refunded0, onClose }:
+  { c: MessageCopy; arrived0: string; refunded0: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [arrived, setArrived] = useState(arrived0);
+  const [refunded, setRefunded] = useState(refunded0);
+  const save = useMutation({
+    mutationFn: () => api.saveWxTemplates({ orderArrived: arrived, refunded }),
+    onSuccess: () => {
+      notify.success(c.chSaved);
+      void qc.invalidateQueries({ queryKey: ["wx-templates"] });
+      void qc.invalidateQueries({ queryKey: ["notify-channels"] });
+      onClose();
+    },
+  });
+  return (
+    <FormDialog open title={c.chWxTemplates} onClose={onClose} submitText={c.chSave}
+      submitting={save.isPending} onSubmit={() => save.mutate()}>
+      {/* 两端不同值 = 前端攒的额度后端查不到，一条也发不出去。这句话必须在输入框旁边 */}
+      <Notice tone="warning">{c.chWxTemplatesWarn}</Notice>
+      <div className="space-y-1">
+        <Label htmlFor="wx-arrived">{c.chWxTplArrived}</Label>
+        <Input id="wx-arrived" className="w-full" value={arrived} onChange={(e) => setArrived(e.target.value)} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="wx-refunded">{c.chWxTplRefunded}</Label>
+        <Input id="wx-refunded" className="w-full" value={refunded} onChange={(e) => setRefunded(e.target.value)} />
+      </div>
+    </FormDialog>
   );
 }
 

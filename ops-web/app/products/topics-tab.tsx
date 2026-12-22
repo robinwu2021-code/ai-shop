@@ -19,8 +19,10 @@ import type { Topic } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
+import { RowActions } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { HelpNote } from "@/components/ui/help-note";
@@ -47,6 +49,7 @@ const toInput = (v?: number) =>
 
 export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean }) {
   const qc = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [form, setForm] = useState<Form | null>(null);
   /** 正在挑商品的专题。与编辑抽屉分开：改名字与换货是两件事，同一个抽屉里会互相打断 */
   const [picking, setPicking] = useState<Topic | null>(null);
@@ -136,21 +139,24 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
       header: c.colActions,
       cell: (t) =>
         canEdit ? (
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Button size="sm" variant="ghost" onClick={() => setForm({
               topicNo: t.topicNo, title: t.title, subtitle: t.subtitle ?? "",
               sort: String(t.sort), startAt: toInput(t.startAt), endAt: toInput(t.endAt),
             })}>{c.topicEdit}</Button>
             <Button size="sm" variant="ghost" onClick={() => openPick(t)}>{c.topicPick}</Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => archive.mutate({
-                topicNo: t.topicNo, archived: t.status !== "ARCHIVED",
-              })}
-            >
-              {t.status === "ARCHIVED" ? c.topicUnarchive : c.topicArchive}
-            </Button>
+            <RowActions actions={[
+              t.status === "ARCHIVED"
+                ? { label: c.topicUnarchive, onSelect: () => archive.mutate({ topicNo: t.topicNo, archived: false }) }
+                : {
+                  label: c.topicArchive, danger: true,
+                  onSelect: () => void confirm({
+                    title: fill(c.topicArchiveTitle, { name: t.title }), desc: c.topicArchiveDesc,
+                    danger: true, confirmText: c.topicArchive,
+                    action: () => archive.mutateAsync({ topicNo: t.topicNo, archived: true }),
+                  }),
+                },
+            ]} />
           </div>
         ) : null,
     },
@@ -173,6 +179,14 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
         open={!!form}
         onOpenChange={(o) => !o && setForm(null)}
         title={form?.topicNo ? c.topicEdit : c.topicNew}
+        footer={form ? (
+          <>
+            <Button variant="outline" onClick={() => setForm(null)}>{c.cancel}</Button>
+            <Button disabled={!form.title.trim()} loading={save.isPending} onClick={() => save.mutate()}>
+              {c.topicSave}
+            </Button>
+          </>
+        ) : null}
       >
         {form && (
           <DrawerSection first title={c.topicSectionBasic}>
@@ -195,10 +209,6 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
                 onChange={(e) => setForm((p) => p && { ...p, endAt: e.target.value })} />
             </Field>
             <p className="mt-1 txt-caption text-muted-foreground">{c.topicRangeHint}</p>
-            <Button className="mt-4" disabled={!form.title.trim() || save.isPending}
-              onClick={() => save.mutate()}>
-              {c.topicSave}
-            </Button>
           </DrawerSection>
         )}
       </Drawer>
@@ -207,6 +217,12 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
         open={!!picking}
         onOpenChange={(o) => !o && setPicking(null)}
         title={picking ? fill(c.topicPickTitle, { name: picking.title }) : ""}
+        footer={picking ? (
+          <>
+            <Button variant="outline" onClick={() => setPicking(null)}>{c.cancel}</Button>
+            <Button loading={saveGoods.isPending} onClick={() => saveGoods.mutate()}>{c.topicSaveGoods}</Button>
+          </>
+        ) : null}
       >
         {picking && (
           <DrawerSection first title={c.topicSectionGoods}>
@@ -229,13 +245,12 @@ export function TopicsTab({ c, canEdit }: { c: ProductsCopy; canEdit: boolean })
             {!pool.isLoading && !(pool.data?.records ?? []).length && (
               <p className="txt-caption text-muted-foreground">{c.topicPoolEmpty}</p>
             )}
-            <Button className="mt-4" disabled={saveGoods.isPending} onClick={() => saveGoods.mutate()}>
-              {c.topicSaveGoods}
-            </Button>
             {current.isError && <Notice tone="warning" className="mt-2">{c.topicLoadFailed}</Notice>}
           </DrawerSection>
         )}
       </Drawer>
+
+      {dialog}
     </>
   );
 }

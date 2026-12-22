@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/use-copy";
 import { fmtTime } from "@/lib/utils";
 import type { AppVersionLang, AppVersionPolicy } from "@/lib/types";
@@ -18,7 +19,7 @@ import { ReadOnlyNotice } from "@/components/read-only-notice";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { HelpNote } from "@/components/ui/help-note";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerSection } from "@/components/ui/drawer";
+import { Drawer, DrawerSection, Field } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,6 +38,7 @@ const toForm = (r: AppVersionPolicy): Form => ({
 });
 
 export function AppVersionTab({ c, canWrite }: { c: SystemCopy; canWrite: boolean }) {
+  const { t } = useI18n();
   const qc = useQueryClient();
   const { confirm, dialog } = useConfirm();
   const [current, setCurrent] = useState<AppVersionPolicy | null>(null);
@@ -85,7 +87,7 @@ export function AppVersionTab({ c, canWrite }: { c: SystemCopy; canWrite: boolea
     {
       header: c.colActions,
       cell: (r) => (
-        <Button size="sm" variant="outline" onClick={() => { setCurrent(r); setForm(toForm(r)); }}>
+        <Button size="sm" variant="ghost" onClick={() => { setCurrent(r); setForm(toForm(r)); }}>
           {canWrite ? c.avEdit : c.avView}
         </Button>
       ),
@@ -107,28 +109,45 @@ export function AppVersionTab({ c, canWrite }: { c: SystemCopy; canWrite: boolea
         open={!!current}
         onOpenChange={(o) => !o && setCurrent(null)}
         title={current ? `${current.appCode} · ${current.platform}` : ""}
-        width="w-[520px]"
+        width="w-[560px]"
         footer={canWrite && current ? (
-          <Button onClick={() => submit()} disabled={save.isPending}>{c.avSave}</Button>
+          <>
+            <Button variant="outline" onClick={() => setCurrent(null)}>{t("common.cancel")}</Button>
+            <Button onClick={() => submit()} loading={save.isPending}>{c.avSave}</Button>
+          </>
         ) : null}
       >
-        {current && form && (
+        {current && !canWrite && (
           <>
-            <DrawerSection title={c.avSectionVersion}>
+            <DrawerSection first title={c.avSectionVersion}>
+              <Field label={c.avColLatest}>{current.latest || c.avNotSet}</Field>
+              <Field label={c.avColMin}>{current.minSupported || c.avNotSet}</Field>
+              <Field label={c.avColStore}>{current.storeUrl ?? "—"}</Field>
+            </DrawerSection>
+            <DrawerSection title={c.avSectionNotes}>
+              {LANGS.map((l) => (
+                <Field key={l} label={l}><span className="whitespace-pre-line">{(current.notes[l] ?? []).join("\n") || "—"}</span></Field>
+              ))}
+            </DrawerSection>
+          </>
+        )}
+        {current && canWrite && form && (
+          <>
+            <DrawerSection first title={c.avSectionVersion}>
               <div className="space-y-1">
                 <Label htmlFor="av-latest">{c.avColLatest}</Label>
-                <Input id="av-latest" value={form.latest} disabled={!canWrite} placeholder="0.2.0"
+                <Input id="av-latest" value={form.latest} placeholder="0.2.0"
                   onChange={(e) => { const v = e.target.value; setForm((f) => f && { ...f, latest: v }); }} />
               </div>
               <div className="mt-3 space-y-1">
                 <Label htmlFor="av-min">{c.avColMin}</Label>
-                <Input id="av-min" value={form.minSupported} disabled={!canWrite} placeholder="0.1.0"
+                <Input id="av-min" value={form.minSupported} placeholder="0.1.0"
                   onChange={(e) => { const v = e.target.value; setForm((f) => f && { ...f, minSupported: v }); }} />
                 <p className="txt-caption text-muted-foreground">{c.avMinHint}</p>
               </div>
               <div className="mt-3 space-y-1">
                 <Label htmlFor="av-store">{c.avColStore}</Label>
-                <Input id="av-store" value={form.storeUrl} disabled={!canWrite} placeholder="https://play.google.com/store/apps/details?id=…"
+                <Input id="av-store" value={form.storeUrl} placeholder="https://play.google.com/store/apps/details?id=…"
                   onChange={(e) => { const v = e.target.value; setForm((f) => f && { ...f, storeUrl: v }); }} />
                 <p className="txt-caption text-muted-foreground">{c.avStoreHint}</p>
               </div>
@@ -138,7 +157,7 @@ export function AppVersionTab({ c, canWrite }: { c: SystemCopy; canWrite: boolea
               {LANGS.map((l) => (
                 <div key={l} className="mt-3 space-y-1">
                   <Label htmlFor={`av-notes-${l}`} required={l === "zh-Hant" && !!form.latest.trim()}>{l}</Label>
-                  <Textarea id={`av-notes-${l}`} value={form.notes[l]} disabled={!canWrite}
+                  <Textarea id={`av-notes-${l}`} value={form.notes[l]}
                     onChange={(v) => setForm((f) => f && { ...f, notes: { ...f.notes, [l]: v } })} />
                 </div>
               ))}

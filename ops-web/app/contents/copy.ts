@@ -28,7 +28,6 @@ const zh = {
   noRisk: "未命中",
   selectAll: "全选可批量的内容",
   none: "—",
-  actionAudit: "审核",
   actionView: "查看",
   btnBatchPass: "批量通过（{n}）",
   batchHint: "只有未命中风险词的待审内容可以勾选。",
@@ -41,7 +40,6 @@ const zh = {
   fieldPostRemark: "意见",
   postRemarkPlaceholder: "例：正文含「全网最低」等极限词，请修改后重新提交",
   postRemarkHint: "驳回与下架必填，原样回作者。",
-  lastRemark: "上次意见：{text}",
   toastPostDecided: "已处理，意见已回作者",
   toastBatchPassed: "已通过 {n} 条",
   auditReadOnlyWhat: "种草内容审核",
@@ -94,10 +92,8 @@ const zh = {
   answerTitle: "提问 {no}",
   secQuestion: "提问",
   secAnswer: "回答",
-  secHide: "或者隐藏这条提问",
   answerPlaceholder: "例：当天清晨采摘，下午到自提点。",
   answerHint: "回答会显示在商品详情页，署名为平台客服。",
-  fieldHideReason: "隐藏原因",
   hideReasonPlaceholder: "例：内容为站外导流",
   btnAnswer: "提交回答",
   btnHide: "隐藏",
@@ -159,6 +155,12 @@ const zh = {
   refsPlaceholderCommunity: "如 C001、C003",
   refsPlaceholderMerchant: "如 M903",
   refsHint: "多个用逗号分隔。留空会被服务端拒绝。",
+
+  actionPass: "通过",
+  actionReject: "驳回",
+  actionOffline: "下架",
+  passRemarkPlaceholder: "可不填，填了会回给作者",
+  hideTitle: "隐藏提问 {no}",
 };
 
 const en: typeof zh = {
@@ -188,7 +190,6 @@ const en: typeof zh = {
   noRisk: "None",
   selectAll: "Select all bulk-eligible posts",
   none: "—",
-  actionAudit: "Review",
   actionView: "View",
   btnBatchPass: "Approve selected ({n})",
   batchHint: "Only pending posts with no risk terms can be selected.",
@@ -201,7 +202,6 @@ const en: typeof zh = {
   fieldPostRemark: "Note",
   postRemarkPlaceholder: "e.g. The body uses absolute claims like “lowest anywhere”; revise and resubmit",
   postRemarkHint: "Required for rejection and takedown; the author sees it verbatim.",
-  lastRemark: "Previous note: {text}",
   toastPostDecided: "Handled — the note went back to the author",
   toastBatchPassed: "{n} posts approved",
   auditReadOnlyWhat: "post moderation",
@@ -254,10 +254,8 @@ const en: typeof zh = {
   answerTitle: "Question {no}",
   secQuestion: "Question",
   secAnswer: "Answer",
-  secHide: "Or hide this question",
   answerPlaceholder: "e.g. Picked at dawn the same day and at the pickup point by afternoon.",
   answerHint: "The answer shows on the product page, attributed to platform support.",
-  fieldHideReason: "Reason for hiding",
   hideReasonPlaceholder: "e.g. Pushing shoppers to contact off-platform",
   btnAnswer: "Submit answer",
   btnHide: "Hide",
@@ -318,6 +316,12 @@ const en: typeof zh = {
   refsPlaceholderCommunity: "e.g. C001, C003",
   refsPlaceholderMerchant: "e.g. M903",
   refsHint: "Separate multiple with commas. Leaving it blank is rejected by the server.",
+
+  actionPass: "Approve",
+  actionReject: "Reject",
+  actionOffline: "Take down",
+  passRemarkPlaceholder: "Optional; sent to the author if filled in",
+  hideTitle: "Hide question {no}",
 };
 
 export const CONTENTS_COPY: PageCopy<typeof zh> = { zh, en };
