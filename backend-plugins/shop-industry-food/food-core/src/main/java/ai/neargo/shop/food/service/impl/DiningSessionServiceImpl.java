@@ -45,6 +45,7 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -97,6 +98,11 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private static final JsonMapper JSON=JsonMapper.builder().build();
     private CheckMapper checks;
     private TableOccupancyMapper occupancies;
+
+    private GuestSessionRenewal renewal;
+
+    @Autowired(required=false)
+    public void setSessionRenewal(GuestSessionRenewal renewal) { this.renewal=renewal; }
 
     private Supplier<StoreOperationService> policies=() -> null;
     private Supplier<CheckService> checkService=() -> null;
@@ -231,7 +237,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         var token=validToken(raw,false);
         var found=tables.selectList(Wrappers.<FnbTable>lambdaQuery().eq(FnbTable::getEntityNo,token.getEntityNo())
                 .eq(FnbTable::getTableNo,token.getTableNo()).eq(FnbTable::getStatus,"ACTIVE").last("LIMIT 1"));
-        if(found.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
+        if(found.isEmpty()) throw BizException.of(ErrorCode.FOOD_TABLE_CODE_INVALID);
         var row=found.getFirst();
         return new DiningSessionTableVO(row.getEntityNo(),row.getStoreNo(),row.getTableNo(),
                 token.getExpiresAt().toInstant(ZoneOffset.UTC));
@@ -250,10 +256,12 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         String actor=buyer==null ? "GUEST":buyer;
         var seating=seating(entity,store);
         var raw=new AtomicReference<String>();var expiry=new AtomicReference<Instant>();
+        var label=new AtomicReference<String>();
         var joined=new AtomicReference<String>();var result0=new AtomicReference<String>();
         var result=command("START_DINING_SESSION",entity,store,actor,key,
                 FoodCommandFingerprint.hash(req.tableToken(),buyer==null ? "":buyer), () -> {
-                    tableAt(entity,store,target.tableNo(),null,true);
+                    var table=tableAt(entity,store,target.tableNo(),null,true);
+                    label.set(table.getName()==null || table.getName().isBlank() ? table.getCode():table.getName());
                     var token=validToken(req.tableToken(),true);
                     if(!token.getEntityNo().equals(entity) || !token.getTableNo().equals(target.tableNo()))
                         throw BizException.of(ErrorCode.NOT_FOUND);
@@ -282,7 +290,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                 });
         if(raw.get()==null) throw BizException.of(ErrorCode.CONFLICT);
         return new DiningSessionVO(result.operation().resultRef(),raw.get(),expiry.get(),joined.get(),seating.scene(),
-                result0.get(),"NO_CHECK".equals(result0.get()) && seating.guestOpens());
+                result0.get(),"NO_CHECK".equals(result0.get()) && seating.guestOpens(),
+                store,null,target.tableNo(),label.get());
     }
     @Override public OperationResultVO endSession(String session,String access,String buyer,String key) {
         return DataScopeContext.executeWithoutScope(() -> endCredentialSession(session,access,buyer,key));
@@ -400,6 +409,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
                 .eq(FnbGuestSession::getTokenHash,hash(access)));
         if(row==null || row.getBuyerNo()!=null && !Objects.equals(row.getBuyerNo(),buyer) || row.getTableNo()==null
                 || row.getRevokedAt()!=null || !row.getExpiresAt().isAfter(now())) throw BizException.of(ErrorCode.NOT_FOUND);
+        if(renewal!=null) renewal.renew(row);
         if(row.getCheckNo()!=null) return new CartSessionGrantVO(session,row.getCheckNo(),row.getVersion());
         String entity=row.getEntityNo();String store=row.getStoreNo();
         var seating=seating(entity,store);
@@ -507,10 +517,13 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private FnbTableToken validToken(String raw,boolean lock) {
         text(raw,128);
         var rows=tokens.selectList(Wrappers.<FnbTableToken>lambdaQuery().eq(FnbTableToken::getTokenHash,hash(raw))
-                .isNull(FnbTableToken::getRevokedAt).gt(FnbTableToken::getExpiresAt,now())
                 .last(lock ? "LIMIT 1 FOR UPDATE":"LIMIT 1"));
         if(rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
-        return rows.getFirst();
+        var token=rows.getFirst();
+        // 换过、撤过、到期的码客人重扫也没用，和「不是我们的码」分开说
+        if(token.getRevokedAt()!=null || !token.getExpiresAt().isAfter(now()))
+            throw BizException.of(ErrorCode.FOOD_TABLE_CODE_INVALID);
+        return token;
     }
     private void revoke(String entity,String store,String table,LocalDateTime now,String reason,String actor) {
         tokens.update(null,Wrappers.<FnbTableToken>lambdaUpdate().eq(FnbTableToken::getEntityNo,entity)

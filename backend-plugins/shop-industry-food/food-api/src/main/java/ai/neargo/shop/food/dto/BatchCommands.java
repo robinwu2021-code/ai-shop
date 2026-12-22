@@ -5,6 +5,8 @@ import ai.neargo.shop.food.dto.KitchenContracts.HandoverReq;
 import ai.neargo.shop.food.dto.KitchenContracts.PackingReq;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -50,6 +52,10 @@ public final class BatchCommands {
     }
 
     public record CustomerGet(@NotBlank @Size(max = 32) String batchNo, @Size(max = 32) String sessionNo) {
+    }
+
+    /** 顾客看自己的先付单，跨门店，新的在前；凭登录买家。 */
+    public record CustomerList(@Min(1) @Max(10000) Integer page, @Min(1) @Max(50) Integer size) {
     }
 
     /** 顾客撤掉自己没付的先付堂食单（TDD-餐饮先付堂食 第 3b 步）；凭登录买家，不凭桌码会话。 */

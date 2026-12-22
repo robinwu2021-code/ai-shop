@@ -1765,6 +1765,36 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 吃到一半会话过期：登录的下单人照样看得到自己的单；没登录的、别人都照旧。 */
+    @Test
+    void loggedInBuyerReadsTheirOrderAfterTheTableSessionIsGone() {
+        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
+        run(c -> {
+            prepayTableCart(c);
+            var batch = c.service.customerPlace("A", BUYER, request(), "PREPAY-OWNER").batchNo();
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.carts).customerGetCart(anyString(), any());
+            var expired = new CartAccess("SESSION", "expired", "BUYER");
+
+            var seen = c.service.customerGet(expired, batch);
+
+            assertThat(seen.batchNo()).isEqualTo(batch);
+            verify(c.carts).keepSession(expired);
+            assertThat(seen.items()).singleElement().satisfies(item -> {
+                assertThat(item.foodLineNo()).isEqualTo(c.fixture.sql().queryForObject(
+                        "SELECT food_line_no FROM fnb_order_line WHERE batch_no=?", String.class, batch));
+                assertThat(item.goodsNo()).isNull();
+                assertThat(item.skuNo()).isNull();
+                assertThat(item.options()).isNull();
+            });
+            for (var other : List.of(new CartAccess(null, null, "OTHER"), new CartAccess("SESSION", "expired", null)))
+                assertThatThrownBy(() -> c.service.customerGet(other, batch)).isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            // 店员代下的不算本人下单，还是要核对车
+            c.fixture.sql().update("UPDATE fnb_order_batch SET actor_realm='MERCHANT'");
+            assertThatThrownBy(() -> c.service.customerGet(BUYER, batch)).isInstanceOf(BizException.class);
+        });
+    }
+
     /** 零售的取消按原身份做；返回关了的订单回执（与 fixture 里的同一张，只改状态）。 */
     private static void retailCancels(Context c, AtomicReference<IndustryOrderPort.Identity> seen) {
         var db = c.fixture.sql();

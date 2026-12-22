@@ -10,10 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.common.ApiResponseWrapper;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.mp.MpOrderBatchController;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.CustomerBatchVO;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningOrderService;
+import java.time.Instant;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -30,7 +34,7 @@ class MpOrderBatchCancelApiTest {
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
     private static MockMvc mvc(DiningOrderService service) {
-        return MockMvcBuilders.standaloneSetup(new MpOrderBatchController(service))
+        return MockMvcBuilders.standaloneSetup(new MpOrderBatchController(service, mock(DiningBatchQueryService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler(), new ApiResponseWrapper()).build();
     }
 
@@ -45,6 +49,25 @@ class MpOrderBatchCancelApiTest {
                         .content("{\"batchNo\":\"B1\"}"))
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
         verify(service).customerCancel(new CartAccess(null, null, "BUYER"), "B1");
+    }
+
+    @Test void myOrdersNeedALoginAndABoundedPage() throws Exception {
+        var queries = mock(DiningBatchQueryService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new MpOrderBatchController(mock(DiningOrderService.class), queries))
+                .setControllerAdvice(new GlobalExceptionHandler(), new ApiResponseWrapper()).build();
+        mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content("{}"))
+                .andExpect(jsonPath("$.code").value(10403));
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                LoginUser.consumer("BUYER", "Buyer"), null, List.of()));
+        when(queries.listMine("BUYER", 1, 20)).thenReturn(PageData.of(List.of(new CustomerBatchVO("B1", "A", "Store",
+                "T1", "DINE_IN", "ACCEPTED", "PAID", 100L, "TWD", Instant.EPOCH, null)), 1, 1, 20));
+        mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content("{}"))
+                .andExpect(jsonPath("$.data.records[0].coreStatus").value("PAID"));
+        for (String bad : List.of("{\"page\":0}", "{\"size\":51}"))
+            mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content(bad))
+                    .andExpect(jsonPath("$.code").value(10400));
+        mvc.perform(post("/mp/x/food/batch/list-mine").param("buyerNo", "OTHER").contentType("application/json")
+                        .content("{}")).andExpect(jsonPath("$.code").value(10400));
     }
 
     @Test void anonymousQueryStringAndUnknownFieldsNeverReachTheService() throws Exception {

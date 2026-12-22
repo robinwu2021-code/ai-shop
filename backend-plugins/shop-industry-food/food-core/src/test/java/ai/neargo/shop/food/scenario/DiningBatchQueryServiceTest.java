@@ -5,14 +5,18 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.CustomerBatchVO;
 import ai.neargo.shop.food.dto.DiningBatchSummaryVO;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.mapper.DiningBatchQueryMapper;
 import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.impl.DiningBatchQueryServiceImpl;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 import java.sql.Timestamp;
@@ -45,7 +49,7 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
                 +"status VARCHAR(24),source VARCHAR(24),business_date DATE,fulfillment VARCHAR(16),pay_mode VARCHAR(16),"
                 +"quote_ref VARCHAR(64),quote_hash VARCHAR(64),created_at DATETIME(3),accepted_at DATETIME(3),"
                 +"scheduled_at DATETIME(3),version BIGINT DEFAULT 0,frozen_request VARCHAR(10000),buyer_no VARCHAR(32),party_no VARCHAR(32),"
-                +"operator_no VARCHAR(32),payer_ref VARCHAR(64))");
+                +"operator_no VARCHAR(32),actor_realm VARCHAR(16),payer_ref VARCHAR(64))");
         f.sql().execute("CREATE TABLE fnb_order_line(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 + "batch_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
@@ -154,6 +158,43 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
             });
             var other=rows.stream().filter(r -> "B2".equals(r.batchNo())).findFirst().orElseThrow();
             assertThat(other.tableNo()).isNull(); assertThat(other.items()).isNull();
+        });
+    }
+    @Test void customerSeesOnlyTheirOwnPrepaidOrdersAcrossStoresNewestFirst() {
+        run(c -> {
+            var f=fixture(c);
+            for(String number:List.of("M1","M2","M3","POSTPAID","BY_STAFF","OTHERS")) batch(f,number,null);
+            f.sql().update("UPDATE fnb_order_batch SET pay_mode='PREPAY',buyer_no='ME',actor_realm='CONSUMER'");
+            f.sql().update("UPDATE fnb_order_batch SET pay_mode='POSTPAY' WHERE batch_no='POSTPAID'");
+            f.sql().update("UPDATE fnb_order_batch SET actor_realm='MERCHANT' WHERE batch_no='BY_STAFF'");
+            f.sql().update("UPDATE fnb_order_batch SET buyer_no='YOU' WHERE batch_no='OTHERS'");
+            f.sql().update("UPDATE fnb_order_batch SET store_no='B',entity_no='E2',created_at='2026-10-25 01:00:00' "
+                    +"WHERE batch_no='M1'");
+            f.sql().update("UPDATE fnb_order_batch SET frozen_request='{\"tableNo\":\"T9\",\"quote\":{\"currency\":"
+                    +"\"TWD\",\"totals\":{\"receivableMinor\":12000}}}' WHERE batch_no='M3'");
+            f.sql().update("INSERT INTO fnb_core_order_binding(entity_no,batch_no,binding_no,payment_root_no) "
+                    +"VALUES('E2','M1','K1','O1'),('E','M3','K3','O3')");
+            var orders=mock(IndustryOrderPort.class);
+            when(orders.statuses("MAIN","ME",List.of("O1","O3"))).thenReturn(Map.of("O1","PAID"));
+            var service=new DiningBatchQueryServiceImpl(c.getBean(DiningBatchQueryMapper.class),
+                    c.getBean(StoreCardQueryPort.class),c.getBean(PlatformTransactionManager.class))
+                    .withOrders(() -> orders);
+            var mine=service.listMine("ME",1,2);
+            assertThat(mine.total()).isEqualTo(3);
+            assertThat(mine.records()).extracting(CustomerBatchVO::batchNo).containsExactly("M1","M3");
+            var paid=mine.records().getFirst();
+            assertThat(paid.storeNo()).isEqualTo("B"); assertThat(paid.storeName()).isNull();
+            assertThat(paid.coreStatus()).isEqualTo("PAID");
+            assertThat(paid.createdAt()).isEqualTo(Instant.parse("2026-10-25T01:00:00Z"));
+            var other=mine.records().getLast();
+            assertThat(other.storeName()).isEqualTo("Store A"); assertThat(other.tableNo()).isEqualTo("T9");
+            assertThat(other.amountMinor()).isEqualTo(12000); assertThat(other.currency()).isEqualTo("TWD");
+            assertThat(other.coreStatus()).isNull();
+            assertThat(service.listMine("ME",2,2).records()).extracting(CustomerBatchVO::batchNo).containsExactly("M2");
+            // 零售读不到时照样列得出来
+            when(orders.statuses(anyString(),anyString(),any())).thenThrow(new IllegalStateException("down"));
+            assertThat(service.listMine("ME",1,2).records()).hasSize(2);
+            DiningSessionTest.code(() -> service.listMine("ME",1,51),ErrorCode.BAD_REQUEST);
         });
     }
     @Test void mainEntityStoreAndLogicalDeletionRemainMandatoryAcrossEverySourceQuery() {

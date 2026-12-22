@@ -15,6 +15,8 @@ public class FnbCheckCart extends BaseEntity {
     private String cartNo;
     private String storeNo;
     private String checkNo;
+    /** 桌台编号：只有先付店扫码、能用共用桌车的会话建车时才填；同一张桌同时只有一辆没关的（唯一键在库里） */
+    private String tableNo;
     private String sessionNo;
     private String status;
     private String buyerNo;

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.CustomerBatchVO;
 import ai.neargo.shop.food.dto.DiningBatchSummaryVO;
 import ai.neargo.shop.food.dto.ListDiningBatchesQuery;
 import ai.neargo.shop.food.foodclient.RemoteDiningBatchQueryService;
@@ -39,6 +40,12 @@ class RemoteDiningBatchQueryServiceTest {
         var result=new RemoteDiningBatchQueryService(api).list("E","A","staff",QUERY);
         assertThat(result.records().getFirst().quoteNo()).isEqualTo("ORIGINAL_QUOTE");
         verify(api).list(new DiningBatchQueryInternalApi.Listing("E","A","staff",QUERY));
+    }
+    @Test void customerListIsForwardedWithTheTrustedBuyer() {
+        var api=mock(DiningBatchQueryInternalApi.class);
+        PageData<CustomerBatchVO> page=PageData.of(List.of(),0,2,10);
+        when(api.mine(new DiningBatchQueryInternalApi.Mine("ME",2,10))).thenReturn(page);
+        assertThat(new RemoteDiningBatchQueryService(api).listMine("ME",2,10)).isSameAs(page);
     }
     @Test void successfulEnvelopeFromAnotherStoreOrWrongPageIsRejected() {
         var api=mock(DiningBatchQueryInternalApi.class);

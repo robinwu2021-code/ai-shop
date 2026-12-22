@@ -41,7 +41,7 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 
 | 端点 | 变化 |
 |---|---|
-| `POST /mp/x/food/session/start` | 应答加 `storeNo`、`storeName`、`tableNo`、`tableLabel` |
+| `POST /mp/x/food/session/start` | 应答加 `storeNo`、`storeName`、`tableNo`、`tableLabel`。旧桌码、到期桌码、已停用的桌回 80113；认不出的码仍回 10404 |
 | 所有带扫码会话的接口 | 会话剩余不足 20 分钟时有操作就顺延到 30 分钟后；从入桌起最长 4 小时，且不超过桌码到期时间。应答不变 |
 | `POST /mp/x/food/batch/get` | 会话过期或没有时，登录顾客就是下单人即可看。`items[]` 每道菜加 `foodLineNo`、`kitchenStatus`（值同店员端） |
 | `POST /mp/x/food/return/apply`、`/get`、`/cancel` | 同上，登录的下单人可用 |
