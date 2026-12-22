@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,28 @@ class StoreOrderRefundRemoteStockMysqlTest {
     @AfterAll
     static void dropSchema() {
         StoreOrderMysqlTest.dropSchema();
+    }
+
+    @BeforeEach
+    void forgetCalls() {
+        clearInvocations(service);
+    }
+
+    /** T2.3：按行退成的那几件按原单回补，来源号带退款号；之后退完只补剩下的 */
+    @Test
+    void lineRefundAsksTheServiceToRestoreThoseUnitsOfTheOriginalOrder() {
+        String order = StoreOrderRefundStockMysqlTest.sale(orders, "T23-REMOTE", 2);
+        StoreOrderRefundStockMysqlTest.pay(cash, order, 5000);
+
+        var first = StoreOrderRefundStockMysqlTest.refundLine(refunds, jdbc, order, 1, "T23-REMOTE-0001");
+        verify(service).restore(eq("E1"), eq("SYSTEM:order"), anyString(), eq(new InventoryStockApi.Restore(
+                "SRF" + first.refundNo(), order,
+                List.of(new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, null)))));
+
+        StoreOrderRefundStockMysqlTest.refund(refunds, order, null, "T23-REMOTE-0002");
+        assertEquals("REFUNDED|5000", StoreOrderRefundStockMysqlTest.state(jdbc, order));
+        verify(service).restore(eq("E1"), eq("SYSTEM:order"), anyString(), eq(new InventoryStockApi.Restore(
+                "SRF" + order, order, List.of(new InventoryReservationApi.Line(null, null, "SKU-A", "S1", 1, null)))));
     }
 
     @Test
