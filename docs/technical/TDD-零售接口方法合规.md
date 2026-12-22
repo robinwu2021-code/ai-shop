@@ -14,7 +14,7 @@
 | AC2 | 7 个有固定 URL、方法仍是 PUT 的接口，各有一个 POST 写法 | 映射表追加 5 行，1 行原来就有，见 §2.2 |
 | AC3 | 5 个用 POST 做的查询，各有一个 GET + 查询串写法 | 2 个加处理方法，3 个在映射表加行，见 §2.3 |
 | AC4 | 先实测：`model=unified` 放在请求体而不在查询串时，请求落到哪个处理器 | `RetailMethodPairsFlowTest#model_in_the_json_body_lands_on_the_old_handler`，结论见 §1 |
-| AC5 | 活动新模型有一组独立的固定地址，不靠查询串分流 | `BizVersionedActivityController` 加 4 个处理方法，见 §2.4 |
+| AC5 | 活动新模型有一组独立的固定地址，不靠查询串分流 | `BizVersionedActivityController` 加 5 个处理方法，见 §2.4 |
 | AC6 | 新写法的门店准入、权限码、业务结果与旧写法相同 | 准入两处登记；`RetailMethodPairsTest` 逐对核对；`RetailMethodPairsFlowTest` 逐对请求 |
 | AC7 | 旧写法照常可用，标 `@Deprecated` 并写明替代地址 | 旧处理方法不删 |
 
@@ -46,7 +46,7 @@
 
 ### 契约变更
 
-- 端点：新增 40 个写法（29 个处理方法 + 映射表 11 行），旧写法不变。
+- 端点：新增 41 个写法（30 个处理方法 + 映射表 11 行），旧写法不变。
 - 库表、权限码、i18n、配置项：没有。
 
 命名只有三条：PUT、PATCH 改成原路径加 `/update`；DELETE 改成原路径加 `/delete`；POST 查询改成 GET，路径取资源的单数。不为个别接口另起动作词（动作词表在任务清单 T6.7 待定）。
@@ -111,16 +111,19 @@
 
 前三个的 POST 行本来就在映射表里，改写到同一个 GET 端点，不用标弃用也删不掉，等 Pocket 切换后删行。后两个的旧处理方法标 `@Deprecated`。
 
-### 2.4 活动新模型的独立地址（4 个）
+### 2.4 活动新模型的独立地址（5 个，都在 `/biz/unified-activity` 一个前缀下）
 
-| 用途 | 旧写法（靠查询串分流） | 新写法 |
+| 用途 | 旧写法 | 新写法 |
 |---|---|---|
-| 列表 | `GET /biz/activities?model=unified` | `GET /biz/unified-activities` |
-| 保存草稿 | `POST /biz/activities?model=unified` | `POST /biz/unified-activities` |
-| 详情 | `GET /biz/activity?activityNo=&model=unified` | `GET /biz/unified-activity?activityNo=` |
+| 列表 | `GET /biz/activities?model=unified` | `GET /biz/unified-activity/list` |
+| 保存草稿 | `POST /biz/activities?model=unified` | `POST /biz/unified-activity/update` |
+| 详情 | `GET /biz/activity?activityNo=&model=unified` | `GET /biz/unified-activity/get?activityNo=` |
 | 改状态 | `PUT /biz/activity/status?model=unified` | `POST /biz/unified-activity/status/update`，`activityNo` 放请求体 |
+| 发布 | `POST /biz/activity/publish` | `POST /biz/unified-activity/publish`，`activityNo` 放请求体 |
 
-发布 `POST /biz/activity/publish` 只有新模型有，地址本来就不撞，不另造。旧模型的四个地址不变。四个新模型的旧写法标 `@Deprecated`。
+前四个旧写法靠查询串分流；发布只有新模型有，旧地址在映射表里。旧模型的四个地址不变。五个新模型的旧写法标 `@Deprecated`。
+
+**12-22 按 URL 命名四条规则改过一次名**（[java.md §4.1](../../.claude/skills/ai-shop-dev-standards/references/java.md)，同一资源只留一个单数前缀、动作词一套）。初版是 `GET/POST /biz/unified-activities`、`GET /biz/unified-activity`，发布留在 `/biz/activity/publish`；当时还没有端在调，直接改名，没有留旧的新写法。保存草稿是有则改、无则建，所以叫 `update`。
 
 ### 模块设计
 
@@ -155,7 +158,7 @@
 
 实现记录（2026-12-22）：
 
-- 新增处理方法 29 个，映射表追加 11 行，合计 40 个新写法；加上原有的 `POST /biz/store-order/invoice-data/update`，对照表共 41 对。
+- 新增处理方法 30 个，映射表追加 11 行，合计 41 个新写法；加上原有的 `POST /biz/store-order/invoice-data/update`，对照表共 42 对。（12-22 补：活动新模型的发布加了 `POST /biz/unified-activity/publish`，另外三个地址按命名规则改名，见 §2.4。）
 - 权限列以代码为准：`RetailMethodPairsTest#permission_is_the_same_on_both_forms` 逐对比较 `@PreAuthorize`，上表只作阅读用。
 - 前端待接入登记：`docs/api/backend-ui-delivery-retail-method-compliance.json`，契约 `docs/api/biz-retail-method-compliance.openapi.json`。
 - 已跑通过：`RetailMethodPairsTest` 4、`NoIdPathAliasFilterTest` 15、`BizEndpointPermTest` 13、`BizP0PolicyTest` 3、`ApiActionGuardTest` 4、B 端资源索引 5、`StoreScopedDailyRoutesFlowTest` 32、`ChainManagementAdmissionFlowTest` 4、`DeviceStoreSwitchTest` 3、`PocketRoutesAdmissionTest` 1、`ManagementAccountRoutePolicyTest` 5、`PricingTaxSettingApiTest` 5、`NoIdPathAliasFlowTest` 6、`BizNoIdPathAliasTest` 2、`ManagementOrganizationHttpFlowTest` 1。

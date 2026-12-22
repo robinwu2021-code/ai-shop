@@ -1578,7 +1578,18 @@ public enum ErrorCode {
     /** 已结帐的桌，订单上一道菜只有一行，加料、套餐里的一项没有单独的钱可退 */
     FOOD_RETURN_COMPONENT_SETTLED(80111, "err.food.return_component_settled"),
     /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
-    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds");
+    FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
+
+    // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
+    /**
+     * 开班被拒：这位收银员在这家店还有没交的班，或这台收银机上有别人没交的班。
+     * <b>不复用 CONFLICT</b>：收银员的下一步是去交班（或找店长代交），不是重试。
+     */
+    SHIFT_ALREADY_OPEN(80201, "err.shift.already_open"),
+    /** 开班被拒：这个营业日已经日结。<b>不复用 CONFLICT</b>：下一步是等下一个营业日，不是去交班。 */
+    SHIFT_DAY_CLOSED(80202, "err.shift.day_closed"),
+    /** 日结被拒：这个营业日还有没交的班。<b>不复用 CONFLICT</b>：下一步是先把班交了。 */
+    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。
