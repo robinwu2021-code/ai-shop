@@ -420,6 +420,50 @@ public class StockPortImpl implements StockPort, ReservationOwner {
     }
 
     /**
+     * 门店单退款归还：这张单当初从哪里扣的就还到哪里（读锁行），不看现在的库存设置 ——
+     * 卖出之后才启用分店库存、或占的是预售额度的单，按现在的设置选落点都会还错（TDD-退款后归还补全 §2.5）。
+     *
+     * <p><b>用保存点（NESTED）</b>：调用方接住异常、不回滚退款。加入外层事务的话，抛错会把外层标成只能回滚，
+     * 接住也提交不了；用保存点则只撤回这一次归还。重复归还由调用方保证不会发生。
+     */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
+        List<PrdStockLock> originals = DataScopeContext.executeWithoutScope(
+                () -> lockMapper.lockOriginal(originalLockNo));
+        StockLockRoots.requireNotDeleted(originals);
+        List<PrdStockLock> deducted = originals.stream()
+                .filter(row -> StockLockStates.CONFIRMED.equals(row.getStatus())).toList();
+        if (deducted.isEmpty()) {
+            LOG.info("[stock] {} 没有扣过库存，不归还：restoreNo={}", originalLockNo, restoreNo);
+            return;
+        }
+        for (SkuQty item : items) {
+            // 建单时同一 SKU 合并成一行锁；对不上、或要还的比扣的多，都不猜，交给人工
+            List<PrdStockLock> source = deducted.stream().filter(row -> item.skuNo().equals(row.getSkuNo())).toList();
+            if (source.size() != 1 || item.qty() > source.getFirst().getQty()
+                    || restoreBalance(source.getFirst(), item.qty()) != 1) {
+                LOG.error("[stock] 按原单归还未命中：restoreNo={} lockNo={} sku={} qty={} 原锁={}", restoreNo,
+                        originalLockNo, item.skuNo(), item.qty(), source.stream().map(row -> "store="
+                                + row.getStoreNo() + ",presale=" + row.getPresale() + ",qty=" + row.getQty()).toList());
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+        }
+    }
+
+    /** 已实扣的数加回原来那一处；返回写到的行数 */
+    private int restoreBalance(PrdStockLock original, int qty) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            if (Integer.valueOf(1).equals(original.getPresale())) {
+                return skuMapper.releasePresale(original.getSkuNo(), qty);
+            }
+            return original.getStoreNo() != null
+                    ? storeStockMapper.restoreStock(original.getStoreNo(), original.getSkuNo(), qty)
+                    : storeStockMapper.restorePool(original.getSkuNo(), qty);
+        });
+    }
+
+    /**
      * 这个 SKU 启用分店库存了吗 —— **只要有任意一条行就算启用**。
      *
      * <p>判据刻意放在「有没有行」而不是「这家店有没有行」：

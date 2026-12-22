@@ -2,8 +2,10 @@ package ai.neargo.shop.trade;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +36,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 /**
  * 零售任务 T1.1：柜台门店订单退款后库存有没有归还 —— 库存权威 = 本地（真实 {@code StockPortImpl}）。
@@ -126,13 +130,12 @@ class StoreOrderRefundStockMysqlTest {
     }
 
     /*
-     * 下面三条记的是现状，不是对的结果（TDD-退款后归还补全 §2.5）：本地归还没有看这张单当初从哪里扣的。
-     * 改 StockPortImpl 时把断言换成注释里写的数。
+     * 归还看的是这张单当初从哪里扣的（锁行），不看现在的库存设置（TDD-退款后归还补全 §2.5）。
      */
 
-    /** 现状：占预售额度的单退完加到了现货上。对的结果：现货仍是 1，已售额度回到 0 */
+    /** 现货不够、占了预售额度的单：按行退、退完都只退预售额度，不凭空多出现货 */
     @Test
-    void knownGapPresaleQuotaComesBackAsStockOnHand() {
+    void presaleQuotaComesBackAsPresaleQuota() {
         presaleColumns();
         jdbc.update("UPDATE prd_sku SET presale_quota=5,sold_count=0 WHERE sku_no='SKU-A'");
         try {
@@ -142,44 +145,71 @@ class StoreOrderRefundStockMysqlTest {
             assertEquals("1|0", balance(""), "现货不够，占的是预售额度");
             assertEquals(3, soldCount());
 
-            refund(refunds, order, null, "G26-PRESALE-0001");
+            refundLine(refunds, jdbc, order, 1, "G26-PRESALE-0001");
+            assertEquals("1|0", balance(""));
+            assertEquals(2, soldCount(), "按行退一件：额度退一件");
+
+            refund(refunds, order, null, "G26-PRESALE-0002");
             assertEquals("REFUNDED|7500", state(jdbc, order));
-            assertEquals("4|0", balance(""), "现状：多出 3 件并不存在的现货（应为 1|0）");
-            assertEquals(3, soldCount(), "现状：预售额度没退回（应为 0）");
+            assertEquals("1|0", balance(""), "现货不变");
+            assertEquals(0, soldCount(), "额度全部退回");
         } finally {
             jdbc.update("UPDATE prd_sku SET presale_quota=0,sold_count=0 WHERE sku_no='SKU-A'");
         }
     }
 
-    /** 现状：从主体库存池卖出、之后启用分店库存，退完加到了分店那一行。对的结果：池子回到 10，分店仍是 5 */
+    /** 从主体库存池卖出、之后才启用分店库存：按行退、退完都还回池子，分店那一行不动 */
     @Test
-    void knownGapStockSoldFromThePoolComesBackToTheStoreOnceStoreStockIsOn() {
+    void stockSoldFromThePoolComesBackToThePoolAfterStoreStockIsOn() {
         seed("", 10);
         String order = sale(orders, "G26-SWITCH", 2);
         pay(cash, order, 5000);
         assertEquals("8|0", balance(""));
         seed("S1", 5);
 
-        refund(refunds, order, null, "G26-SWITCH-0001");
+        refundLine(refunds, jdbc, order, 1, "G26-SWITCH-0001");
+        assertEquals("9|0", balance(""));
+        refund(refunds, order, null, "G26-SWITCH-0002");
         assertEquals("REFUNDED|5000", state(jdbc, order));
-        assertEquals("8|0", balance(""), "现状：池子没补回（应为 10|0）");
-        assertEquals("7|0", balance("S1"), "现状：分店多了 2 件（应为 5|0）");
+        assertEquals("10|0", balance(""), "还回池子");
+        assertEquals("5|0", balance("S1"), "分店没卖过这几件");
     }
 
-    /** 现状：要还的那一行库存已经没了，写 0 行也当还成了。对的结果：同样不回滚退款，但要记「归还库存失败，待人工」 */
+    /** 要还的那一行库存已经没了：退款照样成，但要留下「待人工」；同一次里已经还了的另一件一起撤回，由人工整笔处理 */
     @Test
     @ExtendWith(OutputCaptureExtension.class)
-    void knownGapRestoringToAMissingStockRowIsSilent(CapturedOutput output) {
+    void restoringToAMissingStockRowWarnsAndKeepsTheRefund(CapturedOutput output) {
         seed("S1", 10);
-        seed("S2", 5);
-        String order = sale(orders, "G26-GONE", 2);
-        pay(cash, order, 5000);
-        jdbc.update("DELETE FROM prd_store_sku WHERE store_no='S1'");
+        seed("S1", "SKU-X", 10);
+        String order = orders.create(StoreOrderMysqlTest.CLERK, new StoreOrderService.CreateCmd("K-G26-GONE",
+                "POS-G26-GONE", "POS", "TWD", List.of(new StoreOrderService.LineCmd("SKU", "SKU-A", 2, 2500, null, null,
+                null), new StoreOrderService.LineCmd("SKU", "SKU-X", 1, 600, null, null, null)), List.of(), null,
+                null)).storeOrderNo();
+        pay(cash, order, 5600);
+        assertEquals("8|0", balance("S1"));
+        jdbc.update("DELETE FROM prd_store_sku WHERE sku_no='SKU-X'");
 
         refund(refunds, order, null, "G26-GONE-0001");
+        assertEquals("REFUNDED|5600", state(jdbc, order), "库存还不回去不回滚退款");
+        assertEquals("8|0", balance("S1"), "一次归还全成或全不成");
+        assertTrue(output.getAll().contains(order + " 已退完，归还库存失败，待人工"));
+    }
+
+    /** 没扣过库存的单（没有已确认的锁行）：不归还，也不当成失败 */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void orderThatNeverTookStockGivesNoneBack(CapturedOutput output) {
+        seed("S1", 10);
+        String order = sale(orders, "G26-NOLOCK", 2);
+        jdbc.update("DELETE FROM prd_stock_lock WHERE lock_no=?", order);
+        pay(cash, order, 5000);
+        assertEquals("10|2", balance("S1"), "没有锁行：付清没扣");
+
+        refund(refunds, order, null, "G26-NOLOCK-0001");
         assertEquals("REFUNDED|5000", state(jdbc, order));
-        assertEquals("5|0", balance("S2"), "别的店不受影响");
-        assertFalse(output.getAll().contains(order + " 已退完，归还库存失败"), "现状：2 件没还到任何地方，也没有告警（应有告警）");
+        assertEquals("10|2", balance("S1"));
+        assertFalse(output.getAll().contains(order + " 已退完，归还库存失败"));
+        assertTrue(output.getAll().contains(order + " 没有扣过库存，不归还"));
     }
 
     private int soldCount() {
@@ -218,8 +248,12 @@ class StoreOrderRefundStockMysqlTest {
     }
 
     private void seed(String storeNo, int qty) {
+        seed(storeNo, "SKU-A", qty);
+    }
+
+    private void seed(String storeNo, String skuNo, int qty) {
         jdbc.update("INSERT INTO prd_store_sku(tenant_no,store_no,entity_no,sku_no,market,sellable_qty,locked_qty)"
-                + " VALUES('MAIN',?,'E1','SKU-A','CN',?,0)", storeNo, qty);
+                + " VALUES('MAIN',?,'E1',?,'CN',?,0)", storeNo, skuNo, qty);
     }
 
     /** 可售|锁定 */
@@ -291,8 +325,17 @@ class StoreOrderRefundStockMysqlTest {
                 + " WHERE store_order_no=?", String.class, order);
     }
 
+    /** 开事务注解：归还抛错时，退款事务还能不能提交，只有真实的事务边界才看得出来 */
     @Configuration
+    @EnableTransactionManagement(proxyTargetClass = true)
     static class PlatformStock {
+        /** 与线上未单独绑库时一样：各模块的事务管理器名字都指向同一个 */
+        @Bean
+        static BeanFactoryPostProcessor moduleTxManagers() {
+            return factory -> ModuleDataSources.MODULES.forEach(module -> factory.registerAlias("transactionManager",
+                    ModuleDataSources.txManager(module)));
+        }
+
         @Bean
         @Primary
         StockPortImpl platformStock(SkuSqlMapper skus, StockLockSqlMapper locks, StoreSkuSqlMapper storeSkus) {
