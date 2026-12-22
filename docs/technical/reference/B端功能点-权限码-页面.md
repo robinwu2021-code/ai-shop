@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 564 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 575 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -1059,10 +1059,21 @@
 | `/biz/auth/pos-pin/verify` | `biz:order:view` | 老板、店长 |
 | `/biz/card-product-bindings` | `biz:goods` | 老板 |
 | `/biz/card-product-presets` | `biz:goods` | 老板 |
+| `/biz/cash-count/create` | `undefined` | 老板 |
+| `/biz/cash-entry/create` | `undefined` | 老板 |
+| `/biz/cash-entry/list` | `undefined` | 老板 |
+| `/biz/cash-shift/close` | `undefined` | 老板 |
+| `/biz/cash-shift/current` | `undefined` | 老板 |
+| `/biz/cash-shift/get` | `undefined` | 老板 |
+| `/biz/cash-shift/list` | `undefined` | 老板 |
+| `/biz/cash-shift/open` | `undefined` | 老板 |
 | `/biz/chain/peer-stock` | `biz:goods` | 老板 |
 | `/biz/chain/store-dispatch` | `biz:goods` | 老板 |
 | `/biz/chain/store-dispatches` | `biz:goods` | 老板 |
 | `/biz/chain/store-dispatches/apply` | `biz:goods` | 老板 |
+| `/biz/day-close/create` | `undefined` | 老板 |
+| `/biz/day-close/get` | `undefined` | 老板 |
+| `/biz/day-close/list` | `undefined` | 老板 |
 | `/biz/entitlement-issue-batches` | `pay:ent:issue` | 老板 |
 | `/biz/entitlement-issue-batches/{}` | `pay:ent:read` | 老板 |
 | `/biz/entitlement-templates` | `pay:ent:template:write` | 老板 |

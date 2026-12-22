@@ -76,6 +76,14 @@ B端	GET	/biz/business-types/{typeCode}/feature-matrix	BizStoreFeatureController
 B端	GET	/biz/business-types/{typeCode}/plans	BizFoundationController#plans						
 B端	POST	/biz/card-product-bindings	BizCardProductBindingController#bind						
 B端	GET	/biz/card-product-presets	BizActivityPresetController#products	pmt_preset_template				PmtPresetTemplateMapper.catalog	
+B端	POST	/biz/cash-count/create	BizCashShiftController#count	mch_entity, ord_cash_count		CashShiftMapper.cash, CashShiftMapper.ledger, CashShiftMapper.lockShift, CashShiftMapper.openOf	MchEntityMapper.selectOne	CashShiftMapper.insertCount	
+B端	POST	/biz/cash-entry/create	BizCashShiftController#record	mch_entity, ord_cash_entry		CashShiftMapper.cash, CashShiftMapper.findEntry, CashShiftMapper.ledger, CashShiftMapper.lockShift, CashShiftMapper.openOf	MchEntityMapper.selectOne	CashShiftMapper.insertEntry	
+B端	GET	/biz/cash-entry/list	BizCashShiftController#entries	mch_entity		CashShiftMapper.entries, CashShiftMapper.findShift	MchEntityMapper.selectOne		
+B端	POST	/biz/cash-shift/close	BizCashShiftController#close	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift, ord_payment		CashShiftMapper.cash, CashShiftMapper.findShift, CashShiftMapper.ledger, CashShiftMapper.lockShift	MchEntityMapper.selectOne	CashShiftMapper.closeShift, CashShiftMapper.findCount, CashShiftMapper.insertCount, CashShiftMapper.insertEntry, CashShiftMapper.stamp	
+B端	GET	/biz/cash-shift/current	BizCashShiftController#current	mch_entity, ord_cash_count		CashShiftMapper.cash, CashShiftMapper.ledger, CashShiftMapper.openOf	MchEntityMapper.selectOne	CashShiftMapper.findCount	
+B端	GET	/biz/cash-shift/get	BizCashShiftController#get	mch_entity, ord_cash_count		CashShiftMapper.cash, CashShiftMapper.findShift, CashShiftMapper.ledger	MchEntityMapper.selectOne	CashShiftMapper.findCount	
+B端	GET	/biz/cash-shift/list	BizCashShiftController#list	mch_entity, ord_cash_count		CashShiftMapper.cash, CashShiftMapper.ledger, CashShiftMapper.shiftsOfDate	MchEntityMapper.selectOne	CashShiftMapper.findCount	
+B端	POST	/biz/cash-shift/open	BizCashShiftController#open	mch_entity, ord_cash_count, ord_cash_entry, ord_cash_shift		CashShiftMapper.cash, CashShiftMapper.findByDeviceShift, CashShiftMapper.findShift, CashShiftMapper.ledger	MchEntityMapper.selectOne	CashShiftMapper.findCount, CashShiftMapper.insertEntry, CashShiftMapper.insertShift	
 B端	GET	/biz/category/tree	BizGoodsQueryController#categoryTree	prd_category	CategoryMapper.selectList				
 B端	GET	/biz/chain	BizChainController#detail						
 B端	PUT	/biz/chain	BizChainController#edit	sys_audit_log			AuditLogMapper.insert, AuditRecordMapper.insert		
@@ -126,6 +134,9 @@ B端	GET	/biz/cross-store/overview	BizCrossStoreController#overview	mch_entity, 
 B端	GET	/biz/customers	BizDashboardController#customers	ord_store_order, usr_account		StoreOrderMapper.selectList	UserMapper.selectOne		
 B端	GET	/biz/dashboard/stats	BizDashboardController#stats	mch_entity, mkt_store_visit, ord_store_order, rvw_appeal, rvw_review, rvw_review_like		StoreOrderMapper.selectList	AppealMapper.selectList, MchEntityMapper.selectList, MerchantReviewRatingMapper.selectList, ReviewLikeMapper.selectList, ReviewMapper.selectList, StoreVisitMapper.countUvSince, StoreVisitMapper.selectCount		
 B端	GET	/biz/dashboard/todo	BizDashboardController#todo	mkt_quote, mkt_request, ord_after_sale, ord_store_order, rfq_quote, rfq_request, rvw_review		AfterSaleMapper.selectCount, QuoteMapper.selectList, RequestMapper.selectList, StoreOrderMapper.selectList	ReviewMapper.selectCount	RequestMapper.openRfqCount	
+B端	POST	/biz/day-close/create	BizDayCloseController#close	mch_entity, ord_business_day, ord_cash_count, ord_cash_shift, ord_day_close, ord_payment		CashShiftMapper.cash, CashShiftMapper.findClose, CashShiftMapper.ledger, CashShiftMapper.shiftsOfDate, CashShiftMapper.shiftsOfDay, CashShiftMapper.unassigned	MchEntityMapper.selectOne	CashShiftMapper.closeCountsOfDay, CashShiftMapper.closeDay, CashShiftMapper.findCount, CashShiftMapper.insertClose, CashShiftMapper.stamp	
+B端	GET	/biz/day-close/get	BizDayCloseController#get	mch_entity, ord_cash_count, ord_cash_shift		CashShiftMapper.cash, CashShiftMapper.findClose, CashShiftMapper.findDay, CashShiftMapper.ledger, CashShiftMapper.shiftsOfDate, CashShiftMapper.unassigned	MchEntityMapper.selectOne	CashShiftMapper.closeCountsOfDay, CashShiftMapper.findCount	
+B端	GET	/biz/day-close/list	BizDayCloseController#list	mch_entity		CashShiftMapper.closes	MchEntityMapper.selectOne		
 B端	GET	/biz/delivery/rule	BizDashboardController#deliveryRule	mch_store			MchStoreMapper.selectOne		
 B端	POST	/biz/delivery/rule	BizDashboardController#saveDeliveryRule	mch_store			MchStoreMapper.selectOne, MchStoreMapper.updateById		
 B端	GET	/biz/deposit	BizDepositController#deposit	mch_admission_policy, mch_deposit, mch_entity			AdmissionPolicyMapper.selectOne, DepositMapper.selectOne, MchEntityMapper.selectOne		
