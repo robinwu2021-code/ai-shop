@@ -68,7 +68,11 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     @Override
     public List<Item> items(String entityNo, String storeNo, String storeOrderNo) {
         order(entityNo, storeNo, storeOrderNo);
-        return rows(storeOrderNo).stream().map(i -> new Item(i.getId(), i.getSourceBatchNo(),
+        // source_batch_no 默认不随实体读出（OrdItem），行业靠它把行对回自己的菜、服务，这里要点名读
+        var lines = unscoped(() -> items.selectList(Wrappers.lambdaQuery(OrdItem.class).select(OrdItem.class, f -> true)
+                .eq(OrdItem::getTenantNo, "MAIN").eq(OrdItem::getStoreOrderNo, storeOrderNo)
+                .orderByAsc(OrdItem::getId)));
+        return lines.stream().map(i -> new Item(i.getId(), i.getSourceBatchNo(),
                 i.getSourceComponentRef(), i.getSkuNo(), i.getQty(),
                 i.getRefundedQty() == null ? 0 : i.getRefundedQty())).toList();
     }

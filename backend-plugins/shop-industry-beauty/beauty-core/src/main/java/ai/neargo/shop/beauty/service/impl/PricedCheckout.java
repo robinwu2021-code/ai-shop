@@ -244,7 +244,8 @@ public final class PricedCheckout {
         return PricingSourceFacts.freeze(scope, null, source, CHANNEL, PricingSnapshotHash.of(components), components);
     }
 
-    private static String componentRef(String taskNo) {
+    /** 一项任务在零售订单行上的来源组件（{@code ord_item.source_component_ref}）。 */
+    static String componentRef(String taskNo) {
         return IdempotencyScope.requestHash("BEAUTY_SERVICE_TASK", taskNo);
     }
 

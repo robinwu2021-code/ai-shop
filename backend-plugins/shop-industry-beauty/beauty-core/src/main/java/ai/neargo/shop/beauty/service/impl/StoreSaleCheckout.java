@@ -23,6 +23,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
@@ -42,6 +43,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,6 +135,7 @@ public final class StoreSaleCheckout {
     private final StorePrices prices;
     private final PricedCheckout priced;
     private final ObjectProvider<StoreOrderCollectionPort> collections;
+    private final ObjectProvider<IndustryOrderRefundPort> refunds;
     private final Clock clock;
     private final ServiceCompletion completion;
 
@@ -148,6 +151,7 @@ public final class StoreSaleCheckout {
             StorePrices prices,
             PricedCheckout priced,
             ObjectProvider<StoreOrderCollectionPort> collections,
+            ObjectProvider<IndustryOrderRefundPort> refunds,
             Clock clock) {
         this.db = db;
         this.query = query;
@@ -160,6 +164,7 @@ public final class StoreSaleCheckout {
         this.prices = prices;
         this.priced = priced;
         this.collections = collections;
+        this.refunds = refunds;
         this.clock = clock;
         this.completion = new ServiceCompletion(db, orders, tasks);
     }
@@ -366,11 +371,12 @@ public final class StoreSaleCheckout {
     }
 
     /**
-     * 规则 7：{@code STORE_ORDER_REFUNDED}。部分退款向零售查一次状态，按试算建的单再报一次履约。全额退款：送审行前进到
+     * 规则 7：{@code STORE_ORDER_REFUNDED}。部分退款向零售查一次状态，按项退掉的作废对应任务
+     * （{@link #voidRefundedLines}），按试算建的单再报一次履约。全额退款：送审行前进到
      * {@code REFUNDED}（付款事件丢了的先补记 {@code PAID}）；绑定这张单、未开工的任务作废；工单因此没有剩余任务时取消
      * 预约、释放资源占用，工单一起作废（BTY-N02）；还有别的任务时，作废的项目立即释放自己的占用；其余任务
      * 都已完工的，工单随即服务完成、占用收掉。预约线上付的送审行还没到店（没有工单）时直接取消预约、释放占用。已开工的
-     * 任务不动（部分退款与已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
+     * 任务不动（已做部分归售后，第二期）。仲裁行同 {@link #onCancelled} 留作历史。重复事件不前进，什么都不做。
      * 必须在事务外调用。
      */
     public void onRefunded(String entityNo, String storeOrderNo, boolean full) {
@@ -379,6 +385,7 @@ public final class StoreSaleCheckout {
         if (!full) {
             try {
                 if (!TradeState.terminal(seen.getTradeState())) refresh(entityNo, seen.getStoreNo(), storeOrderNo);
+                voidRefundedLines(entityNo, storeOrderNo);
             } finally {
                 // 退掉的不用再做了，剩下的可能早就做完：子单版本变了会重报一次，让零售重新判断能不能完成
                 fulfillQuietly(find(entityNo, storeOrderNo));
@@ -387,9 +394,7 @@ public final class StoreSaleCheckout {
         }
         String store = seen.getStoreNo();
         // 锁序：送审行 → 预约 → 工单 → 任务（与绑定、开工的锁序一致）；预约号不变，事务外先读出来
-        var workOrder = seen.getWorkOrderNo() == null ? null
-                : db.read(() -> orders.selectScoped(entityNo, store, seen.getWorkOrderNo()));
-        String appointmentNo = workOrder == null ? seen.getAppointmentNo() : workOrder.getAppointmentNo();
+        String appointmentNo = appointmentOf(seen);
         db.industryTx(() -> {
             var row = submissions.selectByStoreOrderForUpdate(entityNo, storeOrderNo);
             String state = row.getTradeState();
@@ -411,29 +416,103 @@ public final class StoreSaleCheckout {
             }
             var root = orders.selectScopedForUpdate(entityNo, store, row.getWorkOrderNo());
             if (root == null) return null;
-            var voided = new ArrayList<BtyServiceTask>();
-            for (var task : lockBoundTasks(row)) {
-                if (!unstarted(task)) continue;
-                if (tasks.voidUnstarted(entityNo, store, task.getTaskNo(), task.getVersion(),
-                        task.getBindingRevision(), SYSTEM, now()) == 1) {
-                    voided.add(task);
-                } else {
-                    log.warn("[beauty-store-sale] 门店订单 {} 已全额退款，任务 {} 所在工单已冻结或已结束，未作废",
-                            storeOrderNo, task.getTaskNo());
-                }
-            }
-            if (voided.isEmpty()) return null;
-            if (tasks.selectForWorkOrder(entityNo, store, root.getWorkOrderNo()).stream()
-                    .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
-                voidWorkOrder(root, appointment);
-                return null;
-            }
-            // 还有别的任务：作废的项目立即放掉自己的时段
-            if (appointment != null) releaseItems(appointment, voided);
-            // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
-            if (completion.finishIfSettled(root, SYSTEM, now()) && appointment != null) finishHold(appointment);
+            voidRefunded(root, appointment, storeOrderNo,
+                    lockBoundTasks(row).stream().filter(StoreSaleCheckout::unstarted).toList());
             return null;
         });
+    }
+
+    /**
+     * 按项退（TDD-美业只退一项作废对应任务）：向零售查各行已退几份，减去这一行已作废的份数，剩下的从排在最后的未开工任务
+     * 开始作废，收尾同全额退款；送审行仍是已付。只按金额退的没有退掉份数，已开工的归售后，都不动。还没到店开单的不处理，
+     * 到店绑定后再来。重复调用不多作废。必须在事务外调用。
+     */
+    public void voidRefundedLines(String entityNo, String storeOrderNo) {
+        var seen = find(entityNo, storeOrderNo);
+        if (seen == null || seen.getWorkOrderNo() == null || !TradeState.PAID.equals(seen.getTradeState())
+                || db.read(() -> boundTasks(seen)).stream().noneMatch(StoreSaleCheckout::unstarted)) return;
+        String store = seen.getStoreNo();
+        boolean quoted = frozen(seen).pricing() != null;
+        var refunded = new HashMap<String, BigDecimal>();
+        for (var item : refunds.getObject().items(entityNo, store, storeOrderNo)) {
+            if (item.refundedQuantity() > 0) {
+                refunded.put(quoted ? item.sourceComponentRef() : item.sourceBatchNo(),
+                        BigDecimal.valueOf(item.refundedQuantity()));
+            }
+        }
+        if (refunded.isEmpty()) return;
+        String appointmentNo = appointmentOf(seen);
+        db.industryTx(() -> {
+            var row = submissions.selectByStoreOrderForUpdate(entityNo, storeOrderNo);
+            if (!TradeState.PAID.equals(row.getTradeState())) return null;
+            var appointment = appointmentNo == null ? null
+                    : db.roots.selectScopedForUpdate(entityNo, store, appointmentNo);
+            var root = orders.selectScopedForUpdate(entityNo, store, row.getWorkOrderNo());
+            if (root == null) return null;
+            var lines = new HashMap<String, String>();
+            bindings.selectCurrentForWorkOrder(entityNo, store, row.getWorkOrderNo()).forEach(binding -> lines.put(
+                    binding.getTaskNo(), quoted ? PricedCheckout.componentRef(binding.getTaskNo())
+                            : binding.getSourceLineRef()));
+            var bound = lockBoundTasks(row);
+            for (var task : bound) {
+                if (BtyServiceTask.VOIDED.equals(task.getStatus())) {
+                    refunded.computeIfPresent(lines.get(task.getTaskNo()), (line, left) -> left.subtract(task.getQty()));
+                }
+            }
+            var gone = new ArrayList<BtyServiceTask>();
+            for (var task : bound.stream().filter(StoreSaleCheckout::unstarted)
+                    .sorted(Comparator.comparing(BtyServiceTask::getId).reversed()).toList()) {
+                String line = lines.get(task.getTaskNo());
+                var left = refunded.getOrDefault(line, BigDecimal.ZERO);
+                if (left.compareTo(task.getQty()) < 0) continue;
+                refunded.put(line, left.subtract(task.getQty()));
+                gone.add(task);
+            }
+            voidRefunded(root, appointment, storeOrderNo, gone);
+            return null;
+        });
+    }
+
+    /** 同 {@link #voidRefundedLines}，零售暂时查不到只记日志：已付的照常开工、完工、到店。必须在事务外调用。 */
+    void voidRefundedQuietly(String entityNo, String storeOrderNo) {
+        try {
+            voidRefundedLines(entityNo, storeOrderNo);
+        } catch (RuntimeException failure) {
+            log.warn("[beauty-store-sale] 门店订单 {} 退掉的项目没处理成，下次再查：{}", storeOrderNo, failure.toString());
+        }
+    }
+
+    /** 调用者已按锁序锁住：作废退掉的任务，工单与占用随之收尾。 */
+    private void voidRefunded(BtyWorkOrder root, BtyAppointment appointment, String storeOrderNo,
+            List<BtyServiceTask> gone) {
+        String entity = root.getEntityNo(), store = root.getStoreNo();
+        var voided = new ArrayList<BtyServiceTask>();
+        for (var task : gone) {
+            if (tasks.voidUnstarted(entity, store, task.getTaskNo(), task.getVersion(), task.getBindingRevision(),
+                    SYSTEM, now()) == 1) {
+                voided.add(task);
+            } else {
+                log.warn("[beauty-store-sale] 门店订单 {} 已退款，任务 {} 所在工单已冻结或已结束，未作废", storeOrderNo,
+                        task.getTaskNo());
+            }
+        }
+        if (voided.isEmpty()) return;
+        if (tasks.selectForWorkOrder(entity, store, root.getWorkOrderNo()).stream()
+                .allMatch(task -> BtyServiceTask.VOIDED.equals(task.getStatus()))) {
+            voidWorkOrder(root, appointment);
+            return;
+        }
+        // 还有别的任务：作废的项目立即放掉自己的时段
+        if (appointment != null) releaseItems(appointment, voided);
+        // 其余任务都已完工：作废的是最后一个了结的，工单在这里收尾（还有在做的由它完工时收尾）
+        if (completion.finishIfSettled(root, SYSTEM, now()) && appointment != null) finishHold(appointment);
+    }
+
+    /** 送审行所属的预约号；没有预约的为 null。事务外调用。 */
+    private String appointmentOf(BtyServiceSubmission row) {
+        var workOrder = row.getWorkOrderNo() == null ? null
+                : db.read(() -> orders.selectScoped(row.getEntityNo(), row.getStoreNo(), row.getWorkOrderNo()));
+        return workOrder == null ? row.getAppointmentNo() : workOrder.getAppointmentNo();
     }
 
     /**
@@ -459,6 +538,7 @@ public final class StoreSaleCheckout {
                 now.minus(FULFILLMENT_RECHECK), RECOVERY_BATCH));
         for (var row : unrecorded) {
             try {
+                voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
                 if (fulfillQuietly(row)) advanced++;
                 else failed++;
             } catch (RuntimeException failure) {
@@ -475,7 +555,8 @@ public final class StoreSaleCheckout {
     // ------------------------------------------------------------------ 记履约（TDD-美业接零售试算与记履约 §4.3）
 
     /**
-     * 一项任务完工提交之后，把它所在订单的完成进度报给零售。只有按试算建的单要报；失败只记日志，由恢复任务补，不影响完工。
+     * 一项任务完工提交之后，把它所在订单的完成进度报给零售，并作废同一张单里退掉了、通知没到的项目。只有按试算建的单要报；
+     * 失败只记日志，由恢复任务补，不影响完工。
      * 必须在事务外调用。
      */
     public void recordCompletion(String entityNo, String storeNo, String workOrderNo, String taskNo) {
@@ -483,7 +564,9 @@ public final class StoreSaleCheckout {
             var binding = db.read(() -> bindings.selectCurrentForWorkOrder(entityNo, storeNo, workOrderNo)).stream()
                     .filter(bound -> taskNo.equals(bound.getTaskNo())).findFirst().orElse(null);
             if (binding == null) return;
-            fulfillQuietly(db.read(() -> submissions.selectScoped(entityNo, storeNo, binding.getSubmissionNo())));
+            var row = db.read(() -> submissions.selectScoped(entityNo, storeNo, binding.getSubmissionNo()));
+            fulfillQuietly(row);
+            voidRefundedQuietly(entityNo, row.getStoreOrderNo());
         } catch (RuntimeException failure) {
             log.warn("[beauty-fulfillment] 任务 {} 已完工，记履约失败，等恢复：{}", taskNo, failure.toString());
         }
@@ -586,6 +669,8 @@ public final class StoreSaleCheckout {
         var frozen = frozen(row);
         String number = row.getSubmissionNo();
         db.industryTx(() -> bindArrivalLocked(entityNo, storeNo, workOrderNo, number, frozen));
+        // 到店前就退掉的那一项，绑上之后才对得到任务
+        voidRefundedQuietly(entityNo, row.getStoreOrderNo());
     }
 
     /**
