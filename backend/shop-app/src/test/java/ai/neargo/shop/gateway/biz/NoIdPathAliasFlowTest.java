@@ -176,6 +176,54 @@ class NoIdPathAliasFlowTest {
         assertTrue(checked > 500, "核对到的行太少：" + checked);
     }
 
+    /**
+     * 全表新旧等价（TDD-接口路径不带参数-全量 AC3）：每一行用新 URL 与旧 URL 各请求一次，HTTP 状态与业务码必须相同。
+     * 未登录跑全部行，覆盖三端的认证；店主登录后跑全部查询，覆盖门店准入与权限码（写操作会改数据，不在这里跑）。
+     */
+    @Test
+    void every_row_answers_the_same_on_both_urls() throws Exception {
+        String[] owner = newModelOwner("15965031031");
+        var different = new java.util.ArrayList<String>();
+        for (var a : aliases.aliases()) {
+            var values = new java.util.LinkedHashMap<String, String>();
+            var m = java.util.regex.Pattern.compile("\\{([A-Za-z]+)}").matcher(a.template());
+            while (m.find()) values.put(m.group(1), "storeNo".equals(m.group(1)) ? owner[1] : "X1");
+            different.addAll(compare(a, values, null));
+            if ("GET".equals(a.targetMethod())) different.addAll(compare(a, values, owner));
+        }
+        assertEquals(java.util.List.of(), different);
+    }
+
+    private java.util.List<String> compare(NoIdPathAliasFilter.Alias a, java.util.Map<String, String> values,
+            String[] owner) throws Exception {
+        String old = a.template();
+        for (var v : values.entrySet()) old = old.replace("{" + v.getKey() + "}", v.getValue());
+        var before = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                org.springframework.http.HttpMethod.valueOf(a.targetMethod()), java.net.URI.create(old));
+        var after = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(
+                org.springframework.http.HttpMethod.valueOf(a.method()), java.net.URI.create(a.path()));
+        if (!"GET".equals(a.targetMethod())) body(before, "{}");
+        if ("GET".equals(a.method())) values.forEach(after::param);
+        else body(after, json.writeValueAsString(values));
+        String was = answer(before, owner), now = answer(after, owner);
+        return was.equals(now) ? java.util.List.of()
+                : java.util.List.of(a.method() + " " + a.path() + (owner == null ? " 未登录" : " 店主") + "：旧 " + was + "，新 " + now);
+    }
+
+    private String answer(MockHttpServletRequestBuilder req, String[] owner) throws Exception {
+        if (owner != null) req.header("Authorization", "Bearer " + owner[0]).header("X-Store-No", owner[1]);
+        try {
+            var resp = mvc.perform(req).andReturn().getResponse();
+            String text = resp.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            return resp.getStatus() + "/" + (text.startsWith("{") ? json.readTree(text).path("code").asString() : "");
+        } catch (Exception e) {
+            // 处理方法抛出、没有统一处理的（测试容器里没接的下游）：两边抛同一种才算相同
+            Throwable root = e;
+            while (root.getCause() != null) root = root.getCause();
+            return root.getClass().getSimpleName();
+        }
+    }
+
     @Test
     void new_paths_behave_like_old_ones_on_a_new_model_store() throws Exception {
         String[] o = newModelOwner("15965031001");

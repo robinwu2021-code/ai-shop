@@ -35,7 +35,7 @@ POCKET = os.path.abspath(os.path.join(os.environ.get('POCKET_DIR', os.path.join(
 OUT = os.path.join(ROOT, 'docs/technical/API清单')
 # 已上线的新路径：网关别名表（TDD-pocket接口路径对齐），每行「方法 新路径 现有端点模板」
 ALIASES = os.path.join(ROOT, 'backend/shop-gateway/src/main/resources/gateway/biz-noid-aliases.tsv')
-# 旧路径 legacyXxx ↔ 同控制器 xxx 的无编号新路径（「已上线」开头，pocket页面.tsv 才会标「是·后端已上线」）
+# 旧路径方法（legacyXxx、xxxByPath）↔ 同控制器正式方法的无编号新路径（「已上线」开头，pocket页面.tsv 才会标「是·后端已上线」）
 PAIRED = '已上线（新路径处理器）'
 
 # 自家前端用的前缀才改路径；其余是外部契约
@@ -232,13 +232,20 @@ def build():
                 handler_paths[(e['方法'], c)].append(e['路径'])
 
     def legacy_pair(e):
+        """旧路径方法与同一控制器里的正式方法成对：legacyXxx ↔ xxx、xxxByPath ↔ xxx、xxx ↔ xxxByBody。
+        查询的正式方法若是 POST（12-14 的写法），不算配上：查询用 GET，由映射表提供。"""
         for c in e['ctl']:
             cls, _, meth = c.partition('#')
+            names = [meth + 'ByBody']
             if meth.startswith('legacy') and len(meth) > len('legacy'):
-                base = meth[len('legacy'):]
-                hit = handler_paths.get((e['方法'], f'{cls}#{base[:1].lower()}{base[1:]}'), [])
+                names.append(meth[len('legacy')].lower() + meth[len('legacy') + 1:])
+            if meth.endswith('ByPath'):
+                names.append(meth[:-len('ByPath')])
+            want = 'GET' if e['方法'] == 'GET' else 'POST'
+            for name in names:
+                hit = handler_paths.get((want, f'{cls}#{name}'), []) or handler_paths.get((e['方法'], f'{cls}#{name}'), [])
                 if len(hit) == 1:
-                    return hit[0]
+                    return hit[0], want if handler_paths.get((want, f'{cls}#{name}')) else e['方法']
         return None
 
     for e in eps:
@@ -252,7 +259,7 @@ def build():
             e['新路径'], e['参数'], e['新方法'] = aliases[key]
             e['来源'] = '已上线（网关别名）'
         elif paired:
-            e['新路径'], e['参数'] = paired, re.findall(r'\{(\w+)}', e['路径'])
+            (e['新路径'], e['新方法']), e['参数'] = paired, re.findall(r'\{(\w+)}', e['路径'])
             e['来源'] = PAIRED
         elif key in fixed:
             e['新路径'], e['参数'] = fixed[key]

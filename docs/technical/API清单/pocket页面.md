@@ -473,7 +473,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | POST | `/biz/x/food/reservations/:reservationNo:arrive` | POST | `/biz/x/food/reservation/arrive` | reservationNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/reservations/:reservationNo:no-show` | POST | `/biz/x/food/reservation/no-show` | reservationNo | 餐饮 | 是·后端已上线 |
-| POST | `/biz/x/food/stores/:storeNo/checks` | POST | `/biz/x/food/store/checks` | storeNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/checks` | POST | `/biz/x/food/check/open` | storeNo | 餐饮 | 是·后端已上线 |
 
 ## F02 桌台點餐（35 个接口，30 处要动）
 
@@ -508,12 +508,12 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | POST | `/biz/x/food/batches/:batchNo/business-returns` | POST | `/biz/x/food/batch/business-returns` | batchNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/business-returns/:returnNo:approve` | POST | `/biz/x/food/business-return/approve` | returnNo | 餐饮 | 是·后端已上线 |
-| POST | `/biz/x/food/checks/:checkNo:clear` | POST | `/biz/x/food/check/clear/update` | checkNo | 餐饮 | 是·后端已上线 |
-| POST | `/biz/x/food/checks/:checkNo:transfer` | POST | `/biz/x/food/check/transfer/update` | checkNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/checks/:checkNo:clear` | POST | `/biz/x/food/check/clear` | checkNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/checks/:checkNo:transfer` | POST | `/biz/x/food/check/transfer` | checkNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/checks/checkout` | POST | `/biz/x/food/checks/checkout` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/returns/:returnNo/kitchen` | POST | `/biz/x/food/return/kitchen` | returnNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/tasks/:taskNo::verb` | POST | `/biz/x/food/tasks/:taskNo::verb（建议）` |  | 餐饮 | 后端缺 |
-| PUT | `/biz/x/food/checks/:checkNo/seats` | POST | `/biz/x/food/check/seats` | checkNo | 餐饮 | 是·后端已上线 |
+| PUT | `/biz/x/food/checks/:checkNo/seats` | POST | `/biz/x/food/check/seat/update` | checkNo | 餐饮 | 是·后端已上线 |
 
 ## F04 點菜（33 个接口，28 处要动）
 
@@ -545,13 +545,13 @@
 | GET | `:c/stores/:storeNo/resource-mappings` | GET | `/:c/store/resource-mappings（建议）` | storeNo | 门店 | 后端缺 |
 | POST | `/biz/store-order/cancel` | POST | `/biz/store-order/cancel（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/food/carts/:cartNo:archive` | POST | `/biz/x/food/cart/archive/update` | cartNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/carts/:cartNo:archive` | POST | `/biz/x/food/cart/archive` | cartNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/checks/checkout` | POST | `/biz/x/food/checks/checkout` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/quotes/:quoteNo:confirm` | POST | `/biz/x/food/quote/confirm` | quoteNo | 餐饮 | 是·后端已上线 |
-| POST | `/biz/x/food/stores/:storeNo/batches` | POST | `/biz/x/food/store/batches` | storeNo | 餐饮 | 是·后端已上线 |
-| POST | `/biz/x/food/stores/:storeNo/carts` | POST | `/biz/x/food/store/carts` | storeNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/batches` | POST | `/biz/x/food/batch/place` | storeNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/carts` | POST | `/biz/x/food/cart/create` | storeNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/stores/:storeNo/quotes` | POST | `/biz/x/food/store/quotes` | storeNo | 餐饮 | 是·后端已上线 |
-| PUT | `/biz/x/food/carts/:cartNo/lines/:sourceLineRef` | POST | `/biz/x/food/cart/line/update` | cartNo、sourceLineRef | 餐饮 | 是·后端已上线 |
+| PUT | `/biz/x/food/carts/:cartNo/lines/:sourceLineRef` | POST | `/biz/x/food/cart/replace-line` | cartNo、sourceLineRef | 餐饮 | 是·后端已上线 |
 
 ## F07 外送單（30 个接口，26 处要动）
 
@@ -585,7 +585,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | POST | `/biz/x/commerce/orders/:channelOrderNo:accept` | POST | `/biz/x/commerce/order/accept` | channelOrderNo | 渠道对接 | 是·后端已上线 |
 | POST | `/biz/x/commerce/orders/:channelOrderNo:reject` | POST | `/biz/x/commerce/order/reject` | channelOrderNo | 渠道对接 | 是·后端已上线 |
-| POST | `/biz/x/food/batches/:batchNo:handover` | POST | `/biz/x/food/batch/handover/update` | batchNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/batches/:batchNo:handover` | POST | `/biz/x/food/batch/handover` | batchNo | 餐饮 | 是·后端已上线 |
 | POST | `/biz/x/food/tasks/:taskNo::verb` | POST | `/biz/x/food/tasks/:taskNo::verb（建议）` |  | 餐饮 | 后端缺 |
 
 ## F10 餐飲門店（25 个接口，21 处要动）
@@ -739,7 +739,7 @@
 | GET | `:c/stores/:storeNo/orders` | GET | `/:c/store/orders（建议）` | storeNo | 订单 | 后端缺 |
 | GET | `:c/stores/:storeNo/resource-mappings` | GET | `/:c/store/resource-mappings（建议）` | storeNo | 门店 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/food/stores/:storeNo/tables` | POST | `/biz/x/food/store/tables` | storeNo | 餐饮 | 是·后端已上线 |
+| POST | `/biz/x/food/stores/:storeNo/tables` | POST | `/biz/x/food/table/create` | storeNo | 餐饮 | 是·后端已上线 |
 
 ## F15 出品看板（26 个接口，22 处要动）
 
