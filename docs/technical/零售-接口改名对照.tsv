@@ -1,0 +1,958 @@
+功能	现方法	现路径	现固定URL方法	现固定URL	目标方法	目标固定URL	违反	要改	Controller#方法	Pocket在调
+A01	GET	/biz/auth/account	GET	/biz/auth/account	GET	/biz/auth/account			BizAccountController#account	
+A01	POST	/biz/auth/identities	POST	/biz/auth/identities	POST	/biz/auth/identity/list	①②	是	BizIdentityController#list	是
+A01	POST	/biz/auth/identities/enter	POST	/biz/auth/identities/enter	POST	/biz/auth/identity/enter	①	是	BizIdentityController#enter	是
+A01	GET	/biz/auth/identities/mine	GET	/biz/auth/identities/mine	GET	/biz/auth/identity/mine	①	是	BizIdentityController#mine	
+A01	POST	/biz/auth/login	POST	/biz/auth/login	POST	/biz/auth/login			BizAuthController#login	
+A01	POST	/biz/auth/logout	POST	/biz/auth/logout	POST	/biz/auth/logout			BizAuthController#logout	
+A01	GET	/biz/auth/session	GET	/biz/auth/session	GET	/biz/auth/session			BizPaySessionController#session	
+A01	POST	/biz/auth/staff-login	POST	/biz/auth/staff-login	POST	/biz/auth/staff/login	②	是	BizAuthController#staffLogin	
+A01	GET	/biz/context	GET	/biz/context	GET	/biz/auth/context	②	是	BizPickupController#context	
+A01	GET	/biz/store/context	GET	/biz/store/context	GET	/biz/store/context			BizFoundationController#context	是
+A01	POST	/biz/store/default	POST	/biz/store/default	POST	/biz/store/default/update	②	是	BizMerchantController#setDefaultStore	
+A01	GET	/biz/store/list	GET	/biz/store/list	GET	/biz/store/list			BizMerchantController#storeList	是
+A01	GET	/biz/stores/mine	GET	/biz/stores/mine	GET	/biz/store/mine	①	是	BizEntityController#myStores	是
+A01	GET	/biz/stores/mine	GET	/biz/stores/mine	GET	/biz/store/mine	①	是	BizEntityController#selectableStores	是
+A02	POST	/biz/merchant/quick-start	POST	/biz/merchant/quick-start	POST	/biz/merchant/quick-start/create	②	是	BizMerchantController#quickStart	
+A02	GET	/biz/merchant/store-claims/by-request/{requestNo}	GET	/biz/merchant/store-claims/by-request	GET	/biz/merchant/store-claim/by-request/get	①	是	BizStoreClaimRecoveryController#byRequest	
+A02	GET	/biz/merchant/store-claims/{claimNo}	GET	/biz/merchant/store-claim	GET	/biz/merchant/store-claim/get		是	BizStoreClaimRecoveryController#get	
+A02	POST	/biz/merchant/store-claims/{claimNo}/resume	POST	/biz/merchant/store-claim/resume	POST	/biz/merchant/store-claim/resume			BizStoreClaimRecoveryController#resume	
+A02	GET	/biz/merchant/store-creation-context	GET	/biz/merchant/store-creation-context	GET	/biz/merchant/store-creation-context			BizStoreCreationAccessController#access	
+A02	GET	/biz/merchant/store-opening	GET	/biz/merchant/store-opening	GET	/biz/merchant/store-opening/get		是	BizMerchantController#openingResult	是
+A02	POST	/biz/merchant/store-openings	POST	/biz/merchant/store-openings	POST	/biz/merchant/store-opening/create	①②	是	BizMerchantController#openStore	是
+A02	GET	/biz/merchant/store-openings/{requestNo}	GET	/biz/merchant/store-opening	GET	/biz/merchant/store-opening/get		是	BizMerchantController#legacyOpeningResult	
+A02	GET	/biz/merchant/store-setup	GET	/biz/merchant/store-setup	GET	/biz/merchant/store-setup			BizFoundationController#storeSetup	是
+A02	POST	/biz/store/create	POST	/biz/store/create	POST	/biz/store/create			BizMerchantController#createStore	
+A03	GET	/biz/store	GET	/biz/store	GET	/biz/store/get	②	是	BizMerchantController#store	是
+A03	POST	/biz/store	POST	/biz/store	POST	/biz/store/update	②	是	BizMerchantController#saveStore	
+A03	POST	/biz/store/announcement	POST	/biz/store/announcement	POST	/biz/store/announcement/update	②	是	BizMerchantController#saveAnnouncement	
+A03	POST	/biz/store/announcement/recent/remove	POST	/biz/store/announcement/recent/remove	POST	/biz/store/announcement/recent/delete	②	是	BizMerchantController#dropRecentAnnouncement	
+A03	GET	/biz/store/photo/preview	GET	/biz/store/photo/preview	GET	/biz/store/photo/preview			BizStorePhotoController#preview	
+A03	GET	/biz/store/photos	GET	/biz/store/photos	GET	/biz/store/photo/list	①③	是	BizStorePhotoController#photos	是
+A03	POST	/biz/store/photos	POST	/biz/store/photos	POST	/biz/store/photo/upload	①②③	是	BizStorePhotoController#upload	是
+A03	GET	/biz/store/poster	GET	/biz/store/poster	GET	/biz/store/poster			BizDashboardController#poster	
+A03	GET	/biz/store/qrcode	GET	/biz/store/qrcode	GET	/biz/store/qrcode			BizPickupController#qrcode	
+A03	POST	/biz/store/rename	POST	/biz/store/rename	POST	/biz/store/rename			BizMerchantController#renameStore	是
+A03	GET	/biz/store/settings	GET	/biz/store/settings	GET	/biz/store/setting	①③	是	BizStoreSettingsController#load	
+A03	POST	/biz/store/settings/basic	POST	/biz/store/settings/basic	POST	/biz/store/setting/basic/update	①②③	是	BizStoreSettingsController#basic	
+A03	POST	/biz/store/settings/contact	POST	/biz/store/settings/contact	POST	/biz/store/setting/contact/update	①②③	是	BizStoreSettingsController#contact	
+A03	POST	/biz/store/settings/hours	POST	/biz/store/settings/hours	POST	/biz/store/setting/hours/update	①②③	是	BizStoreSettingsController#hours	
+A03	GET	/biz/store/share-kit	GET	/biz/store/share-kit	GET	/biz/store/share-kit			BizDashboardController#shareKit	
+A03	POST	/biz/store/slug	POST	/biz/store/slug	POST	/biz/store/slug/update	②	是	BizMerchantController#setStoreSlug	是
+A03	POST	/biz/store/status	POST	/biz/store/status	POST	/biz/store/status/update	②	是	BizMerchantController#setStoreStatus	
+A04	GET	/biz/app/legal-subjects	GET	/biz/app/legal-subjects	GET	/biz/app/legal-subject/list	①	是	BizAppOperatingEntityController#legalSubjects	
+A04	GET	/biz/app/operating-entities	GET	/biz/app/operating-entities	GET	/biz/app/operating-entity/list	①	是	BizAppOperatingEntityController#list	
+A04	POST	/biz/app/operating-entities	POST	/biz/app/operating-entities	POST	/biz/app/operating-entity/create	①②	是	BizAppOperatingEntityController#create	
+A04	GET	/biz/app/operating-entities/context	GET	/biz/app/operating-entities/context	GET	/biz/app/operating-entity/context	①	是	BizAppOperatingEntityController#context	
+A04	GET	/biz/app/operating-entities/create-result	GET	/biz/app/operating-entities/create-result	GET	/biz/app/operating-entity/create-result/get	①	是	BizAppOperatingEntityController#result	
+A04	GET	/biz/app/operating-entities/create-results/{key}	GET	/biz/app/operating-entities/create-result	GET	/biz/app/operating-entity/create-result/get	①	是	BizAppOperatingEntityController#legacyResult	
+A04	GET	/biz/app/operating-entities/{id}	GET	/biz/app/operating-entity	GET	/biz/app/operating-entity/get		是	BizAppOperatingEntityController#legacyDetail	
+A04	GET	/biz/app/operating-entity	GET	/biz/app/operating-entity	GET	/biz/app/operating-entity/get		是	BizAppOperatingEntityController#detail	
+A04	GET	/biz/entities	GET	/biz/entities	GET	/biz/entity/list	①②	是	BizEntityController#myEntities	是
+A04	POST	/biz/entities	POST	/biz/entities	POST	/biz/entity/create	①②	是	BizEntityController#create	是
+A04	GET	/biz/entities/create-results/{requestNo}	GET	/biz/entity/create-result	GET	/biz/entity/create-result/get		是	BizEntityController#legacyCreateResult	
+A04	POST	/biz/entities/{entity}/channel-requests	POST	/biz/entity/channel-requests	POST	/biz/entity/channel-request/create	①②③	是	BizEntityProfileController#legacyAddChannels	
+A04	GET	/biz/entities/{entity}/commands/{request}	GET	/biz/entity/command	GET	/biz/entity/command/get		是	BizEntityProfileController#legacyResult	
+A04	POST	/biz/entities/{entity}/contact	POST	/biz/entity/contact	POST	/biz/entity/contact/update	②	是	BizEntityProfileController#legacyContact	
+A04	POST	/biz/entities/{entity}/files	POST	/biz/entity/files	POST	/biz/entity/file/upload	①②③	是	BizEntityProfileController#legacyUpload	
+A04	GET	/biz/entities/{entity}/files/{file}/preview	GET	/biz/entity/file/preview	GET	/biz/entity/file/preview			BizEntityProfileController#legacyPreview	
+A04	GET	/biz/entities/{entity}/profile-draft	GET	/biz/entity/profile-draft	GET	/biz/entity/profile-draft			BizEntityProfileController#legacyRead	
+A04	POST	/biz/entities/{entity}/profile-draft	POST	/biz/entity/profile-draft	POST	/biz/entity/profile-draft/update	②	是	BizEntityProfileController#legacySave	
+A04	GET	/biz/entities/{entity}/profile-template	GET	/biz/entity/profile-template	GET	/biz/entity/profile-template			BizEntityProfileController#legacyTemplate	
+A04	POST	/biz/entities/{entity}/recognitions	POST	/biz/entity/recognitions	POST	/biz/entity/recognition/create	①②③	是	BizEntityRecognitionController#uploaded	
+A04	POST	/biz/entities/{entity}/review-submissions	POST	/biz/entity/review-submissions	POST	/biz/entity/review/submit	①②③	是	BizEntityProfileController#legacySubmit	
+A04	POST	/biz/entities/{entity}/revision-discards	POST	/biz/entity/revision-discards	POST	/biz/entity/revision/discard	①②③	是	BizEntityProfileController#legacyDiscardRevision	
+A04	POST	/biz/entities/{entity}/revisions	POST	/biz/entity/revisions	POST	/biz/entity/revise	①②③	是	BizEntityProfileController#legacyRevise	
+A04	GET	/biz/entity	GET	/biz/entity	GET	/biz/entity/get	②	是	BizEntityController#detail	
+A04	POST	/biz/entity-recognitions	POST	/biz/entity-recognitions	POST	/biz/entity/recognition/prepare	①②	是	BizEntityRecognitionController#beforeCreate	
+A04	POST	/biz/entity/channel-requests	POST	/biz/entity/channel-requests	POST	/biz/entity/channel-request/create	①②③	是	BizEntityProfileController#addChannels	
+A04	GET	/biz/entity/command	GET	/biz/entity/command	GET	/biz/entity/command/get		是	BizEntityProfileController#result	是
+A04	POST	/biz/entity/contact	POST	/biz/entity/contact	POST	/biz/entity/contact/update	②	是	BizEntityProfileController#contact	
+A04	GET	/biz/entity/create-result	GET	/biz/entity/create-result	GET	/biz/entity/create-result/get		是	BizEntityController#createResult	是
+A04	GET	/biz/entity/file/preview	GET	/biz/entity/file/preview	GET	/biz/entity/file/preview			BizEntityProfileController#preview	
+A04	POST	/biz/entity/files	POST	/biz/entity/files	POST	/biz/entity/file/upload	①②③	是	BizEntityProfileController#upload	是
+A04	GET	/biz/entity/onboarding-status	GET	/biz/entity/onboarding-status	GET	/biz/entity/onboarding-status			BizOnboardingStatusController#status	是
+A04	POST	/biz/entity/onboarding-status	POST	/biz/entity/onboarding-status	POST	/biz/entity/onboarding-status/refresh	②	是	BizOnboardingStatusController#refresh	是
+A04	POST	/biz/entity/onboarding-status/refresh	POST	/biz/entity/onboarding-status/refresh	POST	/biz/entity/onboarding-status/refresh			BizOnboardingStatusController#refresh	
+A04	GET	/biz/entity/payment-merchants	GET	/biz/entity/payment-merchants	GET	/biz/entity/payment-merchant/list	①③	是	BizManagementController#merchants	
+A04	GET	/biz/entity/profile-draft	GET	/biz/entity/profile-draft	GET	/biz/entity/profile-draft			BizEntityProfileController#read	是
+A04	POST	/biz/entity/profile-draft	POST	/biz/entity/profile-draft	POST	/biz/entity/profile-draft/update	②	是	BizEntityProfileController#save	是
+A04	GET	/biz/entity/profile-template	GET	/biz/entity/profile-template	GET	/biz/entity/profile-template			BizEntityProfileController#template	是
+A04	POST	/biz/entity/review-submissions	POST	/biz/entity/review-submissions	POST	/biz/entity/review/submit	①②③	是	BizEntityProfileController#submit	是
+A04	POST	/biz/entity/revision-discards	POST	/biz/entity/revision-discards	POST	/biz/entity/revision/discard	①②③	是	BizEntityProfileController#discardRevision	
+A04	POST	/biz/entity/revisions	POST	/biz/entity/revisions	POST	/biz/entity/revise	①②③	是	BizEntityProfileController#revise	是
+A04	POST	/biz/entity/stored-value/financial-permissions	POST	/biz/entity/stored-value/financial-permissions	POST	/biz/stored-value-governance/financial-permission/prepare	①②③	是	BizStoredValueSettlementController#preparePermissions	
+A04	POST	/biz/merchant/agreement/accept	POST	/biz/merchant/agreement/accept	POST	/biz/merchant/agreement/accept			BizMerchantController#acceptAgreement	
+A04	GET	/biz/merchant/apply	GET	/biz/merchant/apply	GET	/biz/merchant/application		是	BizMerchantController#myApply	
+A04	POST	/biz/merchant/apply	POST	/biz/merchant/apply	POST	/biz/merchant/apply			BizMerchantController#apply	
+A04	POST	/biz/merchant/display-name	POST	/biz/merchant/display-name	POST	/biz/merchant/display-name/update	②	是	BizMerchantController#setDisplayName	
+A04	POST	/biz/merchant/onboarding	POST	/biz/merchant/onboarding	POST	/biz/merchant/onboarding/submit	②	是	BizMerchantOnboardingController#submit	
+A04	GET	/biz/merchant/profile	GET	/biz/merchant/profile	GET	/biz/merchant/profile			BizMerchantController#profile	
+A04	GET	/biz/pay/v2/capability-progress	GET	/biz/pay/v2/capability-progress	GET	/biz/pay/v2/capability-progress			BizPayOnboardingController#capabilityProgress	
+A04	GET	/biz/pay/v2/channel-account-claims	GET	/biz/pay/v2/channel-account-claims	GET	/biz/pay/v2/channel-account-claim/list	①	是	BizChannelAccountClaimController#read	
+A04	POST	/biz/pay/v2/channel-account-claims	POST	/biz/pay/v2/channel-account-claims	POST	/biz/pay/v2/channel-account-claim/create	①②	是	BizChannelAccountClaimController#write	
+A04	GET	/biz/pay/v2/channel-account-claims/by-request/{requestNo}	GET	/biz/pay/v2/channel-account-claims/by-request	GET	/biz/pay/v2/channel-account-claim/by-request/get	①	是	BizChannelAccountClaimController#read	
+A04	GET	/biz/pay/v2/channel-account-claims/{claimNo}	GET	/biz/pay/v2/channel-account-claim	GET	/biz/pay/v2/channel-account-claim/get		是	BizChannelAccountClaimController#read	
+A04	GET	/biz/pay/v2/channel-account-claims/{claimNo}/commands/{requestNo}	GET	/biz/pay/v2/channel-account-claim/command	GET	/biz/pay/v2/channel-account-claim/command/get		是	BizChannelAccountClaimController#read	
+A04	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files	GET	/biz/pay/v2/channel-account-claim/files	GET	/biz/pay/v2/channel-account-claim/file/list	①	是	BizChannelAccountClaimController#read	
+A04	POST	/biz/pay/v2/channel-account-claims/{claimNo}/files	POST	/biz/pay/v2/channel-account-claim/files	POST	/biz/pay/v2/channel-account-claim/file/upload	①②	是	BizChannelAccountClaimController#write	
+A04	GET	/biz/pay/v2/channel-account-claims/{claimNo}/files/{fileNo}	GET	/biz/pay/v2/channel-account-claim/file	GET	/biz/pay/v2/channel-account-claim/file/get		是	BizChannelAccountClaimController#read	
+A04	POST	/biz/pay/v2/channel-account-claims/{claimNo}/submit	POST	/biz/pay/v2/channel-account-claim/submit	POST	/biz/pay/v2/channel-account-claim/submit			BizChannelAccountClaimController#write	
+A04	GET	/biz/pay/v2/channel-catalog	GET	/biz/pay/v2/channel-catalog	GET	/biz/pay/v2/channel-catalog			BizChannelCatalogController#catalog	是
+A04	GET	/biz/pay/v2/memberships	GET	/biz/pay/v2/memberships	GET	/biz/pay/v2/membership/list	①	是	BizPayOnboardingController#memberships	
+A04	GET	/biz/pay/v2/merchant-channels	GET	/biz/pay/v2/merchant-channels	GET	/biz/pay/v2/merchant-channel/list	①	是	BizPayMerchantChannelController#merchantChannels	
+A04	POST	/biz/pay/v2/merchant-creations	POST	/biz/pay/v2/merchant-creations	POST	/biz/pay/v2/merchant-creation/create	①②	是	BizPayMerchantController#createMerchant	
+A04	GET	/biz/pay/v2/merchant-creations/by-request/{requestNo}	GET	/biz/pay/v2/merchant-creations/by-request	GET	/biz/pay/v2/merchant-creation/get	①	是	BizPayMerchantController#merchantCreation	
+A04	GET	/biz/pay/v2/merchant-creations/context	GET	/biz/pay/v2/merchant-creations/context	GET	/biz/pay/v2/merchant-creation/context	①	是	BizPayMerchantController#merchantCreation	
+A04	GET	/biz/pay/v2/merchant-profile-revisions	GET	/biz/pay/v2/merchant-profile-revisions	GET	/biz/pay/v2/merchant-profile-revision/list	①	是	BizPayMerchantController#merchantProfiles	
+A04	POST	/biz/pay/v2/merchant-profile-revisions	POST	/biz/pay/v2/merchant-profile-revisions	POST	/biz/pay/v2/merchant-profile-revision/create	①②	是	BizPayMerchantController#submitMerchantProfile	
+A04	GET	/biz/pay/v2/merchant-profile-revisions/by-request/{requestNo}	GET	/biz/pay/v2/merchant-profile-revisions/by-request	GET	/biz/pay/v2/merchant-profile-revision/get	①	是	BizPayMerchantController#merchantProfiles	
+A04	GET	/biz/pay/v2/onboardings	GET	/biz/pay/v2/onboardings	GET	/biz/pay/v2/onboarding/list	①	是	BizPayOnboardingController#onboardings	
+A04	POST	/biz/pay/v2/onboardings	POST	/biz/pay/v2/onboardings	POST	/biz/pay/v2/onboarding/create	①②	是	BizPayOnboardingController#open	
+A04	GET	/biz/pay/v2/onboardings/{no}	GET	/biz/pay/v2/onboarding	GET	/biz/pay/v2/onboarding/get		是	BizPayOnboardingController#onboarding	
+A04	POST	/biz/pay/v2/onboardings/{no}/cancel	POST	/biz/pay/v2/onboarding/cancel	POST	/biz/pay/v2/onboarding/cancel			BizPayOnboardingController#cancel	
+A04	GET	/biz/pay/v2/onboardings/{no}/draft	GET	/biz/pay/v2/onboarding/draft	GET	/biz/pay/v2/onboarding/draft			BizPayOnboardingController#draft	
+A04	PUT	/biz/pay/v2/onboardings/{no}/draft	POST	/biz/pay/v2/onboarding/draft	POST	/biz/pay/v2/onboarding/draft/update	②	是	BizPayOnboardingController#save	
+A04	GET	/biz/pay/v2/onboardings/{no}/draft/commands/{requestNo}	GET	/biz/pay/v2/onboarding/draft/command	GET	/biz/pay/v2/onboarding/draft-command/get		是	BizPayOnboardingController#command	
+A04	POST	/biz/pay/v2/onboardings/{no}/draft/confirm	POST	/biz/pay/v2/onboarding/draft/confirm	POST	/biz/pay/v2/onboarding/draft/confirm			BizPayOnboardingController#confirm	
+A04	GET	/biz/pay/v2/onboardings/{no}/files	GET	/biz/pay/v2/onboarding/files	GET	/biz/pay/v2/onboarding/file/list	①	是	BizPayOnboardingController#files	
+A04	POST	/biz/pay/v2/onboardings/{no}/files	POST	/biz/pay/v2/onboarding/files	POST	/biz/pay/v2/onboarding/file/upload	①②	是	BizPayOnboardingController#upload	
+A04	GET	/biz/pay/v2/onboardings/{no}/files/{fileNo}	GET	/biz/pay/v2/onboarding/file	GET	/biz/pay/v2/onboarding/file/get		是	BizPayOnboardingController#file	
+A04	POST	/biz/pay/v2/onboardings/{no}/newebpay-materials	POST	/biz/pay/v2/onboarding/newebpay-materials	POST	/biz/pay/v2/onboarding/newebpay-material/seal	①②	是	BizPayOnboardingController#seal	
+A04	GET	/biz/pay/v2/onboardings/{no}/readiness	GET	/biz/pay/v2/onboarding/readiness	GET	/biz/pay/v2/onboarding/readiness			BizPayOnboardingController#readiness	
+A04	GET	/biz/qualifications	GET	/biz/qualifications	GET	/biz/qualification/list	①②	是	BizMerchantController#qualifications	
+A04	POST	/biz/qualifications/recognize	POST	/biz/qualifications/recognize	POST	/biz/qualification/recognize	①	是	BizCertController#recognize	
+A04	POST	/biz/qualifications/save	POST	/biz/qualifications/save	POST	/biz/qualification/update	①②	是	BizMerchantController#saveQualification	
+A04	POST	/biz/store/entity	POST	/biz/store/entity	POST	/biz/store/entity/claim	②	是	BizStoreEntityController#claim	
+A04	GET	/biz/store/entity/relink-check	GET	/biz/store/entity/relink-check	GET	/biz/store/entity/relink-check			BizStoreEntityController#check	是
+A04	POST	/biz/store/{storeNo}/entity	POST	/biz/store/entity	POST	/biz/store/entity/claim	②	是	BizStoreEntityController#legacyClaim	
+A04	GET	/biz/store/{storeNo}/entity/relink-check	GET	/biz/store/entity/relink-check	GET	/biz/store/entity/relink-check			BizStoreEntityController#legacyCheck	
+A05	GET	/biz/merchant/pay-channel	GET	/biz/merchant/pay-channel	GET	/biz/merchant/pay-channel			BizMerchantController#payChannels	
+A05	GET	/biz/merchant/pay-service	GET	/biz/merchant/pay-service	GET	/biz/merchant/pay-service			BizPayServiceController#status	
+A05	POST	/biz/merchant/pay-service/apply	POST	/biz/merchant/pay-service/apply	POST	/biz/merchant/pay-service/apply			BizPayServiceController#apply	
+A05	GET	/biz/merchant/payment	GET	/biz/merchant/payment	GET	/biz/merchant/payment			BizMerchantController#payments	是
+A05	POST	/biz/merchant/payment	POST	/biz/merchant/payment	POST	/biz/merchant/payment/submit	②	是	BizMerchantController#submitPayment	
+A05	POST	/biz/merchant/payment/store/{storeNo}	POST	/biz/merchant/payment/store	POST	/biz/merchant/payment/store/open	②	是	BizMerchantController#openStorePayment	
+A05	POST	/biz/merchant/payment/{payChannel}/refresh	POST	/biz/merchant/payment/refresh	POST	/biz/merchant/payment/refresh			BizMerchantController#refreshPayment	是
+A05	GET	/biz/payment/collect-status	GET	/biz/payment/collect-status	GET	/biz/pay-setting/collect-status	③	是	BizPaymentController#collectStatus	
+A05	GET	/biz/payment/store-method	GET	/biz/payment/store-method	GET	/biz/pay-setting/store-method	③	是	BizPaymentController#storeMethods	
+A05	PUT	/biz/payment/store-method	PUT	/biz/payment/store-method	POST	/biz/pay-setting/store-method/update	方法②③	是	BizPaymentController#saveStoreMethods	是
+A05	GET	/biz/payment/store-method-preference	GET	/biz/payment/store-method-preference	GET	/biz/pay-setting/method-preference	③	是	BizPaymentController#methodPreferences	
+A05	PUT	/biz/payment/store-method-preference	PUT	/biz/payment/store-method-preference	POST	/biz/pay-setting/method-preference/update	方法②③	是	BizPaymentController#saveMethodPreferences	
+A05	GET	/biz/store/pay-setting	GET	/biz/store/pay-setting	GET	/biz/pay-setting/store	③	是	BizStorePayController#get	
+A05	PUT	/biz/store/pay-setting	PUT	/biz/store/pay-setting	POST	/biz/pay-setting/store/update	方法②③	是	BizStorePayController#save	
+A05	POST	/biz/store/payment	POST	/biz/store/payment	POST	/biz/pay-setting/store-payment/update	②③	是	BizMerchantController#setStorePayment	
+A06	GET	/biz/payment/qr-code	GET	/biz/payment/qr-code	GET	/biz/pay-qr-code/list	③	是	BizPaymentController#qrCodes	
+A06	POST	/biz/payment/qr-code	POST	/biz/payment/qr-code	POST	/biz/pay-qr-code/create	②③	是	BizPaymentController#createQrCode	是
+A06	PUT	/biz/payment/qr-code/disabled	PUT	/biz/payment/qr-code/disabled	POST	/biz/pay-qr-code/status/update	方法②③	是	BizPaymentController#disableQrCode	是
+A07	GET	/biz/business-types	GET	/biz/business-types	GET	/biz/business-type/list	①②	是	BizFoundationController#types	是
+A07	GET	/biz/business-types/{typeCode}/feature-matrix	GET	/biz/business-type/feature-matrix	GET	/biz/business-type/feature-matrix			BizStoreFeatureController#matrix	是
+A07	GET	/biz/business-types/{typeCode}/plans	GET	/biz/business-type/plans	GET	/biz/business-type/plan/list	①	是	BizFoundationController#plans	是
+A07	GET	/biz/store/plan-status	GET	/biz/store/plan-status	GET	/biz/store/plan-status			BizFoundationController#planStatus	是
+A07	GET	/biz/stores/{storeNo}/context	GET	/biz/store/context	GET	/biz/store/context			BizFoundationController#legacyContext	
+A07	GET	/biz/stores/{storeNo}/end-access	GET	/biz/store/end-access	GET	/biz/store/end-access			CommerceEndController#status	
+A07	POST	/biz/stores/{storeNo}/end-sessions	POST	/biz/store/end-sessions	POST	/biz/store/end-session/issue	①②③	是	CommerceEndController#issue	是
+A07	GET	/biz/stores/{storeNo}/entitlements	GET	/biz/store/entitlements	GET	/biz/store/entitlement/list	①③	是	BizFoundationController#entitlements	是
+A07	GET	/biz/stores/{storeNo}/features	GET	/biz/store/features	GET	/biz/store/feature/list	①③	是	BizStoreFeatureController#features	是
+A07	GET	/biz/stores/{storeNo}/fulfillment/{channel}/impact	GET	/biz/store/fulfillment/impact	GET	/biz/fulfillment/setting/impact	③	是	BizGoodsShelfController#fulfillmentImpact	
+A07	GET	/biz/stores/{storeNo}/operating-context	GET	/biz/store/operating-context	GET	/biz/store/operating-context			BizStoreOperatingContextController#context	
+A07	GET	/biz/stores/{storeNo}/pos/access	GET	/biz/store/pos/access	GET	/biz/store/pos-access	③	是	CommerceEndController#pos	
+A07	GET	/biz/stores/{storeNo}/subscription	GET	/biz/store/subscription	GET	/biz/store/subscription			BizFoundationController#subscription	是
+A08	GET	/biz/plan	GET	/biz/plan	GET	/biz/plan/get	②	是	BizPlanController#plan	
+A08	GET	/biz/plan/purchases	GET	/biz/plan/purchases	GET	/biz/plan/purchase/list	①	是	BizPlanPurchaseController#orders	
+A08	POST	/biz/plan/purchases	POST	/biz/plan/purchases	POST	/biz/plan/purchase/create	①②	是	BizPlanPurchaseController#buy	
+A08	GET	/biz/plan/purchases/offers	GET	/biz/plan/purchases/offers	GET	/biz/plan/purchase/offer/list	①	是	BizPlanPurchaseController#offers	
+A08	GET	/biz/plan/purchases/{orderNo}	GET	/biz/plan/purchase	GET	/biz/plan/purchase/get		是	BizPlanPurchaseController#order	
+A08	POST	/biz/plan/purchases/{orderNo}/cancel	POST	/biz/plan/purchase/cancel	POST	/biz/plan/purchase/cancel			BizPlanPurchaseController#cancel	
+A08	GET	/biz/plan/purchases/{orderNo}/cash-refunds	GET	/biz/plan/purchase/cash-refunds	GET	/biz/plan/purchase/cash-refund/list	①	是	BizEntityPlanRefundController#list	
+A08	POST	/biz/plan/purchases/{orderNo}/claims	POST	/biz/plan/purchase/claims	POST	/biz/plan/purchase/claim/create	①②	是	BizPlanPurchaseController#submit	
+A08	POST	/biz/plan/purchases/{orderNo}/evidence	POST	/biz/plan/purchase/evidence	POST	/biz/plan/purchase/evidence/reserve	②	是	BizPlanPurchaseController#reserve	
+A08	POST	/biz/plan/purchases/{orderNo}/evidence/content	POST	/biz/plan/purchase/evidence/content	POST	/biz/plan/purchase/evidence/upload	②	是	BizPlanPurchaseController#upload	
+A08	GET	/biz/plan/purchases/{orderNo}/evidence/url	GET	/biz/plan/purchase/evidence/url	GET	/biz/plan/purchase/evidence/url			BizPlanPurchaseController#read	
+A08	POST	/biz/plan/trial	POST	/biz/plan/trial	POST	/biz/plan/trial/start	②	是	BizPlanController#startTrial	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	GET	/biz/store/mall/offline/order/cash-refunds	GET	/biz/mall-offline-order/cash-refund/list	①③④	是	CommerceOfflineBuyerHttpController#cashRefunds	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	GET	/biz/store/mall/offline/order/claims	GET	/biz/mall-offline-order/claim/list	①③④	是	CommerceOfflineBuyerHttpController#claims	
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	POST	/biz/store/mall/offline/order/claims	POST	/biz/mall-offline-order/claim/create	①②③④	是	CommerceOfflineBuyerHttpController#claim	
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence	POST	/biz/store/mall/offline/order/evidence	POST	/biz/mall-offline-order/evidence/reserve	②③④	是	CommerceOfflineBuyerHttpController#reserve	
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/content	POST	/biz/store/mall/offline/order/evidence/content	POST	/biz/mall-offline-order/evidence/upload	②③④	是	CommerceOfflineBuyerHttpController#uploadBuyer	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/evidence/url	GET	/biz/store/mall/offline/order/evidence/url	GET	/biz/mall-offline-order/evidence/url	③④	是	CommerceOfflineBuyerHttpController#readBuyer	
+A08	GET	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	GET	/biz/store/mall/offline/order/instructions	GET	/biz/mall-offline-order/instruction	①③④	是	CommerceOfflineBuyerHttpController#instructions	
+A08	POST	/biz/stores/{storeNo}/mall/offline/orders/{orderNo}/instructions	POST	/biz/store/mall/offline/order/instructions	POST	/biz/mall-offline-order/instruction/issue	①②③④	是	CommerceOfflineBuyerHttpController#issue	是
+A08	POST	/biz/stores/{storeNo}/mall/offline/quotes	POST	/biz/store/mall/offline/quotes	POST	/biz/mall-offline-quote/create	①②③	是	CommerceOfflineBuyerHttpController#quote	是
+A08	POST	/biz/stores/{storeNo}/mall/offline/upgrade-quotes	POST	/biz/store/mall/offline/upgrade-quotes	POST	/biz/mall-offline-upgrade-quote/create	①②③	是	CommerceOfflineBuyerHttpController#upgrade	是
+A08	GET	/biz/stores/{storeNo}/mall/orders	GET	/biz/store/mall/orders	GET	/biz/mall-order/list	①③	是	CommerceBuyerMallHttpController#orders	
+A08	POST	/biz/stores/{storeNo}/mall/orders	POST	/biz/store/mall/orders	POST	/biz/mall-order/create	①②③	是	CommerceBuyerMallHttpController#place	是
+A08	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}	GET	/biz/store/mall/order	GET	/biz/mall-order/get	③	是	CommerceBuyerMallHttpController#order	是
+A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/cancel	POST	/biz/store/mall/order/cancel	POST	/biz/mall-order/cancel	③	是	CommerceBuyerMallHttpController#cancel	
+A08	GET	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	GET	/biz/store/mall/order/payments	GET	/biz/mall-order/payment/list	①③	是	CommerceBuyerMallHttpController#paymentStatus	
+A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments	POST	/biz/store/mall/order/payments	POST	/biz/mall-order/pay	①②③	是	CommerceBuyerMallHttpController#pay	
+A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/payments/refresh	POST	/biz/store/mall/order/payments/refresh	POST	/biz/mall-order/payment/refresh	①③④	是	CommerceBuyerMallHttpController#refresh	
+A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refund-previews	POST	/biz/store/mall/order/refund-previews	POST	/biz/mall-order/refund/preview	①②③	是	CommerceBuyerMallHttpController#refundPreview	
+A08	POST	/biz/stores/{storeNo}/mall/orders/{orderNo}/refunds	POST	/biz/store/mall/order/refunds	POST	/biz/mall-order/refund/create	①②③	是	CommerceBuyerMallHttpController#refund	
+A08	GET	/biz/stores/{storeNo}/mall/products	GET	/biz/store/mall/products	GET	/biz/mall-product/list	①③	是	CommerceStorefrontHttpController#products	是
+A08	POST	/biz/stores/{storeNo}/mall/quotes	POST	/biz/store/mall/quotes	POST	/biz/mall-quote/create	①②③	是	CommerceBuyerMallHttpController#quote	
+A08	POST	/biz/stores/{storeNo}/mall/upgrade-quotes	POST	/biz/store/mall/upgrade-quotes	POST	/biz/mall-upgrade-quote/create	①②③	是	CommerceBuyerMallHttpController#upgrade	
+A10	GET	/biz/brand	GET	/biz/brand	GET	/biz/brand/get	②	是	BizBrandController#detail	
+A10	PUT	/biz/brand	PUT	/biz/brand	POST	/biz/brand/update	方法②	是	BizBrandController#edit	
+A10	GET	/biz/brand/audit-events	GET	/biz/brand/audit-events	GET	/biz/brand/audit-event/list	①③	是	BizBrandController#audit	
+A10	GET	/biz/brand/commands	GET	/biz/brand/commands	GET	/biz/brand/command/get	①③	是	BizBrandController#editResult	
+A10	PUT	/biz/brand/legal-entity	PUT	/biz/brand/legal-entity	POST	/biz/brand/legal-entity/update	方法②	是	BizBrandController#bindLegalEntity	
+A10	GET	/biz/brand/legal-entity-candidates	GET	/biz/brand/legal-entity-candidates	GET	/biz/brand/legal-entity-candidate/list	①③	是	BizBrandController#legalEntityCandidates	
+A10	GET	/biz/brand/legal-entity/commands	GET	/biz/brand/legal-entity/commands	GET	/biz/brand/legal-entity/command/get	①	是	BizBrandController#legalEntityResult	
+A10	POST	/biz/brand/status-changes	POST	/biz/brand/status-changes	POST	/biz/brand/status/update	①②③	是	BizBrandController#status	
+A10	GET	/biz/brands	GET	/biz/brands	GET	/biz/brand/list	①②	是	BizBrandController#list	
+A10	POST	/biz/brands	POST	/biz/brands	POST	/biz/brand/create	①②	是	BizBrandController#create	
+A10	GET	/biz/chain	GET	/biz/chain	GET	/biz/chain/get	②	是	BizChainController#detail	
+A10	PUT	/biz/chain	PUT	/biz/chain	POST	/biz/chain/update	方法②	是	BizChainController#edit	
+A10	GET	/biz/chain/dispatch-progress	GET	/biz/chain/dispatch-progress	GET	/biz/chain/dispatch-progress			BizChainDispatchController#progress	
+A10	GET	/biz/chain/dispatches	GET	/biz/chain/dispatches	GET	/biz/chain/dispatch/list	①③	是	BizChainDispatchController#list	
+A10	POST	/biz/chain/dispatches	POST	/biz/chain/dispatches	POST	/biz/chain/dispatch/create	①②③	是	BizChainDispatchController#create	
+A10	POST	/biz/chain/dispatches/nudge	POST	/biz/chain/dispatches/nudge	POST	/biz/chain/dispatch/nudge	①③	是	BizChainDispatchController#nudge	
+A10	POST	/biz/chain/dispatches/preview	POST	/biz/chain/dispatches/preview	POST	/biz/chain/dispatch/preview	①③	是	BizChainDispatchController#preview	
+A10	POST	/biz/chain/dispatches/withdraw	POST	/biz/chain/dispatches/withdraw	POST	/biz/chain/dispatch/withdraw	①③	是	BizChainDispatchController#withdraw	
+A10	GET	/biz/chain/entity-candidates	GET	/biz/chain/entity-candidates	GET	/biz/chain/entity-candidate/list	①③	是	BizChainController#entityCandidates	
+A10	GET	/biz/chain/franchise	GET	/biz/chain/franchise	GET	/biz/chain/franchise/get		是	BizChainFranchiseController#detail	
+A10	PATCH	/biz/chain/franchise	PATCH	/biz/chain/franchise	POST	/biz/chain/franchise/update	方法②	是	BizChainFranchiseController#patch	
+A10	POST	/biz/chain/franchise-invitations	POST	/biz/chain/franchise-invitations	POST	/biz/chain/franchise-invitation/create	①②③	是	BizChainFranchiseController#invite	
+A10	GET	/biz/chain/hq-roles	GET	/biz/chain/hq-roles	GET	/biz/chain/hq-role/list	①③	是	BizChainStoreGroupController#hqRoles	
+A10	GET	/biz/chain/overview	GET	/biz/chain/overview	GET	/biz/chain/overview			BizChainStoreSideController#overview	
+A10	GET	/biz/chain/peer	GET	/biz/chain/peer	GET	/biz/chain/peer			BizChainStoreSideController#peer	
+A10	POST	/biz/chain/peer-stock	POST	/biz/chain/peer-stock	POST	/biz/chain/peer-stock/list	②	是	BizChainStoreSideController#peerStock	
+A10	GET	/biz/chain/settlement-designations	GET	/biz/chain/settlement-designations	GET	/biz/chain/settlement-designation/list	①③	是	BizChainController#designations	
+A10	POST	/biz/chain/settlement-designations	POST	/biz/chain/settlement-designations	POST	/biz/chain/settlement-designation/create	①②③	是	BizChainController#designate	
+A10	POST	/biz/chain/settlement-designations/accept	POST	/biz/chain/settlement-designations/accept	POST	/biz/chain/settlement-designation/accept	①③	是	BizChainController#accept	
+A10	POST	/biz/chain/status-changes	POST	/biz/chain/status-changes	POST	/biz/chain/status/update	①②③	是	BizChainController#status	
+A10	GET	/biz/chain/store-dispatch	GET	/biz/chain/store-dispatch	GET	/biz/chain/store-dispatch			BizChainStoreSideController#storeDispatch	
+A10	GET	/biz/chain/store-dispatches	GET	/biz/chain/store-dispatches	GET	/biz/chain/store-dispatch/list	①③	是	BizChainStoreSideController#storeDispatches	
+A10	POST	/biz/chain/store-dispatches/apply	POST	/biz/chain/store-dispatches/apply	POST	/biz/chain/store-dispatch/apply	①③	是	BizChainStoreSideController#apply	
+A10	GET	/biz/chain/store-groups	GET	/biz/chain/store-groups	GET	/biz/chain/store-group/list	①③	是	BizChainStoreGroupController#list	
+A10	PUT	/biz/chain/store-groups	PUT	/biz/chain/store-groups	POST	/biz/chain/store-group/update	方法①②③	是	BizChainStoreGroupController#replace	
+A10	GET	/biz/chain/stores	GET	/biz/chain/stores	GET	/biz/chain/store/list	①③	是	BizChainController#stores	
+A10	GET	/biz/chains	GET	/biz/chains	GET	/biz/chain/list	①②	是	BizChainController#list	
+A10	POST	/biz/chains	POST	/biz/chains	POST	/biz/chain/create	①②	是	BizChainController#create	
+A10	GET	/biz/cross-store/compare	GET	/biz/cross-store/compare	GET	/biz/cross-store/compare			BizCrossStoreController#compare	
+A10	GET	/biz/cross-store/overview	GET	/biz/cross-store/overview	GET	/biz/cross-store/overview			BizCrossStoreController#overview	
+A10	POST	/biz/store/chain-changes	POST	/biz/store/chain-changes	POST	/biz/chain/store-change/create	①②③	是	BizChainController#submit	
+A10	POST	/biz/store/chain-changes/check	POST	/biz/store/chain-changes/check	POST	/biz/chain/store-change/check	①③	是	BizChainController#check	
+A10	POST	/biz/store/chain-invitations/accept	POST	/biz/store/chain-invitations/accept	POST	/biz/chain/franchise-invitation/accept	①③	是	BizStoreChainInvitationController#accept	
+A10	POST	/biz/store/chain-invitations/decline	POST	/biz/store/chain-invitations/decline	POST	/biz/chain/franchise-invitation/decline	①③	是	BizStoreChainInvitationController#decline	
+A10	POST	/biz/store/scope-preview	POST	/biz/store/scope-preview	POST	/biz/store/scope/preview	②③	是	BizMerchantController#scopePreview	
+B01	GET	/biz/auth/pos-pin	GET	/biz/auth/pos-pin	GET	/biz/auth/pos-pin			BizPosStaffPinController#status	
+B01	PUT	/biz/auth/pos-pin	PUT	/biz/auth/pos-pin	POST	/biz/auth/pos-pin/update	方法②	是	BizPosStaffPinController#save	
+B01	PUT	/biz/auth/pos-pin/policy	PUT	/biz/auth/pos-pin/policy	POST	/biz/auth/pos-pin/policy/update	方法②	是	BizPosStaffPinController#setPolicy	
+B01	PUT	/biz/auth/pos-pin/recovery	PUT	/biz/auth/pos-pin/recovery	POST	/biz/auth/pos-pin-recovery/update	方法②	是	BizPosStaffPinController#reset	
+B01	POST	/biz/auth/pos-pin/recovery/challenges	POST	/biz/auth/pos-pin/recovery/challenges	POST	/biz/auth/pos-pin-recovery/challenge	①②	是	BizPosStaffPinController#challenge	
+B01	POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	POST	/biz/auth/pos-pin/recovery/challenge/verify	POST	/biz/auth/pos-pin-recovery/verify	④	是	BizPosStaffPinController#proof	
+B01	GET	/biz/auth/pos-pin/recovery/methods	GET	/biz/auth/pos-pin/recovery/methods	GET	/biz/auth/pos-pin-recovery/method/list	①	是	BizPosStaffPinController#methods	
+B01	POST	/biz/auth/pos-pin/verify	POST	/biz/auth/pos-pin/verify	POST	/biz/auth/pos-pin/verify			BizPosStaffPinController#verify	
+B01	GET	/biz/store/staff-roster	GET	/biz/store/staff-roster	GET	/biz/staff/roster	③	是	BizStoreSyncController#staffRoster	是
+B02	POST	/biz/auth/captcha/challenge	POST	/biz/auth/captcha/challenge	POST	/biz/auth/captcha/challenge			BizCaptchaController#challenge	
+B02	POST	/biz/auth/captcha/verify	POST	/biz/auth/captcha/verify	POST	/biz/auth/captcha/verify			BizCaptchaController#verify	是
+B02	POST	/biz/auth/otp/send	POST	/biz/auth/otp/send	POST	/biz/auth/otp/send			BizAuthController#sendOtp	
+B02	GET	/biz/auth/password	GET	/biz/auth/password	GET	/biz/auth/password			BizAuthController#hasPassword	
+B02	POST	/biz/auth/password	POST	/biz/auth/password	POST	/biz/auth/password/update	②	是	BizAuthController#setPassword	
+B02	POST	/biz/auth/password/reset	POST	/biz/auth/password/reset	POST	/biz/auth/password/reset			BizPasswordResetController#reset	是
+B02	POST	/biz/auth/password/reset/otp	POST	/biz/auth/password/reset/otp	POST	/biz/auth/password/reset-otp/send	②	是	BizPasswordResetController#sendCode	是
+B02	POST	/biz/auth/verify-password	POST	/biz/auth/verify-password	POST	/biz/auth/password/verify	②	是	BizIdentityController#verifyPassword	
+B03	GET	/biz/personnel	GET	/biz/personnel	GET	/biz/personnel/list	②	是	BizPersonnelController#listPersonnel	
+B03	POST	/biz/personnel	POST	/biz/personnel	POST	/biz/personnel/create	②	是	BizPersonnelController#createPersonnel	
+B03	POST	/biz/personnel/account-links	POST	/biz/personnel/account-links	POST	/biz/personnel/account/link	①②	是	BizPersonnelController#linkPersonnelAccount	
+B03	POST	/biz/personnel/assignments	POST	/biz/personnel/assignments	POST	/biz/personnel/assign	①②	是	BizPersonnelController#assignPersonnel	
+B03	POST	/biz/personnel/status-changes	POST	/biz/personnel/status-changes	POST	/biz/personnel/status/update	①②	是	BizPersonnelController#changePersonnelStatus	
+B03	POST	/biz/personnel/{personnelNo}/account-links	POST	/biz/personnel/account-links	POST	/biz/personnel/account/link	①②	是	BizPersonnelController#legacyLinkPersonnelAccount	
+B03	POST	/biz/personnel/{personnelNo}/assignments	POST	/biz/personnel/assignments	POST	/biz/personnel/assign	①②	是	BizPersonnelController#legacyAssignPersonnel	
+B03	POST	/biz/personnel/{personnelNo}/status-changes	POST	/biz/personnel/status-changes	POST	/biz/personnel/status/update	①②	是	BizPersonnelController#legacyChangePersonnelStatus	
+B03	GET	/biz/staff	GET	/biz/staff	GET	/biz/staff/list	②	是	BizStaffController#staffList	
+B03	POST	/biz/staff	POST	/biz/staff	POST	/biz/staff/create	②	是	BizStaffController#addStaff	是
+B03	POST	/biz/staff/contact	POST	/biz/staff/contact	POST	/biz/staff/contact/create	②	是	BizStaffController#addContact	是
+B03	POST	/biz/staff/login	POST	/biz/staff/login	POST	/biz/staff/login/update		是	BizStaffController#updateStaffLogin	是
+B03	POST	/biz/staff/me/contact	POST	/biz/staff/me/contact	POST	/biz/staff/me/contact/update	②	是	BizStaffController#changeOwnContact	
+B03	POST	/biz/staff/me/password	POST	/biz/staff/me/password	POST	/biz/staff/me/password/update	②	是	BizStaffController#changeOwnPassword	
+B03	POST	/biz/staff/next-employee-code	POST	/biz/staff/next-employee-code	POST	/biz/staff/employee-code/get	②	是	BizStaffController#nextEmployeeCode	
+B03	POST	/biz/staff/password	POST	/biz/staff/password	POST	/biz/staff/password/reset	②	是	BizStaffController#resetPassword	
+B03	POST	/biz/staff/password-target	POST	/biz/staff/password-target	POST	/biz/staff/password-target/get	②	是	BizStaffController#passwordTarget	是
+B03	POST	/biz/staff/status	POST	/biz/staff/status	POST	/biz/staff/status/update	②	是	BizStaffController#setStaffStatus	是
+B03	POST	/biz/staff/store	POST	/biz/staff/store	POST	/biz/staff/store/grant	②	是	BizStaffController#grantStore	
+B03	POST	/biz/staff/temp-password	POST	/biz/staff/temp-password	POST	/biz/staff/temp-password/reissue	②	是	BizStaffController#reissueTempPassword	
+B03	POST	/biz/staff/{mchAccountNo}/status	POST	/biz/staff/status	POST	/biz/staff/status/update	②	是	BizStaffController#legacySetStaffStatus	
+B03	POST	/biz/staff/{mchAccountNo}/store	POST	/biz/staff/store	POST	/biz/staff/store/grant	②	是	BizStaffController#legacyGrantStore	
+B04	POST	/biz/role	POST	/biz/role	POST	/biz/role/update	②	是	BizStaffController#updateRole	是
+B04	GET	/biz/role-perms	GET	/biz/role-perms	GET	/biz/role/perm/list	①②	是	BizStaffController#rolePerms	是
+B04	POST	/biz/role-template/adopt	POST	/biz/role-template/adopt	POST	/biz/role-template/adopt			BizRoleTemplateController#adopt	
+B04	POST	/biz/role-template/apply	POST	/biz/role-template/apply	POST	/biz/role-template/apply			BizRoleTemplateController#apply	
+B04	GET	/biz/role-template/diff	GET	/biz/role-template/diff	GET	/biz/role-template/diff			BizRoleTemplateController#diff	
+B04	GET	/biz/role-templates	GET	/biz/role-templates	GET	/biz/role-template/list	①②	是	BizRoleTemplateController#templates	
+B04	POST	/biz/role/delete	POST	/biz/role/delete	POST	/biz/role/delete			BizStaffController#deleteRole	是
+B04	POST	/biz/role/{roleCode}	POST	/biz/role	POST	/biz/role/update	②	是	BizStaffController#legacyUpdateRole	
+B04	POST	/biz/role/{roleCode}/delete	POST	/biz/role/delete	POST	/biz/role/delete			BizStaffController#legacyDeleteRole	
+B04	GET	/biz/roles	GET	/biz/roles	GET	/biz/role/list	①②	是	BizStaffController#roles	是
+B04	POST	/biz/roles	POST	/biz/roles	POST	/biz/role/create	①②	是	BizStaffController#createRole	是
+B05	POST	/biz/auth/manager-grants	POST	/biz/auth/manager-grants	POST	/biz/auth/manager-grant/issue	①②	是	BizManagerGrantController#issue	是
+B05	POST	/biz/auth/manager-grants/offline	POST	/biz/auth/manager-grants/offline	POST	/biz/auth/manager-grant/offline/issue	①②	是	BizManagerGrantController#offline	
+B06	GET	/biz/staff/logs	GET	/biz/staff/logs	GET	/biz/staff/log/list	①	是	BizStaffController#staffLogs	
+B08	POST	/biz/order/delivery-completions	POST	/biz/order/delivery-completions	POST	/biz/order/delivery/complete	①②	是	BizCourierController#complete	是
+B08	GET	/biz/order/delivery-tasks	GET	/biz/order/delivery-tasks	GET	/biz/order/delivery-task/list	①	是	BizCourierController#tasks	是
+B08	POST	/biz/pickup/arrived	POST	/biz/pickup/arrived	POST	/biz/pickup/arrive	②	是	BizPickupController#markArrived	是
+B08	GET	/biz/pickup/picking	GET	/biz/pickup/picking	GET	/biz/pickup/picking			BizPickupController#picking	是
+B08	GET	/biz/review	GET	/biz/review	GET	/biz/review/list	②	是	BizReviewController#list	是
+B08	GET	/biz/review/appeals	GET	/biz/review/appeals	GET	/biz/review/appeal/list	①	是	BizReviewController#appeals	
+B08	POST	/biz/review/replies	POST	/biz/review/replies	POST	/biz/review/reply	①②	是	BizReviewController#replyByNumber	是
+B08	GET	/biz/review/{reviewNo}	GET	/biz/review/detail	GET	/biz/review/get	②	是	BizReviewController#detail	
+B08	POST	/biz/review/{reviewNo}/appeal	POST	/biz/review/appeal	POST	/biz/review/appeal			BizReviewController#appeal	
+B08	POST	/biz/review/{reviewNo}/reply	POST	/biz/review/reply	POST	/biz/review/reply			BizReviewController#reply	
+C01	GET	/biz/goods	GET	/biz/goods	GET	/biz/goods/list	②	是	BizGoodsQueryController#list	是
+C01	POST	/biz/goods/save	POST	/biz/goods/save	POST	/biz/goods/update	②	是	BizGoodsEditController#save	是
+C01	GET	/biz/goods/{goodsNo}	GET	/biz/goods/detail	GET	/biz/goods/get	②	是	BizGoodsQueryController#detail	是
+C01	GET	/biz/goods/{goodsNo}/draft	GET	/biz/goods/draft	GET	/biz/goods/draft			BizGoodsQueryController#draft	是
+C01	POST	/biz/goods/{goodsNo}/draft/discard	POST	/biz/goods/draft/discard	POST	/biz/goods/draft/discard			BizGoodsEditController#discardDraft	
+C01	GET	/biz/goods/{goodsNo}/pay-mode	GET	/biz/goods/pay-mode	GET	/biz/goods/pay-mode			BizGoodsShelfController#payMode	
+C01	PUT	/biz/goods/{goodsNo}/pay-mode	POST	/biz/goods/pay-mode	POST	/biz/goods/pay-mode/update	②	是	BizGoodsShelfController#setPayMode	
+C01	POST	/biz/goods/{goodsNo}/publish	POST	/biz/goods/publish	POST	/biz/goods/publish			BizGoodsEditController#publishDraft	
+C01	GET	/biz/goods/{goodsNo}/publish-preview	GET	/biz/goods/publish-preview	GET	/biz/goods/publish-preview			BizGoodsEditController#publishPreview	
+C01	GET	/biz/goods/{goodsNo}/revisions	GET	/biz/goods/revisions	GET	/biz/goods/revision/list	①	是	BizGoodsEditController#revisions	
+C01	GET	/biz/goods/{goodsNo}/revisions/{revisionNo}	GET	/biz/goods/revision	GET	/biz/goods/revision/get		是	BizGoodsEditController#revision	
+C01	POST	/biz/goods/{goodsNo}/revisions/{revisionNo}/fork	POST	/biz/goods/revision/fork	POST	/biz/goods/revision/fork			BizGoodsEditController#forkRevision	
+C01	POST	/biz/goods/{goodsNo}/submit	POST	/biz/goods/submit	POST	/biz/goods/submit			BizGoodsEditController#submit	
+C01	POST	/biz/sku-identity/barcode	POST	/biz/sku-identity/barcode	POST	/biz/sku-identity/barcode/bind	②	是	BizSkuIdentityController#bindBarcode	
+C01	GET	/biz/sku-identity/export	GET	/biz/sku-identity/export	GET	/biz/sku-identity/export			BizSkuIdentityController#export	
+C01	POST	/biz/sku-identity/import	POST	/biz/sku-identity/import	POST	/biz/sku-identity/import			BizSkuIdentityController#apply	
+C01	POST	/biz/sku-identity/import/plan	POST	/biz/sku-identity/import/plan	POST	/biz/sku-identity/import/plan			BizSkuIdentityController#plan	
+C02	POST	/biz/goods/{goodsNo}/toggle	POST	/biz/goods/toggle	POST	/biz/goods/status/update	②	是	BizGoodsShelfController#toggle	是
+C03	GET	/biz/category/tree	GET	/biz/category/tree	GET	/biz/category/tree			BizGoodsQueryController#categoryTree	
+C03	GET	/biz/store/categories	GET	/biz/store/categories	GET	/biz/store-category/list	①③	是	BizMerchantController#storeCategories	是
+C03	POST	/biz/store/categories	POST	/biz/store/categories	POST	/biz/store-category/update	①②③	是	BizMerchantController#saveStoreCategories	是
+C03	GET	/biz/store/{storeNo}/categories	GET	/biz/store/categories	GET	/biz/store-category/list	①③	是	BizMerchantController#legacyStoreCategories	
+C03	POST	/biz/store/{storeNo}/categories	POST	/biz/store/categories	POST	/biz/store-category/update	①②③	是	BizMerchantController#legacySaveStoreCategories	
+C04	GET	/biz/my-spec-dims	GET	/biz/my-spec-dims	GET	/biz/my-spec-dim/list	①②	是	BizMySpecDimController#myDims	是
+C04	POST	/biz/my-spec-dims/{dimNo}/archive	POST	/biz/my-spec-dim/archive	POST	/biz/my-spec-dim/archive			BizMySpecDimController#archiveMyDim	是
+C04	POST	/biz/my-spec-dims/{dimNo}/rename	POST	/biz/my-spec-dim/rename	POST	/biz/my-spec-dim/rename			BizMySpecDimController#renameMyDim	是
+C04	GET	/biz/spec-dims	GET	/biz/spec-dims	GET	/biz/spec-dim/list	①②	是	BizSpecDimController#pickableDims	
+C04	POST	/biz/spec-dims	POST	/biz/spec-dims	POST	/biz/spec-dim/create	①②	是	BizSpecDimController#addSpecDim	是
+C04	GET	/biz/spec-dims/{dimNo}/values	GET	/biz/spec-dim/values	GET	/biz/spec-value/list	①	是	BizSpecDimController#valuesOfDim	
+C04	POST	/biz/spec-override/{categoryNo}	POST	/biz/spec-override	POST	/biz/spec-override/update	②	是	BizMySpecDimController#saveOverrides	
+C04	GET	/biz/spec-props	GET	/biz/spec-props	GET	/biz/spec-prop/list	①②	是	BizSpecTemplateController#specProps	
+C04	GET	/biz/spec-templates	GET	/biz/spec-templates	GET	/biz/spec-template/list	①②	是	BizSpecTemplateController#specTemplates	
+C04	POST	/biz/spec-templates	POST	/biz/spec-templates	POST	/biz/spec-template/update	①②	是	BizSpecTemplateController#saveSpecTemplate	
+C04	POST	/biz/spec-values	POST	/biz/spec-values	POST	/biz/spec-value/create	①②	是	BizSpecDimController#addSpecValue	是
+C04	GET	/biz/spu-std	GET	/biz/spu-std	GET	/biz/spu-std/get	②	是	BizGoodsQueryController#spuStd	
+C04	GET	/biz/store-spec-dims	GET	/biz/store-spec-dims	GET	/biz/store-spec-dim/list	①②	是	BizSpecDimController#dimsByStore	
+C05	GET	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	GET	/biz/goods/skus/pricing-policy	GET	/biz/goods/skus/pricing-policy			BizGoodsPricingPolicyController#get	
+C05	PUT	/biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	PUT	/biz/goods/skus/pricing-policy	POST	/biz/goods/skus/pricing-policy/update	方法②	是	BizGoodsPricingPolicyController#save	是
+C05	GET	/biz/pricing-tax-settings	GET	/biz/pricing-tax-settings	GET	/biz/pricing-tax-setting/get	①②	是	BizPricingTaxSettingController#get	
+C05	PUT	/biz/pricing-tax-settings	PUT	/biz/pricing-tax-settings	POST	/biz/pricing-tax-setting/update	方法①②	是	BizPricingTaxSettingController#save	
+C05	POST	/biz/pricing-tax-settings/reset	POST	/biz/pricing-tax-settings/reset	POST	/biz/pricing-tax-setting/reset	①	是	BizPricingTaxSettingController#reset	
+C06	POST	/biz/goods/{goodsNo}/presale	POST	/biz/goods/presale	POST	/biz/goods/presale/update	②	是	BizGoodsShelfController#presale	
+C06	POST	/biz/goods/{goodsNo}/stock	POST	/biz/goods/stock	POST	/biz/goods/stock/update	②	是	BizGoodsShelfController#stock	
+C06	POST	/biz/goods/{goodsNo}/store-price	POST	/biz/goods/store-price	POST	/biz/goods/store-price/update	②	是	BizGoodsShelfController#storePrice	
+C06	POST	/biz/goods/{goodsNo}/store-stock	POST	/biz/goods/store-stock	POST	/biz/goods/store-stock/update	②	是	BizGoodsShelfController#storeStock	
+C07	GET	/biz/goods/inv-mode	GET	/biz/goods/inv-mode	GET	/biz/goods/inv-mode			BizInvManagedController#goodsModes	是
+C07	PUT	/biz/goods/{goodsNo}/inv-mode	POST	/biz/goods/inv-mode	POST	/biz/goods/inv-mode/update	②	是	BizInvManagedController#setGoods	
+C07	GET	/biz/inventory/category-setting	GET	/biz/inventory/category-setting	GET	/biz/inventory/category-setting			BizInvManagedController#categorySettings	
+C07	PUT	/biz/inventory/category-setting/{categoryNo}	POST	/biz/inventory/category-setting/update	POST	/biz/inventory/category-setting/update			BizInvManagedController#setCategory	
+C09	GET	/biz/store-sales-catalog	GET	/biz/store-sales-catalog	GET	/biz/store-sales-catalog/get	②	是	BizStoreSalesCatalogController#read	
+C09	POST	/biz/store-sales-catalog/versions	POST	/biz/store-sales-catalog/versions	POST	/biz/store-sales-catalog/publish	①②	是	BizStoreSalesCatalogController#publish	
+C10	POST	/biz/goods/describe	POST	/biz/goods/describe	POST	/biz/goods/describe			BizGoodsAssistController#describe	
+C10	POST	/biz/goods/parse-text	POST	/biz/goods/parse-text	POST	/biz/goods/text/parse	②	是	BizGoodsAssistController#parseText	
+C10	POST	/biz/goods/recognize	POST	/biz/goods/recognize	POST	/biz/goods/recognize			BizGoodsAssistController#recognize	
+C10	POST	/biz/goods/zip-import	POST	/biz/goods/zip-import	POST	/biz/goods/zip/import	②	是	BizZipImportController#importZip	
+C10	POST	/biz/goods/zip-plan	POST	/biz/goods/zip-plan	POST	/biz/goods/zip/plan	②	是	BizGoodsAssistController#zipPlan	
+D01	GET	/biz/register/products	GET	/biz/register/products	GET	/biz/register/product/list	①	是	BizRegisterController#registerProducts	
+D04	POST	/biz/coupon-redeem	POST	/biz/coupon-redeem	POST	/biz/coupon/redeem	②	是	BizCouponController#redeem	
+D04	GET	/biz/coupon-redeem/{code}	GET	/biz/coupon-redeem	GET	/biz/coupon/peek	②	是	BizCouponController#peek	
+D07	POST	/biz/stored-value/consumptions	POST	/biz/stored-value/consumptions	POST	/biz/stored-value/consumption/create	①②	是	BizStoredValueController#consume	
+D07	POST	/biz/stored-value/consumptions/order/{orderNo}/refund	POST	/biz/stored-value/consumptions/order/refund	POST	/biz/stored-value/consumption/refund	①	是	BizStoredValueController#refundConsumption	
+D07	GET	/biz/stored-value/consumptions/orders/{orderNo}	GET	/biz/stored-value/consumptions/order	GET	/biz/stored-value/consumption/get	①	是	BizStoredValueController#consumptionOrder	
+D07	POST	/biz/stored-value/consumptions/orders/{orderNo}/cancel	POST	/biz/stored-value/consumptions/order/cancel	POST	/biz/stored-value/consumption/cancel	①	是	BizStoredValueController#cancelConsumption	
+D07	POST	/biz/stored-value/consumptions/preview	POST	/biz/stored-value/consumptions/preview	POST	/biz/stored-value/consumption/preview	①	是	BizStoredValueController#previewConsumption	
+D07	POST	/biz/stored-value/consumptions/resolve	POST	/biz/stored-value/consumptions/resolve	POST	/biz/stored-value/consumption/resolve	①	是	BizStoredValueController#resolveConsumption	
+D09	POST	/biz/register/hold-claims	POST	/biz/register/hold-claims	POST	/biz/register/hold/claim	①②	是	BizHoldController#claim	是
+D09	POST	/biz/register/hold-payments	POST	/biz/register/hold-payments	POST	/biz/register/hold/pay	①②	是	BizHoldController#pay	是
+D09	POST	/biz/register/hold-releases	POST	/biz/register/hold-releases	POST	/biz/register/hold/release	①②	是	BizHoldController#release	是
+D09	GET	/biz/register/holds	GET	/biz/register/holds	GET	/biz/register/hold/list	①	是	BizHoldController#list	是
+D09	POST	/biz/register/holds	POST	/biz/register/holds	POST	/biz/register/hold/create	①②	是	BizHoldController#park	是
+D11	POST	/biz/store-orders	POST	/biz/store-orders	POST	/biz/store-order/create	①②	是	BizStoreOrderController#create	是
+D11	GET	/biz/store-orders/{storeOrderNo}	GET	/biz/store-order	GET	/biz/store-order/get	②	是	BizStoreOrderController#get	是
+D11	POST	/biz/store-orders/{storeOrderNo}/cancel	POST	/biz/store-order/cancel	POST	/biz/store-order/cancel			BizStoreOrderController#cancel	是
+D12	POST	/biz/pricing-manual-adjustments	POST	/biz/pricing-manual-adjustments	POST	/biz/pricing-manual-adjustment/create	①②	是	BizPricingManualAdjustmentController#propose	
+D12	GET	/biz/pricing-manual-adjustments/{no}	GET	/biz/pricing-manual-adjustment	GET	/biz/pricing-manual-adjustment/get	②	是	BizPricingManualAdjustmentController#get	
+D12	POST	/biz/pricing-manual-adjustments/{no}:approve	POST	/biz/pricing-manual-adjustment/approve	POST	/biz/pricing-manual-adjustment/approve			BizPricingManualAdjustmentController#approve	
+D12	POST	/biz/pricing-manual-adjustments/{no}:quote	POST	/biz/pricing-manual-adjustment/quote	POST	/biz/pricing-manual-adjustment/quote			BizPricingManualAdjustmentController#quote	
+D12	GET	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	GET	/biz/pricing-manual-policy	GET	/biz/pricing-manual-policy/get	②	是	BizPricingManualAdjustmentController#policy	
+D12	PUT	/biz/pricing-manual-policies/{currency}/{reasonCode}/{kind}	POST	/biz/pricing-manual-policy/update	POST	/biz/pricing-manual-policy/update			BizPricingManualAdjustmentController#policy	
+E02	GET	/biz/payment/offline-records	GET	/biz/payment/offline-records	GET	/biz/offline-record/list	①③	是	BizOfflineRecordController#list	是
+E02	POST	/biz/payment/offline-records	POST	/biz/payment/offline-records	POST	/biz/offline-record/create	①②③	是	BizOfflineRecordController#record	是
+E02	POST	/biz/payment/offline-records/{recordNo}/correct	POST	/biz/payment/offline-record/correct	POST	/biz/offline-record/correct	③	是	BizOfflineRecordController#correct	
+E02	POST	/biz/payment/offline-records/{recordNo}/void	POST	/biz/payment/offline-record/void	POST	/biz/offline-record/cancel	②③	是	BizOfflineRecordController#voidRecord	
+E03	GET	/biz/store-orders/{storeOrderNo}/terminal-payments	POST	/biz/store-order/terminal-payment/list	GET	/biz/store-order/terminal-payment/list		是	BizStoreOrderTerminalPaymentController#list	是
+E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments	POST	/biz/store-order/terminal-payment/create	POST	/biz/store-order/terminal-payment/create			BizStoreOrderTerminalPaymentController#create	
+E03	GET	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}	POST	/biz/store-order/terminal-payment/get	GET	/biz/store-order/terminal-payment/get		是	BizStoreOrderTerminalPaymentController#get	
+E03	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/cancel	POST	/biz/store-order/terminal-payment/cancel	POST	/biz/store-order/terminal-payment/cancel			BizStoreOrderTerminalPaymentController#cancel	
+E06	POST	/biz/store-orders/collections	POST	/biz/store-orders/collections	POST	/biz/store-order/collection/create	①②	是	BizStoreOrderCollectionController#create	是
+E07	GET	/biz/payment/links	GET	/biz/payment/links	GET	/biz/pay-link/list	①③	是	BizPaymentController#paymentLinks	
+E07	POST	/biz/payment/links/{payOrderNo}/reissue	POST	/biz/payment/link/reissue	POST	/biz/pay-link/reissue	③	是	BizPaymentController#reissueLink	
+E07	POST	/biz/payment/links/{payOrderNo}/void	POST	/biz/payment/link/void	POST	/biz/pay-link/cancel	②③	是	BizPaymentController#voidLink	
+E08	POST	/biz/payment/collection	POST	/biz/payment/collection	POST	/biz/pay-collection/create	②③	是	BizPaymentController#collect	是
+E09	POST	/public/standee/order	POST	/public/standee/order	POST	/public/standee/order			StandeeOrderController#order	
+E09	POST	/public/standee/{code}/orders	POST	/public/standee/{code}/orders	POST	/public/standee/{code}/orders			StandeeOrderController#legacyOrder	
+E10	POST	/biz/store-orders/split-plans/cancel	POST	/biz/store-orders/split-plans/cancel	POST	/biz/store-order/split-plan/cancel	①	是	BizStoreOrderSplitController#cancel	
+E10	POST	/biz/store-orders/split-plans/create	POST	/biz/store-orders/split-plans/create	POST	/biz/store-order/split-plan/create	①	是	BizStoreOrderSplitController#create	
+E10	POST	/biz/store-orders/split-plans/get	POST	/biz/store-orders/split-plans/get	GET	/biz/store-order/split-plan/get	①	是	BizStoreOrderSplitController#get	
+E12	GET	/biz/payment/events	GET	/biz/payment/events	GET	/biz/pay-event/stream	①③	是	BizPaymentEventsController#events	
+E12	GET	/biz/payment/orders/lookup	GET	/biz/payment/orders/lookup	GET	/biz/pay-order/lookup	①③	是	BizPaymentController#paymentLookup	
+E12	GET	/biz/payment/orders/{payOrderNo}	GET	/biz/payment/order	GET	/biz/pay-order/get	③	是	BizPaymentController#paymentDetail	是
+E12	POST	/biz/payment/orders/{payOrderNo}/query	POST	/biz/payment/order/query	POST	/biz/pay-order/refresh	②③	是	BizPaymentController#paymentRefresh	是
+E13	POST	/biz/number/segment/allocate	POST	/biz/number/segment/allocate	POST	/biz/number/segment/allocate			BizNumberSegmentController#allocate	
+E13	POST	/biz/store-orders/offline-import	POST	/biz/store-orders/offline-import	POST	/biz/store-order/offline/import	①②	是	BizStoreOrderController#importOffline	
+E13	GET	/biz/store/{storeNo}/offline-sale	GET	/biz/store/offline-sale	GET	/biz/offline-sale/list	③	是	BizOfflineSaleController#list	
+E13	POST	/biz/store/{storeNo}/offline-sale	POST	/biz/store/offline-sale	POST	/biz/offline-sale/create	②③	是	BizOfflineSaleController#sell	
+E13	POST	/biz/store/{storeNo}/offline-sale/{docNo}/revoke	POST	/biz/store/offline-sale/revoke	POST	/biz/offline-sale/cancel	③	是	BizOfflineSaleController#revoke	
+E14	GET	/biz/store-orders/abnormal-payments	GET	/biz/store-orders/abnormal-payments	GET	/biz/store-order/abnormal-payment/list	①	是	BizAbnormalPaymentController#list	
+E14	POST	/biz/store-orders/abnormal-payments/return	POST	/biz/store-orders/abnormal-payments/return	POST	/biz/store-order/abnormal-payment/return	①	是	BizAbnormalPaymentController#confirm	
+E14	POST	/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return	POST	/biz/store-order/terminal-payment/return	POST	/biz/store-order/terminal-payment/return			BizStoreOrderTerminalRefundController#returnException	
+F01	GET	/biz/order	GET	/biz/order	GET	/biz/order/list	②	是	BizOrderController#orders	是
+F01	GET	/biz/order/money-summary	GET	/biz/order/money-summary	GET	/biz/order/money-summary			BizOrderController#moneySummary	是
+F01	GET	/biz/order/summary	GET	/biz/order/summary	GET	/biz/order/summary			BizOrderController#summary	是
+F01	GET	/biz/order/worklist	GET	/biz/order/worklist	GET	/biz/order/worklist			BizOrderController#worklist	
+F01	GET	/biz/payment/orders	GET	/biz/payment/orders	GET	/biz/pay-order/list	①③	是	BizPaymentController#paymentOrders	是
+F02	GET	/biz/order/{subOrderNo}	GET	/biz/order/detail	GET	/biz/order/get	②	是	BizOrderController#detail	
+F02	GET	/biz/order/{subOrderNo}/full	GET	/biz/order/full	GET	/biz/order/full			BizOrderController#full	是
+F02	GET	/biz/order/{subOrderNo}/inventory-trace	GET	/biz/order/inventory-trace	GET	/biz/order/inventory-trace			BizOrderInventoryTraceController#trace	
+F02	GET	/biz/order/{subOrderNo}/trace	GET	/biz/order/trace	GET	/biz/order/trace			BizOrderController#trace	
+F03	POST	/biz/store-orders/refunds	POST	/biz/store-orders/refunds	POST	/biz/store-order/refund/create	①②	是	BizStoreOrderRefundController#refund	是
+F03	POST	/biz/store-orders/refunds/get	POST	/biz/store-orders/refunds/get	GET	/biz/store-order/refund/get	①	是	BizStoreOrderRefundController#get	是
+F03	POST	/biz/store-orders/refunds/preview	POST	/biz/store-orders/refunds/preview	POST	/biz/store-order/refund/preview	①	是	BizStoreOrderRefundController#preview	是
+F04	POST	/biz/store-orders/{storeOrderNo}/terminal-refunds	POST	/biz/store-order/terminal-refund/create	POST	/biz/store-order/terminal-refund/create			BizStoreOrderTerminalRefundController#create	
+F04	GET	/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}	POST	/biz/store-order/terminal-refund/get	GET	/biz/store-order/terminal-refund/get		是	BizStoreOrderTerminalRefundController#get	
+F07	POST	/biz/payment/offline-records/{recordNo}/refund	POST	/biz/payment/offline-record/refund	POST	/biz/offline-record/refund	③	是	BizOfflineRecordController#refundCash	是
+F07	GET	/biz/payment/refund	GET	/biz/payment/refund	GET	/biz/pay-refund/list	③	是	BizPaymentController#refunds	
+F07	POST	/biz/payment/refund	POST	/biz/payment/refund	POST	/biz/pay-refund/create	③	是	BizPaymentController#requestRefund	是
+F08	GET	/biz/after-sale	GET	/biz/after-sale	GET	/biz/after-sale/list	②	是	BizAfterSaleController#list	
+F08	GET	/biz/after-sale/by-order/{subOrderNo}	GET	/biz/after-sale/by-order	GET	/biz/after-sale/by-order/get		是	BizAfterSaleController#activeForOrder	
+F08	GET	/biz/after-sale/worklist	GET	/biz/after-sale/worklist	GET	/biz/after-sale/worklist			BizAfterSaleController#worklist	
+F08	GET	/biz/after-sale/{afterSaleNo}	GET	/biz/after-sale/detail	GET	/biz/after-sale/get	②	是	BizAfterSaleController#detail	
+F08	POST	/biz/after-sale/{afterSaleNo}/approve	POST	/biz/after-sale/approve	POST	/biz/after-sale/approve			BizAfterSaleController#approve	
+F08	POST	/biz/after-sale/{afterSaleNo}/confirm-refund	POST	/biz/after-sale/confirm-refund	POST	/biz/after-sale/refund/confirm	②	是	BizAfterSaleController#confirmRefund	
+F08	POST	/biz/after-sale/{afterSaleNo}/receive	POST	/biz/after-sale/receive	POST	/biz/after-sale/receive			BizAfterSaleController#confirmReturn	
+F08	POST	/biz/after-sale/{afterSaleNo}/reject	POST	/biz/after-sale/reject	POST	/biz/after-sale/reject			BizAfterSaleController#reject	
+F12	POST	/biz/order/{subOrderNo}/confirm-offline-pay	POST	/biz/order/confirm-offline-pay	POST	/biz/order/offline-pay/confirm	②	是	BizOrderController#confirmOfflinePay	
+F14	POST	/biz/order/{subOrderNo}/delivered	POST	/biz/order/delivered	POST	/biz/order/deliver	②	是	BizOrderController#delivered	
+F14	GET	/biz/order/{subOrderNo}/express	GET	/biz/order/express	GET	/biz/order/express			BizExpressController#latest	
+F14	POST	/biz/order/{subOrderNo}/express	POST	/biz/order/express	POST	/biz/order/express/create	②	是	BizExpressController#create	
+F14	POST	/biz/order/{subOrderNo}/express/cancel	POST	/biz/order/express/cancel	POST	/biz/order/express/cancel			BizExpressController#cancel	
+F14	GET	/biz/order/{subOrderNo}/express/quotes	GET	/biz/order/express/quotes	GET	/biz/order/express/quote/list	①	是	BizExpressController#quotes	
+F14	POST	/biz/order/{subOrderNo}/fulfillment-change	POST	/biz/order/fulfillment-change	POST	/biz/order/fulfillment/update	②	是	BizOrderController#changeFulfillment	
+F14	GET	/biz/order/{subOrderNo}/fulfillment-options	GET	/biz/order/fulfillment-options	GET	/biz/order/fulfillment-option/list	①	是	BizOrderController#fulfillmentOptions	
+F14	GET	/biz/order/{subOrderNo}/logistics-updates	GET	/biz/order/logistics-updates	GET	/biz/order/logistics-update/list	①	是	BizOrderController#logisticsUpdates	
+F14	POST	/biz/order/{subOrderNo}/prepare	POST	/biz/order/prepare	POST	/biz/order/prepare			BizOrderController#prepare	
+F14	POST	/biz/order/{subOrderNo}/ship	POST	/biz/order/ship	POST	/biz/order/ship			BizOrderController#ship	
+F14	POST	/biz/order/{subOrderNo}/ship/precheck	POST	/biz/order/ship/precheck	POST	/biz/order/ship/precheck			BizOrderController#precheck	
+F14	POST	/biz/order/{subOrderNo}/waybill	POST	/biz/order/waybill	POST	/biz/order/waybill/correct	②	是	BizWaybillCorrectionController#correct	
+G01	GET	/biz/invoice-setup/profile	GET	/biz/invoice-setup/profile	GET	/biz/invoice-setup/profile			BizInvoiceSetupController#profile	是
+G01	PUT	/biz/invoice-setup/profile	PUT	/biz/invoice-setup/profile	POST	/biz/invoice-setup/profile/update	方法②	是	BizInvoiceSetupController#saveProfile	是
+G01	GET	/biz/invoice-setup/store-items	GET	/biz/invoice-setup/store-items	GET	/biz/invoice-setup/store-item/list	①	是	BizInvoiceStoreSetupController#items	
+G01	POST	/biz/invoice-setup/store-items	POST	/biz/invoice-setup/store-items	POST	/biz/invoice-setup/store-item/create	①②	是	BizInvoiceStoreSetupController#addItem	
+G01	DELETE	/biz/invoice-setup/store-items/{storeItemNo}	POST	/biz/invoice-setup/store-item/delete	POST	/biz/invoice-setup/store-item/delete			BizInvoiceStoreSetupController#deleteItem	
+G01	PUT	/biz/invoice-setup/store-items/{storeItemNo}	POST	/biz/invoice-setup/store-item/update	POST	/biz/invoice-setup/store-item/update			BizInvoiceStoreSetupController#updateItem	
+G01	GET	/biz/invoice-setup/store-settings	GET	/biz/invoice-setup/store-settings	GET	/biz/invoice-setup/store-setting	①	是	BizInvoiceStoreSetupController#settings	是
+G01	PUT	/biz/invoice-setup/store-settings	PUT	/biz/invoice-setup/store-settings	POST	/biz/invoice-setup/store-setting/update	方法①②	是	BizInvoiceStoreSetupController#saveSettings	是
+G02	POST	/biz/invoice-setup/provider-ranges	POST	/biz/invoice-setup/provider-ranges	POST	/biz/invoice-setup/provider-range/sync	①②	是	BizInvoiceSetupController#fetchProviderRange	是
+G02	GET	/biz/invoice-setup/provider-tracks	GET	/biz/invoice-setup/provider-tracks	GET	/biz/invoice-setup/provider-track/list	①	是	BizInvoiceSetupController#providerTracks	是
+G02	POST	/biz/invoice-setup/provider-tracks	POST	/biz/invoice-setup/provider-tracks	POST	/biz/invoice-setup/provider-track/upload	①②	是	BizInvoiceSetupController#uploadProviderTracks	
+G02	GET	/biz/invoice-setup/ranges	GET	/biz/invoice-setup/ranges	GET	/biz/invoice-setup/range/list	①	是	BizInvoiceSetupController#ranges	是
+G02	POST	/biz/invoice-setup/ranges	POST	/biz/invoice-setup/ranges	POST	/biz/invoice-setup/range/create	①②	是	BizInvoiceSetupController#addRange	是
+G03	GET	/biz/invoice-channel-accounts	GET	/biz/invoice-channel-accounts	GET	/biz/invoice-channel-account/list	①②	是	BizInvoiceChannelController#accounts	是
+G03	POST	/biz/invoice-channel-accounts	POST	/biz/invoice-channel-accounts	POST	/biz/invoice-channel-account/create	①②	是	BizInvoiceChannelController#createAccount	
+G03	POST	/biz/invoice-channel-accounts/{accountNo}/credentials	POST	/biz/invoice-channel-account/credentials	POST	/biz/invoice-channel-account/credential/submit	①②	是	BizInvoiceChannelController#submitCredentials	是
+G03	POST	/biz/invoice-channel-accounts/{accountNo}/verification	POST	/biz/invoice-channel-account/verification	POST	/biz/invoice-channel-account/verify	②	是	BizInvoiceChannelController#verify	是
+G03	GET	/biz/invoice-channel-requests	GET	/biz/invoice-channel-requests	GET	/biz/invoice-channel-request/list	①②	是	BizInvoiceChannelRequestController#mine	
+G03	POST	/biz/invoice-channel-requests	POST	/biz/invoice-channel-requests	POST	/biz/invoice-channel-request/create	①②	是	BizInvoiceChannelRequestController#submit	
+G03	POST	/biz/invoice-channel-requests/{requestNo}/cancellation	POST	/biz/invoice-channel-request/cancellation	POST	/biz/invoice-channel-request/cancel	②	是	BizInvoiceChannelRequestController#cancel	
+G03	GET	/biz/invoice-channel-routes	GET	/biz/invoice-channel-routes	GET	/biz/invoice-channel-route/list	①②	是	BizInvoiceChannelController#routes	是
+G03	POST	/biz/invoice-channel-routes/activations	POST	/biz/invoice-channel-routes/activations	POST	/biz/invoice-channel-route/activate	①②	是	BizInvoiceChannelController#activate	
+G03	GET	/biz/invoice-channel-routes/activations/check	GET	/biz/invoice-channel-routes/activations/check	GET	/biz/invoice-channel-route/activation/check	①	是	BizInvoiceChannelController#switchCheck	是
+G03	POST	/biz/invoice-setup/provider-verification	POST	/biz/invoice-setup/provider-verification	POST	/biz/invoice-setup/provider/verify	②	是	BizInvoiceSetupController#verifyProvider	
+G03	GET	/biz/invoice-setup/providers	GET	/biz/invoice-setup/providers	GET	/biz/invoice-setup/provider/list	①	是	BizInvoiceSetupController#providers	是
+G04	POST	/biz/invoices	POST	/biz/invoices	POST	/biz/invoice/issue	①②	是	BizInvoiceController#issue	是
+G05	PUT	/biz/invoices/buyer-preferences	PUT	/biz/invoices/buyer-preferences	POST	/biz/invoice/buyer-preference/update	方法①②	是	BizInvoiceController#rememberBuyer	
+G05	PUT	/biz/store-orders/{storeOrderNo}/invoice-data	PUT	/biz/store-order/invoice-data	POST	/biz/store-order/invoice-data/update	方法②	是	BizStoreOrderController#fillInvoiceData	是
+G06	GET	/biz/invoices	GET	/biz/invoices	GET	/biz/invoice/list	①②	是	BizInvoiceController#list	
+G06	GET	/biz/invoices/upload-backlog	GET	/biz/invoices/upload-backlog	GET	/biz/invoice/upload-backlog	①	是	BizInvoiceController#uploadBacklog	
+G06	GET	/biz/invoices/{invoiceNo}	GET	/biz/invoice	GET	/biz/invoice/get	②	是	BizInvoiceController#get	是
+G06	GET	/biz/invoices/{invoiceNo}/documents	GET	/biz/invoice/documents	GET	/biz/invoice/document/list	①	是	BizInvoiceDocumentController#list	
+G06	POST	/biz/invoices/{invoiceNo}/documents	POST	/biz/invoice/documents	POST	/biz/invoice/document/create	①②	是	BizInvoiceDocumentController#create	
+G06	GET	/biz/invoices/{invoiceNo}/timeline	GET	/biz/invoice/timeline	GET	/biz/invoice/timeline			BizInvoiceTimelineController#timeline	
+G07	POST	/biz/invoices/{invoiceNo}/allowances	POST	/biz/invoice/allowances	POST	/biz/invoice/allowance/create	①②	是	BizInvoiceController#allowance	是
+G07	POST	/biz/invoices/{invoiceNo}/allowances/{allowanceNo}/void	POST	/biz/invoice/allowance/cancel	POST	/biz/invoice/allowance/cancel			BizInvoiceController#voidAllowance	是
+G07	GET	/biz/invoices/{invoiceNo}/deliveries	GET	/biz/invoice/deliveries	GET	/biz/invoice/delivery/list	①	是	BizInvoiceDeliveryController#deliveries	
+G07	POST	/biz/invoices/{invoiceNo}/deliveries	POST	/biz/invoice/deliveries	POST	/biz/invoice/delivery/create	①②	是	BizInvoiceDeliveryController#send	
+G07	POST	/biz/invoices/{invoiceNo}/deliveries/{deliveryNo}/resends	POST	/biz/invoice/delivery/resends	POST	/biz/invoice/delivery/resend	①②	是	BizInvoiceDeliveryController#resend	
+G07	POST	/biz/invoices/{invoiceNo}/provider-checks	POST	/biz/invoice/provider-checks	POST	/biz/invoice/provider/check	①②	是	BizInvoiceController#checkWithProvider	是
+G07	POST	/biz/invoices/{invoiceNo}/reissue	POST	/biz/invoice/reissue	POST	/biz/invoice/reissue			BizInvoiceController#reissue	
+G07	POST	/biz/invoices/{invoiceNo}/retransmissions	POST	/biz/invoice/retransmissions	POST	/biz/invoice/retransmit	①②	是	BizInvoiceController#retransmit	是
+G07	POST	/biz/invoices/{invoiceNo}/revocation	POST	/biz/invoice/revocation	POST	/biz/invoice/revoke	②	是	BizInvoiceController#revoke	
+G07	POST	/biz/invoices/{invoiceNo}/void	POST	/biz/invoice/void	POST	/biz/invoice/cancel	②	是	BizInvoiceController#voidInvoice	是
+G08	GET	/biz/invoices/{invoiceNo}/print-facts	GET	/biz/invoice/print-facts	GET	/biz/invoice/print-fact/list	①	是	BizInvoiceController#printFacts	是
+G08	GET	/biz/print/exports	GET	/biz/print/exports	GET	/biz/print/export/list	①	是	BizPrintExportController#page	是
+G08	POST	/biz/print/exports	POST	/biz/print/exports	POST	/biz/print/export/create	①②	是	BizPrintExportController#create	
+G08	GET	/biz/print/exports/{exportNo}	GET	/biz/print/export	GET	/biz/print/export/get		是	BizPrintExportController#get	是
+G08	POST	/biz/print/exports/{exportNo}/download-grants	POST	/biz/print/export/download-grants	POST	/biz/print/export/download	①②	是	BizPrintExportController#download	是
+G08	GET	/biz/print/invoices/{invoiceNo}/proof-history	GET	/biz/print/invoice/proof-history	GET	/biz/print/invoice/proof-history			BizPrintJobQueryController#invoiceProofHistory	
+G08	GET	/biz/print/simulations	GET	/biz/print/simulations	GET	/biz/print/simulation/list	①	是	BizPrintSimulationController#page	是
+G08	POST	/biz/print/simulations	POST	/biz/print/simulations	POST	/biz/print/simulation/create	①②	是	BizPrintSimulationController#create	是
+G08	GET	/biz/print/simulations/{simulationNo}	GET	/biz/print/simulation	GET	/biz/print/simulation/get		是	BizPrintSimulationController#get	
+G09	GET	/biz/invoice-applications	GET	/biz/invoice-applications	GET	/biz/invoice-application/list	①②	是	BizInvoiceApplicationController#list	
+G09	POST	/biz/invoice-applications	POST	/biz/invoice-applications	POST	/biz/invoice-application/create	①②	是	BizInvoiceApplicationController#submit	是
+G09	GET	/biz/invoice-applications/{applicationNo}	GET	/biz/invoice-application	GET	/biz/invoice-application/get	②	是	BizInvoiceApplicationController#get	是
+G09	POST	/biz/invoice-applications/{applicationNo}/cancellations	POST	/biz/invoice-application/cancellations	POST	/biz/invoice-application/cancel	①②	是	BizInvoiceApplicationController#cancel	
+G09	GET	/biz/invoice-applications/{applicationNo}/events	GET	/biz/invoice-application/events	GET	/biz/invoice-application/event/list	①	是	BizInvoiceApplicationController#events	是
+G09	POST	/biz/invoice-applications/{applicationNo}/issuances	POST	/biz/invoice-application/issuances	POST	/biz/invoice-application/issue	①②	是	BizInvoiceApplicationController#issue	
+G09	POST	/biz/invoice-applications/{applicationNo}/rejections	POST	/biz/invoice-application/rejections	POST	/biz/invoice-application/reject	①②	是	BizInvoiceApplicationController#reject	
+G09	GET	/biz/invoice-applications/{applicationNo}/revisions	GET	/biz/invoice-application/revisions	GET	/biz/invoice-application/revision/list	①	是	BizInvoiceApplicationController#revisions	是
+G09	POST	/biz/invoice-applications/{applicationNo}/revisions	POST	/biz/invoice-application/revisions	POST	/biz/invoice-application/revise	①②	是	BizInvoiceApplicationController#revise	是
+H01	GET	/biz/print/batches/{batchNo}	GET	/biz/print/batch	GET	/biz/print/batch/get		是	BizPrintJobQueryController#getBatch	
+H01	GET	/biz/print/jobs	GET	/biz/print/jobs	GET	/biz/print/job/list	①	是	BizPrintJobQueryController#listJobs	
+H01	GET	/biz/print/jobs/{jobNo}	GET	/biz/print/job	GET	/biz/print/job/get		是	BizPrintJobQueryController#getJob	
+H01	GET	/biz/print/jobs/{jobNo}/attempts	GET	/biz/print/job/attempts	GET	/biz/print/job/attempt/list	①	是	BizPrintJobQueryController#listAttempts	
+H01	POST	/biz/print/jobs/{jobNo}/cancellations	POST	/biz/print/job/cancellations	POST	/biz/print/job/cancel	①②	是	BizPrintJobCommandController#cancelJob	
+H01	GET	/biz/print/jobs/{jobNo}/document	GET	/biz/print/job/document	GET	/biz/print/job/document			BizPrintJobQueryController#getDocument	
+H01	POST	/biz/print/jobs/{jobNo}/extra-copies	POST	/biz/print/job/extra-copies	POST	/biz/print/job/copy	①②	是	BizPrintJobCommandController#extraCopies	
+H01	POST	/biz/print/jobs/{jobNo}/manual-confirmations	POST	/biz/print/job/manual-confirmations	POST	/biz/print/job/confirm	①②	是	BizPrintJobCommandController#confirmManually	
+H01	GET	/biz/print/jobs/{jobNo}/receipts	GET	/biz/print/job/receipts	GET	/biz/print/job/receipt/list	①	是	BizPrintJobQueryController#listReceipts	
+H01	POST	/biz/print/jobs/{jobNo}/reprints	POST	/biz/print/job/reprints	POST	/biz/print/job/reprint	①②	是	BizPrintJobCommandController#reprint	
+H01	POST	/biz/print/jobs/{jobNo}/result-queries	POST	/biz/print/job/result-queries	POST	/biz/print/job/result/refresh	①②	是	BizPrintJobCommandController#queryResult	
+H01	POST	/biz/print/jobs/{jobNo}/retries	POST	/biz/print/job/retries	POST	/biz/print/job/retry	①②	是	BizPrintJobCommandController#retryJob	
+H01	POST	/biz/print/jobs/{jobNo}/stale-releases	POST	/biz/print/job/stale-releases	POST	/biz/print/job/release	①②	是	BizPrintJobCommandController#releaseStale	
+H01	GET	/biz/print/orders/{orderNo}/summary	GET	/biz/print/order/summary	GET	/biz/print/order/summary			BizPrintJobQueryController#getOrderSummary	
+H01	POST	/biz/print/reprints	POST	/biz/print/reprints	POST	/biz/print/job/batch/reprint	①②	是	BizPrintJobCommandController#batchReprint	
+H01	GET	/biz/print/requests	GET	/biz/print/requests	GET	/biz/print/request/list	①	是	BizPrintRequestController#listRequests	
+H01	POST	/biz/print/requests	POST	/biz/print/requests	POST	/biz/print/request/create	①②	是	BizPrintRequestController#submitBySource	
+H01	GET	/biz/print/requests/{requestNo}	GET	/biz/print/request	GET	/biz/print/request/get		是	BizPrintRequestController#getRequest	
+H01	POST	/biz/print/requests/{requestNo}/generation-retries	POST	/biz/print/request/generation-retries	POST	/biz/print/request/generation/retry	①②	是	BizPrintRequestController#retryGeneration	
+H02	GET	/biz/print/adapters	GET	/biz/print/adapters	GET	/biz/print/adapter/list	①	是	BizPrintDeviceController#listAdapters	
+H02	GET	/biz/print/agents	GET	/biz/print/agents	GET	/biz/print/agent/list	①	是	BizPrintAgentController#listAgents	
+H02	POST	/biz/print/agents	POST	/biz/print/agents	POST	/biz/print/agent/create	①②	是	BizPrintAgentController#createAgent	
+H02	GET	/biz/print/agents/{agentNo}	GET	/biz/print/agent	GET	/biz/print/agent/get		是	BizPrintAgentController#getAgent	
+H02	POST	/biz/print/agents/{agentNo}/credential-rotations	POST	/biz/print/agent/credential-rotations	POST	/biz/print/agent/credential/rotate	①②	是	BizPrintAgentController#rotateAgentCredential	
+H02	POST	/biz/print/agents/{agentNo}/enrollments	POST	/biz/print/agent/enrollments	POST	/biz/print/agent/enrollment/issue	①②	是	BizPrintAgentController#issueEnrollment	
+H02	POST	/biz/print/agents/{agentNo}/revocations	POST	/biz/print/agent/revocations	POST	/biz/print/agent/revoke	①②	是	BizPrintAgentController#revokeAgent	
+H02	GET	/biz/print/health	GET	/biz/print/health	GET	/biz/print/health			BizPrintMonitorController#getHealth	
+H02	GET	/biz/print/monitor/alerts	GET	/biz/print/monitor/alerts	GET	/biz/print/monitor/alert/list	①	是	BizPrintMonitorController#listAlerts	
+H02	POST	/biz/print/monitor/alerts/{alertKey}/ack	POST	/biz/print/monitor/alert/ack	POST	/biz/print/monitor/alert/ack			BizPrintMonitorController#acknowledgeAlert	
+H02	GET	/biz/print/printers	GET	/biz/print/printers	GET	/biz/print/printer/list	①	是	BizPrintDeviceController#listPrinters	
+H02	POST	/biz/print/printers	POST	/biz/print/printers	POST	/biz/print/printer/create	①②	是	BizPrintDeviceController#createPrinter	
+H02	GET	/biz/print/printers/{printerNo}	GET	/biz/print/printer	GET	/biz/print/printer/get		是	BizPrintDeviceController#getPrinter	
+H02	PUT	/biz/print/printers/{printerNo}	POST	/biz/print/printer/update	POST	/biz/print/printer/update			BizPrintDeviceController#updatePrinter	
+H02	POST	/biz/print/printers/{printerNo}/connection-changes	POST	/biz/print/printer/connection-changes	POST	/biz/print/printer/connection/update	①②	是	BizPrintDeviceController#changeConnection	
+H02	POST	/biz/print/printers/{printerNo}/credential-rotations	POST	/biz/print/printer/credential-rotations	POST	/biz/print/printer/credential/rotate	①②	是	BizPrintDeviceController#rotateCredential	
+H02	POST	/biz/print/printers/{printerNo}/probes	POST	/biz/print/printer/probes	POST	/biz/print/printer/probe	①②	是	BizPrintDeviceController#probe	
+H02	POST	/biz/print/printers/{printerNo}/status-changes	POST	/biz/print/printer/status-changes	POST	/biz/print/printer/status/update	①②	是	BizPrintDeviceController#changeStatus	
+H02	POST	/biz/print/printers/{printerNo}/test-jobs	POST	/biz/print/printer/test-jobs	POST	/biz/print/printer/test	①②	是	BizPrintDeviceController#testPrint	
+H02	POST	/biz/print/printers/{printerNo}/uncertainty-resolutions	POST	/biz/print/printer/uncertainty-resolutions	POST	/biz/print/printer/uncertainty/resolve	①②	是	BizPrintJobCommandController#resolveDeviceUncertainty	
+H02	GET	/biz/print/routes	GET	/biz/print/routes	GET	/biz/print/route/list	①	是	BizPrintRouteController#listRoutes	
+H02	POST	/biz/print/routes	POST	/biz/print/routes	POST	/biz/print/route/create	①②	是	BizPrintRouteController#createRoute	
+H02	GET	/biz/print/routes/{routeNo}/versions	GET	/biz/print/route/versions	GET	/biz/print/route/version/list	①	是	BizPrintRouteController#listRouteVersions	
+H02	POST	/biz/print/routes/{routeNo}/versions	POST	/biz/print/route/versions	POST	/biz/print/route/version/create	①②	是	BizPrintRouteController#createRouteVersion	
+H02	POST	/biz/print/routes/{routeNo}/versions/{versionNo}/dry-run	POST	/biz/print/route/version/dry-run	POST	/biz/print/route/version/dry-run			BizPrintRouteController#dryRunRoute	
+H02	POST	/biz/print/routes/{routeNo}/versions/{versionNo}/publish	POST	/biz/print/route/version/publish	POST	/biz/print/route/version/publish			BizPrintRouteController#publishRoute	
+H02	GET	/biz/print/scene-policies	GET	/biz/print/scene-policies	GET	/biz/print/scene-policy/list	①	是	BizPrintSceneController#listScenePolicies	
+H02	PUT	/biz/print/scene-policies/{scene}	POST	/biz/print/scene-policy/update	POST	/biz/print/scene-policy/update			BizPrintSceneController#saveScenePolicy	
+H02	GET	/biz/print/scenes	GET	/biz/print/scenes	GET	/biz/print/scene/list	①	是	BizPrintSceneController#listScenes	
+H02	GET	/biz/print/scenes/{scene}/examples	GET	/biz/print/scene/examples	GET	/biz/print/scene/example/list	①	是	BizPrintSceneController#getSceneExample	
+H02	GET	/biz/print/scenes/{scene}/fields	GET	/biz/print/scene/fields	GET	/biz/print/scene/field/list	①	是	BizPrintSceneController#getSceneFields	
+H02	POST	/biz/print/template-resolutions/preview	POST	/biz/print/template-resolutions/preview	POST	/biz/print/template-resolution/preview	①	是	BizPrintTemplateController#previewResolution	
+H02	GET	/biz/print/templates	GET	/biz/print/templates	GET	/biz/print/template/list	①	是	BizPrintTemplateController#listTemplates	
+H02	POST	/biz/print/templates	POST	/biz/print/templates	POST	/biz/print/template/create	①②	是	BizPrintTemplateController#createTemplate	
+H02	GET	/biz/print/templates/{templateNo}/versions	GET	/biz/print/template/versions	GET	/biz/print/template/version/list	①	是	BizPrintTemplateController#listTemplateVersions	
+H02	POST	/biz/print/templates/{templateNo}/versions	POST	/biz/print/template/versions	POST	/biz/print/template/version/create	①②	是	BizPrintTemplateController#createTemplateVersion	
+H02	PUT	/biz/print/templates/{templateNo}/versions/{versionNo}	POST	/biz/print/template/version/update	POST	/biz/print/template/version/update			BizPrintTemplateController#updateTemplateDraft	
+H02	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/preview	POST	/biz/print/template/version/preview	POST	/biz/print/template/version/preview			BizPrintTemplateController#previewTemplate	
+H02	POST	/biz/print/templates/{templateNo}/versions/{versionNo}/publish	POST	/biz/print/template/version/publish	POST	/biz/print/template/version/publish			BizPrintTemplateController#publishTemplate	
+I04	GET	/biz/payment/offline-records/summary	GET	/biz/payment/offline-records/summary	GET	/biz/offline-record/summary	①③	是	BizOfflineRecordController#summary	
+I04	GET	/biz/payment/shift-cash	GET	/biz/payment/shift-cash	GET	/biz/shift/cash	③	是	BizOfflineRecordController#ownCash	
+J01	GET	/biz/customers	GET	/biz/customers	GET	/biz/customer/list	①②	是	BizDashboardController#customers	
+J01	GET	/biz/members	GET	/biz/members	GET	/biz/member/list	①②	是	BizMemberController#members	是
+J01	GET	/biz/members/stats	GET	/biz/members/stats	GET	/biz/member/stats	①	是	BizMemberController#stats	
+J01	GET	/biz/members/{memberNo}	GET	/biz/member	GET	/biz/member/get	②	是	BizMemberController#detail	是
+J02	POST	/biz/members	POST	/biz/members	POST	/biz/member/enroll	①②	是	BizMemberController#enroll	是
+J02	POST	/biz/members/audience-preview	POST	/biz/members/audience-preview	POST	/biz/member/audience/preview	①②	是	BizMemberController#previewAudience	
+J02	PUT	/biz/members/{memberNo}	POST	/biz/member/update	POST	/biz/member/update			BizMemberController#patch	
+J02	POST	/biz/stores/{storeNo}/members	POST	/biz/store/members	POST	/biz/member/create	①②③	是	BizMemberScopeController#create	
+J03	GET	/biz/member-tags	GET	/biz/member-tags	GET	/biz/member-tag/list	①②	是	BizMemberController#tags	是
+J03	POST	/biz/member-tags	POST	/biz/member-tags	POST	/biz/member-tag/create	①②	是	BizMemberController#createTag	是
+J03	PUT	/biz/member-tags/{tagNo}	PUT	/biz/member-tag	POST	/biz/member-tag/update	方法②	是	BizMemberController#editTag	
+J03	POST	/biz/member-tags/{tagNo}/merge	POST	/biz/member-tag/merge	POST	/biz/member-tag/merge			BizMemberController#mergeTag	是
+J03	GET	/biz/member-tags/{tagNo}/usage	GET	/biz/member-tag/usage	GET	/biz/member-tag/usage			BizMemberController#tagUsage	
+J03	POST	/biz/members/tags	POST	/biz/members/tags	POST	/biz/member/tag	①②	是	BizMemberController#tag	是
+J03	POST	/biz/members/tags/batch	POST	/biz/members/tags/batch	POST	/biz/member/batch/tag	①②	是	BizMemberController#batchTag	
+J04	GET	/biz/member-segments	GET	/biz/member-segments	GET	/biz/member-segment/list	①②	是	BizMemberController#segments	是
+J04	POST	/biz/member-segments	POST	/biz/member-segments	POST	/biz/member-segment/update	①②	是	BizMemberController#saveSegment	是
+J04	POST	/biz/member-segments/preview	POST	/biz/member-segments/preview	POST	/biz/member-segment/preview	①	是	BizMemberController#previewSegment	是
+J04	GET	/biz/member-segments/{segmentNo}	GET	/biz/member-segment	GET	/biz/member-segment/get	②	是	BizMemberController#segmentDetail	是
+J04	POST	/biz/member-segments/{segmentNo}/remove	POST	/biz/member-segment/remove	POST	/biz/member-segment/delete	②	是	BizMemberController#removeSegment	
+J05	GET	/biz/member-settings	GET	/biz/member-settings	GET	/biz/member-setting/get	①②	是	BizMemberController#settings	
+J05	PUT	/biz/member-settings	PUT	/biz/member-settings	POST	/biz/member-setting/update	方法①②	是	BizMemberController#saveSettings	
+J06	GET	/biz/stored-value/account-directory	GET	/biz/stored-value/account-directory	GET	/biz/stored-value/account-directory			BizStoredValueMerchantQueryController#directory	
+J06	GET	/biz/stored-value/accounts	GET	/biz/stored-value/accounts	GET	/biz/stored-value/account/list	①	是	BizStoredValueController#balance	
+J06	GET	/biz/stored-value/accounts/{accountRef}	GET	/biz/stored-value/account	GET	/biz/stored-value/account/get		是	BizStoredValueMerchantQueryController#account	
+J06	GET	/biz/stored-value/brand-capability	GET	/biz/stored-value/brand-capability	GET	/biz/stored-value-governance/brand-capability		是	BizStoredValueBrandActivationController#capability	
+J06	GET	/biz/stored-value/context	GET	/biz/stored-value/context	GET	/biz/stored-value/context			BizStoredValuePlanController#context	
+J06	GET	/biz/stored-value/customer-candidates	GET	/biz/stored-value/customer-candidates	GET	/biz/stored-value/customer-candidate/list	①	是	BizStoredValueCustomerController#candidates	
+J06	POST	/biz/stored-value/customer-selections	POST	/biz/stored-value/customer-selections	POST	/biz/stored-value/customer-selection/create	①②	是	BizStoredValueCustomerController#select	
+J06	GET	/biz/stored-value/governance-capability	GET	/biz/stored-value/governance-capability	GET	/biz/stored-value-governance/capability		是	BizStoredValueGovernanceCapabilityController#capability	
+J06	POST	/biz/stored-value/issuer/configuration-versions	POST	/biz/stored-value/issuer/configuration-versions	POST	/biz/stored-value-governance/issuer/configuration-version/create	①②	是	BizStoredValueIssuerController#version	
+J06	POST	/biz/stored-value/plan-recharges	POST	/biz/stored-value/plan-recharges	POST	/biz/stored-value/plan-recharge/create	①②	是	BizStoredValuePlanRechargeController#create	
+J06	POST	/biz/stored-value/plan-recharges/cancel-create	POST	/biz/stored-value/plan-recharges/cancel-create	POST	/biz/stored-value/plan-recharge/creation/cancel	①②	是	BizStoredValuePlanRechargeController#cancelCreation	
+J06	POST	/biz/stored-value/plan-recharges/confirm-offline	POST	/biz/stored-value/plan-recharges/confirm-offline	POST	/biz/stored-value/plan-recharge/offline/confirm	①②	是	BizStoredValuePlanRechargeController#confirmOffline	
+J06	POST	/biz/stored-value/plan-recharges/resolve	POST	/biz/stored-value/plan-recharges/resolve	POST	/biz/stored-value/plan-recharge/resolve	①	是	BizStoredValuePlanRechargeController#resolve	
+J06	GET	/biz/stored-value/plan-recharges/{rechargeNo}	GET	/biz/stored-value/plan-recharge	GET	/biz/stored-value/plan-recharge/get		是	BizStoredValuePlanRechargeController#query	
+J06	POST	/biz/stored-value/plan-recharges/{rechargeNo}/cancel	POST	/biz/stored-value/plan-recharge/cancel	POST	/biz/stored-value/plan-recharge/cancel			BizStoredValuePlanRechargeController#cancel	
+J06	POST	/biz/stored-value/plan-recharges/{rechargeNo}/receive	POST	/biz/stored-value/plan-recharge/receive	POST	/biz/stored-value/plan-recharge/receive			BizStoredValuePlanRechargeController#receive	
+J06	POST	/biz/stored-value/plan-recharges/{rechargeNo}/submit	POST	/biz/stored-value/plan-recharge/submit	POST	/biz/stored-value/plan-recharge/submit			BizStoredValuePlanRechargeController#submit	
+J06	GET	/biz/stored-value/plans	GET	/biz/stored-value/plans	GET	/biz/stored-value/plan/list	①	是	BizStoredValuePlanController#list	
+J06	POST	/biz/stored-value/plans	POST	/biz/stored-value/plans	POST	/biz/stored-value/plan/create	①②	是	BizStoredValuePlanController#create	
+J06	GET	/biz/stored-value/plans/{planNo}	GET	/biz/stored-value/plan	GET	/biz/stored-value/plan/get		是	BizStoredValuePlanController#get	
+J06	PUT	/biz/stored-value/plans/{planNo}/status	POST	/biz/stored-value/plan/status	POST	/biz/stored-value/plan/status/update	②	是	BizStoredValuePlanController#status	
+J06	POST	/biz/stored-value/recharges	POST	/biz/stored-value/recharges	POST	/biz/stored-value/recharge/create	①②	是	BizStoredValueController#create	
+J06	GET	/biz/stored-value/recharges/{rechargeNo}	GET	/biz/stored-value/recharge	GET	/biz/stored-value/recharge/get		是	BizStoredValueController#query	
+J06	POST	/biz/stored-value/recharges/{rechargeNo}/cancel	POST	/biz/stored-value/recharge/cancel	POST	/biz/stored-value/recharge/cancel			BizStoredValueController#cancel	
+J06	POST	/biz/stored-value/recharges/{rechargeNo}/receive	POST	/biz/stored-value/recharge/receive	POST	/biz/stored-value/recharge/receive			BizStoredValueController#receive	
+J06	POST	/biz/stored-value/recharges/{rechargeNo}/submit	POST	/biz/stored-value/recharge/submit	POST	/biz/stored-value/recharge/submit			BizStoredValueController#submit	
+J06	GET	/biz/stored-value/records	GET	/biz/stored-value/records	GET	/biz/stored-value/record/list	①	是	BizStoredValueMerchantQueryController#records	
+J06	GET	/biz/stored-value/records/{recordNo}	GET	/biz/stored-value/record	GET	/biz/stored-value/record/get		是	BizStoredValueMerchantQueryController#record	
+J06	GET	/biz/stores/{storeNo}/stored-value/activities	GET	/biz/store/stored-value/activities	GET	/biz/stored-value/store-activity/list	①③	是	BizStoredValueActivityController#list	
+J06	POST	/biz/stores/{storeNo}/stored-value/activities	POST	/biz/store/stored-value/activities	POST	/biz/stored-value/store-activity/create	①②③	是	BizStoredValueActivityController#create	
+J06	GET	/biz/stores/{storeNo}/stored-value/activities/{activityNo}	GET	/biz/store/stored-value/activity	GET	/biz/stored-value/store-activity/get	③	是	BizStoredValueActivityController#get	
+J06	POST	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/checks	POST	/biz/store/stored-value/activity/checks	POST	/biz/stored-value/store-activity/check	①②③	是	BizStoredValueActivityController#check	
+J06	POST	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/copies	POST	/biz/store/stored-value/activity/copies	POST	/biz/stored-value/store-activity/copy	①②③	是	BizStoredValueActivityController#copy	
+J06	PUT	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/draft	POST	/biz/store/stored-value/activity/draft	POST	/biz/stored-value/store-activity/draft/update	②③	是	BizStoredValueActivityController#edit	
+J06	POST	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/stop-issuance	POST	/biz/store/stored-value/activity/stop-issuance	POST	/biz/stored-value/store-activity/issuance/stop	②③	是	BizStoredValueActivityController#stop	
+J06	POST	/biz/stores/{storeNo}/stored-value/activities/{activityNo}/submissions	POST	/biz/store/stored-value/activity/submissions	POST	/biz/stored-value/store-activity/submit	①②③	是	BizStoredValueActivityController#submit	
+J06	GET	/biz/stores/{storeNo}/stored-value/activity-context	GET	/biz/store/stored-value/activity-context	GET	/biz/stored-value/store-activity/context	③	是	BizStoredValueActivityController#context	
+J06	GET	/biz/stores/{storeNo}/stored-value/activity-presets	GET	/biz/store/stored-value/activity-presets	GET	/biz/stored-value/store-activity/preset/list	①③	是	BizStoredValueActivityController#presets	
+J06	GET	/biz/stores/{storeNo}/stored-value/activity-schedules	GET	/biz/store/stored-value/activity-schedules	GET	/biz/stored-value/store-activity/schedule/list	①③	是	BizStoredValueActivityController#schedule	
+J06	GET	/biz/stores/{storeNo}/stored-value/customer-candidates	GET	/biz/store/stored-value/customer-candidates	GET	/biz/stored-value/store-customer-candidate/list	①③	是	BizMemberScopeController#candidates	
+J06	POST	/biz/stores/{storeNo}/stored-value/customer-selections	POST	/biz/store/stored-value/customer-selections	POST	/biz/stored-value/store-customer-selection/create	①②③	是	BizMemberScopeController#select	
+J06	GET	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts	GET	/biz/store/stored-value/customer-selection/accounts	GET	/biz/stored-value/store-customer-selection/account/list	①③	是	BizStoredValueWalletController#accounts	
+J06	GET	/biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records	GET	/biz/store/stored-value/customer-selection/records	GET	/biz/stored-value/store-customer-selection/record/list	①③	是	BizStoredValueWalletController#records	
+J06	GET	/biz/stores/{storeNo}/stored-value/effective-policy	GET	/biz/store/stored-value/effective-policy	GET	/biz/stored-value/effective-policy	③	是	BizStoredValuePolicyController#effective	
+J06	POST	/biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create	POST	/biz/store/stored-value/issuer-recharges/cancel-create	POST	/biz/stored-value/issuer-recharge/creation/cancel	①②③	是	BizStoredValueIssuerOperationsController#cancelCreate	
+J06	POST	/biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline	POST	/biz/store/stored-value/issuer-recharges/confirm-offline	POST	/biz/stored-value/issuer-recharge/offline/confirm	①②③	是	BizStoredValueIssuerOperationsController#confirm	
+J06	POST	/biz/stores/{storeNo}/stored-value/issuer-recharges/resolve	POST	/biz/store/stored-value/issuer-recharges/resolve	POST	/biz/stored-value/issuer-recharge/resolve	①③	是	BizStoredValueIssuerOperationsController#resolve	
+J06	GET	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}	GET	/biz/store/stored-value/issuer-recharge	GET	/biz/stored-value/issuer-recharge/get	③	是	BizStoredValueIssuerOperationsController#query	
+J06	POST	/biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel	POST	/biz/store/stored-value/issuer-recharge/cancel	POST	/biz/stored-value/issuer-recharge/cancel	③	是	BizStoredValueIssuerOperationsController#cancel	
+J06	GET	/biz/stores/{storeNo}/stored-value/issuer-records	GET	/biz/store/stored-value/issuer-records	GET	/biz/stored-value/issuer-record/list	①③	是	BizStoredValueIssuerOperationsController#records	
+J06	GET	/biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}	GET	/biz/store/stored-value/issuer-record	GET	/biz/stored-value/issuer-record/get	③	是	BizStoredValueIssuerOperationsController#record	
+J06	GET	/biz/stores/{storeNo}/stored-value/issuers	GET	/biz/store/stored-value/issuers	GET	/biz/stored-value/issuer-option/list	①③	是	BizStoredValueIssuerOperationsController#issuers	
+J06	GET	/biz/stores/{storeNo}/stored-value/recharge-options	GET	/biz/store/stored-value/recharge-options	GET	/biz/stored-value/recharge-option/list	①③	是	BizStoredValueIssuerOperationsController#options	
+J06	GET	/biz/stores/{storeNo}/stored-value/store-summary	GET	/biz/store/stored-value/store-summary	GET	/biz/stored-value/store-summary	③	是	BizStoredValueReportController#store	
+J08	POST	/biz/member-code/resolve	POST	/biz/member-code/resolve	POST	/biz/member-code/resolve			BizMemberCodeController#resolve	
+K01	GET	/biz/activities	GET	/biz/activities	GET	/biz/activity/list	①②	是	BizActivityController#activities	是
+K01	GET	/biz/activities	GET	/biz/activities	GET	/biz/unified-activity/list	①②	是	BizVersionedActivityController#list	是
+K01	POST	/biz/activities	POST	/biz/activities	POST	/biz/activity/update	①②	是	BizActivityController#save	是
+K01	POST	/biz/activities	POST	/biz/activities	POST	/biz/unified-activity/update	①②	是	BizVersionedActivityController#save	是
+K01	GET	/biz/activities/{activityNo}	GET	/biz/activity	GET	/biz/activity/get	②	是	BizActivityController#activity	
+K01	GET	/biz/activities/{activityNo}	GET	/biz/activity	GET	/biz/unified-activity/get	②	是	BizVersionedActivityController#detail	
+K01	POST	/biz/activities/{activityNo}/publish	POST	/biz/activity/publish	POST	/biz/unified-activity/publish		是	BizVersionedActivityController#publish	
+K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	POST	/biz/activity/status/update	方法②	是	BizActivityController#setStatus	是
+K01	PUT	/biz/activities/{activityNo}/status	PUT	/biz/activity/status	POST	/biz/unified-activity/status/update	方法②	是	BizVersionedActivityController#status	是
+K01	POST	/biz/activity-conflicts	POST	/biz/activity-conflicts	POST	/biz/activity/conflict/check	①②	是	BizActivityController#conflicts	是
+K01	GET	/biz/activity-presets	GET	/biz/activity-presets	GET	/biz/activity-preset/list	①②	是	BizActivityPresetController#activities	
+K02	GET	/biz/coupons	GET	/biz/coupons	GET	/biz/coupon/list	①②	是	BizCouponController#coupons	是
+K02	POST	/biz/coupons	POST	/biz/coupons	POST	/biz/coupon/update	①②	是	BizCouponController#save	是
+K02	GET	/biz/coupons/{couponNo}	GET	/biz/coupon	GET	/biz/coupon/get	②	是	BizCouponController#coupon	
+K02	PUT	/biz/coupons/{couponNo}/status	PUT	/biz/coupon/status	POST	/biz/coupon/status/update	方法②	是	BizCouponController#setStatus	是
+K03	GET	/biz/coupon-issues	GET	/biz/coupon-issues	GET	/biz/coupon-issue/list	①②	是	BizCouponController#issues	
+K03	POST	/biz/coupons/{couponNo}/issue	POST	/biz/coupon/issue	POST	/biz/coupon/issue			BizCouponController#issue	是
+K04	POST	/biz/member-reach/plan	POST	/biz/member-reach/plan	POST	/biz/member-reach/plan			BizMemberController#planReach	是
+K04	POST	/biz/member-reach/schedule	POST	/biz/member-reach/schedule	POST	/biz/member-reach/schedule			BizMemberController#scheduleReach	
+K04	POST	/biz/member-reach/send	POST	/biz/member-reach/send	POST	/biz/member-reach/send			BizMemberController#sendReach	是
+K04	GET	/biz/member-reach/task	GET	/biz/member-reach/task	GET	/biz/member-reach/task/list		是	BizMemberController#reachTasks	
+K04	GET	/biz/member-reach/task/{taskNo}	GET	/biz/member-reach/task/detail	GET	/biz/member-reach/task/get	②	是	BizMemberController#reachTask	
+K04	POST	/biz/member-reach/task/{taskNo}/cancel	POST	/biz/member-reach/task/cancel	POST	/biz/member-reach/task/cancel			BizMemberController#cancelScheduledReach	
+K06	GET	/biz/activities/{activityNo}/effect	GET	/biz/activity/effect	GET	/biz/activity/effect			BizActivityMarketingSummaryController#effect	
+K06	GET	/biz/marketing-summary	GET	/biz/marketing-summary	GET	/biz/marketing/summary	②	是	BizActivityMarketingSummaryController#summary	
+K06	GET	/biz/marketing/summary	GET	/biz/marketing/summary	GET	/biz/period/marketing-summary		是	BizPeriodController#summary	
+K07	POST	/biz/pickup-points	POST	/biz/pickup-points	POST	/biz/pickup-point/create	①②	是	BizPickupPointController#selfBuild	
+K07	GET	/biz/pickup-points/candidates	GET	/biz/pickup-points/candidates	GET	/biz/pickup-point/candidate/list	①	是	BizPickupPointController#candidates	
+K07	GET	/biz/pickup/orders	GET	/biz/pickup/orders	GET	/biz/pickup/order/list	①	是	BizPickupController#orders	是
+K07	GET	/biz/pickup/overview	GET	/biz/pickup/overview	GET	/biz/pickup/overview			BizPickupController#overview	
+K07	POST	/biz/pickup/verify	POST	/biz/pickup/verify	POST	/biz/pickup/verify			BizPickupController#verify	是
+K07	POST	/biz/pickup/verify/batch	POST	/biz/pickup/verify/batch	POST	/biz/pickup/batch/verify	②	是	BizPickupController#verifyBatch	
+K07	GET	/biz/pickup/verify/search	GET	/biz/pickup/verify/search	GET	/biz/pickup/verify/list	②	是	BizPickupController#search	
+K07	POST	/biz/pickup/{orderNo}/report	POST	/biz/pickup/report	POST	/biz/pickup/report			BizPickupController#reportShortage	
+L01	GET	/biz/inventory/balances	GET	/biz/inventory/balances	GET	/biz/inventory/balance/list	①	是	BizStockController#balances	是
+L01	GET	/biz/inventory/cross-store	GET	/biz/inventory/cross-store	GET	/biz/inventory/cross-store			BizStockController#crossStore	
+L01	GET	/biz/inventory/documents	GET	/biz/inventory/documents	GET	/biz/inventory/document/list	①	是	BizStockReportController#documents	
+L01	GET	/biz/inventory/export	GET	/biz/inventory/export	GET	/biz/inventory/export			BizStockReportController#export	
+L01	GET	/biz/inventory/item-by-sku	GET	/biz/inventory/item-by-sku	GET	/biz/inventory/item/by-sku		是	BizStockController#itemBySku	
+L01	GET	/biz/inventory/items/by-barcode	GET	/biz/inventory/items/by-barcode	GET	/biz/inventory/item/by-barcode	①	是	BizStockController#byBarcode	
+L01	GET	/biz/inventory/items/{itemId}	GET	/biz/inventory/item	GET	/biz/inventory/item/get		是	BizStockController#item	
+L01	GET	/biz/inventory/ledger	GET	/biz/inventory/ledger	GET	/biz/inventory/ledger			BizStockController#ledger	
+L01	GET	/biz/inventory/locations	GET	/biz/inventory/locations	GET	/biz/inventory/location/list	①	是	BizLocationController#list	
+L01	POST	/biz/inventory/locations	POST	/biz/inventory/locations	POST	/biz/inventory/location/create	①②	是	BizLocationController#createWarehouse	
+L01	PUT	/biz/inventory/locations/{id}/source	POST	/biz/inventory/location/source	POST	/biz/inventory/location/source/update	②	是	BizLocationController#setSource	
+L01	GET	/biz/inventory/pickable	GET	/biz/inventory/pickable	GET	/biz/inventory/pickable			BizStockController#pickable	
+L01	GET	/biz/inventory/summary	GET	/biz/inventory/summary	GET	/biz/inventory/summary			BizStockController#summary	
+L02	POST	/biz/inventory/adjust	POST	/biz/inventory/adjust	POST	/biz/inventory/adjust			BizStockController#adjust	是
+L02	GET	/biz/inventory/items/{item}/valuation	GET	/biz/inventory/item/valuation	GET	/biz/inventory/item/valuation			BizInventoryValuationController#get	
+L02	POST	/biz/inventory/items/{item}/valuation	POST	/biz/inventory/item/valuation	POST	/biz/inventory/item/valuation/update	②	是	BizInventoryValuationController#configure	
+L02	PUT	/biz/inventory/safety-stock	PUT	/biz/inventory/safety-stock	POST	/biz/inventory/safety-stock/update	方法②	是	BizStockController#safetyStock	
+L03	POST	/biz/inventory/inbounds	POST	/biz/inventory/inbounds	POST	/biz/inventory/inbound/create	①②	是	BizStockDocController#createInbound	
+L03	PUT	/biz/inventory/inbounds/{no}	POST	/biz/inventory/inbound/update	POST	/biz/inventory/inbound/update			BizStockDocController#updateInbound	
+L03	POST	/biz/inventory/inbounds/{no}/post	POST	/biz/inventory/inbound/post	POST	/biz/inventory/inbound/post			BizStockDocController#postInbound	是
+L03	POST	/biz/inventory/inbounds/{no}/void	POST	/biz/inventory/inbound/void	POST	/biz/inventory/inbound/cancel	②	是	BizStockDocController#voidInbound	是
+L03	GET	/biz/inventory/suppliers	GET	/biz/inventory/suppliers	GET	/biz/inventory/supplier/list	①	是	BizSupplierController#list	
+L03	POST	/biz/inventory/suppliers	POST	/biz/inventory/suppliers	POST	/biz/inventory/supplier/create	①②	是	BizSupplierController#create	
+L03	PUT	/biz/inventory/suppliers/{no}	POST	/biz/inventory/supplier/update	POST	/biz/inventory/supplier/update			BizSupplierController#update	
+L03	POST	/biz/inventory/suppliers/{no}/active	POST	/biz/inventory/supplier/active	POST	/biz/inventory/supplier/status/update	②	是	BizSupplierController#setActive	
+L04	POST	/biz/inventory/counts	POST	/biz/inventory/counts	POST	/biz/inventory/count/create	①②	是	BizStockDocController#openCount	
+L04	GET	/biz/inventory/counts/{no}	GET	/biz/inventory/count	GET	/biz/inventory/count/get		是	BizStockDocController#count	是
+L04	PUT	/biz/inventory/counts/{no}/lines	PUT	/biz/inventory/count/lines	POST	/biz/inventory/count/line/update	方法①②	是	BizStockDocController#fillCount	是
+L04	POST	/biz/inventory/counts/{no}/post	POST	/biz/inventory/count/post	POST	/biz/inventory/count/post			BizStockDocController#postCount	是
+L04	POST	/biz/inventory/counts/{no}/void	POST	/biz/inventory/count/void	POST	/biz/inventory/count/cancel	②	是	BizStockDocController#voidCount	是
+L05	POST	/biz/inventory/transfers	POST	/biz/inventory/transfers	POST	/biz/inventory/transfer/create	①②	是	BizStockDocController#createTransfer	
+L05	GET	/biz/inventory/transfers/{no}	GET	/biz/inventory/transfer	GET	/biz/inventory/transfer/get		是	BizStockDocController#transfer	是
+L05	POST	/biz/inventory/transfers/{no}/receive	POST	/biz/inventory/transfer/receive	POST	/biz/inventory/transfer/receive			BizStockDocController#receive	是
+L05	POST	/biz/inventory/transfers/{no}/ship	POST	/biz/inventory/transfer/ship	POST	/biz/inventory/transfer/ship			BizStockDocController#ship	是
+L05	POST	/biz/inventory/transfers/{no}/void	POST	/biz/inventory/transfer/void	POST	/biz/inventory/transfer/cancel	②	是	BizStockDocController#voidTransfer	是
+L06	POST	/biz/inventory/outbounds	POST	/biz/inventory/outbounds	POST	/biz/inventory/outbound/create	①②	是	BizStockDocController#createOutbound	
+L06	POST	/biz/inventory/outbounds/{no}/post	POST	/biz/inventory/outbound/post	POST	/biz/inventory/outbound/post			BizStockDocController#postOutbound	是
+L06	POST	/biz/inventory/outbounds/{no}/void	POST	/biz/inventory/outbound/void	POST	/biz/inventory/outbound/cancel	②	是	BizStockDocController#voidOutbound	是
+L07	GET	/biz/inventory/report/monthly	GET	/biz/inventory/report/monthly	GET	/biz/inventory/report/monthly			BizStockReportController#monthly	是
+L07	GET	/biz/inventory/report/ranking	GET	/biz/inventory/report/ranking	GET	/biz/inventory/report/ranking			BizStockReportController#ranking	是
+L10	GET	/biz/store/{storeNo}/stock-alignment	GET	/biz/store/stock-alignment	GET	/biz/inventory/stock-alignment	③	是	BizStockSyncController#alignment	
+L10	GET	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}	GET	/biz/store/stock-alignment/batch	GET	/biz/inventory/stock-alignment/batch/get	③	是	BizStockSyncController#alignmentResult	
+L10	POST	/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm	POST	/biz/store/stock-alignment/batch/confirm	POST	/biz/inventory/stock-alignment/batch/confirm	③	是	BizStockSyncController#confirmAlignmentBatch	
+L10	POST	/biz/store/{storeNo}/stock-alignment/confirm	POST	/biz/store/stock-alignment/confirm	POST	/biz/inventory/stock-alignment/confirm	③	是	BizStockSyncController#confirm	
+L10	POST	/biz/store/{storeNo}/stock-alignment/preview	POST	/biz/store/stock-alignment/preview	POST	/biz/inventory/stock-alignment/preview	③	是	BizStockSyncController#previewAlignment	
+L10	GET	/biz/store/{storeNo}/stock-overview	GET	/biz/store/stock-overview	GET	/biz/inventory/stock-overview	③	是	BizStockSyncController#overview	
+L10	POST	/biz/store/{storeNo}/stock-overview/batch	POST	/biz/store/stock-overview/batch	POST	/biz/inventory/stock-overview/list	②③	是	BizStockSyncController#overviewBatch	
+L10	POST	/biz/store/{storeNo}/stock-reconcile	POST	/biz/store/stock-reconcile	POST	/biz/inventory/stock-reconcile/create	②③	是	BizStockSyncController#reconcile	
+L10	GET	/biz/store/{storeNo}/stock-reconcile/records	GET	/biz/store/stock-reconcile/records	GET	/biz/inventory/stock-reconcile/record/list	①③	是	BizStockSyncController#reconcileRecords	
+L10	GET	/biz/store/{storeNo}/stock-reconcile/{operationNo}	GET	/biz/store/stock-reconcile	GET	/biz/inventory/stock-reconcile/get	③	是	BizStockSyncController#reconcileResult	
+L10	GET	/biz/store/{storeNo}/stock-sync	GET	/biz/store/stock-sync	GET	/biz/inventory/stock-sync	③	是	BizStockSyncController#state	
+L10	PUT	/biz/store/{storeNo}/stock-sync	POST	/biz/store/stock-sync	POST	/biz/inventory/stock-sync/update	②③	是	BizStockSyncController#setEnabled	
+M01	GET	/biz/dashboard/stats	GET	/biz/dashboard/stats	GET	/biz/dashboard/stats			BizDashboardController#stats	
+M01	GET	/biz/dashboard/todo	GET	/biz/dashboard/todo	GET	/biz/dashboard/todo			BizDashboardController#todo	
+M02	GET	/biz/report/daily	GET	/biz/report/daily	GET	/biz/report/daily			BizReportController#daily	
+M02	GET	/biz/report/goods	GET	/biz/report/goods	GET	/biz/report/goods			BizReportController#goods	
+M02	GET	/biz/report/monthly	GET	/biz/report/monthly	GET	/biz/report/monthly			BizReportController#monthly	
+M03	GET	/biz/payment/orders/summary	GET	/biz/payment/orders/summary	GET	/biz/pay-order/summary	①③	是	BizPaymentController#paymentSummary	
+M03	GET	/biz/payment/statement	GET	/biz/payment/statement	GET	/biz/report/pay-statement	③	是	BizPaymentController#statement	
+N01	GET	/common/app/version	GET	/common/app/version	GET	/common/app/version			AppVersionController#version	是
+N03	DELETE	/biz/devices/current	DELETE	/biz/devices/current	POST	/biz/device/current/delete	方法①②	是	BizDeviceController#unbind	
+N03	POST	/biz/devices/current/store	POST	/biz/devices/current/store	POST	/biz/device/current/store/switch	①②	是	BizDeviceController#switchStore	是
+N04	POST	/biz/payment/terminal-profile	POST	/biz/payment/terminal-profile	POST	/biz/device/terminal-profile/get	②③	是	BizPaymentController#terminalProfile	
+N05	GET	/biz/message	GET	/biz/message	GET	/biz/message/list	②	是	BizMessageController#messages	
+N05	POST	/biz/message/read-all	POST	/biz/message/read-all	POST	/biz/message/read-all			BizMessageController#readAll	
+N05	POST	/biz/message/subscribe	POST	/biz/message/subscribe	POST	/biz/message/subscribe			BizMessageController#subscribe	
+N05	GET	/biz/message/unread-count	GET	/biz/message/unread-count	GET	/biz/message/unread-count			BizMessageController#unreadCount	
+N05	POST	/biz/message/{messageNo}/read	POST	/biz/message/read	POST	/biz/message/read			BizMessageController#read	
+N05	PUT	/biz/notify/email	PUT	/biz/notify/email	POST	/biz/notify/email/update	方法②	是	BizNotifySettingController#saveEmail	
+N05	GET	/biz/notify/setting	GET	/biz/notify/setting	GET	/biz/notify/setting			BizNotifySettingController#setting	
+N05	PUT	/biz/notify/setting	PUT	/biz/notify/setting	POST	/biz/notify/setting/update	方法②	是	BizNotifySettingController#save	
+N05	PUT	/biz/notify/sms-phones	PUT	/biz/notify/sms-phones	POST	/biz/notify/sms-phone/update	方法①②	是	BizNotifySettingController#savePhones	
+N05	PUT	/biz/notify/wecom	PUT	/biz/notify/wecom	POST	/biz/notify/wecom/update	方法②	是	BizNotifySettingController#saveWecom	
+N05	POST	/biz/notify/wecom/test	POST	/biz/notify/wecom/test	POST	/biz/notify/wecom/test			BizNotifySettingController#testWecom	
+N05	POST	/biz/push-token	POST	/biz/push-token	POST	/biz/push-token/register	②	是	BizPushTokenController#register	
+N05	POST	/biz/push-token/unregister	POST	/biz/push-token/unregister	POST	/biz/push-token/unregister			BizPushTokenController#unregister	
+N05	POST	/biz/realtime/ack	POST	/biz/realtime/ack	POST	/biz/realtime/ack			BizRealtimeController#ack	
+N05	POST	/biz/realtime/stream	POST	/biz/realtime/stream	POST	/biz/realtime/stream			BizRealtimeController#stream	
+N06	GET	/biz/store/snapshots/members	GET	/biz/store/snapshots/members	GET	/biz/snapshot/member/list	①③	是	BizStoreSyncController#snapshot	
+X-保证金与结算账户	GET	/biz/deposit	GET	/biz/deposit	GET	/biz/deposit/get	②	是	BizDepositController#deposit	
+X-保证金与结算账户	GET	/biz/deposit/txns	GET	/biz/deposit/txns	GET	/biz/deposit/txn/list	①	是	BizDepositController#txns	
+X-保证金与结算账户	GET	/biz/merchant/debt	GET	/biz/merchant/debt	GET	/biz/merchant/debt			BizMerchantController#debt	
+X-保证金与结算账户	GET	/biz/payout-account	GET	/biz/payout-account	GET	/biz/payout-account/get	②	是	BizPayoutAccountController#mine	
+X-保证金与结算账户	POST	/biz/payout-account	POST	/biz/payout-account	POST	/biz/payout-account/submit	②	是	BizPayoutAccountController#submit	
+X-公共	POST	/biz/feedback	POST	/biz/feedback	POST	/biz/feedback/submit	②	是	BizFeedbackController#submit	
+X-公共	GET	/biz/feedback/mine	GET	/biz/feedback/mine	GET	/biz/feedback/mine			BizFeedbackController#mine	
+X-公共	GET	/biz/geo/estates	GET	/biz/geo/estates	GET	/biz/geo/estate/list	①	是	BizGeoController#estates	
+X-公共	GET	/biz/geo/estates/counts	GET	/biz/geo/estates/counts	GET	/biz/geo/estate/count	①	是	BizGeoController#estateCounts	
+X-公共	POST	/biz/geo/geocode	POST	/biz/geo/geocode	POST	/biz/geo/geocode			BizGeoController#geocode	
+X-公共	GET	/biz/geo/reverse	GET	/biz/geo/reverse	GET	/biz/geo/reverse			BizGeoController#reverse	
+X-公共	GET	/biz/geo/tips	GET	/biz/geo/tips	GET	/biz/geo/tip/list	①	是	BizGeoController#tips	
+X-公共	GET	/biz/regions	GET	/biz/regions	GET	/biz/region/child/list	①②	是	BizRegionController#children	
+X-公共	POST	/biz/regions/parse	POST	/biz/regions/parse	POST	/biz/region/parse	①	是	BizRegionController#parse	
+X-公共	GET	/biz/regions/path	GET	/biz/regions/path	GET	/biz/region/path	①	是	BizRegionController#path	
+X-公共	GET	/biz/regions/search	GET	/biz/regions/search	GET	/biz/region/list	①②	是	BizRegionController#search	
+X-公共	GET	/biz/regions/villages	GET	/biz/regions/villages	GET	/biz/region/village/list	①	是	BizRegionController#villageDict	
+X-公共	POST	/biz/upload/image	POST	/biz/upload/image	POST	/biz/image/upload	②	是	BizUploadController#upload	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/activities	GET	/biz/brand/marketing/activities	GET	/biz/brand-marketing/activity/list	①③	是	BizBrandMarketingController#list	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/commands	GET	/biz/brand/marketing/commands	GET	/biz/brand-marketing/command/get	①③	是	BizBrandMarketingController#result	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/marketing/commands	POST	/biz/brand/marketing/commands	POST	/biz/brand-marketing/command/execute	①②③	是	BizBrandMarketingController#execute	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/context	GET	/biz/brand/marketing/context	GET	/biz/brand-marketing/context	③	是	BizBrandMarketingController#context	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/cost-rules	GET	/biz/brand/marketing/cost-rules	GET	/biz/brand-marketing/cost-rule/list	①③	是	BizBrandMarketingController#list	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/cost-statements	GET	/biz/brand/marketing/cost-statements	GET	/biz/brand-marketing/cost-statement/list	①③	是	BizBrandMarketingController#list	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/coupon-issues	GET	/biz/brand/marketing/coupon-issues	GET	/biz/brand-marketing/coupon-issue/list	①③	是	BizBrandMarketingController#list	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/marketing/coupons	GET	/biz/brand/marketing/coupons	GET	/biz/brand-marketing/coupon/list	①③	是	BizBrandMarketingController#list	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activities	GET	/biz/brand/stored-value/activities	GET	/biz/stored-value-governance/brand-activity/list	①③	是	BizBrandStoredValueActivityController#list	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities	POST	/biz/brand/stored-value/activities	POST	/biz/stored-value-governance/brand-activity/create	①②③	是	BizBrandStoredValueActivityController#create	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}	GET	/biz/brand/stored-value/activity	GET	/biz/stored-value-governance/brand-activity/get	③	是	BizBrandStoredValueActivityController#get	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/checks	POST	/biz/brand/stored-value/activity/checks	POST	/biz/stored-value-governance/brand-activity/check	①②③	是	BizBrandStoredValueActivityController#check	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies	POST	/biz/brand/stored-value/activity/copies	POST	/biz/stored-value-governance/brand-activity/copy	①②③	是	BizBrandStoredValueActivityController#copy	
+X-品牌储值与营销治理	PUT	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	POST	/biz/brand/stored-value/activity/draft	POST	/biz/stored-value-governance/brand-activity/draft/update	②③	是	BizBrandStoredValueActivityController#edit	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/stop-issuance	POST	/biz/brand/stored-value/activity/stop-issuance	POST	/biz/stored-value-governance/brand-activity/issuance/stop	②③	是	BizBrandStoredValueActivityController#stop	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions	POST	/biz/brand/stored-value/activity/submissions	POST	/biz/stored-value-governance/brand-activity/submit	①②③	是	BizBrandStoredValueActivityController#submit	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-context	GET	/biz/brand/stored-value/activity-context	GET	/biz/stored-value-governance/brand-activity/context	③	是	BizBrandStoredValueActivityController#context	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-presets	GET	/biz/brand/stored-value/activity-presets	GET	/biz/stored-value-governance/brand-activity/preset/list	①③	是	BizBrandStoredValueActivityController#presets	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/activity-schedules	GET	/biz/brand/stored-value/activity-schedules	GET	/biz/stored-value-governance/brand-activity/schedule/list	①③	是	BizBrandStoredValueActivityController#schedule	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/issuer	GET	/biz/brand/stored-value/issuer	GET	/biz/stored-value-governance/brand-issuer	③	是	BizStoredValueIssuerController#brand	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/issuer	POST	/biz/brand/stored-value/issuer	POST	/biz/stored-value-governance/brand-issuer/create	②③	是	BizStoredValueIssuerController#create	
+X-品牌储值与营销治理	POST	/biz/management/brands/{brandNo}/stored-value/issuer/activation	POST	/biz/brand/stored-value/issuer/activation	POST	/biz/stored-value-governance/brand-issuer/activate	②③	是	BizStoredValueBrandActivationController#activate	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/store-breakdown	GET	/biz/brand/stored-value/store-breakdown	GET	/biz/stored-value-governance/brand-store-breakdown	③	是	BizStoredValueReportController#stores	
+X-品牌储值与营销治理	GET	/biz/management/brands/{brandNo}/stored-value/summary	GET	/biz/brand/stored-value/summary	GET	/biz/stored-value-governance/brand-summary	③	是	BizStoredValueReportController#brand	
+X-品牌储值与营销治理	GET	/biz/management/context	GET	/biz/management/context	GET	/biz/space/context	③	是	BizManagementController#context	
+X-品牌储值与营销治理	POST	/biz/management/spaces	POST	/biz/management/spaces	POST	/biz/space/create	①②③	是	BizManagementController#create	
+X-品牌储值与营销治理	GET	/biz/management/spaces/{managementNo}/grant-commands/{action}	GET	/biz/space/grant-command	GET	/biz/space/grant-command/get		是	BizManagementController#legacyGrantResult	
+X-品牌储值与营销治理	GET	/biz/management/spaces/{managementNo}/grant-options	GET	/biz/space/grant-options	GET	/biz/space/grant-option/list	①	是	BizManagementController#legacyGrantOptions	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/activities/{activityNo}/summary	GET	/biz/stored-value/activity/summary	GET	/biz/stored-value-governance/activity/summary		是	BizStoredValueReportController#activity	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/activity-approvals	GET	/biz/management/stored-value/activity-approvals	GET	/biz/stored-value-governance/activity-approval/list	①③	是	BizStoredValueActivityController#approvals	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/activity-approvals/{approvalNo}	GET	/biz/stored-value/activity-approval	GET	/biz/stored-value-governance/activity-approval/get		是	BizStoredValueActivityController#approval	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/activity-approvals/{approvalNo}/decisions	POST	/biz/stored-value/activity-approval/decisions	POST	/biz/stored-value-governance/activity-approval/decide	①②	是	BizStoredValueActivityController#decide	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-brand-changes/{changeNo}	GET	/biz/stored-value/financial-brand-change	GET	/biz/stored-value-governance/financial-brand-change/get		是	BizBrandFinancialChangeController#read	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/financial-brand-changes/{changeNo}/resumptions	POST	/biz/stored-value/financial-brand-change/resumptions	POST	/biz/stored-value-governance/financial-brand-change/resume	①②	是	BizBrandFinancialChangeController#resume	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-capability	GET	/biz/management/stored-value/financial-capability	GET	/biz/stored-value-governance/financial-capability	③	是	BizStoredValueSettlementController#capability	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/financial-resources	GET	/biz/management/stored-value/financial-resources	GET	/biz/stored-value-governance/financial-resource/list	①③	是	BizStoredValueSettlementController#resources	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/issuers/{issuerNo}	GET	/biz/stored-value/issuer	GET	/biz/stored-value-governance/issuer/get		是	BizStoredValueIssuerController#issuer	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/issuers/{issuerNo}/collection-routes	GET	/biz/stored-value/issuer/collection-routes	GET	/biz/stored-value-governance/issuer/collection-route/list	①	是	BizStoredValueIssuerController#routes	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/issuers/{issuerNo}/configuration-checks	POST	/biz/stored-value/issuer/configuration-checks	POST	/biz/stored-value-governance/issuer/configuration/check	①②	是	BizStoredValueIssuerController#check	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests	POST	/biz/management/stored-value/migration-manifests	POST	/biz/stored-value-governance/migration-manifest/create	①②③	是	BizStoredValueMigrationController#prepare	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/map	POST	/biz/stored-value/migration-manifest/map	POST	/biz/stored-value-governance/migration-manifest/map		是	BizStoredValueMigrationController#map	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/migration-manifests/{manifestNo}/pause	POST	/biz/stored-value/migration-manifest/pause	POST	/biz/stored-value-governance/migration-manifest/pause		是	BizStoredValueMigrationController#pause	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/policies	GET	/biz/management/stored-value/policies	GET	/biz/stored-value-governance/policy/list	①③	是	BizStoredValuePolicyController#list	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/policies	POST	/biz/management/stored-value/policies	POST	/biz/stored-value-governance/policy/create	①②③	是	BizStoredValuePolicyController#create	
+X-品牌储值与营销治理	PUT	/biz/management/stored-value/policies/{policyNo}	POST	/biz/stored-value/policy/update	POST	/biz/stored-value-governance/policy/update		是	BizStoredValuePolicyController#edit	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/policy-permissions/prepare	POST	/biz/management/stored-value/policy-permissions/prepare	POST	/biz/stored-value-governance/policy-permission/prepare	①③	是	BizStoredValuePolicyController#preparePermissions	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/policy-targets	GET	/biz/management/stored-value/policy-targets	GET	/biz/stored-value-governance/policy-target/list	①③	是	BizStoredValuePolicyController#targets	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills	GET	/biz/management/stored-value/settlement-bills	GET	/biz/stored-value-governance/settlement-bill/list	①③	是	BizStoredValueSettlementController#bills	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/generations	POST	/biz/management/stored-value/settlement-bills/generations	POST	/biz/stored-value-governance/settlement-bill/generate	①②③	是	BizStoredValueSettlementController#generate	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}	GET	/biz/stored-value/settlement-bill	GET	/biz/stored-value-governance/settlement-bill/get		是	BizStoredValueSettlementController#detail	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/actions	GET	/biz/stored-value/settlement-bill/actions	GET	/biz/stored-value-governance/settlement-bill/action/list	①	是	BizStoredValueSettlementController#actions	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/adjustments	POST	/biz/stored-value/settlement-bill/adjustments	POST	/biz/stored-value-governance/settlement-bill/adjust	①②	是	BizStoredValueSettlementController#adjust	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/dispute-resolutions	POST	/biz/stored-value/settlement-bill/dispute-resolutions	POST	/biz/stored-value-governance/settlement-bill/dispute/resolve	①②	是	BizStoredValueSettlementController#resolveDispute	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/disputes	POST	/biz/stored-value/settlement-bill/disputes	POST	/biz/stored-value-governance/settlement-bill/dispute/create	①②	是	BizStoredValueSettlementController#dispute	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/events	GET	/biz/stored-value/settlement-bill/events	GET	/biz/stored-value-governance/settlement-bill/event/list	①	是	BizStoredValueSettlementController#events	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/items	GET	/biz/stored-value/settlement-bill/items	GET	/biz/stored-value-governance/settlement-bill/item/list	①	是	BizStoredValueSettlementController#items	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/payment-resolutions	GET	/biz/stored-value/settlement-bill/payment-resolutions	GET	/biz/stored-value-governance/settlement-bill/payment-resolution/list	①	是	BizStoredValueSettlementController#resolvePayment	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-bills/{billNo}/payments	GET	/biz/stored-value/settlement-bill/payments	GET	/biz/stored-value-governance/settlement-bill/payment/list	①	是	BizStoredValueSettlementController#payments	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/payments	POST	/biz/stored-value/settlement-bill/payments	POST	/biz/stored-value-governance/settlement-bill/payment/create	①②	是	BizStoredValueSettlementController#register	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-bills/{billNo}/reconciliation-confirmations	POST	/biz/stored-value/settlement-bill/reconciliation-confirmations	POST	/biz/stored-value-governance/settlement-bill/reconcile	①②	是	BizStoredValueSettlementController#reconcile	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/settlement-entity-candidates	GET	/biz/management/stored-value/settlement-entity-candidates	GET	/biz/stored-value-governance/settlement-entity-candidate/list	①③	是	BizStoredValueIssuerController#entities	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/receipt-confirmations	POST	/biz/stored-value/settlement-payment/receipt-confirmations	POST	/biz/stored-value-governance/settlement-payment/confirm	①②	是	BizStoredValueSettlementController#confirm	
+X-品牌储值与营销治理	POST	/biz/management/stored-value/settlement-payments/{paymentNo}/voids	POST	/biz/stored-value/settlement-payment/voids	POST	/biz/stored-value-governance/settlement-payment/cancel	①②	是	BizStoredValueSettlementController#voidPayment	
+X-品牌储值与营销治理	GET	/biz/management/stored-value/store-issuer-summary	GET	/biz/management/stored-value/store-issuer-summary	GET	/biz/stored-value-governance/store-issuer-summary	③	是	BizStoredValueReportController#localIssuers	
+X-品牌储值与营销治理	GET	/biz/management/stores/{storeNo}/stored-value/financial-brand-change-original	GET	/biz/store/stored-value/financial-brand-change-original	GET	/biz/stored-value-governance/financial-brand-change/original	③	是	BizBrandFinancialChangeController#original	
+X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/financial-brand-changes	POST	/biz/store/stored-value/financial-brand-changes	POST	/biz/stored-value-governance/financial-brand-change/create	①②③	是	BizBrandFinancialChangeController#start	
+X-品牌储值与营销治理	GET	/biz/management/stores/{storeNo}/stored-value/issuer	GET	/biz/store/stored-value/issuer	GET	/biz/stored-value-governance/store-issuer	③	是	BizStoredValueIssuerController#store	
+X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer	POST	/biz/store/stored-value/issuer	POST	/biz/stored-value-governance/store-issuer/update	②③	是	BizStoredValueIssuerController#configureStore	
+X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer/access-refresh	POST	/biz/store/stored-value/issuer/access-refresh	POST	/biz/stored-value-governance/store-issuer/access/refresh	②③	是	BizStoredValueIssuerController#refresh	
+X-品牌储值与营销治理	POST	/biz/management/stores/{storeNo}/stored-value/issuer/prepare	POST	/biz/store/stored-value/issuer/prepare	POST	/biz/stored-value-governance/store-issuer/prepare	③	是	BizStoredValueIssuerController#prepare	
+X-应收	GET	/biz/stores/{storeNo}/receivables/{bizNo}	GET	/biz/store/receivable	GET	/biz/receivable/get	③	是	BizReceivableController#summary	
+X-应用授权	GET	/biz/payment/app-grant	GET	/biz/payment/app-grant	GET	/biz/pay-app-grant/list	③	是	BizPaymentController#grants	
+X-应用授权	POST	/biz/payment/app-grant	POST	/biz/payment/app-grant	POST	/biz/pay-app-grant/create	②③	是	BizPaymentController#grant	
+X-应用授权	DELETE	/biz/payment/app-grant/{appNo}	POST	/biz/payment/app-grant/delete	POST	/biz/pay-app-grant/revoke	③	是	BizPaymentController#revokeGrant	
+X-服务单与旧结帐	POST	/biz/checkout/{operationNo}/offline-receipts	POST	/biz/checkout/offline-receipts	POST	/biz/checkout/offline-receipt/confirm	①②	是	BizOfflineReceiptController#confirm	
+X-服务单与旧结帐	POST	/biz/checkout/{operationNo}/offline-receipts/lookup	POST	/biz/checkout/offline-receipts/lookup	POST	/biz/checkout/offline-receipt/lookup	①	是	BizOfflineReceiptController#lookup	
+X-服务单与旧结帐	GET	/biz/checkout/{operationNo}/offline-receipts/{paymentOperationNo}	GET	/biz/checkout/offline-receipt	GET	/biz/checkout/offline-receipt/get		是	BizOfflineReceiptController#find	
+X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes	POST	/biz/service-orders/counter-quotes	POST	/biz/service-order/counter-quote/create	①②	是	BizManualServiceAdmissionController#prepareCounter	
+X-服务单与旧结帐	GET	/biz/service-orders/counter-quotes/{operationNo}	GET	/biz/service-orders/counter-quote	GET	/biz/service-order/counter-quote/get	①	是	BizManualServiceAdmissionController#readCounterQuote	
+X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes/{operationNo}/acceptances	POST	/biz/service-orders/counter-quote/acceptances	POST	/biz/service-order/counter-quote/accept	①②	是	BizManualServiceAdmissionController#acceptCounter	
+X-服务单与旧结帐	POST	/biz/service-orders/counter-quotes/{operationNo}/orders	POST	/biz/service-orders/counter-quote/orders	POST	/biz/service-order/counter-quote/order/create	①②	是	BizManualServiceAdmissionController#placeCounter	
+X-服务单与旧结帐	GET	/biz/service-orders/counter-quotes/{operationNo}/state	GET	/biz/service-orders/counter-quote/state	GET	/biz/service-order/counter-quote/state	①	是	BizManualServiceAdmissionController#readCounterState	
+X-服务单与旧结帐	POST	/biz/service-orders/manual-quotes	POST	/biz/service-orders/manual-quotes	POST	/biz/service-order/manual-quote/create	①②	是	BizManualServiceAdmissionController#prepare	
+X-服务单与旧结帐	GET	/biz/service-orders/{orderNo}/manual-admission	GET	/biz/service-order/manual-admission	GET	/biz/service-order/manual-admission			BizManualServiceAdmissionController#query	
+X-服务单与旧结帐	POST	/biz/service-orders/{orderNo}/manual-receipts	POST	/biz/service-order/manual-receipts	POST	/biz/service-order/manual-receipt/confirm	①②	是	BizManualServiceAdmissionController#confirm	
+X-服务单与旧结帐	GET	/biz/service-orders/{orderNo}/manual-source	GET	/biz/service-order/manual-source	GET	/biz/service-order/manual-source			BizManualServiceAdmissionController#source	
+X-权益卡	POST	/biz/card-product-bindings	POST	/biz/card-product-bindings	POST	/biz/card-product-binding/create	①②	是	BizCardProductBindingController#bind	
+X-权益卡	GET	/biz/card-product-presets	GET	/biz/card-product-presets	GET	/biz/card-product-preset/list	①②	是	BizActivityPresetController#products	
+X-权益卡	POST	/biz/entitlement-issue-batches	POST	/biz/entitlement-issue-batches	POST	/biz/entitlement-issue-batch/create	①②	是	BizEntitlementIssueController#create	
+X-权益卡	GET	/biz/entitlement-issue-batches/{batchNo}	GET	/biz/entitlement-issue-batch	GET	/biz/entitlement-issue-batch/get	②	是	BizEntitlementIssueController#get	
+X-权益卡	GET	/biz/entitlement-templates	GET	/biz/entitlement-templates	GET	/biz/entitlement-template/list	①②	是	BizEntitlementTemplateController#list	
+X-权益卡	POST	/biz/entitlement-templates	POST	/biz/entitlement-templates	POST	/biz/entitlement-template/create	①②	是	BizEntitlementTemplateController#create	
+X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/draft	POST	/biz/entitlement-template/draft	POST	/biz/entitlement-template/draft/update	②	是	BizEntitlementTemplateController#draft	
+X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/issue-policy	POST	/biz/entitlement-template/issue-policy	POST	/biz/entitlement-template/issue-policy/update	②	是	BizEntitlementTemplateController#policy	
+X-权益卡	POST	/biz/entitlement-templates/{templateNo}/publish	POST	/biz/entitlement-template/publish	POST	/biz/entitlement-template/publish			BizEntitlementTemplateController#publish	
+X-权益卡	PUT	/biz/entitlement-templates/{templateNo}/status	POST	/biz/entitlement-template/status	POST	/biz/entitlement-template/status/update	②	是	BizEntitlementTemplateController#status	
+X-权益卡	GET	/biz/entitlement-usage	GET	/biz/entitlement-usage	GET	/biz/entitlement/usage	②	是	BizEntitlementQueryController#usage	
+X-权益卡	POST	/biz/entitlement-uses	POST	/biz/entitlement-uses	POST	/biz/entitlement-use/create	①②	是	BizEntitlementUseController#submit	
+X-权益卡	POST	/biz/entitlement-uses/preview	POST	/biz/entitlement-uses/preview	POST	/biz/entitlement-use/preview	①	是	BizEntitlementUseController#preview	
+X-权益卡	GET	/biz/entitlement-uses/{operationNo}	GET	/biz/entitlement-use	GET	/biz/entitlement-use/get	②	是	BizEntitlementUseController#query	
+X-权益卡	POST	/biz/entitlement-uses/{operationNo}/cancel	POST	/biz/entitlement-use/cancel	POST	/biz/entitlement-use/cancel			BizEntitlementUseController#cancel	
+X-权益卡	GET	/biz/entitlements/{instanceNo}	GET	/biz/entitlement	GET	/biz/entitlement/get	②	是	BizEntitlementQueryController#detail	
+X-渠道订单	POST	/biz/stores/{storeNo}/channel-after-sale-decisions	POST	/biz/store/channel-after-sale-decisions	POST	/biz/channel-after-sale-decision/create	①②③	是	BizChannelAfterSaleDecisionController#authorize	
+X-渠道订单	POST	/biz/stores/{storeNo}/channel-after-sale-decisions/release-unissued	POST	/biz/store/channel-after-sale-decisions/release-unissued	POST	/biz/channel-after-sale-decision/release	①②③	是	BizChannelAfterSaleDecisionController#release	
+X-渠道订单	GET	/biz/stores/{storeNo}/channel-order-policies	GET	/biz/store/channel-order-policies	GET	/biz/channel-order-policy/list	①③	是	BizChannelOrderPolicyController#list	
+X-渠道订单	GET	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	GET	/biz/store/channel-order-policy	GET	/biz/channel-order-policy/get	③	是	BizChannelOrderPolicyController#get	
+X-渠道订单	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}	POST	/biz/store/channel-order-policy	POST	/biz/channel-order-policy/update	②③	是	BizChannelOrderPolicyController#save	
+X-渠道订单	POST	/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled	POST	/biz/store/channel-order-policy/enabled	POST	/biz/channel-order-policy/status/update	②③	是	BizChannelOrderPolicyController#setEnabled	
+X-社区团购与求购	GET	/biz/campaign	GET	/biz/campaign	GET	/biz/campaign/list	②	是	BizCampaignController#list	
+X-社区团购与求购	POST	/biz/campaign	POST	/biz/campaign	POST	/biz/campaign/update	②	是	BizCampaignController#save	
+X-社区团购与求购	POST	/biz/campaign/{campaignNo}/toggle	POST	/biz/campaign/toggle	POST	/biz/campaign/status/update	②	是	BizCampaignController#toggle	
+X-社区团购与求购	GET	/biz/communities	GET	/biz/communities	GET	/biz/community/list	①②	是	BizAuthController#communities	
+X-社区团购与求购	GET	/biz/communities/applies	GET	/biz/communities/applies	GET	/biz/community/application/list	①	是	BizCommunityApplyController#myCommunityApplies	
+X-社区团购与求购	POST	/biz/communities/apply	POST	/biz/communities/apply	POST	/biz/community/apply	①	是	BizCommunityApplyController#applyCommunity	
+X-社区团购与求购	POST	/biz/communities/from-map	POST	/biz/communities/from-map	POST	/biz/community/create	①②	是	BizCommunityApplyController#openCommunityFromMap	
+X-社区团购与求购	GET	/biz/group-request/pool	GET	/biz/group-request/pool	GET	/biz/group-request/pool			BizQuoteController#pool	
+X-社区团购与求购	POST	/biz/group-request/{requestNo}/quote	POST	/biz/group-request/quote	POST	/biz/group-request/quote			BizQuoteController#quote	
+X-社区团购与求购	GET	/biz/group/pickups	GET	/biz/group/pickups	GET	/biz/group/pickup/list	①	是	BizGroupPickupController#pickups	
+X-社区团购与求购	GET	/biz/group/{groupNo}	GET	/biz/group	GET	/biz/group/get	②	是	BizCampaignController#group	
+X-社区团购与求购	POST	/biz/group/{groupNo}/dissolve	POST	/biz/group/dissolve	POST	/biz/group/dissolve			BizCampaignController#dissolve	
+X-社区团购与求购	GET	/biz/groups	GET	/biz/groups	GET	/biz/group/list	①②	是	BizCampaignController#groups	
+X-社区团购与求购	POST	/biz/groups	POST	/biz/groups	POST	/biz/group/create	①②	是	BizCampaignController#createGroup	
+X-社区团购与求购	GET	/biz/period	GET	/biz/period	GET	/biz/period/list	②	是	BizPeriodController#periods	
+X-社区团购与求购	GET	/biz/period/{periodNo}	GET	/biz/period/detail	GET	/biz/period/get	②	是	BizPeriodController#period	
+X-社区团购与求购	POST	/biz/period/{periodNo}/cutoff	POST	/biz/period/cutoff	POST	/biz/period/cutoff			BizPeriodController#cutoff	
+X-社区团购与求购	POST	/biz/period/{periodNo}/decision	POST	/biz/period/decision	POST	/biz/period/decide	②	是	BizPeriodController#decide	
+X-社区团购与求购	GET	/biz/period/{periodNo}/purchase-lines	GET	/biz/period/purchase-lines	GET	/biz/period/purchase-line/list	①	是	BizPeriodController#purchaseLines	
+X-社区团购与求购	GET	/biz/pickable-props	GET	/biz/pickable-props	GET	/biz/pickable-prop/list	①②	是	BizSpecTemplateController#pickableProps	
+X-社区团购与求购	GET	/biz/platform-activity	GET	/biz/platform-activity	GET	/biz/platform-activity/list	②	是	BizPlatformActivityController#list	
+X-社区团购与求购	GET	/biz/platform-activity/{activityNo}	GET	/biz/platform-activity/detail	GET	/biz/platform-activity/get	②	是	BizPlatformActivityController#detail	
+X-社区团购与求购	POST	/biz/platform-activity/{activityNo}/enrollment	POST	/biz/platform-activity/enrollment	POST	/biz/platform-activity/enroll	②	是	BizPlatformActivityController#enroll	
+X-社区团购与求购	POST	/biz/platform-activity/{activityNo}/withdraw	POST	/biz/platform-activity/withdraw	POST	/biz/platform-activity/withdraw			BizPlatformActivityController#withdraw	
+X-社区团购与求购	POST	/biz/quote/{quoteNo}/revise	POST	/biz/quote/revise	POST	/biz/quote/revise			BizQuoteController#revise	
+X-管理空间授权	GET	/biz/space/entities	GET	/biz/space/entities	GET	/biz/space/entity/list	①	是	BizManagementController#entities	
+X-管理空间授权	DELETE	/biz/space/grant	DELETE	/biz/space/grant	POST	/biz/space/grant/revoke	方法	是	BizManagementController#revoke	
+X-管理空间授权	GET	/biz/space/grant-command	GET	/biz/space/grant-command	GET	/biz/space/grant-command/get		是	BizManagementController#grantResult	
+X-管理空间授权	GET	/biz/space/grant-options	GET	/biz/space/grant-options	GET	/biz/space/grant-option/list	①	是	BizManagementController#grantOptions	
+X-管理空间授权	POST	/biz/space/grants	POST	/biz/space/grants	POST	/biz/space/grant/create	①②	是	BizManagementController#grant	
+X-管理空间授权	GET	/biz/space/recipients	GET	/biz/space/recipients	GET	/biz/space/recipient/list	①	是	BizManagementController#recipients	
+X-管理空间授权	GET	/biz/space/resources	GET	/biz/space/resources	GET	/biz/space/resource/list	①	是	BizManagementController#resources	
+X-管理空间授权	GET	/biz/space/stores	GET	/biz/space/stores	GET	/biz/space/store/list	①	是	BizManagementController#stores	
+X-行业	GET	/biz/inventory/food-stock-projections	GET	/biz/inventory/food-stock-projections	GET	/biz/inventory/food-stock-projection/list	①	是	BizFoodStockProjectionController#list	
+X-行业	GET	/biz/inventory/food-stock-projections/{sourceItemNo}	GET	/biz/inventory/food-stock-projection	GET	/biz/inventory/food-stock-projection/get		是	BizFoodStockProjectionController#get	
+X-行业	GET	/biz/store/snapshots/beauty-products	GET	/biz/store/snapshots/beauty-products	GET	/biz/snapshot/beauty-product/list	①③	是	BizStoreSyncController#snapshot	
+X-行业	GET	/biz/store/snapshots/beauty-services	GET	/biz/store/snapshots/beauty-services	GET	/biz/snapshot/beauty-service/list	①③	是	BizStoreSyncController#snapshot	
+X-行业	GET	/biz/store/snapshots/dine-menu	GET	/biz/store/snapshots/dine-menu	GET	/biz/snapshot/dine-menu	①③	是	BizStoreSyncController#snapshot	
+X-计价配置	POST	/biz/pricing-configs/initialize	POST	/biz/pricing-configs/initialize	POST	/biz/pricing-config/initialize	①	是	BizPricingConfigController#initialize	
+X-计价配置	GET	/biz/pricing-configs/{no}/draft	GET	/biz/pricing-config/draft	GET	/biz/pricing-config/draft			BizPricingConfigController#draft	
+X-计价配置	PUT	/biz/pricing-configs/{no}/draft	POST	/biz/pricing-config/draft	POST	/biz/pricing-config/draft/update	②	是	BizPricingConfigController#save	
+X-计价配置	POST	/biz/pricing-configs/{no}/preview	POST	/biz/pricing-config/preview	POST	/biz/pricing-config/preview			BizPricingConfigController#preview	
+X-计价配置	POST	/biz/pricing-configs/{no}/publish	POST	/biz/pricing-config/publish	POST	/biz/pricing-config/publish			BizPricingConfigController#publish	
+X-计价配置	POST	/biz/pricing-configs/{no}/reset	POST	/biz/pricing-config/reset	POST	/biz/pricing-config/reset			BizPricingConfigController#reset	
+X-计价配置	GET	/biz/pricing-configs/{no}/revisions/{revisionNo}	GET	/biz/pricing-config/revision	GET	/biz/pricing-config/revision/get		是	BizPricingConfigController#revision	
+X-计价配置	POST	/biz/pricing-configs/{no}/rollback	POST	/biz/pricing-config/rollback	POST	/biz/pricing-config/rollback			BizPricingConfigController#rollback	
+X-计价配置	POST	/biz/pricing-configs/{no}/upgrade	POST	/biz/pricing-config/upgrade	POST	/biz/pricing-config/upgrade			BizPricingConfigController#upgrade	
+X-计价配置	GET	/biz/pricing/fee-rules/{ruleNo}	GET	/biz/pricing/fee-rule	GET	/biz/pricing/fee-rule/get		是	BizPricingFeeRuleController#get	
+X-计价配置	POST	/biz/pricing/fee-rules/{ruleNo}	POST	/biz/pricing/fee-rule	POST	/biz/pricing/fee-rule/update	②	是	BizPricingFeeRuleController#save	
+X-计价配置	GET	/biz/pricing/fee-scopes/{scopeNo}/adjustments	GET	/biz/pricing/fee-scope/adjustments	GET	/biz/pricing/fee-scope-adjustment/list	①	是	BizPricingFeeScopeController#pending	
+X-计价配置	POST	/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply	POST	/biz/pricing/fee-scope/adjustment/apply	POST	/biz/pricing/fee-scope-adjustment/apply		是	BizPricingFeeScopeController#apply	
+X-账号管理	POST	/biz/auth/deregister	POST	/biz/auth/deregister	POST	/biz/auth/deregister			BizAccountController#deregister	
+X-账号管理	GET	/biz/auth/deregister/precheck	GET	/biz/auth/deregister/precheck	GET	/biz/auth/deregister/precheck			BizAccountController#deregisterPrecheck	
+X-账号管理	POST	/biz/auth/email-otp/send	POST	/biz/auth/email-otp/send	POST	/biz/auth/email-otp/send			BizAuthController#sendEmailOtp	
+X-账号管理	POST	/biz/auth/email/bind	POST	/biz/auth/email/bind	POST	/biz/auth/email/bind			BizAccountController#bindEmail	
+X-账号管理	POST	/biz/auth/phone/change	POST	/biz/auth/phone/change	POST	/biz/auth/phone/update	②	是	BizAccountController#changePhone	
+X-配送与售卖规则	GET	/biz/delivery/rule	GET	/biz/delivery/rule	GET	/biz/delivery/rule			BizDashboardController#deliveryRule	
+X-配送与售卖规则	POST	/biz/delivery/rule	POST	/biz/delivery/rule	POST	/biz/delivery/rule/update	②	是	BizDashboardController#saveDeliveryRule	
+X-配送与售卖规则	GET	/biz/express/companies	GET	/biz/express/companies	GET	/biz/express/company/list	①	是	BizExpressCompanyController#list	
+X-配送与售卖规则	GET	/biz/freight-template/list	GET	/biz/freight-template/list	GET	/biz/freight-template/list			BizExpressController#freightTemplates	
+X-配送与售卖规则	GET	/biz/fulfillment/carriers	GET	/biz/fulfillment/carriers	GET	/biz/fulfillment/carrier/list	①	是	BizCarrierController#carriers	
+X-配送与售卖规则	GET	/biz/store/fulfillment	GET	/biz/store/fulfillment	GET	/biz/fulfillment/setting	③	是	BizStoreFulfillmentController#storeFulfillment	
+X-配送与售卖规则	PUT	/biz/store/fulfillment	PUT	/biz/store/fulfillment	POST	/biz/fulfillment/setting/update	方法②③	是	BizStoreFulfillmentController#saveStoreFulfillment	
+X-配送与售卖规则	PUT	/biz/store/ship-setting	PUT	/biz/store/ship-setting	POST	/biz/fulfillment/ship-setting/update	方法②③	是	BizStoreShipController#save	
+X-配送与售卖规则	GET	/biz/store/{storeNo}/freight-template	GET	/biz/store/freight-template	GET	/biz/freight-template/get	③	是	BizExpressController#freightTemplate	
+X-配送与售卖规则	GET	/biz/store/{storeNo}/sell-rules	GET	/biz/store/sell-rules	GET	/biz/inventory/sell-rule	①③	是	BizStockSyncController#rules	
+X-配送与售卖规则	PUT	/biz/store/{storeNo}/sell-rules	POST	/biz/store/sell-rules	POST	/biz/inventory/sell-rule/update	①②③	是	BizStockSyncController#saveRule	
+X-配送与售卖规则	GET	/biz/store/{storeNo}/ship-setting	GET	/biz/store/ship-setting	GET	/biz/fulfillment/ship-setting	③	是	BizStoreShipController#get	
+X-预约时段	POST	/biz/appointment-slots/{slotNo}/close	POST	/biz/appointment-slot/close	POST	/biz/appointment-slot/close			BizStoreFulfillmentController#closeSlot	
+X-预约时段	GET	/biz/stores/{storeNo}/appointment-slots	GET	/biz/store/appointment-slots	GET	/biz/appointment-slot/list	①③	是	BizStoreFulfillmentController#slots	
+X-预约时段	POST	/biz/stores/{storeNo}/appointment-slots	POST	/biz/store/appointment-slots	POST	/biz/appointment-slot/open	①②③	是	BizStoreFulfillmentController#openSlot	
