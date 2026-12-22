@@ -1,9 +1,12 @@
 package ai.neargo.shop.trade.service.impl;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -57,6 +60,17 @@ class StoreOrderBenefitReturnConsumerTest {
                 {"storeOrderNo":"SO1","payGroupNo":null,"caller":"RETAIL","entityNo":"E1","storeNo":"ST1",
                  "refundNo":"RF1","refundMinor":100,"refundedMinorTotal":100,"full":true}""");
         verify(coupons).release("SO1");
+    }
+
+    @Test
+    @DisplayName("退券没成：异常抛出去让事件重投，再来一次两样都补上（退回幂等，活动名额多调一次不多退）")
+    void failureIsRedeliveredAndMadeUp() {
+        given(true, true);
+        doThrow(new IllegalStateException("券服务不可用")).doNothing().when(coupons).release("SO1");
+        assertThrows(IllegalStateException.class, () -> consume(true));
+        consume(true);
+        verify(activities, times(2)).cancel("SO1");
+        verify(coupons, times(2)).release("SO1");
     }
 
     private void given(boolean switchedOn, boolean orderRefunded) {

@@ -516,9 +516,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
 
+    /** 谁扣的谁还：行业单、离线补传的单建单时都没扣核心库存，退款不替它们还（TDD-退款后归还补全 §2.4） */
+    private boolean restoresStock(OrdSubOrder sub) {
+        return itemLines != null && StoreOrderGate.restoresCoreStock(sub) && !offline(sub);
+    }
+
     /** 按行退成的那几件归还库存（TDD-柜台按商品退）：一次退款一个来源号；自订行、只补零头的行不碰库存。失败只告警，同整单归还 */
     private void restoreLines(OrdSubOrder sub, ServiceLineRefunds.Applied applied) {
-        if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
+        if (!restoresStock(sub)) return;
         try {
             var skus = new java.util.HashMap<Long, String>();
             for (var line : skuLines(sub)) skus.put(line.getId(), line.getSkuNo());
@@ -556,7 +561,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     () -> restoreHistoricalManual(sub));
             return;
         }
-        if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
+        if (!restoresStock(sub)) return;
         try {
             var returned = StoreOrderGate.lineRefundable(sub) ? unscoped(() -> serviceRefunds.appliedQty(sub))
                     : java.util.Map.<Long, Integer>of();
