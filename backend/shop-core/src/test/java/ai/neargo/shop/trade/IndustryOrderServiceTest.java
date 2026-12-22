@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.common.BizException;
@@ -271,6 +272,23 @@ class IndustryOrderServiceTest {
                         BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         verifyNoInteractions(preparations, inventoryProviders, payments, quotes);
+    }
+
+    /** 来源表自己的列叫 order_no；改名只动了支付组与门店订单表（TDD-订单改名D1a）。 */
+    @Test
+    void originalSourceIsLookedUpByItsOwnColumnName() {
+        when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
+        when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
+        var columns = new ArrayList<String>();
+        when(bindings.selectOne(any())).thenAnswer(call -> {
+            columns.add(((Wrapper<?>) call.getArgument(0)).getSqlSegment());
+            return null;
+        });
+        assertThatThrownBy(() -> service.getForStore(new PricingSourceFactsPort.Scope("MAIN", "E", "S"), "A", "O"))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.get(identity, "O")).isInstanceOf(BizException.class);
+        assertThat(columns).hasSize(2).allSatisfy(sql ->
+                assertThat(sql).contains("order_no =").doesNotContain("pay_group_no"));
     }
 
     @Test

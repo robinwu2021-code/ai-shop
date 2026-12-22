@@ -123,7 +123,9 @@ public class CatalogServiceImpl implements CatalogService {
                                                 .eq(FnbCheckCart::getEntityNo, entity)
                                                 .eq(FnbCheckCart::getStoreNo, store)
                                                 .eq(FnbCheckCart::getCartNo, cartNo)));
-        if (cart == null || cart.getScheduledAt() == null || !"OPEN".equals(cart.getStatus()))
+        if (cart == null || cart.getScheduledAt() == null
+                // 下单先锁车再重算价，锁住的预约车也要读得到
+                || !List.of("OPEN", "SUBMITTING").contains(cart.getStatus()))
             throw BizException.of(ErrorCode.CONFLICT);
         var at = cart.getScheduledAt().toInstant(ZoneOffset.UTC);
         slots.assertScheduledCart(entity, store, cartNo, at);

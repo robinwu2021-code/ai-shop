@@ -524,6 +524,9 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
             assertThatThrownBy(() -> views.customerAccess(guest("G1"))).isInstanceOf(BizException.class);
             assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
+            // 店员送单建的代客方不算同桌的人
+            t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=NULL,scope='[\"STAFF_PARTY\"]' WHERE session_no='G1'");
+            assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
         });
     }
     @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {

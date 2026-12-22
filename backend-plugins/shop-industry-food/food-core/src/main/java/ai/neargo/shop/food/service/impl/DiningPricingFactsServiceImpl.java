@@ -99,7 +99,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         return stable(
                 () ->
                         read(
-                                carts.getCart(entity, store, cart).cart(),
+                                evidence(carts.getCart(entity, store, cart).cart()),
                                 entity,
                                 store,
                                 cart,
@@ -117,7 +117,7 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
         return stable(
                 () ->
                         read(
-                                carts.customerGetCart(cart, access).cart(),
+                                evidence(carts.customerGetCart(cart, access).cart()),
                                 null,
                                 null,
                                 cart,
@@ -132,6 +132,13 @@ public class DiningPricingFactsServiceImpl implements DiningPricingFactsService 
             throw BizException.of(ErrorCode.CONFLICT);
         }
         return second;
+    }
+
+    /** 下单先锁车（提交中）再重算价。锁不改版本与内容，按开着的车取证，才与顾客确认过的报价对得上。 */
+    private static CartVO evidence(CartVO cart) {
+        return cart == null || !"SUBMITTING".equals(cart.status()) ? cart
+                : new CartVO(cart.cartNo(), cart.storeNo(), cart.checkNo(), cart.sessionNo(), cart.buyerNo(), "OPEN",
+                        cart.orderSource(), cart.fulfillment(), cart.scheduledAt(), cart.version(), cart.lines());
     }
 
     private DiningPriceFacts read(

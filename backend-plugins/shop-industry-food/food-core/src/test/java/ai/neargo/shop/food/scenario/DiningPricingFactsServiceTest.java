@@ -129,6 +129,20 @@ class DiningPricingFactsServiceTest {
         assertThat(json.writeValueAsString(result)).doesNotContain("accessToken", "asOf", "token_hash");
         verify(carts, times(2)).getCart("E", "A", "C");
     }
+    @Test void cartLockedForPlacementKeepsTheConfirmedEvidence() {
+        prepare();
+        var quoted = service.staff("E", "A", "C", 4);
+        var c = cart();
+        when(carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(new CartVO(c.cartNo(), c.storeNo(),
+                c.checkNo(), c.sessionNo(), c.buyerNo(), "SUBMITTING", c.orderSource(), c.fulfillment(), null, 4L,
+                c.lines())));
+        // 下单先锁车再重算价：锁住的车版本与内容都没变，证据必须与报价时一致
+        assertThat(service.staff("E", "A", "C", 4).sourceHash()).isEqualTo(quoted.sourceHash());
+        when(carts.getCart("E", "A", "C")).thenReturn(new CartResultVO(new CartVO(c.cartNo(), c.storeNo(),
+                c.checkNo(), c.sessionNo(), c.buyerNo(), "CLOSED", c.orderSource(), c.fulfillment(), null, 4L,
+                c.lines())));
+        assertThatThrownBy(() -> service.staff("E", "A", "C", 4)).isInstanceOf(BizException.class);
+    }
     @Test void taiwanDollarOffersPriceTheWholeCartInTaiwanDollars() {
         prepare();
         when(catalog.read(anyString(), anyString(), any())).thenAnswer(a -> display(101, "TWD"));
