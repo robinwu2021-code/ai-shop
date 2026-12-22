@@ -82,6 +82,7 @@ public class InternalDiningSessionController {
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
             case CONFLICT -> 409;
+            case FOOD_TABLE_CODE_INVALID -> 410;
             default -> 500;
         };
         return ResponseEntity.status(status).build();

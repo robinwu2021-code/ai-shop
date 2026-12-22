@@ -12,6 +12,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderInternalApi;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class CoreDiningRoomOrderPortTest {
@@ -40,6 +41,13 @@ class CoreDiningRoomOrderPortTest {
                 .isEqualTo(receipt);
         verify(api).cancelForStore(new IndustryOrderInternalApi.StoreCancel(command, "BATCH", "DINE_IN"));
         verify(api, never()).cancel(any());
+    }
+    @Test void buyerOrderStatusesAreReadInOneCall() {
+        var api = mock(IndustryOrderInternalApi.class);
+        var asked = new IndustryOrderInternalApi.Statuses("MAIN", "BUYER", List.of("O1", "O2"));
+        when(api.statuses(asked)).thenReturn(Map.of("O1", "PAID"));
+        assertThat(new CoreIndustryOrderPortImpl(() -> api).statuses("MAIN", "BUYER", List.of("O1", "O2")))
+                .containsOnly(Map.entry("O1", "PAID"));
     }
     @Test void cancelUnpaidReachesRetailWhenFoodIsDeployedAlone() {
         var api = mock(IndustryOrderInternalApi.class);

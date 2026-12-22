@@ -3,11 +3,14 @@ package ai.neargo.shop.food.api.mp;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.BatchCommands;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.CustomerBatchVO;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.service.DiningBatchQueryService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,7 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class MpOrderBatchController {
     private final DiningOrderService service;
-    public MpOrderBatchController(DiningOrderService service) { this.service = service; }
+    private final DiningBatchQueryService queries;
+    public MpOrderBatchController(DiningOrderService service, DiningBatchQueryService queries) {
+        this.service = service;
+        this.queries = queries;
+    }
     @PostMapping("/mp/x/food/batch/place")
     public DiningOrderBatchVO place(@Valid @RequestBody BatchCommands.CustomerPlace body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
@@ -55,6 +62,17 @@ public class MpOrderBatchController {
         var access = access(null, null);
         if (access.buyerNo() == null) throw BizException.of(ErrorCode.FORBIDDEN);
         return service.customerCancel(access, body.batchNo());
+    }
+
+    /** 我的先付单：跨门店，新的在前。 */
+    @PostMapping("/mp/x/food/batch/list-mine")
+    public PageData<CustomerBatchVO> listMine(@Valid @RequestBody BatchCommands.CustomerList body,
+            HttpServletRequest request) {
+        parameters(request);
+        var access = access(null, null);
+        if (access.buyerNo() == null) throw BizException.of(ErrorCode.FORBIDDEN);
+        return queries.listMine(access.buyerNo(), body.page() == null ? 1 : body.page(),
+                body.size() == null ? 20 : body.size());
     }
 
     private static CartAccess access(String session, String token) {

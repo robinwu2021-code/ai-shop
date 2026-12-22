@@ -17,6 +17,8 @@ import ai.neargo.shop.food.port.LazyMaterialCatalogQueryPortImpl;
 import ai.neargo.shop.food.port.LazyGoodsMetadataQueryPortImpl;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
+import ai.neargo.shop.food.port.PrepayTableCarts;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
@@ -438,6 +440,19 @@ public class FoodAutoConfiguration {
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    GuestSessionRenewal guestSessionRenewal(GuestSessionMapper sessions, TableTokenMapper tokens) {
+        return new GuestSessionRenewal(sessions, tokens, Clock.systemUTC());
+    }
+
+    /** 清台、放台、先付到时后关桌车。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PrepayTableCarts prepayTableCarts(CheckCartService carts) {
+        return carts::closeTableCarts;
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningSessionService.class)
     DiningSessionService diningSessionService(TableAreaMapper areas, TableMapper tables,
             TableTokenMapper tokens,
@@ -634,9 +649,10 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningBatchQueryService.class)
     DiningBatchQueryService diningBatchQueryService(DiningBatchQueryMapper mapper,
-            ObjectProvider<StoreCardQueryPort> stores,
+            ObjectProvider<StoreCardQueryPort> stores, ObjectProvider<IndustryOrderPort> orders,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
-        return new DiningBatchQueryServiceImpl(mapper, numbers -> stores.getObject().cards(numbers), manager);
+        return new DiningBatchQueryServiceImpl(mapper, numbers -> stores.getObject().cards(numbers), manager)
+                .withOrders(orders::getIfUnique);
     }
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)

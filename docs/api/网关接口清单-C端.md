@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **218** 个入口：支付 16、零售 151、餐饮 36、服务业 13、平台与通用 2。
+共 **219** 个入口：支付 16、零售 151、餐饮 37、服务业 13、平台与通用 2。
 
 ## 支付（16）
 
@@ -410,16 +410,17 @@
 | GET | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 | POST | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 
-## 餐饮（36）
+## 餐饮（37）
 
-网关判权：网关放行，登录由业务层判 36。构建：插件 shop-industry-food 36。生产：未部署 36。
+网关判权：网关放行，登录由业务层判 37。构建：插件 shop-industry-food 37。生产：未部署 37。
 
-### x/food/batch（3）
+### x/food/batch（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/mp/x/food/batch/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
+| POST | `/mp/x/food/batch/list-mine` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/place` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 
 ### x/food/batches（1）

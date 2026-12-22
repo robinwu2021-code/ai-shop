@@ -1002,7 +1002,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                         FnbOrderBatch::getPartyNo,
                                                         access.sessionNo())));
         if (batch == null) throw missing();
-        carts.customerGetCart(batch.getCartNo(), access);
+        // 登录的下单人凭买家身份就能看，不靠会过期的扫码会话；别的情形照旧核对车和会话
+        if (placedBy(batch, access)) carts.keepSession(access);
+        else carts.customerGetCart(batch.getCartNo(), access);
         return current(batch, actor(access));
     }
 
@@ -1771,7 +1773,20 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             bind(batch, core);
             batch = reload(batch);
         }
-        return view(batch, core);
+        return view(batch, core, customerItems(batch));
+    }
+
+    /** 登录的顾客本人下的单；店员代下的不算。 */
+    static boolean placedBy(FnbOrderBatch batch, CartAccess access) {
+        return access.buyerNo() != null && access.buyerNo().equals(batch.getBuyerNo())
+                && !"MERCHANT".equals(batch.getActorRealm());
+    }
+
+    /** 顾客看单个批次：行号用来申请退菜，出品状态与店员端同一取值；商品编号、规格不给。 */
+    private List<DiningBatchItemVO> customerItems(FnbOrderBatch batch) {
+        var dishes = staffItems(batch);
+        return dishes == null ? null : dishes.stream().map(dish -> new DiningBatchItemVO(dish.title(), dish.quantity(),
+                dish.foodLineNo(), null, null, null, dish.kitchenStatus())).toList();
     }
 
     private DiningOrderBatchVO view(FnbOrderBatch batch, Result core) {

@@ -104,6 +104,7 @@ import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -427,10 +428,10 @@ public class FoodWebAutoConfiguration {
     @Bean
     @Profile("api")
     @Conditional(PolicyEnabled.class)
-    @ConditionalOnBean(DiningOrderService.class)
+    @ConditionalOnBean({DiningOrderService.class, DiningBatchQueryService.class})
     @ConditionalOnMissingBean(MpOrderBatchController.class)
-    MpOrderBatchController mpOrderBatchController(DiningOrderService service) {
-        return new MpOrderBatchController(service);
+    MpOrderBatchController mpOrderBatchController(DiningOrderService service, DiningBatchQueryService queries) {
+        return new MpOrderBatchController(service, queries);
     }
 
     @Bean
@@ -646,8 +647,9 @@ public class FoodWebAutoConfiguration {
     BizTableTokenController tableTokenController(
             DiningSessionService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizTableTokenController(service, stores, scope);
+            FoodRequestScopeValidator scope,
+            @Value("${shop.food.h5.table-url:}") String tablePage) {
+        return new BizTableTokenController(service, stores, scope, tablePage);
     }
 
     @Bean

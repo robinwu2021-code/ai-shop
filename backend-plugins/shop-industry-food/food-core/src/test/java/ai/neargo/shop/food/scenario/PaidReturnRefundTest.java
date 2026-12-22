@@ -566,6 +566,24 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 会话过期或根本没有会话：登录的下单人本人照样能申请、看、撤；别人不行。 */
+    @Test
+    void loggedInBuyerReturnsWithoutATableSession() {
+        prepaid(c -> {
+            c.db().update("UPDATE fnb_order_batch SET buyer_no='BUYER'");
+            var me = new CartAccess(null, null, "BUYER");
+            var ask = new CustomerApplyReq(null, "B", List.of(new CustomerLine("SRC", BigDecimal.ONE)), "太咸");
+            var applied = c.returns().customerApply(me, ask, "c1");
+            assertThat(c.returns().customerGet(me, applied.returnNo()).status()).isEqualTo("BUSINESS_REQUESTED");
+            var other = new CartAccess(null, null, "OTHER");
+            assertThat(code(() -> c.returns().customerApply(other, ask, "c2"))).isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> c.returns().customerGet(other, applied.returnNo()))).isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> c.returns().customerCancel(other, applied.returnNo(), "x1")))
+                    .isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(c.returns().customerCancel(me, applied.returnNo(), "x1").status()).isEqualTo("CANCELLED");
+        });
+    }
+
     @Test
     void anotherStoreCannotSeeOrApproveAndRejectionReleasesThePortion() {
         prepaid(c -> {
