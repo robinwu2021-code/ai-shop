@@ -1,5 +1,6 @@
 package ai.neargo.shop.risk.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.risk.entity.RiskEvent;
 import ai.neargo.shop.risk.entity.RiskRule;
@@ -63,7 +64,7 @@ public class RiskDetector {
      *
      * @return 该主体该类型当前是否已有待处置事件
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public boolean hit(String type, String subjectType, String subject, String subjectName,
                        String evidenceRef, String detail) {
         if (blank(subject) || blank(evidenceRef)) {
@@ -94,7 +95,7 @@ public class RiskDetector {
         hitMapper.insert(row);
 
         RiskRule rule = ruleOf(type);
-        long since = now - rule.getWindowHours() * 3600_000L;
+        long since = now - rule.getWindowSeconds() * 1000L;
         List<RiskSignalHit> window = hitMapper.selectList(Wrappers.<RiskSignalHit>lambdaQuery()
                 .eq(RiskSignalHit::getType, type)
                 .eq(RiskSignalHit::getSubject, subject)
@@ -113,18 +114,21 @@ public class RiskDetector {
      * <p>包内可见 —— {@code RiskServiceImpl} 的规则列表走同一个入口，
      * 否则运营端第一次打开「拦截规则」会看到空列表，而识别其实已经在按默认值跑了。
      */
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     RiskRule ruleOf(String type) {
         RiskRule r = ruleMapper.selectOne(Wrappers.<RiskRule>lambdaQuery()
+                .eq(RiskRule::getRuleKind, RiskRule.KIND_RISK)
                 .eq(RiskRule::getType, type).last("limit 1"));
         if (r != null) {
             return r;
         }
         int[] def = DEFAULTS.getOrDefault(type, new int[]{10, 24});
         RiskRule fresh = new RiskRule();
+        fresh.setRuleKind(RiskRule.KIND_RISK);
+        fresh.setRuleNo("RISK-" + type);
         fresh.setType(type);
         fresh.setThreshold(def[0]);
-        fresh.setWindowHours(def[1]);
+        fresh.setWindowSeconds(def[1] * 3600);
         fresh.setAutoBlock(false);
         fresh.setTenantNo("MAIN");
         ruleMapper.insert(fresh);
@@ -139,7 +143,7 @@ public class RiskDetector {
      */
     private void raise(String type, String subjectType, String subject, String subjectName,
                        RiskRule rule, List<RiskSignalHit> window) {
-        String signal = window.size() + " 次命中 / " + windowText(rule.getWindowHours());
+        String signal = window.size() + " 次命中 / " + windowText(rule.getWindowSeconds() / 3600);
         List<String> refs = window.stream().map(RiskSignalHit::getEvidenceRef).limit(20).toList();
 
         RiskEvent open = openEventOf(type, subject);
@@ -153,6 +157,7 @@ public class RiskDetector {
 
         RiskEvent event = new RiskEvent();
         event.setRiskEventNo(BizKey.next(BizKey.RISK_EVENT));
+        event.setEventKind(RiskEvent.KIND_RISK);
         event.setType(type);
         event.setSubjectType(subjectType);
         event.setSubject(subject);

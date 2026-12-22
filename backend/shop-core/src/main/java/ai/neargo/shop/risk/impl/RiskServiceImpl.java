@@ -1,5 +1,6 @@
 package ai.neargo.shop.risk.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -57,6 +58,7 @@ public class RiskServiceImpl implements RiskService {
     public PageData<RiskEventVO> events(String type, String status, String keyword,
                                         long page, long size) {
         LambdaQueryWrapper<RiskEvent> q = Wrappers.<RiskEvent>lambdaQuery()
+                .eq(RiskEvent::getEventKind, RiskEvent.KIND_RISK)
                 .eq(!blank(type), RiskEvent::getType, type)
                 .eq(!blank(status), RiskEvent::getStatus, status)
                 .and(!blank(keyword), w -> w.like(RiskEvent::getRiskEventNo, keyword)
@@ -71,9 +73,10 @@ public class RiskServiceImpl implements RiskService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public RiskEventVO decide(String eventNo, boolean confirmed, String verdict, String operatorNo) {
         RiskEvent e = eventMapper.selectOne(Wrappers.<RiskEvent>lambdaQuery()
+                .eq(RiskEvent::getEventKind, RiskEvent.KIND_RISK)
                 .eq(RiskEvent::getRiskEventNo, eventNo).last("limit 1"));
         if (e == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -116,7 +119,7 @@ public class RiskServiceImpl implements RiskService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public BlacklistVO addBlacklist(String subjectType, String subject, String reason, String until,
                                     String operatorNo) {
         if (blank(subject)) {
@@ -150,7 +153,7 @@ public class RiskServiceImpl implements RiskService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public BlacklistVO submitAppeal(String userNo, String reason) {
         RiskBlacklist b = activeOf(RiskEventPort.SUBJECT_USER, userNo);
         if (b == null) {
@@ -166,7 +169,7 @@ public class RiskServiceImpl implements RiskService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public BlacklistVO decideAppeal(String blackNo, boolean accept, String verdict, String operatorNo) {
         RiskBlacklist b = blacklistMapper.selectOne(Wrappers.<RiskBlacklist>lambdaQuery()
                 .eq(RiskBlacklist::getBlackNo, blackNo).last("limit 1"));
@@ -220,7 +223,7 @@ public class RiskServiceImpl implements RiskService {
     }
 
     @Override
-    @Transactional
+    @Transactional(transactionManager = ModuleDataSources.RISK_TX_MANAGER)
     public RiskRuleVO saveRule(String type, int threshold, boolean autoBlock, String operatorNo) {
         if (!RiskDetector.DEFAULTS.containsKey(type)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -257,7 +260,7 @@ public class RiskServiceImpl implements RiskService {
     private static RiskRuleVO toRuleVO(RiskRule r) {
         return new RiskRuleVO(r.getType(), r.getThreshold() == null ? 0 : r.getThreshold(),
                 Boolean.TRUE.equals(r.getAutoBlock()),
-                r.getWindowHours() == null ? 24 : r.getWindowHours(),
+                r.getWindowSeconds() == null ? 24 : r.getWindowSeconds() / 3600,
                 IsoTime.toIso(r.getUpdatedAt()));
     }
 

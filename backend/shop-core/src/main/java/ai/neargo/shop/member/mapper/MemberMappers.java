@@ -72,7 +72,7 @@ public final class MemberMappers {
                 SELECT version_no, levels_json FROM mbr_level_rule
                 WHERE tenant_no = #{tenantNo} AND entity_no = #{entityNo}
                   AND scope_type = 'ENTITY' AND scope_no = #{entityNo}
-                  AND status = 'ACTIVE' AND deleted = 0 AND basis = 'ORDER_COUNT'
+                  AND status = 'ACTIVE' AND basis = 'ORDER_COUNT'
                   AND stat_period_days IS NULL AND downgrade_policy = 'PERIODIC'
                   AND effective_from <= #{now}
                   AND (effective_to IS NULL OR effective_to > #{now})
