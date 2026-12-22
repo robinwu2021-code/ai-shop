@@ -45279,20 +45279,6 @@
         "module": "shop-core"
       },
       {
-        "host": "FoodPricingSources",
-        "name": "CART",
-        "value": "CART",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "FoodPricingSources",
-        "name": "CHECK",
-        "value": "CHECK",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -45402,6 +45388,27 @@
         "name": "COLLECT_STANDEE",
         "value": "COLLECT_STANDEE",
         "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "OPEN",
+        "value": "OPEN",
+        "zh": "待取：已挂出，等收银员认领",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "CLAIMED",
+        "value": "CLAIMED",
+        "zh": "已认领：一位收银员领走，租约内只有他能收款或放回",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "已收款：已建门店订单并记了现金",
         "module": "shop-core"
       },
       {
@@ -48264,16 +48271,6 @@
         "module": "shop-core"
       },
       {
-        "name": "Industry",
-        "values": [
-          "FOOD",
-          "RETAIL",
-          "BEAUTY_SERVICE"
-        ],
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "name": "IndustryRestriction",
         "values": [
           "PUBLISHED_MENU_CHANNEL_PRICE_ONLY",
@@ -50427,6 +50424,17 @@
         ],
         "zh": "sec_key.key_usage（列不叫 usage：MariaDB 保留字）",
         "module": "secret"
+      },
+      {
+        "name": "Use",
+        "values": [
+          "PRICING",
+          "ORDER",
+          "AMENDMENT",
+          "FULFILLMENT"
+        ],
+        "zh": "",
+        "module": "shop-core"
       },
       {
         "name": "ValueType",
@@ -56970,6 +56978,30 @@
       "module": "shop-base"
     },
     {
+      "host": "IndustrySourceDeclaration",
+      "name": "SUPPORTED_FULFILLMENTS",
+      "type": "Set<String>",
+      "value": "Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY, Fulfillments.STORE_VERIFY)",
+      "zh": "零售按来源建单支持的履约方式",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "FOOD",
+      "type": "IndustrySourceDeclaration",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false)",
+      "zh": "餐饮的声明，照抄放开之前写死的范围。",
+      "module": "shop-base"
+    },
+    {
+      "host": "IndustrySourceDeclaration",
+      "name": "TRANSITIONAL",
+      "type": "List<IndustrySourceDeclaration>",
+      "value": "List.of(FOOD)",
+      "zh": "插件还没有自己声明的行业",
+      "module": "shop-base"
+    },
+    {
       "host": "ServiceExecutionContract",
       "name": "QUANTITY",
       "type": "int",
@@ -60191,14 +60223,6 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
-      "module": "shop-core"
-    },
-    {
-      "host": "FoodPricingSources",
-      "name": "PRICING",
-      "type": "Set<String>",
-      "value": "Set.of(CART, CHECK)",
-      "zh": "",
       "module": "shop-core"
     },
     {
