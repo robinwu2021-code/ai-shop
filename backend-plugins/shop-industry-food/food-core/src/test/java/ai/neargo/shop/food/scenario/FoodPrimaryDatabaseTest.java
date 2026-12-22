@@ -384,25 +384,6 @@ class FoodPrimaryDatabaseTest {
     }
 
     @Test
-    void validateRejectsNarrowSpecIdentityEvenWithCurrentHistory() {
-        appliedFood();
-        sql.execute(
-                "ALTER TABLE fnb_option_group_item MODIFY COLUMN spec_value_no VARCHAR(32) NULL");
-        assertThatThrownBy(
-                        () -> validator.initialize(source, FoodProperties.MigrationMode.VALIDATE))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("64 characters");
-        assertThat(
-                        sql.queryForObject(
-                                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns"
-                                        + " WHERE table_schema=DATABASE() AND"
-                                        + " table_name='fnb_option_group_item' AND"
-                                        + " column_name='spec_value_no'",
-                                Long.class))
-                .isEqualTo(32);
-    }
-
-    @Test
     void sharingMigrationBackfillsExistingOccupancyWithoutChangingV1() {
         Flyway.configure()
                 .dataSource(source)

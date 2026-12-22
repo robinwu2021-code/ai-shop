@@ -74,6 +74,8 @@ final class FoodComplexDishNativeScenario {
         g.setGoodsNo(goodsNo);
         g.setStoreNo(STORE);
         g.setTitle("native " + tag);
+        g.setIndustryCode(null);
+        g.setIndustryExt(null);
         g.setSales(0);
         g.setVersion(0L);
         g.setFulfillments("[\"DINE_IN\",\"STORE_PICKUP\"]");

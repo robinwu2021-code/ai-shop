@@ -32,6 +32,7 @@ public class CoreMediaRefs implements MediaRefSource {
                  * 症状要等到回收真跑一次才出现，而那时图已经没了、也查不出谁删的。
                  */
                 inModule(PRODUCT, "prd_goods", "detail_images", "商品 · 详情图", "goods_no"),
+                inModule(PRODUCT, "prd_goods", "industry_ext", "商品 · 行业展示图片", "goods_no"),
                 /*
                  * 标准品的图（TDD-标准品库）。**必须算引用**：商家引用建品时会把这几张
                  * 复制进自己的商品，但标准品这一行自己也一直指着它们 —— 不登记的话，

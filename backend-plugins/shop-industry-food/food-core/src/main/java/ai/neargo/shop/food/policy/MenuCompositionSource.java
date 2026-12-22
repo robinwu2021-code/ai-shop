@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.policy;
 
+import java.util.Set;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -41,18 +43,21 @@ public final class MenuCompositionSource {
     private final MenuItemSkuMapper skus;
     private final MenuItemOptionGroupMapper groups;
     private final GoodsCatalogQueryPort goods;
+    private final OptionSpecPort options;
 
     public MenuCompositionSource(
             MenuCategoryMapper categories,
             MenuItemMapper items,
             MenuItemSkuMapper skus,
             MenuItemOptionGroupMapper groups,
-            GoodsCatalogQueryPort goods) {
+            GoodsCatalogQueryPort goods,
+            OptionSpecPort options) {
         this.categories = categories;
         this.items = items;
         this.skus = skus;
         this.groups = groups;
         this.goods = goods;
+        this.options = options;
     }
 
     /** Old callers retain legacy identity reads; live currency-aware commands pass their own session. */
@@ -262,11 +267,9 @@ public final class MenuCompositionSource {
                                                 fact.skus().stream()
                                                         .noneMatch(s -> sku.equals(s.skuNo()))))
                     throw bad();
-                for (String group : item.optionGroupNos())
-                    if (groups.availableGroup(entity, group) != 1) throw bad();
-                for (var recipe : item.skuRecipes()) {
-                    if (skus.recipeForSku(entity, store, recipe.recipeNo(), recipe.skuNo()) != 1)
-                        throw bad();
+                for (String number : item.optionGroupNos()) {
+                    var group = options.group(entity, number, false);
+                    if (group == null || !Set.of("DRAFT", "ACTIVE").contains(group.status())) throw bad();
                 }
             }
         }

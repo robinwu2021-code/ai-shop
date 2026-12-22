@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -24,13 +26,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -174,7 +172,8 @@ import tools.jackson.databind.ObjectMapper;
 /** 餐饮模块装配入口。 */
 @AutoConfiguration(afterName = {"org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration",
         "com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration"})
-@Import({ai.neargo.shop.food.port.FoodStoreRelinkFactsPortImpl.class, FoodPersistenceConfiguration.class, FoodWriteGuardConfiguration.class, FoodOperationsConfiguration.class, FoodMaterialSourceConfiguration.class})
+@Import({ai.neargo.shop.food.port.FoodStoreRelinkFactsPortImpl.class, FoodPersistenceConfiguration.class,
+        FoodWriteGuardConfiguration.class, FoodOperationsConfiguration.class, FoodProductPortConfiguration.class, FoodMaterialSourceConfiguration.class})
 @ConditionalOnFoodEnabled
 @EnableConfigurationProperties(FoodProperties.class)
 public class FoodAutoConfiguration {
@@ -225,7 +224,7 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(ConfigRevisionService.class)
     ConfigRevisionService configRevisionService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
-            ModifierComponentMapper components, OptionGroupMapper groups, OptionGroupItemMapper items,
+            ModifierComponentMapper components, ProductPorts ports,
             BundleMapper bundles, BundleGroupMapper bundleGroups, BundleChoiceMapper bundleChoices,
             ActionLogMapper actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
@@ -233,21 +232,22 @@ public class FoodAutoConfiguration {
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<SpecValueCatalogQueryPort> specs,
             @Value("${shop.food.bundle-publication-enabled:false}") boolean bundlePublicationEnabled,
             RecipeMapper recipeHeads, RecipeLineMapper recipeLines, RecipeAdjustmentMapper recipeAdjustments,
-            DishOptionGroupMapper recipeBindings, ai.neargo.shop.food.spi.FoodMaterialSource materialCatalog,
+            ai.neargo.shop.food.spi.FoodMaterialSource materialCatalog,
             @Value("${shop.food.recipe-publication-enabled:false}") boolean recipePublicationEnabled,
-            ObjectProvider<MenuWorkingDefinitionAccess> workingMenus, DishMapper dishes,
+            ObjectProvider<MenuWorkingDefinitionAccess> workingMenus, DishProfiles dishes,
             MenuChannelBindingMapper channelBindings, StationMapper stationHeads, SkuStationMapper stationRoutes,
             ObjectProvider<MenuChannelAuthorityPort> channelAuthority,
             @Value("${shop.food.menu-publication-enabled:false}") boolean menuPublicationEnabled,
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
-            CatalogCurrencyService currencies, MenuStoreMapper menuStores) {
+            CatalogCurrencyService currencies, MenuStoreMapper menuStores,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(goods);
-        return new ConfigRevisionServiceImpl(revisions, modifiers, components, groups, items, actions, idem,
+        return new ConfigRevisionServiceImpl(revisions, modifiers, components, ports.options(), actions, idem,
                 publisher, json, manager, catalog, (entity, numbers) -> specs.getObject().getValues(entity, numbers),
                 Clock.systemUTC(), new BundlePublicationSource(bundles, bundleGroups, bundleChoices,
                         () -> bundlePublicationEnabled),
-                new RecipePublicationSource(recipeHeads, recipeLines, recipeAdjustments, items, groups,
-                        recipeBindings, () -> recipePublicationEnabled, json),
+                new RecipePublicationSource(recipeHeads, recipeLines, recipeAdjustments, ports.options(),
+                        () -> recipePublicationEnabled, json),
                 materialCatalog.port(),
                 menuPublicationEnabled ? new MenuPublicationSource(new MenuWorkingDefinitionAccess() {
                     @Override
@@ -261,10 +261,11 @@ public class FoodAutoConfiguration {
                             FnbConfigRevision revision) {
                         workingMenus.getObject().advance(entity, store, menu, version, revision);
                     }
-                }, dishes, recipeBindings, groups, bundles, recipeHeads, channelBindings, json) : null,
+                }, dishes, ports.options(), channelBindings, json) : null,
                 stationPublicationEnabled
                         ? new StationPublicationSource(stationHeads, stationRoutes, () -> true) : null,
-                channelAuthority::getIfAvailable, channelBindings, currencies).withMenuStores(menuStores);
+                channelAuthority::getIfAvailable, channelBindings, currencies).withMenuStores(menuStores)
+                .withProductTransactions(productManager);
     }
 
     @Bean
@@ -308,7 +309,7 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(ai.neargo.shop.spi.store.StoreGoodsSnapshotPort.class)
-    ai.neargo.shop.food.port.DineMenuSnapshotSource dineMenuSnapshotSource(DishMapper dishes,
+    ai.neargo.shop.food.port.DineMenuSnapshotSource dineMenuSnapshotSource(DishProfiles dishes,
             SalesRestrictionMapper restrictions, ai.neargo.shop.spi.store.StoreGoodsSnapshotPort goods) {
         return new ai.neargo.shop.food.port.DineMenuSnapshotSource(dishes, restrictions, goods, Clock.systemUTC());
     }
@@ -331,7 +332,7 @@ public class FoodAutoConfiguration {
     MenuServiceImpl menuService(MenuMapper heads, MenuStoreMapper bindings, StorePolicyMapper policies,
             MenuScheduleMapper weeks, MenuExceptionMapper exceptions,
             MenuCategoryMapper categories, MenuItemMapper items, MenuItemSkuMapper skus,
-            MenuItemOptionGroupMapper itemGroups, ObjectProvider<GoodsCatalogQueryPort> goods,
+            MenuItemOptionGroupMapper itemGroups, ProductPorts ports, ObjectProvider<GoodsCatalogQueryPort> goods,
             MenuContextMapper contexts, MenuChannelBindingMapper channels,
             ObjectProvider<MenuChannelAuthorityPort> channelAuthority,
             ActionLogMapper actions, RequestIdempotencyPort idem,
@@ -340,7 +341,7 @@ public class FoodAutoConfiguration {
             CatalogCurrencyService currencies) {
         return new MenuServiceImpl(heads, bindings, policies, actions, idem, publisher, json, manager,
                 Clock.systemUTC(), weeks, exceptions, new MenuCompositionSource(categories, items, skus, itemGroups,
-                        new LazyGoodsMetadataQueryPortImpl(goods)), contexts, channels,
+                        new LazyGoodsMetadataQueryPortImpl(goods), ports.options()), contexts, channels,
                 channelAuthority::getIfAvailable, currencies);
     }
 
@@ -348,14 +349,14 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(RecipeService.class)
     RecipeService recipeService(RecipeMapper heads, RecipeLineMapper lines, ActionLogMapper actions,
-            RecipeAdjustmentMapper adjustments, OptionGroupItemMapper optionItems, OptionGroupMapper optionGroups,
+            RecipeAdjustmentMapper adjustments, ProductPorts ports,
             RequestIdempotencyPort idem, ObjectMapper json, @Qualifier("transactionManager") PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs, ai.neargo.shop.food.spi.FoodMaterialSource materials,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
         return new RecipeServiceImpl(heads, lines, actions, idem, json, manager, catalog,
                 materials.port(),
-                adjustments, optionItems, optionGroups, currencies);
+                adjustments, ports.options(), currencies);
     }
 
     @Bean
@@ -388,31 +389,30 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(OptionGroupService.class)
-    OptionGroupService optionGroupService(OptionGroupMapper groups, OptionGroupItemMapper items,
-            ActionLogMapper actions, RequestIdempotencyPort idem,
-            ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager, DishMapper dishes,
-            DishOptionGroupMapper bindings, ModifierMapper modifiers, ObjectProvider<GoodsCatalogQueryPort> catalogs,
+    OptionGroupService optionGroupService(ProductPorts ports, ActionLogMapper actions, RequestIdempotencyPort idem,
+            ObjectMapper json, @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
+            DishProfiles dishes, ModifierMapper modifiers, ObjectProvider<GoodsCatalogQueryPort> catalogs,
             ObjectProvider<SpecValueCatalogQueryPort> specs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(catalogs);
-        return new OptionGroupServiceImpl(groups, items, actions, idem, json, manager,
-                dishes, bindings, modifiers, catalog,
+        return new OptionGroupServiceImpl(ports.options(), actions, ReleasingIdempotency.wrap(idem), json, manager,
+                dishes, modifiers, catalog,
                 (entity, numbers) -> specs.getObject().getValues(entity, numbers), currencies);
     }
 
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DishService.class)
-    DishService dishService(DishMapper dishes, ActionLogMapper actions, RequestIdempotencyPort idem,
+    DishService dishService(DishProfiles dishes, ActionLogMapper actions, RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
-            ObjectProvider<GoodsCatalogQueryPort> catalogs, DishOptionGroupMapper bindings,
-            OptionGroupMapper groups, OptionGroupItemMapper items, ObjectProvider<MediaAssetQueryPort> media,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
+            ObjectProvider<GoodsCatalogQueryPort> catalogs, ProductPorts ports,
+            ObjectProvider<MediaAssetQueryPort> media,
             CatalogCurrencyService currencies) {
         // Resolve on invocation so optional food-off/remote-client assembly never substitutes catalog facts.
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(catalogs);
-        return new DishServiceImpl(dishes, actions, idem, publisher, json, manager, catalog, bindings, groups, items,
+        return new DishServiceImpl(dishes, actions, ReleasingIdempotency.wrap(idem), publisher, json, manager,
+                catalog, ports.options(),
                 (entity, store, keys) -> media.getObject().getAssets(entity, store, keys), currencies);
     }
 

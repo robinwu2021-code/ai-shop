@@ -59,6 +59,8 @@ public class GoodsWriteSupport {
     /** 写回商品行；带版本号的更新 0 行 = 别人先改了，报冲突让整个事务回滚 */
     public void update(PrdGoods g) {
         lockOwnership(g.getEntityNo(), g.getStoreNo());
+        // 行业档案由行业自己定向更新，整行写回会盖掉别人刚存的那份；空值不参与更新
+        g.setIndustryExt(null);
         Integer n = DataScopeContext.executeWithoutScope(() -> goods.updateById(g));
         if (n == null || n == 0) {
             throw BizException.of(ErrorCode.CONFLICT);

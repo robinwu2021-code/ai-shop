@@ -116,22 +116,6 @@ public final class FoodSchemaValidator {
         require(
                 current != null && "38".equals(current.getVersion().getVersion()),
                 "food migration version must be 38");
-        try (var connection = source.getConnection();
-                var column =
-                        connection
-                                .getMetaData()
-                                .getColumns(
-                                        connection.getCatalog(),
-                                        connection.getSchema(),
-                                        "fnb_option_group_item",
-                                        "spec_value_no")) {
-            require(
-                    column.next() && column.getInt("COLUMN_SIZE") == 64,
-                    "spec_value_no must preserve 64 characters");
-        } catch (SQLException failure) {
-            throw new IllegalStateException(
-                    "Cannot validate original specification identity width");
-        }
         var actual = columns(source);
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
         var industryActual =

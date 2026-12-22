@@ -1,0 +1,121 @@
+package ai.neargo.shop.food.scenario;
+
+import ai.neargo.shop.food.policy.DishProfiles;
+import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
+import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
+import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
+import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Pattern;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import tools.jackson.databind.ObjectMapper;
+
+/** 商品模块的真实端口实现加正式设计的表：餐饮测试经端口落到商品表，不用替身。 */
+public final class ProductTables {
+    /** 由正式 DDL 生成的测试建表，H2 与 MySQL 都能执行。 */
+    private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
+    private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage"};
+
+    private ProductTables() { }
+
+    public static void create(JdbcTemplate sql) {
+        String ddl;
+        try {
+            ddl = Files.readString(SCHEMA);
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        for (String table : TABLES) {
+            var statement = Pattern.compile("CREATE TABLE IF NOT EXISTS " + table + " \\(.*?\\n\\);", Pattern.DOTALL)
+                    .matcher(ddl);
+            if (!statement.find()) {
+                throw new IllegalStateException("Missing product table: " + table);
+            }
+            sql.execute(statement.group().replace(";", ""));
+        }
+    }
+
+    public static void goods(JdbcTemplate sql, String entity, String... numbers) {
+        for (String number : numbers) {
+            sql.update("INSERT INTO prd_goods(entity_no,goods_no) VALUES(?,?)", entity, number);
+        }
+    }
+
+    /** 直接塞一个菜品，绕过命令。 */
+    public static void dish(JdbcTemplate sql, String entity, String goods, String kind) {
+        goods(sql, entity, goods);
+        sql.update("UPDATE prd_goods SET industry_code='FNB',industry_ext=? WHERE goods_no=?",
+                "{\"profileVersion\":0,\"profile\":{\"dishKind\":\"" + kind + "\",\"prepSeconds\":0,\"status\":\"DRAFT\","
+                        + "\"presentation\":{\"displayName\":\"餐饮别名\"},"
+                        + "\"measurementPolicy\":{\"unit\":\"EA\",\"mode\":\"COUNT\",\"scale\":0},\"configVersion\":1}}",
+                goods);
+    }
+
+    public static void group(JdbcTemplate sql, String entity, String group, String name, int min, int max,
+            String status) {
+        sql.update("INSERT INTO prd_spec_dim(entity_no,dim_no,code,name,scope,usage_type,min_qty,max_qty,status,"
+                + "selection_rules) VALUES(?,?,?,?,'MCH_OPTION','OPTION',?,?,?,'{\"rules\":{\"mutexSets\":[],\"requires\":[]}}')",
+                entity, group, group, name, min, max, status);
+    }
+
+    public static void specItem(JdbcTemplate sql, String entity, String group, String item, String specValue,
+            int defaultQty) {
+        sql.update("INSERT INTO prd_spec_value(entity_no,dim_no,value_no,code,scope,aliases,min_qty,max_qty,"
+                + "default_qty,sort) VALUES(?,?,?,?,'MCH_OPTION',?,0,1,?,0)",
+                entity, group, item, item, "[\"SPEC_VALUE:" + specValue + "\"]", defaultQty);
+    }
+
+    public static void link(JdbcTemplate sql, String entity, String goods, String group, int sort) {
+        sql.update("INSERT INTO prd_spec_usage(entity_no,scope_type,scope_ref,dim_no,usage_type,value_no,sort) "
+                + "VALUES(?,'GOODS',?,?,'OPTION','',?)", entity, goods, group, sort);
+    }
+
+    public static OptionSpecPort options(SqlSessionTemplate template, ObjectMapper json) {
+        return new OptionSpecPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
+                mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
+    }
+
+    public static IndustryGoodsPort goods(SqlSessionTemplate template, ObjectMapper json) {
+        return new IndustryGoodsPortImpl(mapper(template, GoodsMapper.class),
+                mapper(template, IndustryCatalogSqlMapper.class), json);
+    }
+
+    static <T> T mapper(SqlSessionTemplate template, Class<T> type) {
+        if (!template.getConfiguration().hasMapper(type)) {
+            template.getConfiguration().addMapper(type);
+        }
+        return template.getMapper(type);
+    }
+
+    /** 开着事务注解：端口的写方法要求调用方已经在商品事务里，漏开会当场报错。 */
+    @Configuration(proxyBeanMethods = false)
+    @EnableTransactionManagement
+    public static class Ports {
+        @Bean OptionSpecPort optionSpecPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return options(template, json);
+        }
+
+        @Bean IndustryGoodsPort industryGoodsPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return goods(template, json);
+        }
+
+        @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {
+            return new DishProfiles(goods, json);
+        }
+    }
+}

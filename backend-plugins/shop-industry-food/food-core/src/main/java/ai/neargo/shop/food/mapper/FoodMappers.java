@@ -53,13 +53,9 @@ import ai.neargo.shop.food.entity.FnbBundleChoice;
 import ai.neargo.shop.food.entity.FnbBundleGroup;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
@@ -206,11 +202,6 @@ public final class FoodMappers {
                 + "nu_item_no FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (SELECT cat"
                 + "egory_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}))")
         int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-
-        @Select("SELECT COUNT(*) FROM fnb_recipe WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND recipe_no=#{recipe} AND sku_no=#{sku} AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long recipeForSku(@Param("entity") String entity, @Param("store") String store,
-                @Param("recipe") String recipe, @Param("sku") String sku);
     }
 
     public interface MenuItemOptionGroupMapper extends TradeTableMapper<FnbMenuItemOptionGroup> {
@@ -219,10 +210,6 @@ public final class FoodMappers {
                 + "ELECT category_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}"
                 + "))")
         int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-
-        @Select("SELECT COUNT(*) FROM fnb_option_group WHERE entity_no=#{entity} AND group_no=#{group} "
-                + "AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long availableGroup(@Param("entity") String entity, @Param("group") String group);
     }
 
     public interface MenuScheduleMapper extends TradeTableMapper<FnbMenuSchedule> {
@@ -261,19 +248,6 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
     }
 
-    public interface DishOptionGroupMapper extends TradeTableMapper<FnbDishOptionGroup> {
-        // Only the authorized current-store working association is replaced, never another store's binding.
-        @Delete("DELETE FROM fnb_dish_option_group WHERE entity_no=#{entity} "
-                + "AND group_no=#{group} AND goods_no=#{goods}")
-        int removeDraftBinding(@Param("entity") String entity, @Param("group") String group,
-                @Param("goods") String goods);
-    }
-    public interface OptionGroupMapper extends TradeTableMapper<FnbOptionGroup> { }
-    public interface OptionGroupItemMapper extends TradeTableMapper<FnbOptionGroupItem> {
-        // Working rows are replaceable; execution/history must use complete immutable revision snapshots.
-        @Delete("DELETE FROM fnb_option_group_item WHERE entity_no=#{entity} AND group_no=#{group}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("group") String group);
-    }
     /**
      * No generic update/delete API is exposed for publication facts.
      *
@@ -319,15 +293,6 @@ public final class FoodMappers {
         // Replace only the editable composition, never a published revision or transaction fact.
         @Delete("DELETE FROM fnb_modifier_component WHERE entity_no=#{entity} AND combo_no=#{combo}")
         int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
-    }
-
-    public interface DishMapper extends TradeTableMapper<FnbDish> {
-        /** 收银机菜单快照用：本主体全部菜品的商品号（含已删除，增量要回删除标记）。 */
-        @org.apache.ibatis.annotations.Select("SELECT goods_no FROM fnb_dish WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
-                + " AND (#{includeDeleted} OR deleted=0) ORDER BY goods_no")
-        java.util.List<String> snapshotGoodsNos(@org.apache.ibatis.annotations.Param("tenant") String tenant,
-                @org.apache.ibatis.annotations.Param("entity") String entity,
-                @org.apache.ibatis.annotations.Param("includeDeleted") boolean includeDeleted);
     }
 
     public interface TableTokenMapper extends BaseMapper<FnbTableToken> { }

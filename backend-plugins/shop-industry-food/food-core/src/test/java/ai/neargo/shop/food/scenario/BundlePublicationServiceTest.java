@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -26,8 +27,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
 import ai.neargo.shop.food.policy.BundlePublicationSource;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.service.BundleService;
@@ -226,7 +225,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
             var b=new MapperFactoryBean<>(ConfigRevisionMapper.class);b.setSqlSessionTemplate(template);return b;
         }
         @Bean ConfigRevisionService publications(ConfigRevisionMapper revisions,ModifierMapper modifiers,
-                ModifierComponentMapper components,OptionGroupMapper groups,OptionGroupItemMapper items,
+                ModifierComponentMapper components,OptionSpecPort options,
                 BundleMapper bundles,BundleGroupMapper bundleGroups,BundleChoiceMapper choices,ActionLogMapper actions,
                 RequestIdempotencyPort idem,@Qualifier("foodOutboxPublisher") OutboxPublisher outbox,ObjectMapper json,
                 PlatformTransactionManager manager,OptionGroupServiceTest.Sources specs,Sources control) {
@@ -238,11 +237,11 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
                 return new GoodsCatalogQueryPort.SkuIdentityFact(i.getArgument(2),"G",
                         control.bad?"OTHER":i.getArgument(0),i.getArgument(1),0);
             });
-            OutboxPublisher checked=(event,options) -> {
-                var receipt=outbox.publish(event,options);
+            OutboxPublisher checked=(event,publishing) -> {
+                var receipt=outbox.publish(event,publishing);
                 if(control.fail.get())throw new IllegalStateException("after-publication");return receipt;
             };
-            return new ConfigRevisionServiceImpl(revisions,modifiers,components,groups,items,actions,idem,
+            return new ConfigRevisionServiceImpl(revisions,modifiers,components,options,actions,idem,
                     checked,json,manager,goods,specs,Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"),ZoneOffset.UTC),
                     new BundlePublicationSource(bundles,bundleGroups,choices,control.enabled::get));
         }

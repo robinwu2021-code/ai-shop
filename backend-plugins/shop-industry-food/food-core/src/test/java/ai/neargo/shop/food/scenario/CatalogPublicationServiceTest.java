@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DishPresentation;
@@ -44,8 +45,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.policy.StationPublicationSource;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
 import ai.neargo.shop.food.service.impl.ConfigRevisionServiceImpl;
@@ -81,7 +80,7 @@ class CatalogPublicationServiceTest {
             when(station.currentVersion(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(1L);
             var service = new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class),
                     c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
-                    c.getBean(OptionGroupMapper.class), c.getBean(OptionGroupItemMapper.class),
+                    c.getBean(OptionSpecPort.class),
                     c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class),
                     c.getBean("foodOutboxPublisher", OutboxPublisher.class), c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class), goods, (e, ids) -> List.of(),
@@ -302,8 +301,8 @@ class CatalogPublicationServiceTest {
                 }
             };
             var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierMapper.class),
-                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionGroupMapper.class),
-                    c.getBean(OptionGroupItemMapper.class),c.getBean(ActionLogMapper.class),
+                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionSpecPort.class),
+                    c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),
                     Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,null,null,menus,null,

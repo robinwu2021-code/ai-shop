@@ -1,8 +1,8 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.spi.store.StoreGoodsSnapshotPort;
 import ai.neargo.shop.spi.store.StoreSnapshotSource;
@@ -28,12 +28,12 @@ import java.util.stream.Collectors;
  * 回超集最稳，端上 upsert 结果一样；一家店的菜单通常几百行。
  */
 public class DineMenuSnapshotSource implements StoreSnapshotSource {
-    private final DishMapper dishes;
+    private final DishProfiles dishes;
     private final SalesRestrictionMapper restrictions;
     private final StoreGoodsSnapshotPort goods;
     private final Clock clock;
 
-    public DineMenuSnapshotSource(DishMapper dishes, SalesRestrictionMapper restrictions, StoreGoodsSnapshotPort goods,
+    public DineMenuSnapshotSource(DishProfiles dishes, SalesRestrictionMapper restrictions, StoreGoodsSnapshotPort goods,
                                   Clock clock) {
         this.dishes = dishes;
         this.restrictions = restrictions;
@@ -54,8 +54,7 @@ public class DineMenuSnapshotSource implements StoreSnapshotSource {
     @Override
     public List<Row> page(Scope scope, Window window, int limit) {
         boolean incremental = window.incremental();
-        var goodsNos = DataScopeContext.executeWithoutScope(() ->
-                dishes.snapshotGoodsNos(scope.tenantNo(), scope.entityNo(), incremental));
+        var goodsNos = dishes.goodsNos(scope.entityNo(), incremental);
         var rows = goods.rows(scope, goodsNos, incremental, window.afterKey(), limit);
         if (rows.isEmpty()) return List.of();
         var soldOut = soldOut(scope, rows.stream().map(StoreGoodsSnapshotPort.GoodsRow::skuNo).toList());

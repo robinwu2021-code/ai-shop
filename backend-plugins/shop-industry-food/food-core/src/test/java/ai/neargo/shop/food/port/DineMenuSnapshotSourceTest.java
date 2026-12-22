@@ -9,8 +9,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import tools.jackson.databind.ObjectMapper;
+import ai.neargo.shop.food.policy.DishProfiles;
+import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.spi.store.StoreGoodsSnapshotPort;
 import ai.neargo.shop.spi.store.StoreSnapshotSource;
@@ -28,11 +30,11 @@ class DineMenuSnapshotSourceTest {
 
     @Test
     void sold_out_dish_carries_restriction_ref() {
-        var dishes = mock(DishMapper.class);
+        var dishes = mock(IndustryGoodsPort.class);
         var restrictions = mock(SalesRestrictionMapper.class);
         var goods = mock(StoreGoodsSnapshotPort.class);
         var changed = LocalDateTime.of(2026, 12, 1, 10, 0);
-        when(dishes.snapshotGoodsNos("MAIN", "E1", false)).thenReturn(List.of("G1", "G2"));
+        when(dishes.profiledGoodsNos("E1", "FNB", false)).thenReturn(List.of("G1", "G2"));
         when(goods.rows(eq(SCOPE), eq(List.of("G1", "G2")), eq(false), eq(null), eq(51))).thenReturn(List.of(
                 new StoreGoodsSnapshotPort.GoodsRow("K1", "G1", "牛肉麵", 18000, "C1", "麵食", false, changed),
                 new StoreGoodsSnapshotPort.GoodsRow("K2", "G2", "滷肉飯", 6000, "C2", "飯類", false, changed)));
@@ -41,7 +43,7 @@ class DineMenuSnapshotSourceTest {
         when(restrictions.selectList(any())).thenReturn(List.of(
                 restriction("K1", "FSRS1", 4L, LocalDateTime.of(2026, 12, 2, 0, 0), null), expired));
 
-        var source = new DineMenuSnapshotSource(dishes, restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC));
+        var source = new DineMenuSnapshotSource(new DishProfiles(dishes, new ObjectMapper()), restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC));
         var rows = source.page(SCOPE, new StoreSnapshotSource.Window(null, null, null), 51);
 
         assertEquals("dine-menu", source.kind());
@@ -59,17 +61,17 @@ class DineMenuSnapshotSourceTest {
 
     @Test
     void incremental_includes_deleted_dishes_as_tombstones() {
-        var dishes = mock(DishMapper.class);
+        var dishes = mock(IndustryGoodsPort.class);
         var goods = mock(StoreGoodsSnapshotPort.class);
         var restrictions = mock(SalesRestrictionMapper.class);
-        when(dishes.snapshotGoodsNos("MAIN", "E1", true)).thenReturn(List.of("G9"));
+        when(dishes.profiledGoodsNos("E1", "FNB", true)).thenReturn(List.of("G9"));
         when(goods.rows(eq(SCOPE), eq(List.of("G9")), eq(true), eq("K0"), eq(10))).thenReturn(List.of(
                 new StoreGoodsSnapshotPort.GoodsRow("K9", "G9", "下架菜", 100, null, null, true,
                         LocalDateTime.of(2026, 12, 1, 10, 0))));
         when(restrictions.selectList(any())).thenReturn(List.of(
                 restriction("K9", "FSRS9", 0L, LocalDateTime.of(2026, 12, 1, 0, 0), null)));
 
-        var rows = new DineMenuSnapshotSource(dishes, restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC))
+        var rows = new DineMenuSnapshotSource(new DishProfiles(dishes, new ObjectMapper()), restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC))
                 .page(SCOPE, new StoreSnapshotSource.Window(LocalDateTime.of(2026, 12, 1, 0, 0),
                         LocalDateTime.of(2000, 1, 1, 0, 0), "K0"), 10);
 

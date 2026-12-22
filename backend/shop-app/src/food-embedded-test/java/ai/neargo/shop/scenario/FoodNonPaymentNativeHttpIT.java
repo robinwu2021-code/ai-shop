@@ -409,12 +409,14 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                         "allowedDeviation",
                                         0)));
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM fnb_dish WHERE goods_no=?", Integer.class, goods)
+                        "SELECT COUNT(*) FROM prd_goods WHERE goods_no=? AND industry_code='FNB'",
+                        Integer.class, goods)
                 > 0)
             dishBody.put(
                     "version",
                     sql.queryForObject(
-                            "SELECT version FROM fnb_dish WHERE goods_no=?", Long.class, goods));
+                            "SELECT CAST(JSON_EXTRACT(industry_ext,'$.profileVersion') AS SIGNED)"
+                                    + " FROM prd_goods WHERE goods_no=?", Long.class, goods));
         ok("PUT", "/biz/x/food/stores/" + STORE + "/dishes/" + goods, dishBody, token);
         String recipe = recipe(token, sku);
         String menu =
@@ -1845,7 +1847,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                         "allowedDeviation",
                                         0)));
         var versions =
-                sql.queryForList("SELECT version FROM fnb_dish WHERE goods_no='G0001'", Long.class);
+                sql.queryForList("SELECT CAST(JSON_EXTRACT(industry_ext,'$.profileVersion') AS SIGNED)"
+                        + " FROM prd_goods WHERE goods_no='G0001' AND industry_code='FNB'", Long.class);
         if (!versions.isEmpty()) dish.put("version", versions.getFirst());
         ok("PUT", "/biz/x/food/stores/" + STORE + "/dishes/G0001", dish, token);
         var skus = List.of("SK0001", "SK0002");

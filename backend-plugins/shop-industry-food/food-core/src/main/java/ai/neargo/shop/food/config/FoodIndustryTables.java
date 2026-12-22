@@ -88,11 +88,19 @@ public final class FoodIndustryTables {
                     "fnb_stock_item", "fnb_stock_balance", "fnb_stock_reservation", "fnb_stock_reservation_item",
                     "fnb_stock_command", "fnb_stock_movement", "fnb_return_stock_disposition");
 
-    /** 主库里不再要求的旧表：改名的、合并掉的与直接退役的。 */
+    /**
+     * 并入商品模块的旧表（TDD-餐饮F1商品并入prd）：餐饮经商品模块的端口读写，这些表不再使用。
+     * 私有迁移仍会建，主库里可能还留着，校验器不再要求、也不当作未知表。
+     */
+    public static final Set<String> MOVED_TO_PRODUCT =
+            Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group");
+
+    /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {
         var all = new java.util.HashSet<String>(RENAMED.keySet());
         all.addAll(MERGED);
         all.addAll(DROPPED);
+        all.addAll(MOVED_TO_PRODUCT);
         return Set.copyOf(all);
     }
 }

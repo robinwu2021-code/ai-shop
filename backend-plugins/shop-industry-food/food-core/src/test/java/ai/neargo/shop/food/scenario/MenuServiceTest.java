@@ -153,7 +153,8 @@ class MenuServiceTest extends FoodWriteGuardFixture {
                     template.getMapper(MenuScheduleMapper.class), template.getMapper(MenuExceptionMapper.class),
                     new MenuCompositionSource(template.getMapper(MenuCategoryMapper.class),
                             template.getMapper(MenuItemMapper.class), template.getMapper(MenuItemSkuMapper.class),
-                            template.getMapper(MenuItemOptionGroupMapper.class), catalog),
+                            template.getMapper(MenuItemOptionGroupMapper.class), catalog,
+                            ProductTables.options(template, c.getBean(ObjectMapper.class))),
                     template.getMapper(MenuContextMapper.class), template.getMapper(MenuChannelBindingMapper.class),
                     () -> null);
             action.accept(new Menus(f, service, fail, template, c));
@@ -180,7 +181,7 @@ class MenuServiceTest extends FoodWriteGuardFixture {
                     t.getMapper(MenuScheduleMapper.class), t.getMapper(MenuExceptionMapper.class),
                     new MenuCompositionSource(t.getMapper(MenuCategoryMapper.class), t.getMapper(MenuItemMapper.class),
                             t.getMapper(MenuItemSkuMapper.class), t.getMapper(MenuItemOptionGroupMapper.class),
-                            source.goods), t.getMapper(MenuContextMapper.class),
+                            source.goods, ProductTables.options(t, c.getBean(ObjectMapper.class))), t.getMapper(MenuContextMapper.class),
                     t.getMapper(MenuChannelBindingMapper.class),
                     () -> null, source.currencies);
             var number = service.createMenu("E", "A", "actor", input("Foreign menu"), "create-foreign").configNo();
