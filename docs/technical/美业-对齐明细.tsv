@@ -233,6 +233,7 @@ N702	退款回写	状态	工单 FINISHED	常量	一致
 N702	退款回写	状态	预约 CANCELLED	常量	一致	
 N702	退款回写	状态	占用 RELEASED	字面量	不符	Q19
 N702	退款回写	规则	见问题	见问题	缺	Q18
+N702	退款回写	部分退款	见问题	见问题	缺	Q22
 N703	做过之后的退款与补做	接口	要有	没有	缺	Q20
 N703	做过之后的退款与补做	写表	bty_service_task	不写	缺	Q20
 N901	清过期试排	接口	任务 AppointmentRecoveryJob	有	一致	

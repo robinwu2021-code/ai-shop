@@ -41,7 +41,7 @@ N506	换人接手	待建		参与、服务任务		ind_assignment bty_service_task
 N507	提前结束或只做一部分	待建		服务任务	任务:DONE	bty_service_task				Pocket	接口=缺=Q20；写表=缺=Q20
 N601	关单	已有	POST /biz/x/beauty/work-order/closures	工单、预约	工单:CLOSED 预约:COMPLETED	bty_work_order bty_appointment				Pocket	端=未接=Q14；权限=不符=Q05
 N701	发起退款	已有	零售 POST /biz/store-orders/refunds	退款						Pocket	
-N702	退款回写	已有	事件 STORE_ORDER_REFUNDED	送审、服务任务、工单、预约、资源占用	送审:REFUNDED 任务:VOIDED 工单:VOIDED 工单:FINISHED 预约:CANCELLED 占用:RELEASED	bty_service_submission bty_service_task bty_work_order bty_appointment bty_appointment_item rsv_booking rsv_booking_unit rsv_resource_bucket			IndustryStoreOrderPort.get	—	规则=缺=Q18
+N702	退款回写	已有	事件 STORE_ORDER_REFUNDED	送审、服务任务、工单、预约、资源占用	送审:REFUNDED 任务:VOIDED 工单:VOIDED 工单:FINISHED 预约:CANCELLED 占用:RELEASED	bty_service_submission bty_service_task bty_work_order bty_appointment bty_appointment_item rsv_booking rsv_booking_unit rsv_resource_bucket			IndustryStoreOrderPort.get	—	规则=缺=Q18；部分退款=缺=Q22
 N703	做过之后的退款与补做	待建		退款、服务任务		bty_service_task				Pocket	接口=缺=Q20；写表=缺=Q20
 N901	清过期试排	已有	任务 AppointmentRecoveryJob	预约	版本:EXPIRED	bty_appointment_revision				—	
 N902	恢复直客排位	已有	任务 ReceptionRecoveryJob	接待操作	接待操作:TO_ARRIVE 接待操作:REJECTED	bty_reception_operation				—	
