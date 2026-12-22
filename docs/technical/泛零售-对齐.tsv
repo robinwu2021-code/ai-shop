@@ -114,7 +114,9 @@ GN-P28	接口	POST /biz/goods/save	对上	已实现
 GN-P28	表	prd_goods	对上	已实现	
 GN-P28	表	prd_sku	对上	已实现	
 GN-P28	表	prd_goods_revision	对上	已实现	
+GN-P28	表	prd_catalog_item	对上	已实现	
 GN-P28	方法	MerchantGoodsEditService#save	对上	已实现	
+GN-P28	方法	StoreShelfRows#takeDown	对上	已实现	
 GN-P29	接口	POST /biz/goods/{goodsNo}/submit	对上	已实现	GS-33
 GN-P29	表	prd_goods	对上	已实现	GS-33
 GN-P29	表	prd_goods_revision	对上	已实现	GS-33
@@ -122,19 +124,25 @@ GN-P29	方法	MerchantGoodsEditService#submitForAudit	对上	已实现	GS-33
 GN-P30	接口	POST /biz/goods/{goodsNo}/submit	对上	已实现	
 GN-P30	表	prd_goods	对上	已实现	
 GN-P30	表	prd_goods_revision	对上	已实现	
+GN-P30	表	prd_catalog_item	对上	已实现	
 GN-P30	方法	MerchantGoodsEditService#submitForAudit	对上	已实现	
+GN-P30	方法	StoreShelfRows#openForSale	对上	已实现	
 GN-P31	接口	POST /ops/goods/{goodsNo}/audit	对上	已实现	GS-33、GS-34
 GN-P31	接口	POST /ops/skus/{skuNo}/audit	对上	已实现	GS-33、GS-34
 GN-P31	表	prd_goods	对上	已实现	GS-33、GS-34
 GN-P31	表	prd_goods_revision	对上	已实现	GS-33、GS-34
 GN-P31	表	prd_sku	对上	已实现	GS-33、GS-34
+GN-P31	表	prd_catalog_item	对上	已实现	GS-33、GS-34
 GN-P31	方法	OpsGoodsAuditService#audit	对上	已实现	GS-33、GS-34
+GN-P31	方法	StoreShelfRows#openForSale	对上	已实现	GS-33、GS-34
 GN-P31	方法	PlatformProductService#auditSku	对上	已实现	GS-33、GS-34
 GN-P32	接口	POST /ops/goods/{goodsNo}/audit	对上	已实现	
 GN-P32	接口	POST /ops/skus/{skuNo}/audit	对上	已实现	
 GN-P32	表	prd_goods	对上	已实现	
 GN-P32	表	prd_goods_revision	对上	已实现	
+GN-P32	表	prd_catalog_item	对上	已实现	
 GN-P32	方法	OpsGoodsAuditService#audit	对上	已实现	
+GN-P32	方法	StoreShelfRows#takeDown	对上	已实现	
 GN-P32	方法	PlatformProductService#auditSku	对上	已实现	
 GN-P33	接口	POST /biz/goods/save	对上	已实现	GS-34、GS-36
 GN-P33	表	prd_goods_revision	对上	已实现	GS-34、GS-36
@@ -142,7 +150,9 @@ GN-P33	方法	MerchantGoodsEditService#save	对上	已实现	GS-34、GS-36
 GN-P33	方法	GoodsRevisionService#recordSave	对上	已实现	GS-34、GS-36
 GN-P34	接口	POST /biz/goods/save	对上	已实现	
 GN-P34	表	prd_goods	对上	已实现	
+GN-P34	表	prd_catalog_item	对上	已实现	
 GN-P34	方法	MerchantGoodsEditService#save	对上	已实现	
+GN-P34	方法	StoreShelfRows#takeDown	对上	已实现	
 GN-P35	接口	GET /biz/goods/{goodsNo}/publish-preview	对上	已实现	GS-34
 GN-P35	表	prd_goods	对上	已实现	GS-34
 GN-P35	表	prd_goods_revision	对上	已实现	GS-34
@@ -171,7 +181,11 @@ GN-P39	方法	OpsGoodsQueryService#draftPreviewForOps	对上	已实现
 GN-P40	接口	POST /ops/goods/{goodsNo}/force-off	对上	已实现	GS-35
 GN-P40	接口	POST /ops/skus/{skuNo}/force-off	对上	已实现	GS-35
 GN-P40	表	prd_goods	对上	已实现	GS-35
+GN-P40	表	prd_catalog_item	对上	已实现	GS-35
+GN-P40	表	prd_goods_revision	对上	已实现	GS-35
 GN-P40	方法	OpsGoodsGovernService#forceOff	对上	已实现	GS-35
+GN-P40	方法	OpsGoodsGovernService#platformSuspendGoods	对上	已实现	GS-35
+GN-P40	方法	StoreShelfRows#suspendGoods	对上	已实现	GS-35
 GN-P40	方法	PlatformProductService#forceOffSku	对上	已实现	GS-35
 GN-P41	接口	POST /biz/goods/recognize	对上	已实现	GS-33
 GN-P41	接口	POST /biz/goods/describe	对上	已实现	GS-33
@@ -269,17 +283,18 @@ GN-P59	接口	GET /biz/store/categories	对上	已实现	GS-33、GS-37
 GN-P59	表	prd_store_category	对上	已实现	GS-33、GS-37
 GN-P60	接口	POST /biz/goods/{goodsNo}/toggle	对上	已实现	GS-33、GS-35、GS-36
 GN-P60	表	prd_catalog_item	对上	已实现	GS-33、GS-35、GS-36
-GN-P60	表	prd_store_sku	对上	已实现	GS-33、GS-35、GS-36
 GN-P60	方法	MerchantGoodsToggleService#toggle	对上	已实现	GS-33、GS-35、GS-36
-GN-P60	方法	StoreShelfRows#setOnSale	对上	已实现	GS-33、GS-35、GS-36
+GN-P60	方法	StoreShelfRows#toggle	对上	已实现	GS-33、GS-35、GS-36
 GN-P61	接口	POST /biz/goods/{goodsNo}/toggle	对上	已实现	GS-35
 GN-P61	方法	MerchantGoodsToggleService#toggle	对上	已实现	GS-35
-GN-P61	方法	StoreShelfRows#setOnSale	对上	已实现	GS-35
+GN-P61	方法	StoreShelfRows#toggle	对上	已实现	GS-35
 GN-P62	表	prd_catalog_item	对上	已实现	
 GN-P62	方法	StoreShelfPort#platformOffline	对上	已实现	
 GN-P62	方法	OpsGoodsGovernService#platformOfflineStore	对上	已实现	
+GN-P62	方法	StoreShelfRows#suspendStore	对上	已实现	
 GN-P63	方法	StoreShelfPort#platformRestore	对上	已实现	
 GN-P63	方法	OpsGoodsGovernService#platformRestoreStore	对上	已实现	
+GN-P63	方法	StoreShelfRows#restoreStore	对上	已实现	
 GN-P64	接口	POST /biz/goods/{goodsNo}/store-price	对上	已实现	GS-34、GS-36
 GN-P64	表	prd_store_sku	对上	已实现	GS-34、GS-36
 GN-P64	方法	MerchantGoodsStoreService#saveStorePrice	对上	已实现	GS-34、GS-36
