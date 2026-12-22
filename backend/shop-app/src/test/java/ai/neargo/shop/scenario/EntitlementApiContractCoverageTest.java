@@ -1,7 +1,6 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import ai.neargo.shop.pay.entitlement.dto.ReconciliationViews.DiffView;
 import ai.neargo.shop.support.EntitlementOpenApiExporter;
 import tools.jackson.databind.ObjectMapper;
 import ai.neargo.shop.spi.entitlement.CoreEntitlementInternalApi;
@@ -97,13 +96,12 @@ class EntitlementApiContractCoverageTest {
         assertThat(count).isGreaterThanOrEqualTo(8);
         System.out.println("Core reverse entitlement handlers covered: "+count);
     }
-    @Test void consumerFinancialRecordAndPublicDifferenceDtosCannotExposeInternalPoolsOrCredentials() {
+    @Test void consumerFinancialRecordDtosCannotExposeInternalPoolsOrCredentials() {
         var forbidden=Set.of("principalminor","bonusminor","heldprincipalminor","heldbonusminor","principaldelta",
                 "bonusdelta","authorizationsnapshot","authorizationref","commandsnapshot","paidfactref",
                 "membercode","customersnapshot","receiptdigest","receiptreference","expectedsnapshot","actualsnapshot");
         for(var type:List.of(StoredValuePort.StoreItem.class,StoredValuePort.BalanceView.class,
-                EntitlementQueryPort.EntitlementItem.class,EntitlementQueryPort.EntitlementDetail.class,
-                EntitlementQueryPort.UsageItem.class,EntitlementQueryPort.UsageDetail.class,DiffView.class)) {
+                EntitlementQueryPort.UsageItem.class)) {
             for(var component:type.getRecordComponents()) {
                 assertThat(forbidden).as(type.getSimpleName()+"."+component.getName())
                         .doesNotContain(component.getName().toLowerCase(Locale.ROOT));

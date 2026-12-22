@@ -2,7 +2,8 @@ package ai.neargo.shop.unit;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CursorPage;
-import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import ai.neargo.shop.payclient.StoredValueMerchantQueryAppService;
@@ -27,8 +28,10 @@ class StoredValueMemberSelectionTest {
     @Test void findsRegisteredMemberBeforeAnyStoredValueAccountExistsWithoutCreatingPeople() {
         var person=new PersonPort.PersonView("PERSON","0001","USER","138****0001");
         when(people.findByPhone("13800000001")).thenReturn(Optional.of(person));
-        var member=new MbrMember();member.setMemberNo("MEMBER");member.setPersonNo("PERSON");member.setStatus("ACTIVE");member.setRemark("林女士");
-        when(members.find("ENTITY","PERSON")).thenReturn(Optional.of(member));
+        var member=new MemberVO("MEMBER","PERSON","0001","138****0001","ACTIVE",null,null,null,null,null,null,null,null,
+                false,"林女士",0L,List.of());
+        when(members.list(eq("ENTITY"),argThat(q->"13800000001".equals(q.phone()))))
+                .thenReturn(PageData.of(List.of(member),1,1,1));
         when(accounts.directory(any(),eq("STORE"),eq(List.of("PERSON")),anyString(),isNull(),eq(1))).thenReturn(new CursorPage<>(List.of(),null));
         var service=new StoredValueMemberSelectionService(members,people,codes,accounts,direct);
         var result=service.candidates(ctx,"ENTITY","STORE","13800000001");

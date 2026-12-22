@@ -39,6 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Core owns the immutable business source before reservation, breaking the permit/create dependency cycle. */
 @Service
 public class RechargeIntentServiceImpl implements RechargeIntentService {
+    private static final String PENDING = "PENDING";
+
     private final PmtRechargeIntentMapper intents;
     private final PmtActivityVersionMapper versions;
     private final ObjectProvider<ActivityParticipationPort> participation;
@@ -96,7 +98,7 @@ public class RechargeIntentServiceImpl implements RechargeIntentService {
                 null, store.storeName(), now, now.plusSeconds(900));
         var row = new PmtRechargeIntent(); row.setTenantNo(ctx.tenantNo()); row.setIntentNo(no);
         row.setRechargeNo(plan.rechargeNo()); row.setEntityNo(entity); row.setOperatorNo(ctx.actorNo());
-        row.setRequestKeyHash(hash(key)); row.setPayloadHash(payload); row.setStatus("PENDING");
+        row.setRequestKeyHash(hash(key)); row.setPayloadHash(payload); row.setStatus(PENDING);
         row.setPlanSnapshot(json.writeValueAsString(plan)); row.setCreatedBy(ctx.actorNo());
         row.setUpdatedBy(ctx.actorNo()); row.setCreatedAt(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
         row.setUpdatedAt(row.getCreatedAt());
@@ -104,7 +106,7 @@ public class RechargeIntentServiceImpl implements RechargeIntentService {
         if (row == null) conflict();
         if (created == 0) return replay(row, ctx, entity, payload);
         plan = plan.permitted(participation.getObject().reserve(original, binding));
-        if (intents.save(ctx.tenantNo(), no, "PENDING", json.writeValueAsString(plan)) != 1) conflict();
+        if (intents.save(ctx.tenantNo(), no, PENDING, json.writeValueAsString(plan)) != 1) conflict();
         events.publish(new StoredValueRechargePrepared(ctx.tenantNo(),
                 no, entity, plan.rechargeNo(), now.toEpochMilli()));
         return plan;
@@ -112,6 +114,15 @@ public class RechargeIntentServiceImpl implements RechargeIntentService {
     @Override public RechargeIntentPlan find(String tenant, String no) { return read(intents.find(tenant, no)); }
     @Override public RechargeIntentPlan byRechargeNo(String tenant, String no) {
         return read(intents.byRecharge(tenant, no));
+    }
+    @Override
+    public List<PendingRecharge> pendingAfter(String tenantNo, long afterId, int limit) {
+        return intents.selectList(Wrappers.<PmtRechargeIntent>lambdaQuery()
+                .eq(PmtRechargeIntent::getTenantNo, tenantNo).eq(PmtRechargeIntent::getStatus, PENDING)
+                .gt(PmtRechargeIntent::getId, afterId).orderByAsc(PmtRechargeIntent::getId)
+                .last("LIMIT " + limit)).stream()
+                .map(r -> new PendingRecharge(r.getId(), r.getEntityNo(), r.getOperatorNo(), r.getRechargeNo()))
+                .toList();
     }
     @Override @Transactional("transactionManager")
     public void markSettled(EntitlementContext ctx, String no) {
@@ -126,7 +137,7 @@ public class RechargeIntentServiceImpl implements RechargeIntentService {
             default -> throw BizException.of(ErrorCode.CONFLICT);
         };
         if (status.equals(row.getStatus())) return;
-        if (!"PENDING".equals(row.getStatus()) || !p.rechargeNo().equals(actual.confirmedFactNo())
+        if (!PENDING.equals(row.getStatus()) || !p.rechargeNo().equals(actual.confirmedFactNo())
                 && actual.status() == ActivityParticipationPort.State.CONFIRMED) conflict();
         if (intents.save(ctx.tenantNo(), no, status, row.getPlanSnapshot()) != 1) conflict();
     }

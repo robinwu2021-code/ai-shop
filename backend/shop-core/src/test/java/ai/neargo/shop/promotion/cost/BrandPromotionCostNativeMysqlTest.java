@@ -11,12 +11,13 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.idem.SysIdempotentMapper;
+import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.GenerateStatement;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.RevisionCommand;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.SaveRule;
 import ai.neargo.shop.promotion.dto.ActivityActor;
-import ai.neargo.shop.promotion.mapper.PmtCommandDedupMapper;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
@@ -154,19 +155,22 @@ class BrandPromotionCostNativeMysqlTest {
                     System.getProperty("promotion.cost.mysql.password-file"))).trim());
             db=new JdbcTemplate(ds);
             for(String table:List.of("pmt_brand_cost_fact","pmt_brand_cost_statement","pmt_brand_cost_source",
-                    "pmt_brand_cost_snapshot","pmt_brand_cost_rule","pmt_command_dedup",
+                    "pmt_brand_cost_snapshot","pmt_brand_cost_rule","sys_idempotent",
                     "ord_pay_group","ord_store_order","ord_item"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
             for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))db.execute(sql);
-            String commands=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V484__promotion_version_participation.sql"));
-            db.execute(commands.substring(commands.indexOf("CREATE TABLE pmt_command_dedup")).split(";")[0]);
+            db.execute("CREATE TABLE sys_idempotent(id bigint AUTO_INCREMENT PRIMARY KEY,"
+                    +"idem_key varchar(128) NOT NULL,"
+                    +"endpoint varchar(128) NOT NULL,user_no varchar(64),request_hash varchar(64),result_json text,"
+                    +"created_at datetime NOT NULL,expire_at datetime NOT NULL,"
+                    +"UNIQUE KEY uk_key_endpoint(idem_key,endpoint))");
             db.execute("CREATE TABLE ord_pay_group(tenant_no varchar(32),pay_group_no varchar(64),currency varchar(8),paid_at bigint)");
             db.execute("CREATE TABLE ord_store_order(tenant_no varchar(32),store_order_no varchar(64),pay_group_no varchar(64),currency varchar(8),paid_at bigint)");
             db.execute("CREATE TABLE ord_item(id bigint,tenant_no varchar(32),store_order_no varchar(64),qty int,amount bigint,deleted int)");
             var config=new MybatisConfiguration(); config.setMapUnderscoreToCamelCase(true);
-            config.addMapper(PmtCommandDedupMapper.class);
+            config.addMapper(SysIdempotentMapper.class);
             var factory=new MybatisSqlSessionFactoryBean(); factory.setDataSource(ds); factory.setConfiguration(config);
-            var mapper=new SqlSessionTemplate(factory.getObject()).getMapper(PmtCommandDedupMapper.class);
+            var mapper=new SqlSessionTemplate(factory.getObject()).getMapper(SysIdempotentMapper.class);
             var manager=new DataSourceTransactionManager(ds); tx=new TransactionTemplate(manager);
             var organization=mock(BrandPromotionScopePort.class);
             when(organization.find("MAIN","M1","B1","HQ")).thenReturn(new BrandPromotionScopePort.Brand("M1","B1",
@@ -178,7 +182,8 @@ class BrandPromotionCostNativeMysqlTest {
                             && !((List<?>)call.getArgument(3)).contains(row.getExecutionNo()))
                     .toList());
             refunds=new RefundQuantityFactsPortImpl(json,journal);
-            cost=new BrandPromotionCostServiceImpl(manager,organization,new ActivityCommandDeduplicator(mapper,json),json,
+            var commands=new ActivityCommandDeduplicator(new RequestIdempotencyPortImpl(mapper,json),json);
+            cost=new BrandPromotionCostServiceImpl(manager,organization,commands,json,
                     refunds);
         }
         <T>T run(Supplier<T> action) { return tx.execute(status->action.get()); }

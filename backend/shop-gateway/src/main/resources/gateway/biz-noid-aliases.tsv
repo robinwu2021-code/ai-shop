@@ -480,32 +480,8 @@ POST	/ops/payments/qr-code/disabled	/ops/payments/qr-codes/{qrCode}/disabled	PUT
 GET	/ops/payments/request-log	/ops/payments/request-logs/{requestLogId}
 
 # ── 权益与卡
-GET	/biz/entitlement	/biz/entitlements/{instanceNo}
-GET	/biz/entitlement-issue-batch	/biz/entitlement-issue-batches/{batchNo}
-POST	/biz/entitlement-template/draft	/biz/entitlement-templates/{templateNo}/draft	PUT
-POST	/biz/entitlement-template/issue-policy	/biz/entitlement-templates/{templateNo}/issue-policy	PUT
-POST	/biz/entitlement-template/publish	/biz/entitlement-templates/{templateNo}/publish
-POST	/biz/entitlement-template/status	/biz/entitlement-templates/{templateNo}/status	PUT
-GET	/biz/entitlement-use	/biz/entitlement-uses/{operationNo}
-POST	/biz/entitlement-use/cancel	/biz/entitlement-uses/{operationNo}/cancel
-GET	/mp/entitlement	/mp/entitlements/{instanceNo}
-GET	/mp/entitlement-claim	/mp/entitlement-claims/{intentNo}
 GET	/mp/entitlement-service-order	/mp/entitlement-service-orders/{serviceOrderNo}
-GET	/mp/entitlement-usage/detail	/mp/entitlement-usage/{usageNo}
-POST	/mp/entitlement/activation-quotes	/mp/entitlements/{instanceNo}/activation-quotes
-GET	/mp/entitlement/allowances	/mp/entitlements/{instanceNo}/allowances
-POST	/mp/entitlement/redeem-codes	/mp/entitlements/{instanceNo}/redeem-codes
-GET	/mp/entitlement/usage	/mp/entitlements/{instanceNo}/usage
 POST	/mp/order/entitlement-authorizations	/mp/orders/{orderNo}/entitlement-authorizations
-GET	/ops/pay/entitlement-exception	/ops/pay/entitlement-exceptions/{exceptionNo}
-GET	/ops/pay/entitlement-exception/actions	/ops/pay/entitlement-exceptions/{exceptionNo}/actions
-POST	/ops/pay/entitlement-exception/query-source	/ops/pay/entitlement-exceptions/{exceptionNo}/query-source
-POST	/ops/pay/entitlement-exception/retry-event	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-event
-POST	/ops/pay/entitlement-exception/retry-grant	/ops/pay/entitlement-exceptions/{exceptionNo}/retry-grant
-GET	/ops/pay/entitlement-reconciliation	/ops/pay/entitlement-reconciliations/{reconNo}
-GET	/ops/pay/entitlement-reconciliation/differences	/ops/pay/entitlement-reconciliations/{reconNo}/differences
-POST	/ops/pay/entitlement/freeze	/ops/pay/entitlements/{instanceNo}/freeze
-GET	/ops/pay/entitlement/lifecycle	/ops/pay/entitlements/{instanceNo}/lifecycle
 
 # ── 消息通知
 POST	/mp/message/read	/mp/message/{messageNo}/read

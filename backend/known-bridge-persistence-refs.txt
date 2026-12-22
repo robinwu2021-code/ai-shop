@@ -96,7 +96,6 @@ paybridge.StoreOrderCollectionReconcileJob -> trade.mapper.OfflinePaymentMapper
 paybridge.StoreOrderCollectionReconcileJob -> trade.mapper.TradeMappers$SubOrderMapper
 paybridge.StoreOrderCollectionService -> trade.entity.OrdSubOrder
 paybridge.StoreOrderCollectionService -> trade.mapper.TradeMappers$SubOrderMapper
-paybridge.StoredValueMemberSelectionService -> member.entity.MbrMember
 paybridge.WxConfirmOnSignedConsumer -> trade.entity.OrdSubOrder
 paybridge.WxConfirmOnSignedConsumer -> trade.order.mapper.StoreOrderMapper
 paybridge.WxConfirmReceiveService -> trade.entity.OrdSubOrder
@@ -108,10 +107,6 @@ paybridge.WxPushEventService -> trade.entity.OrdSubOrder
 paybridge.WxPushEventService -> trade.order.mapper.PaymentMapper
 paybridge.WxPushEventService -> trade.order.mapper.StoreOrderMapper
 paybridge.WxShippingUploadService -> trade.entity.TrdShippingUpload
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> promotion.entity.PmtBenefitIntent
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> promotion.entity.PmtRechargeIntent
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> promotion.mapper.PmtBenefitIntentMapper
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> promotion.mapper.PmtRechargeIntentMapper
 paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.entitlement.entity.OrdEntOrderUse
 paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.entitlement.entity.OrdEntServiceOrder
 paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.mapper.EntitlementOrderUseMapper

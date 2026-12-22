@@ -622,29 +622,6 @@ class BizEndpointPermTest {
                     // 只能改库存的角色（配送员、客服）建不了品，也就用不上标准品
                     put("/biz/spu-std", BizPerms.GOODS);
 
-                    // Same resource has read/write methods; registry records the stricter
-                    // permission.
-                    put("/biz/entitlement-templates", BizPerms.ENT_TEMPLATE_WRITE);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/draft",
-                            BizPerms.ENT_TEMPLATE_WRITE);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/publish",
-                            BizPerms.ENT_TEMPLATE_PUBLISH);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/status",
-                            BizPerms.ENT_TEMPLATE_PUBLISH);
-                    put(
-                            "/biz/entitlement-templates/{templateNo}/issue-policy",
-                            BizPerms.ENT_ISSUE_MANAGE);
-                    put("/biz/entitlement-issue-batches", BizPerms.ENT_ISSUE);
-                    put("/biz/entitlement-issue-batches/{batchNo}", BizPerms.ENT_READ);
-                    put("/biz/card-product-bindings", BizPerms.GOODS);
-                    put("/biz/entitlement-uses/preview", BizPerms.ENT_USE);
-                    put("/biz/entitlement-uses", BizPerms.ENT_USE);
-                    put("/biz/entitlement-uses/{operationNo}", BizPerms.ENT_READ);
-                    put("/biz/entitlement-uses/{operationNo}/cancel", BizPerms.ENT_USE);
-                    put("/biz/entitlement-usage", BizPerms.ENT_READ);
                     put("/biz/stored-value/context", BizPerms.SV_PLAN_READ);
                     put("/biz/stored-value/plans", BizPerms.SV_PLAN_MANAGE);
                     put("/biz/stored-value/plans/{planNo}", BizPerms.SV_PLAN_READ);
@@ -682,7 +659,6 @@ class BizEndpointPermTest {
                     put(
                             "/biz/stored-value/recharges/{rechargeNo}/receive",
                             BizPerms.SV_RECHARGE_RECEIVE);
-                    put("/biz/entitlements/{instanceNo}", BizPerms.ENT_READ);
 
                     // ---- 营销与报价：都是对钱的承诺 ----
                     put("/biz/groups", BizPerms.CAMPAIGN);

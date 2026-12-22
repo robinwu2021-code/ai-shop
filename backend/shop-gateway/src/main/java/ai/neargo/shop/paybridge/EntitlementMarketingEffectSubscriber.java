@@ -4,14 +4,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
-import ai.neargo.shop.promotion.dto.BenefitGrantPlan;
 import ai.neargo.shop.promotion.dto.RechargeIntentPlan;
-import ai.neargo.shop.promotion.service.ActivityBenefitIntentService;
 import ai.neargo.shop.promotion.service.RechargeIntentService;
 import ai.neargo.shop.promotion.service.MarketingEffectProjector;
-import ai.neargo.shop.spi.entitlement.DecisionRef.DecisionType;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementGranted;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUsed;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUseReversed;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueCredited;
@@ -38,19 +34,18 @@ public class EntitlementMarketingEffectSubscriber implements OutboxConsumer {
 
     private final ai.neargo.shop.payclient.StoredValuePlanRechargeAppService direct;
     private final RechargeIntentService recharges;
-    private final ActivityBenefitIntentService benefits;
     private final EntitlementMarketingFactsPort pay;
     private final MarketingEffectProjector projection;
     private final ObjectMapper json;
-    public EntitlementMarketingEffectSubscriber(RechargeIntentService recharges,ActivityBenefitIntentService benefits,
+    public EntitlementMarketingEffectSubscriber(RechargeIntentService recharges,
             EntitlementMarketingFactsPort pay,MarketingEffectProjector projection,ObjectMapper json) {
-        this(recharges,benefits,pay,projection,json,null);
+        this(recharges,pay,projection,json,null);
     }
     @Autowired
-    public EntitlementMarketingEffectSubscriber(RechargeIntentService recharges,ActivityBenefitIntentService benefits,
+    public EntitlementMarketingEffectSubscriber(RechargeIntentService recharges,
             EntitlementMarketingFactsPort pay,MarketingEffectProjector projection,ObjectMapper json,
             ai.neargo.shop.payclient.StoredValuePlanRechargeAppService direct){
-        this.recharges=recharges;this.benefits=benefits;this.pay=pay;this.projection=projection;this.json=json;this.direct=direct;
+        this.recharges=recharges;this.pay=pay;this.projection=projection;this.json=json;this.direct=direct;
     }
     private boolean directRecharge(String entity,String no){
         if(direct==null)return false;
@@ -58,14 +53,13 @@ public class EntitlementMarketingEffectSubscriber implements OutboxConsumer {
         catch(ai.neargo.shop.common.BizException e){if(e.errorCode()==ai.neargo.shop.common.ErrorCode.NOT_FOUND)return false;throw e;}
     }
     @Override public boolean supports(String type) {
-        return Set.of("STORED_VALUE_RECHARGE_RECEIVED","STORED_VALUE_CREDITED","ENTITLEMENT_GRANTED",
+        return Set.of("STORED_VALUE_RECHARGE_RECEIVED","STORED_VALUE_CREDITED",
                 "ENTITLEMENT_USED","ENTITLEMENT_USE_REVERSED").contains(type);
     }
     @Override public void consume(SysOutbox row) {
         PayEntitlementEvent event=switch(row.getEventType()) {
             case "STORED_VALUE_RECHARGE_RECEIVED" -> json.readValue(row.getPayload(),StoredValueRechargeReceived.class);
             case "STORED_VALUE_CREDITED" -> json.readValue(row.getPayload(),StoredValueCredited.class);
-            case "ENTITLEMENT_GRANTED" -> json.readValue(row.getPayload(),EntitlementGranted.class);
             case "ENTITLEMENT_USED" -> json.readValue(row.getPayload(),EntitlementUsed.class);
             case "ENTITLEMENT_USE_REVERSED" -> json.readValue(row.getPayload(),EntitlementUseReversed.class);
             default -> throw new IllegalArgumentException("Unsupported marketing source event");
@@ -75,7 +69,6 @@ public class EntitlementMarketingEffectSubscriber implements OutboxConsumer {
                 && event.aggregateType().equals(row.getAggregateType()));
         if(event instanceof StoredValueRechargeReceived e) received(e);
         else if(event instanceof StoredValueCredited e) credited(e);
-        else if(event instanceof EntitlementGranted e) granted(e);
         else if(event instanceof EntitlementUsed e) used(e);
         else if(event instanceof EntitlementUseReversed e) reversed(e);
     }
@@ -97,18 +90,6 @@ public class EntitlementMarketingEffectSubscriber implements OutboxConsumer {
     private void rechargeEffect(PayEntitlementEvent event,RechargeIntentPlan plan,String kind,long amount) {
         projection.recordPayEffect("MAIN",event.eventNo(),plan.permit().activityNo(),plan.permit().entityNo(),
                 plan.permit().storeNo(),kind,amount,plan.permit().currency(),null,at(event));
-    }
-    private void granted(EntitlementGranted event) {
-        if(!"ACTIVITY".equals(event.sourceType())) return;
-        BenefitGrantPlan plan=benefits.find("MAIN",event.sourceNo());
-        var child=plan.grants().stream().filter(g -> g.grantNo().equals(event.grantNo())).findFirst()
-                .orElseThrow(() -> new IllegalStateException("Unknown activity grant contribution"));
-        var decision=plan.decision(child.sourceRef());
-        require(plan.permit()!=null && decision!=null && decision.decisionType()==DecisionType.GRANT_COMMIT
-                && event.entityNo().equals(child.entityNo()) && event.userNo().equals(child.recipientUserNo())
-                && event.templateVersionNo().equals(child.templateVersionNo()));
-        projection.recordPayEffect("MAIN",event.eventNo(),plan.permit().activityNo(),child.entityNo(),
-                plan.permit().storeNo(),"COUPON_ISSUED",null,null,(long)child.quantity(),at(event));
     }
     private void used(EntitlementUsed event) {
         String after="";

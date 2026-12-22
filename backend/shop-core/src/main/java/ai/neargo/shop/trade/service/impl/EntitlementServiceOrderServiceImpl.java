@@ -23,7 +23,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementOrderEvents.UsePrepared;
 import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort.UseFact;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.AssetKind;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.HoldView;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewView;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.State;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseCommand;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
@@ -41,7 +40,6 @@ import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import ai.neargo.shop.trade.dto.ServiceOrderCreate;
-import ai.neargo.shop.trade.dto.ServiceOrderIdentifiedCreate;
 import java.util.function.Supplier;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot.PreviewBinding;
@@ -57,7 +55,6 @@ import ai.neargo.shop.trade.service.EntitlementSourceDecisionService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.OrderBenefitReverse;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -107,12 +104,6 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
         return operationNo(orderNo(ctx, entity, key, json));
     }
     @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public ServiceOrderSnapshot create(EntitlementContext ctx, String entity, ServiceOrderCreate c, String key) {
-        return createInternal(ctx, entity, c.storeNo(), c.items(), key, hash(json.writeValueAsString(c)), false,
-                () -> customers.resolveReference(ctx,
-                        new ReferenceQuery(entity, c.storeNo(), c.customerRef())).userNo());
-    }
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public ServiceOrderSnapshot createMonetary(EntitlementContext ctx, String entity, ServiceOrderCreate c, String key) {
         return createInternal(ctx, entity, c.storeNo(), c.items(), key,
                 hash(json.writeValueAsString(List.of("STORED_VALUE", c))), true,
@@ -122,12 +113,6 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
     public ServiceOrderSnapshot createMonetarySelected(EntitlementContext ctx,String entity,ServiceOrderCreate c,String key,String walletFingerprint){
         ai.neargo.shop.spi.entitlement.ContractChecks.hash(walletFingerprint);
         return createInternal(ctx,entity,c.storeNo(),c.items(),key,hash(json.writeValueAsString(List.of("STORED_VALUE_SELECTED",c,walletFingerprint))),true,()->customers.resolveReference(ctx,new ReferenceQuery(entity,c.storeNo(),c.customerRef())).userNo());
-    }
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public ServiceOrderSnapshot createIdentified(EntitlementContext ctx, String entity,
-                                                 ServiceOrderIdentifiedCreate c, String key) {
-        return createInternal(ctx, entity, c.storeNo(), c.items(), key, hash(json.writeValueAsString(c)), false,
-                c::userNo);
     }
     private ServiceOrderSnapshot createInternal(EntitlementContext ctx, String entity, String storeNo,
             List<ServiceOrderCreate.Line> items, String key, String payload, boolean monetary, Supplier<String> holder) {
@@ -217,23 +202,6 @@ public class EntitlementServiceOrderServiceImpl implements EntitlementServiceOrd
                 || !merchants.entityActive(ctx.tenantNo(), row.getEntityNo()) || store == null || !store.active()
                 || !row.getEntityNo().equals(store.entityNo())) notFound();
         return view.fact();
-    }
-    @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
-    public ServiceOrderSnapshot bindPreview(EntitlementContext ctx, String entity, String store, String no,
-                                            AssetKind kind, PreviewView preview, LocalDate day) {
-        var row = lock(ctx.tenantNo(), no); merchant(row, ctx, entity, store);
-        if (!List.of(AssetKind.PAID_CARD, AssetKind.STORE_EXCHANGE).contains(kind)) unavailable();
-        if (!List.of("CREATED", "PREVIEWED").contains(row.getStatus())
-                || !now().isBefore(row.getDeadline())) conflict();
-        if (!preview.redeemable()) conflict();
-        var view = snapshot(row, json);
-        if (amount(view.fact()) != 0 || preview.unitsToUse() != units(view.fact())) conflict();
-        row.setPreviewSnapshot(json.writeValueAsString(new PreviewBinding(kind, preview, day)));
-        row.setPreviewExpiresAt(LocalDateTime.ofInstant(preview.expiresAt(), ZoneOffset.UTC));
-        row.setStatus("PREVIEWED"); update(row, ctx.actorNo());
-        consent.stageTrustedIntent(ctx.tenantNo(), no, view.fact().source(), preview.previewRef(),
-                preview.snapshotHash(), 0, view.fact().currency(), preview.expiresAt());
-        return snapshot(row, json);
     }
     @Override @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
     public ServiceOrderSnapshot bindMoneyPreview(EntitlementContext ctx, String entity, String store, String no,

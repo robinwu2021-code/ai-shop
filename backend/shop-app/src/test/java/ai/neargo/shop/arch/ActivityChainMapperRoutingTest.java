@@ -34,8 +34,7 @@ class ActivityChainMapperRoutingTest {
             UnifiedActivityManagementMapper.class,
             ai.neargo.shop.promotion.mapper.PmtActivityBudgetMapper.class,
             ai.neargo.shop.promotion.mapper.PmtActivityParticipantMapper.class,
-            ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper.class,
-            ai.neargo.shop.promotion.mapper.MemberCommandDedupMapper.class);
+            ai.neargo.shop.promotion.mapper.UnifiedOrderActivityAccountingMapper.class);
 
     /** 商家活动的范围、人群、组合规则不再有自己的 Mapper：并入版本与范围表（P6-R2） */
     private static final List<String> RETIRED_MAPPERS = List.of(
@@ -79,9 +78,4 @@ class ActivityChainMapperRoutingTest {
         }
     }
 
-    @Test
-    @DisplayName("主库那份防重 Mapper 仍留在主库，由尚未迁移的服务使用")
-    void mainDedupMapperStaysOnTheMainHandle() {
-        assertThat(handlesOf(ai.neargo.shop.promotion.mapper.PmtCommandDedupMapper.class)).isEmpty();
-    }
 }

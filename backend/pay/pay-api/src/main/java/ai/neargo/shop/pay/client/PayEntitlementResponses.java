@@ -8,9 +8,4 @@ public final class PayEntitlementResponses {
     public record PaymentAttemptView(String tenantNo, String orderNo, boolean hasAnyAttempt) {
         public PaymentAttemptView { ContractChecks.id(tenantNo); ContractChecks.id(orderNo); }
     }
-    public record CodeInvalidationView(String userNo, String instanceNo, int revokedCount) {
-        public CodeInvalidationView {
-            ContractChecks.id(userNo); ContractChecks.id(instanceNo); ContractChecks.require(revokedCount >= 0);
-        }
-    }
 }

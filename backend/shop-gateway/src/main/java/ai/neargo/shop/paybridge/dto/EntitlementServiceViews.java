@@ -1,8 +1,6 @@
 package ai.neargo.shop.paybridge.dto;
 
-import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.HoldView;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.PreviewView;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
 import java.time.Instant;
 import java.util.List;
@@ -16,10 +14,7 @@ public final class EntitlementServiceViews {
             return new Operation(value.operationNo(), value.status().name(), value.holdNo(), value.usageNo(),
                     value.occurredAt());
         }
-        public static Operation pending(String no, String status) { return new Operation(no, status, null, null, null);
-        }
     }
-    public record Preview(String operationNo, String orderRef, SourceRef sourceRef, PreviewView preview) { }
     public record Item(String itemNo, String title, int quantity) { }
     public record Asset(String instanceNo, String title, int unitsToUse, Integer remainingAfter) { }
     public record Confirmation(long orderRevision, String quoteRef, String selectionDigest, Instant expiresAt) { }

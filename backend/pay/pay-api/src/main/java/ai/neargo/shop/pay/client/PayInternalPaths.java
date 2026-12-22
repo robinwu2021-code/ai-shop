@@ -72,22 +72,12 @@ public final class PayInternalPaths {
     public static final String ENT_USE_REVERSE = "/internal/pay/entitlement/use/reverse";
     public static final String ENT_USE_REVERSE_QUERY = "/internal/pay/entitlement/use/reverse/query";
     public static final String ENT_USE_QUERY = "/internal/pay/entitlement/use/query";
-    public static final String ENT_QUERY_MINE = "/internal/pay/entitlement/query/mine";
-    public static final String ENT_QUERY_DETAIL = "/internal/pay/entitlement/query/detail";
-    public static final String ENT_QUERY_HISTORY = "/internal/pay/entitlement/query/history";
-    public static final String ENT_QUERY_USAGE = "/internal/pay/entitlement/query/usage";
-    public static final String ENT_QUERY_ALLOWANCES = "/internal/pay/entitlement/query/allowances";
-    public static final String ENT_QUERY_ACTIVATION = "/internal/pay/entitlement/query/activation";
     public static final String ENT_USE_FACTS = "/internal/pay/entitlement/use/facts";
     public static final String ENT_PAYMENT_ATTEMPTS = "/internal/pay/entitlement/payment/attempt-exists";
     public static final String ENT_BATCH_CREATE = "/internal/pay/entitlement/batch/create";
     public static final String ENT_BATCH_GET = "/internal/pay/entitlement/batch/get";
     public static final String ENT_BATCH_RESUME = "/internal/pay/entitlement/batch/resume";
-    public static final String ENT_CODE_ISSUE = "/internal/pay/entitlement/code/issue";
-    public static final String ENT_CODE_RESOLVE = "/internal/pay/entitlement/code/resolve";
-    public static final String ENT_CODE_INVALIDATE = "/internal/pay/entitlement/code/invalidate";
 
-    public static final String ENT_MERCHANT_USAGE = "/internal/pay/entitlement/query/merchant-usage";
 
     private PayInternalPaths() {
     }
@@ -109,19 +99,6 @@ public final class PayInternalPaths {
     public static final String SALE_RESERVE = "/internal/pay/entitlement/sale/reserve";
     public static final String SALE_RELEASE = "/internal/pay/entitlement/sale/release";
     public static final String SALE_QUERY = "/internal/pay/entitlement/sale/query";
-    public static final String EXCEPTIONS_RETRY_EVENT="/internal/pay/entitlement/exceptions/retry-event";
-    public static final String EXCEPTIONS_DEAD_LETTERS="/internal/pay/entitlement/exceptions/dead-letters";
-    public static final String EXCEPTIONS_LIST="/internal/pay/entitlement/exceptions/list";
-    public static final String EXCEPTIONS_GET="/internal/pay/entitlement/exceptions/get";
-    public static final String EXCEPTIONS_RETRY="/internal/pay/entitlement/exceptions/retry-grant";
-    public static final String EXCEPTIONS_SOURCE="/internal/pay/entitlement/exceptions/query-source";
-    public static final String RECON_CHECK="/internal/pay/entitlement/reconciliations/check";
-    public static final String RECON_LIST="/internal/pay/entitlement/reconciliations/list";
-    public static final String RECON_GET="/internal/pay/entitlement/reconciliations/get";
-    public static final String RECON_DIFFS="/internal/pay/entitlement/reconciliations/differences";
-    public static final String EXCEPTIONS_ACTIONS="/internal/pay/entitlement/exceptions/actions";
-    public static final String LIFECYCLE_FREEZE="/internal/pay/entitlement/lifecycle/freeze";
-    public static final String LIFECYCLE_STATE="/internal/pay/entitlement/lifecycle/state";
     public static final String SV_CAPABILITIES="/internal/pay/stored-value/capabilities";
     public static final String LIFECYCLE_EXPIRE="/internal/pay/entitlement/lifecycle/expire";
     public static final String MARKETING_USAGE="/internal/pay/entitlement/marketing/usage-effects";
@@ -130,7 +107,6 @@ public final class PayInternalPaths {
     public static final String SV_PRICING_CAPABILITIES = "/internal/pay/stored-value/capabilities/pricing";
     public static final String ENT_CAPABILITIES = "/internal/pay/entitlement/capabilities";
     public static final String LIFECYCLE_REMINDERS = "/internal/pay/entitlement/lifecycle/expiring-soon";
-    public static final String EXCEPTIONS_LIST_ACROSS = "/internal/pay/entitlement/exceptions/list-scoped";
     public static final String MIGRATION_IMPORT="/internal/pay/entitlement/migration/import";
     public static final String MIGRATION_IMPORT_GET="/internal/pay/entitlement/migration/import/get";
     public static final String MIGRATION_PLAN="/internal/pay/entitlement/migration/plan";

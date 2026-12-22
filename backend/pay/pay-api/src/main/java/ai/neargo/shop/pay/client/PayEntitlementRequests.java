@@ -8,10 +8,7 @@ import ai.neargo.shop.spi.entitlement.EntitlementCatalogPort.ReferenceQuery;
 import ai.neargo.shop.spi.entitlement.EntitlementGrantPort;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort;
-import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
-import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort;
 import ai.neargo.shop.pay.entitlement.dto.IssueBatchViews;
-import ai.neargo.shop.pay.entitlement.dto.CodeViews;
 import java.util.Objects;
 
 /** Internal transport only; public controllers construct trusted scope from the authenticated session. */
@@ -167,45 +164,6 @@ public final class PayEntitlementRequests {
         }
     }
 
-    public record Mine(EntitlementContext context, EntitlementQueryPort.AssetQuery query) {
-        public Mine {
-            Objects.requireNonNull(context);
-            Objects.requireNonNull(query);
-        }
-    }
-
-    public record Detail(EntitlementContext context, EntitlementQueryPort.DetailQuery query) {
-        public Detail {
-            Objects.requireNonNull(context);
-            Objects.requireNonNull(query);
-        }
-    }
-
-    public record UsageHistory(EntitlementContext context,EntitlementQueryPort.UsageHistoryQuery query) {
-        public UsageHistory { Objects.requireNonNull(context);Objects.requireNonNull(query); }
-    }
-
-    public record Usage(EntitlementContext context, EntitlementQueryPort.UsageQuery query) {
-        public Usage {
-            Objects.requireNonNull(context);
-            Objects.requireNonNull(query);
-        }
-    }
-
-    public record Allowances(EntitlementContext context, EntitlementQueryPort.AllowanceQuery query) {
-        public Allowances {
-            Objects.requireNonNull(context);
-            Objects.requireNonNull(query);
-        }
-    }
-
-    public record Activation(EntitlementContext context, EntitlementQueryPort.DetailQuery query) {
-        public Activation {
-            Objects.requireNonNull(context);
-            Objects.requireNonNull(query);
-        }
-    }
-
     public record UseFacts(EntitlementContext context, String entityNo, String operationNo) {
         public UseFacts {
             Objects.requireNonNull(context);
@@ -242,40 +200,5 @@ public final class PayEntitlementRequests {
             ContractChecks.id(batchNo);
             ContractChecks.require(limit >= 1 && limit <= 100);
         }
-    }
-
-    public record CodeIssue(EntitlementContext context, String userNo,
-            String instanceNo, CodeViews.CodeRequest request, String requestKey) {
-        public CodeIssue {
-            Objects.requireNonNull(context);
-            ContractChecks.id(userNo);
-            ContractChecks.id(instanceNo);
-            Objects.requireNonNull(request);
-            ContractChecks.id(requestKey);
-        }
-    }
-
-    public record CodeResolve(EntitlementContext context, String entityNo,
-            String storeNo, String token, String operationNo) {
-        public CodeResolve {
-            Objects.requireNonNull(context);
-            ContractChecks.id(entityNo);
-            ContractChecks.id(storeNo);
-            Objects.requireNonNull(token);
-            ContractChecks.id(operationNo);
-        }
-        @Override public String toString() { return "CodeResolve[token=REDACTED]"; }
-    }
-
-    public record CodeInvalidate(EntitlementContext context, String userNo, String instanceNo) {
-        public CodeInvalidate {
-            Objects.requireNonNull(context);
-            ContractChecks.id(userNo);
-            ContractChecks.id(instanceNo);
-        }
-    }
-
-    public record MerchantUsage(EntitlementContext context, EntitlementQueryPort.BizUsageQuery query) {
-        public MerchantUsage { Objects.requireNonNull(context); Objects.requireNonNull(query); }
     }
 }
