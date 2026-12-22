@@ -28,8 +28,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/cash-shift/(?:current|get|list)"),
             HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
             HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
-            // 门店端实时通知建连（TDD-实时通知模块SSE §2.10）：门店取 X-Store-No，权限码 biz:receive 由控制器判
-            HostRoute.of("POST", "/biz/realtime/stream"),
+            // 门店端实时通知建连与回执（TDD-实时通知模块SSE §2.10）：门店取 X-Store-No，权限码 biz:receive 由控制器判
+            HostRoute.of("POST", "/biz/realtime/(?:stream|ack)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
