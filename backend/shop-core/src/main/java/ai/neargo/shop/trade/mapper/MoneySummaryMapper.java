@@ -24,10 +24,10 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
 
     /**
      * 收款记录里进出的钱。现金整笔退会把原行改成 REVERSED 再记一行负数，所以两种状态都要；CANCELLED 是记错作废的，没收过。
-     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。
+     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。储值充值单独一种方式 {@code SV_RECHARGE}：是预收，不属于订单。
      */
-    @Select("<script>SELECT o.order_channel, o.order_kind, COALESCE(p.method, CASE p.source WHEN 'ONLINE' THEN 'ONLINE'"
-            + " ELSE 'OTHER' END) AS method, p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
+    @Select("<script>SELECT o.order_channel, o.order_kind, CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE'"
+            + " ELSE COALESCE(p.method, CASE p.source WHEN 'ONLINE' THEN 'ONLINE' ELSE 'OTHER' END) END AS method, p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
             + " SUM(CASE WHEN p.amount_minor &gt; 0 THEN p.amount_minor ELSE 0 END) AS collected_minor,"
             + " SUM(CASE WHEN p.amount_minor &lt; 0 AND NOT (p.purpose='REFUND' AND COALESCE(p.note,'')='RETURN')"
             + " THEN -p.amount_minor ELSE 0 END) AS refunded_minor,"
@@ -59,6 +59,7 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     @Select("""
             SELECT entity_no, store_no, received_at AS refunded_at, -amount_minor AS amount_minor FROM ord_payment
             WHERE tenant_no='MAIN' AND deleted=0 AND status='CONFIRMED' AND amount_minor < 0 AND purpose IN ('PAY','REFUND')
+                AND COALESCE(biz_type,'')<>'SV_RECHARGE'
                 AND NOT (purpose='REFUND' AND COALESCE(note,'')='RETURN') AND received_at >= #{from} AND received_at < #{to}
             """)
     List<StoreRefund> storeRefunds(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);

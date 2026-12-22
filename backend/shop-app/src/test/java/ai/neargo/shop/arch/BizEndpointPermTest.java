@@ -690,6 +690,11 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/plan/get", BizPerms.SV_PLAN_READ);
                     put("/biz/stored-value/plan/create", BizPerms.SV_PLAN_MANAGE);
                     put("/biz/stored-value/plan/status/update", BizPerms.SV_PLAN_MANAGE);
+                    put("/biz/stored-value/recharge/create", BizPerms.SV_RECHARGE_CREATE);
+                    put("/biz/stored-value/recharge/receive", BizPerms.SV_RECHARGE_RECEIVE);
+                    put("/biz/stored-value/recharge/cancel", BizPerms.SV_RECHARGE_CREATE);
+                    put("/biz/stored-value/recharge/reverse", BizPerms.SV_REFUND);
+                    put("/biz/stored-value/recharge/get", BizPerms.SV_RECHARGE_READ);
                     // 券是花钱的东西，与看会员不是一件事：店员该能看名单，不该能发券
                     put("/biz/coupons", BizPerms.CAMPAIGN);
                     put("/biz/coupons/{couponNo}", BizPerms.CAMPAIGN);

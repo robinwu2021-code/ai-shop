@@ -4,6 +4,8 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.spi.marketing.StoredValueAccountPort;
 import ai.neargo.shop.user.entity.UsrPerson;
 import ai.neargo.shop.user.entity.UsrPersonMergeLog;
 import ai.neargo.shop.user.mapper.UserMappers.PersonMapper;
@@ -13,6 +15,7 @@ import ai.neargo.shop.user.service.PhoneCrypto;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +42,8 @@ public class PersonServiceImpl implements PersonService {
      */
     private final org.springframework.beans.factory.ObjectProvider<
             ai.neargo.shop.spi.member.MemberEventPort> memberEvents;
+    /** 人档合并后余额跟着走；同样可能没部署 */
+    private final ObjectProvider<StoredValueAccountPort> storedValueAccounts;
 
     /** 人档随账号注销一起作废。取值与 {@code UserServiceImpl.STATUS_DEREGISTERED} 一致 */
     /** 一条 IN 带多少个账号 */
@@ -51,12 +56,14 @@ public class PersonServiceImpl implements PersonService {
                              PhoneCrypto crypto,
                              ai.neargo.shop.user.mapper.UserMappers.UserMapper userMapper,
                              org.springframework.beans.factory.ObjectProvider<
-                                     ai.neargo.shop.spi.member.MemberEventPort> memberEvents) {
+                                     ai.neargo.shop.spi.member.MemberEventPort> memberEvents,
+                             ObjectProvider<StoredValueAccountPort> storedValueAccounts) {
         this.personMapper = personMapper;
         this.mergeLogMapper = mergeLogMapper;
         this.crypto = crypto;
         this.userMapper = userMapper;
         this.memberEvents = memberEvents;
+        this.storedValueAccounts = storedValueAccounts;
     }
 
     /**
@@ -332,6 +339,9 @@ public class PersonServiceImpl implements PersonService {
         logRow.setOperatorNo(operatorNo);
         logRow.setMergedAt(System.currentTimeMillis());
         mergeLogMapper.insert(logRow);
+        // 余额在会员营销库，等这边提交了再搬；没搬成由每天的储值对账补
+        AfterCommit.run("stored-value-merge-person", () -> storedValueAccounts.ifAvailable(
+                port -> port.mergePerson(fromPersonNo, toPersonNo)));
         log.warn("[person] 人档合并 {} → {}（{}），影响会员关系 {} 条",
                 fromPersonNo, toPersonNo, reason, affectedMembers);
     }
