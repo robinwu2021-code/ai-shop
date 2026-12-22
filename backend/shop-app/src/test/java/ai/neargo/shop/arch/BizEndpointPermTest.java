@@ -315,6 +315,11 @@ class BizEndpointPermTest {
                     put("/biz/store-orders/abnormal-payments/return", BizPerms.PAY_REFUND);
                     put("/biz/store-orders", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/offline-import", BizPerms.ORDER_CREATE);
+                    // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、确认报价建单都用建单码；
+                    // 改价与整单人工优惠在服务里按「这一单要不要」另判 biz:order:reprice
+                    put("/biz/store-order/quote/create", BizPerms.ORDER_CREATE);
+                    put("/biz/store-order/quote/get", BizPerms.ORDER_CREATE);
+                    put("/biz/store-order/quote/confirm", BizPerms.ORDER_CREATE);
                     put("/biz/store-orders/{storeOrderNo}", BizPerms.ORDER_VIEW);
                     put("/biz/store-orders/{storeOrderNo}/invoice-data", BizPerms.INVOICE_ISSUE);
                     put("/biz/store-orders/{storeOrderNo}/cancel", BizPerms.ORDER_CREATE);

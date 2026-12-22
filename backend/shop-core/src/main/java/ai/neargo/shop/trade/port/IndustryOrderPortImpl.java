@@ -28,6 +28,10 @@ public class IndustryOrderPortImpl implements IndustryOrderPort {
     @Override public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
         return service.cancelUnpaid(identity, orderNo, reason);
     }
+    @Override public Result cancelUnpaidForStore(Scope scope, String actor, String orderNo, String reason) {
+        return service.cancelUnpaidForStore(scope, actor, orderNo, reason);
+    }
+
     @Override public Result getForStore(Scope scope, String actor, String orderNo) { return service.getForStore(scope, actor, orderNo); }
     @Override public Result query(Identity identity, String key) { return service.query(identity, key); }
     @Override public Result get(Identity identity, String orderNo) { return service.get(identity, orderNo); }

@@ -5,7 +5,7 @@ ai.neargo.commerce.starter.security.CommerceAccessInterceptor	Component	commerce
 ai.neargo.secret.core.CompositeMasterKeyProvider	Component	secret	基座	81	MasterKeyProvider				
 ai.neargo.secret.core.DefaultSecretVault	Component	secret	基座	177	MasterKeyBook MasterKeyProvider				
 ai.neargo.secret.core.MasterKeyBook	Component	secret	基座	104	MasterKeyProvider	MasterKeyMapper			
-archive.impl.ArchiveServiceImpl	Service	shop-store-mybatis	基座	82	AuditLogPort	ArchiveMapper			
+archive.impl.ArchiveServiceImpl	Service	shop-store-mybatis	基座	81	AuditLogPort	ArchiveMapper			
 auth.PasswordHasher	Component	shop-base-auth	基座	90					
 auth.PermChecker	Component	shop-base-auth	基座	165					
 auth.automation.AutomationTicketVerifier	Component	shop-gateway	基座	237				T8	
@@ -151,6 +151,7 @@ content.impl.ContentServiceImpl	Service	shop-core	基座	477	AuditLogPort GoodsQ
 event.AfterCommitNotifications	Component	shop-store-mybatis	基座	175	BrokerProperties MessageBroker				
 event.OutboxEventBus	Component	shop-store-mybatis	基座	315	AfterCommitNotifications BrokerProperties MessageBroker UnifiedOutboxFacade	SysOutboxMapper		T8	
 food.api.FoodBizStoreScope	Component	shop-industry-food/food-web	餐饮	37	FoodRequestScopeValidator StoreDirectoryPort				
+food.api.stream.FoodKdsStreamTransportImpl	Component	shop-industry-food/food-web	餐饮	157	FoodDeviceRefresh FoodKdsService				
 food.api.stream.FoodTableStreamTransportImpl	Component	shop-industry-food/food-web	餐饮	163	FoodDeviceRefresh FoodTableViewService		fnb_check,fnb_check_batch_membership,fnb_check_cart,fnb_check_line_membership,fnb_core_order_binding,fnb_guest_session,fnb_order_batch,fnb_order_line,fnb_return,fnb_service_form,fnb_settlement,fnb_settlement_item,fnb_table,fnb_table_occupancy		
 food.commerce.event.FoodCatalogSourceEventConsumer	Consumer	shop-industry-food/food-commerce	餐饮	147	SourceNoticeService				
 food.commerce.event.FoodChannelFulfillmentEventConsumer	Consumer	shop-industry-food/food-commerce	餐饮	156	ChannelFulfillmentTriggerPort DiningChannelFulfillmentSignalPort		fnb_channel_order_source,fnb_kitchen_event,fnb_kitchen_task,fnb_kitchen_ticket,fnb_order_batch,fnb_order_line,ind_config_revision		
@@ -194,6 +195,7 @@ food.foodclient.RemoteDiningTenderService	PortImpl	shop-industry-food/food-web	�
 food.foodclient.RemoteDiningTransactionRecoveryService	PortImpl	shop-industry-food/food-web	餐饮	25	DiningTransactionRecoveryInternalApi				
 food.foodclient.RemoteDishService	PortImpl	shop-industry-food/food-web	餐饮	80	DishInternalApi				
 food.foodclient.RemoteFoodFeeSourceService	PortImpl	shop-industry-food/food-web	餐饮	62	BusinessOperationsInternalApi				
+food.foodclient.RemoteFoodKdsService	PortImpl	shop-industry-food/food-web	餐饮	101	FoodKdsInternalApi				
 food.foodclient.RemoteFoodPrintService	PortImpl	shop-industry-food/food-web	餐饮	76	FoodPrintFactsInternalApi				
 food.foodclient.RemoteFoodSupportService	PortImpl	shop-industry-food/food-web	餐饮	64	FoodSupportInternalApi				
 food.foodclient.RemoteFoodTableViewService	PortImpl	shop-industry-food/food-web	餐饮	68	FoodTableViewInternalApi				
@@ -332,7 +334,7 @@ invbridge.StockFacts	Component	shop-gateway	基座	94	InventoryGateway
 invbridge.StockReconcileService	Service	shop-gateway	基座	233	DocumentNumberCoordinator InvManagedService MerchantQueryPort StockFacts StockSyncService SyncAction		prd_goods,prd_sellable_rule,prd_sku,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync	T8	
 invbridge.StockSyncAppService	Service	shop-gateway	基座	180	InvManagedService InventoryWritebackService MerchantQueryPort StockFacts StockSyncService		prd_goods,prd_sellable_rule,prd_sku,prd_stock_sync_log,prd_store_category,prd_store_sku,prd_store_stock_sync		
 invbridge.StockSyncSweepJob	Job	shop-gateway	基座	84	InventoryWritebackService JobSupport	StoreStockSyncMapper	prd_store_stock_sync	R2f	
-invbridge.port.RemoteInventoryStockPort	PortImpl	shop-gateway	基座	277	InventoryProductPort OutboxEventBus ReservationHoldTtl ServiceStockRoute	AfterSaleMapper	ord_after_sale,prd_goods,prd_sku,prd_stock_lock	T4,T8	
+invbridge.port.RemoteInventoryStockPort	PortImpl	shop-gateway	基座	283	InventoryProductPort OutboxEventBus ReservationHoldTtl ServiceStockRoute	AfterSaleMapper	ord_after_sale,prd_goods,prd_sku,prd_stock_lock	T4,T8	
 invbridge.port.ServiceExactCalls	Component	shop-gateway	基座	52					
 invbridge.port.ServiceMaterialCatalogPort	Service	shop-gateway	基座	51	ServiceExactCalls				
 invbridge.port.ServiceProductionPort	Service	shop-gateway	基座	56	ServiceExactCalls				
@@ -384,7 +386,6 @@ marketing.attribution.impl.AttributionRuleServiceImpl	Service	shop-core	基座	1
 marketing.attribution.impl.AttributionServiceImpl	Service	shop-core	基座	196	AttributionRuleService	AttributionLogMapper AttributionMapper			
 marketing.attribution.impl.FissionInviteServiceImpl	Service	shop-core	基座	233	CoreMarketingDocumentNumbers CouponGrantService	ActivityMapper AttributionRuleMapper InviteMapper		T8	
 marketing.attribution.impl.FissionServiceImpl	Service	shop-core	基座	210	CoreMarketingDocumentNumbers CouponTemplateService	ActivityMapper InviteMapper		T8	
-marketing.campaign.impl.CampaignServiceImpl	Service	shop-core	基座	332	CoreMarketingDocumentNumbers CouponTemplateService GoodsQueryPort MktCampaign ProductScopeFactsPort	CampaignMapper	prd_catalog_item,prd_category,prd_goods,prd_sku,prd_store_sku	T8	
 marketing.coupon.impl.CouponServiceImpl	Service	shop-core	基座	654	CoreMarketingDocumentNumbers GoodsQueryPort LegacyCouponWriteFencePort MerchantQueryPort StoreOwnershipWritePort UserQueryPort	CouponIssueMapper CouponMapper UserCouponMapper	pmt_user_coupon,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,usr_address	R2f,T8	
 marketing.coupon.impl.OpsCouponServiceImpl	Service	shop-core	基座	270	CoreMarketingDocumentNumbers CouponGrantService CouponTemplateService MerchantQueryPort UserQueryPort	EntIssueBatchMapper EntTemplateMapper EntUsageMapper PmtActivityBudgetMapper	usr_address	T8	
 marketing.group.impl.GroupServiceImpl	Service	shop-core	基座	1248	FulfillmentQueryPort GoodsQueryPort GroupJoinPortImpl GroupOrderPort GroupPickupPort GroupRulePort MerchantGovernPort MerchantQueryPort PickupQueryPort PlatformSwitchPort UserQueryPort	GroupBuyMapper GroupMemberMapper QuoteMapper QuoteRevisionMapper RequestInterestMapper RequestMapper	cmt_pickup_point,ful_group_pickup,mkt_quote_revision,ord_item,ord_status_log,ord_store_order,prd_catalog_item,prd_goods,prd_sku,prd_store_sku,rfq_quote,rfq_request,rfq_request_interest,usr_address	R6,T8	
@@ -409,7 +410,7 @@ member.port.MemberCustomerIdentityPortImpl	PortImpl	shop-core	基座	151	MemberC
 member.port.MemberEventPortImpl	PortImpl	shop-core	基座	30	MemberService				
 member.port.MemberGuestRegistrationPortImpl	PortImpl	shop-core	基座	40	MemberGuestRegistrationService		mbr_guest_registration		
 member.port.MemberQueryPortImpl	PortImpl	shop-core	基座	177	MemberSegmentService MemberTagService PersonPort	MemberMapper			
-member.service.MemberScopeRepository	Component	shop-core	基座	28					
+member.service.MemberScopeRepository	Component	shop-core	基座	83					
 member.service.impl.AudienceResolver	Component	shop-core	基座	253	MemberSegmentService MemberService PersonPort SettingPort UserInboxPort	MemberMapper ReachLogMapper		T8	
 member.service.impl.BrandAudienceSnapshotServiceImpl	Service	shop-core	基座	215	BrandPromotionScopePort MemberIdentityFactsPort MemberScopeRepository UserScopeFactsPort			T8	
 member.service.impl.ExistingMemberGuestRegistration	Component	shop-core	基座	201	MemberGuestCrypto RequestIdempotencyPort			T8	
@@ -419,9 +420,9 @@ member.service.impl.MemberGuestRegistrationServiceImpl	Service	shop-core	基座	
 member.service.impl.MemberLevelServiceImpl	Service	shop-core	基座	258	SettingPort	MemberMapper MemberSourceMapper MemberStoreMapper		T8	
 member.service.impl.MemberReachServiceImpl	Service	shop-core	基座	289	AudienceResolver PersonPort ReachAttribution UserInboxPort UserPushPort	MemberMapper ReachLogMapper ReachTaskMapper		T8	
 member.service.impl.MemberScopeQueryServiceImpl	Service	shop-core	基座	57	MemberScopeRepository				
-member.service.impl.MemberScopeServiceImpl	Service	shop-core	基座	76	MemberIdentityFactsPort MemberOperatingScopePort MemberScopeRepository				
+member.service.impl.MemberScopeServiceImpl	Service	shop-core	基座	77	MemberIdentityFactsPort MemberOperatingScopePort MemberScopeRepository				
 member.service.impl.MemberSegmentServiceImpl	Service	shop-core	基座	325	MemberService	SegmentMapper		T8	
-member.service.impl.MemberServiceImpl	Service	shop-core	基座	913	MemberLevelService MemberTagService MerchantQueryPort PersonPort ReachAttribution	MemberMapper MemberSourceMapper MemberStoreMapper MemberTagMapper ReachLogMapper SettingMapper		T8	
+member.service.impl.MemberServiceImpl	Service	shop-core	基座	915	MemberLevelService MemberTagService MerchantQueryPort PersonPort ReachAttribution	MemberMapper MemberSourceMapper MemberStoreMapper MemberTagMapper ReachLogMapper SettingMapper		T8	
 member.service.impl.MemberTagServiceImpl	Service	shop-core	基座	387	AuditLogPort SettingPort	MemberMapper MemberTagMapper TagMapper		T8	
 member.service.impl.OpsMemberServiceImpl	Service	shop-core	基座	230	AuditLogPort MerchantQueryPort PersonPort	MemberMapper ReachLogMapper ReachTaskMapper SegmentMapper TagMapper		T8	
 member.service.impl.ReachAttribution	Component	shop-core	基座	126	PersonPort SettingPort	MemberMapper ReachLogMapper			
@@ -704,12 +705,13 @@ print.channel.port.artifact.CosPrintArtifactStore	Component	print	基座	142
 print.channel.port.font.PdfBoxFontMetrics	Component	print	基座	54	PdfFontBundle				
 print.channel.port.font.PdfFontBundle	Component	print	基座	47					
 print.channel.port.storage.PrivateLocalArtifactStore	Component	print	基座	180					
-printbridge.BusinessPrintReceiptConsumer	Consumer	shop-gateway	基座	30	BusinessPrintFactService		ord_item,ord_pay_group		
-printbridge.PrintActorFactory	Component	shop-gateway	基座	100		MchStoreMapper			
+printbridge.BusinessPrintReceiptConsumer	Consumer	shop-gateway	基座	30	BusinessPrintFactService		ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_payment,ord_store_order		
+printbridge.PrintActorFactory	Component	shop-gateway	基座	102		MchStoreMapper			
 printbridge.PrintArtifactWakeConsumer	Consumer	print	基座	49	PrintExportWorker SimulationRunner		rfq_request		
 printbridge.PrintControlChangedConsumer	Consumer	print	基座	46	PrintJobCommandService		rfq_request		
 printbridge.PrintFactReadyConsumer	Consumer	print	基座	54	PrintFacade		rfq_request		
-printbridge.port.BusinessPrintSourceFactsPortImpl	PortImpl	shop-gateway	基座	17	BusinessPrintFactService		ord_item,ord_pay_group		
+printbridge.StoreRefundReceiptConsumer	Consumer	shop-gateway	基座	45	BusinessPrintFactService		ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_payment,ord_store_order		
+printbridge.port.BusinessPrintSourceFactsPortImpl	PortImpl	shop-gateway	基座	17	BusinessPrintFactService		ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_payment,ord_store_order		
 printbridge.port.OrderPrintSourceFactsPortImpl	PortImpl	shop-gateway	基座	48	OrderPrintFactService		ord_industry_fulfillment,ord_industry_order_source,ord_pay_group,ord_store_order		
 printing.center.dispatch.PrintAdapterRegistry	Component	print	基座	33					
 printing.center.dispatch.PrintStatePolicy	Component	print	基座	74					
@@ -734,6 +736,7 @@ printing.center.service.impl.PrintOpsServiceImpl	Service	print	基座	89	PrintJs
 printing.center.service.impl.PrintQueryServiceImpl	Service	print	基座	368	PrintJsonCodec PrintSceneRegistry PrintSourceRegistry	AttemptMapper BatchMapper FileExportMapper JobMapper RequestMapper	rfq_request	R6,T8	
 printing.center.service.impl.PrintReprintServiceImpl	Service	print	基座	306	PrintExportFacade PrintJsonCodec PrintOperationService PrintSceneRegistry PrintSourceRegistry PrintSystemSlotPolicy	BatchMapper JobMapper PrinterMapper RequestMapper	rfq_request	R6,T8	
 printing.center.service.impl.PrintRequestServiceImpl	Service	print	基座	101	PrintGenerationRecovery PrintJsonCodec PrintOperationService	BatchMapper RequestMapper	rfq_request	R6	
+printing.center.service.impl.PrintTicketServiceImpl	Service	print	基座	328	PrintFacade PrintJsonCodec PrintReceiptService PrintReprintService PrintSourceRegistry	AttemptMapper BatchMapper JobMapper RequestMapper	ful_batch,rfq_request	R6,T8	
 printing.center.simulation.impl.DefaultPrintSimulationFacade	Service	print	基座	294	LayoutProfileRegistry PrintDocumentCompiler PrintExportFacade PrintJsonCodec PrintLayoutEngine PrintOperationService PrintSceneRegistry PrintSourceRegistry PrintTemplateResolver	JobMapper RequestMapper	rfq_request	R6,T8	
 printing.center.source.PrintSourceRegistry	Component	print	基座	52					
 printing.center.support.PrintAgentSecrets	Component	print	基座	59					
@@ -866,7 +869,7 @@ promotion.service.impl.EntitlementScopeValidationServiceImpl	Service	shop-core	�
 promotion.service.impl.IssuedCouponRules	Component	shop-core	基座	76		CouponVersionMapper PmtActivityScopeMapper			
 promotion.service.impl.MarketingSummaryServiceImpl	Service	shop-core	基座	107	CouponTemplateService PeriodService	ActivityMapper ApplyMapper EntUsageMapper	cmt_period		
 promotion.service.impl.MerchantActivityScopes	Component	shop-core	基座	268		PmtActivityScopeMapper PmtActivityVersionMapper		T8	
-promotion.service.impl.OpsPromotionServiceImpl	Service	shop-core	基座	204	AuditLogPort CoreMarketingDocumentNumbers CouponTemplateService MerchantActivityScopes MerchantQueryPort	ActivityMapper		T8	
+promotion.service.impl.OpsPromotionServiceImpl	Service	shop-core	基座	216	AuditLogPort CoreMarketingDocumentNumbers CouponTemplateService MerchantActivityScopes MerchantQueryPort	ActivityMapper		T8	
 promotion.service.impl.PeriodServiceImpl	Service	shop-core	基座	301	PeriodOrderPort	ActivityMapper PeriodMapper	cmt_period,ord_item,ord_store_order	R6,T8	
 promotion.service.impl.PlatformActivityServiceImpl	Service	shop-core	基座	572	CoreMarketingDocumentNumbers GoodsQueryPort MerchantQueryPort	ActivityMapper EnrollmentGoodsMapper EnrollmentMapper PmtActivityScopeMapper	prd_catalog_item,prd_goods,prd_sku,prd_store_sku	T8	
 promotion.service.impl.PmtCouponServiceImpl	Service	shop-core	基座	968	CoreMarketingDocumentNumbers IssuedCouponRules LegacyCouponSourceFenceService MemberQueryPort PmtCouponVersionPublisher StoreOwnershipWritePort	CouponIssueMapper CouponMapper CouponScopeMapper UserCouponMapper	ord_pay_group,ord_store_order,pmt_user_coupon	R2f,T8	
@@ -920,7 +923,7 @@ trade.order.points.impl.PointsOrderPlacementCoordinatorImpl	Service	shop-core	�
 trade.order.policy.LegacyOrderStateCompatibility	Other	shop-core	基座	149				T7	状态图只由 OrderMachine 导出
 trade.order.policy.PaymentImpactPolicy	Component	shop-core	基座	98	MerchantQueryPort	PaymentMapper StoreOrderMapper	ord_payment,ord_store_order	T2	
 trade.order.printing.OrderPrintFactRecorder	Component	shop-core	基座	397		OrderItemMapper PaymentMapper StoreOrderMapper	ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_store_order	R3,R4,T1,T8	
-trade.order.printing.service.impl.BusinessPrintFactServiceImpl	Service	shop-core	基座	235	OutboxEventBus	OrderItemMapper PaymentMapper PrintFactMapper	ord_item,ord_pay_group	T1,T8	
+trade.order.printing.service.impl.BusinessPrintFactServiceImpl	Service	shop-core	基座	284	OutboxEventBus	OrderItemMapper PaymentMapper PrintFactMapper StoreOrderMapper StoreRefundReceiptMapper	ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_payment,ord_store_order	R3,R4,T1,T2,T8	
 trade.order.printing.service.impl.OrderPrintFactServiceImpl	Service	shop-core	基座	271	OrderPrintFactRecorder OutboxEventBus	PaymentMapper PrintFactMapper StoreOrderMapper	ord_industry_fulfillment,ord_industry_order_source,ord_item,ord_pay_group,ord_store_order	R3,R4,T8	
 trade.order.projection.StoreOrderProjection	Component	shop-core	基座	35		StoreOrderProjectionMapper	ord_create_intent,ord_item,ord_pay_group,ord_store_order	R2c,T1	
 trade.order.projection.StoreOrderProjectionJob	Job	shop-core	基座	66	JobSupport	StoreOrderProjectionMapper	ord_create_intent,ord_item,ord_pay_group,ord_store_order	R2c,T1	
@@ -1003,10 +1006,12 @@ trade.service.impl.AfterSaleRuleServiceImpl	Service	shop-core	基座	199	Setting
 trade.service.impl.AfterSaleServiceImpl	Service	shop-core	基座	2038	AfterSaleLineStore AfterSaleRuleService BasicRefundExecutionService CoreMarketingDocumentNumbers MerchantQueryPort OutboxEventBus PointsRefundResourceService RefundExecutionService RefundableQuery SettlePort StockPort UserQueryPort	AfterSaleMapper OrderItemMapper OrderStatusLogMapper StoreOrderMapper	ord_after_sale,ord_after_sale_item,ord_create_intent,ord_item,ord_pay_group,ord_payment,ord_points_binding,ord_points_command,ord_points_integration_policy,ord_points_refund_binding,ord_points_refund_execution,ord_refund_execution,ord_refund_obligation,ord_status_log,ord_store_order,prd_goods,prd_sku,prd_stock_lock,prd_store_sku,usr_address	T1,T4,T8	按申请/审核/退款执行拆
 trade.service.impl.AiMetricsServiceImpl	Service	shop-core	基座	321		AfterSaleMapper OrderItemMapper StoreOrderMapper	ord_after_sale,ord_item,ord_store_order	T1,T4,T8	
 trade.service.impl.CartServiceImpl	Service	shop-core	基座	281	GoodsQueryPort MerchantQueryPort PurchaseLimitGuard StockPort	CartItemMapper	ord_after_sale,ord_cart_item,ord_item,ord_store_order,prd_catalog_item,prd_goods,prd_sku,prd_stock_lock,prd_store_sku	T1,T8	
+trade.service.impl.CashShiftServiceImpl	Service	shop-core	基座	271	MarketPort MerchantQueryPort	CashShiftMapper	ord_business_day,ord_cash_count,ord_cash_entry,ord_cash_shift,ord_day_close,ord_payment	T1,T2,T8	
 trade.service.impl.ChannelFulfillmentEvidenceStore	Service	shop-core	基座	274	IndustryChannelOrderStore	ChannelFulfillmentEvidenceMapper	ord_channel_admission_guard,ord_channel_fulfillment_evidence,ord_channel_funding_history,ord_channel_import,ord_channel_policy,ord_channel_preparation,ord_channel_quote	R4,T8	
 trade.service.impl.CloseRuleServiceImpl	Service	shop-core	基座	123	SettingPort				
 trade.service.impl.CollectionAttemptsImpl	Service	shop-core	基座	357	StoreOrderSettlementService	SubOrderMapper TerminalPaymentMapper	chn_order,ord_after_sale,ord_after_sale_item,ord_item,ord_payment,ord_price_quote,ord_price_quote_allocation,ord_price_quote_line,ord_store_order,ord_terminal_payment	T8	
 trade.service.impl.CourierTaskServiceImpl	Service	shop-core	基座	48	MerchantOrderService	CourierTaskMapper	ord_after_sale,ord_channel_import,ord_fulfillment,ord_industry_fulfillment,ord_industry_order_source,ord_invoice_request,ord_item,ord_pay_group,ord_payment,ord_status_log,ord_store_order	T3	
+trade.service.impl.DayCloseServiceImpl	Service	shop-core	基座	146	CashShiftService MarketPort MerchantQueryPort	CashShiftMapper	ord_business_day,ord_cash_count,ord_cash_entry,ord_cash_shift,ord_day_close,ord_payment	T1,T2	
 trade.service.impl.EntitlementAuthorizationServiceImpl	Service	shop-core	基座	234	EntitlementAuthorizationProperties	EntitlementAuthorizationMapper OrderItemMapper OrderMapper SubOrderMapper	chn_order,ord_ent_authorization,ord_item,ord_store_order	R2d,R6,T1,T8	
 trade.service.impl.EntitlementOrderQuoteServiceImpl	Service	shop-core	基座	120	EntitlementAuthorizationService EntitlementOrderUseService	EntitlementAuthorizationMapper OrderMapper SubOrderMapper	chn_order,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_item,ord_store_order	R2d,R6	
 trade.service.impl.EntitlementOrderUseServiceImpl	Service	shop-core	基座	292	BrandCouponCostCapturePort EntitlementSourceDecisionService OutboxEventBus	EntitlementAuthorizationMapper EntitlementOrderUseMapper EntitlementPaymentSealMapper OrderItemMapper OrderMapper SubOrderMapper	chn_order,ord_ent_authorization,ord_ent_order_use,ord_ent_payment_seal,ord_ent_source_decision,ord_item,ord_store_order	R2d,R3,R6,T1,T8	

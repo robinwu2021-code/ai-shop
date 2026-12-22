@@ -39,6 +39,7 @@ import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.MenuPricePolicy;
 import ai.neargo.shop.food.policy.MenuPublicationDocuments;
 import ai.neargo.shop.food.policy.MenuSchedulePolicy;
+import ai.neargo.shop.food.policy.PrepayCatalog;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CatalogService;
@@ -444,6 +445,7 @@ public class CatalogServiceImpl implements CatalogService {
         }
         // 套餐里可选的菜不一定在这份菜单上单卖，名称与规格另外取
         var bundleGoods = new HashMap<String, GoodsFact>(current);
+        final boolean prepay = "PREPAY".equals(policy.payPolicy());
         var menuViews = new ArrayList<CatalogMenuVO>();
         var items = new ArrayList<CatalogItemVO>();
         for (var s : selected) {
@@ -471,7 +473,7 @@ public class CatalogServiceImpl implements CatalogService {
                             header.name(),
                             header.priority(),
                             header.exclusiveGroup(),
-                            deps));
+                            prepay ? deps.stream().map(PrepayCatalog::withoutModifiers).toList() : deps));
             for (var category : definition.composition().categories())
                 for (var item : category.items()) {
                     if (!Boolean.TRUE.equals(item.enabled())) continue;
@@ -485,6 +487,15 @@ public class CatalogServiceImpl implements CatalogService {
                                     .filter(d -> item.goodsNo().equals(d.goodsNo()))
                                     .findFirst()
                                     .orElseThrow();
+                    if (prepay && "BUNDLE".equals(dish.dishKind())) continue;
+                    var configured =
+                            frozen.itemOptions().stream()
+                                    .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .optionGroupNos();
+                    var optionNos = prepay ? PrepayCatalog.groups(configured, deps) : configured;
+                    if (optionNos == null) continue;
                     var live = current.get(item.goodsNo());
                     boolean onSale =
                             live != null
@@ -509,12 +520,6 @@ public class CatalogServiceImpl implements CatalogService {
                                         .map(r -> r.recipeNo())
                                         .findFirst()
                                         .orElse(null);
-                        var itemGroups =
-                                frozen.itemOptions().stream()
-                                        .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
-                                        .findFirst()
-                                        .orElseThrow()
-                                        .optionGroupNos();
                         String quoteReason =
                                 "BUNDLE".equals(dish.dishKind())
                                         ? "BUNDLE_QUOTE_REQUIRED"
@@ -522,7 +527,7 @@ public class CatalogServiceImpl implements CatalogService {
                                                 ? "RECIPE_STOCK_UNVERIFIED"
                                                 : !"COUNT".equals(dish.measurement().mode())
                                                         ? "MEASURED_QUOTE_REQUIRED"
-                                                        : !itemGroups.isEmpty()
+                                                        : !optionNos.isEmpty()
                                                                 ? "SELECTION_QUOTE_REQUIRED"
                                                                 : null;
                         var skuView =
@@ -563,12 +568,6 @@ public class CatalogServiceImpl implements CatalogService {
                         }
                         skuViews.add(skuView);
                     }
-                    var optionNos =
-                            frozen.itemOptions().stream()
-                                    .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
-                                    .findFirst()
-                                    .orElseThrow()
-                                    .optionGroupNos();
                     items.add(
                             new CatalogItemVO(
                                     header.menuNo(),

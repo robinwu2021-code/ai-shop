@@ -15,7 +15,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
 
     record Quote(String tenant, String quoteNo, String orderNo, String subNo, String entity, String store,
                  String userNo, String memberNo, int schemaVersion, String currency, long goods, long activity,
-                 long manual, long receivable) {}
+                 long coupon, long manual, long receivable) {}
     record QuoteLine(String tenant, String quoteNo, String quoteLineNo, String sourceLineNo, String pricingUnitRef,
                      int sort, String goodsNo, String skuNo, String title, String taxClass, int qty, long unitPrice,
                      long goods, long activity, long paid) {}
@@ -26,10 +26,11 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Insert("""
         INSERT INTO ord_price_quote(tenant_no,quote_no,entity_no,store_no,subject_no,industry_code,source_system,
           source_type,source_no,channel,quote_phase,currency,engine_spec_version,facts_snapshot,schema_version,
-          goods_minor,activity_discount_minor,manual_discount_minor,receivable_minor,remaining_due_minor,status,retained_ref)
+          goods_minor,activity_discount_minor,coupon_discount_minor,manual_discount_minor,receivable_minor,
+          remaining_due_minor,status,retained_ref)
         VALUES (#{tenant},#{quoteNo},#{entity},#{store},#{userNo},'RETAIL','SELF','SUB_ORDER',#{subNo},'POS',
           'CHECKOUT',#{currency},'POS_SALE_FACTS',JSON_OBJECT('memberNo',#{memberNo},'taxCalculated',FALSE),
-          #{schemaVersion},#{goods},#{activity},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
+          #{schemaVersion},#{goods},#{activity},#{coupon},#{manual},#{receivable},#{receivable},'CONSUMED',#{orderNo})
         """)
     int insertQuote(Quote quote);
 

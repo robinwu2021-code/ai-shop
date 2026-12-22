@@ -21,6 +21,10 @@ public interface IndustryOrderInternalApi {
     @PostExchange(ROOT + "/cancel") Result cancel(@RequestBody Place request);
     @PostExchange(ROOT + "/store/get") Result getForStore(@RequestBody StoreGet request);
     @PostExchange(ROOT + "/store/cancel") Result cancelForStore(@RequestBody StoreCancel request);
+    @PostExchange(ROOT + "/cancel-unpaid") Result cancelUnpaid(@RequestBody CancelUnpaid request);
+    @PostExchange(ROOT + "/store/cancel-unpaid") Result cancelUnpaidForStore(@RequestBody StoreCancelUnpaid request);
+    record CancelUnpaid(Identity identity, String orderNo, String reason) { }
+    record StoreCancelUnpaid(Scope scope, String actorNo, String orderNo, String reason) { }
     record ServicePlace(Command command, String key, String fulfillment, boolean staff) {
         @Override public String toString() { return "IndustryServicePlace[REDACTED]"; }
     }

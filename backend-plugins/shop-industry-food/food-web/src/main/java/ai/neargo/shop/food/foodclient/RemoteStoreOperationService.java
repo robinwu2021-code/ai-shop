@@ -6,6 +6,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.spi.ServiceCalendarInternalApi;
@@ -42,6 +43,13 @@ public class RemoteStoreOperationService implements StoreOperationService {
             CreatePolicyReq req, String key) {
         return invoke(() -> writes.createPolicy(
                 new StorePolicyPublicationInternalApi.Command(entityNo, storeNo, actorNo, key, req)));
+    }
+
+    @Override
+    public OperationVO saveTradingOptions(String entityNo, String storeNo, String actorNo,
+            SaveTradingOptionsReq req, String key) {
+        return invoke(() -> writes.saveTradingOptions(
+                new StorePolicyPublicationInternalApi.TradingOptionsCommand(entityNo, storeNo, actorNo, key, req)));
     }
 
     @Override

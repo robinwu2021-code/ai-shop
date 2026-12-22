@@ -44,6 +44,13 @@ public class InternalStoreOperationPolicyController {
                 command.idempotencyKey());
     }
 
+    @PostMapping(StorePolicyPublicationInternalApi.TRADING_OPTIONS_SAVE_PATH)
+    public OperationVO saveTradingOptions(
+            @Valid @RequestBody StorePolicyPublicationInternalApi.TradingOptionsCommand command) {
+        return service.saveTradingOptions(command.entityNo(), command.storeNo(), command.actorNo(), command.options(),
+                command.idempotencyKey());
+    }
+
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {

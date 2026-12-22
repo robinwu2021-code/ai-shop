@@ -1,24 +1,26 @@
 # TDD-会员模型合并：范围会员并入带范围的 mbr_member
 
-状态：草稿（§2.9 第一期已实现；其余等 §0.1 定）
+状态：草稿（§2.9 第一期已实现；§0.1 已定留空；第二、三期未实现）
 关联需求：零售任务清单 T8.10（会员部分）、T1.9，§14 第 16、17 项，§16；`db-split-manifest.csv` 390–391 行（2026-11-26）
 创建：2026-12-22 · 最后更新：2026-12-22
 
 档位：2（改会员主表的唯一键与会员号，不可逆）。本文是设计；设计库表文件（`docs/technical/design/schema/`）另一个会话在改，本文需要它跟进的改动列在 §2.2，不在这里直接动。
 
-## §0.1 要用户定的
+## §0.1 已定：品牌行、门店行的 `entity_no` 留空
+
+**用户 2026-12-22 定：选 A，留空。** 下面是当时摆出来的三种做法，留作依据。
 
 **品牌范围的会员行，`entity_no` 填什么。** 现有设计文档里没有答案：字段说明只写「所属商家主体号」，连锁设计只写「连锁范围会员：`scope_type` = `BRAND`，成员门店共享」。连锁属于集团、不属于某个主体，一个品牌下的门店可以分属多个主体（加盟），而数据权限按 `entity_no` 过滤。
 
 | 做法 | 数据权限 | 标签、人群、触达口径 | 其它 |
 |---|---|---|---|
-| **A 留空**（建议） | 按主体过滤时品牌行一律看不到；要用品牌行只有一条路：先由范围解析确认「当前门店在这个品牌里」，再按范围读。漏加范围条件的旧查询读不到品牌行，不会重复 | 标签、人群、触达按主体登记，品牌行没有主体，贴不上主体的标签；品牌营销走品牌受众（按范围取人）。与 P2 实施设计「备注与标签不扩张到其他主体」一致 | 品牌换总部主体、门店退出品牌都不用改会员行。先例：`pmt_activity.entity_no` 在品牌归属时允许为空 |
+| **A 留空**（已定） | 按主体过滤时品牌行一律看不到；要用品牌行只有一条路：先由范围解析确认「当前门店在这个品牌里」，再按范围读。漏加范围条件的旧查询读不到品牌行，不会重复 | 标签、人群、触达按主体登记，品牌行没有主体，贴不上主体的标签；品牌营销走品牌受众（按范围取人）。与 P2 实施设计「备注与标签不扩张到其他主体」一致 | 品牌换总部主体、门店退出品牌都不用改会员行。先例：`pmt_activity.entity_no` 在品牌归属时允许为空 |
 | B 填总部主体（`mch_brand.legal_entity_no`） | 总部主体的操作员按主体过滤就能看到品牌行，加盟主体看不到，仍要走范围那条路。于是同一批数据两种进法 | 总部能给品牌行贴总部自己的标签，加盟主体不能，口径不对称 | 总部主体的名单里，同一人的主体行与品牌行会同时出现，全靠每处查询都带范围条件；品牌换总部要改全部品牌行 |
 | C 填入会门店的主体 | 品牌会员只对「他第一次进来的那家主体」可见，对同品牌其它主体不可见，与「成员门店共享」相反 | 同 B，且落在哪个主体取决于偶然 | 门店退出品牌后，行还挂在那个主体上 |
 
-建议 A，并把它写成一条库内约束：`entity_no` 有值当且仅当 `scope_type = 'ENTITY'`，且此时等于 `scope_no`。独立门店范围（`STORE`）的行同样留空：现在每个独立门店会员都同时有主体行和门店行，门店行带主体号的话，重复的风险比品牌行还大。
+按 A 写成一条库内约束：`entity_no` 有值当且仅当 `scope_type = 'ENTITY'`，且此时等于 `scope_no`。独立门店范围（`STORE`）的行同样留空：现在每个独立门店会员都同时有主体行和门店行，门店行带主体号的话，重复的风险比品牌行还大。
 
-定之前，§2.9 只做不依赖这一项的部分。
+第一期不依赖这一项，已实现；第二期按 A 做（`entity_no` 要改成可空，主体行以外不填），还没开始。
 
 ## §0.2 另外两件要知道的
 
@@ -37,7 +39,7 @@
 | AC6 | 存量迁移可回退 | §2.7 |
 | AC7 | 两张旧表退役，按店储值选顾客等接口对端上不变 | §2.8 |
 
-孤立项：没有。品牌行 `entity_no`（§0.1）是 AC2 里唯一没定的一格。
+孤立项：没有。品牌行 `entity_no` 已定留空（§0.1）。
 
 ## §1 现状与影响面
 
@@ -93,7 +95,7 @@
 |---|---|
 | `scope_type` | 非空。`ENTITY`、`BRAND`、`STORE`，取值只从 `ScopeCodes` / `ScopeType` 来（连锁在领域里叫 GROUP，落盘 `BRAND`） |
 | `scope_no` | 非空。主体号、品牌号或门店号 |
-| `entity_no` | §0.1。建议：ENTITY 行等于 `scope_no`，其余为空 |
+| `entity_no` | ENTITY 行等于 `scope_no`，品牌行、门店行为空（§0.1 已定）。按主体登记的数据权限因此看不到范围行，范围行只能按范围读 |
 | `member_no` | 非空、唯一。号里不带范围，范围看列 |
 | `shared_profile` | 品牌行各店共享的资料；现阶段只写空对象 |
 | 指标列（单数、消费、分层、等级） | 只有 ENTITY 行维护。品牌、门店行不记指标：门店往来在 `mbr_store_profile` |
@@ -131,6 +133,8 @@
 | `reason` | `RENUMBER` 重发，`DEDUP` 去重时并到另一行 |
 
 不用「在 `mbr_member` 上加一列旧号」：去重会把多个旧号并到一行，一列装不下。
+
+**第一期没有建这张表，也没有写 `MemberNumbers`**。原因不是 §0.1：代码里出现的表名必须在设计表清单 `db-module-tables.csv` 里（守卫 `DesignTableNameTest`，例外名单 `known-legacy-table-names.txt` 只减不增），而设计文件这一轮由另一个会话在改，本任务不动。等设计文件登记了 `mbr_member_legacy_no`，这一小段可以单独做：建表、实体与 Mapper、`MemberNumbers`、接到收银入口，都不依赖 §0.1。
 
 **一处解析**：`MemberNumbers#current(tenantNo, anyNo)` —— 先按现号查，查不到再查对照。所有接收会员号的入口都过它，约束测试守住（§2.5）。
 
@@ -192,7 +196,7 @@
 
 1. `Wrappers.<MbrMember>lambdaQuery()`、`lambdaUpdate()`、`QueryWrapper<MbrMember>`、`UpdateWrapper<MbrMember>` 只许出现在 `MemberRows`。
 2. 手写 SQL 里以 `FROM`、`JOIN`、`UPDATE` 引到 `mbr_member` 的语句，同一条语句里必须有 `scope_type` 或登记过的范围助手（`MemberRows.`、`memberWhere(`）。
-3. `MemberRows.everyScope()`、`updateEveryScope()` 的调用点登记在 `backend/known-member-every-scope.txt`（待办型，只减不增）：新增一处「不加范围条件」要有人看过。
+3. `MemberRows.everyScope()`、`updateEveryScope()` 的调用点登记在 `backend/shop-app/src/test/resources/member-every-scope-registry.txt`（文件、处数、为什么可以不加范围）：新增一处「不加范围条件」要写明原因，收掉的要删行。它是登记表不是待办清单 —— 按会员号定位一行这类用法是长期合理的，所以没放进只减不增的 `known-*.txt`。
 
 行为测试（AC3）：`MemberScopeRowsTest` —— 同一人在同一主体既有 ENTITY 行又有 BRAND 行、STORE 行时，名单、四层人数、分层重算、受众解析、标签归属、收银机快照、运营端会员页各只出现一次。
 
@@ -224,7 +228,7 @@
 | 8 重发号 | 任务逐人：发新号、写对照、改持号表，一人一个事务，可断点续跑 | 按对照表把号改回去（脚本随任务一起交付） |
 | 9 收 | 两张旧表改名留存，观察一个发版周期后删 | 改回原名 |
 
-第 1、3、4、5、6、9 步的脚本放 `backend/shop-core/src/main/resources/db/n_member/`（会员营销库的模块迁移序列）。**这个序列现在不存在**：`flyway-map.json` 里 `n_member` 的 `sequences` 是空的，库靠设计 DDL 和 `deploy/ume/v2-166-release/` 的手工脚本维护。前置任务：给 `n_member` 建迁移基线并登记进 `flyway-map.json`。基线没建之前，第一期用现行做法：旧主链 `V777__mbr_member_scope.sql`（只为测试库生成）加一份等价的现场脚本，现场脚本由部署的人在发第一期代码**之前**执行 —— 先发代码的话，存量行的 `scope_type` 是空，主体的会员名单会变空。
+第 1、3、4、5、6、9 步的脚本放 `backend/shop-core/src/main/resources/db/n_member/`（会员营销库的模块迁移序列）。**这个序列现在不存在**：`flyway-map.json` 里 `n_member` 的 `sequences` 是空的，库靠设计 DDL 和 `deploy/ume/v2-166-release/` 的手工脚本维护。前置任务：给 `n_member` 建迁移基线并登记进 `flyway-map.json`。基线没建之前，第一期用现行做法：旧主链 `V779__mbr_member_scope.sql`（给本机库与测试库用）加一份等价的现场脚本 `deploy/ume/v2-166-release/64-member-scope-expand.sql`，现场脚本由部署的人在发第一期代码**之前**执行（含改表语句，应用库账号没权限的环境要 root） —— 先发代码的话，存量行的 `scope_type` 是空，主体的会员名单会变空。
 
 现场数据量：12-03 对账时 `n_member.mbr_member` 5 行，两张范围表只在旧库、0 行。所以第 4、5 步在现场大概率是空操作，重发号只涉及个位数会员；设计仍按有数据写。
 
@@ -243,9 +247,10 @@
 
 | 期 | 内容 | 依赖 §0.1 |
 |---|---|---|
-| 一（进行中：调用点已换成 `MemberRows`，在工作区未提交、未编译未测试；迁移、注解 SQL、约束测试、`MemberNumbers` 还没做） | 范围两列进实体与测试库；新入会写 ENTITY；`MemberRows` 与约束测试；主体侧全部查询带范围条件；`mbr_member_legacy_no` 与 `MemberNumbers`，收银入口认旧号 | 否 |
-| 二 | 范围行并入、范围读写改读 `mbr_member`、拉黑语义、两张旧表退役 | 是 |
-| 三 | 重发号任务、收银机快照下发旧号墓碑、运营端按旧号搜 | 否，但排在二之后，一次把两种旧号都换掉 |
+| 一（已实现，见 §6） | 范围两列进实体与测试库；新入会写 ENTITY；`MemberRows` 与约束测试；主体侧全部查询带范围条件 | 否 |
+| 一补（未做，等设计文件登记新表） | `mbr_member_legacy_no` 与 `MemberNumbers`，收银入口认旧号（§2.3） | 否 |
+| 二（未做） | 范围行并入、范围读写改读 `mbr_member`、拉黑语义、两张旧表退役 | 是，已定留空 |
+| 三（未做） | 重发号任务、收银机快照下发旧号墓碑、运营端按旧号搜 | 否，但排在二之后，一次把两种旧号都换掉 |
 
 ## §3 选型
 
@@ -264,7 +269,7 @@
 | 漏加范围条件 | 名单、人数、发券重复 | `MemberRows` + 约束测试；§0.1 选 A 时品牌行还会被数据权限挡住 |
 | 设计 DDL 里会员号、人档两个键不是唯一键 | 并发入会会出重复行（代码靠唯一冲突做幂等） | 第 4 步去重后第 6 步加键；现场是否已有唯一键要现场核 |
 | 平台库与会员营销库不共事务 | 组织行锁不能罩住会员库提交 | 范围唯一键兜底 |
-| 旧主链迁移号 V777 与并行分支撞号 | 合并时冲突 | 合并时顺延，重出测试库 |
+| 旧主链迁移号与并行分支撞号 | 合并时冲突 | 已按 v2 上的分配改用 V779（V777 被风控对齐占用，V778 留给班次钱箱日结） |
 
 ## §5 对账三 · 实现 → 需求（测试）
 
@@ -272,16 +277,49 @@
 |---|---|---|
 | AC1 | `MemberScopeSplitDatabaseMysqlTest`（4 条，本机 MySQL） | 修复前 2 条红（见 §1.2），修复后 4 条绿 |
 | AC2 | 第二期 | — |
-| AC3 | `MemberScopeRowsTest`、`MemberScopeConditionTest` | 见 §6 |
-| AC4 | `MemberNumbersTest` | 见 §6；重发任务在第三期 |
+| AC3 | `MemberScopeRowsTest`（7 条：名单、匹配、按人查、四层人数、详情、分层重算、打标归属、收银机快照与按号查人、运营端会员页、按范围读） | 7 条绿 |
+| AC3 | `MemberScopeConditionTest`（3 条：条件只在 `MemberRows` 里起；手写 SQL 带范围条件；不加范围的调用点都登记过） | 3 条绿 |
+| AC3 | `CustomerReportingMysqlTest`（运营端顾客浏览，本机 MySQL） | 7 条绿（夹具补了范围两列） |
+| AC4 | 没做：`mbr_member_legacy_no` 与 `MemberNumbers` 等设计文件登记新表（§2.3）；重发任务在第三期 | — |
 | AC5–AC7 | 第二、三期 | — |
+
+受众解析（`AudienceResolver`）没有单独的行为用例，靠同一个封装和约束测试守住；`MemberAudienceFlowTest` 12 条照旧绿。
+
+**2026-12-22 在合入本地 v2（836d73e3e）后的提交上跑的一轮**：会员、受众、发券、触达、收银会员、顾客浏览相关 54 个类 308 条：285 条过，18 条跳过，5 条红。
+
+| 仍红的 | 是不是这次带出的 |
+|---|---|
+| `ArchitectureTest.implsMustLiveInDedicatedPackage`、`.serviceMustBeInterface` | 不是。存量两条，点到的类是 `StoreOrderCollection*`、`OnlinePaymentService` |
+| `DesignTableNameTest` | 不是。报的是 `fnb_*`、`mch_login*`、`mch_role_*`、`ord_pay_group` 等，没有会员表；v2 基线上同样红 |
+| `MemberBrandHttpFlowTest`（1 条） | 不是。调支付服务失败；v2 基线上同样红 |
+| `MemberCodeHttpFlowTest.staffNeedsLiveCustomerPermissionAndCannotScanForAnotherStore` | 不是。收回权限后仍放行（期望 70006 得到 0）；v2 基线上同样红 |
+
+跳过的 18 条：`BrandAudienceSnapshotMysqlTest` 7、`BrandCouponApplicationMysqlTest` 5（要 3308 端口的库），`MemberMarketingMysqlDualDatabaseTest` 5（要整套测试切到 MySQL），`ArchitectureTest` 1。前两个类这次只改了构造调用，没有真跑过。
+
+另外：`SchemaDriftTest` 7、`SchemaGeneratorTest` 4、`BrandCodeLiteralTest` 1 都绿；`check-generated-docs.mjs --check` 29 个生成器全部最新；`check-sql-portability.mjs` 没点到 V779；现场脚本 64 在本机按设计 DDL 建的临时库上演练过两遍（第二遍无变化）。
 
 ## §6 对账二 · 设计 → 实现
 
-见文末实现记录。
+第一期（提交 e81b06f62、1844d0697、804e858ec，以及之前的 c726afa6e）：
+
+| 设计 | 实现 | 偏差 |
+|---|---|---|
+| §2.2 `mbr_member` 范围两列 | `V779__mbr_member_scope.sql`（加列、回填）；两份测试库重出；`MbrMember#scopeType/scopeNo` | 旧主链里 `scope_no` 还是可空（回填后非空、加唯一键是 §2.7 第 6 步） |
+| §2.7 第 1 步现场脚本 | `deploy/ume/v2-166-release/64-member-scope-expand.sql`，README 登记为未执行 | 面向按设计 DDL 建的库（两列已在），所以是回填加改列，不是加列；列不在时的备用语句在文末 |
+| §2.4 `MemberRows` | `member/mapper/MemberRows.java`：`ofEntity`、`entityRows`、`ofScope`、`everyScope`、`updateOfEntity`、`updateEveryScope`、`entityNos`、`ENTITY`、`ENTITY_SQL` | 多一个 `entityNos()`（定级任务取有会员的主体号） |
+| §2.4 逐处清单 | `MemberServiceImpl`、`MemberQueryPortImpl`、`AudienceResolver`、`MemberTagServiceImpl`、`MemberReachServiceImpl`、`ReachAttribution`、`MemberLevelServiceImpl`、`MemberCodeResolveServiceImpl`、`OpsMemberServiceImpl` 全部改用 `MemberRows`；`MemberMappers` 两条注解 SQL、`CustomerReportingServiceImpl#memberWhere`、`MemberScopeServiceImpl` 三处手写 SQL 加 `ENTITY_SQL` | `MemberScopeServiceImpl#linkLegacy` 按号读旧会员那一处也加了主体条件（清单里原来只列了两处）；`CustomerReportingServiceImpl#relatedStores` 的三条语句改成各自直接带 `memberWhere`，好让守卫逐条认得出 |
+| §2.4 `create` 写范围 | `MemberServiceImpl#create` 写 `ENTITY` 与 `scope_no=entityNo` | — |
+| §2.5 约束测试 | `MemberScopeConditionTest`；登记表 `member-every-scope-registry.txt`（两个文件 6 处） | 登记表不叫 `known-*`、也不是只减不增（§2.5 已改） |
+| §2.5 行为测试 | `MemberScopeRowsTest` | 没有单独测受众解析 |
+| §2.3 旧号对照与 `MemberNumbers` | 没做 | 见 §2.3：新表要先进设计表清单 |
+| 测试夹具 | `ScopeFixture`、`MemberBrandScopeTest`、`MemberIdentityConflictTest`、`CustomerReportingFixture` 的会员表补范围列 | — |
+
+没有改端点、权限码、i18n、配置项。
 
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
-| 2026-12-22 | 第一步修复提交；本文起草；第一期实现开了头，未完成 |
+| 2026-12-22 | 第一步修复提交；本文起草 |
+| 2026-12-22 | 用户定 §0.1：范围行的 `entity_no` 留空 |
+| 2026-12-22 | 第一期实现并提交（不含旧号对照）；第二、三期未开始 |

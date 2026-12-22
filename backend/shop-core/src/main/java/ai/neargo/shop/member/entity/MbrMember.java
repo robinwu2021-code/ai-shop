@@ -44,6 +44,11 @@ public class MbrMember extends BaseEntity {
     public static final String LEVEL_SLEEPING = "SLEEPING";
 
     private String memberNo;
+
+    /** 范围：ENTITY 主体 / BRAND 品牌 / STORE 独立门店；取值从 {@code ScopeCodes} 来 */
+    private String scopeType;
+    private String scopeNo;
+
     private String entityNo;
     private String personNo;
     private String status;

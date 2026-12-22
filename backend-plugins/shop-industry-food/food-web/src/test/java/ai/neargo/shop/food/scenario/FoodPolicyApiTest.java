@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.CreatePolicyReq;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.SaveCalendarReq;
+import ai.neargo.shop.food.dto.SaveTradingOptionsReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -206,6 +207,10 @@ class FoodPolicyApiTest {
                     assertThat(actor).isEqualTo("staff");
                     assertThat(key).isEqualTo("calendar-original");
                     return new OperationVO("CA1", "SUCCEEDED", req.version()+1, "CAL1");
+                }
+                public OperationVO saveTradingOptions(String entity, String store, String actor,
+                        SaveTradingOptionsReq req, String key) {
+                    return new OperationVO("OP2", "SUCCEEDED", req.version() + 1, "P2");
                 }
                 public OperationVO createPolicy(String entity, String store, String actor,
                         CreatePolicyReq req, String key) {

@@ -4,6 +4,7 @@ import static ai.neargo.shop.member.service.MemberScopeRepository.s;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.service.MemberScopeModels;
 import ai.neargo.shop.member.service.MemberScopeRepository;
 import ai.neargo.shop.member.service.MemberScopeService;
@@ -37,10 +38,10 @@ public class MemberScopeServiceImpl implements MemberScopeService {
   });
  }
  public MemberScopeModels.ScopeMember require(String tenant,String entity,String store,String no){var scope=scope(tenant,entity,store);var member=db.member(db.one("SELECT * FROM mbr_scope_member WHERE tenant_no=? AND scope_member_no=? AND scope_type=? AND scope_no=? AND deleted=0",tenant,no,scope.scopeType(),scope.scopeNo()));identity(tenant,member.customerNo());
-  if(!"BLOCKED".equals(member.status())&&db.one("SELECT member_no FROM mbr_member WHERE tenant_no=? AND entity_no=? AND person_no=? AND deleted=0 AND status NOT IN ('ACTIVE','LEAD')",tenant,entity,member.customerNo())!=null)return new MemberScopeModels.ScopeMember(member.scopeMemberNo(),member.customerNo(),member.scopeType(),member.scopeNo(),member.firstStoreNo(),"BLOCKED");
+  if(!"BLOCKED".equals(member.status())&&db.one("SELECT member_no FROM mbr_member WHERE "+MemberRows.ENTITY_SQL+" AND tenant_no=? AND entity_no=? AND person_no=? AND deleted=0 AND status NOT IN ('ACTIVE','LEAD')",tenant,entity,member.customerNo())!=null)return new MemberScopeModels.ScopeMember(member.scopeMemberNo(),member.customerNo(),member.scopeType(),member.scopeNo(),member.firstStoreNo(),"BLOCKED");
   return member;}
  public void linkLegacy(String tenant,String legacyNo,String memberNo,String sourceStore,String actor){db.write(()->{
-  var member=db.member(db.one("SELECT * FROM mbr_scope_member WHERE tenant_no=? AND scope_member_no=? AND deleted=0",tenant,memberNo));var old=db.one("SELECT * FROM mbr_member WHERE tenant_no=? AND member_no=? AND deleted=0",tenant,legacyNo);
+  var member=db.member(db.one("SELECT * FROM mbr_scope_member WHERE tenant_no=? AND scope_member_no=? AND deleted=0",tenant,memberNo));var old=db.one("SELECT * FROM mbr_member WHERE "+MemberRows.ENTITY_SQL+" AND tenant_no=? AND member_no=? AND deleted=0",tenant,legacyNo);
   if(old==null||!member.customerNo().equals(s(old,"person_no")))throw BizException.of(ErrorCode.CONFLICT);
   if(db.one("SELECT link_no FROM mbr_scope_legacy_link WHERE tenant_no=? AND legacy_member_no=? AND scope_member_no=?",tenant,legacyNo,memberNo)==null){var row=db.base(tenant,actor);row.put("link_no",BizKey.next(BizKey.MEMBER_SCOPE_LINK));row.put("legacy_member_no",legacyNo);row.put("scope_member_no",memberNo);row.put("migration_no","P2_VERIFIED_STORE");row.put("identity_evidence",db.encode(Map.of("kind","CANONICAL_PERSON_AND_STORE","sourceStoreNo",sourceStore)));row.put("status","VERIFIED");db.insert("mbr_scope_legacy_link",row);}return null;});}
  public void claim(String tenant,String customer){var person=identity(tenant,customer);if(person.userNo()==null)throw BizException.of(ErrorCode.CONFLICT);db.update("UPDATE mbr_scope_member SET status='ACTIVE',updated_at=?,updated_by='SYSTEM',version=version+1 WHERE tenant_no=? AND customer_no=? AND status='LEAD' AND deleted=0",Timestamp.from(Instant.now()),tenant,customer);}
@@ -53,7 +54,8 @@ public class MemberScopeServiceImpl implements MemberScopeService {
    // Compare historical business keys across V224 and V545 collations without folding distinct identifiers.
    for (var old : db.rows("""
        SELECT m.* FROM mbr_member m
-       WHERE m.tenant_no = ? AND m.entity_no = ? AND m.deleted = 0
+       WHERE m.""" + MemberRows.ENTITY_SQL + """
+          AND m.tenant_no = ? AND m.entity_no = ? AND m.deleted = 0
          AND (m.first_store_no = ? OR EXISTS (
              SELECT 1 FROM mbr_store_profile ms
              WHERE ms.tenant_no = ? AND ms.entity_no = ? AND ms.store_no = ? AND ms.deleted = 0

@@ -59,6 +59,24 @@ public final class UnbilledBatchReceivable {
         }
     }
 
+    /** 已核准的整行退菜各退了多少；退加料、套餐里一项的不算。 */
+    public Map<String, BigDecimal> returnedLines(FnbOrderBatch batch) {
+        var result = new HashMap<String, BigDecimal>();
+        for (var head : returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getEntityNo, batch.getEntityNo())
+                .eq(FnbReturn::getBatchNo, batch.getBatchNo())
+                .eq(FnbReturn::getStatus, "APPROVED"))) {
+            for (var item : returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
+                    .eq(FnbReturnItem::getEntityNo, batch.getEntityNo())
+                    .eq(FnbReturnItem::getReturnNo, head.getReturnNo())
+                    .isNull(FnbReturnItem::getComponentNo))) {
+                result.merge(item.getFoodLineNo(), item.getQty(), BigDecimal::add);
+            }
+        }
+        return result;
+    }
+
     public Batch read(FnbOrderBatch batch) {
         String frozen = batch.getFrozenRequest();
         if (frozen == null) throw conflict();
