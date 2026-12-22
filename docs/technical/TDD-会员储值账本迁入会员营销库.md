@@ -1,6 +1,6 @@
 # TDD-会员储值账本迁入会员营销库
 
-> 状态：**待用户确认，未动代码** · 创建 2026-12-22 · 档位：2（所属库变更，动库表和端点）
+> 状态：**已确认（用户 2026-12-23：Q1–Q9 都按建议），实现中** · 创建 2026-12-22 · 档位：2（所属库变更，动库表和端点）
 > 需求：[PRD-美业储值](../requirements/PRD-美业储值.md) §一至§六 · 决策：[ADR-073](./ADR/ADR-073-储值账本归会员营销库.md)
 > 任务：[会员营销-任务清单](./会员营销-任务清单.md) 库-12、接口-09
 > 代码基线：ai-shop `67ddff7f5`，near-pay `e5bc0c80f`（只读）。**没有连任何数据库**；现场数据一律写成待核项。
@@ -27,7 +27,7 @@
 | Q8 | 旧库里的余额怎么办。2026-10-24 的发布记录写着 2 个账户、合计 36000 最小货币单位 | **先只读核对；是测试数据就留档不搬，是真实顾客就逐笔搬** | 这是唯一不能猜的一项。见 §2.8 |
 | Q9 | 发票在充值时开还是消费时开；预收款有没有监管要求 | **充值不开，消费时按订单开。上线前请会计和法务确认** | 两头都开会重复。我没有查证两岸的现行规定，这条不能当作合规结论 |
 
-Q1、Q2、Q4、Q5、Q6 影响表和接口，要在开工前定。Q8、Q9 最晚在开放办理前定。
+Q1–Q9 用户 2026-12-23 都按建议定了。Q9 上线前还要请会计和法务确认。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -163,10 +163,10 @@ Q1、Q2、Q4、Q5、Q6 影响表和接口，要在开工前定。Q8、Q9 最晚�
 
 | 库 | 号 | 内容 |
 |---|---|---|
-| `n_member` | 建议占 **V8、V9** | V8 建 6 张表；V9 改 `ent_use_intent`。任务清单没给储值分号，V2–V7 和 V10 起都已分出去 |
-| `n_trade` | 建议 **V10 之后**，开工时再定 | `ord_payment`、`ord_terminal_payment` 只改列注释和取值。V9 已被小票列宽占用 |
+| `n_member` | **V11、V12** | V11 建 6 张表；V12 改 `ent_use_intent`。V8 是平台补贴，V9、V10 归次卡与生日 |
+| `n_trade` | **V12** | `ord_payment`、`ord_terminal_payment` 只改列注释和取值。V11 是集单、求团迁表 |
 
-Flyway 按号顺序执行。如果 V10 先上线，再加 V8 会被拒绝或跳过，所以合并前要与 I 线、G 线核对先后。
+Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过，所以一次发版要把号连着发完。
 新表直接按规范写：时间 `datetime(3)`，金额 `_amount`。`ent_*` 旧列暂时还是 `_minor`，由库-14 统一改名。
 建表要有建表权限的账号先执行，应用账号没有权限。
 
@@ -354,7 +354,7 @@ POST /mp/stored-value/payment/confirm
 | 步 | 做什么 | 主要文件 | 依赖 | 怎么退回 |
 |---|---|---|---|---|
 | **1 清旧接口** | 删 93 个接口和它们独用的远程客户端、契约、端口；连锁模块去掉储值影响检查 | 删 `BizBrandStoredValueActivityController`、`BizBrandFinancialChangeController`、`BizStoredValue{Activity,BrandActivation,GovernanceCapability,Issuer,IssuerOperations,Migration,Policy,Report,Settlement,Wallet}Controller`；改 `BizStoredValueController`、`BizMemberScopeController`、`Chain*Impl`、`ShopStoreMemberRoutes` | Q2 | 还原提交 |
-| **2 建表和方案** | 6 张表、`ent_use_intent` 两处改动、方案 4 个接口 | 新增 `db/n_member/V8`、`V9`；`storedvalue/{entity,mapper}`、`StoredValuePlanService`；改 `ddl-target/07-n_member.sql` | Q1、Q4、Q5、Q6 | 空表留着，不影响旧功能 |
+| **2 建表和方案** | 6 张表、`ent_use_intent` 两处改动、方案 4 个接口 | 新增 `db/n_member/V11`、`V12`；`storedvalue/{entity,mapper}`、`StoredValuePlanService`；改 `ddl-target/07-n_member.sql` | Q1、Q4、Q5、Q6 | 空表留着，不影响旧功能 |
 | **3 充值** | 建单、收款、入账、撤销、恢复；人档合并时余额跟着走 | 新增 `StoredValueRechargeService`、`StoredValuePostingService`、`StoredValueRecoveryJob`；改 `OfflineRecordServiceImpl`、`OfflinePaymentMapper`、`OfflineRecordInvoiceSourcePortImpl` | 2 | 关充值开关 |
 | **4 查询** | B 端 4 个、顾客端 3 个 | 新增 `StoredValueQueryService` | 3 | 还原提交 |
 | **5 付款** | 发起、确认、撤回、恢复；付清判断加储值来源 | 新增 `StoredValuePaymentService`、`StoredValueAllocationPolicy`、`StoredValueTenderPortImpl`、`StoredValueConfirmExpireJob`；改 `StoreOrderSettlementServiceImpl`、`CollectionEntry`、`CollectionAttemptsImpl`、`ord_*` 列注释 | 3 | 关付款开关 |
