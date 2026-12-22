@@ -118,6 +118,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -125,6 +126,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 
 /**
  * 交易主干实现。下单链路严格按 TDD-backend §7.1 的八步走。
@@ -217,6 +219,13 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
     private DocumentNumberCoordinator documentNumbers;
     private static final String CURRENCY_CNY = "CNY";
     private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** 收款走 near-pay 收单 v2（TDD-订单支付改走near-pay收单v2）：币种要与门店市场一致，一张支付单只归一家门店 */
+    @Value("#{'${shop.pay.acquiring.mode:legacy}' == 'v2'}")
+    private boolean acquiringV2;
+
+    @Autowired
+    private PricingMarketPolicy marketPolicy;
 
     private final PaymentMapper orderMapper;
     private final StoreOrderMapper subOrderMapper;
@@ -736,7 +745,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         // 预览不落库、不锁库存：用户可能在结算页反复改地址与履约方式。
         // 但**优惠要按下单时同一套规则算**，否则结算页显示的金额和实付对不上
         Discounts discounts = discountsOf(cmd, split, userNo);
-        return split.toVO(discounts, pickups, remainingOf(split, userNo), storeNamesOf(split))
+        return split.toVO(discounts, pickups, remainingOf(split, userNo), storeNamesOf(split), currencyOf(split))
                 .withDiscountLines(discountLinesOf(discounts))
                 // 优惠选项与最省组合（批 2）：只在预览算，下单时按顾客提交的选择走
                 .withOffers(offersOf(cmd, split, userNo, discounts))
@@ -1864,7 +1873,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
         order.setGoodsAmount(split.goodsAmount());
         order.setFreightAmount(split.freightAmount());
         order.setDiscountAmount(discounts.total());
-        order.setCurrency(CURRENCY_CNY);
+        // 积分单的草稿与付款凭证按 CNY 核对，两边保持一致
+        order.setCurrency(pointsStaged ? CURRENCY_CNY : currencyOf(split));
         /*
          * 线下支付落 WAIT_OFFLINE_PAY：钱还没收到，**不能算已支付** ——
          * 直接落 PAID 的话，商家一旦收不到钱，退款链路要去退一笔平台从没收过的钱。
@@ -2326,6 +2336,15 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                 basePayMinor, pointsRequestHash(userNo, cmd), candidates, subOrderNos, paymentStores);
     }
 
+    /** 商城单的币种：收单 v2 按主体所在市场取（near-pay 建单、入账都核对）；旧接口维持 CNY */
+    private String currencyOf(Split split) {
+        if (!acquiringV2) return CURRENCY_CNY;
+        List<String> found = split.groups().stream().map(Group::merchantNo).distinct()
+                .map(entity -> marketPolicy.require(entity).currency()).distinct().toList();
+        if (found.size() != 1) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        return found.getFirst();
+    }
+
     private static String pointsRequestHash(String userNo, CreateOrderCommand cmd) {
         try {
             byte[] body = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
@@ -2538,7 +2557,8 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
                     accepted.draft().paymentStores());
         } else {
             open = new SettlePort.PaymentOpen(orderNo, order.getUserNo(), null, channel,
-                    order.getPayAmount() == null ? 0L : order.getPayAmount(), payDescription(orderNo));
+                    order.getPayAmount() == null ? 0L : order.getPayAmount(), payDescription(orderNo),
+                    acquiringV2 ? order.getCurrency() : CURRENCY_CNY, List.of());
         }
         openPayOrder(order, open);
         var init = settlePort.initPayment(open);
@@ -4048,20 +4068,15 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
          * @param pickups 这一单每家商家配到的自提点（自提单才有）。
          *     确认页据它按取货点分组 —— 两家配到同一个点要合并成一组，
          *     按商家分会让人以为要跑两趟
+         * @param storeNames 门店号 → 店名：子单段头显示门店名（ADR-031）
          */
         OrderVO toVO(Discounts discounts, java.util.Map<String, PickupPick> pickups,
-                     Map<String, Quota> quotas) {
-            return toVO(discounts, pickups, quotas, Map.of());
-        }
-
-        /** @param storeNames 门店号 → 店名：子单段头显示门店名（ADR-031） */
-        OrderVO toVO(Discounts discounts, java.util.Map<String, PickupPick> pickups,
-                     Map<String, Quota> quotas, Map<String, String> storeNames) {
+                     Map<String, Quota> quotas, Map<String, String> storeNames, String currency) {
             List<OrderVO> children = groups.stream().map(g -> new OrderVO(
                     null, null, OrdOrder.WAIT_PAY, null, g.merchantNo, g.merchantName,
                     g.lines.stream().map(l -> itemOf(l, g.merchantNo, quotas)).toList(),
                     OrderVO.Amount.of(g.goodsAmount(), g.freight,
-                            discounts.of(g.merchantNo, g.storeNo()), 0L, CURRENCY_CNY),
+                            discounts.of(g.merchantNo, g.storeNo()), 0L, currency),
                     // 预览还没有单，收件人与预约时间自然也没有；自提点是**已经配好的那个**
                     null,
                     pickups.containsKey(g.key()) ? pickups.get(g.key()).pickupNo() : null,
@@ -4079,7 +4094,7 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             return new OrderVO(null, null, OrdOrder.WAIT_PAY, null, null, null,
                     children.stream().flatMap(c -> c.items().stream()).toList(),
                     OrderVO.Amount.of(goodsAmount(), freightAmount(),
-                            discounts.total(), 0L, CURRENCY_CNY),
+                            discounts.total(), 0L, currency),
                     null, null, null, null, 0L, null, null, null, null, null, List.of(), children,
                 // 买家昵称只在商家侧下发（B12）——C 端自己就是买家，不需要
                 null,
@@ -4463,6 +4478,11 @@ public class OrderServiceImpl implements OrderService, LegacyCouponOrderPricingS
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (PayModes.ONLINE.equals(payMode)) {
+            if (acquiringV2) {
+                // near-pay 收单 v2 一张支付单只归一家门店，本形态又没有分账：多门店的线上单付不了，下单时就拒
+                PaymentImpactPolicy.requireSingleStore(split.groups().stream()
+                        .map(group -> storeOfMerchant.get(group.key())).toList());
+            }
             return payMode;   // 线上不受四层约束，见 PayModePort#availablePayModes
         }
         PaymentImpactPolicy.requireSingleStore(split.groups().stream()
