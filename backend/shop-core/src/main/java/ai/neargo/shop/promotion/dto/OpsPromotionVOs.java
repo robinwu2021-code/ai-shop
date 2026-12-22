@@ -1,5 +1,7 @@
 package ai.neargo.shop.promotion.dto;
 
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO.SkipReason;
+import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import java.util.List;
 
 /** 运营侧的券与活动视图（P8）。 */
@@ -52,5 +54,22 @@ public final class OpsPromotionVOs {
                                 String status, String endedReason, List<String> flags,
                                 int quotaReleased, String storeNo, Long startAt, Long endAt,
                                 int goodsCount, int categoryCount, String documentNo) {
+    }
+
+    /**
+     * 运营看到的一次发券。
+     *
+     * @param issueMode   {@code SINGLE_USER} 平台发给一个人 / {@code TARGETED} 商家按人群批量发
+     * @param targetDesc  发给一个人时填的说明；批量发放为空
+     * @param segmentNo   批量发放选的是一个人群时的人群号
+     * @param audiences   批量发放选的受众项（取或）；发给一个人时为空数组
+     * @param skipped     跳过多少人，原因分项在 {@code skipReasons}
+     * @param maxExposureAmount 这一批最多会花掉多少
+     */
+    public record OpsCouponIssueVO(String issueNo, String documentNo, String couponNo, String title,
+                                   String entityNo, String entityName, String issueMode, String targetDesc,
+                                   String segmentNo, List<AudienceItem> audiences, int planned, int issued,
+                                   int skipped, List<SkipReason> skipReasons, long maxExposureAmount,
+                                   String currency, String operatorNo, long issuedAt) {
     }
 }

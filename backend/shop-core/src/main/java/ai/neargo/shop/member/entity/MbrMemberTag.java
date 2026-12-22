@@ -11,12 +11,15 @@ import lombok.Setter;
 @TableName("mbr_member_tag")
 public class MbrMemberTag extends BaseEntity {
 
+    /** 按沉睡天数自动打上的，{@link #taggedBy} 记它；人回来了只去掉这些，商家手工打的不动 */
+    public static final String BY_SYSTEM = "SYSTEM";
+
     private String entityNo;
     private String memberNo;
     private String tagNo;
     private String tagType;
 
-    /** 谁打的。系统标签为空 */
+    /** 谁打的：经办人号，自动打的是 {@link #BY_SYSTEM} */
     private String taggedBy;
 
     private Long taggedAt;

@@ -3,11 +3,16 @@ package ai.neargo.shop.portal.ops;
 import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsActivityVO;
+import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponIssueVO;
 import ai.neargo.shop.promotion.dto.OpsPromotionVOs.OpsCouponVO;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.promotion.approval.EnrollmentApprovalSubject;
+import ai.neargo.shop.promotion.service.OpsCouponIssueService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,6 +39,8 @@ public class OpsPromotionController {
     private final OpsPromotionService opsPromotionService;
     private final ai.neargo.shop.promotion.service.PlatformActivityService platformService;
 
+    private final OpsCouponIssueService couponIssues;
+
     private EnrollmentApprovalSubject enrollmentApproval;
 
     @Autowired(required = false)
@@ -42,7 +49,9 @@ public class OpsPromotionController {
     }
 
     public OpsPromotionController(OpsPromotionService opsPromotionService,
-                                  ai.neargo.shop.promotion.service.PlatformActivityService platformService) {
+                                  ai.neargo.shop.promotion.service.PlatformActivityService platformService,
+                                  OpsCouponIssueService couponIssues) {
+        this.couponIssues = couponIssues;
         this.opsPromotionService = opsPromotionService;
         this.platformService = platformService;
     }
@@ -97,6 +106,16 @@ public class OpsPromotionController {
     @GetMapping("/ops/promotion/coupons")
     public List<OpsCouponVO> coupons(@RequestParam(required = false) String entityNo) {
         return opsPromotionService.coupons(entityNo);
+    }
+
+    /** 发券记录：平台发给单个人的、商家批量发的都在（{@code /ops/coupon-issues} 只有前一种） */
+    @PreAuthorize("@perm.can('" + Perms.MARKETING_COUPON_READ + "')")
+    @GetMapping("/ops/promotion/coupon-issue/list")
+    public PageData<OpsCouponIssueVO> couponIssues(@RequestParam(required = false) String entityNo,
+                                                   @RequestParam(required = false) String couponNo,
+                                                   @RequestParam(defaultValue = "1") @Min(1) long page,
+                                                   @RequestParam(defaultValue = "20") @Min(1) @Max(100) long size) {
+        return couponIssues.list(entityNo, couponNo, page, size);
     }
 
     /** O6 全平台活动：归属、受众、限量 */

@@ -30,6 +30,24 @@
       "method": "GET",
       "path": "/biz/coupon/usage/list",
       "task": "T3.10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/member/order/list",
+      "task": "会员营销 接口-06"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/member/coupon/list",
+      "task": "会员营销 功能-03"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/member-tag/idle-rule/update",
+      "task": "会员营销 功能-15"
     }
   ]
 }

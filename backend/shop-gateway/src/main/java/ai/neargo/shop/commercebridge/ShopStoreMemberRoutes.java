@@ -203,6 +203,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/appointment-slots/[A-Za-z0-9_-]{1,64}/close"),
             // 会员、标签、分群、设置、触达
             HostRoute.of("GET,POST,PUT", "/biz/(?:members|member-tags|member-segments|member-reach)(?:/.*)?"),
+            HostRoute.of("GET", "/biz/member/(?:order|coupon)/list"),
+            HostRoute.of("POST", "/biz/member-tag/idle-rule/update"),
             HostRoute.of("GET,PUT", "/biz/member-settings"),
             HostRoute.of("GET", "/biz/member-grade/get"),
             HostRoute.of("POST", "/biz/member-grade/(?:publish|stop)"),

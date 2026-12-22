@@ -505,3 +505,5 @@ ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAI
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;
+-- 会员营销库 V2：自动打标签的沉睡天数
+ALTER TABLE mbr_tag ADD COLUMN IF NOT EXISTS auto_idle_days int DEFAULT NULL;

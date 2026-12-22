@@ -61,8 +61,7 @@ public class MemberTagServiceImpl implements MemberTagService {
                         .eq(MbrTag::getEntityNo, entityNo)
                         .ne(MbrTag::getStatus, MbrTag.MERGED)
                         .orderByAsc(MbrTag::getId)).stream()
-                .map(t -> new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(),
-                        countOf(t.getTagNo())))
+                .map(this::vo)
                 .toList();
     }
 
@@ -75,7 +74,8 @@ public class MemberTagServiceImpl implements MemberTagService {
         for (MbrMemberTag r : rows) {
             MbrTag t = byNo(r.getTagNo());
             if (t != null) {
-                out.add(new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(), 0));
+                out.add(new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(), 0,
+                        t.getAutoIdleDays()));
             }
         }
         return out;
@@ -373,7 +373,7 @@ public class MemberTagServiceImpl implements MemberTagService {
 
     private TagVO vo(MbrTag t) {
         return new TagVO(t.getTagNo(), t.getName(), t.getTagType(), t.getStatus(),
-                countOf(t.getTagNo()));
+                countOf(t.getTagNo()), t.getAutoIdleDays());
     }
 
     private int intSetting(String key, int fallback) {

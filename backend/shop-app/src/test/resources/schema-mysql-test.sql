@@ -26971,5 +26971,7 @@ ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
+ALTER TABLE mbr_tag ADD COLUMN auto_idle_days int DEFAULT NULL
+$$
 SET SESSION sql_mode = DEFAULT
 $$

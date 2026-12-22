@@ -26,6 +26,7 @@ import ai.neargo.shop.member.mapper.MemberMappers.MemberSourceMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberStoreMapper;
 import ai.neargo.shop.member.mapper.MemberMappers.SettingMapper;
 import ai.neargo.shop.member.service.MemberGradeService;
+import ai.neargo.shop.member.service.MemberPurchaseService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.spi.user.PersonPort;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -96,6 +97,7 @@ public class MemberServiceImpl implements MemberService {
     /** 权益等级：单数、消费一变就重新定级 */
     private final MemberGradeService grades;
     private final ReachAttribution reachAttribution;
+    private final MemberPurchaseService purchases;
     private final ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper;
 
     public MemberServiceImpl(MemberMapper memberMapper, MemberStoreMapper storeMapper,
@@ -110,7 +112,9 @@ public class MemberServiceImpl implements MemberService {
                              ai.neargo.shop.member.service.MemberLevelService levelService,
                              MemberGradeService grades,
                              ReachAttribution reachAttribution,
-                             ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper) {
+                             ai.neargo.shop.member.mapper.MemberMappers.ReachLogMapper reachLogMapper,
+                             MemberPurchaseService purchases) {
+        this.purchases = purchases;
         this.grades = grades;
         this.reachAttribution = reachAttribution;
         this.reachLogMapper = reachLogMapper;
@@ -668,9 +672,8 @@ public class MemberServiceImpl implements MemberService {
                 newThisMonth++;
             }
         }
-        // unlinkedBuyers 由应用层用订单数与会员数的差额算（会员域不认识订单表），这里给 0
-        return new MemberStatsVO(neu, regular, loyal, sleeping, reachable, newThisMonth, 0,
-                levelComputedAt());
+        return new MemberStatsVO(neu, regular, loyal, sleeping, reachable, newThisMonth,
+                purchases.unlinkedBuyers(entityNo, null), levelComputedAt());
     }
 
     /** 门店口径的四个数字。可触达与本月新增仍按人算 —— 那两个与门店无关 */
@@ -707,8 +710,8 @@ public class MemberServiceImpl implements MemberService {
                 newThisMonth++;
             }
         }
-        return new MemberStatsVO(neu, regular, loyal, sleeping, reachable, newThisMonth, 0,
-                levelComputedAt());
+        return new MemberStatsVO(neu, regular, loyal, sleeping, reachable, newThisMonth,
+                purchases.unlinkedBuyers(entityNo, storeNo), levelComputedAt());
     }
 
     @Override
