@@ -44,9 +44,9 @@ public class BizCatalogController {
         this.service = service; this.stores = stores; this.scope = scope;
     }
 
-    /** Existing goods permission grants local-scope preview at the server's current instant only. */
+    /** Goods or order-view permission grants local-scope preview at the server's current instant only. */
     @GetMapping("/biz/x/food/stores/{storeNo}/catalog")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.GOODS + "','" + BizPerms.ORDER_VIEW + "')")
     public CatalogVO read(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @ModelAttribute CatalogQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("orderSource", "fulfillment", "channelBindingNo"));

@@ -6,11 +6,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.DiningSessionTableVO;
 import ai.neargo.shop.food.dto.DiningSessionVO;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.OperationVO;
+import ai.neargo.shop.food.dto.SessionCommands;
+import ai.neargo.shop.food.dto.SessionRejectionVO;
 import ai.neargo.shop.food.dto.TableTokenVO;
+import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.server.api.InternalDiningSessionController;
 import ai.neargo.shop.food.server.config.FoodInternalSecurityConfiguration;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -34,7 +38,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 class InternalDiningSessionApiTest {
     final WebApplicationContextRunner runner=new WebApplicationContextRunner().withUserConfiguration(Host.class)
             .withPropertyValues("shop.food.enabled=true","shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY);
-    @Test void allFiveRoutesUseServiceTokenAndReturnRawTypedObjects() {
+    @Test void allRoutesUseServiceTokenAndReturnRawTypedObjects() {
         runner.run(c -> {
             var mvc=mvc(c);String common="\"entityNo\":\"E\",\"storeNo\":\"A\"";
             String actor=",\"actorNo\":\"staff\",\"tableNo\":\"T1\",\"idempotencyKey\":\"original\"";
@@ -43,7 +47,9 @@ class InternalDiningSessionApiTest {
                     new String[]{DiningSessionInternalApi.REVOKE_PATH,"{"+common+actor+",\"request\":{\"version\":0,\"reason\":\"撤销\"}}","$.operation.status"},
                     new String[]{DiningSessionInternalApi.RESOLVE_PATH,"{\"tableToken\":\"raw\"}","$.tableNo"},
                     new String[]{DiningSessionInternalApi.START_PATH,"{"+common+",\"buyerNo\":\"buyer\",\"idempotencyKey\":\"original\",\"request\":{\"tableToken\":\"raw\"}}","$.accessToken"},
-                    new String[]{DiningSessionInternalApi.END_PATH,"{\"sessionNo\":\"S1\",\"accessToken\":\"short\",\"buyerNo\":\"buyer\",\"idempotencyKey\":\"original\"}","$.operation.status"})) {
+                    new String[]{DiningSessionInternalApi.END_PATH,"{\"sessionNo\":\"S1\",\"accessToken\":\"short\",\"buyerNo\":\"buyer\",\"idempotencyKey\":\"original\"}","$.operation.status"},
+                    new String[]{DiningSessionInternalApi.WAITING_PATH,"{"+common+",\"query\":{\"page\":1,\"size\":20}}","$.records[0].waitingSince"},
+                    new String[]{DiningSessionInternalApi.REJECT_PATH,"{"+common+",\"actorNo\":\"staff\",\"idempotencyKey\":\"original\",\"request\":{\"sessionNo\":\"S1\",\"version\":0}}","$.status"})) {
                 mvc.perform(post(item[0]).header(InternalHttp.TOKEN_HEADER,"wire").with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system()).contentType(MediaType.APPLICATION_JSON)
                         .content(item[1])).andExpect(status().isOk()).andExpect(jsonPath(item[2]).exists())
                         .andExpect(jsonPath("$.code").doesNotExist());
@@ -83,6 +89,12 @@ class InternalDiningSessionApiTest {
                             if(method.getName().equals("startSession")) {
                                 assertThat(args[2]).isEqualTo("buyer");assertThat(args[4]).isEqualTo("original");
                                 return new DiningSessionVO("S1","short",expiry,null);
+                            }
+                            if(method.getName().equals("waitingSessions"))
+                                return PageData.of(List.of(new WaitingSessionVO("S1",0L,"T1",expiry)),1,1,20);
+                            if(method.getName().equals("rejectSession")) {
+                                assertThat(args).containsExactly("E","A","staff",new SessionCommands.Reject("S1",0L),"original");
+                                return new SessionRejectionVO("S1",1L,"REJECTED");
                             }
                             assertThat(args[2]).isEqualTo("T1");assertThat(args[3]).isEqualTo("staff");
                             assertThat(args[5]).isEqualTo("original");
