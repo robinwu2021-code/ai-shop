@@ -56,7 +56,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         return DataScopeContext.executeWithoutScope(() -> {
             var head = policies.selectOne(BtyStorePolicy.beautyQuery()
                     .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, entityNo)
-                    .eq(BtyStorePolicy::getStoreNo, currentStoreNo).eq(BtyStorePolicy::getStatus, "ACTIVE"));
+                    .eq(BtyStorePolicy::getStoreNo, currentStoreNo).eq(BtyStorePolicy::getStatus, BtyStorePolicy.ACTIVE));
             if (head == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
             var version = versions.selectOne(BtyStorePolicyVersion.beautyQuery()
                     .eq(BtyStorePolicyVersion::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicyVersion::getEntityNo, entityNo)
@@ -123,7 +123,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
             head.setPolicyNo(BizKey.next("BTP"));
             head.setStoreNo(store);
             head.setCurrentPolicyVersionNo(versionNo);
-            head.setStatus("ACTIVE");
+            head.setStatus(BtyStorePolicy.ACTIVE);
             head.setVersion(1L);
             policies.insert(head); // Stable store unique key arbitrates first creation; no empty locking query.
             revision = 1;

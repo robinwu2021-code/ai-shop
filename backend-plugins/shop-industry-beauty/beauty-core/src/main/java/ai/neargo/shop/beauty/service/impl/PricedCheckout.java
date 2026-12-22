@@ -169,7 +169,7 @@ public final class PricedCheckout {
         }
         AppointmentPersistence.require(order.getVersion() == source.sourceVersion()
                 && !Boolean.TRUE.equals(order.getScopeFrozen())
-                && List.of(BtyWorkOrder.OPEN, BtyWorkOrder.IN_SERVICE).contains(order.getStatus()));
+                && BtyWorkOrder.WORKING.contains(order.getStatus()));
         var open = db.read(() -> open(entity, store, number));
         AppointmentPersistence.require(!open.isEmpty());
         var priced = new TreeMap<String, StorePrices.Price>();

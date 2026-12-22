@@ -67,7 +67,7 @@ public final class AppointmentCoordinator {
                     revision.getChangeNo(), BtyAppointmentArrangement.REJECTED, outcome.rejection(), null, actorNo,
                     now) == 1);
             if ("CREATE".equals(action)) {
-                root.setStatus("CANCELLED");
+                root.setStatus(BtyAppointment.CANCELLED);
                 AppointmentPersistence.require(db.roots.updateById(root) == 1);
             }
         } else {
@@ -80,9 +80,9 @@ public final class AppointmentCoordinator {
             root.setCurrentRevision(revision.getArrangementRevision());
             db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
             if (release) {
-                root.setStatus("NO_SHOW".equals(action) ? "NO_SHOW" : "CANCELLED");
+                root.setStatus("NO_SHOW".equals(action) ? BtyAppointment.NO_SHOW : BtyAppointment.CANCELLED);
             } else {
-                root.setStatus("RECEPTION_CHANGE".equals(action) ? "ARRIVED" : "CONFIRMED");
+                root.setStatus("RECEPTION_CHANGE".equals(action) ? BtyAppointment.ARRIVED : BtyAppointment.CONFIRMED);
                 root.setHoldNo(holdNo);
                 arrange(root, revision);
             }
@@ -156,14 +156,14 @@ public final class AppointmentCoordinator {
     /** 改约试算时记回的那条已确认占用：只有已确认的预约可以改约。 */
     public BeautyBooking.Target replacement(BtyAppointment root) {
         access.root(root, true);
-        AppointmentPersistence.require("CONFIRMED".equals(root.getStatus()));
+        AppointmentPersistence.require(BtyAppointment.CONFIRMED.equals(root.getStatus()));
         return currentHold(root).target();
     }
 
     /** 到店后改：已到店、还没开单。 */
     public BeautyBooking.Target replacementForReception(BtyAppointment root) {
         access.root(root, true);
-        AppointmentPersistence.require("ARRIVED".equals(root.getStatus())
+        AppointmentPersistence.require(BtyAppointment.ARRIVED.equals(root.getStatus())
                 && db.read(() -> db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(),
                         root.getAppointmentNo())) == 0);
         return currentHold(root).target();

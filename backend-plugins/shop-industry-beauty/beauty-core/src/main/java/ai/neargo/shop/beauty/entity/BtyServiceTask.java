@@ -18,6 +18,8 @@ public class BtyServiceTask extends BaseEntity {
     public static final String PAUSED = "PAUSED";
     public static final String DONE = "DONE";
     public static final String VOIDED = "VOIDED";
+    /** 还没做完的任务状态，供注解 SQL 用：{@code status IN (${@...BtyServiceTask@UNFINISHED_SQL})}。 */
+    public static final String UNFINISHED_SQL = "'" + PENDING + "','" + IN_SERVICE + "','" + PAUSED + "'";
     /** 不是任务状态：送审投影里「还在向零售建单」的状态短值。 */
     public static final String SOURCE_PENDING = "TO_SOURCE";
     /** 可信经营主体数据域。 */
