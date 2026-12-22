@@ -74,7 +74,8 @@ public class BizOfflineRecordController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             @RequestBody @Valid RecordBody body) {
         return records.record(scope(), new RecordCmd(key, body.amountMinor(), body.currency(), body.method(),
-                body.orderNo(), body.bizNo(), body.note(), body.receivedAt() == null ? null : body.receivedAt().toInstant()));
+                body.orderNo(), body.bizNo(), body.note(), body.receivedAt() == null ? null : body.receivedAt().toInstant(),
+                body.splitShareNo()));
     }
 
     /** 本店记录，按实收时间倒序、游标翻页；读复用收款查看码。 */
@@ -141,7 +142,11 @@ public class BizOfflineRecordController {
                 SecurityUtils.currentUserNo());
     }
 
-    /** 记一笔的请求体。金额只收 JSON 整数（不把 480.5 截成 480）。 */
+    /**
+     * 记一笔的请求体。金额只收 JSON 整数（不把 480.5 截成 480）。
+     *
+     * @param splitShareNo 分帐时收的是哪一份（须带 orderNo），金额必须正好等于这一份还没收的
+     */
     public record RecordBody(
             @JsonProperty(required = true) @JsonDeserialize(using = MinorAmountDeserializer.class)
                     @Positive @Max(99_999_999_999L) long amountMinor,
@@ -150,7 +155,8 @@ public class BizOfflineRecordController {
             @Size(min = 1, max = 64) String orderNo,
             @Pattern(regexp = "[A-Za-z0-9_.:-]{1,64}") String bizNo,
             @Size(max = 100) String note,
-            OffsetDateTime receivedAt) {
+            OffsetDateTime receivedAt,
+            @Pattern(regexp = "[A-Za-z0-9]{1,32}") String splitShareNo) {
         /** 未知字段（含 storeNo、recordedBy、旧字段 requestId）一律 10400。 */
         @JsonAnySetter
         public void unknown(String field, Object value) {

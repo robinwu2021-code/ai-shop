@@ -96,6 +96,20 @@ class BizStoreOrderTerminalPaymentControllerTest {
         verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OS1", new CreateCmd("K1", "P3-01", 1000L, "TWD"));
     }
 
+    /** TDD-餐饮分账收款：份额号原样交给服务，格式不对在进服务前拒绝 */
+    @Test
+    void createPassesTheSplitShareThrough() throws Exception {
+        when(service.create(any(), any(), any())).thenReturn(view());
+        mvc.perform(post(URL).header("Idempotency-Key", "K1").contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY.replace("}", ",\"splitShareNo\":\"SPS1\"}")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.payOrderNo").value("PO1"));
+        verify(service).create(new Scope("E1", "S1", "MA-OWNER"), "OS1",
+                new CreateCmd("K1", "P3-01", 1000L, "TWD", null, "SPS1"));
+        mvc.perform(post(URL).header("Idempotency-Key", "K2").contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY.replace("}", ",\"splitShareNo\":\"a b\"}")))
+                .andExpect(jsonPath("$.code").value(ErrorCode.BAD_REQUEST.code()));
+    }
+
     /** 06 号契约 §7.2：method 缺省 CARD，WALLET_QR 原样交给服务，其余取值在进服务前拒绝 */
     @Test
     void createPassesTheMethodThroughAndRejectsUnknownOnes() throws Exception {
