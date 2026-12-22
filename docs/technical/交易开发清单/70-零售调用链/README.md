@@ -19,10 +19,10 @@
 | 页面 | 196（调接口的 133） | [01-页面.tsv](01-页面.tsv) |
 | API | 255（经网关别名或后缀对上 94，服务端缺失 0，同键多 Controller 4） | [02-API.tsv](02-API.tsv) |
 | Controller 方法 | 259 | [03-Controller.tsv](03-Controller.tsv) |
-| 服务方法 | 1761（302 个类；另有未展开端口调用 3） | [04-Service.tsv](04-Service.tsv) |
-| Mapper 方法 | 467（手写 100、旧 304、生成 63） | [05-Mapper.tsv](05-Mapper.tsv) |
+| 服务方法 | 1770（305 个类；另有未展开端口调用 3） | [04-Service.tsv](04-Service.tsv) |
+| Mapper 方法 | 470（手写 99、旧 308、生成 63） | [05-Mapper.tsv](05-Mapper.tsv) |
 | 表 | 123（旧表 96、门店交易库设计表 26、（表未解析） 1；按 .81 库：n_base 48、n_member 18、n_service 18、n_trade_full 34、（未登记） 8） | [06-数据库.tsv](06-数据库.tsv) |
-| 关联 | 页面→API 917 行；API→Controller→服务→Mapper→表 2424 行 | [10-页面-API.tsv](10-页面-API.tsv)、[11-API-表.tsv](11-API-表.tsv)（两表以 API 键相接）；按页面阅读 [10-关联.md](10-关联.md) |
+| 关联 | 页面→API 917 行；API→Controller→服务→Mapper→表 2397 行 | [10-页面-API.tsv](10-页面-API.tsv)、[11-API-表.tsv](11-API-表.tsv)（两表以 API 键相接）；按页面阅读 [10-关联.md](10-关联.md) |
 
 **页面分组**：交班 7、会员 12、公共·开通 9、公共·打印 7、公共·激活 2、公共·登录 13、公共·系统 13、公共·设备 5、员工 11、商品 5、套餐与商城 9、库存 14、开票 11、报表 5、收银 21、营销 11、订单与退款 12、连锁 13、门店 7、首页 9
 

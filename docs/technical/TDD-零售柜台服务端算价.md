@@ -1,6 +1,6 @@
 # TDD-零售柜台服务端算价（T2.1）
 
-状态：草稿 · **停在设计，没有写代码**。试算端口现在不算活动、不算券、不算会员价，只靠「给零售补一个来源」做不出 T2.1 要的结果，要用户先定 §3
+状态：已实现（做法丙第一步，后端）· 2026-12-22 用户定「按做法丙开工」。Pocket 未改；整单退款退券未接（§6）
 档位：1（宿主：新端点、对外 JSON、配置项；按建议做法不加表、不加迁移）
 关联需求：[零售任务清单](零售-任务清单.md) T2.1、T1.5、T2.2、§14 第 1 项 · [零售节点清单与流程](零售-节点清单与流程.md) R22、R24、R27、X02
 关联设计：[TDD-美业与零售隔离](TDD-美业与零售隔离.md) §2.1（任务 E）· [TDD-零售行业端口放开](TDD-零售行业端口放开.md)（任务 C）· [TDD-餐饮点餐 M9](TDD-餐饮点餐M9-零售侧权益调整关单分帐.md) 步骤 2、3
@@ -20,16 +20,16 @@
 
 | AC | 需求 | 落点 |
 |---|---|---|
-| AC1 | 柜台调试算，服务端按门店现价、活动、券、人工改价算出应收，返回报价号 | 新端点 `POST /biz/store-order/quote/create`；`CounterQuoteService`（`shop-core` 交易域）；存 `ord_price_quote`、`_line`、`_allocation` |
-| AC2 | 带报价号建单，订单金额按报价落，不看端传的优惠金额 | 新端点 `POST /biz/store-order/create`；`StoreOrderServiceImpl` 加按报价建单的入口 |
+| AC1 | 柜台调试算，服务端按门店现价、活动、券、人工改价算出应收，返回报价号 | 新端点 `POST /biz/store-order/quote/create`；`CounterQuoteService`（`shop-core` 交易域）；存 `ord_price_quote`（正文在 `result_snapshot`） |
+| AC2 | 带报价号建单，订单金额按报价落，不看端传的优惠金额 | 新端点 `POST /biz/store-order/create`；`CounterQuoteService.createOrder` 把报价翻成建单命令交给现有 `StoreOrderService.create` |
 | AC3 | 报价过期、不是本店的、不是这张单的、商品行不一致，建单被拒 | §2.3 核对规则 |
-| AC4 | 同一张券不能被两张未取消的单同时占用；单取消后券放回 | `CouponUseService.use` / `giveBack`，挂在建单与取消上（§2.5） |
+| AC4 | 同一张券不能被两张未取消的单同时占用；单取消后券放回 | 经 `CouponPort.markUsed` / `release`（背后是 `CouponUseService.use` / `giveBack`），挂在建单与取消上（§2.5） |
 | AC5 | 活动在柜台由服务端求值；建单时扣配额与预算，取消退回 | `PosActivityPort` 拆出只读求值；建单沿用现有 `apply`、取消沿用 `cancel`（§2.6） |
 | AC6 | 旧写法（端传优惠金额）在 Pocket 改完前行为不变，有开关可以关 | 旧端点 `POST /biz/store-orders` 不动；配置项 `shop.retail.counter.client-discount`（§2.7） |
 | AC7 | 餐饮、美业现有试算与建单不受影响；零售代码不出现行业判断 | 不改 `Pricing*`、`IndustryOrder*`；新代码只认零售柜台（§2.8） |
 
 **孤立项**
-- 没落点的 AC：无（前提是用户接受做法丙；若定做法甲，AC1、AC4、AC5 的落点全部改成试算端口，且要先补 §1.3 的缺口）。
+- 没落点的 AC：无（用户已定做法丙）。
 - 挂不上 AC 的设计：会员等级折扣怎么进报价（T2.2），列在 §3 待定，不在本期落点里。
 
 ## §1 现状与影响面
@@ -135,7 +135,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | `GET /biz/store-order/quote?quoteNo=` | 读一张报价（Pocket 重新打开结帐页时用） | 与建单相同 |
 | `POST /biz/store-order/create` | 带报价号建单 | 与建单相同 |
 
-两个写端点都要 `Idempotency-Key` 请求头。门店、主体、操作人从登录态取，请求体不收。
+建单要 `Idempotency-Key` 请求头。试算不收：重发得到一张新报价并取代上一张，没有别的副作用。门店、主体、操作人从登录态取，请求体不收。三个端点的权限码都是 `biz:order:create`。
 
 **试算入参**
 
@@ -155,11 +155,12 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 
 | 字段 | 说明 |
 |---|---|
-| `quoteNo`、`status`、`expiresAt`、`confirmationDigest` | 报价号；`READY` / `EXPIRED` / `CONSUMED`；到期时间；确认摘要（建单要带回来） |
-| `currency`、`clientOrderNo` | 原样返回 |
-| `lines[]` | 每行：`lineNo`、`kind`、`skuNo`、`name`、`quantity`、`listPriceMinor`（门店现价）、`unitPriceMinor`（成交单价）、`amountMinor`（行金额）、`discountMinor`（分到这行的优惠）、`payableMinor`（这行应收） |
-| `discounts[]` | 每项优惠一条：`kind`（`ACTIVITY` / `COUPON` / `MANUAL`）、`refNo`（活动号或券号）、`name`、`amountMinor` |
-| `unavailable[]` | 请求里点名但没用上的活动或券，带原因码。`EXPLICIT` 的活动或券用不了时整笔报错，不放这里；这里只放 `AUTO` 时没挑中的 |
+| `quoteNo`、`status`、`expiresAt`、`confirmationDigest` | 报价号；`READY` 可用 / `EXPIRED` 过期 / `SUPERSEDED` 被同一单的新报价取代 / `CONSUMED` 已建单；到期时间（UTC，ISO-8601）；确认摘要（建单要带回来） |
+| `currency`、`clientOrderNo`、`memberNo` | 原样返回 |
+| `storeOrderNo` | 已建单时是那张门店订单的号，否则为空 |
+| `lines[]` | 每行：`lineNo`、`kind`、`skuNo`、`name`、`quantity`、`listPriceMinor`（门店现价，手输金额行为空）、`unitPriceMinor`（成交单价）、`amountMinor`（行金额）、`discountMinor`（分到这行的优惠）、`payableMinor`（这行应收）、`taxType`、`storeItemNo` |
+| `discounts[]` | 每项优惠一条：`kind`（`ACTIVITY` / `COUPON` / `MANUAL`）、`refNo`（活动号或券号，人工优惠为空）、`name`、`amountMinor` |
+| `unavailable[]` | 只在 `AUTO` 时有：能用但这一单没用上的活动（`kind=ACTIVITY`、`refNo`、`reason=EXCLUSIVE`，即与已生效的活动不同用）。店员点名的活动（`EXPLICIT`）或券用不上时整笔报错（40035 / 40002），不出一张没有它的报价 |
 | `totals` | `goodsMinor`、`discountMinor`、`receivableMinor` |
 
 有效期 5 分钟：柜台是点「结帐」时试算、紧接着建单，购物车一改就重新试算。同一个 `clientOrderNo` 再试算，上一张报价标成 `SUPERSEDED`。
@@ -170,7 +171,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 |---|---|---|
 | `quoteNo`、`confirmationDigest` | 是 | 试算返回的 |
 | `clientOrderNo` | 是 | 须与报价的相同 |
-| `lines[]` | 是 | 须与试算时的行一致（§2.3），只用来核对，金额以报价为准 |
+| `lines[]` | 是 | 每行 `kind`、`skuNo`、`quantity`、`unitPriceMinor`（报价返回的成交单价）。须与试算时的行一致（§2.3），只用来核对，金额、品名、课税别都以报价为准 |
 | `invoice`、`replacesStoreOrderNo`、`remark` | 否 | 与现在建单相同 |
 
 不收 `adjustments`、`activityFactsVersion`、`member`、`orderKind`：优惠、会员都以报价为准；快捷支付没有优惠，继续走旧端点。返回与现在建单相同的订单视图。
@@ -190,7 +191,9 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | 7 | 活动仍可用，按报价金额扣配额与预算 | `ACTIVITY_CHOICE_UNAVAILABLE`（40035） |
 | 8 | 券仍可用，占用成功 | `COUPON_NOT_APPLICABLE`（40002） |
 
-同一个 `clientOrderNo` 已经建过单：返回原单（与现在相同），不再核。报价已被用于建单（`CONSUMED`）且 `retained_ref` 就是这张单：同样返回原单。
+同一个 `clientOrderNo` 已经建过单：返回原单（与现在相同）。报价已被用于建单（`CONSUMED`）：返回它建的那张单。
+
+实现里第 1–5 条在建单事务之前核；进了事务的顺序是活动扣量（7）→ 占券（8）→ 把报价标成 `CONSUMED`（条件是仍 `ACTIVE` 且没到期，否则 20015）→ 锁库存（6）。占券之后别的步骤失败，占用在事务回滚后由券的主人放开。
 
 第 3、4、5、7、8 条失败后，Pocket 的处理都是重新试算，让店员看到新的金额再确认；服务端不替店员换活动、换券。
 
@@ -211,11 +214,13 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | 时点 | 做什么 |
 |---|---|
 | 试算 | 只读：这张券是不是这位会员的、现在能不能用、能减多少。不占 |
-| 建单 | 交易事务里调 `CouponUseService.use(会员的 userNo, 券号, 门店订单号, 分摊)`：锁券行、核可用次数、记一笔占用。交易事务提交后占用转成「已用掉」，回滚则放开 |
-| 取消未付订单 | `CouponUseService.giveBack(门店订单号)`，与退活动占用放在一起 |
-| 逾期自动关单、快捷支付自动取消 | 同取消 |
-| 整单退款 | `giveBack`（与商城链口径相同：整单退才退券，部分退不退） |
-| 进程死在建单中间 | `recoverPending` 按「订单在不在」收尾。它现在按合并支付单号查（`ActivityOrderFactsPortImpl.placed`），门店订单没有合并支付单号，会被当成订单不在而把券放开；要让它也认门店订单号 |
+| 建单 | 交易事务里经 `CouponPort.markUsed(会员的 userNo, 券号, 门店订单号, 分摊)`，背后是 `CouponUseService.use`：锁券行、核可用次数、记一笔占用。事务提交后占用转成「已用掉」，回滚则放开 |
+| 取消未付订单 | 取消的交易事务提交之后调 `CouponPort.release(门店订单号)`（背后 `giveBack`）。放在事务之后：先退券而取消没成，会变成单还能付、券已回到顾客手里。退回幂等，这一步没做成再取消一次会补上。只有用过券的单才调（按柜台报价的 `coupon_discount_minor` 判） |
+| 快捷支付自动取消 | 同取消（走同一个 `cancel`） |
+| 整单退款 | **未接**。退款文件归任务 E1，等它合入后再接（§6） |
+| 进程死在建单中间 | `recoverPending` 按「订单在不在」收尾。`ActivityOrderFactsPortImpl.placed` 原来只按合并支付单号查，门店订单没有合并支付单号，会被当成订单不在而把券放开；已改成也认门店订单号 |
+
+只收商家自己出资的券：平台出资的券要平台补差，柜台单没有这条结算，试算时回 40002。
 
 **同一张券不能被两张未取消的单同时占用**：占用时锁券行并核剩余次数，一次性券被第一张单占掉后，第二张单在第 8 条被拒。两张报价可以同时带同一张券（试算不占），先建单的赢，后建单的重新试算。
 
@@ -223,11 +228,11 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 
 ### 2.6 活动
 
-- `PosActivityPort` 加只读方法 `evaluate`：入参与 `apply` 相同但不带期望金额，返回算出的优惠额、逐行权重、活动版本；不加锁、不扣量、不写 `pmt_apply`。
-- `ActivityPricingServiceImpl.apply` 改成先调同一段求值，再与期望金额比对、扣量。算法只留一份。
-- `AUTO` 模式要「本店此刻对这位会员、这车货能用的活动」清单：先列出本店进行中的活动（活动域已有按主体、门店列活动的查询，具体用哪一个开工时定），逐个 `evaluate`，取单品类全部命中的，加整单类里优惠最大的一个。
+- `PosActivityPort` 加只读方法 `evaluate`：入参与 `apply` 相同但不带期望金额，返回活动名、优惠额、逐行权重、是不是整单类；不加锁、不扣量、不写 `pmt_apply`。用不上返回空。
+- `ActivityPricingServiceImpl.apply` 的求值段落抽成 `posEvaluate`，`apply` 与 `evaluate` 都调它。算法只留一份。
+- `PosActivityPort.running(主体, 门店)` 列本店进行中的活动号。`AUTO` 模式逐个 `evaluate`：单品类的按活动号顺序取，同一行只用一个；整单类只在没被单品活动减过的行上算，取减得最多的一个。没用上的列进 `unavailable`。
 - 建单沿用 `apply`，期望金额取报价里记的；取消沿用 `cancel`。
-- 草稿态的统一活动（`draftSnapshot` 非空的那一支）现在 `apply` 里走的是另一条提交路径，不重算金额。这一支能不能只读求值要读 `unifiedOrders.commitPos` 之后定；做不到就在试算里把这类活动列进 `unavailable`。
+- 新模型的整单活动（`draftSnapshot` 非空的那一支）：`UnifiedOrderActivityPricingService` 加只读的 `quotePos`，判据与 `commitPos` 相同（进行中、本店参与、币种、时段、门槛、受众、额度），只是不读订单、不占额度。与 `commitPos` 一样要有会员才能用，也不能与单品活动同用。
 
 `CampaignPortRouter` 注释里说的「柜台求值是没有活动」指的是旧美业柜台结帐那条链（`CampaignPort.counterCandidates`），不是零售柜台的 `PosActivityPort`。两者同名不同物，本设计只动后者。
 
@@ -236,7 +241,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 - 用端点区分新旧，不在一个端点里加版本字段：旧写法 = `POST /biz/store-orders`，新写法 = `POST /biz/store-order/create`。旧端点的代码不改。
 - 配置项 `shop.retail.counter.client-discount`，默认 `ALLOW`（行为与现在完全相同）。改成 `DENY` 后，旧端点收到非空的 `adjustments` 回 `BAD_REQUEST`（10400），`data.reason` 为 `QUOTE_REQUIRED`；不带优惠的单照收。
 - 不受开关影响的：离线补传、挂单结帐、快捷支付、行业结帐。它们的金额当时已定或由行业给。
-- 关的条件：线上在用的 Pocket 版本都已改调新端点。判断办法是在旧端点带优惠的分支记一条计数日志，连续一周为零再把开关改成 `DENY`。旧端点本身随接口改造（T6.3）下线，不在本任务删。
+- 关的条件：线上在用的 Pocket 版本都已改调新端点。旧端点带优惠的请求量从访问日志看（请求体里有非空 `adjustments`）；本次没有另加计数日志。旧端点本身随接口改造（T6.3）下线，不在本任务删。
 
 ### 2.8 与餐饮、美业现有调用的差别
 
@@ -248,7 +253,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | 算什么 | 行价、费用、税、人工改价（审批制） | 行价、活动、券、人工改价（权限制） |
 | 人工改价 | `PricingManualAdjustmentPort`：提出、审批、重出报价 | 沿用现在的权限 `biz:order:reprice`，不走审批 |
 | 税 | 试算时算 | 不在试算时算（现状） |
-| 报价存哪 | `ord_price_quote*`，`caller` 是行业 | 同一张表，`caller='RETAIL'`、`source_type='COUNTER'`、`source_no` 记 `clientOrderNo` |
+| 报价存哪 | `ord_price_quote*`，`industry_code` 是行业 | 同一张头表，`industry_code='RETAIL'`、`source_type='COUNTER'`、`source_no` 记 `clientOrderNo`、`engine_spec_version='COUNTER_QUOTE_V1'` |
 
 零售不为此引入行业判断：新代码只服务零售柜台，不读 `caller`，不出现 `FOOD`、`BEAUTY`；不改 `StoreOrderIndustryPolicy`、`IndustrySourceRegistry`。行业要用活动和券，等第二步由试算端口统一提供，不从柜台报价服务借。
 
@@ -256,44 +261,46 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 
 ### 2.9 库表与配置
 
-- 库表：不加表、不加列、**没有迁移**。`ord_price_quote*` 的现有列够用（来源、有效期、状态、`retained_ref`、活动与券的优惠列、分摊行的种类与状态）。V9 不占用。
+- 库表：不加表、不加列、**没有迁移**。V9 不占用。
+- 柜台报价只写 `ord_price_quote` 头表一行：来源、有效期、状态、`retained_ref`、商品额与活动 / 券 / 人工三项优惠、应收；行、优惠明细、没用上的活动放在 `result_snapshot`（JSON），看报价与建单都读它。不写 `_line`、`_allocation`。
+- 建单时现有主干照旧再留一份 `source_type='SUB_ORDER'`、`engine_spec_version='POS_SALE_FACTS'` 的事实报价（带行与活动分摊，订单的 `quote_no` 指向它）。取消、活动成效报表、退款分摊都认这一份，所以不动；这一份的头上多记了 `coupon_discount_minor`。一张按报价建的单因此有两行报价：柜台报价（`retained_ref` = 门店订单号）是「当时怎么算的」，事实报价是「订单上落了什么」。
 - 配置项：`shop.retail.counter.client-discount`（`ALLOW` / `DENY`，默认 `ALLOW`）；`shop.retail.counter.quote-ttl-seconds`（默认 300）。
 - 权限码：不加。三个新端点登记到门店订单建单的同一个功能点。
 - i18n：不加错误码。
 
-### 2.10 实施步骤（做法丙第一步；用户定了再开工）
+### 2.10 实施步骤（做法丙第一步；已做完 1–6，第 4 步的整单退款退券除外）
 
 | 步 | 内容 | 文件 |
 |---|---|---|
 | 1 | 活动只读求值：`PosActivityPort.evaluate`，`apply` 复用它 | `shop-base` `spi/marketing/PosActivityPort`；`shop-core` `ActivityPricingService(Impl)`、`PosActivityPortImpl` |
-| 2 | 柜台报价服务：算、存、读、取代旧报价 | `shop-core` `trade/service/CounterQuoteService(Impl)`、`trade/mapper/PosActivitySaleMapper`（加读报价与改状态） |
-| 3 | 按报价建单：核对、落金额、活动扣量、占券、报价标 `CONSUMED` | `StoreOrderService(Impl)` |
-| 4 | 取消、自动关单、整单退款退券；`recoverPending` 认门店订单 | `StoreOrderServiceImpl.cancel`、`CouponUseServiceImpl`；退款那一处等任务 E1 合入后再接 |
-| 5 | 三个端点、权限登记、路径映射 | `BizStoreOrderController`、权限登记表、`ShopStoreMemberRoutes` |
-| 6 | 旧端点的开关 | `BizStoreOrderController` 或 `StoreOrderServiceImpl.create` 入口 |
+| 2 | 柜台报价服务：算、存、读、取代旧报价 | `shop-core` `trade/service/CounterQuoteService(Impl)`；读写报价用现成的 `PriceQuoteMapper` 与 `PriceQuoteStatus` |
+| 3 | 按报价建单：核对、落金额、活动扣量、占券、报价标 `CONSUMED` | `CounterQuoteServiceImpl.createOrder`；`StoreOrderService.CreateCmd` 加 `quoted`；`StoreOrderServiceImpl.insert` |
+| 4 | 取消退券；`recoverPending` 认门店订单 | `StoreOrderServiceImpl.cancel`、`ActivityOrderFactsPortImpl.placed`；整单退款那一处等任务 E1 合入后再接 |
+| 5 | 三个端点、权限登记、路径映射 | 新控制器 `BizStoreOrderQuoteController`、`BizEndpointPermTest`、`ShopStoreMemberRoutes` |
+| 6 | 旧端点的开关 | `BizStoreOrderController.create` 入口 |
 | 7 | 重出接口清单、端点到表、零售调用链 | 生成物 |
 
-每步先写失败的测试（§5）。第 4 步里退款退券与任务 E1 同文件，放最后。
+第 4 步里退款退券与任务 E1 同文件，没有做。
 
-## §3 待用户定
+## §3 待用户定（第 1 项已定；其余按建议做了，留给用户复核）
 
 | # | 事项 | 选项 | 建议 |
 |---|---|---|---|
-| 1 | 服务端背后谁算 | 甲（等试算端口补齐）/ 乙 / 丙 | 丙 |
+| 1 | 服务端背后谁算 | 甲（等试算端口补齐）/ 乙 / 丙 | **已定：丙**（2026-12-22） |
 | 2 | 若定甲：试算端口带活动与券（G1–G3）谁做、什么时候做 | 要支付服务仓库配合，与餐饮 M9 步骤 2、3 是同一件事 | 单独立项，不放在零售任务清单里 |
 | 3 | 会员等级折扣进不进报价（T2.2） | 现在 Pocket 按写死的倍率在本机打折。新写法下它若把打折后的单价传上来，会被当成人工改价、要改价权限 | 进报价：服务端按会员等级算，报价里单列一项。后端现在有没有按等级求折扣的现成方法没有核，要先核 |
 | 4 | 柜台用的券是哪一种 | 订单券（进算价、可退回）/ 到店核销券（不进算价、不可撤销） | 订单券进报价；到店核销券继续走 `/biz/coupon-redeem`，两种不混用 |
 | 5 | 券在建单时用掉还是付清时用掉 | §2.5 | 建单时 |
 | 6 | 台币零头 | 与美业同一个待定项 | 柜台第一步不算税、活动与券的金额都是整数元，暂不触发；按比例的人工优惠四舍五入到元 |
 
-## §4 给 Pocket 的对接说明（契约稿，后端未实现）
+## §4 给 Pocket 的对接说明（后端已实现，Pocket 未改）
 
 **调用顺序**
 
-1. 店员点「结帐」→ `POST /biz/store-order/quote/create`，带整车、会员号、选的活动与券、人工优惠。
+1. 店员点「结帐」→ `POST /biz/store-order/quote/create`，带整车、会员号、选的活动与券、人工优惠。活动不送就是自动带出本店进行中的；`activity.mode=EXPLICIT` 只用点名的，`NONE` 不用。
 2. 用返回的 `lines[]`、`discounts[]`、`totals` 显示应收。Pocket 不再自己算优惠，显示的金额以报价为准。
 3. 购物车、会员、活动、券、人工优惠任何一样变了 → 回到第 1 步，`clientOrderNo` 不变。旧报价自动作废。
-4. 店员确认 → `POST /biz/store-order/create`，带 `quoteNo`、`confirmationDigest`、同一个 `clientOrderNo`、同样的 `lines[]`。
+4. 店员确认 → `POST /biz/store-order/create`（带 `Idempotency-Key`），带 `quoteNo`、`confirmationDigest`、同一个 `clientOrderNo`、同样的 `lines[]`（每行 `kind`、`skuNo`、`quantity`、报价返回的 `unitPriceMinor`）。
 5. 之后的收款、取消、退款与现在完全相同，用返回的门店订单号。
 
 **字段**：见 §2.2 三张表。金额都是最小货币单位的整数。
@@ -307,34 +314,87 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | 40035 `ACTIVITY_CHOICE_UNAVAILABLE` | 活动结束、配额或预算用完、不适用这车货或这位会员 | 试算时：去掉这个活动再试算。建单时：重新试算 |
 | 40002 `COUPON_NOT_APPLICABLE` | 券不是这位会员的、已用、过期、不到门槛、已被另一张单占用 | 提示店员券不能用，去掉券再试算 |
 | 20005 `STOCK_SHORT_ITEMS` | 库存不够（参数是缺货货号） | 与现在相同 |
-| 10403 | 改价或人工优惠没有 `biz:order:reprice` | 提示没有改价权限 |
-| 10409 `CONFLICT` | 报价不是这个 `clientOrderNo` 的；或幂等键换了内容 | 当作程序错误上报，不重试 |
+| 70006 `BIZ_ROLE_FORBIDDEN` | 改价或人工优惠没有 `biz:order:reprice`（与旧端点同一个码） | 提示没有改价权限 |
+| 10409 `CONFLICT` | 报价不是这个 `clientOrderNo` 的；或同一个幂等键用在了别的单上 | 当作程序错误上报，不重试 |
+| 10400 | 带了券却没带会员号；或请求体不合形状 | 当作程序错误上报 |
+| 20025 `STORE_ORDER_TOTAL_INVALID` | 人工优惠比活动、券之后的金额还大 | 提示优惠金额过大 |
 | 10404 | 报价号不存在或不是本店的 | 重新试算 |
 | 10400，`data.reason=QUOTE_REQUIRED` | 开关关掉后，旧端点还带着 `adjustments` | 升级到新写法 |
 
 **并存期**：旧写法（`POST /biz/store-orders` 带 `adjustments`）在开关关掉之前照常可用。快捷支付、离线补传、挂单结帐一直走原来的端点，不走报价。
 
-**重试**：两个写端点同一个 `Idempotency-Key` 重发返回同一结果。建单请求超时不明时，用同一个 `clientOrderNo` 重发，服务端返回已建的那张单。
+**重试**：试算可以随便重发，每次得到一张新报价，上一张作废，用最后一张建单。建单请求超时不明时，用同一个 `quoteNo`、`clientOrderNo` 重发，服务端返回已建的那张单。
+
+**报价状态**：`GET /biz/store-order/quote?quoteNo=` 返回的 `status` 只有 `READY` 才能拿去建单；`CONSUMED` 时 `storeOrderNo` 是已建的单。
 
 **不在这次范围**：券的选择界面要的「这位会员有哪些可用券」清单接口（后端有 `CouponUseService.usable`，没有对柜台开端点，接的时候再加）；会员等级折扣（§3 第 3 项）；积分、储值抵扣（T3.5、R25）。
 
-## §5 对账三 · 实现 → 需求（测试计划，未写）
+## §5 对账三 · 实现 → 需求
 
 | AC | 测试 | 状态 |
 |---|---|---|
-| AC1 | `CounterQuoteServiceTest#quotesStorePriceActivityCouponAndManualInOrder`；`#repriceWithoutPermissionIsForbidden` | 未写 |
-| AC2、AC5 | `StoreOrderMysqlTest#quotedOrderLandsQuotedAmountsAndCommitsActivity`（带活动的试算与建单金额一致；`pmt_apply` 有一行，配额加一） | 未写 |
-| AC3 | `StoreOrderQuoteGuardTest#expiredQuoteIsRejected`、`#foreignStoreQuoteIsNotFound`、`#otherClientOrderNoIsConflict`、`#changedLinesAreStale`、`#changedStorePriceIsRejected` | 未写 |
-| AC4 | `StoreOrderMysqlTest#couponHeldByOpenOrderIsRefusedForSecondOrder`、`#cancelledOrderGivesCouponBack` | 未写 |
-| AC6 | 现有 `StoreOrderMysqlTest`、`StoreOrderServiceImplIndustryCallerTest`、`PosActivityQuoteTest` 全过；`BizStoreOrderControllerTest#clientDiscountRefusedOnlyWhenSwitchedOff` | 未写 |
-| AC7 | 现有 `PricingCheckoutServiceTest`、`PricingPreparationServiceTest`、`IndustryOrderServiceTest`、餐饮与美业插件的试算建单用例全过；`CoreIndustryNeutralTest`、`ArchitectureTest` 不比现在多红 | 未跑（没有改代码） |
+| AC1 | `CounterQuoteServiceTest#quotesStorePriceActivityCouponAndManualInOrder`、`#autoModeTakesTheBestOrderOfferAndListsTheOnesItLeftOut`、`#chosenActivityOrCouponThatDoesNotApplyFailsTheQuoteInsteadOfPricingWithoutIt`、`#repriceAndManualDiscountNeedThePermission` | 过 |
+| AC2、AC5 | `StoreOrderMysqlTest#quotedOrderLandsTheQuotedAmountsCommitsTheActivityAndConsumesTheQuote`（真实交易库：订单的商品额、优惠、应付 = 报价的合计；各行实付分摊 = 报价各行应收；活动按报价金额扣量并留分摊；报价标 `CONSUMED`；重送回原单）；`PosActivityQuoteTest#evaluateGivesTheAmountApplyAcceptsWithoutTakingBudgetOrWritingUse`（只读求值的金额就是 `apply` 接受的金额，且不扣预算、不写使用记录）；`CounterQuoteServiceTest#quotedOrderCarriesTheServerSideDiscountsAndCouponToTheOrderTrunk` | 过 |
+| AC3 | `CounterQuoteServiceTest#foreignStoreQuoteIsNotFound`、`#otherClientOrderNoIsConflict`、`#expiredSupersededOrTamperedQuoteIsStale`、`#changedLinesAreStale`、`#changedStorePriceIsRejected`、`#consumedQuoteReturnsTheOrderItMade`；`StoreOrderMysqlTest#supersededOrExpiredQuoteMakesNoOrder`（被取代、过期的报价建不出单，也不锁库存） | 过 |
+| AC4 | `StoreOrderMysqlTest#couponHeldByAnOpenOrderRefusesTheSecondOrderUntilTheFirstIsCancelled`（第二张单 40002、整单回滚、报价仍可用；第一张取消后券退回，第二张才建得成）。券的主人一侧「同一张券第二次用被拒」由现有 `MerchantCouponTemplateFlowTest` 覆盖 | 过（见下「没验证的」第 1 条） |
+| AC6 | `BizStoreOrderClientDiscountSwitchTest#clientDiscountIsAcceptedByDefault`、`#clientDiscountRefusedOnlyWhenSwitchedOff`；现有 `StoreOrderMysqlTest` 原 118 条、`StoreOrderServiceImplIndustryCallerTest` 全过 | 过 |
+| AC7 | 现有 `PricingCheckoutServiceTest`、`PricingPreparationServiceTest`、`IndustryOrderServiceTest`、`StoreOrderSplitFlowTest`、`UnifiedOrderActivityPricingServiceTest` 全过；`ArchitectureTest` 仍是原来那 2 条红 | 过 |
+
+**2026-12-22 实跑结果**（`~/work/tools/mvn-neargo -o -q -pl shop-app -am test -Dtest=…`，带库的两类连本机 MySQL）：
+
+| 测试类 | 结果 |
+|---|---|
+| `CounterQuoteServiceTest` | 11 条，0 失败 |
+| `BizStoreOrderClientDiscountSwitchTest` | 2 条，0 失败 |
+| `PosActivityQuoteTest` | 2 条，0 失败 |
+| `UnifiedOrderActivityPricingServiceTest` | 3 条，0 失败 |
+| `StoreOrderMysqlTest`（真实 MySQL） | 121 条（新增 3 条），0 失败，0 跳过 |
+| `StoreOrderServiceImplIndustryCallerTest` | 6 条，0 失败 |
+| `PricingCheckoutServiceTest` / `PricingPreparationServiceTest` / `IndustryOrderServiceTest` | 11 / 13 / 39 条，0 失败 |
+| `StoreOrderSplitFlowTest`、`MerchantCouponTemplateFlowTest`、`BizResourceIndexTest`（全应用上下文） | 3 / 15 / 5 条，0 失败 |
+| `BizEndpointPermTest`、`PocketRoutesAdmissionTest` | 13 / 1 条，0 失败 |
+| `ArchitectureTest` | 35 条，2 失败：`implsMustLiveInDedicatedPackage`（`paybridge` 三个类）、`serviceMustBeInterface`（`OnlinePaymentService`），都是开工前就红的；中途多出过一条全限定类名的新增违反，已改成 import |
+| `CoreIndustryNeutralTest` | 2 条，1 失败（`industryWordsOnlyShrink`）。报的 8 个文件（`StoreOrderValues`、`StoreOrderGate`、`StoreOrderSettlementServiceImpl`、`V1__trade_baseline.sql` 等）本分支一个都没改，是基线里的存量红 |
+
+脚本闸门：`check-generated-docs.mjs --check`、`gen-api-catalog.py --check`、`gen-api-db-map.py --check`、`check-controller-cohesion.mjs --check` 通过。`check-app-backend-orphan.py --check` 跑不到比对那一步：它先在一条美业的分期登记（`GET /biz/service-orders/counter-quotes/*/state`）上报错退出，与本任务无关，所以三个新端点有没有被它算成「后端做了没入口」没有验到。
+
+**先红后绿的实情**：活动只读求值的测试先写（接口还没有，编译不过）再实现。`CounterQuoteServiceTest` 与实现是同一批写成的，没有单独留下红的那一步；三条带库测试、开关测试是实现之后补的。
+
+**没验证的**
+1. 没有一条测试把真实的券服务和真实的建单串在一起。`StoreOrderMysqlTest` 里券用的是按约定行事的替身（一张券同一时刻只能被一张单占着），真实的占用与提交后结算由 `MerchantCouponTemplateFlowTest` 单独覆盖。两边的事务衔接（建单事务回滚后占用放开）是按 `CouponUseServiceImpl` 的代码推的。
+2. 没有在跑起来的应用里调过三个端点（没起服务、没连 Pocket）。请求体校验、权限码、网关放行只有静态登记与 `BizEndpointPermTest`、`BizResourceIndexTest` 两条测试。
+3. 新模型整单活动的只读求值 `quotePos` 没有专门的测试，只跑了它所在类现有的 3 条。
+4. 并发：两台收银机同时拿两张带同一张券的报价建单，靠券主人锁券行；没有并发测试。
 
 ## §6 实现记录
 
-**2026-12-22**：只出本文，没有改代码、没有迁移、没有跑测试。
+**2026-12-22（设计）**：`d79fb1af1` 只出本文，停在设计。原因是试算端口带券要跨仓库（§1.3 的 G1、G2），做法丙等于把「复用试算端口」推到第二步，要用户先点头。
 
-停下的原因：任务约定「试算端口在零售来源下有绕不过去的缺口就停在 TDD」。G1、G2（§1.3）属于这种缺口；做法丙虽然能在本仓库做完，但它等于把 12-22 定的「复用试算端口」推到第二步，要用户先点头。
+**2026-12-22（实现）**：用户定「按做法丙开工」。
 
-读过并据以下结论的代码：`PricingCheckoutServiceImpl`、`PricingPreparationServiceImpl`、`PricingSourceServiceImpl`、`PricingRuntimeConfigServiceImpl`、`PricingConfigEvidenceServiceImpl`、`PricingFundingCapabilityServiceImpl`、`PricingFundingCapabilities`、`IndustrySourceRegistry`、`IndustrySourceDeclaration`、`PricingEngine`、`PricingRuleFacts`、`PricingRuleCandidate`、`StoreOrderServiceImpl`（建单与取消）、`BizStoreOrderController`、`ActivityPricingServiceImpl.apply`、`CampaignPortRouter`、`CouponPortRouter`、`CouponUseServiceImpl`、`BizCouponController`、`PosSaleQuote`、交易库 `V1__trade_baseline.sql` 的 `ord_price_quote`。
+| 提交 | 内容 |
+|---|---|
+| `b58d87860` | 活动只读求值：`PosActivityPort.evaluate` / `running`，`apply` 复用同一段算法；新模型活动的 `quotePos` |
+| `87e835caa` | `CounterQuoteService(Impl)`、`BizStoreOrderQuoteController`（三个端点）、`CreateCmd.quoted`、`StoreOrderServiceImpl` 建单占券与标报价、取消退券、`PosSaleQuote` 记券额、`ActivityOrderFactsPortImpl.placed` 认门店订单号、旧端点开关 |
+| 本次 | 带库测试 3 条、开关测试、端点权限与网关登记、点名的活动或券用不上改为整笔报错、全限定类名改 import；本文与生成物 |
 
-没有核的：Pocket 现在怎么算会员等级折扣与活动（只按节点清单的描述）；后端有没有按会员等级求折扣的方法；`unifiedOrders.commitPos` 那一支活动能不能只读求值；线上门店有没有零售定价配置（G4 是按代码推的）。
+**与设计稿不同的地方**
+- 试算端点不收 `Idempotency-Key`（§2.2）。
+- 柜台报价只写头表，正文放 `result_snapshot`，不写行表与分摊表；建单另留的那份事实报价不变（§2.9）。
+- 对外状态多了 `SUPERSEDED`。
+- 三个新端点放在单独的 `BizStoreOrderQuoteController`，用 `@perm.canBiz('biz:order:create')`，没有并进 `BizStoreOrderController`：后者的方法用 `@apiActionGuard.check()`，那种写法要在规则表和库里各登记一条资源，等于加数据迁移。
+- 只收商家出资的券。
+- 取消退券放在取消的交易事务提交之后，不在事务里（§2.5）。
+- 没有另加旧端点的计数日志（§2.7）。
+
+**没做的**
+- 整单退款退券：退款文件归任务 E1（进行中），没有碰。按报价建的单整单退款后券不会回到顾客手里，E1 合入后要补。
+- `ord_item.coupon_share_minor` 没有写：券的分摊并在行的优惠分摊里，头上分开记。部分退款按行退的金额不受影响（按实付分摊退）。
+- 会员等级折扣（§3 第 3 项）、柜台可用券清单接口、积分与储值抵扣。
+- Pocket 没有改；旧写法照常可用，开关默认 `ALLOW`。
+
+**会和别的会话撞的共用文件**：`StoreOrderServiceImpl`、`StoreOrderService`、`StoreOrderMysqlTest`、`ActivityPricingService(Impl)`、`UnifiedOrderActivityPricingService(Impl)`、`PosActivityPort`、`PosSaleQuote`、`PosActivitySaleMapper`、`BizEndpointPermTest`、`ShopStoreMemberRoutes`，以及重出的生成物（合入 v2 后要再重出一遍）。
+
+读过并据以下结论的代码：`PricingCheckoutServiceImpl`、`PricingPreparationServiceImpl`、`PricingSourceServiceImpl`、`PricingRuntimeConfigServiceImpl`、`PricingConfigEvidenceServiceImpl`、`PricingFundingCapabilityServiceImpl`、`PricingFundingCapabilities`、`IndustrySourceRegistry`、`IndustrySourceDeclaration`、`PricingEngine`、`PricingRuleFacts`、`PricingRuleCandidate`、`StoreOrderServiceImpl`（建单与取消）、`BizStoreOrderController`、`ActivityPricingServiceImpl.apply`、`UnifiedOrderActivityPricingServiceImpl.commitPos`、`CampaignPortRouter`、`CouponPortRouter`、`CouponUseServiceImpl`、`BizCouponController`、`PosSaleQuote`、交易库 `V1__trade_baseline.sql` 的 `ord_price_quote`。
+
+仍没有核的：Pocket 现在怎么算会员等级折扣与活动（只按节点清单的描述）；后端有没有按会员等级求折扣的方法；线上门店有没有零售定价配置（G4 是按代码推的）。
