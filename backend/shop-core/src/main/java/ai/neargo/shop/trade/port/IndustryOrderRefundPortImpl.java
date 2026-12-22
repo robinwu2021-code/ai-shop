@@ -16,7 +16,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
-import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundLine;
+import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -87,8 +87,8 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     @Override
     public View refund(Command c) {
         try {
-            return view(refunds.refund(scope(c), new RefundCmd(c.storeOrderNo(), c.amountMinor(), c.reason(),
-                    c.requestKey(), lines(c))));
+            var cmd = new RefundCmd(c.storeOrderNo(), c.amountMinor(), c.reason(), c.requestKey(), lines(c));
+            return view(c.lines() == null ? refunds.refund(scope(c), cmd) : refunds.refundLines(scope(c), cmd));
         } catch (BizException refused) {
             return refused(c, refused);
         }
@@ -165,9 +165,9 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
         return new Scope(c.entityNo(), c.storeNo(), c.operatorNo(), true, true);
     }
 
-    private static List<RefundLine> lines(Command c) {
+    private static List<LineQty> lines(Command c) {
         return c.lines() == null ? null
-                : c.lines().stream().map(l -> new RefundLine(l.orderItemId(), l.quantity())).toList();
+                : c.lines().stream().map(l -> new LineQty(l.orderItemId(), l.quantity())).toList();
     }
 
     private static View refused(Command c, BizException refused) {

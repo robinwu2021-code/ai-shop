@@ -8,6 +8,8 @@ import ai.neargo.shop.spi.trade.PricingCheckoutPort.Selection;
 
 /** Authorized current source -> shared formula/tax -> immutable quote; never reserves or consumes assets. */
 public interface PricingCheckoutService {
+    /** 见 {@code PricingCheckoutPort.configured} */
+    boolean configured(Scope scope, String sourceSystem);
     QuoteVO quoteStaff(Scope scope, String actorNo, PricingSourceRef source, Selection selection, String key);
     QuoteVO quoteCustomer(PricingSourceRef source, Credentials credentials, Selection selection, String key);
     QuoteVO getStaff(Scope scope, String actorNo, PricingSourceRef source, String quoteNo);

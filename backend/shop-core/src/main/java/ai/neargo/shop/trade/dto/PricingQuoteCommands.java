@@ -26,12 +26,6 @@ public final class PricingQuoteCommands {
     public record Context(
             String tenantNo, String entityNo, String storeNo, String subjectNo, String actorNo) {}
 
-    public enum Industry {
-        FOOD,
-        RETAIL,
-        BEAUTY_SERVICE
-    }
-
     public enum Phase {
         LIVE,
         FROZEN_UNPAID
@@ -111,7 +105,7 @@ public final class PricingQuoteCommands {
 
     public record SaveReq(
             PricingSourceRef source,
-            Industry industry,
+            String industry,
             String channel,
             Phase phase,
             String storeRevisionNo,
@@ -127,7 +121,7 @@ public final class PricingQuoteCommands {
             @JsonInclude(Include.NON_NULL) Plan feePlan) {
         public SaveReq(
                 PricingSourceRef source,
-                Industry industry,
+                String industry,
                 String channel,
                 Phase phase,
                 String storeRevisionNo,
@@ -160,7 +154,7 @@ public final class PricingQuoteCommands {
 
         public SaveReq(
                 PricingSourceRef source,
-                Industry industry,
+                String industry,
                 String channel,
                 Phase phase,
                 String storeRevisionNo,

@@ -44,9 +44,17 @@ public class BizInvoiceStoreSetupController {
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
+    @PostMapping("/biz/invoice-setup/store-settings/update")
+    public StoreSettingsVO updateSettings(@Valid @RequestBody StoreSettingsReq req) {
+        return setup.saveSettings(BizInvoiceScope.current(), req);
+    }
+
+    /** @deprecated 用 {@code POST /biz/invoice-setup/store-settings/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_SETUP + "')")
     @PutMapping("/biz/invoice-setup/store-settings")
     public StoreSettingsVO saveSettings(@Valid @RequestBody StoreSettingsReq req) {
-        return setup.saveSettings(BizInvoiceScope.current(), req);
+        return updateSettings(req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.INVOICE_READ + "')")

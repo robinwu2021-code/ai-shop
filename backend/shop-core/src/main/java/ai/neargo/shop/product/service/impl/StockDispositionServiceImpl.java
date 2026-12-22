@@ -3,7 +3,7 @@ package ai.neargo.shop.product.service.impl;
 import ai.neargo.shop.product.policy.StockLockStates;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.product.policy.ExecutionStockRetentionGuard;
+import ai.neargo.shop.product.policy.StockLockRoots;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.PrdSku;
@@ -28,7 +28,6 @@ import ai.neargo.shop.spi.product.StockPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -58,13 +57,6 @@ public class StockDispositionServiceImpl implements StockDispositionService {
         this.json = json;
     }
 
-    private ExecutionStockRetentionGuard retentionGuard;
-
-    @Autowired
-    public void setRetentionGuard(ExecutionStockRetentionGuard retentionGuard) {
-        this.retentionGuard = retentionGuard;
-    }
-
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public ReleaseView releaseOriginal(ReservationLookup request) {
@@ -72,7 +64,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                 () -> {
                     var original = request.original();
                     var rows = locks.lockOriginal(original.orderNo());
-                    retentionGuard.checkLocked(rows);
+                    StockLockRoots.requireNotDeleted(rows);
                     String invalid = invalid(original, rows);
                     boolean held =
                             invalid == null
@@ -229,7 +221,7 @@ public class StockDispositionServiceImpl implements StockDispositionService {
                 () -> {
                     var original = command.original();
                     var rows = locks.lockOriginal(original.orderNo());
-                    retentionGuard.checkLocked(rows);
+                    StockLockRoots.requireNotDeleted(rows);
                     String invalid = invalid(original, rows);
                     if (invalid != null) {
                         return disposition(

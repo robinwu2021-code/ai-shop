@@ -187,18 +187,6 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
         });
     }
 
-    @Override
-    public boolean supportsOrdinarySelection(String activityNo) {
-        return DataScopeContext.executeWithoutScope(
-                () -> {
-                    var current = head(activityNo, false);
-                    return current != null
-                            && current.getCurrentVersionNo() != null
-                            && current.getDraftSnapshot() != null
-                            && supportsDefinition(snapshot(current).definition());
-                });
-    }
-
     private PmtActivity head(String no,boolean lock) {
         return heads.selectOne(Wrappers.<PmtActivity>lambdaQuery().eq(PmtActivity::getTenantNo,CHECKOUT_TENANT)
                 .eq(PmtActivity::getActivityNo,no)

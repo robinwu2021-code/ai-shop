@@ -183,7 +183,7 @@ public class BizStockController {
      * 默认全 0 = 不预警，于是「缺货」这一档实际只在 {@code available <= 0} 时才亮 ——
      * 预警功能整个是哑的，而库存页第一栏与工作台那张卡的第二个数都指着它。
      *
-     * <p><b>不是 POST 是 PUT</b>：设阈值是把一个值放到一个已知位置上，重复设是幂等的。
+     * <p>写操作一律 POST（12-22 规范）；转给库存服务的仍是它自己的 PUT，那是服务之间的契约。
      *
      * <p><b>{@code itemId} 在 body 不在路径</b>：本模块整个是复数资源名，而
      * {@code /items/{id}/…} 会撞上 ADR-007 那条「资源段用单数」的闸门，
@@ -192,9 +192,17 @@ public class BizStockController {
      * <b>跟着它走，比给一条豁免记录更省事，也更一致</b>。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
+    @PostMapping("/biz/inventory/safety-stock/update")
+    public void updateSafetyStock(@RequestBody SafetyStockReq req) {
+        route.consoleRun(c -> c.put("/stock/safety-stock", req));
+    }
+
+    /** @deprecated 用 {@code POST /biz/inventory/safety-stock/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STOCK + "')")
     @PutMapping("/biz/inventory/safety-stock")
     public void safetyStock(@RequestBody SafetyStockReq req) {
-        route.consoleRun(c -> c.put("/stock/safety-stock", req));
+        updateSafetyStock(req);
     }
 
     /**

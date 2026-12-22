@@ -84,6 +84,8 @@ import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalPaymentServiceImpl;
+import ai.neargo.shop.spi.product.StockDispositionContract;
+import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.settle.StoreTerminalPaymentPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort.Outcome;
@@ -160,6 +162,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 自动开票走真实 {@code InvoiceAutoIssueConsumer}；支付域的「已成功支付单」用替身（{@link FakeCollections}）。
  */
 @SpringJUnitConfig(StoreOrderMysqlTest.Config.class)
+@org.springframework.test.annotation.DirtiesContext // 收尾删库，上下文不留给同配置的用例
 class StoreOrderMysqlTest {
 
     static final Scope CLERK = new Scope("E1", "S1", "U1", false, false);
@@ -1775,6 +1778,75 @@ class StoreOrderMysqlTest {
         assertEquals(0, count("SELECT COUNT(*) FROM ord_store_order WHERE client_order_no='POS-STK-SHORT'"));
     }
 
+    // ------------------------------------------------------------------ 旧柜台结帐建的人工收款单（ADR-072）
+
+    /** 把一张单改成旧柜台结帐留下的样子：挂合并支付单、人工收款、美业来源，另有一条冻结了原单占用的收款记录 */
+    private String historicalManual(StoreSaleView view, boolean paid) {
+        String no = view.storeOrderNo();
+        String group = "PG" + no;
+        jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,pay_amount,goods_amount,currency,status,"
+                + "admission_kind,receipt_provenance,caller,entity_no,store_no,tenant_no,created_at,updated_at)"
+                + " VALUES (?,'U-OLD',1000,1000,'TWD',?,'MANUAL_OFFLINE',?,'BEAUTY','E1','S1','MAIN',NOW(),NOW())",
+                group, paid ? "PAID" : "WAIT_PAY", paid ? "MANUAL_DECLARATION" : null);
+        jdbc.update("UPDATE ord_store_order SET pay_group_no=?,user_no='U-OLD',customer_kind='USER',"
+                + "admission_kind='MANUAL_OFFLINE',caller='BEAUTY',pay_stage='NONE' WHERE store_order_no=?", group, no);
+        if (paid) {
+            jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", no);
+            var needs = List.of(new StockDispositionPort.Need("SKU-OLD", "S1", no, 2));
+            var original = new StockDispositionPort.Original("MAIN", "E1", group, "PLATFORM", 1,
+                    StockDispositionContract.manifestHash(needs), needs);
+            String hash = "a".repeat(64);
+            jdbc.update("INSERT INTO ord_manual_service_admission(declaration_no,operation_no,caller,order_no,"
+                    + "sub_order_no,entity_no,store_no,buyer_no,actor_no,actor_realm,actor_kind,account_no,"
+                    + "request_key_hash,payload_hash,method,declared_minor,currency,received_at,recorded_at,phase,"
+                    + "order_revision,quote_hash,stock_authority,stock_lifecycle_version,stock_manifest_json,"
+                    + "stock_manifest_hash,stock_operation_no,stock_outcome,stock_state,stock_observation_hash,"
+                    + "created_at,updated_at) VALUES (?,?,'BEAUTY',?,?,'E1','S1','U-OLD','U1','MERCHANT','MCH','U1',"
+                    + "?,?,'STORE_ORDER',1000,'TWD',NOW(3),NOW(3),'ADMITTED',1,?,'PLATFORM',1,?,?,?,'APPLIED',"
+                    + "'CONSUMED',?,NOW(3),NOW(3))",
+                    "MD" + no, "OP" + no, group, no, StockDispositionContract.manifestHash(List.of(
+                            new StockDispositionPort.Need("K", "S1", no, 1))), hash, hash,
+                    tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(original),
+                    original.manifestHash(), "SO" + no, hash);
+        }
+        return no;
+    }
+
+    @Test
+    void historicalManualOrderStaysReadableAndRefundsWithItsOriginalStock() {
+        var view = sale("POS-OLD-REFUND");
+        pay(view, 1000);
+        String no = historicalManual(view, true);
+        assertTrue(queries.page("E1", List.of("S1"), new ai.neargo.shop.trade.service.OrderPageQueryService.Query(
+                List.of("STORE"), null, null, null, null, "BEAUTY", null, 50, null, null, null)).items().stream()
+                .anyMatch(row -> no.equals(row.storeOrderNo())), "旧单仍在订单列表里");
+        stock.calls.clear();
+
+        refund(view, 400L, "R-OLD-1");
+        assertEquals("FULFILLING|400", orderState(view));
+        assertEquals(List.of(), stock.callsOf(no), "没退完不动库存");
+
+        refund(view, null, "R-OLD-2");
+        assertEquals("REFUNDED|1000", orderState(view));
+        assertEquals(List.of("restore:SRF" + no + ":PG" + no + ":SKU-OLD*2@S1"), stock.callsOf(no), "按收款时冻结的原单占用归还，只还一次");
+        assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_REFUNDED")),
+                "旧单付清时没发 SUB_ORDER_PAID，退款也不发对应的");
+    }
+
+    @Test
+    void historicalUnpaidManualOrderTakesNoNewMoneyButKeepsLateCollections() {
+        var view = sale("POS-OLD-UNPAID");
+        String no = historicalManual(view, false);
+        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(view, 1000));
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + no + "'"), "拒绝时不留现金记录");
+        assertThrows(BizException.class, () -> charge(view, "TP-OLD", null));
+
+        assertTrue(settlements.attachCollection(collection("PYO-OLD-LATE", "S1", no, "TWD", 1000)));
+        assertEquals("WAIT_PAY|0", orderState(view), "停收后到帐不把旧单转已付");
+        assertEquals(List.of("PYO-OLD-LATE|DUPLICATE|1000"), abnormal("S1", false, view), "钱记下来，由店员退回");
+        assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_PAID")));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private StoreSaleView create(Scope scope, String clientNo, String key, List<LineCmd> lines,
@@ -3385,7 +3457,8 @@ class StoreOrderMysqlTest {
         static final List<String> TABLES = List.of("ord_pay_group", "ord_store_order", "ord_item",
                 "ord_industry_order_source", "ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation",
                 "ord_payment", "ord_invoice_data_fill", "mch_role", "sys_outbox", "pmt_apply", "ord_after_sale",
-                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log", "ord_create_intent");
+                "ord_after_sale_item", "ord_legacy_coupon_checkout", "ord_status_log", "ord_create_intent",
+                "ord_manual_service_admission");
         static DataSource ds;
         static DataSource platform;
         static boolean created;
@@ -3484,15 +3557,22 @@ class StoreOrderMysqlTest {
                     + " ('SKU-X','G-X','E1','CN','MAIN','OUT_OF_SCOPE',1,1)");
             return ds;
         }
+
+        /** 删掉随机库；同一个 JVM 里后面的测试类再要时重新建 */
+        static synchronized void drop() {
+            if (!created) return;
+            var jdbc = new JdbcTemplate(new DriverManagerDataSource(URL, USER, PASS));
+            jdbc.execute("DROP DATABASE " + SCHEMA);
+            jdbc.execute("DROP DATABASE IF EXISTS " + SCHEMA + "_platform");
+            created = false;
+            ds = null;
+            platform = null;
+        }
     }
 
     @AfterAll
     static void dropSchema() {
-        if (Db.created) {
-            var jdbc = new JdbcTemplate(new DriverManagerDataSource(Db.URL, Db.USER, Db.PASS));
-            jdbc.execute("DROP DATABASE " + Db.SCHEMA);
-            jdbc.execute("DROP DATABASE IF EXISTS " + Db.SCHEMA + "_platform");
-        }
+        Db.drop();
     }
 
     /** 发票域替身：预存买受人与有效发票；载具号格式不对按发票域的口径回 26004（真实校验在 TwBuyerRules） */
@@ -3548,6 +3628,10 @@ class StoreOrderMysqlTest {
         @Override public void confirm(String lockNo) { settle("confirm", lockNo); }
         @Override public void restore(String restoreNo, List<SkuQty> items) {
             calls.add("restore:" + restoreNo + ":" + lines(items));
+        }
+        @Override public RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {
+            calls.add("restore:" + restoreNo + ":" + originalOrderNo + ":" + lines(items));
+            return RestoreResult.COMPLETED;
         }
         @Override public void setOnHand(String skuNo, String storeNo, int onHand, String reason) { }
         @Override public int sellable(String skuNo, String storeNo) { return sellable(skuNo); }
@@ -3662,6 +3746,12 @@ class StoreOrderMysqlTest {
     /** 支付服务替身：按尝试号（outOrderNo）幂等建单，可置拒绝 / 超时 / 关单结果不明，手动置已付或过期 */
     /** 订单改造 C8：near-pay 原路退；同一个外部退款号回同一笔 */
     static final class FakeCollectionRefunds implements ai.neargo.shop.spi.pay.CollectionRefundPort {
+        interface Event {
+            void at(String payOrderNo, String refundNo, long amountMinor);
+        }
+
+        /** 应答之前先到的退款事件 */
+        volatile Event arrives;
         final List<String> calls = new java.util.concurrent.CopyOnWriteArrayList<>();
         volatile String status = "PROCESSING";
         volatile RuntimeException fails;
@@ -3671,6 +3761,7 @@ class StoreOrderMysqlTest {
         public Result refund(String storeNo, String operatorNo, String payOrderNo, long amountMinor, String reason,
                              String outRefundNo) {
             calls.add(payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            if (arrives != null) arrives.at(payOrderNo, "RF-" + outRefundNo.substring(3, 13), amountMinor);
             if (fails != null) throw fails;
             return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L, failCode, pending);
         }
@@ -3899,6 +3990,25 @@ class StoreOrderMysqlTest {
             return b;
         }
 
+        // 到店服务单按行退款：把退掉的份数记到订单行上
+        @Bean
+        org.mybatis.spring.mapper.MapperFactoryBean<ai.neargo.shop.trade.order.mapper.OrderItemMapper> refundItemMapper(
+                SqlSessionFactory f) {
+            var b = new org.mybatis.spring.mapper.MapperFactoryBean<>(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class);
+            b.setSqlSessionFactory(f);
+            return b;
+        }
+
+        @Bean
+        ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
+                ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
+                ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
+                ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
+                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events) {
+            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events);
+        }
+
         @Bean
         ai.neargo.shop.trade.order.printing.service.OrderPrintFactService orderPrintFacts() {
             return mock(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService.class);
@@ -4024,14 +4134,15 @@ class StoreOrderMysqlTest {
                 OfflinePaymentMapper payments, ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
                 OrderItemMapper items, RefundLedgerMapper ledger,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
-                FakeCollectionRefunds collectionRefunds, PlatformTransactionManager tx) {
+                FakeCollectionRefunds collectionRefunds, ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLines,
+                PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, items,
                     ledger, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))
                             .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
-                    tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
+                    serviceLines, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean

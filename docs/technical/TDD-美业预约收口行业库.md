@@ -274,7 +274,7 @@ B2、B3 之间预约在本地会短暂两套并存（新包已建、旧调用未
 
 **M6 桶计数与过期方式：改文档对齐代码**。
 
-- §2.2 第 4 步写的条件含 `occupied_qty + cleaning_qty`。实际做法：开工时确认量从桶里扣掉，使用中的量由开着的实际使用段（`rsv_booking_segment`）计入容量（`capacityUnderLocks`）；清洁不建模。所以桶只维护 `held_qty`、`confirmed_qty`，`occupied_qty`、`cleaning_qty` 恒为 0。两列保留（结构与平台引擎一致，删列要另批），DDL 注释写明「美业不用」。
+- §2.2 第 4 步写的条件含 `occupied_qty + cleaning_qty`。实际做法：开工时这个项目的确认量从桶里扣掉，使用中的量由开着的实际使用段（`rsv_booking_segment`）计入容量（`capacityUnderLocks`）；清洁不建模。所以桶只维护 `held_qty`、`confirmed_qty`，`occupied_qty`、`cleaning_qty` 恒为 0。两列保留（结构与平台引擎一致，删列要另批），DDL 注释写明「美业不用」。
 - §2.2 末段写「`LOCAL_TTL` 由恢复任务扫到期行释放」。实际：没有任何调用方调 `BeautyBooking.expire`；预留在同一次请求里确认，确认失败当场释放（`CONFIRM_REJECTED`），确认时校验 `expires_at`。所以写入的 `SOURCE_COORDINATED`（由来源单决定）是对的，改用常量 `RsvBooking.SOURCE_COORDINATED`。悬空的 `HELD`（确认前进程中断）没有人清，记入清单。
 
 验收：美业 `*Test` 与 `*IT` 不比 P1-1 后多红；`deploy/ume/beauty-booking-industry/gen.py --check` 与新结构一致（期望结构随之重生成）；源码里除 `BeautyTenant` 外不再出现 `'MAIN'` / `"MAIN"`（加进 `BeautyArchitectureTest` 守住）。

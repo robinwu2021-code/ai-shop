@@ -23,12 +23,12 @@ class MyTaskAssignmentTest {
         task.setAppointmentItemNo("A");
         var link = new AppointmentAssignmentVO("A", null, "P1", null, null, null);
         var snapshot = new WorkOrderCoordinator.TaskExecutionSnapshot(1, "ASSIGNED", null, List.of(link), null, null);
-        assertTrue(ServiceTaskExecutionServiceImpl.assigned(snapshot, task, current));
+        assertTrue(ServiceTaskWorkflowServiceImpl.assigned(snapshot, task, current));
         task.setAppointmentItemNo("B");
-        assertFalse(ServiceTaskExecutionServiceImpl.assigned(snapshot, task, current));
+        assertFalse(ServiceTaskWorkflowServiceImpl.assigned(snapshot, task, current));
         task.setAppointmentItemNo("A");
         when(personnel.personnelNo()).thenReturn("P2");
-        assertFalse(ServiceTaskExecutionServiceImpl.assigned(snapshot, task, current));
+        assertFalse(ServiceTaskWorkflowServiceImpl.assigned(snapshot, task, current));
     }
 
     @Test

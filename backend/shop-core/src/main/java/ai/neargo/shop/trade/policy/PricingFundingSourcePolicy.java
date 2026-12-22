@@ -11,7 +11,6 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
@@ -30,8 +29,7 @@ public final class PricingFundingSourcePolicy {
     private PricingFundingSourcePolicy() { }
 
     public static PricingSourceRef source(OrdPriceQuote quote) {
-        require("FOOD".equals(quote.getIndustryCode()) && "FOOD".equals(quote.getSourceSystem())
-                && FoodPricingSources.PRICING.contains(quote.getSourceType()) && "LIVE".equals(quote.getQuotePhase()));
+        require("LIVE".equals(quote.getQuotePhase()));
         var source = JSON.treeToValue(JSON.readTree(quote.getFactsSnapshot()).get("source"), PricingSourceRef.class);
         require(source.sourceSystem().equals(quote.getSourceSystem()) && source.sourceType().equals(quote.getSourceType())
                 && source.sourceNo().equals(quote.getSourceNo()) && source.sourceVersion() == quote.getSourceVersion()
@@ -48,7 +46,7 @@ public final class PricingFundingSourcePolicy {
                 && source(quote).equals(prepared.source().source())
                 && "H5".equals(prepared.source().channel()) && "H5".equals(quote.getChannel()));
         var rules = prepared.rules();
-        require("FOOD".equals(rules.industry()) && rules.scope().equals(prepared.source().scope())
+        require(rules.industry().equals(quote.getIndustryCode()) && rules.scope().equals(prepared.source().scope())
                 && quote.getStoreRevisionNo().equals(rules.revisionNo())
                 && quote.getTemplateRevisionNo().equals(rules.templateRevisionNo())
                 && quote.getEngineSpecVersion().equals(rules.engineSpecVersion()));
@@ -84,7 +82,7 @@ public final class PricingFundingSourcePolicy {
                     && a.couponDiscountMinor() == 0 && a.manualDiscountMinor() == 0 && a.pointsDiscountMinor() == 0
                     && a.waiverMinor() == 0 && a.feeMinor() == 0 && a.considerationOffsetMinor() == 0);
         }
-        var rebuilt = ASSEMBLER.prepare(context, new SaveReq(prepared.source().source(), Industry.FOOD,
+        var rebuilt = ASSEMBLER.prepare(context, new SaveReq(prepared.source().source(), rules.industry(),
                 prepared.source().channel(), Phase.LIVE, rules.revisionNo(), rules.templateRevisionNo(),
                 rules.engineSpecVersion(), prepared.source().prices(), prepared.tax(), intent, lines, List.of(), 60),
                 rules.config().canonicalJson());
@@ -99,6 +97,6 @@ public final class PricingFundingSourcePolicy {
     }
 
     private static void require(boolean value) {
-        if (!value) throw new IllegalArgumentException("Current unfunded food quote required");
+        if (!value) throw new IllegalArgumentException("Current unfunded quote required");
     }
 }

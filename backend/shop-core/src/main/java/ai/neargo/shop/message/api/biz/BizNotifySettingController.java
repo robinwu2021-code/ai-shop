@@ -110,22 +110,36 @@ public class BizNotifySettingController {
     public record PhonesReq(List<String> phones) {
     }
 
-    @PutMapping("/biz/notify/sms-phones")
-    public SettingVO savePhones(@RequestBody PhonesReq req) {
+    @PostMapping("/biz/notify/sms-phones/update")
+    public SettingVO updatePhones(@RequestBody PhonesReq req) {
         recipients.setPhones(requireStore(), req == null ? List.of() : req.phones(),
                 SecurityUtils.currentUserNo());
         return setting();
+    }
+
+    /** @deprecated 用 {@code POST /biz/notify/sms-phones/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PutMapping("/biz/notify/sms-phones")
+    public SettingVO savePhones(@RequestBody PhonesReq req) {
+        return updatePhones(req);
     }
 
     /** @param email 空 = 不发邮件 */
     public record EmailReq(String email) {
     }
 
-    @PutMapping("/biz/notify/email")
-    public SettingVO saveEmail(@RequestBody EmailReq req) {
+    @PostMapping("/biz/notify/email/update")
+    public SettingVO updateEmail(@RequestBody EmailReq req) {
         recipients.setEmail(requireStore(), req == null ? null : req.email(),
                 SecurityUtils.currentUserNo());
         return setting();
+    }
+
+    /** @deprecated 用 {@code POST /biz/notify/email/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PutMapping("/biz/notify/email")
+    public SettingVO saveEmail(@RequestBody EmailReq req) {
+        return updateEmail(req);
     }
 
     /**
@@ -136,8 +150,15 @@ public class BizNotifySettingController {
     public record SwitchReq(String scene, String channel, Boolean enabled) {
     }
 
+    /** @deprecated 用 {@code POST /biz/notify/setting/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PutMapping("/biz/notify/setting")
     public SettingVO save(@RequestBody SwitchReq req) {
+        return update(req);
+    }
+
+    @PostMapping("/biz/notify/setting/update")
+    public SettingVO update(@RequestBody SwitchReq req) {
         String storeNo = requireStore();
         if (req == null || req.enabled() == null || !SCENES.contains(req.scene())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -156,11 +177,18 @@ public class BizNotifySettingController {
      * <p>前缀校验在 {@link MerchantNotifyRecipients#setWecom} 里，与其余两条入口同一份 ——
      * 两处各写一遍校验，迟早有一处松。
      */
-    @PutMapping("/biz/notify/wecom")
-    public SettingVO saveWecom(@RequestBody WecomReq req) {
+    @PostMapping("/biz/notify/wecom/update")
+    public SettingVO updateWecom(@RequestBody WecomReq req) {
         recipients.setWecom(requireStore(), req == null ? null : req.webhook(),
                 SecurityUtils.currentUserNo());
         return setting();
+    }
+
+    /** @deprecated 用 {@code POST /biz/notify/wecom/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PutMapping("/biz/notify/wecom")
+    public SettingVO saveWecom(@RequestBody WecomReq req) {
+        return updateWecom(req);
     }
 
     /**

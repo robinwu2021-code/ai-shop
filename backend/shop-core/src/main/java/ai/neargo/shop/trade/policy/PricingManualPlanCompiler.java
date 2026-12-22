@@ -38,7 +38,6 @@ import ai.neargo.shop.trade.dto.PricingQuoteCommands.Allocation;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Amounts;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funder;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Funding;
-import ai.neargo.shop.trade.dto.PricingQuoteCommands.Industry;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Intent;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Line;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.LineKind;
@@ -82,10 +81,7 @@ public final class PricingManualPlanCompiler {
         var definition = config.definition();
         var manual = definition.manualOperations();
         require(
-                "FOOD".equals(source.source().sourceSystem())
-                        && FoodPricingSources.PRICING.contains(source.source().sourceType())
-                        && "FOOD".equals(prepared.rules().industry())
-                        && source.prices().units().size() <= 64
+                source.prices().units().size() <= 64
                         && !source.prices().units().isEmpty()
                         && source.composition().stream()
                                 .allMatch(c -> c.kind() == Kind.MAIN || c.kind() == Kind.ADDON)
@@ -367,7 +363,7 @@ public final class PricingManualPlanCompiler {
         require(lifetime >= 1);
         return new SaveReq(
                 source.source(),
-                Industry.FOOD,
+                prepared.rules().industry(),
                 source.channel(),
                 Phase.LIVE,
                 prepared.rules().revisionNo(),

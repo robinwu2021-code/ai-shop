@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.spi.product.StockDispositionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -7,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -143,6 +145,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (shareNo != null && (sub == null || split == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (sub == null) return;
         if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 旧人工收款单停收（ADR-072）：拒绝时整笔现金记录随事务回滚，不留下记了钱却不付清的单
+        if (StoreOrderGate.historicalManual(sub)) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         if (!sub.getCurrency().equals(record.getCurrency()))
             throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         requireNoTerminalCharge(sub);
@@ -219,7 +223,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (c.bizNo() == null || c.storeNo() == null) return false;
         var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", c.bizNo()).eq("store_no", c.storeNo())
-                .apply(StoreOrderGate.COUNTER)));
+                .apply(StoreOrderGate.ATTACHABLE)));
         if (target == null) return false;
         Boolean attached = unscoped(() -> writes.execute(tx -> {
             var sub = lockStoreSale(target.getEntityNo(), target.getStoreNo(), target.getStoreOrderNo());
@@ -250,7 +254,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 // 同一笔收款两路同时到（回调与对帐）：唯一键 uk_ord_payment_pay_order_no 兜底，后到的不重复入帐
                 return false;
             }
-            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
+            if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) && !StoreOrderGate.historicalManual(sub)) {
                 var split = splits == null ? null : splits.getIfAvailable();
                 if (split != null) split.applyPayment(sub.getStoreOrderNo(), recordNo, c.paidMinor(), null, c);
                 settle(sub);
@@ -260,7 +264,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     offlinePayments.markCollectionException(c.payOrderNo(), "AMOUNT_MISMATCH");
                 }
             } else {
-                // 已付清 / 已取消后才到的钱照记，并标成异常：取消后到的 LATE（K6 自动原路退），付清后又到的 DUPLICATE
+                // 已付清 / 已取消后才到的钱照记，并标成异常：取消后到的 LATE（K6 自动原路退），付清后又到的 DUPLICATE；
+                // 旧人工收款单停收后在途到账的也记 DUPLICATE（整笔不属于订单，由店员在异常收款里退回，不自动退）
                 String reason = OrdSubOrder.CANCELLED.equals(sub.getStatus()) ? "LATE" : "DUPLICATE";
                 offlinePayments.markCollectionException(c.payOrderNo(), reason);
                 log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态，记为异常 {}", c.payOrderNo(),
@@ -283,10 +288,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public boolean recordOrderRefund(OrderRefund r) {
         return Boolean.TRUE.equals(writes.execute(tx -> {
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                    .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COUNTER)
+                    .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.REFUNDABLE)
                     .last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
             if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), r.source(), r.requestKey())) > 0) {
+                closePlans(sub);
                 return false;
             }
             long refunded = refundedOf(sub)[0];
@@ -304,6 +310,26 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     "OFFLINE".equals(r.source()) ? "现金退款" : "原路退款");
             return true;
         }));
+    }
+
+    @Override
+    public void closeRefund(String storeOrderNo) {
+        writes.executeWithoutResult(tx -> {
+            var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                    .eq("store_order_no", storeOrderNo).apply(StoreOrderGate.REFUNDABLE).last("LIMIT 1 FOR UPDATE")));
+            if (sub == null) return;
+            closePlans(sub);
+            if (projection != null) projection.storeOrder(storeOrderNo);
+        });
+    }
+
+    /** 收掉流水已记的计划；按行退的一并把份数记上。两步同一事务，不会出现钱退成了、份数没记 */
+    private void closePlans(OrdSubOrder sub) {
+        unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
+        if (StoreOrderGate.servicePrepay(sub)) unscoped(() -> {
+            serviceRefunds.settle(sub);
+            return null;
+        });
     }
 
     @Override
@@ -351,6 +377,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Autowired
     private ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans;
+    @Autowired
+    private ServiceLineRefunds serviceRefunds;
 
     /**
      * 订单改造 K6：取消后才到账的、重复的、多收的那笔原路退回了。记一行退回（note RETURN）抵掉，不算订单的退款：不改已退、不转状态、不发退款事件。
@@ -448,10 +476,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 .in("status", OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
                 .le("refunded_minor", refunded)
                 .set("refunded_minor", refunded)
-                .set("refund_progress", full ? "FULL" : "PARTIAL");
-        // 美业的来源摘要含订单版本：只退一部分钱时版本不动，否则美业会把已准备好的服务当成来源变了而暂停
-        boolean beauty = StoreOrderGate.beautyCounter(sub);
-        if (full || !beauty) projection.setSql("version=version+1");
+                .set("refund_progress", full ? "FULL" : "PARTIAL")
+                .setSql("version=version+1");
         // 已付后的各状态都可退完；退完经 O10 转 REFUNDED（订单状态机 D6：原来直接写）。主单状态不动
         if (unscoped(() -> subOrders.update(null, projection)) != 1) {
             // 流水已记（退款事实不丢）；投影更新不到只告警，不抛：抛了这一事务回滚、回 503，near-pay 会无限重推
@@ -468,10 +494,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                         refundNo, sub.getStatus(), illegal.getMessage());
             }
         }
-        unscoped(() -> refundPlans.closeRecorded(sub.getStoreOrderNo(), System.currentTimeMillis()));
+        closePlans(sub);
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
-        // 美业单付清时没发 SUB_ORDER_PAID（不开票、不积分），退款也不发对应的这条
-        if (!beauty) events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
+        // 旧人工收款单付清时没发 SUB_ORDER_PAID（不开票、不积分），退款也不发对应的这条
+        if (!StoreOrderGate.historicalManual(sub)) events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
                 kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
@@ -483,6 +509,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     /** 退完归还库存（订单改造 C8）：只在本次转成已退款时调一次，按本单 SKU 行；库存那边失败只告警，不回滚退款 */
     private void restoreStock(OrdSubOrder sub) {
+        if (StoreOrderGate.historicalManual(sub)) {
+            AfterCommit.runOutsideTransaction("旧人工收款单归还库存 " + sub.getStoreOrderNo(), writes.getTransactionManager(),
+                    () -> restoreHistoricalManual(sub));
+            return;
+        }
         if (itemLines == null || !StoreOrderGate.restoresCoreStock(sub)) return;
         try {
             var qty = new java.util.LinkedHashMap<String, Integer>();
@@ -503,10 +534,25 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @Autowired(required = false)
     private ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper itemLines;
 
-    /** 美业收款（订单改造 V4）；它反过来经结帐服务依赖本类，所以延迟取 */
+    /** 旧人工收款单（ADR-072）按收款时冻结的原单占用归还，同一退款号重复调用只还一次；库存没确认过的单还不了，只告警 */
+    private void restoreHistoricalManual(OrdSubOrder sub) {
+        var receipt = manualReceipts == null ? null : unscoped(() -> manualReceipts.selectOne(
+                new QueryWrapper<ai.neargo.shop.trade.entity.OrdManualServiceAdmission>()
+                        .eq("tenant_no", "MAIN").eq("sub_order_no", sub.getStoreOrderNo())));
+        if (receipt == null || receipt.getStockManifestJson() == null) return;
+        try {
+            var original = json.readValue(receipt.getStockManifestJson(), StockDispositionPort.Original.class);
+            stock.restore("SRF" + sub.getStoreOrderNo(), receipt.getOrderNo(), original.needs().stream()
+                    .map(n -> new StockPort.SkuQty(n.skuNo(), n.quantity(), n.sourceStoreNo())).toList());
+        } catch (RuntimeException e) {
+            log.warn("[store-order] {} 已退完，按原单归还库存失败，待人工：{}", sub.getStoreOrderNo(), e.toString());
+        }
+    }
+
     @Autowired(required = false)
-    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.trade.service.ManualServiceAdmissionService>
-            manualAdmissions;
+    private ai.neargo.shop.trade.mapper.HistoricalManualReceiptMapper manualReceipts;
+    @Autowired(required = false)
+    private tools.jackson.databind.ObjectMapper json;
 
     @Override
     public void recordTerminalReturn(TerminalRefund r) {
@@ -520,7 +566,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
-                .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.COUNTER)));
+                .eq("store_order_no", r.subOrderNo()).apply(StoreOrderGate.REFUNDABLE)));
         // entity_no 取子单（非空），uk_ord_payment_entity_no_source_request_key 才对退款单号生效
         if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String operator = r.operator() == null || r.operator().length() > 32 ? null : r.operator();
@@ -575,7 +621,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     private void settle(OrdSubOrder sub, long now) {
-        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) return;
+        if (!OrdSubOrder.WAIT_PAY.equals(sub.getStatus()) || StoreOrderGate.historicalManual(sub)) return;
         String currency = sub.getCurrency();
         long cash = unscoped(() -> sumOffline(sub.getEntityNo(), sub.getStoreNo(),
                 sub.getStoreOrderNo(), currency));
@@ -587,22 +633,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         String tenant = sub.getTenantNo();
         String orderNo = sub.getStoreOrderNo();
         String subNo = sub.getStoreOrderNo();
-        // 订单改造 V4：美业柜台结帐建的门店订单收齐 —— 记美业收款、合并支付单转已付、门店订单转履约中（服务做完由美业结单），
-        // 库存确认在提交后由 STORE_ORDER_PAID 事件推进（BeautyStoreOrderPaidConsumer），不走零售的 P1/结帐即完成
-        boolean beauty = StoreOrderGate.beautyCounter(sub);
-        if (beauty) {
-            var admission = manualAdmissions == null ? null : manualAdmissions.getIfAvailable();
-            if (admission == null) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-            admission.admitStoreOrderPaid(sub);
-        }
-        // 餐饮点餐 M9 步骤 7c：餐饮先付单当面收齐 —— 合并支付单经 P7 置已付（与线上付款同一结果），门店订单进待履约（厨房照做），
-        // 不走零售的活动事实与 P1 结帐即完成
-        boolean food = StoreOrderGate.foodPrepay(sub);
-        if (food) payGroupCollected(sub, channel, now);
-        var facts = beauty || food ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
+        // 餐饮点餐 M9 步骤 7c：行业先付单当面收齐 —— 合并支付单经 P7 置已付（与线上付款同一结果），门店订单进待履约（厨房照做），
+        // 到店服务直接进履约中（同线上付款）；不走零售的活动事实与 P1 结帐即完成
+        boolean prepay = StoreOrderGate.industryPrepay(sub);
+        if (prepay) payGroupCollected(sub, channel, now);
+        var facts = prepay ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));
         boolean active = facts != null && facts.memberNo() != null
                 && unscoped(() -> posMembers.active(tenant, sub.getEntityNo(), sub.getStoreNo(), facts.memberNo()));
-        if (!beauty && !food && sub.getPayGroupNo() != null) {
+        if (!prepay && sub.getPayGroupNo() != null) {
             // K3 之前建的单还有 1:1 的合并支付单，照旧一起转已付
             int changed = unscoped(() -> orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", "MAIN")
                     .eq("pay_group_no", sub.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
@@ -617,11 +655,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             });
         }
         // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成；行业单按行业策略表
-        if (food) {
+        if (prepay) {
+            boolean service = StoreOrderGate.servicePrepay(sub);
             var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAY_CONFIRMED, Actor.SYSTEM, null,
-                    "门店当面收款，待备餐", OrderContext.authorizedOnly().withServiceClass(false)));
+                    service ? "门店当面收款，待服务" : "门店当面收款，待备餐",
+                    OrderContext.authorizedOnly().withServiceClass(service)));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        } else if (!beauty) {
+        } else {
             var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
                     OrderContext.authorizedOnly().withPayment(true,
                             StoreOrderIndustryPolicy.deliveredAtCheckout(sub.getCaller(), sub.getFulfillment()))));
@@ -633,10 +673,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         // 付款时间记在门店订单上（订单改造 K3：单店没有合并支付单可抄）
         unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
                 .isNull("paid_at").set("paid_at", now)));
-        // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）。美业单的库存走美业收款的原单处置
-        if (!beauty && !food) stock.confirm(sub.getStoreOrderNo());
-        // 餐饮先付单下单时按合并支付单号锁了成品库存；不确认的话锁定到期会被回收，已付的菜又能再卖（与线上付清同一步）
-        if (food) {
+        // 锁定转实扣。只动 LOCKED 的锁：重入、或本增量前建的没锁过的单，都是空操作（不补扣）
+        if (!prepay) stock.confirm(sub.getStoreOrderNo());
+        // 行业先付单下单时按合并支付单号锁库存；不确认的话锁定到期会被回收，已付的又能再卖（与线上付清同一步）
+        if (prepay) {
             boolean unified = Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion());
             stock.confirm(sub.getPayGroupNo(), unified ? 2 : 1);
         }
@@ -656,14 +696,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             unscoped(() -> orderPrintFacts.recordCashierReceipt(orderNo, subNo, sub.getPayAmount(), tenders,
                     java.time.Instant.ofEpochMilli(now)));
         }
-        // 美业单只发 STORE_ORDER_PAID：旧的 ORDER_PAID / SUB_ORDER_PAID 订阅方（开票、积分、零售）不认美业柜台单
-        if (!beauty) events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
-        if (!beauty) events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
+        events.publish(new OrderEvents.OrderPaid(orderNo, null, sub.getPayAmount(), channel));
+        events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount(), offline(sub)));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
         // 在线支付单提交后关掉（支付侧关前查单，已付不关；已付的由线上结果记晚到、自动原路退）
-        if (food && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
+        if (prepay && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),
                 currency, channel);
     }
@@ -689,28 +728,37 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     // ------------------------------------------------------------------ helpers
 
-    /** 本店能走通用收款的门店订单（锁行，门店零售单与 V4 起的美业柜台单）；不是返回 null。须在事务内调用。 */
     /**
-     * 锁门店订单行。餐饮先付单（步骤 7c）先锁合并支付单再锁门店订单，与超时关单（先改合并支付单、再改门店订单）同序，不互等。
+     * 锁本店能走通用收款的门店订单行（含行业先付单与旧人工收款单），不是返回 null；须在事务内调用。行业先付单（步骤 7c）先锁合并支付单再锁门店订单，与超时关单（先改合并支付单、再改门店订单）同序，不互等。
      */
     private OrdSubOrder lockStoreSale(String entityNo, String storeNo, String subOrderNo) {
         if (subOrderNo == null) return null;
         var target = unscoped(() -> subOrders.selectOne(storeSale(entityNo, storeNo, subOrderNo)));
         if (target == null) return null;
-        if (StoreOrderGate.foodPrepay(target) && target.getPayGroupNo() != null) {
-            unscoped(() -> orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", "MAIN")
-                    .eq("pay_group_no", target.getPayGroupNo()).last("LIMIT 1 FOR UPDATE")));
-        }
+        lockPayGroup(target);
         return unscoped(() -> subOrders.selectOne(storeSale(entityNo, storeNo, subOrderNo).last("LIMIT 1 FOR UPDATE")));
+    }
+
+    @Override
+    public void lockPayGroup(String storeOrderNo) {
+        var target = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                .eq("store_order_no", storeOrderNo).last("LIMIT 1")));
+        if (target != null) lockPayGroup(target);
+    }
+
+    private void lockPayGroup(OrdSubOrder sub) {
+        if (!StoreOrderGate.industryPrepay(sub) || sub.getPayGroupNo() == null) return;
+        unscoped(() -> orders.selectOne(new QueryWrapper<OrdOrder>().eq("tenant_no", "MAIN")
+                .eq("pay_group_no", sub.getPayGroupNo()).last("LIMIT 1 FOR UPDATE")));
     }
 
     private static QueryWrapper<OrdSubOrder> storeSale(String entityNo, String storeNo, String subOrderNo) {
         return new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("store_order_no", subOrderNo)
-                .eq("entity_no", entityNo).eq("store_no", storeNo).apply(StoreOrderGate.COUNTER);
+                .eq("entity_no", entityNo).eq("store_no", storeNo).apply(StoreOrderGate.ATTACHABLE);
     }
 
     /**
-     * 餐饮先付单当面收齐（步骤 7c）：合并支付单经 P7 置已付，记当面收款标记 {@code COUNTER:<门店订单号>}（线上付款结果据此把随后到的
+     * 行业先付单当面收齐（步骤 7c）：合并支付单经 P7 置已付，记当面收款标记 {@code COUNTER:<门店订单号>}（线上付款结果据此把随后到的
      * 线上付款记晚到）。合并支付单已在 {@link #lockStoreSale} 锁住；已不是待付（关单先赢）就拒，整笔随事务回滚。
      */
     private void payGroupCollected(OrdSubOrder sub, String channel, long now) {

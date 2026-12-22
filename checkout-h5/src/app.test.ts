@@ -113,21 +113,100 @@ describe("收银台页面", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("★★★ 静态码：超单笔上限前端先拦、不建单；合法金额按最小单位提交后进付款页", async () => {
-    routes["GET /checkout/v1/codes/QR1"] = ok({ payeeName: "邻里鲜果", storeName: "中山店", kind: "STORE", tableRef: null,
-      currency: "CNY", currencyScale: 2, market: "CN", singleLimitMinor: 5000 });
-    routes["POST /checkout/v1/codes/QR1/orders"] = ok({ payOrderNo: "PYO2", token: "tok2", expireAt: Date.now() + 1 });
+  const CODE = { payeeName: "邻里鲜果", storeName: "中山店", kind: "STORE", tableRef: null,
+    currency: "CNY", currencyScale: 2, market: "CN", singleLimitMinor: 5000 };
+  const posts = () => calls.filter((c) => c.method === "POST");
+  const sent = (i: number) => JSON.parse(posts()[i].body!);
+
+  async function submit(amount: string) {
+    const before = posts().length;
+    (document.querySelector("[data-testid=amount-input]") as HTMLInputElement).value = amount;
+    const next = document.querySelector("button.primary") as HTMLButtonElement;
+    next.click();
+    for (let i = 0; i < 10 && (posts().length === before || next.disabled); i++) await flush();
+  }
+
+  it("★★★ 静态码：超单笔上限前端先拦、不建单；合法金额走立牌建单（先有门店订单）后进付款页", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok(CODE);
+    routes["POST /public/standee/order"] = ok({ payOrderNo: "PYO2", token: "tok2", expireAt: Date.now() + 1 });
     routes["GET /checkout/v1/sessions/tok2"] = ok({ ...SESSION, payOrderNo: "PYO2", amountMinor: 1250 });
     await open("/q/QR1");
     const input = document.querySelector("[data-testid=amount-input]") as HTMLInputElement;
     input.value = "60";
     (document.querySelector("button.primary") as HTMLButtonElement).click();
     await flush();
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(posts()).toHaveLength(0);
     input.value = "12.5";
     (document.querySelector("button.primary") as HTMLButtonElement).click();
     for (let i = 0; i < 10 && window.location.pathname !== "/c/tok2"; i++) await flush();
-    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).toEqual({ amountMinor: 1250 });
+    expect(posts().map((c) => c.url)).toEqual(["/public/standee/order"]);
+    expect(sent(0)).toEqual({ code: "QR1", amountMinor: 1250, requestNo: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/) });
     expect(window.location.pathname).toBe("/c/tok2");
+    expect(sessionStorage.getItem("co:PYO2")).toBe("tok2");
+  });
+
+  it("★★★ 静态码：建单失败后重试带同一个请求号（不重复建单）；改金额换请求号", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok(CODE);
+    routes["POST /public/standee/order"] = { status: 503, body: {} };
+    await open("/q/QR1");
+    await submit("12.5");
+    expect(document.querySelector("[role=status]")?.classList.contains("error")).toBe(true);
+    expect(window.location.pathname).toBe("/q/QR1");
+    await submit("12.50");
+    await submit("13");
+    expect(sent(1).requestNo).toBe(sent(0).requestNo);
+    expect(sent(2).requestNo).not.toBe(sent(0).requestNo);
+    expect(calls.some((c) => c.url.includes("/orders"))).toBe(false);
+  });
+
+  it("★★ 静态码：重新打开页面是新的一笔，请求号不沿用", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok(CODE);
+    routes["POST /public/standee/order"] = { status: 503, body: {} };
+    await open("/q/QR1");
+    await submit("12.5");
+    await open("/q/QR1");
+    await submit("12.5");
+    expect(sent(1).requestNo).not.toBe(sent(0).requestNo);
+  });
+
+  it("★★ 静态码：这张单已取消（410）留在本页提示，再点是新请求号；码停用（404）提示已停用", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok(CODE);
+    routes["POST /public/standee/order"] = { status: 410, body: { code: 70093, message: "收款已失效", data: null } };
+    await open("/q/QR1");
+    await submit("12.5");
+    expect(document.querySelector("[data-view=code]")).not.toBeNull();
+    expect(document.querySelector("[role=status]")?.textContent).toBe("收款已失效");
+    await submit("12.5");
+    expect(sent(1).requestNo).not.toBe(sent(0).requestNo);
+    routes["POST /public/standee/order"] = { status: 404, body: { code: 10404, message: "x", data: null } };
+    await submit("12.5");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("这个收款码已停用");
+  });
+
+  it("★★ 静态码：新台币只收整数元，带角分的前端先拦、不建单", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok({ ...CODE, currency: "TWD", market: "TW", singleLimitMinor: 5_000_000 });
+    routes["POST /public/standee/order"] = ok({ payOrderNo: "PYO3", token: "tok3", expireAt: Date.now() + 1 });
+    await open("/q/QR1");
+    (document.querySelector("[data-testid=amount-input]") as HTMLInputElement).value = "456.5";
+    (document.querySelector("button.primary") as HTMLButtonElement).click();
+    await flush();
+    expect(posts()).toHaveLength(0);
+    expect(document.querySelector("[role=status]")?.classList.contains("error")).toBe(true);
+    await submit("456");
+    expect(sent(0)).toMatchObject({ code: "QR1", amountMinor: 45600 });
+  });
+
+  it("★★ 静态码：状态 200 但业务码不是 0（入参被拒）按失败处理，不进付款页", async () => {
+    routes["GET /checkout/v1/codes/QR1"] = ok(CODE);
+    routes["POST /public/standee/order"] = { status: 200, body: { code: 10400, message: "参数不对", data: null } };
+    await open("/q/QR1");
+    await submit("12.5");
+    expect(window.location.pathname).toBe("/q/QR1");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("参数不对");
+    // 分流没配好拿到静态页：200 但没有令牌，同样不往下走
+    routes["POST /public/standee/order"] = { status: 200, body: "<!doctype html>" };
+    await submit("12.5");
+    expect(window.location.pathname).toBe("/q/QR1");
+    expect(document.querySelector("[role=status]")?.textContent).toBe("网络不太好，请稍后重试");
   });
 });

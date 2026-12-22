@@ -12,6 +12,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
@@ -65,6 +66,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private final StoreOrderSettlementService settlements;
     private final ObjectProvider<StoreTerminalRefundService> terminal;
     private final ObjectProvider<CollectionRefundPort> collections;
+    private final ServiceLineRefunds serviceLines;
     private final TransactionTemplate writes;
     private final Clock clock;
 
@@ -72,6 +74,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             StoreOrderRefundMapper plans, OrderItemMapper items, RefundLedgerMapper ledger,
             StoreOrderSettlementService settlements,
             ObjectProvider<StoreTerminalRefundService> terminal, ObjectProvider<CollectionRefundPort> collections,
+            ServiceLineRefunds serviceLines,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<Clock> clock) {
         this.subOrders = subOrders;
@@ -82,6 +85,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         this.settlements = settlements;
         this.terminal = terminal;
         this.collections = collections;
+        this.serviceLines = serviceLines;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock.getIfAvailable(Clock::systemDefaultZone);
@@ -89,22 +93,36 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     @Override
     public RefundResult refund(Scope scope, RefundCmd cmd) {
+        return refund(scope, cmd, false);
+    }
+
+    @Override
+    public RefundResult refundLines(Scope scope, RefundCmd cmd) {
+        return refund(scope, cmd, true);
+    }
+
+    private RefundResult refund(Scope scope, RefundCmd cmd, boolean industryLines) {
         String key = IdempotencyScope.requireKey(cmd.requestKey());
         if (cmd.amountMinor() != null && cmd.amountMinor() <= 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (scope.operatorNo() == null || scope.operatorNo().isBlank()) {
             throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
         }
         var sub = unscoped(() -> requireOrder(scope, cmd.storeOrderNo(), false));
+        // 餐饮按菜退：定计划时就占住份数；到店服务单钱退成了才记份数（ServiceLineRefunds）
+        boolean claimed = industryLines && !StoreOrderGate.servicePrepay(sub);
         String executionNo = StoreOrderRefundMapper.PREFIX + hash(scope.entityNo(), scope.storeNo(),
                 sub.getStoreOrderNo(), key).substring(0, 29).toUpperCase(java.util.Locale.ROOT);
-        String reason = cmd.reason() == null ? "" : cmd.reason();
-        String input = cmd.lines() == null ? hash(String.valueOf(cmd.amountMinor()), reason)
-                : hash("LINES", String.valueOf(cmd.lines()), reason);
+        String amount = String.valueOf(cmd.amountMinor()), reason = cmd.reason() == null ? "" : cmd.reason();
+        String input = claimed ? hash("LINES", canonical(cmd.lines()), reason)
+                : cmd.lines().isEmpty() ? hash(amount, reason) : hash(amount, reason, canonical(cmd.lines()));
+        // 上一次退成了、记份数前断掉的，先补记再算；单独提交，下面校验不过也不撤
+        closeLines(sub);
         Boolean created = writes.execute(tx -> unscoped(() -> plan(scope, sub.getStoreOrderNo(), executionNo, input,
-                cmd)));
+                cmd.amountMinor(), cmd.lines(), claimed)));
         for (var leg : unscoped(() -> plans.legs(executionNo))) {
             if (PENDING.equals(col(leg, "state"))) execute(scope, sub, leg, cmd.reason());
         }
+        closeLines(sub);
         return result(scope, sub, executionNo, !Boolean.TRUE.equals(created), false);
     }
 
@@ -122,20 +140,29 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     @Override
-    public Preview preview(Scope scope, String storeOrderNo, Long amountMinor) {
+    public Preview preview(Scope scope, String storeOrderNo, Long amountMinor, List<LineQty> lines) {
         return unscoped(() -> {
             var sub = requireOrder(scope, storeOrderNo, false);
-            var sources = PAID_STATES.contains(sub.getStatus()) ? sources(sub) : List.<Source>of();
-            long total = sources.stream().mapToLong(Source::left).sum();
-            if (total == 0 && amountMinor == null) return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), 0, List.of());
-            var legs = allocate(sub, sources, amountMinor).stream().map(t -> new PlanLeg(t.kind(), routeOf(t.kind()),
+            boolean paid = PAID_STATES.contains(sub.getStatus());
+            var sources = paid ? sources(sub) : List.<Source>of();
+            long total = left(sources);
+            var refundable = paid && total > 0 && StoreOrderGate.servicePrepay(sub) ? serviceLines.refundable(sub)
+                    : List.<RefundableLine>of();
+            if (total == 0 && amountMinor == null && (lines == null || lines.isEmpty())) {
+                return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), 0, List.of(), refundable);
+            }
+            Long want = lines == null || lines.isEmpty() ? amountMinor
+                    : Long.valueOf(byLines(sub, sources, amountMinor, lines).amountMinor());
+            // 以前付出的钱刚好够这几份：不用再付，没有要退的笔
+            boolean nothing = want != null && want == 0 && lines != null && !lines.isEmpty();
+            var legs = (nothing ? List.<Take>of() : allocate(sub, sources, want)).stream().map(t -> new PlanLeg(t.kind(), routeOf(t.kind()),
                     methodOf(t.row()), (String) col(t.row(), "pay_order_no"), t.amount())).toList();
-            return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), total, legs);
+            return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), total, legs, refundable);
         });
     }
 
     @Override
-    public Preview previewLines(Scope scope, String storeOrderNo, List<RefundLine> lines) {
+    public Preview previewLines(Scope scope, String storeOrderNo, List<LineQty> lines) {
         return unscoped(() -> {
             var sub = requireOrder(scope, storeOrderNo, false);
             if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -144,14 +171,14 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             var legs = amount == 0 ? List.<PlanLeg>of() : allocate(sub, sources, amount).stream()
                     .map(t -> new PlanLeg(t.kind(), routeOf(t.kind()), methodOf(t.row()),
                             (String) col(t.row(), "pay_order_no"), t.amount())).toList();
-            return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), amount, legs);
+            return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), amount, legs, List.of());
         });
     }
 
     @Override
     public Preview previewByPayment(Scope scope, String payOrderNo, Long amountMinor) {
         String storeOrderNo = settlements.orderOfPayment(payOrderNo);
-        return storeOrderNo == null ? new Preview(null, null, 0, List.of()) : preview(scope, storeOrderNo, amountMinor);
+        return storeOrderNo == null ? new Preview(null, null, 0, List.of(), List.of()) : preview(scope, storeOrderNo, amountMinor);
     }
 
     @Override
@@ -168,7 +195,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     // ------------------------------------------------------------------ 计划
 
     /** 锁单、定计划；这个退款号已有计划就不再定（重放），金额或原因不同报冲突。回 true = 新定的 */
-    private boolean plan(Scope scope, String storeOrderNo, String executionNo, String input, RefundCmd cmd) {
+    private boolean plan(Scope scope, String storeOrderNo, String executionNo, String input, Long amountMinor,
+            List<LineQty> lines, boolean claimed) {
         var sub = requireOrder(scope, storeOrderNo, true);
         var existing = plans.legs(executionNo);
         if (!existing.isEmpty()) {
@@ -177,21 +205,46 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             return false;
         }
         if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-        Long amount = cmd.amountMinor();
-        if (cmd.lines() != null) {
-            var refund = lineRefund(sub, cmd.lines());
-            amount = refund.amountMinor();
+        var sources = sources(sub);
+        if (claimed) {
+            var refund = lineRefund(sub, lines);
             // 白送的菜没有钱可退：不占行、不写计划，再送一次还是 0
-            if (amount == 0) return true;
+            if (refund.amountMinor() == 0) return true;
             claim(sub, refund);
+            amountMinor = refund.amountMinor();
         }
-        for (var take : allocate(sub, sources(sub), amount)) {
+        var byLines = claimed || lines.isEmpty() ? null : byLines(sub, sources, amountMinor, lines);
+        if (byLines != null && byLines.amountMinor() == 0) {
+            var last = sources.getFirst().row();
+            requireLeg(scope, kindOf(last));
+            plans.insertNothingToPay(executionNo, sub.getStoreOrderNo(), kindOf(last), (String) col(last, "record_no"),
+                    sub.getCurrency(), input, scope.operatorNo(), clock.millis());
+        } else for (var take : allocate(sub, sources, byLines == null ? amountMinor : Long.valueOf(byLines.amountMinor()))) {
             requireLeg(scope, take.kind());
             plans.insertLeg(executionNo, sub.getStoreOrderNo(), take.kind(), (String) col(take.row(), "record_no"),
                     sub.getCurrency(), take.amount(), (String) col(take.row(), "pay_order_no"), input,
                     scope.operatorNo(), clock.millis() + FIRST_CHECK_MILLIS);
         }
+        if (byLines != null) serviceLines.supersede(sub);
+        if (byLines != null) plans.saveLines(executionNo, byLines.json());
         return true;
+    }
+
+    private ServiceLineRefunds.Plan byLines(OrdSubOrder sub, List<Source> sources, Long amountMinor, List<LineQty> lines) {
+        if (!StoreOrderGate.servicePrepay(sub)) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var plan = serviceLines.plan(sub, lines, left(sources));
+        if (amountMinor != null && amountMinor != plan.amountMinor()) throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
+        return plan;
+    }
+
+    /** 同样几行不论先后，重放都算同一次 */
+    private static String canonical(List<LineQty> lines) {
+        return lines.stream().map(l -> l.orderItemId() + "x" + l.qty()).sorted()
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    private static long left(List<Source> sources) {
+        return sources.stream().mapToLong(Source::left).sum();
     }
 
     private record Source(Map<String, Object> row, long left) { }
@@ -205,7 +258,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
      * 按行退多少钱：每行 = 实付分摊按件数的累计差（与售后同一算法，尾差落在最后一件）。台币只能退整元，
      * 所以拿整单已退行金额的「退前、退后」各自取整再相减，零头留给后面的行，全部退完时一元不差。
      */
-    private LineRefund lineRefund(OrdSubOrder sub, List<RefundLine> lines) {
+    private LineRefund lineRefund(OrdSubOrder sub, List<LineQty> lines) {
         var rows = new LinkedHashMap<Long, OrdItem>();
         for (var item : items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", sub.getStoreOrderNo()).orderByAsc("id"))) rows.put(item.getId(), item);
@@ -215,13 +268,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             var item = rows.get(line.orderItemId());
             if (item == null) throw BizException.of(ErrorCode.NOT_FOUND);
             long refundedQty = nz(item.getRefundedQty()), share = nz(item.getPaidShareMinor());
-            if (line.quantity() <= 0 || refundedQty + line.quantity() > item.getQty()
+            if (line.qty() <= 0 || refundedQty + line.qty() > item.getQty()
                     || claims.containsKey(item.getId())) {
                 throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, share - nz(item.getRefundedMinor()));
             }
-            long minor = BasicRefundPolicy.prefix(share, refundedQty + line.quantity(), item.getQty())
+            long minor = BasicRefundPolicy.prefix(share, refundedQty + line.qty(), item.getQty())
                     - nz(item.getRefundedMinor());
-            claims.put(item.getId(), new long[] {line.quantity(), minor});
+            claims.put(item.getId(), new long[] {line.qty(), minor});
             after = Math.addExact(after, minor);
         }
         long step = "TWD".equals(sub.getCurrency()) ? 100 : 1;
@@ -256,7 +309,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     /** 从最近的收款开始逐笔分，直到分满；{@code amountMinor} 为空 = 剩余可退全额 */
     private static List<Take> allocate(OrdSubOrder sub, List<Source> sources, Long amountMinor) {
-        long total = sources.stream().mapToLong(Source::left).sum();
+        long total = left(sources);
         long want = amountMinor == null ? total : amountMinor;
         if (want <= 0 || want > total) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, total);
         if ("TWD".equals(sub.getCurrency()) && want % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -312,6 +365,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         try {
             switch (kind) {
                 case CASH -> {
+                    // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成，不必等下面再标
+                    mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             "OFFLINE", CASH, null, null, legKey, source, amount, CASH, now(), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
@@ -322,7 +377,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     var view = port.create(new StoreTerminalRefundService.Scope(scope.entityNo(), scope.storeNo(),
                                     scope.operatorNo(), true), sub.getStoreOrderNo(),
                             new StoreTerminalRefundService.CreateCmd(legKey, payOrderNo, amount, "AUTO", reason, null));
-                    mark(id, terminalState(view.status()), view.refundAttemptNo(), view.failCode());
+                    terminalDone(sub, id, view.refundAttemptNo(), view);
                 }
                 default -> {
                     var port = collections.getIfAvailable();
@@ -350,7 +405,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             log.warn("[store-order-refund] {} {} {} 退 {} 失败：{}", sub.getStoreOrderNo(), kind, payOrderNo, amount,
                     e.errorCode());
             // 已有执行方单号的是重发问结果被拒，不是退款失败：状态不动
-            if (col(leg, "authority_proof") != null) throw e;
+            if (!CASH.equals(kind) && col(leg, "authority_proof") != null) throw e;
             mark(id, FAILED, null, e.errorCode().name());
         }
     }
@@ -363,6 +418,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         if (SUCCEEDED.equals(state)) {
             LocalDateTime at = r.succeededAt() == null ? now()
                     : LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
+            // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成
+            mark(id, PROCESSING, r.refundNo(), null);
             if (ONLINE.equals(col(leg, "pay_source"))) {
                 settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(), ONLINE,
                         null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
@@ -378,7 +435,22 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             default -> null;
         });
         // 成功事件比这次应答先到时，流水已经记上了
-        if (PROCESSING.equals(state)) unscoped(() -> plans.closeRecorded(sub.getStoreOrderNo(), clock.millis()));
+        if (PROCESSING.equals(state)) settlements.closeRefund(sub.getStoreOrderNo());
+    }
+
+    private void terminalDone(OrdSubOrder sub, long id, String proof, StoreTerminalRefundService.RefundView view) {
+        String state = terminalState(view.status());
+        if (SUCCEEDED.equals(state)) {
+            // 终端结果的推送比尝试号先记上时，流水已在、计划没收：先补尝试号再收，份数与状态同一事务
+            mark(id, PROCESSING, proof, null);
+            settlements.closeRefund(sub.getStoreOrderNo());
+        }
+        mark(id, state, proof, view.failCode());
+    }
+
+    /** 有一次失败、释放了它用掉的余额，先前晚到的那次就可能够记份数了：没有流水会触发，在这里补 */
+    private void closeLines(OrdSubOrder sub) {
+        if (StoreOrderGate.servicePrepay(sub)) settlements.closeRefund(sub.getStoreOrderNo());
     }
 
     private static String terminalState(String status) {
@@ -395,6 +467,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         var legs = new ArrayList<Leg>();
         long total = 0;
         for (var leg : unscoped(() -> plans.legs(executionNo))) {
+            if (RefundObligationMapper.SKIPPED.equals(col(leg, "state"))) continue;
             if (refresh && OPEN.contains(col(leg, "state"))) leg = refresh(scope, sub, leg);
             String kind = (String) col(leg, "kind"), state = (String) col(leg, "state");
             String code = (String) col(leg, "error_code");
@@ -429,10 +502,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 if (port == null) return leg;
                 var view = port.get(new StoreTerminalRefundService.Scope(scope.entityNo(), scope.storeNo(),
                         scope.operatorNo(), true), sub.getStoreOrderNo(), proof, true);
-                mark(id, terminalState(view.status()), null, view.failCode());
+                terminalDone(sub, id, proof, view);
             } else {
                 execute(scope, sub, leg, null);
             }
+            closeLines(sub);
         } catch (RuntimeException e) {
             log.info("[store-order-refund] 回查 {} {} 失败，下次再查：{}", sub.getStoreOrderNo(), proof, e.toString());
             unscoped(() -> plans.postpone(id, clock.millis()));
@@ -451,7 +525,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private OrdSubOrder requireOrder(Scope scope, String orderNo, boolean lock) {
         if (orderNo == null || orderNo.isBlank()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var q = new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN").eq("entity_no", scope.entityNo())
-                .eq("store_no", scope.storeNo()).apply(StoreOrderGate.COUNTER)
+                .eq("store_no", scope.storeNo()).apply(StoreOrderGate.REFUNDABLE)
                 .eq("store_order_no", orderNo).last(lock ? "LIMIT 1 FOR UPDATE" : "LIMIT 1");
         OrdSubOrder sub = subOrders.selectOne(q);
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);

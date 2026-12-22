@@ -2,10 +2,8 @@
 import { client } from "../http-client";
 import type { PayOpsApi } from "../contracts/payops";
 
-const enc = encodeURIComponent;
-
 export const payOpsHttp: PayOpsApi = {
   orderPaymentResolutions: (status) => client.get("/ops/order-payment-resolutions", { status }),
   refundOrderPaymentResolution: (payNo, paymentNo) =>
-    client.post(`/ops/order-payment-resolutions/${enc(payNo)}/${enc(paymentNo)}/refund`),
+    client.post("/ops/order-payment-resolution/refund", { payNo, paymentNo }),
 };

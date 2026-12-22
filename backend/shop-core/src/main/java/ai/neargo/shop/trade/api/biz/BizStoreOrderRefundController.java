@@ -8,18 +8,23 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
+import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Preview;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,22 +50,37 @@ public class BizStoreOrderRefundController {
     @PostMapping("/biz/store-orders/refunds")
     public RefundResult refund(@RequestBody @Valid RefundBody body) {
         return refunds.refund(scope(true), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
-                body.requestKey()));
+                body.requestKey(), lines(body.lines())));
     }
 
     /** 退之前先看还能退多少、会怎么退；只读，不占额度。{@code storeOrderNo}、{@code payOrderNo} 给一个 */
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/preview")
     public Preview preview(@RequestBody @Valid PreviewBody body) {
-        if (body.storeOrderNo() != null) return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor());
-        if (body.payOrderNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (body.storeOrderNo() != null) return refunds.preview(scope(false), body.storeOrderNo(), body.amountMinor(),
+                lines(body.lines()));
+        // 按行退要先知道是哪张单，只给支付单号的不收
+        if (body.payOrderNo() == null || body.lines() != null && !body.lines().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
         return refunds.previewByPayment(scope(false), body.payOrderNo(), body.amountMinor());
     }
 
+    /** 查一笔退款的进度：{@code GET /biz/store-orders/refund?storeOrderNo=&refundNo=}，{@code refundNo} 不传取这张单最近的一笔。 */
+    @PreAuthorize("@perm.merchantAccount()")
+    @GetMapping("/biz/store-orders/refund")
+    public RefundResult find(@Valid @ModelAttribute GetBody query) {
+        return refunds.get(scope(true), query.storeOrderNo(), query.refundNo());
+    }
+
+    /** @deprecated 用 {@code GET /biz/store-orders/refund}，参数放查询串（TDD-零售接口方法合规） */
+    @Deprecated
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds/get")
     public RefundResult get(@RequestBody @Valid GetBody body) {
-        return refunds.get(scope(true), body.storeOrderNo(), body.refundNo());
+        return find(body);
+    }
+
+    private static List<LineQty> lines(List<LineBody> body) {
+        return body == null ? List.of() : body.stream().map(LineBody::toLine).toList();
     }
 
     private Scope scope(boolean write) {
@@ -75,16 +95,24 @@ public class BizStoreOrderRefundController {
                 ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND));
     }
 
-    /** {@code lines}（按商品退）不在这里：按商品退走售后 */
+    /** {@code lines} 只收到店服务的行业先付单；零售单按商品退走售后 */
     public record RefundBody(
             @NotBlank @Size(max = 64) String storeOrderNo,
             @Positive Long amountMinor,
             @Size(max = 128) String reason,
-            @NotBlank @Size(min = 8, max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]+") String requestKey) {
+            @NotBlank @Size(min = 8, max = 64) @Pattern(regexp = "[A-Za-z0-9_.:-]+") String requestKey,
+            @Size(max = 200) List<@Valid @NotNull LineBody> lines) {
+    }
+
+    /** 退这一行的几份；行号取自 {@code preview} 返回的 {@code lines} */
+    public record LineBody(@NotNull @Positive Long orderItemId, @NotNull @Positive Integer qty) {
+        LineQty toLine() {
+            return new LineQty(orderItemId, qty);
+        }
     }
 
     public record PreviewBody(@Size(max = 64) String storeOrderNo, @Size(max = 64) String payOrderNo,
-            @Positive Long amountMinor) {
+            @Positive Long amountMinor, @Size(max = 200) List<@Valid @NotNull LineBody> lines) {
     }
 
     public record GetBody(

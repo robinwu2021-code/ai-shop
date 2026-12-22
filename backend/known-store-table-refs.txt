@@ -1,0 +1,33 @@
+# 不是所属域、却经共用持久层 store 直接用表的引用 —— 只准变短，不准变长。
+#
+# 守卫：ArchitectureTest#storeTablesAreUsedOnlyByTheirOwningDomain（shop-app 的架构测试）。
+# 规则：共用持久层 store（shop-store-mybatis）里的实体与 Mapper，只有表的所属域可以直接用：
+#       Ord* 归交易域 trade、Prd* 归商品域 product（ArchitectureTest.STORE_TABLE_OWNERS）。
+#       别的域、桥接、装配层 import 它们，等于跨域直连那张表，而「域之间不得互相依赖」看不到 ——
+#       被引用的类不在任何域的包里（零售评审 C12、§4.7）。
+#       其余表族（Chn* / Cmt* / Rfq* / BizPrintFact）还没指定所属域，任何引用都登记在这里。
+#
+# 这里是立闸那天（2026-12-22）已有的引用。改法：换成所属域在 spi 包里的端口；
+# 若那张表本来就该归引用方，改 STORE_TABLE_OWNERS 并写明依据，再删掉对应的行。
+#
+# 现有三组（2026-12-22）：
+#   invbridge -> Prd*            库存桥接直接读商品表与库存锁表（评审 C17、C24）
+#   merchant  -> PrdStoreCategory 店内分类的读写在商户域，表在商品表族
+#   trade     -> BizPrintFact    打印事实与交易写入同一个事务；这张表还没指定所属域
+# 装配类 config.StoreMapperScanConfig 只把 Mapper 注册成 bean、不读写表，在测试里按类名豁免，不进这里。
+#
+# 一行 = 「引用方的顶层类 -> store 里的实体」（类名省去前缀 ai.neargo.shop.；引用的是 Mapper 时记它对应的实体）。
+# 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
+
+invbridge.StockAlignmentService -> store.entity.PrdSellableRule
+invbridge.StockSyncAppService -> store.entity.PrdGoods
+invbridge.StockSyncAppService -> store.entity.PrdSellableRule
+invbridge.StockSyncAppService -> store.entity.PrdSku
+merchant.mapper.StoreCategorySqlMapper -> store.entity.PrdStoreCategory
+merchant.port.StoreCategoryPortImpl -> store.entity.PrdStoreCategory
+merchant.service.impl.StoreCategoryServiceImpl -> store.entity.PrdStoreCategory
+merchant.service.impl.StoreShelfWrites -> store.entity.PrdStoreCategory
+merchant.service.impl.StoreShelves -> store.entity.PrdStoreCategory
+trade.order.printing.OrderPrintFactRecorder -> store.entity.BizPrintFact
+trade.order.printing.service.impl.BusinessPrintFactServiceImpl -> store.entity.BizPrintFact
+trade.order.printing.service.impl.OrderPrintFactServiceImpl -> store.entity.BizPrintFact

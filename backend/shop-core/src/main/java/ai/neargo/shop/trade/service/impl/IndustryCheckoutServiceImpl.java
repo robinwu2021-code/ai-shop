@@ -6,6 +6,7 @@ import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayChannels;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
@@ -335,6 +336,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         return result;
     }
     private boolean allocated(Bound bound) {
+        // 到店服务不占库存，没有回执可查
+        if (Fulfillments.STORE_VERIFY.equals(bound.sub().getFulfillment())) return true;
         try {
             var candidates = inventoryProviders.orderedStream().limit(2).toList();
             if (candidates.size() != 1) return false;

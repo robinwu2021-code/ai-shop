@@ -1,7 +1,7 @@
 // 商城 http 层：真实 http-client + 桩 fetch。守三件事：
 //   1. 凭证上传发的是**图片字节**（不是 JSON、不是 multipart），Content-Type 跟着文件走
 //   2. 后端拒绝时原样抛机器原因码，**不回落 mock、不吞成成功**
-//   3. 门店维度接口把 storeNo 放查询串，路径保持字面量（契约闸门按字面量比对）
+//   3. 路径是固定 URL：查询的编号进查询串，写操作的编号进 JSON body，storeNo 一律在查询串
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../auth", () => ({ currentAuth: () => ({ token: "TOKEN", username: "op" }), scopeOf: () => ({ tenantNo: "MAIN" }), refreshPerms: vi.fn(), useAuth: { getState: () => ({ logout: vi.fn() }) } }));
 vi.mock("../../notify", () => ({ notify: { error: vi.fn() } }));
@@ -18,8 +18,8 @@ it("reads documentation and appends metadata without using confirmation endpoint
   await commerceHttp.offlineReceiptDocumentation("S/1","O/1");
   const input={actionNo:"docs",confirmationActionNo:"confirmed",note:"Test only",evidenceKeys:[]};
   await commerceHttp.supplementOfflineReceipt("S/1","O/1",input);
-  expect(fetch.mock.calls[0]![0]).toContain("/O%2F1/receipt-documentation?storeNo=S%2F1");
-  expect(fetch.mock.calls[1]![0]).toContain("/receipt-documentation?");expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual(input);
+  expect(fetch.mock.calls[0]![0]).toBe("/ops/biz-mall/offline/order/receipt-documentation?orderNo=O%2F1&storeNo=S%2F1");
+  expect(fetch.mock.calls[1]![0]).toBe("/ops/biz-mall/offline/order/receipt-documentation?storeNo=S%2F1");expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({...input,orderNo:"O/1"});
 });
 
 describe("commerce http", () => {
@@ -36,13 +36,13 @@ describe("commerce http", () => {
     await commerceHttp.offlineCollectors("STORE-1");
     expect(fetch.mock.calls[2]![0]).toContain("/ops/biz-mall/offline/collectors?storeNo=STORE-1");
   });
-  it("凭证上传发原始字节，Content-Type=image/png，assetKey 与 storeNo 在查询串", async () => {
+  it("凭证上传发原始字节，Content-Type=image/png，orderNo、assetKey 与 storeNo 在查询串", async () => {
     const fetch = ok({ assetKey: "K1" });
     vi.stubGlobal("fetch", fetch);
     const file = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
     await commerceHttp.uploadOfflineEvidence("TW-STORE-001", "MO-1", "K1", file);
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toContain("/ops/biz-mall/offline/orders/MO-1/evidence/content?storeNo=TW-STORE-001&assetKey=K1");
+    expect(url).toContain("/ops/biz-mall/offline/order/evidence/content?orderNo=MO-1&storeNo=TW-STORE-001&assetKey=K1");
     expect(init.body).toBe(file);
     expect(init.headers["Content-Type"]).toBe("image/png");
     expect(init.headers.Authorization).toBe("Bearer TOKEN");
@@ -52,7 +52,7 @@ describe("commerce http", () => {
     const fetch = ok({ actionNo: "ACT-1", status: "ACCEPTED", paymentNo: null });
     vi.stubGlobal("fetch", fetch);
     expect((await commerceHttp.offlineAction("S1", "MO-1", "ACT-1"))?.status).toBe("ACCEPTED");
-    expect(fetch.mock.calls[0]![0]).toContain("/ops/biz-mall/offline/orders/MO-1/actions/ACT-1?storeNo=S1");
+    expect(fetch.mock.calls[0]![0]).toContain("/ops/biz-mall/offline/order/action?orderNo=MO-1&actionNo=ACT-1&storeNo=S1");
     expect((fetch.mock.calls[0]![1].method ?? "GET")).toBe("GET");
     expect(fetch.mock.calls[0]![1].body).toBeUndefined();
   });
@@ -62,8 +62,8 @@ describe("commerce http", () => {
     vi.stubGlobal("fetch", fetch);
     await commerceHttp.declineOfflineClaim("TW-STORE-001", "MO-1", "C1", "金额对不上");
     const [url, init] = fetch.mock.calls[0]!;
-    expect(url).toContain("/ops/biz-mall/offline/orders/MO-1/claims/C1/decline?storeNo=TW-STORE-001");
-    expect(init.body).toBe(JSON.stringify({ reason: "金额对不上" }));
+    expect(url).toContain("/ops/biz-mall/offline/order/claim/decline?storeNo=TW-STORE-001");
+    expect(JSON.parse(init.body)).toEqual({ orderNo: "MO-1", claimNo: "C1", reason: "金额对不上" });
     expect(init.headers["Content-Type"]).toBe("application/json");
   });
 
@@ -101,9 +101,9 @@ it("mall cash recovery scopes every operation and never sends payout details on 
  const request={refundNo:"cash-R1",paymentNo:"P1",reason:"extra cash"};await commerceHttp.requestMallCashRefund("S/1","O/1",request);
  const payout={actionNo:"A1",actualAmount:{currency:"TWD",minor:"99900"},paidOutAt:"2026-11-11T00:00:00Z",payeeReference:"ORIGINAL_PAYER",bankReference:"ACTUAL_RETURN",evidenceKey:"PRIVATE"};
  await commerceHttp.payoutMallCashRefund("S/1","O/1","late-R1",payout);await commerceHttp.recoverMallCashRefund("S/1","O/1","late-R1");
- for(const [url]of fetch.mock.calls)expect(url).toContain("storeNo=S%2F1");expect(fetch.mock.calls[0][0]).toContain("/orders/O%2F1/cash-receipts");expect(fetch.mock.calls[1][1].body).toBeUndefined();expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual(request);expect(JSON.parse(fetch.mock.calls[3][1].body)).toEqual(payout);expect(fetch.mock.calls[4][0]).toContain("/cash-refunds/late-R1/recover");expect(JSON.parse(fetch.mock.calls[4][1].body)).toEqual({});
+ for(const [url]of fetch.mock.calls)expect(url).toContain("storeNo=S%2F1");expect(fetch.mock.calls[0][0]).toContain("/ops/biz-mall/offline/order/cash-receipts?orderNo=O%2F1&");expect(fetch.mock.calls[1][1].body).toBeUndefined();expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({...request,orderNo:"O/1"});expect(JSON.parse(fetch.mock.calls[3][1].body)).toEqual({...payout,orderNo:"O/1",refundNo:"late-R1"});expect(fetch.mock.calls[3][0]).toContain("/ops/biz-mall/offline/order/cash-refund/payout?");expect(fetch.mock.calls[4][0]).toContain("/ops/biz-mall/offline/order/cash-refund/recover?");expect(JSON.parse(fetch.mock.calls[4][1].body)).toEqual({orderNo:"O/1",refundNo:"late-R1"});
 });
 it("recovers only the scoped original offline order without replaying bank evidence or release",async()=>{
  const fetch=ok({recovered:true});vi.stubGlobal("fetch",fetch);expect(await commerceHttp.recoverOfflineOrder("S/1","O/1")).toEqual({recovered:true});
- expect(fetch.mock.calls[0][0]).toContain("/ops/biz-mall/offline/orders/O%2F1/recover?storeNo=S%2F1");expect(fetch.mock.calls[0][1].method).toBe("POST");expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({});
+ expect(fetch.mock.calls[0][0]).toContain("/ops/biz-mall/offline/order/recover?storeNo=S%2F1");expect(fetch.mock.calls[0][1].method).toBe("POST");expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({orderNo:"O/1"});
 });

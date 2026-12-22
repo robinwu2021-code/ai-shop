@@ -1,0 +1,603 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "零售商户端接口方法合规：新写法",
+    "version": "1.0.0",
+    "description": "URL 固定、查询 GET + 查询串、写操作 POST + JSON。每个地址都有一个仍可用的旧写法，语义、权限、响应一致。真源：docs/technical/TDD-零售接口方法合规.md §2；对照表 backend/shop-app/src/test/resources/retail-method-pairs.tsv。"
+  },
+  "paths": {
+    "/biz/payment/store-method/update": {
+      "post": {
+        "summary": "与 PUT /biz/payment/store-method 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/payment/store-method 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/payment/store-method 相同"
+          }
+        }
+      }
+    },
+    "/biz/payment/store-method-preference/update": {
+      "post": {
+        "summary": "与 PUT /biz/payment/store-method-preference 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/payment/store-method-preference 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/payment/store-method-preference 相同"
+          }
+        }
+      }
+    },
+    "/biz/payment/qr-code/disabled/update": {
+      "post": {
+        "summary": "与 PUT /biz/payment/qr-code/disabled 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/payment/qr-code/disabled 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/payment/qr-code/disabled 相同"
+          }
+        }
+      }
+    },
+    "/biz/store/pay-setting/update": {
+      "post": {
+        "summary": "与 PUT /biz/store/pay-setting 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/store/pay-setting 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/store/pay-setting 相同"
+          }
+        }
+      }
+    },
+    "/biz/brand/update": {
+      "post": {
+        "summary": "与 PUT /biz/brand 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/brand 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/brand 相同"
+          }
+        }
+      }
+    },
+    "/biz/brand/legal-entity/update": {
+      "post": {
+        "summary": "与 PUT /biz/brand/legal-entity 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/brand/legal-entity 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/brand/legal-entity 相同"
+          }
+        }
+      }
+    },
+    "/biz/chain/update": {
+      "post": {
+        "summary": "与 PUT /biz/chain 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/chain 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/chain 相同"
+          }
+        }
+      }
+    },
+    "/biz/chain/franchise/update": {
+      "post": {
+        "summary": "与 PATCH /biz/chain/franchise 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PATCH /biz/chain/franchise 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PATCH /biz/chain/franchise 相同"
+          }
+        }
+      }
+    },
+    "/biz/chain/store-groups/update": {
+      "post": {
+        "summary": "与 PUT /biz/chain/store-groups 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/chain/store-groups 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/chain/store-groups 相同"
+          }
+        }
+      }
+    },
+    "/biz/pricing-tax-settings/update": {
+      "post": {
+        "summary": "与 PUT /biz/pricing-tax-settings 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/pricing-tax-settings 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/pricing-tax-settings 相同"
+          }
+        }
+      }
+    },
+    "/biz/invoice-setup/profile/update": {
+      "post": {
+        "summary": "与 PUT /biz/invoice-setup/profile 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/invoice-setup/profile 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/invoice-setup/profile 相同"
+          }
+        }
+      }
+    },
+    "/biz/invoice-setup/store-settings/update": {
+      "post": {
+        "summary": "与 PUT /biz/invoice-setup/store-settings 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/invoice-setup/store-settings 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/invoice-setup/store-settings 相同"
+          }
+        }
+      }
+    },
+    "/biz/invoices/buyer-preferences/update": {
+      "post": {
+        "summary": "与 PUT /biz/invoices/buyer-preferences 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/invoices/buyer-preferences 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/invoices/buyer-preferences 相同"
+          }
+        }
+      }
+    },
+    "/biz/member-settings/update": {
+      "post": {
+        "summary": "与 PUT /biz/member-settings 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/member-settings 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/member-settings 相同"
+          }
+        }
+      }
+    },
+    "/biz/inventory/safety-stock/update": {
+      "post": {
+        "summary": "与 PUT /biz/inventory/safety-stock 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/inventory/safety-stock 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/inventory/safety-stock 相同"
+          }
+        }
+      }
+    },
+    "/biz/devices/current/delete": {
+      "post": {
+        "summary": "与 DELETE /biz/devices/current 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 DELETE /biz/devices/current 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 DELETE /biz/devices/current 相同"
+          }
+        }
+      }
+    },
+    "/biz/notify/email/update": {
+      "post": {
+        "summary": "与 PUT /biz/notify/email 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/notify/email 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/notify/email 相同"
+          }
+        }
+      }
+    },
+    "/biz/notify/setting/update": {
+      "post": {
+        "summary": "与 PUT /biz/notify/setting 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/notify/setting 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/notify/setting 相同"
+          }
+        }
+      }
+    },
+    "/biz/notify/sms-phones/update": {
+      "post": {
+        "summary": "与 PUT /biz/notify/sms-phones 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/notify/sms-phones 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/notify/sms-phones 相同"
+          }
+        }
+      }
+    },
+    "/biz/notify/wecom/update": {
+      "post": {
+        "summary": "与 PUT /biz/notify/wecom 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/notify/wecom 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/notify/wecom 相同"
+          }
+        }
+      }
+    },
+    "/biz/space/grant/delete": {
+      "post": {
+        "summary": "与 DELETE /biz/space/grant 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 DELETE /biz/space/grant 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 DELETE /biz/space/grant 相同"
+          }
+        }
+      }
+    },
+    "/biz/store/fulfillment/update": {
+      "post": {
+        "summary": "与 PUT /biz/store/fulfillment 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/store/fulfillment 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/store/fulfillment 相同"
+          }
+        }
+      }
+    },
+    "/biz/store/ship-setting/update": {
+      "post": {
+        "summary": "与 PUT /biz/store/ship-setting 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/store/ship-setting 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/store/ship-setting 相同"
+          }
+        }
+      }
+    },
+    "/biz/store-orders/refund": {
+      "get": {
+        "summary": "与 POST /biz/store-orders/refunds/get 等价的合规写法（参数、权限、响应相同）",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "storeOrderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务响应，与 POST /biz/store-orders/refunds/get 相同"
+          }
+        }
+      }
+    },
+    "/biz/store-orders/split-plan": {
+      "get": {
+        "summary": "与 POST /biz/store-orders/split-plans/get 等价的合规写法（参数、权限、响应相同）",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "storeOrderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务响应，与 POST /biz/store-orders/split-plans/get 相同"
+          }
+        }
+      }
+    },
+    "/biz/unified-activities": {
+      "get": {
+        "summary": "与 GET /biz/activities?model=unified 等价的合规写法（参数、权限、响应相同）",
+        "responses": {
+          "200": {
+            "description": "业务响应，与 GET /biz/activities?model=unified 相同"
+          }
+        }
+      },
+      "post": {
+        "summary": "与 POST /biz/activities?model=unified 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 POST /biz/activities 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 POST /biz/activities?model=unified 相同"
+          }
+        }
+      }
+    },
+    "/biz/unified-activity": {
+      "get": {
+        "summary": "与 GET /biz/activity?model=unified 等价的合规写法（参数、权限、响应相同）",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "activityNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "业务响应，与 GET /biz/activity?model=unified 相同"
+          }
+        }
+      }
+    },
+    "/biz/unified-activity/status/update": {
+      "post": {
+        "summary": "与 PUT /biz/activity/status?model=unified 等价的合规写法（参数、权限、响应相同）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "与 PUT /biz/activity/status 的请求参数相同，全部放请求体"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "业务响应，与 PUT /biz/activity/status?model=unified 相同"
+          }
+        }
+      }
+    }
+  }
+}

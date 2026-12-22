@@ -10,8 +10,8 @@
 | beauty-api | DTO / Service 接口 | 政策及项目定义的请求、响应、Service与内部HTTP合同 |
 | beauty-core | 领域实现、实体、Mapper | 正式V1–V4共23项私表、严格manifest与主库接线；政策/定义、预约准备/持久操作/不可变安排/来源冻结及终态协调 |
 | beauty-web | 用户端 HTTP 入口 | 独立条件配置、api/ops profile隔离；政策/定义及B/C预约、基础可约查询、操作查询/显式恢复 Controller |
-| beauty-channel | 内部协议适配 | standalone 的政策/定义/预约远程Service及反向来源许可；商品、人员、排班、资源、权限事实适配 |
-| beauty-server | 独立内部服务 | 内部政策/定义/预约/来源端点、服务令牌安全链、私有主库/outbox及共用Job目标接线 |
+| beauty-channel | 内部协议适配 | standalone 的政策/定义/预约远程Service；商品、人员、排班、资源、权限事实适配 |
+| beauty-server | 独立内部服务 | 内部政策/定义/预约/接待端点、服务令牌安全链、私有主库/outbox及共用Job目标接线 |
 
 只有 server 是可执行 JAR。web/channel 不依赖 core；商品、订单、资金、人员、排班、资源、库存及通知打印沿原所有者提供。
 整体 readiness 保持 OUT_OF_SERVICE，等待BM04–06履约等后续能力；BM03模块证据不等于整个业务可营业。
@@ -42,18 +42,18 @@ mvn -o -f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=Beaut
 独立 beauty-server 只接受 standalone。关闭不需要数据库；启用后通过平台 PrimaryPersistenceConfiguration 装配主库。
 
 独立服务参数：`BEAUTY_SERVER_PORT`（默认8087）、`BEAUTY_DB_URL`、`BEAUTY_DB_USER`、`BEAUTY_DB_PASSWORD`、`SHOP_INTERNAL_TOKEN`。
-数据库与令牌无内置凭据。服务令牌采用既有 InternalHttp 头协议；预约入口验证当前认证身份、店铺及权限；源许可的反向调用保持完整委托身份。
+数据库与令牌无内置凭据。服务令牌采用既有 InternalHttp 头协议；预约入口验证当前认证身份、店铺及权限。
 
 ## 数据所有权与结构
 
 美业私有 Flyway（`bty_flyway_history`、`db/industry/beauty`）已退役（TDD-美业域迁移新库第 15 项，2026-11-29）。
-**美业只连行业库 `n_industry`**（行业句柄）：预约三表、资源预约引擎 `rsv_*`、门店策略、工单、服务任务与步骤、接待、来源观察、执行围栏、库存意向
-（TDD-美业预约收口行业库 B2/B3）。交易事实（结账、订单、付款、履约）一律经宿主端口产生；服务定义写商品库，经 `ServiceDefinitionPort`，
+**美业只连行业库 `n_industry`**（行业句柄）：预约三表、资源预约引擎 `rsv_*`、门店策略、工单、服务任务与步骤、接待、来源分配仲裁
+（TDD-美业预约收口行业库 B2/B3）。交易事实（订单、付款、退款、履约、库存）都在零售，美业只经 `BeautyArchitectureTest` 白名单里的零售端口用（TDD-美业与零售隔离 §1.1）；服务定义写商品库，经 `ServiceDefinitionPort`，
 防重按操作号只在商品库一处。美业不装配交易句柄，`BeautyArchitectureTest.productionCodeNeverUsesTheTradeHandle` 守住。
 结构由部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-booking-industry`）。
 
 启动时 `BeautySchemaCheck` 在行业库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动。
-执行围栏、库存意向是可选扩展，由各自的核对器按 `META-INF/shop/` 下的描述文件在行业库核对结构与触发器。
+`bty_source_observation`、`bty_service_execution_fence`、`bty_service_execution_stock_intent` 三张表随旧结账停用：表还在，代码不再读写，启动也不核对。
 
 ## 验证
 

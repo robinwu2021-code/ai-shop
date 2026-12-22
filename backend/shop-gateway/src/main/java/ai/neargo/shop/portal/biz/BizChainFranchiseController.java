@@ -55,6 +55,14 @@ public class BizChainFranchiseController {
         return franchises.detail(access.actor(), current(chain, store), storeNo);
     }
 
+    @PostMapping("/biz/chain/franchise/update")
+    public Map<String, Object> update(@RequestHeader(value = CHAIN, required = false) String chain,
+            @RequestHeader(value = STORE, required = false) String store, @RequestBody @Valid FranchisePatch body) {
+        return franchises.patch(access.actor(), current(chain, store), body);
+    }
+
+    /** @deprecated 用 {@code POST /biz/chain/franchise/update}（TDD-零售接口方法合规） */
+    @Deprecated
     @PatchMapping("/biz/chain/franchise")
     public Map<String, Object> patch(@RequestHeader(value = CHAIN, required = false) String chain,
             @RequestHeader(value = STORE, required = false) String store, @RequestBody @Valid FranchisePatch body) {

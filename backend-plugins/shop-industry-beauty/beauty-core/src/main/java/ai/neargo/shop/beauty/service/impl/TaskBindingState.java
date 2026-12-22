@@ -30,6 +30,12 @@ public final class TaskBindingState {
         return bindings.countAtRevision(task.getEntityNo(), task.getTaskNo(), task.getBindingRevision()) == 0;
     }
 
+    /** 未结：待开工、没做过、没作废、没绑到任何来源——还可以送审。 */
+    public static boolean open(BtyServiceTask task, BeautyMappers.TradeBindingMapper bindings) {
+        return BtyServiceTask.PENDING.equals(task.getStatus()) && task.getStartedAt() == null
+                && task.getDoneQty().signum() == 0 && task.getVoidedQty().signum() == 0 && unbound(task, bindings);
+    }
+
     /** 版本 0 不可能有绑定行（绑定版本从 1 起），省一次查询。 */
     private static boolean neverBound(BtyServiceTask task) {
         return task.getBindingRevision() == 0;

@@ -5,7 +5,7 @@ import { parse } from "yaml";
 describe("取消影响OpenAPI合同", () => {
   it("成功及拒绝分支的所有嵌套引用均能从产物解析", () => {
     const doc = parse(readFileSync(new URL("../../docs/api/openapi-ops.yaml", import.meta.url), "utf8"));
-    const response = doc.paths["/ops/orders/{orderNo}/cancel-impact"].get.responses["200"]
+    const response = doc.paths["/ops/order/cancel-impact"].get.responses["200"]
       .content["application/json"].schema.properties.data;
     expect(response.$ref).toBe("#/components/schemas/CancellationImpact");
     const visited = new Set<string>();

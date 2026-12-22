@@ -28,6 +28,7 @@ import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.trade.mapper.TradeMappers.PricingTemplateRevisionMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.StorePricingConfigMapper;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingFundingCapabilityService;
 import ai.neargo.shop.trade.service.impl.PricingConfigEvidenceServiceImpl;
 import java.time.Clock;
@@ -51,7 +52,8 @@ class PricingConfigEvidenceServiceTest {
     private final PricingFundingCapabilityService funding = mock(PricingFundingCapabilityService.class);
     private final PricingTaxSettingPort taxes = mock(PricingTaxSettingPort.class);
     private PricingConfigEvidenceServiceImpl service(Instant now) {
-        return new PricingConfigEvidenceServiceImpl(configs, templates, stores, owners, merchants, markets,
+        return new PricingConfigEvidenceServiceImpl(configs, templates, stores, owners,
+                new PricingMarketPolicy(merchants, markets), IndustrySourceFixture.registry(IndustrySourceFixture.DEMO),
                 funding, taxes, Clock.fixed(now, ZoneOffset.UTC));
     }
     private MerchantTaxSnapshot tax(long managed) {
@@ -148,5 +150,42 @@ class PricingConfigEvidenceServiceTest {
         assertThat(later.reference()).isNotEqualTo(original.reference());
         assertThat(original.expiresAt()).isEqualTo(Instant.parse("2026-10-23T08:05:00Z"));
         assertThat(later.expiresAt()).isEqualTo(Instant.parse("2026-10-23T08:10:00Z"));
+    }
+
+    /** 非餐饮行业、台湾门店也能取到能力证据；来源按声明的主类型核对 */
+    @Test void registeredIndustryInItsOwnMarketGetsEvidenceForItsDeclaredSource() throws Exception {
+        ready(); industry("DEMO_SERVICE"); market("TWD", 2);
+        var deployed = service(NOW);
+        ReflectionTestUtils.invokeMethod(deployed, "setHomeMarket", merchants.marketOf("E"));
+        assertThat(deployed.load(scope).capabilities())
+                .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        var asked = org.mockito.ArgumentCaptor.forClass(PricingFundingCapabilities.Scope.class);
+        org.mockito.Mockito.verify(funding, org.mockito.Mockito.atLeastOnce()).inspect(any(), asked.capture());
+        assertThat(asked.getAllValues()).allSatisfy(s -> {
+            assertThat(s.sourceSystem()).isEqualTo("BEAUTY");
+            assertThat(s.sourceType()).isEqualTo("WORK_ORDER");
+            assertThat(s.currency()).isEqualTo("TWD");
+        });
+    }
+    /** 行业没有来源声明（零售自己的模板）、市场小数位没核对过，都不给证据 */
+    @Test void industryWithoutADeclaredSourceAndUncheckedCurrencyScaleStayBlocked() throws Exception {
+        ready(); industry("RETAIL");
+        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
+        industry("DEMO_SERVICE"); market("JPY", 0);
+        assertThatThrownBy(() -> service(NOW).load(scope)).isInstanceOf(BizException.class);
+        verifyNoInteractions(funding, taxes);
+    }
+    private void industry(String code) throws Exception {
+        var rows = PricingRuntimeFixture.rows();
+        rows.head().setDraftSchemaVersion(3); rows.head().setDraftTemplateRevisionNo("TR");
+        rows.head().setDraftOverride("{}"); rows.head().setDraftVersion(1L); rows.head().setVersion(1L);
+        rows.head().setIndustryCode(code); rows.template().setIndustryCode(code);
+        when(configs.selectOne(any())).thenReturn(rows.head());
+        when(templates.selectOne(any())).thenReturn(rows.template());
+    }
+    private void market(String currency, int scale) {
+        when(merchants.marketOf("E")).thenReturn("M");
+        when(markets.find("M")).thenReturn(Optional.of(
+                new MarketPort.MarketBrief("M", "M", currency, scale, "Asia/Taipei", 1, true)));
     }
 }

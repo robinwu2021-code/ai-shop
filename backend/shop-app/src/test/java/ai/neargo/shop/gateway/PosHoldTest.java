@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.PosHoldService;
+import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.common.BizException;
@@ -29,7 +30,7 @@ class PosHoldTest {
         var service = new PosHoldServiceImpl(holds, null, sales, payments, null);
         var cashier = new PosHoldService.Counter("merchant", "store", "staff");
         when(holds.find(cashier, "hold")).thenReturn(new PosHoldMapper.Row(
-                "hold", "digest", "TWD", 100, "[]", "PAID", "staff", CheckoutDigests.hash("token"),
+                "hold", "digest", "TWD", 100, "[]", PosHoldStatus.PAID, "staff", CheckoutDigests.hash("token"),
                 "order", "record", 0, 0));
         assertEquals(new PosHoldService.Receipt("order", "record", 100),
                 service.pay(cashier, "hold", "token", 100, "TWD"));

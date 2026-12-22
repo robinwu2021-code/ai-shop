@@ -1,8 +1,9 @@
 package ai.neargo.shop.arch;
 
-import ai.neargo.shop.trade.mapper.CheckoutMappers.OperationMapper;
-import ai.neargo.shop.invbridge.ExecutionStockRetentionRecoveryJob;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaParameterizedType;
+import com.tngtech.archunit.core.domain.JavaType;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -112,6 +113,69 @@ class ArchitectureTest {
         return java.util.Arrays.stream(DOMAINS).map(d -> "ai.neargo.shop." + d + "..").toArray(String[]::new);
     }
 
+    /**
+     * 共用层 —— 不是业务域，但<b>也不是谁都能随便引的地方</b>（零售评审 §4.7、C12）。
+     *
+     * <p>它们只登记在 {@code topLevelPackagesMustBeRegistered} 的基础设施名单里，于是不受任何依赖规则约束：
+     * <ul>
+     *   <li>{@code store}：门店交易库按设计 DDL 生成的实体与 Mapper（shop-store-mybatis）。交易表、商品表都在里面，
+     *       任何包 import 一下就能直接读写别的域的表，而「域之间不得互相依赖」看不到 —— 被引用的类不在任何域里。
+     *       由 {@link #storeTablesAreUsedOnlyByTheirOwningDomain()} 管。</li>
+     *   <li>{@code numbering}：单号与号段。各域取号用它；它自己反过来认识业务域，就不再是共用的了。</li>
+     * </ul>
+     * 两者都由 {@link #sharedLayersMustNotDependOnBusiness()} 管着不许向上依赖。
+     */
+    private static final String[] SHARED_LAYERS = {"store", "numbering"};
+
+    /**
+     * 桥接包 —— 被允许同时认识两边的装配层，同样不是业务域（零售评审 C17）。
+     *
+     * <p>「同时认识两边」指的是两边的<b>端口与服务</b>，不是两边的表。此前没有规则管这一点：
+     * 桥接直接注入业务域的 Mapper、直接拿实体，编译照过。由 {@link #bridgesMustNotReachIntoDomainPersistence()} 管。
+     *
+     * <p>新开一个桥接包（顶层包名以 {@code bridge} 结尾）必须登记进来，
+     * {@code topLevelPackagesMustBeRegistered} 会核对。
+     */
+    private static final String[] BRIDGES = {
+            "paybridge", "invbridge", "invoicebridge", "logisticsbridge", "reportbridge", "merchantbridge",
+            "printbridge", "commercebridge"};
+
+    private static final String ROOT_PACKAGE = "ai.neargo.shop.";
+
+    /** {@code ai.neargo.shop.trade.entity.OrdSubOrder} → {@code trade}；不在本工程包下返回空串。 */
+    private static String topLevelPackage(JavaClass type) {
+        String name = type.getPackageName();
+        if (!name.startsWith(ROOT_PACKAGE)) {
+            return "";
+        }
+        return name.substring(ROOT_PACKAGE.length()).split("\\.")[0];
+    }
+
+    /** 内部类、匿名类、lambda 都归到它所在的顶层类 —— 基线的键不能因为多写一个匿名类就变。 */
+    private static JavaClass outermost(JavaClass type) {
+        JavaClass current = type.getBaseComponentType();
+        while (current.getEnclosingClass().isPresent()) {
+            current = current.getEnclosingClass().get();
+        }
+        return current;
+    }
+
+    /** 基线里写的类名：去掉公共前缀 {@code ai.neargo.shop.}，短一截好读。 */
+    private static String shortName(JavaClass type) {
+        String name = type.getName();
+        return name.startsWith(ROOT_PACKAGE) ? name.substring(ROOT_PACKAGE.length()) : name;
+    }
+
+    private static boolean isBusinessDomain(JavaClass type) {
+        return List.of(DOMAINS).contains(topLevelPackage(type));
+    }
+
+    /** 实体：住在某个 {@code entity} 包里，或带 MyBatis-Plus 的 {@code @TableName}。 */
+    private static boolean isEntity(JavaClass type) {
+        return (type.getPackageName() + ".").contains(".entity.")
+                || type.isAnnotatedWith("com.baomidou.mybatisplus.annotation.TableName");
+    }
+
     private static JavaClasses classes;
 
     @AfterAll
@@ -165,7 +229,7 @@ class ArchitectureTest {
 
     @Test
     @DisplayName("业务域之间不得互相依赖，跨域只走 spi 包的 Port/Event")
-    void svcModulesMustNotDependOnEachOther() throws java.io.IOException {
+    void svcModulesMustNotDependOnEachOther() {
         /*
          * ── 2026-08-30：从「一红到底」改成棘轮 ───────────────────────────────
          *
@@ -195,26 +259,96 @@ class ArchitectureTest {
                 }
             }
         }
-        java.util.List<String> current = now.stream().distinct().sorted().toList();
-
-        java.util.List<String> frozen = readBaseline(DOMAIN_DEPS_BASELINE);
-
-        java.util.List<String> added = current.stream().filter(x -> !frozen.contains(x)).toList();
-        java.util.List<String> stale = frozen.stream().filter(x -> !current.contains(x)).toList();
-
-        assertThat(added)
-                .as("**新增的跨域依赖**。跨域只走 spi 包的 Port 或 Event —— "
-                        + "直接注入另一个域的 Service 会让两个域长在一起，而且不报错。\n"
+        /*
+         * 行业插件（food / beauty）与 opskit 只在各自的构建形态里才在类路径上。本次没装进来的域，
+         * 它名下的基线行这次无从判断 —— 原样沿用，不当成「已经不存在」去催人删。
+         */
+        Set<String> loaded = new HashSet<>();
+        classes.forEach(c -> loaded.add(topLevelPackage(c)));
+        for (String line : ArchBaseline.read(DOMAIN_DEPS_BASELINE)) {
+            String[] pair = line.substring(0, line.indexOf("  ")).split(" -> ");
+            if (!loaded.contains(pair[0]) || !loaded.contains(pair[1])) {
+                now.add(line);
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(now, DOMAIN_DEPS_BASELINE,
+                "跨域只走 spi 包的 Port 或 Event —— 直接注入另一个域的 Service 会让两个域长在一起，而且不报错。\n"
                         + "  修法见 spi/product/PayModePort（trade→product 那条就是这么解的）：\n"
-                        + "  在 spi 里开一条最小能力，实现放本域的 .port 包里做薄转发。\n"
-                        + "  清单：" + DOMAIN_DEPS_BASELINE)
-                .isEmpty();
+                        + "  在 spi 里开一条最小能力，实现放本域的 .port 包里做薄转发。");
+    }
 
-        assertThat(stale)
-                .as("清单里这些依赖**已经不存在了，但没人删**。留着等于给那处依赖发了一张"
-                        + "永久免检的条子 —— 下次它以别的形式回来时不会有人知道。\n"
-                        + "  从 " + DOMAIN_DEPS_BASELINE + " 里删掉这些行。")
-                .isEmpty();
+    /**
+     * 源码里的跨域 import，字节码那条规则看不到的那部分（零售评审 §4.7；任务 T8.13）。
+     *
+     * <p><b>挡的是什么</b>：{@link #svcModulesMustNotDependOnEachOther()} 扫的是字节码。{@code static final} 的字符串与数字
+     * 是编译期常量，javac 会把值直接抄进引用方 —— 类文件里不留任何指向原类的痕迹。于是交易域 import 商品域的常量类、
+     * 用它的状态取值，那条规则全绿；而商品域改了这个取值，交易域要重新编译才跟得上，两个域照样长在了一起。
+     * 只在注释里用到、或者根本没用到的跨域 import 同理（它们会让按文本做的依赖分析多出一条假依赖）。
+     *
+     * <p><b>判法</b>：扫业务域的源码，找 import 了另一个业务域的行；字节码里已经能看到这条依赖的不重复记
+     * （归上面那条规则与它的基线），剩下的才是这里的违反。行业插件没装进类路径时无从比对，按源码原样算。
+     */
+    @Test
+    @DisplayName("业务域的源码不得 import 另一个域 —— 补字节码看不到的编译期常量（被内联）与只在源码里出现的引用，存量只减不增")
+    void crossDomainImportsInvisibleToBytecode() throws IOException {
+        List<String> domains = List.of(DOMAINS);
+        var importLine = java.util.regex.Pattern.compile(
+                "^\\s*import\\s+(?:static\\s+)?ai\\.neargo\\.shop\\.([a-z0-9_]+)\\.([\\w.*]+)\\s*;");
+        Path backend = Path.of("..").toAbsolutePath().normalize();
+        List<String> now = new ArrayList<>();
+        for (Path root : List.of(backend, backend.resolveSibling("backend-plugins"))) {
+            List<Path> sources;
+            try (var files = Files.walk(root)) {
+                sources = files.filter(p -> p.toString().endsWith(".java")
+                        && p.toString().contains("/src/main/java/ai/neargo/shop/")).toList();
+            }
+            for (Path file : sources) {
+                String relative = file.toString().substring(file.toString().indexOf("/src/main/java/") + 15);
+                String owner = relative.substring(0, relative.length() - 5).replace('/', '.');
+                String from = owner.substring(ROOT_PACKAGE.length()).split("\\.")[0];
+                if (!domains.contains(from)) {
+                    continue;
+                }
+                Set<String> seenInBytecode = null;
+                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                    var match = importLine.matcher(line);
+                    if (!match.find() || !domains.contains(match.group(1)) || match.group(1).equals(from)) {
+                        continue;
+                    }
+                    String imported = ROOT_PACKAGE + match.group(1) + "." + match.group(2);
+                    if (seenInBytecode == null) {
+                        seenInBytecode = bytecodeDependenciesOf(owner);
+                    }
+                    // import 的可能是类、内部类、静态成员或 .*：字节码里依赖到的类只要是它的前缀（或同包）就算看得到
+                    String wanted = imported.endsWith(".*") ? imported.substring(0, imported.length() - 1) : imported + ".";
+                    if (seenInBytecode.stream().noneMatch(seen -> wanted.startsWith(seen + ".") || seen.startsWith(wanted))) {
+                        now.add(from + " -> " + match.group(1) + "  " + owner.substring(ROOT_PACKAGE.length())
+                                + " import " + imported.substring(ROOT_PACKAGE.length()));
+                    }
+                }
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(now, DOMAIN_IMPORTS_BASELINE,
+                "这个类 import 了另一个业务域，而字节码里看不到这条依赖（多半是用了对方的编译期常量）。"
+                        + "跨域要共用的取值放到 spi 包里由所属域提供，不要直接 import 对方的类；没用到的 import 删掉。");
+    }
+
+    private static final Path DOMAIN_IMPORTS_BASELINE = Path.of("..", "known-domain-imports.txt");
+
+    /** 这个顶层类（连同它的内部类）在字节码里依赖到的本工程类，内部类名里的 {@code $} 换成 {@code .}。 */
+    private static Set<String> bytecodeDependenciesOf(String owner) {
+        Set<String> targets = new HashSet<>();
+        for (JavaClass type : classes) {
+            if (type.getName().equals(owner) || type.getName().startsWith(owner + "$")) {
+                for (var dependency : type.getDirectDependenciesFromSelf()) {
+                    String name = dependency.getTargetClass().getBaseComponentType().getName();
+                    if (name.startsWith(ROOT_PACKAGE)) {
+                        targets.add(name.replace('$', '.'));
+                    }
+                }
+            }
+        }
+        return targets;
     }
 
     /** 冻结清单：**只许变短**。 */
@@ -231,16 +365,6 @@ class ArchitectureTest {
     private static String stripSourceLocation(String detail) {
         int i = detail.lastIndexOf(" in (");
         return i < 0 ? detail : detail.substring(0, i);
-    }
-
-    private static java.util.List<String> readBaseline(java.nio.file.Path p) throws java.io.IOException {
-        if (!java.nio.file.Files.exists(p)) {
-            return java.util.List.of();
-        }
-        return java.nio.file.Files.readAllLines(p).stream()
-                .map(String::trim)
-                .filter(l -> !l.isEmpty() && !l.startsWith("#"))
-                .toList();
     }
 
     /**
@@ -260,41 +384,56 @@ class ArchitectureTest {
      * 这类扫描（契约比对、依赖分析、文档生成）。让编译期挡住比每次事后追查便宜。
      */
     @Test
-    @DisplayName("注解与跨域类型不得用全限定名书写（会让静态扫描漏判）")
+    @DisplayName("注解与跨域类型不得用全限定名书写（会让静态扫描漏判）—— shop-app、shop-gateway 零容忍，shop-core 存量只减不增")
     void noFullyQualifiedReferences() {
-        // 三端出口与桥接已搬到 shop-gateway（ADR-060）：两个模块都要扫，否则搬走的那六百多个文件从此没人看
+        /*
+         * 三端出口与桥接已搬到 shop-gateway（ADR-060）：两个模块都要扫，否则搬走的那六百多个文件从此没人看。
+         *
+         * shop-core 是 2026-12-22 加进来的（零售评审 §4.7）：业务域的代码全在这里，而这条规则此前一行都没扫过它 ——
+         * 立闸那天已有 121 个文件、512 行这种写法（交易域 210 行）。存量按文件记在 KNOWN_FQN_BASELINE，
+         * 每个文件的条数只许降；基线里没有的文件（包括 shop-app、shop-gateway 的全部文件）一处都不许有。
+         */
+        Path backend = Path.of("..").toAbsolutePath().normalize();
         List<Path> roots = List.of(Path.of("src/main/java").toAbsolutePath(),
-                Path.of("../shop-gateway/src/main/java").toAbsolutePath().normalize());
-        List<String> offenders = new ArrayList<>();
-        List<Path> sources = new ArrayList<>();
+                backend.resolve("shop-gateway/src/main/java"),
+                backend.resolve("shop-core/src/main/java"));
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        Map<String, List<String>> hits = new java.util.TreeMap<>();
         for (Path src : roots) {
             assertThat(src).as("源码目录不在了 —— 模块改名或搬家了？跟着改，否则这条规则少扫一块").isDirectory();
+            List<Path> sources;
             try (var files = Files.walk(src)) {
-                sources.addAll(files.filter(p -> p.toString().endsWith(".java")).toList());
+                sources = files.filter(p -> p.toString().endsWith(".java")).toList();
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-        }
-        try {
             for (Path f : sources) {
-                String text = Files.readString(f, StandardCharsets.UTF_8);
+                String text;
+                try {
+                    text = Files.readString(f, StandardCharsets.UTF_8);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
                 for (String line : text.split("\n")) {
                     String t = line.trim();
                     if (t.startsWith("import ") || t.startsWith("*") || t.startsWith("//")) {
                         continue;
                     }
                     if (t.contains("@org.springframework") || t.contains("ai.neargo.shop.spi.")) {
-                        offenders.add(f.getFileName() + ": " + t);
+                        // 键用相对 backend 的路径而不是文件名：同名文件在两个包里各有一份时不会互相顶替额度
+                        String key = backend.relativize(f).toString().replace('\\', '/');
+                        counts.merge(key, 1, Integer::sum);
+                        hits.computeIfAbsent(key, k -> new ArrayList<>()).add(t);
                     }
                 }
             }
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
         }
-        assertThat(offenders)
-                .as("改成 import。全限定写法会让契约比对与依赖扫描漏判 —— 已因此出过三次问题")
-                .isEmpty();
+        ArchBaseline.assertCountsOnlyShrink(counts, hits, KNOWN_FQN_BASELINE,
+                "改成 import。全限定写法会让契约比对与依赖扫描漏判 —— 已因此出过三次问题");
     }
+
+    /** 全限定名写法的存量：{@code 相对 backend 的路径 条数}，只许变小。 */
+    private static final Path KNOWN_FQN_BASELINE = Path.of("..", "known-fully-qualified-refs.txt");
 
     /**
      * 三端出口互不引用（ADR-060；TDD-网关层与统一权限-开发计划 M1 任务 1.8）。
@@ -337,6 +476,152 @@ class ArchitectureTest {
                 .because("桥接被出口使用，不能反过来；反向引用会让桥接再也拆不出去")
                 .check(classes);
     }
+
+    /**
+     * 桥接包不得直接引用业务域的 Mapper 与实体（零售评审 C17、§4.7；任务 T8.13）。
+     *
+     * <p><b>挡的是什么</b>：桥接是装配层，它「同时认识两边」靠的是两边的端口（spi）与服务。一旦它直接注入
+     * 业务域的 Mapper、直接拿实体，那张表就多了一个域外的读写方 —— 域里改一个字段、加一条状态规则，
+     * 桥接里那份 SQL 不会跟着变，也没有任何编译错误提醒。交易表已经因此有了三套实体（C12）。
+     *
+     * <p><b>为什么以前看不到</b>：桥接包不在 {@link #DOMAINS} 里，「域之间不得互相依赖」不管它；
+     * 「Controller 不得直接依赖 Mapper」只看出口。立闸那天的存量记在基线里，只许变短（改走查询端口，任务 T8.8）。
+     *
+     * <p>键是「桥接的顶层类 -> 被引用的 Mapper 或实体」，一对一行：同一个类里多引用几次不加行，
+     * 换一个新的 Mapper、或者新的类开始引用，才是新增。桥接包自己的 Mapper 与实体不算。
+     */
+    @Test
+    @DisplayName("★★ 桥接包不得直接引用业务域的 Mapper 与实体（走端口或域的服务）—— 存量只减不增")
+    void bridgesMustNotReachIntoDomainPersistence() {
+        List<String> bridges = List.of(BRIDGES);
+        assertThat(classes.stream().map(ArchitectureTest::topLevelPackage).distinct().toList())
+                .as("桥接包一个都没导入进来的话，这条规则对空集恒绿")
+                .contains("paybridge", "invbridge");
+        List<String> now = new ArrayList<>();
+        for (JavaClass origin : classes) {
+            if (!bridges.contains(topLevelPackage(origin))) {
+                continue;
+            }
+            for (var dependency : origin.getDirectDependenciesFromSelf()) {
+                JavaClass target = dependency.getTargetClass().getBaseComponentType();
+                if (isBusinessDomain(target) && (PERSISTENCE_MAPPER.test(target) || isEntity(target))) {
+                    now.add(shortName(outermost(origin)) + " -> " + shortName(target));
+                }
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(now, BRIDGE_PERSISTENCE_BASELINE,
+                "桥接包直接引用了业务域的 Mapper 或实体。改成调那个域在 spi 包里的端口（没有合适的就开一条最小能力，"
+                        + "实现放那个域的 .port 包），不要在桥接里再写一份那张表的读写。");
+    }
+
+    private static final Path BRIDGE_PERSISTENCE_BASELINE = Path.of("..", "known-bridge-persistence-refs.txt");
+
+    /**
+     * 共用持久层 {@code store} 里的表，只有表的所属域可以直接用（零售评审 C12、§4.7；任务 T8.13）。
+     *
+     * <p><b>挡的是什么</b>：{@code store} 把交易表（{@code Ord*}）和商品表（{@code Prd*}）的实体与 Mapper 放在同一个包里。
+     * 商户域想读商品表，import 一下 {@code store.entity.PrdSku} 就行 —— 这与直接 import 商品域的实体是同一件事
+     * （跨域直连表），而「域之间不得互相依赖」对它全绿，因为被引用的类不在商品域的包里。
+     * 共用持久层就这样成了绕开域间规则的后门；桥接、装配层直接拿它读写也是同一个问题。
+     *
+     * <p><b>判法</b>：谁引用了 {@code store} 里的实体，或实体对应的 Mapper（按 {@code BaseMapper<实体>} 找回实体），
+     * 就看引用方的顶层包是不是那张表的所属域（{@link #STORE_TABLE_OWNERS}）。所属域自己用不受限 ——
+     * 各域的新服务直接用这套实体是既定方向；不是所属域的，立闸那天的存量记在基线里，只许变短。
+     */
+    @Test
+    @DisplayName("★★ 共用持久层 store 的表只给所属域直接用（Ord* 归交易、Prd* 归商品）—— 别的包经它读写等于绕开域间规则，存量只减不增")
+    void storeTablesAreUsedOnlyByTheirOwningDomain() {
+        assertThat(classes.contain("ai.neargo.shop.store.entity.OrdStoreOrder"))
+                .as("共用持久层没导入进来的话，这条规则对空集恒绿").isTrue();
+        List<String> now = new ArrayList<>();
+        for (JavaClass origin : classes) {
+            String from = topLevelPackage(origin);
+            // StoreMapperScanConfig 是这套 Mapper 的装配点：它只把 Mapper 注册成 bean，不读写任何一张表
+            if (from.equals("store") || outermost(origin).getName().equals(STORE_MAPPER_ASSEMBLY)) {
+                continue;
+            }
+            for (var dependency : origin.getDirectDependenciesFromSelf()) {
+                JavaClass target = dependency.getTargetClass().getBaseComponentType();
+                if (!topLevelPackage(target).equals("store")) {
+                    continue;
+                }
+                JavaClass table = storeTableOf(target);
+                if (table != null && !from.equals(storeTableOwner(table))) {
+                    now.add(shortName(outermost(origin)) + " -> " + shortName(table));
+                }
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(now, STORE_TABLE_REFS_BASELINE,
+                "这个类不在那张表的所属域里，却经共用持久层 store 直接用了它的实体或 Mapper。"
+                        + "改成调所属域在 spi 包里的端口；若这张表本来就该归引用方，改 STORE_TABLE_OWNERS 并写明依据。");
+    }
+
+    private static final Path STORE_TABLE_REFS_BASELINE = Path.of("..", "known-store-table-refs.txt");
+    private static final String STORE_MAPPER_ASSEMBLY = "ai.neargo.shop.config.StoreMapperScanConfig";
+
+    /**
+     * {@code store} 里各表族的所属域，按实体名的第一段认（= 表名前缀）。
+     *
+     * <p>只登记归属没有疑问的两族：{@code ord_*} 归交易域、{@code prd_*} 归商品域。
+     * 其余表族（{@code Chn*}、{@code Cmt*}、{@code Rfq*}、{@code BizPrintFact}）现在的使用方不止一个或还没有，
+     * <b>先不指定所属域</b> —— 于是任何包引用它们都要登记进基线，定了归属再加到这里。
+     */
+    private static final Map<String, String> STORE_TABLE_OWNERS = Map.of("Ord", "trade", "Prd", "product");
+
+    private static String storeTableOwner(JavaClass table) {
+        var family = java.util.regex.Pattern.compile("^[A-Z][a-z0-9]*").matcher(table.getSimpleName());
+        return family.find() ? STORE_TABLE_OWNERS.get(family.group()) : null;
+    }
+
+    /** 实体返回它自己；Mapper 返回 {@code BaseMapper<实体>} 里的实体；装 Mapper 的外壳类（XxxMappers）返回 null。 */
+    private static JavaClass storeTableOf(JavaClass target) {
+        if (isEntity(target)) {
+            return outermost(target);
+        }
+        for (JavaType parent : target.getInterfaces()) {
+            if (parent instanceof JavaParameterizedType generic && parent.toErasure().isAssignableTo(BaseMapper.class)) {
+                return generic.getActualTypeArguments().getFirst().toErasure();
+            }
+        }
+        // 不走 BaseMapper 的 Mapper：认不出实体，按它自己算（没有所属域，谁引用都要登记）
+        return PERSISTENCE_MAPPER.test(target) ? target : null;
+    }
+
+    /**
+     * 共用层不得向上依赖（零售评审 §4.7；任务 T8.13）。
+     *
+     * <p><b>挡的是什么</b>：{@code store}、{@code numbering} 是各域共用的底层。它们一旦反过来 import 业务域、桥接或出口，
+     * 就不再能被所有域共用 —— 用它的域会被迫连带依赖另一个域，而这种依赖在域间规则里同样看不到
+     * （中间隔着一个不在域清单里的包）。
+     */
+    @Test
+    @DisplayName("共用层 store / numbering 不得反过来依赖业务域、桥接与出口 —— 存量只减不增")
+    void sharedLayersMustNotDependOnBusiness() {
+        List<String> shared = List.of(SHARED_LAYERS);
+        List<String> upward = new ArrayList<>(List.of(DOMAINS));
+        upward.addAll(List.of(BRIDGES));
+        upward.add("portal");
+        assertThat(classes.stream().map(ArchitectureTest::topLevelPackage).distinct().toList())
+                .as("共用层没导入进来的话，这条规则对空集恒绿")
+                .contains(SHARED_LAYERS);
+        List<String> now = new ArrayList<>();
+        for (JavaClass origin : classes) {
+            if (!shared.contains(topLevelPackage(origin))) {
+                continue;
+            }
+            for (var dependency : origin.getDirectDependenciesFromSelf()) {
+                JavaClass target = dependency.getTargetClass().getBaseComponentType();
+                if (upward.contains(topLevelPackage(target))) {
+                    now.add(shortName(outermost(origin)) + " -> " + shortName(outermost(target)));
+                }
+            }
+        }
+        ArchBaseline.assertOnlyShrinks(now, SHARED_LAYER_DEPS_BASELINE,
+                "共用层反过来依赖了业务域、桥接或出口。共用层只放各域都能用的东西；"
+                        + "要用到某个域的规则，把那段放回那个域，或经 spi 包的端口倒过来调。");
+    }
+
+    private static final Path SHARED_LAYER_DEPS_BASELINE = Path.of("..", "known-shared-layer-deps.txt");
 
     /**
      * 网关公共件不认识任何一端（TDD-网关层与统一权限 §2.20；开发计划 M2 任务 2.7）。
@@ -579,7 +864,7 @@ class ArchitectureTest {
                                 PersistenceMapperController.class,
                                 ObjectMapper.class,
                                 JsonMapper.class,
-                                OperationMapper.class);
+                                OfflinePaymentMapper.class);
         ArchRule jsonRule =
                 noControllerPersistenceMapperDependencies(
                         JavaClass.Predicates.type(JsonCodecController.class));
@@ -598,7 +883,7 @@ class ArchitectureTest {
                                 assertThat(detail)
                                         .contains(
                                                 PersistenceMapperController.class.getName(),
-                                                OperationMapper.class.getName()));
+                                                OfflinePaymentMapper.class.getName()));
     }
 
     private static ArchRule noControllerPersistenceMapperDependencies(
@@ -632,9 +917,9 @@ class ArchitectureTest {
     }
 
     private static final class PersistenceMapperController {
-        private final OperationMapper operations;
+        private final OfflinePaymentMapper operations;
 
-        private PersistenceMapperController(OperationMapper operations) {
+        private PersistenceMapperController(OfflinePaymentMapper operations) {
             this.operations = operations;
         }
     }
@@ -996,14 +1281,22 @@ class ArchitectureTest {
         List<String> known = new ArrayList<>(infra);
         known.addAll(List.of(DOMAINS));
 
-        List<String> unregistered = classes.stream()
+        List<String> topLevel = classes.stream()
                 .map(c -> c.getPackageName())
                 .filter(p -> p.startsWith("ai.neargo.shop."))
                 .map(p -> p.substring("ai.neargo.shop.".length()).split("\\.")[0])
                 .distinct()
-                .filter(top -> !known.contains(top))
                 .sorted()
                 .toList();
+        List<String> unregistered = topLevel.stream().filter(top -> !known.contains(top)).toList();
+
+        // 共用层与桥接包另有专门的依赖规则（SHARED_LAYERS / BRIDGES），两份名单要对得上：
+        // 只进了上面的基础设施名单、没进那两份的，等于登记了却没有任何规则管 —— 2026-12-22 之前它们全是这个状态
+        assertThat(infra).as("SHARED_LAYERS 与 BRIDGES 里的包也要在基础设施名单里").contains(SHARED_LAYERS).contains(BRIDGES);
+        assertThat(topLevel.stream().filter(top -> top.endsWith("bridge") && !List.of(BRIDGES).contains(top)).toList())
+                .as("这些桥接包没登记进 BRIDGES，因此不受「桥接不得直接引用业务域的 Mapper 与实体」约束。加进去，"
+                        + "跑一遍 bridgesMustNotReachIntoDomainPersistence，把存量登记进基线")
+                .isEmpty();
 
         assertThat(unregistered)
                 .as("这些顶层包没在 DOMAINS 或基础设施名单里，因此**不受域间依赖规则约束**。"
@@ -1077,7 +1370,7 @@ class ArchitectureTest {
     @Test
     void scheduledLockRuleFollowsTypedOwnerCallPaths() {
         var fixtures = new ClassFileImporter().importClasses(
-                ExecutionStockRetentionRecoveryJob.class, ProgrammaticallyLockedSchedule.class,
+                ProgrammaticallyLockedSchedule.class,
                 FakeNamedLockSchedule.class, UnlockedSchedule.class, SameNamedLockExecutor.class,
                 LockingTaskExecutor.class);
         assertThat(unlockedScheduledMethods(fixtures)).containsExactlyInAnyOrder(

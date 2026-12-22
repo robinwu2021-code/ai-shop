@@ -14,6 +14,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { realEndpoint } from "../../../scripts/lib/noid-paths.mjs";
 import { backendModules, assertScanScope } from "./backend-modules";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -32,7 +33,9 @@ function methodToPath(): Map<string, string> {
     const re = /(\w+):\s*(?:async\s*)?\([^)]*\)\s*=>\s*(?:\{[\s\S]{0,400}?)?(?:[\w$.]+\(\s*)*(?:await\s+)?client\.(get|post|put|del)(?:<[^(\n]*>)?\(\s*[`"]([^`"]+)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(src))) {
-      if (m[3]!.startsWith("/ops/")) out.set(m[1]!, `${m[2]!.toUpperCase()} ${norm(m[3]!)}`);
+      if (!m[3]!.startsWith("/ops/")) continue;
+      const real = realEndpoint(m[2]!, m[3]!);
+      out.set(m[1]!, `${real.method} ${norm(real.path)}`);
     }
   }
   return out;

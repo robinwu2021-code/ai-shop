@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""接口路径不放编号闸门（22 号 D4 §3.1–3.4）：新写的 @*Mapping 路径带 {…} 又不在例外清单里，就不准推。
+"""接口路径不放编号闸门（TDD-接口路径不带参数-全量 §0）：新写的 @*Mapping 路径带 {…} 又不在例外清单里，就不准推。
 
     python3 scripts/check-no-id-paths.py --check    # 校验（pre-push 跑）
     python3 scripts/check-no-id-paths.py --shrink   # 改掉旧路径之后，把基线里已不存在的行删掉
@@ -65,10 +65,10 @@ def main():
     added = sorted(p for p in found if p not in set(known))
     gone = sorted(p for p in known if p not in found)
     if added or gone:
-        print('接口路径不放编号（22 号 D4）：')
+        print('接口路径不带参数：')
         for p in added:
             print(f'  NEW  {p}    ← {found[p]}')
-            print('       编号放进请求体：POST /<端>/<资源单数>/<动作>；确属 §3.2 例外的加进 EXCEPTIONS')
+            print('       查询用 GET /<端>/<资源单数>?编号=；写操作用 POST /<端>/<资源单数>/<动作>、编号放 JSON body；确属例外的加进 EXCEPTIONS')
         for p in gone:
             print(f'  GONE {p}    ← 已改掉，跑 --shrink 从基线删掉')
         print('✗ 与基线不符')

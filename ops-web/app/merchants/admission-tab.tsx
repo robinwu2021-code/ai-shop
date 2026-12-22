@@ -39,7 +39,7 @@ export function AdmissionTab({ c }: { c: Copy }) {
   const policies = useQuery({ queryKey: ["admission-policies"], queryFn: () => api.admissionPolicies() });
 
   /*
-   * 准入门槛的编辑入口。**写接口 `PUT /ops/admission/policies/{legalForm}` 一直都在，
+   * 准入门槛的编辑入口。**写接口 `POST /ops/admission/policy/update` 一直都在，
    * 只是没有任何地方调它** —— 这三档数字于是只能由会改库的人去改，
    * 而它们恰恰是「最弱那档主体能做多大生意」的唯一闸门。
    *

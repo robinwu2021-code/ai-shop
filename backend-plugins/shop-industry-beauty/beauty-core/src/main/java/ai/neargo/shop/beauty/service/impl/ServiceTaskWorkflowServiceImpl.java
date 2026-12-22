@@ -2,7 +2,6 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
-import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
@@ -10,7 +9,6 @@ import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderStepTemplateVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
-import ai.neargo.shop.beauty.entity.BtyServiceExecutionFence;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceStep;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
@@ -24,8 +22,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.spi.trade.ServiceExecutionPort.ExecutionScope;
-import ai.neargo.shop.spi.trade.ServiceExecutionPort.GrantState;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -35,7 +31,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * 服务执行（TDD-美业服务执行开工完工 §2.3）：每个动作在行业库一个事务里按「预约 → 工单 → 任务 → 步骤/参与」的锁序写完，
@@ -48,6 +43,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private static final String STEP = "STEP";
     private static final String COMPLETE = "COMPLETE";
     private static final String CLOSE = "CLOSE";
+    private static final String ASSIGNED = "ASSIGNED";
 
     private final AppointmentPersistence db;
     private final ServiceExecutionAccess execution;
@@ -56,16 +52,16 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final BeautyMappers.ServiceTaskMapper tasks;
     private final BeautyMappers.ServiceStepMapper steps;
     private final BeautyMappers.ServiceParticipationMapper participations;
-    private final BeautyMappers.ServiceExecutionFenceMapper fences;
     private final WorkOrderQuery query;
     private final TaskTradeAdmission admission;
     private final StoreSaleCheckout checkout;
     private final Clock clock;
+    private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
             AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
-            BeautyMappers.ServiceExecutionFenceMapper fences, WorkOrderQuery query, TaskTradeAdmission admission,
+            WorkOrderQuery query, TaskTradeAdmission admission,
             StoreSaleCheckout checkout, Clock clock) {
         this.db = db;
         this.execution = execution;
@@ -74,22 +70,20 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.tasks = tasks;
         this.steps = steps;
         this.participations = participations;
-        this.fences = fences;
         this.query = query;
         this.admission = admission;
         this.checkout = checkout;
         this.clock = clock;
+        this.completion = new ServiceCompletion(db, orders, tasks);
     }
 
     @Override
     public List<MyTask> myTasks(String entity, String store, String actor) {
-        var identity = DelegatedIdentityContext.current(actor);
-        var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
+        DelegatedIdentityContext.current(actor);
+        var current = execution.requireSelf(entity, store);
         return db.read(() -> tasks.activeTasks(entity, store).stream()
                 .filter(task -> task.getExecutionSnapshot() != null)
-                .filter(task -> ServiceTaskExecutionServiceImpl.assigned(
-                        db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class),
-                        task, current))
+                .filter(task -> assigned(snapshot(task), task, current))
                 .map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
                         ? steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo()) : List.of()))
                 .toList());
@@ -187,7 +181,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         if (!"MERCHANT".equals(identity.realm()) || !BeautyTenant.NO.equals(identity.tenantNo())) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
-        var current = execution.requireSelf(new ExecutionScope(identity.tenantNo(), entity, store));
+        var current = execution.requireSelf(entity, store);
         String keyHash = IdempotencyScope.requestHash("BEAUTY_TASK_ACTION_KEY_V1", current.namespaceHash(),
                 requestKey);
         String requestHash = IdempotencyScope.requestHash("BEAUTY_TASK_ACTION_V1", action, workOrder, taskNo,
@@ -196,10 +190,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         var task = db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder)).stream()
                 .filter(t -> taskNo.equals(t.getTaskNo())).findFirst()
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
-        ServiceTaskExecutionServiceImpl.requireAssigned(db.json, task, current);
+        requireAssigned(task, current);
         if (!replayed(task.getActionKeyHash(), task.getActionHash(), keyHash, requestHash)) {
-            execution.requireSame(new ExecutionScope(identity.tenantNo(), entity, store), current);
             if (START.equals(action)) refreshUnpaid(store, task);
+            execution.requireSame(entity, store, current); // 向零售查询之后再核一次本人关联
             db.industryTx(() -> {
                 var appointment = lockAppointment(order);
                 var lockedOrder = requireFound(orders.selectScopedForUpdate(entity, store, workOrder));
@@ -217,12 +211,13 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                         current.identity().actorNo(), now) == 1);
                 return null;
             });
+            if (COMPLETE.equals(action)) checkout.recordCompletion(entity, store, workOrder, taskNo);
         }
         return detail(entity, store, workOrder);
     }
 
     /**
-     * 待开工：须可开工（{@link #requireStartable}）；建步骤、记本人参与；工单第一个开工时工单、预约进入服务并开始资源占用。
+     * 待开工：须可开工（{@link #requireStartable}）；建步骤、记本人参与，开始这个项目的资源占用；工单第一个开工时工单、预约进入服务。
      * 暂停中：恢复。
      */
     private void start(Locked c) {
@@ -237,7 +232,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         requireStartable(c);
         require(tasks.changeStatus(c.entity, c.store, task.getTaskNo(), task.getVersion(), task.getBindingRevision(),
                 BtyServiceTask.PENDING, BtyServiceTask.IN_SERVICE, c.now, c.actor, c.now) == 1);
-        var snapshot = db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
+        var snapshot = snapshot(task);
         var template = snapshot.taskSnapshot().stepsTemplate().stream()
                 .sorted(Comparator.comparingInt(WorkOrderStepTemplateVO::sequenceNo)).toList();
         require(!template.isEmpty());
@@ -270,8 +265,11 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             if (c.appointment != null) {
                 require(db.roots.advanceService(c.entity, c.store, c.appointment.getAppointmentNo(),
                         c.order.getWorkOrderNo(), BtyAppointment.IN_SERVICE, c.actor, c.now) == 1);
-                booking(c.appointment, true);
             }
+        }
+        if (c.appointment != null) {
+            completion.booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.start(scope, source, target, plan, task.getAppointmentItemNo()));
         }
     }
 
@@ -299,27 +297,11 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
     }
 
-    /**
-     * 按任务当前绑定的准入类型分流（规则 5、AC10）：零售门店订单送审的，门店订单都已付才放行（AC5）；
-     * 其余（旧 {@code MANUAL_OFFLINE} 等）照旧要求执行准备。
-     */
+    /** 开工条件只有一条：任务当前绑定的零售门店订单都已付（规则 5、AC5）；没绑到门店订单的（未结、旧准入）同样不放行。 */
     private void requireStartable(Locked c) {
         var sales = admission.storeSales(c.store, c.task);
-        if (sales.isEmpty()) {
-            requirePrepared(c);
-        } else if (!sales.stream().allMatch(row -> TradeState.PAID.equals(row.getTradeState()))) {
+        if (sales.isEmpty() || !sales.stream().allMatch(row -> TradeState.PAID.equals(row.getTradeState()))) {
             throw BizException.of(ErrorCode.CONFLICT, "TRADE_ORDER_UNPAID");
-        }
-    }
-
-    /** 开工前准备已落定：围栏意向为「已见准备」、许可为 PREPARED、没有暂停意向，且是当前绑定版本。 */
-    private void requirePrepared(Locked c) {
-        var fence = fences.findTask(c.entity, c.store, c.task.getTaskNo());
-        if (fence == null || !BtyServiceTask.PREPARED_OBSERVED.equals(fence.getIntentState())
-                || !BtyServiceExecutionFence.grantCode(GrantState.PREPARED).equals(fence.getObservedGrantState())
-                || fence.getSuspensionIntentRevision() != null
-                || !Objects.equals(fence.getBindingRevision(), c.task.getBindingRevision())) {
-            throw BizException.of(ErrorCode.CONFLICT, "EXECUTION_NOT_PREPARED");
         }
     }
 
@@ -334,7 +316,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 require(steps.startStep(c.entity, next.getStepNo(), c.task.getTaskNo(), c.now, c.actor, c.now) == 1));
     }
 
-    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段；工单下任务全部完工或作废时冻结范围、结束资源占用。 */
+    /** 全部步骤完成后完工（剩余数量一次做完，§7 Q2）；结束参与段与这个项目的资源占用；最后由 {@link ServiceCompletion#finishIfSettled} 看工单能否收尾，能就收掉整张占用。 */
     private void complete(Locked c) {
         var task = c.task;
         if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
@@ -350,36 +332,41 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                         c.now, "TASK_DONE", c.actor, c.now) == 1);
             }
         }
-        var all = tasks.selectForWorkOrder(c.entity, c.store, c.order.getWorkOrderNo());
-        if (all.stream().allMatch(t -> List.of(BtyServiceTask.DONE, BtyServiceTask.VOIDED).contains(t.getStatus()))) {
-            var order = c.order;
-            require(orders.freezeScope(c.entity, c.store, order.getWorkOrderNo(), order.getVersion(),
-                    order.getScopeRevision(), c.actor, c.now) == 1);
-            require(orders.finishService(c.entity, c.store, order.getWorkOrderNo(), order.getVersion() + 1, c.now,
-                    c.actor, c.now) == 1);
-            if (c.appointment != null) {
-                booking(c.appointment, false);
-            }
+        if (c.appointment != null) {
+            completion.booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.end(scope, source, target, plan, task.getAppointmentItemNo()));
         }
-    }
-
-    /** 资源占用按预约整体开始或结束（引擎在本库、同一事务）；引擎拒绝时整笔回滚并带上拒绝原因（如未到预约时间）。 */
-    private void booking(BtyAppointment appointment, boolean start) {
-        var scope = AppointmentPersistence.scope(appointment);
-        var source = AppointmentPersistence.source(appointment);
-        var hold = db.booking.hold(scope, appointment.getHoldNo())
-                .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
-        var arrangement = db.currentArrangement(appointment);
-        require(arrangement != null && appointment.getHoldNo().equals(arrangement.getHoldNo()));
-        var target = new BeautyBooking.Target(hold.holdNo(), hold.version());
-        var outcome = start ? db.booking.start(scope, source, target, arrangement.getFrozenPlan())
-                : db.booking.end(scope, source, target, arrangement.getFrozenPlan());
-        if (!outcome.succeeded()) {
-            throw BizException.of(ErrorCode.CONFLICT, outcome.rejection());
+        if (completion.finishIfSettled(c.order, c.actor, c.now) && c.appointment != null) {
+            completion.booking(c.appointment, (scope, source, target, plan) ->
+                    db.booking.finish(scope, source, target));
         }
     }
 
     // ---------------------------------------------------------------- 共用
+
+    private WorkOrderCoordinator.TaskExecutionSnapshot snapshot(BtyServiceTask task) {
+        return db.json.readValue(task.getExecutionSnapshot(), WorkOrderCoordinator.TaskExecutionSnapshot.class);
+    }
+
+    /** 任务冻结的安排里有当前人员（本人任务）。 */
+    private void requireAssigned(BtyServiceTask task, ServiceExecutionAccess.Current current) {
+        var snapshot = snapshot(task);
+        if (snapshot.schemaVersion() != 1) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        if (!ASSIGNED.equals(snapshot.assignmentState()) || snapshot.assignments() == null
+                || snapshot.assignments().isEmpty()) {
+            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION, "RESOURCE_PLAN_REQUIRED");
+        }
+        if (!assigned(snapshot, task, current)) throw BizException.of(ErrorCode.FORBIDDEN);
+    }
+
+    static boolean assigned(WorkOrderCoordinator.TaskExecutionSnapshot snapshot, BtyServiceTask task,
+            ServiceExecutionAccess.Current current) {
+        return snapshot != null && snapshot.schemaVersion() == 1 && ASSIGNED.equals(snapshot.assignmentState())
+                && snapshot.assignments() != null && task.getAppointmentItemNo() != null
+                && snapshot.assignments().stream().anyMatch(a -> a != null
+                        && task.getAppointmentItemNo().equals(a.appointmentItemNo())
+                        && current.personnel().personnelNo().equals(a.personnelNo()));
+    }
 
     private List<BtyServiceStep> sortedSteps(Locked c) {
         return steps.selectForTask(c.entity, c.store, c.order.getWorkOrderNo(), c.task.getTaskNo()).stream()

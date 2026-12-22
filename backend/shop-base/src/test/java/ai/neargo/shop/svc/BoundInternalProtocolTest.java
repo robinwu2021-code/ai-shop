@@ -22,9 +22,13 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 /** Neutral fixtures prove wire behavior without depending on any industry module. */
 class BoundInternalProtocolTest {
@@ -279,5 +283,50 @@ class BoundInternalProtocolTest {
         assertThat(ordinary)
                 .isEqualTo("d7957db3f73590df80ed84f9f93f8236c52c6fc815e0b3ecd1a95ea2c19f18dc");
         assertThat(new InternalBindings(TOKEN).digest(escapedCall)).isEqualTo(ordinary);
+    }
+
+    record HumanRequest(String key, Long nullableFact, long revision) {}
+
+    @Test
+    void nullFieldsStayOnTheWireAndTheDigestIsPlainHmac() throws Exception {
+        var fixture = new HumanRequest("private-key", null, 0);
+        var binding = new InternalRequestBinding(1, "LEGACY_BOUND", "QUERY",
+                new DelegatedIdentity("MAIN", "MERCHANT", "USR", "actor"), "entity", "store", "target");
+        var call = new InternalCall<>(binding, fixture);
+        String encoded = json.writeValueAsString(call);
+        assertThat(encoded).contains("\"nullableFact\":null", "\"revision\":0");
+        assertThat(json.readValue(encoded, new TypeReference<InternalCall<HumanRequest>>() {}))
+                .isEqualTo(call);
+        InternalBindings bindings = new InternalBindings(TOKEN);
+        var reply = bindings.reply(call, fixture);
+        assertThat(json.readValue(json.writeValueAsString(reply),
+                new TypeReference<InternalReply<HumanRequest>>() {})).isEqualTo(reply);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(TOKEN.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] bytes = ("SHOP_BOUND_INTERNAL_V1\n" + encoded).getBytes(StandardCharsets.UTF_8);
+        assertThat(bindings.digest(call)).isEqualTo(HexFormat.of().formatHex(mac.doFinal(bytes)));
+    }
+
+    @Test
+    void callAndReplyRejectTopLevelAndNestedDuplicateKeys() {
+        var fixture = new HumanRequest("private-key", null, 0);
+        var binding = new InternalRequestBinding(1, "LEGACY_BOUND", "QUERY",
+                new DelegatedIdentity("MAIN", "MERCHANT", "USR", "actor"), "entity", "store", "target");
+        var call = new InternalCall<>(binding, fixture);
+        String encoded = json.writeValueAsString(call);
+        var callType = new TypeReference<InternalCall<HumanRequest>>() {};
+        String duplicateTop = encoded.replace("\"request\":",
+                "\"request\":" + json.writeValueAsString(fixture) + ",\"request\":");
+        assertThatThrownBy(() -> json.readValue(duplicateTop, callType)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> json.readValue(encoded.replace("\"revision\":0",
+                "\"revision\":0,\"revision\":0"), callType)).isInstanceOf(RuntimeException.class);
+        var reply = new InternalBindings(TOKEN).reply(call, fixture);
+        String replyJson = json.writeValueAsString(reply);
+        var replyType = new TypeReference<InternalReply<HumanRequest>>() {};
+        String duplicateDigest = replyJson.replace("\"requestDigest\":",
+                "\"requestDigest\":\"" + reply.requestDigest() + "\",\"requestDigest\":");
+        assertThatThrownBy(() -> json.readValue(duplicateDigest, replyType)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> json.readValue(replyJson.replace("\"protocolVersion\":1",
+                "\"protocolVersion\":1,\"protocolVersion\":1"), replyType)).isInstanceOf(RuntimeException.class);
     }
 }

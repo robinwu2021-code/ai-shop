@@ -4,13 +4,13 @@ import type { OrderApi } from "../contracts/order";
 
 export const orderHttp: OrderApi = {
   listOrders: (q) => client.get("/ops/orders", q),
-  getOrder: (orderNo) => client.get(`/ops/orders/${orderNo}`),
-  listSiblingOrders: (parentNo) => client.get(`/ops/orders/parent/${parentNo}`),
+  getOrder: (orderNo) => client.get("/ops/order/detail", { orderNo }),
+  listSiblingOrders: (parentNo) => client.get("/ops/orders/parent", { parentNo }),
   listExceptionOrders: (q) => client.get("/ops/orders/exceptions", q),
-  interveneOrder: (v) => client.post(`/ops/orders/${v.orderNo}/intervene`, v),
-  listOrderInterventions: (orderNo) => client.get(`/ops/orders/${orderNo}/interventions`),
-  proxyCancelOrder: (v) => client.post(`/ops/orders/${v.orderNo}/proxy-cancel`, v),
-  getCancellationImpact: (orderNo) => client.get(`/ops/orders/${orderNo}/cancel-impact`),
+  interveneOrder: (v) => client.post("/ops/order/intervene", v),
+  listOrderInterventions: (orderNo) => client.get("/ops/order/interventions", { orderNo }),
+  proxyCancelOrder: (v) => client.post("/ops/order/proxy-cancel", v),
+  getCancellationImpact: (orderNo) => client.get("/ops/order/cancel-impact", { orderNo }),
   /*
    * 字段逐个列出来而不是 `{ ...v }`：
    *   · 后端收的是 `fulfillment`，端上叫 `fulfillType` —— 名字不一样，透传会静默丢掉；

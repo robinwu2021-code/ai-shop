@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 630" width="1120" height="630" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>零售门店订单状态</title>
+  <desc>门店订单的六个状态与流转。建单后是待付款。付清时：柜台销售、快捷收款、餐饮与美业的行业结帐都是付清即交付，直接到已完成；线上订单到待履约。待履约经发货或自提到货到履约中，再经送达、核销或买家确认到已完成，也可以从待履约直接送达或核销到已完成。待付款可以由店员取消或逾期关单到已取消，取消前有三道闸；待履约在还没备货时可以拒单或由商家取消。已付之后的任何状态，全部退完都转已退款；零售单归还库存，行业单由行业自己还；只退一部分时状态不变。</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="1120" height="630" fill="#ffffff"/>
+  <text x="24" y="32" font-size="17" font-weight="600" fill="#0f172a">零售门店订单状态</text>
+  <rect x="24" y="47" width="14" height="14" rx="3" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="44" y="58" fill="#475569">订单状态</text>
+  <rect x="120" y="47" width="14" height="14" rx="3" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="140" y="58" fill="#475569">缺口或疑似缺陷</text>
+  <rect x="155" y="262" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="230" y="288" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">待付款</text>
+  <text x="230" y="307" text-anchor="middle" font-size="11" fill="#475569">WAIT_PAY</text>
+  <rect x="465" y="262" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="540" y="288" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">待履约</text>
+  <text x="540" y="307" text-anchor="middle" font-size="11" fill="#475569">WAIT_FULFILL</text>
+  <rect x="725" y="262" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="800" y="288" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">履约中</text>
+  <text x="800" y="307" text-anchor="middle" font-size="11" fill="#475569">FULFILLING</text>
+  <rect x="915" y="112" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="990" y="138" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">已完成</text>
+  <text x="990" y="157" text-anchor="middle" font-size="11" fill="#475569">COMPLETED</text>
+  <rect x="310" y="452" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="385" y="478" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">已取消</text>
+  <text x="385" y="497" text-anchor="middle" font-size="11" fill="#475569">CANCELLED</text>
+  <rect x="915" y="452" width="150" height="56" rx="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="990" y="478" text-anchor="middle" font-size="15" font-weight="600" fill="#0f172a">已退款</text>
+  <text x="990" y="497" text-anchor="middle" font-size="11" fill="#475569">REFUNDED</text>
+  <circle cx="60" cy="290" r="7" fill="#0f172a"/>
+  <path d="M67,290 L155,290" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="81.08" y="272" width="59.84" height="16" fill="#ffffff"/>
+  <text x="111" y="284" text-anchor="middle" font-size="12" fill="#475569">建单 R27</text>
+  <path d="M230,262 L230,128 L915,128" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="246" y="104" font-size="12" fill="#475569">付清 R37：柜台销售、快捷收款、餐饮与美业的行业结帐</text>
+  <text x="246" y="120" font-size="12" fill="#475569">（付清即交付）</text>
+  <path d="M305,290 L465,290" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="339" y="272" width="92" height="16" fill="#ffffff"/>
+  <text x="385" y="284" text-anchor="middle" font-size="12" fill="#475569">付清：线上订单</text>
+  <path d="M615,290 L725,290" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="624" y="264" width="92" height="16" fill="#ffffff"/>
+  <text x="670" y="276" text-anchor="middle" font-size="12" fill="#475569">发货、自提到货</text>
+  <text x="670" y="308" text-anchor="middle" font-size="12" fill="#475569">R61、R63</text>
+  <path d="M840,262 L950,168" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="748" y="206" font-size="12" fill="#475569">送达、核销、买家确认</text>
+  <text x="748" y="222" font-size="12" fill="#475569">R61、R62</text>
+  <path d="M540,262 L540,154 L915,154" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+  <text x="552" y="174" font-size="12" fill="#475569">也可以直接送达、核销</text>
+  <path d="M230,318 L230,480 L310,480" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="22" y="372" font-size="12" fill="#475569">店员取消 R28，或逾期关单</text>
+  <text x="22" y="392" font-size="12" fill="#475569">取消前三道闸：</text>
+  <text x="22" y="410" font-size="12" fill="#475569">· 收款码、链接还开着 → 先撤回</text>
+  <text x="22" y="428" font-size="12" fill="#475569">· 终端收款进行中 → 先取消那笔</text>
+  <text x="22" y="446" font-size="12" fill="#475569">· 已收了部分钱 → 先退掉</text>
+  <path d="M510,318 L415,452" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="478" y="388" font-size="12" fill="#475569">还没备货时</text>
+  <text x="478" y="404" font-size="12" fill="#475569">拒单、商家取消</text>
+  <path d="M990,168 L990,452" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <rect x="998" y="298" width="83.84" height="16" fill="#ffffff"/>
+  <text x="1002" y="310" font-size="12" fill="#475569">全部退完 R52</text>
+  <path d="M800,318 L800,480 L915,480" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <path d="M570,318 L570,500 L915,500" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="560" y="522" font-size="12" fill="#475569">已付之后的任何状态，全部退完都转已退款；零售单归还库存，行业单由行业自己还</text>
+  <rect x="560" y="534" width="372.8" height="20" rx="10" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="570" y="548" font-size="12" fill="#7f1d1d">归还库存疑似失败：库存归进销存服务时找不到来源，只记告警</text>
+  <text x="24" y="588" font-size="12" fill="#475569">只退一部分：状态不变，订单上记「部分退款」和已退金额。线上的服务类商品、旧的美业柜台单付清后到履约中。</text>
+  <text x="24" y="608" font-size="12" fill="#475569">取消之后才到的钱、付清之后又到的钱不改状态，记成异常收款，由 R39 退回。</text>
+</svg>

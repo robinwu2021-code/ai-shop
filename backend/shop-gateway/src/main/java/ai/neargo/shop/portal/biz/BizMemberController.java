@@ -446,12 +446,20 @@ public class BizMemberController {
      * 看会员的人（店员）都有 customer 码，挂在那个码上等于人人可改。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
-    @PutMapping("/biz/member-settings")
-    public MemberSettingVO saveSettings(@RequestBody SettingReq req) {
+    @PostMapping("/biz/member-settings/update")
+    public MemberSettingVO updateSettings(@RequestBody SettingReq req) {
         return noScope(() -> {
             return memberService.saveSettings(SecurityUtils.requireUser().tenantNo(), BizContext.requireMerchantNo(),
                     req.memberScope(), req.autoJoinOnOrder());
         });
+    }
+
+    /** @deprecated 用 {@code POST /biz/member-settings/update}（TDD-零售接口方法合规） */
+    @Deprecated
+    @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
+    @PutMapping("/biz/member-settings")
+    public MemberSettingVO saveSettings(@RequestBody SettingReq req) {
+        return updateSettings(req);
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")

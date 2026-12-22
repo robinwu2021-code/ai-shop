@@ -3,6 +3,10 @@ package ai.neargo.shop.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -12,7 +16,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class TradeSchemaMysqlTest {
 
     @Test
-    void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() {
+    void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() throws Exception {
         String url = System.getenv("COMMERCE_MYSQL_URL");
         assumeTrue(url != null && url.matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/\\?.*"));
         String user = System.getenv("COMMERCE_MYSQL_USER");
@@ -24,10 +28,11 @@ class TradeSchemaMysqlTest {
         root.execute("CREATE DATABASE " + existing);
         try {
             var freshDs = new DriverManagerDataSource(url.replace("/?", "/" + fresh + "?"), user, password);
-            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(6);
+            assertThat(TradeSchemaConfig.migrate(freshDs, "classpath:db/n_trade")).isEqualTo(7);
             assertThat(count(root, fresh, "ord_terminal_payment")).isEqualTo(1);
             assertThat(column(root, fresh, "ord_payment", "pay_entry")).as("V2（AS-4）").isEqualTo(1);
             assertThat(column(root, fresh, "ord_terminal_payment", "entry")).as("V3（ADR-071）").isEqualTo(1);
+            assertThat(count(root, fresh, "ord_pos_hold")).as("V7（零售 T1.4）：空库建出挂单表").isEqualTo(1);
 
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
@@ -54,7 +59,15 @@ class TradeSchemaMysqlTest {
                     + " VALUES (6, 'FOOD', 3, 'CHANNEL'), (7, 'FOOD', 3, 'INDUSTRY')");
             old.update("INSERT INTO ord_terminal_payment (id, attempt_no, terminal_no, product_code) VALUES"
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
-            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V6").isEqualTo(5);
+            // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
+            old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
+            old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
+                    + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
+                    + " '[]', 'OPEN', NOW(3), 'U1')");
+            assertThat(TradeSchemaConfig.migrate(oldDs, "classpath:db/n_trade")).as("只跑 V2–V7").isEqualTo(6);
+            // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
+            assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
+            assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
             assertThat(column(root, existing, "ord_payment", "pay_entry")).isEqualTo(1);
             // V3 回填（AC18）：空 → 终端读取，WALLET_QR → 终端钱包码；entry 不留空，terminal_no 放开可空
             assertThat(old.queryForList("SELECT entry FROM ord_terminal_payment ORDER BY id", String.class))
@@ -94,6 +107,18 @@ class TradeSchemaMysqlTest {
             root.execute("DROP DATABASE IF EXISTS " + fresh);
             root.execute("DROP DATABASE IF EXISTS " + existing);
         }
+    }
+
+    /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */
+    private static List<Map<String, Object>> shape(JdbcTemplate root, String schema, String table) {
+        return root.queryForList("SELECT 'T' AS k, table_collation AS a, engine AS b, NULL AS c, NULL AS d, NULL AS e, NULL AS f"
+                + " FROM information_schema.tables WHERE table_schema = ? AND table_name = ?"
+                + " UNION ALL SELECT 'C', column_name, column_type, is_nullable, column_default, extra, collation_name"
+                + " FROM (SELECT * FROM information_schema.columns WHERE table_schema = ? AND table_name = ?"
+                + " ORDER BY ordinal_position) c"
+                + " UNION ALL SELECT 'I', index_name, column_name, non_unique, seq_in_index, NULL, NULL"
+                + " FROM (SELECT * FROM information_schema.statistics WHERE table_schema = ? AND table_name = ?"
+                + " ORDER BY index_name, seq_in_index) i", schema, table, schema, table, schema, table);
     }
 
     private static int column(JdbcTemplate root, String schema, String table, String column) {

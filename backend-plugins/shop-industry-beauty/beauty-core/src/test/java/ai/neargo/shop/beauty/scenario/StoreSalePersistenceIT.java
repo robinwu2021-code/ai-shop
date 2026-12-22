@@ -107,24 +107,18 @@ class StoreSalePersistenceIT extends BeautyExecutionFixture {
     }
 
     @Test
-    void oldRecoveryNeverScansTradeRowsButOverlapSeesActiveOnes() {
-        // 即使状态与重试时刻像旧送审，零售门店订单送审也不进旧恢复
+    void overlapSeesOnlyActiveStoreSales() {
         tradeRow("SALE", Action.STORE_SALE, TradeState.UNKNOWN, null, null);
-        sql.update("UPDATE bty_service_submission SET status='RECEIVED', next_retry_at=? WHERE submission_no='SALE'",
-                T0);
         tradeRow("DONE", Action.STORE_SALE, TradeState.CANCELLED, "SO9", null);
+        // 换装前的旧送审行留在库里，不再占任务
         seed("bty_service_submission", "submission_no", "LEGACY", "store_no", "S", "work_order_no", "W",
                 "action", "SUBMIT_SOURCE", "request_key_hash", "l".repeat(64), "payload_hash", "p".repeat(64),
                 "status", "RECEIVED", "frozen_command", "{}", "next_retry_at", T0);
         runner().run(context -> {
-            var due = (List<?>) industryTx(context, () -> call(context, "ServiceSubmissionMapper",
-                    "selectDueForUpdate", "E", "S", T0, 100));
-            assertThat(due).extracting(row -> new BeanWrapperImpl(row).getPropertyValue("submissionNo"))
-                    .containsExactly("LEGACY");
             var active = (List<?>) industryTx(context, () -> call(context, "ServiceSubmissionMapper",
                     "selectActiveForWorkOrder", "E", "S", "W"));
             assertThat(active).extracting(row -> new BeanWrapperImpl(row).getPropertyValue("submissionNo"))
-                    .containsExactly("SALE", "LEGACY");
+                    .containsExactly("SALE");
         });
     }
 

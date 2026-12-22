@@ -125,14 +125,9 @@ class BizKeyConventionTest {
         }
         String relative = BACKEND.toAbsolutePath().normalize()
                 .relativize(file.toAbsolutePath().normalize()).toString().replace('\\', '/');
-        // CL is an immutable original item link; PO is durable payment process identity;
-        // RC identifies an actual successful receipt. None is a human document number.
+        // PO is durable payment process identity; RC identifies an actual successful receipt.
+        // Neither is a human document number.
         return switch (relative) {
-            case "shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/CheckoutQuoteGuard.java" ->
-                    originalOpaqueUuid(statement, "row.setSourceLineNo", "CL");
-            case "shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OfflineReceiptServiceImpl.java",
-                    "shop-core/src/main/java/ai/neargo/shop/trade/service/impl/CheckoutPaymentServiceImpl.java" ->
-                    originalOpaqueUuid(statement, "row.setPaymentOperationNo", "PO");
             case "pay/pay-domain/src/main/java/ai/neargo/shop/pay/service/impl/PaymentOperationServiceImpl.java" ->
                     originalOpaqueUuid(statement, "row.setOperationNo", "PO");
             case "pay/pay-domain/src/main/java/ai/neargo/shop/pay/service/impl/PaymentLedgerServiceImpl.java" ->
@@ -152,12 +147,6 @@ class BizKeyConventionTest {
     void opaqueOriginalIdentitiesAreLimitedToTheirExactOwnerFileSetterAndUuidForm() {
         record Identity(String file, String setter, String prefix) { }
         var originals = List.of(
-                new Identity("shop-core/src/main/java/ai/neargo/shop/trade/order/service/create/CheckoutQuoteGuard.java",
-                        "row.setSourceLineNo", "CL"),
-                new Identity("shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OfflineReceiptServiceImpl.java",
-                        "row.setPaymentOperationNo", "PO"),
-                new Identity("shop-core/src/main/java/ai/neargo/shop/trade/service/impl/CheckoutPaymentServiceImpl.java",
-                        "row.setPaymentOperationNo", "PO"),
                 new Identity("pay/pay-domain/src/main/java/ai/neargo/shop/pay/service/impl/PaymentOperationServiceImpl.java",
                         "row.setOperationNo", "PO"),
                 new Identity("pay/pay-domain/src/main/java/ai/neargo/shop/pay/service/impl/PaymentLedgerServiceImpl.java",

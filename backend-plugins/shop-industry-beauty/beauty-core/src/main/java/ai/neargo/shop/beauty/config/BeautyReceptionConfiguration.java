@@ -117,9 +117,7 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.ServiceParticipationMapper participations,
             BeautyMappers.ServiceSubmissionMapper submissions,
             BeautyMappers.ReceptionOperationMapper operations,
-            BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.SourceObservationMapper observations,
-            BeautyMappers.SourceAllocationGuardMapper guards) {
+            BeautyMappers.TradeBindingMapper bindings) {
         return new WorkOrderQuery(
                 db,
                 contexts,
@@ -128,9 +126,7 @@ public class BeautyReceptionConfiguration {
                 participations,
                 submissions,
                 operations,
-                bindings,
-                observations,
-                guards);
+                bindings);
     }
 
     @Bean

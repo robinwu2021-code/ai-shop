@@ -532,7 +532,7 @@ class PricingConfigServiceTest {
                 session.getMapper(TradeMappers.PricingTemplateRevisionMapper.class),
                 session.getMapper(TradeMappers.StorePricingConfigMapper.class),
                 session.getMapper(TradeMappers.StorePricingRevisionMapper.class), idempotency,
-                new DataSourceTransactionManager(dataSource), JSON);
+                new DataSourceTransactionManager(dataSource), JSON, IndustrySourceFixture.registry());
     }
 
     private int publishAttempt(String no, PublishReq req, String key, CountDownLatch start) throws Exception {
