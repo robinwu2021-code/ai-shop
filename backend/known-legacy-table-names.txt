@@ -365,7 +365,6 @@ pmt_brand_cost_statement
 pmt_brand_coupon_command
 pmt_brand_coupon_source
 pmt_brand_marketing_command
-pmt_enrollment_goods
 pmt_period
 pmt_recharge_intent
 pmt_sv_approval
@@ -415,5 +414,4 @@ sys_region
 sys_role_member
 trd_shipping_upload
 usr_address
-usr_store_favorite
 usr_store_view

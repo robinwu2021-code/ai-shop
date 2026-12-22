@@ -1,0 +1,125 @@
+package ai.neargo.shop.promotion.port;
+
+import ai.neargo.shop.promotion.entity.MktAttribution;
+import ai.neargo.shop.promotion.entity.MktAttributionLog;
+import ai.neargo.shop.promotion.mapper.AttributionMappers.AttributionLogMapper;
+import ai.neargo.shop.promotion.service.AttributionService;
+import ai.neargo.shop.promotion.service.FissionInviteService;
+import ai.neargo.shop.spi.marketing.AttributionPort;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * {@link AttributionPort} 实现（M6a 起为**真实实现**，此前是恒返回 PLATFORM 的占位，R4）。
+ *
+ * <p>下单时被 trade 调用，把 {@code trafficSource} **固化进子订单** —— 之后无论用户
+ * 再扫谁的码，这一单的费率档都不变（TDD-backend §7.4）。
+ */
+@Component
+public class AttributionPortImpl implements AttributionPort {
+
+    private final AttributionService attributionService;
+    private final FissionInviteService fissionInviteService;
+    private final AttributionLogMapper logMapper;
+
+    public AttributionPortImpl(
+            AttributionService attributionService,
+            FissionInviteService fissionInviteService,
+            AttributionLogMapper logMapper) {
+        this.attributionService = attributionService;
+        this.fissionInviteService = fissionInviteService;
+        this.logMapper = logMapper;
+    }
+
+    /**
+     * 首单回填。**吞掉异常**：这是统计口径，不是交易的一部分 ——
+     * 让一次营销统计失败去回滚一笔已经收了钱的订单，代价方向完全反了。
+     */
+    @Override
+    public void onFirstOrder(String userNo, String orderNo) {
+        try {
+            fissionInviteService.onFirstOrder(userNo, orderNo);
+        } catch (RuntimeException e) {
+            LoggerFactory.getLogger(AttributionPortImpl.class)
+                    .warn("[裂变] 首单回填失败 user={} order={}：{}", userNo, orderNo, e.toString());
+        }
+    }
+
+    @Override
+    public String attributedMerchant(String userNo) {
+        var current = attributionService.current(userNo);
+        return current == null ? null : current.merchantNo();
+    }
+
+    @Override
+    public String resolveTrafficSource(String userNo, String merchantNo) {
+        var current = attributionService.current(userNo);
+        if (current == null) {
+            return PLATFORM;
+        }
+        // **必须是「归属到这家店」才算自带客流**：用户归属 A 店却在 B 店下单时，
+        // 对 B 店而言这是平台带来的客户，不能让 B 店蹭 A 店的零佣金档
+        return MERCHANT_OWNED.equals(current.trafficSource())
+                && merchantNo != null && merchantNo.equals(current.merchantNo())
+                ? MERCHANT_OWNED : PLATFORM;
+    }
+
+    @Override
+    public List<StoreCodeFunnel> storeCodeFunnels(long from, long to) {
+        var w = Wrappers.<MktAttributionLog>query()
+                .select("entity_no AS entityNo", "store_no AS storeNo",
+                        "COUNT(DISTINCT user_no) AS enterUsers",
+                        // CREATED = 此前没有任何归属。**不等于平台新注册**
+                        "COUNT(DISTINCT CASE WHEN decision = 'CREATED' THEN user_no END) AS registerUsers",
+                        "COUNT(DISTINCT CASE WHEN order_no IS NOT NULL THEN user_no END) AS firstOrderUsers")
+                .eq("source", MktAttribution.STORE_CODE)
+                .between("at", from, to)
+                .groupBy("entity_no", "store_no");
+        List<StoreCodeFunnel> out = new ArrayList<>();
+        for (Map<String, Object> r : logMapper.selectMaps(w)) {
+            String entityNo = str(r, "entityNo");
+            if (entityNo == null) {
+                continue;   // 归因到邀请人/渠道的行没有主体号，不属于任何一家店
+            }
+            out.add(new StoreCodeFunnel(entityNo, str(r, "storeNo"),
+                    num(r, "enterUsers"), num(r, "registerUsers"), num(r, "firstOrderUsers")));
+        }
+        return out;
+    }
+
+    /**
+     * {@code selectMaps} 的键**大小写随数据库而变**：H2 把 {@code AS entityNo}
+     * 原样折成全小写 {@code entityno}，MariaDB 则保留写法。
+     *
+     * <p>所以这里**忽略大小写取值**，不是「试一次原样再试一次大写」——
+     * 那样写在 H2 上会取到 null，而后果不是报错：
+     * 看板照常返回一行，只是 {@code merchantNo} 与 {@code merchantName} 都是 null，
+     * 数字还都是对的。这一条正是这么被抓出来的。
+     */
+    private static Object cell(Map<String, Object> row, String key) {
+        Object v = row.get(key);
+        if (v != null) {
+            return v;
+        }
+        for (Map.Entry<String, Object> e : row.entrySet()) {
+            if (e.getKey() != null && e.getKey().equalsIgnoreCase(key)) {
+                return e.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static String str(Map<String, Object> row, String key) {
+        Object v = cell(row, key);
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private static long num(Map<String, Object> row, String key) {
+        return cell(row, key) instanceof Number n ? n.longValue() : 0L;
+    }
+}

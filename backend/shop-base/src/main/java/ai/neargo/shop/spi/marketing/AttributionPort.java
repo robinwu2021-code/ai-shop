@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.marketing;
 
+import java.util.List;
+
 /**
  * trade → marketing：读用户在某商家下的<b>当前</b>归因来源。
  *
@@ -42,4 +44,24 @@ public interface AttributionPort {
      * 让一次营销统计失败去回滚一笔已经收了钱的订单，代价方向完全反了。
      */
     void onFirstOrder(String userNo, String orderNo);
+
+    /**
+     * 店铺码带来的归因，按主体与门店汇总（获客看板的后三段）。只算来源为店铺码的留痕；没有主体号的行不给。
+     *
+     * <p><b>沿用调用方的数据域</b>：配了「只看某商家」的运营只该看到那一家的数，实现不解域。
+     *
+     * @param from 判定时间起（毫秒，含）
+     * @param to   判定时间止（毫秒，含）
+     */
+    List<StoreCodeFunnel> storeCodeFunnels(long from, long to);
+
+    /**
+     * @param storeNo         为空 = 一主体一码年代的留痕，分不出是哪家门店
+     * @param enterUsers      有过归因判定的人数
+     * @param registerUsers   首次有归属的人数。<b>不等于平台新注册</b>
+     * @param firstOrderUsers 已回填首单的人数
+     */
+    record StoreCodeFunnel(String entityNo, String storeNo,
+                           long enterUsers, long registerUsers, long firstOrderUsers) {
+    }
 }

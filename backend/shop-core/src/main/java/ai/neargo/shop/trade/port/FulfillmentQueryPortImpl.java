@@ -170,7 +170,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
          */
         /*
          * 核销方（商家 / 自提点 / 邻里团长）在状态机里都记 MERCHANT —— 它们都是「履约方」，
-         * 归属已由调用方判过（PickupServiceImpl / GroupServiceImpl）。
+         * 归属已由调用方判过（PickupServiceImpl / GroupPickupServiceImpl）。
          */
         boolean degraded = sub.getRequireBuyerConfirm() != null && sub.getRequireBuyerConfirm() == 1;
         if (degraded) {

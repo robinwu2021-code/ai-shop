@@ -4,8 +4,11 @@ import ai.neargo.shop.user.entity.UsrAccount;
 import ai.neargo.shop.user.entity.UsrAddress;
 import ai.neargo.shop.user.entity.UsrIdentity;
 import ai.neargo.shop.user.entity.UsrStoreFavorite;
+import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.common.config.PlatformTableMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
@@ -90,7 +93,7 @@ public final class UserMappers {
      * 会变成 {@code update ... set deleted = 1}，而 <b>{@code uk_otp_test_phone} 唯一键里
      * 没有 deleted</b> —— 软删掉的行仍然占着那个手机号。后果是**删掉的号再也录不回来**：
      * 插入撞唯一键、接口 500，而报错与「删过一次」看不出任何关系。
-     * 与 {@code IdentityMapper.deleteAllByUserPhysically}、{@code StoreFavoriteMapper.purge}
+     * 与 {@code IdentityMapper.deleteAllByUserPhysically}、{@code StoreFavoriteMapper.purgeById}
      * 同一个坑（这仓库已经栽过两次）。
      */
     public interface OtpTestPhoneMapper
@@ -103,21 +106,32 @@ public final class UserMappers {
 
 
     /**
-     * 取消收藏要<b>真删</b>：全局逻辑删除只是 {@code deleted=1}，这一行还占着唯一键
-     * {@code uk_user_entity(user_no, entity_no)} —— 同一家店取消后再收藏就撞（TDD-C端商品收藏与送达判断 §2）。
+     * 门店收藏：会员营销库 {@code mbr_favorite} 里 {@code favorite_type = STORE} 的那一类，收会员营销句柄。
+     *
+     * <p>取消收藏要<b>真删</b>：全局逻辑删除只是 {@code deleted=1}，这一行还占着唯一键
+     * {@code uk_user_store(user_no, store_no)} —— 同一家店取消后再收藏就撞（TDD-C端商品收藏与送达判断 §2）。
      */
-    public interface StoreFavoriteMapper extends BaseMapper<UsrStoreFavorite> {
-        @Delete("DELETE FROM usr_store_favorite WHERE id = #{id}")
+    public interface StoreFavoriteMapper extends MemberMarketingTableMapper<UsrStoreFavorite> {
+
+        /** 这个人收藏的店 */
+        static LambdaQueryWrapper<UsrStoreFavorite> storesOf(String userNo) {
+            return Wrappers.<UsrStoreFavorite>lambdaQuery()
+                    .eq(UsrStoreFavorite::getFavoriteType, UsrStoreFavorite.TYPE_STORE)
+                    .eq(UsrStoreFavorite::getUserNo, userNo);
+        }
+
+        /** 收藏了这家主体（任一门店）的行，跨所有人 */
+        static LambdaQueryWrapper<UsrStoreFavorite> storesOfEntity(String entityNo) {
+            return Wrappers.<UsrStoreFavorite>lambdaQuery()
+                    .eq(UsrStoreFavorite::getFavoriteType, UsrStoreFavorite.TYPE_STORE)
+                    .eq(UsrStoreFavorite::getEntityNo, entityNo);
+        }
+
+        @Delete("DELETE FROM mbr_favorite WHERE id = #{id}")
         int purgeById(@Param("id") Long id);
 
-        @Select("SELECT COUNT(DISTINCT user_no) FROM usr_store_favorite "
-                + "WHERE entity_no = #{entityNo} AND deleted = 0")
+        @Select("SELECT COUNT(DISTINCT user_no) FROM mbr_favorite WHERE favorite_type = '"
+                + UsrStoreFavorite.TYPE_STORE + "' AND entity_no = #{entityNo} AND deleted = 0")
         int countUsers(@Param("entityNo") String entityNo);
-
-
-        @org.apache.ibatis.annotations.Delete(
-                "DELETE FROM usr_store_favorite WHERE user_no = #{userNo} AND entity_no = #{entityNo}")
-        int purge(@org.apache.ibatis.annotations.Param("userNo") String userNo,
-                  @org.apache.ibatis.annotations.Param("entityNo") String entityNo);
     }
 }

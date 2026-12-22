@@ -3,7 +3,7 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.marketing.attribution.AttributionService;
+import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.portal.service.CustomerReportingService;

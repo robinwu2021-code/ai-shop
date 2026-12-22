@@ -43,8 +43,8 @@ public class DataScopeRegistration implements DataScopeRegistrar {
         registry.register("ord_ent_order_use", Map.of(
                 ScopeDim.SELF, "user_no", ScopeDim.MERCHANT, "entity_no"));
 
-        // 收藏仅由登录买家自己的收藏服务读写，无跨用户聚合读取。
-        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite（门店收藏同表，同样按 user_no 归属）。
+        // 收藏由登录买家自己的收藏服务读写。跨用户的只有两处门店收藏查询（收藏人数、上新通知名单），它们显式解域。
+        // 第 3 批起商品收藏并进会员营销库的通用收藏 mbr_favorite；门店收藏 2026-12-22 起同表，同样按 user_no 归属。
         registry.register("mbr_favorite", Map.of(ScopeDim.SELF, "user_no"));
 
         // —— 交易：子订单是商家视角的账本，也是 C 端「我的订单」的来源 ——
@@ -516,7 +516,7 @@ public class DataScopeRegistration implements DataScopeRegistrar {
 
         /*
          * 拼团与报价。运营端的全量队列（`/ops/groups`、`/ops/quotes`）此前走的是
-         * `GroupServiceImpl` 里一个**自建的 `scoped()` 包装** —— 它的注释写着
+         * 拼团服务（现 `GroupQueryServiceImpl`）里一个**自建的 `scoped()` 包装** —— 它的注释写着
          * 「团购与求团是公共内容，分享出去的链接要能打开」，那句话对 C 端成立，
          * 但**运营治理页也走同一个包装**，于是 C 端的理由把运营端一起豁免了。
          * 两拨调用方在代码里长得一模一样，这是这一轮见过最难看出来的一种。

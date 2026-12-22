@@ -1,5 +1,6 @@
 /**
- * 营销域：券（{@code ent_*}）、活动与优惠使用记录（{@code pmt_*}），都在会员营销库。
+ * 营销域：券（{@code ent_*}）、活动与优惠使用记录（{@code pmt_*}）、归因与邀请（{@code mkt_attribution*}）、
+ * 拼团（{@code pmt_group}、{@code pmt_group_member}），都在会员营销库。
  *
  * <p>下单用券只有一个入口：{@code CouponPort} → {@code CouponUseService}。
  *

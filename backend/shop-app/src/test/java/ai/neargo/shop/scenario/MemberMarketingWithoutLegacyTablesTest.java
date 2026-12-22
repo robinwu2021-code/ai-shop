@@ -78,7 +78,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     private static final String[] LEGACY = {"mkt_coupon", "mkt_coupon_issue", "mkt_user_coupon", "pmt_coupon",
             "pmt_coupon_version", "pmt_coupon_scope", "pmt_coupon_issue", "pmt_user_coupon", "pmt_migration_source",
             "pmt_migration_decision", "pmt_migration_return", "pmt_pay_coupon_projection", "ord_legacy_coupon_checkout",
-            "pmt_apply", "pmt_effect_projection"};
+            "pmt_apply", "pmt_effect_projection", "pmt_enrollment_goods", "pmt_recharge_tier", "pmt_preset_template"};
     private static final List<String> COUNTER_TABLES = List.of("ord_store_order", "ord_price_quote",
             "ord_price_quote_line", "ord_price_quote_allocation");
     private static final long DAY = 86_400_000L;

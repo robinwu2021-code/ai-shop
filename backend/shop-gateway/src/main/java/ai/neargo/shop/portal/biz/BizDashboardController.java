@@ -3,7 +3,7 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizPerms;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.marketing.group.GroupService;
+import ai.neargo.shop.marketing.group.GroupRequestService;
 import ai.neargo.shop.product.review.ReviewService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.service.AfterSaleService;
@@ -37,7 +37,7 @@ public class BizDashboardController {
     private final MerchantOrderService orderService;
     private final AfterSaleService afterSaleService;
     private final ReviewService reviewService;
-    private final GroupService groupService;
+    private final GroupRequestService requestService;
     private final MerchantQueryPort merchantPort;
     private final MerchantStoreService storeService;
     private final StoreCodeService storeCodeService;
@@ -46,7 +46,7 @@ public class BizDashboardController {
     private final ai.neargo.shop.marketing.visit.StoreVisitService storeVisitService;
 
     public BizDashboardController(MerchantOrderService orderService, AfterSaleService afterSaleService,
-                                  ReviewService reviewService, GroupService groupService,
+                                  ReviewService reviewService, GroupRequestService requestService,
                                   MerchantQueryPort merchantPort, MerchantStoreService storeService,
                                   StoreCodeService storeCodeService,
                                   ai.neargo.shop.merchant.service.StoreLinkService storeLinkService,
@@ -60,7 +60,7 @@ public class BizDashboardController {
         this.orderService = orderService;
         this.afterSaleService = afterSaleService;
         this.reviewService = reviewService;
-        this.groupService = groupService;
+        this.requestService = requestService;
         this.merchantPort = merchantPort;
     }
 
@@ -94,7 +94,7 @@ public class BizDashboardController {
                 counts.toVerify(), counts.toPick(),
                 afterSaleService.merchantPendingCount(merchantNo, ctx.currentStoreNo()),
                 reviewService.pendingReplyCount(merchantNo),
-                groupService.quotableCount(merchantNo));
+                requestService.quotableCount(merchantNo));
     }
 
     /** 经营数据。同上：无单返回 0。 */

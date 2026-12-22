@@ -42,9 +42,10 @@ class MemberSchemaMysqlTest {
             old.execute("CREATE TABLE mbr_tag (id bigint PRIMARY KEY, merged_into varchar(64))");
             old.update("INSERT INTO mbr_member VALUES (1, 'KEEP')");
             old.execute("CREATE TABLE ent_instance (id bigint PRIMARY KEY, tenant_no varchar(32), asset_seq bigint)");
+            old.execute("CREATE TABLE mbr_favorite (id bigint PRIMARY KEY, user_no varchar(64), store_no varchar(64), KEY uk_user_store (user_no, store_no))");
             assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，只跑后面的增量").isEqualTo(all - 1);
             assertThat(autoIdleDays(root, existing)).isOne();
-            assertThat(tables(root, existing)).as("原来三张加历史表").isEqualTo(4);
+            assertThat(tables(root, existing)).as("原来四张加历史表").isEqualTo(5);
             assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? "
                     + "AND column_name IN ('expiry_reminded_days', 'expiry_remind_batch')", Integer.class, existing))
                     .isEqualTo(2);
