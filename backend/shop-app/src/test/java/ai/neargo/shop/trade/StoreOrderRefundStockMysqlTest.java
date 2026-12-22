@@ -79,6 +79,28 @@ class StoreOrderRefundStockMysqlTest {
         assertEquals("10|0", balance("S1"), "退完后可售回到建单前");
     }
 
+    /** T2.3：按行退成的那几件当场归还；剩下的按金额退完时只还剩下的，合计回到建单前 */
+    @Test
+    void lineRefundPutsBackThoseUnitsAtOnceAndTheFullRefundOnlyTheRest() {
+        seed("S1", 10);
+        String order = sale(orders, "T23-LINE", 3);
+        pay(cash, order, 7500);
+        assertEquals("7|0", balance("S1"));
+
+        refundLine(refunds, jdbc, order, 1, "T23-LINE-0001");
+        assertEquals("COMPLETED|2500", state(jdbc, order));
+        assertEquals("8|0", balance("S1"), "按行退一件：只还这一件");
+
+        refundLine(refunds, jdbc, order, 1, "T23-LINE-0002");
+        assertEquals("COMPLETED|5000", state(jdbc, order));
+        assertEquals("9|0", balance("S1"));
+
+        refund(refunds, order, null, "T23-LINE-0003");
+        assertEquals("REFUNDED|7500", state(jdbc, order));
+        assertEquals("10|0", balance("S1"), "退完：只还剩下的一件，合计不多还");
+        assertEquals(List.of("CONFIRMED|3"), locks(order), "归还不改原锁");
+    }
+
     private void refundInPartsThenInFull(String balanceStore) {
         String tag = balanceStore.isEmpty() ? "T11-POOL" : "T11-STORE";
         seed(balanceStore, 10);
@@ -151,6 +173,15 @@ class StoreOrderRefundStockMysqlTest {
     static void refund(StoreOrderRefundService refunds, String order, Long amount, String key) {
         refunds.refund(new StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
                 new StoreOrderRefundService.RefundCmd(order, amount, "客人退货", key));
+    }
+
+    /** 按行退这张单（只有一行）的 qty 件，金额由后端算 */
+    static StoreOrderRefundService.RefundResult refundLine(StoreOrderRefundService refunds, JdbcTemplate jdbc,
+            String order, int qty, String key) {
+        long item = jdbc.queryForObject("SELECT id FROM ord_item WHERE store_order_no=?", Long.class, order);
+        return refunds.refund(new StoreOrderRefundService.Scope("E1", "S1", "U1", true, true),
+                new StoreOrderRefundService.RefundCmd(order, null, "客人退货", key,
+                        List.of(new StoreOrderRefundService.LineQty(item, qty))));
     }
 
     /** 订单状态|已退金额 */
