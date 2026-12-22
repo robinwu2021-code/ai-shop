@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * 平台券没有主体，按部署默认市场。
  */
 @Component
-class MarketingCurrency {
+public class MarketingCurrency {
 
     private final StoreMarkets markets;
     private final MarketPort currencies;
@@ -24,7 +24,7 @@ class MarketingCurrency {
         this.currencies = currencies;
     }
 
-    String of(String entityNo) {
+    public String of(String entityNo) {
         String market = PmtActivity.PLATFORM_ENTITY.equals(entityNo) ? markets.platform() : markets.ofEntity(entityNo);
         return currencies.find(market).map(MarketPort.MarketBrief::currency)
                 .orElseThrow(() -> BizException.of(ErrorCode.BAD_REQUEST));

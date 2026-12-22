@@ -104,6 +104,7 @@ GET	/biz/spu-std	/biz/spu-std
 GET	/biz/staff	/biz/staff
 GET	/biz/staff/logs	/biz/staff/logs
 GET	/biz/store	/biz/store
+GET	/biz/store-order/quote/get	/biz/store-order/quote/get
 GET	/biz/store-orders/{storeOrderNo}	/biz/store-order
 GET	/biz/store-orders/{storeOrderNo}	/biz/store-order/get
 GET	/biz/store-orders/{storeOrderNo}/terminal-payments	/biz/store-order/terminal-payment/list
@@ -281,6 +282,8 @@ POST	/biz/staff/status	/biz/staff/status
 POST	/biz/staff/store	/biz/staff/store
 POST	/biz/staff/temp-password	/biz/staff/temp-password
 POST	/biz/store	/biz/store
+POST	/biz/store-order/quote/confirm	/biz/store-order/quote/confirm
+POST	/biz/store-order/quote/create	/biz/store-order/quote/create
 POST	/biz/store-orders	/biz/store-orders
 POST	/biz/store-orders/collections	/biz/store-orders/collections
 POST	/biz/store-orders/offline-import	/biz/store-orders/offline-import

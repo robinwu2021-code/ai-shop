@@ -9,8 +9,8 @@ import ai.neargo.shop.trade.service.CounterQuoteService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
 /**
- * 按报价建的门店订单占的券（TDD-零售柜台服务端算价）：建单时占，取消、整单退完（TDD-柜台按商品退）时退回。
- * 「这张单按报价占过券」只在这里判，取消与退款都调它。
+ * 按报价建的门店订单占的券（TDD-零售柜台服务端算价）：建单时占，取消时在这里退回。
+ * 整单退完的退回在 {@link StoreOrderBenefitReturnConsumer}：接退款事件，失败会重投，活动名额一起退。
  */
 final class CounterQuoteCoupons {
 

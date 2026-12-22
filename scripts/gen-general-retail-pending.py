@@ -22,7 +22,7 @@ spec.loader.exec_module(flows)
 TASKS = ROOT / "docs/technical/零售-任务清单.md"
 OUT = ROOT / "docs/requirements/泛零售-待处理功能.md"
 ENDS = ["后端", "Pocket", "H5", "运营端"]
-DONE = ("已合入", "不做", "暂不做", "本机已修")
+DONE = ("已合入", "完成", "已完成", "不做", "暂不做", "本机已修")
 
 
 def cells(line):

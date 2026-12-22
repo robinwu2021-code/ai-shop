@@ -11,11 +11,9 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.invoice.InvoicePort;
-import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
-import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
@@ -25,7 +23,6 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -214,10 +211,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.FULLY_REFUNDED, Actor.SYSTEM, actorNo,
                 "CASH_REFUND", OrderContext.authorizedOnly().withFullyRefunded(true)));
         if (!fired.changed()) throw BizException.of(ErrorCode.CONFLICT);
-        afterFullyRefunded(sub);
+        restoreStock(sub);
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true));
+                sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true,
+                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -504,44 +502,19 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }
         // 先记份数、按行归还，再整单归还：最后一次是按行退完的，那几件已由按行归还还掉，整单归还只还剩下的
         closePlans(sub, !wasRefunded);
-        if (becameRefunded) afterFullyRefunded(sub);
+        if (becameRefunded) restoreStock(sub);
         if (this.projection != null) this.projection.storeOrder(sub.getStoreOrderNo());
         // 旧人工收款单付清时没发 SUB_ORDER_PAID（不开票、不积分），退款也不发对应的这条
         if (!StoreOrderGate.historicalManual(sub)) events.publish(new OrderEvents.SubOrderRefunded(sub.getStoreOrderNo(), sub.getStoreOrderNo(), sub.getEntityNo(),
                 sub.getStoreNo(), payOrderNo, refundNo, refundMinor, refunded, full,
                 kind));
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full));
+                sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full, sub.getUserNo(),
+                sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
         log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 label, refundNo, refundMinor, refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
-
-    /** 本次转成已退款时调一次：归还还没还的库存，退回按报价占的券 */
-    private void afterFullyRefunded(OrdSubOrder sub) {
-        restoreStock(sub);
-        returnCoupon(sub);
-    }
-
-    /**
-     * 整单退完退券（TDD-柜台按商品退 §2「券」）：与线上单同一口径 —— 整单退完才退、受同一个平台开关管，部分退不退。
-     * 放在交易事务提交之后：先退券而退款回滚，就成了钱没退、券回来了。
-     */
-    private void returnCoupon(OrdSubOrder sub) {
-        var port = coupons == null ? null : coupons.getIfAvailable();
-        var flags = switches == null ? null : switches.getIfAvailable();
-        if (port == null || counterQuotes == null
-                || flags != null && !flags.bool(AfterSaleServiceImpl.FLAG_RETURN_COUPON, true)) return;
-        AfterCommit.runOutsideTransaction("门店订单退完退券 " + sub.getStoreOrderNo(), writes.getTransactionManager(),
-                () -> CounterQuoteCoupons.release(counterQuotes, port, sub));
-    }
-
-    @Autowired(required = false)
-    private ObjectProvider<CouponPort> coupons;
-    @Autowired(required = false)
-    private ObjectProvider<PlatformSwitchPort> switches;
-    @Autowired(required = false)
-    private PriceQuoteMapper counterQuotes;
 
     /** 按行退成的那几件归还库存（TDD-柜台按商品退）：一次退款一个来源号；自订行、只补零头的行不碰库存。失败只告警，同整单归还 */
     private void restoreLines(OrdSubOrder sub, ServiceLineRefunds.Applied applied) {
@@ -767,7 +740,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         events.publish(new OrderEvents.SubOrderPaid(sub.getStoreOrderNo(), orderNo, sub.getEntityNo(),
                 sub.getStoreNo(), null, sub.getPayAmount() == null ? 0L : sub.getPayAmount(), offline(sub)));
         events.publish(new OrderEvents.StoreOrderPaid(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
-                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel));
+                sub.getEntityNo(), sub.getStoreNo(), sub.getPayAmount() == null ? 0L : sub.getPayAmount(), channel,
+                sub.getUserNo(), currency, now));
         // 在线支付单提交后关掉（支付侧关前查单，已付不关；已付的由线上结果记晚到、自动原路退）
         if (prepay && onlinePayments != null) onlinePayments.closeAfterCommit(sub.getPayGroupNo(), true, "门店当面收款");
         log.info("[store-order] {} 付清：收 {} / 应收 {} {}（{}）", sub.getStoreOrderNo(), paid, sub.getPayAmount(),

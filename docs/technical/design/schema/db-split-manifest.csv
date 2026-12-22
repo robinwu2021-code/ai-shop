@@ -110,7 +110,7 @@ ent_usage,shop 库 + 支付库副本,0,会员营销,保留,,会员营销,会员�
 ent_use_allocation,shop 库,0,会员营销,保留,,会员营销,会员营销库,卡券,ent_use_allocation,,
 ent_use_intent,shop 库 + 支付库副本,0,会员营销,保留,,会员营销,会员营销库,卡券,ent_use_intent,,
 ent_use_proposal,shop 库,0,会员营销,并入,抽象,,,,,ent_use_intent,优惠意向与卡券使用提案是同一步
-ent_use_reversal,shop 库 + 支付库,0,会员营销,保留,,会员营销,会员营销库,卡券,ent_use_reversal,逐笔记录订单券售后冲回，关联原核销和累计恢复次数,
+ent_use_reversal,shop 库 + 支付库,0,会员营销,并入,抽象,,,,,ent_usage,退回记成使用记录里的 REVERSAL 行，不单独建表
 flyway_schema_history,shop 库 + 支付库副本,80,平台基础,不迁入,去冗余,,,,,新库用新的基线与迁移历史,
 fnb_action_log,shop 库,0,餐饮,并入,抽象,,,,,基础能力库统一审计,操作记录是审计
 fnb_banquet_attendance_confirmation,shop 库,0,餐饮,保留,,餐饮,行业库,宴会,fnb_banquet_attendance_confirmation,,

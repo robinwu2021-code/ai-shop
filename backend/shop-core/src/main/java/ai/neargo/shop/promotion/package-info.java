@@ -13,7 +13,7 @@
  *       于是折扣券永远推荐不出来，两边代码各自都说得通。</li>
  *   <li>发行量与预算是<b>并发计数器</b>，不是缓存：防超发靠一条带条件的 UPDATE，
  *       用 COUNT 代替就没法在同一条语句里判「还有没有」。</li>
- *   <li>券的使用记在 {@code ent_usage}，活动的使用记在 {@code pmt_apply}，各记各的，不互相补数。</li>
+ *   <li>券和活动的使用都记在 {@code ent_usage}，按 {@code promo_type} 分；活动占了多少名额记在 {@code pmt_reservation}。</li>
  * </ol>
  */
 package ai.neargo.shop.promotion;

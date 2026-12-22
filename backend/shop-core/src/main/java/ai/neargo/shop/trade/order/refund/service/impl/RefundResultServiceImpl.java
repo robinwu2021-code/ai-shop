@@ -214,6 +214,7 @@ public class RefundResultServiceImpl implements RefundResultService {
                 && child.getStoreNo()!=null && !child.getStoreNo().isBlank())
             receiptFacts.recordRefund(as,child,current);
         events.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
-                as.getUserNo(), current.getAmountMinor()));
+                as.getUserNo(), current.getAmountMinor(), child.getEntityNo(), child.getStoreNo(), fullyRefunded,
+                child.getCurrency(), child.getPayAmount(), child.getPaidAt()));
     }
 }

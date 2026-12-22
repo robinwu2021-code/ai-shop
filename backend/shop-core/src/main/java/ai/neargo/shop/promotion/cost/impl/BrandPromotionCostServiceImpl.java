@@ -7,6 +7,7 @@ import ai.neargo.shop.promotion.cost.BrandPromotionCostModels;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.promotion.CouponCalculation;
+import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.FactView;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.GenerateStatement;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.RevisionCommand;
@@ -139,30 +140,25 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
     }
 
     @Override @Transactional
-    public void captureActivity(String tenant, String apply, String version) {
-        var frozen = snapshots(tenant, "ACTIVITY", version);
+    public void captureActivity(ActivityFact fact) {
+        String tenant = fact.tenantNo();
+        var frozen = snapshots(tenant, "ACTIVITY", fact.versionNo());
         if (frozen.isEmpty()) {
-            long branded=db.queryForObject("SELECT COUNT(*) FROM pmt_apply a JOIN pmt_brand_activity_owner b "
-                    + "ON b.tenant_no=a.tenant_no AND b.activity_no=a.promo_no WHERE a.tenant_no=? AND a.apply_no=?",
-                    Long.class,tenant,apply);
+            long branded=db.queryForObject("SELECT COUNT(*) FROM pmt_brand_activity_owner WHERE tenant_no=? AND activity_no=?",
+                    Long.class,tenant,fact.activityNo());
             if(branded!=0)conflict();
             return; // Ordinary single-entity activities have no brand funding agreement.
         }
-        var rows = db.queryForList("SELECT * FROM pmt_apply WHERE tenant_no=? AND apply_no=? AND promo_type='ACTIVITY'",
-                tenant, apply);
-        if (rows.size() != 1) conflict();
-        var row = rows.getFirst();
-        if(!text(frozen.getFirst(),"resource_no").equals(text(row,"promo_no")))conflict();
+        if(!text(frozen.getFirst(),"resource_no").equals(fact.activityNo()))conflict();
         var items = db.queryForList("SELECT id,qty,amount FROM ord_item WHERE tenant_no=? AND store_order_no=? "
-                + "AND deleted=0 ORDER BY id", tenant, text(row, "sub_order_no"));
-        long amount = value(row, "amount_minor");
-        var parts = CouponCalculation.allocate(amount, items.stream().map(i -> value(i, "amount")).toList());
+                + "AND deleted=0 ORDER BY id", tenant, fact.subOrderNo());
+        var parts = CouponCalculation.allocate(fact.amountMinor(), items.stream().map(i -> value(i, "amount")).toList());
         var basis = new ArrayList<Line>();
         for (int i = 0; i < items.size(); i++) {
             basis.add(new Line(value(items.get(i), "id"), (int)value(items.get(i), "qty"), parts.get(i)));
         }
-        capture(tenant, "ACTIVITY", apply, version, text(row, "order_no"), text(row, "sub_order_no"),
-                text(row, "entity_no"), text(row, "store_no"), amount, basis, frozen.getFirst());
+        capture(tenant, "ACTIVITY", fact.usageNo(), fact.versionNo(), fact.orderNo(), fact.subOrderNo(),
+                fact.entityNo(), fact.storeNo(), fact.amountMinor(), basis, frozen.getFirst());
     }
 
     @Override @Transactional
@@ -176,7 +172,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         var fixed = snapshots(tenant, "COUPON", version);
         if (fixed.size() != 1) conflict();
         var c = fact.command();
-        var subs = db.queryForList("SELECT pay_group_no FROM ord_store_order WHERE tenant_no=? AND store_order_no=? "
+        var subs = db.queryForList("SELECT COALESCE(pay_group_no,store_order_no) AS order_no FROM ord_store_order WHERE tenant_no=? AND store_order_no=? "
                 + "AND entity_no=? AND store_no=?", tenant, c.sourceRef().sourceNo(), c.entityNo(), c.storeNo());
         if (subs.size() != 1) conflict();
         var basis = new ArrayList<Line>();
@@ -205,7 +201,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             String entity, String store, long amount, List<Line> basis, Map<String,Object> snapshot) {
         if (!frozenStores(snapshot).contains(new Store(store, entity)) || amount <= 0
                 || basis.stream().mapToLong(Line::costMinor).reduce(0, Math::addExact) != amount) conflict();
-        var orderRows=db.queryForList("SELECT currency FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=?",tenant,order);
+        var orderRows=orderFacts(tenant,order);
         if(orderRows.size()!=1 || !text(snapshot,"currency").equals(text(orderRows.getFirst(),"currency")))conflict();
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
         String hash = ActivityCommandDeduplicator.hash(content);
@@ -321,8 +317,8 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                 + "AND p.resource_type=s.source_type AND p.resource_version=s.resource_version WHERE p.tenant_no=? "
                 + "AND p.management_no=? AND p.brand_no=? AND p.issuer_entity_no=? ORDER BY s.id FOR UPDATE",args);
         for(var source:sources) {
-            var orders=db.queryForList("SELECT paid_at FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=? "
-                    + "AND paid_at IS NOT NULL AND paid_at<=?",actor.tenantNo(),text(source,"order_no"),through.toEpochMilli());
+            var orders=orderFacts(actor.tenantNo(),text(source,"order_no")).stream()
+                    .filter(o->o.get("paid_at")!=null && value(o,"paid_at")<=through.toEpochMilli()).toList();
             if(orders.isEmpty())continue;
             var original=PromotionCostShares.allocate(value(source,"total_minor"),(int)value(source,"headquarters_bp"),
                     (int)value(source,"store_bp"));
@@ -356,6 +352,13 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
                         value(source,"id"));
             }
         }
+    }
+
+    /** 币种和付款时间；柜台单没有合并支付单，从门店订单上取 */
+    private List<Map<String,Object>> orderFacts(String tenant,String order) {
+        var grouped=db.queryForList("SELECT currency,paid_at FROM ord_pay_group WHERE tenant_no=? AND pay_group_no=?",tenant,order);
+        return grouped.isEmpty() ? db.queryForList("SELECT currency,paid_at FROM ord_store_order WHERE tenant_no=? "
+                + "AND store_order_no=? AND pay_group_no IS NULL",tenant,order) : grouped;
     }
 
     private void recordFact(Map<String,Object> source,String event,String kind,PromotionCostShares.Shares shares,Instant at) {

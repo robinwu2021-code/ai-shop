@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 464" width="1230" height="464" font-family="PingFang SC,Noto Sans SC,Microsoft YaHei,sans-serif">
 <title>S7 选人群发消息，到店成单</title>
-<desc>预估和立即发送已通。发送在一个数据库事务里逐人循环。顾客侧没有收件处，打开率一直是零；到店成单不会归到触达上。</desc>
+<desc>预估和立即发送已通。发送在一个数据库事务里逐人循环。顾客侧没有收件处，打开率一直是零。线上和到店成单都归到触达上。</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1b1f27"/></marker></defs>
 <rect width="1230" height="464" fill="#ffffff"/>
 <text x="16" y="26" font-size="15" font-weight="600" fill="#1b1f27">S7 选人群发消息，到店成单</text>
@@ -52,9 +52,9 @@
 <rect x="848" y="77" width="158" height="62" rx="8" fill="#FBE9E7" stroke="#B3372B" stroke-width="1" stroke-dasharray="5 4"/>
 <text x="927.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">顾客打开消息</text>
 <text x="927.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">H5 没有收件处</text>
-<rect x="1032" y="77" width="158" height="62" rx="8" fill="#FAEEDA" stroke="#9A5B0B" stroke-width="1"/>
+<rect x="1032" y="77" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="1111.0" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">七天内下单</text>
-<text x="1111.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">线上有，到店没有</text>
+<text x="1111.0" y="121" text-anchor="middle" font-size="10.5" fill="#5F5E5A">线上、到店都算</text>
 <rect x="112" y="169" width="158" height="62" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text x="191.0" y="198" text-anchor="middle" font-size="13" font-weight="600" fill="#1b1f27">member-segments</text>
 <text x="191.0" y="213" text-anchor="middle" font-size="10.5" fill="#5F5E5A">存条件，不存名单</text>

@@ -51,7 +51,7 @@ def main():
                           cwd=ROOT, capture_output=True, text=True).stdout.strip()
     rows_all = [r for _, _, gs in data for _, rows in gs for r in rows]
     o = ["# 泛零售功能清单（总览）", "",
-         f"> 状态：脚本生成，两份分域清单的汇总 · 分域清单最后改于 {head}",
+         "> 状态：脚本生成，两份分域清单的汇总 · 读文档与读代码得来，没有运行过",
          "> 依据：[泛零售功能重整方案](../technical/泛零售-重整方案.md) §3.1。本文由 `python3 scripts/gen-general-retail-overview.py` 生成，不要手改；"
          "逐项内容看 " + "、".join(f"[{d}](./{f})" for d, f, _ in data) + "。", "",
          "泛零售指不认行业的卖货能力：商品怎么描述、怎么卖，订单怎么成立、收钱、交付、撤回。"

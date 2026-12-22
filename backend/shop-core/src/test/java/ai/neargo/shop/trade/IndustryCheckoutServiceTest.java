@@ -35,6 +35,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
+import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
@@ -335,6 +336,59 @@ class IndustryCheckoutServiceTest {
         assertThat(cmd.getValue().outOrderNo()).isEqualTo("O");
         assertThat(cmd.getValue().amountMinor()).isEqualTo(210L);
         assertThat(cmd.getValue().currency()).isEqualTo("CNY");
+    }
+
+    /**
+     * 非餐饮来源（美业工单、到店服务）走行业线上付款：建支付单 → 发起 → 到账 → 付清就绪，这一段不认来源。
+     * 现状线上收款统一开关关着时，支付单业务类型仍记 FOOD_CHECK（零售任务 T4.6）；改口径时改这里。
+     */
+    @Test void nonFoodSourcePaysThroughTheSameChainButItsPayOrderIsStillTypedFoodCheck() {
+        var fixture = ready(null); var ledger = ledger();
+        fixture.binding().setSourceSystem("BEAUTY"); fixture.binding().setSourceType("WORK_ORDER");
+        fixture.sub().setFulfillment("STORE_VERIFY");
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(ledger.success(any())).thenReturn(new OrdinaryPaymentPort.Lookup(false, null));
+        when(ownerScopes.entityActive("MAIN", "E")).thenReturn(true);
+        when(ownerScopes.storesOwned("MAIN", "E", Set.of("S"))).thenReturn(true);
+        when(users.findActive("MAIN", "U")).thenReturn(Optional.of(new UserScopeFactsPort.ActiveUser("U", "Buyer")));
+        when(stores.cards(List.of("S"))).thenReturn(Map.of("S", new StoreDirectoryPort.StoreCard("S", "Store", "E",
+                null, "ACTIVE", true, null, null, null, null, 0, 0)));
+        when(merchants.find("E")).thenReturn(Optional.of(new MerchantQueryPort.MerchantBrief("E", "Merchant", true,
+                true, null, 0, 0, true, 0, false)));
+        when(merchants.payCapabilityOf("E", "S")).thenReturn(new MerchantQueryPort.PayCapability(Set.of("JSAPI"), false, 100000, 0));
+        when(merchants.marketOf("E")).thenReturn("CN");
+        when(channels.payableChannels("CN")).thenReturn(List.of("WECHAT"));
+        when(channels.enabledChannels("CN")).thenReturn(List.of("WECHAT"));
+        when(channels.currencyOf("WECHAT")).thenReturn("CNY");
+        when(merchants.paymentRouteOf("E", "S", "WECHAT")).thenReturn(Optional.of(fixture.request().stores().getFirst().route()));
+        when(merchants.payStoreOf("S")).thenReturn(Optional.of(new MerchantQueryPort.PayStore(42L, "S", "Store", "E",
+                "Merchant", "CN", "DIRECT")));
+        var port = mock(PaymentPort.class);
+        @SuppressWarnings("unchecked") ObjectProvider<PaymentPort> ports = mock(ObjectProvider.class);
+        when(ports.getIfAvailable()).thenReturn(port);
+        @SuppressWarnings("unchecked") ObjectProvider<MerchantQueryPort> merchantProvider = mock(ObjectProvider.class);
+        when(merchantProvider.getIfAvailable()).thenReturn(merchants);
+        ReflectionTestUtils.setField(service, "paymentPorts", ports);
+        ReflectionTestUtils.setField(service, "onlinePayments", new OnlinePaymentService(ports, merchantProvider, false));
+        when(ledger.open(any())).thenReturn(attempt("PENDING", 210, "CNY"));
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("PENDING", 210, "CNY")));
+        var initiation = mock(OrdinaryPaymentInitiationPort.class);
+        when(initiationProviders.orderedStream()).thenAnswer(invocation -> Stream.of(initiation));
+        when(initiation.initiateIndustry(any())).thenReturn(new SettlePort.PayInitResult(true, "OUT", "WECHAT",
+                Map.of("url", "pay-url"), null));
+
+        var beauty = new PayCommand(identity, "O", "PQ", new PricingSourceRef("BEAUTY", "WORK_ORDER", "C", 1, null, null),
+                "d".repeat(64), "WECHAT");
+        assertThat(service.pay(beauty).payment().status()).isEqualTo("READY");
+        var cmd = ArgumentCaptor.forClass(PaymentPort.InternalCreatePaymentCmd.class);
+        verify(port).createPayment(cmd.capture());
+        assertThat(cmd.getValue().bizType()).isEqualTo(PaymentPort.FOOD_CHECK);
+
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("SUCCESS", 210, "CNY")));
+        doAnswer(invocation -> { fixture.order().setStatus(OrdOrder.PAID); fixture.sub().setStatus(OrdSubOrder.FULFILLING); return null; })
+                .when(orders).markPaid("O", "WECHAT", "TRADE");
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isTrue();
+        verifyNoInteractions(inventoryProviders);
     }
 
     /** 到店服务单不占库存：付清即就绪，不去查库存回执 */
