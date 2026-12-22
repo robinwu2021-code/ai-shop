@@ -626,7 +626,8 @@ class PricedCheckoutIT extends StoreSaleFixture {
 
     private void partlyRefunded(ApplicationContext context, String taskNo) {
         pricedRetail.refundLine("SO1", taskNo);
-        retailMoves("SO1", View.PAID, 1000);
+        // 零售的已收是收进来的合计，退款后不减
+        retailMoves("SO1", View.PAID, 2000);
         deliver(context, "STORE_ORDER_REFUNDED", "SO1",
                 ",\"refundNo\":\"R1\",\"refundMinor\":1000,\"refundedMinorTotal\":1000,\"full\":false");
     }

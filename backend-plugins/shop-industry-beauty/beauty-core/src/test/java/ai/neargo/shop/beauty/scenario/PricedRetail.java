@@ -203,8 +203,7 @@ final class PricedRetail implements PricingCheckoutPort, IndustryOrderPort, Indu
         String status = retail.get(order.key).status();
         if (!View.PAID.equals(status)) return status;
         if (order.completed) return "COMPLETED";
-        return order.items.values().stream().anyMatch(item -> item.fulfilled.signum() > 0) ? "FULFILLING"
-                : WAIT_FULFILL;
+        return "FULFILLING"; // 到店服务单付清就进履约中
     }
 
     @Override
