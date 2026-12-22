@@ -12,6 +12,7 @@ import ai.neargo.shop.member.dto.MemberCodeViews.CustomerReference;
 import ai.neargo.shop.member.dto.MemberCodeViews.MemberCodeView;
 import ai.neargo.shop.member.entity.MbrIdentityTicket;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.spi.user.PersonPort;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,9 +95,8 @@ public class MemberCodeResolveServiceImpl implements MemberCodeResolveService {
                 DataScopeContext.executeWithoutScope(
                         () ->
                                 members.selectOne(
-                                        Wrappers.<MbrMember>lambdaQuery()
+                                        MemberRows.ofEntity(scope.entityNo())
                                                 .eq(MbrMember::getTenantNo, scope.tenantNo())
-                                                .eq(MbrMember::getEntityNo, scope.entityNo())
                                                 .eq(MbrMember::getMemberNo, memberNo)
                                                 .eq(MbrMember::getStatus, MbrMember.ACTIVE)));
         if (member == null) {

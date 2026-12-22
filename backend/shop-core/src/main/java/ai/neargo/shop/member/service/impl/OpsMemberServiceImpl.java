@@ -8,6 +8,7 @@ import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
 import ai.neargo.shop.member.dto.MemberVOs.OpsPersonVO;
 import ai.neargo.shop.member.dto.MemberVOs.ReachStatVO;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrReachTask;
 import ai.neargo.shop.member.entity.MbrSegment;
@@ -84,7 +85,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         long pageSize = size <= 0 ? 20 : Math.min(size, 100);
         // 接数据域（2026-08-29）：mbr_member 有 MERCHANT 锚点，entityNo 这个入参是**过滤**，
         // 数据域是**边界** —— 两者不是一回事：没有数据域时，不传 entityNo 就是全平台会员库。
-        var w = Wrappers.<MbrMember>lambdaQuery()
+        var w = MemberRows.entityRows()
                 .eq(entityNo != null && !entityNo.isBlank(), MbrMember::getEntityNo, entityNo)
                 .orderByDesc(MbrMember::getId);
         /*
@@ -109,7 +110,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         return DataScopeContext.executeWithoutScope(() -> {
             var view = personPort.find(personNo)
                     .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
-            List<OpsMemberVO> ms = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+            List<OpsMemberVO> ms = memberMapper.selectList(MemberRows.entityRows()
                             .eq(MbrMember::getPersonNo, personNo))
                     .stream().map(this::vo).toList();
             return new OpsPersonVO(personNo, view.phoneTail(), view.userNo(), ms, List.of());
@@ -155,7 +156,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
             sent.merge(r.getEntityNo(), 1, Integer::sum);
         }
         Map<String, int[]> members = new HashMap<>();
-        for (MbrMember m : memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+        for (MbrMember m : memberMapper.selectList(MemberRows.entityRows()
                 .eq(MbrMember::getStatus, MbrMember.ACTIVE))) {
             int[] c = members.computeIfAbsent(m.getEntityNo(), k -> new int[2]);
             c[0]++;

@@ -3568,6 +3568,8 @@ CREATE TABLE IF NOT EXISTS mbr_member
     deleted TINYINT(4) NOT NULL DEFAULT 0,
     grade_code VARCHAR(32) NULL,
     level_rule_version_no VARCHAR(64) NULL,
+    scope_type VARCHAR(16) NOT NULL DEFAULT 'ENTITY',
+    scope_no VARCHAR(64) NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_mbr_member_no UNIQUE (member_no),
     CONSTRAINT uk_mbr_member_person UNIQUE (tenant_no, entity_no, person_no)
@@ -21281,6 +21283,7 @@ SELECT r.id,'STATIC','pos:shift:dayend','pos:shift:dayend','SYS:V778','SYS:V778'
 FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id);
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;

@@ -17,6 +17,7 @@ import ai.neargo.shop.member.dto.MemberVOs.MemberStatsVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberStoreVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
 import ai.neargo.shop.member.entity.MbrMember;
+import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
@@ -275,7 +276,7 @@ public class MemberServiceImpl implements MemberService {
     }
 
     private int doClaimByPerson(String personNo) {
-        List<MbrMember> leads = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+        List<MbrMember> leads = memberMapper.selectList(MemberRows.everyScope()
                 .eq(MbrMember::getPersonNo, personNo)
                 .eq(MbrMember::getStatus, MbrMember.LEAD));
         long now = System.currentTimeMillis();
@@ -294,8 +295,7 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember patch(String entityNo, String memberNo, String remark, String status) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo)
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                 .eq(MbrMember::getMemberNo, memberNo).last("limit 1"));
         if (m == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -309,7 +309,7 @@ public class MemberServiceImpl implements MemberService {
                 m.setStatus(status);
             }
         }
-        memberMapper.update(null, Wrappers.<MbrMember>lambdaUpdate()
+        memberMapper.update(null, MemberRows.updateEveryScope()
                 .eq(MbrMember::getMemberNo, memberNo)
                 // 显式 set：updateById 默认跳过 null，清空备注那一下会静默失败
                 .set(MbrMember::getRemark, m.getRemark())
@@ -326,7 +326,7 @@ public class MemberServiceImpl implements MemberService {
         boolean phone=keyword.matches("[0-9]+");
         var result=new java.util.ArrayList<MemberService.Suggestion>();Long after=null;
         do{
-            var q=Wrappers.<MbrMember>lambdaQuery().eq(MbrMember::getEntityNo,entityNo)
+            var q=MemberRows.ofEntity(entityNo)
                     .gt(after!=null,MbrMember::getId,after).like(!phone,MbrMember::getRemark,keyword)
                     .orderByAsc(MbrMember::getId).last("LIMIT 200");
             var batch=memberMapper.selectList(q);if(batch.isEmpty())break;
@@ -392,7 +392,7 @@ public class MemberServiceImpl implements MemberService {
             if (personNo == null) {
                 return List.<MemberVOs.MyMembershipVO>of();
             }
-            return memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+            return memberMapper.selectList(MemberRows.entityRows()
                             .eq(MbrMember::getPersonNo, personNo)
                             .eq(MbrMember::getStatus, MbrMember.ACTIVE))
                     .stream()
@@ -419,13 +419,12 @@ public class MemberServiceImpl implements MemberService {
             if (personNo == null) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                    .eq(MbrMember::getEntityNo, entityNo)
+            MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                     .eq(MbrMember::getPersonNo, personNo).last("limit 1"));
             if (m == null) {
                 throw BizException.of(ErrorCode.NOT_FOUND);
             }
-            memberMapper.update(null, Wrappers.<MbrMember>lambdaUpdate()
+            memberMapper.update(null, MemberRows.updateEveryScope()
                     .eq(MbrMember::getId, m.getId())
                     .set(MbrMember::getReachOptOut, optOut ? 1 : 0));
             log.info("[member] 用户 {} 把 {} 的消息开关改为 {}", userNo, entityNo,
@@ -437,8 +436,7 @@ public class MemberServiceImpl implements MemberService {
     @Override
     @Transactional(ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public void setReachOptOut(String entityNo, String memberNo, boolean optOut) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo)
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                 .eq(MbrMember::getMemberNo, memberNo).last("limit 1"));
         if (m == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -448,7 +446,7 @@ public class MemberServiceImpl implements MemberService {
          * 这一列是 tinyint，从 1 改回 0 是「关掉退订」，那正是本人重新订阅的动作，
          * 不能因为「0 看起来像空值」而被跳过。
          */
-        memberMapper.update(null, Wrappers.<MbrMember>lambdaUpdate()
+        memberMapper.update(null, MemberRows.updateEveryScope()
                 .eq(MbrMember::getId, m.getId())
                 .set(MbrMember::getReachOptOut, optOut ? 1 : 0));
         log.info("[member] {} 的消息开关改为 {}", memberNo, optOut ? "关" : "开");
@@ -477,8 +475,7 @@ public class MemberServiceImpl implements MemberService {
         boolean storeScoped = q.storeNo() != null && !q.storeNo().isBlank();
         Long idleBefore = q.idleDays() == null ? null : System.currentTimeMillis()
                 - java.util.concurrent.TimeUnit.DAYS.toMillis(q.idleDays());
-        LambdaQueryWrapper<MbrMember> w = Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo)
+        LambdaQueryWrapper<MbrMember> w = MemberRows.ofEntity(entityNo)
                 .eq(q.status() != null, MbrMember::getStatus, q.status())
                 // 门店口径下 level 由门店行判（见下），主表这条只在按主体时生效
                 .eq(q.level() != null && (q.storeNo() == null || q.storeNo().isBlank()),
@@ -556,9 +553,8 @@ public class MemberServiceImpl implements MemberService {
             boolean storeRowOnlyFilters = q.level() != null || idleBefore != null
                     || q.lastOrderBefore() != null || q.lastOrderAfter() != null;
             if (!storeRowOnlyFilters) {
-                memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
+                memberMapper.selectList(MemberRows.ofEntity(entityNo)
                                 .select(MbrMember::getMemberNo)
-                                .eq(MbrMember::getEntityNo, entityNo)
                                 .eq(MbrMember::getFirstStoreNo, q.storeNo()))
                         .forEach(m -> { if (!nos.contains(m.getMemberNo())) nos.add(m.getMemberNo()); });
             }
@@ -579,8 +575,7 @@ public class MemberServiceImpl implements MemberService {
         if (storeNo != null && !storeNo.isBlank()) {
             return storeStats(entityNo, storeNo);
         }
-        List<MbrMember> all = memberMapper.selectList(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo));
+        List<MbrMember> all = memberMapper.selectList(MemberRows.ofEntity(entityNo));
         long monthStart = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
                 .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();
         int neu = 0;
@@ -630,7 +625,7 @@ public class MemberServiceImpl implements MemberService {
         int reachable = 0;
         int newThisMonth = 0;
         for (MbrMemberStore r : rows) {
-            MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
+            MbrMember m = memberMapper.selectOne(MemberRows.everyScope()
                     .eq(MbrMember::getMemberNo, r.getMemberNo()).last("limit 1"));
             if (m == null) {
                 continue;
@@ -684,8 +679,7 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Optional<MemberDetailVO> detail(String entityNo, String memberNo) {
-        MbrMember m = memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo)
+        MbrMember m = memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                 .eq(MbrMember::getMemberNo, memberNo).last("limit 1"));
         if (m == null) {
             return Optional.empty();
@@ -718,8 +712,7 @@ public class MemberServiceImpl implements MemberService {
 
     @Override
     public Optional<MbrMember> find(String entityNo, String personNo) {
-        return Optional.ofNullable(memberMapper.selectOne(Wrappers.<MbrMember>lambdaQuery()
-                .eq(MbrMember::getEntityNo, entityNo)
+        return Optional.ofNullable(memberMapper.selectOne(MemberRows.ofEntity(entityNo)
                 .eq(MbrMember::getPersonNo, personNo).last("limit 1")));
     }
 
@@ -729,6 +722,8 @@ public class MemberServiceImpl implements MemberService {
                              String storeNo, long now) {
         MbrMember m = new MbrMember();
         m.setMemberNo(BizKey.next(BizKey.MEMBER));
+        m.setScopeType(MemberRows.ENTITY);
+        m.setScopeNo(entityNo);
         m.setEntityNo(entityNo);
         m.setPersonNo(personNo);
         // 有人档就是正式会员：人档以已验证手机号为准，线索态只在商家手工录入时出现（P2）

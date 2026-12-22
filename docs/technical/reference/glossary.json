@@ -42003,6 +42003,13 @@
         "module": "shop-core"
       },
       {
+        "host": "MemberRows",
+        "name": "ENTITY",
+        "value": "ENTITY",
+        "zh": "主体范围的存储编码，等于 ScopeCodes.encode(ScopeType.ENTITY)。",
+        "module": "shop-core"
+      },
+      {
         "host": "NotifyScene",
         "name": "ORDER_PAID",
         "value": "ORDER_PAID",
@@ -59763,6 +59770,14 @@
       "type": "java.util.Map<String, String>",
       "value": "java.util.Map.of( STATUS_PLANNED, STATUS_DISPATCHED, STATUS_DISPATCHED, STATUS_ARRIVED, STATUS_ARRIVED, STATUS_SIGNED)",
       "zh": "状态机：每个状态只有一条出路。",
+      "module": "shop-core"
+    },
+    {
+      "host": "MemberRows",
+      "name": "ENTITY_SQL",
+      "type": "String",
+      "value": "\"scope_type = 'ENTITY'\"",
+      "zh": "手写 SQL 用的主体范围条件。",
       "module": "shop-core"
     },
     {

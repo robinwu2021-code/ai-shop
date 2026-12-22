@@ -1,0 +1,4 @@
+# MemberRows.everyScope() / updateEveryScope() 的调用点：查会员表而不加范围条件的地方（守卫 MemberScopeConditionTest）。
+# 三栏，制表符分隔：文件、处数、为什么可以不加范围。新增一处要在这里写明原因；收掉的要删行。
+backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/MemberServiceImpl.java	5	线索认领按人档把各范围的线索一起转正；改备注与状态、改消息开关（两处）是按会员号或主键更新已读到的那一行；门店统计按会员号回查一行
+backend/shop-core/src/main/java/ai/neargo/shop/member/service/impl/ReachAttribution.java	1	触达归因按会员号定位一行，号本身已定到一个范围
