@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 631 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 634 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -33,13 +33,13 @@
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
 | `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
+| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 8 | ✅ | — | ✅ | — | — | — |
 | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
 | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 7 | ✅ | — | — | — | — | — |
 | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
-| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 5 | ✅ | — | ✅ | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 4 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_READ` | Shared pricing configuration: read, draf | 4 | ✅ | — | — | — | — | — |
@@ -607,6 +607,17 @@
 - `/biz/stored-value/recharges/{rechargeNo}/cancel`
 - `/biz/stored-value/recharges/{rechargeNo}/submit`
 
+### `ORDER_CREATE`　（OWNER、CLERK）
+
+- `/biz/register/products`
+- `/biz/store-order/quote/confirm`
+- `/biz/store-order/quote/create`
+- `/biz/store-order/quote/get`
+- `/biz/store-orders`
+- `/biz/store-orders/offline-import`
+- `/biz/store-orders/{storeOrderNo}/cancel`
+- `/biz/x/food/checks/checkout`
+
 ### `INVOICE_ISSUE`　（OWNER）
 
 - `/biz/invoice-applications/{applicationNo}/issuances`
@@ -663,14 +674,6 @@
 - `/biz/pricing-configs/{no}/rollback`
 - `/biz/pricing/fee-rules/{ruleNo}`
 - `/biz/pricing/fee-scopes/{scopeNo}/adjustments/{applicationNo}:apply`
-
-### `ORDER_CREATE`　（OWNER、CLERK）
-
-- `/biz/register/products`
-- `/biz/store-orders`
-- `/biz/store-orders/offline-import`
-- `/biz/store-orders/{storeOrderNo}/cancel`
-- `/biz/x/food/checks/checkout`
 
 ### `SV_CONSUME_CREATE`　（OWNER）
 

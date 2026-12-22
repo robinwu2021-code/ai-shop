@@ -342,7 +342,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | AC6 | `BizStoreOrderClientDiscountSwitchTest#clientDiscountIsAcceptedByDefault`、`#clientDiscountRefusedOnlyWhenSwitchedOff`；现有 `StoreOrderMysqlTest` 原 118 条、`StoreOrderServiceImplIndustryCallerTest` 全过 | 过 |
 | AC7 | 现有 `PricingCheckoutServiceTest`、`PricingPreparationServiceTest`、`IndustryOrderServiceTest`、`StoreOrderSplitFlowTest`、`UnifiedOrderActivityPricingServiceTest` 全过；`ArchitectureTest` 仍是原来那 2 条红 | 过 |
 
-**2026-12-22 实跑结果**（`~/work/tools/mvn-neargo -o -q -pl shop-app -am test -Dtest=…`，带库的两类连本机 MySQL）：
+**2026-12-22 实跑结果（合入本地 v2@da40bdc4e 之后重跑）**（`~/work/tools/mvn-neargo -o -q -pl shop-app -am test -Dtest=…`，带库的类连本机 MySQL）：
 
 | 测试类 | 结果 |
 |---|---|
@@ -350,15 +350,18 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | `BizStoreOrderClientDiscountSwitchTest` | 2 条，0 失败 |
 | `PosActivityQuoteTest` | 2 条，0 失败 |
 | `UnifiedOrderActivityPricingServiceTest` | 3 条，0 失败 |
-| `StoreOrderMysqlTest`（真实 MySQL） | 121 条（新增 3 条），0 失败，0 跳过 |
+| `StoreOrderMysqlTest`（真实 MySQL） | 121 条（其中 3 条是本任务加的），0 失败，0 跳过 |
 | `StoreOrderServiceImplIndustryCallerTest` | 6 条，0 失败 |
-| `PricingCheckoutServiceTest` / `PricingPreparationServiceTest` / `IndustryOrderServiceTest` | 11 / 13 / 39 条，0 失败 |
+| `PricingCheckoutServiceTest` / `PricingPreparationServiceTest` / `IndustryOrderServiceTest` | 11 / 13 / 46 条，0 失败 |
 | `StoreOrderSplitFlowTest`、`MerchantCouponTemplateFlowTest`、`BizResourceIndexTest`（全应用上下文） | 3 / 15 / 5 条，0 失败 |
-| `BizEndpointPermTest`、`PocketRoutesAdmissionTest` | 13 / 1 条，0 失败 |
-| `ArchitectureTest` | 35 条，2 失败：`implsMustLiveInDedicatedPackage`（`paybridge` 三个类）、`serviceMustBeInterface`（`OnlinePaymentService`），都是开工前就红的；中途多出过一条全限定类名的新增违反，已改成 import |
-| `CoreIndustryNeutralTest` | 2 条，1 失败（`industryWordsOnlyShrink`）。报的 8 个文件（`StoreOrderValues`、`StoreOrderGate`、`StoreOrderSettlementServiceImpl`、`V1__trade_baseline.sql` 等）本分支一个都没改，是基线里的存量红 |
+| `BizEndpointPermTest` | 13 条，0 失败 |
+| `PosSaleCanonicalMysqlTest` | 1 条，跳过：它要 127.0.0.1:3308 上的一次性库（系统属性 `pos.sale.mysql.url`），本机没有。留痕报价多记的 `coupon_discount_minor` 由 `StoreOrderMysqlTest` 的券用例在真实库里断言过 |
+| `ArchitectureTest` | 35 条，2 失败：`implsMustLiveInDedicatedPackage`（`paybridge` 三个类）、`serviceMustBeInterface`（`OnlinePaymentService`），都是存量 |
+| `NoIdPathAliasFilterTest` | 15 条，1 失败：`POST /mp/x/food/return/cancel`，v2 上餐饮的存量红 |
+| `PocketRoutesAdmissionTest` | 1 条，1 失败：报 5 条 Pocket 路由没进门店准入表（`/biz/realtime/stream`、`/biz/staff/contact`、`/biz/staff/login`、`/biz/staff/next-employee-code`、`/biz/store-orders/offline-import`）。本分支在准入表上相对 v2 只多了三条新端点，路由清单与 v2 相同，是 v2 带来的红，不是本任务的 |
+| `CoreIndustryNeutralTest` | 2 条，1 失败（`industryWordsOnlyShrink`）。报的 7 个文件（`StoreOrderValues`、`StoreOrderGate`、`OnlinePaymentService`、`V1__trade_baseline.sql` 等）本分支一个都没改，是存量红 |
 
-脚本闸门：`check-generated-docs.mjs --check`、`gen-api-catalog.py --check`、`gen-api-db-map.py --check`、`check-controller-cohesion.mjs --check` 通过。`check-app-backend-orphan.py --check` 跑不到比对那一步：它先在一条美业的分期登记（`GET /biz/service-orders/counter-quotes/*/state`）上报错退出，与本任务无关，所以三个新端点有没有被它算成「后端做了没入口」没有验到。
+脚本闸门：`check-url-naming.py --check`、`check-no-id-paths.py --check`、`gen-retail-url-rename.py --check`、`check-generated-docs.mjs --check`、`gen-api-catalog.py --check`、`gen-api-db-map.py --check`、`gen-retail-chain.py --check`、`check-controller-cohesion.mjs --check` 通过。`check-app-backend-orphan.py --check` 红：报 21 条「后端做了没入口」的新增，其中 18 条是 v2 上已有的（班次、日结、小票、实时），3 条是本任务的三个新端点；都没有做分期登记（`docs/api/backend-ui-delivery-*.json`），等 Pocket 接入或统一登记。
 
 **先红后绿的实情**：活动只读求值的测试先写（接口还没有，编译不过）再实现。`CounterQuoteServiceTest` 与实现是同一批写成的，没有单独留下红的那一步；三条带库测试、开关测试是实现之后补的。
 
@@ -380,8 +383,15 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | `87e835caa` | `CounterQuoteService(Impl)`、`BizStoreOrderQuoteController`（三个端点）、`CreateCmd.quoted`、`StoreOrderServiceImpl` 建单占券与标报价、取消退券、`PosSaleQuote` 记券额、`ActivityOrderFactsPortImpl.placed` 认门店订单号、旧端点开关 |
 | `ac6be7a7c` 与随后的文档提交 | 带库测试 3 条、开关测试、端点权限与网关登记、点名的活动或券用不上改为整笔报错、全限定类名改 import；本文与生成物 |
 
+**2026-12-22（合入 v2）**：把本地 v2（da40bdc4e）合进分支，合并提交 `31f6255b4`。
+- 冲突 `ActivityPricingServiceImpl`：保留柜台只读求值（`posEvaluate`、`evaluate`、`running`），跟随 v2 删掉旧柜台活动探测（`currentCounterReads` 等）与 `counterJson` → `snapshotJson` 的改名。生成物冲突取 v2 一边后重出。
+- 任务 E1 删了 `CouponPort.quoteOrdinary`，柜台试算的券求值改走 `CouponPort.allocate`（与商城下单同一个只读求值）。区别：`allocate` 对不归本地券服务管的旧券会走支付服务那条路由，`quoteOrdinary` 不会；柜台发的券都在本地，这条没有验证。
+- 端点按 URL 命名规范改名（`607bd30f2`）：读报价 `GET /biz/store-order/quote` → `/quote/get`；建单 `POST /biz/store-order/create` → `POST /biz/store-order/quote/confirm`（原名是旧建单端点改名后的目标地址，零售接口改名对照 D11）。
+- 退款链（按行退 `refundLines`、`stock.restoreSale`）与本任务没有交叉：门店订单退款不走商城那两处退券（它们按合并支付单号退），按报价建的单整单退款后券不退回，仍只是遗留。
+
 **与设计稿不同的地方**
 - 试算端点不收 `Idempotency-Key`（§2.2）。
+- 端点名：读报价是 `/quote/get`，建单是 `/quote/confirm`（设计稿是 `/quote` 与 `/biz/store-order/create`）。
 - 柜台报价只写头表，正文放 `result_snapshot`，不写行表与分摊表；建单另留的那份事实报价不变（§2.9）。
 - 对外状态多了 `SUPERSEDED`。
 - 三个新端点放在单独的 `BizStoreOrderQuoteController`，用 `@perm.canBiz('biz:order:create')`，没有并进 `BizStoreOrderController`：后者的方法用 `@apiActionGuard.check()`，那种写法要在规则表和库里各登记一条资源，等于加数据迁移。

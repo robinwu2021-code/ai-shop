@@ -1300,10 +1300,12 @@ product.service.impl.StoreSkuWrites#setPrice	product.service.impl.StoreSkuWrites
 product.service.impl.StoreSkuWrites#startStoreStock	product.service.impl.StoreSkuWrites	1	1	store.mapper.CatalogMappers.StoreSkuMapper#update
 promotion.cost.impl.BrandPromotionCostServiceImpl#captureActivity	promotion.cost.impl.BrandPromotionCostServiceImpl	3	4	
 promotion.entity.EntTemplate#couponStatus	promotion.entity.EntTemplate	3	19	
-promotion.entity.PmtActivity#hasQuotaLeft	promotion.entity.PmtActivity	2	3	
-promotion.entity.PmtActivity#isActiveAt	promotion.entity.PmtActivity	2	3	
+promotion.entity.PmtActivity#budgetLeft	promotion.entity.PmtActivity	3	4	
+promotion.entity.PmtActivity#hasBudgetLeft	promotion.entity.PmtActivity	3	4	
+promotion.entity.PmtActivity#hasQuotaLeft	promotion.entity.PmtActivity	5	7	
+promotion.entity.PmtActivity#isActiveAt	promotion.entity.PmtActivity	5	7	
 promotion.entity.PmtActivity#isPlatform	promotion.entity.PmtActivity	1	3	
-promotion.entity.PmtActivity#nz	promotion.entity.PmtActivity	2	3	
+promotion.entity.PmtActivity#nz	promotion.entity.PmtActivity	5	7	
 promotion.policy.ActivityRuleValidator#scope	promotion.policy.ActivityRuleValidator	2	3	
 promotion.policy.ActivityRuleValidator#validate	promotion.policy.ActivityRuleValidator	2	3	
 promotion.policy.ActivityRuleValidator#validatePublication	promotion.policy.ActivityRuleValidator	1	2	
