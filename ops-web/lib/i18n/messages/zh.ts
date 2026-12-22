@@ -258,7 +258,7 @@ export const zh = {
   storeAuditStatus: { PENDING: "待审核", PASSED: "已通过", REJECTED: "已驳回" },
   couponType: { FULL_CUT: "满减", DISCOUNT: "折扣" },
   couponStatus: { DRAFT: "草稿", ACTIVE: "启用中", PAUSED: "已暂停", ENDED: "已结束" },
-  // 商家活动（新模型）。类型由「触发 × 优惠」得出，见 lib/types 的 opsActivityTypeOf；与 platformSlotType 是两套
+  // 商家活动（新模型）。类型由「触发 × 优惠」得出，见 lib/ops-activity-type 的 opsActivityTypeOf；与 platformSlotType 是两套
   opsActivityType: { FULL_CUT: "满减", QTY_CUT: "满件减", DIRECT_CUT: "直减", FLASH: "限时特价", BUY_GIFT: "买赠", COUPON: "发券", GROUP: "团购", CUTOFF: "截单预售", COMBO: "组合优惠", FISSION: "裂变" },
   opsActivityStatus: { DRAFT: "草稿", RUNNING: "进行中", PAUSED: "已暂停", ENDED: "已结束" },
   opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "长期", RECURRING: "周期" },

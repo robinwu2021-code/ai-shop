@@ -179,26 +179,12 @@ export interface OpsPromoCoupon {
 }
 
 /**
- * 运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）。
- * 认不出的组合回 `null`，页面显示原值。
+ * 运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4），
+ * 换算在 `lib/ops-activity-type.ts`。
  */
 export type OpsActivityType =
   | "FULL_CUT" | "QTY_CUT" | "DIRECT_CUT" | "FLASH" | "BUY_GIFT"
   | "COUPON" | "GROUP" | "CUTOFF" | "COMBO" | "FISSION";
-
-export function opsActivityTypeOf(a: Pick<OpsPromoActivity, "triggerType" | "benefitType">): OpsActivityType | null {
-  if (a.triggerType === "GROUP") return "GROUP";
-  if (a.triggerType === "CUTOFF") return "CUTOFF";
-  if (a.triggerType === "FISSION") return "FISSION";
-  if (a.triggerType === "COMBO" || a.benefitType === "COMBO") return "COMBO";
-  if (a.benefitType === "COUPON") return "COUPON";
-  if (a.benefitType === "GIFT") return "BUY_GIFT";
-  if (a.benefitType === "PRICE") return "FLASH";
-  if (a.benefitType === "CUT") {
-    return a.triggerType === "AMOUNT" ? "FULL_CUT" : a.triggerType === "QTY" ? "QTY_CUT" : "DIRECT_CUT";
-  }
-  return null;
-}
 
 /** 平台活动的报名门槛（原型 s29「报名门槛」「类目」「城市」） */
 export interface PlatformEnrollRule {
@@ -364,11 +350,13 @@ export interface OpsPromoActivity {
   flags: string[];
   /** 只在这家门店生效；空 = 这个商家的全部门店 */
   storeNo?: string | null;
-  /** 起止时间（毫秒）。长期、周期活动没有 */
+  /** 开始时间（毫秒）。长期、周期活动没有 */
   startAt?: number | null;
+  /** 结束时间（毫秒）。长期、周期活动没有 */
   endAt?: number | null;
-  /** 圈了几件商品、几个类目；都是 0 = 全部商品 */
+  /** 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 */
   goodsCount?: number;
+  /** 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 */
   categoryCount?: number;
 }
 

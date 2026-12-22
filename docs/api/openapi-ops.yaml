@@ -16088,32 +16088,7 @@ components:
         - "CUTOFF"
         - "COMBO"
         - "FISSION"
-      description: "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）。 认不出的组合回 `null`，页面显示原值。"
-    opsActivityTypeOf:
-      "$comment": "(a: Pick<OpsPromoActivity, \"triggerType\" | \"benefitType\">) => OpsActivityType | null"
-      type: "object"
-      properties:
-        namedArgs:
-          type: "object"
-          properties:
-            a:
-              "$ref": "#/components/schemas/Pick%3COpsPromoActivity%2C(%22triggerType%22%7C%22benefitType%22)%3E"
-          required:
-            - "a"
-          additionalProperties: false
-    "Pick<OpsPromoActivity,(\"triggerType\"|\"benefitType\")>":
-      type: "object"
-      properties:
-        triggerType:
-          type: "string"
-          description: "触发条件：满额 / 满件 / 命中商品 / 无条件"
-        benefitType:
-          type: "string"
-          description: "优惠方式：减钱 / 改单价 / 送商品 / 发券"
-      required:
-        - "triggerType"
-        - "benefitType"
-      additionalProperties: false
+      description: "运营端显示用的活动类型，由新模型的「触发 × 优惠」得出（TDD-旧活动接口下线 §2.4）， 换算在 `lib/ops-activity-type.ts`。"
     PlatformEnrollRule:
       type: "object"
       properties:
@@ -16448,16 +16423,18 @@ components:
           type:
             - "number"
             - "null"
-          description: "起止时间（毫秒）。长期、周期活动没有"
+          description: "开始时间（毫秒）。长期、周期活动没有"
         endAt:
           type:
             - "number"
             - "null"
+          description: "结束时间（毫秒）。长期、周期活动没有"
         goodsCount:
           type: "number"
-          description: "圈了几件商品、几个类目；都是 0 = 全部商品"
+          description: "圈了几件商品；与 `categoryCount` 都是 0 = 全部商品"
         categoryCount:
           type: "number"
+          description: "圈了几个类目；与 `goodsCount` 都是 0 = 全部商品"
       required:
         - "activityNo"
         - "entityNo"

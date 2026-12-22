@@ -8047,10 +8047,10 @@ _无字段_
 | `endedReason` | `string,null` | 是 | 为什么停的：到期 / 限量用尽 / 预算用尽 / 人工停。商家问「怎么停了」要有答案 |
 | `flags` | `string`\[\] | 是 | 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 |
 | `storeNo` | `string,null` | 否 | 只在这家门店生效；空 = 这个商家的全部门店 |
-| `startAt` | `number,null` | 否 | 起止时间（毫秒）。长期、周期活动没有 |
-| `endAt` | `number,null` | 否 | — |
-| `goodsCount` | `number` | 否 | 圈了几件商品、几个类目；都是 0 = 全部商品 |
-| `categoryCount` | `number` | 否 | — |
+| `startAt` | `number,null` | 否 | 开始时间（毫秒）。长期、周期活动没有 |
+| `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
+| `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
+| `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
 
 
 #### GET `/ops/promotion/coupons`
@@ -17462,10 +17462,10 @@ SKU 版本行；PUBLISHED 之后只读
 | `endedReason` | `string,null` | 是 | 为什么停的：到期 / 限量用尽 / 预算用尽 / 人工停。商家问「怎么停了」要有答案 |
 | `flags` | `string`\[\] | 是 | 风险标记。商家自己看不出来 —— 他只看得到他那一张，跨商家排在一起才看得见 |
 | `storeNo` | `string,null` | 否 | 只在这家门店生效；空 = 这个商家的全部门店 |
-| `startAt` | `number,null` | 否 | 起止时间（毫秒）。长期、周期活动没有 |
-| `endAt` | `number,null` | 否 | — |
-| `goodsCount` | `number` | 否 | 圈了几件商品、几个类目；都是 0 = 全部商品 |
-| `categoryCount` | `number` | 否 | — |
+| `startAt` | `number,null` | 否 | 开始时间（毫秒）。长期、周期活动没有 |
+| `endAt` | `number,null` | 否 | 结束时间（毫秒）。长期、周期活动没有 |
+| `goodsCount` | `number` | 否 | 圈了几件商品；与 `categoryCount` 都是 0 = 全部商品 |
+| `categoryCount` | `number` | 否 | 圈了几个类目；与 `goodsCount` 都是 0 = 全部商品 |
 
 ### OpsPromoCoupon
 
