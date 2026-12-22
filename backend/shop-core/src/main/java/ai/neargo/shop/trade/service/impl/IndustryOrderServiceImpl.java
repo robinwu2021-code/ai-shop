@@ -354,7 +354,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
-        // 匿名方（无买家）只能后付，或员工代下的店内先付、外带（没有买家能在线付，只能当面收，步骤 7a/7c）
+        // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
                 && !(staff && (ON_SITE.contains(fulfillment) || Fulfillments.STORE_PICKUP.equals(fulfillment))))
             throw unsupported();
