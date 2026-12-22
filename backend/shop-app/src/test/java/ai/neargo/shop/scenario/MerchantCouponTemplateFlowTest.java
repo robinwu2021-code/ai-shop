@@ -22,7 +22,7 @@ import ai.neargo.shop.promotion.dto.CouponVOs.HeldCoupon;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponGrantService.DirectTarget;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
-import ai.neargo.shop.marketing.coupon.OpsCouponService;
+import ai.neargo.shop.promotion.service.OpsCouponService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
 import ai.neargo.shop.promotion.service.CouponUseService;
@@ -575,7 +575,7 @@ class MerchantCouponTemplateFlowTest {
         assertThat(before.issuedAmount()).isEqualTo(2_000L);
         assertThat(before.merchantNo()).isNull();
         assertThat(ops.setArchived(no, true)).isPositive();
-        var edited = ops.save(new ai.neargo.shop.marketing.coupon.dto.CouponSaveCmd(no, "改了名", "FULL_CUT", 500L, null,
+        var edited = ops.save(new ai.neargo.shop.promotion.dto.CouponSaveCmd(no, "改了名", "FULL_CUT", 500L, null,
                 null, 0L, 9, 2, null, START, END), "OP");
         assertThat(edited.name()).isEqualTo("改了名");
         assertThat(edited.archivedAt()).isNotNull();
@@ -600,7 +600,7 @@ class MerchantCouponTemplateFlowTest {
             assertThat(c.merchantNo()).isEqualTo(entity);
             assertThat(c.funder()).isEqualTo("MERCHANT");
         });
-        fails(ErrorCode.NOT_FOUND, () -> ops.save(new ai.neargo.shop.marketing.coupon.dto.CouponSaveCmd(no, "x", "FULL_CUT",
+        fails(ErrorCode.NOT_FOUND, () -> ops.save(new ai.neargo.shop.promotion.dto.CouponSaveCmd(no, "x", "FULL_CUT",
                 500L, null, null, 0L, 9, 2, null, START, END), "OP"));
         ops.setStatus(no, "ENDED", "违规");
         templates.syncCampaign(entity, cmd(no, 800, "ALL", null, 10, null), true);

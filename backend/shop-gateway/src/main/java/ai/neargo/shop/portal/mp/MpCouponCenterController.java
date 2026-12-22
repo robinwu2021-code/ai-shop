@@ -2,8 +2,8 @@ package ai.neargo.shop.portal.mp;
 
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.paybridge.CouponBestAppService;
-import ai.neargo.shop.marketing.coupon.dto.CouponVO;
-import ai.neargo.shop.marketing.coupon.dto.UserCouponVO;
+import ai.neargo.shop.promotion.dto.CouponVO;
+import ai.neargo.shop.promotion.dto.UserCouponVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CustomerCoupon;
 import ai.neargo.shop.promotion.dto.CouponVOs.HeldCoupon;
 import ai.neargo.shop.promotion.entity.PmtCoupon;

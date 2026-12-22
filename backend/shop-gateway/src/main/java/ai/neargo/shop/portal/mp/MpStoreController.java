@@ -43,7 +43,7 @@ public class MpStoreController {
     private final StoreFavoriteService favoriteService;
     private final StoreCodeService storeCodeService;
     private final AttributionService attributionService;
-    private final ai.neargo.shop.marketing.visit.StoreVisitService storeVisitService;
+    private final ai.neargo.shop.promotion.service.StoreVisitService storeVisitService;
     private final ai.neargo.shop.merchant.service.AppointmentSlotService appointmentSlotService;
     private final MyStoreService myStoreService;
     private final StoreDirectoryPort storeDirectory;
@@ -51,7 +51,7 @@ public class MpStoreController {
     public MpStoreController(StoreService storeService, StoreFavoriteService favoriteService,
                              StoreCodeService storeCodeService,
                              AttributionService attributionService,
-                             ai.neargo.shop.marketing.visit.StoreVisitService storeVisitService,
+                             ai.neargo.shop.promotion.service.StoreVisitService storeVisitService,
                              ai.neargo.shop.merchant.service.AppointmentSlotService appointmentSlotService,
                              MyStoreService myStoreService, StoreDirectoryPort storeDirectory) {
         this.storeService = storeService;
@@ -109,7 +109,7 @@ public class MpStoreController {
         // V298：码带得出是哪家分店了。此前这里恒传 null，mkt_store_visit.store_no 一直是空的
         var target = storeCodeService.resolveTarget(storeCode);
         String merchantNo = target.entityNo();
-        storeVisitService.record(new ai.neargo.shop.marketing.visit.StoreVisitService.Visit(
+        storeVisitService.record(new ai.neargo.shop.promotion.service.StoreVisitService.Visit(
                 merchantNo, storeCode, target.storeNo(),
                 // 为空就是匿名访客 —— 那是要测的一层，不是缺失
                 SecurityUtils.currentUserNoOrNull(), deviceId,

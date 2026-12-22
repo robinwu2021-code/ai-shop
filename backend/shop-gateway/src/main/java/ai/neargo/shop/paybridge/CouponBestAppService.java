@@ -1,6 +1,6 @@
 package ai.neargo.shop.paybridge;
 
-import ai.neargo.shop.marketing.coupon.dto.UserCouponVO;
+import ai.neargo.shop.promotion.dto.UserCouponVO;
 import java.util.List;
 
 /** 最优券试算。用不了的券也返回并说明原因：「为什么我的券用不了」是券功能最大的客诉来源。 */

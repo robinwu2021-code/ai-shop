@@ -852,7 +852,7 @@ def main():
     # target-mappers.tsv：设计表 → 目标实体 / Mapper / 句柄（Mapper 层最终一表一 Mapper）
     COLL = [('ord_', 'trade.mapper.TradeMappers', 'TradeTableMapper'), ('prd_', 'product.mapper.ProductMappers', 'ProductTableMapper'),
             ('rsv_', 'merchant.booking.mapper.BookingMappers', 'TradeTableMapper'), ('chn_', 'trade.mapper.ChannelMappers', 'TradeTableMapper'),
-            ('cmt_', 'marketing.group.mapper.GroupMappers', 'TradeTableMapper'), ('rfq_', 'marketing.group.mapper.GroupMappers', 'TradeTableMapper'),
+            ('cmt_', 'trade.rfq.mapper.GroupMappers', 'TradeTableMapper'), ('rfq_', 'trade.rfq.mapper.GroupMappers', 'TradeTableMapper'),
             ('fnb_', 'food.mapper.FoodMappers', 'IndustryTableMapper'), ('bty_', 'beauty.mapper.BeautyMappers', 'IndustryTableMapper'),
             ('ind_', 'industry.mapper.IndustryMappers', 'IndustryTableMapper')]
     camel = lambda t: ''.join(x.capitalize() for x in t.split('_'))
