@@ -1507,16 +1507,30 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                 plain.confirmationDigest(), plain.payMode(), plain.partyNo(), plain.tableNo(), note);
     }
 
+    /** 先付散客：代客方不挂桌单，下单身份是它而不是会员；没收款不进厨房。 */
     @Test
-    void takeawayPrepayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
+    void walkInPrepayIsPlacedForAServerMadePartyWithoutACheck() {
+        tableParty("WALK-IN-PARTY");
+        run(false, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET session_no=NULL,order_source='POS'");
+            var placed = c.service.staffPlace("E", "A", "STAFF", walkIn("PREPAY"), "WALK-IN-PREPAY");
+            var batch = c.fixture.sql().queryForMap("SELECT buyer_no,party_no,status FROM fnb_order_batch");
+            assertThat(batch.get("buyer_no")).isNull();
+            assertThat(batch.get("party_no")).isEqualTo("WALK-IN-PARTY");
+            assertThat(batch.get("status")).isNotEqualTo("ACCEPTED");
+            assertThat(c.service.staffPlace("E", "A", "STAFF", walkIn("PREPAY"), "WALK-IN-PREPAY").batchNo())
+                    .isEqualTo(placed.batchNo());
+            var request = ArgumentCaptor.forClass(StaffPartyReq.class);
+            verify(identities, times(1)).createStaffParty(eq("E"), eq("A"), eq("STAFF"), request.capture(), anyString());
+            assertThat(request.getValue().checkNo()).isNull();
+            assertThat(request.getValue().displayName()).isEqualTo("散客");
+        });
+    }
+
+    @Test
+    void postpayTakeawayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
         tableParty("TABLE-PARTY");
         run(true, true, c -> refusedWalkIn(c, "POSTPAY"));
-        capabilities = List.of(StoreTradingOptions.PREPAY_DINE_IN);
-        run(false, true, c -> {
-            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN'");
-            refusedWalkIn(c, "PREPAY");
-        });
-        capabilities = List.of();
         run(true, true, true, c -> {
             c.fixture.sql().update("UPDATE fnb_check_cart SET session_no='SESSION'");
             refusedWalkIn(c, "POSTPAY");

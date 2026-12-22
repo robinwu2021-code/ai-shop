@@ -443,7 +443,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (req == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (req.buyerNo() != null && req.partyNo() != null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        // 顾客与代客方都没给：散客桌，下面核对过购物车之后由服务端按桌单建一个代客方
+        // 顾客与代客方都没给：散客，下面核对过购物车之后由服务端建一个代客方；先付的钱由店员当面收
         final boolean anonymous = req.buyerNo() == null && req.partyNo() == null;
         if (!anonymous) CartInputPolicy.key(req.buyerNo() == null ? req.partyNo() : req.buyerNo());
         request(req.order());
@@ -471,7 +471,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                 || cart.getBuyerNo() != null)) throw unsupported();
         if (req.tableNo() != null && !"DINE_IN".equals(cart.getFulfillment()))
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        if (anonymous && (prepay || !"DINE_IN".equals(cart.getFulfillment()) || cart.getSessionNo() != null))
+        if (anonymous && (!prepay && !"DINE_IN".equals(cart.getFulfillment()) || cart.getSessionNo() != null))
             throw BizException.of(ErrorCode.BAD_REQUEST);
         String requestKey =
                 PricingSnapshotHash.of(List.of("FOOD_STAFF_PLACEMENT_KEY_V1", actor, key));
@@ -1579,12 +1579,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return true;
     }
 
-    /** 服务端给散客桌建的代客方只在送单时核对，时效取身份模块允许的上限，够结果不明时用原键重试。 */
+    /** 服务端给散客建的代客方只在送单时核对，时效取身份模块允许的上限，够结果不明时用原键重试。 */
     private static final int TABLE_PARTY_SECONDS = 86400;
 
     private Supplier<DiningIdentityService> identities = () -> null;
 
-    /** 装上后店员可以给没有顾客、也没有代客方的桌单送单；不装时这种送单被拒绝。 */
+    /** 装上后店员可以给没有顾客、也没有代客方的散客送单；不装时这种送单被拒绝。 */
     public DiningOrderServiceImpl withIdentities(Supplier<DiningIdentityService> identities) {
         this.identities = identities;
         return this;
@@ -1594,7 +1594,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var service = identities.get();
         if (service == null) throw unsupported();
         return service.createStaffParty(entity, store, actor,
-                new StaffPartyReq(check, check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
+                new StaffPartyReq(check, check == null ? "散客" : check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
     }
 
     private Supplier<TableOccupancyOperations> tableOps = () -> null;

@@ -403,9 +403,32 @@ class DiningOrderAuthorityTest {
         assertThatThrownBy(() -> service.party(placedFor("OTHER"))).isInstanceOf(BizException.class);
     }
 
+    /** 先付散客：没有桌单也没有会话，只收店员下的先付单，代客方也不能挂着别的桌单。 */
+    @Test
+    void cartWithoutCheckOrSessionAcceptsAPartyOnlyForStaffPrepay() {
+        var picked = source(
+                List.of(unit("SKU", "a", "MAIN", "1")), new MeasurementPolicy("EA", "COUNT", 0, null), null).payload();
+        var cart = new CartVO("C", "S", null, null, null, "OPEN", "POS", "DINE_IN", null, 3L, picked.cart().lines());
+        var payload = new DiningPriceFacts.Payload("E", null, cart, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+        when(parties.party("E", "S", "WALK-IN")).thenReturn(tableParty("WALK-IN", null));
+        when(parties.party("E", "S", "OTHER")).thenReturn(tableParty("OTHER", "ELSEWHERE"));
+
+        assertThat(service.party(placedFor("WALK-IN", Mode.PREPAY)).partyNo()).isEqualTo("WALK-IN");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.PREPAY))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> service.party(placedFor("WALK-IN", Mode.POSTPAY)))
+                .isInstanceOf(BizException.class);
+    }
+
     private Command placedFor(String party) {
+        return placedFor(party, Mode.POSTPAY);
+    }
+
+    private Command placedFor(String party, Mode mode) {
         return new Command(new Identity("MAIN", "E", "S", null, "STAFF", party), source, null, "Q",
-                "a".repeat(64), Mode.POSTPAY, null);
+                "a".repeat(64), mode, null);
     }
 
     private static PartyVO tableParty(String number, String check) {

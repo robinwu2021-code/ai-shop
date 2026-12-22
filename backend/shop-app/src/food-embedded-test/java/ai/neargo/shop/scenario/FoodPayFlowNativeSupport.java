@@ -21,6 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -133,6 +136,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "prepayDineIn", true, "prepayDiningMinutes", 90, "postpayDeferRetailOrder", false,
                 "version", before.path("version").asLong()), ops, host.key());
         assertThat(opened.path("prepayDineIn").asBoolean()).isTrue();
+    }
+
+    /** 本机库由旧迁移链建，多两条正式交易库没有的顾客约束，会拒绝桌单的门店订单；去掉，与正式库一致 */
+    void dropLegacyPartyChecks() {
+        for (var extra : Map.of("ord_pay_group", "ck_counter_order_party",
+                "ord_store_order", "ck_counter_sub_party").entrySet())
+            if (sql.queryForObject("SELECT COUNT(*) FROM information_schema.check_constraints"
+                    + " WHERE constraint_schema=DATABASE() AND constraint_name=?", Long.class, extra.getValue()) == 1)
+                sql.execute("ALTER TABLE " + extra.getKey() + " DROP CHECK " + extra.getValue());
+    }
+
+    /** 没有会员号的单：交易库的约束要先放行，用的就是上线要执行的那份脚本 */
+    void allowWalkInOrders() {
+        var script = new FileSystemResource("../../deploy/ume/v2-166-release/53-trade-food-party-intent.sql");
+        assertThat(script.exists()).isTrue();
+        sql.execute((ConnectionCallback<Void>) connection -> {
+            ScriptUtils.executeSqlScript(connection, script);
+            return null;
+        });
     }
 
     record Buyer(String userNo, String token) {}
