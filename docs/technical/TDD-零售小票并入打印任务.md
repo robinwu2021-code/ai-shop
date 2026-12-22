@@ -1,18 +1,19 @@
 # TDD-零售小票并入打印任务
 
-> 状态：草稿 · 2026-12-22 · 档位 1 · 基线 v2@82c2d4926、Pocket@531c9f00
+> 状态：后端已实现、测试通过，未合入 · 2026-12-22 · 档位 1 · 基线 v2@9ad43e80c、Pocket@531c9f00 · 分支 `claude/retail-b2-receipt-73fa6d`
+> 七项口径（D1–D7）**待用户定，已按建议实现**；票面三语、多机门店按收银机路由**没有实现**，只有设计。
 > 依据：[零售任务清单](零售-任务清单.md) T2.6 与 §14 第 4 项（用户 12-22 定：小票并到服务端打印任务，断网时怎么打在 TDD 里定）；节点 R12、R40；功能 H01、H02。
 > 上游设计：Pocket 仓库《05-打印模块需求与设计》（12-08 已定，打印中心的模型、设备协议、容错都在那里）。本文不重写打印中心，只回答「零售小票怎么接上去」，并补它缺的四块。
 > 范围：只做后端与设计，不改 Pocket。
 
-## 需要用户定的（按建议先做了）
+## 需要用户定的（待用户定，已按建议实现）
 
 | # | 事项 | 建议（本批按它做） | 不这样做的代价 |
 |---|---|---|---|
 | D1 | **断网时小票怎么打** | 收银端保留本机打印通道作兜底：付清后 5 秒内领不到服务端任务就本机打，联网后回报；服务端把那张任务记为「本机已打」并结束，不会再出一张。见 §2.5 | 断网即出不了小票，是营业事故 |
 | D2 | **多台收银机的门店，小票打到哪台** | 现在订单上没有收银机号，服务端分不出是哪台机收的款。本批只保证「一店一台小票机」正确；多机门店要等建单带上设备号（要在门店交易库加一列，建议 `V10`，本批**没有做**）。在那之前多机门店停在切换第一步（本机出纸、服务端留记录）。见 §2.4 | 多机门店切到服务端出纸会打到别的机器上 |
 | D3 | **退款小票一次退款出几张、原因栏放什么** | 每落帐一笔出一张（跟退款事件一一对应）。一次退款退到两种付款方式上会出两张。合成一张要等按商品退（T2.3）的退款单模型定下来。店员填的退款原因现在不落库（只传给支付侧），票上的原因栏先放落帐类别（退款 / 撤销）；要印店员填的原因，得让退款落帐把原因带进流水或事件，那是结算链的改动，本批没有碰 | 现在柜台不能混合收款，实际都是一张；原因栏暂时不是店员写的那句话 |
-| D4 | **票面语言** | 跟门店走，不跟收银员的 App 语言：门店设「小票语言」，默认按市场（台湾繁体、大陆简体、其余英文）。本批**只写设计，没有实现**（模板与事实里的中文字面量都要改）。见 §2.2 | 现在服务端模板只有简体 |
+| D4 | **票面语言** | 跟门店走，不跟收银员的 App 语言：门店设「小票语言」，默认按市场（台湾繁体、大陆简体、其余英文）。本批**只写设计，没有实现**：服务端出的销售小票、退款小票现在只有简体，本批新加的退款小票事实里也有中文字面量（「整单退款」「部分退款」「笔」）。见 §2.2 | 台湾门店切到服务端出纸前必须先做，否则票面是简体 |
 | D5 | **要不要为本机兜底打印加一张回报表** | 不加。回报记在打印域已有的投递记录上（`prn_attempt`）。代价：这张单没有服务端任务时（门店没配路由、离线收的单）回报只回 `NO_JOB`，服务端不留痕。离线收款打开（T3.1）之前要回来定 | 加表要先过新表确认 |
 | D7 | **谁能看、能补打退款小票** | 现在只有带售后权限的人看得到退款小票。改成：能在收银台退款的人（现金退款 `mch:pay:cash:refund` 或原路退款 `mch:pay:refund`）也看得到、能补打。没有新权限码，只是放宽了打印侧的可见范围；售后退款的小票也随之对这些人可见 | 收银员退完款却补打不了退款小票 |
 | D6 | **小票事实表与打印任务要不要合成一处** | 不合。事实归交易库、跟业务同一事务冻结；任务归打印库。两边用事实号相连，一份事实只有一个打印请求。见 §2.6 | 合表会让交易事务跨到打印库 |
@@ -75,7 +76,7 @@
 
 断网兜底时（§2.5）票面由 Pocket 本机模板出，和服务端版面会有出入，票上不标「补印」；这张票在服务端的记录上标明是本机兜底。
 
-**三语（设计，本批不实现）**：
+**三语（只有设计，本批没有实现）**：现在服务端模板只有简体一套，下面三条都还没做。
 
 - 票面语言是门店的属性：门店设置「小票语言」，取值简体、繁体、英文，默认按门店市场。不跟收银员的 App 语言，同一家店的票不能因为换了个人就换语言。
 - 生成任务时解析一次，冻结在任务上；补打沿用。
@@ -90,7 +91,7 @@
 - **显式请求**（`POST /biz/print/ticket/print`）：只在自动没出的时候有用——事件还没到、策略没开被跳过。已经有初打的，原样返回，不会多一张。
 - **补打**（`POST /biz/print/ticket/reprint`）：每次生成一张补打任务，记原因（必填）、发起人、原任务与根任务，票面带「补打副本」。原任务结果未明时不能从这个接口补打（有重复出纸风险，走打印中心的处置入口）。
 
-退款小票的事实：订阅 `STORE_ORDER_REFUNDED`（每个退款号一次），在交易事务里读这笔退款的流水（`ord_payment` 的退款行：金额、付款方式、被退的收款行）冻结一份，事实身份是退款号，重放返回已有的那份。没有改结算链，只是多了一个事件消费者。按金额退没有商品行，票上列一行「整单退款」或「部分退款」；按商品退落地后（T2.3）再换成商品行。整单现金退款（旧入口）不写退款行，事件里的退款号就是原现金收款的记录号，这时取原收款行。流水行找不到时事实照记但标为不可打印（`print.sourceRefundEvidenceMissing`），不会印出一张残缺的票。
+退款小票的事实：订阅 `STORE_ORDER_REFUNDED`（每个退款号一次），在交易事务里读这笔退款的流水（`ord_payment` 的退款行：金额、付款方式、被退的收款行；用新增的只读查询 `StoreRefundReceiptMapper`）冻结一份，事实身份是退款号，重放返回已有的那份。没有改结算链，只是多了一个事件消费者。按金额退没有商品行，票上列一行「整单退款」或「部分退款」；按商品退落地后（T2.3）再换成商品行。整单现金退款（旧入口）不写退款行，事件里的退款号就是原现金收款的记录号，这时取原收款行。流水行找不到时事实照记但标为不可打印（`print.sourceRefundEvidenceMissing`），不会印出一张残缺的票。
 
 ### 2.4 路由：一台收银机对哪台打印机
 
@@ -204,7 +205,8 @@ Pocket 要改的（在 Pocket 仓库另立任务）：
 | `print-api` | `PrintEvidenceLevel` | 加 `LOCAL_FALLBACK` |
 | `print-core` | `printing/center/service/impl/PrintTicketServiceImpl`（新） | 查询、显式请求、补打、本机回报 |
 | `print-web` | `portal/biz/BizPrintTicketController`（新） | 4 个端点 |
-| `shop-core` | `trade/order/printing/BusinessPrintFactService`、`…/impl/BusinessPrintFactServiceImpl` | 加 `recordStoreRefund`；读门店订单与收款流水用已有的 `StoreOrderMapper`、`PaymentMappers.PaymentMapper`，没有新 Mapper |
+| `shop-core` | `trade/order/printing/BusinessPrintFactService`、`…/impl/BusinessPrintFactServiceImpl` | 加 `recordStoreRefund` |
+| `shop-core` | `trade/order/mapper/StoreRefundReceiptMapper`（新） | 只读：`ord_payment` 上的退款行与被退的收款行。放在已被扫描的交易 SQL Mapper 包里，不改任何 Mapper 登记（`ord_payment` 的实体 Mapper 没有登记成 Bean，不能直接注入） |
 | `shop-core`（测试） | `BusinessPrintFactServiceTest` | 构造参数跟着加两个 Mapper |
 | `shop-gateway` | `printbridge/StoreRefundReceiptConsumer`（新） | 订阅 `STORE_ORDER_REFUNDED` |
 | `shop-gateway` | `printbridge/PrintActorFactory` | 退款小票可见范围放宽（D7） |
@@ -215,19 +217,56 @@ Pocket 要改的（在 Pocket 仓库另立任务）：
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-| AC | 测试方法（`RetailTicketPrintFlowTest`） | 结果 |
+2026-12-22 在分支 `claude/retail-b2-receipt-73fa6d`（已合入 v2@9ad43e80c）上跑，H2 测试库，`mvn -o -pl shop-app,print/print-agent -am test -Dtest=…`。
+
+| AC | 测试方法（`RetailTicketPrintFlowTest`，6 条全过） | 结果 |
 |---|---|---|
-| AC1 | `paidSaleGetsExactlyOneReceiptJob` | 待填 |
-| AC2 | `refundGetsItsOwnReceiptJobOnce` | 待填 |
-| AC3 | 上两条里用 `GET /biz/print/ticket/list` 断言 | 待填 |
-| AC4 | `reprintCreatesATraceableJob` | 待填 |
-| AC5 | `explicitPrintNeverAddsASecondInitial` | 待填 |
-| AC6 | `localFallbackReportClosesThePendingJob`、`localReportAfterServerPrintOnlyLeavesATrace` | 待填 |
-| AC7 | 现有 `PaymentInvoicePrintEndToEndTest`、`PrintOrderSoftwareFlowTest`、打印域单测与验收测试照跑 | 待填 |
+| AC1 | `paidSaleGetsExactlyOneReceiptJob`：事件重投后仍是 1 份事实、1 个请求、1 张任务；跑两轮打印只出纸一次 | 过 |
+| AC2 | `refundGetsItsOwnReceiptJobOnce`：退款事件重投仍是 1 份事实 1 张任务；再退一笔得第二张；销售小票不受影响 | 过 |
+| AC3 | 上面各条都用 `GET /biz/print/ticket/list` 断言；一张单退两次后列出 3 份小票 | 过 |
+| AC4 | `reprintCreatesATraceableJob`：补打任务带原任务、根任务、原因、发起人；同一幂等键重放不多出 | 过 |
+| AC5 | `explicitPrintNeverAddsASecondInitial`：连要两次是同一张任务；这张单没有的票不会凭空建 | 过 |
+| AC6 | `localFallbackReportClosesThePendingJob`（`RECORDED`、之后服务端不出纸、重放 `REPLAYED`、无单 `NO_JOB`）、`localReportAfterServerPrintOnlyLeavesATrace`（`TRACE_ONLY`、服务端结果不被改写、断网补打联网后补出任务并记为本机已打） | 过 |
+| AC7 | 见下表 | 过 |
+
+回归（都没有红）：
+
+| 范围 | 测试类 | 条数 |
+|---|---|---|
+| 发票证明联端到端 | `PaymentInvoicePrintEndToEndTest` | 2 条：1 过，1 跳过（发票开立与折让那条只在 `SHOP_TEST_DB=mysql` 时跑，H2 下走到收银小票为止） |
+| 订单打印流程 | `PrintOrderSoftwareFlowTest` | 5 过 |
+| 设备拉取与回执 | `AgentDurabilityTest` 9、`PrintDatabaseAcceptanceTest` 17 | 26 过 |
+| 打印域其余单测与验收 | `print-core` 6 个类 17 条、`print-channel` 其余 4 个类 47 条 | 64 过 |
+| 打印桥接与装配 | `PrintEnabledAssemblyTest` 3、`PrintNotifyBridgeTest` 7、`BusinessPrintReceiptConsumerTest` 2、`PrintActorFactoryScopeTest` 4、`PrintFactBrokerTest` 2、`PrintNotifyOutboxRegistrationTest` 1 | 19 过 |
+| 交易侧打印事实 | `BusinessPrintFactServiceTest` 9、`OrderPrintFactRecorderTest` 4 | 13 过 |
+| 只在 MySQL 上跑的 | `PrintSnapshotJsonMysqlTest` 1、`PrintApplicationMigrationAcceptanceTest` 2 | 3 跳过 |
+| 架构 | `ArchitectureTest` | 35 条：32 过，1 跳过，2 红——`implsMustLiveInDedicatedPackage`、`serviceMustBeInterface`，都是存量，违反的类不是本批的 |
+
+闸门：`node scripts/check-generated-docs.mjs --check`（29 个生成器的产物都是最新的）、`python3 scripts/check-no-id-paths.py --check`（865 条都在基线里，没有新增带编号的路径）。
+
+**没有验证的**：
+
+- 退款落帐到退款小票这一段的衔接没有用真实的落帐服务跑通。落帐服务的 SQL 是 MySQL 写法（`UPDATE … JOIN`），H2 测试库跑不了；测试用落帐那条写入语句写出退款行、再发同一个事件来接着测。本机没有 MySQL 测试容器（没有 docker），没在 MySQL 上跑。
+- 终端刷卡退款、收款码原路退的退款行只读了代码，没有测试覆盖（测试只测了现金）。
+- 没有真机、没有 Pocket 联调；`shop.print.enabled` 线上没开，线上没有验证。
+- 其余架构测试类（表名、Mapper 冒烟、功能点对齐等）这次顺带跑了 9 个类，有 9 条红，报出的文件都不是本批改的，和会话五记下的存量是同一批；没有在 v2 上重跑对照逐条数。
 
 ## §6 对账二 · 设计 → 实现
 
-实现完再填。
+| 设计（§） | 实现 | 提交 |
+|---|---|---|
+| 2.3 自动、不重复 | 沿用现有链路，没有改代码；`RetailTicketPrintFlowTest` 守住 | `b50848225` |
+| 2.3 显式请求 | `PrintTicketServiceImpl.print` → `PrintFacade.submit(EXISTING_FACT)` | `b50848225` |
+| 2.3 补打 | `PrintTicketServiceImpl.reprint` → `PrintReprintService.reprint` | `b50848225` |
+| 2.3 退款小票事实 | `StoreRefundReceiptConsumer` → `BusinessPrintFactServiceImpl.recordStoreRefund`，读流水用 `StoreRefundReceiptMapper` | `b50848225`、`d33862507` |
+| 2.5 本机兜底回报 | `PrintTicketServiceImpl.reportLocalPrint`；`PrintEvidenceLevel.LOCAL_FALLBACK`、`LocalPrintReason`、`LocalPrintOutcome` | `b50848225` |
+| 2.7 四个端点 | `BizPrintTicketController` | `b50848225` |
+| 2.7 退款小票可见范围（D7） | `PrintActorFactory.merchant` | `b50848225` |
+| 2.2 三语、2.4 多机路由 | **没有实现** | — |
+| 2.1 交班条、日结条 | **没有实现**，只留了接入办法 | — |
+| 生成物 | 接口清单、端点到表、网关接口清单、分层清单、权限矩阵、旧库调用清单、词汇表、文档索引 | `26f9dc3fb` |
+
+和初稿不一样的地方：回报结果 `DUPLICATE_OUTPUT` 改成 `TRACE_ONLY`（任务已结束的都只留痕，是不是重复出纸看留痕里记的任务状态）；退款流水的读法从「新 Mapper → 实体 Mapper → 新的只读查询」改了两次，最后落在 `StoreRefundReceiptMapper`；没有服务端事实时回报回 `NO_JOB` 而不是报错。
 
 ## 不做
 
