@@ -11,7 +11,6 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.user.service.PersonService;
 import ai.neargo.shop.member.entity.MbrMember;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -28,7 +27,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -44,8 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * 分库形态下的入会（零售任务清单 T1.9 的本机版）。
  *
  * <p>形态照现场：主库（{@code n_base}）里一张 {@code mbr_*} 表都没有；会员营销句柄绑到另一个库，
- * 那个库是本机 MySQL 9 上按设计 DDL {@code 07-n_member.sql} 原样建出来的 —— 设计里没有
- * {@code mbr_scope_member}、{@code mbr_scope_legacy_link}（它们的去向是并入带范围的 {@code mbr_member}）。
+ * 那个库是本机 MySQL 9 上按设计 DDL {@code 07-n_member.sql} 原样建出来的，范围会员也在 {@code mbr_member} 里。
  * 主库其余的表沿用测试档的内存库：这里要验的只是「会员相关的读写落到哪个库、缺表时入会还成不成」。
  *
  * <p>需要本机 MySQL：{@code COMMERCE_MYSQL_URL=jdbc:mysql://127.0.0.1:3306/?...}（与仓库里其它 MySQL 测试同一组变量），
@@ -134,7 +131,7 @@ class MemberScopeSplitDatabaseMysqlTest {
 
     @Test
     @Order(1)
-    void orderPaidEnrollmentSurvivesWithoutScopeTables() {
+    void orderPaidEnrollmentWorksInTheMemberMarketingDatabase() {
         String[] es = entityAndStore();
         String person = persons.resolveOrCreateByPhone("1380000" + seq).getPersonNo();
 
@@ -145,7 +142,7 @@ class MemberScopeSplitDatabaseMysqlTest {
 
     @Test
     @Order(2)
-    void manualEnrollmentWithStoreNoSurvivesWithoutScopeTables() throws Exception {
+    void manualEnrollmentWithStoreNoWorksInTheMemberMarketingDatabase() throws Exception {
         String[] es = entityAndStore();
         String account = "A-SPLIT-" + seq;
         main.update("INSERT INTO mch_account(mch_account_no,entity_no,is_owner,is_primary,status,tenant_no,created_at,updated_at)"
@@ -166,7 +163,7 @@ class MemberScopeSplitDatabaseMysqlTest {
 
     @Test
     @Order(3)
-    void leadClaimSurvivesWithoutScopeTables() {
+    void leadClaimWorksInTheMemberMarketingDatabase() {
         String[] es = entityAndStore();
         String phone = "1370000" + seq;
         var lead = members.enroll(es[0], phone, null, null, es[1], "OP");
@@ -178,28 +175,18 @@ class MemberScopeSplitDatabaseMysqlTest {
                 lead.getMemberNo())).isEqualTo(MbrMember.ACTIVE);
     }
 
-    /** 两张范围表补进会员营销库之后，范围同步写到那里；主库照旧一张会员表都没有。 */
+    /** 入会顺带写的门店行也在会员营销库的 mbr_member 里；主库照旧一张会员表都没有。 */
     @Test
     @Order(4)
-    void scopeSyncWritesToTheMemberMarketingDatabaseOnceItsTablesExist() throws Exception {
-        String v545 = new String(new ClassPathResource("db/migration/V545__brand_member_scopes.sql")
-                .getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        for (String table : new String[] {"mbr_scope_member", "mbr_scope_legacy_link"}) {
-            int from = v545.indexOf("CREATE TABLE " + table);
-            memberDb.execute(v545.substring(from, v545.indexOf(";", from)));
-        }
+    void scopeRowIsWrittenToTheMemberMarketingDatabase() {
         String[] es = entityAndStore();
         String person = persons.resolveOrCreateByPhone("1360000" + seq).getPersonNo();
 
         members.onOrderPaid("SUB-SPLIT-" + seq, "U" + seq, person, es[0], es[1], 100, System.currentTimeMillis());
 
-        String memberNo = members.find(es[0], person).orElseThrow().getMemberNo();
-        String scopeMemberNo = memberDb.queryForObject("SELECT scope_member_no FROM mbr_scope_member"
-                + " WHERE tenant_no = 'MAIN' AND scope_type = 'STORE' AND scope_no = ? AND customer_no = ?",
-                String.class, es[1], person);
-        assertThat(memberDb.queryForObject("SELECT COUNT(*) FROM mbr_scope_legacy_link"
-                + " WHERE legacy_member_no = ? AND scope_member_no = ?", Integer.class, memberNo, scopeMemberNo))
-                .isEqualTo(1);
+        assertThat(memberDb.queryForObject("SELECT COUNT(*) FROM mbr_member WHERE scope_type = 'STORE' AND scope_no = ?"
+                + " AND person_no = ? AND entity_no IS NULL", Integer.class, es[1], person)).isEqualTo(1);
+        assertThat(memberRows(es[0])).isEqualTo(1);
         assertThat(mainMemberTables()).isEmpty();
     }
 

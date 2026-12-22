@@ -3,14 +3,8 @@ package ai.neargo.shop.member.service;
 import ai.neargo.shop.spi.member.MemberOperatingScopePort;
 import ai.neargo.shop.spi.user.MemberIdentityFactsPort;
 
-/** Membership operations preserve canonical identity and the current store or brand scope. */
+/** 品牌、门店范围的会员（{@code mbr_member} 里非 ENTITY 的行）：先认定当前门店的范围，再按范围读写。 */
 public interface MemberScopeService {
-    /**
-     * 范围会员的表在不在当前会员营销库里。范围会员是入会主路径的派生同步：不在时主路径跳过同步，
-     * 入会与认领照常；直接用范围会员的入口（按店储值选顾客、品牌券受众）不看它，缺表照常报错。
-     */
-    boolean available();
-
     /** Resolve the current canonical operating scope and reject inconsistent ownership. */
     MemberOperatingScopePort.Scope scope(String tenant,String entity,String store);
 
@@ -23,18 +17,12 @@ public interface MemberScopeService {
     /** Reject access unless the current scope or membership satisfies the original rules. */
     MemberScopeModels.ScopeMember require(String tenant,String entity,String store,String no);
 
-    /** Link a legacy member only from explicit matching customer and source-store evidence. */
-    void linkLegacy(String tenant,String legacyNo,String memberNo,String sourceStore,String actor);
-
-    /** Activate only memberships whose canonical customer has a verified user identity. */
-    void claim(String tenant,String customer);
-
     /** Read the source store name only within the currently resolved operating scope. */
     String sourceName(String tenant,String entity,String store,String source);
 
     /** Resolve the customer’s membership inside the current operating scope. */
     MemberScopeModels.ScopeMember byCustomer(String tenant,String entity,String store,String customer);
 
-    /** Import only legacy memberships backed by explicit verified source-store evidence. */
+    /** 主体会员补出当前范围的行：存量主体行拿不到「门店属于哪个品牌」，迁移补不了，只能用到时补。返回身份冲突的人数 */
     long importLegacy(String tenant,String entity,String store,String actor);
 }

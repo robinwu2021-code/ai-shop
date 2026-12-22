@@ -511,3 +511,11 @@ ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;
 -- 会员营销库 V2：自动打标签的沉睡天数
 ALTER TABLE mbr_tag ADD COLUMN IF NOT EXISTS auto_idle_days int DEFAULT NULL;
+-- 会员营销库 V5：品牌、门店范围并进会员表，同一人在同一范围一行；范围行没有主体号与来源
+UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL;
+ALTER TABLE mbr_member MODIFY COLUMN scope_no varchar(64) NOT NULL;
+ALTER TABLE mbr_member MODIFY COLUMN entity_no varchar(64) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN source varchar(16) NULL;
+ALTER TABLE mbr_member DROP CONSTRAINT IF EXISTS uk_mbr_member_person;
+ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS uk_mbr_member_scope_person UNIQUE (tenant_no, scope_type, scope_no, person_no);
+ALTER TABLE mbr_member ADD CONSTRAINT IF NOT EXISTS ck_mbr_member_scope CHECK ((scope_type = 'ENTITY' AND entity_no IS NOT NULL AND entity_no = scope_no) OR (scope_type <> 'ENTITY' AND entity_no IS NULL));

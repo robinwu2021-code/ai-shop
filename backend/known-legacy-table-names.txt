@@ -225,8 +225,6 @@ mall_offline_cash_refund
 mall_offline_claim
 mall_quote
 mbr_reach_log
-mbr_scope_legacy_link
-mbr_scope_member
 mbr_setting
 mch_admission_policy
 mch_appointment_slot

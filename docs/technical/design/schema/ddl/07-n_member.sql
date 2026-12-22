@@ -16,11 +16,11 @@ USE `n_member`;
 
 CREATE TABLE `mbr_member` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `member_no` varchar(32) DEFAULT NULL COMMENT '会员号，会员关系的业务唯一编号',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '所属商家主体号；同一人在同一主体下各门店算一个会员',
+  `member_no` varchar(32) NOT NULL COMMENT '会员号，会员关系的业务唯一编号',
+  `entity_no` varchar(32) DEFAULT NULL COMMENT '所属商家主体号；同一人在同一主体下各门店算一个会员。只有 ENTITY 范围有值且等于 scope_no，品牌行、门店行为空',
   `scope_type` varchar(16) NOT NULL DEFAULT 'ENTITY' COMMENT '会员范围类型：ENTITY 按主体 / BRAND 按品牌 / STORE 按门店（某店自己的往来与分层）',
-  `scope_no` varchar(32) DEFAULT NULL COMMENT '范围对象编号：主体号、品牌号或门店号，与 scope_type 对应',
-  `person_no` varchar(32) DEFAULT NULL COMMENT '平台人档号（平台基础库）；不存 user_no 与手机号，需要时从人档取',
+  `scope_no` varchar(32) NOT NULL COMMENT '范围对象编号：主体号、品牌号或门店号，与 scope_type 对应',
+  `person_no` varchar(32) NOT NULL COMMENT '平台人档号（平台基础库）；不存 user_no 与手机号，需要时从人档取',
   `status` varchar(10) DEFAULT NULL COMMENT '会员状态：LEAD 线索（不可触达、不进受众）/ ACTIVE 正常 / BLOCKED 被商家拉黑',
   `source` varchar(16) DEFAULT NULL COMMENT '首次来源：ORDER 下单 / SHARE 分享 / SCAN 扫码 / MANUAL 手工录入 / FAVORITE 收藏 / SEARCH 搜索；逐次明细在 mbr_member_source',
   `first_store_no` varchar(32) DEFAULT NULL COMMENT '首次进来的门店号，冗余自来源明细，列表不回表',
@@ -42,7 +42,7 @@ CREATE TABLE `mbr_member` (
   `shared_profile` json NULL COMMENT '品牌范围下允许各门店共享的会员资料',
   `joined_at` bigint DEFAULT NULL COMMENT '入会时间（毫秒）',
   `claimed_at` bigint DEFAULT NULL COMMENT '线索被本人认领的时间（毫秒）',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -53,8 +53,10 @@ CREATE TABLE `mbr_member` (
   KEY `idx_mbr_member_last` (`entity_no`, `last_order_at`),
   KEY `idx_mbr_member_level` (`entity_no`, `level`),
   KEY `idx_mbr_member_store` (`entity_no`, `first_store_no`),
-  KEY `uk_mbr_member_no` (`member_no`),
-  KEY `uk_mbr_member_person` (`tenant_no`, `entity_no`, `person_no`)
+  UNIQUE KEY `uk_mbr_member_no` (`member_no`),
+  UNIQUE KEY `uk_mbr_member_scope_person` (`tenant_no`, `scope_type`, `scope_no`, `person_no`),
+  KEY `idx_mbr_member_entity_person` (`tenant_no`, `entity_no`, `person_no`),
+  CONSTRAINT `ck_mbr_member_scope` CHECK ((`scope_type` = 'ENTITY' AND `entity_no` IS NOT NULL AND `entity_no` = `scope_no`) OR (`scope_type` IN ('BRAND', 'STORE') AND `entity_no` IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='会员：顾客在某个商家或范围下的会员身份，含当前等级';
 
 CREATE TABLE `mbr_member_source` (

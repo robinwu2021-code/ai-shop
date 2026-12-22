@@ -151,7 +151,7 @@ class BrandCouponApplicationMysqlTest {
             assertThat(f.nativeAudiences.values().iterator().next().recipients())
                     .extracting(recipient -> recipient.userNo())
                     .containsExactly("U1");
-            f.jdbc.update("UPDATE mbr_scope_member SET status='BLOCKED',version=1 WHERE customer_no='P1'");
+            f.jdbc.update("UPDATE mbr_member SET status='BLOCKED',version=1 WHERE person_no='P1'");
             clearInvocations(f.templates, f.batches);
             assertThat(f.app.getResult(ACTOR, "ISSUE")).containsEntry("state", "PENDING");
             assertThat(f.app.issues(ACTOR)).singleElement().satisfies(row -> {
@@ -248,10 +248,10 @@ class BrandCouponApplicationMysqlTest {
                     if (!statement.find()) throw new IllegalStateException("Production source DDL is missing");
                     jdbc.execute(statement.group());
                 }
-                jdbc.execute("CREATE TABLE mbr_scope_member (tenant_no VARCHAR(64),scope_member_no VARCHAR(64),"
-                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),customer_no VARCHAR(64),"
+                jdbc.execute("CREATE TABLE mbr_member (tenant_no VARCHAR(64),member_no VARCHAR(64),"
+                        + "scope_type VARCHAR(16),scope_no VARCHAR(64),person_no VARCHAR(64),"
                         + "first_store_no VARCHAR(64),status VARCHAR(24),version BIGINT,deleted TINYINT,"
-                        + "PRIMARY KEY(tenant_no,scope_member_no)) ENGINE=InnoDB");
+                        + "PRIMARY KEY(tenant_no,member_no)) ENGINE=InnoDB");
                 var json = new ObjectMapper();
                 var memberTx = new DataSourceTransactionManager(source);
                 var db = new MemberScopeRepository(source, memberTx, memberTx, json);
@@ -360,7 +360,7 @@ class BrandCouponApplicationMysqlTest {
         }
 
         private void member(String customer, String status, String user) {
-            jdbc.update("INSERT INTO mbr_scope_member VALUES('MAIN',?,'BRAND','B1',?,'S2',?,0,0)",
+            jdbc.update("INSERT INTO mbr_member VALUES('MAIN',?,'BRAND','B1',?,'S2',?,0,0)",
                     "MEMBER_" + customer, customer, status);
             identities.put(customer, new Identity(customer, user, null, true));
         }
