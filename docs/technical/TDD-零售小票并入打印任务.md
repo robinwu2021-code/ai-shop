@@ -11,9 +11,10 @@
 |---|---|---|---|
 | D1 | **断网时小票怎么打** | 收银端保留本机打印通道作兜底：付清后 5 秒内领不到服务端任务就本机打，联网后回报；服务端把那张任务记为「本机已打」并结束，不会再出一张。见 §2.5 | 断网即出不了小票，是营业事故 |
 | D2 | **多台收银机的门店，小票打到哪台** | 现在订单上没有收银机号，服务端分不出是哪台机收的款。本批只保证「一店一台小票机」正确；多机门店要等建单带上设备号（要在门店交易库加一列，建议 `V10`，本批**没有做**）。在那之前多机门店停在切换第一步（本机出纸、服务端留记录）。见 §2.4 | 多机门店切到服务端出纸会打到别的机器上 |
-| D3 | **退款小票一次退款出几张** | 每落帐一笔出一张（跟退款事件一一对应）。一次退款退到两种付款方式上会出两张。合成一张要等按商品退（T2.3）的退款单模型定下来 | 现在柜台不能混合收款，实际都是一张 |
+| D3 | **退款小票一次退款出几张、原因栏放什么** | 每落帐一笔出一张（跟退款事件一一对应）。一次退款退到两种付款方式上会出两张。合成一张要等按商品退（T2.3）的退款单模型定下来。店员填的退款原因现在不落库（只传给支付侧），票上的原因栏先放落帐类别（退款 / 撤销）；要印店员填的原因，得让退款落帐把原因带进流水或事件，那是结算链的改动，本批没有碰 | 现在柜台不能混合收款，实际都是一张；原因栏暂时不是店员写的那句话 |
 | D4 | **票面语言** | 跟门店走，不跟收银员的 App 语言：门店设「小票语言」，默认按市场（台湾繁体、大陆简体、其余英文）。本批**只写设计，没有实现**（模板与事实里的中文字面量都要改）。见 §2.2 | 现在服务端模板只有简体 |
 | D5 | **要不要为本机兜底打印加一张回报表** | 不加。回报记在打印域已有的投递记录上（`prn_attempt`）。代价：这张单没有服务端任务时（门店没配路由、离线收的单）回报只回 `NO_JOB`，服务端不留痕。离线收款打开（T3.1）之前要回来定 | 加表要先过新表确认 |
+| D7 | **谁能看、能补打退款小票** | 现在只有带售后权限的人看得到退款小票。改成：能在收银台退款的人（现金退款 `mch:pay:cash:refund` 或原路退款 `mch:pay:refund`）也看得到、能补打。没有新权限码，只是放宽了打印侧的可见范围；售后退款的小票也随之对这些人可见 | 收银员退完款却补打不了退款小票 |
 | D6 | **小票事实表与打印任务要不要合成一处** | 不合。事实归交易库、跟业务同一事务冻结；任务归打印库。两边用事实号相连，一份事实只有一个打印请求。见 §2.6 | 合表会让交易事务跨到打印库 |
 
 ## §0 对账一 · 需求 → 设计
@@ -89,7 +90,7 @@
 - **显式请求**（`POST /biz/print/ticket/print`）：只在自动没出的时候有用——事件还没到、策略没开被跳过。已经有初打的，原样返回，不会多一张。
 - **补打**（`POST /biz/print/ticket/reprint`）：每次生成一张补打任务，记原因（必填）、发起人、原任务与根任务，票面带「补打副本」。原任务结果未明时不能从这个接口补打（有重复出纸风险，走打印中心的处置入口）。
 
-退款小票的事实：订阅 `STORE_ORDER_REFUNDED`（每个退款号一次），在交易事务里读这笔退款的流水（`ord_payment` 的退款行：金额、付款方式、被退的收款行）冻结一份，事实身份是退款号，重放返回已有的那份。没有改结算链，只是多了一个事件消费者。按金额退没有商品行，票上列一行「退款」；按商品退落地后（T2.3）再换成商品行。
+退款小票的事实：订阅 `STORE_ORDER_REFUNDED`（每个退款号一次），在交易事务里读这笔退款的流水（`ord_payment` 的退款行：金额、付款方式、被退的收款行）冻结一份，事实身份是退款号，重放返回已有的那份。没有改结算链，只是多了一个事件消费者。按金额退没有商品行，票上列一行「整单退款」或「部分退款」；按商品退落地后（T2.3）再换成商品行。整单现金退款（旧入口）不写退款行，事件里的退款号就是原现金收款的记录号，这时取原收款行。流水行找不到时事实照记但标为不可打印（`print.sourceRefundEvidenceMissing`），不会印出一张残缺的票。
 
 ### 2.4 路由：一台收银机对哪台打印机
 
@@ -112,9 +113,9 @@
 | 服务端任务当时的状态 | 服务端怎么记 | 回给 Pocket |
 |---|---|---|
 | 还没送出（待投递、等重试、已过期） | 任务结束，记为已打印，证据级别 `LOCAL_FALLBACK`；加一条投递记录，写明哪台设备、何时、为什么走了本机 | `RECORDED` |
-| 已经打完（两边都出了纸） | 任务不动；加一条投递记录，标明重复出纸 | `DUPLICATE_OUTPUT` |
+| 已经结束（打完、失败、已取消） | 任务不动；加一条投递记录，里面记着回报时任务的状态——是「已打完」就说明两边都出了纸 | `TRACE_ONLY` |
 | 正在送（已交给某台打印机，结果没回来） | 任务请求取消（还没出纸的会停下）；加一条投递记录 | `IN_FLIGHT` |
-| 没有任务（门店没配路由、策略没开） | 不记 | `NO_JOB` |
+| 没有任务（门店没配路由、策略没开、这张单没有小票事实） | 不记 | `NO_JOB` |
 | 同一个键回报过 | 不记 | `REPLAYED` |
 
 4. Pocket 接了设备协议之后，回网第一件事是先回报、再领任务，这样本机打过的单不会再出一张。
@@ -164,13 +165,13 @@
 | 证据级别 `PrintEvidenceLevel`（`prn_job.result_evidence`、`prn_attempt.evidence_level`） | `LOCAL_FALLBACK` 本机兜底，收银机自报 |
 | 投递记录来源 `prn_attempt.source_type` | `LOCAL` 收银机本机打印回报 |
 | 本机打印原因（新枚举 `LocalPrintReason`） | `OFFLINE` 断网、`CLAIM_TIMEOUT` 等任务超时、`NO_JOB` 服务端没有任务、`PRINTER_FAULT` 服务端指的那台机坏了 |
-| 回报结果（新枚举 `LocalPrintOutcome`） | `RECORDED`、`DUPLICATE_OUTPUT`、`IN_FLIGHT`、`NO_JOB`、`REPLAYED` |
+| 回报结果（新枚举 `LocalPrintOutcome`） | `RECORDED`、`TRACE_ONLY`、`IN_FLIGHT`、`NO_JOB`、`REPLAYED` |
 
 **库表**：没有新表、新列，没有迁移。两个新取值写进已有的列（都是 `varchar`，长度够）；设计库表的列注释要补这两个取值，随 T7.4 一起补。
 
-**错误码**：`print.ticketNotFound`（这张单这个场景没有小票事实）、`print.ticketAmbiguous`、`print.ticketNoJob`（要补打但还没有打过）。
+**错误码**：`print.ticketNotFound`（这张单这个场景没有小票事实，404）、`print.ticketAmbiguous`（422）、`print.ticketNoJob`（要补打但还没有打过，422）、`print.localReportInvalid`（回报的类型不是初打或带原因的补打，422）。打印域的错误码不走 i18n 词条。
 
-**权限码、配置项、i18n 词条**：不动。
+**权限码、配置项、i18n 词条**：不动。打印侧的数据范围 `SOURCE_REFUND_READ` 原来只给有售后权限的人，现在有现金退款或原路退款权限的人也有（D7）。
 
 ### 2.8 给 Pocket 的对接说明与切换步骤
 
@@ -203,9 +204,10 @@ Pocket 要改的（在 Pocket 仓库另立任务）：
 | `print-api` | `PrintEvidenceLevel` | 加 `LOCAL_FALLBACK` |
 | `print-core` | `printing/center/service/impl/PrintTicketServiceImpl`（新） | 查询、显式请求、补打、本机回报 |
 | `print-web` | `portal/biz/BizPrintTicketController`（新） | 4 个端点 |
-| `shop-core` | `trade/order/printing/BusinessPrintFactService`、`…/impl/BusinessPrintFactServiceImpl` | 加 `recordStoreRefund` |
-| `shop-core` | `trade/order/printing/StoreRefundReceiptMapper`（新） | 只读：退款流水行、门店订单 |
+| `shop-core` | `trade/order/printing/BusinessPrintFactService`、`…/impl/BusinessPrintFactServiceImpl` | 加 `recordStoreRefund`；读门店订单与收款流水用已有的 `StoreOrderMapper`、`PaymentMappers.PaymentMapper`，没有新 Mapper |
+| `shop-core`（测试） | `BusinessPrintFactServiceTest` | 构造参数跟着加两个 Mapper |
 | `shop-gateway` | `printbridge/StoreRefundReceiptConsumer`（新） | 订阅 `STORE_ORDER_REFUNDED` |
+| `shop-gateway` | `printbridge/PrintActorFactory` | 退款小票可见范围放宽（D7） |
 | `shop-app`（测试） | `scenario/RetailTicketPrintFlowTest`（新） | AC1–AC6 |
 | 生成物 | 接口清单、端点到表、文档索引 | 重出 |
 
